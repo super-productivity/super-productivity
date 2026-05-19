@@ -107,6 +107,22 @@ describe('IssueTwoWaySyncEffects', () => {
     toTaskValue: (val: unknown) => val,
   };
 
+  const deadlineDayFieldMapping: FieldMapping = {
+    taskField: 'deadlineDay',
+    issueField: 'deadline_date',
+    defaultDirection: 'both',
+    toIssueValue: (val: unknown) => val ?? null,
+    toTaskValue: (val: unknown) => val,
+  };
+
+  const deadlineWithTimeFieldMapping: FieldMapping = {
+    taskField: 'deadlineWithTime',
+    issueField: 'deadline_time',
+    defaultDirection: 'both',
+    toIssueValue: (val: unknown) => val ?? null,
+    toTaskValue: (val: unknown) => val,
+  };
+
   beforeEach(() => {
     actions$ = new Subject<any>();
 
@@ -1420,6 +1436,155 @@ describe('IssueTwoWaySyncEffects', () => {
           issueLastSyncedValues: { dtstart: dueTimestamp },
           issueLastUpdated: jasmine.any(Number),
         }),
+      );
+
+      adapterRegistry.unregister('TEST_PROVIDER');
+    }));
+
+    it('should push setDeadline with deadlineDay to remote issue', fakeAsync(() => {
+      const cfg = createMockIssueProvider();
+      const adapter = createMockAdapter({
+        getFieldMappings: jasmine
+          .createSpy('getFieldMappings')
+          .and.returnValue([deadlineDayFieldMapping]),
+        getSyncConfig: jasmine.createSpy('getSyncConfig').and.returnValue({}),
+        fetchIssue: jasmine
+          .createSpy('fetchIssue')
+          .and.resolveTo({ deadline_date: '2026-06-19' }),
+        extractSyncValues: jasmine
+          .createSpy('extractSyncValues')
+          .and.returnValue({ deadline_date: '2026-06-19' }),
+      });
+      adapterRegistry.register('TEST_PROVIDER', adapter);
+
+      const task = createMockTask({
+        id: 'task-1',
+        issueType: 'TEST_PROVIDER' as any,
+        issueId: 'issue-1',
+        issueProviderId: 'provider-1',
+        issueLastSyncedValues: { deadline_date: '2026-06-19' },
+        deadlineDay: '2026-06-20',
+      });
+
+      taskServiceSpy.getByIdOnce$.and.returnValue(of(task));
+      issueProviderServiceSpy.getCfgOnce$.and.returnValue(of(cfg));
+
+      effects.pushFieldsOnTaskUpdate$.subscribe();
+
+      actions$.next(
+        TaskSharedActions.setDeadline({
+          taskId: 'task-1',
+          deadlineDay: '2026-06-20',
+        }),
+      );
+
+      tick();
+
+      expect(adapter.pushChanges).toHaveBeenCalledWith(
+        'issue-1',
+        { deadline_date: '2026-06-20' },
+        cfg,
+      );
+
+      adapterRegistry.unregister('TEST_PROVIDER');
+    }));
+
+    it('should push setDeadline with deadlineWithTime and clear deadlineDay remotely', fakeAsync(() => {
+      const cfg = createMockIssueProvider();
+      const ts = new Date('2026-06-20T10:00:00Z').getTime();
+      const adapter = createMockAdapter({
+        getFieldMappings: jasmine
+          .createSpy('getFieldMappings')
+          .and.returnValue([deadlineDayFieldMapping, deadlineWithTimeFieldMapping]),
+        getSyncConfig: jasmine.createSpy('getSyncConfig').and.returnValue({}),
+        fetchIssue: jasmine.createSpy('fetchIssue').and.resolveTo({
+          deadline_date: '2026-06-19',
+          deadline_time: null,
+        }),
+        extractSyncValues: jasmine.createSpy('extractSyncValues').and.returnValue({
+          deadline_date: '2026-06-19',
+          deadline_time: null,
+        }),
+      });
+      adapterRegistry.register('TEST_PROVIDER', adapter);
+
+      const task = createMockTask({
+        id: 'task-1',
+        issueType: 'TEST_PROVIDER' as any,
+        issueId: 'issue-1',
+        issueProviderId: 'provider-1',
+        issueLastSyncedValues: {
+          deadline_date: '2026-06-19',
+          deadline_time: null,
+        },
+        deadlineWithTime: ts,
+      });
+
+      taskServiceSpy.getByIdOnce$.and.returnValue(of(task));
+      issueProviderServiceSpy.getCfgOnce$.and.returnValue(of(cfg));
+
+      effects.pushFieldsOnTaskUpdate$.subscribe();
+
+      actions$.next(
+        TaskSharedActions.setDeadline({
+          taskId: 'task-1',
+          deadlineWithTime: ts,
+        }),
+      );
+
+      tick();
+
+      expect(adapter.pushChanges).toHaveBeenCalledWith(
+        'issue-1',
+        { deadline_date: null, deadline_time: ts },
+        cfg,
+      );
+
+      adapterRegistry.unregister('TEST_PROVIDER');
+    }));
+
+    it('should clear both deadline fields remotely on removeDeadline', fakeAsync(() => {
+      const cfg = createMockIssueProvider();
+      const adapter = createMockAdapter({
+        getFieldMappings: jasmine
+          .createSpy('getFieldMappings')
+          .and.returnValue([deadlineDayFieldMapping, deadlineWithTimeFieldMapping]),
+        getSyncConfig: jasmine.createSpy('getSyncConfig').and.returnValue({}),
+        fetchIssue: jasmine.createSpy('fetchIssue').and.resolveTo({
+          deadline_date: '2026-06-19',
+          deadline_time: null,
+        }),
+        extractSyncValues: jasmine.createSpy('extractSyncValues').and.returnValue({
+          deadline_date: '2026-06-19',
+          deadline_time: null,
+        }),
+      });
+      adapterRegistry.register('TEST_PROVIDER', adapter);
+
+      const task = createMockTask({
+        id: 'task-1',
+        issueType: 'TEST_PROVIDER' as any,
+        issueId: 'issue-1',
+        issueProviderId: 'provider-1',
+        issueLastSyncedValues: {
+          deadline_date: '2026-06-19',
+          deadline_time: null,
+        },
+      });
+
+      taskServiceSpy.getByIdOnce$.and.returnValue(of(task));
+      issueProviderServiceSpy.getCfgOnce$.and.returnValue(of(cfg));
+
+      effects.pushFieldsOnTaskUpdate$.subscribe();
+
+      actions$.next(TaskSharedActions.removeDeadline({ taskId: 'task-1' }));
+
+      tick();
+
+      expect(adapter.pushChanges).toHaveBeenCalledWith(
+        'issue-1',
+        { deadline_date: null, deadline_time: null },
+        cfg,
       );
 
       adapterRegistry.unregister('TEST_PROVIDER');

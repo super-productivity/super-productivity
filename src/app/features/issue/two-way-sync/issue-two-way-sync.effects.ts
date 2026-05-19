@@ -39,6 +39,8 @@ const SYNCABLE_TASK_FIELDS: ReadonlySet<string> = new Set([
   'notes',
   'dueWithTime',
   'dueDay',
+  'deadlineDay',
+  'deadlineWithTime',
   'timeEstimate',
   'tagIds',
 ]);
@@ -99,6 +101,25 @@ const ACTION_EXTRACTORS: Record<
     const a = action as ReturnType<typeof PlannerActions.transferTask>;
     return { taskId: a.task.id, changes: { dueDay: a.newDay } };
   },
+  [TaskSharedActions.setDeadline.type]: (action) => {
+    const a = action as ReturnType<typeof TaskSharedActions.setDeadline>;
+    return {
+      taskId: a.taskId,
+      changes: {
+        // Mirror the reducer's mutual exclusivity between deadlineDay and
+        // deadlineWithTime so the cleared field is also cleared remotely.
+        deadlineDay: a.deadlineWithTime ? undefined : a.deadlineDay,
+        deadlineWithTime: a.deadlineDay ? undefined : a.deadlineWithTime,
+      },
+    };
+  },
+  [TaskSharedActions.removeDeadline.type]: (action) => {
+    const a = action as ReturnType<typeof TaskSharedActions.removeDeadline>;
+    return {
+      taskId: a.taskId,
+      changes: { deadlineDay: undefined, deadlineWithTime: undefined },
+    };
+  },
 };
 
 @Injectable()
@@ -132,6 +153,8 @@ export class IssueTwoWaySyncEffects {
           TaskSharedActions.reScheduleTaskWithTime,
           TaskSharedActions.unscheduleTask,
           TaskSharedActions.addTagToTask,
+          TaskSharedActions.setDeadline,
+          TaskSharedActions.removeDeadline,
           PlannerActions.planTaskForDay,
           PlannerActions.transferTask,
         ),
