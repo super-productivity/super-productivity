@@ -1,6 +1,9 @@
 import { inject, Injectable } from '@angular/core';
+import { Store } from '@ngrx/store';
+import { firstValueFrom } from 'rxjs';
 import { Project } from '../../project/project.model';
 import { Tag } from '../../tag/tag.model';
+import { selectAllSections } from '../../section/store/section.selectors';
 import { AddTaskBarStateService } from './add-task-bar-state.service';
 import { AddTaskBarRepeat } from './add-task-bar.const';
 import {
@@ -31,6 +34,7 @@ import {
 interface PreviousParseResult {
   cleanText: string | null;
   projectId: string | null;
+  sectionId: string | null;
   tagIds: string[];
   newTagTitles: string[];
   timeSpentOnDay: TimeSpentOnDay | null;
@@ -71,6 +75,7 @@ const isSameRepeat = (
 export class AddTaskBarParserService {
   private readonly _stateService = inject(AddTaskBarStateService);
   private readonly _dateService = inject(DateService);
+  private readonly _store = inject(Store);
   private _previousParseResult: PreviousParseResult | null = null;
   private _parseRunId = 0;
   // Exactly which characters of which input the parser last consumed, so a
@@ -127,6 +132,12 @@ export class AddTaskBarParserService {
       return;
     }
 
+    const allSections = await firstValueFrom(this._store.select(selectAllSections));
+    // Context for a standalone "/Section" token (no "+Project" typed) — read
+    // BEFORE the parse so it reflects the selection the text was typed against
+    // (the parsed section is re-validated against the final project below).
+    const sectionContextProjectId =
+      this._stateService.state().projectId || defaultProject?.id;
     // tagIdsFromTxt holds only the tags the text names (picked tags live in
     // tagIds). Parsing from none means a text that names no tag clears them,
     // even when a whole #word was deleted at once (#12207)
@@ -139,6 +150,8 @@ export class AddTaskBarParserService {
       'replace',
       true,
       dateLocale,
+      allSections,
+      sectionContextProjectId,
     );
 
     if (parseRunId !== this._parseRunId) {
@@ -190,6 +203,7 @@ export class AddTaskBarParserService {
         projectId: this._stateService.isAutoDetected()
           ? defaultProject?.id || null
           : null,
+        sectionId: null,
         tagIds: [],
         newTagTitles: [],
         timeSpentOnDay: null,
@@ -300,6 +314,7 @@ export class AddTaskBarParserService {
       currentResult = {
         cleanText: parseResult.taskChanges.title || text,
         projectId: parseResult.projectId || null,
+        sectionId: parseResult.sectionId || null,
         tagIds: tagIds,
         newTagTitles: newTagTitles,
         timeSpentOnDay: parseResult.taskChanges.timeSpentOnDay || null,
@@ -339,6 +354,15 @@ export class AddTaskBarParserService {
           this._stateService.updateProjectId(defaultProject.id);
         }
       }
+    }
+
+    // After the project (updateProjectId resets the section to null)
+    if (
+      !this._previousParseResult ||
+      this._previousParseResult.sectionId !== currentResult.sectionId ||
+      this._stateService.state().sectionId !== currentResult.sectionId
+    ) {
+      this._stateService.updateSectionId(currentResult.sectionId);
     }
 
     if (

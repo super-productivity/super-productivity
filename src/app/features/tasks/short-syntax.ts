@@ -3,6 +3,7 @@ import { getDbDateStr } from '../../util/get-db-date-str';
 import { stringToMs } from '../../ui/duration/string-to-ms.pipe';
 import { Tag } from '../tag/tag.model';
 import { Project } from '../project/project.model';
+import { Section } from '../section/section.model';
 import { ShortSyntaxConfig } from '../config/global-config.model';
 import { isImageUrlSimple } from '../../util/is-image-url';
 import { formatTimeHHmm } from '../../util/format-time-hhmm';
@@ -74,6 +75,10 @@ const CH_PRO = '+';
 const CH_TAG = '#';
 const CH_DUE = '@';
 const CH_DEADLINE = '!';
+// Separates the section part inside a "+Project/Section" token and triggers a
+// standalone "/Section" token. Not a global special char: bare slashes in
+// ordinary text stay untouched unless a section actually matches.
+const CH_SECTION = '/';
 const ALL_SPECIAL = `(\\${CH_PRO}|\\${CH_TAG}|\\${CH_DUE}|\\${CH_DEADLINE})`;
 
 // The following project name extraction pattern attempts to improve on the
@@ -456,12 +461,17 @@ export const shortSyntax = async (
   // (DateTimeFormatService.dateInputLocale). English-only, month-first when
   // left out.
   dateLocale: DateInputLocale = DEFAULT_DATE_INPUT_LOCALE,
+  allSections?: Section[],
+  // The project the task will land in when no "+Project" token is typed —
+  // the context a standalone "/Section" token resolves against.
+  contextProjectId?: string,
 ): Promise<
   | {
       taskChanges: Partial<Task> & ShortSyntaxMarkers;
       newTagTitles: string[];
       remindAt: number | null;
       projectId: string | undefined;
+      sectionId?: string;
       attachments: TaskAttachment[];
       repeat: ShortSyntaxRepeat | null;
       parsedRanges: ShortSyntaxRange[];
@@ -478,6 +488,7 @@ export const shortSyntax = async (
   // TODO clean up this mess
   let taskChanges: Partial<TaskCopy> & ShortSyntaxMarkers = {};
   let projectId: string | undefined;
+  let sectionId: string | undefined;
   let newTagTitles: string[] = [];
   let attachments: TaskAttachment[] = [];
   let repeat: ShortSyntaxRepeat | null = null;
@@ -537,11 +548,31 @@ export const shortSyntax = async (
       tracked,
       // isHiddenFromMenu only hides from the sidebar; +project still assigns it (#11190)
       allProjects?.filter((p) => !p.isArchived),
+      allSections,
     );
     if (projectResult) {
       projectId = projectResult.projectId;
+      sectionId = projectResult.sectionId;
       pushRanges('project', projectResult.ranges);
       isTitleChanged = true;
+    }
+
+    // Standalone "/Section" (no "+Project/Section" resolved): resolve against
+    // the project the task is being added to (an explicit "+Project" wins).
+    if (!sectionId) {
+      const sectionContextProjectId = projectResult?.projectId || contextProjectId;
+      if (sectionContextProjectId) {
+        const standaloneResult = parseStandaloneSectionTracked(
+          tracked,
+          sectionContextProjectId,
+          allSections,
+        );
+        if (standaloneResult) {
+          sectionId = standaloneResult.sectionId;
+          pushRanges('project', standaloneResult.ranges);
+          isTitleChanged = true;
+        }
+      }
     }
   }
 
@@ -583,6 +614,7 @@ export const shortSyntax = async (
     newTagTitles,
     remindAt: null,
     projectId,
+    ...(sectionId ? { sectionId } : {}),
     attachments,
     repeat,
     parsedRanges,
@@ -642,11 +674,100 @@ const isPartiallyTypedProjectTitle = (
           : project.words[i] === word,
       );
 
+// Tidy the working title after a token removal: trim, then collapse the one
+// double space a mid-title strip can leave behind.
+const tidyAfterRemoval = (tracked: TrackedTitle): void => {
+  tracked.trim();
+  const doubleSpaceIdx = tracked.text.indexOf('  ');
+  if (doubleSpaceIdx !== -1) {
+    tracked.remove(doubleSpaceIdx, doubleSpaceIdx + 1);
+  }
+};
+
+// Prefix-match typed text against a project's sections. Tries decreasing
+// leading word spans ("Design Reviews finish draft" → "Design Reviews
+// finish", "Design Reviews", "Design") and consumes the LONGEST one that
+// matches, so multi-word section names don't orphan their later words into
+// the title (round-3 review finding on PR #9014). Returns the exact typed
+// text to strip alongside the id.
+const matchSectionByTypedText = (
+  typed: string,
+  projectId: string,
+  allSections?: Section[],
+): { sectionId: string; typedText: string } | undefined => {
+  if (!typed.trim() || !Array.isArray(allSections) || !allSections.length) {
+    return undefined;
+  }
+  const projectSections = allSections
+    .filter((s) => s.contextId === projectId)
+    .sort((s1, s2) => s1.title.length - s2.title.length);
+  // End offsets of every leading word span. Internal spacing is preserved so
+  // the returned typedText is always a literal slice of the typed text
+  // (leading whitespace is the caller's to account for).
+  const body = typed.trimStart();
+  const wordEnds: number[] = [];
+  const wordRegEx = /\S+/g;
+  let wordMatch: RegExpExecArray | null;
+  while ((wordMatch = wordRegEx.exec(body)) !== null) {
+    wordEnds.push(wordMatch.index + wordMatch[0].length);
+  }
+  for (let i = wordEnds.length - 1; i >= 0; i--) {
+    const typedText = body.slice(0, wordEnds[i]);
+    // \s+ (not just spaces): tabs or NBSPs inside a section name must not
+    // leave residue either (round-4 review note on PR #9014)
+    const toMatch = typedText.replace(/\s+/g, '').toLowerCase();
+    const existing = projectSections.find(
+      (s) => s.title.replace(/\s+/g, '').toLowerCase().indexOf(toMatch) === 0,
+    );
+    if (existing) {
+      return { sectionId: existing.id, typedText };
+    }
+  }
+  return undefined;
+};
+
+// Standalone "/Section" token (word boundary before "/", no space after it) —
+// only meaningful when a context project is known. Nothing is stripped from
+// the title unless a section actually matches, so slashes in ordinary prose
+// ("either/or", "w/ milk") and URLs stay untouched.
+const SHORT_SYNTAX_STANDALONE_SECTION_REG_EX = new RegExp(
+  `(?:^|\\s)\\${CH_SECTION}(?!\\s|\\${CH_SECTION})([^${ALL_SPECIAL}]+)`,
+);
+
+const parseStandaloneSectionTracked = (
+  tracked: TrackedTitle,
+  contextProjectId: string,
+  allSections?: Section[],
+): { sectionId: string; ranges: TextRange[] } | null => {
+  if (!tracked.text || !contextProjectId) {
+    return null;
+  }
+  const rr = tracked.text.match(SHORT_SYNTAX_STANDALONE_SECTION_REG_EX);
+  if (!rr || !rr[1]) {
+    return null;
+  }
+  const section = matchSectionByTypedText(rr[1], contextProjectId, allSections);
+  if (!section) {
+    return null;
+  }
+  // Positional strip of exactly the matched "/<typed>" span. "(?:^|\s)"
+  // consumes at most one leading whitespace char, so the slash sits at index
+  // 0 or 1 of the match; the section text follows it directly (the lookahead
+  // forbids whitespace after the slash).
+  const slashPos = (rr.index as number) + (rr[0].startsWith(CH_SECTION) ? 0 : 1);
+  const stripEnd = slashPos + 1 + section.typedText.length;
+  const ranges = tracked.rawRanges(slashPos, stripEnd);
+  tracked.remove(slashPos, stripEnd);
+  tidyAfterRemoval(tracked);
+  return { sectionId: section.sectionId, ranges };
+};
+
 const parseProjectTracked = (
   task: Partial<TaskCopy>,
   tracked: TrackedTitle,
   allProjects?: Project[],
-): { projectId: string; ranges: TextRange[] } | null => {
+  allSections?: Section[],
+): { projectId: string; sectionId?: string; ranges: TextRange[] } | null => {
   if (
     task.issueId || // don't allow for issue tasks
     !tracked.text ||
@@ -659,7 +780,13 @@ const parseProjectTracked = (
   const rr = tracked.text.match(SHORT_SYNTAX_PROJECT_REG_EX);
 
   if (rr && rr[0]) {
-    const projectTitle: string = rr[0].trim().replace(CH_PRO, '');
+    const rawToken: string = rr[0].trim().replace(CH_PRO, '');
+    // "+Project/Section" targets a section within the matched project;
+    // everything after the first "/" is the section part.
+    const slashIndex = rawToken.indexOf(CH_SECTION);
+    const projectTitle = slashIndex === -1 ? rawToken : rawToken.slice(0, slashIndex);
+    const sectionPart = slashIndex === -1 ? '' : rawToken.slice(slashIndex + 1);
+
     const projectTitleToMatch = projectTitle.replaceAll(' ', '').toLowerCase();
     const indexBeforePlus =
       tracked.text.toLowerCase().lastIndexOf(CH_PRO + projectTitleToMatch) - 1;
@@ -670,19 +797,15 @@ const parseProjectTracked = (
       return null;
     }
 
-    const consume = (matchedText: string): TextRange[] => {
-      const start = tracked.text.indexOf(matchedText);
-      if (start === -1) {
-        return [];
-      }
-      const ranges = tracked.rawRanges(start, start + matchedText.length);
-      tracked.remove(start, start + matchedText.length);
-      tracked.trim();
-      // get rid of excess whitespace a mid-title removal leaves behind
-      const doubleSpaceIdx = tracked.text.indexOf('  ');
-      if (doubleSpaceIdx !== -1) {
-        tracked.remove(doubleSpaceIdx, doubleSpaceIdx + 1);
-      }
+    // Positional strip: remove exactly `len` chars of the matched token
+    // starting at the "+" — never re-find the typed text by string search
+    // (a search on a reconstructed string silently no-ops or hits an earlier
+    // lookalike occurrence, orphaning syntax in the title).
+    const tokenStart = rr.index as number;
+    const consumeAt = (len: number): TextRange[] => {
+      const ranges = tracked.rawRanges(tokenStart, tokenStart + len);
+      tracked.remove(tokenStart, tokenStart + len);
+      tidyAfterRemoval(tracked);
       return ranges;
     };
 
@@ -700,7 +823,7 @@ const parseProjectTracked = (
       (max, project) => Math.max(max, project.words.length),
       0,
     );
-    const candidateWordEnds = [...projectTitle.matchAll(/\S+/g)].map(
+    const candidateWordEnds = [...rawToken.matchAll(/\S+/g)].map(
       (match) => (match.index ?? 0) + match[0].length,
     );
 
@@ -712,7 +835,7 @@ const parseProjectTracked = (
         nrOfWords > 0;
         nrOfWords--
       ) {
-        const typedTitle = projectTitle.slice(0, candidateWordEnds[nrOfWords - 1]);
+        const typedTitle = rawToken.slice(0, candidateWordEnds[nrOfWords - 1]);
         const typedWords = toWords(typedTitle);
         const project = matchableProjects.find((p) => isMatch(p, typedWords));
         if (project) {
@@ -728,10 +851,66 @@ const parseProjectTracked = (
       findLongestTypedPrefix(isFullyTypedProjectTitle) ||
       findLongestTypedPrefix(isPartiallyTypedProjectTitle);
 
+    // A match whose typed title reaches PAST the first slash means the "/"
+    // belongs to the project's own title ("+Dev/Ops fix", "+A/B Testing…") —
+    // the project claims its slash and no section is ever read out of it
+    // (round-4 review finding on PR #9014: a section reading here silently
+    // changed which PROJECT the task lands in).
+    if (match && (slashIndex === -1 || match.typedTitle.length > slashIndex)) {
+      return {
+        projectId: match.projectId,
+        ranges: consumeAt(1 + match.typedTitle.length),
+      };
+    }
+
+    // A token that STARTS with "/" has no project part: "+/-" in ordinary
+    // text, or a half-deleted "+Work/…", must stay inert (round-3 review
+    // finding on PR #9014).
+    if (slashIndex !== 0 && slashIndex !== -1) {
+      // "+Project/Section": the left side of the slash was typed entirely as
+      // a project reference, so match it with the same word-wise rules (the
+      // last word may be a prefix), then resolve the section on the right.
+      const leftWords = toWords(projectTitle);
+      const leftProject = projectTitle.trim()
+        ? matchableProjects.find(
+            (p) =>
+              isFullyTypedProjectTitle(p, leftWords) ||
+              isPartiallyTypedProjectTitle(p, leftWords),
+          )
+        : undefined;
+      if (leftProject) {
+        const section = matchSectionByTypedText(
+          sectionPart,
+          leftProject.id,
+          allSections,
+        );
+        if (section) {
+          // "+Work/Design …" → strip through the matched section text
+          const leadingWs = sectionPart.length - sectionPart.trimStart().length;
+          return {
+            projectId: leftProject.id,
+            sectionId: section.sectionId,
+            ranges: consumeAt(
+              1 + projectTitle.length + 1 + leadingWs + section.typedText.length,
+            ),
+          };
+        }
+        // "+Work/grocer" with no matching section: strip through the slash so
+        // the leftover ("grocer") rejoins the title instead of keeping a
+        // stray "/" (round-1 review finding on PR #9014).
+        return {
+          projectId: leftProject.id,
+          ranges: consumeAt(1 + projectTitle.length + 1),
+        };
+      }
+    }
+
+    // Slash present but neither reading explained it: fall back to the plain
+    // word-wise match, if any ("+Work in progress/x" → project "Work").
     if (match) {
       return {
         projectId: match.projectId,
-        ranges: consume(`${CH_PRO}${match.typedTitle}`),
+        ranges: consumeAt(1 + match.typedTitle.length),
       };
     }
   }
