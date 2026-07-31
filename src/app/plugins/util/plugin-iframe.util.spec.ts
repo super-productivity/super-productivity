@@ -371,6 +371,44 @@ describe('handlePluginMessage()', () => {
     );
   });
 
+  it('routes secret iframe API calls through plugin-bound methods', async () => {
+    const sourceWindow = jasmine.createSpyObj<{ postMessage: jasmine.Spy }>(
+      'sourceWindow',
+      ['postMessage'],
+    );
+    const getSecret = jasmine.createSpy('getSecret').and.resolveTo('stored-secret');
+    const pluginBridge = {
+      createBoundMethods: () => ({
+        getSecret,
+      }),
+    } as unknown as PluginBridgeService;
+
+    await handlePluginMessage(
+      {
+        data: {
+          type: PluginIframeMessageType.API_CALL,
+          bridgeToken: 'test-bridge-token',
+          bridgeGeneration: 4,
+          method: 'getSecret',
+          callId: 18,
+          args: ['VANTA_CLIENT_ID'],
+        },
+        source: sourceWindow,
+      } as unknown as MessageEvent,
+      createConfig(pluginBridge),
+    );
+
+    expect(getSecret).toHaveBeenCalledOnceWith('VANTA_CLIENT_ID');
+    expect(sourceWindow.postMessage).toHaveBeenCalledWith(
+      {
+        type: PluginIframeMessageType.API_RESPONSE,
+        callId: 18,
+        result: 'stored-secret',
+      },
+      '*',
+    );
+  });
+
   it('routes getSelectedTask iframe API calls through plugin-bound methods', async () => {
     const sourceWindow = jasmine.createSpyObj<{ postMessage: jasmine.Spy }>(
       'sourceWindow',
@@ -427,6 +465,7 @@ describe('handlePluginMessage()', () => {
     expect(script).toContain(
       "request: (url, options) => callApi('request', [url, options])",
     );
+    expect(script).toContain("getSecret: (key) => callApi('getSecret', [key])");
     expect(script).toContain(
       "registerHeaderButton: unsupportedIframeRegistration('registerHeaderButton')",
     );

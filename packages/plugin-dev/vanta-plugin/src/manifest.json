@@ -1,0 +1,30 @@
+{
+  "id": "vanta-manager",
+  "name": "Vanta Manager",
+  "version": "0.1.3",
+  "manifestVersion": 1,
+  "minSupVersion": "18.16.0",
+  "description": "View Vanta tests and convert failing entities into Super Productivity tasks.",
+  "permissions": [
+    "showSnack",
+    "getTasks",
+    "getArchivedTasks",
+    "addTask",
+    "selectTask",
+    "getAllTags",
+    "addTag",
+    "setSecret",
+    "getSecret",
+    "deleteSecret",
+    "persistDataSynced",
+    "loadSyncedData",
+    "http"
+  ],
+  "allowedHosts": ["api.vanta.com"],
+  "hooks": [],
+  "iFrame": true,
+  "sidePanel": true,
+  "uiKit": true,
+  "isSkipMenuEntry": false,
+  "icon": "icon.svg"
+}

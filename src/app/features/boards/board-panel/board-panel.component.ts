@@ -53,6 +53,7 @@ import {
   moveProjectTaskToRegularListAuto,
 } from '../../project/store/project.actions';
 import { TaskAddEvent } from '../../tasks/add-task-bar/add-task-bar.component';
+import { DialogDeadlineComponent } from '../../tasks/dialog-deadline/dialog-deadline.component';
 
 @Component({
   selector: 'board-panel',
@@ -78,6 +79,7 @@ export class BoardPanelComponent {
   dragDelayForTouch = dragDelayForTouch;
 
   panelCfg = input.required<BoardPanelCfg>();
+  isShowDeadlineDate = input(false);
   editBoard = output<void>();
 
   store = inject(Store);
@@ -298,6 +300,15 @@ export class BoardPanelComponent {
     ev?.preventDefault();
     ev?.stopPropagation();
     this._matDialog.open(DialogScheduleTaskComponent, {
+      restoreFocus: true,
+      data: { task },
+    });
+  }
+
+  deadlineTask(task: TaskCopy, ev?: MouseEvent): void {
+    ev?.preventDefault();
+    ev?.stopPropagation();
+    this._matDialog.open(DialogDeadlineComponent, {
       restoreFocus: true,
       data: { task },
     });

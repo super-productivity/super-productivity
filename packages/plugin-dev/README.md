@@ -153,6 +153,7 @@ The plugin receives a global `PluginAPI` object with these capabilities:
 
 - `persistDataSynced()` - Save plugin data
 - `loadSyncedData()` - Load saved data
+- `setSecret()` / `getSecret()` / `deleteSecret()` - Store local-only credentials
 
 ### Internationalization (i18n)
 

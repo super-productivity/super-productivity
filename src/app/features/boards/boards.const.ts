@@ -8,9 +8,11 @@ import {
 import { IMPORTANT_TAG, IN_PROGRESS_TAG, URGENT_TAG } from '../tag/tag.const';
 import { T } from '../../t.const';
 
+export const EISENHOWER_MATRIX_BOARD_ID = 'EISENHOWER_MATRIX';
+
 export const DEFAULT_BOARDS: BoardCfg[] = [
   {
-    id: 'EISENHOWER_MATRIX',
+    id: EISENHOWER_MATRIX_BOARD_ID,
     title: T.F.BOARDS.DEFAULT.EISENHAUER_MATRIX,
     cols: 2,
     panels: [

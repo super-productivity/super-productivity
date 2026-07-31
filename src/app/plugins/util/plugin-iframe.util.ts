@@ -68,6 +68,9 @@ const ALLOWED_IFRAME_API_METHODS = new Set([
   'getAppState',
   'persistDataSynced',
   'loadPersistedData',
+  'setSecret',
+  'getSecret',
+  'deleteSecret',
   'registerHook',
   'registerWorkContextHeaderButton',
   'executeNodeScript',
@@ -445,6 +448,9 @@ export const createPluginApiScript = (config: PluginIframeConfig): string => {
           persistDataSynced: (data, key) => callApi('persistDataSynced', [data, key]),
           loadPersistedData: (key) => callApi('loadPersistedData', [key]),
           loadSyncedData: (key) => callApi('loadPersistedData', [key]), // Alias
+          setSecret: (key, value) => callApi('setSecret', [key, value]),
+          getSecret: (key) => callApi('getSecret', [key]),
+          deleteSecret: (key) => callApi('deleteSecret', [key]),
 
           // Registration methods
           registerHook: (hook, handler) => callApi('registerHook', [hook, handler]),

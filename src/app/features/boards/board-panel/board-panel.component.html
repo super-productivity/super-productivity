@@ -47,32 +47,61 @@
       [task]="task"
       [tagsToHide]="panelCfg().includedTagIds || []"
     >
-      @if (task.remindAt) {
-        <button
-          (click)="scheduleTask(task, $event)"
-          [title]="T.F.TASK.CMP.EDIT_SCHEDULED | translate"
-          class="ico-btn schedule-btn"
-          color=""
-          mat-icon-button
-        >
-          <mat-icon>alarm</mat-icon>
-          <div
-            class="time-badge"
-            [innerHTML]="task.dueWithTime | shortPlannedAt"
-          ></div>
-        </button>
-      }
-      @if (task.dueDay) {
-        <button
-          (click)="scheduleTask(task, $event)"
-          [title]="T.F.TASK.CMP.SCHEDULE | translate"
-          class="ico-btn schedule-btn"
-          color=""
-          mat-icon-button
-        >
-          <mat-icon>today</mat-icon>
-          <div class="time-badge">{{ task.dueDay | localDateStr }}</div>
-        </button>
+      @if (isShowDeadlineDate()) {
+        @if (task.deadlineWithTime) {
+          <button
+            (click)="deadlineTask(task, $event)"
+            [title]="T.F.TASK.CMP.EDIT_DEADLINE | translate"
+            class="ico-btn deadline-btn"
+            color=""
+            mat-icon-button
+          >
+            <mat-icon>flag</mat-icon>
+            <div
+              class="time-badge"
+              [innerHTML]="task.deadlineWithTime | shortPlannedAt"
+            ></div>
+          </button>
+        } @else if (task.deadlineDay) {
+          <button
+            (click)="deadlineTask(task, $event)"
+            [title]="T.F.TASK.CMP.EDIT_DEADLINE | translate"
+            class="ico-btn deadline-btn"
+            color=""
+            mat-icon-button
+          >
+            <mat-icon>flag</mat-icon>
+            <div class="time-badge">{{ task.deadlineDay | localDateStr }}</div>
+          </button>
+        }
+      } @else {
+        @if (task.remindAt) {
+          <button
+            (click)="scheduleTask(task, $event)"
+            [title]="T.F.TASK.CMP.EDIT_SCHEDULED | translate"
+            class="ico-btn schedule-btn"
+            color=""
+            mat-icon-button
+          >
+            <mat-icon>alarm</mat-icon>
+            <div
+              class="time-badge"
+              [innerHTML]="task.dueWithTime | shortPlannedAt"
+            ></div>
+          </button>
+        }
+        @if (task.dueDay) {
+          <button
+            (click)="scheduleTask(task, $event)"
+            [title]="T.F.TASK.CMP.SCHEDULE | translate"
+            class="ico-btn schedule-btn"
+            color=""
+            mat-icon-button
+          >
+            <mat-icon>today</mat-icon>
+            <div class="time-badge">{{ task.dueDay | localDateStr }}</div>
+          </button>
+        }
       }
     </planner-task>
   }

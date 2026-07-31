@@ -179,4 +179,19 @@ describe('PluginBridgeService.addTask() — subtask short-syntax (issue #7437)',
     expect(factoryCall.args[0].title).toBe('subtask1 15m');
     expect(factoryCall.args[0].additional?.timeEstimate).toBe(0);
   });
+
+  it('creates top-level tasks with deadlineDay instead of planning them via dueDay', async () => {
+    const { service, taskService } = setup(true);
+    taskService.add.and.returnValue('new-task');
+
+    await service.addTask({
+      title: 'Vanta remediation',
+      deadlineDay: '2026-08-25',
+    });
+
+    const addCall = taskService.add.calls.mostRecent();
+    const additional = addCall.args[2] as Partial<Task>;
+    expect(additional.deadlineDay).toBe('2026-08-25');
+    expect(additional.dueDay).toBeUndefined();
+  });
 });

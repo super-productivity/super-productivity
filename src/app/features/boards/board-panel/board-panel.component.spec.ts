@@ -24,6 +24,7 @@ import { WorkContextService } from '../../work-context/work-context.service';
 import { ProjectService } from '../../project/project.service';
 import { signal } from '@angular/core';
 import { TODAY_TAG } from '../../tag/tag.const';
+import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 
 describe('BoardPanelComponent - Backlog Feature', () => {
   let component: BoardPanelComponent;
@@ -314,6 +315,126 @@ describe('BoardPanelComponent - Hidden Project Backlog', () => {
     const tasks = component.tasks();
     expect(tasks.length).toBe(1);
     expect(tasks[0].id).toBe(hiddenProjectBacklogTaskId);
+  });
+});
+
+describe('BoardPanelComponent - displayed date badge', () => {
+  let fixture: ComponentFixture<BoardPanelComponent>;
+  let matDialog: jasmine.SpyObj<MatDialog>;
+  let actions$: ReplaySubject<unknown>;
+
+  const mkTask = (overrides: Partial<TaskCopy>): TaskCopy =>
+    ({
+      id: 'task-1',
+      title: 'Task',
+      projectId: 'p1',
+      timeSpentOnDay: {},
+      attachments: [],
+      timeEstimate: 0,
+      timeSpent: 0,
+      isDone: false,
+      tagIds: [],
+      created: Date.now(),
+      subTaskIds: [],
+      ...overrides,
+    }) as TaskCopy;
+
+  const panelCfg: BoardPanelCfg = {
+    id: 'panel-1',
+    title: 'Panel',
+    taskIds: [],
+    includedTagIds: [],
+    excludedTagIds: [],
+    taskDoneState: 1,
+    scheduledState: 1,
+    backlogState: BoardPanelCfgTaskTypeFilter.All,
+    isParentTasksOnly: false,
+    projectIds: [''],
+  };
+
+  const setup = async (tasks: TaskCopy[]): Promise<void> => {
+    actions$ = new ReplaySubject(1);
+    matDialog = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
+
+    const storeMock = {
+      select: (selectorFn: unknown) => {
+        if (selectorFn === selectUnarchivedProjects) {
+          return of([{ id: 'p1', backlogTaskIds: [] }]);
+        }
+        if (selectorFn === selectAllTasksInActiveProjects) {
+          return of(tasks);
+        }
+        return of([]);
+      },
+      dispatch: jasmine.createSpy('dispatch'),
+    };
+
+    await TestBed.configureTestingModule({
+      imports: [
+        BoardPanelComponent,
+        TranslateModule.forRoot({
+          loader: { provide: TranslateLoader, useClass: TranslateNoOpLoader },
+        }),
+      ],
+      providers: [
+        provideMockStore({}),
+        provideMockActions(() => actions$),
+        { provide: Store, useValue: storeMock },
+        { provide: TaskService, useValue: { currentTaskId: signal(null) } },
+        { provide: MatDialog, useValue: matDialog },
+        { provide: WorkContextService, useValue: {} },
+        { provide: ProjectService, useValue: { getProjectsWithoutId$: () => of([]) } },
+        { provide: DateTimeFormatService, useValue: { currentLocale: () => 'en-US' } },
+      ],
+    })
+      .overrideComponent(PlannerTaskComponent, {
+        set: {
+          template: '<ng-content></ng-content>',
+          inputs: ['task', 'tagsToHide'],
+        },
+      })
+      .overrideComponent(AddTaskInlineComponent, {
+        set: { template: '<div>Mock Add Task</div>' },
+      })
+      .compileComponents();
+
+    fixture = TestBed.createComponent(BoardPanelComponent);
+    fixture.componentRef.setInput('panelCfg', panelCfg);
+  };
+
+  it('shows deadline dates instead of scheduled dates when deadline mode is enabled', async () => {
+    await setup([
+      mkTask({
+        dueDay: '2026-08-01',
+        deadlineDay: '2026-08-25',
+      }),
+    ]);
+    fixture.componentRef.setInput('isShowDeadlineDate', true);
+    fixture.detectChanges();
+
+    const deadlineBadge = fixture.nativeElement.querySelector(
+      '.deadline-btn .time-badge',
+    );
+    expect(deadlineBadge).not.toBeNull();
+    expect(deadlineBadge.textContent.trim()).not.toBe('');
+    expect(fixture.nativeElement.querySelector('.schedule-btn')).toBeNull();
+  });
+
+  it('keeps showing scheduled dates when deadline mode is disabled', async () => {
+    await setup([
+      mkTask({
+        dueDay: '2026-08-01',
+        deadlineDay: '2026-08-25',
+      }),
+    ]);
+    fixture.detectChanges();
+
+    const scheduledBadge = fixture.nativeElement.querySelector(
+      '.schedule-btn .time-badge',
+    );
+    expect(scheduledBadge).not.toBeNull();
+    expect(scheduledBadge.textContent.trim()).not.toBe('');
+    expect(fixture.nativeElement.querySelector('.deadline-btn')).toBeNull();
   });
 });
 

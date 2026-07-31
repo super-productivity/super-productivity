@@ -293,6 +293,9 @@ export interface Task {
   remindAt?: number | null;
   dueDay?: string | null;
   dueWithTime?: number | null;
+  deadlineDay?: string | null;
+  deadlineWithTime?: number | null;
+  deadlineRemindAt?: number | null;
   repeatCfgId?: string | null;
 
   // Issue tracking fields (optional)
@@ -799,6 +802,8 @@ export interface PluginCreateTaskData {
   isDone?: boolean;
   /** Due date as ISO date string (YYYY-MM-DD) */
   dueDay?: string | null;
+  /** Deadline date as ISO date string (YYYY-MM-DD) */
+  deadlineDay?: string | null;
 }
 
 export interface PluginShortcutCfg {

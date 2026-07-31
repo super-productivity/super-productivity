@@ -922,6 +922,7 @@ export class PluginBridgeService implements OnDestroy {
           isDone: (taskData as { isDone?: boolean }).isDone || false,
           tagIds: [], // Subtasks don't have tags
           projectId: taskData.projectId || undefined,
+          deadlineDay: taskData.deadlineDay ?? undefined,
           ...subTaskTitleProps.timeProps,
         },
       });
@@ -950,6 +951,7 @@ export class PluginBridgeService implements OnDestroy {
         timeEstimate: taskData.timeEstimate || 0,
         isDone: (taskData as { isDone?: boolean }).isDone || false,
         dueDay: taskData.dueDay ?? undefined,
+        deadlineDay: taskData.deadlineDay ?? undefined,
       };
 
       // Add the task using TaskService
