@@ -32,7 +32,7 @@ const IS_MAC = process.platform === 'darwin';
 // const IS_GNOME = DESKTOP_ENV === 'gnome' || DESKTOP_ENV === 'gnome-xorg';
 const IS_DEV = process.env.NODE_ENV === 'DEV';
 
-let isShowDevTools: boolean = IS_DEV;
+let isShowDevTools = false;
 let customUrl: string;
 let isDisableTray = false;
 let forceDarkTray = false;
