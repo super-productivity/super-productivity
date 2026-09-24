@@ -74,6 +74,14 @@ describe('AddTaskBarParserService', () => {
     ) as jasmine.SpyObj<AddTaskBarStateService>;
   });
 
+  // provideMockStore / overrideSelector set a result on the REAL memoized
+  // selectAllSections, and that result outlives this file: without the reset,
+  // later specs deriving from it (ProjectService.duplicateProject via
+  // selectSectionsByContextIdMap) see no sections at all.
+  afterEach(() => {
+    TestBed.inject(MockStore).resetSelectors();
+  });
+
   describe('parseAndUpdateText', () => {
     let mockConfig: ShortSyntaxConfig;
     let mockProjects: Project[];
@@ -1323,6 +1331,7 @@ describe('AddTaskBarParserService', () => {
     it('should parse dates in the given date input locale', async () => {
       mockStateService.state.and.returnValue({
         projectId: mockDefaultProject.id,
+        sectionId: null,
         tagIds: [],
         tagIdsFromTxt: [],
         newTagTitles: [],
