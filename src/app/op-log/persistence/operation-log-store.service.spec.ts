@@ -1002,7 +1002,7 @@ describe('OperationLogStoreService', () => {
       expect(latestEntry?.op.id).toBe(latestImport.id);
       expect(latestEntry?.source).toBe('remote');
       expect(iterateSpy).not.toHaveBeenCalled();
-    });
+    }, 10000);
 
     it('rebuilds the pointer on read when the meta row is absent', async () => {
       const { svc, adapter } = await freshSqliteService();

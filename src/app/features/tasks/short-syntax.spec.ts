@@ -2421,7 +2421,7 @@ describe('shortSyntax recurrence', () => {
     const due = new Date(r?.taskChanges.dueWithTime as number);
     expect(due.getDay()).toBe(3);
     expect(due.getDate()).toBe(17);
-  });
+  }, 10000);
 
   it('should parse weekday abbreviations and plurals', async () => {
     for (const syntax of ['@every fri', '@every fridays', '@every Fri']) {

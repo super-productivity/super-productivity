@@ -95,6 +95,7 @@ module.exports = function (config) {
           '--disable-device-discovery-notifications',
           // Without a remote debugging port, Google Chrome exits immediately.
           '--remote-debugging-port=9222',
+          '--js-flags=--max-old-space-size=4096',
           '--disable-web-security',
           // Additional performance optimizations
           '--disable-dev-shm-usage', // Overcome limited resource problems
@@ -110,10 +111,12 @@ module.exports = function (config) {
         debug: true,
       },
     },
-    browserNoActivityTimeout: 30000, // time before killing browser if no signal (30s for CI stability)
-    browserDisconnectTimeout: 5000, // time to wait after disconnection
+    browserNoActivityTimeout: 120000, // time before killing browser if no signal (2m for slow local/CI runs)
+    browserDisconnectTimeout: 30000, // time to wait after disconnection
     browserDisconnectTolerance: 2, // retry twice if disconnect occurs
-    captureTimeout: 60000, // time to wait for browser to capture (60s for slower CI)
+    browserSocketTimeout: 120000, // time to wait for the Karma socket while the browser loads a large bundle
+    pingTimeout: 120000, // socket.io ping timeout while Chrome's main thread is busy during startup
+    captureTimeout: 120000, // time to wait for browser to capture (2m for slower CI)
     reportSlowerThan: 500,
   });
 };
