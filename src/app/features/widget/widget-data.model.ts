@@ -1,16 +1,20 @@
 /**
- * Contract for the `widget_data` KeyValStore blob consumed by the native Android
- * home screen widget. The native reader is
+ * Contract for the `widget_data` blob consumed by the native home screen
+ * widgets. The native readers are
  * `android/app/src/main/java/com/superproductivity/superproductivity/widget/WidgetData.kt`
- * — keep both ends in sync. Bump `v` on breaking changes; the native side renders
- * unknown versions as an empty widget instead of mis-parsing them.
+ * (blob stored in the Android KeyValStore) and
+ * `ios/App/SupWidget/WidgetData.swift` (blob stored in the App Group
+ * UserDefaults) — keep all ends in sync. Bump `v` on breaking changes; the
+ * native sides render unknown versions as an empty widget instead of
+ * mis-parsing them.
  *
  * Angular is the ONLY writer of this blob. Pending widget done-taps are overlaid
- * natively at render time from WidgetDoneQueue, never written into the blob.
+ * natively at render time from the platform's done queue, never written into
+ * the blob.
  */
-export const ANDROID_WIDGET_DATA_KEY = 'widget_data';
+export const WIDGET_DATA_KEY = 'widget_data';
 
-export interface AndroidWidgetTask {
+export interface WidgetTask {
   id: string;
   title: string;
   isDone: boolean;
@@ -27,18 +31,18 @@ export interface AndroidWidgetTask {
 }
 
 /** What the device already knows about one day after the snapshot's own. */
-export interface AndroidWidgetDay {
-  /** DISPLAY ONLY, like AndroidWidgetData.dayStr. */
+export interface WidgetDay {
+  /** DISPLAY ONLY, like WidgetData.dayStr. */
   dayStr: string;
-  /** The end of this day; same rule as AndroidWidgetData.validUntil. */
+  /** The end of this day; same rule as WidgetData.validUntil. */
   validUntil: number;
-  tasks: AndroidWidgetTask[];
+  tasks: WidgetTask[];
 }
 
-export interface AndroidWidgetCurrentTask {
+export interface WidgetCurrentTask {
   id: string;
   title: string;
-  // omitted (not null) when the task has no project — see AndroidWidgetTask.projectId
+  // omitted (not null) when the task has no project — see WidgetTask.projectId
   projectId?: string;
   /** Human-readable device currently tracking this task, e.g. 'Desktop', 'Android'. */
   deviceLabel: string;
@@ -52,8 +56,8 @@ export interface AndroidWidgetCurrentTask {
   expiresAt?: number;
 }
 
-/** A project that can be selected by an individual Android home-screen widget. */
-export interface AndroidWidgetProject {
+/** A project that can be selected by an individual home-screen widget. */
+export interface WidgetProject {
   id: string;
   title: string;
   /**
@@ -61,10 +65,10 @@ export interface AndroidWidgetProject {
    * recently done, all in stored order. The done ones serve only the native
    * five-second grace after a widget checkbox tap.
    */
-  tasks: AndroidWidgetTask[];
+  tasks: WidgetTask[];
 }
 
-export interface AndroidWidgetData {
+export interface WidgetData {
   v: 1;
   /**
    * DISPLAY ONLY — the logical day (YYYY-MM-DD) this snapshot was computed for, shown
@@ -98,7 +102,7 @@ export interface AndroidWidgetData {
    * it, and neither does unrelated state churn. (#9098)
    */
   validUntil: number;
-  tasks: AndroidWidgetTask[];
+  tasks: WidgetTask[];
   projectColors: { [projectId: string]: string };
   /**
    * The task currently being tracked — on this device, or (SuperSync only) on a
@@ -106,13 +110,13 @@ export interface AndroidWidgetData {
    * necessarily one of `tasks`: a remote device may track a task not scheduled
    * for today.
    */
-  currentTask: AndroidWidgetCurrentTask | null;
+  currentTask: WidgetCurrentTask | null;
   /**
    * Projects a widget instance can be pointed at. An old persisted v:1 snapshot may
    * lack this additive field. Native treats a missing project selection or
    * unavailable project as the `tasks` list.
    */
-  projects: AndroidWidgetProject[];
+  projects: WidgetProject[];
   /**
    * The Today list of each of the next days, in order, as far as this device knows
    * it now: tasks already planned for that day plus the recurring tasks due then.
@@ -122,5 +126,5 @@ export interface AndroidWidgetData {
    * carries its own boundary. Past the last entry the snapshot is outdated as
    * before. An old persisted v:1 snapshot may lack this additive field.
    */
-  nextDays: AndroidWidgetDay[];
+  nextDays: WidgetDay[];
 }

@@ -55,7 +55,7 @@ the relaunch after a package update, does not repeat the navigation.
 - Angular's `WidgetDataService` is the only writer of the `widget_data` JSON
   snapshot, including the projected task lists for selectable projects. The
   TypeScript contract is
-  `src/app/features/android/android-widget.model.ts`.
+  `src/app/features/widget/widget-data.model.ts`.
 - Kotlin parses the versioned `v: 1` shape in
   `android/app/src/main/java/com/superproductivity/superproductivity/widget/WidgetData.kt`.
   Unknown versions fail closed to an empty list.
@@ -79,7 +79,7 @@ the relaunch after a package update, does not repeat the navigation.
   This is a fact of the capture contract, not membership computed natively.
 
 The serializer and Kotlin parser are locked to the same golden shape by
-`android-widget.selectors.spec.ts` and `WidgetDataTest.kt`. Update both ends and
+`widget.selectors.spec.ts` and `WidgetDataTest.kt`. Update both ends and
 both tests when the contract changes.
 
 ## Day and freshness semantics
