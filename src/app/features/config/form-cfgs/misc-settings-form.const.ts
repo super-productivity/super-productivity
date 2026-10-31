@@ -8,6 +8,7 @@ import { IS_ELECTRON, IS_GNOME_WAYLAND } from '../../../app.constants';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { isUpdateCheckPossible } from '../../../core/update-check/is-update-check-possible.util';
 import { LOGIN_ITEM_CHANNELS } from '../../../../../electron/shared-with-frontend/get-dist-channel';
+import { IS_DUE_TASK_BADGE_SUPPORTED } from '../../tasks/util/is-due-task-badge-supported';
 
 const distChannel = window.ea?.getDistChannel?.();
 
@@ -21,7 +22,7 @@ export const MISC_SETTINGS_FORM_CFG: ConfigFormSection<MiscConfig> = {
       type: 'checkbox',
       templateOptions: { label: T.GCF.MISC.IS_HIDE_NAV_TASK_COUNT },
     },
-    ...(IS_ELECTRON
+    ...(IS_DUE_TASK_BADGE_SUPPORTED
       ? ([
           {
             key: 'isShowDueTaskBadge',
