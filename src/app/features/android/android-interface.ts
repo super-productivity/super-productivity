@@ -255,11 +255,6 @@ export interface AndroidInterface {
   // Repeat configs' schedule fields as JSON (getRepeatCfgSnapshotForNative),
   // replacing the background worker's cache. Optional: older APKs.
   setRepeatCfgSnapshot?(json: string): void;
-
-  // #11147 — launcher icon badge for due/today tasks (parity with iOS
-  // DueTaskBadgePlugin + misc.isShowDueTaskBadge). Optional until native lands;
-  // DueTaskBadgeService already optional-calls it.
-  setDueTaskBadge?(count: number): void;
 }
 
 export type ForegroundServiceStartFailure = {
