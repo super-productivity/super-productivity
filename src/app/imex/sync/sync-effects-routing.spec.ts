@@ -239,6 +239,20 @@ describe('SyncEffects routing (Task 3)', () => {
     });
   });
 
+  describe('manual sync only', () => {
+    it('skips the startup sync but still opens the initial gate', async () => {
+      syncCfg$.next({ isManualSyncOnly: true });
+      const trigger = TestBed.inject(SyncTriggerService);
+      subs.push(effects.triggerSync$.subscribe());
+
+      initialUpdateCheck$.next();
+      await flush();
+
+      expect(sync).not.toHaveBeenCalled();
+      expect(trigger.setInitialSyncDone).toHaveBeenCalledWith(true);
+    });
+  });
+
   describe('the SYNC_INITIAL_SYNC_TRIGGER constant', () => {
     it('is still the value the awaited path keys its gate flip on', () => {
       expect(SYNC_INITIAL_SYNC_TRIGGER).toBeDefined();
