@@ -621,6 +621,15 @@ describe('TaskBulkActionService', () => {
       expect(multiSelect.clear).toHaveBeenCalledTimes(1);
     });
 
+    it('leaves nothing pending when the selection ended before the bulk menu closed', async () => {
+      multiSelect.isTouchSelectionMode.set(true);
+      select([t('a', { tagIds: [] })]);
+      await service.toggleTag('x');
+      service.onSelectionEnded();
+      service.onBulkMenuClosed();
+      expect(multiSelect.clear).not.toHaveBeenCalled();
+    });
+
     it('is not ended by closing the bulk menu when no tag was toggled', () => {
       multiSelect.isTouchSelectionMode.set(true);
       select([t('a', { tagIds: ['x'] })]);

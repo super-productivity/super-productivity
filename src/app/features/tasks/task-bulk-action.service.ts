@@ -348,6 +348,11 @@ export class TaskBulkActionService {
     }
   }
 
+  /** The selection ended before the bulk menu closed: nothing is left to end. */
+  onSelectionEnded(): void {
+    this._isFinishPendingOnMenuClose = false;
+  }
+
   /** The bulk menu closed: end a touch selection that a tag toggle kept open. */
   onBulkMenuClosed(): void {
     if (!this._isFinishPendingOnMenuClose) {

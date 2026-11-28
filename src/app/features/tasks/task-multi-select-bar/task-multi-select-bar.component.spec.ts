@@ -58,6 +58,7 @@ describe('TaskMultiSelectBarComponent', () => {
             hasDeadline: signal(false),
             hasEstimatable: signal(false),
             onBulkMenuClosed: jasmine.createSpy('onBulkMenuClosed'),
+            onSelectionEnded: jasmine.createSpy('onSelectionEnded'),
           },
         },
         {
@@ -228,6 +229,64 @@ describe('TaskMultiSelectBarComponent', () => {
     multiSelect.clear();
     fixture.detectChanges();
     tick(500);
+  }));
+
+  it('closes the tag submenu when the selection ends with the menus open (#11943)', fakeAsync(() => {
+    const panels = (): number =>
+      document.querySelectorAll('.cdk-overlay-container .mat-mdc-menu-panel').length;
+    const bulk = TestBed.inject(TaskBulkActionService);
+    multiSelect.enterTouchSelectionMode('a');
+    fixture.detectChanges();
+    const moreBtn = Array.from(
+      fixture.nativeElement.querySelectorAll('.bar button') as NodeListOf<HTMLElement>,
+    ).find((b) => b.textContent?.includes('more_horiz'));
+    moreBtn!.click();
+    fixture.detectChanges();
+    tick();
+    fixture.componentInstance.onMenuOpened();
+    Array.from(
+      document.querySelectorAll<HTMLElement>('.cdk-overlay-container [mat-menu-item]'),
+    )
+      .find((el) => el.textContent?.includes(T.F.TASK.CMP.TOGGLE_TAGS))!
+      .click();
+    fixture.detectChanges();
+    tick();
+    expect(panels()).toBe(2);
+    (bulk.onSelectionEnded as jasmine.Spy).calls.reset();
+
+    // The tagged rows left the view: the bar and its trigger go away, and
+    // Material disposes the bulk menu without emitting `closed`.
+    multiSelect.clear();
+    fixture.detectChanges();
+    tick(500);
+
+    expect(panels()).toBe(0);
+    expect(bulk.onSelectionEnded).toHaveBeenCalled();
+    expect(bulk.onBulkMenuClosed).not.toHaveBeenCalled();
+    expect(taskFocusService.isTaskContextMenuOpen()).toBeFalse();
+    expect(taskFocusService.closeActiveTaskContextMenu()).toBeNull();
+  }));
+
+  it('keeps a menu opened at a row open when the selection ends', fakeAsync(() => {
+    const panels = (): number =>
+      document.querySelectorAll('.cdk-overlay-container .mat-mdc-menu-panel').length;
+    multiSelect.toggle('a');
+    fixture.detectChanges();
+    fixture.componentInstance.positionedTrigger()!.openMenu();
+    fixture.componentInstance.onMenuOpened();
+    fixture.detectChanges();
+    tick();
+
+    multiSelect.clear();
+    fixture.detectChanges();
+    tick(500);
+
+    expect(panels()).toBe(1);
+    expect(taskFocusService.isTaskContextMenuOpen()).toBeTrue();
+    taskFocusService.closeActiveTaskContextMenu()!();
+    fixture.detectChanges();
+    tick(500);
+    expect(panels()).toBe(0);
   }));
 
   it('clears the selection when the bar is destroyed', () => {

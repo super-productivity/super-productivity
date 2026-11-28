@@ -8,6 +8,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import {
@@ -158,6 +159,12 @@ export class TaskMultiSelectBarComponent {
       .subscribe(() => this.multiSelect.clear());
 
     effect(() => {
+      if (!this.multiSelect.isSelecting()) {
+        untracked(() => this._onSelectionEnded());
+      }
+    });
+
+    effect(() => {
       const request = this.multiSelect.menuOpenRequest();
       if (!request) {
         return;
@@ -188,6 +195,32 @@ export class TaskMultiSelectBarComponent {
 
   clear(): void {
     this.multiSelect.clear();
+  }
+
+  /**
+   * The selection can end while the bulk menu is open, e.g. when a tag toggle
+   * removes every selected task from the current tag's view. The bar and its
+   * `actionsTrigger` are then removed, and Material disposes that trigger's menu
+   * without emitting `closed`: a submenu it opened stays on screen (#11943) and
+   * `onMenuClosed()` never runs. Do its work here. A menu opened at a row
+   * (`positionedTrigger`) stays open and closes on its own.
+   */
+  private _onSelectionEnded(): void {
+    if (this.positionedTrigger()?.menuOpen) {
+      return;
+    }
+    for (const trigger of [
+      this._estimateTrigger(),
+      this._tagTrigger(),
+      this._projectTrigger(),
+    ]) {
+      trigger?.closeMenu();
+    }
+    if (this._taskFocusService.closeActiveTaskContextMenu() === this._closeBulkMenu) {
+      this._taskFocusService.closeActiveTaskContextMenu.set(null);
+      this._taskFocusService.isTaskContextMenuOpen.set(false);
+    }
+    this.bulk.onSelectionEnded();
   }
 
   /**
