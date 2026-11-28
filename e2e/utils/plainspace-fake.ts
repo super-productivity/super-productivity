@@ -101,6 +101,8 @@ export interface FakePlainspace {
    * members endpoint either (404).
    */
   isOldServer: boolean;
+  /** Whether the team list advertises creation and rename support. */
+  canEditTeamTasks: boolean;
   patches: FakePatch[];
   /** The other members of the space, as `GET /spaces/:id/members` lists them. */
   members: { id: string; displayName: string }[];
@@ -175,6 +177,7 @@ export const installFakePlainspace = async (
     isCreateServerError: false,
     patchConflictError: null,
     isOldServer: false,
+    canEditTeamTasks: true,
     patches: [],
     members: [{ id: 'member-bob', displayName: 'Bob' }],
     afterPatch: null,
@@ -215,7 +218,7 @@ export const installFakePlainspace = async (
       route.fulfill({ status, headers: cors, json: body });
     const taskMatch = path.match(/^\/tasks\/([^/]+)$/);
     const claimMatch = path.match(/^\/tasks\/([^/]+)\/claim$/);
-    const teamTasksMatch = path.match(/^\/spaces\/([^/]+)\/team-tasks$/);
+    const teamTasksMatch = path.match(/^\/spaces\/([^/]+)\/team-tasks(?:\/([^/]+))?$/);
     const token = (req.headers()['authorization'] ?? '').replace(/^Bearer /, '');
     const memberId = server.memberIdsByToken.get(token) ?? DEFAULT_MEMBER.id;
     const getAssigneeId = (id: string): string | undefined =>
@@ -276,11 +279,35 @@ export const installFakePlainspace = async (
       await json(200, {
         members: server.members.filter((member) => member.id !== memberId),
       });
-    } else if (teamTasksMatch && req.method() === 'GET' && !server.isOldServer) {
+    } else if (teamTasksMatch && !server.isOldServer) {
       const spaceId = decodeURIComponent(teamTasksMatch[1]);
       const space = server.spaces.find((sp) => sp.id === spaceId || sp.slug === spaceId);
       if (!space) {
         await json(404, { error: 'Space not found' });
+        return;
+      }
+      const taskId = teamTasksMatch[2] && decodeURIComponent(teamTasksMatch[2]);
+      if (req.method() !== 'GET') {
+        if (!server.canEditTeamTasks) {
+          await json(404, { error: 'Not found' });
+          return;
+        }
+        const { title } = req.postDataJSON() as { title?: unknown };
+        if (typeof title !== 'string' || !title.trim()) {
+          await json(422, { error: 'Validation failed' });
+        } else if (req.method() === 'POST' && !taskId) {
+          const task = server.addClaimableTask(crypto.randomUUID(), title);
+          await json(201, { task });
+        } else if (
+          req.method() === 'PATCH' &&
+          taskId &&
+          server.tasks.get(taskId)?.projectId === space.id
+        ) {
+          server.remoteEdit(taskId, { title });
+          await json(200, { task: server.tasks.get(taskId) });
+        } else {
+          await json(404, { error: 'Not found' });
+        }
         return;
       }
       const spaceTasks = [...server.tasks.values()].filter(
@@ -300,6 +327,7 @@ export const installFakePlainspace = async (
         });
       await json(200, {
         tasks,
+        ...(server.canEditTeamTasks ? { canEditTeamTasks: true } : {}),
         assignedTaskIds: spaceTasks
           .filter((task) => getAssigneeId(task.id) === memberId)
           .map((task) => task.id),

@@ -44,6 +44,44 @@
   line-height: var(--line-height-normal);
 }
 
+.task-menu-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-half);
+  max-inline-size: 100%;
+  min-block-size: var(--s4);
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible,
+  &[aria-expanded='true'] {
+    color: var(--link-color);
+  }
+}
+
+.menu-cue {
+  flex: none;
+  inline-size: 1em;
+  block-size: 1em;
+  font-size: var(--font-size-md);
+  color: var(--text-color-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .claim-task:not(:hover, :focus-within)
+    .task-menu-title[aria-expanded='false']
+    .menu-cue {
+    visibility: hidden;
+  }
+}
+
 .recurring-icon {
   inline-size: 1em;
   block-size: 1em;

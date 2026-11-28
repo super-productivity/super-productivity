@@ -1,9 +1,11 @@
 import type { Page, Response } from '@playwright/test';
+import type { Task, TaskState } from '../../../src/app/features/tasks/task.model';
 import { expect, test } from '../../fixtures/test.fixture';
 import { ProjectPage } from '../../pages/project.page';
 import {
   addPlainspaceProvider,
   installFakePlainspace,
+  PLAINSPACE_SPACE,
 } from '../../utils/plainspace-fake';
 import {
   assertNoRuntimeBrowserErrors,
@@ -20,6 +22,7 @@ const PROJECT = 'Help Center';
 const TASK_ID = '4d9dd8a6-25aa-4807-9cfc-037eddb37a9e';
 const TITLE = 'Update the pricing FAQ';
 const CLAIM_PATH = `/api/integration/tasks/${TASK_ID}/claim`;
+const TEAM_TASKS_PATH = `/api/integration/spaces/${PLAINSPACE_SPACE.id}/team-tasks`;
 
 const openSharedProject = async (page: Page, token: string): Promise<void> => {
   const project = new ProjectPage(page);
@@ -77,7 +80,18 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
 
   await expect(everyone).toBeChecked();
   await expect(teammateTask.getByText(/Maya/)).toBeVisible();
-  await expect(teammateTask.getByRole('button')).toHaveCount(0);
+  const titleButton = teammateTask.getByRole('button', {
+    name: 'More actions — Review the setup guide',
+  });
+  const cue = titleButton.locator('.menu-cue');
+  await everyone.focus();
+  await page.mouse.move(0, 0);
+  await expect(cue).toBeHidden();
+  await teammateTask.hover();
+  await expect(cue).toBeVisible();
+  await titleButton.focus();
+  await page.mouse.move(0, 0);
+  await expect(cue).toBeVisible();
   await expect(
     teammateTask.getByRole('link', {
       name: 'Open in Plainspace — Review the setup guide',
@@ -235,6 +249,179 @@ test('an older server keeps owned work in Only mine and unassigned work claimabl
   await page.getByRole('radio', { name: 'Only mine', exact: true }).click();
   await expect(mine.getByText('You', { exact: true })).toBeVisible();
   await expect(claimRow(page)).toHaveCount(0);
+});
+
+test('Everyone can add and rename Plainspace tasks without importing or assigning them', async ({
+  page,
+}) => {
+  const server = await installFakePlainspace(page);
+  await openSharedProject(page, 'pat_alice');
+
+  const headerMenu = page.getByRole('button', {
+    name: 'More actions — Plainspace tasks',
+  });
+  const addTask = page.getByRole('menuitem', {
+    name: 'Add unassigned task',
+    exact: true,
+  });
+  const rename = page.getByRole('menuitem', { name: 'Rename', exact: true });
+  const dialog = page.getByRole('dialog');
+  const input = dialog.getByRole('textbox');
+  const newTitle = 'Proofread the setup guide';
+  const heading = page.getByRole('heading', { name: 'Plainspace tasks', exact: true });
+  await heading.click({ button: 'right' });
+  await expect(addTask).toBeVisible();
+  await expect(rename).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await headerMenu.press('Enter');
+  await expect(rename).toHaveCount(0);
+  await expect(addTask).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(input).toBeFocused();
+  await expect(dialog).toHaveAccessibleName('Add unassigned task');
+  await expect(input).toHaveValue('');
+  const add = dialog.getByRole('button', { name: 'Add', exact: true });
+  await expect(add).toBeDisabled();
+  await input.fill('   ');
+  await input.press('Enter');
+  await expect(add).toBeDisabled();
+  await input.fill(newTitle);
+  const teammate = server.addAssignedTask('teammate-task', `  ${TITLE}  `, 'member-bob');
+  const teammatePath = `${TEAM_TASKS_PATH}/${teammate.id}`;
+  const teammateRenames: unknown[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'PATCH' && request.url().endsWith(teammatePath)) {
+      teammateRenames.push(request.postDataJSON());
+    }
+  });
+  const created = page.waitForResponse(
+    (res) => res.url().endsWith(TEAM_TASKS_PATH) && res.request().method() === 'POST',
+  );
+  await input.press('Enter');
+  const createResponse = await created;
+  await expect(headerMenu).toBeFocused();
+  expect(createResponse.status()).toBe(201);
+  expect(createResponse.request().postDataJSON()).toEqual({ title: newTitle });
+  const createdTask = [...server.tasks.values()].find((task) => task.title === newTitle)!;
+  await expect(
+    previewRow(page, newTitle).getByRole('button', { name: `Claim ${newTitle}` }),
+  ).toBeVisible();
+
+  await previewRow(page, TITLE).getByRole('link').click({ button: 'right' });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await previewRow(page, TITLE).click({ button: 'right' });
+  await addTask.click();
+  await expect(input).toHaveValue('');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(previewRow(page, TITLE)).toBeFocused();
+
+  await previewRow(page, TITLE)
+    .getByRole('button', { name: `More actions — ${TITLE}`, exact: true })
+    .press('Enter');
+  await rename.press('Enter');
+  await expect(dialog).toHaveAccessibleName(`Rename ${TITLE}`);
+  await expect(input).toHaveValue(teammate.title);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    previewRow(page, TITLE).getByRole('button', { name: `More actions — ${TITLE}` }),
+  ).toBeFocused();
+
+  for (const task of [createdTask, teammate]) {
+    const oldTitle = task.title.trim();
+    const title = `${oldTitle} before launch`;
+    await previewRow(page, oldTitle).click({ button: 'right' });
+    await rename.click();
+    await expect(input).toHaveValue(task.title);
+    await input.fill(title);
+    const renamed = page.waitForResponse(
+      (res) =>
+        res.url().endsWith(`${TEAM_TASKS_PATH}/${task.id}`) &&
+        res.request().method() === 'PATCH',
+    );
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    const renameResponse = await renamed;
+    expect(renameResponse.status()).toBe(200);
+    expect(renameResponse.request().postDataJSON()).toEqual({ title });
+    await expect(previewRow(page, title)).toBeVisible();
+    await expect(previewRow(page, oldTitle)).toHaveCount(0);
+  }
+  expect(teammateRenames).toEqual([{ title: `${TITLE} before launch` }]);
+
+  expect([...server.claimableIds]).toEqual([createdTask.id]);
+  expect([...server.teammateAssignments]).toEqual([[teammate.id, 'member-bob']]);
+  expect(server.assignedIds.size).toBe(0);
+  const localTasks = await page.evaluate(() => {
+    const { store } = (
+      window as unknown as {
+        __e2eTestHelpers: {
+          store: {
+            subscribe: (next: (state: { tasks: TaskState }) => void) => {
+              unsubscribe: () => void;
+            };
+          };
+        };
+      }
+    ).__e2eTestHelpers;
+    let tasks: (Task | undefined)[] = [];
+    store
+      .subscribe((state) => (tasks = Object.values(state.tasks.entities)))
+      .unsubscribe();
+    return tasks.map((task) => task?.issueId);
+  });
+  expect(localTasks).not.toContain(createdTask.id);
+  expect(localTasks).not.toContain(teammate.id);
+
+  await page.getByRole('radio', { name: 'Only mine', exact: true }).click();
+  await expect(headerMenu).toHaveCount(0);
+});
+
+test.describe('shared task menus on touchscreens', () => {
+  test.use({ hasTouch: true });
+
+  test('exposes the header and task actions at phone width', async ({ page }) => {
+    const server = await installFakePlainspace(page);
+    const title = 'Review the updated getting started guide before the release';
+    server.addClaimableTask(TASK_ID, title);
+    await openSharedProject(page, 'pat_alice');
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    const heading = page.getByRole('heading', { name: 'Plainspace tasks', exact: true });
+    await heading.getByRole('button').tap();
+    await expect(
+      page.getByRole('menuitem', { name: 'Add unassigned task' }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    const titleButton = previewRow(page, title).getByRole('button', {
+      name: `More actions — ${title}`,
+    });
+    const ellipsis = titleButton.locator('.menu-cue');
+    await expect(ellipsis).toBeInViewport();
+    await expect(ellipsis).toBeVisible();
+    await ellipsis.tap();
+    await expect(
+      page.getByRole('menuitem', { name: 'Rename', exact: true }),
+    ).toBeVisible();
+  });
+});
+
+test('a team list without write support keeps previews read-only', async ({ page }) => {
+  const server = await installFakePlainspace(page);
+  server.canEditTeamTasks = false;
+  server.addAssignedTask('teammate-task', 'Review the setup guide', 'member-bob');
+  server.addClaimableTask(TASK_ID, TITLE);
+  await openSharedProject(page, 'pat_alice');
+
+  await expect(previewRow(page, 'Review the setup guide').getByText(/Bob/)).toBeVisible();
+  await expect(
+    claimRow(page).getByRole('button', { name: `Claim ${TITLE}` }),
+  ).toBeVisible();
+  await previewRow(page, 'Review the setup guide').click({ button: 'right' });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'More actions — Plainspace tasks' }),
+  ).toHaveCount(0);
 });
 
 test('Only mine shows tasks assigned to me while their local import is pending', async ({

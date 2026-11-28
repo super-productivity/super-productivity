@@ -67,12 +67,45 @@ h2 {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: var(--s) var(--s-half);
+  gap: var(--s-half) var(--s);
+  padding-block-end: var(--s-half);
+  border-block-end: var(--task-separator);
 
   h2 {
     margin: 0;
     font-size: var(--font-size-md);
     font-weight: var(--font-weight-semibold);
+  }
+
+  .team-menu-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s);
+    min-block-size: var(--s5);
+    padding: 0 var(--s-half);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible,
+    &[aria-expanded='true'] {
+      background: var(--state-hover);
+    }
+
+    mat-icon {
+      font-size: var(--font-size-lg);
+      inline-size: 1em;
+      block-size: 1em;
+      color: var(--text-color-muted);
+    }
+  }
+
+  compact-segmented-control {
+    margin-inline-start: auto;
   }
 }
 

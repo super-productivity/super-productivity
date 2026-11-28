@@ -12,13 +12,20 @@ import {
   output,
   signal,
   SimpleChanges,
+  viewChild,
   viewChildren,
 } from '@angular/core';
+import { MatMenu, MatMenuModule } from '@angular/material/menu';
+import { MatDialog } from '@angular/material/dialog';
+import { firstValueFrom } from 'rxjs';
+import { DialogPromptComponent } from '../../../ui/dialog-prompt/dialog-prompt.component';
+import { DIALOG_AUTO_FOCUS_TYPING } from '../../../util/dialog-auto-focus';
+import { PLAINSPACE_MAX_TITLE_LENGTH } from '../../issue/providers/plainspace/plainspace-sync-adapter.service';
 import { MatIcon } from '@angular/material/icon';
 import { MatButton } from '@angular/material/button';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatTooltip } from '@angular/material/tooltip';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { T } from '../../../t.const';
 import { PlainspaceSharedTask } from '../plainspace-shared-task.model';
 import { PlainspaceClaimPoolService } from '../plainspace-claim-pool.service';
@@ -32,12 +39,22 @@ import { PlainspaceClaimPoolService } from '../plainspace-claim-pool.service';
   templateUrl: './claim-pool.component.html',
   styleUrls: ['./claim-pool.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIcon, MatButton, MatProgressSpinner, MatTooltip, TranslatePipe],
+  imports: [
+    MatIcon,
+    MatButton,
+    MatMenuModule,
+    MatProgressSpinner,
+    MatTooltip,
+    TranslatePipe,
+  ],
 })
 export class PlainspaceClaimPoolComponent implements OnChanges {
   readonly T = T;
   readonly tasks = input<PlainspaceSharedTask[]>([]);
   readonly projectId = input<string>('');
+  readonly canEditTeamTasks = input(false);
+  readonly actionsMenu = viewChild(MatMenu);
+  readonly savingTitle = signal(false);
   readonly claimed = output<string>();
   readonly focusList = output<void>();
   readonly openLocalCopy = output<string>();
@@ -45,6 +62,8 @@ export class PlainspaceClaimPoolComponent implements OnChanges {
   private readonly _claimButtons = viewChildren('claimButton', {
     read: ElementRef<HTMLButtonElement>,
   });
+  private readonly _dialog = inject(MatDialog);
+  private readonly _translate = inject(TranslateService);
   private readonly _document = inject(DOCUMENT);
   private readonly _host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly _injector = inject(Injector);
@@ -92,6 +111,47 @@ export class PlainspaceClaimPoolComponent implements OnChanges {
       },
       { injector: this._injector },
     );
+  }
+
+  async editTitle(origin: HTMLElement, task?: PlainspaceSharedTask): Promise<void> {
+    if (!this.canEditTeamTasks() || this.savingTitle() || task?.isMine) return;
+    const provider = this._claimPoolService.providerForProject(this.projectId());
+    if (!provider) return;
+
+    const dialog = this._dialog.open<DialogPromptComponent, unknown, string>(
+      DialogPromptComponent,
+      {
+        autoFocus: DIALOG_AUTO_FOCUS_TYPING,
+        restoreFocus: origin,
+        width: '400px',
+        ariaLabel: task
+          ? `${this._translate.instant(T.G.RENAME)} ${task.title}`
+          : this._translate.instant(T.PLAINSPACE.ADD_UNASSIGNED_TASK),
+        data: {
+          placeholder: task ? T.G.TITLE : T.PLAINSPACE.ADD_UNASSIGNED_TASK,
+          txtValue: task?.title,
+          saveTxt: task ? T.G.SAVE : T.G.ADD,
+          maxLength: PLAINSPACE_MAX_TITLE_LENGTH,
+          requireNonBlank: true,
+        },
+      },
+    );
+    const title = await firstValueFrom(dialog.afterClosed());
+    if (!title?.trim() || title === task?.title || this._destroyRef.destroyed) {
+      return;
+    }
+
+    this.savingTitle.set(true);
+    try {
+      await this._claimPoolService.saveTeamTaskTitle(
+        this.projectId(),
+        provider,
+        title,
+        task?.id,
+      );
+    } finally {
+      this.savingTitle.set(false);
+    }
   }
 
   async claim(task: PlainspaceSharedTask): Promise<void> {

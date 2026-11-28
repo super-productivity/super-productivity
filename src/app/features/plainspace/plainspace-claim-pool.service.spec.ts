@@ -91,7 +91,13 @@ describe('PlainspaceClaimPoolService', () => {
     createdTasks$ = new Subject();
     apiSpy = jasmine.createSpyObj<PlainspaceApiService>(
       'PlainspaceApiService',
-      ['getUnclaimedTasks$', 'getMyTasks$', 'getTeamTasks$', 'claimTask$'],
+      [
+        'getUnclaimedTasks$',
+        'getMyTasks$',
+        'getTeamTasks$',
+        'claimTask$',
+        'saveTeamTaskTitle$',
+      ],
       { createdTasks$: createdTasks$.asObservable() },
     );
     apiSpy.getUnclaimedTasks$.and.returnValue(of([issue('ps-102'), issue('ps-105')]));
@@ -287,6 +293,66 @@ describe('PlainspaceClaimPoolService', () => {
       status: 'loading',
       tasks: [],
     });
+    subscription.unsubscribe();
+  });
+
+  it('saves an open edit when only provider preferences have changed', async () => {
+    store.overrideSelector(selectEnabledIssueProviders, [
+      { ...PLAINSPACE_PROVIDER, isAutoPoll: true },
+    ]);
+    store.refreshState();
+    apiSpy.saveTeamTaskTitle$.and.returnValue(of(undefined));
+
+    await service.saveTeamTaskTitle('proj-1', PLAINSPACE_PROVIDER, 'New title', 'task');
+
+    expect(apiSpy.saveTeamTaskTitle$).toHaveBeenCalledOnceWith(
+      PLAINSPACE_PROVIDER,
+      'New title',
+      'task',
+    );
+  });
+
+  it('discards an open edit when the project now points to another space', async () => {
+    store.overrideSelector(selectEnabledIssueProviders, [
+      { ...PLAINSPACE_PROVIDER, spaceId: 'space-2' },
+    ]);
+    store.refreshState();
+
+    await service.saveTeamTaskTitle('proj-1', PLAINSPACE_PROVIDER, 'New title', 'task');
+
+    expect(apiSpy.saveTeamTaskTitle$).not.toHaveBeenCalled();
+  });
+
+  it('refreshes the team list after a refused edit so a stale row can disappear', async () => {
+    apiSpy.getTeamTasks$.and.returnValues(
+      of({ ...teamFeed([teamTask('removed')]), canEditTeamTasks: true }),
+      of({ ...teamFeed([]), canEditTeamTasks: true }),
+    );
+    apiSpy.saveTeamTaskTitle$.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 404 })),
+    );
+    const pool = jasmine.createSpy('pool');
+    const subscription = service.teamOverviewForProject$('proj-1').subscribe(pool);
+
+    await service.saveTeamTaskTitle(
+      'proj-1',
+      PLAINSPACE_PROVIDER,
+      'New title',
+      'removed',
+    );
+
+    expect(snackSpy.open).toHaveBeenCalledWith({
+      type: 'ERROR',
+      msg: T.PLAINSPACE.TEAM_SAVE_FAILED,
+    });
+    expect(pool.calls.mostRecent().args[0]).toEqual(
+      jasmine.objectContaining({
+        canEditTeamTasks: true,
+        tasks: [],
+        assignedTaskIds: new Set(),
+      }),
+    );
+    expect(addTaskFromIssueSpy).not.toHaveBeenCalled();
     subscription.unsubscribe();
   });
 

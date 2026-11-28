@@ -160,7 +160,7 @@ export class PlainspaceApiService {
 
   /** Open tasks and the caller's assigned IDs in the bound space. */
   getTeamTasks$(cfg: PlainspaceCfg): Observable<SPTeamTasksResponse> {
-    const url = `${this._base(cfg)}/spaces/${encodeURIComponent(cfg.spaceId ?? '')}/team-tasks`;
+    const url = this._teamTasksUrl(cfg);
     return this._http.get<unknown>(url, { headers: this._headers(cfg) }).pipe(
       map((res) => {
         if (!isTeamTasksResponse(res)) {
@@ -173,6 +173,19 @@ export class PlainspaceApiService {
         return res;
       }),
     );
+  }
+
+  /** Team-list writes never claim a task or announce a personal task creation. */
+  saveTeamTaskTitle$(
+    cfg: PlainspaceCfg,
+    title: string,
+    taskId?: string,
+  ): Observable<unknown> {
+    const url = this._teamTasksUrl(cfg);
+    const options = { headers: this._headers(cfg) };
+    return taskId
+      ? this._http.patch(`${url}/${encodeURIComponent(taskId)}`, { title }, options)
+      : this._http.post(url, { title }, options);
   }
 
   /** Unclaimed (unassigned, not-done) tasks in this space — the claim pool. */
@@ -331,6 +344,10 @@ export class PlainspaceApiService {
     );
   }
 
+  private _teamTasksUrl(cfg: PlainspaceCfg): string {
+    return `${this._base(cfg)}/spaces/${encodeURIComponent(cfg.spaceId ?? '')}/team-tasks`;
+  }
+
   private _base(cfg: PlainspaceCfg): string {
     return `${cfg.host}/api/integration`;
   }
@@ -478,6 +495,7 @@ export interface PlainspaceTeamTask {
 }
 
 export interface SPTeamTasksResponse {
+  canEditTeamTasks?: boolean;
   tasks: PlainspaceTeamTask[];
   assignedTaskIds: string[];
 }

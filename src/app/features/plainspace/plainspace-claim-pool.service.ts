@@ -41,7 +41,7 @@ import {
   PlainspaceTeamOverview,
 } from './plainspace-shared-task.model';
 
-interface ClaimPoolRefresh {
+interface OverviewRefresh {
   provider: IssueProviderPlainspace;
   claimedTaskId?: string;
 }
@@ -60,7 +60,7 @@ const isTransientReadFailure = (err: unknown): boolean =>
   err instanceof HttpErrorResponse && (err.status === 0 || err.status >= 500);
 
 /**
- * Read-only Plainspace previews for a shared project. A successful claim assigns
+ * Remote Plainspace tasks for a shared project. A successful claim assigns
  * an unassigned task to the signed-in user and imports it as a local task.
  */
 @Injectable({ providedIn: 'root' })
@@ -72,9 +72,12 @@ export class PlainspaceClaimPoolService {
   private _snackService = inject(SnackService);
   private readonly _isOnline$ = inject(IS_ONLINE$);
   private readonly _issueSyncState = inject(IssueSyncStateService);
+  private readonly _enabledProviders = this._store.selectSignal(
+    selectEnabledIssueProviders,
+  );
   private readonly _activeTasks = this._store.selectSignal(selectAllTasks);
 
-  private readonly _claimRefresh$ = new Subject<ClaimPoolRefresh>();
+  private readonly _overviewRefresh$ = new Subject<OverviewRefresh>();
 
   teamOverviewForProject$(projectId: string): Observable<PlainspaceTeamOverview | null> {
     // Editing any issue provider re-emits the list; collapse to this project's
@@ -97,7 +100,7 @@ export class PlainspaceClaimPoolService {
           status: 'loading',
         };
         const assignmentChanges$ = merge(
-          this._claimRefresh$.pipe(
+          this._overviewRefresh$.pipe(
             filter(
               (change) =>
                 change.provider.id === provider.id &&
@@ -136,15 +139,41 @@ export class PlainspaceClaimPoolService {
     );
   }
 
+  async saveTeamTaskTitle(
+    projectId: string,
+    provider: IssueProviderPlainspace,
+    title: string,
+    taskId?: string,
+  ): Promise<void> {
+    const current = this.providerForProject(projectId);
+    if (
+      !current ||
+      current.id !== provider.id ||
+      !isSameSpaceAccount(current, provider)
+    ) {
+      return;
+    }
+    try {
+      await firstValueFrom(
+        this._plainspaceApiService.saveTeamTaskTitle$(provider, title, taskId),
+      );
+    } catch {
+      this._snackService.open({ type: 'ERROR', msg: T.PLAINSPACE.TEAM_SAVE_FAILED });
+    } finally {
+      this._overviewRefresh$.next({ provider });
+    }
+  }
+
+  providerForProject(projectId: string): IssueProviderPlainspace | undefined {
+    return this._findProvider(this._enabledProviders(), projectId);
+  }
+
   /**
    * Claims an unclaimed task in Plainspace and returns the linked SP task ID
    * when that task is in this project.
    */
   async claim(projectId: string, taskId: string): Promise<string | undefined> {
-    const providers = await firstValueFrom(
-      this._store.select(selectEnabledIssueProviders),
-    );
-    const provider = this._findProvider(providers, projectId);
+    const provider = this.providerForProject(projectId);
     if (!provider) {
       return;
     }
@@ -166,7 +195,7 @@ export class PlainspaceClaimPoolService {
         msg: unavailableMessage ?? T.PLAINSPACE.CLAIM_REQUEST_FAILED,
       });
       if (unavailableMessage) {
-        this._claimRefresh$.next({ provider });
+        this._overviewRefresh$.next({ provider });
       }
       return;
     }
@@ -202,7 +231,7 @@ export class PlainspaceClaimPoolService {
       this._snackService.open({ type: 'ERROR', msg: T.PLAINSPACE.CLAIM_IMPORT_FAILED });
       return undefined;
     } finally {
-      this._claimRefresh$.next({ provider, claimedTaskId: claimed.id });
+      this._overviewRefresh$.next({ provider, claimedTaskId: claimed.id });
     }
   }
 
@@ -300,10 +329,11 @@ export class PlainspaceClaimPoolService {
     const overview$ = provider.spaceId
       ? this._plainspaceApiService.getTeamTasks$(provider).pipe(
           map(
-            ({ tasks, assignedTaskIds }): OverviewRead => ({
+            ({ tasks, assignedTaskIds, canEditTeamTasks }): OverviewRead => ({
               providerId: provider.id,
               tasks: tasks.map((task) => ({ ...task, isDone: false })),
               status: 'ready',
+              ...(canEditTeamTasks === true && { canEditTeamTasks }),
               assignedTaskIds: new Set(assignedTaskIds),
             }),
           ),

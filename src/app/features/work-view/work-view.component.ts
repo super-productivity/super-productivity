@@ -375,6 +375,7 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   isOverdueHidden = signal(!!localStorage.getItem(LS.OVERDUE_TASKS_HIDDEN));
   isRepeatCfgsHidden = signal(!!localStorage.getItem(LS.REPEAT_CFGS_HIDDEN));
 
+  readonly teamPool = viewChild(PlainspaceClaimPoolComponent);
   readonly teamOverview = input<PlainspaceTeamOverview | null>(null);
   readonly teamRows = input<PlainspaceSharedTask[]>([]);
   readonly localSubtaskParents = input<TaskWithSubTasks[]>([]);

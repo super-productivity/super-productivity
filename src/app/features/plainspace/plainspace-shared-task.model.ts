@@ -1,7 +1,7 @@
 import { InjectionToken } from '@angular/core';
 import type { Task } from '../tasks/task.model';
 
-/** A read-only Plainspace preview. Only a successful claim imports a local task. */
+/** A remote Plainspace task in the shared project list. Only a successful claim imports a local task. */
 export interface PlainspaceSharedTask {
   id: string;
   title: string;
@@ -19,6 +19,7 @@ export interface PlainspaceSharedTask {
 }
 
 export interface PlainspaceTeamOverview {
+  canEditTeamTasks?: boolean;
   providerId: string;
   tasks: PlainspaceSharedTask[];
   status: 'ready' | 'loading' | 'unavailable';

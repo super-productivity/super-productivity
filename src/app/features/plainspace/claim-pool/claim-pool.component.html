@@ -1,10 +1,33 @@
 @for (task of tasks(); track task.id) {
   @let isClaiming = claimingIds().has(task.id);
-  <div class="claim-task">
+  @let editable = canEditTeamTasks() && !task.isMine;
+  <div
+    #row
+    class="claim-task"
+    [attr.tabindex]="editable ? -1 : null"
+    [matContextMenuTriggerFor]="actions"
+    [matContextMenuTriggerData]="{ task, origin: row }"
+    [matContextMenuTriggerDisabled]="!editable"
+  >
     <mat-icon class="team-icon">{{ task.assignee ? 'person' : 'group' }}</mat-icon>
     <div class="task-label">
       <div class="claim-title">
-        <span [id]="'claim-title-' + task.id">{{ task.title }}</span>
+        @if (editable) {
+          <button
+            type="button"
+            #titleButton
+            class="task-menu-title focus-ring"
+            [attr.aria-label]="(T.G.MORE_ACTIONS | translate) + ' — ' + task.title"
+            [matTooltip]="T.G.MORE_ACTIONS | translate"
+            [matMenuTriggerFor]="actions"
+            [matMenuTriggerData]="{ task, origin: titleButton }"
+          >
+            <span [id]="'claim-title-' + task.id">{{ task.title }}</span>
+            <mat-icon class="menu-cue">more_horiz</mat-icon>
+          </button>
+        } @else {
+          <span [id]="'claim-title-' + task.id">{{ task.title }}</span>
+        }
         @if (task.isRecurring) {
           <mat-icon
             class="recurring-icon"
@@ -28,6 +51,7 @@
               [href]="task.url"
               target="_blank"
               rel="noopener"
+              (contextmenu)="$event.stopPropagation()"
               [attr.aria-label]="
                 (T.PLAINSPACE.OPEN_IN_PLAINSPACE | translate) + ' — ' + task.title
               "
@@ -77,3 +101,30 @@
     }
   </div>
 }
+
+<mat-menu #actions="matMenu">
+  <ng-template
+    matMenuContent
+    let-task="task"
+    let-origin="origin"
+  >
+    @if (task) {
+      <button
+        mat-menu-item
+        [disabled]="savingTitle()"
+        (click)="editTitle(origin, task)"
+      >
+        <mat-icon>edit</mat-icon>
+        {{ T.G.RENAME | translate }}
+      </button>
+    }
+    <button
+      mat-menu-item
+      [disabled]="savingTitle()"
+      (click)="editTitle(origin)"
+    >
+      <mat-icon>add</mat-icon>
+      {{ T.PLAINSPACE.ADD_UNASSIGNED_TASK | translate }}
+    </button>
+  </ng-template>
+</mat-menu>
