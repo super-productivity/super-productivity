@@ -101,6 +101,7 @@
         <div
           #taskListRegion
           class="task-list-wrapper"
+          [class.is-sections-board]="isSectionsBoard()"
           [attr.role]="teamOverview() ? 'region' : null"
           [attr.tabindex]="teamOverview() ? -1 : null"
           [attr.aria-label]="teamOverview() ? (T.MH.TASK_LIST | translate) : null"
@@ -252,23 +253,26 @@
               @let bySection = undoneTasksBySection();
               <div
                 class="sections-wrapper"
+                [class.is-horizontal-board]="isSectionsBoard()"
                 data-section-selection-scope
                 cdkDropList
                 [cdkDropListEnterPredicate]="acceptSectionDragOnly"
                 (cdkDropListDropped)="dropSection($event)"
               >
-                <div class="no-section">
-                  <task-list
-                    [tasks]="bySection.noSection"
-                    [listId]="'PARENT'"
-                    [listModelId]="'UNDONE'"
-                    [noTasksMsg]="
-                      undoneTasks().length
-                        ? (T.WW.NO_TASKS_IN_MAIN_LIST | translate)
-                        : undefined
-                    "
-                  ></task-list>
-                </div>
+                @if (!isSectionsBoard() || bySection.noSection.length) {
+                  <div class="no-section">
+                    <task-list
+                      [tasks]="bySection.noSection"
+                      [listId]="'PARENT'"
+                      [listModelId]="'UNDONE'"
+                      [noTasksMsg]="
+                        undoneTasks().length
+                          ? (T.WW.NO_TASKS_IN_MAIN_LIST | translate)
+                          : undefined
+                      "
+                    ></task-list>
+                  </div>
+                }
                 @for (section of sections(); track section.id) {
                   <div
                     class="section-container"

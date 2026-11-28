@@ -21,6 +21,7 @@ import {
 import { Task, TaskWithSubTasks } from '../../features/tasks/task.model';
 import { T } from '../../t.const';
 import { fastArrayCompare } from '../../util/fast-array-compare';
+import { GlobalConfigService } from '../../features/config/global-config.service';
 
 @Component({
   selector: 'work-view-page',
@@ -39,6 +40,7 @@ export class ProjectTaskPageComponent {
   workContextService = inject(WorkContextService);
   private readonly _projectService = inject(ProjectService);
   private readonly _plainspaceClaimPoolService = inject(PlainspaceClaimPoolService);
+  private readonly _configService = inject(GlobalConfigService);
 
   readonly T = T;
 
@@ -161,6 +163,12 @@ export class ProjectTaskPageComponent {
   readonly currentProject = toSignal(this._projectService.currentProject$, {
     initialValue: null,
   });
+
+  readonly isProjectKanban = computed(
+    () =>
+      this.currentProject()?.projectViewState === 'kanban' &&
+      !!this._configService.appFeatures()?.isBoardsEnabled,
+  );
 
   restoreProject(): void {
     const project = this.currentProject();

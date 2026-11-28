@@ -323,6 +323,8 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
     this.customizerService.groupTasksBySelectedGroup(this.laterTodayTasks()),
   );
   undoneTasks = input.required<TaskWithSubTasks[]>();
+  // Project/Today board mode: the same sections, side by side instead of stacked.
+  isSectionsBoard = input<boolean>(false);
   customizedUndoneTasks = toSignal(
     this.customizerService.customizeUndoneTasks(toObservable(this.undoneTasks)),
     { initialValue: INITIAL_CUSTOMIZED_UNDONE_TASKS },
