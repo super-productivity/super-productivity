@@ -350,16 +350,25 @@ describe('TaskTimeSyncService', () => {
       expect(dispatchSpy).not.toHaveBeenCalled();
     });
 
+    // Undoing the delete of a subtask: the child returns to subTaskIds, and the
+    // parent keeps its time.
+    const restoreChild = (restored: Task): Action =>
+      TaskSharedActions.restoreDeletedTask({
+        task: { ...restored, subTasks: [] },
+        parentContext: { parentTaskId: parent.id, subTaskIds: [restored.id] },
+        tagTaskIdMap: {},
+        deletedTaskEntities: { [restored.id]: restored },
+      });
+
     it('keeps pending time when a first child comes back without a recalculation', () => {
       const restored = createTask('restored', { parentId: parent.id });
-      // Like undoing a delete: the child returns, the parent keeps its time.
       commit(
         {
           ...before,
           ids: [parent.id, restored.id],
           entities: { parent: { ...parent, subTaskIds: [restored.id] }, restored },
         },
-        { type: '[Task Shared] restoreDeletedTask' },
+        restoreChild(restored),
       );
       service.flush();
 
@@ -369,17 +378,17 @@ describe('TaskTimeSyncService', () => {
     });
 
     it('moves nothing when an unchecked op may have attached a child first', () => {
-      const restored = createTask('restored', { parentId: parent.id });
+      const attached = createTask('attached', { parentId: parent.id });
       const child = createTask('child', { parentId: parent.id });
       const operations: Operation[] = [
         {
-          id: 'restore',
+          id: 'lww',
           clientId: 'B',
-          actionType: '[Task Shared] restoreDeletedTask' as ActionType,
-          opType: OpType.Create,
+          actionType: '[TASK] LWW Update' as ActionType,
+          opType: OpType.Update,
           entityType: 'TASK',
-          entityId: restored.id,
-          payload: { task: restored },
+          entityId: attached.id,
+          payload: { ...attached },
           vectorClock: { B: 1 },
           timestamp: 1,
           schemaVersion: 1,
@@ -400,6 +409,56 @@ describe('TaskTimeSyncService', () => {
       commit(
         {
           ...before,
+          ids: [parent.id, attached.id, child.id],
+          entities: {
+            parent: { ...parent, subTaskIds: [attached.id, child.id], timeSpent: 0 },
+            attached,
+            child,
+          },
+          currentTaskId: child.id,
+        },
+        bulkApplyOperations({ operations }),
+      );
+
+      expect(changes).toBe(1);
+      expect(dispatchSpy).not.toHaveBeenCalled();
+    });
+
+    it('judges a restore before addSubTask in one bulk by the restore', () => {
+      const restored = createTask('restored', { parentId: parent.id });
+      const child = createTask('child', { parentId: parent.id });
+      const restore = restoreChild(restored);
+      const operations: Operation[] = [
+        {
+          id: 'restore',
+          clientId: 'B',
+          actionType: restore.type as ActionType,
+          opType: OpType.Update,
+          entityType: 'TASK',
+          entityId: restored.id,
+          payload: restore,
+          vectorClock: { B: 1 },
+          timestamp: 1,
+          schemaVersion: 1,
+        },
+        {
+          id: 'add',
+          clientId: 'B',
+          actionType: addSubTask.type as ActionType,
+          opType: OpType.Create,
+          entityType: 'TASK',
+          entityId: child.id,
+          payload: addSubTask({ task: child, parentId: parent.id }),
+          vectorClock: { B: 2 },
+          timestamp: 2,
+          schemaVersion: 1,
+        },
+      ];
+      // The restored child came first, so the added one inherits nothing and
+      // addSubTask sets the parent to the subtask sum.
+      commit(
+        {
+          ...before,
           ids: [parent.id, restored.id, child.id],
           entities: {
             parent: { ...parent, subTaskIds: [restored.id, child.id], timeSpent: 0 },
@@ -413,6 +472,58 @@ describe('TaskTimeSyncService', () => {
 
       expect(changes).toBe(1);
       expect(dispatchSpy).not.toHaveBeenCalled();
+    });
+
+    it('sends pending time to the first subtask when a restore follows in one bulk', () => {
+      const restored = createTask('restored', { parentId: parent.id });
+      const child = createTask('child', { parentId: parent.id });
+      const restore = restoreChild(restored);
+      const operations: Operation[] = [
+        {
+          id: 'add',
+          clientId: 'B',
+          actionType: addSubTask.type as ActionType,
+          opType: OpType.Create,
+          entityType: 'TASK',
+          entityId: child.id,
+          payload: addSubTask({ task: child, parentId: parent.id }),
+          vectorClock: { B: 1 },
+          timestamp: 1,
+          schemaVersion: 1,
+        },
+        {
+          id: 'restore',
+          clientId: 'B',
+          actionType: restore.type as ActionType,
+          opType: OpType.Update,
+          entityType: 'TASK',
+          entityId: restored.id,
+          payload: restore,
+          vectorClock: { B: 2 },
+          timestamp: 2,
+          schemaVersion: 1,
+        },
+      ];
+      // The added child inherited the parent's time; the restore then only
+      // put its sibling back into subTaskIds.
+      commit(
+        {
+          ...before,
+          ids: [parent.id, restored.id, child.id],
+          entities: {
+            parent: { ...parent, subTaskIds: [restored.id, child.id] },
+            restored,
+            child: { ...child, timeSpent: 5000, timeSpentOnDay: { [day]: 5000 } },
+          },
+          currentTaskId: child.id,
+        },
+        bulkApplyOperations({ operations }),
+      );
+
+      expect(changes).toBe(1);
+      expect(dispatchSpy).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({ taskId: child.id, duration: 5000 }),
+      );
     });
 
     it('drops pending time when an existing task moves under the tracked task', () => {

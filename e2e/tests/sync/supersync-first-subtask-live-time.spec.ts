@@ -303,3 +303,161 @@ test.describe('@supersync Existing task converted under the tracked task', () =>
     }
   });
 });
+
+// The other order of a restore and an add in one downloaded batch: the added
+// subtask inherits the tracked parent's time, then undoing a delete brings an
+// old sibling back. The restore only puts the sibling back into the parent's
+// subtask list, so the pending batch still belongs to the inheriting subtask.
+test.describe('@supersync First subtask added before a deleted sibling comes back', () => {
+  test('keeps the unsynced time on the inheriting subtask on both devices', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    test.setTimeout(180000);
+    const parentName = `Parent-${testRunId}`;
+    const siblingName = `Sibling-${testRunId}`;
+    const childName = `Child-${testRunId}`;
+    const clients: SimulatedE2EClient[] = [];
+    const fixedNow = Date.now();
+    try {
+      const config = getSuperSyncConfig(await createTestUser(testRunId));
+      for (const name of ['A', 'B']) {
+        const client = await createSimulatedClient(browser, baseURL!, name, testRunId);
+        clients.push(client);
+        await client.sync.setupSuperSync(config);
+        await client.page.evaluate(blockBackgroundSync);
+        await client.page.addInitScript(blockBackgroundSync);
+        if (name === 'A') {
+          await client.workView.addTask(parentName);
+          await client.workView.addSubTask(
+            getTaskElement(client, parentName).first(),
+            siblingName,
+          );
+        }
+        await client.sync.syncAndWait();
+        await waitForTask(client.page, siblingName);
+      }
+      const [a, b] = clients;
+      const parentId = await getTaskElement(a, parentName)
+        .first()
+        .getAttribute('data-task-id');
+      const siblingId = await getSubtaskElement(a, siblingName)
+        .first()
+        .getAttribute('data-task-id');
+      expect(parentId).toBeTruthy();
+      expect(siblingId).toBeTruthy();
+
+      // B deletes the only subtask and keeps what its undo needs. Both devices
+      // then see the parent without subtasks.
+      const restorePayload = await b.page.evaluate(
+        ([id, parentTaskId]) =>
+          new Promise<unknown>((resolve) => {
+            const { store } = (
+              window as unknown as {
+                __e2eTestHelpers: {
+                  store: {
+                    subscribe: (
+                      cb: (state: {
+                        tasks: { entities: Record<string, unknown> };
+                      }) => void,
+                    ) => { unsubscribe: () => void };
+                  };
+                };
+              }
+            ).__e2eTestHelpers;
+            const subscription = store.subscribe((state) => {
+              window.setTimeout(() => subscription.unsubscribe());
+              const task = state.tasks.entities[id] as Record<string, unknown>;
+              // What the undo snack of a subtask delete restores
+              // (undo-task-delete.meta-reducer.ts).
+              resolve({
+                task: { ...task, subTasks: [] },
+                parentContext: { parentTaskId, subTaskIds: [id] },
+                tagTaskIdMap: {},
+                deletedTaskEntities: { [id]: task },
+              });
+            });
+          }),
+        [siblingId!, parentId!],
+      );
+      const bSibling = getSubtaskElement(b, siblingName).first();
+      await bSibling.focus();
+      await b.page.keyboard.press('Backspace');
+      await b.page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Delete', exact: true })
+        .click();
+      await expect(getSubtaskElement(b, siblingName)).toHaveCount(0);
+      await b.sync.syncAndWait();
+      await a.sync.syncAndWait();
+      await expect(getSubtaskElement(a, siblingName)).toHaveCount(0);
+
+      // Well below the five-minute batch: the tracked time exists only on A.
+      await a.page.clock.setFixedTime(fixedNow);
+      // Let the real interval consume the baseline before tracking starts.
+      await a.page.waitForTimeout(1100);
+      await startTimeTracking(a, parentName);
+      await a.page.clock.setFixedTime(fixedNow + 5000);
+      await waitForTaskTimeSpent(a, parentName);
+      expect((await readTimeSpent(a.page, parentId!))!.timeSpent).toBe(5000);
+
+      // B adds the first subtask, then undoes the delete. Both ops reach A in
+      // the same batch, the add first.
+      await b.workView.addSubTask(getTaskElement(b, parentName).first(), childName);
+      const childId = await getSubtaskElement(b, childName)
+        .first()
+        .getAttribute('data-task-id');
+      expect(childId).toBeTruthy();
+      // The action the undo snack dispatches (task-ui.effects.ts), without
+      // racing its five-second window across two syncs.
+      await b.page.evaluate((payload) => {
+        const task = (payload as { task: { id: string } }).task;
+        (
+          window as unknown as {
+            __e2eTestHelpers: { store: { dispatch: (action: unknown) => void } };
+          }
+        ).__e2eTestHelpers.store.dispatch({
+          type: '[Task Shared] restoreDeletedTask',
+          ...(payload as object),
+          meta: {
+            isPersistent: true,
+            entityType: 'TASK',
+            entityId: task.id,
+            opType: 'UPD',
+          },
+        });
+      }, restorePayload);
+      await expect(getSubtaskElement(b, siblingName).first()).toBeVisible();
+      await b.sync.syncAndWait();
+      await a.sync.syncAndWait();
+      await expect(getSubtaskElement(a, siblingName).first()).toBeVisible();
+
+      const trackedChild = getSubtaskElement(a, childName).first();
+      await expect(trackedChild).toHaveClass(/isCurrent/);
+      await trackedChild.focus();
+      await trackedChild.press('y');
+      await expect(trackedChild).not.toHaveClass(/isCurrent/);
+      await a.page.clock.setSystemTime(Date.now());
+      for (let round = 0; round < 2; round++) {
+        for (const client of clients) await client.sync.syncAndWait();
+      }
+
+      const childTime = await readTimeSpent(a.page, childId!);
+      expect(childTime!.timeSpent).toBe(5000);
+      const parentTime = await readTimeSpent(a.page, parentId!);
+      for (const client of clients) {
+        for (const isReloaded of [false, true]) {
+          if (isReloaded) {
+            await client.page.reload();
+            await waitForAppReady(client.page);
+          }
+          expect(await readTimeSpent(client.page, childId!)).toEqual(childTime);
+          expect(await readTimeSpent(client.page, parentId!)).toEqual(parentTime);
+        }
+      }
+    } finally {
+      for (const client of clients) await closeClient(client);
+    }
+  });
+});

@@ -56,9 +56,10 @@ export class TaskTimeSyncService {
         // The task got its first subtask. addSubTask, moveSubTask and
         // convertToSubTask replace its time with the subtask sum, so its pending
         // batch either moved into an inheriting subtask (send it for that one)
-        // or is gone here (drop it, so other devices don't add it back). Other
-        // paths (undoing a delete, a plugin batch, an LWW parentId) keep the
-        // parent's time, and with it the batch.
+        // or is gone here (drop it, so other devices don't add it back). The
+        // first op that attached a child decides. Undoing a delete only puts
+        // the child back into subTaskIds, and so do a plugin batch or an LWW
+        // parentId: alone, they keep the parent's time and with it the batch.
         const outcome = this._getFirstSubTaskOutcome(
           current.action,
           id,
@@ -78,13 +79,15 @@ export class TaskTimeSyncService {
 
   /**
    * What happened to a parent's time when this action gave it its first
-   * subtasks. The subtask inherited it only when the first op that attached a
-   * child, at its position in a remote bulk, created it without time of its
-   * own, like `addSubTask`'s reducer decides. The creation payload counts,
-   * because later remote additive deltas replace the inherited map, and
-   * explicit pasted time must never receive the parent's pending batch. A child
-   * attached by an op not checked here may have come first, so then nothing
-   * inherits.
+   * subtasks. The first op that attached a child, at its position in a remote
+   * bulk, decides, like the reducers do. The subtask inherited the time only
+   * when that op is an `addSubTask` without time of its own; the creation
+   * payload counts, because later remote additive deltas replace the inherited
+   * map, and explicit pasted time must never receive the parent's pending
+   * batch. A later sibling, such as one an undone delete brings back, changes
+   * nothing about that. A child attached by an op not checked here may have
+   * come first, so then nothing inherits. When no op that recalculates the
+   * parent attached a child, the parent keeps its time and its batch.
    */
   private _getFirstSubTaskOutcome(
     action: Action,
@@ -98,7 +101,7 @@ export class TaskTimeSyncService {
             ...(extractActionPayload(op.payload) as object),
           }))
         : [action];
-    const attached: { childId: string; inherits: boolean }[] = [];
+    const attached: { childId: string; inherits: boolean; recalculates: boolean }[] = [];
     for (const candidate of actions) {
       if (candidate.type === addSubTask.type) {
         const { task, parentId: target } = candidate as ReturnType<typeof addSubTask>;
@@ -108,6 +111,7 @@ export class TaskTimeSyncService {
             inherits:
               attached.length === 0 &&
               Object.keys(task.timeSpentOnDay || {}).length === 0,
+            recalculates: true,
           });
         }
       } else if (candidate.type === TaskSharedActions.convertToSubTask.type) {
@@ -115,16 +119,26 @@ export class TaskTimeSyncService {
           typeof TaskSharedActions.convertToSubTask
         >;
         if (targetParentId === parentId) {
-          attached.push({ childId: taskId, inherits: false });
+          attached.push({ childId: taskId, inherits: false, recalculates: true });
         }
       } else if (candidate.type === moveSubTask.type) {
         const { taskId, targetTaskId } = candidate as ReturnType<typeof moveSubTask>;
         if (targetTaskId === parentId) {
-          attached.push({ childId: taskId, inherits: false });
+          attached.push({ childId: taskId, inherits: false, recalculates: true });
+        }
+      } else if (candidate.type === TaskSharedActions.restoreDeletedTask.type) {
+        // Undoing a subtask delete only puts the child back into subTaskIds.
+        const { parentContext, deletedTaskEntities } = candidate as ReturnType<
+          typeof TaskSharedActions.restoreDeletedTask
+        >;
+        if (parentContext?.parentTaskId === parentId) {
+          for (const childId of Object.keys(deletedTaskEntities)) {
+            attached.push({ childId, inherits: false, recalculates: false });
+          }
         }
       }
     }
-    if (attached.length === 0) {
+    if (!attached.some((entry) => entry.recalculates)) {
       return 'kept';
     }
     const isEveryChildChecked = childIds.every((childId) =>
