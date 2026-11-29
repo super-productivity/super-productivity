@@ -1,10 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { SyncLog } from '../../../core/log';
 import { T } from '../../../t.const';
 import {
+  ConnectHttpError,
   ConnectRequest,
   ConnectUnsupportedError,
   SignInOutcome,
@@ -15,6 +16,7 @@ import {
 } from '../super-sync-connect/super-sync-connect.service';
 import { DialogSyncCfgComponent } from '../dialog-sync-cfg/dialog-sync-cfg.component';
 import { DialogSyncSetupComponent } from './dialog-sync-setup.component';
+import { CertTrustService } from '../../../features/issue/cert-trust.service';
 
 const BASE = 'https://sync.example.com';
 const REQUEST: ConnectRequest = {
@@ -30,11 +32,25 @@ describe('DialogSyncSetupComponent', () => {
   let connect: jasmine.SpyObj<SuperSyncConnectService>;
   let dialogRef: jasmine.SpyObj<MatDialogRef<DialogSyncSetupComponent>>;
   let matDialog: jasmine.SpyObj<MatDialog>;
+  let certTrust: jasmine.SpyObj<CertTrustService>;
   // The pending wait: the test decides when and how the browser answers.
   let answer: (outcome: SignInOutcome) => void;
   let isCancelled: () => boolean;
 
   const text = (): string => fixture.nativeElement.textContent;
+  const expectStartWarning = (
+    stage: string,
+    status: number | null,
+    reason?: string,
+  ): void => {
+    expect(SyncLog.warn).toHaveBeenCalledOnceWith(
+      `SuperSync sign-in failed during ${stage}`,
+      {
+        status,
+        reason,
+      },
+    );
+  };
   const settle = async (): Promise<void> => {
     await fixture.whenStable();
     fixture.detectChanges();
@@ -60,6 +76,10 @@ describe('DialogSyncSetupComponent', () => {
     });
     dialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
     matDialog = jasmine.createSpyObj('MatDialog', ['open']);
+    certTrust = jasmine.createSpyObj<CertTrustService>('CertTrustService', [
+      'setPendingConfig',
+    ]);
+    certTrust.setPendingConfig.and.resolveTo();
     spyOn(SyncLog, 'warn');
 
     await TestBed.configureTestingModule({
@@ -72,6 +92,7 @@ describe('DialogSyncSetupComponent', () => {
         { provide: SuperSyncConnectService, useValue: connect },
         { provide: MatDialogRef, useValue: dialogRef },
         { provide: MatDialog, useValue: matDialog },
+        { provide: CertTrustService, useValue: certTrust },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(DialogSyncSetupComponent);
@@ -177,12 +198,64 @@ describe('DialogSyncSetupComponent', () => {
     expect(dialogRef.close).toHaveBeenCalledWith(true);
   });
 
-  it('stays on the first step with an error when the server is unreachable', async () => {
-    connect.start.and.rejectWith(new TypeError('Failed to fetch'));
+  it('logs why Chromium rejected the request without copying its URL', async () => {
+    component.editServer();
+    component.serverInput = 'https://user:pass@sync.example/private?token=secret';
+    connect.start.and.callFake(async (baseUrl) => {
+      // Constructing a Request with credentials throws before anything is sent.
+      new Request(baseUrl);
+      throw new Error('Expected a credential-bearing URL to be rejected');
+    });
     await component.signIn();
     expect(component.step()).toBe('choose');
     expect(component.errorKey()).toBe(T.F.SYNC.D_SIGN_IN.START_FAILED);
     expect(connect.waitForApproval).not.toHaveBeenCalled();
+    expectStartWarning('request', null, 'URL contains credentials');
+  });
+
+  it('keeps the native diagnostic code without logging its message', async () => {
+    connect.start.and.rejectWith(
+      Object.assign(new Error('Unable to resolve host "private.example"'), {
+        code: 'UnknownHostException',
+      }),
+    );
+    await component.signIn();
+    expectStartWarning('request', null, 'UnknownHostException');
+  });
+
+  it('identifies a certificate setup failure without exporting arbitrary error details', async () => {
+    certTrust.setPendingConfig.and.rejectWith(
+      Object.assign(new Error('private certificate path'), {
+        code: 'private-code',
+        name: 'private-name',
+      }),
+    );
+    await component.signIn();
+    certTrust.setPendingConfig.and.resolveTo();
+    expect(connect.start).not.toHaveBeenCalled();
+    expectStartWarning('certificate setup', null);
+  });
+
+  it('keeps the generic fetch diagnostic a browser can report', async () => {
+    connect.start.and.rejectWith(new TypeError('Failed to fetch'));
+    await component.signIn();
+    expectStartWarning('request', null, 'Failed to fetch');
+  });
+
+  it('says the server answered, with the HTTP status, when it refuses the request', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('en', {
+      [T.F.SYNC.D_SIGN_IN.START_FAILED_HTTP]: '{{host}} answered HTTP {{status}}',
+    });
+    translate.use('en');
+    connect.start.and.rejectWith(new ConnectHttpError(403));
+    await component.signIn();
+    fixture.detectChanges();
+    expect(component.step()).toBe('choose');
+    expect(component.errorKey()).toBe(T.F.SYNC.D_SIGN_IN.START_FAILED_HTTP);
+    expect(text()).toContain('sync.example.com answered HTTP 403');
+    expect(connect.waitForApproval).not.toHaveBeenCalled();
+    expectStartWarning('request', 403);
   });
 
   it('signs in to a changed server, and refuses an invalid address', async () => {
@@ -197,6 +270,28 @@ describe('DialogSyncSetupComponent', () => {
     await settle();
     expect(connect.start).toHaveBeenCalledWith('https://own.example.com');
     expect(component.host()).toBe('own.example.com');
+  });
+
+  it('trusts the chosen server before the first request, until the dialog closes (#11097)', async () => {
+    let resolveTrust!: () => void;
+    certTrust.setPendingConfig.and.returnValue(
+      new Promise<void>((resolve) => (resolveTrust = resolve)),
+    );
+    component.editServer();
+    component.serverInput = 'https://own.example.com/';
+    void component.signIn();
+    await Promise.resolve();
+
+    expect(certTrust.setPendingConfig).toHaveBeenCalledWith(component, {
+      baseUrl: 'https://own.example.com',
+    });
+    expect(connect.start).not.toHaveBeenCalled();
+    resolveTrust();
+    await settle();
+    expect(connect.start).toHaveBeenCalledWith('https://own.example.com');
+
+    fixture.destroy();
+    expect(certTrust.setPendingConfig).toHaveBeenCalledWith(component, null);
   });
 
   it('leads to the settings for other providers', async () => {

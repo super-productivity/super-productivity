@@ -105,6 +105,19 @@ describe('ViewEditorSectionComponent', () => {
     expect(el.querySelector('view-add-rule-chip')).not.toBeNull();
   });
 
+  it('keeps the rules in place when a list switches to a board (only the bar is added)', async () => {
+    const el = await render({}, false);
+    const card = el.querySelector('.card');
+    const body = el.querySelector('.section-body');
+
+    fixture.componentRef.setInput('isShowTitle', true);
+    fixture.detectChanges();
+
+    expect(el.querySelector('.section-header')).not.toBeNull();
+    expect(el.querySelector('.card')).toBe(card);
+    expect(el.querySelector('.section-body')).toBe(body);
+  });
+
   it('shows a card with a drag handle and the title as text', async () => {
     const el = await render();
 
@@ -424,6 +437,21 @@ describe('ViewEditorSectionComponent', () => {
       filterInput().dispatchEvent(escape);
       expect(keepEscape).not.toHaveBeenCalled();
     });
+  });
+
+  it('says a section without rules lists every task, until a rule is added', async () => {
+    const el = await render();
+    expect(text(el)).toContain(T.F.BOARDS.EDITOR.NO_RULES_HINT);
+
+    fixture.componentRef.setInput('panel', {
+      ...DEFAULT_PANEL_CFG,
+      id: 'p',
+      title: 'Next',
+      taskDoneState: BoardPanelCfgTaskDoneState.UnDone,
+    });
+    fixture.detectChanges();
+    expect(text(el)).not.toContain(T.F.BOARDS.EDITOR.NO_RULES_HINT);
+    expect(emitted).toEqual([]);
   });
 
   it('shows the completion help only for a Done section with tag rules', async () => {
