@@ -322,5 +322,18 @@
       "downloadUrl": "https://github.com/ptrckmgl/sp-gamify/releases/download/v1.1.1/sp-gamify.zip",
       "sha256": "6471e6b58b6557bf957772aec9afaa0529fc05554a7048fce19bca50845d728e"
     }
+  },
+  {
+  "name": "Focus Stats",
+  "shortDescription": "Stats dashboard with period comparison, growth trend, records, activity map, completion punchcard and habits (from simple counters).",
+  "url": "https://github.com/mahdifn13/Focus-Stats",
+  "author": "mahdifn13",
+  "authorUrl": "https://github.com/mahdifn13",
+  "id": "focus-stats",
+  "release": {
+    "version": "1.0.0",
+    "downloadUrl": "https://github.com/mahdifn13/Focus-Stats/releases/download/v1.0.0/focus-stats-1.0.0.zip",
+    "sha256": "355041dfe15276190ea7764b754b7c129b44c28703cdebf54d5c93acd835c6d8"
   }
+}
 ]
