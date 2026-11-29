@@ -127,6 +127,7 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
   await detailPanel.getByRole('button', { name: 'Notes / Checklist' }).click();
   const editor = notes.locator('.cm-content');
   await editor.click();
+  await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText(noteText);
   await editor.blur();
   await expect(notes).toContainText(noteText);
