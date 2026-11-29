@@ -1,10 +1,12 @@
 import { InjectionToken } from '@angular/core';
 import type { Task } from '../tasks/task.model';
+import type { PlainspaceMember } from '../issue/providers/plainspace/plainspace-api.service';
 
-/** A read-only Plainspace preview. Only a successful claim imports a local task. */
+/** A remote Plainspace task in the shared project list. Only a successful claim imports a local task. */
 export interface PlainspaceSharedTask {
   id: string;
   title: string;
+  scheduledAt?: string | null;
   isDone: boolean;
   isMine?: boolean;
   /** ID of the retained local task when this preview takes its place in the project. */
@@ -15,10 +17,13 @@ export interface PlainspaceSharedTask {
    * commitment is visible up front. The cadence stays Plainspace-side. */
   isRecurring: boolean;
   /** Null when unassigned. The legacy claim pool omits this field. */
-  assignee?: { id: string; displayName: string } | null;
+  assignee?: PlainspaceMember | null;
 }
 
 export interface PlainspaceTeamOverview {
+  canScheduleTeamTasks?: boolean;
+  canEditTeamTasks?: boolean;
+  canAssignUnclaimedTasks?: boolean;
   providerId: string;
   tasks: PlainspaceSharedTask[];
   status: 'ready' | 'loading' | 'unavailable';
@@ -27,6 +32,10 @@ export interface PlainspaceTeamOverview {
   /** Ownership confirmed by a local write since the last successful snapshot. */
   locallyAssignedTaskIds?: ReadonlySet<string>;
 }
+
+export type PlainspaceTeamTaskEdit =
+  | { title: string }
+  | { taskId: string; changes: { title: string } | { scheduledAt: string | null } };
 
 /** View-only ownership and visibility for native rows inside the shared project. */
 export const PLAINSPACE_PROJECT_ROWS = new InjectionToken<{

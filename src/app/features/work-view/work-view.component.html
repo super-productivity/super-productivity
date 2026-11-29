@@ -106,9 +106,34 @@
           [attr.aria-label]="teamOverview() ? (T.MH.TASK_LIST | translate) : null"
         >
           @if (teamOverview(); as team) {
+            @let actions = teamPool()?.actionsMenu() ?? null;
+            @let canAdd = team.canEditTeamTasks && !onlyMine();
             <div class="team-toolbar">
-              <h2>
-                {{ T.PLAINSPACE.TEAM_OVERVIEW | translate }}
+              @let teamTitle = T.PLAINSPACE.TEAM_TASKS | translate;
+              <h2
+                #teamHeading
+                [attr.aria-label]="teamTitle"
+                [attr.tabindex]="canAdd ? -1 : null"
+                [matContextMenuTriggerFor]="actions"
+                [matContextMenuTriggerData]="{ origin: teamHeading }"
+                [matContextMenuTriggerDisabled]="!canAdd"
+              >
+                @if (canAdd) {
+                  <button
+                    #teamMenuButton
+                    type="button"
+                    class="team-menu-title focus-ring"
+                    [attr.aria-label]="(T.G.MORE_ACTIONS | translate) + ' — ' + teamTitle"
+                    [matTooltip]="T.G.MORE_ACTIONS | translate"
+                    [matMenuTriggerFor]="actions"
+                    [matMenuTriggerData]="{ origin: teamMenuButton }"
+                  >
+                    {{ teamTitle }}
+                    <mat-icon>more_horiz</mat-icon>
+                  </button>
+                } @else {
+                  {{ teamTitle }}
+                }
               </h2>
               <compact-segmented-control
                 [ariaLabel]="T.PLAINSPACE.TEAM_OVERVIEW | translate"
@@ -374,6 +399,9 @@
           @if (teamOverview()) {
             <plainspace-claim-pool
               [tasks]="teamRows()"
+              [canEditTeamTasks]="teamOverview()?.canEditTeamTasks === true"
+              [canAssignUnclaimedTasks]="teamOverview()?.canAssignUnclaimedTasks === true"
+              [canScheduleTeamTasks]="teamOverview()?.canScheduleTeamTasks === true"
               [projectId]="workContextService.activeWorkContextId || ''"
               (claimed)="focusClaimedTask($event)"
               (focusList)="taskListRegion.focus()"

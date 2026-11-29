@@ -3375,6 +3375,7 @@
     "WEEK": "Week"
   },
   "PLAINSPACE": {
+    "ADD_UNASSIGNED_TASK": "Add unassigned task",
     "CLAIM": "Claim",
     "CLAIM_ALREADY_TAKEN": "Someone else already claimed this task.",
     "CLAIM_IMPORT_FAILED": "Task claimed in Plainspace. Super Productivity couldn't add it to your list.",
@@ -3498,6 +3499,8 @@
     "ONLY_MINE": "Only mine",
     "TEAM_LOADING": "Loading team tasks…",
     "TEAM_OVERVIEW": "Team overview",
+    "TEAM_SAVE_FAILED": "Couldn’t save this task in Plainspace. Check the shared list before trying again.",
+    "TEAM_TASKS": "Plainspace tasks",
     "TEAM_UNAVAILABLE": "Team assignments are currently unavailable.",
     "UNASSIGNED": "Unassigned"
   },
