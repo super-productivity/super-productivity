@@ -23,7 +23,10 @@ import {
 } from 'rxjs/operators';
 import { selectEnabledIssueProviders } from '../issue/store/issue-provider.selectors';
 import { IssueProvider, IssueProviderPlainspace } from '../issue/issue.model';
-import { PlainspaceApiService } from '../issue/providers/plainspace/plainspace-api.service';
+import {
+  PlainspaceApiService,
+  PlainspaceMember,
+} from '../issue/providers/plainspace/plainspace-api.service';
 import { PlainspaceHandoffService } from '../issue/providers/plainspace/plainspace-handoff.service';
 import { PlainspaceIssue } from '../issue/providers/plainspace/plainspace-issue.model';
 import { PlainspaceCfg } from '../issue/providers/plainspace/plainspace.model';
@@ -38,6 +41,7 @@ import { IS_ONLINE$ } from '../../util/is-online.token';
 import { pollWhileOnline } from '../../util/poll-while-online';
 import {
   PlainspaceSharedTask,
+  PlainspaceTeamTaskEdit,
   PlainspaceTeamOverview,
 } from './plainspace-shared-task.model';
 
@@ -139,23 +143,19 @@ export class PlainspaceClaimPoolService {
     );
   }
 
-  async saveTeamTaskTitle(
+  async saveTeamTask(
     projectId: string,
     provider: IssueProviderPlainspace,
-    title: string,
-    taskId?: string,
+    edit: PlainspaceTeamTaskEdit,
   ): Promise<void> {
-    const current = this.providerForProject(projectId);
-    if (
-      !current ||
-      current.id !== provider.id ||
-      !isSameSpaceAccount(current, provider)
-    ) {
+    if (!this._isCurrentProvider(projectId, provider)) {
       return;
     }
     try {
       await firstValueFrom(
-        this._plainspaceApiService.saveTeamTaskTitle$(provider, title, taskId),
+        'taskId' in edit
+          ? this._plainspaceApiService.patchTeamTask$(provider, edit.taskId, edit.changes)
+          : this._plainspaceApiService.createTeamTask$(provider, edit.title),
       );
     } catch {
       this._snackService.open({ type: 'ERROR', msg: T.PLAINSPACE.TEAM_SAVE_FAILED });
@@ -166,6 +166,49 @@ export class PlainspaceClaimPoolService {
 
   providerForProject(projectId: string): IssueProviderPlainspace | undefined {
     return this._findProvider(this._enabledProviders(), projectId);
+  }
+
+  async assignUnclaimedTask(
+    projectId: string,
+    provider: IssueProviderPlainspace,
+    taskId: string,
+    member: PlainspaceMember,
+  ): Promise<void> {
+    if (!this._isCurrentProvider(projectId, provider)) return;
+    try {
+      await firstValueFrom(
+        this._plainspaceApiService.patchTeamTask$(provider, taskId, {
+          assigneeId: member.id,
+        }),
+      );
+      this._snackService.open({
+        type: 'SUCCESS',
+        msg: T.PLAINSPACE.HANDOFF.ASSIGNED,
+        translateParams: { name: member.displayName },
+      });
+    } catch (err) {
+      let msg = T.PLAINSPACE.HANDOFF.FAILED;
+      if (err instanceof HttpErrorResponse) {
+        if (err.status === 409) msg = T.PLAINSPACE.CLAIM_ALREADY_TAKEN;
+        if (err.status === 404) {
+          msg =
+            err.error?.error === 'Member not found'
+              ? T.PLAINSPACE.HANDOFF.MEMBER_LEFT
+              : T.PLAINSPACE.CLAIM_UNAVAILABLE;
+        }
+      }
+      this._snackService.open({ type: 'ERROR', msg });
+    } finally {
+      this._overviewRefresh$.next({ provider });
+    }
+  }
+
+  private _isCurrentProvider(
+    projectId: string,
+    provider: IssueProviderPlainspace,
+  ): boolean {
+    const current = this.providerForProject(projectId);
+    return current?.id === provider.id && isSameSpaceAccount(current, provider);
   }
 
   /**
@@ -321,6 +364,7 @@ export class PlainspaceClaimPoolService {
               title: issue.title,
               isDone: issue.isDone,
               url: issue.url,
+              ...(issue.scheduledAt && { scheduledAt: issue.scheduledAt }),
               isRecurring: issue.isRecurring,
             }),
           ),
@@ -329,11 +373,19 @@ export class PlainspaceClaimPoolService {
     const overview$ = provider.spaceId
       ? this._plainspaceApiService.getTeamTasks$(provider).pipe(
           map(
-            ({ tasks, assignedTaskIds, canEditTeamTasks }): OverviewRead => ({
+            ({
+              tasks,
+              assignedTaskIds,
+              canEditTeamTasks,
+              canAssignUnclaimedTasks,
+              canScheduleTeamTasks,
+            }): OverviewRead => ({
               providerId: provider.id,
               tasks: tasks.map((task) => ({ ...task, isDone: false })),
               status: 'ready',
               ...(canEditTeamTasks === true && { canEditTeamTasks }),
+              ...(canAssignUnclaimedTasks === true && { canAssignUnclaimedTasks }),
+              ...(canScheduleTeamTasks === true && { canScheduleTeamTasks }),
               assignedTaskIds: new Set(assignedTaskIds),
             }),
           ),

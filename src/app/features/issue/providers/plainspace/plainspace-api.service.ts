@@ -176,16 +176,24 @@ export class PlainspaceApiService {
   }
 
   /** Team-list writes never claim a task or announce a personal task creation. */
-  saveTeamTaskTitle$(
+  createTeamTask$(cfg: PlainspaceCfg, title: string): Observable<unknown> {
+    return this._http.post(
+      this._teamTasksUrl(cfg),
+      { title },
+      { headers: this._headers(cfg) },
+    );
+  }
+
+  patchTeamTask$(
     cfg: PlainspaceCfg,
-    title: string,
-    taskId?: string,
+    taskId: string,
+    changes: { title: string } | { scheduledAt: string | null } | { assigneeId: string },
   ): Observable<unknown> {
-    const url = this._teamTasksUrl(cfg);
-    const options = { headers: this._headers(cfg) };
-    return taskId
-      ? this._http.patch(`${url}/${encodeURIComponent(taskId)}`, { title }, options)
-      : this._http.post(url, { title }, options);
+    return this._http.patch(
+      `${this._teamTasksUrl(cfg)}/${encodeURIComponent(taskId)}`,
+      changes,
+      { headers: this._headers(cfg) },
+    );
   }
 
   /** Unclaimed (unassigned, not-done) tasks in this space — the claim pool. */
@@ -480,6 +488,8 @@ export interface PlainspaceTaskPatch {
 export interface PlainspaceMember {
   id: string;
   displayName: string;
+  /** Supplied for assignees by newer team overview endpoints. */
+  color?: string;
 }
 
 interface SPSpaceMembersResponse {
@@ -489,13 +499,16 @@ interface SPSpaceMembersResponse {
 export interface PlainspaceTeamTask {
   id: string;
   title: string;
+  scheduledAt?: string | null;
   isRecurring: boolean;
   url: string;
   assignee: PlainspaceMember | null;
 }
 
 export interface SPTeamTasksResponse {
+  canScheduleTeamTasks?: boolean;
   canEditTeamTasks?: boolean;
+  canAssignUnclaimedTasks?: boolean;
   tasks: PlainspaceTeamTask[];
   assignedTaskIds: string[];
 }
@@ -547,11 +560,14 @@ const isTeamTask = (value: unknown): value is PlainspaceTeamTask => {
     return false;
   }
   const assignee = value['assignee'];
+  const scheduledAt = value['scheduledAt'];
   return (
     typeof value['id'] === 'string' &&
     !!value['id'] &&
     typeof value['title'] === 'string' &&
     typeof value['isRecurring'] === 'boolean' &&
+    (scheduledAt == null ||
+      (typeof scheduledAt === 'string' && Number.isFinite(Date.parse(scheduledAt)))) &&
     typeof value['url'] === 'string' &&
     (assignee === null ||
       (isRecord(assignee) &&

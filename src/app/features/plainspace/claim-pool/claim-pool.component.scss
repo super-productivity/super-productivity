@@ -23,16 +23,78 @@
   border-radius: var(--task-border-radius);
 }
 
-.team-icon {
+.team-icon,
+.team-avatar {
   display: grid;
   place-items: center;
   justify-self: center;
+  border-radius: 50%;
+  user-select: none;
+}
+
+.team-icon {
   inline-size: var(--s4);
   block-size: var(--s4);
-  border-radius: 50%;
   background: color-mix(in srgb, var(--c-primary) 10%, transparent);
   color: var(--button-primary-label);
   font-size: var(--s2);
+}
+
+.owner {
+  justify-self: start;
+  color: var(--text-color);
+  font-weight: var(--font-weight-semibold);
+}
+
+.team-avatar {
+  box-sizing: border-box;
+  inline-size: calc(var(--s3) - var(--s-quarter));
+  aspect-ratio: 1;
+  border: var(--s-quarter) solid
+    color-mix(in srgb, var(--member-color, var(--divider-color)) 55%, var(--card-bg));
+  background-color: color-mix(
+    in srgb,
+    var(--member-color, var(--divider-color)) 28%,
+    var(--card-bg)
+  );
+  color: color-mix(
+    in srgb,
+    var(--member-color, var(--text-color)) 60%,
+    var(--text-color)
+  );
+  font: var(--font-weight-semibold) var(--font-size-xs) / 1 var(--font-mono-stack);
+}
+
+.claim-task.unassigned {
+  background: color-mix(in srgb, var(--task-c-bg), var(--c-primary) 5%);
+
+  .team-icon {
+    background: transparent;
+    border: 1px dashed currentColor;
+    color: var(--text-color-muted);
+  }
+
+  .owner {
+    font-weight: normal;
+  }
+
+  .team-schedule {
+    color: var(--text-color);
+  }
+}
+
+.team-schedule {
+  display: flex;
+  align-items: center;
+  gap: var(--s-half);
+  font-size: var(--font-size-sm);
+  color: var(--text-color-muted);
+
+  mat-icon {
+    inline-size: 1em;
+    block-size: 1em;
+    font-size: inherit;
+  }
 }
 
 .task-label {

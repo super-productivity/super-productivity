@@ -96,7 +96,8 @@ describe('PlainspaceClaimPoolService', () => {
         'getMyTasks$',
         'getTeamTasks$',
         'claimTask$',
-        'saveTeamTaskTitle$',
+        'createTeamTask$',
+        'patchTeamTask$',
       ],
       { createdTasks$: createdTasks$.asObservable() },
     );
@@ -301,15 +302,29 @@ describe('PlainspaceClaimPoolService', () => {
       { ...PLAINSPACE_PROVIDER, isAutoPoll: true },
     ]);
     store.refreshState();
-    apiSpy.saveTeamTaskTitle$.and.returnValue(of(undefined));
+    apiSpy.patchTeamTask$.and.returnValue(of(undefined));
 
-    await service.saveTeamTaskTitle('proj-1', PLAINSPACE_PROVIDER, 'New title', 'task');
+    await service.saveTeamTask('proj-1', PLAINSPACE_PROVIDER, {
+      taskId: 'task',
+      changes: { title: 'New title' },
+    });
 
-    expect(apiSpy.saveTeamTaskTitle$).toHaveBeenCalledOnceWith(
-      PLAINSPACE_PROVIDER,
-      'New title',
-      'task',
-    );
+    expect(apiSpy.patchTeamTask$).toHaveBeenCalledOnceWith(PLAINSPACE_PROVIDER, 'task', {
+      title: 'New title',
+    });
+  });
+
+  it('keeps a teammate selection bound to the space where the picker opened', async () => {
+    store.overrideSelector(selectEnabledIssueProviders, [
+      { ...PLAINSPACE_PROVIDER, spaceId: 'other-space' },
+    ]);
+    store.refreshState();
+    await service.assignUnclaimedTask('proj-1', PLAINSPACE_PROVIDER, 'task', {
+      id: 'm-a',
+      displayName: 'Alice',
+    });
+
+    expect(apiSpy.patchTeamTask$).not.toHaveBeenCalled();
   });
 
   it('discards an open edit when the project now points to another space', async () => {
@@ -318,9 +333,12 @@ describe('PlainspaceClaimPoolService', () => {
     ]);
     store.refreshState();
 
-    await service.saveTeamTaskTitle('proj-1', PLAINSPACE_PROVIDER, 'New title', 'task');
+    await service.saveTeamTask('proj-1', PLAINSPACE_PROVIDER, {
+      taskId: 'task',
+      changes: { scheduledAt: null },
+    });
 
-    expect(apiSpy.saveTeamTaskTitle$).not.toHaveBeenCalled();
+    expect(apiSpy.patchTeamTask$).not.toHaveBeenCalled();
   });
 
   it('refreshes the team list after a refused edit so a stale row can disappear', async () => {
@@ -328,18 +346,16 @@ describe('PlainspaceClaimPoolService', () => {
       of({ ...teamFeed([teamTask('removed')]), canEditTeamTasks: true }),
       of({ ...teamFeed([]), canEditTeamTasks: true }),
     );
-    apiSpy.saveTeamTaskTitle$.and.returnValue(
+    apiSpy.patchTeamTask$.and.returnValue(
       throwError(() => new HttpErrorResponse({ status: 404 })),
     );
     const pool = jasmine.createSpy('pool');
     const subscription = service.teamOverviewForProject$('proj-1').subscribe(pool);
 
-    await service.saveTeamTaskTitle(
-      'proj-1',
-      PLAINSPACE_PROVIDER,
-      'New title',
-      'removed',
-    );
+    await service.saveTeamTask('proj-1', PLAINSPACE_PROVIDER, {
+      taskId: 'removed',
+      changes: { title: 'New title' },
+    });
 
     expect(snackSpy.open).toHaveBeenCalledWith({
       type: 'ERROR',

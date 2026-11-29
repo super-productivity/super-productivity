@@ -400,6 +400,8 @@
             <plainspace-claim-pool
               [tasks]="teamRows()"
               [canEditTeamTasks]="teamOverview()?.canEditTeamTasks === true"
+              [canAssignUnclaimedTasks]="teamOverview()?.canAssignUnclaimedTasks === true"
+              [canScheduleTeamTasks]="teamOverview()?.canScheduleTeamTasks === true"
               [projectId]="workContextService.activeWorkContextId || ''"
               (claimed)="focusClaimedTask($event)"
               (focusList)="taskListRegion.focus()"
