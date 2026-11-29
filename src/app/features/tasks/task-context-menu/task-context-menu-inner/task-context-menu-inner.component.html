@@ -78,7 +78,7 @@
     }
   </div>
 
-  @if (!isTouchActive() && !isAdvancedControls()) {
+  @if (showCompletionAction() || (!isTouchActive() && !isAdvancedControls())) {
     <button
       (click)="toggleTaskDone()"
       mat-menu-item

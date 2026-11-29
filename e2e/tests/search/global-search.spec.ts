@@ -34,28 +34,39 @@ test.describe('Global Search', () => {
     const query = search.getByRole('textbox');
     const rows = search.locator('mat-list-item');
     await query.fill(testPrefix);
-    await search
-      .getByRole('button', { name: `Mark as completed ${first}`, exact: true })
-      .click();
-    await expect(rows.filter({ hasText: first })).toHaveCount(0);
+    const firstRow = rows.filter({ hasText: first });
+    const secondRow = rows.filter({ hasText: second });
+    const menu = page.getByRole('menu');
+    const markCompleted = menu.getByRole('menuitem', { name: 'Mark as completed' });
+
+    await firstRow.click({ button: 'right' });
+    await markCompleted.click();
+    await expect(menu).toBeHidden();
+    await expect(firstRow).toHaveCount(0);
     await expect(query).toHaveValue(testPrefix);
+    await expect(page).toHaveURL(/\/#\/search$/);
 
     await search
       .getByRole('checkbox', { name: 'Include completed and archived tasks' })
       .check();
-    await expect(rows.filter({ hasText: first }).locator('.task-done')).toBeVisible();
-    await search
-      .getByRole('button', { name: `Mark as completed ${second}`, exact: true })
-      .press('Enter');
-    await expect(rows.filter({ hasText: second }).locator('.task-done')).toBeVisible();
-    await expect(search.getByRole('button', { name: /Mark as completed/ })).toHaveCount(
-      0,
-    );
+    await expect(firstRow.locator('.task-done')).toBeVisible();
+    await secondRow.press('q');
+    await markCompleted.press('Enter');
+    await expect(menu).toBeHidden();
+    await expect(secondRow.locator('.task-done')).toBeVisible();
+    await expect(secondRow).toBeFocused();
+
+    await firstRow.press('ContextMenu');
+    await expect(
+      menu.getByRole('menuitem', { name: 'Mark as not completed' }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
     await expect(query).toHaveValue(testPrefix);
     await expect(page).toHaveURL(/\/#\/search$/);
   });
 
-  test('finds an existing task and navigates to it', async ({
+  test('finds an existing task and navigates to it with Enter', async ({
     page,
     workViewPage,
     taskPage,
@@ -72,9 +83,59 @@ test.describe('Global Search', () => {
       .locator('search-page mat-list-item')
       .filter({ hasText: taskName });
     await expect(result).toHaveCount(1);
-    await result.click();
+    await result.press('Enter');
 
     await expect(page).toHaveURL(/\/#\/tag\/TODAY\/tasks/);
     await expect(taskPage.getTaskByText(taskName)).toBeVisible();
+  });
+
+  test.describe('on a touch screen', () => {
+    test.use({
+      contextOptions: {
+        hasTouch: true,
+        isMobile: true,
+        viewport: { width: 390, height: 844 },
+      },
+    });
+
+    test('opens the task menu with a long press and completes the result', async ({
+      page,
+      workViewPage,
+      testPrefix,
+    }) => {
+      await workViewPage.waitForTaskList();
+      const title = `${testPrefix}-touch-result`;
+      await page
+        .locator('mobile-bottom-nav')
+        .getByRole('button', { name: 'Add new task', exact: true })
+        .tap();
+      await workViewPage.addTask(title);
+      await openGlobalSearch(page);
+
+      const search = page.locator('search-page');
+      const query = search.getByRole('textbox');
+      await query.fill(title);
+      const row = search.locator('mat-list-item').filter({ hasText: title });
+      await expect(row).toBeVisible();
+      const bounds = (await row.boundingBox())!;
+      const touch = await page.context().newCDPSession(page);
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [
+          {
+            x: bounds.x + Math.floor(bounds.width / 2),
+            y: bounds.y + Math.floor(bounds.height / 2),
+          },
+        ],
+      });
+      const markCompleted = page.getByRole('menuitem', { name: 'Mark as completed' });
+      await expect(markCompleted).toBeVisible();
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+      await markCompleted.tap();
+      await expect(row).toHaveCount(0);
+      await expect(query).toHaveValue(title);
+      await expect(page).toHaveURL(/\/#\/search$/);
+    });
   });
 });

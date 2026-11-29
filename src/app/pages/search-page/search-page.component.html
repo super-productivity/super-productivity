@@ -34,25 +34,20 @@
 
   <div class="search-results">
     @let results = filteredResults$ | async;
+    @let hasHiddenCompleted = hasHiddenCompleted$ | async;
     @if (results && results.length > 0) {
       <mat-list>
         @for (item of results; track trackByFn($index, item)) {
-          <mat-list-item (click)="navigateToItem(item)">
+          <mat-list-item
+            tabindex="0"
+            (click)="navigateToItem(item)"
+            (keydown)="onResultKeydown(item, $event)"
+            (contextmenu)="onResultContextMenu(item, $event)"
+            (longPress)="onResultLongPress(item, $event)"
+            (touchend)="onResultTouchEnd(item, $event)"
+          >
             <div class="search-result-content">
               <div class="task-info">
-                @if (item.isLiveTask && !item.isDone) {
-                  <button
-                    type="button"
-                    mat-icon-button
-                    (click)="completeTask(item.id, $event)"
-                    [attr.aria-label]="
-                      (T.F.TASK.CMP.MARK_DONE | translate) + ' ' + item.title
-                    "
-                    [title]="T.F.TASK.CMP.MARK_DONE | translate"
-                  >
-                    <mat-icon>check</mat-icon>
-                  </button>
-                }
                 @if (item.parentId && item.parentTitle) {
                   <mat-icon class="subtask-icon">subdirectory_arrow_right</mat-icon>
                   <span class="subtask-breadcrumb">{{ item.parentTitle }}</span>
@@ -130,7 +125,13 @@
     } @else if (searchForm.value && searchForm.value.trim()) {
       <div class="no-results">
         <mat-icon>search_off</mat-icon>
-        <p>{{ T.F.SEARCH_BAR.NO_RESULTS | translate }}</p>
+        @if (hasHiddenCompleted) {
+          <p class="e2e-completed-hidden">
+            {{ T.F.SEARCH_BAR.NO_RESULTS_COMPLETED_HIDDEN | translate }}
+          </p>
+        } @else {
+          <p>{{ T.F.SEARCH_BAR.NO_RESULTS | translate }}</p>
+        }
       </div>
     } @else {
       <div class="search-prompt">
@@ -140,3 +141,10 @@
     }
   </div>
 </div>
+
+@if (contextMenuTask(); as task) {
+  <task-context-menu
+    [task]="task"
+    [showCompletionAction]="true"
+  ></task-context-menu>
+}
