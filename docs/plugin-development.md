@@ -673,7 +673,6 @@ In `index.html`, use the task ID supplied to this iframe.
 The section appears after tags and starts collapsed. Opening it mounts an iframe.
 Closing it or switching tasks destroys the iframe. The registration lasts
 until the plugin unloads. Reusing an ID within a plugin replaces its label.
-Inside a task detail block, `getConfig()` reads that plugin's saved settings.
 
 #### Side Panel Button
 

@@ -8,9 +8,9 @@ describe('PluginTaskDetailBlockRegistryService', () => {
   });
 
   it('keeps IDs scoped to each plugin and replaces a registration in place', () => {
-    registry.register('plugin-a', { id: 'info', label: 'First' });
-    registry.register('plugin-b', { id: 'info', label: 'Second' });
-    registry.register('plugin-a', { id: 'info', label: ' Updated ' });
+    registry.register('plugin-a', { id: 'info', label: 'First' }, true);
+    registry.register('plugin-b', { id: 'info', label: 'Second' }, true);
+    registry.register('plugin-a', { id: 'info', label: ' Updated ' }, true);
     expect(registry.blocks()).toEqual([
       { pluginId: 'plugin-a', id: 'info', label: 'Updated' },
       { pluginId: 'plugin-b', id: 'info', label: 'Second' },
@@ -24,12 +24,21 @@ describe('PluginTaskDetailBlockRegistryService', () => {
 
   it('rejects malformed registrations', () => {
     expect(() =>
-      registry.register('plugin-a', { id: '../info', label: 'Info' }),
+      registry.register('plugin-a', { id: '../info', label: 'Info' }, true),
     ).toThrow();
-    expect(() => registry.register('plugin-a', { id: 'info', label: '  ' })).toThrow();
     expect(() =>
-      registry.register('plugin-a', { id: 'info', label: 'x'.repeat(81) }),
+      registry.register('plugin-a', { id: 'info', label: '  ' }, true),
     ).toThrow();
+    expect(() =>
+      registry.register('plugin-a', { id: 'info', label: 'x'.repeat(81) }, true),
+    ).toThrow();
+    expect(registry.blocks()).toEqual([]);
+  });
+
+  it('rejects a block when the plugin has not enabled iframes', () => {
+    expect(() =>
+      registry.register('plugin-a', { id: 'info', label: 'Info' }, false),
+    ).toThrowError('Task detail blocks require iFrame: true in the plugin manifest');
     expect(registry.blocks()).toEqual([]);
   });
 });

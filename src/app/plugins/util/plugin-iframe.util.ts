@@ -468,7 +468,6 @@ export const createPluginApiScript = (config: PluginIframeConfig): string => {
           persistDataSynced: (data, key) => callApi('persistDataSynced', [data, key]),
           loadPersistedData: (key) => callApi('loadPersistedData', [key]),
           loadSyncedData: (key) => callApi('loadPersistedData', [key]), // Alias
-          ...(${Boolean(config.baseCfg.taskDetail)} ? { getConfig: () => callApi('getConfig') } : {}),
           triggerSync: () => callApi('triggerSync'),
           listSyncedDataKeys: (prefix) => callApi('listSyncedDataKeys', [prefix]),
 
@@ -671,10 +670,7 @@ export const handlePluginMessage = async (
     const { method, args = [], callId } = data;
 
     try {
-      if (
-        !ALLOWED_IFRAME_API_METHODS.has(method) &&
-        !(method === 'getConfig' && config.baseCfg.taskDetail)
-      ) {
+      if (!ALLOWED_IFRAME_API_METHODS.has(method)) {
         throw new Error(`Unknown API method: ${method}`);
       }
 

@@ -10,25 +10,10 @@ export class PluginTaskDetailBlockRegistryService {
   private readonly _blocks = signal<RegisteredTaskDetailBlock[]>([]);
   readonly blocks = this._blocks.asReadonly();
 
-  bind(
-    pluginId: string,
-    hasIframe: boolean,
-  ): {
-    registerTaskDetailBlock: (cfg: PluginTaskDetailBlockCfg) => void;
-  } {
-    return {
-      registerTaskDetailBlock: (cfg) => {
-        if (!hasIframe) {
-          throw new Error(
-            'Task detail blocks require iFrame: true in the plugin manifest',
-          );
-        }
-        this.register(pluginId, cfg);
-      },
-    };
-  }
-
-  register(pluginId: string, cfg: PluginTaskDetailBlockCfg): void {
+  register(pluginId: string, cfg: PluginTaskDetailBlockCfg, hasIframe: boolean): void {
+    if (!hasIframe) {
+      throw new Error('Task detail blocks require iFrame: true in the plugin manifest');
+    }
     const id = typeof cfg?.id === 'string' ? cfg.id : '';
     const label = typeof cfg?.label === 'string' ? cfg.label.trim() : '';
     if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id) || !label || label.length > 80) {

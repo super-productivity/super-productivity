@@ -32,6 +32,7 @@ import {
   BatchTaskCreate,
   BatchUpdateRequest,
   BatchUpdateResult,
+  PluginTaskDetailBlockCfg,
   OAuthFlowConfig,
   OAuthTokenResult,
   PluginAppState,
@@ -258,6 +259,7 @@ export class PluginBridgeService implements OnDestroy {
     registerHeaderButton: (cfg: PluginHeaderBtnCfg) => void;
     registerMenuEntry: (cfg: Omit<PluginMenuEntryCfg, 'pluginId'>) => void;
     registerTaskContextMenuEntry: (cfg: PluginTaskContextMenuEntryCfg) => void;
+    registerTaskDetailBlock: (cfg: PluginTaskDetailBlockCfg) => void;
     registerSidePanelButton: (cfg: Omit<PluginSidePanelBtnCfg, 'pluginId'>) => void;
     registerWorkContextHeaderButton: (
       cfg: Omit<PluginWorkContextHeaderBtnCfg, 'pluginId'>,
@@ -306,9 +308,9 @@ export class PluginBridgeService implements OnDestroy {
     formatDate: (date: Date | string | number, format: PluginDateFormat) => string;
     getCurrentLanguage: () => string;
     log: ReturnType<typeof Log.withContext>;
-  } & ReturnType<PluginTaskDetailBlockRegistryService['bind']> {
+  } {
     return {
-      ...this._taskDetailBlocks.bind(pluginId, manifest?.iFrame === true),
+      // Data persistence
       persistDataSynced: (dataStr: string, key?: string) =>
         this._persistDataSynced(pluginId, dataStr, key),
       loadPersistedData: (key?: string) =>
@@ -316,16 +318,16 @@ export class PluginBridgeService implements OnDestroy {
       listSyncedDataKeys: (prefix?: string) =>
         listPluginDataKeys(this._store, pluginId, prefix),
       getConfig: () => this._getConfig(pluginId),
-      downloadFile: (filename: string, data: string) =>
-        this._downloadFile(filename, data),
+      downloadFile: (filename, data) => this._downloadFile(filename, data),
 
       // UI registration
-      registerHeaderButton: (cfg: PluginHeaderBtnCfg) =>
-        this._registerHeaderButton(pluginId, cfg),
+      registerHeaderButton: (cfg) => this._registerHeaderButton(pluginId, cfg),
       registerMenuEntry: (cfg: Omit<PluginMenuEntryCfg, 'pluginId'>) =>
         this._registerMenuEntry(pluginId, cfg),
       registerTaskContextMenuEntry: (cfg: PluginTaskContextMenuEntryCfg) =>
         this._taskContextMenuRegistry.register(pluginId, cfg),
+      registerTaskDetailBlock: (cfg) =>
+        this._taskDetailBlocks.register(pluginId, cfg, manifest?.iFrame === true),
       registerSidePanelButton: (cfg: Omit<PluginSidePanelBtnCfg, 'pluginId'>) =>
         this._registerSidePanelButton(pluginId, cfg),
       registerWorkContextHeaderButton: (
@@ -334,8 +336,8 @@ export class PluginBridgeService implements OnDestroy {
       registerShortcut: (cfg: PluginShortcutCfg) => this._registerShortcut(pluginId, cfg),
       unregisterShortcut: (shortcutId: string) =>
         this._unregisterShortcut(pluginId, shortcutId),
-      registerConfigHandler: (handler: () => void) =>
-        this._configHandlers.set(pluginId, handler),
+      registerConfigHandler: (handler) => this._configHandlers.set(pluginId, handler),
+
       // Navigation
       showIndexHtmlAsView: () => this._showIndexHtmlAsView(pluginId),
       showInWorkContext: () => this._showInWorkContext(pluginId),
@@ -344,11 +346,14 @@ export class PluginBridgeService implements OnDestroy {
       ...this._repeatCfgBridge.createBoundMethods(),
       getSelectedTask: () => this.getSelectedTask(),
       getFocusedTask: () => this.getFocusedTask(),
+
       // Sync
       triggerSync: () => this._triggerSync(pluginId),
+
       // Actions
       dispatchAction: (action: { type: string; [key: string]: unknown }) =>
         this._dispatchAction(pluginId, action),
+
       // Node execution
       executeNodeScript: (request: PluginNodeScriptRequest) =>
         this._executeNodeScript(pluginId, manifest || null, request),
