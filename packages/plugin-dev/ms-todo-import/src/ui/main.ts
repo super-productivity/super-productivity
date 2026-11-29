@@ -21,9 +21,10 @@ declare global {
 
 const api = (): PluginApiType => window.PluginAPI;
 
-// Public copy of the privacy statement; also the Entra registration's privacy URL
+// Public copy of the privacy statement. The Entra app registration's privacy URL should point
+// here too; it is set in the Azure portal, not in code.
 const PRIVACY_URL =
-  'https://github.com/super-productivity/super-productivity/wiki/2.27-Import-from-Microsoft-To-Do#privacy';
+  'https://super-productivity.com/docs/how-to/import-from-microsoft-to-do/#privacy';
 
 const el = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -323,6 +324,27 @@ const renderSummaryStep = (result: ImportResult, lossyNotes: LossNote[]): void =
       ]
     : [];
 
+  // hand the user straight to what landed instead of leaving them on this page
+  const landing = result.imported[0];
+  const openAction: HTMLElement[] = [];
+  if (landing && api().openProject) {
+    const openBtn = el('button', {
+      className: 'btn-primary',
+      text: t('SUMMARY.OPEN_PROJECT', { title: landing.title }),
+    });
+    openBtn.addEventListener('click', () => {
+      api()
+        .openProject?.(landing.projectId)
+        .catch((e: unknown) =>
+          api().showSnack({
+            msg: e instanceof Error ? e.message : String(e),
+            type: 'ERROR',
+          }),
+        );
+    });
+    openAction.push(el('p', {}, [openBtn]));
+  }
+
   if (!result.errorMessage) {
     api().showSnack({ msg: t('SUMMARY.SNACK_FINISHED'), type: 'SUCCESS' });
   }
@@ -340,6 +362,8 @@ const renderSummaryStep = (result: ImportResult, lossyNotes: LossNote[]): void =
       className: 'text-muted text-sm',
       text: t('SUMMARY.UNDO'),
     }),
+    // last, as the obvious next step after reading the summary
+    ...openAction,
   );
 };
 
