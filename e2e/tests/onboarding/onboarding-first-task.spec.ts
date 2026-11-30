@@ -396,10 +396,11 @@ test.describe('First-run onboarding', () => {
       // task's "Inbox" chip, saying where the Inbox is on phones. On touch the
       // box at the left starts tracking instead (#10122), so start right of it.
       const rowBox = await task.boundingBox();
-      const offsetX = rowBox!.width * 0.3;
-      const halfHeight = rowBox!.height / 2;
-      await touchPan(page, task, rowBox!.width * 0.5, {
-        start: { x: rowBox!.x + offsetX, y: rowBox!.y + halfHeight },
+      if (!rowBox) throw new Error('task row has no bounding box');
+      const offsetX = rowBox.width * 0.3;
+      const halfHeight = rowBox.height / 2;
+      await touchPan(page, task, rowBox.width * 0.5, {
+        start: { x: rowBox.x + offsetX, y: rowBox.y + halfHeight },
       });
       await expect(hint).toContainText(MODEL_TIP);
       await expect(hint).toContainText('Inbox, under ☰');

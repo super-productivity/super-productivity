@@ -296,10 +296,11 @@ test.describe('Quick tour', () => {
       // so the swipe starts right of it.
       const task = page.locator('task').first();
       const rowBox = await task.boundingBox();
-      const offsetX = rowBox!.width * 0.3;
-      const halfHeight = rowBox!.height / 2;
-      await touchPan(page, task, rowBox!.width * 0.5, {
-        start: { x: rowBox!.x + offsetX, y: rowBox!.y + halfHeight },
+      if (!rowBox) throw new Error('task row has no bounding box');
+      const offsetX = rowBox.width * 0.3;
+      const halfHeight = rowBox.height / 2;
+      await touchPan(page, task, rowBox.width * 0.5, {
+        start: { x: rowBox.x + offsetX, y: rowBox.y + halfHeight },
       });
       await expect(hint).toContainText('under ☰');
       // The chip slides after the done task; a tap mid-slide can miss (run 39889225439).
