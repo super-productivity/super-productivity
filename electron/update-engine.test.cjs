@@ -15,6 +15,8 @@ const { NsisUpdater } = require('electron-updater/out/NsisUpdater');
 
 require('ts-node/register/transpile-only');
 const { configureUpdateEngine } = require('./update-engine.ts');
+const { DesktopUpdateEngine } = require('./desktop-update-engine.ts');
+const { DesktopUpdateCoordinator } = require('./desktop-update-coordinator.ts');
 
 // Exercise the installed engine/provider/cache/hash pipeline over real HTTP.
 // Only Electron's transport and OS signature verification are substituted;
@@ -56,6 +58,7 @@ const setup = async (t, { stagingPercentage, existingId = false } = {}) => {
   const bytes = Buffer.from('synthetic installer: never execute');
   const hash = createHash('sha512').update(bytes).digest('base64');
   const requests = [];
+  const release = { version: '2.0.0', minimumSystemVersion: undefined };
   const server = http.createServer((req, res) => {
     requests.push({ url: req.url, headers: req.headers });
     if (req.url.startsWith('/feed/setup.exe')) {
@@ -66,7 +69,7 @@ const setup = async (t, { stagingPercentage, existingId = false } = {}) => {
       res.end();
     } else if (req.url === '/metadata.yml') {
       res.end(
-        `version: 2.0.0\nfiles:\n  - url: setup.exe\n    sha512: ${hash}\n    size: ${bytes.length}\n${stagingPercentage === undefined ? '' : `stagingPercentage: ${stagingPercentage}\n`}`,
+        `version: ${release.version}\nfiles:\n  - url: setup.exe\n    sha512: ${hash}\n    size: ${bytes.length}\n${release.minimumSystemVersion ? `minimumSystemVersion: ${release.minimumSystemVersion}\n` : ''}${stagingPercentage === undefined ? '' : `stagingPercentage: ${stagingPercentage}\n`}`,
       );
     } else if (req.url === '/installer.exe') {
       res.end(bytes);
@@ -103,7 +106,7 @@ const setup = async (t, { stagingPercentage, existingId = false } = {}) => {
   });
   // This seam must remain visible: real signature tests require signed artifacts.
   updater.verifyUpdateCodeSignature = async () => null;
-  return { updater, directory, requests, quitHandlers, bytes };
+  return { updater, directory, requests, quitHandlers, bytes, release };
 };
 
 const assertNoIdentity = (requests) => {
@@ -150,6 +153,40 @@ test('legacy updater ID is never transmitted', async (t) => {
   await updater.checkForUpdates();
   assertNoIdentity(requests);
 });
+
+for (const previousCandidate of [false, true]) {
+  test(`unsupported OS never admits or downloads a candidate (previous candidate: ${previousCandidate})`, async (t) => {
+    const { updater, release, requests } = await setup(t);
+    const engine = new DesktopUpdateEngine(() => {});
+    // Test-only fixed-feed transport substitution. Keep the actual upstream
+    // availability decision, including its retained old provider descriptor.
+    engine._updater = updater;
+    const coordinator = new DesktopUpdateCoordinator({
+      capability: 'self-install',
+      currentVersion: '1.0.0',
+      loadPreferences: async () => ({}),
+      savePreferences: async () => {},
+      fetchLatest: (signal) => engine.check(signal),
+      download: (signal, onProgress) => engine.download(signal, onProgress),
+      onState: () => {},
+    });
+    t.after(() => coordinator.dispose());
+    if (previousCandidate) {
+      assert.equal((await coordinator.check(true)).status, 'available');
+      release.version = '3.0.0';
+    }
+    release.minimumSystemVersion = '9999.0.0';
+    const state = await coordinator.check(true);
+    assert.equal(state.status, 'upToDate');
+    assert.equal(state.version, '1.0.0');
+    await coordinator.download();
+    await assert.rejects(engine.download(new AbortController().signal, () => {}));
+    assert.equal(
+      requests.some((request) => request.url.includes('.exe')),
+      false,
+    );
+  });
+}
 
 for (const percentage of [0, 50, 100, 'invalid']) {
   test(`percentage rollout ${percentage} is rejected without identity creation`, async (t) => {

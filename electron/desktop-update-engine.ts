@@ -27,9 +27,15 @@ export class DesktopUpdateEngine {
   }
 
   async check(signal: AbortSignal): Promise<unknown> {
+    this._checkedVersion = undefined;
     if (signal.aborted) throw new Error('UPDATE_CANCELED');
-    const result = await this._get().checkForUpdates();
+    const updater = this._get();
+    const result = await updater.checkForUpdates();
     if (signal.aborted || !result) throw new Error('UPDATE_CANCELED');
+    // Version comparison alone cannot override upstream OS support/admission.
+    // Upstream can retain an earlier download descriptor after rejecting a newer
+    // release; leave our download admission invalidated in that case.
+    if (!result.isUpdateAvailable) return { tag_name: updater.currentVersion.version };
     this._checkedVersion = result.updateInfo.version;
     return { tag_name: result.updateInfo.version };
   }
