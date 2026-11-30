@@ -1,6 +1,6 @@
 # Desktop auto-update with electron-updater
 
-- **Status:** Proposed; dependency exception authorized, implementation not started.
+- **Status:** In progress; dependency/privacy foundation implemented but unwired. Checker replacement, capability policy, controller, UI, and installation are not implemented.
 - **Owner:** Desktop/release maintainers; individual owner to be assigned.
 - **Tracking:** Branch `docs/electron-updater-plan`; no issue or PR opened yet.
 - **Last verified:** 2026-11-30 against repository code and published electron-updater 6.8.11 sources.
@@ -48,7 +48,7 @@ The user authorized a narrow exception to the root dependency policy in [AGENTS.
 
 ### Verified upstream behavior
 
-Published 6.8.11 is the planning baseline, not an instruction to install an unreviewed version later:
+Version 6.8.11 is pinned for the initial foundation. Its MIT license and production dependency audit were checked; the production audit reported no advisories on 2026-11-30. Recheck advisories and these behavior contracts on every engine upgrade:
 
 - [AppUpdater declarations](https://unpkg.com/electron-updater@6.8.11/out/AppUpdater.d.ts): `autoDownload` and `autoInstallOnAppQuit` default to true. Setting channels can enable downgrades. `quitAndInstall` has different lifecycle semantics from ordinary quit.
 - [AppUpdater implementation](https://unpkg.com/electron-updater@6.8.11/out/AppUpdater.js): checks create/load `.updaterId` and send `x-user-staging-id`, regardless of whether the release uses percentage staging.
@@ -248,7 +248,12 @@ Extend existing artifact-contract tests and add missing macOS/feed validation. A
 
 ## 8. Incremental implementation commits
 
-Keep each change reviewable; the following are implementation milestones, not commits made by this plan:
+Keep each change reviewable. The foundation is implemented but not wired into startup; remaining milestones are proposals, not current application behavior:
+
+- Foundation evidence: actual NSIS provider/check/download/cache/hash pipeline exercised over local HTTP including redirects; unpatched engine fails privacy/percentage-rollout tests, patched engine passes; patch applied successfully to pristine engine code. Signature verification is substituted in this transport test and no installer is executed. Packaged ASAR resolution and real signed upgrades remain unverified.
+- The existing legacy checker still runs unchanged in the application. The new helper is not imported by startup and creates no new scheduler or network requests; zero-background-traffic coexistence is a future activation gate, not a claim about current behavior.
+- Pinned MacUpdater characterization tests record delayed preparation, signature-error/late-event behavior, duplicate callbacks on in-process retry, and fresh-instance isolation. They explicitly do not establish a production mutation fence, timeout recovery, real process restart, or Squirrel signature validation. Controller-plus-engine and signed packaged tests described above are still required.
+- Foundation validation (2026-11-30): Electron tests, TS file formatting/lint, full typechecking after generating/building prerequisites, and documentation links passed. The Angular affected run was not a pass: after setup repair it disconnected when Chrome crashed, executing 3,508 of 21,217 tests. A prior attempt timed out with missing TypeScript transformer setup. No signed upgrade or ASAR packaging test has run.
 
 1. **Dependency/privacy foundation:** add reviewed exact engine version and lockfile; public opt-out or versioned patch; tests proving no staging identity; packaged runtime dependency checks. No startup wiring yet.
 2. **Check ownership, eligibility, and local policy:** replace the old renderer timer/HTTP path with the compatibility facade; remove the synced checkbox from desktop UI while retaining its inert persisted field; add capability metadata, local preference defaults, manual-download routing, and managed-disable behavior. Prove both services together make zero pre-consent background requests before proceeding.
