@@ -252,7 +252,8 @@ const ea: ElectronAPI = {
     }>,
   scheduleRegisterBeforeClose: (id) => _send('REGISTER_BEFORE_CLOSE', { id }),
   unscheduleRegisterBeforeClose: (id) => _send('UNREGISTER_BEFORE_CLOSE', { id }),
-  setDoneRegisterBeforeClose: (id) => _send('BEFORE_CLOSE_DONE', { id }),
+  setDoneRegisterBeforeClose: (id, attemptId) =>
+    _send('BEFORE_CLOSE_DONE', { id, attemptId }),
 
   setProgressBar: (args) => _send('SET_PROGRESS_BAR', args),
   setDueTaskBadge: (count, iconDataUrl) =>

@@ -1,3 +1,4 @@
+import { BeforeCloseRequest } from '../../../../electron/shared-with-frontend/before-close.model';
 import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { Router } from '@angular/router';
@@ -91,7 +92,7 @@ describe('FinishDayBeforeCloseEffects._handleCloseDecision()', () => {
         return Promise.resolve('quit');
       });
 
-      await effects._handleCloseDecision([doneTask]);
+      await effects._handleCloseDecision([doneTask], 'A');
 
       expect(showDialogSpy).toHaveBeenCalled();
     });
@@ -99,10 +100,11 @@ describe('FinishDayBeforeCloseEffects._handleCloseDecision()', () => {
     it('calls setDone (allows close) when user picks "quit"', async () => {
       showDialogSpy.and.returnValue(Promise.resolve('quit'));
 
-      await effects._handleCloseDecision([doneTask, undoneTask]);
+      await effects._handleCloseDecision([doneTask, undoneTask], 'A');
 
       expect(execBeforeCloseService.setDone).toHaveBeenCalledWith(
         'FINISH_DAY_BEFORE_CLOSE_EFFECT',
+        'A',
       );
       expect(router.navigateByUrl).not.toHaveBeenCalled();
     });
@@ -110,7 +112,7 @@ describe('FinishDayBeforeCloseEffects._handleCloseDecision()', () => {
     it('does NOT close and does NOT navigate when user picks "cancel"', async () => {
       showDialogSpy.and.returnValue(Promise.resolve('cancel'));
 
-      await effects._handleCloseDecision([doneTask, undoneTask]);
+      await effects._handleCloseDecision([doneTask, undoneTask], 'A');
 
       expect(execBeforeCloseService.setDone).not.toHaveBeenCalled();
       expect(router.navigateByUrl).not.toHaveBeenCalled();
@@ -119,7 +121,7 @@ describe('FinishDayBeforeCloseEffects._handleCloseDecision()', () => {
     it('navigates to /active/daily-summary and does NOT close when user picks "finish-day"', async () => {
       showDialogSpy.and.returnValue(Promise.resolve('finish-day'));
 
-      await effects._handleCloseDecision([doneTask, undoneTask]);
+      await effects._handleCloseDecision([doneTask, undoneTask], 'A');
 
       // Must target the context-resolved route (issue #8449); a bare
       // `/daily-summary` has no matching route and redirects to the start page.
@@ -132,8 +134,8 @@ describe('FinishDayBeforeCloseEffects._handleCloseDecision()', () => {
     let answer: (choice: 'quit') => void = () => undefined;
     showDialogSpy.and.returnValue(new Promise((resolve) => (answer = resolve)));
 
-    const first = effects._handleCloseDecision([doneTask]);
-    await effects._handleCloseDecision([doneTask]);
+    const first = effects._handleCloseDecision([doneTask], 'A');
+    await effects._handleCloseDecision([doneTask], 'A');
 
     expect(showDialogSpy).toHaveBeenCalledTimes(1);
     expect(uiHelperService.focusApp).toHaveBeenCalledTimes(2);
@@ -143,6 +145,7 @@ describe('FinishDayBeforeCloseEffects._handleCloseDecision()', () => {
     await first;
     expect(execBeforeCloseService.setDone).toHaveBeenCalledOnceWith(
       'FINISH_DAY_BEFORE_CLOSE_EFFECT',
+      'A',
     );
   });
 
@@ -155,39 +158,85 @@ describe('FinishDayBeforeCloseEffects._handleCloseDecision()', () => {
       const taskService = TestBed.inject(TaskService) as jasmine.SpyObj<TaskService>;
       taskService.getByIdsLive$.and.returnValue(of([doneTask]));
       const handleSpy = spyOn(effects, '_handleCloseDecision').and.resolveTo();
-      const requests$ = new Subject<string[]>();
+      const requests$ = new Subject<BeforeCloseRequest>();
       const sub = effects._warnOnRequest$(requests$).subscribe();
 
       // The main process re-notifies the sync hold alone once this one is done.
-      requests$.next(['SYNC_BEFORE_CLOSE_ID']);
+      requests$.next({ attemptId: 'A', ids: ['SYNC_BEFORE_CLOSE_ID'] });
       expect(handleSpy).not.toHaveBeenCalled();
 
-      requests$.next(['FINISH_DAY_BEFORE_CLOSE_EFFECT', 'SYNC_BEFORE_CLOSE_ID']);
-      expect(handleSpy).toHaveBeenCalledOnceWith([doneTask]);
+      requests$.next({
+        attemptId: 'A',
+        ids: ['FINISH_DAY_BEFORE_CLOSE_EFFECT', 'SYNC_BEFORE_CLOSE_ID'],
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(handleSpy).toHaveBeenCalledOnceWith([doneTask], 'A');
       sub.unsubscribe();
     });
+  });
+
+  it('retains A across an async prompt and queues B without acknowledging it early', async () => {
+    Object.defineProperty(TestBed.inject(WorkContextService), 'mainWorkContext$', {
+      value: of({ taskIds: [doneTask.id] }),
+    });
+    (
+      TestBed.inject(TaskService) as jasmine.SpyObj<TaskService>
+    ).getByIdsLive$.and.returnValue(of([doneTask]));
+    let answerA!: (choice: 'quit') => void;
+    let answerB!: (choice: 'quit') => void;
+    showDialogSpy.and.returnValues(
+      new Promise((resolve) => (answerA = resolve)),
+      new Promise((resolve) => (answerB = resolve)),
+    );
+    const requests$ = new Subject<BeforeCloseRequest>();
+    const sub = effects._warnOnRequest$(requests$).subscribe();
+    const settle = async (): Promise<void> => {
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+    };
+    requests$.next({ attemptId: 'A', ids: ['FINISH_DAY_BEFORE_CLOSE_EFFECT'] });
+    await settle();
+    requests$.next({ attemptId: 'B', ids: ['FINISH_DAY_BEFORE_CLOSE_EFFECT'] });
+    requests$.next({ attemptId: 'B', ids: ['FINISH_DAY_BEFORE_CLOSE_EFFECT'] });
+    await settle();
+    expect(showDialogSpy).toHaveBeenCalledTimes(1);
+    answerA('quit');
+    await settle();
+    expect(execBeforeCloseService.setDone).toHaveBeenCalledOnceWith(
+      'FINISH_DAY_BEFORE_CLOSE_EFFECT',
+      'A',
+    );
+    expect(showDialogSpy).toHaveBeenCalledTimes(2);
+    answerB('quit');
+    await settle();
+    expect(execBeforeCloseService.setDone.calls.allArgs()).toEqual([
+      ['FINISH_DAY_BEFORE_CLOSE_EFFECT', 'A'],
+      ['FINISH_DAY_BEFORE_CLOSE_EFFECT', 'B'],
+    ]);
+    sub.unsubscribe();
   });
 
   // Finish Day archives won't-do tasks as well.
   it("counts tasks finished as won't do", async () => {
     showDialogSpy.and.returnValue(Promise.resolve('cancel'));
 
-    await effects._handleCloseDecision([
-      { ...doneTask, doneOn: 5, wontDoOn: 5 },
-      undoneTask,
-    ]);
+    await effects._handleCloseDecision(
+      [{ ...doneTask, doneOn: 5, wontDoOn: 5 }, undoneTask],
+      'A',
+    );
 
     expect(showDialogSpy).toHaveBeenCalledWith(1);
   });
 
   describe('when there are no done tasks', () => {
     it('calls setDone immediately without showing a dialog', async () => {
-      await effects._handleCloseDecision([undoneTask]);
+      await effects._handleCloseDecision([undoneTask], 'A');
 
       expect(showDialogSpy).not.toHaveBeenCalled();
       expect(uiHelperService.focusApp).not.toHaveBeenCalled();
       expect(execBeforeCloseService.setDone).toHaveBeenCalledWith(
         'FINISH_DAY_BEFORE_CLOSE_EFFECT',
+        'A',
       );
       expect(router.navigateByUrl).not.toHaveBeenCalled();
     });

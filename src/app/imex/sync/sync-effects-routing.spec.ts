@@ -1,3 +1,4 @@
+import { BeforeCloseRequest } from '../../../../electron/shared-with-frontend/before-close.model';
 import { TestBed } from '@angular/core/testing';
 import { BehaviorSubject, Observable, Subject } from 'rxjs';
 import { SyncEffects } from './sync.effects';
@@ -247,14 +248,14 @@ describe('SyncEffects routing (Task 3)', () => {
 
   // syncBeforeQuit$ itself only runs in Electron; this drives its request pipe.
   describe('sync before quit', () => {
-    let requests$: Subject<string[]>;
+    let requests$: Subject<BeforeCloseRequest>;
     let setDone: jasmine.Spy;
     let focusApp: jasmine.Spy;
 
     const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
     beforeEach(() => {
-      requests$ = new Subject<string[]>();
+      requests$ = new Subject<BeforeCloseRequest>();
       setDone = TestBed.inject(ExecBeforeCloseService).setDone as jasmine.Spy;
       focusApp = TestBed.inject(UiHelperService).focusApp as jasmine.Spy;
       subs.push(effects._syncBeforeQuitOnRequest$(requests$).subscribe());
@@ -264,9 +265,9 @@ describe('SyncEffects routing (Task 3)', () => {
       let finishSync: (status: string) => void = () => undefined;
       sync.and.returnValue(new Promise((resolve) => (finishSync = resolve)));
 
-      requests$.next([SYNC_BEFORE_CLOSE_ID]);
+      requests$.next({ attemptId: 'A', ids: [SYNC_BEFORE_CLOSE_ID] });
       await settle();
-      requests$.next([SYNC_BEFORE_CLOSE_ID]);
+      requests$.next({ attemptId: 'A', ids: [SYNC_BEFORE_CLOSE_ID] });
       await settle();
 
       expect(sync).toHaveBeenCalledTimes(1);
@@ -276,7 +277,35 @@ describe('SyncEffects routing (Task 3)', () => {
 
       finishSync('InSync');
       await settle();
-      expect(setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
+      expect(setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID, 'A');
+    });
+
+    it('queues B behind canceled A and acknowledges each captured identity only after its own drain', async () => {
+      let finishA!: (status: string) => void;
+      let finishB!: (status: string) => void;
+      sync.and.returnValues(
+        new Promise<string>((resolve) => (finishA = resolve)),
+        new Promise<string>((resolve) => (finishB = resolve)),
+      );
+      requests$.next({ attemptId: 'A', ids: [SYNC_BEFORE_CLOSE_ID] });
+      await settle();
+      requests$.next({ attemptId: 'B', ids: [SYNC_BEFORE_CLOSE_ID] });
+      requests$.next({ attemptId: 'B', ids: [SYNC_BEFORE_CLOSE_ID] });
+      await settle();
+      expect(sync).toHaveBeenCalledTimes(1);
+      expect(setDone).not.toHaveBeenCalled();
+
+      finishA('InSync');
+      await settle();
+      await settle();
+      expect(setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID, 'A');
+      expect(sync).toHaveBeenCalledTimes(2);
+      finishB('InSync');
+      await settle();
+      expect(setDone.calls.allArgs()).toEqual([
+        [SYNC_BEFORE_CLOSE_ID, 'A'],
+        [SYNC_BEFORE_CLOSE_ID, 'B'],
+      ]);
     });
 
     it('still lets the app close when the sync throws', async () => {
@@ -285,7 +314,7 @@ describe('SyncEffects routing (Task 3)', () => {
       const alertSpy = window.alert as jasmine.Spy;
       alertSpy.calls.reset();
 
-      requests$.next([SYNC_BEFORE_CLOSE_ID]);
+      requests$.next({ attemptId: 'A', ids: [SYNC_BEFORE_CLOSE_ID] });
       await settle();
       await settle();
 
@@ -295,14 +324,14 @@ describe('SyncEffects routing (Task 3)', () => {
       });
       expect(alertSpy).toHaveBeenCalled();
       expect(focusApp).toHaveBeenCalled();
-      expect(setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
+      expect(setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID, 'A');
     });
 
     it('runs a new sync for a quit request after the previous one finished', async () => {
-      requests$.next([SYNC_BEFORE_CLOSE_ID]);
+      requests$.next({ attemptId: 'A', ids: [SYNC_BEFORE_CLOSE_ID] });
       await settle();
       await settle();
-      requests$.next([SYNC_BEFORE_CLOSE_ID]);
+      requests$.next({ attemptId: 'B', ids: [SYNC_BEFORE_CLOSE_ID] });
       await settle();
       await settle();
 
@@ -312,7 +341,7 @@ describe('SyncEffects routing (Task 3)', () => {
     });
 
     it('ignores requests without its id', async () => {
-      requests$.next(['FINISH_DAY_BEFORE_CLOSE_EFFECT']);
+      requests$.next({ attemptId: 'A', ids: ['FINISH_DAY_BEFORE_CLOSE_EFFECT'] });
       await settle();
 
       expect(sync).not.toHaveBeenCalled();
@@ -327,7 +356,10 @@ describe('SyncEffects routing (Task 3)', () => {
 
       // The finish-day prompt is still open: cancelling it keeps the app open,
       // so tracking must not be stopped yet and the hold must stay registered.
-      requests$.next(['FINISH_DAY_BEFORE_CLOSE_EFFECT', SYNC_BEFORE_CLOSE_ID]);
+      requests$.next({
+        attemptId: 'A',
+        ids: ['FINISH_DAY_BEFORE_CLOSE_EFFECT', SYNC_BEFORE_CLOSE_ID],
+      });
       await settle();
       await settle();
 
@@ -337,19 +369,19 @@ describe('SyncEffects routing (Task 3)', () => {
       expect(setDone).not.toHaveBeenCalled();
 
       // The main process re-notifies once the prompt released its hold.
-      requests$.next([SYNC_BEFORE_CLOSE_ID]);
+      requests$.next({ attemptId: 'A', ids: [SYNC_BEFORE_CLOSE_ID] });
       await settle();
       await settle();
 
       expect(taskService.setCurrentId).toHaveBeenCalledWith(null);
       expect(sync).toHaveBeenCalledTimes(1);
-      expect(setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
+      expect(setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID, 'A');
     });
   });
 
   describe('sync before quit scheduling (#11831)', () => {
     let execBeforeClose: jasmine.SpyObj<ExecBeforeCloseService>;
-    let onBeforeClose$: Subject<string[]>;
+    let onBeforeClose$: Subject<BeforeCloseRequest>;
     let taskService: jasmine.SpyObj<TaskService>;
     let simpleCounterService: jasmine.SpyObj<SimpleCounterService>;
 
@@ -359,7 +391,7 @@ describe('SyncEffects routing (Task 3)', () => {
       execBeforeClose = TestBed.inject(
         ExecBeforeCloseService,
       ) as jasmine.SpyObj<ExecBeforeCloseService>;
-      onBeforeClose$ = execBeforeClose.onBeforeClose$ as Subject<string[]>;
+      onBeforeClose$ = execBeforeClose.onBeforeClose$ as Subject<BeforeCloseRequest>;
       taskService = TestBed.inject(TaskService) as jasmine.SpyObj<TaskService>;
       simpleCounterService = TestBed.inject(
         SimpleCounterService,
@@ -373,7 +405,7 @@ describe('SyncEffects routing (Task 3)', () => {
       // the batched tracked time is lost.
       expect(execBeforeClose.schedule).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
 
-      onBeforeClose$.next([SYNC_BEFORE_CLOSE_ID]);
+      onBeforeClose$.next({ attemptId: 'A', ids: [SYNC_BEFORE_CLOSE_ID] });
       await settle();
       await settle();
 
@@ -381,7 +413,7 @@ describe('SyncEffects routing (Task 3)', () => {
       expect(simpleCounterService.flushAccumulatedTime).toHaveBeenCalled();
       expect(flushPendingWrites).toHaveBeenCalled();
       expect(sync).not.toHaveBeenCalled();
-      expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
+      expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID, 'A');
     });
 
     it('persists tracked time on quit when sync is off', async () => {
@@ -391,7 +423,7 @@ describe('SyncEffects routing (Task 3)', () => {
       subs.push(effects._syncBeforeQuit$().subscribe());
       expect(execBeforeClose.schedule).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
 
-      onBeforeClose$.next([SYNC_BEFORE_CLOSE_ID]);
+      onBeforeClose$.next({ attemptId: 'A', ids: [SYNC_BEFORE_CLOSE_ID] });
       await settle();
       await settle();
 
@@ -399,21 +431,21 @@ describe('SyncEffects routing (Task 3)', () => {
       expect(simpleCounterService.flushAccumulatedTime).toHaveBeenCalled();
       expect(flushPendingWrites).toHaveBeenCalled();
       expect(sync).not.toHaveBeenCalled();
-      expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
+      expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID, 'A');
     });
 
     it('keeps the quit held when sync is turned off while the app runs', async () => {
       subs.push(effects._syncBeforeQuit$().subscribe());
       isEnabledAndReady$.next(false);
 
-      onBeforeClose$.next([SYNC_BEFORE_CLOSE_ID]);
+      onBeforeClose$.next({ attemptId: 'A', ids: [SYNC_BEFORE_CLOSE_ID] });
       await settle();
       await settle();
 
       expect(execBeforeClose.unschedule).not.toHaveBeenCalled();
       expect(simpleCounterService.flushAccumulatedTime).toHaveBeenCalled();
       expect(sync).not.toHaveBeenCalled();
-      expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
+      expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID, 'A');
     });
 
     it('releases the quit only after the tracked time is written', async () => {
@@ -424,7 +456,7 @@ describe('SyncEffects routing (Task 3)', () => {
       );
       subs.push(effects._syncBeforeQuit$().subscribe());
 
-      onBeforeClose$.next([SYNC_BEFORE_CLOSE_ID]);
+      onBeforeClose$.next({ attemptId: 'A', ids: [SYNC_BEFORE_CLOSE_ID] });
       await settle();
       await settle();
       expect(flushPendingWrites).toHaveBeenCalled();
@@ -432,7 +464,7 @@ describe('SyncEffects routing (Task 3)', () => {
 
       finishWrites();
       await settle();
-      expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
+      expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID, 'A');
     });
 
     it('releases the quit even when persisting the time fails', async () => {
@@ -440,12 +472,12 @@ describe('SyncEffects routing (Task 3)', () => {
       flushPendingWrites.and.rejectWith(new Error('lock timeout'));
       subs.push(effects._syncBeforeQuit$().subscribe());
 
-      onBeforeClose$.next([SYNC_BEFORE_CLOSE_ID]);
+      onBeforeClose$.next({ attemptId: 'A', ids: [SYNC_BEFORE_CLOSE_ID] });
       await settle();
       await settle();
 
       expect(sync).not.toHaveBeenCalled();
-      expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
+      expect(execBeforeClose.setDone).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID, 'A');
     });
 
     it('follows the setting when it is toggled while the app runs', async () => {
@@ -453,13 +485,13 @@ describe('SyncEffects routing (Task 3)', () => {
       expect(execBeforeClose.schedule).toHaveBeenCalledOnceWith(SYNC_BEFORE_CLOSE_ID);
 
       syncCfg$.next({ isManualSyncOnly: true });
-      onBeforeClose$.next([SYNC_BEFORE_CLOSE_ID]);
+      onBeforeClose$.next({ attemptId: 'A', ids: [SYNC_BEFORE_CLOSE_ID] });
       await settle();
       await settle();
       expect(sync).not.toHaveBeenCalled();
 
       syncCfg$.next({ isManualSyncOnly: false });
-      onBeforeClose$.next([SYNC_BEFORE_CLOSE_ID]);
+      onBeforeClose$.next({ attemptId: 'B', ids: [SYNC_BEFORE_CLOSE_ID] });
       await settle();
       await settle();
       expect(sync).toHaveBeenCalledTimes(1);

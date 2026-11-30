@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { BeforeCloseRequest } from '../../../../electron/shared-with-frontend/before-close.model';
 import { createEffect } from '@ngrx/effects';
 import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
@@ -9,7 +10,6 @@ import {
   concatMap,
   distinctUntilChanged,
   filter,
-  first,
   map,
   switchMap,
   tap,
@@ -88,33 +88,41 @@ export class FinishDayBeforeCloseEffects {
    * Prompts for each quit request carrying this hold's id. Kept out of the
    * Electron-only effect above so specs can drive it.
    */
-  _warnOnRequest$(requests$: Observable<string[]>): Observable<Task[]> {
+  _warnOnRequest$(requests$: Observable<BeforeCloseRequest>): Observable<void> {
+    const pending = new Set<string>();
     return requests$.pipe(
-      // The main process re-notifies the holds still pending after one
-      // finishes; once this one is done it must not prompt again.
-      filter((ids) => ids.includes(EXEC_BEFORE_CLOSE_ID)),
-      switchMap(() =>
-        this._workContextService.mainWorkContext$.pipe(
-          first(),
-          switchMap((workContext) =>
-            this._taskService.getByIdsLive$(workContext.taskIds).pipe(first()),
-          ),
-        ),
-      ),
-      tap((todayMainTasks) => {
-        this._handleCloseDecision(todayMainTasks).catch(() => {
-          // Don't let a dialog/router failure trap the user in close-pending state
-          this._execBeforeCloseService.setDone(EXEC_BEFORE_CLOSE_ID);
-        });
+      filter(({ ids }) => ids.includes(EXEC_BEFORE_CLOSE_ID)),
+      tap(() => {
+        if (this._isPromptOpen) this._uiHelperService.focusApp();
+      }),
+      filter(({ attemptId }) => !pending.has(attemptId)),
+      tap(({ attemptId }) => pending.add(attemptId)),
+      // Keep the identity across the selector reads AND the async dialog. A new
+      // attempt queues behind an old prompt instead of borrowing its answer.
+      concatMap(async ({ attemptId }) => {
+        try {
+          const workContext = await firstValueFrom(
+            this._workContextService.mainWorkContext$,
+          );
+          const tasks = await firstValueFrom(
+            this._taskService.getByIdsLive$(workContext.taskIds),
+          );
+          await this._handleCloseDecision(tasks, attemptId);
+        } catch {
+          // Don't let a dialog/router failure trap this attempt in close-pending state.
+          this._execBeforeCloseService.setDone(EXEC_BEFORE_CLOSE_ID, attemptId);
+        } finally {
+          pending.delete(attemptId);
+        }
       }),
     );
   }
 
-  async _handleCloseDecision(todayMainTasks: Task[]): Promise<void> {
+  async _handleCloseDecision(todayMainTasks: Task[], attemptId: string): Promise<void> {
     // Finish Day archives every done task, won't-do ones too.
     const doneCount = todayMainTasks.filter((t) => t.isDone).length;
     if (doneCount === 0) {
-      this._execBeforeCloseService.setDone(EXEC_BEFORE_CLOSE_ID);
+      this._execBeforeCloseService.setDone(EXEC_BEFORE_CLOSE_ID, attemptId);
       return;
     }
 
@@ -133,7 +141,7 @@ export class FinishDayBeforeCloseEffects {
       this._isPromptOpen = false;
     }
     if (choice === 'quit') {
-      this._execBeforeCloseService.setDone(EXEC_BEFORE_CLOSE_ID);
+      this._execBeforeCloseService.setDone(EXEC_BEFORE_CLOSE_ID, attemptId);
     } else if (choice === 'finish-day') {
       // There is no top-level `/daily-summary` route — the daily summary only
       // exists under the active work context (tag/project). `/active/...` is

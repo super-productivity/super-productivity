@@ -243,7 +243,7 @@ export interface ElectronAPI {
 
   unscheduleRegisterBeforeClose(id: string): void;
 
-  setDoneRegisterBeforeClose(id: string): void;
+  setDoneRegisterBeforeClose(id: string, attemptId: string): void;
 
   setProgressBar(args: {
     progress: number;

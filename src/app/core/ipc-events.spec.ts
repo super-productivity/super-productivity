@@ -1,6 +1,6 @@
 import {
   parseAddTaskFromAppUriPayload,
-  parseBeforeCloseIdsPayload,
+  parseBeforeCloseRequest,
   parseCompleteTaskFromAppUriPayload,
 } from './ipc-events';
 
@@ -64,15 +64,25 @@ describe('parseCompleteTaskFromAppUriPayload', () => {
   });
 });
 
-describe('parseBeforeCloseIdsPayload', () => {
-  it('reads ids from the payload without an Electron event argument', () => {
-    expect(parseBeforeCloseIdsPayload(['SYNC_BEFORE_CLOSE'])).toEqual([
-      'SYNC_BEFORE_CLOSE',
-    ]);
+describe('parseBeforeCloseRequest', () => {
+  it('preserves attempt identity and ids without an Electron event argument', () => {
+    expect(
+      parseBeforeCloseRequest({ attemptId: 'A', ids: ['SYNC_BEFORE_CLOSE'] }),
+    ).toEqual({
+      attemptId: 'A',
+      ids: ['SYNC_BEFORE_CLOSE'],
+    });
   });
 
-  it('rejects malformed close payloads', () => {
-    expect(parseBeforeCloseIdsPayload(undefined)).toEqual([]);
-    expect(parseBeforeCloseIdsPayload(['valid', 123])).toEqual([]);
+  it('rejects missing identity, legacy arrays and malformed requests', () => {
+    for (const payload of [
+      undefined,
+      ['valid'],
+      { ids: ['valid'] },
+      { attemptId: '', ids: ['valid'] },
+      { attemptId: 'A', ids: ['valid', 123] },
+    ]) {
+      expect(parseBeforeCloseRequest(payload)).toBeNull();
+    }
   });
 });
