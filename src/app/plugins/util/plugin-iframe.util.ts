@@ -86,6 +86,7 @@ const ALLOWED_IFRAME_API_METHODS = new Set([
   'moveTaskToSection',
   'startTracking',
   'stopTracking',
+  'openProject',
   'getAppState',
   'persistDataSynced',
   'loadPersistedData',
@@ -472,6 +473,7 @@ export const createPluginApiScript = (config: PluginIframeConfig): string => {
           moveTaskToSection: (move) => callApi('moveTaskToSection', [move]),
           startTracking: (taskId) => callApi('startTracking', [taskId]),
           stopTracking: () => callApi('stopTracking'),
+          openProject: (projectId) => callApi('openProject', [projectId]),
           getAppState: () => callApi('getAppState'),
 
           // Persistence methods (optional second arg = key, forwarded by callApi)
