@@ -138,7 +138,6 @@ async function launch() {
     const created = await call('create_task', {
       title: 'MCP smoke #literal',
       notes: 'smoke note',
-      dueDate: '2030-06-12',
     });
     assert.equal(created.structuredContent?.status, 'created');
     id = created.structuredContent.id;
@@ -147,49 +146,40 @@ async function launch() {
     assert.equal(task.projectId, 'INBOX_PROJECT');
     assert.deepEqual(task.tagIds, []);
     assert.equal(task.notes, undefined);
+    assert.equal(task.priority, null);
+    assert.equal(task.status, 'open');
+    const pagedIds = new Set();
+    const query = 'MCP pagination test row';
+    for (let i = 0; i < 111; i++) {
+      const row = await call('create_task', { title: query + ' ' + i });
+      pagedIds.add(row.structuredContent.id);
+    }
+    const first = (await call('list_tasks', { query, limit: 100 })).structuredContent;
+    assert.equal(first.tasks.length, 100);
+    assert.equal(first.truncated, true);
+    assert.ok(first.nextCursor);
+    const second = (
+      await call('list_tasks', { query, limit: 100, cursor: first.nextCursor })
+    ).structuredContent;
+    assert.equal(second.tasks.length, 11);
+    assert.equal(second.truncated, false);
+    for (const row of [...first.tasks, ...second.tasks]) {
+      assert.ok(pagedIds.delete(row.id), `Unexpected or repeated task: ${row.id}`);
+      assert.equal(row.priority, null);
+      assert.equal(row.status, 'open');
+    }
+    assert.equal(pagedIds.size, 0);
     assert.equal((await call('get_task', { id, includeNotes: true })).isError, true);
     await page.evaluate(() =>
       window.ea.setAssistantAccessScopes([
         'tasks:read',
         'tasks:read_notes',
-        'tasks:update',
         'tasks:capture',
       ]),
     );
     assert.equal(
       (await call('get_task', { id, includeNotes: true })).structuredContent.task.notes,
       'smoke note',
-    );
-    const sameTitle = await call('create_task', { title: task.title });
-    const keepId = sameTitle.structuredContent.id;
-    assert.equal(task.priority, null);
-    for (const priority of [1, 3, 2]) {
-      const desired = { id, priority };
-      assert.deepEqual((await call('update_task', desired)).structuredContent, desired);
-      assert.deepEqual((await call('get_task', { id })).structuredContent.task, {
-        ...task,
-        priority,
-      });
-      const list = await call('list_tasks', {
-        projectId: task.projectId,
-        query: task.title,
-      });
-      assert.equal(
-        list.structuredContent.tasks.find((row) => row.id === id).priority,
-        priority,
-      );
-    }
-    for (const status of ['done', 'open', 'wont-do', 'wont-do']) {
-      const desired = { id, status };
-      assert.deepEqual((await call('update_task', desired)).structuredContent, desired);
-    }
-    const remaining = await call('list_tasks', {
-      query: task.title,
-      projectId: task.projectId,
-    });
-    assert.deepEqual(
-      remaining.structuredContent.tasks.map((row) => row.id),
-      [keepId],
     );
     await page.evaluate(() => window.ea.setLocalRestApiEnabled(true));
     await app.close();
@@ -201,9 +191,6 @@ async function launch() {
       (await call('get_task', { id })).structuredContent.task.title,
       'MCP smoke #literal',
     );
-    const reopenedProfileTask = (await call('get_task', { id })).structuredContent.task;
-    assert.equal(reopenedProfileTask.status, 'wont-do');
-    assert.equal(reopenedProfileTask.priority, 2);
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].minimize(),
     );

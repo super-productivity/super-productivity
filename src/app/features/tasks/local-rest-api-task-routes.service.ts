@@ -16,11 +16,11 @@ import { IssueLog } from '../../core/log';
 import { LocalRestApiFeatureBridgeService } from './local-rest-api-feature-bridge.service';
 import { TrackingPresenceService } from '../tracking-presence/tracking-presence.service';
 import {
-  ASSISTANT_TASK_PATH,
-  isAssistantTaskId,
+  ASSISTANT_TASK_SUMMARY_FIELDS,
   MAX_ASSISTANT_LIST_LIMIT,
 } from '../../../../electron/shared-with-frontend/assistant-access.model';
-import { pickTaskSummaryFields } from '../../../../electron/shared-with-frontend/task-status-and-priority';
+import { getTaskPriority } from './task-priority.const';
+import { isWontDoTask } from './util/is-wont-do-task';
 import { LocalRestApiFeatureRoutes } from '../../core/electron/local-rest-api-feature-routes';
 import {
   createErrorResponse,
@@ -83,6 +83,11 @@ const pickAllowedFields = (
     if (ALLOWED_TASK_FIELDS.has(key)) {
       result[key] = body[key];
     }
+  }
+  // An empty dueDay is no date, so it removes the planned day like null
+  // instead of being stored.
+  if (result.dueDay === '') {
+    result.dueDay = null;
   }
   return result as Partial<WritableTaskFields>;
 };
@@ -149,9 +154,12 @@ type DeadlineChange =
 const hasOwn = (value: object, key: string): boolean =>
   Object.prototype.hasOwnProperty.call(value, key);
 
-const validateDeadlineFields = (
-  fields: Partial<WritableTaskFields>,
-): string | undefined => {
+const validateDateFields = (fields: Partial<WritableTaskFields>): string | undefined => {
+  // A stored dueDay that is no date shows as "planned for -/-" (#6908) and
+  // data repair has to clear it.
+  if (typeof fields.dueDay === 'string' && !isValidDBDateStr(fields.dueDay)) {
+    return 'dueDay must be a valid YYYY-MM-DD date';
+  }
   if (fields.deadlineDay != null && fields.deadlineWithTime != null) {
     return 'deadlineDay and deadlineWithTime cannot both be set';
   }
@@ -360,6 +368,22 @@ const isTaskInToday = (
   return task.dueDay === todayStr;
 };
 
+const toAssistantTaskSummary = (task: Task): Record<string, unknown> => {
+  const fields = {
+    ...task,
+    priority: getTaskPriority(task.priority),
+    status: task.isDone ? (isWontDoTask(task) ? 'wont-do' : 'done') : 'open',
+  };
+  return Object.fromEntries(
+    ASSISTANT_TASK_SUMMARY_FIELDS.map((field) => [field, fields[field]]),
+  );
+};
+
+const taskCreated = (task: Task): number =>
+  Number.isFinite(task.created) ? task.created : 0;
+
+const compareTaskId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 /** Local REST API routes under `/status`, `/task-control` and `/tasks`. */
 @Injectable()
 export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes {
@@ -422,13 +446,6 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
       return this._handleSetCurrentTask(requestId, body);
     }
 
-    if (method === 'GET' && path === ASSISTANT_TASK_PATH && payload.source === 'mcp') {
-      const id = getQueryParam(query, 'id');
-      if (!isAssistantTaskId(id))
-        return createErrorResponse(requestId, 400, 'INVALID_INPUT', 'Invalid task id');
-      return this._handleGetTask(requestId, id, { source: 'active' });
-    }
-
     if (method === 'GET' && path === '/tasks') {
       return this._handleListTasks(requestId, query, payload.source === 'mcp');
     }
@@ -438,7 +455,14 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
     }
 
     if (segments[0] === 'tasks' && segments[1] && segments.length >= 2) {
-      return this._handleTaskRoutes(method, segments, requestId, body, query);
+      return this._handleTaskRoutes(
+        method,
+        segments,
+        requestId,
+        body,
+        query,
+        payload.source === 'mcp',
+      );
     }
 
     return undefined;
@@ -592,22 +616,35 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
     if (!isAssistant) return createSuccessResponse(requestId, 200, filtered);
 
     const limit = Number(getQueryParam(query, 'limit'));
-    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_ASSISTANT_LIST_LIMIT)
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_ASSISTANT_LIST_LIMIT) {
       return createErrorResponse(requestId, 400, 'INVALID_INPUT', 'Invalid list limit');
-    const cursor = getQueryParam(query, 'cursor');
-    const start =
-      cursor === undefined ? 0 : filtered.findIndex((t) => t.id === cursor) + 1;
-    if (cursor !== undefined && start === 0)
-      return createErrorResponse(requestId, 400, 'INVALID_CURSOR', 'Unknown cursor');
-    const page = filtered.slice(start, start + limit).map((task) => ({
-      ...pickTaskSummaryFields(task),
-      priority: task.priority,
-      doneOn: task.doneOn,
-      wontDoOn: task.wontDoOn,
+    }
+    const afterId = getQueryParam(query, 'afterId');
+    if (afterId !== undefined) {
+      const afterCreated = Number(getQueryParam(query, 'afterCreated'));
+      if (!Number.isFinite(afterCreated)) {
+        return createErrorResponse(
+          requestId,
+          400,
+          'INVALID_INPUT',
+          'Invalid task cursor',
+        );
+      }
+      filtered = filtered.filter(
+        (task) =>
+          (taskCreated(task) - afterCreated || compareTaskId(task.id, afterId)) > 0,
+      );
+    }
+    const sorted = [...filtered].sort(
+      (a, b) => taskCreated(a) - taskCreated(b) || compareTaskId(a.id, b.id),
+    );
+    const tasksOnPage = sorted.slice(0, limit).map((task) => ({
+      ...toAssistantTaskSummary(task),
+      created: taskCreated(task),
     }));
     return createSuccessResponse(requestId, 200, {
-      tasks: page,
-      hasMore: start + page.length < filtered.length,
+      tasks: tasksOnPage,
+      hasMore: sorted.length > limit,
     });
   }
 
@@ -658,14 +695,9 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
       );
     }
 
-    const deadlineValidationError = validateDeadlineFields(writableFields);
-    if (deadlineValidationError) {
-      return createErrorResponse(
-        requestId,
-        400,
-        'INVALID_INPUT',
-        deadlineValidationError,
-      );
+    const dateValidationError = validateDateFields(writableFields);
+    if (dateValidationError) {
+      return createErrorResponse(requestId, 400, 'INVALID_INPUT', dateValidationError);
     }
 
     const deadlineFields = Object.fromEntries(
@@ -754,42 +786,48 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
     return createSuccessResponse(requestId, 201, createdTask);
   }
 
-  private async _handleGetTask(
-    requestId: string,
-    taskId: string,
-    query: Record<string, string | string[]>,
-  ): Promise<LocalRestApiResponsePayload> {
-    const task = await this._getTaskById(taskId);
-    // `source=active` hides a task of an archived project, as the list does.
-    const isHidden =
-      !!task?.projectId &&
-      getQueryParam(query, 'source') === 'active' &&
-      (await firstValueFrom(this._projectService.archived$)).some(
-        (p) => p.id === task.projectId,
-      );
-    if (!task || isHidden) {
-      return createErrorResponse(requestId, 404, 'TASK_NOT_FOUND', 'Task not found');
-    }
-    // Opt-in: some providers fetch the issue over the network to build
-    // the link, and most callers (e.g. frequent status polls) don't need it.
-    const issueUrl = isIncluded(query, 'issueUrl')
-      ? await this._getIssueUrl(task)
-      : undefined;
-    return createSuccessResponse(requestId, 200, issueUrl ? { ...task, issueUrl } : task);
-  }
-
   private async _handleTaskRoutes(
     method: string,
     segments: string[],
     requestId: string,
     body: unknown,
     query: Record<string, string | string[]>,
+    isAssistant: boolean,
   ): Promise<LocalRestApiResponsePayload> {
     const taskId = segments[1];
 
     if (segments.length === 2) {
       if (method === 'GET') {
-        return this._handleGetTask(requestId, taskId, query);
+        const task = await this._getTaskById(taskId);
+        // `source=active` hides a task of an archived project, as the list does.
+        const isHidden =
+          !!task?.projectId &&
+          getQueryParam(query, 'source') === 'active' &&
+          (await firstValueFrom(this._projectService.archived$)).some(
+            (p) => p.id === task.projectId,
+          );
+        if (!task || isHidden) {
+          return createErrorResponse(requestId, 404, 'TASK_NOT_FOUND', 'Task not found');
+        }
+        if (isAssistant) {
+          return createSuccessResponse(requestId, 200, {
+            ...toAssistantTaskSummary(task),
+            subTaskIds: task.subTaskIds,
+            ...(getQueryParamAsBoolean(query, 'includeNotes', false) && {
+              notes: task.notes,
+            }),
+          });
+        }
+        // Opt-in: some providers fetch the issue over the network to build
+        // the link, and most callers (e.g. frequent status polls) don't need it.
+        const issueUrl = isIncluded(query, 'issueUrl')
+          ? await this._getIssueUrl(task)
+          : undefined;
+        return createSuccessResponse(
+          requestId,
+          200,
+          issueUrl ? { ...task, issueUrl } : task,
+        );
       }
 
       if (method === 'PATCH') {
@@ -834,13 +872,13 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
           );
         }
 
-        const deadlineValidationError = validateDeadlineFields(writableFields);
-        if (deadlineValidationError) {
+        const dateValidationError = validateDateFields(writableFields);
+        if (dateValidationError) {
           return createErrorResponse(
             requestId,
             400,
             'INVALID_INPUT',
-            deadlineValidationError,
+            dateValidationError,
           );
         }
 

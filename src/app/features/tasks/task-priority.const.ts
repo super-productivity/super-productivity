@@ -1,8 +1,8 @@
 import { T } from '../../t.const';
 import { TaskPriorityIconPreset } from '../config/global-config.model';
-import { TaskPriority } from './task.model';
+import { Task, TaskPriority } from './task.model';
 
-/** Every priority level, lowest first вЂ” the order menus and previews list them in. */
+/** Every priority level, lowest first — the order menus and previews list them in. */
 export const TASK_PRIORITY_LEVELS: readonly TaskPriority[] = [1, 2, 3];
 
 // Records keyed by the numeric `TaskPriority` levels.
@@ -25,11 +25,27 @@ export const TASK_PRIORITY_ICONS: Record<
     2: 'keyboard_arrow_up',
     3: 'keyboard_double_arrow_up',
   },
-  numbers: { 1: 'counter_1', 2: 'counter_2', 3: 'counter_3' },
+  // 1 = High, matching short syntax `p1` (#10793); display only, stored levels unchanged.
+  numbers: { 1: 'counter_3', 2: 'counter_2', 3: 'counter_1' },
 };
 
 /* eslint-enable @typescript-eslint/naming-convention */
 
 export const DEFAULT_TASK_PRIORITY_ICON_PRESET: TaskPriorityIconPreset = 'chevrons';
 
-export { getTaskPriority } from '../../../../electron/shared-with-frontend/task-status-and-priority';
+/** Read either historical encoding without rewriting the persisted task. */
+export const getTaskPriority = (priority: Task['priority']): TaskPriority | null => {
+  switch (priority) {
+    case 'high':
+    case 3:
+      return 3;
+    case 'medium':
+    case 2:
+      return 2;
+    case 'low':
+    case 1:
+      return 1;
+    default:
+      return null;
+  }
+};

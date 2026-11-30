@@ -159,10 +159,15 @@ test('the protocol header may be absent but must be supported when present', () 
 
 // --- tools -----------------------------------------------------------------------
 
+const { encodeTaskCursor } = require('./mcp/mcp-task-cursor.ts');
+
 const TASKS = [
   {
     id: 't1',
     title: 'Write report',
+    created: 10,
+    priority: null,
+    status: 'open',
     notes: 'SECRET NOTES',
     isDone: false,
     projectId: 'p1',
@@ -172,8 +177,33 @@ const TASKS = [
     attachments: [{ id: 'a' }],
     issueId: 'JIRA-1',
   },
-  { id: 't2', title: 'Sub', notes: '', isDone: true, parentId: 't1', tagIds: [] },
+  {
+    id: 't2',
+    title: 'Sub',
+    created: 11,
+    notes: '',
+    isDone: true,
+    parentId: 't1',
+    tagIds: [],
+    priority: 3,
+    status: 'done',
+  },
 ];
+
+const renderPage = (rows, { limit, afterCreated, afterId }) => {
+  const matching =
+    afterId === undefined
+      ? rows
+      : rows.filter(
+          (row) =>
+            row.created > Number(afterCreated) ||
+            (row.created === Number(afterCreated) && row.id > afterId),
+        );
+  return {
+    tasks: matching.slice(0, Number(limit)),
+    hasMore: matching.length > Number(limit),
+  };
+};
 
 const fakeForward = (overrides = {}) => {
   const calls = [];
@@ -183,9 +213,9 @@ const fakeForward = (overrides = {}) => {
       return overrides[request.path](request);
     }
     if (request.path === '/tasks') {
-      return { status: 200, body: { ok: true, data: { tasks: TASKS, hasMore: false } } };
+      return { status: 200, body: { ok: true, data: renderPage(TASKS, request.query) } };
     }
-    if (request.path === '/assistant/task' && request.query.id === 't1') {
+    if (request.path === '/tasks/t1') {
       return { status: 200, body: { ok: true, data: TASKS[0] } };
     }
     return {
@@ -219,12 +249,7 @@ test('only granted tools are listed', () => {
 });
 
 test('every tool has a title and explicit behaviour hints', () => {
-  const all = tools.listGrantedTools([
-    ...READ,
-    'tasks:read_notes',
-    'tasks:capture',
-    'tasks:update',
-  ]);
+  const all = tools.listGrantedTools([...READ, 'tasks:read_notes', 'tasks:capture']);
   for (const tool of all) {
     assert.ok(tool.title, `${tool.name} needs a title`);
     assert.equal(tool.annotations.title, tool.title);
@@ -236,7 +261,7 @@ test('every tool has a title and explicit behaviour hints', () => {
     ]) {
       assert.equal(typeof tool.annotations[hint], 'boolean', `${tool.name}.${hint}`);
     }
-    assert.equal(tool.annotations.openWorldHint, tool.name === 'update_task');
+    assert.equal(tool.annotations.openWorldHint, false);
     if (tool.annotations.readOnlyHint) {
       assert.equal(tool.annotations.destructiveHint, false);
     }
@@ -276,47 +301,35 @@ test('list_tasks returns summaries only and forwards filters', async () => {
       },
     ],
     truncated: true,
-    nextCursor: 't1',
+    nextCursor: encodeTaskCursor([10, 't1']),
   });
   assert.doesNotMatch(result.content[0].text, /SECRET|JIRA|attachments/);
+  assert.equal(calls[0].source, 'mcp');
   assert.deepEqual(calls[0].query, {
     source: 'active',
+    limit: '1',
     includeDone: 'false',
     query: 'report',
     tagId: 'TODAY',
-    limit: '1',
   });
-  assert.equal(calls[0].source, 'mcp');
 });
 
-test('walks every filtered task across count and byte caps in renderer order', async () => {
+test('list_tasks continues from the last item kept under the response byte cap', async () => {
   const rows = Array.from({ length: 245 }, (_, i) => ({
-    id: i === 101 ? 'cal_' + 'a'.repeat(220) + '/.?uid@example.com' : 'task-' + i,
+    id: 'task-' + i,
+    created: i,
     title: 'x'.repeat(i === 101 ? 300000 : 6000),
-    projectId: 'p1',
-    priority: 'medium',
-    isDone: true,
-    doneOn: 10,
-    wontDoOn: 10,
   }));
-  const forward = async ({ query: { limit, cursor, ...filters }, source }) => {
-    assert.deepEqual(filters, { source: 'active', includeDone: 'true', projectId: 'p1' });
-    assert.equal(source, 'mcp');
-    const start = cursor === undefined ? 0 : rows.findIndex((t) => t.id === cursor) + 1;
-    if (cursor !== undefined && !start)
-      return { status: 400, body: { ok: false, error: { code: 'INVALID_CURSOR' } } };
-    const tasks = rows.slice(start, start + Number(limit));
-    return {
-      status: 200,
-      body: { ok: true, data: { tasks, hasMore: start + tasks.length < rows.length } },
-    };
-  };
+  const forward = async ({ query }) => ({
+    status: 200,
+    body: { ok: true, data: renderPage(rows, query) },
+  });
   const seen = [];
   let cursor;
   do {
     const result = await tools.runTool(
       'list_tasks',
-      { cursor, projectId: 'p1', includeDone: true, limit: 100 },
+      { cursor, limit: 100 },
       () => READ,
       forward,
     );
@@ -330,103 +343,10 @@ test('walks every filtered task across count and byte caps in renderer order', a
     assert.ok(seen.length <= rows.length);
   } while (cursor);
   assert.deepEqual(
-    seen.map((t) => t.id),
-    rows.map((t) => t.id),
+    seen.map((row) => row.id),
+    rows.map((row) => row.id),
   );
   assert.deepEqual(seen[101], { id: rows[101].id, summaryTruncated: true });
-  assert.equal(seen[0].priority, 2);
-  assert.equal(seen[0].status, 'wont-do');
-  for (const cursor of ['missing', '../invalid']) {
-    const result = await tools.runTool(
-      'list_tasks',
-      { cursor, projectId: 'p1', includeDone: true },
-      () => READ,
-      forward,
-    );
-    assert.match(result.content[0].text, /^INVALID_ARGUMENTS/);
-  }
-});
-
-test('list_tasks preserves the byte cap even when an id alone exceeds it', async () => {
-  const id = 'x'.repeat(256 * 1024);
-  const forward = async () => ({
-    status: 200,
-    body: { ok: true, data: { tasks: [{ id }], hasMore: true } },
-  });
-  const result = await tools.runTool('list_tasks', {}, () => READ, forward);
-  assert.match(result.content[0].text, /^RESPONSE_TOO_LARGE/);
-});
-
-test('existing scopes cannot update and invalid updates never reach the renderer', async () => {
-  const { forward, calls } = fakeForward();
-  const update = (args, scopes) =>
-    tools.runTool('update_task', args, () => scopes, forward);
-  assert.match(
-    (await update({ id: 't1', status: 'open' }, [...READ, 'tasks:capture'])).content[0]
-      .text,
-    /^NOT_PERMITTED/,
-  );
-  for (const input of [
-    {},
-    { id: 't1' },
-    { id: '', priority: 1 },
-    { id: 't1', status: 'archived' },
-    { id: 't1', priority: 'high' },
-    { id: 't1', priority: 4 },
-    { id: 't1', priority: 2, notes: 'no' },
-  ]) {
-    assert.match(
-      (await update(input, ['tasks:update'])).content[0].text,
-      /^INVALID_ARGUMENTS/,
-    );
-  }
-  assert.equal(calls.length, 0);
-});
-
-test('confirms only requested fields from readback and treats uncertainty explicitly', async () => {
-  const args = { id: 'cal_../a?event@example.com', priority: null };
-  const scopes = () => ['tasks:update'];
-  const result = (task) => ({
-    status: 200,
-    body: { ok: true, data: { status: 'verified', task } },
-  });
-  const saved = await tools.runTool('update_task', args, scopes, async (req) => {
-    assert.equal(req.path, '/assistant/update');
-    assert.equal(req.source, 'mcp');
-    assert.deepEqual(req.body, args);
-    return result({ ...args, status: 'open', notes: 'private' });
-  });
-  assert.deepEqual(saved.structuredContent, args);
-  for (const forward of [
-    async () => result({ ...args, priority: 1 }),
-    async () => result({ ...args, id: 'other' }),
-    async () => {
-      throw Error('timeout');
-    },
-  ]) {
-    assert.match(
-      (await tools.runTool('update_task', args, scopes, forward)).content[0].text,
-      /^OUTCOME_UNKNOWN/,
-    );
-  }
-});
-
-test('revocation while saving reports an uncertain outcome without a readback', async () => {
-  let scopes = ['tasks:update'];
-  const result = await tools.runTool(
-    'update_task',
-    { id: 't1', priority: 3 },
-    () => scopes,
-    async () => {
-      scopes = [];
-      return {
-        status: 200,
-        body: { ok: true, data: { status: 'verified', task: { id: 't1', priority: 3 } } },
-      };
-    },
-  );
-  assert.match(result.content[0].text, /^OUTCOME_UNKNOWN/);
-  assert.equal(result.structuredContent, undefined);
 });
 
 test('arguments are validated strictly', async () => {
@@ -435,7 +355,11 @@ test('arguments are validated strictly', async () => {
   assert.equal(unknownArg.isError, true);
   const badLimit = await tools.runTool('list_tasks', { limit: 101 }, () => READ, forward);
   assert.equal(badLimit.isError, true);
-  const badId = await tools.runTool('get_task', { id: '' }, () => READ, forward);
+  for (const cursor of ['../status', 'abcd', encodeTaskCursor([NaN, 't1'])]) {
+    const result = await tools.runTool('list_tasks', { cursor }, () => READ, forward);
+    assert.match(result.content[0].text, /^INVALID_ARGUMENTS/);
+  }
+  const badId = await tools.runTool('get_task', { id: '../status' }, () => READ, forward);
   assert.equal(badId.isError, true);
   assert.equal(calls.length, 0, 'nothing invalid may reach the renderer');
 });
@@ -465,17 +389,12 @@ test('get_task only returns notes with the notes scope', async () => {
   assert.equal(withNotes.structuredContent.task.notesTruncated, false);
 });
 
-test('get_task always passes the exact id as data on a fixed MCP-only route', async () => {
+test('get_task asks the renderer to hide tasks of archived projects', async () => {
+  // The renderer answers TASK_NOT_FOUND for those, as list_tasks leaves them out.
   const { forward, calls } = fakeForward();
-  for (const id of ['t1', '../status', '.', 'cal_a/%2F?event@example.com']) {
-    await tools.runTool('get_task', { id }, () => READ, forward);
-    assert.deepEqual(calls.at(-1), {
-      method: 'GET',
-      path: '/assistant/task',
-      source: 'mcp',
-      query: { id },
-    });
-  }
+  await tools.runTool('get_task', { id: 't1' }, () => READ, forward);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].query, { source: 'active' });
 });
 
 test('renderer errors never leak their message', async () => {
@@ -660,6 +579,67 @@ test('create_task rejects invalid deadlines and estimates before forwarding', as
   }
 });
 
+test('create_task forwards tagIds', async () => {
+  const { forward, calls } = fakeForward({
+    '/assistant/capture': () => ({
+      status: 200,
+      body: { ok: true, data: { status: 'created', id: 'new1' } },
+    }),
+  });
+  const args = { title: 'Fix login', tagIds: ['tag1', 'tag2'] };
+  const result = await tools.runTool(
+    'create_task',
+    args,
+    () => ['tasks:capture'],
+    forward,
+  );
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(calls[0].body, args);
+});
+
+test('create_task rejects invalid tagIds before forwarding', async () => {
+  const shape = 'tagIds must be a list of up to 500 distinct ids';
+  const cases = [
+    [{ tagIds: 'tag1' }, shape],
+    [{ tagIds: ['a/b'] }, shape],
+    [{ tagIds: [1] }, shape],
+    [{ tagIds: ['tag1', 'tag1'] }, shape],
+    [{ tagIds: Array.from({ length: 501 }, (_, i) => `t${i}`) }, shape],
+    [
+      { tagIds: ['tag1', 'TODAY'] },
+      'tagIds cannot contain TODAY; pass dueDate to plan the task for a day',
+    ],
+  ];
+  for (const [extra, message] of cases) {
+    const { forward, calls } = fakeForward();
+    const result = await tools.runTool(
+      'create_task',
+      { title: 'x', ...extra },
+      () => ['tasks:capture'],
+      forward,
+    );
+    assert.equal(result.content[0].text, `INVALID_ARGUMENTS: ${message}`, message);
+    assert.equal(calls.length, 0);
+  }
+});
+
+test('create_task reports a tag that does not exist', async () => {
+  const { forward } = fakeForward({
+    '/assistant/capture': () => ({
+      status: 200,
+      body: { ok: true, data: { status: 'TAG_NOT_FOUND' } },
+    }),
+  });
+  const result = await tools.runTool(
+    'create_task',
+    { title: 'x', tagIds: ['gone'] },
+    () => ['tasks:capture'],
+    forward,
+  );
+  assert.equal(result.isError, true);
+  assert.match(result.content[0].text, /^TAG_NOT_FOUND: .*list_tags/);
+});
+
 test('create_task never claims nothing happened when the outcome is unknown', async () => {
   const timeout = async () => {
     throw new tools.RendererTimeoutError();
@@ -710,7 +690,7 @@ const win = {
       setTimeout(() => {
         const data =
           payload.path === '/tasks'
-            ? { tasks: TASKS, hasMore: false }
+            ? renderPage(TASKS, payload.query)
             : payload.path === '/assistant/capture'
               ? { status: 'created', id: 'new1' }
               : { anything: true };
@@ -743,7 +723,7 @@ Module._load = function patchedLoad(request, parent, isMain) {
     };
   }
   if (request === 'electron-log/main') {
-    return { log: () => {}, warn: () => {} };
+    return { log: () => {}, debug: () => {}, warn: () => {} };
   }
   if (request.endsWith('main-window') || request.endsWith('main-window.ts')) {
     return {

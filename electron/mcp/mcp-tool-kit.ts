@@ -1,24 +1,21 @@
 import { LocalRestApiResponsePayload } from '../shared-with-frontend/local-rest-api.model';
 import {
-  getTaskPriority,
-  getTaskStatus,
-  pickTaskSummaryFields,
-} from '../shared-with-frontend/task-status-and-priority';
-import { AssistantAccessScope } from '../shared-with-frontend/assistant-access.model';
+  ASSISTANT_TASK_SUMMARY_FIELDS,
+  AssistantAccessScope,
+} from '../shared-with-frontend/assistant-access.model';
 import { McpToolDefinition, McpToolResult } from './mcp-protocol';
 
 /**
- * Editing an existing task can overwrite a value and trigger two-way issue sync.
- * Capture only adds a task. Reads and capture otherwise target a closed task list.
+ * A tool's title and behaviour hints. Every tool here works on the user's own
+ * task list, so none is open-world; an issue integration the user set up acts
+ * on a captured task as on one added by hand. A tool that edits existing tasks
+ * would not qualify: two-way issue sync pushes those edits to linked issues.
+ * A write is destructive when it can overwrite something; one that only adds
+ * is not.
  */
 export const describeTool = (
   title: string,
-  hints: {
-    readOnly: boolean;
-    destructive: boolean;
-    idempotent: boolean;
-    openWorld?: boolean;
-  },
+  hints: { readOnly: boolean; destructive: boolean; idempotent: boolean },
 ): Pick<McpToolDefinition, 'title' | 'annotations'> => ({
   title,
   annotations: {
@@ -26,7 +23,7 @@ export const describeTool = (
     readOnlyHint: hints.readOnly,
     destructiveHint: hints.destructive,
     idempotentHint: hints.idempotent,
-    openWorldHint: hints.openWorld ?? false,
+    openWorldHint: false,
   },
 });
 
@@ -48,7 +45,7 @@ export const MAX_NOTES_CHARS = 8 * 1024;
 export const MAX_TITLE_CHARS = 500;
 export const MAX_FILTER_CHARS = 200;
 export const MAX_RESPONSE_BYTES = 256 * 1024;
-// Project and tag filters retain their existing nanoid format.
+// Task, project and tag ids are nanoids; a separator would change the route.
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,200}$/;
 
 export interface RendererRequest {
@@ -140,6 +137,26 @@ export const optionalId = (
   return value;
 };
 
+export const optionalIdList = (
+  args: Record<string, unknown>,
+  key: string,
+  max: number,
+): string[] | undefined | Error => {
+  const value = args[key];
+  if (value === undefined) {
+    return undefined;
+  }
+  if (
+    !Array.isArray(value) ||
+    value.length > max ||
+    !value.every((id) => typeof id === 'string' && ID_PATTERN.test(id)) ||
+    new Set(value).size !== value.length
+  ) {
+    return new Error(`${key} must be a list of up to ${max} distinct ids`);
+  }
+  return value;
+};
+
 export const optionalBoolean = (
   args: Record<string, unknown>,
   key: string,
@@ -157,13 +174,16 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Copies only the allowlisted fields; anything the route adds stays out. */
-export const toTaskSummary = (
-  task: Record<string, unknown>,
-): Record<string, unknown> => ({
-  ...pickTaskSummaryFields(task),
-  priority: getTaskPriority(task.priority),
-  status: getTaskStatus(task),
-});
+export const toTaskSummary = (task: Record<string, unknown>): Record<string, unknown> => {
+  const summary: Record<string, unknown> = {};
+  for (const field of ASSISTANT_TASK_SUMMARY_FIELDS) {
+    const value = task[field];
+    if (value !== undefined && (value !== null || field === 'priority')) {
+      summary[field] = value;
+    }
+  }
+  return summary;
+};
 
 export const toNamedEntity = (
   entity: Record<string, unknown>,
@@ -196,7 +216,7 @@ const RENDERER_ERRORS: Record<string, string> = {
 
 /**
  * Maps a failed renderer reply to a tool error. Only stable codes and fixed
- * messages leave the process. The route's own message can echo
+ * messages leave the process вЂ” never the route's own message, which can echo
  * input back.
  */
 export const failFromRenderer = (reply: RendererReply): McpToolResult => {

@@ -7,12 +7,12 @@ import {
 } from '@angular/core';
 import { standardListAnimation } from '../../../ui/animations/standard-list.ani';
 import { Tag } from '../tag.model';
+import { PLAINSPACE_PROJECT_ROWS } from '../../plainspace/plainspace-shared-task.model';
 import { Task } from '../../tasks/task.model';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { WorkContextType } from '../../work-context/work-context.model';
 import { expandFadeAnimation } from '../../../ui/animations/expand.ani';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
 import { TagComponent, TagComponentTag } from '../tag/tag.component';
 import { DEFAULT_PROJECT_COLOR } from '../../work-context/work-context.const';
 import { DEFAULT_PROJECT_ICON } from '../../project/project.const';
@@ -36,7 +36,8 @@ import { DateTimeFormatService } from '../../../core/date-time-format/date-time-
 export type TagListTask = Pick<
   Task,
   'tagIds' | 'issueId' | 'issueType' | 'issuePoints' | 'repeatCfgId'
-> & { projectId: string | null };
+> &
+  Partial<Pick<Task, 'issueProviderId'>> & { projectId: string | null };
 
 @Component({
   selector: 'tag-list',
@@ -47,12 +48,14 @@ export type TagListTask = Pick<
   imports: [TagComponent],
 })
 export class TagListComponent {
+  private readonly _projectRows = inject(PLAINSPACE_PROJECT_ROWS, {
+    optional: true,
+  });
   private readonly _tagListState = inject(TagListStateService);
   private readonly _workContextService = inject(WorkContextService);
   private readonly _pluginRegistry = inject(PluginIssueProviderRegistryService);
   private readonly _translateService = inject(TranslateService);
   private readonly _dateTimeFormatService = inject(DateTimeFormatService);
-  private readonly _router = inject(Router);
 
   task = input.required<TagListTask>();
 
@@ -61,11 +64,6 @@ export class TagListComponent {
   isShowCurrentContextTag = input(false);
   isShowProjectTagAlways = input(false);
   isShowProjectTagNever = input(false);
-  // Off in modal dialogs, where navigating would change the page behind them.
-  isProjectTagClickable = input(true);
-  // From the host: importing TaskMultiSelectService or isMultiSelectModifierEvent
-  // here splits each into its own lazy chunk (Lighthouse script budget).
-  isTouchSelectionMode = input(false);
 
   workContext = toSignal(this._workContextService.activeWorkContextTypeAndId$);
 
@@ -140,6 +138,10 @@ export class TagListComponent {
         label = this._pluginRegistry.getHumanReadableName(t.issueType);
       }
 
+      if (t.issueType === 'PLAINSPACE' && t.issueProviderId) {
+        const ownerKey = this._projectRows?.ownerLabel(t.issueId, t.issueProviderId);
+        if (ownerKey) chips.push({ title: this._translateService.instant(ownerKey) });
+      }
       if (label) {
         chips.push({
           title: t.issuePoints ? `${label} (${t.issuePoints})` : label,
@@ -166,17 +168,4 @@ export class TagListComponent {
 
     return chips;
   });
-
-  openProject(ev: MouseEvent, projectId: string): void {
-    // Modifier clicks and touch-selection taps stay with the row's multi-select.
-    if (ev.shiftKey || ev.ctrlKey || ev.metaKey || this.isTouchSelectionMode()) {
-      return;
-    }
-    // Keep the row's click handlers (select, detail panel) out of it (#9060).
-    ev.stopPropagation();
-    // The chip's mousedown kept focus where it was, so blur now: an open title
-    // or estimate edit only saves on blur, which would arrive after teardown.
-    (document.activeElement as HTMLElement | null)?.blur();
-    void this._router.navigate([`/project/${projectId}/tasks`]);
-  }
 }

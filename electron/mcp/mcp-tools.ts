@@ -1,15 +1,15 @@
 import {
   AssistantAccessScope,
   ASSISTANT_CAPTURE_PATH,
-  ASSISTANT_TASK_PATH,
-  ASSISTANT_UPDATE_PATH,
   ASSISTANT_CAPTURE_TIMEOUT_MS,
   AssistantCaptureResult,
-  isAssistantTaskId,
-  isAssistantTaskUpdate,
   MAX_ASSISTANT_LIST_LIMIT as MAX_LIST_LIMIT,
 } from '../shared-with-frontend/assistant-access.model';
-import { TASK_STATUSES } from '../shared-with-frontend/task-status-and-priority';
+import {
+  decodeTaskCursor,
+  encodeTaskCursor,
+  MAX_TASK_CURSOR_LENGTH,
+} from './mcp-task-cursor';
 import { McpToolDefinition, McpToolResult } from './mcp-protocol';
 import {
   DUE_DATE_PATTERN,
@@ -39,6 +39,7 @@ import {
   findUnknownArg,
   optionalString,
   optionalId,
+  optionalIdList,
   optionalBoolean,
   isRecord,
   toTaskSummary,
@@ -93,7 +94,7 @@ const listTasks: ToolSpec = {
     description:
       'Lists active (not archived) tasks as summaries, open tasks only unless includeDone is set. ' +
       'Filter by a title search, a project id or a tag id (use tagId "TODAY" for today\'s tasks). ' +
-      `Returns up to ${MAX_LIST_LIMIT} tasks. If truncated, pass nextCursor as cursor with the same filters. ` +
+      `Returns up to ${MAX_LIST_LIMIT} tasks. When truncated, pass nextCursor as cursor with the same filters. ` +
       UNTRUSTED_NOTE,
     inputSchema: {
       type: 'object',
@@ -106,7 +107,11 @@ const listTasks: ToolSpec = {
         projectId: { type: 'string', description: 'Only tasks of this project.' },
         tagId: { type: 'string', description: 'Only tasks with this tag, or "TODAY".' },
         includeDone: { type: 'boolean', description: 'Also include completed tasks.' },
-        cursor: { type: 'string', description: 'Continuation from the preceding page.' },
+        cursor: {
+          type: 'string',
+          maxLength: MAX_TASK_CURSOR_LENGTH,
+          description: 'Continuation returned by the previous page.',
+        },
         limit: {
           type: 'integer',
           minimum: 1,
@@ -138,9 +143,8 @@ const listTasks: ToolSpec = {
         return invalid(value.message);
       }
     }
-    const cursor = args.cursor;
-    if (cursor !== undefined && !isAssistantTaskId(cursor))
-      return invalid('cursor must be a non-empty task id');
+    const after = decodeTaskCursor(args.cursor);
+    if (args.cursor !== undefined && !after) return invalid('Invalid task cursor');
     const rawLimit = args.limit;
     if (
       rawLimit !== undefined &&
@@ -155,13 +159,16 @@ const listTasks: ToolSpec = {
 
     const routeQuery: Record<string, string> = {
       source: 'active',
-      includeDone: includeDone === true ? 'true' : 'false',
       limit: String(limit),
+      includeDone: includeDone === true ? 'true' : 'false',
     };
-    if (typeof cursor === 'string') routeQuery.cursor = cursor;
     if (typeof query === 'string' && query) routeQuery.query = query;
     if (typeof projectId === 'string') routeQuery.projectId = projectId;
     if (typeof tagId === 'string') routeQuery.tagId = tagId;
+    if (after) {
+      routeQuery.afterCreated = String(after[0]);
+      routeQuery.afterId = after[1];
+    }
 
     const reply = await forwardSafely(forward, {
       method: 'GET',
@@ -172,39 +179,48 @@ const listTasks: ToolSpec = {
     if (isToolResult(reply)) {
       return reply;
     }
-    if (!reply.body.ok) {
-      if ('error' in reply.body && reply.body.error.code === 'INVALID_CURSOR')
-        return invalid(
-          'Cursor is no longer in this list. Restart with the same filters.',
-        );
-      return failFromRenderer(reply);
+    if (!reply.body.ok) return failFromRenderer(reply);
+    const page = reply.body.data;
+    if (
+      !isRecord(page) ||
+      !Array.isArray(page.tasks) ||
+      typeof page.hasMore !== 'boolean' ||
+      page.tasks.length > limit ||
+      (page.hasMore && page.tasks.length === 0)
+    ) {
+      return fail('INTERNAL_ERROR', 'Invalid task page.');
     }
-    const data = reply.body.data;
-    if (
-      !isRecord(data) ||
-      !Array.isArray(data.tasks) ||
-      typeof data.hasMore !== 'boolean'
-    )
-      return fail('INTERNAL_ERROR', 'Invalid task page.');
-    const rows: unknown[] = data.tasks.slice(0, limit);
-    if (
-      !rows.every(
-        (row): row is Record<string, unknown> =>
-          isRecord(row) && isAssistantTaskId(row.id),
-      ) ||
-      (!rows.length && data.hasMore)
-    )
-      return fail('INTERNAL_ERROR', 'Invalid task page.');
-    const summaries = rows.map(toTaskSummary);
-    const hasMore = data.hasMore || data.tasks.length > limit;
-    const wrap = (tasks: typeof summaries): Record<string, unknown> => {
-      const truncated = hasMore || tasks.length < summaries.length;
-      return { tasks, truncated, ...(truncated && { nextCursor: tasks.at(-1)?.id }) };
+    const rows: { created: number; id: string; summary: Record<string, unknown> }[] = [];
+    for (const row of page.tasks) {
+      if (
+        !isRecord(row) ||
+        typeof row.id !== 'string' ||
+        !row.id ||
+        typeof row.created !== 'number' ||
+        !Number.isFinite(row.created)
+      ) {
+        return fail('INTERNAL_ERROR', 'Invalid task page.');
+      }
+      rows.push({ created: row.created, id: row.id, summary: toTaskSummary(row) });
+    }
+    const wrap = (items: Record<string, unknown>[]): Record<string, unknown> => {
+      const truncated = page.hasMore === true || items.length < rows.length;
+      const last = rows[items.length - 1];
+      return {
+        tasks: items,
+        truncated,
+        ...(truncated &&
+          last && {
+            nextCursor: encodeTaskCursor([last.created, last.id]),
+          }),
+      };
     };
-    const fitted = fitToResponseCap(summaries, wrap);
-    // Even a single enormous title must not prevent reaching later tasks.
-    if (summaries.length && !fitted.length) {
-      const stub = wrap([{ id: summaries[0].id, summaryTruncated: true }]);
+    const fitted = fitToResponseCap(
+      rows.map((row) => row.summary),
+      wrap,
+    );
+    if (rows.length && !fitted.length) {
+      const stub = wrap([{ id: rows[0].id, summaryTruncated: true }]);
       return byteLength(stub) <= MAX_RESPONSE_BYTES
         ? ok(stub)
         : fail('RESPONSE_TOO_LARGE', 'This task id is too large to return.');
@@ -237,9 +253,9 @@ const getTask: ToolSpec = {
     if (unknownArg) {
       return invalid(unknownArg);
     }
-    const id = args.id;
+    const id = optionalId(args, 'id');
     const includeNotes = optionalBoolean(args, 'includeNotes');
-    if (!isAssistantTaskId(id)) {
+    if (id === undefined || id instanceof Error) {
       return invalid('id must be a task id');
     }
     if (includeNotes instanceof Error) {
@@ -252,12 +268,12 @@ const getTask: ToolSpec = {
       );
     }
 
-    // Keep external calendar UIDs out of route selection, even if they contain '/'.
+    // `source=active` hides tasks of archived projects, like list_tasks does.
     const reply = await forwardSafely(forward, {
       method: 'GET',
-      path: ASSISTANT_TASK_PATH,
+      path: `/tasks/${id}`,
       source: 'mcp',
-      query: { id },
+      query: { source: 'active', ...(includeNotes && { includeNotes: 'true' }) },
     });
     if (isToolResult(reply)) {
       return reply;
@@ -349,6 +365,8 @@ const CAPTURE_MESSAGES: Record<
     'Super Productivity could not save recent changes. Nothing was added; ask the user to check the app.',
   OUTCOME_UNKNOWN:
     'The task may or may not have been saved. Ask the user to check the Inbox before retrying.',
+  TAG_NOT_FOUND:
+    'A tag in tagIds does not exist. Nothing was added; call list_tags for the current ids.',
 };
 
 const createTask: ToolSpec = {
@@ -363,8 +381,9 @@ const createTask: ToolSpec = {
     }),
     description:
       "Adds a new task to the user's Inbox with the given title and optional notes, exactly as written. " +
-      'It gets the same defaults as a task the user adds to the Inbox by hand; no project or tag ' +
-      'comes from the request, and #tags, +projects and dates in the title or notes are not parsed. ' +
+      'It gets the same defaults as a task the user adds to the Inbox by hand; no project comes from ' +
+      'the request, and #tags, +projects and dates in the title or notes are not parsed. ' +
+      'Pass tagIds (ids from list_tags) to add existing tags. ' +
       'Pass dueDate (and optionally dueTime) to schedule the task, and repeat to make it recurring. ' +
       'Pass deadlineDate (and optionally deadlineTime) when the work is due, and estimateMinutes ' +
       'for how long it takes. Retrying after an error can create a duplicate.',
@@ -373,6 +392,14 @@ const createTask: ToolSpec = {
       properties: {
         title: { type: 'string', minLength: 1, maxLength: MAX_TITLE_CHARS },
         notes: { type: 'string', maxLength: MAX_NOTES_CHARS },
+        tagIds: {
+          type: 'array',
+          description:
+            'Optional ids of existing tags, from list_tags. NEVER use the TODAY tag',
+          items: { type: 'string' },
+          maxItems: MAX_NAMED_ENTITIES,
+          uniqueItems: true,
+        },
         dueDate: {
           type: 'string',
           description:
@@ -445,6 +472,7 @@ const createTask: ToolSpec = {
     const unknownArg = findUnknownArg(args, [
       'title',
       'notes',
+      'tagIds',
       'dueDate',
       'dueTime',
       'repeat',
@@ -465,6 +493,16 @@ const createTask: ToolSpec = {
     if (notes instanceof Error) {
       return invalid(notes.message);
     }
+    const tagIds = optionalIdList(args, 'tagIds', MAX_NAMED_ENTITIES);
+    if (tagIds instanceof Error) {
+      return invalid(tagIds.message);
+    }
+    // TODAY is virtual: membership comes from the due day, never from tagIds.
+    if (tagIds?.includes('TODAY')) {
+      return invalid(
+        'tagIds cannot contain TODAY; pass dueDate to plan the task for a day',
+      );
+    }
     const schedule = validateCaptureSchedule(args);
     if (typeof schedule === 'string') {
       return invalid(schedule);
@@ -475,7 +513,12 @@ const createTask: ToolSpec = {
       reply = await forward({
         method: 'POST',
         path: ASSISTANT_CAPTURE_PATH,
-        body: { title, ...(notes ? { notes } : {}), ...schedule },
+        body: {
+          title,
+          ...(notes ? { notes } : {}),
+          ...(tagIds?.length ? { tagIds } : {}),
+          ...schedule,
+        },
         source: 'mcp',
         timeoutMs: ASSISTANT_CAPTURE_TIMEOUT_MS,
       });
@@ -497,78 +540,6 @@ const createTask: ToolSpec = {
   },
 };
 
-const updateTask: ToolSpec = {
-  scope: 'tasks:update',
-  definition: {
-    name: 'update_task',
-    ...describeTool('Update task priority or status', {
-      readOnly: false,
-      destructive: true,
-      idempotent: true,
-      openWorld: true,
-    }),
-    description:
-      'Set the priority or status of an active task by id. Omitted fields stay unchanged. Use null to clear priority. Linked issues may also change through configured integrations.',
-    inputSchema: {
-      type: 'object',
-      required: ['id'],
-      additionalProperties: false,
-      properties: {
-        id: { type: 'string' },
-        priority: {
-          enum: [1, 2, 3, null],
-          description: '1 low, 2 medium, 3 high, or null to clear.',
-        },
-        status: { type: 'string', enum: [...TASK_STATUSES] },
-      },
-    },
-  },
-  run: async (args, _scopes, forward) => {
-    if (!isAssistantTaskUpdate(args))
-      return invalid('Expected id and at least one of priority or status.');
-    const unknownOutcome = (): McpToolResult =>
-      fail(
-        'OUTCOME_UNKNOWN',
-        'Check the task before retrying. Its final state could not be verified.',
-      );
-    let reply: RendererReply;
-    try {
-      reply = await forward({
-        method: 'POST',
-        path: ASSISTANT_UPDATE_PATH,
-        source: 'mcp',
-        body: args,
-        timeoutMs: ASSISTANT_CAPTURE_TIMEOUT_MS,
-      });
-    } catch {
-      return unknownOutcome();
-    }
-    if (!reply.body.ok) {
-      return reply.status === 404 || reply.status === 503
-        ? failFromRenderer(reply)
-        : unknownOutcome();
-    }
-    const result = reply.body.data;
-    if (!isRecord(result)) return unknownOutcome();
-    if (result.status === 'APP_BUSY') return fail('APP_BUSY', CAPTURE_MESSAGES.APP_BUSY);
-    if (result.status === 'PERSIST_DEGRADED')
-      return fail('PERSIST_DEGRADED', 'Super Productivity cannot save changes.');
-    if (result.status !== 'verified' || !isRecord(result.task)) return unknownOutcome();
-    const task = result.task;
-    if (
-      task.id !== args.id ||
-      (args.status !== undefined && args.status !== task.status) ||
-      (args.priority !== undefined && args.priority !== task.priority)
-    )
-      return unknownOutcome();
-    return ok({
-      id: args.id,
-      ...(args.status !== undefined && { status: task.status }),
-      ...(args.priority !== undefined && { priority: task.priority }),
-    });
-  },
-};
-
 const ALL_TOOLS: ToolSpec[] = [
   getStatus,
   listTasks,
@@ -576,7 +547,6 @@ const ALL_TOOLS: ToolSpec[] = [
   listProjects,
   listTags,
   createTask,
-  updateTask,
 ];
 
 const isGranted = (tool: ToolSpec, scopes: readonly AssistantAccessScope[]): boolean =>
@@ -615,12 +585,6 @@ export const runTool = async (
   // must not still hand out the data. A capture that already ran is reported
   // as such, since withholding it would invite a duplicate.
   if (tool.scope !== 'tasks:capture' && !isGranted(tool, getScopes())) {
-    if (tool.scope === 'tasks:update') {
-      return fail(
-        'OUTCOME_UNKNOWN',
-        'Permission changed during the update. Check the task before retrying.',
-      );
-    }
     return fail('NOT_PERMITTED', 'This connection may not use this tool.');
   }
   return result;

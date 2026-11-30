@@ -5,7 +5,14 @@ import {
   TestBed,
   tick,
 } from '@angular/core/testing';
-import { Component, ElementRef, inject, NO_ERRORS_SCHEMA, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  inject,
+  NO_ERRORS_SCHEMA,
+  signal,
+  WritableSignal,
+} from '@angular/core';
 import { AsyncPipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
@@ -28,7 +35,11 @@ import { Section } from '../section/section.model';
 import { SnackService } from '../../core/snack/snack.service';
 import { SnackParams } from '../../core/snack/snack.model';
 import { GlobalConfigService } from '../config/global-config.service';
-import { TaskWithSubTasks } from '../tasks/task.model';
+import { Task, TaskWithSubTasks } from '../tasks/task.model';
+import { TaskFocusService } from '../tasks/task-focus.service';
+import { AddSubtaskInputComponent } from '../tasks/add-subtask-input/add-subtask-input.component';
+import { AddSubtaskInputService } from '../tasks/add-subtask-input/add-subtask-input.service';
+import { PLAINSPACE_PROJECT_ROWS } from '../plainspace/plainspace-shared-task.model';
 import { T } from '../../t.const';
 import { DEFAULT_OPTIONS } from '../task-view-customizer/types';
 import {
@@ -231,6 +242,7 @@ const configureWorkViewTestBed = (
             ScheduledDateGroupPipe,
             CollapsibleComponent,
             TaskListStubComponent,
+            AddSubtaskInputComponent,
           ],
           schemas: [NO_ERRORS_SCHEMA],
           styles: [''],
@@ -271,12 +283,14 @@ describe('WorkViewComponent', () => {
     // (a plain Subject) to exercise the sentinel/readiness guard.
     let customizeSource: () => Observable<{ list: TaskWithSubTasks[] }>;
     let isCustomized: ReturnType<typeof signal<boolean>>;
+    let hiddenSubtaskId: WritableSignal<string | null>;
 
     const createComponent = async (
       inputs: {
         undone?: TaskWithSubTasks[];
         done?: TaskWithSubTasks[];
         backlog?: TaskWithSubTasks[];
+        localSubtaskParents?: TaskWithSubTasks[];
       } = {},
     ): Promise<WorkViewComponent> => {
       await TestBed.compileComponents();
@@ -284,6 +298,10 @@ describe('WorkViewComponent', () => {
       fixture.componentRef.setInput('undoneTasks', inputs.undone ?? []);
       fixture.componentRef.setInput('doneTasks', inputs.done ?? []);
       fixture.componentRef.setInput('backlogTasks', inputs.backlog ?? []);
+      fixture.componentRef.setInput(
+        'localSubtaskParents',
+        inputs.localSubtaskParents ?? [],
+      );
       fixture.detectChanges();
       return fixture.componentInstance;
     };
@@ -294,6 +312,7 @@ describe('WorkViewComponent', () => {
       customized$ = new BehaviorSubject<{ list: TaskWithSubTasks[] }>({ list: [] });
       customizeSource = () => customized$.asObservable();
       isCustomized = signal(false);
+      hiddenSubtaskId = signal<string | null>(null);
       activeContext.id = 'some-project-id';
 
       configureWorkViewTestBed({
@@ -302,6 +321,9 @@ describe('WorkViewComponent', () => {
           customizeUndoneTasks: () => customizeSource(),
           isCustomized,
         },
+      });
+      TestBed.overrideProvider(PLAINSPACE_PROJECT_ROWS, {
+        useValue: { hideNativeTask: (task: Task) => task.id === hiddenSubtaskId() },
       });
 
       store = TestBed.inject(MockStore);
@@ -378,6 +400,30 @@ describe('WorkViewComponent', () => {
       expect(setSelectedId).not.toHaveBeenCalled();
     });
 
+    it('opens a retained local subtask while its handed-off parent is hidden', async () => {
+      await createComponent({
+        localSubtaskParents: [buildTask('handed-off', [buildTask('my-subtask')])],
+      });
+      selectedTaskId.set('my-subtask');
+      TestBed.flushEffects();
+      expect(setSelectedId).not.toHaveBeenCalled();
+
+      selectedTaskId.set('handed-off');
+      TestBed.flushEffects();
+      expect(setSelectedId).toHaveBeenCalledOnceWith(null);
+    });
+
+    it('deselects a subtask hidden by Plainspace ownership under a visible parent', async () => {
+      await createComponent({ undone: [buildTask('parent', [buildTask('child')])] });
+      selectedTaskId.set('child');
+      TestBed.flushEffects();
+      expect(setSelectedId).not.toHaveBeenCalled();
+
+      hiddenSubtaskId.set('child');
+      TestBed.flushEffects();
+      expect(setSelectedId).toHaveBeenCalledOnceWith(null);
+    });
+
     it('keeps the selection when the task is in backlogTasks (existing behaviour)', async () => {
       await createComponent({ backlog: [buildTask('backlog-1')] });
       selectedTaskId.set('backlog-1');
@@ -416,6 +462,122 @@ describe('WorkViewComponent', () => {
       TestBed.flushEffects();
 
       expect(setSelectedId).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Plainspace team view', () => {
+    const createComponent = async (
+      taskService?: ServiceStub,
+    ): Promise<ComponentFixture<WorkViewComponent>> => {
+      configureWorkViewTestBed({ isTemplateRendered: true, taskService });
+      store = TestBed.inject(MockStore);
+      overrideDefaultSelectors(store);
+      await TestBed.compileComponents();
+      const fixture = TestBed.createComponent(WorkViewComponent);
+      fixture.componentRef.setInput('undoneTasks', []);
+      fixture.componentRef.setInput('doneTasks', []);
+      fixture.componentRef.setInput('backlogTasks', []);
+      return fixture;
+    };
+
+    it('keeps focus on a connected detail-panel child when its team preview appears', async () => {
+      const fixture = await createComponent();
+      fixture.detectChanges();
+      const replacement = document.createElement('button');
+      replacement.id = 'task-focus-panel-child';
+      replacement.classList.add('local-copy-button');
+      const root = fixture.nativeElement as HTMLElement;
+      root.querySelector('.today')!.append(replacement);
+      const panel = document.createElement('task-detail-panel');
+      const row = document.createElement('task');
+      row.id = 't-panel-child';
+      row.dataset['taskId'] = 'panel-child';
+      row.tabIndex = 0;
+      panel.append(row);
+      document.body.append(panel);
+
+      try {
+        row.focus();
+        fixture.componentRef.setInput('teamRows', [
+          {
+            id: 'remote',
+            title: 'Team task',
+            isDone: false,
+            isRecurring: false,
+            localTaskId: 'panel-child',
+          },
+        ]);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(document.activeElement).toBe(row);
+      } finally {
+        panel.remove();
+        replacement.remove();
+      }
+    });
+
+    it('opens the standard input for a hidden parent and restores focus to the originating child on Escape', async () => {
+      const focusTaskIfPossible = jasmine.createSpy('focusTaskIfPossible');
+      const addSubTaskTo = jasmine.createSpy('addSubTaskTo');
+      const fixture = await createComponent({ addSubTaskTo, focusTaskIfPossible });
+      fixture.componentRef.setInput('undoneTasks', [buildTask('normal-parent')]);
+      fixture.componentRef.setInput('localSubtaskParents', [
+        buildTask('hidden-parent', [
+          buildTask('first-child'),
+          buildTask('focused-child'),
+        ]),
+      ]);
+      fixture.detectChanges();
+
+      const root = fixture.nativeElement as HTMLElement;
+      const requests = TestBed.inject(AddSubtaskInputService);
+      requests.requestOpen('normal-parent');
+      fixture.detectChanges();
+      expect(requests.openRequest()).toBe('normal-parent');
+      expect(root.querySelector('add-subtask-input')).toBeNull();
+
+      TestBed.inject(TaskFocusService).focusedTaskId.set('focused-child');
+      requests.requestOpen('hidden-parent');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const input = root.querySelector<HTMLInputElement>('add-subtask-input input')!;
+      expect(requests.openRequest()).toBeNull();
+      expect(root.ownerDocument.activeElement).toBe(input);
+
+      input.value = 'New child';
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      fixture.detectChanges();
+      expect(addSubTaskTo).toHaveBeenCalledOnceWith('hidden-parent', {
+        title: 'New child',
+      });
+
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(root.querySelector('add-subtask-input')).toBeNull();
+      expect(focusTaskIfPossible).toHaveBeenCalledOnceWith('focused-child');
+    });
+
+    it('shows status instead of an empty result while Only mine is loading or unavailable', async () => {
+      const fixture = await createComponent();
+      fixture.componentRef.setInput('onlyMine', true);
+      const root = fixture.nativeElement as HTMLElement;
+      for (const [status, message] of [
+        ['loading', T.PLAINSPACE.TEAM_LOADING],
+        ['unavailable', T.PLAINSPACE.TEAM_UNAVAILABLE],
+        ['ready', T.PLAINSPACE.NO_OPEN_TASKS_MINE],
+      ]) {
+        fixture.componentRef.setInput('teamOverview', {
+          status,
+          tasks: [],
+          providerId: 'ps',
+        });
+        fixture.detectChanges();
+        const messages = root.querySelectorAll('.team-list-message');
+        expect(messages.length).toBe(1);
+        expect(messages[0].textContent?.trim()).toBe(message);
+      }
     });
   });
 
@@ -766,6 +928,7 @@ describe('WorkViewComponent', () => {
       doneTasks?: TaskWithSubTasks[];
       overdueTasks?: TaskWithSubTasks[];
       laterTodayTasks?: TaskWithSubTasks[];
+      panelGroups?: { key: string; tasks: TaskWithSubTasks[] }[] | null;
       undone?: TaskWithSubTasks[];
       grouped?: Record<string, TaskWithSubTasks[]>;
       /** Source for the customized list, for specs where it arrives late. */
@@ -776,6 +939,7 @@ describe('WorkViewComponent', () => {
       sections$?: Observable<readonly Section[]>;
       /** Defaults to "grouping is the only customization", as in the app. */
       isCustomized?: boolean;
+      toggleUpdatesCollapsedGroupIds?: boolean;
       isTodayList?: boolean;
       embedPluginId?: string | null;
       /** An active customizer filter, e.g. `'priority'`. */
@@ -783,13 +947,20 @@ describe('WorkViewComponent', () => {
     }): {
       cmp: WorkViewComponent;
       toggleGroupExpansion: jasmine.Spy;
+      collapsedGroupIds: WritableSignal<string[]>;
       updateSection: jasmine.Spy;
       setFilter: jasmine.Spy;
     } => {
       const toggleGroupExpansion = jasmine.createSpy('toggleGroupExpansion');
+      const collapsedGroupIds = signal(opts.collapsedGroupIds ?? []);
       const setFilter = jasmine.createSpy('setFilter');
       const updateSection = jasmine.createSpy('updateSection');
       const undone = opts.undone ?? [];
+      if (opts.toggleUpdatesCollapsedGroupIds) {
+        toggleGroupExpansion.and.callFake((key: string) => {
+          collapsedGroupIds.set(collapsedGroupIds().filter((id) => id !== key));
+        });
+      }
 
       configureWorkViewTestBed({
         customizerService: {
@@ -803,7 +974,8 @@ describe('WorkViewComponent', () => {
                 Object.entries(opts.grouped).map(([key, tasks]) => ({ key, tasks })),
             }),
           isCustomized: signal(opts.isCustomized ?? !!(opts.grouped || opts.customized$)),
-          collapsedGroupIds: signal(opts.collapsedGroupIds ?? []),
+          collapsedGroupIds,
+          groupTasksBySelectedGroup: () => opts.panelGroups ?? null,
           selectedFilter: signal({ type: opts.filterType ?? null }),
           toggleGroupExpansion,
           setFilter,
@@ -850,6 +1022,7 @@ describe('WorkViewComponent', () => {
       return {
         cmp: fixture.componentInstance,
         toggleGroupExpansion,
+        collapsedGroupIds,
         updateSection,
         setFilter,
       };
@@ -869,6 +1042,27 @@ describe('WorkViewComponent', () => {
       });
 
       expect(toggleGroupExpansion).toHaveBeenCalledOnceWith('groupB');
+    });
+
+    it('does not toggle a shared group twice for duplicate expansion events', () => {
+      const { cmp, toggleGroupExpansion, collapsedGroupIds } = setup({
+        collapsedGroupIds: [],
+      });
+      toggleGroupExpansion.and.callFake((key: string) => {
+        const current = collapsedGroupIds();
+        collapsedGroupIds.set(
+          current.includes(key) ? current.filter((id) => id !== key) : [...current, key],
+        );
+      });
+
+      cmp.onGroupExpandedChange('Project A', false);
+      cmp.onGroupExpandedChange('Project A', false);
+      expect(collapsedGroupIds()).toEqual(['Project A']);
+      expect(toggleGroupExpansion).toHaveBeenCalledOnceWith('Project A');
+
+      cmp.onGroupExpandedChange('Project A', true);
+      expect(collapsedGroupIds()).toEqual([]);
+      expect(toggleGroupExpansion).toHaveBeenCalledTimes(2);
     });
 
     it('expands the collapsed group when the focused task is a subtask inside it', () => {
@@ -977,6 +1171,23 @@ describe('WorkViewComponent', () => {
       expect(cmp.isOverdueHidden()).toBe(false);
     });
 
+    it('expands the collapsed Overdue group holding the focused task', () => {
+      const { cmp, toggleGroupExpansion } = setup({
+        focusItem: 'overdue-1',
+        overdueTasks: [buildTask('overdue-1')],
+        panelGroups: [{ key: 'Project A', tasks: [buildTask('overdue-1')] }],
+        collapsedGroupIds: ['Project A'],
+        toggleUpdatesCollapsedGroupIds: true,
+        isTodayList: true,
+      });
+      cmp.isOverdueHidden.set(true);
+
+      retriggerFocusAttempt(cmp);
+
+      expect(cmp.isOverdueHidden()).toBe(false);
+      expect(toggleGroupExpansion).toHaveBeenCalledOnceWith('Project A');
+    });
+
     it('expands the collapsed Later Today panel for a later-today task', () => {
       const { cmp } = setup({
         focusItem: 'later-1',
@@ -988,6 +1199,23 @@ describe('WorkViewComponent', () => {
       retriggerFocusAttempt(cmp);
 
       expect(cmp.isLaterTodayHidden()).toBe(false);
+    });
+
+    it('expands the collapsed Later Today group holding the focused task', () => {
+      const { cmp, toggleGroupExpansion } = setup({
+        focusItem: 'later-1',
+        laterTodayTasks: [buildTask('later-1')],
+        panelGroups: [{ key: 'Project A', tasks: [buildTask('later-1')] }],
+        collapsedGroupIds: ['Project A'],
+        toggleUpdatesCollapsedGroupIds: true,
+        isTodayList: true,
+      });
+      cmp.isLaterTodayHidden.set(true);
+
+      retriggerFocusAttempt(cmp);
+
+      expect(cmp.isLaterTodayHidden()).toBe(false);
+      expect(toggleGroupExpansion).toHaveBeenCalledOnceWith('Project A');
     });
 
     it('leaves the Today-only panels alone outside the Today list', () => {
@@ -1353,6 +1581,19 @@ describe('WorkViewComponent', () => {
 
       expect(row.focus).toHaveBeenCalledOnceWith({ preventScroll: true });
       expect(highlightTaskBriefly).not.toHaveBeenCalled();
+    });
+
+    it('reveals a newly claimed main-list task inside a collapsed group', () => {
+      const { cmp, toggleGroupExpansion } = setup({
+        undone: [buildTask('wanted')],
+        grouped: { groupA: [buildTask('wanted')] },
+        collapsedGroupIds: ['groupA'],
+      });
+
+      cmp.focusClaimedTask('wanted');
+      expect(toggleGroupExpansion).toHaveBeenCalledWith('groupA');
+      const { row } = revealRenderedRow(cmp);
+      expect(row.focus).toHaveBeenCalledOnceWith({ preventScroll: true });
     });
 
     it('does not touch any container without a focusItem', () => {
