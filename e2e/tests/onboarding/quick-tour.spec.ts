@@ -294,7 +294,21 @@ test.describe('Quick tour', () => {
       // Part 1 on phones often ends with the task done (swipe right): no task
       // steps follow. On touch the box at the left starts tracking (#10122),
       // so the swipe starts right of it.
+      // A raw CDP swipe has none of tap()'s actionability waits: wait until the
+      // chip has stopped sliding and the finger's start point hits the row.
       const task = page.locator('task').first();
+      await expect(hint.locator('.hint-container')).not.toHaveClass(/is-sliding/);
+      await expect
+        .poll(() =>
+          task.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            const dx = r.width * 0.3;
+            const dy = r.height / 2;
+            const hit = document.elementFromPoint(r.x + dx, r.y + dy);
+            return !!hit && el.contains(hit);
+          }),
+        )
+        .toBe(true);
       const rowBox = await task.boundingBox();
       if (!rowBox) throw new Error('task row has no bounding box');
       const offsetX = rowBox.width * 0.3;
