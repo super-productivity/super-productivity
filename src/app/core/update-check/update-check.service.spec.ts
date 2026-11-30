@@ -13,6 +13,7 @@ import { BannerId } from '../banner/banner.model';
 import { SnackService } from '../snack/snack.service';
 import { LS } from '../persistence/storage-keys.const';
 import { IS_ELECTRON_TOKEN } from '../../app.constants';
+import { T } from '../../t.const';
 import { DesktopUpdateCoordinator } from '../../../../electron/desktop-update-coordinator';
 import {
   DesktopUpdateCapability,
@@ -27,6 +28,7 @@ describe('desktop update ownership and legacy-checker coexistence', () => {
   let banner: jasmine.SpyObj<BannerService>;
   let snack: jasmine.SpyObj<SnackService>;
   let fetchLatest: jasmine.Spy;
+  let download: jasmine.Spy;
   let listener: ((state: DesktopUpdateState) => void) | undefined;
   let originalEa: unknown;
   let legacy: BehaviorSubject<{ isCheckForUpdates?: boolean } | undefined>;
@@ -57,6 +59,7 @@ describe('desktop update ownership and legacy-checker coexistence', () => {
         preferences = value;
       },
       fetchLatest: (signal) => fetchLatest(signal),
+      download: (signal) => download(signal),
       onState: (state) => listener?.(state),
       now: () => now,
       random: () => 0,
@@ -78,8 +81,17 @@ describe('desktop update ownership and legacy-checker coexistence', () => {
         };
       },
       checkDesktopUpdates: () => coordinator.check(true),
-      setDesktopAutomaticUpdates: (isEnabled: boolean) =>
-        coordinator.setAutomaticChecks(isEnabled),
+      setDesktopAutomaticUpdates: (isEnabled: boolean, scope?: 'checks-and-downloads') =>
+        coordinator.setAutomaticChecks(isEnabled, scope === 'checks-and-downloads'),
+      downloadDesktopUpdate: () => coordinator.download(),
+      cancelDesktopUpdate: async () => {
+        coordinator.setInstallStatus('ready');
+        return coordinator.cancelDownload();
+      },
+      installDesktopUpdate: async () => {
+        coordinator.beginInstall();
+        return coordinator.getState();
+      },
       openExternalUrl: jasmine.createSpy('openExternalUrl'),
     };
     service.init();
@@ -97,6 +109,7 @@ describe('desktop update ownership and legacy-checker coexistence', () => {
     fetchLatest = jasmine
       .createSpy('mainFetchLatest')
       .and.resolveTo({ tag_name: 'v20.3.0' });
+    download = jasmine.createSpy('mainDownload').and.resolveTo();
     banner = jasmine.createSpyObj('BannerService', ['open', 'dismiss']);
     snack = jasmine.createSpyObj('SnackService', ['open']);
     TestBed.configureTestingModule({
@@ -123,6 +136,51 @@ describe('desktop update ownership and legacy-checker coexistence', () => {
     http.verify();
     localStorage.removeItem(LS.UPDATE_CHECK_DISMISSED_VERSION);
     (window as unknown as { ea?: unknown }).ea = originalEa;
+  });
+
+  it('does not broaden checks-only consent when a build gains self-install capability', async () => {
+    capability = 'self-install';
+    preferences = { isAutomaticCheckEnabled: true };
+    await start();
+    expect(service.state().isAutomaticCheckEnabled).toBeFalse();
+    expect(download).not.toHaveBeenCalled();
+    await service.setAutomaticChecks(true);
+    expect(preferences).toEqual(
+      jasmine.objectContaining({ isAutomaticDownloadEnabled: true }),
+    );
+  });
+
+  it('offers download and explicit restart using the existing banner, with no renderer HTTP', async () => {
+    capability = 'self-install';
+    await start();
+    await service.checkForUpdate({ isUserTriggered: true });
+    banner.open.calls.mostRecent().args[0].action!.fn();
+    await settle();
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(service.state().status).toBe('ready');
+    const ready = banner.open.calls.mostRecent().args[0];
+    expect(ready.action!.label).toBe(T.APP.UPDATE_CHECK.RESTART);
+    expect(service.state().isAutomaticCheckEnabled).toBeFalse();
+    ready.action!.fn();
+    await settle();
+    expect(service.state().status).toBe('preparingInstall');
+    expect(banner.open.calls.mostRecent().args[0].action!.label).toBe(T.G.CANCEL);
+    await service.cancel();
+    expect(service.state().status).toBe('ready');
+  });
+
+  it('offers the manual download page when verification fails instead of installing', async () => {
+    capability = 'self-install';
+    download.and.rejectWith(new Error('synthetic signature failure'));
+    await start();
+    await service.checkForUpdate({ isUserTriggered: true });
+    await service.download();
+    expect(service.state().status).toBe('error');
+    banner.open.calls.mostRecent().args[0].action!.fn();
+    expect(window.ea.openExternalUrl).toHaveBeenCalledWith(
+      'https://super-productivity.com/download/',
+    );
+    expect(coordinator.beginInstall()).toBeFalse();
   });
 
   for (const initial of [

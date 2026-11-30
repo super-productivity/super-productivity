@@ -7,7 +7,11 @@ import {
   getIsTaskWidgetUserForcedVisible,
   hideTaskWidget,
 } from './task-widget/task-widget';
-import { getIsMinimizeToTray, setIsQuiting } from './shared-state';
+import {
+  getIsMinimizeToTray,
+  getIsDesktopUpdateHandoff,
+  setIsQuiting,
+} from './shared-state';
 import { ensureIndicator } from './indicator';
 import { IS_MAC } from './common.const';
 
@@ -19,6 +23,7 @@ export function quitApp(): void {
 
 // eslint-disable-next-line prefer-arrow/prefer-arrow-functions
 export function showOrFocus(passedWin: BrowserWindow): void {
+  if (getIsDesktopUpdateHandoff()) return;
   // default to main winpc
   const win = passedWin || getWin();
 

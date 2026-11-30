@@ -49,8 +49,29 @@ const ea: ElectronAPI = {
     _invoke(IPC.DESKTOP_UPDATE_GET_STATE) as Promise<DesktopUpdateState>,
   checkDesktopUpdates: () =>
     _invoke(IPC.DESKTOP_UPDATE_CHECK) as Promise<DesktopUpdateState>,
-  setDesktopAutomaticUpdates: (isEnabled) =>
-    _invoke(IPC.DESKTOP_UPDATE_SET_AUTOMATIC, isEnabled) as Promise<DesktopUpdateState>,
+  setDesktopAutomaticUpdates: (isEnabled, scope) =>
+    _invoke(
+      IPC.DESKTOP_UPDATE_SET_AUTOMATIC,
+      isEnabled,
+      ...(scope ? [scope] : []),
+    ) as Promise<DesktopUpdateState>,
+  downloadDesktopUpdate: () =>
+    _invoke(IPC.DESKTOP_UPDATE_DOWNLOAD) as Promise<DesktopUpdateState>,
+  cancelDesktopUpdate: () =>
+    _invoke(IPC.DESKTOP_UPDATE_CANCEL) as Promise<DesktopUpdateState>,
+  installDesktopUpdate: () =>
+    _invoke(IPC.DESKTOP_UPDATE_INSTALL) as Promise<DesktopUpdateState>,
+  commitDesktopUpdateShutdown: (token) => {
+    ipcRenderer.sendSync(IPC.DESKTOP_UPDATE_COMMIT, token);
+  },
+  failDesktopUpdatePreparation: (token) =>
+    _send(IPC.DESKTOP_UPDATE_PREPARATION_FAILED, token),
+  onDesktopUpdatePrepare: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, token: string): void =>
+      listener(token);
+    ipcRenderer.on(IPC.DESKTOP_UPDATE_PREPARE, handler);
+    return () => ipcRenderer.removeListener(IPC.DESKTOP_UPDATE_PREPARE, handler);
+  },
   onDesktopUpdateState: (listener) => {
     const handler = (
       _event: Electron.IpcRendererEvent,

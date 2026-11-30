@@ -1,5 +1,9 @@
 import windowStateKeeper from 'electron-window-state';
 import {
+  beforeDesktopUpdateClose,
+  interceptDesktopUpdateClose,
+} from './desktop-update-shutdown';
+import {
   App,
   BrowserWindow,
   BrowserWindowConstructorOptions,
@@ -849,11 +853,22 @@ function createMenu(quitApp: () => void): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(menuTpl));
 }
 
+// A canceled update leaves the same document alive. Keep registrations across
+// attempts, but don't re-run completed holds during repeated Quit requests.
+let isBeforeCloseInProgress = false;
+export const resetDesktopUpdateCloseAttempt = (): void => {
+  isBeforeCloseInProgress = false;
+};
+
 // TODO this is ugly as f+ck
 const appCloseHandler = (app: App): void => {
   let ids: string[] = [];
+  const registeredIds = new Set<string>();
+  resetDesktopUpdateCloseAttempt();
 
   const _quitApp = (): void => {
+    if (interceptDesktopUpdateClose()) return;
+    resetDesktopUpdateCloseAttempt();
     setIsQuiting(true);
     // Destroy task widget before closing main window to ensure window-all-closed fires
     destroyTaskWidget();
@@ -861,20 +876,20 @@ const appCloseHandler = (app: App): void => {
   };
 
   ipcMain.on(IPC.REGISTER_BEFORE_CLOSE, (ev, { id }) => {
-    ids.push(id);
+    registeredIds.add(id);
+    if (!ids.includes(id)) ids.push(id);
   });
   ipcMain.on(IPC.UNREGISTER_BEFORE_CLOSE, (ev, { id }) => {
+    registeredIds.delete(id);
     ids = ids.filter((idIn) => idIn !== id);
   });
   ipcMain.on(IPC.BEFORE_CLOSE_DONE, (ev, { id }) => {
     ids = ids.filter((idIn) => idIn !== id);
     log(IPC.BEFORE_CLOSE_DONE, id, ids);
     if (ids.length === 0) {
-      // Destroy task widget before closing main window
-      destroyTaskWidget();
-      // The quit request can time out while the user answers the finish-day prompt
+      // The quit request can time out while the user answers the finish-day prompt.
       setIsQuitRequested(true);
-      mainWin.close();
+      _quitApp();
     } else if (mainWin && !mainWin.isDestroyed()) {
       // Holds that wait for the others (sync before close) act once they are
       // the last ones pending.
@@ -886,6 +901,7 @@ const appCloseHandler = (app: App): void => {
     // NOTE: this might not work if we run a second instance of the app
     log('close event: isQuiting=', getIsQuiting(), 'pendingBeforeCloseIds=', ids);
     if (!getIsQuiting()) {
+      beforeDesktopUpdateClose();
       if (getIsMinimizeToTray() && !getIsQuitRequested()) {
         const indicator = ensureIndicator();
         if (indicator) {
@@ -897,6 +913,10 @@ const appCloseHandler = (app: App): void => {
       }
 
       event.preventDefault();
+      if (!isBeforeCloseInProgress) {
+        ids = [...registeredIds];
+        isBeforeCloseInProgress = true;
+      }
 
       // A gone renderer (killed, oom, ...) never answers, so waiting for it
       // would leave no way to quit.

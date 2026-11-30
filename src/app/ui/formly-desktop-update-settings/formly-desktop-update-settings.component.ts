@@ -24,9 +24,21 @@ import { T } from '../../t.const';
         [checked]="updates.state().isAutomaticCheckEnabled"
         [disabled]="isSaving()"
         (change)="toggle($event.checked, $event.source)"
-        >{{ T.GCF.MISC.IS_CHECK_FOR_UPDATES | translate }}</mat-checkbox
+        >{{
+          (updates.state().capability === 'self-install'
+            ? T.GCF.MISC.AUTO_DOWNLOAD_UPDATES
+            : T.GCF.MISC.IS_CHECK_FOR_UPDATES
+          ) | translate
+        }}</mat-checkbox
       >
-      <p class="hint">{{ T.GCF.MISC.IS_CHECK_FOR_UPDATES_HINT | translate }}</p>
+      <p class="hint">
+        {{
+          (updates.state().capability === 'self-install'
+            ? T.GCF.MISC.AUTO_DOWNLOAD_UPDATES_HINT
+            : T.GCF.MISC.IS_CHECK_FOR_UPDATES_HINT
+          ) | translate
+        }}
+      </p>
     }
   `,
 })

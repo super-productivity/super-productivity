@@ -30,7 +30,11 @@ import {
   initializeProtocolHandling,
   processPendingProtocolUrls,
 } from './protocol-handler';
-import { getIsQuiting } from './shared-state';
+import {
+  getIsQuiting,
+  getIsDesktopUpdateHandoff,
+  getIsDesktopUpdateNativeQuitAllowed,
+} from './shared-state';
 import { initPowerMonitorHandlers } from './power-monitor-handlers';
 import { evaluateGpuStartupGuard } from './gpu-startup-guard';
 import { START_MINIMIZED_ARG } from './start-minimized';
@@ -321,6 +325,7 @@ export const startApp = (): void => {
   }
 
   appIN.on('activate', () => {
+    if (getIsDesktopUpdateHandoff()) return;
     // On OS X it's common to re-create a window in the app when the
     // dock icon is clicked and there are no other windows open.
     if (mainWin === null) {
@@ -420,6 +425,10 @@ export const startApp = (): void => {
 
   appIN.on('before-quit', (event) => {
     log('App before-quit: isQuiting=', getIsQuiting());
+    if (getIsDesktopUpdateHandoff() && !getIsDesktopUpdateNativeQuitAllowed()) {
+      event.preventDefault();
+      return;
+    }
     if (!getIsQuiting()) {
       // Native quit path (Cmd+Q, Dock > Quit on macOS): app.quit() was called
       // by the OS without going through quitApp(), so isQuiting was never set.
@@ -439,6 +448,10 @@ export const startApp = (): void => {
   });
 
   appIN.on('window-all-closed', () => {
+    // Native preparation (macOS) can take minutes. Do not race it with normal
+    // quit or the legacy two-second forced exit; only native completion/recovery
+    // may end this process after the irreversible data-writer cutoff.
+    if (getIsDesktopUpdateHandoff()) return;
     log('Quit after all windows being closed');
     // Force quit the app
     app.quit();
@@ -472,6 +485,7 @@ export const startApp = (): void => {
 
   // eslint-disable-next-line prefer-arrow/prefer-arrow-functions
   async function createMainWin(): Promise<void> {
+    if (getIsDesktopUpdateHandoff()) return;
     mainWin = await createWindow({
       app,
       IS_DEV,

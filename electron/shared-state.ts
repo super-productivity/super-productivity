@@ -3,6 +3,20 @@
  * Provides a single source of truth for application-wide flags
  */
 
+// Irreversible for this process: native updater callbacks may still arrive
+// after an error. Never recreate an editable renderer until a fresh launch.
+let isDesktopUpdateHandoff = false;
+let isDesktopUpdateNativeQuitAllowed = false;
+export const getIsDesktopUpdateHandoff = (): boolean => isDesktopUpdateHandoff;
+export const beginDesktopUpdateHandoff = (): void => {
+  isDesktopUpdateHandoff = true;
+};
+export const allowDesktopUpdateNativeQuit = (): void => {
+  if (isDesktopUpdateHandoff) isDesktopUpdateNativeQuitAllowed = true;
+};
+export const getIsDesktopUpdateNativeQuitAllowed = (): boolean =>
+  isDesktopUpdateNativeQuitAllowed;
+
 let isQuiting = false;
 let isLocked = false;
 let isMinimizeToTray = false;

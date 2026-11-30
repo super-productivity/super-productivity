@@ -1,4 +1,11 @@
-import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import {
+  computed,
+  DestroyRef,
+  inject,
+  Injectable,
+  Injector,
+  signal,
+} from '@angular/core';
 import { IS_ELECTRON_TOKEN } from '../../app.constants';
 import { environment } from '../../../environments/environment';
 import { T } from '../../t.const';
@@ -11,6 +18,7 @@ import {
   EMPTY_DESKTOP_UPDATE_STATE,
 } from '../../../../electron/shared-with-frontend/desktop-update.model';
 import { isUpdateCheckPossible } from './is-update-check-possible.util';
+import { DesktopUpdateShutdownService } from './desktop-update-shutdown.service';
 
 const DOWNLOAD_PAGE_URL = 'https://super-productivity.com/download/';
 
@@ -20,6 +28,7 @@ export class UpdateCheckService {
   private readonly _bannerService = inject(BannerService);
   private readonly _snackService = inject(SnackService);
   private readonly _destroyRef = inject(DestroyRef);
+  private readonly _injector = inject(Injector);
   private readonly _isElectron = inject(IS_ELECTRON_TOKEN);
   private readonly _state = signal<DesktopUpdateState>(EMPTY_DESKTOP_UPDATE_STATE);
   readonly state = this._state.asReadonly();
@@ -41,6 +50,8 @@ export class UpdateCheckService {
     )
       return;
     try {
+      if (typeof window.ea.onDesktopUpdatePrepare === 'function')
+        this._injector.get(DesktopUpdateShutdownService).init();
       // Subscribe first; a delayed snapshot must not overwrite a newer event.
       const unsubscribe = window.ea.onDesktopUpdateState((state) =>
         this._acceptState(state),
@@ -58,7 +69,14 @@ export class UpdateCheckService {
     await this._initialization;
     if (!this.canCheck() || !window.ea?.setDesktopAutomaticUpdates)
       throw new Error('UPDATES_UNAVAILABLE');
-    this._acceptState(await window.ea.setDesktopAutomaticUpdates(isEnabled));
+    this._acceptState(
+      await window.ea.setDesktopAutomaticUpdates(
+        isEnabled,
+        ...(this.state().capability === 'self-install'
+          ? ['checks-and-downloads' as const]
+          : []),
+      ),
+    );
   }
 
   async checkForUpdate({ isUserTriggered = false } = {}): Promise<void> {
@@ -77,12 +95,65 @@ export class UpdateCheckService {
     }
   }
 
+  async download(): Promise<void> {
+    try {
+      this._acceptState(await window.ea.downloadDesktopUpdate());
+    } catch {
+      this._snackService.open({ type: 'ERROR', msg: T.APP.UPDATE_CHECK.DOWNLOAD_ERROR });
+    }
+  }
+
+  async install(): Promise<void> {
+    try {
+      this._acceptState(await window.ea.installDesktopUpdate());
+      // Canceling the native confirmation leaves the downloaded update ready.
+      if (this.state().status === 'ready') this._showUpdateBanner(this.state());
+    } catch {
+      this._snackService.open({ type: 'ERROR', msg: T.APP.UPDATE_CHECK.INSTALL_ERROR });
+    }
+  }
+
+  async cancel(): Promise<void> {
+    try {
+      this._acceptState(await window.ea.cancelDesktopUpdate());
+    } catch {
+      this._snackService.open({ type: 'ERROR', msg: T.APP.UPDATE_CHECK.INSTALL_ERROR });
+    }
+  }
+
   private _acceptState(state: DesktopUpdateState): void {
     if (this._destroyRef.destroyed || state.revision <= this.state().revision) return;
+    const previous = this.state();
     this._state.set(state);
+    if (
+      ['downloading', 'preparingInstall'].includes(state.status) &&
+      previous.status !== state.status
+    ) {
+      this._bannerService.open({
+        id: BannerId.UpdateAvailable,
+        msg:
+          state.status === 'downloading'
+            ? T.APP.UPDATE_CHECK.DOWNLOADING
+            : T.APP.UPDATE_CHECK.PREPARING,
+        ico: 'file_download',
+        isHideDismissBtn: true,
+        action: {
+          label: T.G.CANCEL,
+          fn: () => {
+            void this.cancel();
+          },
+        },
+      });
+    }
+    if (['nativeHandoffPending', 'nativeHandoffUncertain'].includes(state.status))
+      this._bannerService.dismiss(BannerId.UpdateAvailable);
     if (state.resultId <= this._lastResultId) return;
     this._lastResultId = state.resultId;
-    if (state.status === 'available' && state.version && this.canCheck()) {
+    if (
+      ['available', 'ready'].includes(state.status) &&
+      state.version &&
+      this.canCheck()
+    ) {
       if (
         !state.isUserTriggered &&
         localStorage.getItem(LS.UPDATE_CHECK_DISMISSED_VERSION) === state.version
@@ -96,7 +167,12 @@ export class UpdateCheckService {
         translateParams: { version: environment.version },
       });
     } else if (state.status === 'error' && state.isUserTriggered) {
-      this._snackService.open({ type: 'ERROR', msg: T.APP.UPDATE_CHECK.ERROR });
+      this._snackService.open({
+        type: 'ERROR',
+        msg: state.version ? T.APP.UPDATE_CHECK.DOWNLOAD_ERROR : T.APP.UPDATE_CHECK.ERROR,
+      });
+      if (state.version)
+        this._showUpdateBanner({ ...state, capability: 'manual-download' });
     }
   }
 
@@ -110,10 +186,18 @@ export class UpdateCheckService {
       ico: 'file_download',
       isHideDismissBtn: true,
       action: {
-        label: isPackageManaged
-          ? T.APP.UPDATE_CHECK.PACKAGE_MANAGER_ACTION
-          : T.APP.B_UPDATE_AVAILABLE.DOWNLOAD,
+        label:
+          state.status === 'ready'
+            ? T.APP.UPDATE_CHECK.RESTART
+            : isPackageManaged
+              ? T.APP.UPDATE_CHECK.PACKAGE_MANAGER_ACTION
+              : T.APP.B_UPDATE_AVAILABLE.DOWNLOAD,
         fn: () => {
+          if (state.capability === 'self-install') {
+            if (state.status === 'ready') void this.install();
+            else void this.download();
+            return;
+          }
           this._rememberVersion(versionTag);
           if (isPackageManaged) {
             this._snackService.open({

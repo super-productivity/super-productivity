@@ -36,7 +36,16 @@ import { DesktopUpdateState } from './shared-with-frontend/desktop-update.model'
 export interface ElectronAPI {
   getDesktopUpdateState(): Promise<DesktopUpdateState>;
   checkDesktopUpdates(): Promise<DesktopUpdateState>;
-  setDesktopAutomaticUpdates(isEnabled: boolean): Promise<DesktopUpdateState>;
+  setDesktopAutomaticUpdates(
+    isEnabled: boolean,
+    scope?: 'checks-and-downloads',
+  ): Promise<DesktopUpdateState>;
+  downloadDesktopUpdate(): Promise<DesktopUpdateState>;
+  cancelDesktopUpdate(): Promise<DesktopUpdateState>;
+  installDesktopUpdate(): Promise<DesktopUpdateState>;
+  onDesktopUpdatePrepare(listener: (token: string) => void): () => void;
+  commitDesktopUpdateShutdown(token: string): void;
+  failDesktopUpdatePreparation(token: string): void;
   onDesktopUpdateState(listener: (state: DesktopUpdateState) => void): () => void;
   on(channel: string, listener: (...args: unknown[]) => void): void;
 

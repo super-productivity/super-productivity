@@ -127,3 +127,63 @@ test('late completion from an uncertain old instance cannot authorize a fresh-in
   recovered.native.emit('update-downloaded');
   assert.equal(recovered.quits(), 1);
 });
+
+for (const failure of ['none', 'error', 'timeout']) {
+  test(`real MacUpdater + shutdown controller: ${failure} and late native completion never resume editing`, async () => {
+    const { DesktopUpdateShutdown } = require('./desktop-update-shutdown.ts');
+    const engine = createEngine();
+    let editable = true;
+    let recoveries = 0;
+    const statuses = [];
+    const timers = new Set();
+    const shutdown = new DesktopUpdateShutdown({
+      createToken: () => 'attempt',
+      sendPrepare: () => {},
+      destroyWriters: () => {
+        editable = false;
+      },
+      install: () => engine.updater.quitAndInstall(),
+      onStatus: (status) => statuses.push(status),
+      onPreparationFailed: () => assert.fail('native failure must not undo preparation'),
+      recoverInFreshProcess: () => {
+        recoveries++;
+      },
+      schedule: (callback, delay) => {
+        const timer = { callback, delay };
+        timers.add(timer);
+        return () => timers.delete(timer);
+      },
+    });
+    engine.updater.on('error', () => shutdown.nativeError());
+    shutdown.begin();
+    shutdown.interceptFinalClose();
+    shutdown.commit('attempt');
+    for (const timer of [...timers])
+      if (timer.delay === 0) {
+        timers.delete(timer);
+        timer.callback();
+      }
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(engine.checks(), 1);
+    assert.equal(engine.quits(), 0);
+    assert.equal(editable, false, 'method return must not release the fence');
+    assert.equal(statuses.at(-1), 'nativeHandoffPending');
+    if (failure === 'error')
+      engine.native.emit('error', new Error('synthetic native failure'));
+    if (failure === 'timeout')
+      for (const timer of [...timers])
+        if (timer.delay === 120000) {
+          timers.delete(timer);
+          timer.callback();
+        }
+    if (failure !== 'none') {
+      assert.equal(statuses.at(-1), 'nativeHandoffUncertain');
+      assert.equal(recoveries, 1);
+    }
+    assert.equal(shutdown.cancel(), false);
+    assert.equal(shutdown.begin(), false, 'old engine instance must never retry');
+    engine.native.emit('update-downloaded');
+    assert.equal(engine.quits(), 1, 'the real retained callback still fires');
+    assert.equal(editable, false, 'late native quit has no editable writer to interrupt');
+  });
+}

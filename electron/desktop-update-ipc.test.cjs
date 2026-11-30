@@ -8,6 +8,7 @@ const modulePath = require.resolve('./desktop-update-ipc.ts');
 
 const fixture = (t, options = {}) => {
   const handlers = new Map();
+  const listeners = new Map();
   const sent = [];
   const fetches = [];
   const saves = [];
@@ -31,6 +32,7 @@ const fixture = (t, options = {}) => {
         return {
           app,
           ipcMain: {
+            on: (channel, callback) => listeners.set(channel, callback),
             handle: (channel, callback) => {
               assert.equal(handlers.has(channel), false);
               handlers.set(channel, callback);
@@ -43,6 +45,8 @@ const fixture = (t, options = {}) => {
             },
           },
         };
+      if (request === './update-install-ownership')
+        return { hasDesktopInstallOwnership: async () => false };
       if (request === './main-window') return { getWin: () => win };
       if (request === './simple-store')
         return {
@@ -75,6 +79,7 @@ const fixture = (t, options = {}) => {
   });
   return {
     handlers,
+    listeners,
     sent,
     fetches,
     saves,
@@ -91,7 +96,7 @@ test('main-owned startup loads only local preferences and sends no pre-consent r
   assert.equal(state.capability, 'manual-download');
   assert.equal(f.loads(), 1);
   assert.equal(f.fetches.length, 0);
-  assert.equal(f.handlers.size, 3, 'initialization must be idempotent');
+  assert.equal(f.handlers.size, 6, 'initialization must be idempotent');
 });
 
 test('waits for ready before reading preferences from the final userData location', async (t) => {
@@ -115,6 +120,9 @@ test('rejects other windows, subframes and caller-supplied update arguments', as
     IPC.DESKTOP_UPDATE_GET_STATE,
     IPC.DESKTOP_UPDATE_CHECK,
     IPC.DESKTOP_UPDATE_SET_AUTOMATIC,
+    IPC.DESKTOP_UPDATE_DOWNLOAD,
+    IPC.DESKTOP_UPDATE_CANCEL,
+    IPC.DESKTOP_UPDATE_INSTALL,
   ]) {
     await assert.rejects(
       f.handlers.get(channel)({ sender: {}, senderFrame: {} }, true),
@@ -137,6 +145,24 @@ test('rejects other windows, subframes and caller-supplied update arguments', as
     f.invoke(IPC.DESKTOP_UPDATE_SET_AUTOMATIC, true, {}),
     /UPDATES_INVALID_INPUT/,
   );
+  for (const channel of [
+    IPC.DESKTOP_UPDATE_DOWNLOAD,
+    IPC.DESKTOP_UPDATE_INSTALL,
+    IPC.DESKTOP_UPDATE_CANCEL,
+  ]) {
+    await assert.rejects(
+      f.invoke(channel, '/tmp/untrusted-installer'),
+      /UPDATES_INVALID_INPUT/,
+    );
+  }
+  for (const channel of [
+    IPC.DESKTOP_UPDATE_COMMIT,
+    IPC.DESKTOP_UPDATE_PREPARATION_FAILED,
+  ]) {
+    const foreign = { sender: {}, senderFrame: {}, returnValue: undefined };
+    f.listeners.get(channel)(foreign, 'stolen-attempt-token');
+    if (channel === IPC.DESKTOP_UPDATE_COMMIT) assert.equal(foreign.returnValue, false);
+  }
   assert.equal(f.fetches.length, 0);
   assert.equal(f.saves.length, 0);
 });
