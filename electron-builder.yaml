@@ -2,6 +2,11 @@ appId: superProductivity
 productName: Super Productivity
 artifactName: ${name}-${arch}.${ext}
 
+extraMetadata:
+  # Do not enable until signed A→B acceptance passes on Windows/macOS, including
+  # multiple-instance ownership. This is a build approval, not user consent.
+  desktopUpdateBuild: 0
+
 files:
   - electron/**/*
   - '!electron/**/*.ts'
@@ -47,6 +52,10 @@ beforePack: ./tools/beforePack.js
 afterPack: ./tools/afterPack.js
 
 win:
+  # Reference: v20.2.0 SignPath-signed setup certificate CN (verified 2026-11-30).
+  signtoolOptions:
+    publisherName: SignPath Foundation
+  verifyUpdateCodeSignature: true
   target:
     - target: nsis
       arch:
@@ -74,12 +83,9 @@ nsis:
   # allow to install to custom location
   oneClick: false
   allowToChangeInstallationDirectory: true
-  # We ship no in-app auto-updater: electron-updater is not a dependency and the
-  # autoUpdater block in electron/start-app.ts is commented out. elevate.exe is
-  # only ever invoked by electron-updater to apply privileged (per-machine)
-  # updates, so electron-builder bundles it here as dead weight that AV engines
-  # frequently false-positive on. Drop it. Safe because perMachine is not true
-  # (with perMachine: true, packElevateHelper: false is ignored). See #8135.
+  # Self-install is restricted to verified per-user installations. Never bundle
+  # elevate.exe or attempt privileged/per-machine updates (#8135). Such installs
+  # retain the manual-download route. With perMachine:true this option is ignored.
   packElevateHelper: false
 portable:
   # No ${arch}, for the same reason as nsis.artifactName above: the universal
@@ -227,7 +233,14 @@ mac:
   publish:
     - github
   target:
-    #    - zip
+    # Squirrel requires a ZIP containing the signed/notarized app, not a DMG.
+    # Include every arch: MacUpdater filters out universal ZIPs when an arm64
+    # artifact (even a DMG) exists in the shared feed.
+    - target: zip
+      arch:
+        - arm64
+        - x64
+        - universal
     - target: dmg
       arch:
         - arm64

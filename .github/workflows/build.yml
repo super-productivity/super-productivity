@@ -26,6 +26,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           fetch-depth: 0
+      - name: Refuse to overwrite a published release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if draft=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq .draft 2>"$RUNNER_TEMP/release-lookup.err"); then
+            if [ "$draft" != true ]; then
+              echo "::error::Published release assets and update feeds are immutable. Create a new version."
+              exit 1
+            fi
+          elif ! grep -q '(HTTP 404)' "$RUNNER_TEMP/release-lookup.err"; then
+            echo "::error::Could not establish release draft status; refusing to publish."
+            exit 1
+          fi
       - name: Generate release body
         env:
           GH_REPOSITORY: ${{ github.repository }}
@@ -671,6 +684,12 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
+      - name: Verify signed macOS updater artifacts before draft publication
+        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, 'RC') && !contains(github.ref, 'beta') && !contains(github.ref, 'alpha')
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: node tools/verify-desktop-update-release.js mac .tmp/app-builds "$GITHUB_REF_NAME"
+
   windows-bin:
     needs: [create-release]
     runs-on: windows-latest
@@ -874,6 +893,11 @@ jobs:
               exit 1
             }
           }
+
+      - name: Verify signed Windows updater artifacts before draft publication
+        if: "!contains(github.ref, 'RC') && !contains(github.ref, 'beta') && !contains(github.ref, 'alpha')"
+        shell: pwsh
+        run: node tools/verify-desktop-update-release.js windows .tmp/app-builds "$env:GITHUB_REF_NAME"
 
       - name: Publish signed Windows binaries to GitHub Release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4

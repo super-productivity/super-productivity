@@ -46,7 +46,9 @@ try {
   process.exit(2);
 }
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-verify-asar-'));
+// Node resolves require() through real paths. Canonicalize the extraction root
+// too: macOS /var → /private/var (or a TMPDIR symlink) is not a package escape.
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sp-verify-asar-')));
 const errors = [];
 
 // Note: `electron/preload.js` is an esbuild bundle produced by
