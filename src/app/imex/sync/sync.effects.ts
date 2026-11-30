@@ -300,16 +300,8 @@ export class SyncEffects {
                   first(),
                 ),
               ),
-              withLatestFrom(
-                this._syncWrapperService.syncProviderId$,
-                this._syncWrapperService.syncCfg$,
-              ),
-              switchMap(([_, providerId, cfg]) => {
-                // "Only sync manually" also skips the startup sync (#4565)
-                if (cfg.isManualSyncOnly) {
-                  this._syncTriggerService.setInitialSyncDone(true);
-                  return EMPTY;
-                }
+              withLatestFrom(this._syncWrapperService.syncProviderId$),
+              switchMap(([_, providerId]) => {
                 // SuperSync can be delayed - data is already local, just needs upload/download
                 // Other providers (Dropbox, WebDAV, LocalFile) need sync first to download data
                 if (providerId === SyncProviderId.SuperSync) {
@@ -333,9 +325,16 @@ export class SyncEffects {
         // E2E tests set this flag after setup to prevent auto-sync from interfering
         // with controlled, sequential sync via the sync button click
         filter(() => !(globalThis as any).__SP_E2E_BLOCK_AUTO_SYNC),
-        withLatestFrom(this._isOnline$),
+        withLatestFrom(this._isOnline$, this._syncWrapperService.syncCfg$),
         // don't run multiple after each other when dialog is open
-        exhaustMap(([trigger, isOnline]) => {
+        exhaustMap(([trigger, isOnline, cfg]) => {
+          // "Only sync manually" skips both startup triggers (#4565). The
+          // after-enable trigger also fires on every cold start, when
+          // isEnabledAndReady$ flips false -> true.
+          if (cfg.isManualSyncOnly) {
+            this._syncTriggerService.setInitialSyncDone(true);
+            return of(null);
+          }
           if (!isOnline) {
             // this._snackService.open({msg: T.F.DROPBOX.S.OFFLINE, type: 'ERROR'});
             if (

@@ -240,16 +240,30 @@ describe('SyncEffects routing (Task 3)', () => {
   });
 
   describe('manual sync only', () => {
-    it('skips the startup sync but still opens the initial gate', async () => {
-      syncCfg$.next({ isManualSyncOnly: true });
-      const trigger = TestBed.inject(SyncTriggerService);
+    // Cold start: readiness goes false -> true after subscribing, which fires
+    // the after-enable trigger as well as the initial one.
+    const coldStart = async (): Promise<void> => {
+      isEnabledAndReady$.next(false);
       subs.push(effects.triggerSync$.subscribe());
-
+      isEnabledAndReady$.next(true);
       initialUpdateCheck$.next();
       await flush();
+    };
+
+    it('skips both startup triggers but still opens the initial gate', async () => {
+      syncCfg$.next({ isManualSyncOnly: true });
+      const trigger = TestBed.inject(SyncTriggerService);
+
+      await coldStart();
 
       expect(sync).not.toHaveBeenCalled();
       expect(trigger.setInitialSyncDone).toHaveBeenCalledWith(true);
+    });
+
+    it('still syncs on a cold start when manual sync only is off', async () => {
+      await coldStart();
+
+      expect(sync).toHaveBeenCalled();
     });
   });
 
