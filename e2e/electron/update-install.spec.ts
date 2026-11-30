@@ -266,9 +266,6 @@ require(${JSON.stringify(path.join(root, 'electron/main.js'))});
             .locator('banner')
             .getByRole('button', { name: 'Cancel', exact: true })
             .click();
-          await page.evaluate(() =>
-            window.ea.setDoneRegisterBeforeClose('UPDATE_TEST_HOLD'),
-          );
         }
         if (mode === 'cancel' || mode === 'write-failure' || mode === 'plugin-attack') {
           await expect
@@ -306,17 +303,22 @@ require(${JSON.stringify(path.join(root, 'electron/main.js'))});
           minimumTime = canceled[id!].timeSpent + 1000;
           await page.evaluate(() => {
             window.ea.unscheduleRegisterBeforeClose('UPDATE_TEST_HOLD');
-            window.ea.on('NOTIFY_ON_CLOSE', (ids) => {
-              if (Array.isArray(ids) && ids.includes('SYNC_BEFORE_CLOSE_ID'))
+            window.ea.on('NOTIFY_ON_CLOSE', (request) => {
+              const ids = (request as { ids: string[] }).ids;
+              if (ids.includes('SYNC_BEFORE_CLOSE_ID'))
                 localStorage.setItem('TEST_UPDATE_NEXT_CLOSE_FLUSH', 'true');
             });
             location.hash = '/tag/TODAY/tasks';
           });
           const resumed = page.locator(`[data-task-id="${id}"]`);
-          await resumed.hover();
-          await resumed.locator('.start-task-btn').click();
+          if (!(await resumed.getAttribute('class'))?.includes('isCurrent')) {
+            await resumed.hover();
+            await resumed.locator('.start-task-btn').click();
+          }
           await expect(resumed).toHaveClass(/isCurrent/);
-          await page.waitForTimeout(1500);
+          // Two tracking ticks: a single nominal 1000ms tick can be a few
+          // milliseconds short. Keep the persistence threshold, not that race.
+          await page.waitForTimeout(2500);
           await app!.evaluate(({ app: electronApp }) => {
             setTimeout(() => electronApp.quit(), 0);
           });

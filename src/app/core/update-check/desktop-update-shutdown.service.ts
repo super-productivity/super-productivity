@@ -23,7 +23,7 @@ export class DesktopUpdateShutdownService {
   private readonly _capture = inject(OperationCaptureService);
   private readonly _destroyRef = inject(DestroyRef);
   private _initialized = false;
-  private _preparing = false;
+  private _activeToken: string | undefined;
 
   init(): void {
     if (this._initialized || !this._bridge.isAvailable()) return;
@@ -34,9 +34,13 @@ export class DesktopUpdateShutdownService {
     this._destroyRef.onDestroy(unsubscribe);
   }
 
+  cancelPreparation(): void {
+    this._activeToken = undefined;
+  }
+
   private async _prepare(token: string): Promise<void> {
-    if (this._preparing || this._destroyRef.destroyed) return;
-    this._preparing = true;
+    if (this._activeToken === token || this._destroyRef.destroyed) return;
+    this._activeToken = token;
     try {
       await firstValueFrom(
         this._dataInit.isAllDataLoadedInitially$.pipe(
@@ -45,15 +49,18 @@ export class DesktopUpdateShutdownService {
           timeout(15000),
         ),
       );
+      if (this._activeToken !== token || this._destroyRef.destroyed) return;
       this._tasks.pauseCurrent();
       this._tasks.flushAccumulatedTimeSpent();
       // Stopwatches may keep ticking while persistence drains. Flush them again
       // at the synchronous cutoff; if that captures an action, release the lock
       // and drain again. Never await a write while holding the non-reentrant lock.
       for (let attempt = 0; attempt < 10; attempt++) {
+        if (this._activeToken !== token) return;
         this._counters.flushAccumulatedTime();
         await this._flush.flushThenRunExclusive(async () => {
-          if (this._destroyRef.destroyed) throw new Error('UPDATE_DOCUMENT_GONE');
+          if (this._activeToken !== token || this._destroyRef.destroyed)
+            throw new Error('UPDATE_ATTEMPT_CANCELED');
           this._counters.flushAccumulatedTime();
           if (this._capture.getPendingCount() > 0) return false;
           if (getPhantomChangeRisk(this._capture) || getIsApplyingRemoteOps())
@@ -69,9 +76,9 @@ export class DesktopUpdateShutdownService {
     } catch {
       // No raw storage errors/user content over IPC. Failed/canceled preparation
       // never invokes an installer, and the existing document stays available.
-      this._bridge.failDesktopUpdatePreparation(token);
+      if (this._activeToken === token) this._bridge.failDesktopUpdatePreparation(token);
     } finally {
-      this._preparing = false;
+      if (this._activeToken === token) this._activeToken = undefined;
     }
   }
 }

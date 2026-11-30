@@ -103,6 +103,24 @@ npm run e2e:electron   # on Linux, inside xvfb-run
 (that workflow's `paths` filter skips docs-only, translation-only and mobile-only
 changes).
 
+The updater durability regressions have a separate local suite. They wrap real
+Angular singleton services with scheduling barriers using the existing development
+debug API, then verify real IndexedDB data after restarting Electron. They do not
+add production test hooks or validate a signed/native upgrade. The test bootstrap
+substitutes release capability and the installer, keeps `desktopUpdateBuild: 0`,
+and invokes the actual IPC handlers from main rather than privileged public
+`window.ea` update commands.
+
+```bash
+npm run quiet -- buildFrontend:dev --base-href ./
+npm run quiet -- electron:build
+npm run quiet -- e2e:electron --config e2e/playwright.electron-durability.config.ts
+```
+
+Rebuild with `buildFrontend:prod:es6` before returning to the production Electron
+suite. The default config excludes these development-only scheduling specs;
+the durability config selects them explicitly (no skipped tests).
+
 ### WebDAV Sync Tests
 
 ```bash

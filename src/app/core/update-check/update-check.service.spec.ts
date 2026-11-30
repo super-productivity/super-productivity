@@ -121,7 +121,10 @@ describe('desktop update ownership and legacy-checker coexistence', () => {
     TestBed.configureTestingModule({
       providers: [
         UpdateCheckService,
-        { provide: DesktopUpdateShutdownService, useValue: { init: () => {} } },
+        {
+          provide: DesktopUpdateShutdownService,
+          useValue: { init: () => {}, cancelPreparation: () => {} },
+        },
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: IS_ELECTRON_TOKEN, useValue: true },

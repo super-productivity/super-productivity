@@ -4,6 +4,13 @@ import { defineConfig } from '@playwright/test';
 // ELECTRON_PATH can select a platform-provided Electron executable.
 export default defineConfig({
   testDir: './electron',
+  // These scheduling regressions need the existing Angular development debug
+  // API; run them explicitly with playwright.electron-durability.config.ts.
+  testIgnore: [
+    '**/update-stopwatch-cutoff.spec.ts',
+    '**/update-close-attempt.spec.ts',
+    '**/update-preparation-cancel.spec.ts',
+  ],
   workers: 1,
   retries: 0,
   timeout: 90_000,

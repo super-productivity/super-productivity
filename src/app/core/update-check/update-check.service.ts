@@ -38,6 +38,7 @@ export class UpdateCheckService {
     () => this._isElectron && isUpdateCheckPossible(this.state()),
   );
   private _initialization: Promise<void> | undefined;
+  private _shutdown: DesktopUpdateShutdownService | undefined;
   private _lastResultId = 0;
 
   init(): void {
@@ -54,7 +55,8 @@ export class UpdateCheckService {
     this._bridge.initialize();
     if (!this._bridge.isAvailable()) return;
     try {
-      this._injector.get(DesktopUpdateShutdownService).init();
+      this._shutdown = this._injector.get(DesktopUpdateShutdownService);
+      this._shutdown.init();
       // Subscribe first; a delayed snapshot must not overwrite a newer event.
       const unsubscribe = window.ea.onDesktopUpdateState((state) =>
         this._acceptState(state),
@@ -128,6 +130,7 @@ export class UpdateCheckService {
     if (this._destroyRef.destroyed || state.revision <= this.state().revision) return;
     const previous = this.state();
     this._state.set(state);
+    if (state.status !== 'preparingInstall') this._shutdown?.cancelPreparation();
     if (
       ['downloading', 'preparingInstall'].includes(state.status) &&
       previous.status !== state.status
