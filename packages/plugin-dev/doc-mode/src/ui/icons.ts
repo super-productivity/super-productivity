@@ -28,6 +28,7 @@ const ICON_PATHS: Record<string, string> = {
     'M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z',
   check_circle_outline:
     'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-2-7.7L7.7 10.7l-1.4 1.4L10 15.8l8-8-1.4-1.4z',
+  functions: 'M18 4H6v2l6.5 6L6 18v2h12v-3h-7l5-5-5-5h7z',
 };
 
 /** Render a named icon as an inline `<svg>` string. Unknown names render empty. */

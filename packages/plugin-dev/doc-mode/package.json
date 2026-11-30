@@ -21,6 +21,7 @@
     "@tiptap/extension-bubble-menu": "^3.31.4",
     "@tiptap/extensions": "^3.31.4",
     "@tiptap/pm": "^3.31.4",
-    "@tiptap/starter-kit": "^3.31.4"
+    "@tiptap/starter-kit": "^3.31.4",
+    "mathjax-full": "^3.2.2"
   }
 }
