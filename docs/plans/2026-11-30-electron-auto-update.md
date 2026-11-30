@@ -10,21 +10,21 @@
 
 Eligible direct-download desktop installations can check for a newer stable release, download it after permission, and install it only when the user chooses **Restart and update**. Offline operation, cancellation, invalid artifacts, or unavailable servers must not damage local data or prevent ordinary use.
 
-The request establishes maintainer demand; wider user demand and previously declined approaches have not been independently verified. Before implementation, search open and closed issues for auto-update requests, prior decisions, and distribution-specific failures, and attach the relevant evidence to the implementation issue. Do not expand this into an update dashboard or release-management platform.
+Demand is supported by [#11932](https://github.com/super-productivity/super-productivity/issues/11932) and desktop feedback in [#8007](https://github.com/super-productivity/super-productivity/issues/8007), supplied during maintainer review. These replace the unresolved demand-research gate; do not infer unverified reaction counts or issue status. Do not expand this into an update dashboard or release-management platform.
 
 ### Supported installations
 
-| Installation | Initial behavior |
-| --- | --- |
-| Windows NSIS, direct download, per-user | Supported after signed x64/ARM64 tests |
-| macOS direct download, writable installed app | Supported after signed Intel/Apple Silicon tests |
-| Windows per-machine NSIS | Manual update; no new elevation helper in initial scope |
-| Windows portable | Manual update |
-| Mac App Store / Microsoft Store | Store-owned; no self-update requests |
-| Snap / Flatpak / DEB / RPM | Store/package-manager-owned; no self-update requests |
-| AppImage | Deferred; do not enable just because the engine supports it |
-| Development/unpacked/unknown distribution | Disabled |
-| Web/PWA, Android, iOS | Existing update mechanisms unchanged |
+| Installation                                  | Initial behavior                                            |
+| --------------------------------------------- | ----------------------------------------------------------- |
+| Windows NSIS, direct download, per-user       | Supported after signed x64/ARM64 tests                      |
+| macOS direct download, writable installed app | Supported after signed Intel/Apple Silicon tests            |
+| Windows per-machine NSIS                      | Manual update; no new elevation helper in initial scope     |
+| Windows portable                              | Manual update                                               |
+| Mac App Store / Microsoft Store               | Store-owned; no self-update requests                        |
+| Snap / Flatpak / DEB / RPM                    | Store/package-manager-owned; no self-update requests        |
+| AppImage                                      | Deferred; do not enable just because the engine supports it |
+| Development/unpacked/unknown distribution     | Disabled                                                    |
+| Web/PWA, Android, iOS                         | Existing update mechanisms unchanged                        |
 
 A supported binary may also be distributed by an external manager. Give managed deployments a documented local disable mechanism, and do not claim that the executable alone reliably identifies every package-manager owner.
 
@@ -36,6 +36,9 @@ Repository entry points:
 - [Startup](../../electron/start-app.ts): inactive updater example, ordinary quit interception, and a two-second forced-exit fallback.
 - [Window lifecycle](../../electron/main-window.ts): `closeWinAndQuit`, before-close registrations, and minimize-to-tray handling. The current function returns void, not an awaitable readiness result.
 - [Renderer close bridge](../../src/app/core/electron/exec-before-close.service.ts): registered close work uses IPC acknowledgments.
+- [Existing release checker](../../src/app/core/update-check/update-check.service.ts): startup schedules GitHub checks after 30 seconds and daily thereafter, driven by the synced, default-on `misc.isCheckForUpdates` flag. It owns the `BannerId.UpdateAvailable` download-page banner.
+- [Existing channel policy](../../src/app/core/update-check/is-update-check-possible.util.ts): excludes store/Snap builds but deliberately permits Flatpak and unknown channels. It is not sufficient eligibility for self-installation.
+- [Current settings control](../../src/app/features/config/form-cfgs/misc-settings-form.const.ts) and [config-page action](../../src/app/pages/config-page/config-page.component.ts): expose the synced checkbox and route manual checks into `UpdateCheckService`.
 - [Release workflow](../../.github/workflows/build.yml) and [Windows metadata finalization](../../tools/finalize-windows-release-metadata.js): metadata and blockmaps are regenerated after SignPath replaces executable bytes.
 - [Release runbook](../release-and-publishing.md): draft publication boundary and immutable published assets.
 
@@ -50,13 +53,14 @@ Published 6.8.11 is the planning baseline, not an instruction to install an unre
 - [AppUpdater declarations](https://unpkg.com/electron-updater@6.8.11/out/AppUpdater.d.ts): `autoDownload` and `autoInstallOnAppQuit` default to true. Setting channels can enable downgrades. `quitAndInstall` has different lifecycle semantics from ordinary quit.
 - [AppUpdater implementation](https://unpkg.com/electron-updater@6.8.11/out/AppUpdater.js): checks create/load `.updaterId` and send `x-user-staging-id`, regardless of whether the release uses percentage staging.
 - [BaseUpdater implementation](https://unpkg.com/electron-updater@6.8.11/out/BaseUpdater.js): Windows installer launch can precede `app.quit()`. Waiting for `before-quit` is therefore too late to guarantee persistence.
+- [MacUpdater implementation](https://unpkg.com/electron-updater@6.8.11/out/MacUpdater.js): with install-on-quit disabled, the JavaScript download event means the ZIP is cached/proxied, not that Squirrel has prepared it. `quitAndInstall()` registers a native `update-downloaded` callback and starts native preparation; it returns no awaitable completion. Its callback can still quit after an error/timeout. The native error listener alone does not disarm that callback.
 - [Engine documentation](https://www.electron.build/auto-update.html): packaging and platform prerequisites; recheck against the exact installed version during the packaging spike.
 
 ## 3. Product contract
 
 ### Permission and ownership
 
-Use one installation-local boolean: **Automatically check for and download updates**, default false. The owning control explains that it contacts GitHub and its download infrastructure. A user-triggered check is an explicit request; when automatic downloads are off, checking must not implicitly download.
+Use one installation-local boolean, default false. On eligible self-updating builds label it **Automatically check for and download updates**; on manual-download builds label the same preference **Automatically check for updates** and explain that installation remains manual. The owning control explains that it contacts GitHub and its download infrastructure. Store/managed/unknown builds expose no enabled background-update toggle. A user-triggered check is an explicit request; when automatic downloads are off, checking must not implicitly download.
 
 Use existing settings/menu surfaces, without a new top-level page:
 
@@ -70,6 +74,29 @@ Background checks do not focus the window, interrupt a timer, or produce repeate
 
 Updater policy is not a task preference: it must not sync, appear in exported task data, modify `MODEL_CONFIGS`, bump schema versions, or extend plugin APIs. Missing local preferences default to false. A local policy override disables automation and self-installation for managed deployments.
 
+### Replace the existing desktop checker; do not run two schedulers
+
+The main-process update coordinator is the sole desktop owner of consent, scheduling, in-flight checks, release discovery, downloads, and eligibility. Convert `UpdateCheckService` into the renderer compatibility/UI facade: keep its existing callers but remove its RxJS timer, `HttpClient` release request, and subscription to `GlobalConfigService.misc$`. Its `init()` becomes an idempotent state subscription, not a network trigger. Do not retain a legacy fallback timer or fall back to renderer HTTP when the main bridge is unavailable; show an unavailable result only for explicit requests.
+
+- Keep the config-page **Check for updates** action routed through `UpdateCheckService.checkForUpdate({ isUserTriggered: true })`; it delegates to the coordinator. Any desktop menu entry routes to the same command, not a second checker.
+- Reuse `BannerId.UpdateAvailable` and the current dismiss-per-version behavior. The facade is the only renderer banner publisher for updates. Eligible builds route its action through download/ready/install states; manual-download builds retain the trusted download-page link. Do not publish both the old banner and a new engine notification (`checkForUpdatesAndNotify` is forbidden).
+- Remove the desktop Formly checkbox bound to `misc.isCheckForUpdates` and replace it with a keyless main-owned local setting. Never seed local consent from the old value, including `true`, missing, imported, or remotely synced values. Existing true/false values both result in local default false until this installation opts in.
+- Retain the optional persisted `MiscConfig.isCheckForUpdates` field and its old default for released-client compatibility; mark its desktop use deprecated in the model/default comments. Do not delete it from state, migrate it, emit a sync operation, or modify frozen fixtures. New desktop clients ignore it completely. Older released clients may continue honoring their own setting; this change cannot revoke requests on another device running an old binary.
+- Leave mobile/PWA service-worker update ownership unchanged. The legacy release checker is desktop-only already; do not repurpose it to contact GitHub on the web.
+
+The coordinator has distinct capabilities, not an OS-only eligible/ineligible boolean:
+
+| Capability                                                    | Background behavior                                              | Explicit check and banner action                                                         |
+| ------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Self-install eligible Windows/macOS                           | Local opt-in only; engine discovers/downloads                    | Engine check, Download, then Restart and update                                          |
+| Manual-download portable/per-machine/AppImage/DEB/RPM/Flatpak | Local opt-in only; metadata check, never engine download/install | One metadata request through main; trusted download page or package-manager instructions |
+| Store/Snap or administratively disabled                       | No update requests regardless of stored preferences              | Owning store/administrator instructions; no off-store link on Mac App Store              |
+| Dev/unpackaged/unknown provenance or missing bridge           | No requests; no fallback                                         | Explain unavailable/manual route without contacting a provider                           |
+
+For manual-download builds, move the existing strict-tag, unauthenticated latest-release request into the coordinator's main-owned metadata path. Reuse one schedule and in-flight gate; do not instantiate `electron-updater` there. Flatpak keeps the ability to request/opt into a release notice, but actions explain package-manager ownership rather than self-installing. Explicit manual checks never silently grant future background consent. Update `isUpdateCheckPossible` and settings visibility to consume capability results, not its current unknown-channel-allowed denylist.
+
+**Coexistence release gate:** instantiate the real renderer facade/startup path and main coordinator together, retain a legacy `misc$` source, advance fake time beyond startup and multiple daily intervals, and intercept both renderer HTTP and main/provider traffic. For legacy true/false/missing values, hydration, remote/imported changes, absent/corrupt local preference, and excluded channels, assert zero background requests before local consent and no old banner. After opt-in assert exactly one check and at most one banner; after opt-out assert no later requests. Manual checks must produce exactly one correctly routed request (or none for store/managed/unknown) and must not opt in. Test repeated `init()` and renderer reload to exclude duplicate schedules/listeners.
+
 This is primarily release infrastructure, not a new task interaction. A full competitor-interaction study is not a prerequisite; revisit the feature guide's Prior art requirement if implementation introduces a bespoke notification/settings flow instead of reusing existing surfaces.
 
 ## 4. Architecture
@@ -79,11 +106,11 @@ This is primarily release infrastructure, not a new task interaction. A full com
 Add narrowly scoped modules rather than growing startup or IPC handlers:
 
 - `electron/update-manager.ts`: engine setup, state transitions, checks/downloads, cancellation, event normalization, and install requests.
-- `electron/update-eligibility.ts`: pure distribution/platform/policy eligibility decisions with reason codes.
+- `electron/update-eligibility.ts`: pure distribution/platform/policy capability decisions (`selfInstall`, `manualDownload`, `externallyManaged`, or `unavailable`) with reason codes.
 - A small typed shared IPC contract under `electron/shared-with-frontend/`; engine classes and raw engine payloads remain private.
 - A renderer facade under `src/app/core/electron/` exposes Signals and commands behind `IS_ELECTRON`.
 
-Initialize after app readiness and local policy loading. Do not initialize the engine on unsupported channels. Use the existing [simple store](../../electron/simple-store.ts) for local preferences and last-check timestamps, with optional keys in its existing contract. Do not store executable paths or installer commands in renderer-controlled preferences.
+Initialize the coordinator after app readiness and local policy loading, but do not initialize the engine on non-self-install channels. Manual-download checks use the main metadata path described above; excluded builds never make release requests. Use the existing [simple store](../../electron/simple-store.ts) for local preferences and last-check timestamps, with optional keys in its existing contract. Do not store executable paths or installer commands in renderer-controlled preferences.
 
 Add explicit build-time distribution metadata for each packaging configuration, including App Store variants. Runtime checks additionally reject portable/unpackaged/store builds and unwritable or unsupported installations. Missing or contradictory provenance disables self-installation. Prove the manifest is present and correct inside each packaged artifact.
 
@@ -116,11 +143,13 @@ upToDate
 available(version)
 downloading(version, percent)
 ready(version)
-preparingInstall(version)
+preparingInstall(version, attemptId) // cancelable; native installer not invoked
+nativeHandoffPending(version, attemptId) // not cancelable; durability fence stays held
+nativeHandoffUncertain(version, attemptId, reason) // read-only recovery; no retry in this process
 error(code, retryable)
 ```
 
-Commands: `getState`, `check`, `download`, `cancelDownload`, `install`, and `setAutomaticUpdates`. Subscribe/unsubscribe through the existing preload bridge pattern. Rejoining renderers fetch a current snapshot before relying on events. A failed install returns to ready or an actionable error without implying success.
+Commands: `getState`, `check`, `download`, `cancelDownload`, `install`, and `setAutomaticUpdates`. Subscribe/unsubscribe through the existing preload bridge pattern. Rejoining renderers fetch a current snapshot before relying on events. Only failure before native handoff may return to ready/editable state. macOS error/timeout after native handoff transitions to nativeHandoffUncertain, never ready; recovery and retry require process restart as specified below.
 
 Validate IPC sender/frame and argument shapes with existing trust-boundary conventions. Permit updater commands from the main application window only, not plugin windows or the task widget. No arbitrary URL, local path, shell command, or installer argument crosses this contract. Cap progress emissions to avoid unnecessary rendering.
 
@@ -158,12 +187,31 @@ Release gate: inspect real metadata and download requests, including redirects. 
 The current close helpers do not expose an awaitable success/cancel result. Add the smallest shared lifecycle extension necessary; do not copy a parallel set of sync/finish-day implementations into the updater.
 
 1. User explicitly requests install while state is ready.
-2. Mark preparingInstall and freeze new updater commands, not the entire application indefinitely.
+2. Mark preparingInstall with a unique attempt ID and freeze new updater commands. This phase is cancelable and has not invoked the native installer.
 3. Reuse before-close work, including existing finish-day and sync-on-close policy, but return an explicit ready/canceled/failed result without destroying the main window first.
-4. After interactive close work completes, quiesce new edits/timer dispatch briefly, flush tracked-time accumulation and await pending local operation writes. Verify there is no last-moment capture gap. Read the contributor sync model before touching this boundary.
-5. Only after local durability is acknowledged, arm a one-shot install intent and invoke `quitAndInstall` once. Set the existing quit state only at the final handoff, not before interactive callbacks.
+4. After interactive close work completes, quiesce new edits/timer dispatch, flush tracked-time accumulation and await pending local operation writes. Verify there is no last-moment capture gap. Read the contributor sync model before touching this boundary. Keep the durability fence held through native preparation, not just until the JavaScript method returns.
+5. Only after local durability is acknowledged, arm a one-shot install intent, transition to nativeHandoffPending, and invoke `quitAndInstall` exactly once. On macOS this starts asynchronous native preparation, not an immediately completed handoff. Set quit authorization for this attempt before a synchronous/fast native event can arrive, but never before interactive callbacks.
 6. Make normal close, updater-driven close, `before-quit`, `window-all-closed`, widget destruction, and the existing forced-exit fallback agree on this intent. Prevent the ordinary two-second exit timer from racing installer handoff; do not weaken unrelated shutdown paths.
-7. If preparation is canceled, times out, or fails, clear the intent, restore editing/timer behavior, leave the main window open, and retain the downloaded update for retry. A late IPC acknowledgment must not revive a canceled install attempt; identify attempts explicitly.
+7. If cancelable preparation fails/cancels/times out **before** step 5, clear the intent and restore editing/timer behavior, leaving the main window open and the downloaded update available. Late IPC acknowledgments cannot revive the canceled attempt.
+8. Once step 5 has started on macOS, errors/timeouts follow the native-handoff protocol below. They must never take step 7's editable recovery branch.
+
+### macOS asynchronous native-handoff protocol
+
+With 6.8.11, there is no supported cancel/await primitive for `MacUpdater.quitAndInstall()`. Its native completion callback remains registered even after a native error. An attempt ID in our controller alone cannot neutralize that engine callback. Do not simulate cancellation by clearing a timeout, resetting app quit flags, removing all native listeners, or resolving a controller Promise.
+
+The initial implementation chooses **noncancelable handoff with restart-only recovery**, rather than adding a second invasive engine patch:
+
+- **Cached ZIP / ready:** editing allowed; Squirrel may not yet have fetched or signature-checked the ZIP. Do not label this native verification complete.
+- **preparingInstall:** cancelable interactive work and persistence barrier. Failures can restore editing because no native quit callback has been armed.
+- **nativeHandoffPending:** Squirrel preparation is in flight after `quitAndInstall()`. Keep all task mutation sources and timer dispatch quiesced, including widget, shortcuts, local API/plugin entry points, and in-flight async writers. A renderer overlay alone is not a mutation fence. Do not offer Cancel or allow another install request. Explain that restart is in progress without promising a countdown.
+- **Native completion:** the pinned engine callback may call native quit immediately. Because the fence is still held, this is safe even if completion is delayed. Keep cleanup/quit routing valid for this attempt and do not install a second competing completion callback.
+- **Native error (including signature failure) or a 120-second watchdog:** transition to nativeHandoffUncertain. The watchdog is a UX/recovery deadline, **not** cancellation proof. Keep the fence and quit authorization held; do not return ready or resume tracking. Show actionable failure text and **Restart application to recover**. No in-process retry or overlapping native attempt is allowed, even after an error: a later native event may still invoke the engine's original quit callback.
+- **Recovery:** explicit restart terminates the old process through the already-durable quit path and launches a fresh instance without install intent, native callback registrations, or an automatic retry. The user can edit again only in the new process. Preserve last durable task/time state; do not count the read-only wait as task work. An update may still finish during the old process's exit; report the running version on restart rather than claiming recovery means installation was canceled.
+- **Retry:** only from a fresh instance and only after new explicit consent plus a fresh durability barrier. Never reuse an old process's native preparation state. A late event on the old process cannot authorize an install or quit in the recovered process. Do not persist automatic install intent across restart.
+
+Attach sanitized native diagnostic codes to the uncertain state, not raw Squirrel messages/paths. If a full mutation fence and recovery restart cannot be demonstrated, keep macOS self-install disabled; do not substitute a timeout that restores editing. A future supported engine cancellation API could permit in-process recovery, but would require separate evidence that the engine-owned quit callback is disarmed.
+
+**Pinned real-engine tests required before enabling macOS:** construct the actual installed `MacUpdater`, substituting only Electron's native event emitter/OS boundary (not `quitAndInstall` or the controller). Drive cached-download readiness and assert its real native callback behavior. Cover delayed native completion; signature-error then late completion; watchdog then late completion; duplicate install clicks; repeated native events; preparation cancellation with no native call; restart recovery creating a fresh controller/native emitter; and explicit retry in that new instance. Assert no edits/timer writes are accepted after the barrier in pending/uncertain states, no old-process event quits the new instance, and only the newly consented attempt may hand off. These are required controller-plus-engine tests, not mocked-controller event tests. Signed packaged macOS tests must additionally demonstrate actual Squirrel preparation, signature rejection, and durable data after recovery; emitter tests cannot prove OS signature behavior.
 
 Renderer crash/no renderer is not proof of durable state. Do not auto-install through the normal close handler's crash escape hatch. Recovery/manual installation remains available. Ordinary quit continues to work independently and must not install a cached update.
 
@@ -203,27 +251,29 @@ Extend existing artifact-contract tests and add missing macOS/feed validation. A
 Keep each change reviewable; the following are implementation milestones, not commits made by this plan:
 
 1. **Dependency/privacy foundation:** add reviewed exact engine version and lockfile; public opt-out or versioned patch; tests proving no staging identity; packaged runtime dependency checks. No startup wiring yet.
-2. **Eligibility and local policy:** distribution metadata across all desktop targets, pure decision tests, local preference defaults, and managed-disable behavior. No network initialization on excluded channels.
-3. **Update controller:** explicit flags, state machine, scheduling, cancellation, normalized errors, fake-engine unit tests, and real engine/provider contract tests.
+2. **Check ownership, eligibility, and local policy:** replace the old renderer timer/HTTP path with the compatibility facade; remove the synced checkbox from desktop UI while retaining its inert persisted field; add capability metadata, local preference defaults, manual-download routing, and managed-disable behavior. Prove both services together make zero pre-consent background requests before proceeding.
+3. **Update controller:** explicit flags, state machine, sole scheduling ownership, cancellation, normalized errors, fake-engine unit tests, and real engine/provider contract tests. Do not activate an independent new scheduler while the old one still runs.
 4. **Release artifacts:** macOS ZIP/feed completion; Windows signed-feed verification; negative artifact tests and runbook changes. Validate signed A-to-B upgrades in isolated builds before public activation.
 5. **IPC and existing UI:** typed trusted bridge, facade Signals, settings/menu controls, translation keys, foreground/background behavior, and consent tests. Automation remains opt-in.
-6. **Safe install handoff:** awaitable/cancelable close preparation, local durability barrier, installer lifecycle coordination, and data-preservation tests. Do not enable install until this passes.
+6. **Safe install handoff:** awaitable/cancelable close preparation, full mutation/durability fence, explicit noncancelable macOS native-handoff states, restart-only error/timeout recovery, and data-preservation tests. Add actual pinned MacUpdater/controller tests for delay, signature error, retry after restart, and late completion after uncertain/recovery states. Do not enable install until these and signed packaged tests pass.
 7. **Documentation and release readiness:** public user reference/how-to using the Diataxis workflow, release checklist, failure recovery, signed cross-platform test evidence, and independent review of material persistence/sync changes.
 
 If a milestone cannot ship safely on its own, leave it unwired rather than exposing a partially working updater. Do not open more PRs than the sync rules permit when a milestone touches synced-state behavior.
 
 ## 9. Validation matrix
 
-| Layer | Required evidence |
-| --- | --- |
-| Main-process unit tests | Eligibility, policy defaults, state transitions, deduplication, retry timing, cancellation, errors, listener/timer cleanup |
-| Privacy/engine contract | No persistent ID/header, no background requests before opt-in, no auto-install on ordinary quit, explicit no-downgrade policy |
-| IPC/renderer tests | Untrusted frames rejected, invalid inputs rejected, late subscribers get state, subscriptions cleaned up, unsupported platforms safe |
-| Shutdown integration | Cancel finish-day, pending writes, timer flush, offline sync, late ACK, renderer crash, widget open, tray behavior, duplicate restart clicks |
-| Release tooling | Signed-byte hashes, architecture matrix, missing/corrupt assets rejected, stable vs prerelease selection |
-| Packaged upgrades | Signed A-to-B on Windows x64/ARM64 and macOS Intel/Apple Silicon; current data/profile retained; new version launches |
-| Adverse environment | Interrupted download, rate limiting, corrupt cache, invalid signature, no disk space, unwritable install directory, read-only DMG |
-| Excluded builds | Store/package-managed/portable/dev builds make no updater requests and never self-install |
+| Layer                          | Required evidence                                                                                                                                                                      |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Main-process unit tests        | Eligibility, policy defaults, state transitions, deduplication, retry timing, cancellation, errors, listener/timer cleanup                                                             |
+| Privacy/engine contract        | No persistent ID/header, no background requests before opt-in with both services present, no auto-install on ordinary quit, explicit no-downgrade policy                               |
+| Legacy checker coexistence     | Old true/false/missing/imported/synced flag ignored, single scheduler/banner, no fallback requests, manual-only/store routes, repeated init/reload                                     |
+| IPC/renderer tests             | Untrusted frames rejected, invalid inputs rejected, late subscribers get state, subscriptions cleaned up, unsupported platforms safe                                                   |
+| Shutdown integration           | Cancel finish-day, pending writes, timer flush, offline sync, late ACK, renderer crash, widget open, tray behavior, duplicate restart clicks                                           |
+| Actual MacUpdater + controller | Delayed native completion, signature error then late event, timeout then late event, no editable recovery in old process, fresh-process retry, old event cannot quit recovered process |
+| Release tooling                | Signed-byte hashes, architecture matrix, missing/corrupt assets rejected, stable vs prerelease selection                                                                               |
+| Packaged upgrades              | Signed A-to-B on Windows x64/ARM64 and macOS Intel/Apple Silicon; current data/profile retained; new version launches                                                                  |
+| Adverse environment            | Interrupted download, rate limiting, corrupt cache, invalid signature, no disk space, unwritable install directory, read-only DMG                                                      |
+| Excluded builds                | Store/package-managed/portable/dev builds make no updater requests and never self-install                                                                                              |
 
 Use `electron/*.test.cjs` for main-process tests; Electron `.spec.ts` files do not run in the configured suite. Read `e2e/AGENTS.md` before implementing/running packaged E2E coverage. Use an isolated provider/repository for signed upgrade exercises; never publish a production draft just to test updates. Never trigger remote CI before opening the relevant PR.
 
@@ -248,6 +298,7 @@ Resolve during the initial spike, not at rollout:
 - Exact SignPath publisher identity and continuity with installed versions.
 - macOS universal versus architecture-specific ZIP/feed layout.
 - Reliable per-machine/managed installation exclusion and manifest ownership.
-- Smallest cancellation-aware extension of the current close protocol, including durability and timer behavior.
+- Smallest cancellation-aware extension of the current close protocol, including durability, all mutation entry points, and restart-only macOS native-handoff recovery. The noncancelable state distinction itself is decided, not deferred.
+- Exact integration seam replacing UpdateCheckService's HTTP/timer with the sole main coordinator; the legacy setting's inert treatment, local default-off consent, and manual-only routing are decided above.
 
 Principal ongoing costs are one updater dependency tree, a possible privacy patch on upgrades, signed multi-architecture tests, extra macOS archive storage, and an expanded release-asset contract. These costs are intentional; adding a second updater, a new service, or synced update preferences is not.
