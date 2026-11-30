@@ -1,9 +1,7 @@
 import { LocalRestApiResponsePayload } from '../shared-with-frontend/local-rest-api.model';
-import {
-  AssistantAccessScope,
-  ID_PATTERN,
-} from '../shared-with-frontend/assistant-access.model';
+import { AssistantAccessScope } from '../shared-with-frontend/assistant-access.model';
 import { McpToolDefinition, McpToolResult } from './mcp-protocol';
+import { ID_PATTERN } from '../shared-with-frontend/assistant-task-update.model';
 
 /**
  * A tool's title and behaviour hints. Every tool here works on the user's own

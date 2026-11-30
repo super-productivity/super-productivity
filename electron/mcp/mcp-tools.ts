@@ -1,13 +1,15 @@
 import {
   AssistantAccessScope,
   ASSISTANT_CAPTURE_PATH,
-  ASSISTANT_UPDATE_PATH,
-  ASSISTANT_TASK_STATUSES,
-  isAssistantTaskUpdate,
   ASSISTANT_CAPTURE_TIMEOUT_MS,
   AssistantCaptureResult,
 } from '../shared-with-frontend/assistant-access.model';
 import { McpToolDefinition, McpToolResult } from './mcp-protocol';
+import {
+  ASSISTANT_UPDATE_PATH,
+  ASSISTANT_TASK_STATUSES,
+  isAssistantTaskUpdate,
+} from '../shared-with-frontend/assistant-task-update.model';
 import {
   DUE_DATE_PATTERN,
   DUE_TIME_PATTERN,

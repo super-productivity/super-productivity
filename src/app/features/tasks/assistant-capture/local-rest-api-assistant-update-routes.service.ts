@@ -4,7 +4,7 @@ import {
   ASSISTANT_UPDATE_PATH,
   AssistantTaskStatus,
   isAssistantTaskUpdate,
-} from '../../../../../electron/shared-with-frontend/assistant-access.model';
+} from '../../../../../electron/shared-with-frontend/assistant-task-update.model';
 import { getTaskPriority } from '../task-priority.const';
 import {
   LocalRestApiRequestPayload,
