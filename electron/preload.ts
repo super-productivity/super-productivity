@@ -92,7 +92,7 @@ const ea: ElectronAPI = {
   on: (channel: string, listener: (...args: unknown[]) => void) => {
     // The preparation token authorizes document destruction. Generic public
     // subscriptions must never leak it, even to same-frame plugin code.
-    if (channel === IPC.DESKTOP_UPDATE_PREPARE) return;
+    if (typeof channel !== 'string' || channel === IPC.DESKTOP_UPDATE_PREPARE) return;
     // NOTE: there is no proper way to unsubscribe apart from unsubscribing all
     ipcRenderer.on(channel, toPayloadOnlyIpcListener(listener));
   },

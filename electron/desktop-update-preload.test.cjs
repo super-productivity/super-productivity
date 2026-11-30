@@ -55,6 +55,14 @@ test('updater commands are one-shot private and generic subscriptions cannot rev
   ea.on('DESKTOP_UPDATE_PREPARE', () => {
     leaked = true;
   });
+  // Node EventEmitter coerces these event names to the private channel.
+  // TypeScript's string annotation does not validate contextBridge input.
+  ea.on(['DESKTOP_UPDATE_PREPARE'], () => {
+    leaked = true;
+  });
+  ea.on({ toString: () => 'DESKTOP_UPDATE_PREPARE' }, () => {
+    leaked = true;
+  });
   const unsubscribe = api.onDesktopUpdatePrepare((token) => {
     prepared = token;
   });

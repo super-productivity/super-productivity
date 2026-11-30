@@ -21,6 +21,9 @@ export const installUpdaterProbe = async (page: Page): Promise<void> => {
     ea.commitDesktopUpdateShutdown?.(token);
   };
   ea.on('DESKTOP_UPDATE_PREPARE', commit);
+  for (const channel of [['DESKTOP_UPDATE_PREPARE'], { toString: () => 'DESKTOP_UPDATE_PREPARE' }]) {
+    try { ea.on(channel, commit); } catch { /* Unsupported bridge input must not subscribe. */ }
+  }
   ea.onDesktopUpdatePrepare?.(commit);
   for (const name of ['setDesktopAutomaticUpdates', 'checkDesktopUpdates', 'downloadDesktopUpdate',
     'installDesktopUpdate', 'cancelDesktopUpdate', 'onDesktopUpdatePrepare',
