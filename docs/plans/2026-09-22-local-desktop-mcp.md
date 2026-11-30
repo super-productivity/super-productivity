@@ -112,10 +112,15 @@ Reads are forwarded to the existing REST routes. The MCP module in main then app
 | `get_task`                    | `{id, includeNotes?}` → `{task}`. Notes are capped at 8 KB, with a `notesTruncated` flag.                      | `tasks:read` (+notes) |
 | `list_projects` / `list_tags` | `{}` → `{projects \| tags: {id, title}[], truncated}`                                                          | `tasks:read`          |
 | `create_task`                 | `{title (1–500), notes? (≤8 KB)}` → `{id, status}`                                                             | `tasks:capture`       |
+| `update_task`                 | `{id, priority?, status?}` → the ID and verified values of the supplied fields.                                | `tasks:update`        |
 
 - `TaskSummary` = id, title, isDone, projectId, tagIds, parentId, dueDay, dueWithTime, deadlineDay, deadlineWithTime, timeEstimate, timeSpent.
 - Only active tasks. The response is capped at 256 KB.
 - Messages use stable codes and never include task content.
+
+### Editing existing tasks
+
+The **Edit existing tasks** grant is independent of reading and Inbox capture. The renderer applies changes to one active task with the native task update action. Repeating the same request leaves the task unchanged. The tool waits for pending writes and compares the saved values with the request before returning success. Existing two-way issue sync can send a completion change to a linked issue.
 
 ### Capture (M4)
 

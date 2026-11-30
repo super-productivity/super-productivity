@@ -147,6 +147,13 @@ async function launch() {
     assert.deepEqual(task.tagIds, []);
     assert.equal(task.notes, undefined);
     assert.equal((await call('get_task', { id, includeNotes: true })).isError, true);
+    const denied = await rpc('tools/call', {
+      name: 'update_task',
+      arguments: { id, status: 'done' },
+    });
+    assert.equal(denied.status, 200);
+    assert.deepEqual(denied.body.error, { code: -32602, message: 'Unknown tool' });
+    assert.equal((await call('get_task', { id })).structuredContent.task.isDone, false);
     await page.evaluate(() =>
       window.ea.setAssistantAccessScopes([
         'tasks:read',
