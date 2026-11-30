@@ -1,0 +1,34 @@
+{
+  "id": "onedev-issue-provider",
+  "name": "OneDev Issues",
+  "version": "1.0.0",
+  "manifestVersion": 1,
+  "minSupVersion": "13.0.0",
+  "description": "OneDev issue provider plugin (read-only)",
+  "author": "Super Productivity",
+  "type": "issueProvider",
+  "icon": "icon.svg",
+  "iFrame": false,
+  "permissions": [],
+  "dataSharing": [
+    {
+      "recipient": "OneDev",
+      "userServer": true,
+      "data": ["credentials", "userText"]
+    }
+  ],
+  "hooks": [],
+  "i18n": {
+    "languages": ["en"]
+  },
+  "issueProvider": {
+    "pollIntervalMs": 300000,
+    "icon": "sp",
+    "humanReadableName": "OneDev",
+    "allowPrivateNetwork": true,
+    "issueStrings": {
+      "singular": "Issue",
+      "plural": "Issues"
+    }
+  }
+}
