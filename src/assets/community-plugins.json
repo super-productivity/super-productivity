@@ -187,9 +187,9 @@
     "authorUrl": "https://github.com/BigWebstas",
     "id": "joplin-notes-sync",
     "release": {
-      "version": "1.15.1",
-      "downloadUrl": "https://github.com/BigWebstas/SuperProd-Joplin-Sync/releases/download/v1.15.1/joplin-notes-sync-1.15.1.zip",
-      "sha256": "d041d8dcd28c0a502334436474ae8f29c6ac18da8de8d8223b4b521be73ec6ca"
+      "version": "1.15.2",
+      "downloadUrl": "https://github.com/BigWebstas/SuperProd-Joplin-Sync/releases/download/v1.15.2/joplin-notes-sync-1.15.2.zip",
+      "sha256": "bf0bdd086414d3fb60f831053188f5514359891d7b921a98d4b8039973cc2544"
     }
   },
   {
