@@ -1,6 +1,6 @@
 # Desktop auto-update with electron-updater
 
-- **Status:** In progress; dependency/privacy foundation implemented but unwired. Checker replacement, capability policy, controller, UI, and installation are not implemented.
+- **Status:** In progress; privacy foundation and single-owner, default-off release checks are implemented. All distributions remain manual-update or externally managed. Engine downloads, self-install eligibility/artifacts, mutation fencing, native handoff, and signed upgrades are not implemented.
 - **Owner:** Desktop/release maintainers; individual owner to be assigned.
 - **Tracking:** Branch `docs/electron-updater-plan`; no issue or PR opened yet.
 - **Last verified:** 2026-11-30 against repository code and published electron-updater 6.8.11 sources.
@@ -33,12 +33,12 @@ A supported binary may also be distributed by an external manager. Give managed 
 Repository entry points:
 
 - [Packaging](../../electron-builder.yaml): Windows NSIS/portable, macOS DMGs, Linux packages; macOS ZIP target is currently commented out; `packElevateHelper` is false.
-- [Startup](../../electron/start-app.ts): inactive updater example, ordinary quit interception, and a two-second forced-exit fallback.
+- [Startup](../../electron/start-app.ts): ordinary quit interception and a two-second forced-exit fallback. The inactive, forced-restart updater example has been removed.
 - [Window lifecycle](../../electron/main-window.ts): `closeWinAndQuit`, before-close registrations, and minimize-to-tray handling. The current function returns void, not an awaitable readiness result.
 - [Renderer close bridge](../../src/app/core/electron/exec-before-close.service.ts): registered close work uses IPC acknowledgments.
-- [Existing release checker](../../src/app/core/update-check/update-check.service.ts): startup schedules GitHub checks after 30 seconds and daily thereafter, driven by the synced, default-on `misc.isCheckForUpdates` flag. It owns the `BannerId.UpdateAvailable` download-page banner.
-- [Existing channel policy](../../src/app/core/update-check/is-update-check-possible.util.ts): excludes store/Snap builds but deliberately permits Flatpak and unknown channels. It is not sufficient eligibility for self-installation.
-- [Current settings control](../../src/app/features/config/form-cfgs/misc-settings-form.const.ts) and [config-page action](../../src/app/pages/config-page/config-page.component.ts): expose the synced checkbox and route manual checks into `UpdateCheckService`.
+- [Release-check facade](../../src/app/core/update-check/update-check.service.ts): now owns only renderer state/banner routing. Its former 30-second/daily renderer scheduler and synced-setting subscription have been removed; [the main coordinator](../../electron/desktop-update-coordinator.ts) owns checks and local consent.
+- [Renderer channel policy](../../src/app/core/update-check/is-update-check-possible.util.ts): consumes main capability state, no longer a store denylist allowing unknown channels. [Main eligibility](../../electron/update-eligibility.ts) permits only manual release checks at this stage.
+- [Settings configuration](../../src/app/features/config/form-cfgs/misc-settings-form.const.ts) now mounts a keyless local toggle; [the config-page action](../../src/app/pages/config-page/config-page.component.ts) still routes manual checks through `UpdateCheckService`.
 - [Release workflow](../../.github/workflows/build.yml) and [Windows metadata finalization](../../tools/finalize-windows-release-metadata.js): metadata and blockmaps are regenerated after SignPath replaces executable bytes.
 - [Release runbook](../release-and-publishing.md): draft publication boundary and immutable published assets.
 
@@ -248,12 +248,14 @@ Extend existing artifact-contract tests and add missing macOS/feed validation. A
 
 ## 8. Incremental implementation commits
 
-Keep each change reviewable. The foundation is implemented but not wired into startup; remaining milestones are proposals, not current application behavior:
+Keep each change reviewable. The engine foundation is not wired to startup; the main-owned metadata checker and facade replacement are wired together. The remaining engine/install milestones are proposals, not current behavior:
 
 - Foundation evidence: actual NSIS provider/check/download/cache/hash pipeline exercised over local HTTP including redirects; unpatched engine fails privacy/percentage-rollout tests, patched engine passes; patch applied successfully to pristine engine code. Signature verification is substituted in this transport test and no installer is executed. Packaged ASAR resolution and real signed upgrades remain unverified.
-- The existing legacy checker still runs unchanged in the application. The new helper is not imported by startup and creates no new scheduler or network requests; zero-background-traffic coexistence is a future activation gate, not a claim about current behavior.
+- Check-ownership evidence: the real Angular facade and real main coordinator are exercised together with substituted IPC/HTTP/time. Tests cover legacy true/false/missing values, hydrated/remote changes, malformed local consent, repeated initialization, manual checks, foreground/background errors, dismissal, single-request/banner routing, and opt-out. Separate main IPC tests cover frame/window trust, fixed credential-free requests, readiness, excluded channels, and sanitized save errors. There is no old renderer scheduler left to compete with main.
+- Local policy is stored under `simpleSettings.desktopUpdates`; the old synced flag remains optional/inert, with its old default unchanged for released clients. `SP_DISABLE_UPDATES=1` disables all release checks in main. Store/Snap/dev/unknown builds make no requests. Known direct-download builds offer only the manual download-page route; Linux native/Flatpak builds offer package-manager instructions. No engine is instantiated by this metadata path.
 - Pinned MacUpdater characterization tests record delayed preparation, signature-error/late-event behavior, duplicate callbacks on in-process retry, and fresh-instance isolation. They explicitly do not establish a production mutation fence, timeout recovery, real process restart, or Squirrel signature validation. Controller-plus-engine and signed packaged tests described above are still required.
-- Foundation validation (2026-11-30): Electron tests, TS file formatting/lint, full typechecking after generating/building prerequisites, and documentation links passed. The Angular affected run was not a pass: after setup repair it disconnected when Chrome crashed, executing 3,508 of 21,217 tests. A prior attempt timed out with missing TypeScript transformer setup. No signed upgrade or ASAR packaging test has run.
+- Foundation validation (2026-11-30): Electron tests, TS file formatting/lint, full typechecking after generating/building prerequisites, and documentation links passed. The initial Angular affected run was not a pass: after setup repair it disconnected when Chrome crashed, executing 3,508 of 21,217 tests. A prior attempt timed out with missing TypeScript transformer setup. No signed upgrade or ASAR packaging test has run.
+- Check-ownership milestone validation (2026-11-30): all Electron tests, 22 focused Angular coexistence/settings tests, full typechecking, all modified TS file checks, wiki Markdown lint, and documentation links passed. The broad affected selection contains 697 spec files; its run hit a Chrome crash and exceeded the 300-second command timeout, so it is not validated. Public-docs checks are unavailable because Vale, markdownlint-cli2, and lychee are absent; no `docs/public/` page changed. The legacy settings note is corrected in place; its intended future public owner is a desktop-update settings reference page. No signed install, mutation-fence E2E, build-provenance manifest, or packaged startup test is claimed.
 
 1. **Dependency/privacy foundation:** add reviewed exact engine version and lockfile; public opt-out or versioned patch; tests proving no staging identity; packaged runtime dependency checks. No startup wiring yet.
 2. **Check ownership, eligibility, and local policy:** replace the old renderer timer/HTTP path with the compatibility facade; remove the synced checkbox from desktop UI while retaining its inert persisted field; add capability metadata, local preference defaults, manual-download routing, and managed-disable behavior. Prove both services together make zero pre-consent background requests before proceeding.

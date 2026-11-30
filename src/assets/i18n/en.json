@@ -37,6 +37,10 @@
     "SKIP_SYNC_WAIT": "Skip waiting for sync",
     "UPDATE_CHECK": {
       "ERROR": "Could not check for updates. Please try again later.",
+      "PACKAGE_MANAGER": "Use your software center or package manager to update Super Productivity when the new version is available there.",
+      "PACKAGE_MANAGER_ACTION": "How to update",
+      "SETTING_ERROR": "Could not save the update-check preference on this device. Please try again.",
+      "UNAVAILABLE": "Updates are managed by your store or administrator, or are unavailable for this installation.",
       "UP_TO_DATE": "You are on the latest version ({{version}})."
     },
     "UPDATE_WEB_APP": "New version available. Load new version?"
@@ -2971,7 +2975,7 @@
       "FIRST_DAY_OF_WEEK": "First day of the week",
       "HELP": "<p><strong>Not seeing desktop notifications?</strong> For Windows you may want to check 'System' > 'Notifications & actions' and verify the required notifications are enabled.</p>",
       "IS_CHECK_FOR_UPDATES": "Automatically check for new versions (desktop only)",
-      "IS_CHECK_FOR_UPDATES_HINT": "Checks the latest release on GitHub once a day and shows a notice when a newer version is available. Only a standard web request is made — no personal data is sent.",
+      "IS_CHECK_FOR_UPDATES_HINT": "Off by default and saved on this device only. When enabled, contacts GitHub once a day and shows a notice for a newer stable version. Does not download or install updates. No task data or installation identifier is sent.",
       "IS_CONFIRM_BEFORE_EXIT": "Confirm before exiting the app",
       "IS_CONFIRM_BEFORE_EXIT_WITHOUT_FINISH_DAY": "Confirm before exiting the app without finishing day first",
       "IS_DARK_MODE": "Dark Mode",

@@ -1,4 +1,6 @@
 export enum SimpleStoreKey {
+  // Main-owned release-check consent and timestamp, never synced.
+  DESKTOP_UPDATES = 'desktopUpdates',
   IS_USE_CUSTOM_WINDOW_TITLE_BAR = 'isUseCustomWindowTitleBar',
   // Legacy: allow-list persisted by the old exec confirmation dialog. The exec IPC
   // was removed (GHSA-256q), so nothing reads or writes this anymore; kept only so

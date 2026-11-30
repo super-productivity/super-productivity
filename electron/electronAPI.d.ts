@@ -31,7 +31,13 @@ import {
 } from './shared-with-frontend/assistant-access.model';
 import { JiraElectronApi } from './shared-with-frontend/jira-request.model';
 
+import { DesktopUpdateState } from './shared-with-frontend/desktop-update.model';
+
 export interface ElectronAPI {
+  getDesktopUpdateState(): Promise<DesktopUpdateState>;
+  checkDesktopUpdates(): Promise<DesktopUpdateState>;
+  setDesktopAutomaticUpdates(isEnabled: boolean): Promise<DesktopUpdateState>;
+  onDesktopUpdateState(listener: (state: DesktopUpdateState) => void): () => void;
   on(channel: string, listener: (...args: unknown[]) => void): void;
 
   // SYNC

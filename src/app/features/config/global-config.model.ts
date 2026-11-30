@@ -37,8 +37,8 @@ export type MiscConfig = Readonly<{
   // desktop. Nothing reads or writes this anymore; kept optional so synced data
   // from older clients keeps validating.
   isLocalRestApiEnabled?: boolean;
-  // Desktop-only daily check for a newer GitHub release (#5463). Optional
-  // because it was added later; a missing key means ON (see UpdateCheckService).
+  // Legacy synced release-check flag. New desktop clients ignore it: consent
+  // lives in main's local store and defaults off. Retain for older clients.
   isCheckForUpdates?: boolean;
   /** @deprecated Legacy hour-only representation. Use `startOfNextDayTime` as canonical source of truth. */
   startOfNextDay: number;
