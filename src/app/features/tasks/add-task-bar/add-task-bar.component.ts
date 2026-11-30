@@ -28,6 +28,7 @@ import { blendInOutAnimation } from 'src/app/ui/animations/blend-in-out.ani';
 import { expandFadeAnimation } from '../../../ui/animations/expand.ani';
 import { TaskCopy, TaskReminderOptionId } from '../task.model';
 import { TaskService } from '../task.service';
+import { TaskSchedulingService } from '../task-scheduling.service';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { WorkContext, WorkContextType } from '../../work-context/work-context.model';
 import { ProjectService } from '../../project/project.service';
@@ -75,6 +76,7 @@ import { MarkdownPasteService } from '../markdown-paste.service';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { getDateTimeFromClockString } from '../../../util/get-date-time-from-clock-string';
+import { getRepeatDueWithTime } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 import { remindOptionToMilliseconds } from '../util/remind-option-to-milliseconds';
 import { unique } from '../../../util/unique';
 import { MentionConfigService } from '../mention-config.service';
@@ -143,6 +145,7 @@ export interface TaskAddEvent {
 })
 export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   private readonly _taskService = inject(TaskService);
+  private readonly _taskSchedulingService = inject(TaskSchedulingService);
   private readonly _workContextService = inject(WorkContextService);
   private readonly _projectService = inject(ProjectService);
   private readonly _tagService = inject(TagService);
@@ -647,16 +650,14 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
       );
 
       if (state.date) {
-        // Parse date components to create date in local timezone
-        // This avoids timezone issues when parsing date strings like "2024-01-15"
-        const [year, month, day] = startDay.split('-').map(Number);
-        const date = new Date(year, month - 1, day);
-
-        if (state.time) {
-          // TODO we need to add unit tests to confirm this works
-          const [hours, minutes] = state.time.split(':').map(Number);
-          date.setHours(hours, minutes, 0, 0);
-          taskData.dueWithTime = date.getTime();
+        if (state.time && isValidSplitTime(state.time)) {
+          // state.date is a logical day: a time before a custom day start is
+          // that day's late night, on the next calendar date (#12012)
+          taskData.dueWithTime = getRepeatDueWithTime(
+            state.time,
+            dateStrToUtcDate(startDay),
+            this._dateService.getStartOfNextDayDiffMs(),
+          );
           taskData.hasPlannedTime = true;
         } else {
           taskData.dueDay = startDay;
@@ -694,7 +695,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
           .getByIdOnce$(taskId)
           .pipe(timeout(1000))
           .subscribe((task) => {
-            this._taskService.scheduleTask(
+            this._taskSchedulingService.scheduleTask(
               task,
               taskData.dueWithTime!,
               resolvedRemindOption,
