@@ -6,6 +6,7 @@ const { spawnSync } = require('node:child_process');
 const os = require('node:os');
 const path = require('node:path');
 const yaml = require('js-yaml');
+const vm = require('node:vm');
 const {
   verifyDesktopUpdateRelease,
   WINDOWS_PUBLISHER,
@@ -233,6 +234,96 @@ test('CLI has no unsigned verification escape hatch', async (t) => {
     process.platform === 'win32' ? /signature/i : /requires Windows/,
   );
 });
+
+// Run the actual CLI and filesystem/metadata path with only OS executables
+// substituted. electron-builder signs DMGs but staples their contained apps,
+// not the outer image. This is command-contract coverage, not OS trust proof.
+for (const invalidDmgAppVersion of [false, true]) {
+  test(`macOS CLI verifies signed DMGs with stapled inner apps (invalid app: ${invalidDmgAppVersion})`, async (t) => {
+    const f = await fixture(t, 'mac');
+    const calls = [];
+    const mounts = new Set();
+    const execute = async (file, args) => {
+      calls.push([file, ...args]);
+      if (file === '/usr/bin/codesign') {
+        return { stdout: '', stderr: 'TeamIdentifier=AAAAAAAAAA\n' };
+      }
+      if (file === '/usr/bin/xcrun') {
+        if (args.at(-1).endsWith('.dmg')) throw new Error('DMG has no stapled ticket');
+      } else if (file === '/usr/bin/ditto') {
+        await mkdir(path.join(args.at(-1), 'Super Productivity.app'));
+      } else if (file === '/usr/bin/hdiutil') {
+        if (args[0] === 'attach') {
+          assert.ok(args.includes('-readonly'));
+          assert.ok(args.includes('-nobrowse'));
+          const directory = args[args.indexOf('-mountpoint') + 1];
+          mounts.add(directory);
+          await mkdir(path.join(directory, 'Super Productivity.app'));
+        } else {
+          await rm(path.join(args[1], 'Super Productivity.app'), { recursive: true });
+          mounts.delete(args[1]);
+        }
+      } else if (file === '/usr/libexec/PlistBuddy') {
+        const values = {
+          CFBundleIdentifier: 'com.super-productivity.app',
+          CFBundleShortVersionString:
+            invalidDmgAppVersion &&
+            [...mounts].some((directory) => args.at(-1).startsWith(directory))
+              ? '20.2.0'
+              : '20.3.0',
+          CFBundleExecutable: 'Super Productivity',
+        };
+        return { stdout: values[args[1].replace('Print :', '')], stderr: '' };
+      } else if (file === '/usr/bin/lipo') {
+        return { stdout: 'x86_64 arm64', stderr: '' };
+      } else if (file !== '/usr/sbin/spctl') {
+        throw new Error(`Unexpected OS command: ${file}`);
+      }
+      return { stdout: '', stderr: '' };
+    };
+    const execFile = () => {};
+    execFile[require('node:util').promisify.custom] = execute;
+    const entry = { exports: {} };
+    const requireFixture = (name) =>
+      name === 'node:child_process' ? { execFile } : require(name);
+    requireFixture.main = entry;
+    const processFixture = {
+      platform: 'darwin',
+      env: { APPLE_TEAM_ID: 'AAAAAAAAAA' },
+      argv: ['node', 'verify-desktop-update-release.js', 'mac', f.directory, 'v20.3.0'],
+    };
+    const source = await readFile(
+      path.join(__dirname, 'verify-desktop-update-release.js'),
+      'utf8',
+    );
+    const result = await new Promise((resolve) => {
+      vm.runInNewContext(source, {
+        require: requireFixture,
+        module: entry,
+        exports: entry.exports,
+        process: processFixture,
+        URL,
+        console: {
+          log: (message) => resolve({ ok: true, message }),
+          error: (message) => resolve({ ok: false, message }),
+        },
+      });
+    });
+    assert.equal(result.ok, !invalidDmgAppVersion, result.message);
+    assert.equal(mounts.size, 0, 'every image must be detached even on app rejection');
+    if (invalidDmgAppVersion) assert.match(result.message, /app version/);
+    else {
+      assert.equal(
+        calls.filter(
+          ([file, ...args]) => file === '/usr/bin/hdiutil' && args[0] === 'attach',
+        ).length,
+        3,
+      );
+      assert.equal(calls.filter(([file]) => file === '/usr/sbin/spctl').length, 6);
+      assert.equal(calls.filter(([file]) => file === '/usr/bin/xcrun').length, 6);
+    }
+  });
+}
 
 // The workflow owns the remote release lookup. Exercise its shell gate with a
 // local gh stub: no real GitHub request, credentials, tag or CI dispatch.

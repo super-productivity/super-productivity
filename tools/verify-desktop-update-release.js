@@ -6,7 +6,7 @@
 const { createHash } = require('node:crypto');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
-const { readFile, readdir, mkdtemp, rm } = require('node:fs/promises');
+const { readFile, readdir, mkdtemp, rm, rmdir } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const yaml = require('js-yaml');
@@ -58,7 +58,7 @@ const verifyMacSignature = async (file, version) => {
     typeof team === 'string' && /^[A-Z0-9]{10}$/.test(team),
     'APPLE_TEAM_ID is required for macOS publisher verification',
   );
-  const verify = async (target) => {
+  const verifySigner = async (target) => {
     await execute('/usr/bin/codesign', ['--verify', '--deep', '--strict', target], {
       timeout: 60000,
     });
@@ -71,20 +71,13 @@ const verifyMacSignature = async (file, version) => {
       new RegExp(`^TeamIdentifier=${team}$`, 'm').test(displayed.stderr),
       'Unexpected macOS signing team',
     );
-    await execute('/usr/bin/xcrun', ['stapler', 'validate', target], { timeout: 60000 });
   };
-  if (file.endsWith('.dmg')) {
-    await verify(file);
-    return;
-  }
-  assert(file.endsWith('.zip'), 'Unsupported macOS update artifact');
-  const directory = await mkdtemp(path.join(tmpdir(), 'sp-signed-update-'));
-  try {
-    await execute('/usr/bin/ditto', ['-x', '-k', file, directory], { timeout: 120000 });
+  const verifyApp = async (directory) => {
     const apps = (await readdir(directory)).filter((name) => name.endsWith('.app'));
-    assert(apps.length === 1, 'Update ZIP must contain exactly one application');
+    assert(apps.length === 1, 'Update artifact must contain exactly one application');
     const bundle = path.join(directory, apps[0]);
-    await verify(bundle);
+    await verifySigner(bundle);
+    await execute('/usr/bin/xcrun', ['stapler', 'validate', bundle], { timeout: 60000 });
     await execute('/usr/sbin/spctl', ['--assess', '--type', 'execute', bundle], {
       timeout: 60000,
     });
@@ -101,7 +94,7 @@ const verifyMacSignature = async (file, version) => {
     );
     assert(
       (await field('CFBundleShortVersionString')) === version,
-      'ZIP app version differs from feed',
+      'Update app version differs from feed',
     );
     const executable = await field('CFBundleExecutable');
     assert(path.basename(executable) === executable, 'Invalid application executable');
@@ -121,7 +114,38 @@ const verifyMacSignature = async (file, version) => {
         architectures.includes('arm64') && architectures.includes('x86_64'),
         'Universal ZIP must contain both executable architectures',
       );
-    else throw new Error('ZIP architecture must be explicit');
+    else throw new Error('Update artifact architecture must be explicit');
+  };
+  if (file.endsWith('.dmg')) {
+    // Builder staples the app, not the signed DMG. Verify that actual app rather
+    // than demanding a ticket the configured pipeline does not produce.
+    await verifySigner(file);
+    const directory = await mkdtemp(path.join(tmpdir(), 'sp-signed-update-dmg-'));
+    let attached = false;
+    try {
+      await execute(
+        '/usr/bin/hdiutil',
+        ['attach', '-readonly', '-nobrowse', '-mountpoint', directory, file],
+        { timeout: 120000 },
+      );
+      attached = true;
+      await verifyApp(directory);
+    } finally {
+      try {
+        if (attached)
+          await execute('/usr/bin/hdiutil', ['detach', directory], { timeout: 60000 });
+      } finally {
+        // Never recursively delete a mount point, including when detach fails.
+        await rmdir(directory).catch(() => {});
+      }
+    }
+    return;
+  }
+  assert(file.endsWith('.zip'), 'Unsupported macOS update artifact');
+  const directory = await mkdtemp(path.join(tmpdir(), 'sp-signed-update-'));
+  try {
+    await execute('/usr/bin/ditto', ['-x', '-k', file, directory], { timeout: 120000 });
+    await verifyApp(directory);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
