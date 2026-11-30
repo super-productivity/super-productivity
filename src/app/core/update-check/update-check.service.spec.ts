@@ -279,6 +279,17 @@ describe('desktop update ownership and legacy-checker coexistence', () => {
     });
   }
 
+  it('removes a previous candidate banner when the engine no longer admits an update', async () => {
+    await start();
+    await service.checkForUpdate({ isUserTriggered: true });
+    expect(banner.open).toHaveBeenCalled();
+    banner.dismiss.calls.reset();
+    fetchLatest.and.resolveTo({ tag_name: '20.2.0' });
+    await service.checkForUpdate({ isUserTriggered: true });
+    expect(service.state().status).toBe('upToDate');
+    expect(banner.dismiss).toHaveBeenCalledWith(BannerId.UpdateAvailable);
+  });
+
   it('shows foreground up-to-date and error results once', async () => {
     fetchLatest.and.resolveTo({ tag_name: 'v20.2.0' });
     await start();

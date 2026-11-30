@@ -145,7 +145,11 @@ export class UpdateCheckService {
         },
       });
     }
-    if (['nativeHandoffPending', 'nativeHandoffUncertain'].includes(state.status))
+    if (
+      ['upToDate', 'nativeHandoffPending', 'nativeHandoffUncertain'].includes(
+        state.status,
+      )
+    )
       this._bannerService.dismiss(BannerId.UpdateAvailable);
     if (state.resultId <= this._lastResultId) return;
     this._lastResultId = state.resultId;
