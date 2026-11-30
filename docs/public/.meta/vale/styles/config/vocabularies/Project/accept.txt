@@ -24,3 +24,5 @@ walkthroughs
 dia
 markdownlint
 inlining
+Flatpak
+Translocation
