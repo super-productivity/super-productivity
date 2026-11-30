@@ -205,6 +205,7 @@ test('only granted tools are listed', () => {
   const names = (scopes) => tools.listGrantedTools(scopes).map((t) => t.name);
   assert.deepEqual(names([]), ['get_status']);
   assert.deepEqual(names(['tasks:capture']), ['get_status', 'create_task']);
+  assert.deepEqual(names(['tasks:update']), ['get_status', 'update_task']);
   assert.deepEqual(names(READ), [
     'get_status',
     'list_tasks',
@@ -219,7 +220,12 @@ test('only granted tools are listed', () => {
 });
 
 test('every tool has a title and explicit behaviour hints', () => {
-  const all = tools.listGrantedTools([...READ, 'tasks:read_notes', 'tasks:capture']);
+  const all = tools.listGrantedTools([
+    ...READ,
+    'tasks:read_notes',
+    'tasks:capture',
+    'tasks:update',
+  ]);
   for (const tool of all) {
     assert.ok(tool.title, `${tool.name} needs a title`);
     assert.equal(tool.annotations.title, tool.title);
@@ -231,7 +237,7 @@ test('every tool has a title and explicit behaviour hints', () => {
     ]) {
       assert.equal(typeof tool.annotations[hint], 'boolean', `${tool.name}.${hint}`);
     }
-    assert.equal(tool.annotations.openWorldHint, false);
+    assert.equal(tool.annotations.openWorldHint, tool.name === 'update_task');
     if (tool.annotations.readOnlyHint) {
       assert.equal(tool.annotations.destructiveHint, false);
     }
@@ -363,6 +369,78 @@ test('a grant revoked while the renderer answers is honoured', async () => {
   const list = await tools.runTool('list_tasks', {}, () => scopes, offForward);
   assert.equal(list.isError, true);
   assert.match(list.content[0].text, /^NOT_PERMITTED/);
+});
+
+test('existing scopes cannot update and invalid updates never reach the renderer', async () => {
+  const { forward, calls } = fakeForward();
+  const update = (args, scopes) =>
+    tools.runTool('update_task', args, () => scopes, forward);
+  assert.match(
+    (await update({ id: 't1', status: 'open' }, [...READ, 'tasks:capture'])).content[0]
+      .text,
+    /^NOT_PERMITTED/,
+  );
+  for (const input of [
+    {},
+    { id: 't1' },
+    { id: '', priority: 1 },
+    { id: 't1', status: 'archived' },
+    { id: 't1', priority: 'high' },
+    { id: 't1', priority: 4 },
+    { id: 't1', priority: 2, notes: 'no' },
+  ]) {
+    assert.match(
+      (await update(input, ['tasks:update'])).content[0].text,
+      /^INVALID_ARGUMENTS/,
+    );
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('confirms only requested fields from readback and treats uncertainty explicitly', async () => {
+  const args = { id: 't1', priority: null };
+  const scopes = () => ['tasks:update'];
+  const result = (task) => ({
+    status: 200,
+    body: { ok: true, data: { status: 'verified', task } },
+  });
+  const saved = await tools.runTool('update_task', args, scopes, async (req) => {
+    assert.equal(req.path, '/assistant/update');
+    assert.equal(req.source, 'mcp');
+    assert.deepEqual(req.body, args);
+    return result({ ...args, status: 'open', notes: 'private' });
+  });
+  assert.deepEqual(saved.structuredContent, args);
+  for (const forward of [
+    async () => result({ ...args, priority: 1 }),
+    async () => result({ ...args, id: 'other' }),
+    async () => {
+      throw Error('timeout');
+    },
+  ]) {
+    assert.match(
+      (await tools.runTool('update_task', args, scopes, forward)).content[0].text,
+      /^OUTCOME_UNKNOWN/,
+    );
+  }
+});
+
+test('revocation while saving reports an uncertain outcome without a readback', async () => {
+  let scopes = ['tasks:update'];
+  const result = await tools.runTool(
+    'update_task',
+    { id: 't1', priority: 3 },
+    () => scopes,
+    async () => {
+      scopes = [];
+      return {
+        status: 200,
+        body: { ok: true, data: { status: 'verified', task: { id: 't1', priority: 3 } } },
+      };
+    },
+  );
+  assert.match(result.content[0].text, /^OUTCOME_UNKNOWN/);
+  assert.equal(result.structuredContent, undefined);
 });
 
 test('create_task forwards a literal capture and reports the outcome', async () => {

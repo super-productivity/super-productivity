@@ -1,18 +1,26 @@
 import { LocalRestApiResponsePayload } from '../shared-with-frontend/local-rest-api.model';
-import { AssistantAccessScope } from '../shared-with-frontend/assistant-access.model';
+import {
+  AssistantAccessScope,
+  ID_PATTERN,
+} from '../shared-with-frontend/assistant-access.model';
 import { McpToolDefinition, McpToolResult } from './mcp-protocol';
 
 /**
  * A tool's title and behaviour hints. Every tool here works on the user's own
- * task list, so none is open-world; an issue integration the user set up acts
- * on a captured task as on one added by hand. A tool that edits existing tasks
- * would not qualify: two-way issue sync pushes those edits to linked issues.
+ * task list. An issue integration the user set up acts on a captured task as
+ * on one added by hand. Editing tools are open-world because two-way issue
+ * sync can push completion changes to linked issues.
  * A write is destructive when it can overwrite something; one that only adds
  * is not.
  */
 export const describeTool = (
   title: string,
-  hints: { readOnly: boolean; destructive: boolean; idempotent: boolean },
+  hints: {
+    readOnly: boolean;
+    destructive: boolean;
+    idempotent: boolean;
+    openWorld?: boolean;
+  },
 ): Pick<McpToolDefinition, 'title' | 'annotations'> => ({
   title,
   annotations: {
@@ -20,7 +28,7 @@ export const describeTool = (
     readOnlyHint: hints.readOnly,
     destructiveHint: hints.destructive,
     idempotentHint: hints.idempotent,
-    openWorldHint: false,
+    openWorldHint: hints.openWorld ?? false,
   },
 });
 
@@ -43,8 +51,6 @@ export const MAX_NOTES_CHARS = 8 * 1024;
 export const MAX_TITLE_CHARS = 500;
 export const MAX_FILTER_CHARS = 200;
 export const MAX_RESPONSE_BYTES = 256 * 1024;
-// Task, project and tag ids are nanoids; a separator would change the route.
-const ID_PATTERN = /^[A-Za-z0-9_-]{1,200}$/;
 
 export interface RendererRequest {
   method: 'GET' | 'POST';
