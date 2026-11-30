@@ -1,8 +1,8 @@
 # SuperSync background sync on mobile: overall shape and a preload step
 
-> **Status: Proposed; nothing built. Recommendation: do not build the preload
-> step now.** Step 0 (a measurement, § 7) decides whether step 1 (§ 8) is ever
-> built. Adversarially reviewed 2026-11-30 (§ 17).
+> **Status: Parked; nothing built. The preload design in § 8 is not safe as
+> written (§ 8.6) and is not recommended.** Reviewed twice on 2026-11-30
+> (§ 17). The next work is the reminder path, not this note (§ 16).
 >
 > **Owner / tracking:** Unassigned; #11365 (mobile background sync). Step 1
 > would be a sync PR (AGENTS.md sync rules 15–16).
@@ -54,8 +54,11 @@ may do three things, none of which writes sync state:
 A second sync runtime that applies or uploads ops while the app is closed
 (option C in the survey note) stays declined.
 
-Of the three, only "read" has a user report behind it. "Hold" is designed
-here so that it can be judged; the judgement is "not now" (§ 5, § 16).
+The evidence is on "read": reminders, which should already follow remote
+changes, are reported as not arriving (#12141, survey #77), and the widget is
+reported as behind (#26). "Send" has two reports (survey #25, #88). "Hold" has
+none; it is designed here so that it can be judged, and the judgement is "not
+now" (§ 5, § 16).
 
 ## 2. What exists
 
@@ -64,6 +67,18 @@ here so that it can be judged; the judgement is "not now" (§ 5, § 16).
   schedules reminders. It applies no state (`service/SyncReminderWorker.kt:8-19`).
   It sends no `excludeClient` (`service/SuperSyncBackgroundProvider.kt:129`)
   and uses a page size of 100 (`service/BackgroundSyncProvider.kt:185`).
+- **It may not be delivering.** A SuperSync user on v20.2.0 reports that a
+  reminder set on the desktop fires on the phone only once the app is opened
+  (#12141; survey #77 reads the same way). One candidate in the code: the
+  worker sets `Accept-Encoding: gzip` itself and then parses the body as text
+  (`service/SuperSyncBackgroundProvider.kt:134`, `:145`). OkHttp decompresses
+  only when it added that header itself, and the shipped proxy configuration
+  compresses responses (`packages/super-sync-server/Caddyfile:43`). The failed
+  parse is caught and the fetch returns nothing (`:148-150`). The header has
+  been there since the feature was added (`10a3db97ea`, in every release from
+  v18.0.0 on), and no worker test
+  serves a compressed response. **Not confirmed on a device**; the cause on
+  the reporter's phone is unknown.
 - **Its cursor is display-only.** It must never seed the app's download
   ([safety fence](../long-term-plans/android-background-sync-improvements.md#rejected-using-the-reminder-cursor-for-foreground-sync)).
   The same section says what a shared cache would need: the actual operations,
@@ -96,17 +111,18 @@ here so that it can be judged; the judgement is "not now" (§ 5, § 16).
 
 ## 3. The shape
 
-| #   | Piece                                         | Direction | Status                                                              | Note                 |
-| --- | --------------------------------------------- | --------- | ------------------------------------------------------------------- | -------------------- |
-| 1   | Reminders follow remote changes               | Read      | Shipped (v18.0.0)                                                   | survey note § 2      |
-| 2   | Widget follows remote changes (overlay)       | Read      | Decided 2026-10-28, not built                                       | survey note § 3, A.1 |
-| 3   | Preload one download for the next app open    | Hold      | **This note**; not recommended now, gated on § 7                    | § 8                  |
-| 4   | Done and snooze taps uploaded as sealed items | Send      | Parked; share capture is in releases since v20.0.0, field data open | survey note § 3, A.2 |
-| 5   | Push wake-up below 15 minutes                 | Trigger   | Not approved (privacy decision)                                     | long-term plan       |
-| 6   | Headless sync runtime                         | Write     | Declined                                                            | survey note § 3, C   |
+| #   | Piece                                         | Direction | Status                                                  | Note                 |
+| --- | --------------------------------------------- | --------- | ------------------------------------------------------- | -------------------- |
+| 1   | Reminders follow remote changes               | Read      | Shipped (v18.0.0); reported as not delivering (#12141)  | survey note § 2      |
+| 2   | Widget follows remote changes (overlay)       | Read      | Decided 2026-10-28, not built; narrow promise (§ 16)    | survey note § 3, A.1 |
+| 3   | Preload one download for the next app open    | Hold      | **This note**; parked, not safe as written (§ 8.6)      | § 8                  |
+| 4   | Done and snooze taps uploaded as sealed items | Send      | Parked; two reports (survey #25, #88); judge separately | survey note § 3, A.2 |
+| 5   | Push wake-up below 15 minutes                 | Trigger   | Not approved (privacy decision)                         | long-term plan       |
+| 6   | Headless sync runtime                         | Write     | Declined                                                | survey note § 3, C   |
 
-Pieces 2, 3 and 4 are independent. Piece 2 has a direct user report (#26) and
-no sync surface, so it goes first whatever this note decides.
+Piece 1 comes first: it is shipped, it has a current report, and pieces 2 and
+3 both build on its download. Pieces 2, 3 and 4 are independent of each
+other.
 
 ## 4. Preload in one paragraph
 
@@ -121,18 +137,23 @@ and v1 changes nothing when the phone is offline (§ 2).
 
 ## 5. Does it earn its place?
 
-- **Demand is weak.** Survey rows that describe "nothing arrives while the
-  app is closed" are #26 (widget), #72 and #83 (iOS, file providers), #215 and
-  #216 (narrow note § 17). None names a slow first sync on Android with
+- **Nobody asked for this piece.** The reports that exist point elsewhere:
+  reminders not following the desktop (#12141, survey #77), the widget being
+  behind (#26), taps not reaching other devices (survey #25, #88), and iOS
+  file providers (#72, #83). None names a slow first sync on Android with
   SuperSync. #96 ("having to open the app to sync is discouraging") is not
-  fixed by preloading: the app still has to be opened. No issue asks for it.
+  fixed by preloading: the app still has to be opened.
 - **The gain is unmeasured, in two ways.** The time saved is one HTTP round
   trip per app open, possibly plus the radio and TLS wake-up. And it is saved
   only on opens where a matching entry exists: the worker must have run, the
   response must have been eligible (§ 8.4), and nothing may have moved the
   app's cursor since. That hit rate is unknown.
 - **It trades one delay for another.** The preloaded changes come sooner; the
-  newest ones come about 5 seconds later than today (§ 8.3).
+  newest ones come about 5 seconds later than today (§ 8.3). Someone who
+  edits a task on the laptop and then picks up the phone is waiting for
+  exactly that newest edit.
+- **It is not safe yet.** § 8.6 lists three ways the design goes wrong, one of
+  them a silent loss of edits.
 - **It touches the riskiest area.** The download and cursor path is where a
   mistake silently omits remote changes.
 - **Principles.** No setting, no new UI, no new network destination, no
@@ -140,16 +161,18 @@ and v1 changes nothing when the phone is offline (§ 2).
   correct feature whose complexity is not justified, and nothing above
   justifies it yet.
 
-So this note does not recommend building step 1. It recommends step 0, and
-records the design so that a later "yes" starts from a reviewed shape.
+So this note does not recommend building step 1. The design is recorded so
+that a later decision starts from a reviewed shape and its known holes.
 
 ## 6. Minimal alternatives first
 
 1. **Do nothing.** Push on pause and sync on resume already shipped. If § 7
    shows the round trip is small or the hit rate low, this is the answer.
-2. **Start the download earlier on cold start.** If § 7 shows the wait is
-   boot and hydration, not network, reorder startup work; no native code and
-   no cache.
+2. **Start the download earlier on cold start.** The first SuperSync sync is
+   deliberately delayed by 500 ms so the UI becomes interactive first
+   (`src/app/imex/sync/sync.const.ts:27`). That is the size of the round trip
+   a preload would save. Check first whether the live request can start
+   earlier without hurting responsiveness; no native code and no cache.
 3. **Preload (§ 8).** Only if the network share and the hit rate are both
    large.
 
@@ -158,19 +181,26 @@ but multi-entry bookkeeping); a headless WebView (option C).
 
 ## 7. Step 0: measure
 
-About two days, no code that ships. Two numbers are needed; the first draft
-of this note measured neither correctly.
+Only if slow opens are actually reported. About two days, no code that ships.
 
-**A. Time saved per hit.** Existing log lines cannot produce it:
+**Measure the time until the latest remote edit is visible.** That is what
+the user waits for. A preload can show an older batch sooner while the latest
+edit comes later (§ 8.3), so "time to the first remote change" or "share of
+network time" would reward the wrong outcome. Measure warm resumes and cold
+starts separately; they have different causes.
+
+Existing log lines cannot produce the numbers:
 `Downloading remote operations via API...`
 (`operation-log-download.service.ts:293`) is written before the key
 derivation, the cursor read and the read of all applied op ids (`:320-344`),
 and no line marks "remote ops applied". Add a temporary timing log in a local
 build:
 
+- **Latest** = resume (or process start) → the newest waiting remote op is
+  applied
 - **N_net** = duration of the `syncProvider.downloadOps` await for the first
   page (`:444-451`)
-- **Total** = resume (or process start) → remote ops applied
+- on a cold start, also the share of the 500 ms initial delay (§ 6)
 
 Read it from the app's exported log, not `adb logcat`: whether a release
 build prints console output there was not verified.
@@ -180,18 +210,22 @@ build prints console output there was not verified.
 - **Runs:** 20 resumes and 5 cold starts, each on Wi-Fi, on mobile data and
   once with poor signal; with about 10 and about 200 remote ops waiting.
 
-**B. Hit rate.** The share of app opens for which the worker would have had
-an eligible, matching entry. Cheapest honest source: the maintainer's own
-phone for one to two weeks with a local build that logs, at each app open,
-the worker's last run time, the server head it saw and the app's cursor. No
-entry is stored or read.
+**Hit rate.** Comparing the worker's last run, the server head it saw and the
+app's cursor gives only an **upper bound**: every op in between may be the
+phone's own, which the app's request excludes, and the response may be
+ineligible (§ 8.4). A real number needs a dry run on the maintainer's own
+phone for one to two weeks that makes the request and applies the eligibility
+check, storing and reading nothing.
 
-**Gate (proposal, maintainer's call):** build step 1 only if the median N_net
-on mobile data is at least 500 ms **and** at least 40% of Total **and** the
-hit rate is at least 50%. Otherwise close this note as "declined: not the
-bottleneck", or follow alternative 2 if cold start dominates.
+**Gate (proposal, maintainer's call):** try alternative 2 first. Consider
+step 1 only if afterwards the median N_net on mobile data is at least 500 ms
+and at least 40% of Latest, the dry-run hit rate is at least 50%, **and**
+there is a design in which Latest does not get worse and § 8.6 is solved.
+Otherwise close this note as declined.
 
 ## 8. Step 1: design
+
+Parked. Kept for the record; § 8.6 lists what blocks it.
 
 ### 8.1 Contract
 
@@ -208,7 +242,8 @@ That is wrong. A sync at T would also have uploaded local changes at T, and a
 finished sync marks the remote as checked. The claim here is only "no worse
 than a device that received part of a backlog".
 
-What cannot meet the contract is not cached (§ 8.4).
+What cannot meet the contract is not cached (§ 8.4). The contract itself is
+not sufficient; see § 8.6.
 
 ### 8.2 Native side
 
@@ -352,17 +387,56 @@ to the body.
 - **Old shell or old APK.** The bridge methods are optional (`?.`); a side
   that lacks them never mirrors or never reads, and nothing is preloaded.
 
+### 8.6 Not safe as written
+
+Found in the second review (§ 17) and traced in the code. These block step 1
+whatever § 7 measures.
+
+1. **A restored server makes the app skip valid edits.** The phone has applied
+   up to seq 10 and holds a cached 11–12. The server is restored from a backup
+   taken at 10 and then accepts different edits as 11–13; a restore reuses
+   sequence numbers
+   (`e2e/tests/sync/supersync-server-backup-revert.spec.ts:596-616`). The entry
+   still matches `sinceSeq=10`. The app applies the old 11–12, moves its
+   cursor to 12 and asks for more: it gets only 13. The server reports a gap
+   only when the client is ahead of the head or behind purged history, and
+   its "first op is not the next seq" check is off for requests with
+   `excludeClient`
+   (`packages/super-sync-server/src/sync/services/operation-download.service.ts:308-345`).
+   Today the same phone asks from 10 and receives all three. So **cached ops
+   must not move the cursor unless the server confirms they are still its
+   history**, and that confirmation costs the round trip the preload was meant
+   to save. Applying early without moving the cursor (then downloading live
+   from the old cursor and letting duplicates drop) avoids the skipped edits,
+   but still applies ops the server no longer has and needs a new
+   apply-without-cursor path.
+2. **A cold start opens the "initial sync done" gate on stale data.**
+   Recurring tasks are created only after the initial sync, to prevent
+   duplicate instances across devices
+   (`src/app/features/tasks/store/task-due.effects.ts:54-69`). If that sync
+   ends on a preloaded pass, the gate opens before the newest remote ops are
+   known. (The second reviewer's trace; the gate's purpose is confirmed in the
+   code comment.) Answers Q5.
+3. **A pending repair raises a false "upgrade your server" error.** Without a
+   capability flag from a live response, a pending repair op is rejected
+   locally as unsupported
+   (`src/app/op-log/sync/operation-log-upload.service.ts:891-901`), and the
+   rejection handler turns that into a user-visible error
+   (`src/app/op-log/sync/rejected-ops-handler.service.ts:163-167`). Taking the
+   flag from the cached body would trust a value that is hours old. Answers
+   Q6.
+
 ## 9. Sync correctness
 
 | Concern                         | Assessment                                                                                                                                                                                                                                                                                                                     |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Cursor safety fence             | Kept. The worker's own cursor is untouched and still display-only. The app's cursor advances only in the app, after store and apply, as today.                                                                                                                                                                                 |
+| Cursor safety fence             | Kept in letter: the worker's own cursor is untouched and the app's cursor advances only in the app, after store and apply. Not in spirit: the cursor advances on data the live server never confirmed (§ 8.6 item 1).                                                                                                          |
 | Replay determinism              | No new action, op or apply path. Remote ops are applied by the existing remote-apply path, so effects are not re-triggered.                                                                                                                                                                                                    |
 | Sync status                     | A preloaded pass must not show "in sync". Design A inherits this from the checkpoint path, which skips `markRemoteChecked` (`operation-log-download.service.ts:875-882`). Design B would need its own guard.                                                                                                                   |
 | Conflicts resolved in two steps | Remote ops up to T are resolved first, the rest in the follow-up. A capped backlog does the same today. Local-win ops keep their original timestamp, so the obvious last-writer-wins skew does not occur (reviewer-checked, § 17). Other staged-versus-batched differences are **not** ruled out; § 12 test 3 exists for this. |
 | Rejected uploads                | The first cycle uploads with remote ops still unseen. The rejection handler already defers local resolution in that state (`rejected-ops-handler.service.ts:413-423`).                                                                                                                                                         |
 | Vector clocks                   | Native reads and writes no clock. Responses with `snapshotVectorClock` are not cached.                                                                                                                                                                                                                                         |
-| Server history changed after T  | The pass applies ops that were valid at T; the follow-up then sees the gap or snapshot and takes the existing path.                                                                                                                                                                                                            |
+| Server history changed after T  | **Not safe.** After a server restore the app skips the edits that replaced the cached ones (§ 8.6 item 1). A history that only grew, or was compacted into a snapshot, takes the existing path.                                                                                                                                |
 | `SYNC_IMPORT` / `BACKUP_IMPORT` | Remote ones are never cached (§ 8.4). A local import after T filters the preloaded ops as it would filter live ones (`SyncImportFilterService`).                                                                                                                                                                               |
 | Released clients                | No wire, schema or persisted-model change. Other devices cannot tell that a preload happened.                                                                                                                                                                                                                                  |
 | Fail-closed stop                | No new multi-entity crossing; no action type added.                                                                                                                                                                                                                                                                            |
@@ -378,7 +452,9 @@ to the body.
 | F4  | Worker and app run at the same time                                 | The worker writes a file; the app reads it. The atomic rename prevents a half-written read; a mismatch is ignored.                                                        |
 | F5  | Worker never runs (battery restrictions, Doze, standby bucket)      | No entry; today's behaviour.                                                                                                                                              |
 | F6  | Entries are deleted or never match in practice                      | The feature silently does nothing while still costing data. Needs a debug-log line per open ("preload used / none / mismatch") to notice.                                 |
-| F7  | Two update waves on open (preloaded, then live about 5 s later)     | Accepted in design A; this is the trade-off of § 5.                                                                                                                       |
+| F7  | Server restored from a backup while an entry is held                | **Silent loss of the edits that replaced the cached ones** (§ 8.6 item 1). Not mitigated.                                                                                 |
+| F8  | Cold start with a preloaded pass                                    | Recurring-task creation may run before the newest remote ops are known; a pending repair shows a false server-upgrade error (§ 8.6 items 2, 3). Not mitigated.            |
+| F9  | Two update waves on open (preloaded, then live about 5 s later)     | Accepted in design A; this is the trade-off of § 5.                                                                                                                       |
 
 ## 11. Costs
 
@@ -471,26 +547,38 @@ after step 1 has shown a measured gain on Android in a release. The
    device record, which self-hosted servers must pick up.
 4. **Q4:** is the one-page, 1 MB cap right, or should preload require an
    unmetered network?
-5. **Q5:** on a cold start the first sync is the awaited initial sync that
-   opens the gate for background work. Does ending it as a checkpoint change
-   what that gate assumes?
-6. **Q6:** the first cycle uploads without a fresh server-capability flag
-   (`operation-log-upload.service.ts:894`, `:1033`). Confirm that the "not
-   supported" branch only postpones work and loses nothing.
+5. **Q5 (answered, § 8.6 item 2):** ending a cold start's initial sync on a
+   preloaded pass opens the gate recurring-task creation waits for. Blocks
+   step 1.
+6. **Q6 (answered, § 8.6 item 3):** uploading without a fresh capability flag
+   raises a false server-upgrade error for a pending repair. Blocks step 1.
+7. **Q7:** can cached ops be confirmed as still being the server's history
+   without a full round trip, for example by a history id in the response?
+   That would be a server and wire change that self-hosted servers must pick
+   up.
 
 ## 16. Recommendation
 
-1. Do not build the preload step now. Demand is unproven, the gain is
-   unmeasured, and it delays the newest changes.
-2. Build the widget overlay (piece 2) first; it has a user report and no sync
-   surface.
-3. Run step 0 (§ 7) only if slow first sync on Android is actually reported
-   or felt. It costs about two days and decides the rest.
-4. Build step 1 only if the gate passes and Q2 is answered, as one sync PR
-   with the tests of § 12 written first.
-5. Keep pieces 4 to 6 as they are.
+1. **Make reminder delivery work first.** Verify the reminder worker against
+   a compressing proxy and on a closed phone, and fix what #12141 reports. It
+   is the one background piece already shipped, it has a current user report,
+   and pieces 2 and 3 reuse its download.
+2. **Then the widget overlay, with a narrow promise.** A row that is already
+   visible updates after a completion, undo, delete or reschedule on another
+   device. A new or renamed task still waits for the app. The widget report
+   (#26) does not say which of these the reporter means; ask before building.
+3. **Keep preload parked.** § 8.6 must be solved first, whatever a
+   measurement says. Run step 0 (§ 7) only if slow opens are reported, and
+   try the cold-start delay first.
+4. **Done and snooze taps:** keep them durable on the phone as today, and
+   judge a server relay separately on its cost and remaining demand (survey
+   #25, #88).
+5. **iOS** stays on push on pause and sync on resume. Pieces 5 and 6 stay as
+   they are.
 
 ## 17. Review
+
+### First review
 
 Adversarial review by a fresh-context sub-agent, 2026-11-30. Each finding was
 re-checked against the code before it was applied.
@@ -512,3 +600,18 @@ re-checked against the code before it was applied.
 | 13  | Six wrong or imprecise line references                                                                    | Fixed                                                                                                      |
 | —   | "Trigger an earlier foreground sync from the worker's knowledge"                                          | Not applied: resume already triggers a sync                                                                |
 | —   | "Cut the note to a short declined note"                                                                   | Not applied: the design is kept so a later decision starts reviewed; the recommendation now says "not now" |
+
+### Second review
+
+Independent read-only audit ("Astra"), 2026-11-30. It scored the preload build
+specification 78 / 64 / 60 out of 100 for minimal / correct / complete. Each
+point was re-checked against the code before it was applied.
+
+| #   | Finding                                                                                                                            | Result                                                |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| 1   | Reminder delivery has a current report (#12141) and a candidate cause: gzip requested explicitly, body parsed as text              | Verified in the code, not on a device. § 2, § 3, § 16 |
+| 2   | After a server restore, cached ops move the cursor past the edits that replaced them                                               | Verified. § 8.6 item 1, § 9, F7. Blocks step 1        |
+| 3   | A cached cold start opens the initial-sync gate early (recurring tasks)                                                            | § 8.6 item 2, F8. Blocks step 1                       |
+| 4   | A pending repair raises a false server-upgrade error                                                                               | Verified. § 8.6 item 3, F8. Blocks step 1             |
+| 5   | The gate rewarded showing an older edit sooner; the hit-rate proxy is only an upper bound; the 500 ms cold-start delay comes first | Fixed: § 6, § 7                                       |
+| 6   | The widget needs a precise promise; outbound taps do have reports                                                                  | Fixed: § 1, § 3, § 5, § 16                            |
