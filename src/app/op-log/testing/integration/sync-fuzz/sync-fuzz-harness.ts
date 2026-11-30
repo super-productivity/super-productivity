@@ -295,6 +295,9 @@ const SHARED_FIELDS: Readonly<Record<string, Readonly<Record<string, string>>>> 
     STORAGE_QUOTA_SNACK_DEDUPE_MS: CONSTANT,
     _deferredProcessingChain: 'settled at every step boundary: _settle drains it',
   },
+  StorageQuotaNoticeService: {
+    _lastShownAt: 'set only on a server storage-quota error, which the fuzz never hits',
+  },
   ArchiveOperationHandler: {
     _localQueue:
       'settled at every step boundary: _settle waits for every queued local operation',
