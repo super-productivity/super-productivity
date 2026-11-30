@@ -2,6 +2,7 @@ import { createEnvironmentInjector, EnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { DesktopUpdateShutdownService } from './desktop-update-shutdown.service';
+import { DesktopUpdateBridgeService } from './desktop-update-bridge.service';
 import { TaskService } from '../../features/tasks/task.service';
 import { SimpleCounterService } from '../../features/simple-counter/simple-counter.service';
 import { DataInitStateService } from '../data-init/data-init-state.service';
@@ -13,7 +14,6 @@ import {
 } from '../../op-log/capture/operation-capture.meta-reducer';
 
 describe('DesktopUpdateShutdownService', () => {
-  let originalEa: unknown;
   let scope: EnvironmentInjector;
   let prepare: ((token: string) => void) | undefined;
   let calls: string[];
@@ -28,7 +28,6 @@ describe('DesktopUpdateShutdownService', () => {
   };
 
   beforeEach(() => {
-    originalEa = window.ea;
     calls = [];
     pending = 0;
     failedWrite = false;
@@ -40,7 +39,8 @@ describe('DesktopUpdateShutdownService', () => {
     commit = jasmine.createSpy('commit').and.callFake(() => {
       calls.push('commit');
     });
-    (window as unknown as { ea: unknown }).ea = {
+    const bridge = {
+      isAvailable: () => true,
       onDesktopUpdatePrepare: (listener: (token: string) => void) => {
         prepare = listener;
         return () => {
@@ -53,6 +53,7 @@ describe('DesktopUpdateShutdownService', () => {
     TestBed.configureTestingModule({
       providers: [
         DesktopUpdateShutdownService,
+        { provide: DesktopUpdateBridgeService, useValue: bridge },
         {
           provide: TaskService,
           useValue: {
@@ -100,7 +101,6 @@ describe('DesktopUpdateShutdownService', () => {
     TestBed.resetTestingModule();
     clearDeferredActions();
     setIsApplyingRemoteOps(false);
-    (window as unknown as { ea: unknown }).ea = originalEa;
   });
 
   it('pauses and flushes time before committing synchronously inside the drained lock', async () => {

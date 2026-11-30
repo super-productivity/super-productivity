@@ -10,11 +10,13 @@ import { OperationWriteFlushService } from '../../op-log/sync/operation-write-fl
 import { OperationCaptureService } from '../../op-log/capture/operation-capture.service';
 import { getPhantomChangeRisk } from '../../op-log/capture/phantom-change-guard.util';
 import { getIsApplyingRemoteOps } from '../../op-log/capture/operation-capture.meta-reducer';
+import { DesktopUpdateBridgeService } from './desktop-update-bridge.service';
 
 /** No new synced actions/model: finish the existing close flow, then cut over. */
 @Injectable({ providedIn: 'root' })
 export class DesktopUpdateShutdownService {
   private readonly _tasks = inject(TaskService);
+  private readonly _bridge = inject(DesktopUpdateBridgeService);
   private readonly _counters = inject(SimpleCounterService);
   private readonly _dataInit = inject(DataInitStateService);
   private readonly _flush = inject(OperationWriteFlushService);
@@ -24,9 +26,9 @@ export class DesktopUpdateShutdownService {
   private _preparing = false;
 
   init(): void {
-    if (this._initialized || !window.ea?.onDesktopUpdatePrepare) return;
+    if (this._initialized || !this._bridge.isAvailable()) return;
     this._initialized = true;
-    const unsubscribe = window.ea.onDesktopUpdatePrepare((token) => {
+    const unsubscribe = this._bridge.onDesktopUpdatePrepare((token) => {
       void this._prepare(token);
     });
     this._destroyRef.onDestroy(unsubscribe);
@@ -59,7 +61,7 @@ export class DesktopUpdateShutdownService {
           // No await between the guard and this call. Synchronous IPC blocks
           // ALL document entry points until main irreversibly destroys it. On
           // success this call never returns; only a rejected/stale token returns.
-          window.ea.commitDesktopUpdateShutdown(token);
+          this._bridge.commitDesktopUpdateShutdown(token);
           throw new Error('UPDATE_COMMIT_REJECTED');
         });
       }
@@ -67,7 +69,7 @@ export class DesktopUpdateShutdownService {
     } catch {
       // No raw storage errors/user content over IPC. Failed/canceled preparation
       // never invokes an installer, and the existing document stays available.
-      window.ea.failDesktopUpdatePreparation(token);
+      this._bridge.failDesktopUpdatePreparation(token);
     } finally {
       this._preparing = false;
     }

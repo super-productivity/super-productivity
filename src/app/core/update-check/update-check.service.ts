@@ -19,6 +19,7 @@ import {
 } from '../../../../electron/shared-with-frontend/desktop-update.model';
 import { isUpdateCheckPossible } from './is-update-check-possible.util';
 import { DesktopUpdateShutdownService } from './desktop-update-shutdown.service';
+import { DesktopUpdateBridgeService } from './desktop-update-bridge.service';
 
 const DOWNLOAD_PAGE_URL = 'https://super-productivity.com/download/';
 
@@ -29,6 +30,7 @@ export class UpdateCheckService {
   private readonly _snackService = inject(SnackService);
   private readonly _destroyRef = inject(DestroyRef);
   private readonly _injector = inject(Injector);
+  private readonly _bridge = inject(DesktopUpdateBridgeService);
   private readonly _isElectron = inject(IS_ELECTRON_TOKEN);
   private readonly _state = signal<DesktopUpdateState>(EMPTY_DESKTOP_UPDATE_STATE);
   readonly state = this._state.asReadonly();
@@ -49,9 +51,10 @@ export class UpdateCheckService {
       !window.ea?.onDesktopUpdateState
     )
       return;
+    this._bridge.initialize();
+    if (!this._bridge.isAvailable()) return;
     try {
-      if (typeof window.ea.onDesktopUpdatePrepare === 'function')
-        this._injector.get(DesktopUpdateShutdownService).init();
+      this._injector.get(DesktopUpdateShutdownService).init();
       // Subscribe first; a delayed snapshot must not overwrite a newer event.
       const unsubscribe = window.ea.onDesktopUpdateState((state) =>
         this._acceptState(state),
@@ -67,10 +70,10 @@ export class UpdateCheckService {
   async setAutomaticChecks(isEnabled: boolean): Promise<void> {
     this.init();
     await this._initialization;
-    if (!this.canCheck() || !window.ea?.setDesktopAutomaticUpdates)
+    if (!this.canCheck() || !this._bridge.isAvailable())
       throw new Error('UPDATES_UNAVAILABLE');
     this._acceptState(
-      await window.ea.setDesktopAutomaticUpdates(
+      await this._bridge.setDesktopAutomaticUpdates(
         isEnabled,
         ...(this.state().capability === 'self-install'
           ? ['checks-and-downloads' as const]
@@ -84,12 +87,12 @@ export class UpdateCheckService {
     if (!isUserTriggered) return;
     this.init();
     await this._initialization;
-    if (!this.canCheck() || !window.ea?.checkDesktopUpdates) {
+    if (!this.canCheck() || !this._bridge.isAvailable()) {
       this._snackService.open({ type: 'CUSTOM', msg: T.APP.UPDATE_CHECK.UNAVAILABLE });
       return;
     }
     try {
-      this._acceptState(await window.ea.checkDesktopUpdates());
+      this._acceptState(await this._bridge.checkDesktopUpdates());
     } catch {
       this._snackService.open({ type: 'ERROR', msg: T.APP.UPDATE_CHECK.ERROR });
     }
@@ -97,7 +100,7 @@ export class UpdateCheckService {
 
   async download(): Promise<void> {
     try {
-      this._acceptState(await window.ea.downloadDesktopUpdate());
+      this._acceptState(await this._bridge.downloadDesktopUpdate());
     } catch {
       this._snackService.open({ type: 'ERROR', msg: T.APP.UPDATE_CHECK.DOWNLOAD_ERROR });
     }
@@ -105,7 +108,7 @@ export class UpdateCheckService {
 
   async install(): Promise<void> {
     try {
-      this._acceptState(await window.ea.installDesktopUpdate());
+      this._acceptState(await this._bridge.installDesktopUpdate());
       // Canceling the native confirmation leaves the downloaded update ready.
       if (this.state().status === 'ready') this._showUpdateBanner(this.state());
     } catch {
@@ -115,7 +118,7 @@ export class UpdateCheckService {
 
   async cancel(): Promise<void> {
     try {
-      this._acceptState(await window.ea.cancelDesktopUpdate());
+      this._acceptState(await this._bridge.cancelDesktopUpdate());
     } catch {
       this._snackService.open({ type: 'ERROR', msg: T.APP.UPDATE_CHECK.INSTALL_ERROR });
     }

@@ -7,6 +7,8 @@ import {
 } from '@angular/common/http/testing';
 import { BehaviorSubject } from 'rxjs';
 import { UpdateCheckService } from './update-check.service';
+import { DesktopUpdateShutdownService } from './desktop-update-shutdown.service';
+import { createOneShotApiConsumer } from '../../../../electron/shared-with-frontend/one-shot-api-consumer';
 import { GlobalConfigService } from '../../features/config/global-config.service';
 import { BannerService } from '../banner/banner.service';
 import { BannerId } from '../banner/banner.model';
@@ -80,18 +82,22 @@ describe('desktop update ownership and legacy-checker coexistence', () => {
           listener = undefined;
         };
       },
-      checkDesktopUpdates: () => coordinator.check(true),
-      setDesktopAutomaticUpdates: (isEnabled: boolean, scope?: 'checks-and-downloads') =>
-        coordinator.setAutomaticChecks(isEnabled, scope === 'checks-and-downloads'),
-      downloadDesktopUpdate: () => coordinator.download(),
-      cancelDesktopUpdate: async () => {
-        coordinator.setInstallStatus('ready');
-        return coordinator.cancelDownload();
-      },
-      installDesktopUpdate: async () => {
-        coordinator.beginInstall();
-        return coordinator.getState();
-      },
+      consumeDesktopUpdateApi: createOneShotApiConsumer(() => ({
+        checkDesktopUpdates: () => coordinator.check(true),
+        setDesktopAutomaticUpdates: (
+          isEnabled: boolean,
+          scope?: 'checks-and-downloads',
+        ) => coordinator.setAutomaticChecks(isEnabled, scope === 'checks-and-downloads'),
+        downloadDesktopUpdate: () => coordinator.download(),
+        cancelDesktopUpdate: async () => {
+          coordinator.setInstallStatus('ready');
+          return coordinator.cancelDownload();
+        },
+        installDesktopUpdate: async () => {
+          coordinator.beginInstall();
+          return coordinator.getState();
+        },
+      })),
       openExternalUrl: jasmine.createSpy('openExternalUrl'),
     };
     service.init();
@@ -115,6 +121,7 @@ describe('desktop update ownership and legacy-checker coexistence', () => {
     TestBed.configureTestingModule({
       providers: [
         UpdateCheckService,
+        { provide: DesktopUpdateShutdownService, useValue: { init: () => {} } },
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: IS_ELECTRON_TOKEN, useValue: true },
@@ -327,6 +334,7 @@ describe('desktop update ownership and legacy-checker coexistence', () => {
   it('ignores stale snapshots and releases its IPC listener on destruction', async () => {
     let resolveSnapshot!: (state: DesktopUpdateState) => void;
     (window as unknown as { ea: unknown }).ea = {
+      consumeDesktopUpdateApi: () => ({}),
       getDesktopUpdateState: () =>
         new Promise<DesktopUpdateState>((resolve) => {
           resolveSnapshot = resolve;

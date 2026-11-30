@@ -128,6 +128,9 @@ export class StartupService {
   }
 
   async init(): Promise<void> {
+    // Claim the one-shot updater capability synchronously before plugin loading.
+    // A main-frame check cannot distinguish trusted startup from plugin code.
+    this._updateCheckService.init();
     // Skip single instance check for native mobile apps and Electron
     if (!this._platformService.isNative && !IS_ELECTRON) {
       const isSingle = await this._checkIsSingleInstance();
@@ -156,7 +159,6 @@ export class StartupService {
     // deferred init
     window.setTimeout(async () => {
       this._trackingReminderService.init();
-      this._updateCheckService.init();
       this._checkAvailableStorage();
       this._initOfflineBanner();
 

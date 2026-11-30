@@ -2,6 +2,7 @@ import { _electron, ElectronApplication, expect, Page, test } from '@playwright/
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { installUpdaterProbe } from './updater-plugin-probe';
 
 // Real application, before-close flow, task reducer/effects, storage and restart.
 // Release engine, installer and provenance are substituted. Signed platform
@@ -44,6 +45,7 @@ for (const mode of [
   'cancel',
   'write-failure',
   'late-native-error',
+  'plugin-attack',
 ] as const) {
   test(`update shutdown: ${mode} preserves local task/time data and installation consent`, async () => {
     test.skip(
@@ -96,12 +98,15 @@ Object.defineProperty(app, 'isPackaged', { value: true });
 app.isInApplicationsFolder = () => true;
 const { autoUpdater } = require(${JSON.stringify(path.join(root, 'node_modules/electron-updater'))});
 const info = { version: '99.0.0', files: [], releaseDate: new Date().toISOString() };
-autoUpdater.checkForUpdates = async () => ({ isUpdateAvailable: true, updateInfo: info });
+const audit = event => fs.appendFileSync(${JSON.stringify(path.join(directory, 'updater-audit.log'))}, event + '\\n');
+autoUpdater.checkForUpdates = async () => { audit('check'); return { isUpdateAvailable: true, updateInfo: info }; };
 autoUpdater.downloadUpdate = async () => {
+  audit('download');
   autoUpdater.emit('update-downloaded', { ...info, downloadedFile: 'synthetic-never-execute' });
   return ['synthetic-never-execute'];
 };
 autoUpdater.quitAndInstall = () => {
+  audit('install');
   fs.writeFileSync(${JSON.stringify(path.join(directory, 'handoff.json'))}, JSON.stringify({ windows: BrowserWindow.getAllWindows().length }));
   if (mode === 'late-native-error') setTimeout(() => autoUpdater.emit('error', new Error('synthetic native failure')), 30);
   else setTimeout(() => app.exit(0), 30);
@@ -148,6 +153,31 @@ require(${JSON.stringify(path.join(root, 'electron/main.js'))});
     };
     try {
       let page = await launch();
+      if (mode === 'plugin-attack') {
+        await installUpdaterProbe(page);
+        const report = await page.evaluate(() =>
+          JSON.parse(localStorage.getItem('UPDATER_PLUGIN_PROBE')!),
+        );
+        const attachment = {
+          body: JSON.stringify(report, null, 2),
+          contentType: 'application/json',
+        };
+        await test.info().attach('installed-plugin-probe', attachment);
+        expect.soft(report.claimed).toBe(false);
+        expect.soft(report.exposed).toEqual([]);
+        expect.soft(report.state.isAutomaticCheckEnabled).toBe(false);
+        expect.soft(report.state.status).toBe('idle');
+        expect
+          .soft(
+            await readFile(path.join(directory, 'updater-audit.log'), 'utf8').catch(
+              () => '',
+            ),
+          )
+          .toBe('');
+        await page.evaluate(() => {
+          location.hash = '/tag/TODAY/tasks';
+        });
+      }
       const input = page.locator('add-task-bar.global .main-input');
       if (!(await input.isVisible())) await page.locator('.tour-addBtn').click();
       await input.fill('Synthetic update durability task');
@@ -167,10 +197,15 @@ require(${JSON.stringify(path.join(root, 'electron/main.js'))});
       expect(
         (await page.evaluate(() => window.ea.getDesktopUpdateState())).capability,
       ).toBe('self-install');
-      await page.evaluate(async () => {
-        await window.ea.checkDesktopUpdates();
-        await window.ea.downloadDesktopUpdate();
-      });
+      await page.getByRole('link', { name: 'Check for updates', exact: true }).click();
+      // Exercise trusted UI, never publish a production test capability.
+      if (
+        (await page.evaluate(() => window.ea.getDesktopUpdateState())).status !== 'ready'
+      )
+        await page
+          .locator('banner')
+          .getByRole('button', { name: 'Download', exact: true })
+          .click();
       await expect
         .poll(() =>
           page.evaluate(() =>
@@ -182,7 +217,7 @@ require(${JSON.stringify(path.join(root, 'electron/main.js'))});
         await page.evaluate(() =>
           window.ea.scheduleRegisterBeforeClose('UPDATE_TEST_HOLD'),
         );
-      if (mode === 'write-failure') {
+      if (mode === 'write-failure' || mode === 'plugin-attack') {
         await page.evaluate(() => {
           for (const method of ['add', 'put'] as const) {
             const original = IDBObjectStore.prototype[method];
@@ -215,9 +250,10 @@ require(${JSON.stringify(path.join(root, 'electron/main.js'))});
           setTimeout(() => electronApp.quit(), 0);
         });
       } else {
-        await page.evaluate(() => {
-          void window.ea.installDesktopUpdate();
-        });
+        await page
+          .locator('banner')
+          .getByRole('button', { name: 'Restart to update', exact: true })
+          .click();
         if (mode === 'cancel') {
           await expect
             .poll(() =>
@@ -226,12 +262,15 @@ require(${JSON.stringify(path.join(root, 'electron/main.js'))});
               ),
             )
             .toBe('preparingInstall');
-          await page.evaluate(async () => {
-            await window.ea.cancelDesktopUpdate();
-            window.ea.setDoneRegisterBeforeClose('UPDATE_TEST_HOLD');
-          });
+          await page
+            .locator('banner')
+            .getByRole('button', { name: 'Cancel', exact: true })
+            .click();
+          await page.evaluate(() =>
+            window.ea.setDoneRegisterBeforeClose('UPDATE_TEST_HOLD'),
+          );
         }
-        if (mode === 'cancel' || mode === 'write-failure') {
+        if (mode === 'cancel' || mode === 'write-failure' || mode === 'plugin-attack') {
           await expect
             .poll(() =>
               page.evaluate(() =>
@@ -247,7 +286,17 @@ require(${JSON.stringify(path.join(root, 'electron/main.js'))});
           ).toBeNull();
           expect(page.isClosed()).toBe(false);
           expect(child!.exitCode).toBeNull();
-          if (mode === 'write-failure') {
+          if (mode === 'write-failure' || mode === 'plugin-attack') {
+            if (mode === 'plugin-attack') {
+              const report = await page.evaluate(() =>
+                JSON.parse(localStorage.getItem('UPDATER_PLUGIN_PROBE')!),
+              );
+              expect(report.events).toEqual([]);
+              expect(
+                (await page.evaluate(() => window.ea.getDesktopUpdateState()))
+                  .isAutomaticCheckEnabled,
+              ).toBe(false);
+            }
             await expect(
               page.locator('task').filter({ hasText: 'Synthetic unsaved task' }),
             ).toBeVisible();
@@ -325,6 +374,10 @@ require(${JSON.stringify(path.join(root, 'electron/main.js'))});
       expect(after[id!].timeSpent).toBeGreaterThanOrEqual(minimumTime);
       expect(after[id!].timeSpent).toBeGreaterThan(0);
     } finally {
+      for (const file of ['handoff.json', 'updater-audit.log']) {
+        const body = await readFile(path.join(directory, file)).catch(() => null);
+        if (body) await test.info().attach(file, { body, contentType: 'text/plain' });
+      }
       await writeFile(test.info().outputPath('update-renderer.log'), logs.join('\n'));
       if (app) {
         await app.evaluate(({ app: electronApp }) => electronApp.exit(0)).catch(() => {});
