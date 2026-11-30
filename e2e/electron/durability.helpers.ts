@@ -32,7 +32,7 @@ export interface Backup {
 
 export const launchDurabilityApp = async (): Promise<{
   launch: () => Promise<Page>;
-  invoke: (channel: string) => Promise<void>;
+  invoke: (channel: string, ...args: (string | boolean)[]) => Promise<void>;
   current: () => ElectronApplication;
   releaseExited: () => Promise<void>;
   cleanup: () => Promise<void>;
@@ -54,14 +54,42 @@ export const launchDurabilityApp = async (): Promise<{
     path.join(bootstrap, 'main.cjs'),
     `
 const { app, ipcMain, BrowserWindow, dialog } = require('electron');
+const { IPC } = require(${JSON.stringify(path.join(root, 'electron/shared-with-frontend/ipc-events.const.js'))});
 const handlers = new Map();
 const handle = ipcMain.handle.bind(ipcMain);
 ipcMain.handle = (channel, handler) => { handlers.set(channel, handler); handle(channel, handler); };
-app.durabilityInvoke = async (channel) => {
+app.durabilityInvoke = async (channel, args = []) => {
   const sender = require(${JSON.stringify(path.join(root, 'electron/main-window.js'))}).getWin().webContents;
-  return handlers.get(channel)({ sender, senderFrame: sender.mainFrame });
+  return handlers.get(channel)({ sender, senderFrame: sender.mainFrame }, ...args);
 };
 app.durabilityAcks = [];
+// Device-local consent saves use the real simple store after this scheduling
+// barrier. Keep the control in the disposable main-process bootstrap only.
+app.holdConsentWrite = (mode, atPrepare = false) => {
+  const store = require(${JSON.stringify(path.join(root, 'electron/simple-store.js'))});
+  const save = store.saveSimpleStore;
+  let release;
+  store.saveSimpleStore = async (key, data) => {
+    if (key === 'desktopUpdates' && data.isAutomaticCheckEnabled === false) {
+      app.consentWriteSeen = true;
+      if (mode === 'failed') throw new Error('Synthetic local preference failure');
+      await new Promise(resolve => release = resolve);
+    }
+    return save(key, data);
+  };
+  app.releaseConsentWrite = () => { store.saveSimpleStore = save; release?.(); };
+  if (atPrepare) {
+    const sender = require(${JSON.stringify(path.join(root, 'electron/main-window.js'))}).getWin().webContents;
+    const send = sender.send.bind(sender);
+    sender.send = (channel, ...args) => {
+      if (channel === IPC.DESKTOP_UPDATE_PREPARE) {
+        sender.send = send;
+        app.consentDisablePromise = app.durabilityInvoke(IPC.DESKTOP_UPDATE_SET_AUTOMATIC, [false]);
+      }
+      return send(channel, ...args);
+    };
+  }
+};
 ipcMain.on('BEFORE_CLOSE_DONE', (_event, payload) => app.durabilityAcks.push(payload));
 dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
 // Test-only release/capability substitution, not OS ownership or signature proof.
@@ -120,14 +148,20 @@ require(${JSON.stringify(path.join(root, 'electron/main.js'))});
       await page.waitForFunction(() => '__e2eTestHelpers' in window);
       return page;
     },
-    invoke: async (channel) => {
-      await app!.evaluate(async ({ app: electronApp }, name) => {
-        await (
-          electronApp as unknown as {
-            durabilityInvoke: (name: string) => Promise<unknown>;
-          }
-        ).durabilityInvoke(name);
-      }, channel);
+    invoke: async (channel, ...args) => {
+      await app!.evaluate(
+        async ({ app: electronApp }, request) => {
+          await (
+            electronApp as unknown as {
+              durabilityInvoke: (
+                name: string,
+                args: (string | boolean)[],
+              ) => Promise<unknown>;
+            }
+          ).durabilityInvoke(request.channel, request.args);
+        },
+        { channel, args },
+      );
     },
     releaseExited,
     cleanup: async () => {

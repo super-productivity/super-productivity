@@ -69,6 +69,53 @@ for (const value of [undefined, null, {}, true, { isAutomaticCheckEnabled: 'true
   });
 }
 
+test('install admission stays unsafe through pending and failed preference saves until a retry persists', async () => {
+  const gate = deferred();
+  let fail = false;
+  const f = fixture({
+    savePreferences: async () => {
+      await gate.promise;
+      if (fail) throw new Error('synthetic save failure');
+    },
+  });
+  await f.coordinator.init();
+  assert.equal(f.coordinator.hasUnpersistedPreferences(), false);
+  const enable = f.coordinator.setAutomaticChecks(true);
+  assert.equal(f.coordinator.hasUnpersistedPreferences(), true);
+  gate.resolve();
+  await enable;
+  assert.equal(f.coordinator.hasUnpersistedPreferences(), false);
+  fail = true;
+  await assert.rejects(f.coordinator.setAutomaticChecks(false));
+  assert.equal(f.coordinator.hasUnpersistedPreferences(), true);
+  fail = false;
+  await f.coordinator.setAutomaticChecks(false);
+  assert.equal(f.coordinator.hasUnpersistedPreferences(), false);
+  f.coordinator.dispose();
+});
+
+test('an earlier enable save cannot clear a queued opt-out durability requirement', async () => {
+  const first = deferred();
+  const last = deferred();
+  let saves = 0;
+  const f = fixture({
+    savePreferences: async () => {
+      await (++saves === 1 ? first.promise : last.promise);
+    },
+  });
+  await f.coordinator.init();
+  const enable = f.coordinator.setAutomaticChecks(true);
+  await drain();
+  const disable = f.coordinator.setAutomaticChecks(false);
+  first.resolve();
+  await enable;
+  assert.equal(f.coordinator.hasUnpersistedPreferences(), true);
+  last.resolve();
+  await disable;
+  assert.equal(f.coordinator.hasUnpersistedPreferences(), false);
+  f.coordinator.dispose();
+});
+
 test('one local opt-in starts one delayed schedule; opt-out cancels future checks', async () => {
   const f = fixture();
   await f.coordinator.init();

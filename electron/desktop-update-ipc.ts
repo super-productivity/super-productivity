@@ -215,8 +215,11 @@ export const initDesktopUpdateIpc = (): void => {
         noLink: true,
       });
       assertMainWindowSender(event);
-      if (result.response === 1 && owner.beginInstall() && shutdown.begin())
-        closeWinAndQuit(() => app.quit());
+      if (result.response === 1) {
+        if (owner.hasUnpersistedPreferences())
+          throw new Error('UPDATE_PREFERENCES_NOT_DURABLE');
+        if (owner.beginInstall() && shutdown.begin()) closeWinAndQuit(() => app.quit());
+      }
     } catch {
       throw new Error('UPDATE_INSTALL_PREPARATION_FAILED');
     } finally {
@@ -227,7 +230,13 @@ export const initDesktopUpdateIpc = (): void => {
   ipcMain.on(IPC.DESKTOP_UPDATE_COMMIT, (event, ...args: unknown[]) => {
     try {
       assertMainWindowSender(event);
-      if (args.length === 1 && typeof args[0] === 'string' && shutdown.commit(args[0])) {
+      if (
+        args.length === 1 &&
+        typeof args[0] === 'string' &&
+        coordinator &&
+        !coordinator.hasUnpersistedPreferences() &&
+        shutdown.commit(args[0])
+      ) {
         // Intentionally NO returnValue: the trusted renderer is synchronously
         // blocked until destroyed. A reply would reopen the mutation race.
         return;

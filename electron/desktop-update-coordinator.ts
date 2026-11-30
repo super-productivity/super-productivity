@@ -81,6 +81,8 @@ export class DesktopUpdateCoordinator {
   private _isDisposed = false;
   private _initialization: Promise<void> | undefined;
   private _policyWrites: Promise<unknown> = Promise.resolve();
+  private _preferenceRevision = 0;
+  private _savedPreferenceRevision = 0;
   private readonly _now: () => number;
   private readonly _schedule: NonNullable<CoordinatorDeps['schedule']>;
 
@@ -141,6 +143,7 @@ export class DesktopUpdateCoordinator {
     allowDownloads = false,
   ): Promise<DesktopUpdateState> {
     if (typeof isEnabled !== 'boolean') return Promise.reject(new Error('INVALID_INPUT'));
+    const revision = ++this._preferenceRevision;
     // Revoke immediately, even while an earlier enable/save is in flight.
     if (!isEnabled) this._revoke();
     const epoch = this._epoch;
@@ -159,6 +162,7 @@ export class DesktopUpdateCoordinator {
             isEnabled && allowDownloads && this._state.capability === 'self-install',
           lastAttemptAt: this._lastAttemptAt,
         });
+        this._savedPreferenceRevision = revision;
         if (this._isDisposed || (isEnabled && epoch !== this._epoch))
           return this.getState();
         this._publish({
@@ -171,6 +175,11 @@ export class DesktopUpdateCoordinator {
       });
     this._policyWrites = write;
     return write;
+  }
+
+  /** Main's synchronous install cutoff must not discard pending/failed consent. */
+  hasUnpersistedPreferences(): boolean {
+    return this._preferenceRevision !== this._savedPreferenceRevision;
   }
 
   async check(isUserTriggered = false): Promise<DesktopUpdateState> {

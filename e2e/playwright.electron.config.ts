@@ -11,6 +11,7 @@ export default defineConfig({
     '**/update-close-attempt.spec.ts',
     '**/update-preparation-cancel.spec.ts',
     '**/update-task-cutoff.spec.ts',
+    '**/update-consent-durability.spec.ts',
   ],
   workers: 1,
   retries: 0,
