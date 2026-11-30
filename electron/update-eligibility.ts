@@ -1,15 +1,17 @@
 import type { ElectronDistChannel } from './shared-with-frontend/get-dist-channel';
 import type { DesktopUpdateCapability } from './shared-with-frontend/desktop-update.model';
 
-/** Self-install is not yet enabled: signed upgrade and shutdown gates are pending. */
+/** Package managers retain ownership; only verified direct installs may self-update. */
 export const getUpdateCapability = ({
   channel,
   isPackaged,
   isDisabledByPolicy,
+  hasInstallOwnership = false,
 }: {
   channel: ElectronDistChannel | null;
   isPackaged: boolean;
   isDisabledByPolicy: boolean;
+  hasInstallOwnership?: boolean;
 }): DesktopUpdateCapability => {
   if (isDisabledByPolicy) return 'disabled';
   if (!isPackaged) return 'unavailable';
@@ -22,8 +24,9 @@ export const getUpdateCapability = ({
     case 'linux-native':
       return 'package-manager';
     case 'win-nsis':
-    case 'win-portable':
     case 'mac-dmg':
+      return hasInstallOwnership ? 'self-install' : 'manual-download';
+    case 'win-portable':
     case 'linux-appimage':
       return 'manual-download';
     default:

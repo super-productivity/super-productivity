@@ -280,6 +280,7 @@ describe('desktop update ownership and legacy-checker coexistence', () => {
       resultId: 0,
       capability: 'manual-download',
       isAutomaticCheckEnabled: false,
+      isAutomaticDownloadEnabled: false,
       status: 'idle',
     };
     listener?.(newer);

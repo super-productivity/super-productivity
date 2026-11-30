@@ -11,6 +11,8 @@ const FAILURE_BACKOFF = 60 * 60 * 1000;
 
 export interface DesktopUpdatePreferences {
   isAutomaticCheckEnabled?: boolean;
+  /** Missing means checks-only consent, never permission to download. */
+  isAutomaticDownloadEnabled?: boolean;
   lastAttemptAt?: number;
 }
 
@@ -21,6 +23,10 @@ interface CoordinatorDeps {
   savePreferences: (preferences: DesktopUpdatePreferences) => Promise<void>;
   // This boundary fetches only the fixed public latest-release endpoint.
   fetchLatest: (signal: AbortSignal) => Promise<unknown>;
+  download?: (
+    signal: AbortSignal,
+    onProgress: (percent: number) => void,
+  ) => Promise<void>;
   onState: (state: DesktopUpdateState) => void;
   now?: () => number;
   schedule?: (callback: () => void, delay: number) => () => void;
@@ -65,6 +71,8 @@ export class DesktopUpdateCoordinator {
   private _cancelTimer: (() => void) | undefined;
   private _inFlight: Promise<DesktopUpdateState> | undefined;
   private _request: AbortController | undefined;
+  private _downloadRequest: AbortController | undefined;
+  private _downloadFlight: Promise<DesktopUpdateState> | undefined;
   private _isBackgroundRequest = false;
   private _isUserTriggeredForCheck = false;
   private _hasRevokedConsent = false;
@@ -108,7 +116,13 @@ export class DesktopUpdateCoordinator {
       this._state.isAutomaticCheckEnabled =
         !this._hasRevokedConsent &&
         canCheckDesktopUpdates(this._state.capability) &&
-        stored.isAutomaticCheckEnabled === true;
+        stored.isAutomaticCheckEnabled === true &&
+        (this._state.capability !== 'self-install' ||
+          stored.isAutomaticDownloadEnabled === true);
+      this._state.isAutomaticDownloadEnabled =
+        this._state.capability === 'self-install' &&
+        this._state.isAutomaticCheckEnabled &&
+        stored.isAutomaticDownloadEnabled === true;
       if (
         typeof stored.lastAttemptAt === 'number' &&
         Number.isFinite(stored.lastAttemptAt) &&
@@ -122,7 +136,10 @@ export class DesktopUpdateCoordinator {
     this._scheduleNext();
   }
 
-  setAutomaticChecks(isEnabled: boolean): Promise<DesktopUpdateState> {
+  setAutomaticChecks(
+    isEnabled: boolean,
+    allowDownloads = false,
+  ): Promise<DesktopUpdateState> {
     if (typeof isEnabled !== 'boolean') return Promise.reject(new Error('INVALID_INPUT'));
     // Revoke immediately, even while an earlier enable/save is in flight.
     if (!isEnabled) this._revoke();
@@ -138,11 +155,17 @@ export class DesktopUpdateCoordinator {
         if (isEnabled && epoch !== this._epoch) return this.getState();
         await this._deps.savePreferences({
           isAutomaticCheckEnabled: isEnabled,
+          isAutomaticDownloadEnabled:
+            isEnabled && allowDownloads && this._state.capability === 'self-install',
           lastAttemptAt: this._lastAttemptAt,
         });
         if (this._isDisposed || (isEnabled && epoch !== this._epoch))
           return this.getState();
-        this._publish({ isAutomaticCheckEnabled: isEnabled });
+        this._publish({
+          isAutomaticCheckEnabled: isEnabled,
+          isAutomaticDownloadEnabled:
+            isEnabled && allowDownloads && this._state.capability === 'self-install',
+        });
         this._scheduleNext();
         return this.getState();
       });
@@ -156,6 +179,21 @@ export class DesktopUpdateCoordinator {
       return this.getState();
     }
     if (!isUserTriggered && !this._state.isAutomaticCheckEnabled) return this.getState();
+    // A checked candidate owns the engine until canceled/installed. Rechecking
+    // must not replace the engine's descriptor underneath a download or install.
+    if (
+      [
+        'downloading',
+        'ready',
+        'preparingInstall',
+        'nativeHandoffPending',
+        'nativeHandoffUncertain',
+      ].includes(this._state.status)
+    ) {
+      if (isUserTriggered && this._state.status === 'ready')
+        this._publish({ resultId: this._state.resultId + 1, isUserTriggered: true });
+      return this.getState();
+    }
     if (this._inFlight) {
       this._isUserTriggeredForCheck ||= isUserTriggered;
       return this._inFlight;
@@ -179,6 +217,7 @@ export class DesktopUpdateCoordinator {
     this._inFlight = this._runCheck(request, epoch, isUserTriggered).finally(() => {
       this._inFlight = undefined;
       this._request = undefined;
+      this._isBackgroundRequest = false;
       this._scheduleNext();
     });
     return this._inFlight;
@@ -199,6 +238,7 @@ export class DesktopUpdateCoordinator {
         .then(() =>
           this._deps.savePreferences({
             isAutomaticCheckEnabled: this._state.isAutomaticCheckEnabled,
+            isAutomaticDownloadEnabled: this._state.isAutomaticDownloadEnabled,
             lastAttemptAt: this._lastAttemptAt,
           }),
         );
@@ -216,6 +256,11 @@ export class DesktopUpdateCoordinator {
         isUserTriggered: this._isUserTriggeredForCheck,
       });
       this._retryAt = 0;
+      if (this._state.status === 'available' && this._state.isAutomaticDownloadEnabled) {
+        // Keep the sole check flight bounded to metadata; downloads have their
+        // own cancelable flight and are never permission to restart.
+        void this.download();
+      }
     } catch {
       if (!this._isStale(request, epoch, isUserTriggered)) {
         this._retryAt = this._now() + FAILURE_BACKOFF;
@@ -227,6 +272,91 @@ export class DesktopUpdateCoordinator {
       }
     }
     return this.getState();
+  }
+
+  async download(): Promise<DesktopUpdateState> {
+    await this.init();
+    if (this._downloadFlight) return this._downloadFlight;
+    if (
+      this._isDisposed ||
+      this._state.capability !== 'self-install' ||
+      !this._deps.download ||
+      !this._state.version ||
+      !['available', 'error'].includes(this._state.status)
+    )
+      return this.getState();
+    const request = new AbortController();
+    this._downloadRequest = request;
+    this._publish({ status: 'downloading', downloadPercent: 0 });
+    this._downloadFlight = this._deps
+      .download(request.signal, (percent) => {
+        if (!request.signal.aborted && !this._isDisposed && Number.isFinite(percent))
+          this._publish({
+            downloadPercent: Math.max(0, Math.min(100, Math.floor(percent))),
+          });
+      })
+      .then(
+        () => {
+          if (!request.signal.aborted && !this._isDisposed)
+            this._publish({
+              status: 'ready',
+              downloadPercent: 100,
+              resultId: this._state.resultId + 1,
+            });
+          return this.getState();
+        },
+        () => {
+          if (!request.signal.aborted && !this._isDisposed)
+            this._publish({
+              status: 'error',
+              isUserTriggered: true,
+              resultId: this._state.resultId + 1,
+            });
+          return this.getState();
+        },
+      )
+      .finally(() => {
+        this._downloadRequest = undefined;
+        this._downloadFlight = undefined;
+      });
+    return this._downloadFlight;
+  }
+
+  cancelDownload(): DesktopUpdateState {
+    if (this._state.status === 'downloading') {
+      this._downloadRequest?.abort();
+      this._publish({
+        status: 'available',
+        downloadPercent: undefined,
+        resultId: this._state.resultId + 1,
+      });
+    }
+    return this.getState();
+  }
+
+  beginInstall(): boolean {
+    if (
+      this._isDisposed ||
+      this._state.capability !== 'self-install' ||
+      this._state.status !== 'ready'
+    )
+      return false;
+    this._publish({ status: 'preparingInstall' });
+    return true;
+  }
+
+  setInstallStatus(
+    status: 'ready' | 'nativeHandoffPending' | 'nativeHandoffUncertain',
+  ): void {
+    if (
+      this._state.status !== 'preparingInstall' &&
+      !(
+        this._state.status === 'nativeHandoffPending' &&
+        status === 'nativeHandoffUncertain'
+      )
+    )
+      return;
+    this._publish({ status, resultId: this._state.resultId + 1 });
   }
 
   private _isStale(
@@ -242,6 +372,7 @@ export class DesktopUpdateCoordinator {
   }
 
   private _revoke(): void {
+    this.cancelDownload();
     this._hasRevokedConsent = true;
     this._epoch++;
     this._cancelTimer?.();
@@ -249,6 +380,7 @@ export class DesktopUpdateCoordinator {
     if (this._isBackgroundRequest) this._request?.abort();
     this._publish({
       isAutomaticCheckEnabled: false,
+      isAutomaticDownloadEnabled: false,
       ...(!this._isBackgroundRequest
         ? {}
         : { status: 'idle' as const, version: undefined }),
@@ -278,5 +410,6 @@ export class DesktopUpdateCoordinator {
     this._cancelTimer?.();
     this._cancelTimer = undefined;
     this._request?.abort();
+    this._downloadRequest?.abort();
   }
 }
