@@ -315,6 +315,55 @@ describe('desktop update ownership and legacy-checker coexistence', () => {
     );
   });
 
+  it('keeps scheduled download failures quiet and removes the progress banner', async () => {
+    capability = 'self-install';
+    preferences = { isAutomaticCheckEnabled: true, isAutomaticDownloadEnabled: true };
+    download.and.rejectWith(new Error('offline'));
+    await start();
+    await advance(60000);
+    await settle();
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(service.state().status).toBe('error');
+    expect(service.state().isUserTriggered).toBeFalse();
+    expect(snack.open).not.toHaveBeenCalled();
+    expect(banner.dismiss).toHaveBeenCalledWith(BannerId.UpdateAvailable);
+  });
+
+  it('still reports a foreground check followed by automatic download failure', async () => {
+    capability = 'self-install';
+    preferences = { isAutomaticCheckEnabled: true, isAutomaticDownloadEnabled: true };
+    download.and.rejectWith(new Error('offline'));
+    await start();
+    await service.checkForUpdate({ isUserTriggered: true });
+    await settle();
+    expect(service.state().status).toBe('error');
+    expect(service.state().isUserTriggered).toBeTrue();
+    expect(snack.open).toHaveBeenCalledWith(
+      jasmine.objectContaining({ msg: T.APP.UPDATE_CHECK.DOWNLOAD_ERROR }),
+    );
+  });
+
+  it('reports failure when a foreground request joins an automatic download', async () => {
+    capability = 'self-install';
+    preferences = { isAutomaticCheckEnabled: true, isAutomaticDownloadEnabled: true };
+    let rejectDownload!: (error: Error) => void;
+    download.and.returnValue(
+      new Promise<void>((_resolve, reject) => {
+        rejectDownload = reject;
+      }),
+    );
+    await start();
+    await advance(60000);
+    expect(service.state().status).toBe('downloading');
+    await service.checkForUpdate({ isUserTriggered: true });
+    rejectDownload(new Error('offline'));
+    await settle();
+    expect(service.state().isUserTriggered).toBeTrue();
+    expect(snack.open).toHaveBeenCalledWith(
+      jasmine.objectContaining({ msg: T.APP.UPDATE_CHECK.DOWNLOAD_ERROR }),
+    );
+  });
+
   it('keeps background failures quiet', async () => {
     preferences = { isAutomaticCheckEnabled: true };
     fetchLatest.and.rejectWith(new Error('offline'));

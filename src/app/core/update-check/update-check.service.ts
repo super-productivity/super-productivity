@@ -154,7 +154,10 @@ export class UpdateCheckService {
     if (
       ['upToDate', 'nativeHandoffPending', 'nativeHandoffUncertain'].includes(
         state.status,
-      )
+      ) ||
+      (state.status === 'error' &&
+        !state.isUserTriggered &&
+        previous.status === 'downloading')
     )
       this._bannerService.dismiss(BannerId.UpdateAvailable);
     if (state.resultId <= this._lastResultId) return;

@@ -192,6 +192,8 @@ export class DesktopUpdateCoordinator {
     ) {
       if (isUserTriggered && this._state.status === 'ready')
         this._publish({ resultId: this._state.resultId + 1, isUserTriggered: true });
+      else if (isUserTriggered && this._state.status === 'downloading')
+        this._publish({ isUserTriggered: true });
       return this.getState();
     }
     if (this._inFlight) {
@@ -259,7 +261,7 @@ export class DesktopUpdateCoordinator {
       if (this._state.status === 'available' && this._state.isAutomaticDownloadEnabled) {
         // Keep the sole check flight bounded to metadata; downloads have their
         // own cancelable flight and are never permission to restart.
-        void this.download();
+        void this.download(this._isUserTriggeredForCheck);
       }
     } catch {
       if (!this._isStale(request, epoch, isUserTriggered)) {
@@ -274,9 +276,12 @@ export class DesktopUpdateCoordinator {
     return this.getState();
   }
 
-  async download(): Promise<DesktopUpdateState> {
+  async download(isUserTriggered = true): Promise<DesktopUpdateState> {
     await this.init();
-    if (this._downloadFlight) return this._downloadFlight;
+    if (this._downloadFlight) {
+      if (isUserTriggered) this._publish({ isUserTriggered: true });
+      return this._downloadFlight;
+    }
     if (
       this._isDisposed ||
       this._state.capability !== 'self-install' ||
@@ -287,7 +292,7 @@ export class DesktopUpdateCoordinator {
       return this.getState();
     const request = new AbortController();
     this._downloadRequest = request;
-    this._publish({ status: 'downloading', downloadPercent: 0 });
+    this._publish({ status: 'downloading', downloadPercent: 0, isUserTriggered });
     this._downloadFlight = this._deps
       .download(request.signal, (percent) => {
         if (!request.signal.aborted && !this._isDisposed && Number.isFinite(percent))
@@ -309,7 +314,6 @@ export class DesktopUpdateCoordinator {
           if (!request.signal.aborted && !this._isDisposed)
             this._publish({
               status: 'error',
-              isUserTriggered: true,
               resultId: this._state.resultId + 1,
             });
           return this.getState();
