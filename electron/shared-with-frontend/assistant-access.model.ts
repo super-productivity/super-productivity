@@ -46,3 +46,22 @@ export type AssistantCaptureResult =
       status: 'APP_BUSY' | 'PERSIST_DEGRADED' | 'OUTCOME_UNKNOWN' | 'TAG_NOT_FOUND';
       id?: string;
     };
+
+export const MAX_ASSISTANT_LIST_LIMIT = 100;
+
+export const ASSISTANT_TASK_SUMMARY_FIELDS = [
+  'id',
+  'title',
+  'isDone',
+  'projectId',
+  'tagIds',
+  'parentId',
+  'dueDay',
+  'dueWithTime',
+  'deadlineDay',
+  'deadlineWithTime',
+  'timeEstimate',
+  'timeSpent',
+  'priority',
+  'status',
+] as const;

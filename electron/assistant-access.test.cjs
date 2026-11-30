@@ -159,10 +159,15 @@ test('the protocol header may be absent but must be supported when present', () 
 
 // --- tools -----------------------------------------------------------------------
 
+const { encodeTaskCursor } = require('./mcp/mcp-task-cursor.ts');
+
 const TASKS = [
   {
     id: 't1',
     title: 'Write report',
+    created: 10,
+    priority: null,
+    status: 'open',
     notes: 'SECRET NOTES',
     isDone: false,
     projectId: 'p1',
@@ -172,8 +177,33 @@ const TASKS = [
     attachments: [{ id: 'a' }],
     issueId: 'JIRA-1',
   },
-  { id: 't2', title: 'Sub', notes: '', isDone: true, parentId: 't1', tagIds: [] },
+  {
+    id: 't2',
+    title: 'Sub',
+    created: 11,
+    notes: '',
+    isDone: true,
+    parentId: 't1',
+    tagIds: [],
+    priority: 3,
+    status: 'done',
+  },
 ];
+
+const renderPage = (rows, { limit, afterCreated, afterId }) => {
+  const matching =
+    afterId === undefined
+      ? rows
+      : rows.filter(
+          (row) =>
+            row.created > Number(afterCreated) ||
+            (row.created === Number(afterCreated) && row.id > afterId),
+        );
+  return {
+    tasks: matching.slice(0, Number(limit)),
+    hasMore: matching.length > Number(limit),
+  };
+};
 
 const fakeForward = (overrides = {}) => {
   const calls = [];
@@ -183,7 +213,7 @@ const fakeForward = (overrides = {}) => {
       return overrides[request.path](request);
     }
     if (request.path === '/tasks') {
-      return { status: 200, body: { ok: true, data: TASKS } };
+      return { status: 200, body: { ok: true, data: renderPage(TASKS, request.query) } };
     }
     if (request.path === '/tasks/t1') {
       return { status: 200, body: { ok: true, data: TASKS[0] } };
@@ -263,20 +293,60 @@ test('list_tasks returns summaries only and forwards filters', async () => {
       {
         id: 't1',
         title: 'Write report',
+        priority: null,
+        status: 'open',
         isDone: false,
         projectId: 'p1',
         tagIds: ['tg1'],
       },
     ],
     truncated: true,
+    nextCursor: encodeTaskCursor([10, 't1']),
   });
   assert.doesNotMatch(result.content[0].text, /SECRET|JIRA|attachments/);
+  assert.equal(calls[0].source, 'mcp');
   assert.deepEqual(calls[0].query, {
     source: 'active',
+    limit: '1',
     includeDone: 'false',
     query: 'report',
     tagId: 'TODAY',
   });
+});
+
+test('list_tasks continues from the last item kept under the response byte cap', async () => {
+  const rows = Array.from({ length: 245 }, (_, i) => ({
+    id: 'task-' + i,
+    created: i,
+    title: 'x'.repeat(i === 101 ? 300000 : 6000),
+  }));
+  const forward = async ({ query }) => ({
+    status: 200,
+    body: { ok: true, data: renderPage(rows, query) },
+  });
+  const seen = [];
+  let cursor;
+  do {
+    const result = await tools.runTool(
+      'list_tasks',
+      { cursor, limit: 100 },
+      () => READ,
+      forward,
+    );
+    const page = result.structuredContent;
+    assert.ok(
+      page.tasks.length && Buffer.byteLength(result.content[0].text) <= 256 * 1024,
+    );
+    assert.equal(Boolean(page.nextCursor), page.truncated);
+    seen.push(...page.tasks);
+    cursor = page.nextCursor;
+    assert.ok(seen.length <= rows.length);
+  } while (cursor);
+  assert.deepEqual(
+    seen.map((row) => row.id),
+    rows.map((row) => row.id),
+  );
+  assert.deepEqual(seen[101], { id: rows[101].id, summaryTruncated: true });
 });
 
 test('arguments are validated strictly', async () => {
@@ -285,6 +355,10 @@ test('arguments are validated strictly', async () => {
   assert.equal(unknownArg.isError, true);
   const badLimit = await tools.runTool('list_tasks', { limit: 101 }, () => READ, forward);
   assert.equal(badLimit.isError, true);
+  for (const cursor of ['../status', 'abcd', encodeTaskCursor([NaN, 't1'])]) {
+    const result = await tools.runTool('list_tasks', { cursor }, () => READ, forward);
+    assert.match(result.content[0].text, /^INVALID_ARGUMENTS/);
+  }
   const badId = await tools.runTool('get_task', { id: '../status' }, () => READ, forward);
   assert.equal(badId.isError, true);
   assert.equal(calls.length, 0, 'nothing invalid may reach the renderer');
@@ -616,7 +690,7 @@ const win = {
       setTimeout(() => {
         const data =
           payload.path === '/tasks'
-            ? TASKS
+            ? renderPage(TASKS, payload.query)
             : payload.path === '/assistant/capture'
               ? { status: 'created', id: 'new1' }
               : { anything: true };
@@ -833,7 +907,7 @@ test('granted read scope serves projected tasks through the renderer routes', as
   assert.ok(!JSON.stringify(res.body).includes('SECRET NOTES'));
   const call = rendererCalls[rendererCalls.length - 1];
   assert.equal(call.path, '/tasks');
-  assert.equal(call.source, undefined);
+  assert.equal(call.source, 'mcp');
 });
 
 test('scopes are normalized: notes require read, unknown scopes are dropped', async () => {
