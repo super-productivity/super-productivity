@@ -5,6 +5,7 @@ import {
   attachPageErrorCollector,
   installDevErrorDialogHandler,
 } from '../../utils/runtime-errors';
+import { touchPan } from '../../utils/touch-pan';
 import { waitForStatePersistence } from '../../utils/waits';
 
 // Up to the inline icon, whose ligature name is part of the text content.
@@ -290,8 +291,16 @@ test.describe('Quick tour', () => {
       const hint = page.locator('onboarding-hint');
       await expect(hint).toContainText('Swipe task left');
 
-      // Part 1 on phones often ends with the task done: no task steps follow.
-      await page.locator('task').first().locator('done-toggle').tap();
+      // Part 1 on phones often ends with the task done (swipe right): no task
+      // steps follow. On touch the box at the left starts tracking (#10122),
+      // so the swipe starts right of it.
+      const task = page.locator('task').first();
+      const rowBox = await task.boundingBox();
+      const offsetX = rowBox!.width * 0.3;
+      const halfHeight = rowBox!.height / 2;
+      await touchPan(page, task, rowBox!.width * 0.5, {
+        start: { x: rowBox!.x + offsetX, y: rowBox!.y + halfHeight },
+      });
       await expect(hint).toContainText('under ☰');
       // The chip slides after the done task; a tap mid-slide can miss (run 39889225439).
       await expect(hint.locator('.hint-container')).not.toHaveClass(/is-sliding/);
