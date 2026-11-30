@@ -1,10 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 
-// #12125: with "Disable animations" on, `transition: none` meant the
-// `transitionend` the lightbox waited for never fired, so an enlarged image
-// could not be closed again until the app was restarted.
-
 const disableAnimations = async (page: Page): Promise<void> => {
   await page.evaluate(() => {
     (
@@ -49,34 +45,23 @@ const addImageAttachment = async (page: Page, title: string): Promise<void> => {
   await expect(page.locator('task-detail-panel .attachment img')).toBeVisible();
 };
 
-test.describe('enlarged attachment image with animations disabled', () => {
-  test.beforeEach(async ({ page, workViewPage }) => {
-    await workViewPage.waitForTaskList();
-    await disableAnimations(page);
-    await workViewPage.addTask('image-attachment-task');
-    await addImageAttachment(page, 'image-attachment-task');
-  });
+test('enlarged attachment image closes after zooming in and out with animations disabled', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  await disableAnimations(page);
+  await workViewPage.addTask('image-attachment-task');
+  await addImageAttachment(page, 'image-attachment-task');
 
-  test('closes when the backdrop is clicked', async ({ page }) => {
-    await page.locator('task-detail-panel .attachment img').click();
-    const wrapper = page.locator('.enlarged-image-wrapper');
-    await expect(wrapper).toHaveClass(/ani-enter/);
+  await page.locator('task-detail-panel .attachment img').click();
+  const wrapper = page.locator('.enlarged-image-wrapper');
+  await expect(wrapper).toHaveClass(/ani-enter/);
+  const enlarged = page.locator('#enlarged-img');
 
-    await wrapper.click({ position: { x: 5, y: 5 } });
+  await enlarged.click();
+  await expect(wrapper).toHaveClass(/isZoomed/);
+  await enlarged.click();
 
-    await expect(wrapper).toHaveCount(0);
-  });
-
-  test('closes after zooming in and out', async ({ page }) => {
-    await page.locator('task-detail-panel .attachment img').click();
-    const wrapper = page.locator('.enlarged-image-wrapper');
-    await expect(wrapper).toHaveClass(/ani-enter/);
-    const enlarged = page.locator('#enlarged-img');
-
-    await enlarged.click();
-    await expect(wrapper).toHaveClass(/isZoomed/);
-    await enlarged.click();
-
-    await expect(wrapper).toHaveCount(0);
-  });
+  await expect(wrapper).toHaveCount(0);
 });

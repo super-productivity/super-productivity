@@ -67,8 +67,6 @@ describe('EnlargeImgDirective', () => {
     expect(enlarged!.getAttribute('src')).toBe(url);
   });
 
-  // #12125: with "Disable animations" on, no `transitionend` fires, so the
-  // lightbox must close without waiting for one.
   describe('without transitions', () => {
     let styleEl: HTMLStyleElement;
 
