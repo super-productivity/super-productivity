@@ -23,6 +23,7 @@ describe('DesktopUpdateShutdownService', () => {
   let fail: jasmine.Spy;
   let commit: jasmine.Spy;
   let counterFlush: () => void;
+  let taskFlush: () => void;
   let beforeDrain: (() => Promise<void>) | undefined;
   const settle = async (): Promise<void> => {
     for (let i = 0; i < 100; i++) await Promise.resolve();
@@ -36,6 +37,9 @@ describe('DesktopUpdateShutdownService', () => {
     beforeDrain = undefined;
     counterFlush = () => {
       calls.push('counter');
+    };
+    taskFlush = () => {
+      calls.push('task-flush');
     };
     fail = jasmine.createSpy('fail');
     commit = jasmine.createSpy('commit').and.callFake(() => {
@@ -60,7 +64,7 @@ describe('DesktopUpdateShutdownService', () => {
           provide: TaskService,
           useValue: {
             pauseCurrent: () => calls.push('pause'),
-            flushAccumulatedTimeSpent: () => calls.push('task-flush'),
+            flushAccumulatedTimeSpent: () => taskFlush(),
           },
         },
         {
@@ -114,6 +118,8 @@ describe('DesktopUpdateShutdownService', () => {
       'task-flush',
       'counter',
       'write-lock',
+      'pause',
+      'task-flush',
       'counter',
       'commit',
     ]);
@@ -167,6 +173,17 @@ describe('DesktopUpdateShutdownService', () => {
     await settle();
     expect(flushCalls).toBe(2);
     expect(commit).toHaveBeenCalledOnceWith('late-counter-tick');
+  });
+
+  it('drains again when task tracking restarted during preparation captures another write', async () => {
+    let count = 0;
+    taskFlush = () => {
+      if (++count === 2) pending = 1;
+    };
+    prepare!('late-task-tick');
+    await settle();
+    expect(flushCalls).toBe(2);
+    expect(commit).toHaveBeenCalledOnceWith('late-task-tick');
   });
 
   it('bounds a busy cutoff and leaves the document available without invoking an installer', async () => {

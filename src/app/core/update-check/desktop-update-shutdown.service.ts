@@ -61,6 +61,11 @@ export class DesktopUpdateShutdownService {
         await this._flush.flushThenRunExclusive(async () => {
           if (this._activeToken !== token || this._destroyRef.destroyed)
             throw new Error('UPDATE_ATTEMPT_CANCELED');
+          // Editing remains available during the preceding drain. A task can
+          // have been restarted since the initial pause: capture its new time
+          // and stop it again at the actual synchronous writer cutoff.
+          this._tasks.pauseCurrent();
+          this._tasks.flushAccumulatedTimeSpent();
           this._counters.flushAccumulatedTime();
           if (this._capture.getPendingCount() > 0) return false;
           if (getPhantomChangeRisk(this._capture) || getIsApplyingRemoteOps())

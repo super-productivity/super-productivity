@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-  exportBackup,
+  readBackup,
   launchDurabilityApp,
   readyUpdate,
   servicesScript,
@@ -90,7 +90,7 @@ test('canceled update A cannot release ordinary quit B while B writes are pendin
       // not just that an acknowledgment has the wrong shape.
       await harness.releaseExited();
       page = await harness.launch();
-      const lost = await exportBackup(harness.current(), page, harness.directory);
+      const lost = await readBackup(page);
       expect(
         Object.values(lost.data.task.entities).map((task) => task.title),
         'stale A acknowledgment quit B before its new task reached storage',
@@ -105,7 +105,7 @@ test('canceled update A cannot release ordinary quit B while B writes are pendin
     await expect.poll(() => process.exitCode).not.toBeNull();
     await harness.releaseExited();
     page = await harness.launch();
-    const backup = await exportBackup(harness.current(), page, harness.directory);
+    const backup = await readBackup(page);
     expect(Object.values(backup.data.task.entities).map((task) => task.title)).toContain(
       'Write created after canceling update A',
     );

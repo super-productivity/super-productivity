@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-  exportBackup,
+  readBackup,
   launchDurabilityApp,
   readyUpdate,
   servicesScript,
@@ -50,7 +50,7 @@ test('canceling precommit preparation permits a fresh explicit restart without w
     await expect.poll(() => process.exitCode, { timeout: 5000 }).not.toBeNull();
     await harness.releaseExited();
     page = await harness.launch();
-    const backup = await exportBackup(harness.current(), page, harness.directory);
+    const backup = await readBackup(page);
     expect(Object.values(backup.data.task.entities).map((task) => task.title)).toContain(
       'Canceled preparation task',
     );

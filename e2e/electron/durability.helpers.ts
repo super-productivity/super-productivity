@@ -1,5 +1,5 @@
 import { _electron, ElectronApplication, expect, Page } from '@playwright/test';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -23,7 +23,7 @@ export const servicesScript = `(() => {
 
 export interface Backup {
   data: {
-    task: { entities: Record<string, { title: string }> };
+    task: { entities: Record<string, { title: string; timeSpent: number }> };
     simpleCounter: {
       entities: Record<string, { title: string; countOnDay: Record<string, number> }>;
     };
@@ -36,7 +36,6 @@ export const launchDurabilityApp = async (): Promise<{
   current: () => ElectronApplication;
   releaseExited: () => Promise<void>;
   cleanup: () => Promise<void>;
-  directory: string;
 }> => {
   const directory = await mkdtemp(path.join(tmpdir(), 'sp-update-durability-'));
   const bootstrap = path.join(directory, 'app');
@@ -86,7 +85,6 @@ require(${JSON.stringify(path.join(root, 'electron/main.js'))});
     app = undefined;
   };
   return {
-    directory,
     current: () => app!,
     launch: async () => {
       app = await _electron.launch({
@@ -151,37 +149,15 @@ require(${JSON.stringify(path.join(root, 'electron/main.js'))});
   };
 };
 
-export const exportBackup = async (
-  app: ElectronApplication,
-  page: Page,
-  directory: string,
-): Promise<Backup> => {
-  await page.evaluate(() => {
-    location.hash = '/config';
-  });
-  await page
-    .locator('mat-tab-header [role=tab]')
-    .filter({ hasText: 'cloud_sync' })
-    .click();
-  const section = page.locator('collapsible').filter({ hasText: 'Import/Export' });
-  const button = section.getByRole('button', { name: 'Export Data', exact: true });
-  if (!(await button.isVisible())) await section.locator('.collapsible-header').click();
-  const file = path.join(directory, `backup-${Date.now()}.json`);
-  await app.evaluate(({ session }, destination) => {
-    session.defaultSession.once('will-download', (_event, item) =>
-      item.setSavePath(destination),
-    );
-  }, file);
-  await button.click();
-  await expect
-    .poll(() =>
-      readFile(file, 'utf8')
-        .then(JSON.parse)
-        .catch(() => null),
-    )
-    .not.toBeNull();
-  return JSON.parse(await readFile(file, 'utf8')) as Backup;
-};
+// Same real backup service as Export Data, after a full process restart and
+// hydration. Avoid coupling a storage assertion to native download/UI timing.
+export const readBackup = async (page: Page): Promise<Backup> =>
+  page.evaluate(
+    servicesScript.replace(
+      'return { get };',
+      "return get('BackupService').loadCompleteBackup(true);",
+    ),
+  );
 
 export const readyUpdate = async (
   harness: Awaited<ReturnType<typeof launchDurabilityApp>>,

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
-  exportBackup,
+  readBackup,
   launchDurabilityApp,
   readyUpdate,
   servicesScript,
@@ -80,7 +80,7 @@ test('update cutoff persists a real stopwatch tick arriving after the initial dr
     expect(
       Object.values(expected.countOnDay).reduce((sum, value) => sum + value, 0),
     ).toBeGreaterThan(0);
-    const backup = await exportBackup(harness.current(), page, harness.directory);
+    const backup = await readBackup(page);
     expect(backup.data.simpleCounter.entities[expected.id].countOnDay).toEqual(
       expected.countOnDay,
     );
