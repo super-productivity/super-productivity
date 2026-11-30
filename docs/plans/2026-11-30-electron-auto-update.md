@@ -62,6 +62,8 @@ Version 6.8.11 is pinned for the initial foundation. Its MIT license and product
 
 Use one installation-local boolean, default false. On eligible self-updating builds label it **Automatically check for and download updates**; on manual-download builds label the same preference **Automatically check for updates** and explain that installation remains manual. The owning control explains that it contacts GitHub and its download infrastructure. Store/managed/unknown builds expose no enabled background-update toggle. A user-triggered check is an explicit request; when automatic downloads are off, checking must not implicitly download.
 
+The implemented intermediate milestone grants **release-check permission only**: its UI explicitly says it does not download or install updates. When self-install-capable builds gain automatic downloads, do not silently broaden that saved boolean. Add an optional installation-local consent scope (missing means checks-only), show the combined check/download toggle as off unless that broader scope was explicitly granted, and require a fresh opt-in. Keep a single visible toggle per capability; manual-only distributions retain their check-only permission. Cover existing true/missing scope values in upgrade tests. This local transition must not mutate the legacy synced setting.
+
 Use existing settings/menu surfaces, without a new top-level page:
 
 1. **Check for updates** runs a foreground check and reports its result.
