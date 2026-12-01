@@ -1225,6 +1225,10 @@
         "TITLE": "Login: {{provider}}",
         "WAITING_FOR_AUTH": "Waiting for authentication..."
       },
+      "D_CATCH_UP": {
+        "TEXT": "Bringing {{count}} changes to this device. This can take a minute.",
+        "TITLE": "Loading your sync history"
+      },
       "D_CONFLICT": {
         "ADDITIONAL_INFO": "Additional Info",
         "CHANGES": "Changes",

@@ -18,6 +18,7 @@ import { ConflictResolutionService } from './conflict-resolution.service';
 import { ValidateStateService } from '../validation/validate-state.service';
 import { SyncSessionValidationService } from './sync-session-validation.service';
 import { VectorClockService } from './vector-clock.service';
+import { RowlessCatchUpService } from './rowless-catch-up.service';
 import { SchemaMigrationService } from '../persistence/schema-migration.service';
 import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
@@ -82,6 +83,7 @@ export class RemoteOpsProcessingService {
   private providerManager = inject(SyncProviderManager);
   private backupService = inject(BackupService);
   private recoveryPointBanner = inject(RecoveryPointBannerService);
+  private rowlessCatchUp = inject(RowlessCatchUpService);
   private injector = inject(Injector);
 
   /** Flag to show version-incompatibility warnings only once per session */
@@ -343,6 +345,7 @@ export class RemoteOpsProcessingService {
             fullStateApplyResult.committedFullStateOpIds =
               await this.applyNonConflictingOps(validOps, true, {
                 skipDeferredActionDrain: true,
+                isRowlessCatchUpAllowed: !options?.skipConflictDetection,
               });
             if (recoveryPoint) {
               this.recoveryPointBanner.showIfShrunk(
@@ -525,7 +528,9 @@ export class RemoteOpsProcessingService {
         // ───────────────────────────────────────────────────────────────────────
         // STEP 6: No Conflicts - Apply directly and validate
         // ───────────────────────────────────────────────────────────────────────
-        await this.applyNonConflictingOps(nonConflicting, true);
+        await this.applyNonConflictingOps(nonConflicting, true, {
+          isRowlessCatchUpAllowed: true,
+        });
         await this.validateAfterSync(true); // Inside sp_op_log lock
       }
 
@@ -603,6 +608,8 @@ export class RemoteOpsProcessingService {
    *        sp_op_log lock after remote clocks are merged.
    * @param options.skipDeferredActionDrain - If true, the caller owns a wider
    *        apply window and drains deferred actions after validation or abort.
+   * @param options.isRowlessCatchUpAllowed - Set by the ordinary download only;
+   *        see RowlessCatchUpService.
    * @throws Re-throws if application fails (ops marked as failed first)
    */
   /**
@@ -625,6 +632,7 @@ export class RemoteOpsProcessingService {
     options: {
       skipDeferredActionDrain?: boolean;
       isReplayFromEmptyBaseline?: boolean;
+      isRowlessCatchUpAllowed?: boolean;
     } = {},
   ): Promise<string[]> {
     const locallyReplayableOps =
@@ -642,27 +650,32 @@ export class RemoteOpsProcessingService {
     try {
       // Core owns the generic crash-safety ordering. Angular diagnostics,
       // validation, and user notifications stay in this service.
-      const result = await applyRemoteOperations({
-        ops: locallyReplayableOps,
-        store: this.opLogStore,
-        applier: {
-          applyOperations: (opsToApply, applyOptions) =>
-            this.operationApplier.applyOperations(opsToApply, {
-              skipDeferredLocalActions: true,
-              onReducersCommitted: applyOptions?.onReducersCommitted,
-              ...(options.isReplayFromEmptyBaseline
-                ? { isReplayFromEmptyBaseline: true }
-                : {}),
-            }),
-        },
-        isFullStateOperation: this._isFullStateOperation,
-        // The core invokes this before reducer application starts, after the
-        // incoming clock frontier is durable. Any subsequent failure can safely
-        // drain actions buffered by the reducer window.
-        onRemoteClocksDurable: () => {
-          canDrainDeferredActions = true;
-        },
-      });
+      const result = await this.rowlessCatchUp.apply(
+        locallyReplayableOps,
+        (store) =>
+          applyRemoteOperations({
+            ops: locallyReplayableOps,
+            store,
+            applier: {
+              applyOperations: (opsToApply, applyOptions) =>
+                this.operationApplier.applyOperations(opsToApply, {
+                  skipDeferredLocalActions: true,
+                  onReducersCommitted: applyOptions?.onReducersCommitted,
+                  ...(options.isReplayFromEmptyBaseline
+                    ? { isReplayFromEmptyBaseline: true }
+                    : {}),
+                }),
+            },
+            isFullStateOperation: this._isFullStateOperation,
+            // The core invokes this before reducer application starts, after the
+            // incoming clock frontier is durable. Any subsequent failure can safely
+            // drain actions buffered by the reducer window.
+            onRemoteClocksDurable: () => {
+              canDrainDeferredActions = true;
+            },
+          }),
+        options.isRowlessCatchUpAllowed ?? false,
+      );
 
       committedFullStateOpIds = result.appliedOps
         .filter((op) => FULL_STATE_OP_TYPES.has(op.opType))
