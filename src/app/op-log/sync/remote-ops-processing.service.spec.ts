@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Store } from '@ngrx/store';
 import { of } from 'rxjs';
 import { RemoteOpsProcessingService } from './remote-ops-processing.service';
+import { RowlessCatchUpService } from './rowless-catch-up.service';
 import {
   SchemaMigrationService,
   MIN_SUPPORTED_SCHEMA_VERSION,
@@ -1330,6 +1331,47 @@ describe('RemoteOpsProcessingService', () => {
       expect(backupServiceSpy.captureRecoveryPointIfMeaningful).not.toHaveBeenCalled();
     });
 
+    describe('rowless catch-up', () => {
+      const importOp: Operation = {
+        id: 'sync-import-catch-up',
+        opType: OpType.SyncImport,
+        actionType: '[All] Load All Data' as ActionType,
+        entityType: 'ALL',
+        payload: {},
+        clientId: 'client-1',
+        vectorClock: { client1: 1 },
+        timestamp: Date.now(),
+        schemaVersion: 1,
+      };
+      const isAllowedOnLastApply = (spy: jasmine.Spy): unknown =>
+        spy.calls.mostRecent().args[2];
+
+      it('is allowed for an ordinary download', async () => {
+        const applySpy = spyOn(
+          TestBed.inject(RowlessCatchUpService),
+          'apply',
+        ).and.callThrough();
+
+        await service.processRemoteOps([importOp]);
+
+        expect(isAllowedOnLastApply(applySpy)).toBe(true);
+      });
+
+      it('is not allowed for the rebuild from server data, which recovers via rows', async () => {
+        const applySpy = spyOn(
+          TestBed.inject(RowlessCatchUpService),
+          'apply',
+        ).and.callThrough();
+
+        await service.processRemoteOps([importOp], {
+          skipConflictDetection: true,
+          skipRecoveryPoint: true,
+        });
+
+        expect(isAllowedOnLastApply(applySpy)).toBe(false);
+      });
+    });
+
     it('should propagate an already-held operation-log lock through full-state apply and validation', async () => {
       const syncImportOp: Operation = {
         id: 'sync-import-under-lock',
@@ -1351,6 +1393,7 @@ describe('RemoteOpsProcessingService', () => {
 
       expect(applySpy).toHaveBeenCalledWith([syncImportOp], true, {
         skipDeferredActionDrain: true,
+        isRowlessCatchUpAllowed: true,
       });
       expect(validationSpy).toHaveBeenCalledWith(true);
       expect(operationLogEffectsSpy.processDeferredActions).toHaveBeenCalledWith({
