@@ -155,6 +155,9 @@ test.describe('@supersync Storage quota recovery', () => {
       const blockedName = `Blocked-${testRunId}`;
       await clientA.workView.addTask(blockedName);
       await waitForTask(clientA.page, blockedName);
+      // Immediate uploads are off in E2E, so sync by hand. The helper rejects
+      // because this sync ends in the error state; the notice is the check.
+      await clientA.sync.triggerSync().catch(() => undefined);
       const storageFullNotice = clientA.page.locator('snack-custom', {
         hasText: 'Sync storage is full',
       });

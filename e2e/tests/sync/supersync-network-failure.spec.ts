@@ -661,7 +661,6 @@ test.describe('@supersync Network Failure Recovery', () => {
       await clientA.sync.syncAndWait();
 
       // Intercept and return storage quota exceeded BEFORE creating task
-      // so the immediate upload service gets the error
       await routeSuperSyncOps(clientA.page, async (route) => {
         if (route.request().method() === 'POST') {
           console.log('[Test] Simulating storage quota exceeded');
@@ -683,10 +682,13 @@ test.describe('@supersync Network Failure Recovery', () => {
         }
       });
 
-      // Now create a task - the immediate upload will get 413
       const taskName = `Task-${testRunId}-quota`;
       await clientA.workView.addTask(taskName);
       await waitForTask(clientA.page, taskName);
+
+      // Immediate uploads are off in E2E, so sync by hand. The helper rejects
+      // because this sync ends in the error state; the notice is the check.
+      await clientA.sync.triggerSync().catch(() => undefined);
 
       // The upload hits the 413: the storage-full notice appears and offers
       // the way out.
