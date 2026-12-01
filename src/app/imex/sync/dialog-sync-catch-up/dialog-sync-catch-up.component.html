@@ -1,0 +1,8 @@
+<h1 mat-dialog-title>{{ T.F.SYNC.D_CATCH_UP.TITLE | translate }}</h1>
+
+<mat-dialog-content>
+  <p>
+    {{ T.F.SYNC.D_CATCH_UP.TEXT | translate: { count: (data.changeCount | number) } }}
+  </p>
+  <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+</mat-dialog-content>

@@ -101,9 +101,15 @@ export interface FakePlainspace {
    * members endpoint either (404).
    */
   isOldServer: boolean;
+  /** Whether the team list advertises creation and rename support. */
+  canEditTeamTasks: boolean;
+  /** Whether the team list advertises direct assignment of unclaimed tasks. */
+  canAssignUnclaimedTasks: boolean;
+  /** Whether the team list advertises scheduling support. */
+  canScheduleTeamTasks: boolean;
   patches: FakePatch[];
   /** The other members of the space, as `GET /spaces/:id/members` lists them. */
-  members: { id: string; displayName: string }[];
+  members: { id: string; displayName: string; color?: string }[];
   /** Runs right after a PATCH was answered, e.g. a collaborator's edit. */
   afterPatch: (() => void) | null;
   /**
@@ -175,6 +181,9 @@ export const installFakePlainspace = async (
     isCreateServerError: false,
     patchConflictError: null,
     isOldServer: false,
+    canEditTeamTasks: true,
+    canAssignUnclaimedTasks: true,
+    canScheduleTeamTasks: true,
     patches: [],
     members: [{ id: 'member-bob', displayName: 'Bob' }],
     afterPatch: null,
@@ -215,7 +224,7 @@ export const installFakePlainspace = async (
       route.fulfill({ status, headers: cors, json: body });
     const taskMatch = path.match(/^\/tasks\/([^/]+)$/);
     const claimMatch = path.match(/^\/tasks\/([^/]+)\/claim$/);
-    const teamTasksMatch = path.match(/^\/spaces\/([^/]+)\/team-tasks$/);
+    const teamTasksMatch = path.match(/^\/spaces\/([^/]+)\/team-tasks(?:\/([^/]+))?$/);
     const token = (req.headers()['authorization'] ?? '').replace(/^Bearer /, '');
     const memberId = server.memberIdsByToken.get(token) ?? DEFAULT_MEMBER.id;
     const getAssigneeId = (id: string): string | undefined =>
@@ -276,11 +285,87 @@ export const installFakePlainspace = async (
       await json(200, {
         members: server.members.filter((member) => member.id !== memberId),
       });
-    } else if (teamTasksMatch && req.method() === 'GET' && !server.isOldServer) {
+    } else if (teamTasksMatch && !server.isOldServer) {
       const spaceId = decodeURIComponent(teamTasksMatch[1]);
       const space = server.spaces.find((sp) => sp.id === spaceId || sp.slug === spaceId);
       if (!space) {
         await json(404, { error: 'Space not found' });
+        return;
+      }
+      const taskId = teamTasksMatch[2] && decodeURIComponent(teamTasksMatch[2]);
+      if (req.method() !== 'GET') {
+        const { title, assigneeId, scheduledAt } = req.postDataJSON() as {
+          title?: unknown;
+          assigneeId?: unknown;
+          scheduledAt?: unknown;
+        };
+        if (req.method() === 'PATCH' && scheduledAt !== undefined) {
+          const task = taskId ? server.tasks.get(taskId) : undefined;
+          if (
+            !server.canScheduleTeamTasks ||
+            !task ||
+            task.projectId !== space.id ||
+            task.done
+          ) {
+            await json(404, { error: 'Task not found' });
+          } else if (
+            scheduledAt !== null &&
+            (typeof scheduledAt !== 'string' || !Number.isFinite(Date.parse(scheduledAt)))
+          ) {
+            await json(422, { error: 'Validation failed' });
+          } else if (scheduledAt === null && task.isRecurring) {
+            await json(409, { error: 'repeat_requires_remind_at' });
+          } else {
+            server.remoteEdit(task.id, {
+              scheduledAt:
+                scheduledAt === null ? null : new Date(scheduledAt).toISOString(),
+            });
+            await json(200, { task: server.tasks.get(task.id) });
+          }
+          return;
+        }
+        if (req.method() === 'PATCH' && assigneeId !== undefined) {
+          if (
+            !server.canAssignUnclaimedTasks ||
+            !taskId ||
+            server.tasks.get(taskId)?.projectId !== space.id ||
+            server.tasks.get(taskId)?.done
+          ) {
+            await json(404, { error: 'Task not found' });
+          } else if (getAssigneeId(taskId)) {
+            await json(409, { error: 'Task already claimed' });
+          } else if (
+            typeof assigneeId !== 'string' ||
+            !server.members.some((member) => member.id === assigneeId)
+          ) {
+            await json(404, { error: 'Member not found' });
+          } else {
+            server.teammateAssignments.set(taskId, assigneeId);
+            server.claimableIds.delete(taskId);
+            server.remoteEdit(taskId, {});
+            await json(200, { task: server.tasks.get(taskId) });
+          }
+          return;
+        }
+        if (!server.canEditTeamTasks) {
+          await json(404, { error: 'Not found' });
+          return;
+        }
+        if (typeof title !== 'string' || !title.trim()) {
+          await json(422, { error: 'Validation failed' });
+        } else if (req.method() === 'POST' && !taskId) {
+          const task = server.addClaimableTask(crypto.randomUUID(), title);
+          await json(201, { task });
+        } else if (
+          req.method() === 'PATCH' &&
+          taskId &&
+          server.tasks.get(taskId)?.projectId === space.id
+        ) {
+          server.remoteEdit(taskId, { title });
+          await json(200, { task: server.tasks.get(taskId) });
+        } else {
+          await json(404, { error: 'Not found' });
+        }
         return;
       }
       const spaceTasks = [...server.tasks.values()].filter(
@@ -288,18 +373,30 @@ export const installFakePlainspace = async (
       );
       const tasks = spaceTasks
         .filter((task) => !task.done)
-        .flatMap(({ id, title, isRecurring, url: taskUrl }) => {
+        .flatMap(({ id, title, isRecurring, scheduledAt, url: taskUrl }) => {
           const assigneeId = getAssigneeId(id);
           const assignee =
             assigneeId === DEFAULT_MEMBER.id
               ? DEFAULT_MEMBER
               : server.members.find((member) => member.id === assigneeId);
           return assignee || server.claimableIds.has(id)
-            ? [{ id, title, isRecurring, url: taskUrl, assignee: assignee ?? null }]
+            ? [
+                {
+                  id,
+                  title,
+                  isRecurring,
+                  url: taskUrl,
+                  assignee: assignee ?? null,
+                  ...(server.canScheduleTeamTasks ? { scheduledAt } : {}),
+                },
+              ]
             : [];
         });
       await json(200, {
         tasks,
+        ...(server.canEditTeamTasks ? { canEditTeamTasks: true } : {}),
+        ...(server.canAssignUnclaimedTasks ? { canAssignUnclaimedTasks: true } : {}),
+        ...(server.canScheduleTeamTasks ? { canScheduleTeamTasks: true } : {}),
         assignedTaskIds: spaceTasks
           .filter((task) => getAssigneeId(task.id) === memberId)
           .map((task) => task.id),

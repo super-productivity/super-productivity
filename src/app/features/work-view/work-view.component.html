@@ -107,9 +107,34 @@
           [attr.aria-label]="teamOverview() ? (T.MH.TASK_LIST | translate) : null"
         >
           @if (teamOverview(); as team) {
+            @let actions = teamPool()?.actionsMenu() ?? null;
+            @let canAdd = team.canEditTeamTasks && !onlyMine();
             <div class="team-toolbar">
-              <h2>
-                {{ T.PLAINSPACE.TEAM_OVERVIEW | translate }}
+              @let teamTitle = T.PLAINSPACE.TEAM_TASKS | translate;
+              <h2
+                #teamHeading
+                [attr.aria-label]="teamTitle"
+                [attr.tabindex]="canAdd ? -1 : null"
+                [matContextMenuTriggerFor]="actions"
+                [matContextMenuTriggerData]="{ origin: teamHeading }"
+                [matContextMenuTriggerDisabled]="!canAdd"
+              >
+                @if (canAdd) {
+                  <button
+                    #teamMenuButton
+                    type="button"
+                    class="team-menu-title focus-ring"
+                    [attr.aria-label]="(T.G.MORE_ACTIONS | translate) + ' — ' + teamTitle"
+                    [matTooltip]="T.G.MORE_ACTIONS | translate"
+                    [matMenuTriggerFor]="actions"
+                    [matMenuTriggerData]="{ origin: teamMenuButton }"
+                  >
+                    {{ teamTitle }}
+                    <mat-icon>more_horiz</mat-icon>
+                  </button>
+                } @else {
+                  {{ teamTitle }}
+                }
               </h2>
               <compact-segmented-control
                 [ariaLabel]="T.PLAINSPACE.TEAM_OVERVIEW | translate"
@@ -291,6 +316,18 @@
                       (isExpandedChange)="onSectionExpandedChange(section, $event)"
                       [isTitleDragHandle]="true"
                     >
+                      @if (!section.isExpanded) {
+                        <!-- No rows: the anchor is the section's last task, so the drop appends. -->
+                        <task-list
+                          class="collapsed-section-drop-target"
+                          header-drop-target
+                          [tasks]="[]"
+                          [listId]="'PARENT'"
+                          [listModelId]="section.id"
+                          [appendAfterTaskId]="bySection.dict[section.id]?.at(-1)?.id"
+                        ></task-list>
+                      }
+
                       <ng-container actions>
                         @let sectionAddLabel =
                           T.F.BOARDS.V.ADD_TASK_TO | translate: { title: section.title };
@@ -378,6 +415,9 @@
           @if (teamOverview()) {
             <plainspace-claim-pool
               [tasks]="teamRows()"
+              [canEditTeamTasks]="teamOverview()?.canEditTeamTasks === true"
+              [canAssignUnclaimedTasks]="teamOverview()?.canAssignUnclaimedTasks === true"
+              [canScheduleTeamTasks]="teamOverview()?.canScheduleTeamTasks === true"
               [projectId]="workContextService.activeWorkContextId || ''"
               (claimed)="focusClaimedTask($event)"
               (focusList)="taskListRegion.focus()"

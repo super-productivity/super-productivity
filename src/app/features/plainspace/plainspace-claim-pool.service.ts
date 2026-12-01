@@ -23,7 +23,10 @@ import {
 } from 'rxjs/operators';
 import { selectEnabledIssueProviders } from '../issue/store/issue-provider.selectors';
 import { IssueProvider, IssueProviderPlainspace } from '../issue/issue.model';
-import { PlainspaceApiService } from '../issue/providers/plainspace/plainspace-api.service';
+import {
+  PlainspaceApiService,
+  PlainspaceMember,
+} from '../issue/providers/plainspace/plainspace-api.service';
 import { PlainspaceHandoffService } from '../issue/providers/plainspace/plainspace-handoff.service';
 import { PlainspaceIssue } from '../issue/providers/plainspace/plainspace-issue.model';
 import { PlainspaceCfg } from '../issue/providers/plainspace/plainspace.model';
@@ -38,10 +41,11 @@ import { IS_ONLINE$ } from '../../util/is-online.token';
 import { pollWhileOnline } from '../../util/poll-while-online';
 import {
   PlainspaceSharedTask,
+  PlainspaceTeamTaskEdit,
   PlainspaceTeamOverview,
 } from './plainspace-shared-task.model';
 
-interface ClaimPoolRefresh {
+interface OverviewRefresh {
   provider: IssueProviderPlainspace;
   claimedTaskId?: string;
 }
@@ -60,7 +64,7 @@ const isTransientReadFailure = (err: unknown): boolean =>
   err instanceof HttpErrorResponse && (err.status === 0 || err.status >= 500);
 
 /**
- * Read-only Plainspace previews for a shared project. A successful claim assigns
+ * Remote Plainspace tasks for a shared project. A successful claim assigns
  * an unassigned task to the signed-in user and imports it as a local task.
  */
 @Injectable({ providedIn: 'root' })
@@ -72,9 +76,12 @@ export class PlainspaceClaimPoolService {
   private _snackService = inject(SnackService);
   private readonly _isOnline$ = inject(IS_ONLINE$);
   private readonly _issueSyncState = inject(IssueSyncStateService);
+  private readonly _enabledProviders = this._store.selectSignal(
+    selectEnabledIssueProviders,
+  );
   private readonly _activeTasks = this._store.selectSignal(selectAllTasks);
 
-  private readonly _claimRefresh$ = new Subject<ClaimPoolRefresh>();
+  private readonly _overviewRefresh$ = new Subject<OverviewRefresh>();
 
   teamOverviewForProject$(projectId: string): Observable<PlainspaceTeamOverview | null> {
     // Editing any issue provider re-emits the list; collapse to this project's
@@ -97,7 +104,7 @@ export class PlainspaceClaimPoolService {
           status: 'loading',
         };
         const assignmentChanges$ = merge(
-          this._claimRefresh$.pipe(
+          this._overviewRefresh$.pipe(
             filter(
               (change) =>
                 change.provider.id === provider.id &&
@@ -136,15 +143,80 @@ export class PlainspaceClaimPoolService {
     );
   }
 
+  async saveTeamTask(
+    projectId: string,
+    provider: IssueProviderPlainspace,
+    edit: PlainspaceTeamTaskEdit,
+  ): Promise<void> {
+    if (!this._isCurrentProvider(projectId, provider)) {
+      return;
+    }
+    try {
+      await firstValueFrom(
+        'taskId' in edit
+          ? this._plainspaceApiService.patchTeamTask$(provider, edit.taskId, edit.changes)
+          : this._plainspaceApiService.createTeamTask$(provider, edit.title),
+      );
+    } catch {
+      this._snackService.open({ type: 'ERROR', msg: T.PLAINSPACE.TEAM_SAVE_FAILED });
+    } finally {
+      this._overviewRefresh$.next({ provider });
+    }
+  }
+
+  providerForProject(projectId: string): IssueProviderPlainspace | undefined {
+    return this._findProvider(this._enabledProviders(), projectId);
+  }
+
+  async assignUnclaimedTask(
+    projectId: string,
+    provider: IssueProviderPlainspace,
+    taskId: string,
+    member: PlainspaceMember,
+  ): Promise<void> {
+    if (!this._isCurrentProvider(projectId, provider)) return;
+    try {
+      await firstValueFrom(
+        this._plainspaceApiService.patchTeamTask$(provider, taskId, {
+          assigneeId: member.id,
+        }),
+      );
+      this._snackService.open({
+        type: 'SUCCESS',
+        msg: T.PLAINSPACE.HANDOFF.ASSIGNED,
+        translateParams: { name: member.displayName },
+      });
+    } catch (err) {
+      let msg = T.PLAINSPACE.HANDOFF.FAILED;
+      if (err instanceof HttpErrorResponse) {
+        if (err.status === 409) msg = T.PLAINSPACE.CLAIM_ALREADY_TAKEN;
+        if (err.status === 404) {
+          msg =
+            err.error?.error === 'Member not found'
+              ? T.PLAINSPACE.HANDOFF.MEMBER_LEFT
+              : T.PLAINSPACE.CLAIM_UNAVAILABLE;
+        }
+      }
+      this._snackService.open({ type: 'ERROR', msg });
+    } finally {
+      this._overviewRefresh$.next({ provider });
+    }
+  }
+
+  private _isCurrentProvider(
+    projectId: string,
+    provider: IssueProviderPlainspace,
+  ): boolean {
+    const current = this.providerForProject(projectId);
+    return current?.id === provider.id && isSameSpaceAccount(current, provider);
+  }
+
   /**
    * Claims an unclaimed task in Plainspace and returns the linked SP task ID
    * when that task is in this project.
    */
   async claim(projectId: string, taskId: string): Promise<string | undefined> {
-    const providers = await firstValueFrom(
-      this._store.select(selectEnabledIssueProviders),
-    );
-    const provider = this._findProvider(providers, projectId);
+    const provider = this.providerForProject(projectId);
     if (!provider) {
       return;
     }
@@ -166,7 +238,7 @@ export class PlainspaceClaimPoolService {
         msg: unavailableMessage ?? T.PLAINSPACE.CLAIM_REQUEST_FAILED,
       });
       if (unavailableMessage) {
-        this._claimRefresh$.next({ provider });
+        this._overviewRefresh$.next({ provider });
       }
       return;
     }
@@ -202,7 +274,7 @@ export class PlainspaceClaimPoolService {
       this._snackService.open({ type: 'ERROR', msg: T.PLAINSPACE.CLAIM_IMPORT_FAILED });
       return undefined;
     } finally {
-      this._claimRefresh$.next({ provider, claimedTaskId: claimed.id });
+      this._overviewRefresh$.next({ provider, claimedTaskId: claimed.id });
     }
   }
 
@@ -292,6 +364,7 @@ export class PlainspaceClaimPoolService {
               title: issue.title,
               isDone: issue.isDone,
               url: issue.url,
+              ...(issue.scheduledAt && { scheduledAt: issue.scheduledAt }),
               isRecurring: issue.isRecurring,
             }),
           ),
@@ -300,10 +373,19 @@ export class PlainspaceClaimPoolService {
     const overview$ = provider.spaceId
       ? this._plainspaceApiService.getTeamTasks$(provider).pipe(
           map(
-            ({ tasks, assignedTaskIds }): OverviewRead => ({
+            ({
+              tasks,
+              assignedTaskIds,
+              canEditTeamTasks,
+              canAssignUnclaimedTasks,
+              canScheduleTeamTasks,
+            }): OverviewRead => ({
               providerId: provider.id,
               tasks: tasks.map((task) => ({ ...task, isDone: false })),
               status: 'ready',
+              ...(canEditTeamTasks === true && { canEditTeamTasks }),
+              ...(canAssignUnclaimedTasks === true && { canAssignUnclaimedTasks }),
+              ...(canScheduleTeamTasks === true && { canScheduleTeamTasks }),
               assignedTaskIds: new Set(assignedTaskIds),
             }),
           ),
