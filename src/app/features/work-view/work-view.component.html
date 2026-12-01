@@ -102,6 +102,7 @@
           #taskListRegion
           class="task-list-wrapper"
           [class.is-sections-board]="isBoardLayout()"
+          [class.is-sections-board]="isSectionsBoard()"
           [attr.role]="teamOverview() ? 'region' : null"
           [attr.tabindex]="teamOverview() ? -1 : null"
           [attr.aria-label]="teamOverview() ? (T.MH.TASK_LIST | translate) : null"
@@ -279,6 +280,7 @@
               <div
                 class="sections-wrapper"
                 [class.is-horizontal-board]="isBoardLayout()"
+                [class.is-horizontal-board]="isSectionsBoard()"
                 data-section-selection-scope
                 cdkDropList
                 [cdkDropListOrientation]="isBoardLayout() ? 'horizontal' : 'vertical'"
@@ -286,6 +288,7 @@
                 (cdkDropListDropped)="dropSection($event)"
               >
                 @if (!isBoardLayout() || bySection.noSection.length) {
+                @if (!isSectionsBoard() || bySection.noSection.length) {
                   <div class="no-section">
                     <task-list
                       [tasks]="bySection.noSection"
@@ -317,6 +320,18 @@
                       (isExpandedChange)="onSectionExpandedChange(section, $event)"
                       [isTitleDragHandle]="true"
                     >
+                      @if (!section.isExpanded) {
+                        <!-- No rows: the anchor is the section's last task, so the drop appends. -->
+                        <task-list
+                          class="collapsed-section-drop-target"
+                          header-drop-target
+                          [tasks]="[]"
+                          [listId]="'PARENT'"
+                          [listModelId]="section.id"
+                          [appendAfterTaskId]="bySection.dict[section.id]?.at(-1)?.id"
+                        ></task-list>
+                      }
+
                       <ng-container actions>
                         @let sectionAddLabel =
                           T.F.BOARDS.V.ADD_TASK_TO | translate: { title: section.title };
