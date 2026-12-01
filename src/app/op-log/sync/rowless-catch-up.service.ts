@@ -20,7 +20,8 @@ interface RemoteApplyOutcome {
 }
 
 /**
- * Speeds up a long catch-up (a new device joining a long history): a large
+ * Speeds up a long catch-up (a new device joining a long history, or one long
+ * offline): a large
  * remote batch is replayed without its per-op rows (three IndexedDB writes per
  * op, ~90% of the time) and one state cache is saved instead. The cache save
  * also merges the batch's clocks and records its op ids in the same
@@ -34,6 +35,11 @@ interface RemoteApplyOutcome {
  * the apply), the batch is written as pending rows, which blocks sync until the next start
  * (startup replays them on the unchanged cache); ordinary rows retry the
  * archive work in-session. Both are rare storage failures.
+ *
+ * Accepted limit: the #9140 replay fallback (a build that cannot load the
+ * state cache) rebuilds without these ops, as it already does for any synced
+ * op once compaction has pruned its row; it persists nothing, so a fixed build
+ * loads the intact cache again.
  */
 @Injectable({ providedIn: 'root' })
 export class RowlessCatchUpService {
