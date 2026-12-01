@@ -1,7 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { Subject } from 'rxjs';
-import { SyncCatchUpProgressService } from '../../op-log/sync/sync-catch-up-progress.service';
+import {
+  SYNC_CATCH_UP_DIALOG_ID,
+  SyncCatchUpProgressService,
+} from '../../op-log/sync/sync-catch-up-progress.service';
 import { DialogSyncCatchUpComponent } from './dialog-sync-catch-up/dialog-sync-catch-up.component';
 import { SyncBusyService } from './sync-busy.service';
 import { SyncCatchUpDialogService } from './sync-catch-up-dialog.service';
@@ -41,6 +44,7 @@ describe('SyncCatchUpDialogService', () => {
     report(69000);
     report(69000);
     expect(matDialog.open).toHaveBeenCalledOnceWith(DialogSyncCatchUpComponent, {
+      id: SYNC_CATCH_UP_DIALOG_ID,
       data: { changeCount: 69000 },
     });
 

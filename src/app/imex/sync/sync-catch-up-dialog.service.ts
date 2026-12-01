@@ -2,7 +2,10 @@ import { DestroyRef, inject, Injectable } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { filter } from 'rxjs/operators';
-import { SyncCatchUpProgressService } from '../../op-log/sync/sync-catch-up-progress.service';
+import {
+  SYNC_CATCH_UP_DIALOG_ID,
+  SyncCatchUpProgressService,
+} from '../../op-log/sync/sync-catch-up-progress.service';
 import {
   DialogSyncCatchUpComponent,
   DialogSyncCatchUpData,
@@ -48,7 +51,10 @@ export class SyncCatchUpDialogService {
     const dialogRef = this._matDialog.open<
       DialogSyncCatchUpComponent,
       DialogSyncCatchUpData
-    >(DialogSyncCatchUpComponent, { data: { changeCount } });
+    >(DialogSyncCatchUpComponent, {
+      id: SYNC_CATCH_UP_DIALOG_ID,
+      data: { changeCount },
+    });
     this._dialogRef = dialogRef;
     // Closed by the user: stay closed for this download.
     dialogRef.afterClosed().subscribe(() => {

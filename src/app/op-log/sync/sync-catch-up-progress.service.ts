@@ -7,6 +7,13 @@ import { Injectable, signal } from '@angular/core';
 export const LARGE_CATCH_UP_MIN_OPS = 5000;
 
 /**
+ * MatDialog id of the progress dialog. Here, not next to the dialog: the lazily
+ * loaded sync setup checks for it, and any module shared only between that
+ * chunk and the app shell becomes one more script loaded at startup.
+ */
+export const SYNC_CATCH_UP_DIALOG_ID = 'sync-catch-up';
+
+/**
  * Reports a large sync download while it is downloaded and applied, so the UI
  * can explain the wait. The download sets the count; the dialog in `imex/sync`
  * clears it when sync goes idle, which covers every path that downloads.

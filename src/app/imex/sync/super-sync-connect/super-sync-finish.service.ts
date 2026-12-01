@@ -6,7 +6,7 @@ import { concatMap, filter, first, skip } from 'rxjs/operators';
 import { selectAllTasks } from '../../../features/tasks/store/task.selectors';
 import { SyncProviderManager } from '../../../op-log/sync-providers/provider-manager.service';
 import { SyncProviderId } from '../../../op-log/sync-providers/provider.const';
-import { DialogSyncCatchUpComponent } from '../dialog-sync-catch-up/dialog-sync-catch-up.component';
+import { SYNC_CATCH_UP_DIALOG_ID } from '../../../op-log/sync/sync-catch-up-progress.service';
 import { DialogSyncFinishedComponent } from '../dialog-sync-finished/dialog-sync-finished.component';
 import { SyncWrapperService } from '../sync-wrapper.service';
 
@@ -54,7 +54,7 @@ export class SuperSyncFinishService {
     // The download progress dialog is not a step: it closes on its own once
     // sync goes idle, which can be just after this check.
     const isStepOpen = this._matDialog.openDialogs.some(
-      (ref) => !(ref.componentInstance instanceof DialogSyncCatchUpComponent),
+      (ref) => ref.id !== SYNC_CATCH_UP_DIALOG_ID,
     );
     if (isStepOpen) {
       return false;
