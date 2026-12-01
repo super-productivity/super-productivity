@@ -218,8 +218,57 @@
   <mat-card-content>
     <p class="community-warning">{{ T.PLUGINS.COMMUNITY_WARNING | translate }}</p>
 
+    <div class="community-controls">
+      <mat-form-field
+        class="community-search"
+        appearance="outline"
+        subscriptSizing="dynamic"
+      >
+        <mat-label>{{ T.PLUGINS.COMMUNITY_SEARCH | translate }}</mat-label>
+        <input
+          matInput
+          type="search"
+          [value]="communitySearch()"
+          [placeholder]="T.PLUGINS.COMMUNITY_SEARCH | translate"
+          (input)="onCommunitySearchInput($event)"
+        />
+        @if (communitySearch()) {
+          <button
+            mat-icon-button
+            matSuffix
+            (click)="clearCommunitySearch()"
+            [attr.aria-label]="T.G.CLEAR | translate"
+          >
+            <mat-icon>clear</mat-icon>
+          </button>
+        }
+      </mat-form-field>
+
+      <mat-chip-listbox
+        class="community-category-filter"
+        [value]="selectedCommunityCategory()"
+        (change)="onCommunityCategoryChange($event)"
+        [attr.aria-label]="T.PLUGINS.COMMUNITY_FILTER_BY_CATEGORY | translate"
+      >
+        <mat-chip-option value="all">{{
+          T.PLUGINS.COMMUNITY_ALL_CATEGORIES | translate
+        }}</mat-chip-option>
+        @for (category of communityCategories; track category.id) {
+          <mat-chip-option [value]="category.id">{{
+            category.labelKey | translate
+          }}</mat-chip-option>
+        }
+      </mat-chip-listbox>
+    </div>
+
+    @if (filteredCommunityPluginRows().length === 0) {
+      <p class="community-empty">
+        {{ T.PLUGINS.COMMUNITY_NO_RESULTS | translate }}
+      </p>
+    }
+
     <div class="community-plugins-list">
-      @for (row of communityPluginRows(); track row.plugin.name) {
+      @for (row of filteredCommunityPluginRows(); track row.plugin.name) {
         @let plugin = row.plugin;
         <div class="community-plugin-item">
           <h4 class="plugin-name">
@@ -243,6 +292,13 @@
             }
           </p>
           <p class="plugin-desc">{{ plugin.shortDescription }}</p>
+          <p class="plugin-categories">
+            @for (category of plugin.categories; track category) {
+              <span class="plugin-category">{{
+                categoryLabelKey(category) | translate
+              }}</span>
+            }
+          </p>
           @if (row.status === 'installed') {
             <p class="community-plugin-action community-plugin-status">
               <mat-icon>check</mat-icon>

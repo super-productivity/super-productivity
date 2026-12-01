@@ -10,7 +10,8 @@
       "version": "0.3.0",
       "downloadUrl": "https://github.com/Zombiehamser/sp-task-color-plugin/releases/download/v0.3.0/sp-task-color-plugin-0.3.0.zip",
       "sha256": "1e031b01fbe318d5d72345d7ee8e0f494eb8bb76f64aef1337a96c9cdcb7ed0b"
-    }
+    },
+    "categories": ["tasks-planning"]
   },
   {
     "name": "Markdown Notes",
@@ -23,7 +24,8 @@
       "version": "0.1.1",
       "downloadUrl": "https://github.com/Zoriot/sp-markdown-notes/releases/download/v0.1.1/markdown-notes-0.1.1.zip",
       "sha256": "ee3d66a1c9db02c3a7440f5e992a94fe46478b536e3f25d9e3c49dec537fa53a"
-    }
+    },
+    "categories": ["integrations-sync"]
   },
   {
     "name": "Date Range Reporter Plugin",
@@ -31,7 +33,8 @@
     "url": "https://github.com/dougcooper/sp-reporter",
     "author": "dougcooper",
     "authorUrl": "https://github.com/dougcooper",
-    "id": "date-range-reporter"
+    "id": "date-range-reporter",
+    "categories": ["reporting-export"]
   },
   {
     "name": "Archived Tasks Viewer",
@@ -39,7 +42,8 @@
     "url": "https://github.com/baiyina/Archived-Tasks-Viewer",
     "author": "baiyina",
     "authorUrl": "https://github.com/baiyina",
-    "id": "archived-tasks-viewer"
+    "id": "archived-tasks-viewer",
+    "categories": ["reporting-export"]
   },
   {
     "name": "QuestArc",
@@ -52,21 +56,24 @@
       "version": "4.3.1",
       "downloadUrl": "https://github.com/nexumia-de/quest-arc/releases/download/v4.3.1/questarc-4.3.1.zip",
       "sha256": "5d414d6124fb0ab1396d02e19470fe50249b64637f9edd4a8e456b71303a1884"
-    }
+    },
+    "categories": ["fun-wellbeing"]
   },
   {
     "name": "AutoPlan",
     "shortDescription": "Smart non-AI plugin for the automatic scheduling of tasks using priorities assigned automatically based on tags, projects, and time estimation.",
     "url": "https://codeberg.org/00sapo/sp-autoplan",
     "author": "00sapo",
-    "authorUrl": "https://codeberg.org/00sapo"
+    "authorUrl": "https://codeberg.org/00sapo",
+    "categories": ["automation-ai"]
   },
   {
     "name": "Asana Integration",
     "shortDescription": "Provides 2-way sync between SP tasks and Asana tasks.",
     "url": "https://codeberg.org/sinenomine/sp-asana",
     "author": "sinenomine",
-    "authorUrl": "https://codeberg.org/sinenomine"
+    "authorUrl": "https://codeberg.org/sinenomine",
+    "categories": ["integrations-sync"]
   },
   {
     "name": "Auto-Fill Time Spent",
@@ -74,14 +81,16 @@
     "url": "https://github.com/MazenMohamed203/auto-fill-time-spent",
     "author": "MazenMohamed203",
     "authorUrl": "https://github.com/MazenMohamed203",
-    "id": "auto-fill-time-spent"
+    "id": "auto-fill-time-spent",
+    "categories": ["automation-ai"]
   },
   {
     "name": "Obsidian Integration",
     "shortDescription": "Provides 2-way sync between SP tasks and Obsidian tasks.",
     "url": "https://codeberg.org/sinenomine/sp-obsidian/",
     "author": "sinenomine",
-    "authorUrl": "https://codeberg.org/sinenomine"
+    "authorUrl": "https://codeberg.org/sinenomine",
+    "categories": ["integrations-sync"]
   },
   {
     "name": "Super Productivity MCP",
@@ -89,7 +98,8 @@
     "url": "https://github.com/b0x42/Super-Productivity-MCP",
     "author": "b0x42",
     "authorUrl": "https://github.com/b0x42",
-    "id": "super-productivity-mcp"
+    "id": "super-productivity-mcp",
+    "categories": ["automation-ai", "integrations-sync"]
   },
   {
     "name": "Dashboard",
@@ -102,7 +112,8 @@
       "version": "1.10.0",
       "downloadUrl": "https://github.com/ahanel13/sp-dashboard/releases/download/v1.10.0/sp-dashboard.zip",
       "sha256": "360f5a7aed51fe154e7886c350018bfe0c6403493dde7385c0cf6e088cf9f281"
-    }
+    },
+    "categories": ["reporting-export"]
   },
   {
     "name": "Invoicer",
@@ -110,7 +121,8 @@
     "url": "https://github.com/1jamesthompson1/sp-invoicer",
     "author": "1jamesthompson1",
     "authorUrl": "https://github.com/1jamesthompson1",
-    "id": "invoicer"
+    "id": "invoicer",
+    "categories": ["reporting-export"]
   },
   {
     "name": "StudyForge Leaderboard",
@@ -118,14 +130,16 @@
     "url": "https://github.com/dhananajay-030/studyforge-plugin",
     "author": "dhananajay-030",
     "authorUrl": "https://github.com/dhananajay-030",
-    "id": "studyforge-leaderboard"
+    "id": "studyforge-leaderboard",
+    "categories": ["fun-wellbeing", "integrations-sync"]
   },
   {
     "name": "Print Tasks",
     "shortDescription": "Want to go offline but take Super Productivity with you? This plugin provides print layouts for Today, All Tasks, All Projects, by Tag etc.",
     "url": "https://codeberg.org/sinenomine/sp-task-print",
     "author": "sinenomine",
-    "authorUrl": "https://codeberg.org/sinenomine/"
+    "authorUrl": "https://codeberg.org/sinenomine/",
+    "categories": ["reporting-export"]
   },
   {
     "name": "AI Assistant",
@@ -133,7 +147,8 @@
     "url": "https://github.com/ai-eifying/ai-assistant-plugin",
     "author": "ai-eifying",
     "authorUrl": "https://github.com/ai-eifying",
-    "id": "ai-assistant"
+    "id": "ai-assistant",
+    "categories": ["automation-ai"]
   },
   {
     "name": "Memos Sync",
@@ -141,7 +156,8 @@
     "url": "https://github.com/giba0/memos-sync",
     "author": "giba0",
     "authorUrl": "https://github.com/giba0",
-    "id": "memos-sync"
+    "id": "memos-sync",
+    "categories": ["integrations-sync"]
   },
   {
     "name": "YouTrack Importer for SuperProductivity",
@@ -149,7 +165,8 @@
     "url": "https://github.com/coissay/superProductivity-YoutrackPlugin",
     "author": "coissay",
     "authorUrl": "https://github.com/coissay",
-    "id": "youtrack-csv-importer"
+    "id": "youtrack-csv-importer",
+    "categories": ["integrations-sync"]
   },
   {
     "name": "Home Assistant Bridge",
@@ -157,7 +174,8 @@
     "url": "https://github.com/jloops412/ha-super-productivity",
     "author": "jloops412",
     "authorUrl": "https://github.com/jloops412",
-    "id": "home-assistant-bridge"
+    "id": "home-assistant-bridge",
+    "categories": ["integrations-sync", "automation-ai"]
   },
   {
     "name": "Goals Vision Board",
@@ -165,14 +183,16 @@
     "url": "https://github.com/CuriousChipmunk/vision-board-super-productivity",
     "author": "CuriousChipmunk",
     "authorUrl": "https://github.com/CuriousChipmunk",
-    "id": "broader-goals-dashboard"
+    "id": "broader-goals-dashboard",
+    "categories": ["tasks-planning"]
   },
   {
     "name": "sync.md Multi",
     "shortDescription": "Sync multiple SuperProductivity projects with their own markdown files (bidirectional).",
     "url": "https://codeberg.org/fpindado/sync-md-multi",
     "author": "Fernando Pindado",
-    "authorUrl": "https://codeberg.org/fpindado"
+    "authorUrl": "https://codeberg.org/fpindado",
+    "categories": ["integrations-sync"]
   },
   {
     "name": "JSON to Tasks",
@@ -180,7 +200,8 @@
     "url": "https://github.com/nekoritsme/superproductivity-fromjson-totasks",
     "author": "nekoritsme",
     "authorUrl": "https://github.com/nekoritsme",
-    "id": "json-to-tasks"
+    "id": "json-to-tasks",
+    "categories": ["tasks-planning"]
   },
   {
     "name": "Joplin Notes Sync",
@@ -188,7 +209,8 @@
     "url": "https://github.com/BigWebstas/SuperProd-Joplin-Sync",
     "author": "BigWebstas",
     "authorUrl": "https://github.com/BigWebstas",
-    "id": "joplin-notes-sync"
+    "id": "joplin-notes-sync",
+    "categories": ["integrations-sync"]
   },
   {
     "name": "Bulk Add Tasks",
@@ -196,7 +218,8 @@
     "url": "https://github.com/InitialCrow/bulk-add-tasks-plugin",
     "author": "InitialCrow",
     "authorUrl": "https://github.com/InitialCrow",
-    "id": "bulk-add-tasks"
+    "id": "bulk-add-tasks",
+    "categories": ["tasks-planning"]
   },
   {
     "name": "Caffeine Tracker",
@@ -204,7 +227,8 @@
     "url": "https://github.com/BigWebstas/sp-caffiene-tracker",
     "author": "BigWebstas",
     "authorUrl": "https://github.com/BigWebstas",
-    "id": "caffeine-tracker"
+    "id": "caffeine-tracker",
+    "categories": ["fun-wellbeing"]
   },
   {
     "name": "YouGile Integration (SuperGile)",
@@ -217,7 +241,8 @@
       "version": "0.1.1",
       "downloadUrl": "https://github.com/SileboxUnderfined/SuperGile/releases/download/v0.1.1/supergile-0.1.1.zip",
       "sha256": "67ebf31649f745950f38da4f58f6bf43ed73e89fb43d5b1537ff626f78fbca76"
-    }
+    },
+    "categories": ["integrations-sync"]
   },
   {
     "name": "monday.com Issue Provider",
@@ -230,7 +255,8 @@
       "version": "1.0.0",
       "downloadUrl": "https://github.com/Zoriot/sp-monday/releases/download/v1.0.0/sp-monday-1.0.0.zip",
       "sha256": "e4ecd2e726e9f7716e6cd526cf755bc9957f6f0ed342fd62b7df4406d331ba5d"
-    }
+    },
+    "categories": ["integrations-sync"]
   },
   {
     "name": "Timesheet",
@@ -243,7 +269,8 @@
       "version": "2.2.0",
       "downloadUrl": "https://github.com/AshrafByte/sp-timesheet/releases/download/v2.2.0/sp-timesheet-v2.2.0.zip",
       "sha256": "6322b69ae3b08bb31d75b1dd630cb96be0076fec677a8810da92d46ac2129306"
-    }
+    },
+    "categories": ["reporting-export"]
   },
   {
     "name": "Daily Quest",
@@ -256,7 +283,8 @@
       "version": "0.3.0",
       "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/daily-quest-v0.3.0/ridonculous-daily-quest-0.3.0.zip",
       "sha256": "22c91f677dd93faed17a7fb78af682da3d13f3c0d8cea293d9cbd9c7c991c9c4"
-    }
+    },
+    "categories": ["fun-wellbeing"]
   },
   {
     "name": "Stadium Mode",
@@ -269,7 +297,8 @@
       "version": "0.4.0",
       "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/stadium-mode-v0.4.0/ridonculous-stadium-mode-0.4.0.zip",
       "sha256": "bc0b07947d2be371471fc50ac2359683c54deff4ffc0d8deb737d96f0d7d69a8"
-    }
+    },
+    "categories": ["fun-wellbeing"]
   },
   {
     "name": "Cat Court",
@@ -282,7 +311,8 @@
       "version": "0.1.0",
       "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/procrastination-court-v0.1.0/ridonculous-procrastination-court-0.1.0.zip",
       "sha256": "9b7f63070a3f7291e0784a1a88282cce0957528ec04ef386476759f467b38ee9"
-    }
+    },
+    "categories": ["fun-wellbeing"]
   },
   {
     "name": "Desk Pet",
@@ -295,7 +325,8 @@
       "version": "0.3.0",
       "downloadUrl": "https://github.com/super-productivity/ridonculous/releases/download/desk-pet-v0.3.0/ridonculous-desk-pet-0.3.0.zip",
       "sha256": "07489a9b3ba1f7e6c4702240d3848ca824ce70c7730d9b5b2ee1ecb8745100f0"
-    }
+    },
+    "categories": ["fun-wellbeing"]
   },
   {
     "name": "Deadlines",
@@ -308,7 +339,8 @@
       "version": "0.0.1",
       "downloadUrl": "https://github.com/Jontata/deadlines-plugin/releases/download/v0.0.1/deadlines-plugin-0.0.1.zip",
       "sha256": "e7b147b25dbda9b232fff0bdb51b773a11a528d647e93bc34e2bf5e02d2ec6b7"
-    }
+    },
+    "categories": ["tasks-planning"]
   },
   {
     "name": "Gamify",
@@ -321,6 +353,7 @@
       "version": "1.1.1",
       "downloadUrl": "https://github.com/ptrckmgl/sp-gamify/releases/download/v1.1.1/sp-gamify.zip",
       "sha256": "6471e6b58b6557bf957772aec9afaa0529fc05554a7048fce19bca50845d728e"
-    }
+    },
+    "categories": ["fun-wellbeing"]
   }
 ]

@@ -24,9 +24,21 @@ import {
 import { MatSlideToggle, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { MatIcon } from '@angular/material/icon';
 import { MatButton, MatIconButton } from '@angular/material/button';
-import { MatChip, MatChipSet } from '@angular/material/chips';
+import {
+  MatChip,
+  MatChipListbox,
+  MatChipListboxChange,
+  MatChipOption,
+  MatChipSet,
+} from '@angular/material/chips';
 import { MatTooltip } from '@angular/material/tooltip';
-import { MatError } from '@angular/material/form-field';
+import {
+  MatError,
+  MatFormField,
+  MatLabel,
+  MatSuffix,
+} from '@angular/material/form-field';
+import { MatInput } from '@angular/material/input';
 import { MatDialog } from '@angular/material/dialog';
 import { openBuildPluginDialog } from '../dialog-build-plugin/open-build-plugin-dialog';
 import { confirmPluginInstall } from '../confirm-plugin-install';
@@ -59,7 +71,9 @@ import { renderDataSharingHtml } from '../../util/plugin-data-sharing.util';
 import { environment } from '../../../../environments/environment';
 import { Capacitor } from '@capacitor/core';
 import {
+  COMMUNITY_PLUGIN_CATEGORY_IDS,
   CommunityPlugin,
+  CommunityPluginCategoryId,
   CommunityPluginDownloadError,
   CommunityPluginDownloadFailure,
   CommunityPluginRelease,
@@ -74,6 +88,14 @@ const COMMUNITY_DOWNLOAD_ERROR_KEYS: Record<CommunityPluginDownloadFailure, stri
   hashMismatch: T.PLUGINS.COMMUNITY_HASH_MISMATCH,
   manifestMismatch: T.PLUGINS.COMMUNITY_MANIFEST_MISMATCH,
 };
+
+const COMMUNITY_CATEGORY_LABEL_KEYS = new Map<CommunityPluginCategoryId, string>([
+  ['tasks-planning', T.PLUGINS.COMMUNITY_CATEGORY_TASKS_PLANNING],
+  ['reporting-export', T.PLUGINS.COMMUNITY_CATEGORY_REPORTING_EXPORT],
+  ['integrations-sync', T.PLUGINS.COMMUNITY_CATEGORY_INTEGRATIONS_SYNC],
+  ['automation-ai', T.PLUGINS.COMMUNITY_CATEGORY_AUTOMATION_AI],
+  ['fun-wellbeing', T.PLUGINS.COMMUNITY_CATEGORY_FUN_WELLBEING],
+]);
 
 /**
  * The app's Chinese codes stand for scripts, not regions: `zh` is Simplified
@@ -124,8 +146,14 @@ const getLanguageName = (
     MatButton,
     MatIconButton,
     MatChip,
+    MatChipListbox,
+    MatChipOption,
     MatChipSet,
     MatError,
+    MatFormField,
+    MatInput,
+    MatLabel,
+    MatSuffix,
     MatTooltip,
     TranslatePipe,
     PluginIconComponent,
@@ -165,6 +193,14 @@ export class PluginManagementComponent {
     ),
   );
 
+  readonly communityCategories = COMMUNITY_PLUGIN_CATEGORY_IDS.map((id) => ({
+    id,
+    labelKey: COMMUNITY_CATEGORY_LABEL_KEYS.get(id) ?? id,
+  }));
+
+  readonly communitySearch = signal('');
+  readonly selectedCommunityCategory = signal<CommunityPluginCategoryId | 'all'>('all');
+
   /** Versions of uploaded plugins, by id; listed entries are matched against these. */
   private readonly _uploadedPluginVersions = computed(() => {
     const versions = new Map<string, string>();
@@ -183,6 +219,22 @@ export class PluginManagementComponent {
         ? getCommunityPluginStatus(plugin, versions.get(plugin.id))
         : 'notInstalled';
       return { plugin, status };
+    });
+  });
+
+  readonly filteredCommunityPluginRows = computed(() => {
+    const query = this.communitySearch().trim().toLocaleLowerCase();
+    const category = this.selectedCommunityCategory();
+    return this.communityPluginRows().filter(({ plugin }) => {
+      if (category !== 'all' && !plugin.categories.includes(category)) {
+        return false;
+      }
+      if (!query) {
+        return true;
+      }
+      return [plugin.name, plugin.shortDescription, plugin.author].some((text) =>
+        text.toLocaleLowerCase().includes(query),
+      );
     });
   });
 
@@ -267,6 +319,23 @@ export class PluginManagementComponent {
   // Upload state
   readonly isUploading = signal<boolean>(false);
   readonly uploadError = signal<string | null>(null);
+
+  onCommunitySearchInput(event: Event): void {
+    this.communitySearch.set((event.target as HTMLInputElement).value);
+  }
+
+  clearCommunitySearch(): void {
+    this.communitySearch.set('');
+  }
+
+  onCommunityCategoryChange(event: MatChipListboxChange): void {
+    const value = event.value as CommunityPluginCategoryId | 'all' | null | undefined;
+    this.selectedCommunityCategory.set(value ?? 'all');
+  }
+
+  categoryLabelKey(category: CommunityPluginCategoryId): string {
+    return COMMUNITY_CATEGORY_LABEL_KEYS.get(category) ?? category;
+  }
 
   onPluginToggle(plugin: PluginInstance, event: MatSlideToggleChange): void {
     if (event.checked) {

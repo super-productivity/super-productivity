@@ -119,6 +119,28 @@ mat-error {
   color: var(--text-color-muted);
 }
 
+.community-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+}
+
+.community-search {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
+.community-category-filter {
+  flex: 1 1 auto;
+}
+
+.community-empty {
+  margin: var(--s2) 0;
+  color: var(--text-color-muted);
+}
+
 .install-actions {
   display: flex;
   flex-wrap: wrap;
@@ -203,6 +225,21 @@ mat-error {
     line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
+  }
+
+  .plugin-categories {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-half);
+    margin: 0;
+  }
+
+  .plugin-category {
+    padding: 2px var(--s);
+    border-radius: 999px;
+    background: var(--bg-lighter);
+    color: var(--text-color-muted);
+    font-size: 12px;
   }
 }
 

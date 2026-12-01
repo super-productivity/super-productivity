@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const {
   validateCommunityPlugins,
   verifyRelease,
+  CATEGORY_IDS,
   LISTING_PATH,
   MAX_PLUGIN_ZIP_SIZE,
 } = require('./verify-community-plugins');
@@ -18,6 +19,7 @@ const entry = (overrides = {}) => ({
   shortDescription: 'Does things.',
   url: 'https://github.com/someone/plugin',
   author: 'someone',
+  categories: ['tasks-planning'],
   ...overrides,
 });
 
@@ -48,6 +50,38 @@ test('uses the same ZIP size limit as the app', () => {
 
 test('accepts link-only and installable entries', () => {
   assert.deepEqual(validateCommunityPlugins([entry(), listed]), []);
+});
+
+test('uses the same category ids as the app', () => {
+  const src = fs.readFileSync(
+    path.join(__dirname, '../src/app/plugins/util/community-plugin.util.ts'),
+    'utf8',
+  );
+  const match = src.match(/COMMUNITY_PLUGIN_CATEGORY_IDS = \[([\s\S]*?)\] as const/);
+  assert.ok(match, 'COMMUNITY_PLUGIN_CATEGORY_IDS not found');
+  const appIds = [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual([...CATEGORY_IDS].sort(), appIds.sort());
+});
+
+test('requires at least one known category, without duplicates', () => {
+  assert.match(
+    validateCommunityPlugins([entry({ categories: [] })])[0],
+    /non-empty array/,
+  );
+  assert.match(
+    validateCommunityPlugins([entry({ categories: ['unknown'] })])[0],
+    /unknown category/,
+  );
+  const duplicates = validateCommunityPlugins([
+    entry({ categories: ['tasks-planning', 'tasks-planning'] }),
+  ]);
+  assert.match(duplicates[0], /duplicate category/);
+  assert.deepEqual(
+    validateCommunityPlugins([
+      entry({ categories: ['tasks-planning', 'automation-ai'] }),
+    ]),
+    [],
+  );
 });
 
 test('rejects unknown keys, e.g. the dropped "stars"', () => {
