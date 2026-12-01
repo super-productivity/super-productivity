@@ -355,6 +355,42 @@ finish-day-btn,
   margin-bottom: var(--s3);
 }
 
+// A board needs the width a saved Kanban view gets, not the narrow centred
+// task-list wrapper. Only the board mode breaks out.
+.task-list-wrapper.is-sections-board {
+  max-width: none;
+  margin: 0;
+  padding: 0 var(--s2);
+}
+
+// The same sections, side by side instead of stacked, with horizontal scroll.
+.sections-wrapper.is-horizontal-board {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--s2);
+  // Always scrollable: once the sections no longer fit (side panel open,
+  // narrow window) each keeps its minimum width and the row scrolls, with a
+  // visible scrollbar so the hidden columns are discoverable.
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding-bottom: var(--s);
+
+  .no-section,
+  .section-container {
+    flex: 1 0 clamp(280px, 28vw, 520px);
+    min-width: 280px;
+    margin-bottom: 0;
+  }
+
+  // Tasks without a section have no header: invisible padding of one section
+  // header (bar + its 1px line) lines their first task up with the others.
+  .no-section {
+    padding-top: calc(var(--bar-height) + 1px);
+  }
+}
+
 // Header icon buttons (section/group "+" and menu) stay hidden until the
 // header is hovered or focused, so long lists don't fill up with icons.
 @mixin header-buttons-on-hover($buttons) {

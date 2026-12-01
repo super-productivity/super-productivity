@@ -5,6 +5,8 @@ import { ProjectTaskPageComponent } from './project-task-page.component';
 import { WorkContextService } from '../../features/work-context/work-context.service';
 import { ProjectService } from '../../features/project/project.service';
 import { PlainspaceClaimPoolService } from '../../features/plainspace/plainspace-claim-pool.service';
+import { GlobalConfigService } from '../../features/config/global-config.service';
+import { signal } from '@angular/core';
 import {
   PlainspaceSharedTask,
   PlainspaceTeamOverview,
@@ -66,6 +68,10 @@ describe('ProjectTaskPageComponent Plainspace task visibility', () => {
         {
           provide: PlainspaceClaimPoolService,
           useValue: { teamOverviewForProject$: () => team$ },
+        },
+        {
+          provide: GlobalConfigService,
+          useValue: { appFeatures: signal({ isBoardsEnabled: false }) },
         },
       ],
     }).overrideTemplate(ProjectTaskPageComponent, '');

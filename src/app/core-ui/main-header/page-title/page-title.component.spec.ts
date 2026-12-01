@@ -165,7 +165,10 @@ describe('PageTitleComponent', () => {
     },
     {
       provide: GlobalConfigService,
-      useValue: { cfg: () => ({ keyboard: {} }) },
+      useValue: {
+        cfg: () => ({ keyboard: {} }),
+        appFeatures: () => ({ isBoardsEnabled: false }),
+      },
     },
     // The rendering specs below mount the real template, whose `| translate`
     // needs more of TranslateService than `instant`.

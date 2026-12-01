@@ -323,6 +323,14 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
     this.customizerService.groupTasksBySelectedGroup(this.laterTodayTasks()),
   );
   undoneTasks = input.required<TaskWithSubTasks[]>();
+  // Project/Today board mode: the same sections, side by side instead of stacked.
+  isSectionsBoard = input<boolean>(false);
+  // Same rule as the Kanban board (BoardComponent.isListLayout): on a phone the
+  // columns stack and read like the task list, so the board falls back to the
+  // stacked sections. The project's stored view stays as it is.
+  readonly isBoardLayout = computed(
+    () => this.isSectionsBoard() && !this.layoutService.isXs(),
+  );
   customizedUndoneTasks = toSignal(
     this.customizerService.customizeUndoneTasks(toObservable(this.undoneTasks)),
     { initialValue: INITIAL_CUSTOMIZED_UNDONE_TASKS },
