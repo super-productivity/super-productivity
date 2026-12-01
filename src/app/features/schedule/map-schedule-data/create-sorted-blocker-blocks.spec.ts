@@ -6,6 +6,7 @@ import {
   TaskRepeatCfg,
 } from '../../task-repeat-cfg/task-repeat-cfg.model';
 import { getDbDateStr } from '../../../util/get-db-date-str';
+import { findSpringForwardSunday } from '../../tasks/dst.test-helper';
 import { BlockedBlockType, ScheduleCalendarMapEntry } from '../schedule.model';
 /* eslint-disable @typescript-eslint/naming-convention */
 
@@ -998,6 +999,51 @@ describe('createBlockerBlocks()', () => {
         .filter((e) => e.type === BlockedBlockType.ScheduledRepeatProjection)
         .map((e) => e.start);
       expect(projectionStarts).toEqual([new Date(2026, 5, 13, 2).getTime()]);
+    });
+
+    it('shows only the concrete repeat instance just after day start on a spring-forward day', () => {
+      const transition = findSpringForwardSunday(2026);
+      if (!transition) {
+        pending('This timezone has no spring-forward transition');
+        return;
+      }
+      const { sunday, missingHour } = transition;
+      const dayStartHour = missingHour + 2;
+      const startTime = `${String(dayStartHour).padStart(2, '0')}:30`;
+      const due = new Date(sunday);
+      due.setHours(dayStartHour, 30);
+      const previousDay = new Date(sunday);
+      previousDay.setDate(previousDay.getDate() - 1);
+      previousDay.setHours(12);
+      const cfg: TaskRepeatCfg = {
+        ...DUMMY_REPEATABLE_TASK,
+        repeatCycle: 'DAILY',
+        startTime,
+      };
+      const instance = {
+        ...BASE_REMINDER_TASK(startTime),
+        repeatCfgId: cfg.id,
+        dueWithTime: due.getTime(),
+      };
+
+      const entries = createSortedBlockerBlocks(
+        [instance],
+        [cfg],
+        [],
+        undefined,
+        undefined,
+        previousDay.getTime(),
+        3,
+        undefined,
+        hours(dayStartHour),
+      ).flatMap((block) => block.entries);
+
+      expect(entries.filter((e) => e.start === due.getTime()).map((e) => e.type)).toEqual(
+        [BlockedBlockType.ScheduledTask],
+      );
+      expect(
+        entries.some((e) => e.type === BlockedBlockType.ScheduledRepeatProjection),
+      ).toBeTrue();
     });
 
     it('projects the next logical day while still before the day boundary (#3378)', () => {

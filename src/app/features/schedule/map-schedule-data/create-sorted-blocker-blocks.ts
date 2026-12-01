@@ -15,7 +15,10 @@ import {
 import { getTaskRepeatCfgsForExactDayCached } from '../../task-repeat-cfg/store/get-task-repeat-cfgs-for-exact-day-cached.util';
 import { isSameDay } from '../../../util/is-same-day';
 import { getDbDateStr } from '../../../util/get-db-date-str';
-import { getRepeatDueWithTime } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
+import {
+  getLogicalDayOfTimestamp,
+  getRepeatDueWithTime,
+} from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 const PROJECTION_DAYS: number = 30;
 
 export const createSortedBlockerBlocks = (
@@ -81,9 +84,8 @@ const createBlockerBlocksForScheduledRepeatProjections = (
   scheduledTasks.forEach((task) => {
     if (task.repeatCfgId) {
       // logical day: a late-night instance (#3378) sits on the next calendar day
-      concreteInstanceDays.add(
-        `${task.repeatCfgId}|${getDbDateStr(task.dueWithTime - startOfNextDayDiffMs)}`,
-      );
+      const day = getLogicalDayOfTimestamp(task.dueWithTime, startOfNextDayDiffMs);
+      concreteInstanceDays.add(`${task.repeatCfgId}|${day}`);
     }
   });
 
