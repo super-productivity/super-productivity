@@ -49,7 +49,7 @@ const DEFAULT_VIEW_TAGS = [IMPORTANT_TAG, URGENT_TAG, IN_PROGRESS_TAG];
   animations: [expandOutOnlyAnimation],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    '[style.--cols]': 'boardCfg().cols',
+    '[style.--cols]': 'gridCols()',
     // One column reads like a task list: list width, centered.
     '[class.isSingleColumn]': 'boardCfg().cols <= 1',
     '[class.isListLayout]': 'isListLayout()',
@@ -67,6 +67,20 @@ export class BoardComponent {
   boardCfg = input.required<BoardCfg>();
   private _panels = viewChildren(BoardPanelComponent);
   private _panelElements = viewChildren(BoardPanelComponent, { read: ElementRef });
+
+  // A view always draws something: if no panel is left to show (the last
+  // visible one was deleted), all of them show.
+  readonly visiblePanels = computed(() => {
+    const { panels } = this.boardCfg();
+    const visible = panels.filter((panel) => !panel.isHidden);
+    return visible.length ? visible : panels;
+  });
+  // A hidden column leaves no gap in the grid.
+  readonly gridCols = computed(() => {
+    const { cols, panels } = this.boardCfg();
+    const nrOfVisible = this.visiblePanels().length;
+    return nrOfVisible < panels.length ? Math.min(cols, nrOfVisible) : cols;
+  });
 
   async adjacentPanel(sourceId: string, event: BoardPanelNavigation): Promise<void> {
     const panels = this._panels();
@@ -152,7 +166,7 @@ export class BoardComponent {
   // that would write such a tag are refused (BoardPanelComponent).
   missingTagIds = computed(() => {
     const existing = this._viewCtx.tagIdSet();
-    const allPanelTagIds = this.boardCfg().panels.flatMap((panel) => [
+    const allPanelTagIds = this.visiblePanels().flatMap((panel) => [
       ...(panel.includedTagIds || []),
       ...(panel.excludedTagIds || []),
     ]);

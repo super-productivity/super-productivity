@@ -383,6 +383,20 @@ describe('getViewUpdates', () => {
     expect(updates?.panels?.[0].title).toBe('Renamed');
   });
 
+  it('saves hiding a panel, with the task order it has now', () => {
+    const current = {
+      ...board,
+      panels: [{ ...board.panels[0], taskIds: ['t2', 't1'] }, board.panels[1]],
+    };
+    const saved = {
+      ...board,
+      panels: [{ ...board.panels[0], isHidden: true }, board.panels[1]],
+    };
+    const updates = getViewUpdates(board, saved, current);
+    expect(updates?.panels?.[0].isHidden).toBeTrue();
+    expect(updates?.panels?.[0].taskIds).toEqual(['t2', 't1']);
+  });
+
   it('leaves out unchanged panels, so a synced reorder stays', () => {
     const current = { ...board, panels: [{ ...board.panels[0], taskIds: ['t2'] }] };
     expect(getViewUpdates(board, { ...board, title: 'W' }, current)).toEqual({
