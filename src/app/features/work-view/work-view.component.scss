@@ -385,9 +385,9 @@ finish-day-btn,
   }
 
   // Tasks without a section have no header: invisible padding of one section
-  // header (bar + its 1px line) lines their first task up with the others.
+  // header (bar height, minus the row border offset) lines their rows up.
   .no-section {
-    padding-top: calc(var(--bar-height) + 1px);
+    padding-top: calc(var(--bar-height) - 2px);
   }
 }
 
