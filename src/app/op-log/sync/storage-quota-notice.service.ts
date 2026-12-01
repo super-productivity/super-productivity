@@ -4,6 +4,10 @@ import { SyncWrapperService } from '../../imex/sync/sync-wrapper.service';
 import { T } from '../../t.const';
 import { isStorageQuotaError } from './sync-error-utils';
 
+// A blocked account is rejected on every upload, i.e. after every change
+// (hosted server, 2026-11: 50-80 rejections per account and day).
+const REMIND_INTERVAL_MS = 60 * 60 * 1000;
+
 /**
  * Tells the user their sync account is full and offers the way out.
  *
@@ -11,10 +15,6 @@ import { isStorageQuotaError } from './sync-error-utils';
  * second full-state op, and routine sync never uploads one (#9962). Force
  * Overwrite replaces the stored history with one snapshot of this device.
  */
-// A blocked account is rejected on every upload, i.e. after every change
-// (hosted server, 2026-11: 50-80 rejections per account and day).
-const REMIND_INTERVAL_MS = 60 * 60 * 1000;
-
 @Injectable({ providedIn: 'root' })
 export class StorageQuotaNoticeService {
   private _snackService = inject(SnackService);
