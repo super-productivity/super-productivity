@@ -339,6 +339,7 @@ const SHARED_FIELDS: Readonly<Record<string, Readonly<Record<string, string>>>> 
 /** App services whose whole in-memory state devices share on purpose, with the reason. */
 const SHARED_CLASSES: Readonly<Record<string, string>> = {
   SuperSyncStatusService: 'a UI indicator the sync path only writes to',
+  SyncCatchUpProgressService: 'a UI indicator the sync path only writes to',
   ImexViewService:
     'the data-import flag, set only while a backup import runs in one step',
   UserInputWaitStateService: 'set while a dialog waits; recorded dialogs close at once',
