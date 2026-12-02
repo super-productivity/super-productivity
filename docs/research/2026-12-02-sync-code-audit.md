@@ -6,7 +6,7 @@ The first two fixes I would prioritize are file-provider encryption changes and 
 
 ## Findings reproduced on this revision
 
-**Fixed since the snapshot:** the sync.md uppercase checkbox (`fix(sync-md)`), the Dropbox retry report (`fix(dropbox)`) and archive rotation (`fix(archive)`), each with a test that failed before the fix. The other findings remain open.
+**Fixed since the snapshot:** the sync.md uppercase checkbox (`fix(sync-md)`), the Dropbox retry report (`fix(dropbox)`), archive rotation (`fix(archive)`) and the stale-device file encryption change (#12189: the change now syncs first and aborts if that sync fails; a peer upload in the seconds between the two can still be overwritten), each with a test that failed before the fix. The other findings remain open.
 
 | Priority                                      | What a user sees                                                                                                           | Evidence                                                                                                                                 |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
