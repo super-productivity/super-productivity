@@ -72,7 +72,7 @@ test.describe('@webdav @encryption WebDAV encryption change on a stale device', 
     await workViewPageC.waitForTaskList();
     await syncPageC.setupWebdavSync({
       ...WEBDAV_CONFIG,
-      isEncryptionEnabled: true,
+      encryptAtSetup: true,
       encryptionPassword: ENCRYPTION_PASSWORD,
     });
     await syncPageC.triggerSync();
