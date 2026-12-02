@@ -208,7 +208,15 @@ export class AddTaskBarParserService {
 
       if (parseResult.taskChanges.dueWithTime) {
         const dueDateObj = new Date(parseResult.taskChanges.dueWithTime);
-        dueDate = getDbDateStr(dueDateObj);
+        // A bare time ("@3pm", "@midnight") on a bar opened for a future day
+        // (Planner) belongs to that day, not to its next occurrence from now. Only
+        // `defaultDate`: `currentState.date` may hold an earlier parse's day.
+        const isTimeForDefaultDay =
+          parseResult.taskChanges.isDueTimeOnly &&
+          !isDateExplicitlyCleared &&
+          !!defaultDate &&
+          defaultDate > this._dateService.todayStr();
+        dueDate = isTimeForDefaultDay ? defaultDate! : getDbDateStr(dueDateObj);
 
         if (parseResult.taskChanges.hasPlannedTime !== false) {
           const hours = dueDateObj.getHours().toString().padStart(2, '0');
@@ -220,13 +228,15 @@ export class AddTaskBarParserService {
 
           if (timeStr !== '00:00') {
             dueTime = timeStr;
-            // The bar holds logical days: a time before a custom day start
-            // ("@2am" typed at 22:00) is tonight, the late night of today (#12012)
-            dueDate = getLogicalDayForClockTime(
-              timeStr,
-              dueDateObj,
-              this._dateService.getStartOfNextDayDiffMs(),
-            );
+            if (!isTimeForDefaultDay) {
+              // The bar holds logical days: a time before a custom day start
+              // ("@2am" typed at 22:00) is tonight, the late night of today (#12012)
+              dueDate = getLogicalDayForClockTime(
+                timeStr,
+                dueDateObj,
+                this._dateService.getStartOfNextDayDiffMs(),
+              );
+            }
           }
         }
       } else if (defaultDueDate) {

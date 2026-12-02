@@ -432,6 +432,12 @@ interface ShortSyntaxMarkers {
    * would inherit the shift for every later occurrence, where the time exists.
    */
   dueTimeStr?: string;
+  /**
+   * The due syntax was a clock time with no day of its own ("@3pm", "@15",
+   * "@18h"), so dueWithTime holds the next occurrence from now. A caller that
+   * already has a day (the planner's add bar) can put the time on that day.
+   */
+  isDueTimeOnly?: boolean;
 }
 
 export const shortSyntax = async (
@@ -988,6 +994,7 @@ const parseShortSyntaxDate = async (
         return null;
       }
       let consumedLength = 1 + hourMatch[0].length;
+      let isTimeOnly = true;
       // A day right after the time sets the day: "@18h demain"
       const rest = rr[0].substring(consumedLength);
       const day = dateParser.parse(rest, now, { forwardDate: true })[0];
@@ -996,12 +1003,13 @@ const parseShortSyntaxDate = async (
         date.setHours(hours, minutes, 0, 0);
         due = date.getTime();
         consumedLength += day.index + day.text.length;
+        isTimeOnly = false;
       }
       const ranges = consume(rr[0].substring(0, consumedLength));
       return {
         changes: isDeadline
           ? { deadlineWithTime: due, deadlineDay: null, hasDeadlineTime: true }
-          : { dueWithTime: due, dueDay: null },
+          : { dueWithTime: due, dueDay: null, isDueTimeOnly: isTimeOnly },
         ranges,
       };
     }
@@ -1042,6 +1050,7 @@ const parseShortSyntaxDate = async (
             dueWithTime: due,
             dueDay: null,
             ...(hasPlannedTime ? {} : { hasPlannedTime: false }),
+            isDueTimeOnly: isTimeOnlyChronoMatch(parsedDateResult),
           },
           ranges,
         };
@@ -1080,7 +1089,7 @@ const parseShortSyntaxDate = async (
           };
         } else {
           return {
-            changes: { dueWithTime: due.getTime(), dueDay: null },
+            changes: { dueWithTime: due.getTime(), dueDay: null, isDueTimeOnly: true },
             ranges,
           };
         }

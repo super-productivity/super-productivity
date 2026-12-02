@@ -2216,6 +2216,54 @@ describe('AddTaskBarParserService', () => {
       expect(realState.state().date).toBe(getDbDateStr(gap.sunday));
       expect(realState.state().time).toBe(`0${dayStartHour}:30`);
     });
+
+    // Planner: the bar opened for a future day gets that day as default. A bare
+    // time typed there belongs to that day, not to its next occurrence from now.
+    describe('bare time on a future default day', () => {
+      const parseAtWedAfternoon = async (
+        text: string,
+        defaultDate: string,
+      ): Promise<void> => {
+        jasmine.clock().install();
+        jasmine.clock().mockDate(new Date(2026, 5, 10, 16, 0));
+        try {
+          await parse(text, defaultDate);
+        } finally {
+          jasmine.clock().uninstall();
+        }
+      };
+
+      ['Call @3pm', 'Call @15', 'Call @15h'].forEach((text) => {
+        it(`should put "${text}" on the future day`, async () => {
+          await parseAtWedAfternoon(text, '2026-06-14');
+
+          expect(realState.state().date).toBe('2026-06-14');
+          expect(realState.state().time).toBe('15:00');
+        });
+      });
+
+      // 00:00 reads as "no time", but the day must still be the future one
+      it('should put "@midnight" on the future day', async () => {
+        await parseAtWedAfternoon('Call @midnight', '2026-06-14');
+
+        expect(realState.state().date).toBe('2026-06-14');
+        expect(realState.state().time).toBeNull();
+      });
+
+      it('should let an explicit day win over the future day', async () => {
+        await parseAtWedAfternoon('Call @tomorrow 3pm', '2026-06-14');
+
+        expect(realState.state().date).toBe('2026-06-11');
+        expect(realState.state().time).toBe('15:00');
+      });
+
+      it('should still roll a passed time to tomorrow when the default day is today', async () => {
+        await parseAtWedAfternoon('Call @3pm', '2026-06-10');
+
+        expect(realState.state().date).toBe('2026-06-11');
+        expect(realState.state().time).toBe('15:00');
+      });
+    });
   });
 
   describe('syntax highlight ranges', () => {
