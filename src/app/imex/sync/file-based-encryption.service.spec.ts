@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { FileBasedEncryptionService } from './file-based-encryption.service';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
 import { StateSnapshotService } from '../../op-log/backup/state-snapshot.service';
@@ -165,6 +165,23 @@ describe('FileBasedEncryptionService', () => {
         expect(mockAdapter.uploadSnapshot).not.toHaveBeenCalled();
         expect(mockProviderManager.setProviderConfig).not.toHaveBeenCalled();
       });
+    });
+
+    it('should wait for a running sync before starting its own', async () => {
+      const runningSyncDone$ = new Subject<void>();
+      const accessor = Object.getOwnPropertyDescriptor(
+        mockSyncWrapper,
+        'afterCurrentSyncDoneOrSyncDisabled$',
+      )!.get as jasmine.Spy;
+      accessor.and.returnValue(runningSyncDone$);
+
+      const enabling = service.enableEncryption('new-password');
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(mockSyncWrapper.sync).not.toHaveBeenCalled();
+
+      runningSyncDone$.next();
+      await enabling;
+      expect(mockSyncWrapper.sync).toHaveBeenCalledTimes(1);
     });
 
     it('should leave the remote untouched when that sync ends in a conflict', async () => {
