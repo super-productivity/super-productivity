@@ -13,6 +13,19 @@
     }
   },
   {
+    "name": "Completed Tasks Report",
+    "shortDescription": "Review completed and archived tasks by project and completion day. Preview the report in Super Productivity and save it as HTML or PDF.",
+    "url": "https://github.com/Zombiehamser/sp-completed-tasks-report-plugin",
+    "author": "Zombiehamser",
+    "authorUrl": "https://github.com/Zombiehamser",
+    "id": "completed-task-report",
+    "release": {
+      "version": "1.2.0",
+      "downloadUrl": "https://github.com/Zombiehamser/sp-completed-tasks-report-plugin/releases/download/v1.2.0/completed-task-report-1.2.0.zip",
+      "sha256": "bae7b4918ce08925f37b965e6e5c125bad829be465e9a1be9c7fa7934e217b0a"
+    }
+  },
+  {
     "name": "Markdown Notes",
     "shortDescription": "Read-only viewer for Markdown and Obsidian notes from a local folder, grouped by directory and rendered in a side panel.",
     "url": "https://github.com/Zoriot/sp-markdown-notes",
