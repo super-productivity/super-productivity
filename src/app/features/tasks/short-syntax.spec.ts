@@ -607,6 +607,55 @@ describe('shortSyntax', () => {
       expect(r).toEqual(undefined);
     });
 
+    // #12126: on a title edit, #words that are not parsed as tags must not clear the tags
+    it('should keep the tags in replace mode when the title starts with a numeric #', async () => {
+      const t = {
+        ...TASK,
+        title: '#5401 Example task edited',
+        tagIds: ['blu_id'],
+      };
+      const r = await shortSyntax(t, CONFIG, ALL_TAGS, undefined, undefined, 'replace');
+
+      expect(r).toEqual(undefined);
+    });
+
+    it('should keep the tags in replace mode for the issue references of an issue task', async () => {
+      const t = {
+        ...TASK,
+        issueId: '42',
+        title: '#42 Fix regression from #1234',
+        tagIds: ['blu_id', 'bla_id'],
+      };
+      const r = await shortSyntax(t, CONFIG, ALL_TAGS, undefined, undefined, 'replace');
+
+      expect(r).toEqual(undefined);
+    });
+
+    it('should keep the tags in replace mode when a # is glued to a word', async () => {
+      const t = {
+        ...TASK,
+        title: 'Fun title#blu',
+        tagIds: ['bla_id'],
+      };
+      const r = await shortSyntax(t, CONFIG, ALL_TAGS, undefined, undefined, 'replace');
+
+      expect(r).toEqual(undefined);
+    });
+
+    it('should still replace the tags in replace mode when a real tag follows a numeric #', async () => {
+      const t = {
+        ...TASK,
+        title: '#5401 Example task #blu',
+        tagIds: ['bla_id'],
+      };
+      const r = await shortSyntax(t, CONFIG, ALL_TAGS, undefined, undefined, 'replace');
+
+      expect(r?.taskChanges).toEqual({
+        title: '#5401 Example task',
+        tagIds: ['blu_id'],
+      });
+    });
+
     it('should still parse non-numeric existing #tags in issue task titles', async () => {
       const t = {
         ...TASK,
