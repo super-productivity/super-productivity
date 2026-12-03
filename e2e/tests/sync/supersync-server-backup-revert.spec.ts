@@ -56,7 +56,7 @@ const wipeUserSyncData = async (token: string): Promise<void> => {
  */
 const runSql = (sql: string): string => {
   return execSync(
-    'docker compose -f docker-compose.yaml exec -T db psql -U supersync supersync_db -t -A -c ' +
+    './scripts/compose.sh -f docker-compose.yaml exec -T db psql -U supersync supersync_db -t -A -c ' +
       JSON.stringify(sql),
     { encoding: 'utf-8', timeout: 10000 },
   ).trim();
@@ -108,7 +108,7 @@ const dumpUserData = (userId: number): string => {
     // COPY ... TO STDOUT emits the standard psql text format; piping it back
     // through COPY ... FROM STDIN below round-trips the rows exactly.
     const copyData = execSync(
-      'docker compose -f docker-compose.yaml exec -T db psql -U supersync supersync_db -c ' +
+      './scripts/compose.sh -f docker-compose.yaml exec -T db psql -U supersync supersync_db -c ' +
         JSON.stringify(
           `COPY (SELECT * FROM ${table} WHERE user_id = ${userId}) TO STDOUT`,
         ),
@@ -128,7 +128,7 @@ const dumpUserData = (userId: number): string => {
  */
 const restoreUserData = (dumpPath: string): void => {
   execSync(
-    `cat ${dumpPath} | docker compose -f docker-compose.yaml exec -T db ` +
+    `cat ${dumpPath} | ./scripts/compose.sh -f docker-compose.yaml exec -T db ` +
       `psql -U supersync supersync_db -v ON_ERROR_STOP=1`,
     {
       encoding: 'utf-8',
