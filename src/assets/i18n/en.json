@@ -3051,6 +3051,8 @@
       "IS_COUNTDOWN_BANNER_ENABLED": "Show countdown banner before reminders are due",
       "IS_FOCUS_WINDOW": "Focus application window when reminder is triggered",
       "NOTIFY_ON_DUE_DATE": "Show notifications for tasks planned for today",
+      "TASKS_NOTIFICATION": "Show today's tasks as persistent notifications",
+      "TASKS_NOTIFICATION_DESCRIPTION": "Lists today's open tasks in the notification shade, each with a Done button, so they can be completed from the lock screen without opening the app. Task titles will be visible on the lock screen.",
       "TITLE": "Reminders",
       "USE_ALARM_STYLE_REMINDERS": "Use alarm-style reminders",
       "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "When enabled, reminders use louder alarm sounds and more intrusive notifications. On desktop, a bell rings until you act on the reminder (at most 10 minutes) and the window comes to the front. Recommended for critical reminders."

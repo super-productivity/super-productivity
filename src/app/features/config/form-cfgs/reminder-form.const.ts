@@ -62,6 +62,18 @@ export const REMINDER_FORM_CFG: ConfigFormSection<ReminderConfig> = {
           },
         ]
       : []),
+    ...(IS_ANDROID_WEB_VIEW
+      ? [
+          {
+            key: 'isTasksNotificationEnabled' as const,
+            type: 'checkbox',
+            templateOptions: {
+              label: T.GCF.REMINDER.TASKS_NOTIFICATION,
+              description: T.GCF.REMINDER.TASKS_NOTIFICATION_DESCRIPTION,
+            },
+          },
+        ]
+      : []),
     ...(IS_NATIVE_PLATFORM
       ? [
           {

@@ -182,6 +182,11 @@ export interface AndroidInterface {
   // Re-render the home screen widget from the current widget_data snapshot
   updateWidget?(): void;
 
+  // Opt-in "Today's tasks" notification group with a per-task Done action,
+  // usable from the lock screen (#4787). Absent on APKs that predate it; the
+  // call is a no-op there.
+  setTasksNotificationEnabled?(enabled: boolean): void;
+
   // added here only
   // ReplaySubject so cold-start onResume emissions arriving before the JS
   // subscriber attaches are still delivered (relevant for tracking recovery
