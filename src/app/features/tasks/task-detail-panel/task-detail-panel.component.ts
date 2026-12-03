@@ -695,6 +695,20 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       });
   }
 
+  /**
+   * The "+ Add subtask" button below the section. An open draft with text is
+   * committed, as by its own submit button, so the button adds what was typed
+   * and keeps the draft open for the next one (#8873). An empty draft is left
+   * as it is and just gets focus. The add-subtask shortcut keeps calling
+   * addSubTask() directly, which only opens or focuses the draft.
+   */
+  onAddSubTaskBtnClick(): void {
+    if (this.isAddSubtaskInputVisible()) {
+      this.addSubtaskInput()?.onSubmitClick();
+    }
+    this.addSubTask();
+  }
+
   addSubTask(): void {
     const task = this.task();
     // The sub-task section (and thus the inline input) only renders for a
