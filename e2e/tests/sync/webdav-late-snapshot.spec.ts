@@ -194,12 +194,13 @@ test.describe('@webdav a late snapshot-only v2 file is loaded before uploading',
         joining.page.locator('task').filter({ hasText: localTitle }),
       ).toBeVisible();
 
-      // A restart drops the staged download and the cycle cache. The startup
-      // sync must still load the seed and ask before anything is uploaded,
+      // A restart drops the staged download and the cycle cache. The saved
+      // manual-only setting skips the startup sync, so the first sync after the
+      // restart must still load the seed and ask before anything is uploaded,
       // because this client never applied the seed's revision.
       await joining.page.reload();
       await work.waitForTaskList();
-      await cancelSyncConflict(joining.page, sync);
+      await expectNextSyncToAskFirst(joining.page, sync);
       await expect(
         joining.page.locator('task').filter({ hasText: localTitle }),
       ).toBeVisible();
