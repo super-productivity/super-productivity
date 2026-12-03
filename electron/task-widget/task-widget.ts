@@ -12,6 +12,7 @@ import { info } from 'electron-log/main';
 import { IPC } from '../shared-with-frontend/ipc-events.const';
 import { loadSimpleStoreAll, saveSimpleStore } from '../simple-store';
 import { IS_MAC } from '../common.const';
+import { getIsDesktopUpdateHandoff } from '../shared-state';
 
 let taskWidgetWin: BrowserWindow | null = null;
 let isTaskWidgetEnabled = false;
@@ -130,6 +131,7 @@ export const destroyTaskWidget = (): void => {
 };
 
 const createTaskWidgetWindow = (): Promise<void> => {
+  if (getIsDesktopUpdateHandoff()) return Promise.resolve();
   if (taskWidgetWin) {
     return Promise.resolve();
   }
@@ -339,6 +341,7 @@ const showTaskWidgetWindow = (options: ShowTaskWidgetOptions = {}): void => {
 };
 
 export const showTaskWidget = (options: ShowTaskWidgetOptions = {}): void => {
+  if (getIsDesktopUpdateHandoff()) return;
   if (!isTaskWidgetEnabled) {
     return;
   }

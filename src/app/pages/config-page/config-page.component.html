@@ -352,7 +352,7 @@
     target="_blank"
     >Changelog</a
   >
-  @if (isUpdateCheckPossible) {
+  @if (isUpdateCheckPossible()) {
     –
     <a
       (click)="checkForUpdates(); $event?.preventDefault()"

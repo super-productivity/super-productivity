@@ -27,6 +27,8 @@ import {
 } from './shared-with-frontend/preload-api';
 import { createOneShotApiConsumer } from './shared-with-frontend/one-shot-api-consumer';
 import { CertTrustElectronApi } from './shared-with-frontend/cert-trust-hosts';
+import { DesktopUpdateState } from './shared-with-frontend/desktop-update.model';
+import { DesktopUpdateElectronApi } from './shared-with-frontend/desktop-update-api.model';
 
 let pluginNodeExecutionApiConsumed = false;
 
@@ -43,8 +45,54 @@ const consumeCertTrustApi = createOneShotApiConsumer<CertTrustElectronApi>(() =>
     _invoke('SET_CERT_TRUSTED_HOSTS', hosts).then(() => undefined),
 }));
 
+// Main-frame checks cannot distinguish installed plugins from trusted code.
+// Startup must consume this before plugins run; never spread it onto window.ea.
+const consumeDesktopUpdateApi = createOneShotApiConsumer<DesktopUpdateElectronApi>(
+  () => ({
+    checkDesktopUpdates: () =>
+      _invoke(IPC.DESKTOP_UPDATE_CHECK) as Promise<DesktopUpdateState>,
+    setDesktopAutomaticUpdates: (isEnabled, scope) =>
+      _invoke(
+        IPC.DESKTOP_UPDATE_SET_AUTOMATIC,
+        isEnabled,
+        ...(scope ? [scope] : []),
+      ) as Promise<DesktopUpdateState>,
+    downloadDesktopUpdate: () =>
+      _invoke(IPC.DESKTOP_UPDATE_DOWNLOAD) as Promise<DesktopUpdateState>,
+    cancelDesktopUpdate: () =>
+      _invoke(IPC.DESKTOP_UPDATE_CANCEL) as Promise<DesktopUpdateState>,
+    installDesktopUpdate: () =>
+      _invoke(IPC.DESKTOP_UPDATE_INSTALL) as Promise<DesktopUpdateState>,
+    commitDesktopUpdateShutdown: (token) => {
+      ipcRenderer.sendSync(IPC.DESKTOP_UPDATE_COMMIT, token);
+    },
+    failDesktopUpdatePreparation: (token) =>
+      _send(IPC.DESKTOP_UPDATE_PREPARATION_FAILED, token),
+    onDesktopUpdatePrepare: (listener) => {
+      const handler = (_event: Electron.IpcRendererEvent, token: string): void =>
+        listener(token);
+      ipcRenderer.on(IPC.DESKTOP_UPDATE_PREPARE, handler);
+      return () => ipcRenderer.removeListener(IPC.DESKTOP_UPDATE_PREPARE, handler);
+    },
+  }),
+);
+
 const ea: ElectronAPI = {
+  consumeDesktopUpdateApi: () => consumeDesktopUpdateApi(),
+  getDesktopUpdateState: () =>
+    _invoke(IPC.DESKTOP_UPDATE_GET_STATE) as Promise<DesktopUpdateState>,
+  onDesktopUpdateState: (listener) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      state: DesktopUpdateState,
+    ): void => listener(state);
+    ipcRenderer.on(IPC.DESKTOP_UPDATE_STATE, handler);
+    return () => ipcRenderer.removeListener(IPC.DESKTOP_UPDATE_STATE, handler);
+  },
   on: (channel: string, listener: (...args: unknown[]) => void) => {
+    // The preparation token authorizes document destruction. Generic public
+    // subscriptions must never leak it, even to same-frame plugin code.
+    if (typeof channel !== 'string' || channel === IPC.DESKTOP_UPDATE_PREPARE) return;
     // NOTE: there is no proper way to unsubscribe apart from unsubscribing all
     ipcRenderer.on(channel, toPayloadOnlyIpcListener(listener));
   },
@@ -204,7 +252,8 @@ const ea: ElectronAPI = {
     }>,
   scheduleRegisterBeforeClose: (id) => _send('REGISTER_BEFORE_CLOSE', { id }),
   unscheduleRegisterBeforeClose: (id) => _send('UNREGISTER_BEFORE_CLOSE', { id }),
-  setDoneRegisterBeforeClose: (id) => _send('BEFORE_CLOSE_DONE', { id }),
+  setDoneRegisterBeforeClose: (id, attemptId) =>
+    _send('BEFORE_CLOSE_DONE', { id, attemptId }),
 
   setProgressBar: (args) => _send('SET_PROGRESS_BAR', args),
   setDueTaskBadge: (count, iconDataUrl) =>

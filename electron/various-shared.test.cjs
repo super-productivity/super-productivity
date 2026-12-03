@@ -16,6 +16,7 @@ let mockEnsureIndicator = false;
 let mockIsMac = false;
 let mockWasMaximizedBeforeHide = false;
 let mockWasFullScreen = false;
+let mockUpdateHandoff = false;
 
 const installMocks = () => {
   Module._load = function patchedLoad(request, parent, isMain) {
@@ -47,6 +48,7 @@ const installMocks = () => {
     if (request === './shared-state') {
       return {
         getIsMinimizeToTray: () => mockIsMinimizeToTray,
+        getIsDesktopUpdateHandoff: () => mockUpdateHandoff,
         setIsQuiting: () => {},
       };
     }
@@ -139,6 +141,7 @@ test.beforeEach(() => {
   mockIsMac = false;
   mockWasMaximizedBeforeHide = false;
   mockWasFullScreen = false;
+  mockUpdateHandoff = false;
   Date.now = () => mockNow;
 });
 

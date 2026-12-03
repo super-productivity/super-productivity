@@ -36,7 +36,6 @@ import { DateService } from 'src/app/core/date/date.service';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 import { ImexViewService } from '../../imex/imex-meta/imex-view.service';
 import { BatchedTimeSyncAccumulator } from '../../core/util/batched-time-sync-accumulator';
-import { Log } from '../../core/log';
 import { toDeletedSimpleCounterSnapshot } from './to-deleted-simple-counter-snapshot.util';
 
 @Injectable({
@@ -215,19 +214,14 @@ export class SimpleCounterService implements OnDestroy {
    * This ensures remote clients get the correct value regardless of their current state.
    */
   private _syncStopwatchAbsoluteValue(id: string, date: string): void {
-    // Read current state via selectSimpleCounterById (O(1) lookup)
-    firstValueFrom(this._store$.pipe(select(selectSimpleCounterById, { id })))
-      .then((counter) => {
-        if (counter) {
-          const newVal = counter.countOnDay?.[date] || 0;
-          this._store$.dispatch(
-            setSimpleCounterCounterToday({ id, newVal, today: date }),
-          );
-        }
-      })
-      .catch((error) => {
-        Log.err('[SimpleCounterService] Error syncing stopwatch value:', error);
-      });
+    // Capture synchronously: the updater's final cutoff checks pending writes
+    // immediately after flushing. A Promise continuation here could dispatch
+    // only after that check (and after the renderer has been destroyed).
+    const counter = this._counterEntities()[id];
+    if (counter) {
+      const newVal = counter.countOnDay?.[date] || 0;
+      this._store$.dispatch(setSimpleCounterCounterToday({ id, newVal, today: date }));
+    }
   }
 
   updateOrder(ids: string[]): void {

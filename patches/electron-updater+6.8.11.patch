@@ -1,0 +1,89 @@
+--- a/node_modules/electron-updater/out/AppUpdater.js
++++ b/node_modules/electron-updater/out/AppUpdater.js
+@@ -2,7 +2,6 @@
+ Object.defineProperty(exports, "__esModule", { value: true });
+ exports.NoOpLogger = exports.AppUpdater = void 0;
+ const builder_util_runtime_1 = require("builder-util-runtime");
+-const crypto_1 = require("crypto");
+ const os_1 = require("os");
+ const events_1 = require("events");
+ const fs_extra_1 = require("fs-extra");
+@@ -186,7 +185,6 @@
+         this._isUpdateSupported = updateInfo => this.checkIfUpdateSupported(updateInfo);
+         this._isUserWithinRollout = updateInfo => this.isStagingMatch(updateInfo);
+         this.clientPromise = null;
+-        this.stagingUserIdPromise = new lazy_val_1.Lazy(() => this.getOrCreateStagingUserId());
+         // public, allow to read old config for anyone
+         /** @internal */
+         this.configOnDisk = new lazy_val_1.Lazy(() => this.loadUpdateConfig());
+@@ -312,23 +310,11 @@
+         return downloadNotification;
+     }
+     async isStagingMatch(updateInfo) {
+-        const rawStagingPercentage = updateInfo.stagingPercentage;
+-        let stagingPercentage = rawStagingPercentage;
+-        if (stagingPercentage == null) {
+-            return true;
+-        }
+-        stagingPercentage = parseInt(stagingPercentage, 10);
+-        if (isNaN(stagingPercentage)) {
+-            this._logger.warn(`Staging percentage is NaN: ${rawStagingPercentage}`);
+-            return true;
++        // Super Productivity does not identify installations for staged rollouts.
++        if (updateInfo.stagingPercentage != null) {
++            throw (0, builder_util_runtime_1.newError)("Percentage rollouts are not supported", "ERR_UPDATER_STAGED_ROLLOUT_UNSUPPORTED");
+         }
+-        // convert from user 0-100 to internal 0-1
+-        stagingPercentage = stagingPercentage / 100;
+-        const stagingUserId = await this.stagingUserIdPromise.value;
+-        const val = builder_util_runtime_1.UUID.parse(stagingUserId).readUInt32BE(12);
+-        const percentage = val / 0xffffffff;
+-        this._logger.info(`Staging percentage: ${stagingPercentage}, percentage: ${percentage}, user id: ${stagingUserId}`);
+-        return percentage < stagingPercentage;
++        return true;
+     }
+     computeFinalHeaders(headers) {
+         if (this.requestHeaders != null) {
+@@ -383,8 +369,7 @@
+             this.clientPromise = this.configOnDisk.value.then(it => (0, providerFactory_1.createClient)(it, this, this.createProviderRuntimeOptions()));
+         }
+         const client = await this.clientPromise;
+-        const stagingUserId = await this.stagingUserIdPromise.value;
+-        client.setRequestHeaders(this.computeFinalHeaders({ "x-user-staging-id": stagingUserId }));
++        client.setRequestHeaders(this.computeFinalHeaders({}));
+         return {
+             info: await client.getLatestVersion(),
+             provider: client,
+@@ -498,32 +483,6 @@
+         }
+         return this.computeFinalHeaders({ accept: "*/*" });
+     }
+-    async getOrCreateStagingUserId() {
+-        const file = path.join(this.app.userDataPath, ".updaterId");
+-        try {
+-            const id = await (0, fs_extra_1.readFile)(file, "utf-8");
+-            if (builder_util_runtime_1.UUID.check(id)) {
+-                return id;
+-            }
+-            else {
+-                this._logger.warn(`Staging user id file exists, but content was invalid: ${id}`);
+-            }
+-        }
+-        catch (e) {
+-            if (e.code !== "ENOENT") {
+-                this._logger.warn(`Couldn't read staging user ID, creating a blank one: ${e}`);
+-            }
+-        }
+-        const id = builder_util_runtime_1.UUID.v5((0, crypto_1.randomBytes)(4096), builder_util_runtime_1.UUID.OID);
+-        this._logger.info(`Generated new staging user ID: ${id}`);
+-        try {
+-            await (0, fs_extra_1.outputFile)(file, id);
+-        }
+-        catch (e) {
+-            this._logger.warn(`Couldn't write out staging user ID: ${e}`);
+-        }
+-        return id;
+-    }
+     /** @internal */
+     get isAddNoCacheQuery() {
+         const headers = this.requestHeaders;

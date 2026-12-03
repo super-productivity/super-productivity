@@ -3,6 +3,7 @@ import { IPC } from '../../../electron/shared-with-frontend/ipc-events.const';
 import { map, filter } from 'rxjs/operators';
 import { EMPTY, Observable } from 'rxjs';
 import { IS_ELECTRON } from '../app.constants';
+import { BeforeCloseRequest } from '../../../electron/shared-with-frontend/before-close.model';
 import {
   AppUriQuickAction,
   parseAppUriQuickAction,
@@ -53,8 +54,16 @@ export const parseCompleteTaskFromAppUriPayload = (
   return { title: (data as { title: string }).title };
 };
 
-export const parseBeforeCloseIdsPayload = (data: unknown): string[] =>
-  Array.isArray(data) && data.every((id) => typeof id === 'string') ? data : [];
+export const parseBeforeCloseRequest = (data: unknown): BeforeCloseRequest | null => {
+  if (!data || typeof data !== 'object') return null;
+  const { attemptId, ids } = data as Partial<BeforeCloseRequest>;
+  return typeof attemptId === 'string' &&
+    attemptId.length > 0 &&
+    Array.isArray(ids) &&
+    ids.every((id) => typeof id === 'string')
+    ? { attemptId, ids }
+    : null;
+};
 
 export const ipcIdleTime$: Observable<number> = IS_ELECTRON
   ? ipcEvent$(IPC.IDLE_TIME).pipe(map(([idleTimeInMs]) => idleTimeInMs as number))
@@ -64,8 +73,11 @@ export const ipcAnyFileDownloaded$: Observable<unknown> = IS_ELECTRON
   ? ipcEvent$(IPC.ANY_FILE_DOWNLOADED).pipe()
   : EMPTY;
 
-export const ipcNotifyOnClose$: Observable<string[]> = IS_ELECTRON
-  ? ipcEvent$(IPC.NOTIFY_ON_CLOSE).pipe(map(([ids]) => parseBeforeCloseIdsPayload(ids)))
+export const ipcNotifyOnClose$: Observable<BeforeCloseRequest> = IS_ELECTRON
+  ? ipcEvent$(IPC.NOTIFY_ON_CLOSE).pipe(
+      map(([request]) => parseBeforeCloseRequest(request)),
+      filter((request): request is BeforeCloseRequest => request !== null),
+    )
   : EMPTY;
 
 export const ipcResume$: Observable<unknown> = IS_ELECTRON

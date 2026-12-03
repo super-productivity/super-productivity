@@ -47,7 +47,6 @@ import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../util/is-android-web-view';
 import { getAutomaticBackUpFormCfg } from '../../features/config/form-cfgs/automatic-backups-form.const';
 import { getAppVersionStr } from '../../util/get-app-version-str';
 import { UpdateCheckService } from '../../core/update-check/update-check.service';
-import { isUpdateCheckPossible } from '../../core/update-check/is-update-check-possible.util';
 import { ConfigSectionComponent } from '../../features/config/config-section/config-section.component';
 import { ConfigFormComponent } from '../../features/config/config-form/config-form.component';
 import { TIME_TRACKING_SWITCH_FORM_ITEM } from '../../features/config/form-cfgs/app-features-form.const';
@@ -216,7 +215,7 @@ export class ConfigPageComponent implements OnInit {
 
   appVersion: string = getAppVersionStr();
   versions?: typeof versions = versions;
-  isUpdateCheckPossible: boolean = isUpdateCheckPossible();
+  readonly isUpdateCheckPossible = this._updateCheckService.canCheck;
 
   private readonly _destroyRef = inject(DestroyRef);
   private readonly _tabGroup = viewChild(MatTabGroup);

@@ -1,8 +1,10 @@
 import { inject, Injectable } from '@angular/core';
+import { BeforeCloseRequest } from '../../../../electron/shared-with-frontend/before-close.model';
 import { createEffect } from '@ngrx/effects';
 import {
   concatMap,
   delay,
+  distinctUntilChanged,
   exhaustMap,
   filter,
   first,
@@ -105,7 +107,7 @@ export class SyncEffects {
    * Runs the sync before close for each quit request carrying its id. Kept out
    * of the Electron-only effect above so specs can drive it.
    */
-  _syncBeforeQuitOnRequest$(requests$: Observable<string[]>): Observable<void> {
+  _syncBeforeQuitOnRequest$(requests$: Observable<BeforeCloseRequest>): Observable<void> {
     return requests$.pipe(
       // Runs only once every other hold is done: the finish-day prompt can
       // still cancel the quit, and stopping tracking (and releasing this hold)
@@ -113,7 +115,7 @@ export class SyncEffects {
       // and no hold for the next quit. The main process re-notifies the ids
       // still pending whenever a hold finishes.
       filter(
-        (ids) =>
+        ({ ids }) =>
           ids.includes(SYNC_BEFORE_CLOSE_ID) &&
           ids.every((id) => id === SYNC_BEFORE_CLOSE_ID),
       ),
@@ -124,10 +126,11 @@ export class SyncEffects {
           this._uiHelperService.focusApp();
         }
       }),
-      // A repeated Quit while this runs must not start a second sync: it
-      // returns at once (one is in progress) and would mark the work done
-      // before the first sync finished.
-      exhaustMap(async () => {
+      // Repeated notifications for one attempt only focus the running flow.
+      // A NEW attempt must queue its own drain: exhaustMap would drop B while
+      // canceled A is still completing, leaving B with no valid acknowledgment.
+      distinctUntilChanged((a, b) => a.attemptId === b.attemptId),
+      concatMap(async ({ attemptId }) => {
         this._isSyncBeforeQuitRunning = true;
         try {
           this._taskService.setCurrentId(null);
@@ -168,7 +171,7 @@ export class SyncEffects {
         } finally {
           this._isSyncBeforeQuitRunning = false;
           // Whatever happened, never leave the quit waiting on this id.
-          this._execBeforeCloseService.setDone(SYNC_BEFORE_CLOSE_ID);
+          this._execBeforeCloseService.setDone(SYNC_BEFORE_CLOSE_ID, attemptId);
         }
       }),
     );

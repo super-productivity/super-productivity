@@ -423,7 +423,7 @@ describe('SimpleCounterService', () => {
       ]);
     });
 
-    it('should sync stopwatch with absolute value on flush', fakeAsync(() => {
+    it('captures the absolute value before flush returns, without a microtask', () => {
       const accumulator = (
         service as unknown as {
           _stopwatchAccumulator: {
@@ -434,16 +434,31 @@ describe('SimpleCounterService', () => {
       accumulator.accumulate('stopwatch1', 5000, '2024-01-15');
 
       service.flushAccumulatedTime();
-      tick();
 
-      expect(dispatchSpy).toHaveBeenCalledWith(
+      expect(dispatchSpy).toHaveBeenCalledOnceWith(
         setSimpleCounterCounterToday({
           id: 'stopwatch1',
           newVal: 20000,
           today: '2024-01-15',
         }),
       );
-    }));
+    });
+
+    it('does not capture a counter deleted before the synchronous flush', () => {
+      const accumulator = (
+        service as unknown as {
+          _stopwatchAccumulator: {
+            accumulate: (id: string, duration: number, date: string) => void;
+          };
+        }
+      )._stopwatchAccumulator;
+      accumulator.accumulate('stopwatch1', 5000, '2024-01-15');
+      mockCounters([]);
+
+      service.flushAccumulatedTime();
+
+      expect(dispatchSpy).not.toHaveBeenCalled();
+    });
 
     it('should use setSimpleCounterCounterToday for stopwatch sync (not relative duration)', fakeAsync(() => {
       mockCounters([

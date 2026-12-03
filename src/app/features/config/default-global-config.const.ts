@@ -56,6 +56,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     isMinimizeToTray: false,
     isHideNavTaskCount: false,
     isShowDueTaskBadge: false,
+    // Legacy value retained for released clients; never grants local consent.
     isCheckForUpdates: true,
     isTrayShowCurrentCountdown: true,
     startOfNextDay: 0,
