@@ -2853,7 +2853,7 @@
       "FIXED_EDIT_TITLE": "Edit the focused task's title",
       "FIXED_ESCAPE": "Clear selection / leave focus",
       "FIXED_EXTEND_SELECTION": "Extend task selection",
-      "FIXED_NAVIGATE_LEFT_RIGHT": "Collapse/expand a group or subtasks, move between planner days",
+      "FIXED_NAVIGATE_LEFT_RIGHT": "Collapse/expand subtasks or a group, open/close task details, move between planner days",
       "FIXED_NAVIGATE_UP_DOWN": "Move focus to the previous/next task",
       "FIXED_PLANNER_MOVE_DAY": "Planner: move task to previous/next day",
       "FIXED_SELECT_ALL": "Select all tasks in the list",
