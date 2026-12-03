@@ -12,6 +12,8 @@ files:
   - '!electron/**/*.ts'
   - '!electron/**/*.test.cjs'
   - '!electron/**/*.js.map'
+  # Build-time bundler is not a runtime module (and requires dev-only esbuild).
+  - '!electron/scripts/**'
   - .tmp/angular-dist/**/*
   - 'embedded.provisionprofile'
   # Exclude Nx binaries - they're build tools, not runtime dependencies

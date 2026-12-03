@@ -16,6 +16,10 @@
  *      the package was pruned out of app.asar. The exclusion list is parsed
  *      from electron-builder.yaml; keep that file as the single source of truth.
  *
+ *   3. Bare runtime imports and their declared required dependency closure resolve
+ *      inside the archive. Optional dependencies are not required; undeclared or
+ *      dynamically constructed imports still need the packaged launch smoke.
+ *
  * Usage:
  *   node tools/verify-electron-requires.js <path/to/app.asar>
  *
@@ -24,6 +28,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { isBuiltin } = require('node:module');
 
 const asarPath = process.argv[2];
 if (!asarPath) {
@@ -134,6 +139,46 @@ try {
   process.exit(2);
 }
 
+// Audit only packages reached from main-process imports: renderer-only packages
+// intentionally excluded from the ASAR do not belong to this dependency closure.
+const visitedManifests = new Set();
+const auditPackage = (target, importer, isDependency = false) => {
+  if (target === 'electron' || isBuiltin(target)) return;
+  const context = path.relative(tmp, importer);
+  const label = isDependency ? `required dependency '${target}'` : `require('${target}')`;
+  let resolved;
+  try {
+    resolved = require.resolve(target, { paths: [path.dirname(importer)] });
+  } catch {
+    errors.push(`${context}: cannot resolve ${label}`);
+    return;
+  }
+  if (!isInsideTmp(resolved)) {
+    errors.push(`${context}: ${label} resolved to host path ${resolved}`);
+    return;
+  }
+  let directory = path.dirname(resolved);
+  while (isInsideTmp(directory) && path.basename(directory) !== 'node_modules') {
+    const manifestPath = path.join(directory, 'package.json');
+    if (fs.existsSync(manifestPath)) {
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      // A nested package.json may only set module type; find the actual package.
+      if (typeof manifest.name === 'string') {
+        if (visitedManifests.has(manifestPath)) return;
+        visitedManifests.add(manifestPath);
+        for (const dependency of Object.keys(manifest.dependencies ?? {})) {
+          // npm optionalDependencies override the same key in dependencies.
+          if (Object.hasOwn(manifest.optionalDependencies ?? {}, dependency)) continue;
+          auditPackage(dependency, manifestPath, true);
+        }
+        return;
+      }
+    }
+    directory = path.dirname(directory);
+  }
+  errors.push(`${context}: cannot find package metadata for ${label}`);
+};
+
 let exitCode = 0;
 try {
   asar.extractAll(asarPath, tmp);
@@ -172,6 +217,8 @@ try {
           errors.push(
             `${path.relative(tmp, file)}: require('${target}') targets '${hit}', which electron-builder.yaml excludes from app.asar — the packaged release will crash with MODULE_NOT_FOUND`,
           );
+        } else {
+          auditPackage(target, file);
         }
       }
     });
@@ -196,7 +243,7 @@ if (errors.length) {
   process.exit(1);
 }
 
-console.log(`OK: all require() targets under electron/ resolve cleanly in ${asarPath}`);
+console.log(`OK: checked electron/ imports and required package closure in ${asarPath}`);
 console.log(
-  `     (${excludedPackages.size} package(s) checked against asar exclusion list)`,
+  `     (${excludedPackages.size} exclusions; ${visitedManifests.size} runtime package manifests audited)`,
 );
