@@ -582,5 +582,28 @@ describe('generateTaskOperations', () => {
 
       expect(changes(operations)).toEqual([]);
     });
+
+    it('should keep note lines containing HTML comments with spaces inside', () => {
+      const markdown = [
+        '- [ ] <!--a--> A',
+        '  * [x] <!-- see below --> Foo',
+        '  bar',
+      ].join('\n');
+
+      const result = parseMarkdownWithErrors(markdown);
+
+      expect(result.errors).toEqual([]);
+      expect(result.unparsedRows).toEqual([]);
+      expect(result.tasks).toHaveLength(1);
+      expect(result.tasks[0].notes).toBe('* [x] <!-- see below --> Foo\nbar');
+
+      const operations = generateTaskOperations(
+        result.tasks,
+        [task('a', { notes: '* [x] <!-- see below --> Foo\nbar' })],
+        'p',
+        result.unparsedRows,
+      );
+      expect(changes(operations)).toEqual([]);
+    });
   });
 });

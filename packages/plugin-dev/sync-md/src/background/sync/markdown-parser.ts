@@ -141,7 +141,7 @@ export const parseMarkdownWithErrors = (content: string): TaskParseResult => {
     // A row that keeps its ID but isn't a valid task, e.g. `- [-]`, `* [x]` or `- [ x]`.
     const unparsedMatch = taskMatch
       ? null
-      : line.match(/^(\s*)[-*+]\s*\[[^\]]*\]\s*<!--([^>]+)-->/);
+      : line.match(/^(\s*)[-*+]\s*\[[^\]]*\]\s*<!--\s*([^\s>]+)\s*-->/);
     const isUnparsedRow =
       !!unparsedMatch &&
       !!unparsedMatch[2].trim() &&
