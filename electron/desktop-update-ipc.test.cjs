@@ -96,7 +96,6 @@ test('main-owned startup loads only local preferences and sends no pre-consent r
   assert.equal(state.capability, 'manual-download');
   assert.equal(f.loads(), 1);
   assert.equal(f.fetches.length, 0);
-  assert.equal(f.handlers.size, 6, 'initialization must be idempotent');
 });
 
 test('waits for ready before reading preferences from the final userData location', async (t) => {

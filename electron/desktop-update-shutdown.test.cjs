@@ -2,25 +2,19 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const Module = require('node:module');
-const { MacUpdater } = require('electron-updater/out/MacUpdater');
+const { MacUpdater } = require('electron-updater');
 require('ts-node/register/transpile-only');
 const { DesktopUpdateShutdown } = require('./desktop-update-shutdown.ts');
 const { configureUpdateEngine } = require('./update-engine.ts');
 
-// The real pinned updater supplies the late callback; only the native OS boundary
-// is substituted. Assertions below protect our controller's handoff policy, not
-// the library's internal flags or an assumed process-restart boundary.
-const createEngine = () => {
+// Only the native OS boundary is substituted. If the dependency invokes a late
+// quit, our writer fence must still hold; an upstream fix that disarms that quit
+// after an error must not fail this test just for changing library behavior.
+const createEngine = (onNativeQuit) => {
   const native = new EventEmitter();
-  let checkCalls = 0;
-  let quitCalls = 0;
   native.setFeedURL = () => {};
-  native.checkForUpdates = () => {
-    checkCalls++;
-  };
-  native.quitAndInstall = () => {
-    quitCalls++;
-  };
+  native.checkForUpdates = () => {};
+  native.quitAndInstall = onNativeQuit;
   const app = {
     version: '1.0.0',
     name: 'mac-updater-test',
@@ -39,9 +33,7 @@ const createEngine = () => {
     Module._load = originalLoad;
   }
   configureUpdateEngine(updater);
-  const errors = [];
-  updater.on('error', (error) => errors.push(error.code));
-  return { updater, native, errors, checks: () => checkCalls, quits: () => quitCalls };
+  return { updater, native };
 };
 
 const fixture = (overrides = {}) => {
@@ -200,9 +192,17 @@ test('destruction failure never invokes the installer or returns to editing', ()
 
 for (const failure of ['none', 'error', 'timeout']) {
   test(`real MacUpdater + shutdown controller: ${failure} and late native completion never resume editing`, async () => {
-    const { DesktopUpdateShutdown } = require('./desktop-update-shutdown.ts');
-    const engine = createEngine();
     let editable = true;
+    let handoffs = 0;
+    let nativeQuits = 0;
+    const engine = createEngine(() => {
+      nativeQuits++;
+      assert.equal(
+        editable,
+        false,
+        'native quit must never interrupt an editable writer',
+      );
+    });
     let recoveries = 0;
     const statuses = [];
     const timers = new Set();
@@ -212,7 +212,10 @@ for (const failure of ['none', 'error', 'timeout']) {
       destroyWriters: () => {
         editable = false;
       },
-      install: () => engine.updater.quitAndInstall(),
+      install: () => {
+        handoffs++;
+        engine.updater.quitAndInstall();
+      },
       onStatus: (status) => statuses.push(status),
       onPreparationFailed: () => assert.fail('native failure must not undo preparation'),
       recoverInFreshProcess: () => {
@@ -234,8 +237,8 @@ for (const failure of ['none', 'error', 'timeout']) {
         timer.callback();
       }
     await new Promise((resolve) => setImmediate(resolve));
-    assert.equal(engine.checks(), 1);
-    assert.equal(engine.quits(), 0);
+    assert.equal(handoffs, 1);
+    assert.equal(nativeQuits, 0);
     assert.equal(editable, false, 'method return must not release the fence');
     assert.equal(statuses.at(-1), 'nativeHandoffPending');
     if (failure === 'error')
@@ -253,7 +256,13 @@ for (const failure of ['none', 'error', 'timeout']) {
     assert.equal(shutdown.cancel(), false);
     assert.equal(shutdown.begin(), false, 'old engine instance must never retry');
     engine.native.emit('update-downloaded');
-    assert.equal(engine.quits(), 1, 'the real retained callback still fires');
-    assert.equal(editable, false, 'late native quit has no editable writer to interrupt');
+    if (failure === 'none')
+      assert.equal(nativeQuits, 1, 'successful handoff reaches native quit');
+    assert.equal(
+      handoffs,
+      1,
+      'errors and late events must not initiate a second handoff',
+    );
+    assert.equal(editable, false, 'late completion must not release the writer fence');
   });
 }

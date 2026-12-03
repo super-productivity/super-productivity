@@ -11,7 +11,7 @@ const {
   configureRequestUrl,
   configureRequestOptions,
 } = require('builder-util-runtime');
-const { NsisUpdater } = require('electron-updater/out/NsisUpdater');
+const { NsisUpdater } = require('electron-updater');
 
 require('ts-node/register/transpile-only');
 const { configureUpdateEngine } = require('./update-engine.ts');
