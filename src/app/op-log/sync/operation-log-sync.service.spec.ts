@@ -1,3 +1,4 @@
+import { RemoteStateRebuildService } from './remote-state-rebuild.service';
 import { TestBed } from '@angular/core/testing';
 import { TabSeqFrontierService } from '../persistence/tab-seq-frontier.service';
 import { OperationLogSyncService } from './operation-log-sync.service';
@@ -1248,6 +1249,7 @@ describe('OperationLogSyncService', () => {
             selectedPendingOps: [meaningfulPendingEntry],
             pendingAcknowledgementSeqs: [1],
             lastServerSeqToPersist: 9,
+            coveredRepairIds: new Set([repairOp.id]),
           });
           remoteOpsProcessingServiceSpy.validateAfterSync.and.resolveTo(false);
           const setLastServerSeq = jasmine.createSpy('setLastServerSeq').and.resolveTo();
@@ -1290,6 +1292,64 @@ describe('OperationLogSyncService', () => {
             jasmine.anything(),
           );
           expect(setLastServerSeq).toHaveBeenCalledWith(9);
+        });
+
+        it('rebuilds from a piggybacked checkpoint without a whole-workspace choice', async () => {
+          const repairOp: Operation = {
+            id: 'repair-with-missing-base',
+            clientId: 'client-B',
+            actionType: ActionType.REPAIR_AUTO,
+            opType: OpType.Repair,
+            entityType: 'ALL',
+            payload: {},
+            vectorClock: { clientB: 7 },
+            timestamp: Date.now(),
+            schemaVersion: 1,
+            repairBaseServerSeq: 105,
+          };
+          uploadServiceSpy.uploadPendingOps.and.resolveTo({
+            uploadedCount: 1,
+            piggybackedOps: [repairOp],
+            rejectedCount: 0,
+            rejectedOps: [],
+            pendingAcknowledgementSeqs: [1],
+            lastServerSeqToPersist: 107,
+          });
+          opLogStoreSpy.getUnsynced.and.resolveTo([
+            {
+              seq: 1,
+              op: {
+                ...repairOp,
+                id: 'local-task-update',
+                opType: OpType.Update,
+                entityType: 'TASK',
+                entityId: 'task-1',
+                payload: { title: 'Local edit' },
+              },
+            } as OperationLogEntry,
+          ]);
+          const rebuild = spyOn(
+            TestBed.inject(RemoteStateRebuildService),
+            'forceDownloadRemoteState',
+          ).and.resolveTo();
+          const setLastServerSeq = jasmine.createSpy('setLastServerSeq').and.resolveTo();
+
+          const result = await service.uploadPendingOps({
+            ...mockProvider,
+            setLastServerSeq,
+          } as unknown as OperationSyncCapable);
+
+          expect(result.kind).toBe('completed');
+          expect(rebuild).toHaveBeenCalledWith(jasmine.anything(), {
+            rebaseCheckpoint: true,
+          });
+          expect(
+            syncImportConflictDialogServiceSpy.showConflictDialog,
+          ).not.toHaveBeenCalled();
+          expect(remoteOpsProcessingServiceSpy.processRemoteOps).not.toHaveBeenCalled();
+          expect(serverMigrationServiceSpy.handleServerMigration).not.toHaveBeenCalled();
+          expect(setLastServerSeq).not.toHaveBeenCalled();
+          expect(opLogStoreSpy.markSynced).not.toHaveBeenCalled();
         });
 
         it('should not call handleRejectedOps when there are no rejected ops', async () => {

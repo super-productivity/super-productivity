@@ -86,6 +86,7 @@ import { IS_ELECTRON } from '../../app.constants';
 import { OperationLogStoreService } from '../../op-log/persistence/operation-log-store.service';
 import { OperationLogSyncService } from '../../op-log/sync/operation-log-sync.service';
 import { SyncSessionValidationService } from '../../op-log/sync/sync-session-validation.service';
+import { CheckpointReviewService } from '../../op-log/sync/checkpoint-review.service';
 import { SyncCycleGuardService } from '../../op-log/sync/sync-cycle-guard.service';
 import { WrappedProviderService } from '../../op-log/sync-providers/wrapped-provider.service';
 import { isSuperSyncWebSocketAccess } from '@sp/sync-providers/super-sync';
@@ -812,9 +813,7 @@ export class SyncWrapperService {
         return SyncStatus.UpdateRemote;
       }
 
-      // Issue #7330: post-sync state validation failure must not be reported
-      // as IN_SYNC. The latch is flipped by every validation site; we read it
-      // once here before claiming IN_SYNC.
+      // Validation failures take precedence over pending checkpoint review.
       if (this._sessionValidation.hasFailed()) {
         SyncLog.err(
           'SyncWrapperService: Post-sync state validation failed, not marking as IN_SYNC',
@@ -828,13 +827,7 @@ export class SyncWrapperService {
         return 'HANDLED_ERROR';
       }
 
-      // A full-state op (server migration / backup restore) that hit a retryable
-      // server error leaves the WHOLE local state unsynced with no rejection to
-      // report — the one upload failure that used to fall through to IN_SYNC.
-      // Checked last so ERROR and permanent rejections keep precedence; not an
-      // ERROR itself, because the op is still pending and the next sync retries
-      // it. Mirrors the LWW-exhaustion path above, WebSocket connect included:
-      // that too is retried on the next sync.
+      // A retryable full-state upload keeps the workspace pending for the next sync.
       if (completedUploadResults.some((result) => result.fullStateUploadDeferred)) {
         SyncLog.warn(
           'SyncWrapperService: Full-state upload deferred after a retryable server error. ' +
@@ -844,7 +837,13 @@ export class SyncWrapperService {
         return SyncStatus.UpdateRemote;
       }
 
-      // Mark as in-sync for all providers after successful sync
+      if (
+        syncCapableProvider.getCheckpointScope &&
+        (await this._injector.get(CheckpointReviewService).offer(syncCapableProvider))
+      ) {
+        this._providerManager.setSyncStatus('UNKNOWN_OR_CHANGED');
+        return 'HANDLED_ERROR';
+      }
       this._providerManager.setSyncStatus('IN_SYNC');
       SyncLog.log('SyncWrapperService: Sync complete, status=IN_SYNC');
 

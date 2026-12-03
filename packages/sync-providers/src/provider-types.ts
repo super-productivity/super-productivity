@@ -138,6 +138,7 @@ export interface OpDownloadResponseBase {
   latestSeq: number;
   gapDetected?: boolean;
   snapshotVectorClock?: VectorClock;
+  stateReplacementSeq?: number;
   serverTime?: number;
   capabilities?: {
     causalRepairSnapshots?: boolean;
@@ -217,6 +218,7 @@ export interface OperationSyncCapable<
     limit?: number,
   ): Promise<OpDownloadResponseForMode<M>>;
   getLastServerSeq(): Promise<number>;
+  getCheckpointScope?(): Promise<string>;
   setLastServerSeq(seq: number): Promise<void>;
   /** True only after this provider has observed an explicit server capability. */
   supportsCausalRepairSnapshots?(): boolean;

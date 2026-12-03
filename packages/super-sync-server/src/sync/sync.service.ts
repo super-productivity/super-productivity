@@ -607,6 +607,7 @@ export class SyncService {
     gapDetected: boolean;
     latestSnapshotSeq?: number;
     snapshotVectorClock?: VectorClock;
+    stateReplacementSeq?: number;
   }> {
     return this.operationDownloadService.getOpsSinceWithSeq(
       userId,

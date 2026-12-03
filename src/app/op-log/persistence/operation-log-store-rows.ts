@@ -7,6 +7,7 @@ import { CompactOperation } from './compact/compact-operation.types';
 import type { FullStateOpsMetaEntry } from './full-state-ops-meta';
 import type { ImportBackupRef } from './import-backup-ring.util';
 import { decodeOperation, isCompactOperation } from './compact/operation-codec.service';
+import type { CheckpointRebaseState } from '../core/checkpoint-rebase.types';
 
 /**
  * Stored operation log entry that can hold either compact or full operation format.
@@ -22,6 +23,9 @@ export interface StoredOperationLogEntry {
   reducerRejectedAt?: number;
   applicationStatus?: 'pending' | 'archive_pending' | 'applied' | 'failed';
   retryCount?: number;
+  checkpointBasis?: OperationLogEntry['checkpointBasis'];
+  checkpointSent?: true;
+  checkpointReplay?: true;
 }
 
 /**
@@ -40,6 +44,9 @@ export const decodeStoredEntry = (stored: StoredOperationLogEntry): OperationLog
     reducerRejectedAt: stored.reducerRejectedAt,
     applicationStatus: stored.applicationStatus,
     retryCount: stored.retryCount,
+    ...(stored.checkpointBasis ? { checkpointBasis: stored.checkpointBasis } : {}),
+    ...(stored.checkpointSent ? { checkpointSent: true } : {}),
+    ...(stored.checkpointReplay ? { checkpointReplay: true } : {}),
   };
 };
 
@@ -105,6 +112,7 @@ export interface RawRebuildIncompleteEntry {
   startedAt: number;
   preservedLocalOps: Operation[];
   backupRef?: ImportBackupRef;
+  checkpointRebase?: CheckpointRebaseState;
 }
 
 export interface RawRebuildRecoveryEntry {

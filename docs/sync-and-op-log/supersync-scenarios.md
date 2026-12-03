@@ -14,6 +14,19 @@ For the complete inventory, search
 
 ## End-to-end scenarios
 
+[`supersync-repair-lifecycle.spec.ts`](../../e2e/tests/sync/supersync-repair-lifecycle.spec.ts)
+covers a returning device with pending edits. A retained prefix still allows
+the device to defer a causal repair. If the prefix is missing, the device
+rebuilds the server state from the checkpoint and replays verified independent
+edits. Conflicting fields stay available for review after restart. Edits with
+insufficient evidence stay in the local recovery record.
+
+Automatic replay requires a state replacement watermark from the server at or
+before the device's previous cursor. This prevents offline edits from crossing
+an explicit restore that the checkpoint may have hidden. The client captures
+before-values locally for supported operations and leaves a possibly accepted
+operation in recovery if its exact receipt cannot be recovered.
+
 | Scenario family                                                      | Representative executable contracts                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Baseline create, update, delete, multi-client convergence            | [`supersync.spec.ts`](../../e2e/tests/sync/supersync.spec.ts)                                                                                                                                                                                                                                                                                                                                                                                        |

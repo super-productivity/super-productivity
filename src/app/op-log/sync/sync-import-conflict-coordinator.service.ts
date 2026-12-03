@@ -42,6 +42,10 @@ export class SyncImportConflictCoordinatorService {
     logPrefix: string,
     actions: SyncImportConflictActions,
   ): Promise<SyncImportConflictResolution> {
+    if (dialogData.isRepairCatchUp) {
+      await actions.useRemote();
+      return 'USE_REMOTE';
+    }
     const resolution =
       await this.syncImportConflictDialogService.showConflictDialog(dialogData);
 

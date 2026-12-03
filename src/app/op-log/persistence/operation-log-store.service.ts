@@ -25,9 +25,15 @@ import {
   LEGACY_TERMINAL_REMOTE_FAILURES_MIGRATION_VERSION,
   RAW_REBUILD_INCOMPLETE_META_KEY,
   RAW_REBUILD_RECOVERY_META_KEY,
+  CHECKPOINT_REVIEW_META_KEY,
   OPS_INDEXES,
   ArchiveStoreEntry,
 } from './db-keys.const';
+import {
+  writeRemoteStateReplacement,
+  type RemoteStateReplacement,
+} from './remote-state-replacement';
+import type { CheckpointReviewItem } from '../core/checkpoint-rebase.types';
 import {
   buildFullStateOpsMeta,
   FullStateOpRef,
@@ -381,7 +387,9 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
   private _buildStoredEntry(
     op: Operation,
     source: 'local' | 'remote',
-    options?: { pendingApply?: boolean },
+    options?: Pick<StoredOperationLogEntry, 'checkpointBasis' | 'checkpointReplay'> & {
+      pendingApply?: boolean;
+    },
   ): Omit<StoredOperationLogEntry, 'seq'> {
     return {
       op: encodeOperation(op),
@@ -390,6 +398,8 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
       syncedAt: source === 'remote' ? Date.now() : undefined,
       applicationStatus:
         source === 'remote' ? (options?.pendingApply ? 'pending' : 'applied') : undefined,
+      ...(options?.checkpointBasis ? { checkpointBasis: options.checkpointBasis } : {}),
+      ...(options?.checkpointReplay ? { checkpointReplay: true } : {}),
     };
   }
 
@@ -2264,16 +2274,7 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
    * resumes from server cursor 0. It can never combine a cleared op-log with the
    * stale pre-replacement state cache or archives.
    */
-  async runRemoteStateReplacement(opts: {
-    baselineState: unknown;
-    vectorClock: VectorClock;
-    schemaVersion: number;
-    snapshotEntityKeys: string[];
-    archiveYoung: ArchiveStoreEntry['data'];
-    archiveOld: ArchiveStoreEntry['data'];
-    preservedLocalOps?: Operation[];
-    backupRef?: ImportBackupRef;
-  }): Promise<void> {
+  async runRemoteStateReplacement(opts: RemoteStateReplacement): Promise<void> {
     await this._ensureInit();
 
     const now = Date.now();
@@ -2290,68 +2291,7 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
             STORE_NAMES.IMPORT_BACKUP,
           ],
           'readwrite',
-          async (tx) => {
-            if (opts.backupRef) {
-              const currentBackup = await tx.get<{ backupId?: string }>(
-                STORE_NAMES.IMPORT_BACKUP,
-                SINGLETON_KEY,
-              );
-              if (currentBackup?.backupId !== opts.backupRef.backupId) {
-                throw new Error(
-                  'Pre-replace backup was superseded before remote replacement.',
-                );
-              }
-            }
-            await tx.clear(STORE_NAMES.OPS);
-            // The ledger stands in for rows, so it goes with them.
-            await tx.delete(STORE_NAMES.META, CATCH_UP_LEDGER_META_KEY);
-            await tx.put(
-              STORE_NAMES.META,
-              buildFullStateOpsMeta([]),
-              FULL_STATE_OPS_META_KEY,
-            );
-            // Set atomically with the replacement; the caller clears it after
-            // the post-replacement replay commits. A crash in between leaves the
-            // marker set so the next sync redoes the raw rebuild instead of a
-            // normal download (which excludes this client's own ops).
-            await tx.put(
-              STORE_NAMES.META,
-              {
-                incomplete: true,
-                startedAt: now,
-                preservedLocalOps: opts.preservedLocalOps ?? [],
-                backupRef: opts.backupRef,
-              } satisfies RawRebuildIncompleteEntry,
-              RAW_REBUILD_INCOMPLETE_META_KEY,
-            );
-            // A new replacement supersedes any earlier completed-rebuild Undo.
-            // The new backup token becomes authoritative only on completion.
-            await tx.delete(STORE_NAMES.META, RAW_REBUILD_RECOVERY_META_KEY);
-            await tx.put(STORE_NAMES.STATE_CACHE, {
-              id: SINGLETON_KEY,
-              state: opts.baselineState,
-              lastAppliedOpSeq: 0,
-              vectorClock: opts.vectorClock,
-              compactedAt: now,
-              schemaVersion: opts.schemaVersion,
-              snapshotEntityKeys: opts.snapshotEntityKeys,
-            });
-            await tx.put(
-              STORE_NAMES.VECTOR_CLOCK,
-              { clock: opts.vectorClock, lastUpdate: now },
-              SINGLETON_KEY,
-            );
-            await tx.put(STORE_NAMES.ARCHIVE_YOUNG, {
-              id: SINGLETON_KEY,
-              data: opts.archiveYoung,
-              lastModified: now,
-            });
-            await tx.put(STORE_NAMES.ARCHIVE_OLD, {
-              id: SINGLETON_KEY,
-              data: opts.archiveOld,
-              lastModified: now,
-            });
-          },
+          (tx) => writeRemoteStateReplacement(tx, opts, now),
         ),
       );
 
@@ -2397,6 +2337,7 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
       preservedLocalOps: Array.isArray(entry.preservedLocalOps)
         ? entry.preservedLocalOps
         : [],
+      ...(entry.checkpointRebase ? { checkpointRebase: entry.checkpointRebase } : {}),
       backupRef:
         typeof entry.backupRef?.backupId === 'string' &&
         typeof entry.backupRef.savedAt === 'number'
@@ -2413,7 +2354,10 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
    * When a pre-replace backup exists, its provenance token remains durable so
    * startup can re-offer Undo after a reload.
    */
-  async completeRawRebuild(backup?: ImportBackupRef): Promise<boolean> {
+  async completeRawRebuild(
+    backup?: ImportBackupRef,
+    review: readonly CheckpointReviewItem[] = [],
+  ): Promise<boolean> {
     await this._ensureInit();
     return this._adapter.transaction(
       [STORE_NAMES.META, STORE_NAMES.IMPORT_BACKUP],
@@ -2425,6 +2369,19 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
         const hasMatchingBackup =
           backup !== undefined && currentBackup?.backupId === backup.backupId;
 
+        if (review.length) {
+          const previous = await tx.get<CheckpointReviewItem[]>(
+            STORE_NAMES.META,
+            CHECKPOINT_REVIEW_META_KEY,
+          );
+          const merged = new Map((previous ?? []).map((item) => [item.id, item]));
+          for (const item of review) merged.set(item.id, item);
+          await tx.put(
+            STORE_NAMES.META,
+            [...merged.values()],
+            CHECKPOINT_REVIEW_META_KEY,
+          );
+        }
         await tx.delete(STORE_NAMES.META, RAW_REBUILD_INCOMPLETE_META_KEY);
         if (!hasMatchingBackup) {
           await tx.delete(STORE_NAMES.META, RAW_REBUILD_RECOVERY_META_KEY);
@@ -2463,6 +2420,47 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
       backupSavedAt: entry.backupSavedAt,
       completedAt: entry.completedAt,
     };
+  }
+
+  async loadCheckpointReview(): Promise<CheckpointReviewItem[]> {
+    await this._ensureInit();
+    return (
+      (await this._adapter.get<CheckpointReviewItem[]>(
+        STORE_NAMES.META,
+        CHECKPOINT_REVIEW_META_KEY,
+      )) ?? []
+    );
+  }
+
+  async removeCheckpointReview(id: string): Promise<void> {
+    await this._ensureInit();
+    await this._adapter.transaction([STORE_NAMES.META], 'readwrite', async (tx) => {
+      const current = await tx.get<CheckpointReviewItem[]>(
+        STORE_NAMES.META,
+        CHECKPOINT_REVIEW_META_KEY,
+      );
+      if (current) {
+        await tx.put(
+          STORE_NAMES.META,
+          current.filter((entry) => entry.id !== id),
+          CHECKPOINT_REVIEW_META_KEY,
+        );
+      }
+    });
+  }
+
+  async markCheckpointSent(seqs: readonly number[]): Promise<void> {
+    if (!seqs.length) return;
+    await this._ensureInit();
+    await this._adapter.transaction([STORE_NAMES.OPS], 'readwrite', async (tx) => {
+      for (const seq of seqs) {
+        const row = await tx.get<StoredOperationLogEntry>(STORE_NAMES.OPS, seq);
+        if (row?.checkpointBasis && !row.checkpointSent) {
+          await tx.put(STORE_NAMES.OPS, { ...row, checkpointSent: true });
+        }
+      }
+    });
+    this._invalidateUnsyncedCache();
   }
 
   async clearRawRebuildRecovery(expectedBackupId?: string): Promise<void> {
@@ -2717,7 +2715,9 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
   async appendWithVectorClockOverwrite(
     op: Operation,
     source: 'local' | 'remote' = 'local',
-    options?: { pendingApply?: boolean },
+    options?: Pick<StoredOperationLogEntry, 'checkpointBasis' | 'checkpointReplay'> & {
+      pendingApply?: boolean;
+    },
   ): Promise<number> {
     await this._ensureInit();
 

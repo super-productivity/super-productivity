@@ -3878,6 +3878,66 @@ describe('OperationLogStoreService', () => {
       );
     });
 
+    it('can resume a checkpoint rebase with the original pending intent after a failed review commit', async () => {
+      const op = createTestOperation({ entityId: 'offline-task' });
+      const checkpointBasis = {
+        beforeEntity: { id: 'offline-task' },
+        afterEntity: { id: 'offline-task' },
+        edits: [{ field: 'title', before: 'Old', after: 'Mine' }],
+      };
+      const seq = await service.appendWithVectorClockOverwrite(op, 'local', {
+        checkpointBasis,
+      });
+      await service.markCheckpointSent([seq]);
+      const [pending] = await service.getUnsynced();
+      expect(pending.checkpointSent).toBeTrue();
+      expect(pending.checkpointBasis).toEqual(checkpointBasis);
+      const checkpointRebase = { scope: 'test-account', sinceSeq: 4, pending: [pending] };
+      await service.runRemoteStateReplacement({
+        baselineState: { task: { ids: [], entities: {} } },
+        vectorClock: { remote: 1 },
+        schemaVersion: 4,
+        snapshotEntityKeys: [],
+        archiveYoung: createArchive('young'),
+        archiveOld: createArchive('old'),
+        checkpointRebase,
+      });
+      const item = {
+        id: op.id,
+        scope: checkpointRebase.scope,
+        pending,
+        reason: 'unverified' as const,
+      };
+      const adapter = (service as unknown as { _adapter: OpLogDbAdapter })._adapter;
+      const transaction = adapter.transaction.bind(adapter);
+      const failingWrite = spyOn(adapter, 'transaction').and.callFake(
+        (stores, mode, callback) =>
+          transaction(stores, mode, (tx) =>
+            callback(
+              new Proxy(tx, {
+                get: (target, property) => {
+                  const value = Reflect.get(target, property);
+                  if (property === 'delete')
+                    return async () => {
+                      throw new Error('injected checkpoint commit interruption');
+                    };
+                  return typeof value === 'function' ? value.bind(target) : value;
+                },
+              }),
+            ),
+          ),
+      );
+      await expectAsync(service.completeRawRebuild(undefined, [item])).toBeRejected();
+      expect((await service.loadRawRebuildIncomplete())?.checkpointRebase).toEqual(
+        checkpointRebase,
+      );
+      expect(await service.loadCheckpointReview()).toEqual([]);
+      failingWrite.and.callThrough();
+      await service.completeRawRebuild(undefined, [item]);
+      expect(await service.loadRawRebuildIncomplete()).toBeNull();
+      expect(await service.loadCheckpointReview()).toEqual([item]);
+    });
+
     it('rolls back every store if one archive write fails', async () => {
       const priorOp = createTestOperation({ entityId: 'prior-task' });
       const priorState = { sentinel: 'prior-state' };

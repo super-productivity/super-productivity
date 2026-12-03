@@ -51,6 +51,7 @@ interface TaskSnapshot {
   id: string;
   tagIds: string[];
   title: string;
+  notes?: string;
 }
 
 const getServerOperations = async (userId: number): Promise<ServerOperation[]> => {
@@ -80,6 +81,7 @@ const getTaskSnapshots = async (
       id?: string;
       tagIds?: unknown;
       title?: string;
+      notes?: string;
     };
     type StoreState = {
       task?: { entities?: Record<string, TaskLike | undefined> };
@@ -119,6 +121,7 @@ const getTaskSnapshots = async (
           id: task.id,
           tagIds: task.tagIds as string[],
           title: task.title,
+          ...(task.notes ? { notes: task.notes } : {}),
         },
       ];
     });
@@ -849,100 +852,201 @@ test.describe('@supersync REPAIR with an offline client', () => {
     }
   });
 
-  /**
-   * The deferral above skips the incoming REPAIR because "this client already
-   * applies every op the repair was built from". That only holds for a device
-   * whose cursor is at the REPAIR's base. Here B is behind it: A uploads a
-   * task after B's last sync and before the REPAIR. The server moves B's
-   * download to the REPAIR, past A's task, and B dropped the snapshot it would
-   * have got that task from. The server now keeps sending the retained ops.
-   */
-  test('gives an offline client with pending work the ops uploaded before the REPAIR', async ({
-    browser,
-    baseURL,
-    testRunId,
-  }) => {
-    test.setTimeout(300000);
+  for (const prefixRetained of [true, false]) {
+    test(
+      prefixRetained
+        ? 'gives an offline client with pending work the ops uploaded before the REPAIR'
+        : 'rebases independent edits after a pruned prefix and asks only about the conflicting field (#12203)',
+      async ({ browser, baseURL, testRunId }) => {
+        test.setTimeout(300000);
 
-    const appUrl = baseURL || 'http://localhost:4242';
-    const sharedTaskTitle = `A-${testRunId}-RepairPrefixShared`;
-    const prefixTaskTitle = `A-${testRunId}-RepairPrefixBeforeRepair`;
-    const offlineTaskTitle = `B-${testRunId}-RepairPrefixOfflineWork`;
-    const ghostTagId = `ghost-tag-prefix-${testRunId}`;
-    let clientA: SimulatedE2EClient | null = null;
-    let clientB: SimulatedE2EClient | null = null;
-    let clientC: SimulatedE2EClient | null = null;
+        const appUrl = baseURL || 'http://localhost:4242';
+        const sharedTaskTitle = `A-${testRunId}-RepairPrefixShared`;
+        const prefixTaskTitle = `A-${testRunId}-RepairPrefixBeforeRepair`;
+        const offlineTaskTitle = `B-${testRunId}-RepairPrefixOfflineWork`;
+        const peerTitle = prefixRetained ? sharedTaskTitle : `A-${testRunId}-PeerTitle`;
+        const localTitle = `B-${testRunId}-LocalTitle`;
+        const offlineNote = `B-${testRunId}-OfflineNote`;
+        const ghostTagId = `ghost-tag-prefix-${testRunId}`;
+        let clientA: SimulatedE2EClient | null = null;
+        let clientB: SimulatedE2EClient | null = null;
+        let clientC: SimulatedE2EClient | null = null;
 
-    try {
-      const user = await createTestUser(testRunId);
-      const syncConfig = getSuperSyncConfig(user);
+        try {
+          const user = await createTestUser(testRunId);
+          const syncConfig = getSuperSyncConfig(user);
 
-      clientA = await createSimulatedClient(browser, appUrl, 'A', testRunId);
-      await clientA.workView.waitForTaskList();
-      await clientA.sync.setupSuperSync(syncConfig);
+          clientA = await createSimulatedClient(browser, appUrl, 'A', testRunId);
+          await clientA.workView.waitForTaskList();
+          await clientA.sync.setupSuperSync(syncConfig);
 
-      clientB = await createSimulatedClient(browser, appUrl, 'B', testRunId);
-      await clientB.workView.waitForTaskList();
-      await clientB.sync.setupSuperSync(syncConfig);
+          clientB = await createSimulatedClient(browser, appUrl, 'B', testRunId);
+          await clientB.workView.waitForTaskList();
+          await clientB.sync.setupSuperSync(syncConfig);
 
-      clientC = await createSimulatedClient(browser, appUrl, 'C', testRunId);
-      await clientC.workView.waitForTaskList();
-      await clientC.sync.setupSuperSync(syncConfig);
+          clientC = await createSimulatedClient(browser, appUrl, 'C', testRunId);
+          await clientC.workView.waitForTaskList();
+          await clientC.sync.setupSuperSync(syncConfig);
 
-      await clientA.workView.addTask(sharedTaskTitle);
-      await clientA.sync.syncAndWait();
-      await clientB.sync.syncAndWait();
-      await clientC.sync.syncAndWait();
-      await waitForTask(clientB.page, sharedTaskTitle);
-      await waitForTask(clientC.page, sharedTaskTitle);
+          await clientA.workView.addTask(sharedTaskTitle);
+          await clientA.sync.syncAndWait();
+          await clientB.sync.syncAndWait();
+          await clientC.sync.syncAndWait();
+          await waitForTask(clientB.page, sharedTaskTitle);
+          await waitForTask(clientC.page, sharedTaskTitle);
 
-      // B stops syncing here and makes offline work.
-      await clientB.workView.addTask(offlineTaskTitle);
+          // B stops syncing here and makes offline work.
+          const offlineBaseSeq = await getLatestServerSeq(user.userId);
+          await clientB.workView.addTask(offlineTaskTitle);
+          if (!prefixRetained) {
+            const [{ id }] = await getTaskSnapshots(clientB.page, sharedTaskTitle);
+            await clientB.page.evaluate(
+              ({ taskId, title, notes }) => {
+                const helpers = (
+                  window as unknown as {
+                    __e2eTestHelpers: { store: { dispatch: (action: unknown) => void } };
+                  }
+                ).__e2eTestHelpers;
+                helpers.store.dispatch({
+                  type: '[Task Shared] updateTask',
+                  task: { id: taskId, changes: { title, notes } },
+                  meta: {
+                    isPersistent: true,
+                    entityType: 'TASK',
+                    entityId: taskId,
+                    opType: 'UPD',
+                  },
+                });
+              },
+              { taskId: id, title: localTitle, notes: offlineNote },
+            );
+            await waitForTask(clientB.page, localTitle);
+            await renameTask(clientA, sharedTaskTitle, peerTitle);
+          }
 
-      // A uploads an ordinary op that B has not downloaded.
-      await clientA.workView.addTask(prefixTaskTitle);
-      await clientA.sync.syncAndWait();
-      const prefixServerSeq = await getLatestServerSeq(user.userId);
+          // A uploads an ordinary op that B has not downloaded.
+          await clientA.workView.addTask(prefixTaskTitle);
+          await clientA.sync.syncAndWait();
+          const prefixServerSeq = await getLatestServerSeq(user.userId);
 
-      // C seeds the corruption on top of it.
-      await clientC.sync.syncAndWait();
-      await waitForTask(clientC.page, prefixTaskTitle);
-      await addGhostTagReference(clientC.page, sharedTaskTitle, ghostTagId);
-      await clientC.sync.syncAndWait();
+          // C seeds the corruption on top of it.
+          await clientC.sync.syncAndWait();
+          await waitForTask(clientC.page, prefixTaskTitle);
+          await addGhostTagReference(clientC.page, peerTitle, ghostTagId);
+          await clientC.sync.syncAndWait();
 
-      // A repairs and uploads a causal REPAIR whose base is above A's task.
-      await clientA.sync.syncAndWait({ timeout: 60000 });
-      await clientA.sync.syncAndWait({ timeout: 60000 });
-      await expect
-        .poll(
-          async () =>
-            (await getServerOperations(user.userId)).filter(
-              ({ opType }) => opType === 'REPAIR',
-            ).length,
-          { message: 'client A never uploaded a causal REPAIR', timeout: 60000 },
-        )
-        .toBeGreaterThanOrEqual(1);
-      const repairOperation = (await getServerOperations(user.userId)).find(
-        ({ opType }) => opType === 'REPAIR',
-      );
-      expect(repairOperation?.serverSeq).toBeGreaterThan(prefixServerSeq);
+          // A repairs and uploads a causal REPAIR whose base is above A's task.
+          await clientA.sync.syncAndWait({ timeout: 60000 });
+          await clientA.sync.syncAndWait({ timeout: 60000 });
+          await expect
+            .poll(
+              async () =>
+                (await getServerOperations(user.userId)).filter(
+                  ({ opType }) => opType === 'REPAIR',
+                ).length,
+              { message: 'client A never uploaded a causal REPAIR', timeout: 60000 },
+            )
+            .toBeGreaterThanOrEqual(1);
+          const repairOperation = (await getServerOperations(user.userId)).find(
+            ({ opType }) => opType === 'REPAIR',
+          );
+          expect(repairOperation?.serverSeq).toBeGreaterThan(prefixServerSeq);
 
-      // B returns with a cursor below A's task and with pending work.
-      await clientB.sync.syncAndWait({ timeout: 60000 });
-      await clientB.sync.syncAndWait({ timeout: 60000 });
+          if (!prefixRetained) {
+            if (!repairOperation)
+              throw new Error('Expected the server to retain the REPAIR.');
+            const repairSeq = repairOperation.serverSeq;
+            const returnCursors: number[] = [];
+            // Use A's genuine encrypted REPAIR, with the old prefix omitted as in retention.
+            await clientB.page.route('**/api/sync/ops*', async (route) => {
+              const request = route.request();
+              const sinceSeq = Number(
+                new URL(request.url()).searchParams.get('sinceSeq'),
+              );
+              if (request.method() !== 'GET' || sinceSeq <= 0 || sinceSeq >= repairSeq) {
+                await route.continue();
+                return;
+              }
+              returnCursors.push(sinceSeq);
+              const response = await route.fetch();
+              const body = await response.json();
+              const ops = (body.ops as { serverSeq: number }[]).filter(
+                ({ serverSeq }) => serverSeq >= repairSeq,
+              );
+              expect(ops[0]?.serverSeq).toBe(repairSeq);
+              await route.fulfill({
+                response,
+                json: { ...body, ops, gapDetected: false },
+              });
+            });
 
-      // B keeps its own work and must also have what A uploaded before the REPAIR.
-      await waitForTask(clientB.page, offlineTaskTitle);
-      await waitForTask(clientB.page, prefixTaskTitle);
+            const review = clientB.page.getByRole('button', { name: 'Review conflicts' });
+            await clientB.sync.syncBtn.click();
+            await expect(review).toBeVisible();
+            await expect(clientB.page.getByRole('dialog')).toHaveCount(0);
+            await clientB.sync.syncSpinner.waitFor({ state: 'hidden' });
+            expect(returnCursors[0]).toBe(offlineBaseSeq);
+            await waitForTask(clientB.page, prefixTaskTitle);
+            await waitForTask(clientB.page, offlineTaskTitle);
+            await waitForTask(clientB.page, peerTitle);
 
-      // B's work reaches the others.
-      await clientA.sync.syncAndWait({ timeout: 60000 });
-      await waitForTask(clientA.page, offlineTaskTitle);
-      await waitForTask(clientA.page, prefixTaskTitle);
-    } finally {
-      if (clientA) await closeClient(clientA);
-      if (clientB) await closeClient(clientB);
-      if (clientC) await closeClient(clientC);
-    }
-  });
+            // B's safe operations are visible on A while the title conflict is pending.
+            await clientA.sync.syncAndWait({ timeout: 60000 });
+            await waitForTask(clientA.page, offlineTaskTitle);
+            await expect
+              .poll(
+                async () => (await getTaskSnapshots(clientA.page, peerTitle))[0]?.notes,
+              )
+              .toBe(offlineNote);
+
+            // The conflict survives reload and offers a choice for the title only.
+            await clientB.page.reload({ waitUntil: 'domcontentloaded' });
+            await waitForAppReady(clientB.page);
+            await waitForTask(clientB.page, offlineTaskTitle);
+            await clientB.sync.syncBtn.click();
+            await expect(review).toBeVisible();
+            await review.click();
+            const dialog = clientB.page.getByRole('dialog', {
+              name: 'Review offline edit',
+            });
+            await expect(dialog).toContainText('title');
+            await expect(dialog).toContainText(localTitle);
+            await expect(dialog).toContainText(peerTitle);
+            await expect(dialog).not.toContainText(offlineNote);
+            await dialog.getByRole('button', { name: 'Use my value' }).click();
+            await waitForTask(clientB.page, localTitle);
+            await clientB.sync.syncAndWait({ timeout: 60000 });
+            await clientA.sync.syncAndWait({ timeout: 60000 });
+            await waitForTask(clientA.page, localTitle);
+            await expect
+              .poll(
+                async () => (await getTaskSnapshots(clientA.page, localTitle))[0]?.notes,
+              )
+              .toBe(offlineNote);
+            expect(await getTaskSnapshots(clientA.page, offlineTaskTitle)).toHaveLength(
+              1,
+            );
+            return;
+          }
+
+          // B returns with a cursor below A's task and with pending work.
+          await clientB.sync.syncAndWait({ timeout: 60000 });
+          await clientB.sync.syncAndWait({ timeout: 60000 });
+
+          // B keeps its own work and must also have what A uploaded before the REPAIR.
+          await waitForTask(clientB.page, offlineTaskTitle);
+          await waitForTask(clientB.page, prefixTaskTitle);
+
+          // B's work reaches the others.
+          await clientA.sync.syncAndWait({ timeout: 60000 });
+          await waitForTask(clientA.page, offlineTaskTitle);
+          await waitForTask(clientA.page, prefixTaskTitle);
+        } finally {
+          if (clientA) await closeClient(clientA);
+          if (clientB) await closeClient(clientB);
+          if (clientC) await closeClient(clientC);
+        }
+      },
+    );
+  }
 });

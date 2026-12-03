@@ -170,13 +170,19 @@ export const syncRoutes = async (fastify: FastifyInstance): Promise<void> => {
 
         // Use atomic read to get ops and latestSeq in one transaction
         // This prevents race conditions where new ops arrive between the two reads
-        const { ops, latestSeq, gapDetected, latestSnapshotSeq, snapshotVectorClock } =
-          await syncService.getOpsSinceWithSeq(
-            userId,
-            sinceSeq,
-            excludeClient,
-            maxLimit + 1,
-          );
+        const {
+          ops,
+          latestSeq,
+          gapDetected,
+          latestSnapshotSeq,
+          snapshotVectorClock,
+          stateReplacementSeq,
+        } = await syncService.getOpsSinceWithSeq(
+          userId,
+          sinceSeq,
+          excludeClient,
+          maxLimit + 1,
+        );
 
         const hasMore = ops.length > maxLimit;
         if (hasMore) ops.pop();
@@ -199,6 +205,7 @@ export const syncRoutes = async (fastify: FastifyInstance): Promise<void> => {
           latestSeq,
           gapDetected: gapDetected || undefined, // Only include if true
           snapshotVectorClock, // Aggregated clock from skipped ops for conflict resolution
+          ...(stateReplacementSeq ? { stateReplacementSeq } : {}),
           serverTime: Date.now(), // For client clock drift detection
           capabilities: { causalRepairSnapshots: true },
         };

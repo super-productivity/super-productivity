@@ -86,6 +86,9 @@ export interface SuperSyncDownloadResult extends DownloadResultBase {
   success: true;
   providerMode: 'superSyncOps';
   snapshotState?: never;
+  /** Causal REPAIRs whose base is covered by the cursor and delivered prefix. */
+  coveredRepairIds?: ReadonlySet<string>;
+  stateReplacementSeq?: number;
 }
 
 export interface FileSnapshotDownloadResult extends DownloadResultBase {
@@ -126,6 +129,8 @@ export type SuccessfulDownloadResult = Exclude<DownloadResult, DownloadUnavailab
 export interface UploadResult {
   uploadedCount: number;
   piggybackedOps: Operation[];
+  /** Causal REPAIRs whose base is covered by the cursor and piggybacked prefix. */
+  coveredRepairIds?: ReadonlySet<string>;
   rejectedCount: number;
   rejectedOps: RejectedOpInfo[];
   /** Exact in-lock pending set considered by this upload round. */

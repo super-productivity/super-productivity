@@ -28,6 +28,7 @@ export interface SyncImportConflictData {
   localImportTimestamp: number;
   syncImportReason?: SyncImportReason;
   scenario: 'INCOMING_IMPORT' | 'LOCAL_IMPORT_FILTERS_REMOTE';
+  isRepairCatchUp?: boolean;
   /**
    * True when this client has never completed a sync. Its only local state is
    * pre-first-sync startup data (e.g. example tasks), so "USE_LOCAL" would overwrite

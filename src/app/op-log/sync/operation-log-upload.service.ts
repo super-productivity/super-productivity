@@ -63,6 +63,7 @@ import {
   recordRejectedSuperSyncFullStateHeal,
 } from './super-sync-rejected-full-state-heal';
 import { getRepairSummary } from '../validation/repair-summary.util';
+import { collectCoveredRepairPrefixes } from './covered-repair-prefix.util';
 
 // Re-export for consumers that import from this service
 export type {
@@ -110,6 +111,7 @@ export class OperationLogUploadService {
     OpLog.normal('OperationLogUploadService: Uploading pending operations via API...');
 
     const piggybackedOps: Operation[] = [];
+    const coveredRepairIds = new Set<string>();
     const rejectedOps: RejectedOpInfo[] = [];
     let uploadedCount = 0;
     let rejectedCount = 0;
@@ -226,6 +228,8 @@ export class OperationLogUploadService {
       const clientId = pendingOps[0].op.clientId;
       // Use let so we can update between chunks to avoid duplicate piggybacked ops
       let lastKnownServerSeq = await syncProvider.getLastServerSeq();
+      // Unlike the request cursor, this cannot jump past unseen server ops.
+      let coveredThrough = lastKnownServerSeq;
       // Track highest received sequence across ALL chunks to prevent regression
       let highestReceivedSeq = lastKnownServerSeq;
       // #8304: Becomes true once any chunk collects piggybacked ops the caller must
@@ -515,6 +519,21 @@ export class OperationLogUploadService {
 
         let response;
         try {
+          if (syncProvider.providerMode === 'superSyncOps') {
+            const firstAttempts = entries
+              .filter(
+                ({ checkpointBasis, checkpointSent }) =>
+                  checkpointBasis && !checkpointSent,
+              )
+              .map(({ seq }) => seq);
+            if (firstAttempts.length) {
+              this.providerManager.assertSyncEpochUnchanged(
+                options?.fenceEpoch,
+                'checkpoint upload attempt',
+              );
+              await this.opLogStore.markCheckpointSent(firstAttempts);
+            }
+          }
           response = await syncProvider.uploadOps(
             chunk,
             clientId,
@@ -661,6 +680,13 @@ export class OperationLogUploadService {
 
           const ops = piggybackSyncOps.map((op) => syncOpToOperation(op));
           piggybackedOps.push(...ops);
+          if (syncProvider.providerMode === 'superSyncOps') {
+            coveredThrough = collectCoveredRepairPrefixes(
+              coveredThrough,
+              response.newOps,
+              coveredRepairIds,
+            );
+          }
           // These ops are returned to the caller for processRemoteOps; defer the seq
           // persist so it cannot advance past ops that are not yet applied. (#8304)
           deferSeqPersistToCaller = true;
@@ -736,6 +762,7 @@ export class OperationLogUploadService {
     return {
       uploadedCount,
       piggybackedOps,
+      ...(coveredRepairIds.size ? { coveredRepairIds } : {}),
       rejectedCount,
       rejectedOps,
       ...(hasMorePiggyback ? { hasMorePiggyback: true } : {}),
