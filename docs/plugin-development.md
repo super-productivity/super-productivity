@@ -1144,6 +1144,7 @@ the app. To be listed, open a PR that adds an entry:
   "url": "https://github.com/you/my-plugin",
   "author": "you",
   "authorUrl": "https://github.com/you",
+  "categories": ["tasks-planning"],
   "id": "my-plugin",
   "release": {
     "version": "1.0.0",
@@ -1153,6 +1154,9 @@ the app. To be listed, open a PR that adds an entry:
 }
 ```
 
+- `categories` is required and must list at least one of: `tasks-planning`,
+  `reporting-export`, `integrations-sync`, `automation-ai`, `fun-wellbeing`.
+  The app shows these as filter chips above the listing.
 - `id` and `release` are optional. Without them the entry links to your page and
   users install the ZIP by hand (Settings → Plugins → Choose Plugin File).
 - `id` must equal the `id` in your `manifest.json`. With it, the list shows

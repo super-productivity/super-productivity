@@ -13,6 +13,20 @@ export interface CommunityPluginRelease {
   sha256: string;
 }
 
+/**
+ * Categories shown in the community plugin browser. Keep in sync with
+ * `CATEGORY_IDS` in tools/verify-community-plugins.js, which validates the listing.
+ */
+export const COMMUNITY_PLUGIN_CATEGORY_IDS = [
+  'tasks-planning',
+  'reporting-export',
+  'integrations-sync',
+  'automation-ai',
+  'fun-wellbeing',
+] as const;
+
+export type CommunityPluginCategoryId = (typeof COMMUNITY_PLUGIN_CATEGORY_IDS)[number];
+
 /** An entry of `src/assets/community-plugins.json`; checked by tools/verify-community-plugins.js. */
 export interface CommunityPlugin {
   name: string;
@@ -20,6 +34,8 @@ export interface CommunityPlugin {
   url: string;
   author: string;
   authorUrl?: string;
+  /** One or more ids from COMMUNITY_PLUGIN_CATEGORY_IDS, for filtering the listing. */
+  categories: CommunityPluginCategoryId[];
   /** The plugin's manifest id; links the entry to an installed plugin. */
   id?: string;
   /** Requires `id`. Without it the entry is a link to the plugin's page only. */

@@ -37,6 +37,7 @@ describe('getCommunityPluginStatus', () => {
     shortDescription: '',
     url: 'https://example.com',
     author: 'a',
+    categories: ['tasks-planning'],
     id: 'x',
     release: { version: '1.2.0', downloadUrl: 'https://example.com/x.zip', sha256: '' },
   };

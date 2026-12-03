@@ -28,8 +28,18 @@ const ENTRY_KEYS = new Set([
   'url',
   'author',
   'authorUrl',
+  'categories',
   'id',
   'release',
+]);
+// Same as COMMUNITY_PLUGIN_CATEGORY_IDS in
+// src/app/plugins/util/community-plugin.util.ts (a test compares them).
+const CATEGORY_IDS = new Set([
+  'tasks-planning',
+  'reporting-export',
+  'integrations-sync',
+  'automation-ai',
+  'fun-wellbeing',
 ]);
 const RELEASE_KEYS = new Set(['version', 'downloadUrl', 'sha256']);
 // Manifest ids must not contain ':' (validatePluginManifest); this is stricter.
@@ -81,6 +91,19 @@ const validateCommunityPlugins = (entries) => {
     }
     if (entry.authorUrl !== undefined && !isHttpsUrl(entry.authorUrl)) {
       errors.push(`${at}: "authorUrl" must be an https URL`);
+    }
+    if (!Array.isArray(entry.categories) || entry.categories.length === 0) {
+      errors.push(`${at}: "categories" must be a non-empty array`);
+    } else {
+      const seenCategories = new Set();
+      for (const category of entry.categories) {
+        if (typeof category !== 'string' || !CATEGORY_IDS.has(category)) {
+          errors.push(`${at}: unknown category ${show(category)}`);
+        } else if (seenCategories.has(category)) {
+          errors.push(`${at}: duplicate category "${category}"`);
+        }
+        seenCategories.add(category);
+      }
     }
     if (isNonEmptyString(entry.name)) {
       const key = entry.name.trim().toLowerCase();
@@ -219,6 +242,7 @@ if (require.main === module) {
 module.exports = {
   validateCommunityPlugins,
   verifyRelease,
+  CATEGORY_IDS,
   LISTING_PATH,
   MAX_PLUGIN_ZIP_SIZE,
 };

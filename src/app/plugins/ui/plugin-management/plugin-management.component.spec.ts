@@ -361,6 +361,7 @@ describe('PluginManagementComponent', () => {
       url: 'https://example.com',
       author: 'someone',
       authorUrl: 'https://example.com/someone',
+      categories: ['tasks-planning' as const],
       id: 'x',
       release: { version: '2.0.0', downloadUrl: 'https://example.com/x.zip', sha256: '' },
     };
@@ -372,9 +373,18 @@ describe('PluginManagementComponent', () => {
         PLUGINS: {
           AUTHORED_BY: '{{author}} tarafından',
           COMMUNITY_GET_LISTED: 'Eklentinizi burada listeleyin',
+          COMMUNITY_ALL_CATEGORIES: 'Tümü',
+          COMMUNITY_CATEGORY_AUTOMATION_AI: 'Otomasyon ve yapay zekâ',
+          COMMUNITY_CATEGORY_FUN_WELLBEING: 'Eğlence ve iyi hâl',
+          COMMUNITY_CATEGORY_INTEGRATIONS_SYNC: 'Entegrasyonlar ve eşitleme',
+          COMMUNITY_CATEGORY_REPORTING_EXPORT: 'Raporlama ve dışa aktarma',
+          COMMUNITY_CATEGORY_TASKS_PLANNING: 'Görevler ve planlama',
           COMMUNITY_DOWNLOAD: 'v{{version}} indir',
+          COMMUNITY_FILTER_BY_CATEGORY: 'Kategoriye göre filtrele',
           COMMUNITY_INSTALL: 'v{{version}} yükle',
+          COMMUNITY_NO_RESULTS: 'Eşleşen topluluk eklentisi yok.',
           COMMUNITY_PLUGINS: 'Topluluk eklentileri',
+          COMMUNITY_SEARCH: 'Topluluk eklentilerinde ara',
           COMMUNITY_WARNING: 'Topluluk eklentileri incelenmez.',
         },
       });
@@ -388,6 +398,11 @@ describe('PluginManagementComponent', () => {
 
     const card = (): HTMLElement =>
       fixture.nativeElement.querySelector('.community-plugins-card');
+
+    const itemNames = (): string[] =>
+      Array.from(card().querySelectorAll('.community-plugin-item .plugin-name')).map(
+        (el) => normalize(el.textContent),
+      );
 
     it('translates the title, warning and add-your-plugin link', () => {
       expect(normalize(card().querySelector('mat-card-title')?.textContent)).toBe(
@@ -435,6 +450,73 @@ describe('PluginManagementComponent', () => {
       fixture.detectChanges();
 
       expect(card().querySelector('.community-plugin-item button')).toBeNull();
+    });
+
+    it('renders the category filter in the UI language', () => {
+      const chips = Array.from(card().querySelectorAll('mat-chip-option')).map((el) =>
+        normalize(el.textContent),
+      );
+
+      expect(chips).toEqual([
+        'Tümü',
+        'Görevler ve planlama',
+        'Raporlama ve dışa aktarma',
+        'Entegrasyonlar ve eşitleme',
+        'Otomasyon ve yapay zekâ',
+        'Eğlence ve iyi hâl',
+      ]);
+    });
+
+    it('filters the listing by name, description or author', () => {
+      component.communityPlugins.set([
+        {
+          ...plugin,
+          name: 'Alpha',
+          shortDescription: 'Tracks time',
+          author: 'Alice',
+        },
+        {
+          ...plugin,
+          name: 'Beta',
+          shortDescription: 'Syncs notes',
+          author: 'Bob',
+        },
+      ]);
+      fixture.detectChanges();
+      const input = card().querySelector<HTMLInputElement>('.community-search input');
+      expect(input).not.toBeNull();
+      if (!input) {
+        return;
+      }
+
+      input.value = 'syncs';
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(itemNames()).toEqual(['Beta']);
+
+      input.value = 'alice';
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(itemNames()).toEqual(['Alpha']);
+    });
+
+    it('filters the listing by category and shows an empty state', () => {
+      component.communityPlugins.set([
+        { ...plugin, name: 'Task plugin', categories: ['tasks-planning'] },
+        { ...plugin, name: 'Fun plugin', categories: ['fun-wellbeing'] },
+      ]);
+      fixture.detectChanges();
+
+      component.selectedCommunityCategory.set('fun-wellbeing');
+      fixture.detectChanges();
+      expect(itemNames()).toEqual(['Fun plugin']);
+
+      component.communitySearch.set('no such plugin');
+      fixture.detectChanges();
+      expect(itemNames()).toEqual([]);
+      expect(normalize(card().querySelector('.community-empty')?.textContent)).toBe(
+        'Eşleşen topluluk eklentisi yok.',
+      );
     });
   });
 
@@ -597,6 +679,7 @@ describe('PluginManagementComponent', () => {
         shortDescription: '',
         url: 'https://example.com',
         author: 'someone',
+        categories: ['tasks-planning'],
         id: 'listed',
         release: {
           version: '1.2.0',
