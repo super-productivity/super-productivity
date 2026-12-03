@@ -21,24 +21,25 @@ export interface TaskParseResult {
   header?: string;
 }
 
+const TASK_LINE = /^(\s*)- \[([ xX])\]\s*(?:<!--([^>]+)-->\s*)?(.*)$/;
+
 /**
  * Detect the base indentation size used in the markdown
  * Uses most common indent size among subtasks, not minimum
  */
-const detectIndentSize = (lines: string[]): number => {
+const detectIndentation = (
+  lines: string[],
+): { size: number; hasValidSample: boolean } => {
   const indentCounts = new Map<number, number>();
+  let hasValidSample = false;
 
   for (const line of lines) {
     const match = line.match(/^(\s+)- \[/);
     if (match && match[1].length > 0) {
+      hasValidSample ||= !!line.match(TASK_LINE)?.[4].trim();
       const indentSize = match[1].length;
       indentCounts.set(indentSize, (indentCounts.get(indentSize) || 0) + 1);
     }
-  }
-
-  // If no indented tasks found, default to 2 spaces
-  if (indentCounts.size === 0) {
-    return 2;
   }
 
   // Find the most common indent size
@@ -52,7 +53,7 @@ const detectIndentSize = (lines: string[]): number => {
     }
   }
 
-  return mostCommonIndent;
+  return { size: mostCommonIndent, hasValidSample };
 };
 
 /**
@@ -68,15 +69,21 @@ export const parseMarkdown = (content: string): ParsedTask[] => {
  * Parse markdown content and return header content
  * Returns everything before the first task
  */
-export const parseMarkdownWithHeader = (content: string): TaskParseResult => {
-  return parseMarkdownWithErrors(content);
+export const parseMarkdownWithHeader = (
+  content: string,
+  knownTaskParents?: ReadonlyMap<string, string | null>,
+): TaskParseResult => {
+  return parseMarkdownWithErrors(content, knownTaskParents);
 };
 
 /**
  * Parse markdown content into task objects with error collection
  * Handles tasks and subtasks (first two levels) and converts deeper levels to notes
  */
-export const parseMarkdownWithErrors = (content: string): TaskParseResult => {
+export const parseMarkdownWithErrors = (
+  content: string,
+  knownTaskParents?: ReadonlyMap<string, string | null>,
+): TaskParseResult => {
   const lines = content.split('\n');
   const tasks: ParsedTask[] = [];
   const unparsedRows: ParsedTask[] = [];
@@ -88,15 +95,27 @@ export const parseMarkdownWithErrors = (content: string): TaskParseResult => {
   }> = [];
   const seenIds = new Set<string>();
 
-  const detectedIndentSize = detectIndentSize(lines);
-  console.log(`[sync-md] Detected indent size: ${detectedIndentSize} spaces`);
+  const { size: indentSize, hasValidSample } = detectIndentation(lines);
+  console.log(`[sync-md] Detected indent size: ${indentSize} spaces`);
 
   let currentTaskIndex = -1;
   let firstTaskLineIndex = -1;
   let header: string | undefined;
 
   const getDepth = (indentLevel: number): number =>
-    indentLevel === 0 ? 0 : Math.floor(indentLevel / detectedIndentSize);
+    indentLevel === 0 ? 0 : Math.floor(indentLevel / indentSize);
+
+  // A valid task row takes precedence over a comment with the same ID in a note.
+  const validTaskIds = new Set<string>();
+  if (knownTaskParents) {
+    for (const line of lines) {
+      const match = line.match(TASK_LINE);
+      const id = match?.[3]?.trim();
+      if (match && id && match[4].trim() && getDepth(match[1].length) <= 1) {
+        validTaskIds.add(id);
+      }
+    }
+  }
 
   // Keep the place of a task whose identified row can't be parsed, so it isn't deleted.
   const addUnparsedRow = (
@@ -104,6 +123,7 @@ export const parseMarkdownWithErrors = (content: string): TaskParseResult => {
     indentLevel: number,
     depth: number,
     id: string,
+    knownRootParent?: string,
   ): void => {
     if (seenIds.has(id)) {
       errors.push(`Duplicate task ID found: ${id} at line ${lineIndex + 1}`);
@@ -112,7 +132,7 @@ export const parseMarkdownWithErrors = (content: string): TaskParseResult => {
     seenIds.add(id);
     while (
       parentStack.length > 0 &&
-      parentStack[parentStack.length - 1].indent >= indentLevel
+      parentStack[parentStack.length - 1].indent >= (knownRootParent ? 1 : indentLevel)
     ) {
       parentStack.pop();
     }
@@ -137,17 +157,39 @@ export const parseMarkdownWithErrors = (content: string): TaskParseResult => {
     const line = lines[i];
 
     // Match task line: - [ ], - [x] or - [X] (GFM) with optional ID comment at the beginning
-    const taskMatch = line.match(/^(\s*)- \[([ xX])\]\s*(?:<!--([^>]+)-->\s*)?(.*)$/);
+    const taskMatch = line.match(TASK_LINE);
     // A row that keeps its ID but isn't a valid task, e.g. `- [-]`, `* [x]` or `- [ x]`.
     const unparsedMatch = taskMatch
       ? null
       : line.match(/^(\s*)[-*+]\s*\[[^\]]*\]\s*<!--\s*([^\s>]+)\s*-->/);
-    const isUnparsedRow =
-      !!unparsedMatch &&
-      !!unparsedMatch[2].trim() &&
-      getDepth(unparsedMatch[1].length) <= 1;
+    const isBlankTitle = taskMatch && !taskMatch[4].trim();
+    const unparsedWhitespace = isBlankTitle ? taskMatch[1] : unparsedMatch?.[1];
+    const unparsedIndent = unparsedWhitespace?.length ?? 0;
+    const unparsedId = isBlankTitle ? taskMatch[3]?.trim() : unparsedMatch?.[2];
+    const rawDepth = getDepth(unparsedIndent);
+    const root = parentStack[0];
+    // A four-space malformed subtask can look like a note under the two-space
+    // default. Recover it only under its known root and without a valid sample.
+    const knownRootParent =
+      !hasValidSample &&
+      rawDepth > 1 &&
+      unparsedWhitespace === '    ' &&
+      unparsedId &&
+      root?.indent === 0 &&
+      root.id &&
+      knownTaskParents?.get(unparsedId) === root.id
+        ? root.id
+        : undefined;
+    // A task-shaped note may refer to another visible task or an unknown ID.
+    const isNoteCandidate =
+      !!knownTaskParents &&
+      !!unparsedId &&
+      (validTaskIds.has(unparsedId) ||
+        (unparsedIndent > 0 && !knownTaskParents.has(unparsedId)));
+    const unparsedDepth = knownRootParent ? 1 : rawDepth;
+    const isUnparsedRow = !!unparsedId && unparsedDepth <= 1 && !isNoteCandidate;
 
-    if (taskMatch || isUnparsedRow) {
+    if ((taskMatch && !isNoteCandidate) || isUnparsedRow) {
       // Mark the first task line if not already marked
       if (firstTaskLineIndex === -1) {
         firstTaskLineIndex = i;
@@ -158,9 +200,8 @@ export const parseMarkdownWithErrors = (content: string): TaskParseResult => {
       }
 
       if (!taskMatch) {
-        const indentLevel = unparsedMatch![1].length;
         errors.push(`Could not parse task at line ${i + 1}, keeping it unchanged`);
-        addUnparsedRow(i, indentLevel, getDepth(indentLevel), unparsedMatch![2].trim());
+        addUnparsedRow(i, unparsedIndent, unparsedDepth, unparsedId!, knownRootParent);
         continue;
       }
 
@@ -171,8 +212,8 @@ export const parseMarkdownWithErrors = (content: string): TaskParseResult => {
       // Check for empty task title
       if (!title.trim()) {
         errors.push(`Skipping task with empty title at line ${i + 1}`);
-        if (id?.trim() && depth <= 1) {
-          addUnparsedRow(i, indentLevel, depth, id.trim());
+        if (unparsedId && unparsedDepth <= 1) {
+          addUnparsedRow(i, indentLevel, unparsedDepth, unparsedId, knownRootParent);
         }
         continue;
       }
@@ -250,8 +291,8 @@ export const parseMarkdownWithErrors = (content: string): TaskParseResult => {
           // to get the note content with correct relative indentation
           const currentTask = tasks[currentTaskIndex];
           const baseIndent = currentTask.isSubtask
-            ? currentTask.indent + detectedIndentSize
-            : detectedIndentSize * 2;
+            ? currentTask.indent + indentSize
+            : indentSize * 2;
           const noteLine =
             line.length > baseIndent ? line.substring(baseIndent) : line.trim();
           if (!tasks[currentTaskIndex].notes) {
@@ -261,13 +302,29 @@ export const parseMarkdownWithErrors = (content: string): TaskParseResult => {
             (tasks[currentTaskIndex].notes ? '\n' : '') + noteLine;
         }
       }
-    } else if (line.trim() && currentTaskIndex >= 0) {
+    } else if (line.trim()) {
+      // Notes below a malformed child belong to it, but dedented notes can
+      // still belong to its parsed parent.
+      if (currentTaskIndex < 0) {
+        const noteIndent = line.match(/^\s*/)?.[0].length ?? 0;
+        while (
+          parentStack.length > 0 &&
+          parentStack[parentStack.length - 1].taskIndex < 0 &&
+          parentStack[parentStack.length - 1].indent >= noteIndent
+        ) {
+          parentStack.pop();
+        }
+        currentTaskIndex = parentStack[parentStack.length - 1]?.taskIndex ?? -1;
+      }
+      if (currentTaskIndex < 0) {
+        continue;
+      }
       // Non-task line - add to current task's notes if it's not empty
       // Remove the expected indentation for notes under the current task
       const currentTask = tasks[currentTaskIndex];
       const baseIndent = currentTask.isSubtask
-        ? currentTask.indent + detectedIndentSize
-        : detectedIndentSize;
+        ? currentTask.indent + indentSize
+        : indentSize;
       const noteLine =
         line.length > baseIndent ? line.substring(baseIndent) : line.trim();
 
