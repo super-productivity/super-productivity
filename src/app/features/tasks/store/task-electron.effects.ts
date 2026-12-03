@@ -52,6 +52,7 @@ import { TaskService } from '../task.service';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { Task } from '../task.model';
+import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
 
 type TrayTask = Pick<Task, 'id' | 'title' | 'timeEstimate' | 'timeSpent'>;
 
@@ -87,6 +88,7 @@ export class TaskElectronEffects {
   private _syncTrigger = inject(SyncTriggerService);
   private _isElectron = inject(IS_ELECTRON_TOKEN);
   private _dueTaskBadgeSettings = inject(DueTaskBadgeLocalSettingsService);
+  private _dataInitState = inject(DataInitStateService);
 
   // -----------------------------------------------------------------------------------
   // NOTE: IS_ELECTRON checks not necessary, since we check before importing this module
@@ -135,6 +137,19 @@ export class TaskElectronEffects {
         // The tray lists titles only, so time changes need not resend the list.
         distinctUntilChanged(isSameTrayList),
         tap((tasks) => window.ea.updateTodayTasks(tasks)),
+      ),
+    { dispatch: false },
+  );
+
+  migrateDueTaskBadgeSetting$ = createEffect(
+    () =>
+      this._dataInitState.isAllDataLoadedInitially$.pipe(
+        filter(Boolean),
+        take(1),
+        withLatestFrom(this._configService.misc$),
+        tap(([, misc]) =>
+          this._dueTaskBadgeSettings.migrateLegacySetting(misc.isShowDueTaskBadge),
+        ),
       ),
     { dispatch: false },
   );
