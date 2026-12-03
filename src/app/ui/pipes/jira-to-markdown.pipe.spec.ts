@@ -47,6 +47,20 @@ describe('JiraToMarkdownPipe', () => {
     });
   });
 
+  describe('strikethrough and named links', () => {
+    it('converts strikethrough', () => {
+      expect(pipe.transform('a -bc- c')).toBe('a ~~bc~~ c');
+    });
+
+    it('converts a named link', () => {
+      expect(pipe.transform('[text|http://x]')).toBe('[text](http://x)');
+    });
+
+    it('keeps a bracket before a named link', () => {
+      expect(pipe.transform('[a[b|c]')).toBe('[a[b](c)');
+    });
+  });
+
   // Jira text is written by any user of the Jira instance; a crafted or
   // malformed description must not freeze the app (CodeQL js/redos #82, #83).
   describe('malformed input', () => {
