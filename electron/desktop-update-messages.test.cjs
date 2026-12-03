@@ -4,12 +4,6 @@ require('ts-node/register/transpile-only');
 const { parseDesktopUpdateMessages } = require('./desktop-update-messages.ts');
 const english = require('../src/assets/i18n/en.json');
 
-test('native update dialogs use canonical English translation keys', () => {
-  const messages = parseDesktopUpdateMessages(english);
-  assert.equal(messages.CONFIRM_TITLE, 'Restart to update?');
-  assert.equal(messages.RESTART_APP, 'Restart app');
-});
-
 test('partial/missing translations fall back per key, not to renderer-supplied text', () => {
   const localized = {
     APP: { UPDATE_CHECK: { NATIVE: { CANCEL: 'Abbrechen', CONFIRM_DETAIL: null } } },

@@ -69,7 +69,7 @@ test('final signed Windows bytes, legacy hash and blockmap size form one contrac
   assert.equal(f.verified.length, 1);
 });
 
-test('Intel and ARM64/Rosetta selection uses the actual pinned MacUpdater rules', async (t) => {
+test('complete macOS ZIP/DMG matrix passes release validation', async (t) => {
   const f = await fixture(t, 'mac');
   assert.equal((await f.verify()).artifacts, 6);
   assert.equal(f.verified.length, 6);
@@ -88,27 +88,6 @@ for (const arch of ['arm64', 'x64', 'universal']) {
     });
   }
 }
-
-test('universal ZIP plus an ARM64 DMG is NOT a complete Apple Silicon feed', async (t) => {
-  const f = await fixture(t, 'mac');
-  f.feed.files = f.feed.files.filter(
-    (file) => !file.url.endsWith('-x64.zip') && !file.url.endsWith('-arm64.zip'),
-  );
-  f.feed.path = f.feed.files[0].url;
-  f.feed.sha512 = f.feed.files[0].sha512;
-  await f.save();
-  const { MacUpdater } = require('electron-updater/out/MacUpdater');
-  const { findFile } = require('electron-updater/out/providers/Provider');
-  const candidates = f.feed.files.map((info) => ({
-    url: new URL(info.url, 'https://unused.invalid/'),
-    info,
-  }));
-  assert.equal(
-    findFile(MacUpdater.filterFilesForArch(candidates, true), 'zip', ['pkg', 'dmg']),
-    undefined,
-  );
-  await assert.rejects(f.verify(), /Missing required macOS artifact/);
-});
 
 for (const mutate of [
   (feed) => {

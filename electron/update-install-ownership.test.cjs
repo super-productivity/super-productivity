@@ -7,7 +7,6 @@ const os = require('node:os');
 const path = require('node:path');
 require('ts-node/register/transpile-only');
 const modulePath = require.resolve('./update-install-ownership.ts');
-const { UUID } = require('builder-util-runtime');
 
 const fixture = async (t, options = {}) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'sp-update-ownership-'));
@@ -69,10 +68,7 @@ const fixture = async (t, options = {}) => {
 
 test('NSIS identity remains the existing builder-derived GUID (no reinstall identity migration)', async (t) => {
   const f = await fixture(t);
-  assert.equal(
-    f.NSIS_INSTALL_KEY,
-    `Software\\${UUID.v5('superProductivity', UUID.parse('50e065bc-3134-11e6-9bab-38c9862bdaf3'))}`,
-  );
+  assert.equal(f.NSIS_INSTALL_KEY, 'Software\\50dcac04-ae56-5b20-97aa-2c97dcd03d4b');
   assert.equal(
     f.registryInstallMatches(
       'InstallLocation REG_SZ c:\\apps\\Super Productivity\\',
