@@ -235,9 +235,8 @@ mac:
   publish:
     - github
   target:
-    # Squirrel requires a ZIP containing the signed/notarized app, not a DMG.
-    # Include every arch: MacUpdater filters out universal ZIPs when an arm64
-    # artifact (even a DMG) exists in the shared feed.
+    # Squirrel.Mac requires ZIP payloads as well as the manual-install DMGs.
+    # Match every DMG arch: ARM64 files can filter out universal-only ZIPs.
     - target: zip
       arch:
         - arm64
