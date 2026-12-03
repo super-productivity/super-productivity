@@ -169,9 +169,8 @@ export class DialogEnableEncryptionComponent {
 
     try {
       if (this.providerType === 'file-based') {
-        await this._syncWrapperService.runWithSyncBlocked(() =>
-          this._fileBasedEncryptionService.enableEncryption(this.password),
-        );
+        // Syncs first, then blocks sync for the re-upload itself.
+        await this._fileBasedEncryptionService.enableEncryption(this.password);
       } else {
         await this._syncWrapperService.runWithSyncBlocked(() =>
           this._encryptionToggleService.enableEncryption(this.password),

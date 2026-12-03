@@ -1202,8 +1202,7 @@
     },
     "SYNC": {
       "A": {
-        "REMOTE_MODEL_VERSION_NEWER": "The remote model version is newer than the local one. Please update your local app to the newest version!",
-        "SERVER_STORAGE_FULL": "Sync storage is full! Your changes are saved on this device but are NOT syncing. Your account has reached its storage limit on the sync server. If you host the server yourself, raise this account's storage quota in its database. Otherwise, write to contact@super-productivity.com."
+        "REMOTE_MODEL_VERSION_NEWER": "The remote model version is newer than the local one. Please update your local app to the newest version!"
       },
       "B": {
         "CONTENT_CONFLICT_RESOLVED": "Conflicting edits to {{taskList}} were auto-resolved by keeping the most recent version. Older edits may have been discarded — please double-check.",
@@ -1214,7 +1213,8 @@
       "BTN_SHOW_DEVICES": "Show Connected Devices",
       "BTN_SYNC_NOW": "Sync Now",
       "C": {
-        "FORCE_UPLOAD": "This will REPLACE all data on the server and on every other device with this device's local copy. Any unsynced changes on those devices will be permanently lost. Continue?"
+        "FORCE_UPLOAD": "This will REPLACE all data on the server and on every other device with this device's local copy. Any unsynced changes on those devices will be permanently lost. Continue?",
+        "FREE_UP_STORAGE": "Free up sync storage? The data on the server and on your other devices is replaced with the data on this device, so syncing can resume. Changes made on other devices that have not reached this device are lost. If another device has newer data, do this there instead."
       },
       "D_AUTH_CODE": {
         "FOLLOW_LINK": "Please open the following link and copy the auth code provided there into the input field below.",
@@ -1224,6 +1224,10 @@
         "MANUAL_URL_HINT": "Browser didn't open? Copy this URL manually:",
         "TITLE": "Login: {{provider}}",
         "WAITING_FOR_AUTH": "Waiting for authentication..."
+      },
+      "D_CATCH_UP": {
+        "TEXT": "Bringing {{count}} changes to this device. This can take a minute.",
+        "TITLE": "Loading your sync history"
       },
       "D_CONFLICT": {
         "ADDITIONAL_INFO": "Additional Info",
@@ -1690,6 +1694,7 @@
         "AUTH_TOKEN_REJECTED": "The sync server rejected this device's sign-in: {{reason}}. If the next sync fails too, choose Configure and sign in again or re-enter your credentials.",
         "BTN_CONFIGURE": "Configure",
         "BTN_FORCE_OVERWRITE": "Force Overwrite",
+        "BTN_FREE_UP_SPACE": "Free up space",
         "BTN_RESOLVE_CONFLICT": "Resolve…",
         "CHANGE_PASSWORD_FAILED": "Failed to change password: {{message}}",
         "CLOCK_DRIFT_WARNING": "Your device clock appears to be off by {{minutes}} minutes. This may cause sync issues. Turn on automatic date and time in your device settings.",
@@ -1757,6 +1762,7 @@
         "RESTORE_ERROR": "Failed to restore data",
         "RESTORE_SUCCESS": "Data restored successfully",
         "SERVER_MIGRATION_VALIDATION_FAILED": "Could not migrate data to server - local data validation failed. Please try importing a backup.",
+        "SERVER_STORAGE_FULL": "Sync storage is full. Changes on this device are saved but no longer sync. Freeing up space keeps everything on this device and clears the old sync history on the server.",
         "SPLIT_FORMAT_ENABLE_SETTING": "This sync folder was upgraded to the split-file format. Turn on Surgical sync in Sync settings to continue.",
         "STORAGE_RECOVERED_AFTER_COMPACTION": "Storage was running low. Old data cleaned up successfully.",
         "SUCCESS_DOWNLOAD": "Synced data from remote",
