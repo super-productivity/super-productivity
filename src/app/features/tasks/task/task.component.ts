@@ -18,6 +18,7 @@ import {
 } from '@angular/core';
 import { TaskService } from '../task.service';
 import { TaskSchedulingService } from '../task-scheduling.service';
+import { TaskOrderingService } from '../task-ordering.service';
 import { TaskDuplicateService } from '../task-duplicate.service';
 import { VIEW_TASK_LIST } from '../view-task-list.token';
 import { TaskMultiSelectService } from '../task-multi-select.service';
@@ -203,6 +204,7 @@ const isInteractiveTarget = (target: EventTarget | null): boolean =>
 export class TaskComponent implements OnDestroy, AfterViewInit {
   private readonly _taskService = inject(TaskService);
   private readonly _taskSchedulingService = inject(TaskSchedulingService);
+  private readonly _taskOrderingService = inject(TaskOrderingService);
   private readonly _taskDuplicateService = inject(TaskDuplicateService);
   private readonly _matDialog = inject(MatDialog);
   private readonly _location = inject(Location);
@@ -901,28 +903,28 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   moveTaskUp(): void {
     if (this._moveViewRow('up')) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
-      this._taskService.moveUp(id, parentId, isBacklog),
+      this._taskOrderingService.moveUp(id, parentId, isBacklog),
     );
   }
 
   moveTaskDown(): void {
     if (this._moveViewRow('down')) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
-      this._taskService.moveDown(id, parentId, isBacklog),
+      this._taskOrderingService.moveDown(id, parentId, isBacklog),
     );
   }
 
   moveTaskToTop(): void {
     if (this._moveViewRow('top')) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
-      this._taskService.moveToTop(id, parentId, isBacklog),
+      this._taskOrderingService.moveToTop(id, parentId, isBacklog),
     );
   }
 
   moveTaskToBottom(): void {
     if (this._moveViewRow('bottom')) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
-      this._taskService.moveToBottom(id, parentId, isBacklog),
+      this._taskOrderingService.moveToBottom(id, parentId, isBacklog),
     );
   }
 

@@ -58,10 +58,6 @@ describe('TaskService', () => {
     const workContextServiceSpy = jasmine.createSpyObj('WorkContextService', [''], {
       activeWorkContextType: WorkContextType.PROJECT,
       activeWorkContextId: 'test-project',
-      mainListTaskIds$: of(['task-1', 'task-2']),
-      backlogTaskIds$: of([]),
-      undoneTaskIds$: of([]),
-      undoneBacklogTaskIds$: of([]),
       startableTasksForActiveContext$: of([]),
       startableTasksForActiveContext: signal([]),
       activeWorkContext$: of({
