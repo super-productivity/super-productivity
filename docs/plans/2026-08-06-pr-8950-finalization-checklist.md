@@ -1,14 +1,17 @@
 # PR #8950 — iOS Widget Finalization Checklist
 
-**Created:** 2026-08-06 · **Last updated:** 2026-09-19
+**Created:** 2026-08-06 · **Last updated:** 2026-12-03
 
-PR: <https://github.com/super-productivity/super-productivity/pull/8950>
+PR: <https://github.com/super-productivity/super-productivity/pull/12212>
+(rebased continuation of
+[#8950](https://github.com/super-productivity/super-productivity/pull/8950),
+branch `feat/ios-home-screen-widget`)
 
 Operational handoff for the remaining Apple-side signing work. It does not
 replace the implementation documentation
 ([`ios/App/SupWidget/README.md`](../../ios/App/SupWidget/README.md)).
 
-## Status (2026-09-19)
+## Status (2026-12-03)
 
 Code and CI side:
 
@@ -26,15 +29,20 @@ Code and CI side:
       assertions as `ShareExtension.appex`, and gets a conditional
       `provisioningProfiles` entry. It previously rejected this PR's archive by
       name.
-- [ ] Apple identifiers, App Group, and provisioning profiles configured
-      (below) — **the only remaining blocker on the release path**.
-- [ ] `IOS_WIDGET_PROVISION_PROFILE` secret set.
-- [ ] Signed export verified end to end (release or TestFlight run).
+- [x] Apple identifiers, App Group, and provisioning profiles configured
+      (below).
+- [x] `IOS_WIDGET_PROVISION_PROFILE` secret set.
+- [x] Signed export verified end to end via a TestFlight build.
+- [x] Tested on real devices by several people through the TestFlight build:
+      the widget works fully, including the checkbox.
 - [ ] Review approval and merge.
 
-Not verified from Linux: nothing here compiles Swift or runs `xcodebuild`. The
-Swift fix and the workflow logic were checked by reading and by YAML parsing
-only; the first real proof is a green `Build app and test widget` job.
+Sections 1–5 below are kept as the reference for how the signing setup was
+done. They need no further action unless a profile expires or is regenerated.
+
+The widget is a basic Today list. Android widget features such as project
+selection, next-day rollover and quick add are not ported; the parity table in
+the PR description lists them.
 
 ## Overlap with the share-extension TestFlight setup
 
@@ -51,7 +59,8 @@ asks for most of the same Apple-side work for #10033. Do it once:
 | App ID `com.super-productivity.app.widget` + profile         | **#8950 only**     |
 | `IOS_WIDGET_PROVISION_PROFILE`                               | **#8950 only**     |
 
-If #10033's setup already landed, only the last two rows remain.
+#10033's setup has landed: the share extension is live, so the shared rows are
+done.
 
 ## 1. Configure Apple identifiers
 
