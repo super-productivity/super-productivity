@@ -15,10 +15,28 @@ if command -v podman >/dev/null 2>&1; then
     fi
     [ -n "$SOCK" ] && export DOCKER_HOST="unix://$SOCK"
   fi
-  if command -v docker-compose >/dev/null 2>&1; then
-    exec docker-compose "$@"
+  # Leading "-f file" pairs; the Podman-only override defines just `db`, so it
+  # is added only when docker-compose.yaml (which defines db) is in use.
+  FILES=""
+  HAS_MAIN=0
+  while [ "$1" = "-f" ]; do
+    FILES="$FILES -f $2"
+    [ "$2" = "docker-compose.yaml" ] && HAS_MAIN=1
+    shift 2
+  done
+  if [ -z "$FILES" ]; then
+    FILES=" -f docker-compose.yaml"
+    HAS_MAIN=1
   fi
-  exec podman compose "$@"
+  if [ "$HAS_MAIN" = 1 ]; then
+    FILES="$FILES -f $(dirname "$0")/podman-compose.override.yaml"
+  fi
+  if command -v docker-compose >/dev/null 2>&1; then
+    # shellcheck disable=SC2086
+    exec docker-compose $FILES "$@"
+  fi
+  # shellcheck disable=SC2086
+  exec podman compose $FILES "$@"
 fi
 
 echo "ERROR: neither docker nor podman found" >&2
