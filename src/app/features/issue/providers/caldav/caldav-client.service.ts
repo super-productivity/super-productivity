@@ -63,6 +63,7 @@ interface AxiosRequestConfigLike {
   headers?: AxiosHeaderBag | Record<string, unknown>;
   data?: unknown;
   signal?: AbortSignal;
+  validateStatus?: ((status: number) => boolean) | null;
 }
 
 interface AxiosResponseLike {
@@ -75,7 +76,7 @@ interface AxiosResponseLike {
 }
 
 interface AxiosInstanceLike {
-  defaults: { adapter?: unknown };
+  defaults: { adapter?: unknown; headers?: Record<string, unknown> };
   request: (config: AxiosRequestConfigLike) => Promise<AxiosResponseLike>;
 }
 
@@ -503,11 +504,16 @@ export class CaldavClientService {
    * Capacitor WebDavHttp instead.
    */
   private async _prepareHttpTransport(): Promise<void> {
+    const axiosMod = await loadNextcloudAxios();
+    const axios = axiosMod.default as AxiosInstanceLike;
+    // @nextcloud/axios adds an empty `requesttoken` header outside Nextcloud,
+    // which is not CORS-safelisted and would break strict preflights.
+    if (axios.defaults.headers) {
+      delete axios.defaults.headers['requesttoken'];
+    }
     if (!this.isNativePlatform) {
       return;
     }
-    const axiosMod = await loadNextcloudAxios();
-    const axios = axiosMod.default as AxiosInstanceLike;
     axios.defaults.adapter = this._createNativeAxiosAdapter();
   }
 
@@ -598,7 +604,7 @@ export class CaldavClientService {
       }
       CaldavClientService._applyDavHeaderFallback(responseHeaders);
 
-      return {
+      const response: AxiosResponseLike = {
         data: res.data || '',
         status: res.status,
         statusText: '',
@@ -606,6 +612,19 @@ export class CaldavClientService {
         config,
         request: {},
       };
+      // axios only applies validateStatus inside its built-in adapters, and
+      // cdav-library relies on it to turn non-2xx (412, 401, ...) into errors.
+      if (config.validateStatus && !config.validateStatus(res.status)) {
+        throw Object.assign(new Error(`Request failed with status code ${res.status}`), {
+          name: 'AxiosError',
+          isAxiosError: true,
+          status: res.status,
+          response,
+          request: response.request,
+          config,
+        });
+      }
+      return response;
     };
   }
 
@@ -759,9 +778,13 @@ export class CaldavClientService {
       // lookup and the DELETE fails it instead of being deleted unseen.
       // eslint-disable-next-line @typescript-eslint/naming-convention
       const headers: Record<string, string> = task.etag ? { 'If-Match': task.etag } : {};
-      await task.delete(headers).catch((err: { status?: number } | undefined) => {
-        // Deleted elsewhere between the lookup and the DELETE: same as above.
-        if (err?.status === 404 || err?.status === 410) {
+      await task.delete(headers).catch(async (err: unknown) => {
+        // cdav-library flattens HTTP errors to status -1, so re-query: if the
+        // UID is gone (deleted elsewhere between lookup and DELETE), stay silent.
+        const remaining = await CaldavClientService._findTaskByUid(cal, uid).catch(
+          () => null,
+        );
+        if (remaining && remaining.length === 0) {
           return;
         }
         this._handleNetErr(err);

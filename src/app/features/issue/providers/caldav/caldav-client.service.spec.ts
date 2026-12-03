@@ -360,9 +360,12 @@ describe('CaldavClientService.deleteTask$', () => {
 
   it('treats a VTODO deleted between the lookup and the DELETE as deleted', async () => {
     const davTask = davTodo('todo-del-1', '"etag-1"');
-    davTask.delete.and.rejectWith({ status: 404 });
+    davTask.delete.and.rejectWith({ status: -1 });
     spyOn(svc as any, '_getCalendar').and.resolveTo({ readOnly: false });
-    spyOn(CaldavClientService as any, '_findTaskByUid').and.resolveTo([davTask]);
+    spyOn(CaldavClientService as any, '_findTaskByUid').and.returnValues(
+      Promise.resolve([davTask]),
+      Promise.resolve([]),
+    );
 
     await firstValueFrom(svc.deleteTask$(MOCK_CFG, 'todo-del-1'), {
       defaultValue: undefined,
@@ -373,7 +376,7 @@ describe('CaldavClientService.deleteTask$', () => {
 
   it('reports a DELETE that fails for another reason', async () => {
     const davTask = davTodo('todo-del-1', '"etag-1"');
-    davTask.delete.and.rejectWith({ status: 412 });
+    davTask.delete.and.rejectWith({ status: -1 });
     spyOn(svc as any, '_getCalendar').and.resolveTo({ readOnly: false });
     spyOn(CaldavClientService as any, '_findTaskByUid').and.resolveTo([davTask]);
 
@@ -1073,6 +1076,20 @@ describe('CaldavClientService native axios adapter', () => {
     expect(res.status).toBe(207);
     expect(res.data).toBe('<multistatus/>');
   });
+
+  for (const status of [401, 412]) {
+    it(`rejects ${status} responses when validateStatus fails`, async () => {
+      svc.webDavRequestSpy.and.resolveTo({ status, headers: {}, data: '' });
+      await expectAsync(
+        runAdapter({
+          url: 'https://cal.example.com/todo.ics',
+          method: 'PUT',
+          headers: {},
+          validateStatus: (s: number) => s >= 200 && s < 300,
+        }),
+      ).toBeRejectedWith(jasmine.objectContaining({ status, isAxiosError: true }));
+    });
+  }
 
   it('synthesizes a DAV header when native HTTP omits it', async () => {
     svc.webDavRequestSpy.and.resolveTo({
