@@ -339,11 +339,15 @@ describe('LocalRestApiTaskRepeatCfgRoutesService', () => {
       const dayStartHour = gap.missingHour + 2;
       const due = new Date(gap.sunday);
       due.setHours(dayStartHour, 30, 0, 0);
-      tasks['dst'] = createTask('dst', { dueWithTime: due.getTime() });
+      tasks['dst'] = createTask('dst', {
+        dueWithTime: due.getTime(),
+        deadlineWithTime: new Date(due).setMinutes(45),
+      });
       startOfNextDayDiffMs = dayStartHour * 60 * 60 * 1000;
       await handle(request('POST', '/task-repeat-cfgs', { taskId: 'dst' }));
 
       expect(createdCfg().startDate).toBe(getDbDateStr(gap.sunday));
+      expect(createdCfg().deadlineOffsetDays).toBe(0);
     });
 
     it('inherits subtasks of a parent task', async () => {
