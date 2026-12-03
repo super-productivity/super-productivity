@@ -873,6 +873,40 @@ describe('TaskViewCustomizerService', () => {
     expect(grouped['Project B'][0].id).toBe('Beta(Tag B)');
   });
 
+  it('should group by priority in high-to-low order with no-priority tasks last', () => {
+    const tasks = [
+      { ...mockTasks[0], id: 'low', priority: 1 },
+      { ...mockTasks[0], id: 'low-string', priority: 'low' },
+      { ...mockTasks[0], id: 'high-string', priority: 'high' },
+      { ...mockTasks[0], id: 'medium', priority: 2 },
+      { ...mockTasks[0], id: 'medium-string', priority: 'medium' },
+      { ...mockTasks[0], id: 'none', priority: null },
+      { ...mockTasks[0], id: 'high', priority: 3 },
+    ] as TaskWithSubTasks[];
+
+    const grouped = service['applyGrouping'](tasks, GROUP_OPTION_TYPE.priority);
+
+    expect(service['_orderGroupKeys'](grouped, GROUP_OPTION_TYPE.priority)).toEqual([
+      T.F.TASK.CMP.PRIORITY_HIGH,
+      T.F.TASK.CMP.PRIORITY_MEDIUM,
+      T.F.TASK.CMP.PRIORITY_LOW,
+      T.F.TASK_VIEW.CUSTOMIZER.GROUP_PRIORITY_NONE,
+    ]);
+    expect(grouped[T.F.TASK.CMP.PRIORITY_HIGH].map((task) => task.id)).toEqual([
+      'high-string',
+      'high',
+    ]);
+    expect(grouped[T.F.TASK.CMP.PRIORITY_MEDIUM].map((task) => task.id)).toEqual([
+      'medium',
+      'medium-string',
+    ]);
+    expect(grouped[T.F.TASK.CMP.PRIORITY_LOW].map((task) => task.id)).toEqual([
+      'low',
+      'low-string',
+    ]);
+    expect(grouped[T.F.TASK_VIEW.CUSTOMIZER.GROUP_PRIORITY_NONE][0].id).toBe('none');
+  });
+
   it('should group by tag with a task in two groups', () => {
     const grouped = service['applyGrouping'](mockTasks, GROUP_OPTION_TYPE.tag);
     expect(Object.keys(grouped)).toContain('Tag A');
