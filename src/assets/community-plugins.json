@@ -184,11 +184,16 @@
   },
   {
     "name": "Joplin Notes Sync",
-    "shortDescription": "One-way sync of project notes (and optional two-way task notes) to Joplin notebooks. Desktop only.",
+    "shortDescription": "Sync project notes, task notes, tags, due dates and done state into Joplin notebooks via Joplin's Web Clipper API. Desktop only.",
     "url": "https://github.com/BigWebstas/SuperProd-Joplin-Sync",
     "author": "BigWebstas",
     "authorUrl": "https://github.com/BigWebstas",
-    "id": "joplin-notes-sync"
+    "id": "joplin-notes-sync",
+    "release": {
+      "version": "1.15.2",
+      "downloadUrl": "https://github.com/BigWebstas/SuperProd-Joplin-Sync/releases/download/v1.15.2/joplin-notes-sync-1.15.2.zip",
+      "sha256": "bf0bdd086414d3fb60f831053188f5514359891d7b921a98d4b8039973cc2544"
+    }
   },
   {
     "name": "Bulk Add Tasks",
