@@ -39,6 +39,9 @@ import { HydrationStateService } from '../../../op-log/apply/hydration-state.ser
 import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
 import { IS_ELECTRON_TOKEN } from '../../../app.constants';
 import { IPC } from '../../../../../electron/shared-with-frontend/ipc-events.const';
+import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
+import { selectMiscConfig } from '../../config/store/global-config.reducer';
+import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
 
 /**
  * The OS progress bar (taskbar/dock) must only ever have one writer: a timed
@@ -57,6 +60,8 @@ describe('TaskElectronEffects', () => {
   let initialSyncGateOpen$: BehaviorSubject<boolean>;
   let requestCurrentTask: () => void;
   let displayedSessionTime$: BehaviorSubject<number>;
+  let dataLoaded$: BehaviorSubject<boolean>;
+  let migrateBadgeSetting: jasmine.Spy;
 
   const task: Task = {
     ...DEFAULT_TASK,
@@ -85,6 +90,8 @@ describe('TaskElectronEffects', () => {
     inSyncWindow$ = new BehaviorSubject(false);
     initialSyncGateOpen$ = new BehaviorSubject(true);
     displayedSessionTime$ = new BehaviorSubject(0);
+    dataLoaded$ = new BehaviorSubject(false);
+    migrateBadgeSetting = jasmine.createSpy('migrateLegacySetting');
     (window as any).ea = {
       on: (channel: string, callback: () => void) => {
         if (channel === IPC.REQUEST_CURRENT_TASK_FOR_TASK_WIDGET) {
@@ -125,7 +132,14 @@ describe('TaskElectronEffects', () => {
         { provide: LOCAL_ACTIONS, useValue: actions$ },
         {
           provide: DueTaskBadgeLocalSettingsService,
-          useValue: { isEnabled$: isBadgeEnabled$ },
+          useValue: {
+            isEnabled$: isBadgeEnabled$,
+            migrateLegacySetting: migrateBadgeSetting,
+          },
+        },
+        {
+          provide: DataInitStateService,
+          useValue: { isAllDataLoadedInitially$: dataLoaded$ },
         },
         {
           provide: HydrationStateService,
@@ -350,6 +364,21 @@ describe('TaskElectronEffects', () => {
         true,
       );
     });
+  });
+
+  it('migrates the hydrated desktop setting once, not the initial default', () => {
+    const sub = effects.migrateDueTaskBadgeSetting$.subscribe();
+    expect(migrateBadgeSetting).not.toHaveBeenCalled();
+    store.overrideSelector(selectMiscConfig, {
+      ...DEFAULT_GLOBAL_CONFIG.misc,
+      isShowDueTaskBadge: true,
+    });
+    store.refreshState();
+    dataLoaded$.next(true);
+    expect(migrateBadgeSetting).toHaveBeenCalledOnceWith(true);
+    dataLoaded$.next(true);
+    expect(migrateBadgeSetting).toHaveBeenCalledTimes(1);
+    sub.unsubscribe();
   });
 
   describe('syncDueTaskBadge$', () => {
