@@ -1,7 +1,48 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const Module = require('node:module');
+const { MacUpdater } = require('electron-updater/out/MacUpdater');
 require('ts-node/register/transpile-only');
 const { DesktopUpdateShutdown } = require('./desktop-update-shutdown.ts');
+const { configureUpdateEngine } = require('./update-engine.ts');
+
+// The real pinned updater supplies the late callback; only the native OS boundary
+// is substituted. Assertions below protect our controller's handoff policy, not
+// the library's internal flags or an assumed process-restart boundary.
+const createEngine = () => {
+  const native = new EventEmitter();
+  let checkCalls = 0;
+  let quitCalls = 0;
+  native.setFeedURL = () => {};
+  native.checkForUpdates = () => {
+    checkCalls++;
+  };
+  native.quitAndInstall = () => {
+    quitCalls++;
+  };
+  const app = {
+    version: '1.0.0',
+    name: 'mac-updater-test',
+    isPackaged: true,
+    whenReady: async () => {},
+  };
+  const originalLoad = Module._load;
+  let updater;
+  try {
+    Module._load = function (request, parent, isMain) {
+      if (request === 'electron') return { autoUpdater: native };
+      return originalLoad.call(this, request, parent, isMain);
+    };
+    updater = new MacUpdater(undefined, app);
+  } finally {
+    Module._load = originalLoad;
+  }
+  configureUpdateEngine(updater);
+  const errors = [];
+  updater.on('error', (error) => errors.push(error.code));
+  return { updater, native, errors, checks: () => checkCalls, quits: () => quitCalls };
+};
 
 const fixture = (overrides = {}) => {
   const calls = [];
@@ -156,3 +197,63 @@ test('destruction failure never invokes the installer or returns to editing', ()
     ['recover'],
   ]);
 });
+
+for (const failure of ['none', 'error', 'timeout']) {
+  test(`real MacUpdater + shutdown controller: ${failure} and late native completion never resume editing`, async () => {
+    const { DesktopUpdateShutdown } = require('./desktop-update-shutdown.ts');
+    const engine = createEngine();
+    let editable = true;
+    let recoveries = 0;
+    const statuses = [];
+    const timers = new Set();
+    const shutdown = new DesktopUpdateShutdown({
+      createToken: () => 'attempt',
+      sendPrepare: () => {},
+      destroyWriters: () => {
+        editable = false;
+      },
+      install: () => engine.updater.quitAndInstall(),
+      onStatus: (status) => statuses.push(status),
+      onPreparationFailed: () => assert.fail('native failure must not undo preparation'),
+      recoverInFreshProcess: () => {
+        recoveries++;
+      },
+      schedule: (callback, delay) => {
+        const timer = { callback, delay };
+        timers.add(timer);
+        return () => timers.delete(timer);
+      },
+    });
+    engine.updater.on('error', () => shutdown.nativeError());
+    shutdown.begin();
+    shutdown.interceptFinalClose();
+    shutdown.commit('attempt');
+    for (const timer of [...timers])
+      if (timer.delay === 0) {
+        timers.delete(timer);
+        timer.callback();
+      }
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(engine.checks(), 1);
+    assert.equal(engine.quits(), 0);
+    assert.equal(editable, false, 'method return must not release the fence');
+    assert.equal(statuses.at(-1), 'nativeHandoffPending');
+    if (failure === 'error')
+      engine.native.emit('error', new Error('synthetic native failure'));
+    if (failure === 'timeout')
+      for (const timer of [...timers])
+        if (timer.delay === 120000) {
+          timers.delete(timer);
+          timer.callback();
+        }
+    if (failure !== 'none') {
+      assert.equal(statuses.at(-1), 'nativeHandoffUncertain');
+      assert.equal(recoveries, 1);
+    }
+    assert.equal(shutdown.cancel(), false);
+    assert.equal(shutdown.begin(), false, 'old engine instance must never retry');
+    engine.native.emit('update-downloaded');
+    assert.equal(engine.quits(), 1, 'the real retained callback still fires');
+    assert.equal(editable, false, 'late native quit has no editable writer to interrupt');
+  });
+}
