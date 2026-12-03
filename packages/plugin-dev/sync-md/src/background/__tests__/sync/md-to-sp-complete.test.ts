@@ -102,6 +102,7 @@ describe('MD to SP Sync - Complete Tests', () => {
         mockParsedTasks,
         [],
         mockProjectId,
+        undefined,
       );
       expect(mockPluginAPI.batchUpdateForProject).toHaveBeenCalledWith({
         projectId: mockProjectId,
@@ -182,6 +183,7 @@ describe('MD to SP Sync - Complete Tests', () => {
         mockParsedTasks,
         existingTasks,
         mockProjectId,
+        undefined,
       );
     });
 
@@ -359,6 +361,7 @@ describe('MD to SP Sync - Complete Tests', () => {
         specialTasks,
         [],
         mockProjectId,
+        undefined,
       );
     });
 
@@ -396,7 +399,31 @@ describe('MD to SP Sync - Complete Tests', () => {
 
       await mdToSp(mockMarkdownContent, mockProjectId);
 
-      expect(generateTaskOperations).toHaveBeenCalledWith(nestedTasks, [], mockProjectId);
+      expect(generateTaskOperations).toHaveBeenCalledWith(
+        nestedTasks,
+        [],
+        mockProjectId,
+        undefined,
+      );
+    });
+
+    it('should pass unparsed rows to the operation generator', async () => {
+      const unparsedRows = [{ id: 'task1', title: '', line: 0 }];
+      (parseMarkdownWithHeader as jest.Mock).mockReturnValue({
+        tasks: [],
+        unparsedRows,
+        errors: [],
+      });
+      (generateTaskOperations as jest.Mock).mockReturnValue([]);
+
+      await mdToSp(mockMarkdownContent, mockProjectId);
+
+      expect(generateTaskOperations).toHaveBeenCalledWith(
+        [],
+        [],
+        mockProjectId,
+        unparsedRows,
+      );
     });
 
     it('should skip sync when no operations are needed', async () => {

@@ -15,6 +15,8 @@ export interface ParsedTask {
 
 export interface TaskParseResult {
   tasks: ParsedTask[];
+  // Rows that keep a task ID but can't be parsed; they only hold that task's place.
+  unparsedRows: ParsedTask[];
   errors: string[];
   header?: string;
 }
@@ -77,6 +79,7 @@ export const parseMarkdownWithHeader = (content: string): TaskParseResult => {
 export const parseMarkdownWithErrors = (content: string): TaskParseResult => {
   const lines = content.split('\n');
   const tasks: ParsedTask[] = [];
+  const unparsedRows: ParsedTask[] = [];
   const errors: string[] = [];
   const parentStack: Array<{
     indent: number;
@@ -92,13 +95,59 @@ export const parseMarkdownWithErrors = (content: string): TaskParseResult => {
   let firstTaskLineIndex = -1;
   let header: string | undefined;
 
+  const getDepth = (indentLevel: number): number =>
+    indentLevel === 0 ? 0 : Math.floor(indentLevel / detectedIndentSize);
+
+  // Keep the place of a task whose identified row can't be parsed, so it isn't deleted.
+  const addUnparsedRow = (
+    lineIndex: number,
+    indentLevel: number,
+    depth: number,
+    id: string,
+  ): void => {
+    if (seenIds.has(id)) {
+      errors.push(`Duplicate task ID found: ${id} at line ${lineIndex + 1}`);
+      return;
+    }
+    seenIds.add(id);
+    while (
+      parentStack.length > 0 &&
+      parentStack[parentStack.length - 1].indent >= indentLevel
+    ) {
+      parentStack.pop();
+    }
+    const isSubtask = depth === 1;
+    unparsedRows.push({
+      line: lineIndex,
+      indent: indentLevel,
+      completed: false,
+      id,
+      title: '',
+      originalLine: lines[lineIndex],
+      parentId: isSubtask ? (parentStack[parentStack.length - 1]?.id ?? null) : null,
+      isSubtask,
+      depth,
+    });
+    parentStack.push({ indent: indentLevel, id, taskIndex: -1 });
+    // Lines below the row belong to its task, not to the task above it.
+    currentTaskIndex = -1;
+  };
+
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
 
     // Match task line: - [ ], - [x] or - [X] (GFM) with optional ID comment at the beginning
     const taskMatch = line.match(/^(\s*)- \[([ xX])\]\s*(?:<!--([^>]+)-->\s*)?(.*)$/);
+    // A row that keeps its ID but isn't a valid task, e.g. `- [-]`, `* [x]` or `- [ x]`.
+    const unparsedMatch = taskMatch
+      ? null
+      : line.match(/^(\s*)[-*+]\s*\[[^\]]*\]\s*<!--([^>]+)-->/);
+    const isUnparsedRow =
+      !!unparsedMatch &&
+      !!unparsedMatch[2].trim() &&
+      getDepth(unparsedMatch[1].length) <= 1;
 
-    if (taskMatch) {
+    if (taskMatch || isUnparsedRow) {
       // Mark the first task line if not already marked
       if (firstTaskLineIndex === -1) {
         firstTaskLineIndex = i;
@@ -108,13 +157,23 @@ export const parseMarkdownWithErrors = (content: string): TaskParseResult => {
         }
       }
 
+      if (!taskMatch) {
+        const indentLevel = unparsedMatch![1].length;
+        errors.push(`Could not parse task at line ${i + 1}, keeping it unchanged`);
+        addUnparsedRow(i, indentLevel, getDepth(indentLevel), unparsedMatch![2].trim());
+        continue;
+      }
+
       const [, indent, completed, id, title] = taskMatch;
       const indentLevel = indent.length;
-      const depth = indentLevel === 0 ? 0 : Math.floor(indentLevel / detectedIndentSize);
+      const depth = getDepth(indentLevel);
 
       // Check for empty task title
       if (!title.trim()) {
         errors.push(`Skipping task with empty title at line ${i + 1}`);
+        if (id?.trim() && depth <= 1) {
+          addUnparsedRow(i, indentLevel, depth, id.trim());
+        }
         continue;
       }
 
@@ -225,7 +284,7 @@ export const parseMarkdownWithErrors = (content: string): TaskParseResult => {
     header = content;
   }
 
-  return { tasks, errors, header };
+  return { tasks, unparsedRows, errors, header };
 };
 
 /**

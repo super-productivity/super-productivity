@@ -38,7 +38,12 @@ export const mdToSp = async (
     const projectTasks = currentTasks.filter((task) => task.projectId === projectId);
 
     // Generate operations with validation
-    const operations = generateTaskOperations(parsedTasks, projectTasks, projectId);
+    const operations = generateTaskOperations(
+      parsedTasks,
+      projectTasks,
+      projectId,
+      parseResult.unparsedRows,
+    );
 
     // Execute batch operations
     if (operations.length > 0) {
