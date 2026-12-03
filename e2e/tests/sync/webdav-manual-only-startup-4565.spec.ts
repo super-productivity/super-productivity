@@ -9,7 +9,7 @@ import {
   generateSyncFolderName,
   closeContextsSafely,
 } from '../../utils/sync-helpers';
-import { waitForStatePersistence } from '../../utils/waits';
+import { flushPendingWrites } from '../../utils/waits';
 
 /**
  * #4565: "Only sync manually" must also skip the sync that runs when the app
@@ -68,9 +68,16 @@ test.describe('@webdav Manual-only sync skips the startup sync', () => {
           sectionKey: 'sync',
           sectionCfg: { isManualSyncOnly: true },
           isSkipSnack: true,
+          // Only persistent actions reach the op-log and survive the reload.
+          meta: {
+            isPersistent: true,
+            entityType: 'GLOBAL_CONFIG',
+            entityId: 'sync',
+            opType: 'UPDATE',
+          },
         });
       });
-      await waitForStatePersistence(clientB.page);
+      await flushPendingWrites(clientB.page);
 
       const taskName = `ManualStartupTask-${Date.now()}`;
       await workViewPageA.addTask(taskName);
