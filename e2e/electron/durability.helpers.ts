@@ -54,6 +54,8 @@ export const launchDurabilityApp = async (): Promise<{
     path.join(bootstrap, 'main.cjs'),
     `
 const { app, ipcMain, BrowserWindow, dialog } = require('electron');
+// Exercise updater persistence, not the host's default URL-handler registration.
+app.setAsDefaultProtocolClient = () => false;
 const { IPC } = require(${JSON.stringify(path.join(root, 'electron/shared-with-frontend/ipc-events.const.js'))});
 const handlers = new Map();
 const handle = ipcMain.handle.bind(ipcMain);

@@ -166,6 +166,19 @@ jobs:
             npm run e2e:electron \
             2>&1 | tee .tmp/smoke/idle-resume.log
 
+      # These race regressions need Angular's development debug API to place
+      # barriers around real application services. Keep that build separate from
+      # the production packaging and Electron tests above; never package it.
+      - name: Build development frontend for updater durability regressions
+        run: npm run quiet -- buildFrontend:dev --base-href ./
+        env:
+          NODE_OPTIONS: '--max-old-space-size=4096'
+
+      - name: Run updater durability regressions
+        run: |
+          xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" \
+            npm run quiet -- e2e:electron --config e2e/playwright.electron-durability.config.ts
+
       - name: Upload logs on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -174,6 +187,8 @@ jobs:
           path: |
             .tmp/smoke/
             .tmp/electron-e2e-results/
+            .tmp/electron-durability-results/
+            .tmp/logs/
             .tmp/app-builds/builder-debug.yml
             .tmp/app-builds/builder-effective-config.yaml
           retention-days: 7

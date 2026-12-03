@@ -71,6 +71,8 @@ for (const mode of [
       path.join(bootstrap, 'main.cjs'),
       `
 const { app, BrowserWindow, net, dialog } = require('electron');
+// This disposable updater harness must not claim the normal app's URL handler.
+app.setAsDefaultProtocolClient = () => false;
 const mode = ${JSON.stringify(mode)};
 dialog.showMessageBox = async (...args) => {
   if (mode === 'late-native-error' && args.at(-1).message === 'The update could not finish') return new Promise(() => {});
