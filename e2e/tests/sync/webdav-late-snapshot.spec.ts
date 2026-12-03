@@ -44,6 +44,13 @@ const keepSyncManual = (page: Page): Promise<void> =>
       type: '[Global Config] Update Global Config Section',
       sectionKey: 'sync',
       sectionCfg: { isManualSyncOnly: true },
+      // Persistent, so the setting survives the reloads below.
+      meta: {
+        isPersistent: true,
+        entityType: 'GLOBAL_CONFIG',
+        entityId: 'sync',
+        opType: 'UPDATE',
+      },
     });
   });
 
@@ -151,8 +158,8 @@ test.describe('@webdav a late snapshot-only v2 file is loaded before uploading',
       await work.waitForTaskList();
       const localTitle = `Pending joiner task ${folder}`;
       await work.addTask(localTitle);
-      await waitForStatePersistence(joining.page);
       await keepSyncManual(joining.page);
+      await waitForStatePersistence(joining.page);
       let legacyReads = 0;
       let appWrites = 0;
       // Every write into the folder, not only to the routed file: a v3 file or
