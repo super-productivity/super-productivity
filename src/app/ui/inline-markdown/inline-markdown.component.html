@@ -93,7 +93,7 @@
           <mat-icon>delete_sweep</mat-icon>
           {{ T.F.TASK.ADDITIONAL_INFO.CLEAR_COMPLETED | translate }}
         </button>
-        @if (canConvertToSubTasks()) {
+        @if (canShowConvertToSubTasks()) {
           <button
             (click)="convertChecklistToSubTasks()"
             mat-menu-item

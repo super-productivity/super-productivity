@@ -163,6 +163,24 @@ export class InlineMarkdownComponent implements OnChanges, OnInit, OnDestroy {
       isMarkdownChecklist(this._liveDoc() ?? this.modelCopy() ?? ''),
   );
 
+  // Hide conversion while showing an unmodified default template: converting a
+  // checklist-only template clears notes to "", which falls back to showing
+  // the template again and lets repeated clicks duplicate sub-tasks.
+  canShowConvertToSubTasks = computed(() => {
+    if (!this.canConvertToSubTasks()) {
+      return false;
+    }
+    if (!this.isDefaultText()) {
+      return true;
+    }
+    const liveDoc = this._liveDoc();
+    if (liveDoc === null) {
+      return false;
+    }
+    const normalize = (text: string): string => text.replace(/\r\n?/g, '\n').trim();
+    return normalize(liveDoc) !== normalize(this.modelCopy() ?? '');
+  });
+
   readonly T = T;
   private _hideOverFlowTimeout: number | undefined;
 
@@ -334,7 +352,14 @@ export class InlineMarkdownComponent implements OnChanges, OnInit, OnDestroy {
   }
 
   convertChecklistToSubTasks(): void {
-    this.convertToSubTasks.emit(this._currentText());
+    const current = this._currentText();
+    const liveEditor = this.liveEditorEl();
+    const fallback = this._model ?? '';
+    if (liveEditor && liveEditor.value !== fallback) {
+      liveEditor.syncDoc(fallback);
+    }
+    this._liveDoc.set(null);
+    this.convertToSubTasks.emit(current);
   }
 
   private _applyChecklistTransform(transform: (notes: string) => string): void {
