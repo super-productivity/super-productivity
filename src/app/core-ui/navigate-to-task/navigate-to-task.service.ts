@@ -2,6 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { SearchQueryParams } from '../../pages/search-page/search-page.model';
 import { devError } from '../../util/dev-error';
 import { TaskService } from '../../features/tasks/task.service';
+import { TaskArchiveOrchestratorService } from '../../features/tasks/task-archive-orchestrator.service';
 import { Router } from '@angular/router';
 import { HideSubTasksMode, Task } from '../../features/tasks/task.model';
 import { INBOX_PROJECT } from '../../features/project/project.const';
@@ -34,6 +35,7 @@ interface NavTarget {
 export class NavigateToTaskService {
   private _store = inject<Store<RootState>>(Store);
   private _taskService = inject(TaskService);
+  private _taskArchiveOrchestrator = inject(TaskArchiveOrchestratorService);
   private _router = inject(Router);
   private _snackService = inject(SnackService);
   private _dateService = inject(DateService);
@@ -47,14 +49,17 @@ export class NavigateToTaskService {
    * "where is this?" — the only caller that earns the attention highlight on the
    * revealed row. Threaded through as a query param on the route-change branch
    * so the destination view can honour it too. (#5476)
+   * @returns `false` when the task could not be found or located (the error
+   * snack has already been shown) or the route change was cancelled or
+   * superseded; `true` once the jump has landed.
    */
   async navigate(
     taskId: string,
     isArchiveTask: boolean = false,
     { isFromSearch = false }: { isFromSearch?: boolean } = {},
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
-      const task = await this._taskService.getByIdFromEverywhere(taskId);
+      const task = await this._taskArchiveOrchestrator.getByIdFromEverywhere(taskId);
       if (!task) {
         throw new Error(`Task with id ${taskId} not found`);
       }
@@ -95,7 +100,7 @@ export class NavigateToTaskService {
           location,
         });
         this._focusTaskElement(taskId, isFromSearch);
-        return;
+        return true;
       }
 
       // Route-change path: focus is handed off to the destination view via the
@@ -117,7 +122,9 @@ export class NavigateToTaskService {
         location,
         queryParams,
       });
-      await this._router.navigate([location], { queryParams });
+      // `false` when the route change was cancelled (e.g. FocusOverlayOpenGuard)
+      // or superseded. Awaited so a rejection still reaches the catch below.
+      return await this._router.navigate([location], { queryParams });
     } catch (err) {
       recordSearchNavDebug('navigateToTask:error', {
         taskId,
@@ -126,6 +133,7 @@ export class NavigateToTaskService {
       });
       Log.err(err);
       this._showNavErrorSnack();
+      return false;
     }
   }
 
@@ -134,7 +142,7 @@ export class NavigateToTaskService {
     if (!task.parentId) {
       return task;
     }
-    const parentTask = await this._taskService.getByIdFromEverywhere(
+    const parentTask = await this._taskArchiveOrchestrator.getByIdFromEverywhere(
       task.parentId,
       isArchiveTask,
     );
@@ -371,7 +379,7 @@ export class NavigateToTaskService {
     if (dateStr) return dateStr;
 
     if (task.parentId) {
-      const tasks = await this._taskService.getArchivedTasks();
+      const tasks = await this._taskArchiveOrchestrator.getArchivedTasks();
       const parentTask = tasks.find((innerTask) => innerTask.id === task.parentId);
       if (parentTask && parentTask.timeSpentOnDay) {
         dateStr = Object.keys(parentTask.timeSpentOnDay)[0];

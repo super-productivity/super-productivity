@@ -45,6 +45,8 @@ import {
 } from 'rxjs/operators';
 import { Project } from '../../../project/project.model';
 import { TaskService } from '../../task.service';
+import { TaskSchedulingService } from '../../task-scheduling.service';
+import { findTaskFocusTarget } from '../../../../core-ui/layout/layout.service';
 import { MatDialog } from '@angular/material/dialog';
 import { IssueService } from '../../../issue/issue.service';
 import { SnackService } from '../../../../core/snack/snack.service';
@@ -94,6 +96,8 @@ import { MenuTreeService } from '../../../menu-tree/menu-tree.service';
 import { SelectOptionRowComponent } from '../../../../ui/select-option-row/select-option-row.component';
 import { AddSubtaskInputService } from '../../add-subtask-input/add-subtask-input.service';
 import { TaskDuplicateService } from '../../task-duplicate.service';
+import { IS_ELECTRON } from '../../../../app.constants';
+import { buildOpenTaskUrl } from '../../../../../../electron/shared-with-frontend/open-task-url';
 import { TaskMoveToProjectService } from '../../task-move-to-project.service';
 import { TaskMultiSelectService } from '../../task-multi-select.service';
 import {
@@ -132,6 +136,7 @@ import { DIALOG_AUTO_FOCUS_TYPING } from '../../../../util/dialog-auto-focus';
 export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
   private readonly _datePipe = inject(LocaleDatePipe);
   private readonly _taskService = inject(TaskService);
+  private readonly _taskSchedulingService = inject(TaskSchedulingService);
   private readonly _matDialog = inject(MatDialog);
   private readonly _issueService = inject(IssueService);
   private readonly _elementRef = inject(ElementRef);
@@ -161,12 +166,16 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
 
   protected readonly isTouchActive = isTouchActive;
   protected readonly T = T;
+  /** Only desktop registers the `superproductivity://` scheme a link opens with. */
+  protected readonly isElectron = IS_ELECTRON;
   // Weekday names instead of "Tomorrow"/"Next week" keep every label on one
   // line in the narrow menu row; the tooltips keep the full wording. Matches
   // the dates quickAccessBtnClick schedules: tomorrow and the week's first day.
   private readonly _weekdayNames = this._dateAdapter.getDayOfWeekNames('short');
   protected readonly tomorrowLabel =
-    this._weekdayNames[(this._dateAdapter.getDayOfWeek(new Date()) + 1) % 7];
+    this._weekdayNames[
+      (this._dateAdapter.getDayOfWeek(this._dateService.getLogicalTodayDate()) + 1) % 7
+    ];
   protected readonly nextWeekLabel =
     this._weekdayNames[this._dateAdapter.getFirstDayOfWeek()];
   protected readonly PRIORITY_LEVELS = TASK_PRIORITY_LEVELS;
@@ -394,7 +403,7 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
         return;
       }
 
-      const taskElement = document.getElementById(`t-${this.task.id}`);
+      const taskElement = findTaskFocusTarget(this.task.id);
       if (taskElement) {
         // Restore focus to the acted-on task (keyboard continuity) WITHOUT
         // scrolling: an action that relocates the task (e.g. Overdue -> Today)
@@ -630,6 +639,19 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
     this._taskDuplicateService.duplicate(taskWithSubtasks);
   }
 
+  /**
+   * Copies a `superproductivity://open-task?id=` link (wiki 3.01 §4) so the
+   * task can be referenced from notes or other tools.
+   */
+  async copyTaskLink(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(buildOpenTaskUrl(this.task.id));
+      this._snackService.open(T.GLOBAL_SNACK.COPY_TO_CLIPPBOARD);
+    } catch {
+      this._snackService.open({ type: 'ERROR', msg: T.PS.FAILED_TO_COPY_TO_CLIPBOARD });
+    }
+  }
+
   moveToTop(): void {
     const view = this._viewHostForRow();
     if (view) {
@@ -765,7 +787,7 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
   }
 
   private _highlightSourceTask(): void {
-    const taskEl = document.getElementById(`t-${this.task.id}`);
+    const taskEl = findTaskFocusTarget(this.task.id);
     if (!taskEl) {
       return;
     }
@@ -789,7 +811,8 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
   }
 
   quickAccessBtnClick(item: number): void {
-    const tDate = new Date();
+    // logical today, as _schedule combines times on a logical day (#12012)
+    const tDate = this._dateService.getLogicalTodayDate();
     tDate.setMinutes(0, 0, 0);
     switch (item) {
       case 1:
@@ -845,8 +868,12 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
       return;
     } else if (this.task.dueWithTime) {
       const task = this.task;
-      const newDate = combineDateAndTime(newDayDate, new Date(this.task.dueWithTime));
-      this._taskService.scheduleTask(
+      const newDate = combineDateAndTime(
+        newDayDate,
+        new Date(this.task.dueWithTime),
+        this._dateService.getStartOfNextDayDiffMs(),
+      );
+      this._taskSchedulingService.scheduleTask(
         task,
         newDate.getTime(),
         this._globalConfigService.cfg()?.reminder.defaultTaskRemindOption ??

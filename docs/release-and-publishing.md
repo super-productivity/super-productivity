@@ -24,6 +24,19 @@ workflow's manual dispatch where supported.
 
 ## Prepare a version
 
+Before a final release, find the docs notes for unreleased features
+(see [the documentation guide](documentation-guide.md#features-not-in-a-release-yet)):
+
+```bash
+grep -rni "not released yet" docs/wiki docs/public
+```
+
+Remove each note whose feature is in this release. For a feature that stays out (behind a flag, or
+reverted), bump `vX.Y.Z` in its note to the version being released; for a
+reverted feature, remove its documentation too. Commit this on `master` before
+`npm version` and push it together with the version commit, so the daily docs deploy does not present a
+feature as shipped long before the release is published.
+
 Start from a clean, current release commit and choose the appropriate semantic
 version:
 
@@ -235,7 +248,9 @@ for secret names. The main operational groups are:
 - Apple signing and App Store Connect: see
   [Apple release automation](apple-release-automation.md),
   [Mac App Store signing](mac-app-store-code-signing-guide.md), and
-  [certificate renewal](update-mac-certificates.md).
+  [certificate renewal](update-mac-certificates.md). The iOS home-screen widget
+  requires separate app and extension provisioning profiles; see the
+  [widget signing setup](../ios/App/SupWidget/README.md#one-time-manual-setup-requires-apple-developer-portal--xcode).
 - Windows signing: `SIGNPATH_API_TOKEN` and `SIGNPATH_ORGANIZATION_ID`; the
   project, signing-policy, and artifact-configuration slugs are fixed in
   `.github/workflows/build.yml`.

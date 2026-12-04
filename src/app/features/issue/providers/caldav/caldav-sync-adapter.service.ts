@@ -1,7 +1,11 @@
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { IssueSyncAdapter } from '../../two-way-sync/issue-sync-adapter.interface';
-import { FieldMapping, FieldSyncConfig } from '../../two-way-sync/issue-sync.model';
+import {
+  FieldMapping,
+  FieldSyncConfig,
+  SyncDirection,
+} from '../../two-way-sync/issue-sync.model';
 import { CaldavCfg } from './caldav.model';
 import { CaldavClientService } from './caldav-client.service';
 import { taskIdToCaldavUid } from './caldav-uid.util';
@@ -30,6 +34,13 @@ const CALDAV_FIELD_MAPPINGS: FieldMapping[] = [
   },
 ];
 
+const withoutPush = (direction: SyncDirection | undefined): SyncDirection | undefined => {
+  if (direction === 'both') {
+    return 'pullOnly';
+  }
+  return direction === 'pushOnly' ? 'off' : direction;
+};
+
 @Injectable({
   providedIn: 'root',
 })
@@ -40,13 +51,16 @@ export class CaldavSyncAdapterService implements IssueSyncAdapter<CaldavCfg> {
     return CALDAV_FIELD_MAPPINGS;
   }
 
-  getSyncConfig(cfg: CaldavCfg): FieldSyncConfig {
+  getSyncConfig(cfg: CaldavCfg, issue?: Record<string, unknown>): FieldSyncConfig {
     const twoWay = cfg.twoWaySync;
     if (!twoWay) {
       return {};
     }
     return {
-      isDone: twoWay.isDone,
+      // Completing a recurring VTODO's master would end the whole series on
+      // the server (#12104): never push completion for it.
+      isDone:
+        issue?.['isRecurring'] === true ? withoutPush(twoWay.isDone) : twoWay.isDone,
       title: twoWay.title,
       notes: twoWay.notes,
     };

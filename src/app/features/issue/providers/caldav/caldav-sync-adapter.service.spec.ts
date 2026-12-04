@@ -140,3 +140,52 @@ describe('CaldavSyncAdapterService.fetchIssue', () => {
     );
   });
 });
+
+// Completing a recurring VTODO's master ends the whole series on the server
+// (#12104), so completion is never pushed for one; everything else keeps the
+// user's directions.
+describe('CaldavSyncAdapterService.getSyncConfig – recurring VTODOs', () => {
+  let adapter: CaldavSyncAdapterService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        CaldavSyncAdapterService,
+        { provide: CaldavClientService, useValue: {} },
+      ],
+    });
+    adapter = TestBed.inject(CaldavSyncAdapterService);
+  });
+
+  const cfgWith = (isDone: 'both' | 'pushOnly' | 'pullOnly'): CaldavCfg => ({
+    ...BASE_CFG,
+    twoWaySync: { isDone, title: 'both', notes: 'both' },
+  });
+
+  it('keeps pulling but stops pushing completion when set to both', () => {
+    expect(adapter.getSyncConfig(cfgWith('both'), { isRecurring: true })).toEqual({
+      isDone: 'pullOnly',
+      title: 'both',
+      notes: 'both',
+    });
+  });
+
+  it('turns completion off when set to push only', () => {
+    expect(adapter.getSyncConfig(cfgWith('pushOnly'), { isRecurring: true }).isDone).toBe(
+      'off',
+    );
+  });
+
+  it('leaves pull only alone', () => {
+    expect(adapter.getSyncConfig(cfgWith('pullOnly'), { isRecurring: true }).isDone).toBe(
+      'pullOnly',
+    );
+  });
+
+  it('keeps pushing completion for a plain VTODO', () => {
+    expect(
+      adapter.getSyncConfig(cfgWith('both'), { isRecurring: undefined }).isDone,
+    ).toBe('both');
+    expect(adapter.getSyncConfig(cfgWith('both')).isDone).toBe('both');
+  });
+});

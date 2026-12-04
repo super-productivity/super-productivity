@@ -7,6 +7,7 @@ import { Tag } from '../../tag/tag.model';
 import { TaskReminderOptionId } from '../task.model';
 import { findSpringForwardSunday } from '../dst.test-helper';
 import { getDbDateStr } from '../../../util/get-db-date-str';
+import { DateService } from '../../../core/date/date.service';
 
 describe('AddTaskBarParserService', () => {
   let service: AddTaskBarParserService;
@@ -401,6 +402,26 @@ describe('AddTaskBarParserService', () => {
     });
 
     describe('Deadline Parsing', () => {
+      [
+        { input: '00:00', day: '2030-06-16', time: '00:00' },
+        { input: '02:00', day: '2030-06-16', time: '02:00' },
+        { input: '04:00', day: '2030-06-17', time: '04:00' },
+        { input: '', day: '2030-06-17', time: null },
+      ].forEach(({ input, day, time }) => {
+        it(`keeps the logical day and time of "!2030-06-17 ${input}" with a 04:00 day start`, async () => {
+          TestBed.inject(DateService).setStartOfNextDayDiff('04:00');
+          await service.parseAndUpdateText(
+            `Do taxes !2030-06-17 ${input}`.trimEnd(),
+            mockConfig,
+            mockProjects,
+            mockTags,
+            mockDefaultProject,
+          );
+
+          expect(mockStateService.updateDeadline).toHaveBeenCalledWith(day, time);
+        });
+      });
+
       it('should parse deadline date with !friday', async () => {
         const text = 'Do taxes !friday';
         await service.parseAndUpdateText(
@@ -2168,6 +2189,118 @@ describe('AddTaskBarParserService', () => {
       await inFlight;
 
       expect(realState.state().deadlineDate).toBe('2027-05-01');
+    });
+
+    // With the day starting at 04:00, "@2am" typed at 22:00 means tonight, the
+    // late night of logical today. The bar holds logical days, so the chip and
+    // the submit place it on today, not on tomorrow's calendar date (#12012).
+    it('should keep "@2am" typed before midnight on logical today with a custom day start', async () => {
+      spyOn(TestBed.inject(DateService), 'getStartOfNextDayDiffMs').and.returnValue(
+        4 * 60 * 60 * 1000,
+      );
+      jasmine.clock().install();
+      jasmine.clock().mockDate(new Date(2026, 2, 30, 22, 0));
+      try {
+        await parse('Night shift @2am');
+      } finally {
+        jasmine.clock().uninstall();
+      }
+
+      expect(realState.state().date).toBe('2026-03-30');
+      expect(realState.state().time).toBe('02:00');
+    });
+
+    // On the spring-forward Sunday a time just after the day start is less
+    // than the offset past midnight, yet it belongs to that Sunday
+    it('should keep a time just after a custom day start on its day on a spring-forward day', async () => {
+      const gap = findSpringForwardSunday(2026);
+      if (!gap) {
+        // Timezone without a spring-forward transition (UTC, Tokyo).
+        return;
+      }
+      const dayStartHour = gap.missingHour + 2;
+      spyOn(TestBed.inject(DateService), 'getStartOfNextDayDiffMs').and.returnValue(
+        dayStartHour * 60 * 60 * 1000,
+      );
+      const saturdayEvening = new Date(gap.sunday);
+      saturdayEvening.setDate(saturdayEvening.getDate() - 1);
+      saturdayEvening.setHours(20, 0, 0, 0);
+      jasmine.clock().install();
+      jasmine.clock().mockDate(saturdayEvening);
+      try {
+        await parse(`Early run @${dayStartHour}:30am`);
+      } finally {
+        jasmine.clock().uninstall();
+      }
+
+      expect(realState.state().date).toBe(getDbDateStr(gap.sunday));
+      expect(realState.state().time).toBe(`0${dayStartHour}:30`);
+    });
+
+    // tagIdsFromTxt holds only the tags the text names, so deleting the whole
+    // #word at once must clear its tag; deleting it character by character
+    // already did, through the "#sho" parse in between (#12207)
+    describe('tags from the text', () => {
+      const tags = [
+        { id: 'shop-id', title: 'shop' } as Tag,
+        { id: 'home-id', title: 'home' } as Tag,
+      ];
+      const parseWithTags = (text: string): Promise<void> =>
+        service.parseAndUpdateText(text, cfg, [], tags, defaultProject);
+
+      it('should clear the tag when its #word is deleted at once', async () => {
+        await parseWithTags('Buy milk #shop');
+        expect(realState.state().tagIdsFromTxt).toEqual(['shop-id']);
+
+        await parseWithTags('Buy milk');
+
+        expect(realState.state().tagIdsFromTxt).toEqual([]);
+      });
+
+      it('should clear the tag when other short syntax is left in the text', async () => {
+        await parseWithTags('Buy milk #shop');
+
+        await parseWithTags('Buy milk 10m');
+
+        expect(realState.state().tagIdsFromTxt).toEqual([]);
+        expect(realState.state().estimate).toBe(10 * 60 * 1000);
+      });
+
+      it('should clear the tag when only a new tag is left in the text', async () => {
+        await parseWithTags('Buy milk #shop');
+
+        await parseWithTags('Buy milk #groceries');
+
+        expect(realState.state().tagIdsFromTxt).toEqual([]);
+        expect(realState.state().newTagTitles).toEqual(['groceries']);
+      });
+
+      it('should keep the tag while its #word stays in the text', async () => {
+        await parseWithTags('Buy milk #shop');
+
+        await parseWithTags('Buy milk #shop 10m');
+
+        expect(realState.state().tagIdsFromTxt).toEqual(['shop-id']);
+      });
+
+      it('should keep only the tags still named when one of two is deleted', async () => {
+        await parseWithTags('Buy milk #shop #home');
+        expect(realState.state().tagIdsFromTxt).toEqual(['shop-id', 'home-id']);
+
+        await parseWithTags('Buy milk #home');
+
+        expect(realState.state().tagIdsFromTxt).toEqual(['home-id']);
+      });
+
+      it('should leave the tags picked in the menu alone', async () => {
+        realState.updateTagIds(['home-id']);
+        await parseWithTags('Buy milk #shop');
+
+        await parseWithTags('Buy milk');
+
+        expect(realState.state().tagIds).toEqual(['home-id']);
+        expect(realState.state().tagIdsFromTxt).toEqual([]);
+      });
     });
   });
 

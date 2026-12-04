@@ -9,7 +9,6 @@ import {
 import { EncryptionPasswordChangeService } from '../encryption-password-change.service';
 import { SnackService } from '../../../core/snack/snack.service';
 import { FileBasedEncryptionService } from '../file-based-encryption.service';
-import { SyncWrapperService } from '../sync-wrapper.service';
 import { SyncLocalStateService } from '../../../op-log/sync/sync-local-state.service';
 import { T } from '../../../t.const';
 
@@ -22,7 +21,6 @@ describe('DialogChangeEncryptionPasswordComponent', () => {
   let mockEncryptionPasswordChangeService: jasmine.SpyObj<EncryptionPasswordChangeService>;
   let mockFileBasedEncryptionService: jasmine.SpyObj<FileBasedEncryptionService>;
   let mockSnackService: jasmine.SpyObj<SnackService>;
-  let mockSyncWrapperService: jasmine.SpyObj<SyncWrapperService>;
   let mockSyncLocalStateService: jasmine.SpyObj<SyncLocalStateService>;
 
   beforeEach(async () => {
@@ -45,12 +43,6 @@ describe('DialogChangeEncryptionPasswordComponent', () => {
       'disableEncryption',
     ]);
     mockSnackService = jasmine.createSpyObj('SnackService', ['open']);
-    mockSyncWrapperService = jasmine.createSpyObj('SyncWrapperService', [
-      'runWithSyncBlocked',
-    ]);
-    mockSyncWrapperService.runWithSyncBlocked.and.callFake(
-      async <T>(operation: () => Promise<T>): Promise<T> => operation(),
-    );
 
     await TestBed.configureTestingModule({
       imports: [
@@ -70,10 +62,6 @@ describe('DialogChangeEncryptionPasswordComponent', () => {
           useValue: mockFileBasedEncryptionService,
         },
         { provide: SnackService, useValue: mockSnackService },
-        {
-          provide: SyncWrapperService,
-          useValue: mockSyncWrapperService,
-        },
       ],
     }).compileComponents();
 
@@ -223,12 +211,11 @@ describe('DialogChangeEncryptionPasswordComponent', () => {
   });
 
   describe('removeEncryption', () => {
-    it('disables file-based encryption while sync is blocked and closes', async () => {
+    it('disables file-based encryption and closes', async () => {
       mockFileBasedEncryptionService.disableEncryption.and.resolveTo();
 
       await component.removeEncryption();
 
-      expect(mockSyncWrapperService.runWithSyncBlocked).toHaveBeenCalled();
       expect(mockFileBasedEncryptionService.disableEncryption).toHaveBeenCalled();
       expect(mockDialogRef.close).toHaveBeenCalledWith({
         success: true,
@@ -292,7 +279,6 @@ describe('DialogChangeEncryptionPasswordComponent', () => {
       component.providerType = 'file-based';
       component.newPassword = 'password123';
       component.confirmPassword = 'password123';
-      // The shared beforeEach already makes runWithSyncBlocked pass through.
       mockFileBasedEncryptionService.changePassword.and.resolveTo();
 
       await component.confirm();

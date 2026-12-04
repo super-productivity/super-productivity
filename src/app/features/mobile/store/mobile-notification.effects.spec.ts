@@ -11,6 +11,7 @@ import { ReminderConfig } from '../../config/global-config.model';
 import {
   selectAllTasksWithReminder,
   selectAllTasksWithDeadlineReminder,
+  selectRepeatCfgIdsWithUndoneInstance,
   selectUndoneTasksWithDueDayNoReminder,
 } from '../../tasks/store/task.selectors';
 import { generateNotificationId } from '../../android/android-notification-id.util';
@@ -173,6 +174,7 @@ describe('MobileNotificationEffects', () => {
             initialState: {},
             selectors: [
               { selector: selectAllTasksWithReminder, value: [] },
+              { selector: selectRepeatCfgIdsWithUndoneInstance, value: [] },
               { selector: selectAllTasksWithDeadlineReminder, value: [] },
               { selector: selectUndoneTasksWithDueDayNoReminder, value: [] },
             ],
@@ -241,7 +243,7 @@ describe('MobileNotificationEffects', () => {
     const buildCfg = (overrides: Partial<ReminderConfig> = {}): TestCfg => ({
       reminder: {
         disableReminders: false,
-        notifyOnDueDate: false,
+        isNotifyOnPlannedDay: false,
         dueDateNotificationHour: 9,
         ...overrides,
       },
@@ -275,6 +277,7 @@ describe('MobileNotificationEffects', () => {
             initialState: {},
             selectors: [
               { selector: selectAllTasksWithReminder, value: [] },
+              { selector: selectRepeatCfgIdsWithUndoneInstance, value: [] },
               { selector: selectAllTasksWithDeadlineReminder, value: [] },
               { selector: selectUndoneTasksWithDueDayNoReminder, value: [] },
             ],
@@ -433,7 +436,7 @@ describe('MobileNotificationEffects', () => {
       cfg$ = new BehaviorSubject<TestCfg>({
         reminder: {
           disableReminders: false,
-          notifyOnDueDate: true,
+          isNotifyOnPlannedDay: true,
           dueDateNotificationHour: 9,
         },
       });
@@ -453,6 +456,7 @@ describe('MobileNotificationEffects', () => {
             initialState: {},
             selectors: [
               { selector: selectAllTasksWithReminder, value: [] },
+              { selector: selectRepeatCfgIdsWithUndoneInstance, value: [] },
               { selector: selectAllTasksWithDeadlineReminder, value: [] },
               {
                 selector: selectUndoneTasksWithDueDayNoReminder,
@@ -477,7 +481,7 @@ describe('MobileNotificationEffects', () => {
       cfg$.next({
         reminder: {
           disableReminders: true,
-          notifyOnDueDate: true,
+          isNotifyOnPlannedDay: true,
           dueDateNotificationHour: 9,
         },
       });
@@ -492,7 +496,7 @@ describe('MobileNotificationEffects', () => {
       expect(reminderServiceSpy.scheduleReminder).not.toHaveBeenCalled();
     }));
 
-    it('does not schedule due-date notifications when notifyOnDueDate was never set (opt-in)', fakeAsync(() => {
+    it('does not schedule due-date notifications when isNotifyOnPlannedDay was never set (opt-in)', fakeAsync(() => {
       cfg$.next({ reminder: { disableReminders: false } });
 
       effects = TestBed.inject(MobileNotificationEffects);
@@ -505,8 +509,32 @@ describe('MobileNotificationEffects', () => {
       expect(reminderServiceSpy.scheduleReminder).not.toHaveBeenCalled();
     }));
 
+    // Installs from v17.3–v19.x stored the old default `notifyOnDueDate: true`
+    // without anyone choosing it; that stored value must no longer ring.
+    it('ignores a stored legacy notifyOnDueDate: true', fakeAsync(() => {
+      cfg$.next({
+        reminder: {
+          disableReminders: false,
+          notifyOnDueDate: true,
+          dueDateNotificationHour: 9,
+        },
+      });
+
+      effects = TestBed.inject(MobileNotificationEffects);
+      (
+        effects.scheduleDueDateNotifications$ as unknown as Observable<unknown>
+      ).subscribe();
+
+      tick(EFFECT_DELAY_MS + 1);
+
+      expect(reminderServiceSpy.scheduleReminder).not.toHaveBeenCalled();
+      expect(reminderServiceSpy.cancelReminder).toHaveBeenCalledWith(
+        generateNotificationId('x_dueday'),
+      );
+    }));
+
     it('cancels due-date alarms a previous app run left armed when disabled at startup', fakeAsync(() => {
-      cfg$.next({ reminder: { disableReminders: false, notifyOnDueDate: false } });
+      cfg$.next({ reminder: { disableReminders: false, isNotifyOnPlannedDay: false } });
 
       effects = TestBed.inject(MobileNotificationEffects);
       (
@@ -609,7 +637,7 @@ describe('MobileNotificationEffects', () => {
     const buildCfg = (overrides: Partial<ReminderConfig> = {}): TestCfg => ({
       reminder: {
         disableReminders: false,
-        notifyOnDueDate: true,
+        isNotifyOnPlannedDay: true,
         dueDateNotificationHour: 9,
         ...overrides,
       },
@@ -657,6 +685,7 @@ describe('MobileNotificationEffects', () => {
             initialState: {},
             selectors: [
               { selector: selectAllTasksWithReminder, value: [] },
+              { selector: selectRepeatCfgIdsWithUndoneInstance, value: [] },
               {
                 selector: selectAllTasksWithDeadlineReminder,
                 value: [futureDeadlineTask('d1')],
@@ -893,6 +922,7 @@ describe('MobileNotificationEffects', () => {
             selectors: [
               { selector: selectActiveTaskRepeatCfgs, value: [] },
               { selector: selectAllTasksWithReminder, value: [] },
+              { selector: selectRepeatCfgIdsWithUndoneInstance, value: [] },
               { selector: selectAllTasksWithDeadlineReminder, value: [] },
               { selector: selectUndoneTasksWithDueDayNoReminder, value: [] },
             ],
@@ -950,7 +980,19 @@ describe('MobileNotificationEffects', () => {
       expect(reminderServiceSpy.scheduleReminder).not.toHaveBeenCalled();
     }));
 
-    it('does not pre-schedule waitForCompletion configs', fakeAsync(() => {
+    it('does not pre-schedule a waitForCompletion config while a copy is open', fakeAsync(() => {
+      store.overrideSelector(selectActiveTaskRepeatCfgs, [
+        mkDailyCfg({ waitForCompletion: true }),
+      ]);
+      store.overrideSelector(selectRepeatCfgIdsWithUndoneInstance, ['cfgDaily']);
+      subscribeRepeatReminders();
+
+      tick(REPEAT_SETTLE_MS + 1);
+
+      expect(reminderServiceSpy.scheduleReminder).not.toHaveBeenCalled();
+    }));
+
+    it('arms only the next occurrence of a waitForCompletion config once its copy is done (#10781)', fakeAsync(() => {
       store.overrideSelector(selectActiveTaskRepeatCfgs, [
         mkDailyCfg({ waitForCompletion: true }),
       ]);
@@ -958,7 +1000,30 @@ describe('MobileNotificationEffects', () => {
 
       tick(REPEAT_SETTLE_MS + 1);
 
-      expect(reminderServiceSpy.scheduleReminder).not.toHaveBeenCalled();
+      const expectedTaskId = getRepeatableTaskId('cfgDaily', dayStr(1));
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledTimes(1);
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          reminderId: expectedTaskId,
+          triggerAtMs: triggerFor(1, '09:00'),
+        }),
+      );
+    }));
+
+    it('cancels the armed waitForCompletion alarm when its copy is reopened', fakeAsync(() => {
+      store.overrideSelector(selectActiveTaskRepeatCfgs, [
+        mkDailyCfg({ waitForCompletion: true }),
+      ]);
+      subscribeRepeatReminders();
+      tick(REPEAT_SETTLE_MS + 1);
+
+      store.overrideSelector(selectRepeatCfgIdsWithUndoneInstance, ['cfgDaily']);
+      store.refreshState();
+      tick(REPEAT_SETTLE_MS + 1);
+
+      expect(reminderServiceSpy.cancelReminder).toHaveBeenCalledWith(
+        generateNotificationId(getRepeatableTaskId('cfgDaily', dayStr(1))),
+      );
     }));
 
     it('arms every upcoming occurrence in the lookahead in one pass, so later days fire without the app running (#10781)', fakeAsync(() => {
