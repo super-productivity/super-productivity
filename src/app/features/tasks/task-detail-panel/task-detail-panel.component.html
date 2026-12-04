@@ -262,7 +262,7 @@
         (blurred)="panelState.isFocusNotes.set(false)"
         (changed)="changeTaskNotes($event); panelState.isFocusNotes.set(false)"
         (keyboardUnToggle)="focusItem(noteWrapperElRef)"
-        (convertToSubTasks)="convertChecklistToSubTasks()"
+        (convertToSubTasks)="convertChecklistToSubTasks($event)"
         [isFocus]="panelState.isFocusNotes()"
         [isShowControls]="true"
         [isShowChecklistToggle]="true"

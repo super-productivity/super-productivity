@@ -95,7 +95,7 @@
         </button>
         @if (canConvertToSubTasks()) {
           <button
-            (click)="convertToSubTasks.emit()"
+            (click)="convertChecklistToSubTasks()"
             mat-menu-item
           >
             <mat-icon>playlist_add</mat-icon>

@@ -467,13 +467,13 @@ describe('TaskDetailPanelComponent', () => {
   });
 
   describe('convertChecklistToSubTasks', () => {
-    it('calls markdownPasteService.convertChecklistToSubTasks for a parent task', () => {
+    it('calls markdownPasteService.convertChecklistToSubTasks with emitted notes for a parent task', () => {
       componentRef.setInput('task', {
         ...MOCK_TASK,
         id: 'task-1',
-        notes: '- [ ] item 1\n- [ ] item 2',
+        notes: '',
       });
-      component.convertChecklistToSubTasks();
+      component.convertChecklistToSubTasks('- [ ] item 1\n- [ ] item 2');
       expect(mockMarkdownPasteService.convertChecklistToSubTasks).toHaveBeenCalledWith(
         'task-1',
         '- [ ] item 1\n- [ ] item 2',
@@ -487,7 +487,7 @@ describe('TaskDetailPanelComponent', () => {
         notes: '- [ ] item 1',
         _hideSubTasksMode: 2, // HideSubTasksMode.HideAll
       });
-      component.convertChecklistToSubTasks();
+      component.convertChecklistToSubTasks('- [ ] item 1');
       expect(mockTaskService.showSubTasks).toHaveBeenCalledWith('task-1');
     });
 
@@ -498,7 +498,7 @@ describe('TaskDetailPanelComponent', () => {
         parentId: 'parent-1',
         notes: '- [ ] item 1',
       });
-      component.convertChecklistToSubTasks();
+      component.convertChecklistToSubTasks('- [ ] item 1');
       expect(mockMarkdownPasteService.convertChecklistToSubTasks).not.toHaveBeenCalled();
     });
   });

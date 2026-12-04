@@ -113,7 +113,7 @@ export class InlineMarkdownComponent implements OnChanges, OnInit, OnDestroy {
   readonly canConvertToSubTasks = input<boolean>(false);
 
   readonly changed = output<string>();
-  readonly convertToSubTasks = output<void>();
+  readonly convertToSubTasks = output<string>();
   readonly focused = output<Event>();
   readonly blurred = output<Event>();
   readonly keyboardUnToggle = output<Event>();
@@ -331,6 +331,10 @@ export class InlineMarkdownComponent implements OnChanges, OnInit, OnDestroy {
 
   clearCompletedChecklistItems(): void {
     this._applyChecklistTransform(removeCheckedChecklistItems);
+  }
+
+  convertChecklistToSubTasks(): void {
+    this.convertToSubTasks.emit(this._currentText());
   }
 
   private _applyChecklistTransform(transform: (notes: string) => string): void {

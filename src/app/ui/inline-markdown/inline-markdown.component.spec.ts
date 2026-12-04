@@ -22,6 +22,7 @@ import { EditorView } from '@codemirror/view';
 import { undo } from '@codemirror/commands';
 import { By } from '@angular/platform-browser';
 import { LiveMarkdownEditorComponent } from './live-markdown/live-markdown-editor.component';
+import { T } from '../../t.const';
 
 describe('InlineMarkdownComponent', () => {
   let component: InlineMarkdownComponent;
@@ -1393,10 +1394,47 @@ describe('InlineMarkdownComponent', () => {
       expect(component.changed.emit).not.toHaveBeenCalled();
     });
 
-    it('should emit convertToSubTasks when convert to subtasks action is invoked', () => {
-      spyOn(component.convertToSubTasks, 'emit');
-      component.convertToSubTasks.emit();
-      expect(component.convertToSubTasks.emit).toHaveBeenCalled();
+    const openChecklistMenuAndGetItems = (): HTMLElement[] => {
+      const triggerBtn = Array.from(
+        fixture.nativeElement.querySelectorAll(
+          '.controls button',
+        ) as NodeListOf<HTMLElement>,
+      ).find((b) => b.textContent?.includes('playlist_add_check'));
+      expect(triggerBtn).toBeTruthy();
+      triggerBtn!.click();
+      fixture.detectChanges();
+      return Array.from(
+        document.querySelectorAll<HTMLElement>('.cdk-overlay-container [mat-menu-item]'),
+      );
+    };
+
+    it('emits current text when Convert to sub-tasks menu item is clicked and canConvertToSubTasks is true', () => {
+      fixture.componentRef.setInput('isShowControls', true);
+      fixture.componentRef.setInput('isShowChecklistToggle', true);
+      fixture.componentRef.setInput('canConvertToSubTasks', true);
+      fixture.detectChanges();
+
+      const spy = spyOn(component.convertToSubTasks, 'emit');
+      const convertItem = openChecklistMenuAndGetItems().find((el) =>
+        el.textContent?.includes(T.F.TASK.ADDITIONAL_INFO.CONVERT_TO_SUB_TASKS),
+      );
+
+      expect(convertItem).toBeTruthy();
+      convertItem!.click();
+      expect(spy).toHaveBeenCalledWith('- [ ] a\n- [x] b\n- [ ] c');
+    });
+
+    it('hides Convert to sub-tasks menu item when canConvertToSubTasks is false', () => {
+      fixture.componentRef.setInput('isShowControls', true);
+      fixture.componentRef.setInput('isShowChecklistToggle', true);
+      fixture.componentRef.setInput('canConvertToSubTasks', false);
+      fixture.detectChanges();
+
+      const convertItem = openChecklistMenuAndGetItems().find((el) =>
+        el.textContent?.includes(T.F.TASK.ADDITIONAL_INFO.CONVERT_TO_SUB_TASKS),
+      );
+
+      expect(convertItem).toBeUndefined();
     });
   });
 

@@ -643,12 +643,12 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     }
   }
 
-  convertChecklistToSubTasks(): void {
+  convertChecklistToSubTasks(notes: string): void {
     const task = this.task();
     if (!task || !task.id || task.parentId) {
       return;
     }
-    this._markdownPasteService.convertChecklistToSubTasks(task.id, task.notes || '');
+    this._markdownPasteService.convertChecklistToSubTasks(task.id, notes);
     if (task._hideSubTasksMode === HideSubTasksMode.HideAll) {
       this.taskService.showSubTasks(task.id);
     }
