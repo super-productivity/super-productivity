@@ -619,32 +619,41 @@ describe('ReminderModule iOS notification actions', () => {
     );
   });
 
-  it('gives up after the bounded wait when the repeatable instance is never created (#10077)', fakeAsync(() => {
-    // 15s ceiling mirrors REPEATABLE_DONE_MAX_WAIT_MS in reminder.module.ts.
-    const REPEATABLE_DONE_MAX_WAIT_MS = 15_000;
-    const predictedId = getRepeatableTaskId('cfg-1', TODAY_STR);
-    taskServiceSpy.getByIdOnce$.and.returnValue(of(undefined as unknown as Task));
-    taskServiceSpy.getByIdLive$.and.returnValue(NEVER);
+  // A previous day's instance is never created once a newer occurrence is due
+  // (daily or skip-overdue configs, #12185), so that wait must end too.
+  [
+    { day: TODAY_STR, label: 'today (#10077)' },
+    { day: '2026-09-19', label: 'a previous day (#12185)' },
+  ].forEach(({ day, label }) => {
+    it(`gives up after the bounded wait when the instance for ${label} is never created`, fakeAsync(() => {
+      // 15s ceiling mirrors REPEATABLE_DONE_MAX_WAIT_MS in reminder.module.ts.
+      const REPEATABLE_DONE_MAX_WAIT_MS = 15_000;
+      const predictedId = getRepeatableTaskId('cfg-1', day);
+      taskServiceSpy.getByIdOnce$.and.returnValue(of(undefined as unknown as Task));
+      taskServiceSpy.getByIdLive$.and.returnValue(NEVER);
 
-    let settled = false;
-    void handleIOSNotificationAction({
-      actionId: NOTIFICATION_ACTION.DONE,
-      notificationId: 1,
-      extra: { relatedId: predictedId, reminderType: 'TASK' },
-    }).then(() => (settled = true));
+      let settled = false;
+      void handleIOSNotificationAction({
+        actionId: NOTIFICATION_ACTION.DONE,
+        notificationId: 1,
+        extra: { relatedId: predictedId, reminderType: 'TASK' },
+      }).then(() => (settled = true));
 
-    // Setup microtasks (sync + one-shot read) drain, the wait is armed.
-    tick(0);
-    expect(taskServiceSpy.setDone).not.toHaveBeenCalled();
+      // Setup microtasks (sync + one-shot read) drain, the wait is armed.
+      tick(0);
+      expect(taskServiceSpy.getByIdLive$).toHaveBeenCalledOnceWith(predictedId);
+      expect(settled).toBe(false);
+      expect(taskServiceSpy.setDone).not.toHaveBeenCalled();
 
-    tick(REPEATABLE_DONE_MAX_WAIT_MS + 1);
+      tick(REPEATABLE_DONE_MAX_WAIT_MS + 1);
 
-    expect(settled).toBe(true);
-    expect(taskServiceSpy.setDone).not.toHaveBeenCalled();
-    expect(snackServiceSpy.open).toHaveBeenCalledWith(
-      jasmine.objectContaining({ msg: T.NOTIFICATION.TASK_ALREADY_COMPLETED }),
-    );
-  }));
+      expect(settled).toBe(true);
+      expect(taskServiceSpy.setDone).not.toHaveBeenCalled();
+      expect(snackServiceSpy.open).toHaveBeenCalledWith(
+        jasmine.objectContaining({ msg: T.NOTIFICATION.TASK_ALREADY_COMPLETED }),
+      );
+    }));
+  });
 });
 
 describe('ReminderModule _handleAfterDataLoaded gate (#8551)', () => {
