@@ -655,6 +655,52 @@ describe('conflict-disjoint-merge.util', () => {
       expect(commutes([done, update({ title: 'A' })], [planOp()])).toBe(true);
     });
 
+    it('is true beside the reminder clears a done emits (#12050)', () => {
+      const dismiss = op({
+        id: 'dismiss',
+        actionType: ActionType.TASK_SHARED_DISMISS_REMINDER,
+        payload: { actionPayload: { id: 'task-1' }, entityChanges: [] },
+      });
+      const clearDeadline = op({
+        id: 'clear-deadline',
+        actionType: ActionType.TASK_SHARED_CLEAR_DEADLINE_REMINDER,
+        payload: { actionPayload: { taskId: 'task-1' }, entityChanges: [] },
+      });
+      expect(commutes([done, dismiss], [planOp()])).toBe(true);
+      expect(commutes([planOp()], [dismiss])).toBe(true);
+      expect(commutes([done, clearDeadline], [planOp()])).toBe(true);
+      expect(commutes([planOp()], [clearDeadline])).toBe(true);
+      expect(commutes([done, dismiss, clearDeadline], [planOp()])).toBe(true);
+    });
+
+    it('is false for a reminder clear of another task', () => {
+      const dismissOther = op({
+        actionType: ActionType.TASK_SHARED_DISMISS_REMINDER,
+        entityId: 'task-2',
+        payload: { actionPayload: { id: 'task-2' }, entityChanges: [] },
+      });
+      expect(commutes([planOp()], [done, dismissOther])).toBe(false);
+    });
+
+    it('is false for an LWW or multi-task reminder clear', () => {
+      const lwwDismiss = op({
+        actionType: ActionType.TASK_SHARED_DISMISS_REMINDER,
+        payload: {
+          actionPayload: { id: 'task-1', remindAt: undefined },
+          entityChanges: [],
+          lwwUpdateMode: 'patch',
+        },
+      });
+      const bulkDismiss = op({
+        actionType: ActionType.TASK_SHARED_DISMISS_REMINDER,
+        entityId: undefined,
+        entityIds: ['task-1', 'task-2'],
+        payload: { actionPayload: { id: 'task-1' }, entityChanges: [] },
+      });
+      expect(commutes([planOp()], [done, lwwDismiss])).toBe(false);
+      expect(commutes([planOp()], [done, bulkDismiss])).toBe(false);
+    });
+
     it('is false beside the time deltas tracking emits (rebase gap)', () => {
       expect(commutes([planOp(), syncTimeSpentOp()], [done])).toBe(false);
       expect(commutes([done, syncTimeSpentOp()], [planOp()])).toBe(false);
