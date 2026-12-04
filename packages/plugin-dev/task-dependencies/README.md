@@ -25,8 +25,16 @@ the rest of your data; the plugin makes no network requests.
   starts on the day it was completed.
 - Length: time estimate ÷ 8h, rounded up, at least one day. Done tasks end on
   the later of start and completion day.
-- Tasks without a planned day are listed under **Unscheduled** (no bar).
-- The axis spans today and every bar, padded by a day, at least 14 days.
+- Undated open tasks that are part of a dependency chain get a lighter, dashed
+  **projected** bar: they start today, or the day after their latest open
+  blocker ends. Chains are not levelled against each other, so independent
+  chains overlap as if you worked on them in parallel.
+- Other tasks without a planned day are listed under **Unscheduled** (no bar).
+- A task's deadline is marked with a flag on its row. When an open task is
+  planned or projected to end after it, or is still open past it, the flag and
+  bar turn red and the row shows "late".
+- The axis spans today, every bar and every deadline, padded by a day, at
+  least 14 days.
 - Blockers that are archived or deleted count as resolved.
 
 ## Data model

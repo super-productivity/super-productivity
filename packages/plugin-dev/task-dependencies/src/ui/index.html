@@ -120,6 +120,9 @@
         color: var(--color-warning);
         text-decoration: none;
       }
+      .badge.late {
+        color: var(--color-danger);
+      }
       .timeline {
         overflow-x: auto;
         flex: 1;
@@ -149,6 +152,24 @@
       }
       .bar {
         fill: var(--c-primary);
+      }
+      .bar.projected {
+        fill-opacity: 0.35;
+        stroke: var(--c-primary);
+        stroke-dasharray: 3 2;
+      }
+      .bar.late {
+        stroke: var(--color-danger);
+        stroke-width: 2;
+      }
+      .deadline {
+        fill: var(--text-color-less-intense);
+        stroke: var(--text-color-less-intense);
+        stroke-width: 1.5;
+      }
+      .deadline.late {
+        fill: var(--color-danger);
+        stroke: var(--color-danger);
       }
       .bar.done {
         fill: var(--text-color-muted);

@@ -40,6 +40,13 @@ const rowLabel = (api: PluginAPI, row: GanttRow, texts: Texts): HTMLElement =>
           fill(texts['GANTT.BLOCKED_BY_COUNT'], { count: row.openBlockerCount }),
         )
       : null,
+    row.isLate
+      ? h(
+          'span',
+          { class: 'badge late', title: texts['GANTT.LATE'] },
+          texts['GANTT.LATE_BADGE'],
+        )
+      : null,
   );
 
 const header = (m: GanttModel, lang: string): SVGElement[] => {
@@ -65,7 +72,21 @@ const header = (m: GanttModel, lang: string): SVGElement[] => {
   return out;
 };
 
-const bar = (m: GanttModel, row: GanttRow, i: number): SVGElement =>
+const barTitle = (row: GanttRow, texts: Texts, dateFmt: Intl.DateTimeFormat): string =>
+  [
+    row.title,
+    row.isProjected ? texts['GANTT.PROJECTED'] : '',
+    row.deadlineDay === null
+      ? ''
+      : fill(texts['GANTT.DEADLINE'], {
+          date: dateFmt.format(dateFromDayIndex(row.deadlineDay)),
+        }),
+    row.isLate ? texts['GANTT.LATE'] : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+const bar = (m: GanttModel, row: GanttRow, i: number, title: string): SVGElement =>
   s(
     'rect',
     {
@@ -74,10 +95,36 @@ const bar = (m: GanttModel, row: GanttRow, i: number): SVGElement =>
       width: ((row.endDay as number) - (row.startDay as number) + 1) * DAY_W - 6,
       height: ROW_H - 14,
       rx: 4,
-      class: `bar${row.isDone ? ' done' : ''}`,
+      class: [
+        'bar',
+        row.isDone && 'done',
+        row.isProjected && 'projected',
+        row.isLate && 'late',
+      ]
+        .filter(Boolean)
+        .join(' '),
     },
-    s('title', {}, row.title),
+    s('title', {}, title),
   );
+
+/** Flag at the end of the deadline day. */
+const deadlineMark = (
+  m: GanttModel,
+  row: GanttRow,
+  i: number,
+  title: string,
+): SVGElement => {
+  const x = ((row.deadlineDay as number) - m.startDay + 1) * DAY_W - 1;
+  const y = HEADER_H + i * ROW_H;
+  return s(
+    'path',
+    {
+      d: `M${x},${y + 4} V${y + ROW_H - 4} M${x},${y + 4} h-6 l3,3 l-3,3 h6`,
+      class: `deadline${row.isLate ? ' late' : ''}`,
+    },
+    s('title', {}, title),
+  );
+};
 
 /** Elbow arrow from the blocker's end to the blocked task's start. */
 const arrow = (
@@ -119,7 +166,12 @@ const arrowMarker = (id: string): SVGElement =>
     s('path', { d: 'M0,0 L10,5 L0,10 z' }),
   );
 
-const chart = (m: GanttModel, lang: string): SVGElement => {
+const chart = (m: GanttModel, lang: string, texts: Texts): SVGElement => {
+  const dateFmt = new Intl.DateTimeFormat(lang, {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'short',
+  });
   const index = new Map(m.rows.map((r, i) => [r.id, i]));
   return s(
     'svg',
@@ -130,7 +182,11 @@ const chart = (m: GanttModel, lang: string): SVGElement => {
     },
     s('defs', {}, arrowMarker('arrow'), arrowMarker('arrow-conflict')),
     ...header(m, lang),
-    ...m.rows.map((r, i) => bar(m, r, i)),
+    ...m.rows.flatMap((r, i) => {
+      const title = barTitle(r, texts, dateFmt);
+      const mark = r.deadlineDay === null ? [] : [deadlineMark(m, r, i, title)];
+      return [bar(m, r, i, title), ...mark];
+    }),
     ...m.edges.map((e) =>
       arrow(m, index.get(e.fromId) as number, index.get(e.toId) as number, e.isConflict),
     ),
@@ -245,7 +301,7 @@ export const renderGantt = async (
             { class: 'labels', style: `padding-top:${HEADER_H}px` },
             ...m.rows.map((r) => rowLabel(api, r, texts)),
           ),
-          h('div', { class: 'timeline' }, chart(m, lang)),
+          h('div', { class: 'timeline' }, chart(m, lang, texts)),
         ),
     ...unscheduledSection(api, m.unscheduled, texts),
   ]);

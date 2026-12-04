@@ -3,9 +3,11 @@
     "NAME": "Gantt & Abhängigkeiten",
     "DESCRIPTION": "Aufgaben als blockiert durch andere Aufgaben markieren und auf einer Gantt-Zeitleiste mit Abhängigkeitspfeilen anzeigen."
   },
-  "MENU": { "BLOCKED_BY": "Blockiert durch…" },
+  "MENU": {
+    "BLOCKED_BY": "Blockiert durch…"
+  },
   "DIALOG": {
-    "TITLE": "Blockiert durch",
+    "TITLE": "Abhängigkeiten",
     "CURRENT": "Blockiert durch",
     "NONE": "Keine",
     "ADD": "Blockierende Aufgabe hinzufügen",
@@ -25,8 +27,12 @@
     "SHOW_DONE": "Erledigte Aufgaben anzeigen",
     "EMPTY": "Keine Aufgaben vorhanden.",
     "UNSCHEDULED": "Ohne Termin",
-    "UNSCHEDULED_HINT": "Diese Aufgaben haben keinen geplanten Tag. Plane eine Aufgabe ein, um sie auf der Zeitleiste zu sehen.",
-    "BLOCKED_BY_COUNT": "blockiert durch {{count}}"
+    "UNSCHEDULED_HINT": "Diese Aufgaben haben keinen geplanten Tag und keine Abhängigkeiten. Plane einen Tag oder verknüpfe sie, um sie auf der Zeitleiste zu sehen.",
+    "BLOCKED_BY_COUNT": "blockiert durch {{count}}",
+    "PROJECTED": "voraussichtlich: nach den blockierenden Aufgaben eingeordnet, kein geplanter Tag",
+    "DEADLINE": "Deadline {{date}}",
+    "LATE": "Endet nach der Deadline",
+    "LATE_BADGE": "verspätet"
   },
   "SNACK": {
     "UNBLOCKED_ONE": "Nicht mehr blockiert: {{title}}",

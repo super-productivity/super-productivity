@@ -6,7 +6,11 @@
  *   A done task without a planned day starts on the day it was done.
  * - Length = time estimate ÷ an 8-hour work day, at least one day.
  *   A done task ends on its done day instead (never before its start).
- * - Tasks without any date are "unscheduled": listed below the chart, no bar.
+ * - An undated open task that is part of a dependency chain is "projected":
+ *   it starts today, or the day after its latest open blocker ends.
+ * - Other tasks without any date are "unscheduled": listed below the chart.
+ * - A task's deadline is marked on its row; an open task is late when it ends,
+ *   or is still open today, after its deadline.
  */
 import { DepsMap, getOpenBlockers } from './graph';
 
@@ -19,6 +23,9 @@ export interface GanttTask {
   dueDay?: string | null;
   dueWithTime?: number | null;
   doneOn?: number | null;
+  /** Not in the typed plugin API yet, but present on the task objects the host passes. */
+  deadlineDay?: string | null;
+  deadlineWithTime?: number | null;
 }
 
 export interface GanttRow {
@@ -30,6 +37,11 @@ export interface GanttRow {
   startDay: number | null;
   /** Inclusive last day index. Null when unscheduled. */
   endDay: number | null;
+  /** Placed after its blockers because it has no planned day. */
+  isProjected: boolean;
+  deadlineDay: number | null;
+  /** Open and planned or projected to end after its deadline. */
+  isLate: boolean;
   openBlockerCount: number;
 }
 
@@ -71,7 +83,7 @@ export const dayIndexFromTs = (ts: number): number => {
 /** UTC Date for a day index — format it with `timeZone: 'UTC'`. */
 export const dateFromDayIndex = (day: number): Date => new Date(day * DAY_MS);
 
-const getStartDay = (t: GanttTask): number | null => {
+const getPlannedStartDay = (t: GanttTask): number | null => {
   if (t.dueWithTime) return dayIndexFromTs(t.dueWithTime);
   if (t.dueDay) return dayIndexFromStr(t.dueDay);
   if (t.isDone && t.doneOn) return dayIndexFromTs(t.doneOn);
@@ -84,16 +96,76 @@ const getEndDay = (t: GanttTask, startDay: number): number => {
   return startDay + days - 1;
 };
 
-const toRow = (t: GanttTask, tasks: readonly GanttTask[], deps: DepsMap): GanttRow => {
-  const startDay = getStartDay(t);
+const getDeadlineDay = (t: GanttTask): number | null => {
+  if (t.deadlineWithTime) return dayIndexFromTs(t.deadlineWithTime);
+  if (t.deadlineDay) return dayIndexFromStr(t.deadlineDay);
+  return null;
+};
+
+interface Placement {
+  startDay: number;
+  endDay: number;
+  isProjected: boolean;
+}
+
+/**
+ * Place every task: planned tasks on their day, undated open tasks in a chain
+ * after their latest open blocker (or today). Synced data may contain a cycle;
+ * a task revisited mid-placement is skipped, which only drops that constraint.
+ */
+const placeAll = (
+  allTasks: readonly GanttTask[],
+  deps: DepsMap,
+  todayDay: number,
+): Map<string, Placement> => {
+  const byId = new Map(allTasks.map((t) => [t.id, t]));
+  const linked = new Set(Object.entries(deps).flatMap(([id, ids]) => [id, ...ids]));
+  const placed = new Map<string, Placement>();
+  const visiting = new Set<string>();
+  const place = (t: GanttTask): Placement | null => {
+    if (placed.has(t.id)) return placed.get(t.id) as Placement;
+    const planned = getPlannedStartDay(t);
+    if (planned !== null) {
+      const p = { startDay: planned, endDay: getEndDay(t, planned), isProjected: false };
+      placed.set(t.id, p);
+      return p;
+    }
+    if (t.isDone || !linked.has(t.id) || visiting.has(t.id)) return null;
+    visiting.add(t.id);
+    let startDay = todayDay;
+    for (const blocker of (deps[t.id] ?? []).map((id) => byId.get(id))) {
+      const b = blocker && !blocker.isDone ? place(blocker) : null;
+      if (b) startDay = Math.max(startDay, b.endDay + 1);
+    }
+    visiting.delete(t.id);
+    const p = { startDay, endDay: getEndDay(t, startDay), isProjected: true };
+    placed.set(t.id, p);
+    return p;
+  };
+  allTasks.forEach(place);
+  return placed;
+};
+
+const toRow = (
+  t: GanttTask,
+  placement: Placement | undefined,
+  ctx: { openBlockerCount: number; todayDay: number },
+): GanttRow => {
+  const deadlineDay = getDeadlineDay(t);
+  const endDay = placement?.endDay ?? null;
+  // Open work can't finish before today, so an overdue planned bar is late too.
+  const finishDay = Math.max(endDay ?? ctx.todayDay, ctx.todayDay);
   return {
     id: t.id,
     title: t.title,
     isDone: t.isDone,
     isSubTask: !!t.parentId,
-    startDay,
-    endDay: startDay === null ? null : getEndDay(t, startDay),
-    openBlockerCount: getOpenBlockers(tasks, deps, t.id).length,
+    startDay: placement?.startDay ?? null,
+    endDay,
+    isProjected: placement?.isProjected ?? false,
+    deadlineDay,
+    isLate: !t.isDone && deadlineDay !== null && finishDay > deadlineDay,
+    openBlockerCount: ctx.openBlockerCount,
   };
 };
 
@@ -128,7 +200,13 @@ export const buildGantt = (opts: {
 }): GanttModel => {
   const { tasks, allTasks, deps } = opts;
   const todayDay = dayIndexFromStr(opts.todayStr);
-  const all = tasks.map((t) => toRow(t, allTasks, deps));
+  const placed = placeAll(allTasks, deps, todayDay);
+  const all = tasks.map((t) =>
+    toRow(t, placed.get(t.id), {
+      openBlockerCount: getOpenBlockers(allTasks, deps, t.id).length,
+      todayDay,
+    }),
+  );
   const rows = all
     .filter((r) => r.startDay !== null)
     // stable sort: original order breaks ties
@@ -138,8 +216,10 @@ export const buildGantt = (opts: {
         (a.endDay as number) - (b.endDay as number),
     );
   const starts = rows.map((r) => r.startDay as number);
-  const ends = rows.map((r) => r.endDay as number);
-  const startDay = Math.min(todayDay, ...starts) - 1;
+  const ends = rows.flatMap((r) =>
+    r.deadlineDay === null ? [r.endDay as number] : [r.endDay as number, r.deadlineDay],
+  );
+  const startDay = Math.min(todayDay, ...starts, ...ends) - 1;
   const endDay = Math.max(todayDay, startDay + MIN_VISIBLE_DAYS - 1, ...ends) + 1;
   return {
     rows,

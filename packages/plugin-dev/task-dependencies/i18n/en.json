@@ -3,9 +3,11 @@
     "NAME": "Gantt & Dependencies",
     "DESCRIPTION": "Mark tasks as blocked by other tasks and see them on a Gantt timeline with dependency arrows."
   },
-  "MENU": { "BLOCKED_BY": "Blocked by…" },
+  "MENU": {
+    "BLOCKED_BY": "Blocked by…"
+  },
   "DIALOG": {
-    "TITLE": "Blocked by",
+    "TITLE": "Dependencies",
     "CURRENT": "Blocked by",
     "NONE": "None",
     "ADD": "Add a blocking task",
@@ -25,8 +27,12 @@
     "SHOW_DONE": "Show done tasks",
     "EMPTY": "No tasks to show.",
     "UNSCHEDULED": "Unscheduled",
-    "UNSCHEDULED_HINT": "These tasks have no planned day. Schedule a task to place it on the timeline.",
-    "BLOCKED_BY_COUNT": "blocked by {{count}}"
+    "UNSCHEDULED_HINT": "These tasks have no planned day and no dependencies. Plan a day or link them to place them on the timeline.",
+    "BLOCKED_BY_COUNT": "blocked by {{count}}",
+    "PROJECTED": "projected: placed after its blockers, no planned day",
+    "DEADLINE": "Deadline {{date}}",
+    "LATE": "Ends after its deadline",
+    "LATE_BADGE": "late"
   },
   "SNACK": {
     "UNBLOCKED_ONE": "Now unblocked: {{title}}",

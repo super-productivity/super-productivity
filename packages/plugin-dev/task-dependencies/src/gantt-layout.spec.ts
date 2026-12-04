@@ -62,22 +62,92 @@ test('bar placement: planned day, estimate length, done day, unscheduled', () =>
   assert.equal(rel(m.todayDay), 1);
 });
 
-test('edges: only between scheduled rows, conflict when blocked starts first', () => {
+test('edges: conflict when blocked starts on or before its open blocker ends', () => {
   const tasks = [
     base('a', { dueDay: '2026-12-01', timeEstimate: 24 * H }), // days 0..2
     base('b', { dueDay: '2026-12-03' }), // starts on a's last day → bars overlap → conflict
     base('c', { dueDay: '2026-12-04' }), // starts the day after a ends → fine
-    base('d'), // unscheduled
     base('e', { dueDay: '2026-11-30', isDone: true }), // done blocker never conflicts
+    base('loose'), // undated, no links → unscheduled
   ];
-  const deps = { b: ['a'], c: ['a'], d: ['a'], a: ['e'] };
+  const deps = { b: ['a'], c: ['a'], a: ['e'] };
   const m = buildGantt({ tasks, allTasks: tasks, deps, todayStr: '2026-12-01' });
   assert.deepEqual(m.edges, [
     { fromId: 'e', toId: 'a', isConflict: false },
     { fromId: 'a', toId: 'b', isConflict: true },
     { fromId: 'a', toId: 'c', isConflict: false },
   ]);
-  assert.equal(m.unscheduled[0].openBlockerCount, 1);
+  assert.deepEqual(
+    m.unscheduled.map((r) => r.id),
+    ['loose'],
+  );
+});
+
+test('projected: undated chain tasks start today or after their latest open blocker', () => {
+  const tasks = [
+    base('order', { timeEstimate: 1 * H }), // undated root → today (day 1)
+    base('receive', { timeEstimate: 40 * H }), // 5 days after order → days 2..6
+    base('solder', { dueDay: '2026-12-03', timeEstimate: 2 * H }), // planned, stays
+    base('test'), // after receive (day 6) and solder (day 2) → day 7
+    base('doneDep', { isDone: true }), // done blockers don't push
+  ];
+  const deps = { receive: ['order'], test: ['receive', 'solder', 'doneDep'] };
+  const m = buildGantt({ tasks, allTasks: tasks, deps, todayStr: '2026-12-02' });
+  assert.deepEqual(
+    m.rows.map((r) => [r.id, rel(r.startDay), rel(r.endDay), r.isProjected]),
+    [
+      ['order', 1, 1, true],
+      ['solder', 2, 2, false], // same start: shorter bar first
+      ['receive', 2, 6, true],
+      ['test', 7, 7, true],
+    ],
+  );
+  assert.deepEqual(
+    m.unscheduled.map((r) => r.id),
+    ['doneDep'],
+  );
+});
+
+test('projected: a cycle in synced data still terminates', () => {
+  const tasks = [base('p'), base('q')];
+  const m = buildGantt({
+    tasks,
+    allTasks: tasks,
+    deps: { p: ['q'], q: ['p'] },
+    todayStr: '2026-12-01',
+  });
+  assert.equal(m.rows.length, 2);
+});
+
+test('deadline: marked on the row; late when an open task ends after it', () => {
+  const tasks = [
+    base('late', {
+      dueDay: '2026-12-01',
+      timeEstimate: 24 * H,
+      deadlineDay: '2026-12-02',
+    }),
+    base('ok', {
+      dueDay: '2026-12-01',
+      deadlineWithTime: new Date(2026, 11, 1, 18).getTime(),
+    }),
+    base('doneLate', { dueDay: '2026-12-01', isDone: true, deadlineDay: '2026-11-20' }),
+  ];
+  const m = buildGantt({ tasks, allTasks: tasks, deps: {}, todayStr: '2026-12-01' });
+  assert.deepEqual(
+    m.rows.map((r) => [r.id, rel(r.deadlineDay), r.isLate]),
+    [
+      ['ok', 0, false],
+      ['doneLate', -11, false],
+      ['late', 1, true],
+    ],
+  );
+  assert.equal(rel(m.startDay), -12); // axis includes the earliest deadline
+});
+
+test('deadline: an open task past its deadline is late even if planned earlier', () => {
+  const tasks = [base('overdue', { dueDay: '2026-11-20', deadlineDay: '2026-11-25' })];
+  const m = buildGantt({ tasks, allTasks: tasks, deps: {}, todayStr: '2026-12-01' });
+  assert.equal(m.rows[0].isLate, true);
 });
 
 test('blockers outside the visible set still count as open', () => {
