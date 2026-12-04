@@ -10,6 +10,7 @@ export const ASSISTANT_ACCESS_SCOPES = [
   'tasks:read',
   'tasks:read_notes',
   'tasks:capture',
+  'tasks:track',
 ] as const;
 
 export type AssistantAccessScope = (typeof ASSISTANT_ACCESS_SCOPES)[number];
@@ -42,4 +43,7 @@ export const ASSISTANT_CAPTURE_TIMEOUT_MS = 45000;
 
 export type AssistantCaptureResult =
   | { status: 'created'; id: string }
-  | { status: 'APP_BUSY' | 'PERSIST_DEGRADED' | 'OUTCOME_UNKNOWN'; id?: string };
+  | {
+      status: 'APP_BUSY' | 'PERSIST_DEGRADED' | 'OUTCOME_UNKNOWN' | 'TAG_NOT_FOUND';
+      id?: string;
+    };

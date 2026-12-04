@@ -37,13 +37,17 @@ import {
 import { fadeAnimation } from '../../../ui/animations/fade.ani';
 import { DialogTimeEstimateComponent } from '../dialog-time-estimate/dialog-time-estimate.component';
 import { MatDialog } from '@angular/material/dialog';
+import { Router } from '@angular/router';
 import { TaskRepeatCfgService } from '../../task-repeat-cfg/task-repeat-cfg.service';
 import { DialogEditTaskAttachmentComponent } from '../task-attachment/dialog-edit-attachment/dialog-edit-task-attachment.component';
 import { TaskDetailItemComponent } from './task-additional-info-item/task-detail-item.component';
 import { IssueData, IssueProviderJira } from '../../issue/issue.model';
 import { ICAL_TYPE, JIRA_TYPE } from '../../issue/issue.const';
 import { HISTORY_STATE, IS_ELECTRON } from '../../../app.constants';
-import { LayoutService } from '../../../core-ui/layout/layout.service';
+import {
+  findTaskFocusTarget,
+  LayoutService,
+} from '../../../core-ui/layout/layout.service';
 import { devError } from '../../../util/dev-error';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
@@ -102,6 +106,9 @@ import {
 import { findNextTaskAfterSubtree } from '../../../util/find-adjacent-focusable';
 import { TaskContextMenuComponent } from '../task-context-menu/task-context-menu.component';
 import { isWontDoTask } from '../util/is-wont-do-task';
+import { PluginTaskDetailBlockRegistryService } from '../../../plugins/plugin-task-detail-block-registry.service';
+import { PluginIndexComponent } from '../../../plugins/ui/plugin-index/plugin-index.component';
+import { hasModifierKey } from '@angular/cdk/keycodes';
 
 @Component({
   selector: 'task-detail-panel',
@@ -115,6 +122,7 @@ import { isWontDoTask } from '../util/is-wont-do-task';
     fadeAnimation,
   ],
   imports: [
+    PluginIndexComponent,
     TaskTitleComponent,
     TaskDetailItemComponent,
     MatIcon,
@@ -144,6 +152,16 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   // Services
   attachmentService = inject(TaskAttachmentService);
   taskService = inject(TaskService);
+  private readonly _pluginTaskDetailBlocks = inject(PluginTaskDetailBlockRegistryService)
+    .blocks;
+  readonly pluginTaskDetailBlocks = computed(() => {
+    const taskId = this.task().id;
+    return this._pluginTaskDetailBlocks().map((block) => ({
+      ...block,
+      taskId,
+      key: `${taskId}:${block.pluginId}:${block.id}`,
+    }));
+  });
   layoutService = inject(LayoutService);
 
   private _clipboardImageService = inject(ClipboardImageService);
@@ -157,6 +175,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   private _translateService = inject(TranslateService);
   private _destroyRef = inject(DestroyRef);
   private _dateTimeFormatService = inject(DateTimeFormatService);
+  private _router = inject(Router);
 
   // Exposed so the template can pass the reactive locale to the now-pure
   // `localeDate` pipe, preserving re-render on a locale change.
@@ -620,7 +639,12 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
         .clearImgHeaders()
         .catch(() => IssueLog.err('Jira image authentication cleanup failed'));
     }
-    if (window.history.state?.[HISTORY_STATE.TASK_DETAIL_PANEL]) {
+    // Skip while navigating: the navigation closed the panel, and the popstate
+    // from back() would cancel it, swallowing the user's side-nav click.
+    if (
+      window.history.state?.[HISTORY_STATE.TASK_DETAIL_PANEL] &&
+      !this._router.currentNavigation()
+    ) {
       window.history.back();
     }
     window.clearTimeout(this._focusTimeout);
@@ -684,6 +708,20 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       });
   }
 
+  /**
+   * The "+ Add subtask" button below the section. An open draft with text is
+   * committed, as by its own submit button, so the button adds what was typed
+   * and keeps the draft open for the next one (#8873). An empty draft is left
+   * as it is and just gets focus. The add-subtask shortcut keeps calling
+   * addSubTask() directly, which only opens or focuses the draft.
+   */
+  onAddSubTaskBtnClick(): void {
+    if (this.isAddSubtaskInputVisible()) {
+      this.addSubtaskInput()?.onSubmitClick();
+    }
+    this.addSubTask();
+  }
+
   addSubTask(): void {
     const task = this.task();
     // The sub-task section (and thus the inline input) only renders for a
@@ -744,9 +782,13 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     const panelSubtaskEls = Array.from(
       this._elementRef.nativeElement.querySelectorAll<HTMLElement>('task'),
     );
-    const mainParentTaskEl = Array.from(
-      document.querySelectorAll<HTMLElement>(`#t-${CSS.escape(this.task().id)}`),
-    ).find((taskEl) => !taskEl.closest('task-detail-panel'));
+    const parentId = this.task().id;
+    const parentFocusTarget = findTaskFocusTarget(parentId);
+    const mainParentTaskEl = parentFocusTarget?.closest('task-detail-panel')
+      ? Array.from(
+          document.querySelectorAll<HTMLElement>(`#t-${CSS.escape(parentId)}`),
+        ).find((taskEl) => !taskEl.closest('task-detail-panel'))
+      : parentFocusTarget;
     const fallbackTarget =
       panelSubtaskEls[panelSubtaskEls.length - 1] ??
       mainParentTaskEl ??
@@ -804,6 +846,10 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   }
 
   onItemKeyPress(ev: KeyboardEvent): void {
+    // Modified arrows are task shortcuts (e.g. Ctrl+Alt+ArrowDown on a sub-task).
+    if (hasModifierKey(ev)) {
+      return;
+    }
     const itemEls = this.itemEls();
     if (!itemEls) {
       throw new Error();

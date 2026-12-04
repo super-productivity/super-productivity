@@ -1,3 +1,4 @@
+import { PLAINSPACE_PROJECT_ROWS } from '../../plainspace/plainspace-shared-task.model';
 import { TaskMultiDragService } from '../task-multi-drag.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TaskListComponent } from './task-list.component';
@@ -83,6 +84,13 @@ describe('TaskListComponent', () => {
       imports: [TaskListComponent, NoopAnimationsModule],
       providers: [
         {
+          provide: PLAINSPACE_PROJECT_ROWS,
+          useValue: {
+            ownerLabel: () => undefined,
+            hideNativeTask: (task: Task) => task.id === 'foreign-child',
+          },
+        },
+        {
           provide: TaskMultiDragService,
           useValue: {
             ids: () => [],
@@ -144,6 +152,21 @@ describe('TaskListComponent', () => {
     fixture.componentRef.setInput('listId', 'PARENT');
     fixture.componentRef.setInput('listModelId', 'UNDONE');
     fixture.detectChanges();
+  });
+
+  it('filters shared subtask rows without changing the full tree used by native actions', () => {
+    const own = { id: 'own-child' } as TaskWithSubTasks;
+    const foreign = { id: 'foreign-child', isDone: true } as TaskWithSubTasks;
+    const children = [own, foreign];
+    fixture.componentRef.setInput('listId', 'SUB');
+    fixture.componentRef.setInput('listModelId', 'parent');
+    fixture.componentRef.setInput('tasks', children);
+    expect(component.filteredTasks()).toEqual([own]);
+    expect(component.allTasksLength()).toBe(1);
+    expect(component.doneTasksLength()).toBe(0);
+    expect(component.tasks()).toBe(children);
+    expect(component.tasks()).toEqual([own, foreign]);
+    fixture.componentRef.setInput('tasks', []);
   });
 
   describe("a view's lists (VIEW / VIEW_DONE)", () => {
@@ -926,6 +949,18 @@ describe('TaskListComponent', () => {
       expect(args[2]).toBeNull();
     });
 
+    it('anchors a section drop after appendAfterTaskId when the rendered list has no predecessor', () => {
+      fixture.componentRef.setInput('appendAfterTaskId', 'already-there');
+      callMove('task1', 'UNDONE', 'section-x', 'PARENT', 'PARENT', ['task1']);
+
+      const args = sectionServiceMock.addTaskToSection.calls.mostRecent().args;
+      expect(args[0]).toBe('section-x');
+      expect(args[1]).toBe('task1');
+      expect(args[2]).toBe('already-there');
+      expect(args[3]).toBeNull();
+      fixture.componentRef.setInput('appendAfterTaskId', undefined);
+    });
+
     it('routes a section -> no-section drag to removeTaskFromSection with workContext anchor', () => {
       callMove('task1', 'section-from', 'UNDONE', 'PARENT', 'PARENT', [
         'before-anchor',
@@ -1000,6 +1035,7 @@ describe('TaskListComponent', () => {
       }) as unknown as Parameters<TaskListComponent['drop']>[0];
 
     beforeEach(() => {
+      fixture.componentRef.setInput('appendAfterTaskId', undefined);
       spyOn(component.multiDrag, 'ids').and.returnValue(['t1', 't2', 't3']);
       spyOn(component.multiDrag, 'isListGroupDrag').and.returnValue(true);
       spyOn(component.multiDrag, 'canDrop').and.returnValue(true);
@@ -1011,6 +1047,15 @@ describe('TaskListComponent', () => {
       await component.drop(groupEvent({ x: 300, y: 325 }));
       expect(moveGroup).toHaveBeenCalledOnceWith('section', 't1', ['t1']);
       expect(store.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('appends a group drop after appendAfterTaskId when the rendered list is empty', async () => {
+      fixture.componentRef.setInput('appendAfterTaskId', 'already-there');
+      await component.drop(groupEvent({ x: 300, y: 325 }));
+      expect(moveGroup).toHaveBeenCalledOnceWith('section', 't1', [
+        'already-there',
+        't1',
+      ]);
     });
 
     it('keeps the actual destination order when the group leader stays at the same index', async () => {

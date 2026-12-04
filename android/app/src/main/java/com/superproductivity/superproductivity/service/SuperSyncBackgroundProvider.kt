@@ -127,11 +127,13 @@ class SuperSyncBackgroundProvider(
         repeatState: RepeatCfgSyncState,
     ): ReminderChangeResult? {
         val url = "${baseUrl.trimEnd('/')}/api/sync/ops?sinceSeq=$lastSeq&limit=$limit"
+        // No Accept-Encoding here: OkHttp asks for gzip and decompresses the
+        // response only when it adds that header itself. Set by hand, a
+        // compressed body reached the JSON parser as raw gzip bytes (#12141).
         val request = Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $accessToken")
             .header("Accept", "application/json")
-            .header("Accept-Encoding", "gzip")
             .get()
             .build()
 
@@ -181,6 +183,7 @@ class SuperSyncBackgroundProvider(
         val reminderIdsToCancel = mutableSetOf<String>()
         val unreadableTaskIds = mutableSetOf<String>()
         val repeatCfgIdsRemoved = mutableSetOf<String>()
+        val detached = mutableMapOf<String, RepeatCfg>()
         var nextRepeatState = repeatState
 
         for (i in 0 until ops.length()) {
@@ -190,7 +193,7 @@ class SuperSyncBackgroundProvider(
             val payload = lazy(LazyThreadSafetyMode.NONE) { resolvePayload(op) }
 
             if (op.optString("entityType", "") in RepeatCfgSync.ENTITY_TYPES) {
-                nextRepeatState = RepeatCfgSync.fold(nextRepeatState, op, payload, repeatCfgIdsRemoved)
+                nextRepeatState = RepeatCfgSync.fold(nextRepeatState, op, payload, repeatCfgIdsRemoved, detached)
             }
 
             val tempMap = mutableMapOf<Pair<String, Boolean>, ReminderToSchedule>()
@@ -231,6 +234,7 @@ class SuperSyncBackgroundProvider(
             unreadableTaskIds = unreadableTaskIds,
             repeatCfgIdsRemoved = repeatCfgIdsRemoved,
             nextRepeatState = nextRepeatState,
+            detachedSeries = RepeatCfgSyncState(detached.values.filter { nextRepeatState.byId(it.id) == null }),
         )
     }
 

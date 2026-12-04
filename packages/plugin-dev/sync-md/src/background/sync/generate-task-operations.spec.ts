@@ -1,5 +1,5 @@
 import { generateTaskOperations } from './generate-task-operations';
-import { ParsedTask } from './markdown-parser';
+import { ParsedTask, parseMarkdown } from './markdown-parser';
 import { Task } from '@super-productivity/plugin-api';
 
 describe('generateTaskOperations', () => {
@@ -461,6 +461,36 @@ describe('generateTaskOperations', () => {
         expect(parentUpdateOp.updates.title).toBe('New Title');
         expect(parentUpdateOp.updates.subTaskIds).toEqual([]);
       }
+    });
+  });
+
+  describe('when a task is checked off in the markdown file', () => {
+    const spTasks: Task[] = [
+      {
+        id: 'task-1',
+        title: 'Write report',
+        isDone: false,
+        projectId: 'p',
+        subTaskIds: [],
+      },
+    ];
+
+    // GFM treats `[X]` like `[x]`; editors and people type both.
+    ['x', 'X'].forEach((marker) => {
+      it(`should complete, not delete, the task for "- [${marker}]"`, () => {
+        const mdTasks = parseMarkdown(`- [${marker}] <!--task-1--> Write report`);
+
+        const operations = generateTaskOperations(mdTasks, spTasks, 'p');
+
+        expect(operations.some((op) => op.type === 'delete')).toBe(false);
+        expect(operations).toContainEqual(
+          expect.objectContaining({
+            type: 'update',
+            taskId: 'task-1',
+            updates: expect.objectContaining({ isDone: true }),
+          }),
+        );
+      });
     });
   });
 });

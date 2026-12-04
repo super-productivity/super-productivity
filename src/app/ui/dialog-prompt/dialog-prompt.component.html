@@ -1,3 +1,4 @@
+@let canSave = !data.requireNonBlank || !!txtVal.trim();
 <mat-dialog-content [class.isNoMsg]="!data.message">
   @if (data.message) {
     <div
@@ -22,7 +23,7 @@
 
   <form
     #formEl="ngForm"
-    (ngSubmit)="formEl.valid && close(true)"
+    (ngSubmit)="formEl.valid && canSave && close(true)"
   >
     <mat-form-field>
       <mat-label>{{ data.placeholder | translate }}</mat-label>
@@ -31,6 +32,7 @@
         name="txtVal"
         matInput
         required
+        [attr.maxlength]="data.maxLength"
         [type]="data.type || 'text'"
       />
     </mat-form-field>
@@ -49,6 +51,7 @@
 
     <button
       (click)="close(true)"
+      [disabled]="!canSave"
       color="primary"
       mat-flat-button
     >
