@@ -356,6 +356,9 @@ test('refreshes the unclaimed row when another member claims it before assignmen
   });
   const row = claimRow(page);
   await row.getByRole('button', { name: `More actions — ${TITLE}` }).press('Enter');
+  // The menu focuses its first item after the next render; an ArrowDown sent
+  // before that only reaches the first item, never "Assign to…".
+  await expect(page.getByRole('menuitem', { name: 'Claim', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(
     page.getByRole('menuitem', { name: 'Assign to…', exact: true }),
