@@ -41,13 +41,13 @@ until check_server; do
     echo ""
     echo "=== Diagnostics ==="
     echo "1. Container status:"
-    "$(dirname "$0")/compose.sh" -f docker-compose.e2e.yaml -f docker-compose.yaml -f docker-compose.supersync.yaml ps -a
+    ${COMPOSE:-docker compose} -f docker-compose.e2e.yaml -f docker-compose.yaml -f docker-compose.supersync.yaml ps -a
     echo ""
     echo "2. Database health:"
-    "$(dirname "$0")/compose.sh" -f docker-compose.e2e.yaml -f docker-compose.yaml -f docker-compose.supersync.yaml exec -T db pg_isready -U supersync 2>&1 || echo "Database not ready"
+    ${COMPOSE:-docker compose} -f docker-compose.e2e.yaml -f docker-compose.yaml -f docker-compose.supersync.yaml exec -T db pg_isready -U supersync 2>&1 || echo "Database not ready"
     echo ""
     echo "3. SuperSync logs (last 50 lines):"
-    "$(dirname "$0")/compose.sh" -f docker-compose.e2e.yaml -f docker-compose.yaml -f docker-compose.supersync.yaml logs --tail=50 supersync
+    ${COMPOSE:-docker compose} -f docker-compose.e2e.yaml -f docker-compose.yaml -f docker-compose.supersync.yaml logs --tail=50 supersync
     echo ""
     exit 1
   fi

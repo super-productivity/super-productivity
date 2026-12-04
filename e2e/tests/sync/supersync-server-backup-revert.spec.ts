@@ -54,8 +54,12 @@ const wipeUserSyncData = async (token: string): Promise<void> => {
 /**
  * Run a SQL command against the test database via docker compose exec.
  */
-const COMPOSE_SCRIPT = './scripts/compose.sh';
+// Same override as the npm scripts, e.g. COMPOSE="podman compose" (see e2e/README.md).
+const [COMPOSE_CMD, ...COMPOSE_ARGS] = (process.env.COMPOSE || 'docker compose')
+  .trim()
+  .split(/\s+/);
 const COMPOSE_DB_PSQL = [
+  ...COMPOSE_ARGS,
   '-f',
   'docker-compose.yaml',
   'exec',
@@ -70,7 +74,7 @@ const COMPOSE_DB_PSQL = [
 // No shell is involved (execFileSync with an argv array), so SQL text and paths
 // are never interpreted as command line.
 const runSql = (sql: string): string => {
-  return execFileSync(COMPOSE_SCRIPT, [...COMPOSE_DB_PSQL, '-t', '-A', '-c', sql], {
+  return execFileSync(COMPOSE_CMD, [...COMPOSE_DB_PSQL, '-t', '-A', '-c', sql], {
     encoding: 'utf-8',
     timeout: 10000,
   }).trim();
@@ -122,7 +126,7 @@ const dumpUserData = (userId: number): string => {
     // COPY ... TO STDOUT emits the standard psql text format; piping it back
     // through COPY ... FROM STDIN below round-trips the rows exactly.
     const copyData = execFileSync(
-      COMPOSE_SCRIPT,
+      COMPOSE_CMD,
       [
         ...COMPOSE_DB_PSQL,
         '-c',
@@ -143,7 +147,7 @@ const dumpUserData = (userId: number): string => {
  * user — it never touches other users' rows.
  */
 const restoreUserData = (dumpPath: string): void => {
-  execFileSync(COMPOSE_SCRIPT, [...COMPOSE_DB_PSQL, '-v', 'ON_ERROR_STOP=1'], {
+  execFileSync(COMPOSE_CMD, [...COMPOSE_DB_PSQL, '-v', 'ON_ERROR_STOP=1'], {
     encoding: 'utf-8',
     timeout: 30000,
     input: readFileSync(dumpPath, 'utf-8'),
