@@ -118,9 +118,11 @@ export class AddTaskBarParserService {
       return;
     }
 
-    // Get current tags from state to preserve pre-selected tags
+    // tagIdsFromTxt holds only the tags the text names (picked tags live in
+    // tagIds). Parsing from none means a text that names no tag clears them,
+    // even when a whole #word was deleted at once (#12207)
     const parseResult = await shortSyntax(
-      { title: text, tagIds: this._stateService.state().tagIdsFromTxt },
+      { title: text, tagIds: [] },
       config,
       allTags,
       allProjects,
@@ -179,7 +181,7 @@ export class AddTaskBarParserService {
         projectId: this._stateService.isAutoDetected()
           ? defaultProject?.id || null
           : null,
-        tagIds: currentState.tagIdsFromTxt, // Preserve pre-selected tags
+        tagIds: [],
         newTagTitles: [],
         timeSpentOnDay: null,
         timeEstimate: null,
@@ -200,7 +202,7 @@ export class AddTaskBarParserService {
       };
     } else {
       // Extract parsed values
-      const tagIds = parseResult.taskChanges.tagIds || currentState.tagIdsFromTxt;
+      const tagIds = parseResult.taskChanges.tagIds || [];
       const newTagTitles = parseResult.newTagTitles || currentState.newTagTitles;
 
       let dueDate: string | null = null;
