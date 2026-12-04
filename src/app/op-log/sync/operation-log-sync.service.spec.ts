@@ -345,6 +345,7 @@ describe('OperationLogSyncService', () => {
             'getSnapshotVectorClock',
             'getSnapshotEntityKeys',
             'getCurrentVectorClock',
+            'keepOwnCounter',
           ]),
         },
         {
@@ -1233,6 +1234,10 @@ describe('OperationLogSyncService', () => {
           } as unknown as OperationLogEntry;
 
           // ── Cycle 1: upload with a piggybacked causal REPAIR ──
+          // This device already holds every op the REPAIR was built from.
+          (
+            TestBed.inject(VectorClockService) as jasmine.SpyObj<VectorClockService>
+          ).getCurrentVectorClock.and.resolveTo({ clientB: 7 });
           opLogStoreSpy.getUnsynced.and.resolveTo([meaningfulPendingEntry]);
           // markSynced drains the pending set — mirror that in the store spy so
           // cycle 2 sees what a real store would report.
@@ -3819,6 +3824,44 @@ describe('OperationLogSyncService', () => {
           expect(syncHydrationServiceSpy.hydrateFromRemoteSync).not.toHaveBeenCalled();
         });
 
+        it('should show the conflict dialog, not skip, when a remote rolled back below the local clock lost this client’s synced changes (#10916)', async () => {
+          // The local clock dominates the rolled-back snapshot, so the #7339 skip
+          // would apply. Skipping would commit the rolled-back cursor and leave
+          // the lost changes out of the remote for good.
+          opLogStoreSpy.getUnsynced.and.resolveTo([]);
+          opLogStoreSpy.getLastSeq.and.resolveTo(3);
+          opLogStoreSpy.getVectorClock.and.resolveTo({ clientA: 2, clientB: 5 });
+          const syncHydrationServiceSpy = TestBed.inject(
+            SyncHydrationService,
+          ) as jasmine.SpyObj<SyncHydrationService>;
+          syncHydrationServiceSpy.hydrateFromRemoteSync.and.resolveTo();
+
+          downloadServiceSpy.downloadRemoteOps.and.resolveTo({
+            newOps: [],
+            needsFullStateUpload: false,
+            success: true,
+            providerMode: 'fileSnapshotOps',
+            failedFileCount: 0,
+            snapshotState: { tasks: [] },
+            snapshotVectorClock: { clientA: 2, clientB: 4 },
+            latestServerSeq: 1,
+            ownUploadsMissing: true,
+          });
+
+          const setLastServerSeq = jasmine.createSpy('setLastServerSeq').and.resolveTo();
+          const mockProvider = {
+            isReady: () => Promise.resolve(true),
+            supportsOperationSync: true,
+            setLastServerSeq,
+          } as any;
+
+          await expectAsync(service.downloadRemoteOps(mockProvider)).toBeRejectedWith(
+            jasmine.any(OwnUploadsMissingConflictError),
+          );
+          expect(syncHydrationServiceSpy.hydrateFromRemoteSync).not.toHaveBeenCalled();
+          expect(setLastServerSeq).not.toHaveBeenCalled();
+        });
+
         it('should throw LocalDataConflictError when only config ops but store has meaningful data (provider switch)', async () => {
           const unsyncedEntry: OperationLogEntry = {
             seq: 1,
@@ -5342,6 +5385,7 @@ describe('OperationLogSyncService', () => {
 
   describe('forceDownloadRemoteState', () => {
     let downloadServiceSpy: jasmine.SpyObj<OperationLogDownloadService>;
+    let vectorClockServiceSpy: jasmine.SpyObj<VectorClockService>;
 
     const makeRemoteOp = (id: string = 'op1'): Operation => ({
       id,
@@ -5362,6 +5406,55 @@ describe('OperationLogSyncService', () => {
       ) as jasmine.SpyObj<OperationLogDownloadService>;
 
       opLogStoreSpy.runRemoteStateReplacement.calls.reset();
+      vectorClockServiceSpy = TestBed.inject(
+        VectorClockService,
+      ) as jasmine.SpyObj<VectorClockService>;
+      vectorClockServiceSpy.keepOwnCounter.and.callFake(async (clock) => clock);
+    });
+
+    it("keeps this device's own counter in the rebuilt clock (#11564)", async () => {
+      const callOrder: string[] = [];
+      writeFlushServiceSpy.flushThenRunExclusive.and.callFake(
+        async <T>(fn: () => Promise<T>) => {
+          callOrder.push('exclusive');
+          return fn();
+        },
+      );
+      vectorClockServiceSpy.keepOwnCounter.and.callFake(async (clock) => {
+        callOrder.push('keepOwnCounter');
+        return { ...clock, own: 4 };
+      });
+      opLogStoreSpy.runRemoteStateReplacement.and.callFake(async () => {
+        callOrder.push('runRemoteStateReplacement');
+      });
+      downloadServiceSpy.downloadRemoteOps.and.resolveTo({
+        newOps: [makeRemoteOp()],
+        allOpClocks: [{ remote: 1, own: 2 }],
+        needsFullStateUpload: false,
+        success: true,
+        providerMode: 'superSyncOps',
+        failedFileCount: 0,
+        latestServerSeq: 1,
+      });
+
+      await service.forceDownloadRemoteState({
+        supportsOperationSync: true,
+        setLastServerSeq: jasmine.createSpy('setLastServerSeq').and.resolveTo(),
+      } as any);
+
+      expect(vectorClockServiceSpy.keepOwnCounter).toHaveBeenCalledWith({
+        remote: 1,
+        own: 2,
+      });
+      expect(
+        opLogStoreSpy.runRemoteStateReplacement.calls.mostRecent().args[0].vectorClock,
+      ).toEqual({ remote: 1, own: 4 });
+      // Read under the op-log lock so no own op lands between read and write.
+      expect(callOrder.slice(0, 3)).toEqual([
+        'exclusive',
+        'keepOwnCounter',
+        'runRemoteStateReplacement',
+      ]);
     });
 
     it('should download BEFORE any destructive local mutation', async () => {
@@ -7673,6 +7766,49 @@ describe('OperationLogSyncService', () => {
       );
       expect(mockProvider.setLastServerSeq).not.toHaveBeenCalled();
       expect(result.kind).toBe('cancelled');
+    });
+
+    // The batch is already partitioned here, so the ops ahead of a REPAIR are
+    // gone; the first gate check already judged its prefix (#12203).
+    it('should recheck before the full-state apply assuming the REPAIR prefix is held', async () => {
+      const gate = TestBed.inject(SyncImportConflictGateService);
+      spyOn(gate, 'checkIncomingFullStateConflict').and.resolveTo({
+        pendingOps: [],
+        hasMeaningfulPending: false,
+        discardablePendingOpIds: [],
+      });
+      const incomingSyncImport = createIncomingSyncImport();
+      downloadServiceSpy.downloadRemoteOps.and.resolveTo({
+        newOps: [incomingSyncImport],
+        success: true,
+        providerMode: 'superSyncOps',
+        failedFileCount: 0,
+        latestServerSeq: 42,
+      });
+      remoteOpsProcessingServiceSpy.processRemoteOps.and.callFake(
+        async (ops, options) => {
+          await options?.beforeFullStateApply?.(ops);
+          return {
+            localWinOpsCreated: 0,
+            allOpsFilteredBySyncImport: false,
+            filteredOpCount: 0,
+            isLocalUnsyncedImport: false,
+            blockedByIncompatibleOp: false,
+          };
+        },
+      );
+
+      await service.downloadRemoteOps({
+        supportsOperationSync: true,
+        setLastServerSeq: jasmine.createSpy('setLastServerSeq').and.resolveTo(),
+      } as unknown as OperationSyncCapable);
+
+      const calls = (gate.checkIncomingFullStateConflict as jasmine.Spy).calls;
+      expect(calls.count()).toBe(2);
+      expect(calls.argsFor(0)[1].assumeRepairPrefixHeld).toBeUndefined();
+      expect(calls.argsFor(1)[1]).toEqual(
+        jasmine.objectContaining({ assumeRepairPrefixHeld: true }),
+      );
     });
 
     it('should prompt before replacing pending user config with an incoming SYNC_IMPORT', async () => {

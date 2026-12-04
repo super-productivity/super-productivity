@@ -10,19 +10,14 @@ import { MatRipple } from '@angular/material/core';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
-import {
-  MatMenu,
-  MatMenuContent,
-  MatMenuItem,
-  MatMenuTrigger,
-} from '@angular/material/menu';
+import { MatMenuTrigger } from '@angular/material/menu';
 import { WorkContextMenuComponent } from '../../work-context-menu/work-context-menu.component';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { T } from '../../../t.const';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { of } from 'rxjs';
-import { filter, map, switchMap } from 'rxjs/operators';
+import { firstValueFrom, of } from 'rxjs';
+import { filter, first, map, switchMap } from 'rxjs/operators';
 import { Store } from '@ngrx/store';
 import { WorkContextService } from '../../../features/work-context/work-context.service';
 import { WorkContextType } from '../../../features/work-context/work-context.model';
@@ -45,13 +40,14 @@ import {
   translateViewTitle,
 } from '../../../features/boards/boards.util';
 import { BoardCfg } from '../../../features/boards/boards.model';
-import {
-  runViewMenuAction,
-  VIEW_MENU_ITEMS,
-  ViewMenuAction,
-} from '../../../features/boards/view-menu/view-menu.component';
+import { ViewMenuComponent } from '../../../features/boards/view-menu/view-menu.component';
 import { BoardsService } from '../../../features/boards/boards.service';
+import { MatDialog } from '@angular/material/dialog';
+import { ProjectService } from '../../../features/project/project.service';
+import { TagService } from '../../../features/tag/tag.service';
+import { openWorkContextSettingsWithErrorHandling } from '../../../features/work-context/dialog-work-context-settings/open-work-context-settings-dialog';
 import { LayoutService } from '../../layout/layout.service';
+import { SnackService } from '../../../core/snack/snack.service';
 
 @Component({
   selector: 'page-title',
@@ -62,31 +58,34 @@ import { LayoutService } from '../../layout/layout.service';
     MatTooltip,
     MatIconButton,
     MatIcon,
-    MatMenu,
-    MatMenuContent,
     MatMenuTrigger,
     WorkContextMenuComponent,
+    ViewMenuComponent,
     TaskViewCustomizerPanelComponent,
     TranslatePipe,
     PluginIconComponent,
-    MatMenuItem,
   ],
   template: `
     @if (activeWorkContextTypeAndId()) {
-      <!-- On a view page the title opens the view's editor and stays put;
-           elsewhere it links to the task list. One element either way: the
-           static tabindex makes it a tab stop on every page (RouterLink leaves
-           a static tabindex alone), and a null routerLink lets the click
-           through to onTitleClick(). -->
+      <!-- On a view page the title opens the editor; on a task-list page it
+           opens the context settings. Elsewhere it links to the task list.
+           One element either way: the static tabindex makes it a tab stop on
+           every page (RouterLink leaves it alone), and a null routerLink lets
+           the click through to onTitleClick() when it opens a dialog. -->
       <div
         [matTooltip]="
-          (viewBoard() ? T.F.BOARDS.V.EDIT_BOARD : T.MH.GO_TO_TASK_LIST) | translate
+          (viewBoard()
+            ? T.F.BOARDS.V.EDIT_BOARD
+            : isWorkViewPage()
+              ? T.MH.SETTINGS
+              : T.MH.GO_TO_TASK_LIST
+          ) | translate
         "
         class="page-title"
         mat-ripple
         tabindex="0"
-        [routerLink]="viewBoard() ? null : '/active/tasks'"
-        [attr.role]="viewBoard() ? 'button' : null"
+        [routerLink]="opensDialog() ? null : '/active/tasks'"
+        [attr.role]="opensDialog() ? 'button' : null"
         (click)="onTitleClick()"
         (keydown.enter)="onTitleClick()"
         (keydown.space)="onTitleClick($event)"
@@ -125,7 +124,7 @@ import { LayoutService } from '../../layout/layout.service';
             </button>
           }
           <button
-            [mat-menu-trigger-for]="activeWorkContextMenu"
+            [matMenuTriggerFor]="workContextMenu.menu()"
             [matTooltip]="T.MH.PROJECT_MENU | translate"
             [attr.aria-label]="T.MH.PROJECT_MENU | translate"
             class="project-settings-btn"
@@ -133,6 +132,13 @@ import { LayoutService } from '../../layout/layout.service';
           >
             <mat-icon>more_vert</mat-icon>
           </button>
+          <!-- In its trigger's block, for the same reason as the customizer
+               panel's below. -->
+          <work-context-menu
+            #workContextMenu
+            [contextId]="activeWorkContextTypeAndId()!.activeId"
+            [contextType]="activeWorkContextTypeAndId()!.activeType"
+          ></work-context-menu>
           @if (isWorkViewPage()) {
             <button
               #customizerMenuTrigger
@@ -205,40 +211,19 @@ import { LayoutService } from '../../layout/layout.service';
             </button>
           }
           <button
-            [matMenuTriggerFor]="viewMenu"
+            [matMenuTriggerFor]="viewMenu.menu()"
             [matTooltip]="T.G.MORE_ACTIONS | translate"
             [attr.aria-label]="T.G.MORE_ACTIONS | translate"
             mat-icon-button
           >
             <mat-icon>more_vert</mat-icon>
           </button>
+          <view-menu
+            #viewMenu
+            [board]="board"
+          ></view-menu>
         </div>
       }
-      <mat-menu #viewMenu="matMenu">
-        <ng-template matMenuContent>
-          <!-- Written here, not through view-menu: MatMenu's arrow keys only
-               reach items in its own template. -->
-          @if (viewBoard(); as board) {
-            @for (item of viewMenuItems; track item.action) {
-              <button
-                mat-menu-item
-                (click)="runViewMenuAction(board, item.action)"
-              >
-                <mat-icon [class.color-warn-i]="item.isWarn">{{ item.icon }}</mat-icon>
-                <span>{{ item.label | translate }}</span>
-              </button>
-            }
-          }
-        </ng-template>
-      </mat-menu>
-      <mat-menu #activeWorkContextMenu="matMenu">
-        <ng-template matMenuContent>
-          <work-context-menu
-            [contextId]="activeWorkContextTypeAndId()!.activeId"
-            [contextType]="activeWorkContextTypeAndId()!.activeType"
-          ></work-context-menu>
-        </ng-template>
-      </mat-menu>
     }
   `,
   styles: [
@@ -405,11 +390,11 @@ import { LayoutService } from '../../layout/layout.service';
       .task-filter-btn {
         position: relative;
         color: var(--text-color-muted);
-        transition: all 0.2s ease;
+        transition: all var(--transition-duration-m) ease;
         overflow: visible !important;
 
         .mat-icon {
-          transition: transform 0.2s ease;
+          transition: transform var(--transition-duration-m) ease;
           display: block;
         }
 
@@ -458,8 +443,16 @@ export class PageTitleComponent {
   private _pluginBridge = inject(PluginBridgeService);
   private _pluginService = inject(PluginService);
   private _boardsService = inject(BoardsService);
+  private _matDialog = inject(MatDialog);
+  private _projectService = inject(ProjectService);
+  private _tagService = inject(TagService);
+  private _snackService = inject(SnackService);
 
   readonly T = T;
+
+  private _langChange = toSignal(this._translateService.onLangChange, {
+    initialValue: null,
+  });
 
   // On the work view; absent elsewhere (and on xxxs screens), where the
   // shortcut then does nothing — matching the button not being there to click.
@@ -576,6 +569,7 @@ export class PageTitleComponent {
     }
     const key = this._routeTitleKey();
     if (key) {
+      this._langChange();
       return this._translateService.instant(key);
     }
     const pluginId = this.pluginId();
@@ -628,9 +622,6 @@ export class PageTitleComponent {
   // render: a view's title bar is its name and its ⋮ menu only.
   readonly isXs = inject(LayoutService).isXs;
 
-  /** The open view's ⋮ menu. */
-  readonly viewMenuItems = VIEW_MENU_ITEMS;
-
   /** The List/Board switch of the open view: the other mode. */
   viewLayoutSwitch = computed(() => {
     const board = this.viewBoard();
@@ -641,13 +632,20 @@ export class PageTitleComponent {
     return (this._configService.cfg()?.keyboard as KeyboardConfig) || {};
   }
 
+  /** The title is a button (not a link) on a view page and on a task list. */
+  opensDialog = computed(() => !!this.viewBoard() || this.isWorkViewPage());
+
   /**
-   * Click, Enter or Space on the title: opens the editor on a view page,
-   * where the title is a button; elsewhere the router link (click) is all.
+   * Click, Enter or Space on the title: opens the editor on a view page or
+   * settings on a task-list page; elsewhere the router link navigates.
    */
   onTitleClick(ev?: Event): void {
     const board = this.viewBoard();
     if (!board) {
+      if (this.isWorkViewPage()) {
+        ev?.preventDefault();
+        void this._openContextSettings();
+      }
       return;
     }
     // Space would scroll the page.
@@ -655,13 +653,25 @@ export class PageTitleComponent {
     void this._boardsService.editBoard(board);
   }
 
+  private async _openContextSettings(): Promise<void> {
+    const ctx = this.activeWorkContextTypeAndId();
+    if (!ctx) {
+      return;
+    }
+    const isProject = ctx.activeType === WorkContextType.PROJECT;
+    await openWorkContextSettingsWithErrorHandling(this._matDialog, this._snackService, {
+      contextId: ctx.activeId,
+      isProject,
+      loadEntity: () =>
+        isProject
+          ? firstValueFrom(this._projectService.getByIdOnce$(ctx.activeId))
+          : firstValueFrom(this._tagService.getTagById$(ctx.activeId).pipe(first())),
+    });
+  }
+
   /** A list-layout view's filter button (and its shortcut): the editor. */
   editView(board: BoardCfg): void {
     void this._boardsService.editBoard(board);
-  }
-
-  runViewMenuAction(board: BoardCfg, action: ViewMenuAction): void {
-    runViewMenuAction(this._boardsService, board, action);
   }
 
   /** The title bar's List/Board button: the open view in the other mode. */

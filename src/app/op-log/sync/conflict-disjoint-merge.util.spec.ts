@@ -4,6 +4,7 @@ import {
   isAdditiveTimeOp,
   isCommutingTimeDeltaCrossing,
   isDisjointMergeEligible,
+  isPlanForTodayBesideDisjointUpdates,
   mergeChangedFields,
   touchesCrossEntityTaskFields,
   writesNoTaskTime,
@@ -539,6 +540,26 @@ describe('conflict-disjoint-merge.util', () => {
       expect(commutes([deferredSyncTimeSpentOp()], [planOp()])).toBe(true);
     });
 
+    it('is true beside a project move, which writes projectId only (#11685)', () => {
+      const move = op({
+        actionType: ActionType.TASK_SHARED_MOVE_TO_PROJECT,
+        payload: {
+          actionPayload: {
+            task: { id: 'task-1', projectId: 'P-old', timeSpent: 5, timeSpentOnDay: {} },
+            targetProjectId: 'P-new',
+          },
+          entityChanges: [],
+        },
+      });
+      expect(mergeChangedFields([move], 'task', 'task-1')).toEqual({
+        projectId: 'P-new',
+      });
+      expect(writesNoTaskTime(move, 'task', 'task-1')).toBe(true);
+      expect(commutes([syncTimeSpentOp()], [move])).toBe(true);
+      expect(commutes([move], [syncTimeSpentOp()])).toBe(true);
+      expect(touchesCrossEntityTaskFields([move], 'task', 'task-1')).toBe(true);
+    });
+
     it('is true beside a readable edit that writes no time field', () => {
       const rename = op({ payload: { task: { id: 'task-1', changes: { title: 'A' } } } });
       expect(commutes([syncTimeSpentOp()], [planOp({ id: 'plan' }), rename])).toBe(true);
@@ -597,6 +618,124 @@ describe('conflict-disjoint-merge.util', () => {
       expect(commutes([syncTimeSpentOp()], [planOp({ id: 'plan' }), replaceRow])).toBe(
         false,
       );
+    });
+  });
+
+  describe('isPlanForTodayBesideDisjointUpdates (#11883)', () => {
+    const planOp = (over: Partial<Operation> = {}): Operation =>
+      op({
+        id: 'plan',
+        actionType: ActionType.TASK_SHARED_PLAN_FOR_TODAY,
+        entityId: undefined,
+        entityIds: ['task-1'],
+        payload: {
+          actionPayload: { taskIds: ['task-1'], today: DAY, startOfNextDayDiffMs: 0 },
+          entityChanges: [],
+        },
+        ...over,
+      });
+    const update = (changes: Record<string, unknown>): Operation =>
+      op({
+        id: 'update',
+        actionType: ActionType.TASK_SHARED_UPDATE,
+        payload: { task: { id: 'task-1', changes } },
+      });
+    const done = update({ isDone: true, doneOn: 1 });
+    const commutes = (localOps: Operation[], remoteOps: Operation[]): boolean =>
+      isPlanForTodayBesideDisjointUpdates({
+        localOps,
+        remoteOps,
+        payloadKey: 'task',
+        entityId: 'task-1',
+      });
+
+    it('is true for a done beside an add to Today, in both directions', () => {
+      expect(commutes([planOp()], [done])).toBe(true);
+      expect(commutes([done], [planOp()])).toBe(true);
+      expect(commutes([done, update({ title: 'A' })], [planOp()])).toBe(true);
+    });
+
+    it('is true beside the reminder clears a done emits (#12050)', () => {
+      const dismiss = op({
+        id: 'dismiss',
+        actionType: ActionType.TASK_SHARED_DISMISS_REMINDER,
+        payload: { actionPayload: { id: 'task-1' }, entityChanges: [] },
+      });
+      const clearDeadline = op({
+        id: 'clear-deadline',
+        actionType: ActionType.TASK_SHARED_CLEAR_DEADLINE_REMINDER,
+        payload: { actionPayload: { taskId: 'task-1' }, entityChanges: [] },
+      });
+      expect(commutes([done, dismiss], [planOp()])).toBe(true);
+      expect(commutes([planOp()], [dismiss])).toBe(true);
+      expect(commutes([done, clearDeadline], [planOp()])).toBe(true);
+      expect(commutes([planOp()], [clearDeadline])).toBe(true);
+      expect(commutes([done, dismiss, clearDeadline], [planOp()])).toBe(true);
+    });
+
+    it('is false for a reminder clear of another task', () => {
+      const dismissOther = op({
+        actionType: ActionType.TASK_SHARED_DISMISS_REMINDER,
+        entityId: 'task-2',
+        payload: { actionPayload: { id: 'task-2' }, entityChanges: [] },
+      });
+      expect(commutes([planOp()], [done, dismissOther])).toBe(false);
+    });
+
+    it('is false for an LWW or multi-task reminder clear', () => {
+      const lwwDismiss = op({
+        actionType: ActionType.TASK_SHARED_DISMISS_REMINDER,
+        payload: {
+          actionPayload: { id: 'task-1', remindAt: undefined },
+          entityChanges: [],
+          lwwUpdateMode: 'patch',
+        },
+      });
+      const bulkDismiss = op({
+        actionType: ActionType.TASK_SHARED_DISMISS_REMINDER,
+        entityId: undefined,
+        entityIds: ['task-1', 'task-2'],
+        payload: { actionPayload: { id: 'task-1' }, entityChanges: [] },
+      });
+      expect(commutes([planOp()], [done, lwwDismiss])).toBe(false);
+      expect(commutes([planOp()], [done, bulkDismiss])).toBe(false);
+    });
+
+    it('is false beside the time deltas tracking emits (rebase gap)', () => {
+      expect(commutes([planOp(), syncTimeSpentOp()], [done])).toBe(false);
+      expect(commutes([done, syncTimeSpentOp()], [planOp()])).toBe(false);
+      expect(commutes([syncTimeSpentOp()], [done])).toBe(false);
+    });
+
+    it('is false when the edit writes a field the add to Today writes', () => {
+      for (const field of ['dueDay', 'remindAt', 'dueWithTime']) {
+        expect(commutes([planOp()], [update({ isDone: true, [field]: undefined })]))
+          .withContext(field)
+          .toBe(false);
+      }
+    });
+
+    it('is false for a plan of several tasks or of another task', () => {
+      const bulk = planOp({ entityIds: ['task-1', 'task-2'] });
+      expect(commutes([bulk], [done])).toBe(false);
+      expect(commutes([planOp({ entityIds: ['task-2'] })], [done])).toBe(false);
+    });
+
+    it('is false beside anything but plain updates', () => {
+      const replaceRow = op({
+        actionType: '[TASK] LWW Update' as ActionType,
+        payload: {
+          actionPayload: { id: 'task-1', isDone: true },
+          entityChanges: [],
+          lwwUpdateMode: 'patch',
+        },
+      });
+      expect(commutes([planOp()], [replaceRow])).toBe(false);
+      expect(commutes([planOp()], [syncTimeSpentOp()])).toBe(false);
+      expect(commutes([planOp()], [op({ opType: OpType.Delete })])).toBe(false);
+      expect(commutes([planOp()], [convertToSubTaskOp()])).toBe(false);
+      expect(commutes([planOp(), done], [update({ title: 'A' })])).toBe(false);
+      expect(commutes([planOp()], [planOp({ id: 'other-plan' })])).toBe(false);
     });
   });
 

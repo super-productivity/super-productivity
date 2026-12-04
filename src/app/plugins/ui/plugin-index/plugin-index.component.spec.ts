@@ -6,10 +6,13 @@ import { EMPTY } from 'rxjs';
 import { signal } from '@angular/core';
 import { PluginIframeMessageType } from '@super-productivity/plugin-api';
 import { PluginIndexComponent } from './plugin-index.component';
+import { PLUGIN_IFRAME_SANDBOX } from '../../util/plugin-iframe.util';
 import { PluginService } from '../../plugin.service';
 import { PluginBridgeService } from '../../plugin-bridge.service';
 import { PluginCleanupService } from '../../plugin-cleanup.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
+import { GlobalThemeService } from '../../../core/theme/global-theme.service';
+import { CustomThemeService } from '../../../core/theme/custom-theme.service';
 
 const PLUGIN_ID = 'test-plugin';
 
@@ -19,7 +22,10 @@ describe('PluginIndexComponent', () => {
   let pluginService: jasmine.SpyObj<PluginService>;
   let pluginBridge: jasmine.SpyObj<PluginBridgeService>;
 
-  const setup = async (): Promise<void> => {
+  const setup = async (taskDetailContext?: {
+    taskId: string;
+    blockId: string;
+  }): Promise<void> => {
     pluginService = jasmine.createSpyObj<PluginService>('PluginService', [
       'isInitialized',
       'initializePlugins',
@@ -61,6 +67,8 @@ describe('PluginIndexComponent', () => {
         { provide: PluginBridgeService, useValue: pluginBridge },
         { provide: PluginCleanupService, useValue: cleanupService },
         { provide: LayoutService, useValue: { isPanelResizing: signal(false) } },
+        { provide: GlobalThemeService, useValue: { isDarkTheme: signal(false) } },
+        { provide: CustomThemeService, useValue: { appliedThemeVersion: signal(0) } },
         { provide: ActivatedRoute, useValue: { paramMap: EMPTY } },
         { provide: Router, useValue: jasmine.createSpyObj('Router', ['navigate']) },
       ],
@@ -72,6 +80,9 @@ describe('PluginIndexComponent', () => {
     fixture.componentRef.setInput('directPluginId', PLUGIN_ID);
     fixture.componentRef.setInput('showFullUI', false);
     fixture.componentRef.setInput('useSidePanelConfig', true);
+    if (taskDetailContext) {
+      fixture.componentRef.setInput('taskDetailContext', taskDetailContext);
+    }
     // contentWindow only exists for a connected iframe.
     document.body.appendChild(fixture.nativeElement);
 
@@ -91,6 +102,39 @@ describe('PluginIndexComponent', () => {
     await setup();
     expect(getIframe()).toBeTruthy();
     expect(component.isLoading()).toBe(false);
+    expect(getIframe().srcdoc).not.toContain('"taskDetail":');
+  });
+
+  it('sets the task context on the embedded iframe', async () => {
+    await setup({ taskId: 'task<1', blockId: 'summary' });
+    const match = getIframe().srcdoc.match(/"taskDetail":(\{[^}]+\})/);
+    expect(match?.[1]).toContain('\\u003c');
+    expect(JSON.parse(match![1])).toEqual({ taskId: 'task<1', blockId: 'summary' });
+  });
+
+  it('applies PLUGIN_IFRAME_SANDBOX (including allow-downloads) to the iframe', async () => {
+    await setup();
+    const sandbox = getIframe().getAttribute('sandbox');
+    expect(sandbox).toBe(PLUGIN_IFRAME_SANDBOX);
+    expect(sandbox).toContain('allow-downloads');
+  });
+
+  // A theme switch between building srcdoc and its load hits about:blank, so
+  // the load itself must re-copy the tokens.
+  it('re-copies the theme tokens when the plugin iframe loads', async () => {
+    await setup();
+    const iframe = getIframe();
+    const getThemeStyle = (): HTMLElement | null | undefined =>
+      iframe.contentDocument?.getElementById('injected-theme-vars');
+    const start = Date.now();
+    while (!getThemeStyle() && Date.now() - start < 2000) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    getThemeStyle()!.textContent = 'stale';
+
+    component.onIframeLoad();
+
+    expect(getThemeStyle()!.textContent).toContain(':root');
   });
 
   // Enabling a plugin flips isEnabled before its assets are fetched; opening the

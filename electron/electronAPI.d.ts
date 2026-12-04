@@ -23,6 +23,7 @@ import {
   LocalRestApiState,
 } from './shared-with-frontend/local-rest-api.model';
 import { ElectronDistChannel } from './shared-with-frontend/get-dist-channel';
+import { CertTrustElectronApi } from './shared-with-frontend/cert-trust-hosts';
 import {
   AssistantAccessCredentialResult,
   AssistantAccessScope,
@@ -247,6 +248,12 @@ export interface ElectronAPI {
 
   sendSettingsUpdate(globalCfg: GlobalConfigState): void;
 
+  // This device's OS login item (#5572). Both resolve to what the OS reports, and
+  // to false on builds without login item support.
+  getOpenAtLogin(): Promise<boolean>;
+
+  setOpenAtLogin(isOpenAtLogin: boolean): Promise<boolean>;
+
   updateTaskWidgetSettings(cfg: TaskWidgetConfig): void;
 
   updateTitleBarDarkMode(isDarkMode: boolean): void;
@@ -276,6 +283,8 @@ export interface ElectronAPI {
   onSwitchTask(listener: (taskId: string) => void): void;
 
   consumeJiraApi(): JiraElectronApi | null;
+
+  consumeCertTrustApi(): CertTrustElectronApi | null;
 
   consumePluginNodeExecutionApi(): PluginNodeExecutionElectronApi | null;
 

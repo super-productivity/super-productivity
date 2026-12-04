@@ -6,7 +6,7 @@ import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
 import { SupersededOperationResolverService } from './superseded-operation-resolver.service';
 import { DownloadCallback, RejectedOpInfo } from '../core/types/sync-results.types';
-import { handleStorageQuotaError } from './sync-error-utils';
+import { StorageQuotaNoticeService } from './storage-quota-notice.service';
 import {
   MAX_CONCURRENT_RESOLUTION_ATTEMPTS,
   REPAIR_STALE_ERROR_CODE,
@@ -14,38 +14,8 @@ import {
 import { toEntityKey } from '../util/entity-key.util';
 import { compareVectorClocks, VectorClockComparison } from '../../core/util/vector-clock';
 import { RepairOperationService } from '../validation/repair-operation.service';
+import { getRepairSummary } from '../validation/repair-summary.util';
 import { OperationLogDownloadService } from './operation-log-download.service';
-
-const REPAIR_SUMMARY_KEYS: readonly (keyof RepairSummary)[] = [
-  'entityStateFixed',
-  'orphanedEntitiesRestored',
-  'invalidReferencesRemoved',
-  'relationshipsFixed',
-  'structureRepaired',
-  'typeErrorsFixed',
-];
-
-const getRepairSummary = (payload: unknown): RepairSummary | undefined => {
-  if (typeof payload !== 'object' || payload === null) {
-    return undefined;
-  }
-  const summary = (payload as Record<string, unknown>)['repairSummary'];
-  if (typeof summary !== 'object' || summary === null) {
-    return undefined;
-  }
-  const summaryRecord = summary as Record<string, unknown>;
-  if (
-    !REPAIR_SUMMARY_KEYS.every(
-      (key) =>
-        typeof summaryRecord[key] === 'number' &&
-        Number.isFinite(summaryRecord[key]) &&
-        (summaryRecord[key] as number) >= 0,
-    )
-  ) {
-    return undefined;
-  }
-  return summaryRecord as unknown as RepairSummary;
-};
 
 const MAX_LOGGED_REJECTION_CLOCK_SAMPLES = 5;
 
@@ -102,6 +72,7 @@ type ConcurrentResolutionResult =
 export class RejectedOpsHandlerService {
   private opLogStore = inject(OperationLogStoreService);
   private snackService = inject(SnackService);
+  private storageQuotaNotice = inject(StorageQuotaNoticeService);
   private supersededOperationResolver = inject(SupersededOperationResolverService);
   private repairOperationService = inject(RepairOperationService);
   private downloadService = inject(OperationLogDownloadService);
@@ -169,13 +140,13 @@ export class RejectedOpsHandlerService {
     }> = [];
 
     for (const rejected of rejectedOps) {
-      // Check for storage quota exceeded - show strong alert and skip marking as rejected
+      // Check for storage quota exceeded - show the notice and skip marking as rejected
       // This is a critical error that requires user action
       if (rejected.errorCode === 'STORAGE_QUOTA_EXCEEDED') {
         OpLog.error(
           `RejectedOpsHandlerService: Storage quota exceeded - sync is broken!`,
         );
-        handleStorageQuotaError(rejected.errorCode);
+        this.storageQuotaNotice.handle(rejected.errorCode);
         // Don't mark as rejected - user needs to take action to fix storage
         continue;
       }

@@ -33,6 +33,29 @@ All paths below are mounted under `/api`.
 Authentication request schemas and neutral error responses are defined beside
 these routes in [`api.ts`](../src/api.ts).
 
+### Browser sign-in of a new device
+
+A new device signs in through the browser instead of a pasted token. Routes live
+in [`connect.routes.ts`](../src/connect/connect.routes.ts), mounted under
+`/api/connect`:
+
+| Method and path              | Stable purpose                                                               |
+| ---------------------------- | ---------------------------------------------------------------------------- |
+| `POST /requests`             | App creates a ten-minute request; returns its id, poll secret and match code |
+| `GET /requests/:id`          | Logged-in page reads the device name, platform and match code                |
+| `POST /requests/:id/approve` | Logged-in page binds the request to its account and current token version    |
+| `POST /requests/:id/cancel`  | Logged-in page denies a pending request, or one it approved but not yet used |
+| `POST /requests/:id/poll`    | App polls with its secret; the first poll after approval receives a JWT once |
+
+No token is stored. The claim refuses when the account's token version changed
+since approval, so any sign-out in between stops it. Unknown id, wrong secret
+and an already used request all answer `expired`.
+
+The page opens as `/?r=<request id>`. Magic-link login and both sign-up routes
+accept the same optional `r`; while that request is still pending, the emailed
+link carries it, so the email lands on the Connect step even when opened in
+another browser. In Connect mode the page never shows the long-lived token.
+
 ## Account Activation and Login
 
 ### Passkey Registration
@@ -44,6 +67,14 @@ that token is consumed, the server atomically verifies the user, deletes any
 other pending or active credentials for that account, and promotes only the
 credential bound to that link. This is the active architecture recorded in
 [ADR #6](../../../ARCHITECTURE-DECISIONS.md#6-passkeys-stay-pending-until-email-verification).
+
+The emailed link disambiguates what it authorizes (#9032): registration returns
+a short match code derived from the submitted credential, and `GET /verify-email`
+renders a confirmation page showing the account and that match code without
+consuming the token. Only the explicit POST confirm activates it, which also
+prevents email link prefetchers from verifying the account. Pending registrations
+stay independent (ADR #6): a later registration for the same address never
+invalidates an already-delivered link.
 
 ### Magic-Link Registration and Login
 

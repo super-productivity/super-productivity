@@ -2,6 +2,7 @@ import { computed, inject, Injectable, Injector, OnDestroy, signal } from '@angu
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
 import { Store } from '@ngrx/store';
+import { PluginTaskDetailBlockRegistryService } from './plugin-task-detail-block-registry.service';
 import { SnackService } from '../core/snack/snack.service';
 import { NotifyService } from '../core/notify/notify.service';
 import {
@@ -10,6 +11,7 @@ import {
   Hooks,
   NotifyCfg,
   PluginCreateTaskData,
+  PluginUpdateTaskOptions,
   PluginHeaderBtnCfg,
   PluginHookHandler,
   PluginMenuEntryCfg,
@@ -30,6 +32,7 @@ import {
   BatchTaskCreate,
   BatchUpdateRequest,
   BatchUpdateResult,
+  PluginTaskDetailBlockCfg,
   OAuthFlowConfig,
   OAuthTokenResult,
   PluginAppState,
@@ -47,9 +50,8 @@ import { TaskMoveToProjectService } from '../features/tasks/task-move-to-project
 import { getDomFocusedTaskId } from '../features/tasks/get-dom-focused-task-id';
 import { addSubTask } from '../features/tasks/store/task.actions';
 import { selectTaskFeatureState } from '../features/tasks/store/task.selectors';
-import { parseTimeSpentChanges } from '../features/tasks/short-syntax';
+import { parsePluginSubTaskTitle } from './util/parse-plugin-sub-task-title';
 import { GlobalConfigService } from '../features/config/global-config.service';
-import { DEFAULT_GLOBAL_CONFIG } from '../features/config/default-global-config.const';
 import { selectConfigFeatureState } from '../features/config/store/global-config.reducer';
 import { TaskSharedActions } from '../root-store/meta/task-shared.actions';
 import { nanoid } from 'nanoid';
@@ -95,6 +97,7 @@ import {
   PluginBridgeContextService,
   PluginContextBoundMethods,
 } from './plugin-bridge-context.service';
+import { PluginBridgeRepeatCfgService } from './plugin-bridge-repeat-cfg.service';
 import { PluginTaskContextMenuRegistryService } from './plugin-task-context-menu-registry.service';
 import { formatDateForPlugin } from './plugin-i18n-date.util';
 
@@ -116,6 +119,7 @@ const toPluginTaskCopy = (
 
 // New imports for simple counters
 import { selectAllSimpleCounters } from '../features/simple-counter/store/simple-counter.reducer';
+import { SimpleCounterService } from '../features/simple-counter/simple-counter.service';
 import { selectTaskRepeatCfgFeatureState } from '../features/task-repeat-cfg/store/task-repeat-cfg.selectors';
 import {
   SimpleCounter,
@@ -123,7 +127,6 @@ import {
 } from '../features/simple-counter/simple-counter.model';
 import { EMPTY_SIMPLE_COUNTER } from '../features/simple-counter/simple-counter.const';
 import {
-  deleteSimpleCounter,
   toggleSimpleCounterCounter,
   updateSimpleCounter,
   upsertSimpleCounter,
@@ -171,8 +174,10 @@ export class PluginBridgeService implements OnDestroy {
   private _dataInitService = inject(DataInitService);
   private _globalConfigService = inject(GlobalConfigService);
   private _dateService = inject(DateService);
+  private readonly _taskDetailBlocks = inject(PluginTaskDetailBlockRegistryService);
   private _taskContextMenuRegistry = inject(PluginTaskContextMenuRegistryService);
   private _contextBridge = inject(PluginBridgeContextService);
+  private _repeatCfgBridge = inject(PluginBridgeRepeatCfgService);
   readonly #nodeExecutionGrantTokens = new Map<string, string>();
   readonly #nodeExecutionApi = this._consumeNodeExecutionApi();
 
@@ -244,6 +249,8 @@ export class PluginBridgeService implements OnDestroy {
     pluginId: string,
     manifest?: PluginManifest,
   ): PluginContextBoundMethods & {
+    addTaskRepeatCfg: PluginBridgeRepeatCfgService['addTaskRepeatCfg'];
+    updateTaskRepeatCfg: PluginBridgeRepeatCfgService['updateTaskRepeatCfg'];
     persistDataSynced: (dataStr: string, key?: string) => Promise<void>;
     loadPersistedData: (key?: string) => Promise<string | null>;
     listSyncedDataKeys: (prefix?: string) => Promise<string[]>;
@@ -252,6 +259,7 @@ export class PluginBridgeService implements OnDestroy {
     registerHeaderButton: (cfg: PluginHeaderBtnCfg) => void;
     registerMenuEntry: (cfg: Omit<PluginMenuEntryCfg, 'pluginId'>) => void;
     registerTaskContextMenuEntry: (cfg: PluginTaskContextMenuEntryCfg) => void;
+    registerTaskDetailBlock: (cfg: PluginTaskDetailBlockCfg) => void;
     registerSidePanelButton: (cfg: Omit<PluginSidePanelBtnCfg, 'pluginId'>) => void;
     registerWorkContextHeaderButton: (
       cfg: Omit<PluginWorkContextHeaderBtnCfg, 'pluginId'>,
@@ -310,16 +318,16 @@ export class PluginBridgeService implements OnDestroy {
       listSyncedDataKeys: (prefix?: string) =>
         listPluginDataKeys(this._store, pluginId, prefix),
       getConfig: () => this._getConfig(pluginId),
-      downloadFile: (filename: string, data: string) =>
-        this._downloadFile(filename, data),
+      downloadFile: (filename, data) => this._downloadFile(filename, data),
 
       // UI registration
-      registerHeaderButton: (cfg: PluginHeaderBtnCfg) =>
-        this._registerHeaderButton(pluginId, cfg),
+      registerHeaderButton: (cfg) => this._registerHeaderButton(pluginId, cfg),
       registerMenuEntry: (cfg: Omit<PluginMenuEntryCfg, 'pluginId'>) =>
         this._registerMenuEntry(pluginId, cfg),
       registerTaskContextMenuEntry: (cfg: PluginTaskContextMenuEntryCfg) =>
         this._taskContextMenuRegistry.register(pluginId, cfg),
+      registerTaskDetailBlock: (cfg) =>
+        this._taskDetailBlocks.register(pluginId, cfg, manifest?.iFrame === true),
       registerSidePanelButton: (cfg: Omit<PluginSidePanelBtnCfg, 'pluginId'>) =>
         this._registerSidePanelButton(pluginId, cfg),
       registerWorkContextHeaderButton: (
@@ -328,14 +336,14 @@ export class PluginBridgeService implements OnDestroy {
       registerShortcut: (cfg: PluginShortcutCfg) => this._registerShortcut(pluginId, cfg),
       unregisterShortcut: (shortcutId: string) =>
         this._unregisterShortcut(pluginId, shortcutId),
-      registerConfigHandler: (handler: () => void) =>
-        this._configHandlers.set(pluginId, handler),
+      registerConfigHandler: (handler) => this._configHandlers.set(pluginId, handler),
 
       // Navigation
       showIndexHtmlAsView: () => this._showIndexHtmlAsView(pluginId),
       showInWorkContext: () => this._showInWorkContext(pluginId),
       closeWorkContextView: () => this._closeWorkContextView(pluginId),
       ...this._contextBridge.createBoundMethods(),
+      ...this._repeatCfgBridge.createBoundMethods(),
       getSelectedTask: () => this.getSelectedTask(),
       getFocusedTask: () => this.getFocusedTask(),
 
@@ -860,9 +868,14 @@ export class PluginBridgeService implements OnDestroy {
   /**
    * Update a task
    */
-  async updateTask(taskId: string, updates: Partial<TaskCopy>): Promise<void> {
+  async updateTask(
+    taskId: string,
+    updates: Partial<TaskCopy>,
+    options?: PluginUpdateTaskOptions,
+  ): Promise<void> {
     pluginAssert.string(taskId);
     pluginAssert.partialTask(updates);
+    pluginAssert.updateTaskOptions(options);
 
     // Relational fields are rejected rather than applied: they reach the reducer
     // as plain values, so setting `parentId` writes a task that no parent lists
@@ -916,7 +929,7 @@ export class PluginBridgeService implements OnDestroy {
     }
 
     if (Object.keys(otherUpdates).length > 0) {
-      this._taskService.update(taskId, otherUpdates);
+      this._taskService.update(taskId, otherUpdates, !!options?.isIgnoreShortSyntax);
     }
 
     PluginLog.log('PluginBridge: Task updated successfully', { taskId });
@@ -960,7 +973,11 @@ export class PluginBridgeService implements OnDestroy {
       // subtasks created via the plugin API intentionally inherit tags/project from
       // the parent and must not have them reassigned from the title (see addSubTask
       // reducer).
-      const subTaskTitleProps = this._parseSubTaskTitleTimeProps(taskData.title);
+      const subTaskTitleProps = parsePluginSubTaskTitle(
+        taskData.title,
+        this._globalConfigService.cfg()?.shortSyntax,
+        !!taskData.isIgnoreShortSyntax,
+      );
       const newTask = this._taskService.createNewTaskWithDefaults({
         title: subTaskTitleProps.title,
         additional: {
@@ -992,6 +1009,7 @@ export class PluginBridgeService implements OnDestroy {
         false, // isAddToBacklog
         additional,
         false, // isAddToBottom
+        !!taskData.isIgnoreShortSyntax,
       );
 
       PluginLog.log('PluginBridge: Task added successfully', { taskId });
@@ -1434,6 +1452,7 @@ export class PluginBridgeService implements OnDestroy {
     this._removePluginSidePanelButtons(pluginId);
     this._removePluginWorkContextHeaderButtons(pluginId);
     this._taskContextMenuRegistry.unregisterPlugin(pluginId);
+    this._taskDetailBlocks.unregisterPlugin(pluginId);
     this.unregisterPluginShortcuts(pluginId);
     this._configHandlers.delete(pluginId);
 
@@ -1757,26 +1776,6 @@ export class PluginBridgeService implements OnDestroy {
   /**
    * Validate that referenced project, tags, and parent task exist
    */
-  // Mirrors MarkdownPasteService._parseTimeProps: respects the user's
-  // shortSyntax.isEnableDue config, returns the cleaned title and any parsed
-  // time fields. Used for subtasks created via the plugin API, which opt out of
-  // the ShortSyntaxEffects pipeline (isIgnoreShortSyntax) to parse time only and
-  // keep tags/project inherited from the parent.
-  private _parseSubTaskTitleTimeProps(originalTitle: string): {
-    title: string;
-    timeProps: Partial<TaskCopy>;
-  } {
-    const shortSyntaxConfig =
-      this._globalConfigService.cfg()?.shortSyntax ?? DEFAULT_GLOBAL_CONFIG.shortSyntax;
-    if (!shortSyntaxConfig.isEnableDue) {
-      return { title: originalTitle, timeProps: {} };
-    }
-    const { title: cleanedTitle, ...timeProps } = parseTimeSpentChanges({
-      title: originalTitle,
-    });
-    return { title: cleanedTitle ?? originalTitle, timeProps };
-  }
-
   private async _validateTaskReferences(
     projectId?: string | null,
     tagIds?: string[],
@@ -1850,7 +1849,7 @@ export class PluginBridgeService implements OnDestroy {
     action: { type: string; [key: string]: unknown },
   ): void {
     // Check if the action is in the allowed list
-    if (!isAllowedPluginAction(action)) {
+    if (!isAllowedPluginAction(action, pluginId)) {
       PluginLog.err(
         `PluginBridge: Action type '${action.type}' is not allowed for plugins`,
       );
@@ -2257,7 +2256,9 @@ export class PluginBridgeService implements OnDestroy {
    * @param id The counter ID.
    */
   async deleteSimpleCounter(id: string): Promise<void> {
-    this._store.dispatch(deleteSimpleCounter({ id }));
+    // The service builds the delete op's counter snapshot (#11465, #11495).
+    // Resolved lazily: it runs the stopwatch tracking.
+    this._injector.get(SimpleCounterService).deleteSimpleCounter(id);
   }
 
   /**

@@ -123,7 +123,7 @@ describe('TaskElectronEffects', () => {
         {
           provide: FocusModeService,
           useValue: {
-            currentSessionTime$: new BehaviorSubject(0),
+            displayedSessionTime$: new BehaviorSubject(0),
             mode: () => 'Flowtime',
           },
         },
@@ -193,6 +193,47 @@ describe('TaskElectronEffects', () => {
     });
   });
 
+  describe('syncTodayTasksToElectron$', () => {
+    it('should resend the Today list when a title changes, not when only time does', () => {
+      const updateTodayTasksSpy = jasmine.createSpy('updateTodayTasks');
+      (window as any).ea.updateTodayTasks = updateTodayTasksSpy;
+      store.overrideSelector(selectTodayTaskIds, ['T1']);
+      store.refreshState();
+
+      const sub = effects.syncTodayTasksToElectron$.subscribe();
+      expect(updateTodayTasksSpy).toHaveBeenCalledTimes(1);
+
+      store.overrideSelector(selectTaskEntities, {
+        T1: { ...task, timeSpent: task.timeSpent + 60000 },
+      });
+      store.refreshState();
+      expect(updateTodayTasksSpy).toHaveBeenCalledTimes(1);
+
+      store.overrideSelector(selectTaskEntities, { T1: { ...task, title: 'Renamed' } });
+      store.refreshState();
+      sub.unsubscribe();
+
+      expect(updateTodayTasksSpy).toHaveBeenCalledTimes(2);
+      expect(updateTodayTasksSpy.calls.mostRecent().args[0]).toEqual([
+        jasmine.objectContaining({ id: 'T1', title: 'Renamed' }),
+      ]);
+    });
+
+    it('should drop a task from the list once it is done', () => {
+      const updateTodayTasksSpy = jasmine.createSpy('updateTodayTasks');
+      (window as any).ea.updateTodayTasks = updateTodayTasksSpy;
+      store.overrideSelector(selectTodayTaskIds, ['T1']);
+      store.refreshState();
+
+      const sub = effects.syncTodayTasksToElectron$.subscribe();
+      store.overrideSelector(selectTaskEntities, { T1: { ...task, isDone: true } });
+      store.refreshState();
+      sub.unsubscribe();
+
+      expect(updateTodayTasksSpy.calls.mostRecent().args[0]).toEqual([]);
+    });
+  });
+
   describe('setTaskBarProgress$', () => {
     it('should publish task progress while no focus session owns the bar', () => {
       const sub = effects.setTaskBarProgress$.subscribe();
@@ -201,6 +242,26 @@ describe('TaskElectronEffects', () => {
 
       expect(setProgressBarSpy).toHaveBeenCalledWith({
         progress: 0.5,
+        progressBarMode: 'normal',
+      });
+    });
+
+    // timeEstimate defaults to 0. Dividing time spent by that yields Infinity,
+    // and the Electron clamp turns Infinity into a full bar.
+    it('should stay at zero when the tracked task has no estimate', () => {
+      const sub = effects.setTaskBarProgress$.subscribe();
+      actions$.next(
+        TimeTrackingActions.addTimeSpent({
+          task: { ...task, timeEstimate: 0 },
+          date: '2026-01-05',
+          duration: 1000,
+          isFromTrackingReminder: false,
+        }),
+      );
+      sub.unsubscribe();
+
+      expect(setProgressBarSpy).toHaveBeenCalledWith({
+        progress: 0,
         progressBarMode: 'normal',
       });
     });

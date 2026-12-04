@@ -3,6 +3,7 @@ import * as jwt from 'jsonwebtoken';
 const { JsonWebTokenError, TokenExpiredError } = jwt;
 import { Logger } from './logger';
 import { randomBytes } from 'crypto';
+import { matchCodeForCredentialId } from './match-code';
 import { sendLoginMagicLinkEmail, sendVerificationEmail } from './email';
 import { loadConfigFromEnv, isConsentRequired } from './config';
 import { Prisma } from '@prisma/client';
@@ -132,6 +133,70 @@ export const verifyEmail = async (token: string): Promise<boolean> => {
   Logger.info(`User verified (ID: ${user.id})`);
   return true;
 };
+
+/**
+ * What a verification link would activate, without activating it (#9032).
+ *
+ * The emailed link must disambiguate which pending credential it
+ * authorizes before the owner confirms: email ownership alone does not
+ * prove ownership of a separately submitted passkey. Returns `null`
+ * for unknown or expired tokens, so the confirmation page can refuse
+ * without revealing anything about the account.
+ */
+export interface VerificationPreview {
+  kind: 'passkey' | 'magic-link';
+  email: string;
+  /** Same short code the register response showed, for eyeball comparison. */
+  matchCode?: string;
+}
+
+export const getVerificationPreview = async (
+  token: string,
+): Promise<VerificationPreview | null> => {
+  const pendingPasskey = await prisma.pendingPasskeyRegistration.findUnique({
+    where: { verificationToken: token },
+    include: { user: true },
+  });
+
+  if (pendingPasskey) {
+    if (pendingPasskey.verificationTokenExpiresAt < BigInt(Date.now())) {
+      return null;
+    }
+    return {
+      kind: 'passkey',
+      email: pendingPasskey.user.email,
+      matchCode: matchCodeForCredentialId(pendingPasskey.credentialId),
+    };
+  }
+
+  const user = await prisma.user.findFirst({
+    where: { verificationToken: token },
+  });
+
+  if (!user) return null;
+  if (
+    user.verificationTokenExpiresAt &&
+    user.verificationTokenExpiresAt < BigInt(Date.now())
+  ) {
+    return null;
+  }
+
+  return {
+    kind: 'magic-link',
+    email: user.email,
+  };
+};
+
+/**
+ * A normal account token, the same as login issues. The caller must have read
+ * `tokenVersion` under a lock on the user row, so a concurrent sign-out wins.
+ */
+export const signAccountToken = (
+  userId: number,
+  email: string,
+  tokenVersion: number,
+): string =>
+  jwt.sign({ userId, email, tokenVersion }, JWT_SECRET, { expiresIn: JWT_EXPIRY });
 
 /**
  * Revoke all existing tokens for a user by incrementing their token version.
@@ -273,6 +338,7 @@ export const verifyToken = async (token: string): Promise<TokenVerificationResul
  */
 export const requestLoginMagicLink = async (
   email: string,
+  connectRequestId?: string,
 ): Promise<{ message: string }> => {
   const successMessage = {
     message: 'If an account with that email exists, a login link has been sent.',
@@ -322,7 +388,7 @@ export const requestLoginMagicLink = async (
   });
   if (claim.count === 0) return successMessage;
 
-  const emailSent = await sendLoginMagicLinkEmail(email, loginToken);
+  const emailSent = await sendLoginMagicLinkEmail(email, loginToken, connectRequestId);
   if (!emailSent) {
     await prisma.user.updateMany({
       where: { id: user.id, loginToken },
@@ -402,6 +468,7 @@ export const verifyLoginMagicLink = async (
 export const registerWithMagicLink = async (
   email: string,
   termsAcceptedAt?: number,
+  connectRequestId?: string,
 ): Promise<{ message: string }> => {
   const normalizedEmail = email.toLowerCase();
 
@@ -430,7 +497,11 @@ export const registerWithMagicLink = async (
 
       if (!config.testMode?.autoVerifyUsers) {
         // Send email BEFORE updating DB to avoid invalidating the old token on failure
-        const emailSent = await sendVerificationEmail(normalizedEmail, verificationToken);
+        const emailSent = await sendVerificationEmail(
+          normalizedEmail,
+          verificationToken,
+          connectRequestId,
+        );
         if (!emailSent) {
           return { message: REGISTRATION_SUCCESS_MESSAGE };
         }
@@ -480,7 +551,11 @@ export const registerWithMagicLink = async (
       if (!config.testMode?.autoVerifyUsers) {
         // Keep the unverified row on delivery failure. Deleting it can race a
         // concurrent registration that has already started using the same row.
-        const emailSent = await sendVerificationEmail(normalizedEmail, verificationToken);
+        const emailSent = await sendVerificationEmail(
+          normalizedEmail,
+          verificationToken,
+          connectRequestId,
+        );
         if (!emailSent) {
           return { message: REGISTRATION_SUCCESS_MESSAGE };
         }

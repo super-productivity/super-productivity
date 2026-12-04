@@ -405,6 +405,28 @@ describe('ScheduleComponent', () => {
     });
   });
 
+  describe('openDayView', () => {
+    // it saves the view like selectTimeView; later specs must not inherit it
+    afterEach(() => localStorage.removeItem('SELECTED_TIME_VIEW'));
+
+    it('opens the day view on a later day', () => {
+      component.openDayView('2026-01-22');
+
+      const d = component['_selectedDate']();
+      expect(mockLayoutService.selectedTimeView()).toBe('day');
+      expect([d?.getFullYear(), d?.getMonth(), d?.getDate()]).toEqual([2026, 0, 22]);
+    });
+
+    it('opens (logical) today in the "today" mode', () => {
+      component['_selectedDate'].set(new Date(2026, 0, 22));
+
+      component.openDayView('2026-01-20');
+
+      expect(mockLayoutService.selectedTimeView()).toBe('day');
+      expect(component['_selectedDate']()).toBeNull();
+    });
+  });
+
   describe('goToPreviousPeriod', () => {
     it('should go back exactly one day in day view', () => {
       mockLayoutService.selectedTimeView.set('day');
@@ -1488,6 +1510,18 @@ describe('ScheduleComponent', () => {
         } as any),
       ).toBe('feeds.example.com');
     });
+
+    it('shows a colon-containing iCal name verbatim, not as a sanitized scheme', () => {
+      expect(
+        component.calProviderLabel({
+          id: 'p',
+          isEnabled: true,
+          issueProviderKey: 'ICAL',
+          name: 'Team:Work',
+          icalUrl: 'https://feeds.example.com/cal.ics',
+        } as any),
+      ).toBe('Team:Work');
+    });
   });
 
   describe('weeksToShow computed', () => {
@@ -1759,8 +1793,8 @@ describe('ScheduleComponent', () => {
       const plainTop = plainWrapper.scrollTop;
 
       plainWrapper.scrollTop = 0;
-      // warpRoute starts the view at scale(1.2); the scroll runs on a
-      // setTimeout(0) while that is still in flight.
+      // warpRoute transforms the view (it once zoomed from scale(1.2)); the
+      // scroll runs on a setTimeout(0) while that is still in flight.
       const scaledHost = renderScrollable('scale(1.2)');
       const scaledWrapper = scaledHost.querySelector('.scroll-wrapper') as HTMLElement;
       component['_scrollAnchorToTop']('current-time');

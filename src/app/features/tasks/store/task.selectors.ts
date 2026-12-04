@@ -774,9 +774,9 @@ export const selectLaterTodayTasksWithSubTasks = createSelector(
   _laterTodayWithSubTasksMapper,
 );
 
-export const selectAllDoneIds = createSelector(
+export const selectOpenTaskIds = createSelector(
   selectTaskSchedulingSnapshot,
-  (snapshot): string[] => snapshot.filter((s) => s.isDone).map((s) => s.id),
+  (snapshot) => new Set(snapshot.filter((task) => !task.isDone).map((task) => task.id)),
 );
 
 // DYNAMIC SELECTORS
@@ -991,17 +991,17 @@ export const selectTasksDueAndOverdueForDay = createSelector(
   },
 );
 
-export const selectTasksWithDueTimeForRange = createSelector(
+// Automatic day planning must use the same logical-day membership as Today.
+// A calendar-midnight range also picks up overdue early-morning tasks from
+// the previous logical day and can erase their schedule when moving them.
+export const selectTasksWithDueTimeForDay = createSelector(
   selectAllTasksInActiveProjects,
-  (tasks: Task[], props: { start: number; end: number }): TaskWithDueTime[] => {
-    return tasks.filter(
-      (task) =>
-        !!task &&
-        typeof task.dueWithTime === 'number' &&
-        task.dueWithTime >= props.start &&
-        task.dueWithTime <= props.end,
-    ) as TaskWithDueTime[];
-  },
+  selectStartOfNextDayDiffMs,
+  (tasks: Task[], offsetMs: number, props: { day: string }): TaskWithDueTime[] =>
+    tasks.filter(
+      (task): task is TaskWithDueTime =>
+        !!task.dueWithTime && isTodayWithOffset(task.dueWithTime, props.day, offsetMs),
+    ),
 );
 
 export const selectAllTasksWithDueTime = createSelector(
@@ -1035,12 +1035,12 @@ export const selectAllTasksWithDueTimeSorted = createSelector(
 
 // NOTE: selectTimeConflictTaskIds intentionally keeps consuming the PUBLIC
 // selectAllTasksWithDueTimeSorted (LIVE refs) rather than the snapshot decision:
-// getTimeConflictTaskIds → getTimeLeftForTask READS `timeSpent`, so a tracked
-// due-time task's shrinking time-left can genuinely change conflicts each tick.
+// Live task refs let conflict warnings follow remaining duration and the running slot.
 // The live re-map yields a new array (with the tracked task's live ref) only when
 // a due-time member actually changed, so conflicts recompute exactly when needed.
 export const selectTimeConflictTaskIds = createSelector(
   selectAllTasksWithDueTimeSorted,
+  selectCurrentTaskId,
   getTimeConflictTaskIds,
 );
 
@@ -1121,6 +1121,26 @@ export const selectAllRepeatableTaskWithSubTasks = createSelector(
   selectAllTasksWithSubTasks,
   (tasks: TaskWithSubTasks[]) => {
     return tasks.filter((task) => !!task && !!task.repeatCfgId);
+  },
+);
+
+/**
+ * Sorted ids of repeat configs that still have an undone live instance. A
+ * `waitForCompletion` config creates no new copy while one is open.
+ * shortcut: live tasks only; creation also checks archived undone copies, which
+ * are rare (archive holds done tasks) — read the archive if spurious alarms show up.
+ */
+export const selectRepeatCfgIdsWithUndoneInstance = createSelector(
+  selectTaskFeatureState,
+  (state: TaskState): string[] => {
+    const cfgIds = new Set<string>();
+    for (const id of state.ids as string[]) {
+      const task = state.entities[id];
+      if (task?.repeatCfgId && !task.isDone) {
+        cfgIds.add(task.repeatCfgId);
+      }
+    }
+    return [...cfgIds].sort();
   },
 );
 

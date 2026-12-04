@@ -165,6 +165,11 @@ function switchTab(tab) {
 }
 
 function showToken(token) {
+  // Signing in a new device (connect.js): never show the long-lived token.
+  if (CONNECT_REQUEST_ID) {
+    showConnectPanel(token, { showMessage, logout });
+    return;
+  }
   state.token = token;
   tokenArea.value = token;
   authForms.classList.add('hidden');
@@ -524,7 +529,7 @@ async function registerWithPasskey() {
     const verifyRes = await fetch(`${API_BASE}/register/passkey/verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, credential }),
+      body: JSON.stringify({ email, credential, r: CONNECT_REQUEST_ID }),
     });
 
     const verifyData = await verifyRes.json();
@@ -534,9 +539,15 @@ async function registerWithPasskey() {
     }
 
     // Success - show message and prompt to verify email
+    // #9032: the same short code appears on the email confirmation page, so
+    // the owner can tell their link from one staged by someone else.
+    const codeHint = verifyData.matchCode
+      ? ` Your registration code: ${verifyData.matchCode} — only confirm the verification link that shows this code.`
+      : '';
     showMessage(
-      verifyData.message ||
-        'Registration successful! Please check your email to verify your account.',
+      (verifyData.message ||
+        'Registration successful! Please check your email to verify your account.') +
+        codeHint,
       'success',
     );
 
@@ -546,7 +557,8 @@ async function registerWithPasskey() {
       document.getElementById('login-email').value = email;
       showMessage(
         'Important: You must click the verification link in your email BEFORE logging in. ' +
-          'Login will NOT work until your email is verified.',
+          'Login will NOT work until your email is verified.' +
+          codeHint,
         'success',
       );
     }, 3000);
@@ -586,7 +598,7 @@ async function registerWithMagicLink() {
       headers: { 'Content-Type': 'application/json' },
       // JSON.stringify omits undefined-valued properties, so an instance with no legal
       // pages simply sends { email }.
-      body: JSON.stringify({ email, termsAccepted }),
+      body: JSON.stringify({ email, termsAccepted, r: CONNECT_REQUEST_ID }),
     });
 
     const data = await res.json();
@@ -646,7 +658,7 @@ async function requestMagicLink() {
     const res = await fetch(`${API_BASE}/login/magic-link`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email, r: CONNECT_REQUEST_ID }),
     });
 
     const data = await res.json();

@@ -97,3 +97,95 @@ describe('CaldavSyncAdapterService.createIssue', () => {
     expect(client.createTask$).not.toHaveBeenCalled();
   });
 });
+
+describe('CaldavSyncAdapterService.fetchIssue', () => {
+  let adapter: CaldavSyncAdapterService;
+  let client: jasmine.SpyObj<CaldavClientService>;
+
+  beforeEach(() => {
+    client = jasmine.createSpyObj('CaldavClientService', ['getById$']);
+    TestBed.configureTestingModule({
+      providers: [
+        CaldavSyncAdapterService,
+        { provide: CaldavClientService, useValue: client },
+      ],
+    });
+    adapter = TestBed.inject(CaldavSyncAdapterService);
+  });
+
+  it('returns the VTODO', async () => {
+    client.getById$.and.returnValue(
+      of({
+        id: 'uid-1',
+        completed: false,
+        item_url: 'https://cal.example.com/uid-1.ics',
+        summary: 'Buy milk',
+        labels: [],
+        etag_hash: 7,
+      }),
+    );
+
+    const issue = await adapter.fetchIssue('uid-1', BASE_CFG);
+
+    expect(issue['summary']).toBe('Buy milk');
+  });
+
+  // #11583: the push effect stays silent on an expected skip, so an edit of a
+  // task whose VTODO was deleted on the server stands without an error.
+  it('skips the push as expected when the VTODO is gone on the server', async () => {
+    client.getById$.and.returnValue(of(null));
+
+    await expectAsync(adapter.fetchIssue('uid-1', BASE_CFG)).toBeRejectedWith(
+      jasmine.objectContaining({ isExpectedSyncSkip: true }),
+    );
+  });
+});
+
+// Completing a recurring VTODO's master ends the whole series on the server
+// (#12104), so completion is never pushed for one; everything else keeps the
+// user's directions.
+describe('CaldavSyncAdapterService.getSyncConfig – recurring VTODOs', () => {
+  let adapter: CaldavSyncAdapterService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        CaldavSyncAdapterService,
+        { provide: CaldavClientService, useValue: {} },
+      ],
+    });
+    adapter = TestBed.inject(CaldavSyncAdapterService);
+  });
+
+  const cfgWith = (isDone: 'both' | 'pushOnly' | 'pullOnly'): CaldavCfg => ({
+    ...BASE_CFG,
+    twoWaySync: { isDone, title: 'both', notes: 'both' },
+  });
+
+  it('keeps pulling but stops pushing completion when set to both', () => {
+    expect(adapter.getSyncConfig(cfgWith('both'), { isRecurring: true })).toEqual({
+      isDone: 'pullOnly',
+      title: 'both',
+      notes: 'both',
+    });
+  });
+
+  it('turns completion off when set to push only', () => {
+    expect(adapter.getSyncConfig(cfgWith('pushOnly'), { isRecurring: true }).isDone).toBe(
+      'off',
+    );
+  });
+
+  it('leaves pull only alone', () => {
+    expect(adapter.getSyncConfig(cfgWith('pullOnly'), { isRecurring: true }).isDone).toBe(
+      'pullOnly',
+    );
+  });
+
+  it('keeps pushing completion for a plain VTODO', () => {
+    expect(
+      adapter.getSyncConfig(cfgWith('both'), { isRecurring: undefined }).isDone,
+    ).toBe('both');
+    expect(adapter.getSyncConfig(cfgWith('both')).isDone).toBe('both');
+  });
+});

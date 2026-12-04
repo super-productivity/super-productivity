@@ -37,7 +37,6 @@ import {
   ConfigFormSection,
   LimitedFormlyFieldConfig,
 } from '../../config/global-config.model';
-import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confirm.component';
 import { IssueProviderActions } from '../store/issue-provider.actions';
 import { NgClass } from '@angular/common';
 import { OpenProjectAdditionalCfgComponent } from '../providers/open-project/open-project-view-components/openproject-cfg/open-project-additional-cfg.component';
@@ -51,6 +50,7 @@ import { IssueIconPipe } from '../issue-icon/issue-icon.pipe';
 import { JiraAdditionalCfgComponent } from '../providers/jira/jira-view-components/jira-cfg/jira-additional-cfg.component';
 import { JiraCfg } from '../providers/jira/jira.model';
 import { HelpSectionComponent } from '../../../ui/help-section/help-section.component';
+import { HelpToggleBtnComponent } from '../../../ui/help-section/help-toggle-btn.component';
 import { TranslatePipe } from '@ngx-translate/core';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { FormlyFieldConfig, FormlyModule } from '@ngx-formly/core';
@@ -60,21 +60,24 @@ import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
 import { IssueLog } from '../../../core/log';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
 import { PluginBridgeService } from '../../../plugins/plugin-bridge.service';
+import { PluginService } from '../../../plugins/plugin.service';
+import { BUNDLED_PLUGIN_IDS } from '../../../plugins/bundled-plugins.const';
+import { renderDataSharingHtml } from '../../../plugins/util/plugin-data-sharing.util';
+import { TranslateService } from '@ngx-translate/core';
 import { PluginHttpService } from '../../../plugins/issue-provider/plugin-http.service';
 import { OAuthFlowConfig, PluginSyncDirection } from '@super-productivity/plugin-api';
 import { applyPluginOAuthOverrides } from './plugin-oauth-config-overrides.util';
 import { IS_NATIVE_PLATFORM } from '../../../util/is-native-platform';
 // Trello is now a plugin — board selection is a dynamic `loadOptions` select field
 // ClickUp is now a plugin — no built-in config component needed
-import { TaskService } from '../../tasks/task.service';
-import { firstValueFrom } from 'rxjs';
-import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
+import { IssueProviderService } from '../issue-provider.service';
 import { ISSUE_PROVIDER_COMMON_FORM_FIELDS } from '../common-issue-form-stuff.const';
 import { TagService } from '../../tag/tag.service';
 import { ChipListInputComponent } from '../../../ui/chip-list-input/chip-list-input.component';
 import { unique } from '../../../util/unique';
 import { getErrorTxt } from '../../../util/get-error-text';
 import { mergeIssueProviderModelUpdates } from './issue-provider-model-merge.util';
+import { CertTrustService } from '../cert-trust.service';
 import {
   PLUGIN_OAUTH_TOKEN_KEY_CFG_KEY,
   shouldScopePluginOAuth,
@@ -94,6 +97,7 @@ type OptionsLoadState = 'idle' | 'loading' | 'loaded' | 'empty' | 'failed';
     ReactiveFormsModule,
     MatDialogContent,
     HelpSectionComponent,
+    HelpToggleBtnComponent,
     TranslatePipe,
     MatSlideToggle,
     FormlyModule,
@@ -118,6 +122,7 @@ export class DialogEditIssueProviderComponent {
   }>(MAT_DIALOG_DATA);
 
   isConnectionWorks = signal(false);
+  readonly isShowHelp = signal(false);
   isOAuthConnected = signal(false);
   isOAuthConnecting = signal(false);
   optionsLoadState = signal<OptionsLoadState>('idle');
@@ -133,6 +138,10 @@ export class DialogEditIssueProviderComponent {
     this.d.issueProviderKey) as IssueProviderKey;
   issueProvider?: IssueProvider = this.d.issueProvider;
   isEdit: boolean = !!this.issueProvider && !this.d.isDuplicate;
+  private _pluginService = inject(PluginService);
+  private _translateService = inject(TranslateService);
+  // Shown when the user connects an account: that is the moment they agree to send it data.
+  readonly dataSharingHtml: string = this.isEdit ? '' : this._getDataSharingHtml();
 
   model: Partial<IssueProvider> = this.isEdit
     ? this._migratePluginConfigForEdit({ ...this.issueProvider })
@@ -185,8 +194,9 @@ export class DialogEditIssueProviderComponent {
   private _issueService = inject(IssueService);
   private _snackService = inject(SnackService);
   private _destroyRef = inject(DestroyRef);
-  private _taskService = inject(TaskService);
+  private _issueProviderService = inject(IssueProviderService);
   private _tagService = inject(TagService);
+  private _certTrustService = inject(CertTrustService);
 
   private _isSubmitSuccessful = false;
   private _isClosedOrDestroyed = false;
@@ -223,6 +233,7 @@ export class DialogEditIssueProviderComponent {
     });
     const onClose = (): void => {
       this._isClosedOrDestroyed = true;
+      void this._certTrustService.setPendingConfig(this, null);
       this._cleanupUnsavedOAuthToken().catch((err) => {
         IssueLog.err(
           '[DialogEditIssueProvider] OAuth cleanup failed',
@@ -308,6 +319,7 @@ export class DialogEditIssueProviderComponent {
 
   async testConnection(): Promise<void> {
     try {
+      await this._trustModelHosts();
       const isSuccess = await this._issueService.testConnection(
         this.model as IssueProvider,
       );
@@ -338,6 +350,13 @@ export class DialogEditIssueProviderComponent {
     }
   }
 
+  /** Self-signed hosts must be testable before the provider is saved or enabled (#11097). */
+  private _trustModelHosts(): Promise<void> {
+    return this._isClosedOrDestroyed
+      ? Promise.resolve()
+      : this._certTrustService.setPendingConfig(this, this.model);
+  }
+
   /**
    * The status the user asked for in #9635, minus the request URL Angular bakes
    * into `HttpErrorResponse.message`. iCal and CalDAV URLs regularly carry a
@@ -355,36 +374,10 @@ export class DialogEditIssueProviderComponent {
       : txt;
   }
 
-  remove(): void {
-    this._matDialog
-      .open(DialogConfirmComponent, {
-        restoreFocus: true,
-        data: {
-          cancelTxt: T.G.CANCEL,
-          okTxt: T.G.DELETE,
-          message: T.F.ISSUE.DIALOG.DELETE_CONFIRM,
-        },
-      })
-      .afterClosed()
-      .subscribe(async (isConfirm: boolean) => {
-        if (isConfirm) {
-          const providerId = this.issueProvider!.id;
-
-          // Gather task IDs to unlink - this ensures atomic sync
-          const allTasks = await firstValueFrom(this._taskService.allTasks$);
-          const taskIdsToUnlink = allTasks
-            .filter((task) => task.issueProviderId === providerId)
-            .map((task) => task.id);
-
-          this._store.dispatch(
-            TaskSharedActions.deleteIssueProvider({
-              issueProviderId: providerId,
-              taskIdsToUnlink,
-            }),
-          );
-          this._matDialogRef.close();
-        }
-      });
+  async remove(): Promise<void> {
+    if (await this._issueProviderService.confirmAndDelete(this.issueProvider!.id)) {
+      this._matDialogRef.close();
+    }
   }
 
   changeEnabled(isEnabled: boolean): void {
@@ -484,6 +477,7 @@ export class DialogEditIssueProviderComponent {
       return { isSuccess: true, hasOptions: true };
     }
 
+    await this._trustModelHosts();
     const pluginConfig = this._getPluginConfigForOAuth();
     const http = this._pluginHttp.createHttpHelper(
       () => provider.definition.getHeaders(pluginConfig),
@@ -932,6 +926,20 @@ export class DialogEditIssueProviderComponent {
 
   async loadDynamicOptions(): Promise<void> {
     await this._loadAndSetDynamicOptionsState();
+  }
+
+  private _getDataSharingHtml(): string {
+    const pluginId = this._pluginRegistry.getProvider(this.issueProviderKey)?.pluginId;
+    const manifest =
+      pluginId && this._pluginService.pluginStates().get(pluginId)?.manifest;
+    if (!manifest) {
+      return '';
+    }
+    return renderDataSharingHtml(
+      manifest,
+      { isBundled: BUNDLED_PLUGIN_IDS.has(manifest.id) },
+      (key, params) => this._translateService.instant(key, params),
+    );
   }
 }
 

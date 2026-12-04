@@ -1,11 +1,14 @@
 import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { of } from 'rxjs';
 import { LocalRestApiTaskRoutesService } from './local-rest-api-task-routes.service';
 import { TaskService } from './task.service';
+import { TaskArchiveOrchestratorService } from './task-archive-orchestrator.service';
 import { TaskArchiveService } from '../archive/task-archive.service';
 import { ProjectService } from '../project/project.service';
 import { Project } from '../project/project.model';
+import { DEFAULT_PROJECT } from '../project/project.const';
 import { IssueLog } from '../../core/log';
 import { LocalRestApiFeatureBridgeService } from './local-rest-api-feature-bridge.service';
 import { TODAY_TAG } from '../tag/tag.const';
@@ -17,10 +20,13 @@ import {
   LocalRestApiResponsePayload,
 } from '../../../../electron/shared-with-frontend/local-rest-api.model';
 import { ArchiveOperationHandler } from '../../op-log/apply/archive-operation-handler.service';
+import { TrackingPresenceService } from '../tracking-presence/tracking-presence.service';
+import { RemoteSessionView } from '../tracking-presence/tracking-presence.model';
 
 describe('LocalRestApiTaskRoutesService', () => {
   let service: LocalRestApiTaskRoutesService;
   let taskServiceMock: jasmine.SpyObj<TaskService>;
+  let taskArchiveOrchestratorMock: jasmine.SpyObj<TaskArchiveOrchestratorService>;
   let taskArchiveServiceMock: jasmine.SpyObj<TaskArchiveService>;
   let archiveOperationHandlerMock: jasmine.SpyObj<ArchiveOperationHandler>;
   let projectServiceMock: jasmine.SpyObj<ProjectService>;
@@ -28,6 +34,7 @@ describe('LocalRestApiTaskRoutesService', () => {
   let featureBridgeMock: jasmine.SpyObj<LocalRestApiFeatureBridgeService>;
   let store: MockStore;
   let dispatchSpy: jasmine.Spy;
+  const remoteSessionView = signal<RemoteSessionView | null>(null);
   let activeProjects: Project[];
 
   const createMockTask = (id: string, overrides: Partial<Task> = {}): Task =>
@@ -93,19 +100,11 @@ describe('LocalRestApiTaskRoutesService', () => {
 
   beforeEach(() => {
     activeProjects = [];
+    remoteSessionView.set(null);
 
     taskServiceMock = jasmine.createSpyObj(
       'TaskService',
-      [
-        'add',
-        'addSubTaskTo',
-        'update',
-        'remove',
-        'setCurrentId',
-        'moveToArchive',
-        'restoreTask',
-        'getAllTasksEverywhere',
-      ],
+      ['add', 'addSubTaskTo', 'update', 'remove', 'setCurrentId'],
       {
         allTasks$: of([]),
         currentTask$: of(null),
@@ -113,6 +112,11 @@ describe('LocalRestApiTaskRoutesService', () => {
         getByIdWithSubTaskData$: (_id: string) => of(undefined),
       },
     );
+    taskArchiveOrchestratorMock = jasmine.createSpyObj('TaskArchiveOrchestratorService', [
+      'moveToArchive',
+      'restoreTask',
+      'getAllTasksEverywhere',
+    ]);
     (taskServiceMock as any).add.and.returnValue('new-task-id');
     (taskServiceMock as any).addSubTaskTo.and.returnValue('new-subtask-id');
 
@@ -136,7 +140,7 @@ describe('LocalRestApiTaskRoutesService', () => {
 
     projectServiceMock = jasmine.createSpyObj(
       'ProjectService',
-      ['add', 'update', 'remove', 'archive'],
+      ['add', 'update', 'remove', 'archive', 'moveTaskToBacklog', 'moveTaskToTodayList'],
       {
         list$: of([]),
         archived$: of([]),
@@ -170,11 +174,16 @@ describe('LocalRestApiTaskRoutesService', () => {
       providers: [
         LocalRestApiTaskRoutesService,
         { provide: TaskService, useValue: taskServiceMock },
+        {
+          provide: TaskArchiveOrchestratorService,
+          useValue: taskArchiveOrchestratorMock,
+        },
         { provide: TaskArchiveService, useValue: taskArchiveServiceMock },
         { provide: ArchiveOperationHandler, useValue: archiveOperationHandlerMock },
         { provide: ProjectService, useValue: projectServiceMock },
         { provide: DateService, useValue: dateServiceMock },
         { provide: LocalRestApiFeatureBridgeService, useValue: featureBridgeMock },
+        { provide: TrackingPresenceService, useValue: { remoteSessionView } },
         provideMockStore(),
       ],
     });
@@ -183,6 +192,17 @@ describe('LocalRestApiTaskRoutesService', () => {
     store = TestBed.inject(MockStore);
     dispatchSpy = spyOn(store, 'dispatch');
   });
+
+  const expectInvalidDueDay = (
+    response: Awaited<ReturnType<typeof sendRequestAndWait>>,
+  ): void => {
+    expect(response.status).toBe(400);
+    if (response.body.ok) {
+      throw new Error('Expected an error response');
+    }
+    expect(response.body.error.code).toBe('INVALID_INPUT');
+    expect(response.body.error.message).toBe('dueDay must be a valid YYYY-MM-DD date');
+  };
 
   describe('GET /status', () => {
     it('should return status with current task info', async () => {
@@ -194,6 +214,76 @@ describe('LocalRestApiTaskRoutesService', () => {
 
       expect(response.body.ok).toBe(true);
       expect(response.status).toBe(200);
+    });
+
+    it('reports the logical day', async () => {
+      Object.defineProperty(taskServiceMock, 'currentTask$', { get: () => of(null) });
+      Object.defineProperty(taskServiceMock, 'allTasks$', { get: () => of([]) });
+      dateServiceMock.todayStr.and.returnValue('2026-05-11');
+
+      const response = await sendRequestAndWait(createRequest('GET', '/status'));
+
+      expect((response.body as { data: Record<string, unknown> }).data['todayStr']).toBe(
+        '2026-05-11',
+      );
+    });
+
+    describe('trackingOnOtherDevice', () => {
+      const setRemote = (
+        state: 'tracking' | 'stopped',
+        opts: { isStale?: boolean } = {},
+      ): void => {
+        remoteSessionView.set({
+          session: {
+            payload: {
+              v: 1,
+              sessionId: 's1',
+              seq: 1,
+              state,
+              taskId: 'remote-task',
+              sinceTs: 1000,
+              deviceLabel: 'Android',
+            },
+            producerConnected: true,
+            receivedAt: 2000,
+          },
+          isStale: opts.isStale ?? false,
+          stateKey: '',
+          timeKey: '',
+          timeTs: 0,
+          showStop: state === 'tracking',
+        });
+      };
+
+      const getStatusBody = async (): Promise<Record<string, unknown>> => {
+        Object.defineProperty(taskServiceMock, 'currentTask$', { get: () => of(null) });
+        Object.defineProperty(taskServiceMock, 'allTasks$', { get: () => of([]) });
+        const response = await sendRequestAndWait(createRequest('GET', '/status'));
+        return (response.body as { data: Record<string, unknown> }).data;
+      };
+
+      it('reports the session another device is live-tracking', async () => {
+        setRemote('tracking');
+        expect((await getStatusBody()).trackingOnOtherDevice).toEqual({
+          taskId: 'remote-task',
+          deviceLabel: 'Android',
+          sinceTs: 1000,
+        });
+      });
+
+      it('is null when no other device is tracking', async () => {
+        expect((await getStatusBody()).trackingOnOtherDevice).toBeNull();
+      });
+
+      it('is null when the other device stopped or paused', async () => {
+        setRemote('stopped');
+        expect((await getStatusBody()).trackingOnOtherDevice).toBeNull();
+      });
+
+      it('is null when the other session is stale', async () => {
+        setRemote('tracking', { isStale: true });
+        expect((await getStatusBody()).trackingOnOtherDevice).toBeNull();
+      });
     });
   });
 
@@ -460,7 +550,7 @@ describe('LocalRestApiTaskRoutesService', () => {
       });
 
       it('should return all tasks when source=all', async () => {
-        (taskServiceMock as any).getAllTasksEverywhere.and.returnValue(
+        taskArchiveOrchestratorMock.getAllTasksEverywhere.and.returnValue(
           Promise.resolve([
             createMockTask('task-1'),
             createMockTask('archivedTask1', { isDone: true }),
@@ -473,11 +563,208 @@ describe('LocalRestApiTaskRoutesService', () => {
 
         expect(response.body.ok).toBe(true);
         expectTaskIds(response, ['task-1']);
-        expect(taskServiceMock.getAllTasksEverywhere).toHaveBeenCalled();
+        expect(taskArchiveOrchestratorMock.getAllTasksEverywhere).toHaveBeenCalled();
+      });
+    });
+
+    describe('project backlog placement', () => {
+      const project: Project = { ...DEFAULT_PROJECT, id: 'p1', isEnableBacklog: true };
+      let task: Task;
+      beforeEach(() => {
+        task = createMockTask('task-1', { projectId: project.id });
+        activeProjects = [project];
+        Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+          get: () => () => of(task),
+        });
+      });
+
+      it('creates an unscheduled backlog task when the request omits scheduling', async () => {
+        const fields = { title: 'Read later', projectId: project.id };
+        const result = await sendRequestAndWait(
+          createRequest('POST', '/tasks', { body: { ...fields, isBacklog: true } }),
+        );
+        expect(result.status).toBe(201);
+        expect(taskServiceMock.add).toHaveBeenCalledOnceWith(fields.title, true, {
+          ...fields,
+          dueDay: undefined,
+        });
+        expect(projectServiceMock.moveTaskToBacklog).not.toHaveBeenCalled();
+      });
+
+      const explicitTime = new Date(2026, 4, 13, 14).getTime();
+      for (const { schedule, expected } of [
+        { schedule: { dueDay: '2026-05-13' }, expected: { dueDay: '2026-05-13' } },
+        {
+          schedule: { dueWithTime: explicitTime },
+          expected: { dueWithTime: explicitTime },
+        },
+        {
+          schedule: { plannedAt: explicitTime },
+          expected: { dueWithTime: explicitTime },
+        },
+        {
+          schedule: { dueWithTime: null },
+          expected: { dueWithTime: null, dueDay: undefined },
+        },
+      ]) {
+        it(`respects backlog capture scheduling fields ${JSON.stringify(schedule)}`, async () => {
+          const fields = { title: 'Read later', projectId: project.id };
+          const result = await sendRequestAndWait(
+            createRequest('POST', '/tasks', {
+              body: { ...fields, ...schedule, isBacklog: true },
+            }),
+          );
+          expect(result.status).toBe(201);
+          expect(taskServiceMock.add).toHaveBeenCalledOnceWith(fields.title, true, {
+            ...fields,
+            ...expected,
+          });
+        });
+      }
+
+      it('honors the backlog and literal-title options together', async () => {
+        const result = await sendRequestAndWait(
+          createRequest('POST', '/tasks', {
+            body: {
+              title: '#later',
+              projectId: project.id,
+              isBacklog: true,
+              isIgnoreShortSyntax: true,
+            },
+          }),
+        );
+        expect(result.status).toBe(201);
+        expect(taskServiceMock.add).toHaveBeenCalledOnceWith(
+          '#later',
+          true,
+          { title: '#later', projectId: project.id, dueDay: undefined },
+          false,
+          true,
+        );
+        expect(projectServiceMock.moveTaskToBacklog).not.toHaveBeenCalled();
+      });
+
+      it('moves an existing task once and can return it to the regular list', async () => {
+        const patch = (isBacklog: boolean): Promise<LocalRestApiResponsePayload> =>
+          sendRequestAndWait(
+            createRequest('PATCH', '/tasks/task-1', { body: { isBacklog } }),
+          );
+        expect((await patch(true)).status).toBe(200);
+        activeProjects = [{ ...project, backlogTaskIds: [task.id] }];
+        expect((await patch(true)).status).toBe(200);
+        expect(projectServiceMock.moveTaskToBacklog).toHaveBeenCalledOnceWith(
+          task.id,
+          project.id,
+        );
+        expect((await patch(false)).status).toBe(200);
+        expect(projectServiceMock.moveTaskToTodayList).toHaveBeenCalledOnceWith(
+          task.id,
+          project.id,
+        );
+        expect(taskServiceMock.update).not.toHaveBeenCalled();
+      });
+
+      it('rejects invalid placement before applying any other changes', async () => {
+        activeProjects = [{ ...project, isEnableBacklog: false }];
+        for (const [body, status] of [
+          [{ projectId: 'missing', isBacklog: true }, 404],
+          [{ projectId: project.id, isBacklog: true }, 400],
+          [{ projectId: project.id, isBacklog: 'true' }, 400],
+        ] as const) {
+          const post = await sendRequestAndWait(
+            createRequest('POST', '/tasks', { body: { title: 'T', ...body } }),
+          );
+          const patch = await sendRequestAndWait(
+            createRequest('PATCH', '/tasks/task-1', {
+              body: { title: 'Edited', ...body },
+            }),
+          );
+          expect(post.status).toBe(status);
+          expect(patch.status).toBe(status);
+        }
+        expect(taskServiceMock.add).not.toHaveBeenCalled();
+        expect(taskServiceMock.update).not.toHaveBeenCalled();
+        expect(featureBridgeMock.moveTaskToProject).not.toHaveBeenCalled();
+      });
+
+      it('rejects an implicit project for backlog capture and list placement on subtasks', async () => {
+        const implicit = await sendRequestAndWait(
+          createRequest('POST', '/tasks', { body: { title: 'T', isBacklog: true } }),
+        );
+        expect(implicit.status).toBe(400);
+        const child = await sendRequestAndWait(
+          createRequest('POST', '/tasks', {
+            body: { title: 'T', parentId: task.id, isBacklog: true },
+          }),
+        );
+        expect(child.status).toBe(400);
+        task = { ...task, parentId: 'parent' };
+        const patch = await sendRequestAndWait(
+          createRequest('PATCH', '/tasks/task-1', { body: { isBacklog: true } }),
+        );
+        expect(patch.status).toBe(400);
+        expect(taskServiceMock.addSubTaskTo).not.toHaveBeenCalled();
+        expect(projectServiceMock.moveTaskToBacklog).not.toHaveBeenCalled();
+      });
+
+      it('keeps a cross-project backlog request from partially moving a task', async () => {
+        activeProjects = [{ ...project, id: 'p2' }];
+        const result = await sendRequestAndWait(
+          createRequest('PATCH', '/tasks/task-1', {
+            body: { projectId: 'p2', isBacklog: true },
+          }),
+        );
+        expect(result.status).toBe(400);
+        expect(featureBridgeMock.moveTaskToProject).not.toHaveBeenCalled();
+        expect(projectServiceMock.moveTaskToBacklog).not.toHaveBeenCalled();
       });
     });
 
     describe('POST /tasks', () => {
+      describe('dueDay', () => {
+        beforeEach(() => {
+          Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+            get: () => (_id: string) => of(createMockTask('new-task-id')),
+          });
+        });
+
+        it('should create a task planned for a valid day', async () => {
+          const response = await sendRequestAndWait(
+            createRequest('POST', '/tasks', {
+              body: { title: 'New Task', dueDay: '2026-05-13' },
+            }),
+          );
+
+          expect(response.status).toBe(201);
+          expect(taskServiceMock.add).toHaveBeenCalledWith('New Task', false, {
+            title: 'New Task',
+            dueDay: '2026-05-13',
+          });
+        });
+
+        for (const dueDay of ['tomorrow', '2026-5-13', '2026-02-30', '2026-13-01']) {
+          it(`should reject the dueDay "${dueDay}"`, async () => {
+            expectInvalidDueDay(
+              await sendRequestAndWait(
+                createRequest('POST', '/tasks', { body: { title: 'New Task', dueDay } }),
+              ),
+            );
+            expect(taskServiceMock.add).not.toHaveBeenCalled();
+          });
+        }
+
+        it('should reject an invalid dueDay on a subtask', async () => {
+          expectInvalidDueDay(
+            await sendRequestAndWait(
+              createRequest('POST', '/tasks', {
+                body: { title: 'Child', parentId: 'parent-1', dueDay: 'tomorrow' },
+              }),
+            ),
+          );
+          expect(taskServiceMock.addSubTaskTo).not.toHaveBeenCalled();
+        });
+      });
+
       it('should create a task with valid input', async () => {
         Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
           get: () => (_id: string) => of(createMockTask('new-task-id')),
@@ -494,6 +781,52 @@ describe('LocalRestApiTaskRoutesService', () => {
           false,
           jasmine.any(Object),
         );
+      });
+
+      it('should create a task with a priority', async () => {
+        Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+          get: () => (_id: string) => of(createMockTask('new-task-id')),
+        });
+
+        const response = await sendRequestAndWait(
+          createRequest('POST', '/tasks', { body: { title: 'New Task', priority: 3 } }),
+        );
+
+        expect(response.status).toBe(201);
+        expect(taskServiceMock.add).toHaveBeenCalledWith('New Task', false, {
+          title: 'New Task',
+          priority: 3,
+        });
+      });
+
+      it('should store a string priority as its number on create', async () => {
+        Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+          get: () => (_id: string) => of(createMockTask('new-task-id')),
+        });
+
+        await sendRequestAndWait(
+          createRequest('POST', '/tasks', {
+            body: { title: 'New Task', priority: 'medium' },
+          }),
+        );
+
+        expect(taskServiceMock.add).toHaveBeenCalledWith('New Task', false, {
+          title: 'New Task',
+          priority: 2,
+        });
+      });
+
+      it('should reject an invalid priority on create', async () => {
+        const response = await sendRequestAndWait(
+          createRequest('POST', '/tasks', { body: { title: 'New Task', priority: 4 } }),
+        );
+
+        expect(response.status).toBe(400);
+        expect((response.body as any).error.code).toBe('INVALID_INPUT');
+        expect((response.body as any).error.details).toContain(
+          jasmine.objectContaining({ path: '$input.priority' }),
+        );
+        expect(taskServiceMock.add).not.toHaveBeenCalled();
       });
 
       it('should map plannedAt to dueWithTime when creating a task', async () => {
@@ -1194,6 +1527,59 @@ describe('LocalRestApiTaskRoutesService', () => {
     });
 
     describe('PATCH /tasks/:id', () => {
+      describe('dueDay', () => {
+        beforeEach(() => {
+          const mockTask = createMockTask('task-1');
+          Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+            get: () => (_id: string) => of(mockTask),
+          });
+        });
+
+        it('should plan a task for a valid day', async () => {
+          const response = await sendRequestAndWait(
+            createRequest('PATCH', '/tasks/task-1', { body: { dueDay: '2026-05-13' } }),
+          );
+
+          expect(response.status).toBe(200);
+          expect(taskServiceMock.update).toHaveBeenCalledOnceWith('task-1', {
+            dueDay: '2026-05-13',
+          });
+        });
+
+        it('should still unplan a task with a null dueDay', async () => {
+          const response = await sendRequestAndWait(
+            createRequest('PATCH', '/tasks/task-1', { body: { dueDay: null } }),
+          );
+
+          expect(response.status).toBe(200);
+          expect(taskServiceMock.update).toHaveBeenCalledOnceWith('task-1', {
+            dueDay: null,
+          } as unknown as Partial<Task>);
+        });
+
+        it('should unplan a task with an empty dueDay', async () => {
+          const response = await sendRequestAndWait(
+            createRequest('PATCH', '/tasks/task-1', { body: { dueDay: '' } }),
+          );
+
+          expect(response.status).toBe(200);
+          expect(taskServiceMock.update).toHaveBeenCalledOnceWith('task-1', {
+            dueDay: null,
+          } as unknown as Partial<Task>);
+        });
+
+        for (const dueDay of ['tomorrow', '2026-02-30', '13/05/2026']) {
+          it(`should reject the dueDay "${dueDay}"`, async () => {
+            expectInvalidDueDay(
+              await sendRequestAndWait(
+                createRequest('PATCH', '/tasks/task-1', { body: { dueDay } }),
+              ),
+            );
+            expect(taskServiceMock.update).not.toHaveBeenCalled();
+          });
+        }
+      });
+
       it('should update a task', async () => {
         const mockTask = createMockTask('task-1');
         Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
@@ -1944,6 +2330,81 @@ describe('LocalRestApiTaskRoutesService', () => {
           timeEstimate: 1000,
           isDone: true,
         });
+      });
+
+      it('should set a priority, storing a string priority as its number', async () => {
+        const mockTask = createMockTask('task-1');
+        Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+          get: () => (_id: string) => of(mockTask),
+        });
+
+        const response = await sendRequestAndWait(
+          createRequest('PATCH', '/tasks/task-1', { body: { priority: 'high' } }),
+        );
+
+        expect(response.body.ok).toBe(true);
+        expect(taskServiceMock.update).toHaveBeenCalledWith('task-1', { priority: 3 });
+      });
+
+      it('should clear a priority with null', async () => {
+        const mockTask = createMockTask('task-1', { priority: 3 });
+        Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+          get: () => (_id: string) => of(mockTask),
+        });
+
+        const response = await sendRequestAndWait(
+          createRequest('PATCH', '/tasks/task-1', { body: { priority: null } }),
+        );
+
+        expect(response.body.ok).toBe(true);
+        expect(taskServiceMock.update).toHaveBeenCalledWith('task-1', { priority: null });
+      });
+
+      it('should drop an echoed priority at the same level', async () => {
+        const mockTask = createMockTask('task-1', { priority: 'high' });
+        Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+          get: () => (_id: string) => of(mockTask),
+        });
+
+        const response = await sendRequestAndWait(
+          createRequest('PATCH', '/tasks/task-1', {
+            body: { title: 'Renamed', priority: 'high' },
+          }),
+        );
+
+        expect(response.body.ok).toBe(true);
+        expect(taskServiceMock.update).toHaveBeenCalledOnceWith('task-1', {
+          title: 'Renamed',
+        });
+      });
+
+      it('should not dispatch when the only change is an echoed priority', async () => {
+        const mockTask = createMockTask('task-1', { priority: 3 });
+        Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+          get: () => (_id: string) => of(mockTask),
+        });
+
+        const response = await sendRequestAndWait(
+          createRequest('PATCH', '/tasks/task-1', { body: { priority: 'high' } }),
+        );
+
+        expect(response.body.ok).toBe(true);
+        expect(taskServiceMock.update).not.toHaveBeenCalled();
+      });
+
+      it('should reject an invalid priority without dispatching', async () => {
+        const mockTask = createMockTask('task-1');
+        Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+          get: () => (_id: string) => of(mockTask),
+        });
+
+        const response = await sendRequestAndWait(
+          createRequest('PATCH', '/tasks/task-1', { body: { priority: 'urgent' } }),
+        );
+
+        expect(response.status).toBe(400);
+        expect((response.body as any).error.code).toBe('INVALID_INPUT');
+        expect(taskServiceMock.update).not.toHaveBeenCalled();
       });
 
       // A GET→PATCH round trip echoes `isDone: true`; a new `doneOn` stamp would
@@ -2705,14 +3166,14 @@ describe('LocalRestApiTaskRoutesService', () => {
         Object.defineProperty(taskServiceMock, 'getByIdWithSubTaskData$', {
           get: () => (_id: string) => of(createMockTaskWithSubTasks(mockTask)),
         });
-        (taskServiceMock as any).moveToArchive.and.returnValue(Promise.resolve());
+        taskArchiveOrchestratorMock.moveToArchive.and.returnValue(Promise.resolve());
 
         const response = await sendRequestAndWait(
           createRequest('POST', '/tasks/task-1/archive'),
         );
 
         expect(response.body.ok).toBe(true);
-        expect(taskServiceMock.moveToArchive).toHaveBeenCalled();
+        expect(taskArchiveOrchestratorMock.moveToArchive).toHaveBeenCalled();
       });
 
       it('should return 404 for non-existent task', async () => {
@@ -2727,9 +3188,68 @@ describe('LocalRestApiTaskRoutesService', () => {
         expect(response.body.ok).toBe(false);
         expect(response.status).toBe(404);
       });
+
+      // moveToArchive only archives top-level tasks, so a subtask on its own was left in
+      // place while the response said it was archived.
+      it('should reject a subtask with 400 and not archive anything', async () => {
+        const subTask = createMockTask('sub-1', { parentId: 'parent-1' });
+        Object.defineProperty(taskServiceMock, 'getByIdWithSubTaskData$', {
+          get: () => (_id: string) => of(createMockTaskWithSubTasks(subTask)),
+        });
+
+        const response = await sendRequestAndWait(
+          createRequest('POST', '/tasks/sub-1/archive'),
+        );
+
+        expect(response.status).toBe(400);
+        expect(response.body.ok).toBe(false);
+        expect((response.body as any).error.code).toBe('INVALID_INPUT');
+        expect(taskArchiveOrchestratorMock.moveToArchive).not.toHaveBeenCalled();
+      });
     });
 
     describe('POST /tasks/:id/restore', () => {
+      it('rejects restoring a subtask alone without dispatching or changing the archive', async () => {
+        const subtask = createMockTask('sub-1', { parentId: 'parent-1' });
+        taskArchiveServiceMock.hasTask.and.resolveTo(true);
+        taskArchiveServiceMock.getById.and.resolveTo(subtask);
+
+        const response = await sendRequestAndWait(
+          createRequest('POST', '/tasks/sub-1/restore'),
+        );
+
+        expect(response.status).toBe(400);
+        expect(response.body.ok).toBe(false);
+        expect(taskArchiveOrchestratorMock.restoreTask).not.toHaveBeenCalled();
+        expect(taskArchiveServiceMock.load).not.toHaveBeenCalled();
+        expect(
+          archiveOperationHandlerMock.whenLocalOperationsSettled,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('restores a parent together with its archived subtasks', async () => {
+        const parent = createMockTask('parent-1', { subTaskIds: ['sub-1'] });
+        const subtask = createMockTask('sub-1', { parentId: parent.id });
+        taskArchiveServiceMock.hasTask.and.resolveTo(true);
+        taskArchiveServiceMock.getById.and.resolveTo(parent);
+        taskArchiveServiceMock.load.and.resolveTo({
+          ids: [parent.id, subtask.id],
+          entities: { [parent.id]: parent, [subtask.id]: subtask },
+        } as TaskArchive);
+        Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+          get: () => (_id: string) => of(parent),
+        });
+
+        const response = await sendRequestAndWait(
+          createRequest('POST', '/tasks/parent-1/restore'),
+        );
+
+        expect(response.status).toBe(200);
+        expect(taskArchiveOrchestratorMock.restoreTask).toHaveBeenCalledOnceWith(parent, [
+          subtask,
+        ]);
+      });
+
       it('should restore an archived task', async () => {
         const archivedTask = createMockTask('archivedTask1', { isDone: true });
         (taskArchiveServiceMock as any).hasTask.and.returnValue(Promise.resolve(true));
@@ -2748,7 +3268,7 @@ describe('LocalRestApiTaskRoutesService', () => {
         );
 
         expect(response.body.ok).toBe(true);
-        expect(taskServiceMock.restoreTask).toHaveBeenCalled();
+        expect(taskArchiveOrchestratorMock.restoreTask).toHaveBeenCalled();
       });
 
       it('should not respond before the archive removal has settled (#9952)', async () => {
@@ -2771,7 +3291,7 @@ describe('LocalRestApiTaskRoutesService', () => {
         ).then((r) => (response = r));
         await new Promise((resolve) => setTimeout(resolve));
 
-        expect(taskServiceMock.restoreTask).toHaveBeenCalled();
+        expect(taskArchiveOrchestratorMock.restoreTask).toHaveBeenCalled();
         expect(response).toBeUndefined();
 
         settleArchive();
