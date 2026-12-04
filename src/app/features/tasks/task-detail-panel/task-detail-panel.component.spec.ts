@@ -20,6 +20,7 @@ import { DEFAULT_TASK, TaskDetailTargetPanel, TaskWithSubTasks } from '../task.m
 import { TaskDetailItemComponent } from './task-additional-info-item/task-detail-item.component';
 import { TaskContextMenuComponent } from '../task-context-menu/task-context-menu.component';
 import { Navigation, Router } from '@angular/router';
+import { AddSubtaskInputComponent } from '../add-subtask-input/add-subtask-input.component';
 
 const MOCK_TASK: TaskWithSubTasks = {
   ...(DEFAULT_TASK as TaskWithSubTasks),
@@ -887,6 +888,35 @@ describe('TaskDetailPanelComponent add sub-task', () => {
     expect(component.isAddSubtaskInputVisible()).toBe(true);
     expect(component.isSubTasksExpanded()).toBe(true);
     expect(addSubTaskToSpy).not.toHaveBeenCalled();
+  });
+
+  it('commits an open draft when the "Add subtask" button is clicked again', () => {
+    const draft = jasmine.createSpyObj<AddSubtaskInputComponent>('draft', [
+      'onSubmitClick',
+      'focus',
+    ]);
+    spyOn(component, 'addSubtaskInput').and.returnValue(draft);
+
+    component.onAddSubTaskBtnClick();
+    expect(draft.onSubmitClick).not.toHaveBeenCalled();
+
+    component.onAddSubTaskBtnClick();
+    expect(draft.onSubmitClick).toHaveBeenCalledTimes(1);
+    expect(component.isAddSubtaskInputVisible()).toBe(true);
+  });
+
+  it('leaves an open draft pending when the add-subtask shortcut is used', () => {
+    const draft = jasmine.createSpyObj<AddSubtaskInputComponent>('draft', [
+      'onSubmitClick',
+      'focus',
+    ]);
+    spyOn(component, 'addSubtaskInput').and.returnValue(draft);
+
+    component.addSubTask();
+    component.addSubTask();
+
+    expect(draft.onSubmitClick).not.toHaveBeenCalled();
+    expect(component.isAddSubtaskInputVisible()).toBe(true);
   });
 
   it('creates a sibling directly when adding a subtask from a subtask panel', () => {
