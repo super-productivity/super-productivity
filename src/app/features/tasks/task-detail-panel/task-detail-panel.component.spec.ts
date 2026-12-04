@@ -19,6 +19,8 @@ import { MarkdownModule } from 'ngx-markdown';
 import { DEFAULT_TASK, TaskDetailTargetPanel, TaskWithSubTasks } from '../task.model';
 import { TaskDetailItemComponent } from './task-additional-info-item/task-detail-item.component';
 import { TaskContextMenuComponent } from '../task-context-menu/task-context-menu.component';
+import { Navigation, Router } from '@angular/router';
+import { AddSubtaskInputComponent } from '../add-subtask-input/add-subtask-input.component';
 
 const MOCK_TASK: TaskWithSubTasks = {
   ...(DEFAULT_TASK as TaskWithSubTasks),
@@ -36,9 +38,11 @@ describe('TaskDetailPanelComponent', () => {
   let mockAttachmentService: jasmine.SpyObj<TaskAttachmentService>;
   let mockTaskService: jasmine.SpyObj<TaskService>;
   let isXs: WritableSignal<boolean>;
+  let currentNavigation: WritableSignal<Navigation | null>;
 
   beforeEach(async () => {
     isXs = signal(true);
+    currentNavigation = signal(null);
     mockClipboardImageService = jasmine.createSpyObj('ClipboardImageService', [
       'handlePasteWithProgress',
     ]);
@@ -116,6 +120,7 @@ describe('TaskDetailPanelComponent', () => {
         { provide: DateTimeFormatService, useValue: mockDateTimeFormatService },
         { provide: Store, useValue: mockStore },
         { provide: MentionConfigService, useValue: { mentionConfig$: EMPTY } },
+        { provide: Router, useValue: { currentNavigation } },
       ],
     })
       .overrideComponent(TaskContextMenuComponent, {
@@ -430,6 +435,23 @@ describe('TaskDetailPanelComponent', () => {
       expect(clipped).toEqual([]);
     });
   });
+
+  describe('history entry on destroy', () => {
+    // ngOnInit pushed the panel's history entry, so it is the current one here
+    it('pops the panel history entry when the panel just closes', () => {
+      const back = spyOn(window.history, 'back');
+      fixture.destroy();
+      expect(back).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps history alone while a router navigation is in flight', () => {
+      // a popstate here would cancel the navigation that closed the panel
+      const back = spyOn(window.history, 'back');
+      currentNavigation.set({} as Navigation);
+      fixture.destroy();
+      expect(back).not.toHaveBeenCalled();
+    });
+  });
 });
 
 const fakeTask = (id: string): TaskWithSubTasks =>
@@ -662,6 +684,33 @@ describe('TaskDetailPanelComponent stale-focus guard', () => {
     expect(focusItemSpy).toHaveBeenCalled();
     item.remove();
   }));
+
+  describe('onItemKeyPress', () => {
+    let items: { focusEl: jasmine.Spy }[];
+
+    beforeEach(() => {
+      items = [{ focusEl: jasmine.createSpy() }, { focusEl: jasmine.createSpy() }];
+      (component as unknown as { itemEls: () => unknown[] }).itemEls = () => items;
+    });
+
+    it('moves to the next item on ArrowDown', () => {
+      component.onItemKeyPress(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+
+      expect(component.panelState.selectedItemIndex()).toBe(1);
+      expect(items[1].focusEl).toHaveBeenCalled();
+    });
+
+    // Ctrl+Alt+ArrowDown (move to bottom) on a panel sub-task must keep focus
+    // on the sub-task, or the task shortcut finds no focused task.
+    it('ignores ArrowDown with a modifier key', () => {
+      component.onItemKeyPress(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', ctrlKey: true, altKey: true }),
+      );
+
+      expect(component.panelState.selectedItemIndex()).toBe(0);
+      expect(items[1].focusEl).not.toHaveBeenCalled();
+    });
+  });
 });
 
 // Opening the notes panel via a checklist's progress badge routes through
@@ -841,6 +890,35 @@ describe('TaskDetailPanelComponent add sub-task', () => {
     expect(addSubTaskToSpy).not.toHaveBeenCalled();
   });
 
+  it('commits an open draft when the "Add subtask" button is clicked again', () => {
+    const draft = jasmine.createSpyObj<AddSubtaskInputComponent>('draft', [
+      'onSubmitClick',
+      'focus',
+    ]);
+    spyOn(component, 'addSubtaskInput').and.returnValue(draft);
+
+    component.onAddSubTaskBtnClick();
+    expect(draft.onSubmitClick).not.toHaveBeenCalled();
+
+    component.onAddSubTaskBtnClick();
+    expect(draft.onSubmitClick).toHaveBeenCalledTimes(1);
+    expect(component.isAddSubtaskInputVisible()).toBe(true);
+  });
+
+  it('leaves an open draft pending when the add-subtask shortcut is used', () => {
+    const draft = jasmine.createSpyObj<AddSubtaskInputComponent>('draft', [
+      'onSubmitClick',
+      'focus',
+    ]);
+    spyOn(component, 'addSubtaskInput').and.returnValue(draft);
+
+    component.addSubTask();
+    component.addSubTask();
+
+    expect(draft.onSubmitClick).not.toHaveBeenCalled();
+    expect(component.isAddSubtaskInputVisible()).toBe(true);
+  });
+
   it('creates a sibling directly when adding a subtask from a subtask panel', () => {
     const subFixture = TestBed.createComponent(TaskDetailPanelComponent);
     const subComponent = subFixture.componentInstance;
@@ -927,6 +1005,22 @@ describe('TaskDetailPanelComponent add sub-task', () => {
 
     expect(document.activeElement).toBe(panelSubtask);
     mainParentTask.remove();
+  }));
+
+  it('returns focus to the retained parent button when the parent has no native row', fakeAsync(() => {
+    const parentButton = document.createElement('button');
+    parentButton.id = 'task-focus-P';
+    document.body.append(parentButton);
+
+    try {
+      component.isAddSubtaskInputVisible.set(true);
+      component.onAddSubtaskInputClosed('prev');
+      tick();
+
+      expect(document.activeElement).toBe(parentButton);
+    } finally {
+      parentButton.remove();
+    }
   }));
 
   it('routes the add-subtask shortcut to addSubTask (with prevent/stopPropagation)', () => {
