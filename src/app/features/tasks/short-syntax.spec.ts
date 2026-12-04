@@ -2823,6 +2823,16 @@ describe('parseTimeSpentChanges', () => {
     expect(result.title).toBe('Subtask');
   });
 
+  it('should set total time spent matching the parsed day entry (#12206)', () => {
+    const result = parseTimeSpentChanges({ title: 'Subtask 10m/1h' });
+    expect(result.timeSpent).toBe(600000);
+  });
+
+  it('should not set total time spent when only an estimate is parsed', () => {
+    const result = parseTimeSpentChanges({ title: 'Subtask 30m' });
+    expect('timeSpent' in result).toBe(false);
+  });
+
   it('should return empty object for title without time syntax', () => {
     const result = parseTimeSpentChanges({ title: 'Just a regular subtask' });
     expect(result).toEqual({});
