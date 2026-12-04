@@ -3509,6 +3509,10 @@
     "NO_OPEN_TASKS": "No open tasks in this project.",
     "NO_OPEN_TASKS_MINE": "You have no open tasks in this project.",
     "ONLY_MINE": "Only mine",
+    "SPACE_GONE": {
+      "ACTION": "Remove link",
+      "MSG": "Plainspace can no longer find this Space. It may have been deleted, or you may no longer have access. Remove the link to keep its tasks as your own."
+    },
     "TEAM_LOADING": "Loading team tasks…",
     "TEAM_OVERVIEW": "Team overview",
     "TEAM_SAVE_FAILED": "Couldn’t save this task in Plainspace. Check the shared list before trying again.",

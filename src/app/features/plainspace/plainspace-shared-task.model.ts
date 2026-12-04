@@ -26,7 +26,11 @@ export interface PlainspaceTeamOverview {
   canAssignUnclaimedTasks?: boolean;
   providerId: string;
   tasks: PlainspaceSharedTask[];
-  status: 'ready' | 'loading' | 'unavailable';
+  /**
+   * `spaceGone`: Plainspace answers "Space not found": deleted, left, or a
+   * membership it no longer counts (e.g. terms not re-accepted).
+   */
+  status: 'ready' | 'loading' | 'unavailable' | 'spaceGone';
   /** Last known remote IDs assigned to the caller, scoped to this provider. */
   assignedTaskIds?: ReadonlySet<string>;
   /** Ownership confirmed by a local write since the last successful snapshot. */
