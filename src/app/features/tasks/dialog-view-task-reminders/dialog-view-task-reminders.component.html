@@ -1,4 +1,5 @@
 @if (tasks$ | async; as tasks) {
+  @let allEarly = hasOnlyEarlyScheduleReminders(tasks);
   <h1 mat-dialog-title>
     <mat-icon class="dialog-header-icon">notifications</mat-icon>
     <span>{{ T.F.TASK.D_REMINDER_VIEW.TASK_REMINDERS | translate }}</span>
@@ -74,7 +75,23 @@
             <mat-icon>check</mat-icon>
           </button>
         }
-        @if (isMultiple || isAllDeadline) {
+        @if (allEarly) {
+          <button
+            (click)="dismissAllRemindersOnly()"
+            [disabled]="isDisableControls"
+            color="primary"
+            mat-flat-button
+            type="button"
+          >
+            <mat-icon>alarm_off</mat-icon>
+            {{
+              (tasks.length > 1
+                ? T.F.TASK.D_REMINDER_VIEW.DISMISS_ALL_REMINDERS
+                : T.F.TASK.D_REMINDER_VIEW.DISMISS_REMINDER
+              ) | translate
+            }}
+          </button>
+        } @else if (isMultiple || isAllDeadline) {
           <button
             (click)="addAllToToday()"
             [disabled]="isDisableControls"
@@ -149,7 +166,8 @@
         <mat-icon>done_all</mat-icon>
         {{ T.F.TASK.D_REMINDER_VIEW.COMPLETE | translate }}
       </button>
-    } @else if (isAllDeadline) {
+    }
+    @if ((!isMultiple && isAllDeadline) || (allEarly && tasks.length === 1)) {
       <button
         (click)="play()"
         [disabled]="isDisableControls"
@@ -159,7 +177,10 @@
         {{ T.F.TASK.D_REMINDER_VIEW.START | translate }}
       </button>
     }
-    @if (!isMultiple && !isAllDeadline && !(isSingleOnToday$ | async)) {
+    @if (
+      (allEarly && tasks.length > 1) ||
+      (!isMultiple && !isAllDeadline && !(isSingleOnToday$ | async))
+    ) {
       <button
         (click)="addAllToToday()"
         [disabled]="isDisableControls"
@@ -186,19 +207,21 @@
         ) | translate
       }}
     </button>
-    <button
-      (click)="dismissAllRemindersOnly()"
-      [disabled]="isDisableControls"
-      mat-menu-item
-    >
-      <mat-icon>alarm_off</mat-icon>
-      {{
-        (isMultiple
-          ? T.F.TASK.D_REMINDER_VIEW.DISMISS_ALL_REMINDERS_KEEP_TODAY
-          : T.F.TASK.D_REMINDER_VIEW.DISMISS_REMINDER_KEEP_TODAY
-        ) | translate
-      }}
-    </button>
+    @if (!allEarly) {
+      <button
+        (click)="dismissAllRemindersOnly()"
+        [disabled]="isDisableControls"
+        mat-menu-item
+      >
+        <mat-icon>alarm_off</mat-icon>
+        {{
+          (isMultiple
+            ? T.F.TASK.D_REMINDER_VIEW.DISMISS_ALL_REMINDERS_KEEP_TODAY
+            : T.F.TASK.D_REMINDER_VIEW.DISMISS_REMINDER_KEEP_TODAY
+          ) | translate
+        }}
+      </button>
+    }
     @if (!isMultiple) {
       <mat-divider></mat-divider>
       <button
@@ -381,7 +404,12 @@
               mat-menu-item
             >
               <mat-icon>alarm_off</mat-icon>
-              {{ T.F.TASK.D_REMINDER_VIEW.DISMISS_REMINDER_KEEP_TODAY | translate }}
+              {{
+                (isEarlyScheduleReminder(task)
+                  ? T.F.TASK.D_REMINDER_VIEW.DISMISS_REMINDER
+                  : T.F.TASK.D_REMINDER_VIEW.DISMISS_REMINDER_KEEP_TODAY
+                ) | translate
+              }}
             </button>
             <button
               (click)="editReminder(task)"

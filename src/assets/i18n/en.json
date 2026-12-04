@@ -683,6 +683,7 @@
         "AUTO_ADD_BACKLOG_JQL_QUERY": "JQL used for importing issues to Super Productivity automatically",
         "IS_ADD_WORKLOG_ON_SUB_TASK_DONE": "Open dialog to submit worklog to Jira when subtask is completed",
         "IS_CHECK_TO_RE_ASSIGN_TICKET_ON_TASK_START": "Check if the currently worked on issue is assigned to current user",
+        "IS_SYNC_DEADLINE_TO_JIRA": "Set the Jira due date from the task deadline",
         "IS_WORKLOG_ENABLED": "Open dialog to submit worklog to Jira when task is completed",
         "SEARCH_JQL_QUERY": "JQL Query for limiting searching tasks",
         "WORKLOG_DEFAULT_ALL_TIME": "Fill in all time spent on task",
@@ -1202,8 +1203,7 @@
     },
     "SYNC": {
       "A": {
-        "REMOTE_MODEL_VERSION_NEWER": "The remote model version is newer than the local one. Please update your local app to the newest version!",
-        "SERVER_STORAGE_FULL": "Sync storage is full! Your changes are saved on this device but are NOT syncing. Your account has reached its storage limit on the sync server. If you host the server yourself, raise this account's storage quota in its database. Otherwise, write to contact@super-productivity.com."
+        "REMOTE_MODEL_VERSION_NEWER": "The remote model version is newer than the local one. Please update your local app to the newest version!"
       },
       "B": {
         "CONTENT_CONFLICT_RESOLVED": "Conflicting edits to {{taskList}} were auto-resolved by keeping the most recent version. Older edits may have been discarded — please double-check.",
@@ -1214,7 +1214,8 @@
       "BTN_SHOW_DEVICES": "Show Connected Devices",
       "BTN_SYNC_NOW": "Sync Now",
       "C": {
-        "FORCE_UPLOAD": "This will REPLACE all data on the server and on every other device with this device's local copy. Any unsynced changes on those devices will be permanently lost. Continue?"
+        "FORCE_UPLOAD": "This will REPLACE all data on the server and on every other device with this device's local copy. Any unsynced changes on those devices will be permanently lost. Continue?",
+        "FREE_UP_STORAGE": "Free up sync storage? The data on the server and on your other devices is replaced with the data on this device, so syncing can resume. Changes made on other devices that have not reached this device are lost. If another device has newer data, do this there instead."
       },
       "D_AUTH_CODE": {
         "FOLLOW_LINK": "Please open the following link and copy the auth code provided there into the input field below.",
@@ -1224,6 +1225,10 @@
         "MANUAL_URL_HINT": "Browser didn't open? Copy this URL manually:",
         "TITLE": "Login: {{provider}}",
         "WAITING_FOR_AUTH": "Waiting for authentication..."
+      },
+      "D_CATCH_UP": {
+        "TEXT": "Bringing {{count}} changes to this device. This can take a minute.",
+        "TITLE": "Loading your sync history"
       },
       "D_CONFLICT": {
         "ADDITIONAL_INFO": "Additional Info",
@@ -1690,6 +1695,7 @@
         "AUTH_TOKEN_REJECTED": "The sync server rejected this device's sign-in: {{reason}}. If the next sync fails too, choose Configure and sign in again or re-enter your credentials.",
         "BTN_CONFIGURE": "Configure",
         "BTN_FORCE_OVERWRITE": "Force Overwrite",
+        "BTN_FREE_UP_SPACE": "Free up space",
         "BTN_RESOLVE_CONFLICT": "Resolve…",
         "CHANGE_PASSWORD_FAILED": "Failed to change password: {{message}}",
         "CLOCK_DRIFT_WARNING": "Your device clock appears to be off by {{minutes}} minutes. This may cause sync issues. Turn on automatic date and time in your device settings.",
@@ -1757,6 +1763,7 @@
         "RESTORE_ERROR": "Failed to restore data",
         "RESTORE_SUCCESS": "Data restored successfully",
         "SERVER_MIGRATION_VALIDATION_FAILED": "Could not migrate data to server - local data validation failed. Please try importing a backup.",
+        "SERVER_STORAGE_FULL": "Sync storage is full. Changes on this device are saved but no longer sync. Freeing up space keeps everything on this device and clears the old sync history on the server.",
         "SPLIT_FORMAT_ENABLE_SETTING": "This sync folder was upgraded to the split-file format. Turn on Surgical sync in Sync settings to continue.",
         "STORAGE_RECOVERED_AFTER_COMPACTION": "Storage was running low. Old data cleaned up successfully.",
         "SUCCESS_DOWNLOAD": "Synced data from remote",
@@ -2040,7 +2047,9 @@
         "DEADLINE_REMINDER": "Deadline Reminder",
         "DEADLINE_SECTION": "Deadlines",
         "DELETE": "Delete task",
+        "DISMISS_ALL_REMINDERS": "Dismiss all reminders",
         "DISMISS_ALL_REMINDERS_KEEP_TODAY": "Dismiss All Reminders (Keep in Today)",
+        "DISMISS_REMINDER": "Dismiss reminder",
         "DISMISS_REMINDER_KEEP_TODAY": "Dismiss Reminder (Keep in Today)",
         "KEEP_IN_TODAY": "Keep in Today",
         "DUE_SECTION": "Planned",
@@ -2067,6 +2076,7 @@
         "QA_TODAY": "Schedule today",
         "QA_TOMORROW": "Schedule tomorrow",
         "REMIND_AT": "Remind at",
+        "REMINDER_FOR_THIS_OCCURRENCE": "Reminder for this occurrence",
         "REPEAT": "Repeat",
         "RO_1D": "1 day before it starts",
         "RO_1H": "1 hour before it starts",
@@ -2751,6 +2761,7 @@
       "BROWSER_WARNING": "Due to cross-origin and WebView restrictions <b>this will likely NOT work with the web browser or Android app versions of Super Productivity.<br /> Please <a href=\"https://super-productivity.com/download/\">download the desktop version</a> to use this feature!</b>",
       "CAL_COLOR": "Calendar color",
       "CAL_PATH": "URL of the iCal source",
+      "CAL_NAME": "Displayed name (optional)",
       "CHECK_UPDATES": "Check for remote updates every X",
       "DISABLE_FOR_WEB_APP": "Disable in web or Android app",
       "FILTER_EXCLUDE_REGEX": "Exclude events matching regex (optional)",
@@ -2969,6 +2980,7 @@
       "DEFAULT_START_PAGE": "Default start page",
       "FIRST_DAY_OF_WEEK": "First day of the week",
       "HELP": "<p><strong>Not seeing desktop notifications?</strong> For Windows you may want to check 'System' > 'Notifications & actions' and verify the required notifications are enabled.</p>",
+      "IS_AUTO_START_ON_SYSTEM_STARTUP": "Start on system startup",
       "IS_CHECK_FOR_UPDATES": "Automatically check for new versions (desktop only)",
       "IS_CHECK_FOR_UPDATES_HINT": "Checks the latest release on GitHub once a day and shows a notice when a newer version is available. Only a standard web request is made — no personal data is sent.",
       "IS_CONFIRM_BEFORE_EXIT": "Confirm before exiting the app",
@@ -2994,6 +3006,7 @@
       "ASSISTANT_ACCESS_SCOPE_READ": "Read tasks: titles, status, dates, projects and tags",
       "ASSISTANT_ACCESS_SCOPE_READ_NOTES": "Also read task notes",
       "ASSISTANT_ACCESS_SCOPE_CAPTURE": "Add new tasks to the Inbox",
+      "ASSISTANT_ACCESS_SCOPE_TRACK": "Start, switch and stop time tracking",
       "ASSISTANT_ACCESS_KEY": "Access key",
       "ASSISTANT_ACCESS_KEY_GENERATE": "Generate access key",
       "ASSISTANT_ACCESS_KEY_REPLACE": "Replace access key",
@@ -3374,10 +3387,14 @@
     "WEEK": "Week"
   },
   "PLAINSPACE": {
+    "ADD_UNASSIGNED_TASK": "Add unassigned task",
     "CLAIM": "Claim",
-    "CLAIM_FAILED": "Couldn't claim this task — it may have just been claimed by someone else, or you're offline.",
+    "CLAIM_ALREADY_TAKEN": "Someone else already claimed this task.",
+    "CLAIM_IMPORT_FAILED": "Task claimed in Plainspace. Super Productivity couldn't add it to your list.",
     "CLAIM_POOL_TITLE": "Available to claim",
+    "CLAIM_REQUEST_FAILED": "Couldn't claim this task. Check your connection and try again.",
     "CLAIM_SUCCESS": "Task claimed and added to your list.",
+    "CLAIM_UNAVAILABLE": "This task is no longer available to claim.",
     "CONNECT": {
       "ALREADY_CONNECTED": "{{email}} already has a Plainspace key active in another app or device.",
       "BACK": "Back",
@@ -3485,7 +3502,19 @@
       "ERR_TITLE_TOO_LONG": "Plainspace takes titles up to 500 characters.",
       "NOT_IN_LIST": "No longer in your Plainspace list: it was reassigned or deleted, or you lost access to the space. It stays here, but no longer syncs.",
       "SERVER_TOO_OLD": "This Plainspace server is too old to sync titles and times. Done state keeps syncing; titles and times sync once the server is updated."
-    }
+    },
+    "EVERYONE": "Everyone",
+    "LOCAL_COPY": "Local copy",
+    "YOU": "You",
+    "NO_OPEN_TASKS": "No open tasks in this project.",
+    "NO_OPEN_TASKS_MINE": "You have no open tasks in this project.",
+    "ONLY_MINE": "Only mine",
+    "TEAM_LOADING": "Loading team tasks…",
+    "TEAM_OVERVIEW": "Team overview",
+    "TEAM_SAVE_FAILED": "Couldn’t save this task in Plainspace. Check the shared list before trying again.",
+    "TEAM_TASKS": "Plainspace tasks",
+    "TEAM_UNAVAILABLE": "Team assignments are currently unavailable.",
+    "UNASSIGNED": "Unassigned"
   },
   "PLUGINS": {
     "ACTION_TYPE_NOT_ALLOWED": "Action type \"{{type}}\" is not allowed",
@@ -3493,7 +3522,6 @@
     "AUTHORED_BY": "by {{author}}",
     "CANNOT_DELETE_INBOX": "The Inbox project cannot be deleted",
     "CANNOT_NEST_SUBTASKS": "Cannot nest subtasks: parent task is itself a subtask",
-    "CHOOSE_PLUGIN_FILE": "Choose Plugin File",
     "CODE_TOO_LARGE": "Plugin code is too large (max {{maxSize}}MB)",
     "CONFIGURATION": "Configuration",
     "CONFIGURE": "Configure",
@@ -3522,6 +3550,7 @@
     "ICON_TOO_LARGE": "Plugin icon is too large (max {{maxSize}}KB)",
     "INDEX_HTML_NOT_LOADED": "Plugin index.html not loaded",
     "INDEX_HTML_TOO_LARGE": "Plugin index.html is too large (max {{maxSize}}KB)",
+    "INSTALL_FROM_FILE": "Install from file",
     "INSTALL_PLUGIN": "Install Plugin",
     "INSTALLING": "Installing...",
     "LANGUAGES": "Languages:",
@@ -3578,7 +3607,6 @@
     "TYPE": "Type: {{type}}",
     "UNABLE_TO_PERSIST_DATA": "Unable to persist data to plugin storage",
     "UNKNOWN_ERROR": "An unknown error occurred",
-    "UPLOAD_PLUGIN_INSTRUCTION": "Upload a plugin ZIP file to install it:",
     "BUILD_YOUR_OWN": "Want to build your own?",
     "BUILD_YOUR_OWN_LINK": "Read the plugin guide",
     "BUILD_WITH_AI": "Build one with AI",
@@ -3617,11 +3645,8 @@
     "VALIDATION_FAILED": "Validation failed: {{errors}}",
     "NODE_EXECUTION_BRIDGE_UNAVAILABLE": "Could not connect to the Node.js execution bridge. Please try disabling and re-enabling the plugin.",
     "PLUGIN_LOAD_FAILED": "Plugin \"{{pluginName}}\" failed to load: {{error}}",
-    "INTRO": "Plugins run inside the app without a sandbox. Built-in plugins are maintained by the Super Productivity team; plugins you upload are not reviewed and can access all your data, so only install ones you trust.",
-    "THIRD_PARTY": "Third-party",
-    "DETAILS": "Details",
     "COMMUNITY_PLUGINS": "Community Plugins",
-    "COMMUNITY_WARNING": "Community plugins are not reviewed by the Super Productivity team. Install them at your own risk.",
+    "COMMUNITY_WARNING": "Not reviewed by the Super Productivity team. Install at your own risk.",
     "COMMUNITY_GET_LISTED": "Get your plugin to show up here",
     "COMMUNITY_INSTALL": "Install v{{version}}",
     "COMMUNITY_UPDATE": "Update to v{{version}}",
@@ -3631,9 +3656,10 @@
     "COMMUNITY_DOWNLOAD_TOO_LARGE": "The download of \"{{name}}\" is larger than {{maxSize}} MB and was not installed.",
     "COMMUNITY_HASH_MISMATCH": "The download of \"{{name}}\" does not match the listed version and was not installed.",
     "COMMUNITY_MANIFEST_MISMATCH": "The download of \"{{name}}\" is not the listed plugin version and was not installed.",
+    "TAB_FEATURES": "Features",
+    "TAB_COMMUNITY": "Community",
     "GROUP_UPLOADED": "Uploaded plugins",
     "GROUP_INTEGRATIONS": "Integrations",
-    "GROUP_OTHER": "Other plugins",
     "DECLARED_ACCESS": "Checked permissions",
     "CAN_RUN_SYSTEM_COMMANDS": "Run system commands and access your files (desktop app only)",
     "CAN_REQUEST_HOSTS": "Send plugin API requests to {{hosts}}",

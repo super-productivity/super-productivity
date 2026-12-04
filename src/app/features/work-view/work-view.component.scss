@@ -62,6 +62,64 @@ h2 {
   }
 }
 
+.team-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-half) var(--s);
+  padding-block-end: var(--s-half);
+  border-block-end: var(--task-separator);
+
+  h2 {
+    margin: 0;
+    font-size: var(--font-size-md);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .team-menu-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s);
+    min-block-size: var(--s5);
+    padding: 0 var(--s-half);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible,
+    &[aria-expanded='true'] {
+      background: var(--state-hover);
+    }
+
+    mat-icon {
+      font-size: var(--font-size-lg);
+      inline-size: 1em;
+      block-size: 1em;
+      color: var(--text-color-muted);
+    }
+  }
+
+  compact-segmented-control {
+    margin-inline-start: auto;
+  }
+}
+
+.team-section-title,
+.team-list-message {
+  margin: var(--s) 0;
+  color: var(--text-color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.team-section-title {
+  font-weight: var(--font-weight-semibold);
+}
+
 .status-bar {
   display: flex;
   align-items: center;
@@ -169,6 +227,32 @@ finish-day-btn,
 
   task-list ::ng-deep > .task-list-inner {
     min-height: 50px;
+  }
+
+  // Inert until a task drag. CDK marks a connected list `.cdk-drop-list-receiving`
+  // at drag start (before `elementFromPoint`), then `.cdk-drop-list-dragging`
+  // once the item enters it. Pointer events stay off otherwise, so the section
+  // menu and the title drag handle keep working. `pointer-events` is not
+  // inherited, so the inner list needs its own `none`.
+  .collapsed-section-drop-target {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    margin: 0 !important;
+    padding: 0;
+    pointer-events: none;
+
+    ::ng-deep > .task-list-inner {
+      height: 100%;
+      min-height: 0;
+      padding: 0;
+      pointer-events: none;
+
+      &.cdk-drop-list-receiving,
+      &.cdk-drop-list-dragging {
+        pointer-events: auto;
+      }
+    }
   }
 }
 
