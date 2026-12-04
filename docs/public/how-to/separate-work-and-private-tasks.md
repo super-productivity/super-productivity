@@ -14,7 +14,7 @@ Project folders in the side menu take that role, and Today keeps showing the tas
 
 ## Group your projects into folders
 
-1. In the side menu, click **Create project folder** next to **Projects**, and name the folder `Work`.
+1. In the side menu, click **More actions** (`⋮`) next to **Projects**, choose **Create project folder**, and name the folder `Work`.
 2. Create a second folder `Private` the same way.
 3. Click **Create project** next to **Projects** for each list that you need, such as `Acme` or `Household`.
 4. Drag each project onto its folder in the side menu.
@@ -53,7 +53,7 @@ Choose **Reset All** in the same menu to see every task again.
 
 ## Hide projects you do not use daily
 
-1. Click **Show/hide in sidebar** next to **Projects**.
+1. Click **More actions** (`⋮`) next to **Projects**.
 2. Click each project that you want to hide.
 
 A hidden project leaves the side menu only.
