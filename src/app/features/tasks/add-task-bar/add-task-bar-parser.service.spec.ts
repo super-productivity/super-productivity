@@ -2282,6 +2282,9 @@ describe('AddTaskBarParserService', () => {
 
         expect(realState.state().date).toBe('2026-06-11');
         expect(realState.state().time).toBe('15:00');
+      });
+    });
+
     // tagIdsFromTxt holds only the tags the text names, so deleting the whole
     // #word at once must clear its tag; deleting it character by character
     // already did, through the "#sho" parse in between (#12207)
