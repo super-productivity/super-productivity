@@ -42,16 +42,13 @@ describe('#12203 deferred causal REPAIR over a pruned prefix', () => {
     return { harness, a, b, run };
   };
 
-  /** B renames t1, then publishes a causal REPAIR built at the rename's seq. */
-  const remoteRenameThenRepair = async (
+  /** B records a causal REPAIR of its current state, built at `base`. */
+  const createRepairOn = (
     harness: SyncFuzzHarness,
     b: FuzzDevice,
-    run: (device: FuzzDevice, intent: Intent) => Promise<unknown>,
-  ): Promise<void> => {
-    await run(b, ['renameTask', 't1', 'Remote after retention']);
-    await harness.sync(b);
-    const base = harness.server.latestSeq;
-    await harness.as(b, async () => {
+    base: number,
+  ): Promise<unknown> =>
+    harness.as(b, async () => {
       const state =
         await TestBed.inject(StateSnapshotService).getStateSnapshotForOperationLogAsync();
       await TestBed.inject(RepairSyncContextService).runWithBaseServerSeq(base, () =>
@@ -62,21 +59,79 @@ describe('#12203 deferred causal REPAIR over a pruned prefix', () => {
         ),
       );
     });
+
+  /** B renames t1, then publishes a causal REPAIR built at the rename's seq. */
+  const remoteRenameThenRepair = async (
+    harness: SyncFuzzHarness,
+    b: FuzzDevice,
+    run: (device: FuzzDevice, intent: Intent) => Promise<unknown>,
+  ): Promise<void> => {
+    await run(b, ['renameTask', 't1', 'Remote after retention']);
+    await harness.sync(b);
+    const base = harness.server.latestSeq;
+    await createRepairOn(harness, b, base);
     await harness.sync(b);
     const repair = harness.server.rows.at(-1);
     expect(repair?.op.opType).toBe('REPAIR');
     expect(repair?.op.repairBaseServerSeq).toBe(base);
   };
 
+  /**
+   * B builds a REPAIR, but another upload lands first, so the server rejects it
+   * as stale and B rebuilds it. The rebuilt REPAIR's counter skips the rejected
+   * one, which no device ever receives.
+   */
+  const staleRepairRebuiltAfter = async (
+    harness: SyncFuzzHarness,
+    b: FuzzDevice,
+    uploadFirst: () => Promise<void>,
+  ): Promise<void> => {
+    const staleBase = harness.server.latestSeq;
+    await createRepairOn(harness, b, staleBase);
+    await uploadFirst();
+    await harness.sync(b);
+    const repair = harness.server.rows.at(-1);
+    expect(repair?.op.opType).toBe('REPAIR');
+    expect(repair?.op.repairBaseServerSeq).toBeGreaterThan(staleBase);
+    // B had no op before; the rejected REPAIR spent counter 1.
+    expect(repair?.op.vectorClock[b.clientId]).toBe(2);
+  };
+
+  const askedOn = (harness: SyncFuzzHarness, device: string): boolean =>
+    harness.events.some(
+      (e) =>
+        e.device === device && e.detail.includes('DialogSyncImportConflictComponent'),
+    );
+
   const t1TitleOn = async (harness: SyncFuzzHarness, d: FuzzDevice): Promise<string> =>
     viewOf(await harness.as(d, () => harness.state())).tasks.find((t) => t.id === 't1')
       ?.title ?? '';
+
+  const offlineProjectsOn = async (
+    harness: SyncFuzzHarness,
+    d: FuzzDevice,
+  ): Promise<number> =>
+    ((await harness.as(d, () => harness.state()))['projects'] as ProjectState).ids.filter(
+      (id) => id === 'offline',
+    ).length;
 
   const unsyncedOn = (harness: SyncFuzzHarness, d: FuzzDevice): Promise<number> =>
     harness.as(
       d,
       async () => (await TestBed.inject(OperationLogStoreService).getUnsynced()).length,
     );
+
+  /** A was asked, and cancelling kept its offline work pending. */
+  const expectAskedKeepingWork = async (
+    harness: SyncFuzzHarness,
+    a: FuzzDevice,
+  ): Promise<void> => {
+    expect(askedOn(harness, 'A'))
+      .withContext('A was asked about the incoming REPAIR')
+      .toBeTrue();
+    expect(await offlineProjectsOn(harness, a)).toBe(1);
+    expect(await unsyncedOn(harness, a)).toBeGreaterThan(0);
+  };
 
   it('does not silently skip the remote edit when the prefix is pruned', async () => {
     const { harness, a, b, run } = await setup();
@@ -94,19 +149,18 @@ describe('#12203 deferred causal REPAIR over a pruned prefix', () => {
     await harness.sync(a);
 
     // Either the rename arrives or the user is asked; never a silent skip.
-    const asked = harness.events.some(
-      (e) => e.device === 'A' && e.detail.includes('DialogSyncImportConflictComponent'),
-    );
-    expect(asked).withContext('A was asked about the incoming REPAIR').toBeTrue();
-    // The offline work is still pending, and the cursor did not pass the REPAIR.
-    expect(await unsyncedOn(harness, a)).toBeGreaterThan(0);
+    // Cancelling keeps the cursor below the REPAIR.
+    await expectAskedKeepingWork(harness, a);
     expect(await harness.as(a, () => a.client.getLastServerSeq())).toBeLessThan(
       repairSeq,
     );
 
+    // Taking the server's data brings the rename and discards the offline work
+    // the dialog listed; nothing merges the two (#12203 follow-up).
     harness.importDialogAnswer = 'USE_REMOTE';
     await harness.sync(a);
     expect(await t1TitleOn(harness, a)).toBe('Remote after retention');
+    expect(await offlineProjectsOn(harness, a)).toBe(0);
   }, 60_000);
 
   it('still defers the REPAIR without a dialog when the prefix is retained', async () => {
@@ -119,10 +173,59 @@ describe('#12203 deferred causal REPAIR over a pruned prefix', () => {
 
     expect(harness.events).toEqual([]);
     expect(await t1TitleOn(harness, a)).toBe('Remote after retention');
-    const projects = (await harness.as(a, () => harness.state()))[
-      'projects'
-    ] as ProjectState;
-    expect(projects.ids.filter((id) => id === 'offline').length).toBe(1);
+    expect(await offlineProjectsOn(harness, a)).toBe(1);
     expect(await unsyncedOn(harness, a)).toBe(0);
+  }, 60_000);
+
+  it('asks when the REPAIR carries an edit its author never uploaded', async () => {
+    const { harness, a, b, run } = await setup();
+    await run(a, ['addProject', 'offline']);
+    // B's rename is still pending when B builds its REPAIR, so B's upload
+    // counts it as part of the snapshot and never sends it on its own.
+    await run(b, ['renameTask', 't1', 'Folded into REPAIR']);
+    await createRepairOn(harness, b, harness.server.latestSeq);
+    await harness.sync(b);
+    expect(
+      harness.server.rows
+        .filter((row) => row.op.clientId === b.clientId)
+        .map((row) => row.op.opType),
+    ).toEqual(['REPAIR']);
+
+    await harness.sync(a);
+
+    await expectAskedKeepingWork(harness, a);
+    harness.importDialogAnswer = 'USE_REMOTE';
+    await harness.sync(a);
+    expect(await t1TitleOn(harness, a)).toBe('Folded into REPAIR');
+  }, 60_000);
+
+  // Known cost of the case above: a counter spent on a rejected stale REPAIR
+  // looks like a folded edit, so a rebuilt REPAIR asks where skipping was safe.
+  it('asks after a REPAIR rebuilt because this device made it stale', async () => {
+    const { harness, a, b, run } = await setup();
+    await staleRepairRebuiltAfter(harness, b, async () => {
+      await run(a, ['renameTask', 't1', 'From A']);
+      await harness.sync(a);
+    });
+    await run(a, ['addProject', 'offline']);
+
+    await harness.sync(a);
+
+    await expectAskedKeepingWork(harness, a);
+  }, 60_000);
+
+  it('asks after a REPAIR rebuilt because another device made it stale', async () => {
+    const { harness, a, b, run } = await setup();
+    const c = await harness.addDevice('C');
+    await harness.sync(c);
+    await run(a, ['addProject', 'offline']);
+    await staleRepairRebuiltAfter(harness, b, async () => {
+      await run(c, ['renameTask', 't1', 'From C']);
+      await harness.sync(c);
+    });
+
+    await harness.sync(a);
+
+    await expectAskedKeepingWork(harness, a);
   }, 60_000);
 });

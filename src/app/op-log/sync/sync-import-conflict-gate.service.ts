@@ -65,6 +65,12 @@ const isCausalRepair = (op: Operation): boolean =>
  * (the author's own count minus the REPAIR itself). An entry missing locally
  * reads as 0, and a REPAIR clock at the size cap may have lost entries the
  * server pruned, so both err toward asking, never toward skipping.
+ *
+ * An author count further ahead also asks. It is either edits the author had
+ * not uploaded yet, which its upload folds into the snapshot and never sends
+ * on their own, or a counter spent on a rejected op such as a stale REPAIR
+ * that was rebuilt. The two look the same, and skipping the first would lose
+ * those edits, so both ask: a rebuilt REPAIR may ask needlessly (#12203).
  */
 const clocksCoverRepair = (repair: Operation, knownClocks: VectorClock[]): boolean => {
   if (Object.keys(repair.vectorClock).length >= MAX_VECTOR_CLOCK_SIZE) {
@@ -239,19 +245,18 @@ export class SyncImportConflictGateService {
     // device keeps its work, and its own post-sync repair pass fixes the same
     // shared corruption locally. (#9773) Only if this device holds the ops the
     // repair covers; otherwise skipping it would lose them (#12203).
-    if (
-      isCausalRepair(fullStateOp) &&
-      (options.assumeRepairPrefixHeld ||
-        (await this._holdsRepairPrefix(fullStateOp, incomingOps)))
-    ) {
-      OpLog.normal(
-        `SyncImportConflictGateService: Deferring incoming causal REPAIR ` +
-          `${fullStateOp.id} from client ${fullStateOp.clientId}; ` +
-          `${pendingOps.length} pending local op(s) stay put.`,
-      );
-      return { ...result, deferredRepairOpId: fullStateOp.id };
-    }
     if (isCausalRepair(fullStateOp)) {
+      if (
+        options.assumeRepairPrefixHeld ||
+        (await this._holdsRepairPrefix(fullStateOp, incomingOps))
+      ) {
+        OpLog.normal(
+          `SyncImportConflictGateService: Deferring incoming causal REPAIR ` +
+            `${fullStateOp.id} from client ${fullStateOp.clientId}; ` +
+            `${pendingOps.length} pending local op(s) stay put.`,
+        );
+        return { ...result, deferredRepairOpId: fullStateOp.id };
+      }
       // Skipping it would drop remote ops this device never received, so the
       // user decides instead; the cursor stays put until they do (#12203).
       OpLog.warn(

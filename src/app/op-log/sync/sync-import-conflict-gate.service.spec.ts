@@ -468,6 +468,29 @@ describe('SyncImportConflictGateService', () => {
         expect(result.dialogData).toBeDefined();
       });
 
+      // clientB:2 is either an edit folded into the snapshot or a rejected op;
+      // the clock can't tell, so the prefix arriving ahead doesn't settle it.
+      it('prompts when the author count skips an op, even with the prefix ahead', async () => {
+        vectorClockServiceSpy.getCurrentVectorClock.and.resolveTo({
+          clientB: 1,
+          clientC: 4,
+        });
+        const prefixOp = createOperation({
+          id: 'prefix-op',
+          opType: OpType.Update,
+          clientId: 'clientC',
+          vectorClock: { clientB: 1, clientC: 5 },
+        });
+
+        const result = await service.checkIncomingFullStateConflict([
+          prefixOp,
+          createRepair(),
+        ]);
+
+        expect(result.deferredRepairOpId).toBeUndefined();
+        expect(result.dialogData?.syncImportReason).toBe('REPAIR');
+      });
+
       it('defers without the check when the caller assumes the prefix is held', async () => {
         const result = await service.checkIncomingFullStateConflict([createRepair()], {
           assumeRepairPrefixHeld: true,
