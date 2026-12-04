@@ -474,10 +474,10 @@ module.exports = tseslint.config(
   // cap may only ever go down. Delete an entry once its file is under 1200.
   ...Object.entries({
     'src/app/op-log/sync-providers/file-based/file-based-sync-adapter.service.ts': 3175,
-    'src/app/op-log/persistence/operation-log-store.service.ts': 3033,
+    'src/app/op-log/persistence/operation-log-store.service.ts': 2999,
     'src/app/op-log/sync/operation-log-sync.service.ts': 1881,
     'src/app/plugins/plugin-bridge.service.ts': 2307,
-    'src/app/imex/sync/sync-wrapper.service.ts': 1801,
+    'src/app/imex/sync/sync-wrapper.service.ts': 1790,
     'src/app/plugins/plugin.service.ts': 1851,
   }).map(([file, max]) => ({
     files: [file],

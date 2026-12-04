@@ -106,6 +106,8 @@ import {
 import { findNextTaskAfterSubtree } from '../../../util/find-adjacent-focusable';
 import { TaskContextMenuComponent } from '../task-context-menu/task-context-menu.component';
 import { isWontDoTask } from '../util/is-wont-do-task';
+import { PluginTaskDetailBlockRegistryService } from '../../../plugins/plugin-task-detail-block-registry.service';
+import { PluginIndexComponent } from '../../../plugins/ui/plugin-index/plugin-index.component';
 import { hasModifierKey } from '@angular/cdk/keycodes';
 
 @Component({
@@ -120,6 +122,7 @@ import { hasModifierKey } from '@angular/cdk/keycodes';
     fadeAnimation,
   ],
   imports: [
+    PluginIndexComponent,
     TaskTitleComponent,
     TaskDetailItemComponent,
     MatIcon,
@@ -149,6 +152,16 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   // Services
   attachmentService = inject(TaskAttachmentService);
   taskService = inject(TaskService);
+  private readonly _pluginTaskDetailBlocks = inject(PluginTaskDetailBlockRegistryService)
+    .blocks;
+  readonly pluginTaskDetailBlocks = computed(() => {
+    const taskId = this.task().id;
+    return this._pluginTaskDetailBlocks().map((block) => ({
+      ...block,
+      taskId,
+      key: `${taskId}:${block.pluginId}:${block.id}`,
+    }));
+  });
   layoutService = inject(LayoutService);
 
   private _clipboardImageService = inject(ClipboardImageService);
@@ -693,6 +706,20 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
           });
         }
       });
+  }
+
+  /**
+   * The "+ Add subtask" button below the section. An open draft with text is
+   * committed, as by its own submit button, so the button adds what was typed
+   * and keeps the draft open for the next one (#8873). An empty draft is left
+   * as it is and just gets focus. The add-subtask shortcut keeps calling
+   * addSubTask() directly, which only opens or focuses the draft.
+   */
+  onAddSubTaskBtnClick(): void {
+    if (this.isAddSubtaskInputVisible()) {
+      this.addSubtaskInput()?.onSubmitClick();
+    }
+    this.addSubTask();
   }
 
   addSubTask(): void {

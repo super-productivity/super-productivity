@@ -221,6 +221,9 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
   await page.keyboard.press('Enter');
   await expect(notes.getByText(noteText, { exact: true })).toBeVisible();
   await expect(timeSpent).toHaveText('1h');
+  // The panel auto-focuses its first item ~200ms after opening; pressing Close
+  // before that lets the focus move swallow the Enter.
+  await expect(detailPanel.locator('task-detail-item').first()).toBeFocused();
   await closeDetailPanel.press('Enter');
   await expect(detailPanel).toBeHidden();
   await expect(openLocalCopy).toBeFocused();
