@@ -34,7 +34,7 @@ export interface WidgetNextDayPlan {
  * instance). Both show once the app has run; listing them here needs the creation
  * rules of TaskRepeatCfgService.
  */
-export const selectAndroidWidgetNextDayPlans = createSelector(
+export const selectWidgetNextDayPlans = createSelector(
   selectTaskSchedulingSnapshotRecord,
   selectPlannerState,
   selectActiveTaskRepeatCfgs,
