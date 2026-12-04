@@ -191,7 +191,8 @@ test.describe('Task multi-select (touch)', () => {
     const oldRow = await taskPage.getTaskByText(first).elementHandle();
     await page.locator('[role="treeitem"]').filter({ hasText: tag }).first().click();
     await expect(page).toHaveURL(/#\/tag\//);
-    await oldRow.waitForElementState('hidden');
+    // 'hidden' is not enough: a collapsing row counts as hidden while still attached.
+    await page.waitForFunction((el) => !el?.isConnected, oldRow);
     await expect(taskPage.getTaskByText(first)).toHaveCount(1);
     await expect(taskPage.getTaskByText(second)).toHaveCount(1);
 
