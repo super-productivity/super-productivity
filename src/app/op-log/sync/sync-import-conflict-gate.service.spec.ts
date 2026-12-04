@@ -433,6 +433,20 @@ describe('SyncImportConflictGateService', () => {
         expect(result.deferredRepairOpId).toBe('remote-causal-repair');
       });
 
+      it('prompts when the REPAIR clock may have been pruned at its size cap', async () => {
+        // The server trims clocks to the 20 highest counts; a client cut from
+        // the REPAIR's clock can't be checked, so coverage is unconfirmable.
+        const fullClock: Record<string, number> = {};
+        for (let i = 0; i < 20; i++) fullClock[`client${i}`] = 1;
+        vectorClockServiceSpy.getCurrentVectorClock.and.resolveTo(fullClock);
+        const repair = { ...createRepair(), clientId: 'client0', vectorClock: fullClock };
+
+        const result = await service.checkIncomingFullStateConflict([repair]);
+
+        expect(result.deferredRepairOpId).toBeUndefined();
+        expect(result.dialogData?.syncImportReason).toBe('REPAIR');
+      });
+
       it('prompts instead of deferring when covered ops are missing (pruned prefix)', async () => {
         vectorClockServiceSpy.getCurrentVectorClock.and.resolveTo({
           clientB: 2,

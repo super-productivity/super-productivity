@@ -19,6 +19,7 @@ import {
 import { OperationWriteFlushService } from './operation-write-flush.service';
 import { VectorClockService } from './vector-clock.service';
 import { mergeVectorClocks, VectorClock } from '../../core/util/vector-clock';
+import { MAX_VECTOR_CLOCK_SIZE } from '@sp/sync-core';
 import { SyncImportConflictData } from './dialog-sync-import-conflict/dialog-sync-import-conflict.component';
 import { isExampleTaskCreateOp } from '../validation/is-example-task-op.util';
 import { OpLog } from '../../core/log';
@@ -61,10 +62,14 @@ const isCausalRepair = (op: Operation): boolean =>
 
 /**
  * Whether the clocks this device knows cover every count in the REPAIR's clock
- * (the author's own count minus the REPAIR itself). A missing entry (pruned at
- * the clock size cap) errs toward asking, never toward skipping.
+ * (the author's own count minus the REPAIR itself). An entry missing locally
+ * reads as 0, and a REPAIR clock at the size cap may have lost entries the
+ * server pruned, so both err toward asking, never toward skipping.
  */
 const clocksCoverRepair = (repair: Operation, knownClocks: VectorClock[]): boolean => {
+  if (Object.keys(repair.vectorClock).length >= MAX_VECTOR_CLOCK_SIZE) {
+    return false;
+  }
   const known = knownClocks.reduce((acc, clock) => mergeVectorClocks(acc, clock), {});
   return Object.entries(repair.vectorClock).every(
     ([clientId, count]) =>
