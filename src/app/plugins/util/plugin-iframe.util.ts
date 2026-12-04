@@ -401,7 +401,7 @@ export const createPluginApiScript = (config: PluginIframeConfig): string => {
 
         // Create the PluginAPI object with all methods
         const pluginApi = {
-          cfg: ${JSON.stringify(config.baseCfg)},
+          cfg: ${JSON.stringify(config.baseCfg).replace(/</g, '\\u003c')},
 
           // Add Hooks enum (kept in sync with PluginHooks via JSON.stringify
           // of the real source — no hand-edited mirror to drift).
@@ -476,6 +476,7 @@ export const createPluginApiScript = (config: PluginIframeConfig): string => {
           registerHeaderButton: unsupportedIframeRegistration('registerHeaderButton'),
           registerMenuEntry: unsupportedIframeRegistration('registerMenuEntry'),
           registerTaskContextMenuEntry: unsupportedIframeRegistration('registerTaskContextMenuEntry'),
+          registerTaskDetailBlock: unsupportedIframeRegistration('registerTaskDetailBlock'),
           registerConfigHandler: unsupportedIframeRegistration('registerConfigHandler'),
           registerShortcut: unsupportedIframeRegistration('registerShortcut'),
           unregisterShortcut: unsupportedIframeRegistration('unregisterShortcut'),

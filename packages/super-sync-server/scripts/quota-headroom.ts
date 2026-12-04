@@ -26,10 +26,11 @@
  *   result off by 10x and more), and the remaining operations count times
  *   their average size. An account with more full-state operations than that
  *   in the window is underestimated.
- * - The full-state lookup is only bounded with the partial index
- *   `operations_user_id_full_state_server_seq_idx` (migration 20260512000000).
- *   Without it (a `prisma db push` database, or an INVALID index after an
- *   interrupted build) it reads every operation in the window.
+ * - Those lookups are only bounded through two indexes (GROWTH_INDEXES). The
+ *   report checks both in the catalog first and skips the projection, naming
+ *   the index, when one is missing or INVALID (a `prisma db push` database, an
+ *   interrupted CONCURRENTLY build). Should the query still time out, it skips
+ *   the projection with a message instead of failing the run.
  *
  * The projection uses gross uploaded bytes and assumes nothing is pruned, which
  * is the routine case above; cleanup or a full-state boundary makes the real
@@ -37,7 +38,7 @@
  * and the delta estimate can be off in either direction.
  */
 
-import { prisma } from './monitoring-db';
+import { isPrismaStatementTimeout, prisma } from './monitoring-db';
 import { OPERATION_BYTES, OPS_PER_USER, scopeUserLimit } from './monitoring-scope';
 
 export const QUOTA_GROWTH_WINDOW_DAYS = 30;
@@ -45,6 +46,21 @@ export const QUOTA_PERCENT_THRESHOLDS = [50, 75, 90] as const;
 export const QUOTA_PROJECTION_HORIZONS_DAYS = [90, 180, 365] as const;
 const DEFAULT_TABLE_ROWS = 20;
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Indexes the growth query needs to stay `users x tail`. Without the first, the
+ * first-in-window lookup reads each account's whole history; without the
+ * second, the full-state lookup reads its whole window. The scope takes the
+ * highest quota use, so the longest histories, first. Measured on Postgres 16 with 1,000 scoped
+ * accounts, 8 of them with 1.5M operations (2026-12-01): 15k page reads with
+ * both, 1.9M without the first, 400k without the second. Keep these names in
+ * step with the indexes queryGrowingAccounts relies on: a renamed index would
+ * otherwise skip the projection for good.
+ */
+export const GROWTH_INDEXES = [
+  'operations_user_id_received_at_server_seq_idx',
+  'operations_user_id_full_state_server_seq_idx',
+] as const;
 
 export interface QuotaAccount {
   id: number;
@@ -204,6 +220,18 @@ export const queryFleetSummary = async (): Promise<QuotaFleetSummary> => {
   };
 };
 
+/** The GROWTH_INDEXES that are missing or not valid, from the catalog only. */
+export const queryUnusableGrowthIndexes = async (): Promise<string[]> => {
+  const rows = await prisma.$queryRaw<Array<{ name: string }>>`
+    SELECT required.name
+    FROM unnest(${[...GROWTH_INDEXES]}::text[]) AS required(name)
+    JOIN pg_index ON pg_index.indexrelid = to_regclass(required.name)
+    WHERE pg_index.indisvalid
+  `;
+  const usable = new Set(rows.map((row) => row.name));
+  return GROWTH_INDEXES.filter((name) => !usable.has(name));
+};
+
 /**
  * Accounts that uploaded in the window (device heartbeat inside it) with the
  * highest quota use, capped, plus the bytes each uploaded in the window.
@@ -307,6 +335,33 @@ export const queryGrowingAccounts = async (
   };
 };
 
+const README_HINT = 'See "statement_timeout" in scripts/MONITORING-README.md.';
+
+/** The growth estimates, or why the projection is skipped instead. */
+const loadGrowth = async (
+  since: bigint,
+  scopeLimit: number,
+): Promise<{ accounts: QuotaAccount[]; matched: number } | { skipped: string }> => {
+  const unusable = await queryUnusableGrowthIndexes();
+  if (unusable.length > 0) {
+    return {
+      skipped:
+        `index ${unusable.join(' and ')} is missing or invalid, so estimating ` +
+        `growth would scan whole operation histories. ${README_HINT}`,
+    };
+  }
+  try {
+    return await queryGrowingAccounts(since, scopeLimit);
+  } catch (error) {
+    if (!isPrismaStatementTimeout(error)) throw error;
+    return {
+      skipped:
+        `estimating growth for up to ${scopeLimit} accounts (MONITOR_SCOPE_USERS) ` +
+        `exceeded statement_timeout (MONITOR_STATEMENT_TIMEOUT_MS). ${README_HINT}`,
+    };
+  }
+};
+
 const parseLimit = (args: string[]): number => {
   const idx = args.indexOf('--limit');
   if (idx === -1 || idx + 1 >= args.length) return DEFAULT_TABLE_ROWS;
@@ -337,7 +392,14 @@ export const showQuotaHeadroom = async (
     })).concat([{ 'Used above': 'at or over quota', Accounts: fleet.atOrOverQuota }]),
   );
 
-  const { accounts, matched } = await queryGrowingAccounts(since, scopeLimit);
+  // The fleet table above is already printed; a skipped projection must not
+  // turn the whole run into an error.
+  const growth = await loadGrowth(since, scopeLimit);
+  if ('skipped' in growth) {
+    console.log(`\nProjection skipped: ${growth.skipped}`);
+    return;
+  }
+  const { accounts, matched } = growth;
   if (accounts.length === 0) {
     console.log(`\nNo account has a device heartbeat in the last ${windowDays} days.`);
     return;

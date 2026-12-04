@@ -10,6 +10,7 @@ export const ASSISTANT_ACCESS_SCOPES = [
   'tasks:read',
   'tasks:read_notes',
   'tasks:capture',
+  'tasks:track',
   'tasks:update',
 ] as const;
 

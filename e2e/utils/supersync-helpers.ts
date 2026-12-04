@@ -149,6 +149,27 @@ export const createTestUser = async (
 };
 
 /**
+ * Set a test user's storage quota on the SuperSync server, so a test can fill
+ * an account without uploading the 100 MB default.
+ */
+export const setTestUserStorageQuota = async (
+  userId: number,
+  storageQuotaBytes: number,
+): Promise<void> => {
+  const headers = new Headers();
+  headers.set('Content-Type', 'application/json');
+  const response = await fetch(
+    `${SUPERSYNC_BASE_URL}/api/test/user/${userId}/storage-quota`,
+    { method: 'POST', headers, body: JSON.stringify({ storageQuotaBytes }) },
+  );
+  if (!response.ok) {
+    throw new Error(
+      `Failed to set storage quota: ${response.status} - ${await response.text()}`,
+    );
+  }
+};
+
+/**
  * Delete a specific test user account on the SuperSync server.
  * Used to test account deletion and re-registration scenarios.
  *

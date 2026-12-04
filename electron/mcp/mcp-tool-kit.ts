@@ -4,12 +4,13 @@ import { McpToolDefinition, McpToolResult } from './mcp-protocol';
 import { ID_PATTERN } from '../shared-with-frontend/assistant-task-update.model';
 
 /**
- * A tool's title and behaviour hints. Every tool here works on the user's own
- * task list. An issue integration the user set up acts on a captured task as
- * on one added by hand. Editing tools are open-world because two-way issue
- * sync can push completion changes to linked issues.
- * A write is destructive when it can overwrite something; one that only adds
- * is not.
+ * A tool's title and behaviour hints. A tool is open-world when it can reach
+ * an issue tracker: an integration the user set up acts on a captured task as
+ * on one added by hand, so capture is not, but starting a task can run issue
+ * start actions (e.g. Jira transitions), so that is. A tool that edits
+ * existing tasks would be too: two-way issue sync pushes those edits to linked
+ * issues. A write is destructive when it can overwrite something; one that
+ * only adds is not.
  */
 export const describeTool = (
   title: string,

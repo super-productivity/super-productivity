@@ -833,9 +833,14 @@ const parseTagChanges = (
         }
       });
 
+      const hasTagTokens =
+        regexTagTitlesTrimmedAndFiltered.length > 0 || multiWordTagIds.length > 0;
+
       if (mode === 'replace') {
-        // Check if arrays arent the same
+        // Only #words parsed as tags replace the tags: a title whose #words are
+        // all skipped (e.g. a leading "#5401") keeps them (#12126)
         if (
+          hasTagTokens &&
           !(
             task.tagIds.length === matchingTagIds.length &&
             task.tagIds.every((val, i) => val === matchingTagIds[i])
@@ -855,7 +860,7 @@ const parseTagChanges = (
         }
       }
 
-      if (regexTagTitlesTrimmedAndFiltered.length || multiWordTagIds.length) {
+      if (hasTagTokens) {
         regexTagTitlesTrimmedAndFiltered.forEach((tagTitle) => {
           const matchedText = `${CH_TAG}${tagTitle}`;
           const start = tracked.text.indexOf(matchedText);
