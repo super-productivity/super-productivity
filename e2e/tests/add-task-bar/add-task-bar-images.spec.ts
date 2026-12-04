@@ -1,5 +1,6 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { ensureGlobalAddTaskBarOpen } from '../../utils/element-helpers';
+import { flushPendingWrites } from '../../utils/waits';
 
 test('pastes image attachments, previews them, removes one and saves the task', async ({
   page,
@@ -53,6 +54,9 @@ test('pastes image attachments, previews them, removes one and saves the task', 
   const task = page.locator('task').filter({ hasText: `${testPrefix} image task` });
   await expect(task).toBeVisible();
   // A reload verifies that task creation persisted, rather than just the draft UI.
+  // Ops are written asynchronously; without the flush, a loaded CI runner
+  // reloads before the new task reaches IndexedDB and it disappears.
+  await flushPendingWrites(page);
   await page.reload();
   await workViewPage.waitForTaskList();
   await expect(task).toBeVisible();
