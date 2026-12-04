@@ -10,8 +10,8 @@ import {
   type SimulatedE2EClient,
   type TestUser,
 } from '../../utils/supersync-helpers';
-import { execSync } from 'child_process';
-import { writeFileSync } from 'fs';
+import { execFileSync } from 'child_process';
+import { readFileSync, rmSync, writeFileSync } from 'fs';
 
 /** Default encryption password used by setupSuperSync's mandatory encryption dialog */
 const ENCRYPTION_PASSWORD = 'e2e-default-encryption-pw';
@@ -54,12 +54,32 @@ const wipeUserSyncData = async (token: string): Promise<void> => {
 /**
  * Run a SQL command against the test database via docker compose exec.
  */
+const COMPOSE_SCRIPT = './scripts/compose.sh';
+const COMPOSE_DB_PSQL = [
+  '-f',
+  'docker-compose.yaml',
+  'exec',
+  '-T',
+  'db',
+  'psql',
+  '-U',
+  'supersync',
+  'supersync_db',
+];
+
+// No shell is involved (execFileSync with an argv array), so SQL text and paths
+// are never interpreted as command line.
 const runSql = (sql: string): string => {
-  return execSync(
-    './scripts/compose.sh -f docker-compose.yaml exec -T db psql -U supersync supersync_db -t -A -c ' +
-      JSON.stringify(sql),
-    { encoding: 'utf-8', timeout: 10000 },
-  ).trim();
+  return execFileSync(COMPOSE_SCRIPT, [...COMPOSE_DB_PSQL, '-t', '-A', '-c', sql], {
+    encoding: 'utf-8',
+    timeout: 10000,
+  }).trim();
+};
+
+const assertUserId = (userId: number): void => {
+  if (!Number.isSafeInteger(userId)) {
+    throw new Error(`Invalid user id: ${userId}`);
+  }
 };
 
 /**
@@ -67,6 +87,7 @@ const runSql = (sql: string): string => {
  * Deletes operations, sync state, and devices — keeps the user account intact.
  */
 const wipeSyncDataViaSql = (userId: number): void => {
+  assertUserId(userId);
   runSql(
     `BEGIN; ` +
       `DELETE FROM operations WHERE user_id = ${userId}; ` +
@@ -99,6 +120,7 @@ const USER_SYNC_TABLES = ['operations', 'user_sync_state', 'sync_devices'] as co
  * full-dump restore.
  */
 const dumpUserData = (userId: number): string => {
+  assertUserId(userId);
   const dumpPath = `/tmp/supersync_e2e_userdump_${userId}_${Date.now()}.sql`;
   let script = 'BEGIN;\n';
   for (const table of USER_SYNC_TABLES) {
@@ -107,11 +129,13 @@ const dumpUserData = (userId: number): string => {
   for (const table of USER_SYNC_TABLES) {
     // COPY ... TO STDOUT emits the standard psql text format; piping it back
     // through COPY ... FROM STDIN below round-trips the rows exactly.
-    const copyData = execSync(
-      './scripts/compose.sh -f docker-compose.yaml exec -T db psql -U supersync supersync_db -c ' +
-        JSON.stringify(
-          `COPY (SELECT * FROM ${table} WHERE user_id = ${userId}) TO STDOUT`,
-        ),
+    const copyData = execFileSync(
+      COMPOSE_SCRIPT,
+      [
+        ...COMPOSE_DB_PSQL,
+        '-c',
+        `COPY (SELECT * FROM ${table} WHERE user_id = ${userId}) TO STDOUT`,
+      ],
       { encoding: 'utf-8', timeout: 30000 },
     );
     script += `COPY ${table} FROM STDIN;\n${copyData}\\.\n`;
@@ -127,14 +151,11 @@ const dumpUserData = (userId: number): string => {
  * user — it never touches other users' rows.
  */
 const restoreUserData = (dumpPath: string): void => {
-  execSync(
-    `cat ${dumpPath} | ./scripts/compose.sh -f docker-compose.yaml exec -T db ` +
-      `psql -U supersync supersync_db -v ON_ERROR_STOP=1`,
-    {
-      encoding: 'utf-8',
-      timeout: 30000,
-    },
-  );
+  execFileSync(COMPOSE_SCRIPT, [...COMPOSE_DB_PSQL, '-v', 'ON_ERROR_STOP=1'], {
+    encoding: 'utf-8',
+    timeout: 30000,
+    input: readFileSync(dumpPath, 'utf-8'),
+  });
 };
 
 /**
@@ -142,7 +163,7 @@ const restoreUserData = (dumpPath: string): void => {
  */
 const cleanupDump = (dumpPath: string): void => {
   try {
-    execSync(`rm -f ${dumpPath}`);
+    rmSync(dumpPath, { force: true });
   } catch {
     // ignore cleanup errors
   }
