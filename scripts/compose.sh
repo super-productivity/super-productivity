@@ -13,10 +13,14 @@ if command -v podman >/dev/null 2>&1; then
     if [ -n "$SOCK" ] && [ ! -S "$SOCK" ]; then
       systemctl --user start podman.socket 2>/dev/null || true
     fi
-    [ -n "$SOCK" ] && export DOCKER_HOST="unix://$SOCK"
+    # Export only a socket that exists on this host: with a Podman machine
+    # (macOS) `podman info` reports the in-VM path, and a bogus DOCKER_HOST would
+    # stop compose from resolving the machine connection itself.
+    [ -n "$SOCK" ] && [ -S "$SOCK" ] && export DOCKER_HOST="unix://$SOCK"
   fi
-  # Leading "-f file" pairs; the Podman-only override defines just `db`, so it
-  # is added only when docker-compose.yaml (which defines db) is in use.
+  # Leading "-f file" pairs; the Podman-only override extends `db` and
+  # `supersync`, which only docker-compose.yaml defines, so it is added only when
+  # that file is in use.
   FILES=""
   HAS_MAIN=0
   while [ "$1" = "-f" ]; do

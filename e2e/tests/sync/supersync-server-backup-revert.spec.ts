@@ -76,18 +76,11 @@ const runSql = (sql: string): string => {
   }).trim();
 };
 
-const assertUserId = (userId: number): void => {
-  if (!Number.isSafeInteger(userId)) {
-    throw new Error(`Invalid user id: ${userId}`);
-  }
-};
-
 /**
  * Wipe sync data for a user via direct SQL (simulates accounts-only restore).
  * Deletes operations, sync state, and devices — keeps the user account intact.
  */
 const wipeSyncDataViaSql = (userId: number): void => {
-  assertUserId(userId);
   runSql(
     `BEGIN; ` +
       `DELETE FROM operations WHERE user_id = ${userId}; ` +
@@ -120,7 +113,6 @@ const USER_SYNC_TABLES = ['operations', 'user_sync_state', 'sync_devices'] as co
  * full-dump restore.
  */
 const dumpUserData = (userId: number): string => {
-  assertUserId(userId);
   const dumpPath = `/tmp/supersync_e2e_userdump_${userId}_${Date.now()}.sql`;
   let script = 'BEGIN;\n';
   for (const table of USER_SYNC_TABLES) {
