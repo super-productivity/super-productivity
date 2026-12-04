@@ -217,6 +217,7 @@ const ea: ElectronAPI = {
   setOpenAtLogin: (isOpenAtLogin: boolean) =>
     _invoke(IPC.SET_OPEN_AT_LOGIN, isOpenAtLogin) as Promise<boolean>,
   updateTaskWidgetSettings: (cfg) => _send('UPDATE_TASK_WIDGET_SETTINGS', cfg),
+  updateTaskWidgetView: (view) => _send('UPDATE_TASK_WIDGET_VIEW', view),
   updateTitleBarDarkMode: (isDarkMode: boolean) =>
     _send('UPDATE_TITLE_BAR_DARK_MODE', isDarkMode),
   registerGlobalShortcuts: (keyboardCfg) =>
