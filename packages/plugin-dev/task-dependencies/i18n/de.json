@@ -1,0 +1,50 @@
+{
+  "PLUGIN": {
+    "NAME": "Gantt & Abhängigkeiten",
+    "DESCRIPTION": "Aufgaben als blockiert durch andere Aufgaben markieren und auf einer Gantt-Zeitleiste mit Abhängigkeitspfeilen anzeigen."
+  },
+  "MENU": {
+    "BLOCKED_BY": "Blockiert durch…"
+  },
+  "DIALOG": {
+    "TITLE": "Abhängigkeiten",
+    "CURRENT": "Blockiert durch",
+    "NONE": "Keine",
+    "ADD": "Blockierende Aufgabe hinzufügen",
+    "CHOOSE": "Aufgabe wählen…"
+  },
+  "BLOCK": {
+    "LABEL": "Abhängigkeiten",
+    "BLOCKS": "Blockiert",
+    "ADD_BUTTON": "Hinzufügen",
+    "REMOVE": "Abhängigkeit entfernen",
+    "OPEN_TASK": "Aufgabe öffnen",
+    "MISSING_TASK": "Archivierte oder gelöschte Aufgabe"
+  },
+  "GANTT": {
+    "PROJECT": "Projekt",
+    "ALL_PROJECTS": "Alle Projekte",
+    "SHOW_DONE": "Erledigte Aufgaben anzeigen",
+    "EMPTY": "Keine Aufgaben vorhanden.",
+    "UNSCHEDULED": "Ohne Termin",
+    "UNSCHEDULED_HINT": "Diese Aufgaben haben keinen geplanten Tag und keine Abhängigkeiten. Plane einen Tag oder verknüpfe sie, um sie auf der Zeitleiste zu sehen.",
+    "BLOCKED_BY_COUNT": "blockiert durch {{count}}",
+    "PROJECTED": "voraussichtlich: nach den blockierenden Aufgaben eingeordnet, kein geplanter Tag",
+    "DEADLINE": "Deadline {{date}}",
+    "LATE": "Endet nach der Deadline",
+    "LATE_BADGE": "verspätet"
+  },
+  "SNACK": {
+    "UNBLOCKED_ONE": "Nicht mehr blockiert: {{title}}",
+    "UNBLOCKED_MANY": "{{count}} Aufgaben sind nicht mehr blockiert",
+    "SHOW": "Anzeigen",
+    "DONE_WHILE_BLOCKED": "Erledigt, obwohl noch {{count}} offene Aufgabe(n) blockieren",
+    "CYCLE": "Nicht hinzugefügt: Die Aufgaben würden aufeinander warten",
+    "SELECT_TASK_FIRST": "Wähle zuerst eine Aufgabe aus",
+    "ERROR": "Abhängigkeiten konnten nicht aktualisiert werden"
+  },
+  "NO_PROJECT": "Kein Projekt",
+  "DONE": "erledigt",
+  "SAVE": "Speichern",
+  "CANCEL": "Abbrechen"
+}
