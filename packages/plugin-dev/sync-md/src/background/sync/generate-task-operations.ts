@@ -201,9 +201,11 @@ export const generateTaskOperations = (
         }
 
         // Handle notes
-        const mdNotes = mdTask.notes || '';
-        if ((spTask.notes || '') !== mdNotes) {
-          updates.notes = mdNotes;
+        if (!mdTask.preserveNotes) {
+          const mdNotes = mdTask.notes || '';
+          if ((spTask.notes || '') !== mdNotes) {
+            updates.notes = mdNotes;
+          }
         }
 
         // Handle parent relationship
@@ -260,9 +262,11 @@ export const generateTaskOperations = (
           updates.isDone = mdTask.completed;
         }
 
-        const mdNotes = mdTask.notes || '';
-        if ((spTask.notes || '') !== mdNotes) {
-          updates.notes = mdNotes;
+        if (!mdTask.preserveNotes) {
+          const mdNotes = mdTask.notes || '';
+          if ((spTask.notes || '') !== mdNotes) {
+            updates.notes = mdNotes;
+          }
         }
 
         // Handle parent relationship

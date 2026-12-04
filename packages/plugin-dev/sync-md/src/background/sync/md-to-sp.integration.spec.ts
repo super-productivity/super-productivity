@@ -1,5 +1,6 @@
 import { Task } from '@super-productivity/plugin-api';
 import { mdToSp } from './md-to-sp';
+import { convertTasksToMarkdown } from './sp-to-md';
 
 describe('mdToSp with identified Markdown rows', () => {
   const projectId = 'p';
@@ -189,6 +190,140 @@ describe('mdToSp with identified Markdown rows', () => {
     expect(batchUpdateForProject).toHaveBeenCalledWith({
       projectId,
       operations: expect.arrayContaining([{ type: 'delete', taskId: 'c' }]),
+    });
+  });
+
+  it('does not wipe two-space-indented parent notes after a blank-title subtask', async () => {
+    const spTasks = [
+      task('p', { title: 'Parent', notes: '  indented parent note', subTaskIds: ['c'] }),
+      task('c', { title: 'Child', parentId: 'p' }),
+    ];
+    jest.mocked(PluginAPI.getTasks).mockResolvedValue(spTasks);
+
+    const markdown = convertTasksToMarkdown(spTasks).replace(
+      '<!--c--> Child',
+      '<!--c-->',
+    );
+    await mdToSp(markdown, projectId);
+
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: [{ type: 'reorder', taskIds: ['p'] }],
+    });
+    expect(PluginAPI.showSnack).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'WARNING' }),
+    );
+  });
+
+  it('preserves multi-line parent notes when an indented line follows an unparsed subtask', async () => {
+    const spTasks = [
+      task('p', {
+        title: 'Parent',
+        notes: '  indented line\nplain line',
+        subTaskIds: ['c'],
+      }),
+      task('c', { title: 'Child', parentId: 'p' }),
+    ];
+    jest.mocked(PluginAPI.getTasks).mockResolvedValue(spTasks);
+
+    const markdown = convertTasksToMarkdown(spTasks).replace(
+      '<!--c--> Child',
+      '<!--c-->',
+    );
+    await mdToSp(markdown, projectId);
+
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: [{ type: 'reorder', taskIds: ['p'] }],
+    });
+  });
+
+  it('preserves both parent and subtask notes when four-space lines are ambiguous', async () => {
+    const spTasks = [
+      task('p', {
+        title: 'Parent',
+        notes: '  parent indented note',
+        subTaskIds: ['c'],
+      }),
+      task('c', { title: 'Child', parentId: 'p', notes: 'child note' }),
+    ];
+    jest.mocked(PluginAPI.getTasks).mockResolvedValue(spTasks);
+
+    const markdown = convertTasksToMarkdown(spTasks).replace(
+      '<!--c--> Child',
+      '<!--c-->',
+    );
+    await mdToSp(markdown, projectId);
+
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: [{ type: 'reorder', taskIds: ['p'] }],
+    });
+  });
+
+  it('does not wipe task-shaped indented parent notes after a blank-title subtask', async () => {
+    const spTasks = [
+      task('p', {
+        title: 'Parent',
+        notes: '  - [ ] nested checklist item',
+        subTaskIds: ['c'],
+      }),
+      task('c', { title: 'Child', parentId: 'p' }),
+    ];
+    jest.mocked(PluginAPI.getTasks).mockResolvedValue(spTasks);
+
+    const markdown = convertTasksToMarkdown(spTasks).replace(
+      '<!--c--> Child',
+      '<!--c-->',
+    );
+    await mdToSp(markdown, projectId);
+
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: [{ type: 'reorder', taskIds: ['p'] }],
+    });
+  });
+
+  it('still allows clearing parent notes when no unparsed row is present', async () => {
+    const spTasks = [
+      task('p', { title: 'Parent', notes: '  indented parent note', subTaskIds: ['c'] }),
+      task('c', { title: 'Child', parentId: 'p' }),
+    ];
+    jest.mocked(PluginAPI.getTasks).mockResolvedValue(spTasks);
+
+    const markdown = convertTasksToMarkdown(spTasks)
+      .split('\n')
+      .filter((line) => !line.includes('indented parent note'))
+      .join('\n');
+    await mdToSp(markdown, projectId);
+
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: [
+        { type: 'update', taskId: 'p', updates: { notes: '' } },
+        { type: 'reorder', taskIds: ['p'] },
+      ],
+    });
+  });
+
+  it('still updates unambiguous two-space parent notes after a blank-title subtask', async () => {
+    const spTasks = [
+      task('p', { title: 'Parent', notes: 'Original note', subTaskIds: ['c'] }),
+      task('c', { title: 'Child', parentId: 'p' }),
+    ];
+    jest.mocked(PluginAPI.getTasks).mockResolvedValue(spTasks);
+
+    const markdown = convertTasksToMarkdown(spTasks)
+      .replace('<!--c--> Child', '<!--c-->')
+      .replace('Original note', 'Updated note');
+    await mdToSp(markdown, projectId);
+
+    expect(batchUpdateForProject).toHaveBeenCalledWith({
+      projectId,
+      operations: [
+        { type: 'update', taskId: 'p', updates: { notes: 'Updated note' } },
+        { type: 'reorder', taskIds: ['p'] },
+      ],
     });
   });
 });

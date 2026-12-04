@@ -11,6 +11,7 @@ export interface ParsedTask {
   isSubtask: boolean;
   depth: number;
   notes?: string;
+  preserveNotes?: boolean;
 }
 
 export interface TaskParseResult {
@@ -117,6 +118,18 @@ export const parseMarkdownWithErrors = (
     }
   }
 
+  // When an unparsed subtask swallows a more-indented line, it could belong to
+  // either the subtask or its parsed parent (e.g. a two-space-indented parent
+  // note serialized at four spaces), so preserve the parent's existing notes.
+  const markAmbiguousParentNotes = (): void => {
+    for (let j = parentStack.length - 1; j >= 0; j--) {
+      if (parentStack[j].taskIndex >= 0) {
+        tasks[parentStack[j].taskIndex].preserveNotes = true;
+        return;
+      }
+    }
+  };
+
   // Keep the place of a task whose identified row can't be parsed, so it isn't deleted.
   const addUnparsedRow = (
     lineIndex: number,
@@ -214,6 +227,8 @@ export const parseMarkdownWithErrors = (
         errors.push(`Skipping task with empty title at line ${i + 1}`);
         if (unparsedId && unparsedDepth <= 1) {
           addUnparsedRow(i, indentLevel, unparsedDepth, unparsedId, knownRootParent);
+        } else if (currentTaskIndex < 0 && depth > 1) {
+          markAmbiguousParentNotes();
         }
         continue;
       }
@@ -300,6 +315,8 @@ export const parseMarkdownWithErrors = (
           }
           tasks[currentTaskIndex].notes +=
             (tasks[currentTaskIndex].notes ? '\n' : '') + noteLine;
+        } else {
+          markAmbiguousParentNotes();
         }
       }
     } else if (line.trim()) {
@@ -317,6 +334,7 @@ export const parseMarkdownWithErrors = (
         currentTaskIndex = parentStack[parentStack.length - 1]?.taskIndex ?? -1;
       }
       if (currentTaskIndex < 0) {
+        markAmbiguousParentNotes();
         continue;
       }
       // Non-task line - add to current task's notes if it's not empty
