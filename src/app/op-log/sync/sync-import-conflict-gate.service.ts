@@ -71,6 +71,8 @@ const isCausalRepair = (op: Operation): boolean =>
  * on their own, or a counter spent on a rejected op such as a stale REPAIR
  * that was rebuilt. The two look the same, and skipping the first would lose
  * those edits, so both ask: a rebuilt REPAIR may ask needlessly (#12203).
+ * So may the author's next REPAIR after one this device skipped, as a skipped
+ * REPAIR never reaches the local clock.
  */
 const clocksCoverRepair = (repair: Operation, knownClocks: VectorClock[]): boolean => {
   if (Object.keys(repair.vectorClock).length >= MAX_VECTOR_CLOCK_SIZE) {

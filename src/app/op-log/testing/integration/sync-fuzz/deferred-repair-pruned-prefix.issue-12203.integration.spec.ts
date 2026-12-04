@@ -228,4 +228,23 @@ describe('#12203 deferred causal REPAIR over a pruned prefix', () => {
 
     await expectAskedKeepingWork(harness, a);
   }, 60_000);
+
+  // Same cost: a deferred REPAIR never reaches A's clock, so the author's next
+  // REPAIR looks like it carries an op A never saw.
+  it('asks for the next REPAIR from an author whose last one it deferred', async () => {
+    const { harness, a, b, run } = await setup();
+    await run(a, ['addProject', 'offline']);
+    await remoteRenameThenRepair(harness, b, run);
+    await harness.sync(a);
+    expect(harness.events).withContext('the first REPAIR is deferred').toEqual([]);
+
+    await run(a, ['addProject', 'offline2']);
+    await harness.sync(b);
+    await createRepairOn(harness, b, harness.server.latestSeq);
+    await harness.sync(b);
+
+    await harness.sync(a);
+
+    await expectAskedKeepingWork(harness, a);
+  }, 60_000);
 });

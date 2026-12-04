@@ -129,7 +129,7 @@ query is in #10397 (comment of 2026-09-30). It has not been run for this note.
   kept when they come after it, and dropped as already contained when they
   sit before it in the same batch (`sync-import-filter.service.ts:227-246`).
 - With meaningful pending work, the gate defers it
-  (`sync-import-conflict-gate.service.ts:248-258`). The deferred `REPAIR` is
+  (`sync-import-conflict-gate.service.ts:250-260`). The deferred `REPAIR` is
   then filtered out of the batch for good and the device validates its own
   state instead (`operation-log-sync.service.ts:1318-1326`, `:1371-1376`).
   The comment there gives the reason: "this client already applies every op
@@ -152,7 +152,9 @@ query is in #10397 (comment of 2026-09-30). It has not been run for this note.
   `REPAIR`'s author had not uploaded: its upload counts them as part of the
   snapshot and never sends them on their own, so deferring lost them too. A
   counter spent on a rejected op looks the same, so a `REPAIR` rebuilt after
-  a stale rejection can ask where deferring was safe.
+  a stale rejection can ask where deferring was safe. So can the author's
+  next `REPAIR` after one this device deferred, because a deferred `REPAIR`
+  never reaches the device's clock.
 
 ### Production numbers (from #9962, 2026-09-07 and 2026-09-10, not re-measured)
 
