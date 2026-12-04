@@ -43,10 +43,10 @@ until check_server; do
     echo "1. Container status:"
     "$(dirname "$0")/compose.sh" -f docker-compose.e2e.yaml -f docker-compose.yaml -f docker-compose.supersync.yaml ps -a
     echo ""
-    echo "3. Database health:"
+    echo "2. Database health:"
     "$(dirname "$0")/compose.sh" -f docker-compose.e2e.yaml -f docker-compose.yaml -f docker-compose.supersync.yaml exec -T db pg_isready -U supersync 2>&1 || echo "Database not ready"
     echo ""
-    echo "4. SuperSync logs (last 50 lines):"
+    echo "3. SuperSync logs (last 50 lines):"
     "$(dirname "$0")/compose.sh" -f docker-compose.e2e.yaml -f docker-compose.yaml -f docker-compose.supersync.yaml logs --tail=50 supersync
     echo ""
     exit 1
