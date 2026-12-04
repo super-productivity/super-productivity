@@ -246,6 +246,26 @@ describe('TaskElectronEffects', () => {
       });
     });
 
+    // timeEstimate defaults to 0. Dividing time spent by that yields Infinity,
+    // and the Electron clamp turns Infinity into a full bar.
+    it('should stay at zero when the tracked task has no estimate', () => {
+      const sub = effects.setTaskBarProgress$.subscribe();
+      actions$.next(
+        TimeTrackingActions.addTimeSpent({
+          task: { ...task, timeEstimate: 0 },
+          date: '2026-01-05',
+          duration: 1000,
+          isFromTrackingReminder: false,
+        }),
+      );
+      sub.unsubscribe();
+
+      expect(setProgressBarSpy).toHaveBeenCalledWith({
+        progress: 0,
+        progressBarMode: 'normal',
+      });
+    });
+
     it('should ignore time added to a task that is not being tracked', () => {
       store.overrideSelector(selectCurrentTaskId, 'OTHER');
       store.refreshState();

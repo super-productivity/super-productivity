@@ -15,6 +15,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { provideMockStore } from '@ngrx/store/testing';
 import { Observable, of, Subject } from 'rxjs';
 import { ReactiveFormsModule } from '@angular/forms';
+import { provideRouter } from '@angular/router';
 // FormlyConfigModule (not FormlyModule) is needed here to register custom
 // field types and validation within the TestBed injector.
 import { FormlyConfigModule } from '../../../ui/formly-config.module';
@@ -154,6 +155,7 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
       ],
       schemas: [NO_ERRORS_SCHEMA],
       providers: [
+        provideRouter([]),
         provideMockStore(),
         { provide: MatDialogRef, useValue: mockDialogRef },
         { provide: MatDialog, useValue: mockMatDialog },
@@ -901,6 +903,15 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
       });
       expect('repeatUntilDay' in normalized).toBe(true);
       expect(normalized.repeatUntilDay).toBeUndefined();
+    });
+
+    it('rounds a fractional deadlineOffsetDays so copies still get a deadline', async () => {
+      const fixture = await setupTestBed({ task: mockTask });
+      const normalized = (fixture.componentInstance as any)._normalizeMonthlyAnchor({
+        quickSetting: 'DAILY',
+        deadlineOffsetDays: 1.5,
+      });
+      expect(normalized.deadlineOffsetDays).toBe(2);
     });
   });
 

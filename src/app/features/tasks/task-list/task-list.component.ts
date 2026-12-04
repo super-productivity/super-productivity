@@ -1,4 +1,6 @@
+import { PLAINSPACE_PROJECT_ROWS } from '../../plainspace/plainspace-shared-task.model';
 import { TaskMultiDragService } from '../task-multi-drag.service';
+import { TaskGroupDragPreviewComponent } from '../task-group-drag-preview/task-group-drag-preview.component';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -117,10 +119,12 @@ export interface DropModelDataForList {
     CdkDragPreview,
     AsyncPipe,
     TranslatePipe,
+    TaskGroupDragPreviewComponent,
     forwardRef(() => TaskComponent),
   ],
 })
 export class TaskListComponent implements OnDestroy, AfterViewInit {
+  private readonly _projectRows = inject(PLAINSPACE_PROJECT_ROWS, { optional: true });
   readonly multiDrag = inject(TaskMultiDragService);
   private _taskService = inject(TaskService);
   private _workContextService = inject(WorkContextService);
@@ -137,7 +141,7 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
   private readonly _taskMultiSelectService = inject(TaskMultiSelectService);
   // Set inside a view's column: its lists order the view, not the open context.
   private readonly _viewTaskList = inject(VIEW_TASK_LIST, { optional: true });
-  // Group drags place a selection in the open project's lists. A view's rows
+  // Group drags place a selection in the open project's or tag's lists. A view's rows
   // move one at a time, whatever context was open before (it's stale there).
   protected readonly isInView = !!this._viewTaskList;
   protected readonly isTouchSelectionMode =
@@ -163,6 +167,10 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
   noTasksMsg = input<string | undefined>(undefined);
   isBacklog = input(false);
   isSubTaskList = input(false);
+  // Collapsed section headers render no rows, so a drop has no predecessor
+  // and would insert at the start. When set, that drop is anchored after this
+  // task instead (the section's last task id — the drop appends).
+  appendAfterTaskId = input<string>();
 
   currentTaskId = toSignal(this._taskService.currentTaskId$);
   dropModelDataForList = computed<DropModelDataForList>(() => {
@@ -174,8 +182,16 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
     };
   });
 
+  private readonly _tasksInScope = computed(() => {
+    const tasks = this.tasks() ?? [];
+    const rows = this._projectRows;
+    return rows && this.listId() !== 'PARENT'
+      ? tasks.filter((task) => !rows.hideNativeTask(task))
+      : tasks;
+  });
+
   filteredTasks = computed<TaskWithSubTasks[]>(() => {
-    const tasks = this.tasks();
+    const tasks = this._tasksInScope();
     if (this.listId() === 'PARENT') {
       return tasks;
     }
@@ -186,9 +202,9 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
   });
 
   doneTasksLength = computed(() => {
-    return this.tasks()?.filter((task) => task.isDone).length ?? 0;
+    return this._tasksInScope().filter((task) => task.isDone).length;
   });
-  allTasksLength = computed(() => this.tasks()?.length ?? 0);
+  allTasksLength = computed(() => this._tasksInScope().length);
 
   readonly dropList = viewChild(CdkDropList);
   private _clearDragPointerTracking: (() => void) | undefined;
@@ -506,34 +522,6 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
       return;
     }
 
-    // Grouped-by-tag view: dropping a task into a *different* tag group
-    // reassigns its tags instead of reordering. `groupTagId` is defined only for
-    // lists inside that view; a string is a retag target (a real tagId → move:
-    // drop the source tag, add the target; the NO_TAG_GROUP_ID sentinel → clear
-    // all tags), `null` an un-retaggable bucket ('Unknown tag'/ambiguous). A
-    // `null` target or reordering within one group falls through to the move below.
-    //
-    // NOTE: handled here, before _move() (which owns every other list-type
-    // dispatch). v1 limitations: drop position within the target group isn't
-    // preserved (the task takes the group's natural order), and a subtask
-    // dragged from a SUB list has groupTagId === undefined, so it falls through
-    // to convertToMainTask without acquiring the target tag.
-    const srcTagGroup = srcListData.groupTagId;
-    const targetTagGroup = targetListData.groupTagId;
-    if (
-      typeof targetTagGroup === 'string' &&
-      srcTagGroup !== undefined &&
-      targetTagGroup !== srcTagGroup
-    ) {
-      this.dropListService.blockAniTrigger$.next();
-      this._retagAcrossGroups(
-        srcTagGroup,
-        targetTagGroup,
-        draggedTask as TaskWithSubTasks,
-      );
-      return;
-    }
-
     const newIds = isGroupLeaderAtSamePosition
       ? [...targetListData.filteredTasks]
       : targetTask && targetTask.id !== draggedTask.id
@@ -583,8 +571,50 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
       newIds: newIds.map((t) => t.id),
     });
 
+    // Grouped-by-tag view: dropping a task into a *different* tag group
+    // reassigns its tags and places it at the drop slot. `groupTagId` is defined
+    // only for lists inside that view; a string is a retag target (a real tagId
+    // → move: drop the source tag, add the target; the NO_TAG_GROUP_ID sentinel
+    // → clear all tags), `null` an un-retaggable bucket ('Unknown tag'/ambiguous).
+    // A `null` target or reordering within one group takes the plain move below.
+    //
+    // A group lists its tasks in the work context's order, so the drop slot is
+    // kept by moving the task after its new neighbour in that order (#11921).
+    // Retag and move stay two existing ops on different entities (task, work
+    // context), as Overdue → Today does, so released clients replay both; if
+    // only the retag lands, the task just takes the group's natural position.
+    //
+    // NOTE: a subtask dragged from a SUB list has groupTagId === undefined, so it
+    // falls through to convertToMainTask without acquiring the target tag.
+    const srcTagGroup = srcListData.groupTagId;
+    const targetTagGroup = targetListData.groupTagId;
+    if (
+      typeof targetTagGroup === 'string' &&
+      srcTagGroup !== undefined &&
+      targetTagGroup !== srcTagGroup
+    ) {
+      this.dropListService.blockAniTrigger$.next();
+      this._retagAcrossGroups(
+        srcTagGroup,
+        targetTagGroup,
+        draggedTask as TaskWithSubTasks,
+      );
+      this._move(
+        draggedTask.id,
+        srcListData.listModelId,
+        targetListData.listModelId,
+        srcListData.listId,
+        targetListData.listId,
+        newIds.map((p) => p.id),
+        draggedTask as TaskWithSubTasks,
+      );
+      this._taskViewCustomizerService.setSort(DEFAULT_OPTIONS.sort);
+      return;
+    }
+
+    const orderedIds = newIds.map((task) => task.id);
     const groupOrderedIds = this._isListGroupDrag()
-      ? newIds.map((task) => task.id)
+      ? this._idsWithAppendAnchor(draggedTask.id, orderedIds)
       : null;
     if (
       groupOrderedIds &&
@@ -678,9 +708,28 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
     });
   }
 
+  /**
+   * Splice {@link appendAfterTaskId} in front of `movedId` so
+   * {@link getAnchorFromDragDrop} returns it. No-op when the input is unset,
+   * or when that id is already the moved item or already in the list.
+   */
+  private _idsWithAppendAnchor(movedId: string, ids: string[]): string[] {
+    const anchorId = this.appendAfterTaskId();
+    if (!anchorId || anchorId === movedId || ids.includes(anchorId)) {
+      return ids;
+    }
+    const index = ids.indexOf(movedId);
+    if (index < 0) {
+      return [anchorId, ...ids];
+    }
+    const next = [...ids];
+    next.splice(index, 0, anchorId);
+    return next;
+  }
+
   // Dispatches a drag-drop to the right list-type action (regular/backlog/
-  // section/subtask/overdue). NOTE: grouped-by-tag cross-group drops are
-  // handled earlier, in drop(), and never reach here (see the groupTagId branch).
+  // section/subtask/overdue). Grouped-by-tag cross-group drops retag in drop()
+  // first and then place the task here (see the groupTagId branch).
   private _move(
     taskId: string,
     src: DropListModelSource | string,
@@ -767,7 +816,10 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
       const srcIsSection = srcListId === 'PARENT' && !RESERVED_LIST_IDS.has(src);
 
       if (targetIsSection) {
-        const afterTaskId = getAnchorFromDragDrop(taskId, newOrderedIds);
+        const afterTaskId = getAnchorFromDragDrop(
+          taskId,
+          this._idsWithAppendAnchor(taskId, newOrderedIds),
+        );
         // Pass the source section explicitly so replay is deterministic.
         // `null` means the task wasn't in a section before the drag.
         const sourceSectionId = srcIsSection ? (src as string) : null;

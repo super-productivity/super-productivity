@@ -470,6 +470,45 @@ describe('shortSyntax', () => {
       expect(r?.taskChanges.dueWithTime).toBeDefined();
     });
 
+    it('should not read a number later in the title as an hour (e.g. "Ping @anna re issue 7")', async () => {
+      const now = new Date('2026-06-01T10:00:00');
+      const r = await shortSyntax(
+        { ...TASK, title: 'Ping @anna re issue 7' },
+        CONFIG,
+        undefined,
+        undefined,
+        now,
+      );
+
+      expect(r).toBeUndefined();
+    });
+
+    it('should not read a number later in the title as a deadline hour', async () => {
+      const now = new Date('2026-06-01T10:00:00');
+      const r = await shortSyntax(
+        { ...TASK, title: 'Fix !important step 2' },
+        DEADLINE_CONFIG,
+        undefined,
+        undefined,
+        now,
+      );
+
+      expect(r).toBeUndefined();
+    });
+
+    it('should not read an ordinal day as an hour (e.g. "Pay rent @15th")', async () => {
+      const now = new Date('2026-06-01T10:00:00');
+      const r = await shortSyntax(
+        { ...TASK, title: 'Pay rent @15th' },
+        CONFIG,
+        undefined,
+        undefined,
+        now,
+      );
+
+      expect(r).toBeUndefined();
+    });
+
     it('should not parse deadline syntax when there is no preceding space (e.g. Done!)', async () => {
       const t = {
         ...TASK,
@@ -566,6 +605,55 @@ describe('shortSyntax', () => {
       const r = await shortSyntax(t, CONFIG, ALL_TAGS);
 
       expect(r).toEqual(undefined);
+    });
+
+    // #12126: on a title edit, #words that are not parsed as tags must not clear the tags
+    it('should keep the tags in replace mode when the title starts with a numeric #', async () => {
+      const t = {
+        ...TASK,
+        title: '#5401 Example task edited',
+        tagIds: ['blu_id'],
+      };
+      const r = await shortSyntax(t, CONFIG, ALL_TAGS, undefined, undefined, 'replace');
+
+      expect(r).toEqual(undefined);
+    });
+
+    it('should keep the tags in replace mode for the issue references of an issue task', async () => {
+      const t = {
+        ...TASK,
+        issueId: '42',
+        title: '#42 Fix regression from #1234',
+        tagIds: ['blu_id', 'bla_id'],
+      };
+      const r = await shortSyntax(t, CONFIG, ALL_TAGS, undefined, undefined, 'replace');
+
+      expect(r).toEqual(undefined);
+    });
+
+    it('should keep the tags in replace mode when a # is glued to a word', async () => {
+      const t = {
+        ...TASK,
+        title: 'Fun title#blu',
+        tagIds: ['bla_id'],
+      };
+      const r = await shortSyntax(t, CONFIG, ALL_TAGS, undefined, undefined, 'replace');
+
+      expect(r).toEqual(undefined);
+    });
+
+    it('should still replace the tags in replace mode when a real tag follows a numeric #', async () => {
+      const t = {
+        ...TASK,
+        title: '#5401 Example task #blu',
+        tagIds: ['bla_id'],
+      };
+      const r = await shortSyntax(t, CONFIG, ALL_TAGS, undefined, undefined, 'replace');
+
+      expect(r?.taskChanges).toEqual({
+        title: '#5401 Example task',
+        tagIds: ['blu_id'],
+      });
     });
 
     it('should still parse non-numeric existing #tags in issue task titles', async () => {
@@ -3945,8 +4033,9 @@ describe('shortSyntax nth weekday (@2monday)', () => {
 
   it('should not consume a word the weekday only prefixes ("@2monx")', async () => {
     const r = await parse('Task @2monx');
-    // Not an nth weekday; the numeric fallback still handles it as before
-    expect(r?.taskChanges.title).toBe('Task monx');
+    // Not an nth weekday, and digits glued to letters are no hour either, so
+    // the token stays in the title as typed
+    expect(r).toBeUndefined();
   });
 
   it('should also support the deadline form ("!2monday")', async () => {

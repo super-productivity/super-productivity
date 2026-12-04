@@ -270,7 +270,9 @@ export class TaskElectronEffects {
         // progress below keeps the bar meaningful there.
         filter(([a, isOwnedByFocusSession]) => !isOwnedByFocusSession),
         tap(([{ task }]) => {
-          const progress = task.timeSpent / task.timeEstimate;
+          // Zero is the model default. Dividing by it is Infinity, which the
+          // progress IPC clamp turns into a full OS bar.
+          const progress = task.timeEstimate > 0 ? task.timeSpent / task.timeEstimate : 0;
           window.ea.setProgressBar({
             progress,
             progressBarMode: 'normal',

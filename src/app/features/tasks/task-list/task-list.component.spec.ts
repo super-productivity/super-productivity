@@ -1,3 +1,4 @@
+import { PLAINSPACE_PROJECT_ROWS } from '../../plainspace/plainspace-shared-task.model';
 import { TaskMultiDragService } from '../task-multi-drag.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TaskListComponent } from './task-list.component';
@@ -83,6 +84,13 @@ describe('TaskListComponent', () => {
       imports: [TaskListComponent, NoopAnimationsModule],
       providers: [
         {
+          provide: PLAINSPACE_PROJECT_ROWS,
+          useValue: {
+            ownerLabel: () => undefined,
+            hideNativeTask: (task: Task) => task.id === 'foreign-child',
+          },
+        },
+        {
           provide: TaskMultiDragService,
           useValue: {
             ids: () => [],
@@ -144,6 +152,21 @@ describe('TaskListComponent', () => {
     fixture.componentRef.setInput('listId', 'PARENT');
     fixture.componentRef.setInput('listModelId', 'UNDONE');
     fixture.detectChanges();
+  });
+
+  it('filters shared subtask rows without changing the full tree used by native actions', () => {
+    const own = { id: 'own-child' } as TaskWithSubTasks;
+    const foreign = { id: 'foreign-child', isDone: true } as TaskWithSubTasks;
+    const children = [own, foreign];
+    fixture.componentRef.setInput('listId', 'SUB');
+    fixture.componentRef.setInput('listModelId', 'parent');
+    fixture.componentRef.setInput('tasks', children);
+    expect(component.filteredTasks()).toEqual([own]);
+    expect(component.allTasksLength()).toBe(1);
+    expect(component.doneTasksLength()).toBe(0);
+    expect(component.tasks()).toBe(children);
+    expect(component.tasks()).toEqual([own, foreign]);
+    fixture.componentRef.setInput('tasks', []);
   });
 
   describe("a view's lists (VIEW / VIEW_DONE)", () => {
@@ -926,6 +949,18 @@ describe('TaskListComponent', () => {
       expect(args[2]).toBeNull();
     });
 
+    it('anchors a section drop after appendAfterTaskId when the rendered list has no predecessor', () => {
+      fixture.componentRef.setInput('appendAfterTaskId', 'already-there');
+      callMove('task1', 'UNDONE', 'section-x', 'PARENT', 'PARENT', ['task1']);
+
+      const args = sectionServiceMock.addTaskToSection.calls.mostRecent().args;
+      expect(args[0]).toBe('section-x');
+      expect(args[1]).toBe('task1');
+      expect(args[2]).toBe('already-there');
+      expect(args[3]).toBeNull();
+      fixture.componentRef.setInput('appendAfterTaskId', undefined);
+    });
+
     it('routes a section -> no-section drag to removeTaskFromSection with workContext anchor', () => {
       callMove('task1', 'section-from', 'UNDONE', 'PARENT', 'PARENT', [
         'before-anchor',
@@ -1000,6 +1035,7 @@ describe('TaskListComponent', () => {
       }) as unknown as Parameters<TaskListComponent['drop']>[0];
 
     beforeEach(() => {
+      fixture.componentRef.setInput('appendAfterTaskId', undefined);
       spyOn(component.multiDrag, 'ids').and.returnValue(['t1', 't2', 't3']);
       spyOn(component.multiDrag, 'isListGroupDrag').and.returnValue(true);
       spyOn(component.multiDrag, 'canDrop').and.returnValue(true);
@@ -1011,6 +1047,15 @@ describe('TaskListComponent', () => {
       await component.drop(groupEvent({ x: 300, y: 325 }));
       expect(moveGroup).toHaveBeenCalledOnceWith('section', 't1', ['t1']);
       expect(store.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('appends a group drop after appendAfterTaskId when the rendered list is empty', async () => {
+      fixture.componentRef.setInput('appendAfterTaskId', 'already-there');
+      await component.drop(groupEvent({ x: 300, y: 325 }));
+      expect(moveGroup).toHaveBeenCalledOnceWith('section', 't1', [
+        'already-there',
+        't1',
+      ]);
     });
 
     it('keeps the actual destination order when the group leader stays at the same index', async () => {
@@ -1233,8 +1278,8 @@ describe('TaskListComponent', () => {
   });
 
   // Grouped-by-tag view: a task dragged into a DIFFERENT tag group has its tags
-  // reassigned (move: drop the source group's tag, add the target's) instead of
-  // being reordered. groupTagId is undefined outside that view, null for a
+  // reassigned (move: drop the source group's tag, add the target's) and is
+  // placed at the drop slot (#11921). groupTagId is undefined outside that view, null for a
   // no-single-tag bucket ('No tag' / 'Unknown tag' / duplicate-titled).
   describe('drop() tag-group retag', () => {
     type GroupListData = {
@@ -1295,8 +1340,95 @@ describe('TaskListComponent', () => {
       const [task, newTags] = taskService.updateTags.calls.mostRecent().args;
       expect(task.id).toBe('t1');
       expect(newTags).toEqual(['tagC', 'tagB']);
-      // Retag short-circuits the reorder path.
-      expect(store.dispatch).not.toHaveBeenCalled();
+    });
+
+    // #11921: the retagged task lands at the drop slot, not at the group's end.
+    const movedAfter = (): (string | null)[] =>
+      (store.dispatch as jasmine.Spy).calls
+        .allArgs()
+        .map((args) => args[0])
+        .filter((a) => a.type === moveTaskInTodayList.type)
+        .map((a) => a.afterTaskId);
+
+    it('places the retagged task before the row it was dropped on', async () => {
+      await component.drop(
+        dropEvent({
+          previous: undoneGroup(NO_TAG_GROUP_ID),
+          target: undoneGroup('tagB', [{ id: 'b1' }, { id: 'b2' }, { id: 'b3' }]),
+          dragged: { id: 't1', parentId: null, tagIds: [] },
+          currentIndex: 2,
+        }),
+      );
+
+      expect(taskService.updateTags).toHaveBeenCalledTimes(1);
+      expect(movedAfter()).toEqual(['b2']);
+    });
+
+    it('places the retagged task first when dropped on the first row', async () => {
+      await component.drop(
+        dropEvent({
+          previous: undoneGroup('tagA'),
+          target: undoneGroup('tagB', [{ id: 'b1' }, { id: 'b2' }]),
+          dragged: { id: 't1', parentId: null, tagIds: ['tagA'] },
+          currentIndex: 0,
+        }),
+      );
+
+      expect(movedAfter()).toEqual([null]);
+    });
+
+    it('places the retagged task last when dropped below the last row', async () => {
+      await component.drop(
+        dropEvent({
+          previous: undoneGroup('tagA'),
+          target: undoneGroup('tagB', [{ id: 'b1' }, { id: 'b2' }]),
+          dragged: { id: 't1', parentId: null, tagIds: ['tagA'] },
+          currentIndex: 2,
+        }),
+      );
+
+      expect(movedAfter()).toEqual(['b2']);
+    });
+
+    it('moves within the active tag context, keeping the context tag', async () => {
+      await component.drop(
+        dropEvent({
+          previous: undoneGroup(NO_TAG_GROUP_ID),
+          target: undoneGroup('tagB', [{ id: 'b1' }, { id: 'b2' }]),
+          dragged: { id: 't1', parentId: null, tagIds: ['test-context'] },
+          currentIndex: 1,
+        }),
+      );
+
+      const [, newTags] = taskService.updateTags.calls.mostRecent().args;
+      expect(newTags).toEqual(['test-context', 'tagB']);
+      const move = (store.dispatch as jasmine.Spy).calls
+        .allArgs()
+        .map((args) => args[0])
+        .find((a) => a.type === moveTaskInTodayList.type);
+      expect(move).toEqual(
+        jasmine.objectContaining({
+          taskId: 't1',
+          afterTaskId: 'b1',
+          workContextId: 'test-context',
+          workContextType: 'TAG',
+        }),
+      );
+    });
+
+    it('retags before it moves', async () => {
+      const order: string[] = [];
+      taskService.updateTags.and.callFake(() => order.push('retag'));
+      (store.dispatch as jasmine.Spy).and.callFake(() => order.push('move'));
+      await component.drop(
+        dropEvent({
+          previous: undoneGroup('tagA'),
+          target: undoneGroup('tagB', [{ id: 'b1' }]),
+          dragged: { id: 't1', parentId: null, tagIds: ['tagA'] },
+        }),
+      );
+
+      expect(order).toEqual(['retag', 'move']);
     });
 
     it('adds the target tag when dragging out of the "No tag" bucket (no removal)', async () => {
@@ -1326,7 +1458,7 @@ describe('TaskListComponent', () => {
       const [task, newTags] = taskService.updateTags.calls.mostRecent().args;
       expect(task.id).toBe('t1');
       expect(newTags).toEqual([]);
-      expect(store.dispatch).not.toHaveBeenCalled();
+      expect(movedAfter()).toEqual([null]);
     });
 
     it('keeps the active tag when dropping onto "No tag" inside that tag view (#9630)', async () => {
@@ -1355,6 +1487,7 @@ describe('TaskListComponent', () => {
       const [, newTags] = taskService.updateTags.calls.mostRecent().args;
       // Source 'tagA' dropped, 'tagB' appended → duplicate left for updateTags to collapse.
       expect(newTags).toEqual(['tagB', 'tagB']);
+      expect(movedAfter()).toEqual([null]);
     });
 
     it('adds the target tag (no removal) when dragging from an ambiguous/unknown source bucket (src null)', async () => {

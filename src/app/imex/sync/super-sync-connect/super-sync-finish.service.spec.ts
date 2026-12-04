@@ -8,6 +8,7 @@ import {
   SyncStatusChangePayload,
 } from '../../../op-log/sync-providers/provider-manager.service';
 import { SyncProviderId } from '../../../op-log/sync-providers/provider.const';
+import { SYNC_CATCH_UP_DIALOG_ID } from '../../../op-log/sync/sync-catch-up-progress.service';
 import { DialogSyncFinishedComponent } from '../dialog-sync-finished/dialog-sync-finished.component';
 import { SyncWrapperService } from '../sync-wrapper.service';
 import { SuperSyncFinishService } from './super-sync-finish.service';
@@ -94,6 +95,13 @@ describe('SuperSyncFinishService', () => {
     expect(matDialog.open).not.toHaveBeenCalled();
 
     matDialog.openDialogs = [];
+    syncEnds();
+    expect(matDialog.open).toHaveBeenCalledTimes(1);
+  }));
+
+  it('is not held back by the download progress dialog', fakeAsync(() => {
+    matDialog.openDialogs = [{ id: SYNC_CATCH_UP_DIALOG_ID }];
+    service.arm();
     syncEnds();
     expect(matDialog.open).toHaveBeenCalledTimes(1);
   }));

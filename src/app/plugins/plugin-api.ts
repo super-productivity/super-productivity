@@ -12,6 +12,7 @@ import {
   PluginAppState,
   PluginBaseCfg,
   PluginCreateTaskData,
+  PluginTaskRepeatCfgSchedule,
   PluginUpdateTaskOptions,
   PluginHeaderBtnCfg,
   PluginHookHandler,
@@ -19,6 +20,7 @@ import {
   PluginManifest,
   PluginMenuEntryCfg,
   PluginTaskContextMenuEntryCfg,
+  PluginTaskDetailBlockCfg,
   PluginNodeScriptRequest,
   PluginNodeScriptResult,
   PluginRequestOptions,
@@ -130,6 +132,10 @@ export class PluginAPI implements PluginAPIInterface {
     this.#boundMethods.registerTaskContextMenuEntry(cfg);
   }
 
+  registerTaskDetailBlock(cfg: PluginTaskDetailBlockCfg): void {
+    this.#boundMethods.registerTaskDetailBlock(cfg);
+  }
+
   registerConfigHandler(handler: () => void): void {
     PluginLog.log(`Plugin ${this.#pluginId} registered config handler`);
     this.#boundMethods.registerConfigHandler(handler);
@@ -210,6 +216,11 @@ export class PluginAPI implements PluginAPIInterface {
   async stopTracking(): Promise<void> {
     PluginLog.log(`Plugin ${this.#pluginId} stopped tracking`);
     return this.#boundMethods.stopTracking();
+  }
+
+  async openProject(projectId: string): Promise<void> {
+    PluginLog.log(`Plugin ${this.#pluginId} opened a project`, { projectId });
+    return this.#boundMethods.openProject(projectId);
   }
 
   async getTasks(): Promise<Task[]> {
@@ -305,6 +316,24 @@ export class PluginAPI implements PluginAPIInterface {
   async updateTag(tagId: string, updates: Partial<Tag>): Promise<void> {
     PluginLog.log(`Plugin ${this.#pluginId} requested to update tag ${tagId}`);
     return this.#pluginBridge.updateTag(tagId, updates as Partial<TagCopy>);
+  }
+
+  async addTaskRepeatCfg(
+    taskId: string,
+    schedule?: PluginTaskRepeatCfgSchedule,
+  ): Promise<string> {
+    PluginLog.log(`Plugin ${this.#pluginId} requested to add repeat config to ${taskId}`);
+    return this.#boundMethods.addTaskRepeatCfg(taskId, schedule);
+  }
+
+  async updateTaskRepeatCfg(
+    repeatCfgId: string,
+    updates: PluginTaskRepeatCfgSchedule,
+  ): Promise<void> {
+    PluginLog.log(
+      `Plugin ${this.#pluginId} requested to update repeat config ${repeatCfgId}`,
+    );
+    return this.#boundMethods.updateTaskRepeatCfg(repeatCfgId, updates);
   }
 
   async reorderTasks(

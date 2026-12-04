@@ -3,10 +3,13 @@ import { SyncLog } from '../../../core/log';
 import {
   ConnectPollAnswer,
   ConnectRequest,
+  ConnectHttpError,
   ConnectUnsupportedError,
   connectNativeHttp,
   createConnectRequest,
   MAX_SIGN_IN_WAIT_MS,
+  NATIVE_CONNECT_TIMEOUT_MS,
+  NATIVE_READ_TIMEOUT_MS,
   pollConnectRequest,
   PollLoopDeps,
   waitForApproval,
@@ -79,6 +82,15 @@ describe('SuperSync browser sign-in API', () => {
       expect(error).toEqual(jasmine.any(Error));
       expect(error).not.toEqual(jasmine.any(ConnectUnsupportedError));
     });
+
+    for (const status of [400, 403, 429]) {
+      it(`reports HTTP ${status} as an answer from the server, with its status`, async () => {
+        fetchSpy.and.resolveTo(jsonResponse(status, {}));
+        const error = await createConnectRequest(BASE, DEVICE).catch((e) => e);
+        expect(error).toEqual(jasmine.any(ConnectHttpError));
+        expect(error.status).toBe(status);
+      });
+    }
 
     it('keeps the poll interval within 1 s and 60 s', async () => {
       fetchSpy.and.resolveTo(jsonResponse(200, { ...created, pollIntervalMs: 5 }));
@@ -153,6 +165,8 @@ describe('SuperSync browser sign-in API', () => {
       expect(opts.url).toBe(`${BASE}/api/connect/requests`);
       expect(opts.method).toBe('POST');
       expect(JSON.parse(opts.data)).toEqual(DEVICE);
+      expect(opts.connectTimeout).toBe(NATIVE_CONNECT_TIMEOUT_MS);
+      expect(opts.readTimeout).toBe(NATIVE_READ_TIMEOUT_MS);
     });
 
     it('keeps the server-without-sign-in and HTML handling', async () => {
@@ -177,6 +191,9 @@ describe('SuperSync browser sign-in API', () => {
         status: 'approved',
         token: 'jwt',
       });
+      const firstOpts = httpSpy.calls.first().args[0];
+      expect(firstOpts.connectTimeout).toBe(NATIVE_CONNECT_TIMEOUT_MS);
+      expect(firstOpts.readTimeout).toBe(NATIVE_READ_TIMEOUT_MS);
       // eslint-disable-next-line @typescript-eslint/naming-convention
       httpSpy.and.resolveTo({ status: 429, data: {}, headers: { 'retry-after': '7' } });
       expect(await pollConnectRequest(BASE, request)).toEqual({

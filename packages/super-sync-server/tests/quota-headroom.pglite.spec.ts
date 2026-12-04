@@ -489,6 +489,75 @@ describe('monitor quota SQL (PGlite)', () => {
     );
   });
 
+  const logged = (): string => consoleLog.mock.calls.flat().join('\n');
+
+  // Without either index a growth lookup reads an account's whole window or
+  // history, which is what timed out on the hosted instance (2026-11-27).
+  it.each([
+    [
+      'missing',
+      'operations_user_id_full_state_server_seq_idx',
+      'DROP INDEX operations_user_id_full_state_server_seq_idx',
+      `CREATE INDEX operations_user_id_full_state_server_seq_idx
+         ON operations (user_id, server_seq)
+         WHERE op_type IN ('SYNC_IMPORT', 'BACKUP_IMPORT', 'REPAIR')`,
+    ],
+    [
+      'invalid',
+      'operations_user_id_received_at_server_seq_idx',
+      `UPDATE pg_index SET indisvalid = false
+         WHERE indexrelid = 'operations_user_id_received_at_server_seq_idx'::regclass`,
+      `UPDATE pg_index SET indisvalid = true
+         WHERE indexrelid = 'operations_user_id_received_at_server_seq_idx'::regclass`,
+    ],
+  ])(
+    'skips the projection without reading operations when an index is %s',
+    async (_state, index, breakSql, restoreSql) => {
+      await db.exec(breakSql);
+      try {
+        const { showQuotaHeadroom } = await import('../scripts/quota-headroom');
+        await showQuotaHeadroom([], NOW);
+        expect(tables()).toHaveLength(1);
+        expect(logged()).toContain(
+          `Projection skipped: index ${index} is missing or invalid`,
+        );
+        expect(renderedQueries().some((q) => /\boperations\b/.test(q))).toBe(false);
+      } finally {
+        await db.exec(restoreSql);
+      }
+    },
+  );
+
+  it('skips the projection with a clear message when it hits statement_timeout', async () => {
+    const { Prisma } = await import('@prisma/client');
+    const runQuery = mocks.prisma.$queryRaw.getMockImplementation()!;
+    mocks.prisma.$queryRaw.mockImplementation(async (strings, ...values) => {
+      if (strings.join('?').includes('first_in_window')) {
+        throw new Prisma.PrismaClientKnownRequestError('timeout', {
+          code: 'P2010',
+          clientVersion: 'test',
+          meta: {
+            code: '57014',
+            message: 'canceling statement due to statement timeout',
+          },
+        });
+      }
+      return runQuery(strings, ...values);
+    });
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const { showQuotaHeadroom } = await import('../scripts/quota-headroom');
+      await showQuotaHeadroom([], NOW);
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(tables()).toHaveLength(1);
+      expect(logged()).toContain(
+        'Projection skipped: estimating growth for up to 200 accounts (MONITOR_SCOPE_USERS) exceeded statement_timeout',
+      );
+    } finally {
+      mocks.prisma.$queryRaw.mockImplementation(runQuery);
+    }
+  });
+
   it('runs through the monitor CLI', async () => {
     const previousArgv = process.argv;
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);

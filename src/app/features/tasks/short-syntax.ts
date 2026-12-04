@@ -833,9 +833,14 @@ const parseTagChanges = (
         }
       });
 
+      const hasTagTokens =
+        regexTagTitlesTrimmedAndFiltered.length > 0 || multiWordTagIds.length > 0;
+
       if (mode === 'replace') {
-        // Check if arrays arent the same
+        // Only #words parsed as tags replace the tags: a title whose #words are
+        // all skipped (e.g. a leading "#5401") keeps them (#12126)
         if (
+          hasTagTokens &&
           !(
             task.tagIds.length === matchingTagIds.length &&
             task.tagIds.every((val, i) => val === matchingTagIds[i])
@@ -855,7 +860,7 @@ const parseTagChanges = (
         }
       }
 
-      if (regexTagTitlesTrimmedAndFiltered.length || multiWordTagIds.length) {
+      if (hasTagTokens) {
         regexTagTitlesTrimmedAndFiltered.forEach((tagTitle) => {
           const matchedText = `${CH_TAG}${tagTitle}`;
           const start = tracked.text.indexOf(matchedText);
@@ -1048,9 +1053,13 @@ const parseShortSyntaxDate = async (
       }
     }
 
-    const simpleMatch = rr[0].match(/\d+/);
-    if (simpleMatch && simpleMatch[0] && typeof +simpleMatch[0] === 'number') {
-      const nr = +simpleMatch[0];
+    // Only a bare hour right after the trigger ("@12", "@ 4", "lunch@12"). A
+    // number further into the match belongs to the title ("Ping @anna re
+    // issue 7" must not become "Ping" at 07:00), and digits glued to letters
+    // are no hour ("@15th" must not become 15:00 with "th" left behind).
+    const simpleMatch = rr[0].match(/^.\s*(\d+)(?![\p{L}\p{N}])/u);
+    if (simpleMatch) {
+      const nr = +simpleMatch[1];
       if (nr <= 24) {
         const due = new Date(
           now.getFullYear(),
@@ -1067,10 +1076,7 @@ const parseShortSyntaxDate = async (
           due.setDate(due.getDate() + 1);
         }
 
-        const matchIndex = simpleMatch.index as number;
-        const matchText = simpleMatch[0];
-        const textToReplace = rr[0].substring(0, matchIndex + matchText.length);
-        const ranges = consume(textToReplace);
+        const ranges = consume(simpleMatch[0]);
 
         if (isDeadline) {
           return {

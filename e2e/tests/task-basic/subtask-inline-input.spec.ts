@@ -160,4 +160,55 @@ test.describe('Subtask inline input', () => {
     await expect(parentTask.locator('.e2e-add-subtask-input')).toHaveCount(0);
     await expect(parentTask.locator('.sub-tasks task')).toHaveCount(0);
   });
+
+  // With a typed draft open in the detail panel, clicking the panel's "Add
+  // subtask" button again adds the typed subtask (like the draft's own submit
+  // button) and keeps the draft open and focused for the next one.
+  test('adds the typed draft when "Add subtask" is clicked again in the detail panel', async ({
+    page,
+    workViewPage,
+    taskPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    await workViewPage.addTask('Parent task');
+
+    await taskPage.openTaskDetail(taskPage.getTaskByText('Parent task'));
+    const panel = page.locator('task-detail-panel');
+    // Let the panel's deferred open-time auto-focus land first (see
+    // planner-add-subtask-from-detail.spec.ts).
+    await expect
+      .poll(async () =>
+        page.evaluate(() => !!document.activeElement?.closest('task-detail-panel')),
+      )
+      .toBe(true);
+
+    // The sub-task section starts collapsed; expand it to reveal the button.
+    await panel
+      .locator('mat-expansion-panel-header')
+      .filter({ hasText: 'Subtasks' })
+      .click();
+
+    const addSubtaskBtn = panel.locator('.add-btn-wrapper button');
+    await addSubtaskBtn.click();
+
+    const draftInput = panel.locator('.e2e-add-subtask-input');
+    await expect(draftInput).toBeFocused();
+    await draftInput.fill('First subtask');
+
+    await addSubtaskBtn.click();
+
+    await expect(panel.locator('.sub-tasks task task-title')).toHaveText([
+      'First subtask',
+    ]);
+    await expect(draftInput).toHaveValue('');
+    await expect(draftInput).toBeFocused();
+
+    await draftInput.fill('Second subtask');
+    await addSubtaskBtn.click();
+
+    await expect(panel.locator('.sub-tasks task task-title')).toHaveText([
+      'First subtask',
+      'Second subtask',
+    ]);
+  });
 });
