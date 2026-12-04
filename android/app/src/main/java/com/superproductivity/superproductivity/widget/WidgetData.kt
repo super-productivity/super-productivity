@@ -77,8 +77,8 @@ sealed interface WidgetHeader {
 
 /**
  * Native end of the `widget_data` KeyValStore contract. The writer is Angular's
- * WidgetDataService; the blob shape is defined by AndroidWidgetData in
- * src/app/features/android/android-widget.model.ts — keep both ends in sync and
+ * WidgetDataService; the blob shape is defined by WidgetData in
+ * src/app/features/widget/widget-data.model.ts — keep both ends in sync and
  * bump `v` on breaking changes.
  */
 object WidgetData {
@@ -102,7 +102,7 @@ object WidgetData {
 
     /**
      * @param pendingDoneTargets per-task done-state targets queued via
-     * [WidgetDoneQueue] but not yet applied by Angular — overlaid so a checkbox
+     * [WidgetDoneQueue] but not yet acknowledged by Angular — overlaid so a checkbox
      * tap is reflected immediately even while the app process is dead.
      * @param selectedProjectId the project this widget instance shows, or null for
      * Today. An id missing from the snapshot (deleted, archived or hidden project,

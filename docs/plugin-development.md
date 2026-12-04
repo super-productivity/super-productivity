@@ -66,7 +66,7 @@ PluginAPI.registerHeaderButton({
 node scripts/pack.mjs   # writes plugin.zip and prints its SHA-256
 ```
 
-In the app: **Settings → Plugins → Choose Plugin File** → `plugin.zip`. Use a
+In the app: **Settings → Plugins → Community → Install from file** → `plugin.zip`. Use a
 test instance, not your real data — for example
 [test-app.super-productivity.com](https://test-app.super-productivity.com).
 
@@ -648,6 +648,32 @@ most 80 characters; add a short plugin-specific prefix yourself when disambiguat
 needed. Re-registering the same `id` replaces the previous entry, and all entries are
 removed when the plugin unloads.
 
+#### Task Detail Blocks
+
+Register a block in `plugin.js`. Include `index.html` and set `"iFrame": true`
+in the manifest. Set `"isSkipMenuEntry": true` if the plugin has no standalone
+view. Feature-detect the registration method when supporting older versions.
+
+```javascript
+PluginAPI.registerTaskDetailBlock?.({ id: 'summary', label: 'Task summary' });
+```
+
+In `index.html`, use the task ID supplied to this iframe.
+
+```html
+<p id="summary"></p>
+<script>
+  const context = PluginAPI.cfg.taskDetail;
+  if (context?.blockId === 'summary') {
+    document.getElementById('summary').textContent = `Task ID: ${context.taskId}`;
+  }
+</script>
+```
+
+The section appears after tags and starts collapsed. Opening it mounts an iframe.
+Closing it or switching tasks destroys the iframe. The registration lasts
+until the plugin unloads. Reusing an ID within a plugin replaces its label.
+
 #### Side Panel Button
 
 ```javascript
@@ -1133,7 +1159,7 @@ If you create a useful plugin, consider:
 
 ### Get Listed in the App
 
-Settings → Plugins shows a **Community Plugins** list read from
+The **Community** tab of Settings → Plugins shows a **Community Plugins** list read from
 [community-plugins.json](../src/assets/community-plugins.json), which ships with
 the app. To be listed, open a PR that adds an entry:
 
@@ -1154,7 +1180,7 @@ the app. To be listed, open a PR that adds an entry:
 ```
 
 - `id` and `release` are optional. Without them the entry links to your page and
-  users install the ZIP by hand (Settings → Plugins → Choose Plugin File).
+  users install the ZIP by hand (Settings → Plugins → Community → Install from file).
 - `id` must equal the `id` in your `manifest.json`. With it, the list shows
   **Installed** for users who have the plugin.
 - With `release`, the list shows an **Install** button. The app downloads

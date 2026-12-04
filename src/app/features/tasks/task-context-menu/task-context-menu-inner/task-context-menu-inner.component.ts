@@ -46,6 +46,7 @@ import {
 import { Project } from '../../../project/project.model';
 import { TaskService } from '../../task.service';
 import { TaskSchedulingService } from '../../task-scheduling.service';
+import { findTaskFocusTarget } from '../../../../core-ui/layout/layout.service';
 import { MatDialog } from '@angular/material/dialog';
 import { IssueService } from '../../../issue/issue.service';
 import { SnackService } from '../../../../core/snack/snack.service';
@@ -95,6 +96,8 @@ import { MenuTreeService } from '../../../menu-tree/menu-tree.service';
 import { SelectOptionRowComponent } from '../../../../ui/select-option-row/select-option-row.component';
 import { AddSubtaskInputService } from '../../add-subtask-input/add-subtask-input.service';
 import { TaskDuplicateService } from '../../task-duplicate.service';
+import { IS_ELECTRON } from '../../../../app.constants';
+import { buildOpenTaskUrl } from '../../../../../../electron/shared-with-frontend/open-task-url';
 import { TaskMoveToProjectService } from '../../task-move-to-project.service';
 import { TaskMultiSelectService } from '../../task-multi-select.service';
 import {
@@ -163,6 +166,8 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
 
   protected readonly isTouchActive = isTouchActive;
   protected readonly T = T;
+  /** Only desktop registers the `superproductivity://` scheme a link opens with. */
+  protected readonly isElectron = IS_ELECTRON;
   // Weekday names instead of "Tomorrow"/"Next week" keep every label on one
   // line in the narrow menu row; the tooltips keep the full wording. Matches
   // the dates quickAccessBtnClick schedules: tomorrow and the week's first day.
@@ -398,7 +403,7 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
         return;
       }
 
-      const taskElement = document.getElementById(`t-${this.task.id}`);
+      const taskElement = findTaskFocusTarget(this.task.id);
       if (taskElement) {
         // Restore focus to the acted-on task (keyboard continuity) WITHOUT
         // scrolling: an action that relocates the task (e.g. Overdue -> Today)
@@ -634,6 +639,19 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
     this._taskDuplicateService.duplicate(taskWithSubtasks);
   }
 
+  /**
+   * Copies a `superproductivity://open-task?id=` link (wiki 3.01 §4) so the
+   * task can be referenced from notes or other tools.
+   */
+  async copyTaskLink(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(buildOpenTaskUrl(this.task.id));
+      this._snackService.open(T.GLOBAL_SNACK.COPY_TO_CLIPPBOARD);
+    } catch {
+      this._snackService.open({ type: 'ERROR', msg: T.PS.FAILED_TO_COPY_TO_CLIPBOARD });
+    }
+  }
+
   moveToTop(): void {
     const view = this._viewHostForRow();
     if (view) {
@@ -769,7 +787,7 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
   }
 
   private _highlightSourceTask(): void {
-    const taskEl = document.getElementById(`t-${this.task.id}`);
+    const taskEl = findTaskFocusTarget(this.task.id);
     if (!taskEl) {
       return;
     }

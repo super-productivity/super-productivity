@@ -282,7 +282,7 @@ jobs:
     name: 'Publish PR #${{ needs.discover.outputs.pr_number }} (${{ needs.discover.outputs.head_sha }})'
     needs: [discover, validate]
     if: needs.validate.outputs.validated == 'true'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     permissions:
       actions: read
@@ -392,7 +392,7 @@ jobs:
           tools/assert-ios-app-group-entitlements.sh "$RUNNER_TEMP/ipa-check/Payload/App.app"
 
       - name: Set up Ruby and fastlane
-        uses: ruby/setup-ruby@f9c4492e86def3e644ab32a0ef185eda5b0c20d0 # v1.342.0
+        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           ruby-version: '3.3'
           bundler-cache: true
