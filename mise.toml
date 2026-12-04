@@ -1,3 +1,2 @@
-[tools]
-node = "{{ read_file(path='.nvmrc') | trim | trim_start(pat='v') }}"
-npm = "{{ read_file(path='package.json') | split(pat='\"packageManager\": \"npm@') | last | split(pat='\"') | first }}"
+[settings]
+idiomatic_version_file_enable_tools = ["node", "npm"]
