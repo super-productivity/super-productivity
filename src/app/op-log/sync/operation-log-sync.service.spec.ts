@@ -1234,6 +1234,10 @@ describe('OperationLogSyncService', () => {
           } as unknown as OperationLogEntry;
 
           // ── Cycle 1: upload with a piggybacked causal REPAIR ──
+          // This device already holds every op the REPAIR was built from.
+          (
+            TestBed.inject(VectorClockService) as jasmine.SpyObj<VectorClockService>
+          ).getCurrentVectorClock.and.resolveTo({ clientB: 7 });
           opLogStoreSpy.getUnsynced.and.resolveTo([meaningfulPendingEntry]);
           // markSynced drains the pending set — mirror that in the store spy so
           // cycle 2 sees what a real store would report.

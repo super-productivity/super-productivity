@@ -134,7 +134,7 @@ query is in #10397 (comment of 2026-09-30). It has not been run for this note.
   state instead (`operation-log-sync.service.ts:1356-1362`, `:1411-1415`).
   The comment there gives the reason: "this client already applies every op
   the repair was built from".
-- **Suspected defect.** That reason holds only for a device whose cursor is
+- **Confirmed defect, fixed in #12203.** That reason holds only for a device whose cursor is
   at the `REPAIR`'s base. Nothing compares the cursor with
   `repairBaseServerSeq`. A device that is behind the base and has pending
   edits is moved past the prefix by the server (above), drops the `REPAIR`,
@@ -142,7 +142,10 @@ query is in #10397 (comment of 2026-09-30). It has not been run for this note.
   diverged, permanently once the prefix is pruned. The checkpoint experiment
   does not cover it: its history held only an import and the `REPAIR`.
   Validation repairs already produce causal `REPAIR`s today, so this is a
-  question about released behaviour, not only about checkpoints.
+  question about released behaviour, not only about checkpoints. Reproduced
+  in `deferred-repair-pruned-prefix.issue-12203.integration.spec.ts`; the
+  gate now defers only when the device's clocks cover the `REPAIR`'s, and
+  otherwise shows the import dialog.
 
 ### Production numbers (from #9962, 2026-09-07 and 2026-09-10, not re-measured)
 
@@ -483,7 +486,7 @@ is its only protection.
 
 1. **Run the two queries now** and save the results in #10397 and #9962. The
    four-week spread check is two days overdue.
-2. **Reproduce the deferred-`REPAIR` case with an E2E:** device A offline
+2. **Done (#12203): reproduced and fixed.** Was: reproduce the deferred-`REPAIR` case with an E2E: device A offline
    with a pending edit, device B uploads ops, a causal `REPAIR` lands, A
    syncs. Check that A has B's ops. If it fails, it is a data-divergence bug
    on a released path and goes through fix intake on its own. If it passes,
