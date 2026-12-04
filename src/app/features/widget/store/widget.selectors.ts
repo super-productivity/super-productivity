@@ -17,12 +17,12 @@ import {
   selectTodayStr,
 } from '../../../root-store/app-state/app-state.selectors';
 import {
-  AndroidWidgetCurrentTask,
-  AndroidWidgetData,
-  AndroidWidgetDay,
-  AndroidWidgetProject,
-  AndroidWidgetTask,
-} from '../android-widget.model';
+  WidgetCurrentTask,
+  WidgetData,
+  WidgetDay,
+  WidgetProject,
+  WidgetTask,
+} from '../widget-data.model';
 import { Task } from '../../tasks/task.model';
 import { sortDoneTasksByDoneDate } from '../../work-context/work-context.util';
 import {
@@ -39,13 +39,13 @@ import {
   RemoteSessionView,
 } from '../../tracking-presence/tracking-presence.model';
 import { getRepeatableTaskId } from '../../task-repeat-cfg/get-repeatable-task-id.util';
-import { selectAndroidWidgetNextDayPlans } from './android-widget-next-days.selectors';
+import { selectWidgetNextDayPlans } from './widget-next-days.selectors';
 
 /**
  * The instant the logical day `dayStr` stops being "today": local midnight after it,
  * plus the user's start-of-next-day offset. This is the whole of what native needs to
  * judge staleness (`now >= validUntil`), so the app's day rules never get mirrored
- * into Kotlin/Swift — see AndroidWidgetData.validUntil.
+ * into Kotlin/Swift — see WidgetData.validUntil.
  *
  * Pure in its arguments — deliberately no Date.now(), so the day boundary stays
  * deterministic (only the task order below reads the clock). `new Date(y, m, d)`
@@ -68,7 +68,7 @@ export const getWidgetValidUntil = (
 export const buildLocalCurrentTask = (
   currentTaskId: string | null,
   taskEntities: Dictionary<Task>,
-): AndroidWidgetCurrentTask | null => {
+): WidgetCurrentTask | null => {
   if (!currentTaskId) {
     return null;
   }
@@ -76,7 +76,7 @@ export const buildLocalCurrentTask = (
   if (!task) {
     return null;
   }
-  const currentTask: AndroidWidgetCurrentTask = {
+  const currentTask: WidgetCurrentTask = {
     id: task.id,
     title: task.title,
     deviceLabel: getDeviceLabel(),
@@ -99,7 +99,7 @@ export const buildLocalCurrentTask = (
 export const resolveRemoteCurrentTask = (
   view: RemoteSessionView | null,
   taskEntities: Dictionary<Task>,
-): AndroidWidgetCurrentTask | null => {
+): WidgetCurrentTask | null => {
   if (!view || view.isStale || view.session.payload.state !== 'tracking') {
     return null;
   }
@@ -108,7 +108,7 @@ export const resolveRemoteCurrentTask = (
   if (!task) {
     return null;
   }
-  const currentTask: AndroidWidgetCurrentTask = {
+  const currentTask: WidgetCurrentTask = {
     id: task.id,
     title: task.title,
     deviceLabel: view.session.payload.deviceLabel,
@@ -189,7 +189,7 @@ const orderTodayTasksLikeTodayScreen = (
 const MAX_WIDGET_PROJECT_TASKS = 20;
 
 /**
- * Done tasks per project kept for the native tap grace (see selectAndroidWidgetData).
+ * Done tasks per project kept for the native tap grace (see selectWidgetData).
  * Covers several checkbox taps within the five seconds; more would only be
  * filtered out natively on every push.
  */
@@ -208,7 +208,7 @@ const MAX_WIDGET_PROJECT_DONE_TASKS = 5;
  * newest done, so keeping those lets the row stay checked through the push that
  * applies the tap. Done tasks never count against the 20 open rows.
  */
-export const selectAndroidWidgetData = createSelector(
+export const selectWidgetData = createSelector(
   selectTodayTaskIds,
   selectTaskEntities,
   selectProjectFeatureState,
@@ -218,7 +218,7 @@ export const selectAndroidWidgetData = createSelector(
   selectCurrentTaskId,
   selectLaterTodayStructure,
   selectSectionsByContextIdMap,
-  selectAndroidWidgetNextDayPlans,
+  selectWidgetNextDayPlans,
   (
     todayTaskIds,
     taskEntities,
@@ -230,13 +230,13 @@ export const selectAndroidWidgetData = createSelector(
     laterTodayStructure,
     sectionsByContextId,
     nextDayPlans,
-  ): AndroidWidgetData => {
-    const tasks: AndroidWidgetTask[] = [];
+  ): WidgetData => {
+    const tasks: WidgetTask[] = [];
     const projectColors: { [projectId: string]: string } = {};
     const withProject = (
-      widgetTask: AndroidWidgetTask,
+      widgetTask: WidgetTask,
       projectId?: string | null,
-    ): AndroidWidgetTask => {
+    ): WidgetTask => {
       if (projectId) {
         widgetTask.projectId = projectId;
         const color = projectState.entities[projectId]?.theme?.primary;
@@ -246,7 +246,7 @@ export const selectAndroidWidgetData = createSelector(
       }
       return widgetTask;
     };
-    const toWidgetTask = (task: Task): AndroidWidgetTask =>
+    const toWidgetTask = (task: Task): WidgetTask =>
       withProject(
         { id: task.id, title: task.title, isDone: task.isDone },
         task.projectId,
@@ -265,7 +265,7 @@ export const selectAndroidWidgetData = createSelector(
       inbox && !inbox.isArchived && !inbox.isHiddenFromMenu
         ? [inbox, ...visibleProjects]
         : visibleProjects;
-    const projects: AndroidWidgetProject[] = selectableProjects.map((project) => {
+    const projects: WidgetProject[] = selectableProjects.map((project) => {
       const listed: Task[] = [];
       const done: Task[] = [];
       let openCount = 0;
@@ -297,7 +297,7 @@ export const selectAndroidWidgetData = createSelector(
       };
     });
 
-    const nextDays: AndroidWidgetDay[] = nextDayPlans.map((plan) => {
+    const nextDays: WidgetDay[] = nextDayPlans.map((plan) => {
       const dayTasks = plan.taskIds.flatMap((id) => {
         const task = taskEntities[id];
         return task ? [task] : [];

@@ -25,6 +25,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 
 import { TaskService } from '../tasks/task.service';
+import { IssueProviderService } from '../issue/issue-provider.service';
 import { TaskArchiveOrchestratorService } from '../tasks/task-archive-orchestrator.service';
 import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.component';
 import { DialogPromptComponent } from '../../ui/dialog-prompt/dialog-prompt.component';
@@ -207,6 +208,7 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   private _snackService = inject(SnackService);
   private _globalConfigService = inject(GlobalConfigService);
   private _matDialog = inject(MatDialog);
+  private _issueProviderService = inject(IssueProviderService);
   private _destroyRef = inject(DestroyRef);
   private readonly _injector = inject(Injector);
   private readonly _addSubtaskInputService = inject(AddSubtaskInputService);
@@ -827,6 +829,11 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
           this.sectionService.updateSection(id, { title: newTitle });
         }
       });
+  }
+
+  /** The bound Space was deleted or left (#12202): unbind it, keeping its tasks. */
+  removePlainspaceLink(issueProviderId: string): void {
+    void this._issueProviderService.confirmAndDelete(issueProviderId);
   }
 
   resetBreakTimer(): void {

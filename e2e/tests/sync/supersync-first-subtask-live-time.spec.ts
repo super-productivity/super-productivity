@@ -173,6 +173,7 @@ test.describe('@supersync First subtask added while the parent is tracked', () =
         if (adder === 'B') expect(trackedTime!.timeSpent).toBe(8000);
         if (explicitTime) {
           expect(Object.values(trackedTime!.timeSpentOnDay)).toEqual([600000]);
+          expect(trackedTime!.timeSpent).toBe(600000);
         } else {
           expect(trackedTime!.timeSpent).toBeGreaterThan(0);
         }
@@ -186,13 +187,7 @@ test.describe('@supersync First subtask added while the parent is tracked', () =
               await waitForAppReady(client.page);
             }
             const childTime = await readTimeSpent(client.page, childId!);
-            if (explicitTime) {
-              // A pasted subtask's timeSpent can be 0 next to its day map on one
-              // device and the map's sum on the other, so compare the map.
-              expect(childTime!.timeSpentOnDay).toEqual(trackedTime!.timeSpentOnDay);
-            } else {
-              expect(childTime).toEqual(trackedTime);
-            }
+            expect(childTime).toEqual(trackedTime);
             expect(await readTimeSpent(client.page, parentId!)).toEqual(parentTime);
           }
         }
