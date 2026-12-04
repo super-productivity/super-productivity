@@ -1119,3 +1119,117 @@ describe('CaldavClientService native axios adapter', () => {
     ).toBeRejected();
   });
 });
+
+// ─── recurring VTODOs (#12104) ────────────────────────────────────────────────
+
+const calendarData = (components: string[]): string =>
+  [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Test//EN',
+    ...components,
+    'END:VCALENDAR',
+  ].join('\r\n');
+
+const RECURRING_MASTER = [
+  'BEGIN:VTODO',
+  'UID:rec-1',
+  'DTSTART;VALUE=DATE:20261128',
+  'RRULE:FREQ=WEEKLY;INTERVAL=1',
+  'SUMMARY:Recurring test',
+  'END:VTODO',
+];
+
+// The sync adapter keeps completion pull-only for recurring VTODOs, so the
+// mapping has to tell them apart.
+describe('CaldavClientService._mapTask – recurrence (#12104)', () => {
+  const mapTask = (components: string[]): Promise<CaldavIssue> =>
+    (CaldavClientService as any)._mapTask({
+      url: 'https://cal.example.com/rec-1.ics',
+      etag: '"etag-1"',
+      data: calendarData(components),
+    });
+
+  it('marks a VTODO with an RRULE as recurring', async () => {
+    expect((await mapTask(RECURRING_MASTER)).isRecurring).toBeTrue();
+  });
+
+  it('marks an RDATE-only VTODO as recurring', async () => {
+    const issue = await mapTask([
+      'BEGIN:VTODO',
+      'UID:rec-1',
+      'DTSTART;VALUE=DATE:20261128',
+      'RDATE;VALUE=DATE:20261205',
+      'END:VTODO',
+    ]);
+    expect(issue.isRecurring).toBeTrue();
+  });
+
+  it('marks a resource holding only a RECURRENCE-ID override as recurring', async () => {
+    const issue = await mapTask([
+      'BEGIN:VTODO',
+      'UID:rec-1',
+      'RECURRENCE-ID;VALUE=DATE:20261205',
+      'END:VTODO',
+    ]);
+    expect(issue.isRecurring).toBeTrue();
+  });
+
+  // VTIMEZONE's STANDARD/DAYLIGHT blocks carry RRULEs of their own.
+  it('does not mark a plain VTODO next to a VTIMEZONE with RRULEs', async () => {
+    const issue = await mapTask([
+      'BEGIN:VTIMEZONE',
+      'TZID:America/Chicago',
+      'BEGIN:STANDARD',
+      'DTSTART:19701101T020000',
+      'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU',
+      'TZOFFSETFROM:-0500',
+      'TZOFFSETTO:-0600',
+      'END:STANDARD',
+      'END:VTIMEZONE',
+      'BEGIN:VTODO',
+      'UID:rec-1',
+      'DTSTART;TZID=America/Chicago:20261113T090000',
+      'END:VTODO',
+    ]);
+    expect(issue.isRecurring).toBeUndefined();
+  });
+});
+
+// Deleting the resource would delete every occurrence. The skip marker must
+// survive the wrapper so two-way sync stays silent about it.
+describe('CaldavClientService.deleteTask$ – recurring VTODO (#12104)', () => {
+  let svc: CaldavClientService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        CaldavClientService,
+        {
+          provide: SnackService,
+          useValue: jasmine.createSpyObj('SnackService', ['open']),
+        },
+      ],
+    });
+    svc = TestBed.inject(CaldavClientService);
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('does not delete the whole series', async () => {
+    const davTask = {
+      data: calendarData(RECURRING_MASTER),
+      url: 'https://cal.example.com/rec-1.ics',
+      etag: '"etag-1"',
+      delete: jasmine.createSpy('delete').and.resolveTo(undefined),
+    };
+    spyOn(svc as any, '_getCalendar').and.resolveTo({ readOnly: false });
+    spyOn(CaldavClientService as any, '_findTaskByUid').and.resolveTo([davTask]);
+
+    await expectAsync(
+      firstValueFrom(svc.deleteTask$(MOCK_CFG, 'rec-1')),
+    ).toBeRejectedWith(jasmine.objectContaining({ isExpectedSyncSkip: true }));
+
+    expect(davTask.delete).not.toHaveBeenCalled();
+  });
+});
