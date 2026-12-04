@@ -40,7 +40,8 @@ import {
   UploadOptions,
 } from '../core/types/sync-results.types';
 import { isRetryableUploadError } from '@sp/sync-providers/http';
-import { getSyncErrorCode, handleStorageQuotaError } from './sync-error-utils';
+import { getSyncErrorCode } from './sync-error-utils';
+import { StorageQuotaNoticeService } from './storage-quota-notice.service';
 import {
   ClientUpdateRequiredSPError,
   DecryptNoPasswordError,
@@ -88,6 +89,7 @@ export class OperationLogUploadService {
   private stateSnapshotService = inject(StateSnapshotService);
   private providerManager = inject(SyncProviderManager);
   private injector = inject(Injector);
+  private storageQuotaNotice = inject(StorageQuotaNoticeService);
 
   async uploadPendingOps(
     syncProvider: OperationSyncCapable,
@@ -522,7 +524,7 @@ export class OperationLogUploadService {
         } catch (err) {
           const message = err instanceof Error ? err.message : 'Unknown error';
           OpLog.error(`OperationLogUploadService: Upload failed: ${message}`);
-          handleStorageQuotaError(err, this.injector);
+          this.storageQuotaNotice.handle(err);
           throw err; // Re-throw to propagate the error
         }
 
@@ -948,7 +950,7 @@ export class OperationLogUploadService {
       }
       const message = err instanceof Error ? err.message : 'Unknown error';
       OpLog.error(`OperationLogUploadService: Snapshot upload failed: ${message}`);
-      handleStorageQuotaError(err, this.injector);
+      this.storageQuotaNotice.handle(err);
       // #11344/#11352: a file-based remote is plain storage. It cannot judge a
       // snapshot: the adapter returns its only verdict (REPAIR_STALE) as a
       // result. A thrown error (auth, permission, a network message the

@@ -20,15 +20,10 @@ import { DateTimeLocales } from '../../core/locale.constants';
 describe('DateTimePickerComponent', () => {
   let component: DateTimePickerComponent;
   let fixture: ComponentFixture<DateTimePickerComponent>;
-  let dateServiceSpy: jasmine.SpyObj<DateService>;
+  let dateService: DateService;
   let globalConfigServiceMock: any;
 
   beforeEach(async () => {
-    dateServiceSpy = jasmine.createSpyObj('DateService', [
-      'isToday',
-      'todayStr',
-      'getStartOfNextDayDiffMs',
-    ]);
     globalConfigServiceMock = {
       localization: signal({}),
       cfg: signal({}),
@@ -42,7 +37,6 @@ describe('DateTimePickerComponent', () => {
         MatNativeDateModule,
       ],
       providers: [
-        { provide: DateService, useValue: dateServiceSpy },
         { provide: GlobalConfigService, useValue: globalConfigServiceMock },
         { provide: IS_ELECTRON_TOKEN, useValue: true },
         { provide: IS_ANDROID_WEB_VIEW_TOKEN, useValue: false },
@@ -51,6 +45,7 @@ describe('DateTimePickerComponent', () => {
       ],
     }).compileComponents();
 
+    dateService = TestBed.inject(DateService);
     fixture = TestBed.createComponent(DateTimePickerComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -125,12 +120,12 @@ describe('DateTimePickerComponent', () => {
     );
   });
 
-  it('should autofill time on focus', () => {
+  it('prefills 09:00 when the selected date is in the future', () => {
     spyOn(component.timeChanged, 'emit');
-    spyOn(component.dateSelected, 'emit');
-    fixture.componentRef.setInput('selectedDate', new Date(2026, 4, 6));
+    const future = new Date();
+    future.setDate(future.getDate() + 2);
+    fixture.componentRef.setInput('selectedDate', future);
     fixture.componentRef.setInput('selectedTime', null);
-    dateServiceSpy.isToday.and.returnValue(false);
 
     component.onTimeFocus();
 
@@ -340,7 +335,7 @@ describe('DateTimePickerComponent', () => {
     };
 
     beforeEach(() => {
-      dateServiceSpy.getStartOfNextDayDiffMs.and.returnValue(4 * 60 * 60 * 1000);
+      dateService.setStartOfNextDayDiff('04:00');
       fixture.componentRef.setInput('selectedDate', null);
       fixture.componentRef.setInput('selectedTime', null);
       fixture.componentRef.setInput('isLogicalDay', true);
@@ -350,6 +345,13 @@ describe('DateTimePickerComponent', () => {
       const { date, time } = focusAt(new Date(2026, 10, 28, 1, 30));
       expect(getDbDateStr(date!)).toBe('2026-11-27');
       expect(time).toBe('02:00');
+    });
+
+    it('uses the next hour for a picked day that is still today after midnight', () => {
+      fixture.componentRef.setInput('selectedDate', new Date(2026, 10, 27));
+      const { date, time } = focusAt(new Date(2026, 10, 28, 1, 30));
+      expect(time).toBe('02:00');
+      expect(date).toBeUndefined();
     });
 
     it('defaults to the new day when the hour ahead reaches the day start', () => {

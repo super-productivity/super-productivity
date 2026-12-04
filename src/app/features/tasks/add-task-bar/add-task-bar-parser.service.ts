@@ -15,7 +15,11 @@ import {
 import { ShortSyntaxConfig } from '../../config/global-config.model';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { DateService } from '../../../core/date/date.service';
-import { getLogicalDayForClockTime } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
+import {
+  getLogicalDayForClockTime,
+  getLogicalDayOfTimestamp,
+} from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
+import { formatTimeHHmm } from '../../../util/format-time-hhmm';
 import { TimeSpentOnDay, TaskPriority, TaskReminderOptionId } from '../task.model';
 import { TaskAttachment } from '../task-attachment/task-attachment.model';
 import { millisecondsDiffToRemindOption } from '../util/remind-option-to-milliseconds';
@@ -143,9 +147,11 @@ export class AddTaskBarParserService implements OnDestroy {
 
     let parseResult: Awaited<ReturnType<typeof shortSyntax>>;
     try {
-      // Get current tags from state to preserve pre-selected tags
+      // tagIdsFromTxt holds only the tags the text names (picked tags live in
+      // tagIds). Parsing from none means a text that names no tag clears them,
+      // even when a whole #word was deleted at once (#12207)
       parseResult = await shortSyntax(
-        { title: text, tagIds: this._stateService.state().tagIdsFromTxt },
+        { title: text, tagIds: [] },
         config,
         allTags,
         allProjects,
@@ -210,7 +216,7 @@ export class AddTaskBarParserService implements OnDestroy {
         projectId: this._stateService.isAutoDetected()
           ? defaultProject?.id || null
           : null,
-        tagIds: currentState.tagIdsFromTxt, // Preserve pre-selected tags
+        tagIds: [],
         newTagTitles: [],
         timeSpentOnDay: null,
         timeEstimate: null,
@@ -231,7 +237,7 @@ export class AddTaskBarParserService implements OnDestroy {
       };
     } else {
       // Extract parsed values
-      const tagIds = parseResult.taskChanges.tagIds || currentState.tagIdsFromTxt;
+      const tagIds = parseResult.taskChanges.tagIds || [];
       const newTagTitles = parseResult.newTagTitles || currentState.newTagTitles;
 
       let dueDate: string | null = null;
@@ -273,17 +279,15 @@ export class AddTaskBarParserService implements OnDestroy {
         parseResult.taskChanges.deadlineDay !== undefined;
 
       if (parseResult.taskChanges.deadlineWithTime) {
-        const deadlineDateObj = new Date(parseResult.taskChanges.deadlineWithTime);
-        deadlineDate = getDbDateStr(deadlineDateObj);
-
-        if (parseResult.taskChanges.hasDeadlineTime !== false) {
-          const hours = deadlineDateObj.getHours().toString().padStart(2, '0');
-          const minutes = deadlineDateObj.getMinutes().toString().padStart(2, '0');
-          const timeStr = `${hours}:${minutes}`;
-
-          if (timeStr !== '00:00') {
-            deadlineTime = timeStr;
-          }
+        const { deadlineWithTime, hasDeadlineTime } = parseResult.taskChanges;
+        if (hasDeadlineTime === false) {
+          deadlineDate = getDbDateStr(deadlineWithTime);
+        } else {
+          deadlineTime = formatTimeHHmm(deadlineWithTime);
+          deadlineDate = getLogicalDayOfTimestamp(
+            deadlineWithTime,
+            this._dateService.getStartOfNextDayDiffMs(),
+          );
         }
 
         if (parseResult.taskChanges.deadlineRemindAt) {

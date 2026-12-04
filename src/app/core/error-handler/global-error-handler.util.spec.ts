@@ -1,4 +1,5 @@
 import {
+  _cleanHtml,
   getGithubErrorUrl,
   getSimpleMeta,
   logAdvancedStacktrace,
@@ -27,6 +28,31 @@ describe('global-error-handler.util', () => {
     it('should use bug report template', () => {
       const url = getGithubErrorUrl('Error');
       expect(url).toContain('template=in_app_bug_report.md');
+    });
+  });
+
+  // Error text can carry server-supplied content (HttpNotOkAPIError.detail), and
+  // the CSP allows inline handlers, so stripping tags must never run the markup.
+  describe('_cleanHtml', () => {
+    const FLAG = '__spCleanHtmlHandlerRan';
+    const win = window as unknown as Record<string, unknown>;
+
+    afterEach(() => {
+      delete win[FLAG];
+    });
+
+    it('should return the text content without tags', () => {
+      expect(_cleanHtml('HTTP 500 - <b>Server</b> error')).toBe(
+        'HTTP 500 - Server error',
+      );
+    });
+
+    it('should not run event handlers contained in the error text', async () => {
+      _cleanHtml(`Boom <img src="data:," onerror="window.${FLAG} = true">`);
+      // An image error event would fire asynchronously; give it time to run.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+
+      expect(win[FLAG]).toBeUndefined();
     });
   });
 

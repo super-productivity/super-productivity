@@ -1035,12 +1035,12 @@ export const selectAllTasksWithDueTimeSorted = createSelector(
 
 // NOTE: selectTimeConflictTaskIds intentionally keeps consuming the PUBLIC
 // selectAllTasksWithDueTimeSorted (LIVE refs) rather than the snapshot decision:
-// getTimeConflictTaskIds → getTimeLeftForTask READS `timeSpent`, so a tracked
-// due-time task's shrinking time-left can genuinely change conflicts each tick.
+// Live task refs let conflict warnings follow remaining duration and the running slot.
 // The live re-map yields a new array (with the tracked task's live ref) only when
 // a due-time member actually changed, so conflicts recompute exactly when needed.
 export const selectTimeConflictTaskIds = createSelector(
   selectAllTasksWithDueTimeSorted,
+  selectCurrentTaskId,
   getTimeConflictTaskIds,
 );
 
@@ -1121,6 +1121,26 @@ export const selectAllRepeatableTaskWithSubTasks = createSelector(
   selectAllTasksWithSubTasks,
   (tasks: TaskWithSubTasks[]) => {
     return tasks.filter((task) => !!task && !!task.repeatCfgId);
+  },
+);
+
+/**
+ * Sorted ids of repeat configs that still have an undone live instance. A
+ * `waitForCompletion` config creates no new copy while one is open.
+ * shortcut: live tasks only; creation also checks archived undone copies, which
+ * are rare (archive holds done tasks) — read the archive if spurious alarms show up.
+ */
+export const selectRepeatCfgIdsWithUndoneInstance = createSelector(
+  selectTaskFeatureState,
+  (state: TaskState): string[] => {
+    const cfgIds = new Set<string>();
+    for (const id of state.ids as string[]) {
+      const task = state.entities[id];
+      if (task?.repeatCfgId && !task.isDone) {
+        cfgIds.add(task.repeatCfgId);
+      }
+    }
+    return [...cfgIds].sort();
   },
 );
 

@@ -53,6 +53,8 @@ const SNOOZE_1H_MS = 60 * 60 * 1000;
 // The margin covers slow initial syncs; re-queue the done natively instead if
 // this ceiling ever proves too tight.
 const REPEATABLE_DONE_MAX_WAIT_MS = 15000;
+// `rpt_<cfgId>_<YYYY-MM-DD>`; YYYY-MM-DD strings compare chronologically.
+const PREDICTED_INSTANCE_ID_REGEX = /^rpt_.+_(\d{4}-\d{2}-\d{2})$/;
 
 @NgModule({
   declarations: [],
@@ -461,11 +463,12 @@ export class ReminderModule {
    * returns undefined and the #8551 guard would drop the done as "already
    * completed" while the unchecked instance appears right after (#10077).
    *
-   * Only a predicted id for TODAY can still be created (lazy creation
-   * materializes only the newest occurrence), so the bounded wait applies
-   * exactly to that case. For anything else a missing task is really missing
-   * and we fall through to the #8551 handling — the native done queue is
-   * already cleared, so there is nothing to replay.
+   * Lazy creation materializes the newest occurrence up to today, which can
+   * be an overdue day when the app was not opened on the due day (#12185), so
+   * the bounded wait applies to predicted ids for today or earlier. A future
+   * day is never created, and neither is an earlier occurrence once a newer
+   * one is due; such a wait just times out into the #8551 handling — the
+   * native done queue is already cleared, so there is nothing to replay.
    */
   private async _getDoneActionTask(taskId: string): Promise<Task | undefined> {
     const task = await firstValueFrom(this._taskService.getByIdOnce$(taskId));
@@ -476,9 +479,8 @@ export class ReminderModule {
     // Predicted instance ids have the shape `rpt_<cfgId>_<dayStr>` (getRepeatableTaskId).
     // todayStr() is deliberately the LOGICAL day: it must match the day
     // addAllDueToday creates the instance for.
-    const isTodaysPredictedInstance =
-      taskId.startsWith('rpt_') && taskId.endsWith(`_${this._dateService.todayStr()}`);
-    if (!isTodaysPredictedInstance) {
+    const predictedDay = PREDICTED_INSTANCE_ID_REGEX.exec(taskId)?.[1];
+    if (!predictedDay || predictedDay > this._dateService.todayStr()) {
       return undefined;
     }
 

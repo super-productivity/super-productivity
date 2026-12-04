@@ -39,7 +39,7 @@ export interface PluginIframeConfig {
 // The durable fix that restores opaque-origin isolation AND rendering is serving the
 // renderer from a registered `app://` scheme instead of file:// (tracked separately).
 export const PLUGIN_IFRAME_SANDBOX =
-  'allow-scripts allow-same-origin allow-forms allow-popups allow-modals';
+  'allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads';
 
 const ALLOWED_IFRAME_API_METHODS = new Set([
   'getTasks',
@@ -401,7 +401,7 @@ export const createPluginApiScript = (config: PluginIframeConfig): string => {
 
         // Create the PluginAPI object with all methods
         const pluginApi = {
-          cfg: ${JSON.stringify(config.baseCfg)},
+          cfg: ${JSON.stringify(config.baseCfg).replace(/</g, '\\u003c')},
 
           // Add Hooks enum (kept in sync with PluginHooks via JSON.stringify
           // of the real source — no hand-edited mirror to drift).
@@ -476,6 +476,7 @@ export const createPluginApiScript = (config: PluginIframeConfig): string => {
           registerHeaderButton: unsupportedIframeRegistration('registerHeaderButton'),
           registerMenuEntry: unsupportedIframeRegistration('registerMenuEntry'),
           registerTaskContextMenuEntry: unsupportedIframeRegistration('registerTaskContextMenuEntry'),
+          registerTaskDetailBlock: unsupportedIframeRegistration('registerTaskDetailBlock'),
           registerConfigHandler: unsupportedIframeRegistration('registerConfigHandler'),
           registerShortcut: unsupportedIframeRegistration('registerShortcut'),
           unregisterShortcut: unsupportedIframeRegistration('unregisterShortcut'),
