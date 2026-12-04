@@ -26,6 +26,7 @@ import {
   isTimeSpentChange,
   parseTimeSpentBody,
   rejectTimeSpentField,
+  replaceTimeSpentOnDay,
 } from './local-rest-api-task-time';
 import { mapLegacyPlannedAt } from './local-rest-api-legacy-fields';
 
@@ -626,7 +627,7 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
       );
     }
 
-    if (isTimeSpentChange(body, 0)) {
+    if (isTimeSpentChange(body)) {
       return rejectTimeSpentField(requestId);
     }
 
@@ -900,7 +901,7 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
         if (!task) {
           return createErrorResponse(requestId, 404, 'TASK_NOT_FOUND', 'Task not found');
         }
-        if (isTimeSpentChange(body, task.timeSpent)) {
+        if (isTimeSpentChange(body, task, this._taskService.currentTaskId())) {
           return rejectTimeSpentField(requestId);
         }
         // An echoed `isDone: true` (GET→PATCH round trip) would only stamp a
@@ -1058,15 +1059,8 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
         return createErrorResponse(requestId, 400, 'INVALID_INPUT', msg);
       }
       if (method === 'PUT') {
-        const { date, duration } = parsed;
-        const previous = task.timeSpentOnDay?.[date];
-        if (duration !== (previous ?? 0) || (duration === 0 && previous !== undefined)) {
-          const timeSpentOnDay = { ...task.timeSpentOnDay };
-          if (duration === 0) {
-            delete timeSpentOnDay[date];
-          } else {
-            timeSpentOnDay[date] = duration;
-          }
+        const timeSpentOnDay = replaceTimeSpentOnDay(task.timeSpentOnDay, parsed);
+        if (timeSpentOnDay) {
           // Same path as the time dialog: flush tracked time, then update totals.
           this._taskService.update(taskId, { timeSpentOnDay });
         }
