@@ -246,6 +246,13 @@
       android:enabled="true"
       android:exported="false" />
 
+    <!-- "Today's tasks" notification rows (issue #4787). exported="false":
+         Done/dismiss arrive via explicit-component PendingIntents only. -->
+    <receiver
+      android:name=".receiver.TaskListActionReceiver"
+      android:enabled="true"
+      android:exported="false" />
+
     <receiver
       android:name=".receiver.TimeEstimateAlarmReceiver"
       android:enabled="true"

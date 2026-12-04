@@ -433,13 +433,17 @@ class CapacitorMainActivity : BridgeActivity() {
             val sanitizedId = reminderTaskId.replace(Regex("[^a-zA-Z0-9_-]"), "")
             Log.d("SP_REMINDER", "Reminder tap: taskId=$sanitizedId")
             // Deadline taps carry their type so the frontend clears the deadline
-            // reminder, not the task reminder. Other taps stay a plain id, which
-            // keeps them working for a JS bundle that predates the typed form.
-            val isDeadline = intent.getStringExtra("REMINDER_TYPE") == "DEADLINE"
-            val tapPayload = if (isDeadline) {
+            // reminder, not the task reminder; due-date taps carry theirs so the
+            // "Today's tasks" notification (#4787) reusing this path navigates
+            // without dismissing a task reminder. Plain task reminders stay a
+            // bare id, which keeps them working for a JS bundle that predates
+            // the typed form.
+            val reminderType = intent.getStringExtra("REMINDER_TYPE")
+            val isTyped = reminderType == "DEADLINE" || reminderType == "DUE_DATE"
+            val tapPayload = if (isTyped) {
                 org.json.JSONObject()
                     .put("taskId", sanitizedId)
-                    .put("reminderType", "DEADLINE")
+                    .put("reminderType", reminderType)
                     .toString()
             } else {
                 sanitizedId
@@ -448,7 +452,7 @@ class CapacitorMainActivity : BridgeActivity() {
             com.superproductivity.superproductivity.widget.ReminderTapQueue.setTaskId(this, tapPayload)
             // Also try push-based delivery (works on warm start). Both forms only
             // contain the sanitized id and a constant, so they are safe to inline.
-            val jsArg = if (isDeadline) tapPayload else "'$sanitizedId'"
+            val jsArg = if (isTyped) tapPayload else "'$sanitizedId'"
             callJSInterfaceFunctionIfExists("next", "onReminderTap$", jsArg)
             intent.removeExtra("REMINDER_TASK_ID")
             intent.removeExtra("REMINDER_TYPE")

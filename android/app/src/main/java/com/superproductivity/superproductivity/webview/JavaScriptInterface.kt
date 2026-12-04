@@ -27,6 +27,7 @@ import com.superproductivity.superproductivity.service.ReminderNotificationHelpe
 import com.superproductivity.superproductivity.service.RemoteTrackingNotificationHelper
 import com.superproductivity.superproductivity.service.RepeatReminderCache
 import com.superproductivity.superproductivity.service.SyncReminderScheduler
+import com.superproductivity.superproductivity.service.TaskListNotificationHelper
 import com.superproductivity.superproductivity.service.TimeEstimate
 import com.superproductivity.superproductivity.service.TrackingForegroundService
 import com.superproductivity.superproductivity.share.CaptureKeyStore
@@ -624,6 +625,19 @@ class JavaScriptInterface(
     @JavascriptInterface
     fun updateWidget() {
         TaskListWidgetProvider.refreshAll(activity)
+        // Second consumer of the same widget_data snapshot (#4787); self-gated
+        // on its opt-in flag, so this is a no-op while the feature is disabled.
+        TaskListNotificationHelper.refresh(activity)
+    }
+
+    /**
+     * Opt-in for the "Today's tasks" notification group that lists open tasks
+     * on the lock screen / notification shade, each with a Done action (#4787).
+     */
+    @Suppress("unused")
+    @JavascriptInterface
+    fun setTasksNotificationEnabled(enabled: Boolean) {
+        TaskListNotificationHelper.setEnabled(activity, enabled)
     }
 
     @Suppress("unused")

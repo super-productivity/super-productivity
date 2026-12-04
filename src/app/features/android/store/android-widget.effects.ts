@@ -6,6 +6,7 @@ import { defer, merge } from 'rxjs';
 import {
   concatMap,
   debounceTime,
+  distinctUntilChanged,
   filter,
   first,
   map,
@@ -17,6 +18,7 @@ import {
 import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
 import { androidInterface } from '../android-interface';
 import { WidgetDataService } from '../widget-data.service';
+import { GlobalConfigService } from '../../config/global-config.service';
 import { TrackingPresenceService } from '../../tracking-presence/tracking-presence.service';
 import { TaskService } from '../../tasks/task.service';
 import { SnackService } from '../../../core/snack/snack.service';
@@ -130,6 +132,7 @@ export class AndroidWidgetEffects {
   private _router = inject(Router);
   private _opWriteFlush = inject(OperationWriteFlushService);
   private _opCapture = inject(OperationCaptureService);
+  private _globalConfigService = inject(GlobalConfigService);
   // Targets already delivered to this running app, until the native queue is acknowledged.
   private _unacknowledgedQueue?: { json: string; ack: (json: string) => void };
 
@@ -186,6 +189,21 @@ export class AndroidWidgetEffects {
     createEffect(
       () =>
         androidInterface.onPause$.pipe(tap(() => this._widgetDataService.pushCurrent())),
+      { dispatch: false },
+    );
+
+  // Mirrors the opt-in flag to native. The "Today's tasks" notification group
+  // (#4787) consumes the same widget_data snapshot as the home screen widget,
+  // so it needs no push of its own — updateWidget() refreshes it every time.
+  syncTasksNotificationEnabled$ =
+    IS_ANDROID_WEB_VIEW &&
+    createEffect(
+      () =>
+        this._globalConfigService.cfg$.pipe(
+          map((cfg) => cfg.reminder?.isTasksNotificationEnabled === true),
+          distinctUntilChanged(),
+          tap((enabled) => androidInterface.setTasksNotificationEnabled?.(enabled)),
+        ),
       { dispatch: false },
     );
 

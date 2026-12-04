@@ -306,6 +306,12 @@ export type ReminderConfig = Readonly<{
   // loops while the reminder dialog is open, and the window is focused.
   useAlarmStyleReminders?: boolean;
   /**
+   * Android: posts an ongoing, silent notification group listing today's open
+   * tasks, each with a Done button that is usable from the lock screen (#4787).
+   * Opt-in because task titles become visible on the lock screen.
+   */
+  isTasksNotificationEnabled?: boolean;
+  /**
    * Mobile: one notification per task planned for a day without a time or
    * reminder. Replaces `notifyOnDueDate`: installs from v17.3–v19.x stored its
    * old default `true` without anyone choosing it, and a stored value cannot
