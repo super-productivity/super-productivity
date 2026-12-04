@@ -11,6 +11,7 @@ import { ReminderConfig } from '../../config/global-config.model';
 import {
   selectAllTasksWithReminder,
   selectAllTasksWithDeadlineReminder,
+  selectRepeatCfgIdsWithUndoneInstance,
   selectUndoneTasksWithDueDayNoReminder,
 } from '../../tasks/store/task.selectors';
 import { generateNotificationId } from '../../android/android-notification-id.util';
@@ -173,6 +174,7 @@ describe('MobileNotificationEffects', () => {
             initialState: {},
             selectors: [
               { selector: selectAllTasksWithReminder, value: [] },
+              { selector: selectRepeatCfgIdsWithUndoneInstance, value: [] },
               { selector: selectAllTasksWithDeadlineReminder, value: [] },
               { selector: selectUndoneTasksWithDueDayNoReminder, value: [] },
             ],
@@ -275,6 +277,7 @@ describe('MobileNotificationEffects', () => {
             initialState: {},
             selectors: [
               { selector: selectAllTasksWithReminder, value: [] },
+              { selector: selectRepeatCfgIdsWithUndoneInstance, value: [] },
               { selector: selectAllTasksWithDeadlineReminder, value: [] },
               { selector: selectUndoneTasksWithDueDayNoReminder, value: [] },
             ],
@@ -453,6 +456,7 @@ describe('MobileNotificationEffects', () => {
             initialState: {},
             selectors: [
               { selector: selectAllTasksWithReminder, value: [] },
+              { selector: selectRepeatCfgIdsWithUndoneInstance, value: [] },
               { selector: selectAllTasksWithDeadlineReminder, value: [] },
               {
                 selector: selectUndoneTasksWithDueDayNoReminder,
@@ -681,6 +685,7 @@ describe('MobileNotificationEffects', () => {
             initialState: {},
             selectors: [
               { selector: selectAllTasksWithReminder, value: [] },
+              { selector: selectRepeatCfgIdsWithUndoneInstance, value: [] },
               {
                 selector: selectAllTasksWithDeadlineReminder,
                 value: [futureDeadlineTask('d1')],
@@ -917,6 +922,7 @@ describe('MobileNotificationEffects', () => {
             selectors: [
               { selector: selectActiveTaskRepeatCfgs, value: [] },
               { selector: selectAllTasksWithReminder, value: [] },
+              { selector: selectRepeatCfgIdsWithUndoneInstance, value: [] },
               { selector: selectAllTasksWithDeadlineReminder, value: [] },
               { selector: selectUndoneTasksWithDueDayNoReminder, value: [] },
             ],
@@ -974,7 +980,19 @@ describe('MobileNotificationEffects', () => {
       expect(reminderServiceSpy.scheduleReminder).not.toHaveBeenCalled();
     }));
 
-    it('does not pre-schedule waitForCompletion configs', fakeAsync(() => {
+    it('does not pre-schedule a waitForCompletion config while a copy is open', fakeAsync(() => {
+      store.overrideSelector(selectActiveTaskRepeatCfgs, [
+        mkDailyCfg({ waitForCompletion: true }),
+      ]);
+      store.overrideSelector(selectRepeatCfgIdsWithUndoneInstance, ['cfgDaily']);
+      subscribeRepeatReminders();
+
+      tick(REPEAT_SETTLE_MS + 1);
+
+      expect(reminderServiceSpy.scheduleReminder).not.toHaveBeenCalled();
+    }));
+
+    it('arms only the next occurrence of a waitForCompletion config once its copy is done (#10781)', fakeAsync(() => {
       store.overrideSelector(selectActiveTaskRepeatCfgs, [
         mkDailyCfg({ waitForCompletion: true }),
       ]);
@@ -982,7 +1000,30 @@ describe('MobileNotificationEffects', () => {
 
       tick(REPEAT_SETTLE_MS + 1);
 
-      expect(reminderServiceSpy.scheduleReminder).not.toHaveBeenCalled();
+      const expectedTaskId = getRepeatableTaskId('cfgDaily', dayStr(1));
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledTimes(1);
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          reminderId: expectedTaskId,
+          triggerAtMs: triggerFor(1, '09:00'),
+        }),
+      );
+    }));
+
+    it('cancels the armed waitForCompletion alarm when its copy is reopened', fakeAsync(() => {
+      store.overrideSelector(selectActiveTaskRepeatCfgs, [
+        mkDailyCfg({ waitForCompletion: true }),
+      ]);
+      subscribeRepeatReminders();
+      tick(REPEAT_SETTLE_MS + 1);
+
+      store.overrideSelector(selectRepeatCfgIdsWithUndoneInstance, ['cfgDaily']);
+      store.refreshState();
+      tick(REPEAT_SETTLE_MS + 1);
+
+      expect(reminderServiceSpy.cancelReminder).toHaveBeenCalledWith(
+        generateNotificationId(getRepeatableTaskId('cfgDaily', dayStr(1))),
+      );
     }));
 
     it('arms every upcoming occurrence in the lookahead in one pass, so later days fire without the app running (#10781)', fakeAsync(() => {

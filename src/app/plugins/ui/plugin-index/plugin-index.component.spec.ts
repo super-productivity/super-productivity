@@ -6,6 +6,7 @@ import { EMPTY } from 'rxjs';
 import { signal } from '@angular/core';
 import { PluginIframeMessageType } from '@super-productivity/plugin-api';
 import { PluginIndexComponent } from './plugin-index.component';
+import { PLUGIN_IFRAME_SANDBOX } from '../../util/plugin-iframe.util';
 import { PluginService } from '../../plugin.service';
 import { PluginBridgeService } from '../../plugin-bridge.service';
 import { PluginCleanupService } from '../../plugin-cleanup.service';
@@ -109,6 +110,13 @@ describe('PluginIndexComponent', () => {
     const match = getIframe().srcdoc.match(/"taskDetail":(\{[^}]+\})/);
     expect(match?.[1]).toContain('\\u003c');
     expect(JSON.parse(match![1])).toEqual({ taskId: 'task<1', blockId: 'summary' });
+  });
+
+  it('applies PLUGIN_IFRAME_SANDBOX (including allow-downloads) to the iframe', async () => {
+    await setup();
+    const sandbox = getIframe().getAttribute('sandbox');
+    expect(sandbox).toBe(PLUGIN_IFRAME_SANDBOX);
+    expect(sandbox).toContain('allow-downloads');
   });
 
   // A theme switch between building srcdoc and its load hits about:blank, so

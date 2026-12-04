@@ -572,6 +572,29 @@ const isUpdateBesidePlanForToday = (
   );
 };
 
+/**
+ * The reminder clears a done emits beside its `updateTask` (#12050):
+ * `dismissReminderOnly` clears `remindAt`, as the auto-plan does, so either
+ * order ends with no reminder; `clearDeadlineReminder` clears
+ * `deadlineRemindAt`, which the auto-plan never writes.
+ */
+const REMINDER_CLEAR_ACTIONS: readonly string[] = [
+  ActionType.TASK_SHARED_DISMISS_REMINDER,
+  ActionType.TASK_SHARED_CLEAR_DEADLINE_REMINDER,
+];
+
+const isReminderClearBesidePlanForToday = (op: Operation, entityId: string): boolean => {
+  const ids = getOpEntityIds(op);
+  return (
+    REMINDER_CLEAR_ACTIONS.includes(op.actionType) &&
+    op.entityType === 'TASK' &&
+    op.opType === OpType.Update &&
+    !isLwwUpdatePayload(op.payload) &&
+    ids.length === 1 &&
+    ids[0] === entityId
+  );
+};
+
 // shortcut: plain sides only. A pending time delta beside the auto-plan
 // (tracking) is rejected on SuperSync and the delta rebase
 // (`rebaseCommutingTimeDeltaRejections`) admits only time-commuting rows, so
@@ -586,14 +609,19 @@ const isPlanSideBesideUpdates = (
   planSide.length > 0 &&
   updateSide.length > 0 &&
   planSide.every((op) => isSingleTaskPlanForToday(op, entityId)) &&
-  updateSide.every((op) => isUpdateBesidePlanForToday(op, payloadKey, entityId));
+  updateSide.every(
+    (op) =>
+      isUpdateBesidePlanForToday(op, payloadKey, entityId) ||
+      isReminderClearBesidePlanForToday(op, entityId),
+  );
 
 /**
  * True when one side is only single-task `planTasksForToday` ops and the other
  * only `updateTask` edits of fields the auto-plan never writes, e.g. a done
- * (#11883). Both apply as they are, in either order, to the same task. Whole-
- * entity LWW instead let the auto-plan's snapshot undo the done, or dropped the
- * auto-plan on every device but its own: the auto-plan is opaque, so neither
+ * (#11883), plus the reminder clears a done emits (#12050). Both apply as
+ * they are, in either order, to the same task. Whole-entity LWW instead let
+ * the auto-plan's snapshot undo the done, or dropped the auto-plan on every
+ * device but its own: the auto-plan is opaque, so neither
  * side could be re-sent as fields (#10393 decision 6, narrowed for this pair).
  */
 export const isPlanForTodayBesideDisjointUpdates = (params: {

@@ -19,6 +19,7 @@ import {
   RepeatQuickSetting,
 } from '../task-repeat-cfg/task-repeat-cfg.model';
 import { TextRange, TrackedTitle } from './tracked-title';
+import { calcTotalTimeSpent } from './util/calc-total-time-spent';
 type ProjectChanges = {
   title?: string;
   projectId?: string;
@@ -1535,7 +1536,19 @@ export const parseTimeSpentChanges = (task: Partial<TaskCopy>): Partial<Task> =>
   }
   const tracked = new TrackedTitle(task.title);
   const result = parseTimeSpentTracked(task, tracked);
-  return result ? { ...result.changes, title: tracked.text } : {};
+  if (!result) {
+    return {};
+  }
+  const { changes } = result;
+  // Callers create new tasks from this output; without a matching total the
+  // task keeps timeSpent 0 while its day map has time (#12206).
+  return {
+    ...changes,
+    ...(changes.timeSpentOnDay && {
+      timeSpent: calcTotalTimeSpent(changes.timeSpentOnDay),
+    }),
+    title: tracked.text,
+  };
 };
 
 /**

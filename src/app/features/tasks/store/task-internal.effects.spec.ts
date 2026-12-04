@@ -18,6 +18,7 @@ import { GlobalConfigState, TasksConfig } from '../../config/global-config.model
 import { WorkContextType } from '../../work-context/work-context.model';
 import { selectTodayTaskIds } from '../../work-context/store/work-context.selectors';
 import { DateService } from '../../../core/date/date.service';
+import { IN_PROGRESS_TAG } from '../../tag/tag.const';
 
 describe('TaskInternalEffects', () => {
   let effects: TaskInternalEffects;
@@ -38,6 +39,7 @@ describe('TaskInternalEffects', () => {
   const createTaskState = (
     tasks: Task[],
     currentTaskId: string | null = null,
+    lastCurrentTaskId: string | null = null,
   ): TaskState => {
     const entities: { [id: string]: Task } = {};
     const ids: string[] = [];
@@ -51,7 +53,7 @@ describe('TaskInternalEffects', () => {
       currentTaskId,
       selectedTaskId: null,
       taskDetailTargetPanel: null,
-      lastCurrentTaskId: null,
+      lastCurrentTaskId,
       isDataLoaded: true,
     };
   };
@@ -918,6 +920,125 @@ describe('TaskInternalEffects', () => {
       effects.autoSetNextTask$.subscribe((action) => {
         expect(action.type).toBe(setCurrentTask.type);
         expect((action as any).id).toBe('task1');
+        done();
+      });
+
+      actions$.next(toggleStart());
+    });
+
+    it('should resume undone lastCurrentTaskId on toggleStart even when another task is in-progress', (done) => {
+      const task1 = createTask('task1', { isDone: false });
+      const inProgress = createTask('inProgress', {
+        isDone: false,
+        tagIds: [IN_PROGRESS_TAG.id],
+      });
+      const taskState = createTaskState([task1, inProgress], null, 'task1');
+
+      store.overrideSelector(selectTaskFeatureState, taskState);
+      store.overrideSelector(selectConfigFeatureState, createConfigState());
+      mainListTaskIds$.next(['task1', 'inProgress']);
+      store.refreshState();
+
+      effects.autoSetNextTask$.subscribe((action) => {
+        expect(action.type).toBe(setCurrentTask.type);
+        expect((action as any).id).toBe('task1');
+        done();
+      });
+
+      actions$.next(toggleStart());
+    });
+
+    it('should prefer first undone in-progress task on toggleStart when no lastCurrentTaskId is set', (done) => {
+      const task1 = createTask('task1', { isDone: false });
+      const inProgress1 = createTask('inProgress1', {
+        isDone: false,
+        tagIds: [IN_PROGRESS_TAG.id],
+      });
+      const inProgress2 = createTask('inProgress2', {
+        isDone: false,
+        tagIds: [IN_PROGRESS_TAG.id],
+      });
+      const taskState = createTaskState([task1, inProgress1, inProgress2], null);
+
+      store.overrideSelector(selectTaskFeatureState, taskState);
+      store.overrideSelector(selectConfigFeatureState, createConfigState());
+      mainListTaskIds$.next(['task1', 'inProgress1', 'inProgress2']);
+      store.refreshState();
+
+      effects.autoSetNextTask$.subscribe((action) => {
+        expect(action.type).toBe(setCurrentTask.type);
+        expect((action as any).id).toBe('inProgress1');
+        done();
+      });
+
+      actions$.next(toggleStart());
+    });
+
+    it('should pick in-progress task on toggleStart when lastCurrentTaskId is done', (done) => {
+      const lastTask = createTask('lastTask', { isDone: true });
+      const task1 = createTask('task1', { isDone: false });
+      const inProgress = createTask('inProgress', {
+        isDone: false,
+        tagIds: [IN_PROGRESS_TAG.id],
+      });
+      const taskState = createTaskState([lastTask, task1, inProgress], null, 'lastTask');
+
+      store.overrideSelector(selectTaskFeatureState, taskState);
+      store.overrideSelector(selectConfigFeatureState, createConfigState());
+      mainListTaskIds$.next(['lastTask', 'task1', 'inProgress']);
+      store.refreshState();
+
+      effects.autoSetNextTask$.subscribe((action) => {
+        expect(action.type).toBe(setCurrentTask.type);
+        expect((action as any).id).toBe('inProgress');
+        done();
+      });
+
+      actions$.next(toggleStart());
+    });
+
+    it('should ignore done in-progress tasks and fall back to first undone task on toggleStart', (done) => {
+      const doneInProgress = createTask('doneInProgress', {
+        isDone: true,
+        tagIds: [IN_PROGRESS_TAG.id],
+      });
+      const task1 = createTask('task1', { isDone: false });
+      const task2 = createTask('task2', { isDone: false });
+      const taskState = createTaskState([doneInProgress, task1, task2], null);
+
+      store.overrideSelector(selectTaskFeatureState, taskState);
+      store.overrideSelector(selectConfigFeatureState, createConfigState());
+      mainListTaskIds$.next(['doneInProgress', 'task1', 'task2']);
+      store.refreshState();
+
+      effects.autoSetNextTask$.subscribe((action) => {
+        expect(action.type).toBe(setCurrentTask.type);
+        expect((action as any).id).toBe('task1');
+        done();
+      });
+
+      actions$.next(toggleStart());
+    });
+
+    it('should pick first undone subtask of an in-progress parent task on toggleStart', (done) => {
+      const task1 = createTask('task1', { isDone: false });
+      const parent = createTask('parent', {
+        isDone: false,
+        tagIds: [IN_PROGRESS_TAG.id],
+        subTaskIds: ['sub1', 'sub2'],
+      });
+      const sub1 = createTask('sub1', { parentId: 'parent', isDone: true });
+      const sub2 = createTask('sub2', { parentId: 'parent', isDone: false });
+      const taskState = createTaskState([task1, parent, sub1, sub2], null);
+
+      store.overrideSelector(selectTaskFeatureState, taskState);
+      store.overrideSelector(selectConfigFeatureState, createConfigState());
+      mainListTaskIds$.next(['task1', 'parent']);
+      store.refreshState();
+
+      effects.autoSetNextTask$.subscribe((action) => {
+        expect(action.type).toBe(setCurrentTask.type);
+        expect((action as any).id).toBe('sub2');
         done();
       });
 
