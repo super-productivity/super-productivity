@@ -47,3 +47,44 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.FLATHUB_TOKEN }}
         with:
           args: --update --never-fork com.super_productivity.SuperProductivity.yml
+
+      # The checker only bumps the .deb, so add the release notes to the
+      # metainfo on the PR branch it just opened. Best effort: a failure here
+      # must not fail the run; edit the metainfo in the PR by hand instead.
+      - name: Fill metainfo release description from Highlights
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.FLATHUB_TOKEN }}
+          RELEASE_BODY: ${{ github.event.release.body }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          FLATHUB_REPO: flathub/com.super_productivity.SuperProductivity
+        run: |
+          set -euo pipefail
+          if [ -z "$RELEASE_TAG" ]; then
+            RELEASE_TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
+            RELEASE_BODY=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json body -q .body)
+          fi
+          VERSION="${RELEASE_TAG#v}"
+          BRANCH=$(gh pr list --repo "$FLATHUB_REPO" --state open --limit 20 \
+            --json headRefName,title,createdAt \
+            -q "[.[] | select(.title | contains(\"$VERSION\"))] | sort_by(.createdAt) | last | .headRefName // empty")
+          if [ -z "$BRANCH" ]; then
+            echo "No open PR for $VERSION; skipping."
+            exit 0
+          fi
+          printf '%s\n' "$RELEASE_BODY" > "$RUNNER_TEMP/notes.md"
+          git fetch origin "$BRANCH"
+          git checkout -B "$BRANCH" "origin/$BRANCH"
+          METAINFO=$(ls ./*.metainfo.xml ./*.appdata.xml 2>/dev/null | head -n1)
+          # Script comes from the release tag of this repo, not the manifest repo.
+          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$RELEASE_TAG/tools/flathub-release-description.js" \
+            -o "$RUNNER_TEMP/flathub-release-description.js"
+          node "$RUNNER_TEMP/flathub-release-description.js" "$METAINFO" "$VERSION" "$RUNNER_TEMP/notes.md"
+          if git diff --quiet; then
+            echo "Metainfo unchanged."
+            exit 0
+          fi
+          git config user.name "Flatpak External Data Checker"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Add release notes for $VERSION to metainfo"
+          git push origin "$BRANCH"
