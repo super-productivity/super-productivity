@@ -1006,6 +1006,17 @@ export interface PluginAPI {
   // download file
   downloadFile(filename: string, data: string): Promise<void>;
 
+  /**
+   * Open the system file creation dialog in the native Android or iOS app.
+   * The returned value distinguishes a completed save, user cancellation and
+   * an unavailable dialog. Invalid input and write errors reject the promise.
+   * Older hosts and plugin iframes may not expose this method.
+   */
+  saveFileToDevice?(
+    filename: string,
+    file: Blob,
+  ): Promise<'saved' | 'cancelled' | 'unsupported'>;
+
   // node execution (Electron desktop only; requires the nodeExecution permission and
   // main-process user consent)
   executeNodeScript?(request: PluginNodeScriptRequest): Promise<PluginNodeScriptResult>;

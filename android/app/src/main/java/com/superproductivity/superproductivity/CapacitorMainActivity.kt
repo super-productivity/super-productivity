@@ -22,6 +22,7 @@ import com.getcapacitor.BridgeActivity
 import com.getcapacitor.WebViewListener
 import com.superproductivity.superproductivity.app.LaunchUrlReplayGuard
 import com.superproductivity.superproductivity.plugins.NavigationBarPlugin
+import com.superproductivity.superproductivity.plugins.FileExportPlugin
 import com.superproductivity.superproductivity.plugins.SafBridgePlugin
 import com.superproductivity.superproductivity.receiver.NotificationActionReceiver
 import com.superproductivity.superproductivity.service.BackgroundSyncCredentialStore
@@ -158,6 +159,7 @@ class CapacitorMainActivity : BridgeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Register plugins before calling super.onCreate()
         registerPlugin(SafBridgePlugin::class.java)
+        registerPlugin(FileExportPlugin::class.java)
         registerPlugin(WebDavHttpPlugin::class.java)
         registerPlugin(NavigationBarPlugin::class.java)
 
