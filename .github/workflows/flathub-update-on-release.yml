@@ -77,8 +77,10 @@ jobs:
           git checkout -B "$BRANCH" "origin/$BRANCH"
           METAINFO=com.super_productivity.SuperProductivity.metainfo.xml
           # Script comes from the release tag of this repo, not the manifest repo.
-          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$RELEASE_TAG/tools/flathub-release-description.js" \
-            -o "$RUNNER_TEMP/flathub-release-description.js"
+          for f in flathub-release-description.js prepare-appstore-release-notes.js; do
+            curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$RELEASE_TAG/tools/$f" \
+              -o "$RUNNER_TEMP/$f"
+          done
           node "$RUNNER_TEMP/flathub-release-description.js" "$METAINFO" "$VERSION" "$RUNNER_TEMP/notes.md"
           if git diff --quiet; then
             echo "Metainfo unchanged."
