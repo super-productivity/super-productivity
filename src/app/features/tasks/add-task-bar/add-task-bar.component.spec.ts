@@ -290,6 +290,32 @@ describe('AddTaskBarComponent', () => {
     component = fixture.componentInstance;
   });
 
+  describe('draft images', () => {
+    it('includes draft images in the task creation and clears them after saving', async () => {
+      mockTaskService.add.and.returnValue('task-1');
+      const attachment = {
+        id: 'image-1',
+        type: 'IMG' as const,
+        path: 'indexeddb://image-1',
+      };
+      spyOn(component.draftImages, 'attachments').and.returnValue([attachment]);
+      const remove = spyOn(component.draftImages, 'remove');
+      component.stateService.updateInputTxt('Task with image');
+      await component.addTask();
+      expect(mockTaskService.add.calls.mostRecent().args[2]?.attachments).toContain(
+        attachment,
+      );
+      expect(remove).toHaveBeenCalledWith('image-1');
+    });
+
+    it('does not submit while a draft image is still saving', async () => {
+      spyOn(component.draftImages, 'isLoading').and.returnValue(true);
+      component.stateService.updateInputTxt('Task with pending image');
+      await component.addTask();
+      expect(mockTaskService.add).not.toHaveBeenCalled();
+    });
+  });
+
   describe('highlightSegments', () => {
     it('splits the input by the ranges parsed from that exact text', () => {
       component.stateService.updateInputTxt('Buy milk #shop');
@@ -1097,21 +1123,28 @@ describe('AddTaskBarComponent', () => {
       expect(taskData.deadlineWithTime).toBeUndefined();
     });
 
-    it('should pass deadlineWithTime and deadlineRemindAt when a deadline is set with a time and reminder', async () => {
-      mockTaskService.add.and.returnValue('task-1');
+    [
+      { time: '14:30', startHour: 0, expected: new Date(2026, 5, 15, 14, 30) },
+      { time: '02:30', startHour: 4, expected: new Date(2026, 5, 16, 2, 30) },
+    ].forEach(({ time, startHour, expected }) => {
+      it(`saves a ${time} deadline and reminder when the day starts at ${startHour}:00`, async () => {
+        mockDateService.getStartOfNextDayDiffMs.and.returnValue(
+          startHour * 60 * 60 * 1000,
+        );
+        mockTaskService.add.and.returnValue('task-1');
 
-      component.stateService.updateInputTxt('Dentist appointment');
-      component.stateService.updateCleanText('Dentist appointment');
-      component.stateService.updateDeadline('2026-06-15', '14:30');
-      component.stateService.updateDeadlineRemindOption(TaskReminderOptionId.AtStart);
+        component.stateService.updateInputTxt('Dentist appointment');
+        component.stateService.updateCleanText('Dentist appointment');
+        component.stateService.updateDeadline('2026-06-15', time);
+        component.stateService.updateDeadlineRemindOption(TaskReminderOptionId.AtStart);
 
-      await component.addTask();
+        await component.addTask();
 
-      const taskData = mockTaskService.add.calls.mostRecent()
-        .args[2] as Partial<TaskCopy>;
-      const expectedTimestamp = new Date(2026, 5, 15, 14, 30, 0, 0).getTime();
-      expect(taskData.deadlineWithTime).toBe(expectedTimestamp);
-      expect(taskData.deadlineRemindAt).toBe(expectedTimestamp);
+        const taskData = mockTaskService.add.calls.mostRecent()
+          .args[2] as Partial<TaskCopy>;
+        expect(taskData.deadlineWithTime).toBe(expected.getTime());
+        expect(taskData.deadlineRemindAt).toBe(expected.getTime());
+      });
     });
 
     it('should pass the trimmed note text as notes when a note is entered', async () => {
@@ -1575,6 +1608,16 @@ describe('AddTaskBarComponent', () => {
   describe('document click handling', () => {
     beforeEach(() => {
       fixture.detectChanges();
+    });
+
+    it('keeps the draft open when clicking the image preview overlay', () => {
+      const overlay = document.createElement('div');
+      overlay.className = 'enlarged-image-wrapper';
+      const image = document.createElement('img');
+      overlay.appendChild(image);
+      const done = spyOn(component.done, 'emit');
+      component.onDocumentClick({ target: image } as unknown as MouseEvent);
+      expect(done).not.toHaveBeenCalled();
     });
 
     it('should emit done when clicking outside and no dialog is open', () => {

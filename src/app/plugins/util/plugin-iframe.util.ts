@@ -39,7 +39,7 @@ export interface PluginIframeConfig {
 // The durable fix that restores opaque-origin isolation AND rendering is serving the
 // renderer from a registered `app://` scheme instead of file:// (tracked separately).
 export const PLUGIN_IFRAME_SANDBOX =
-  'allow-scripts allow-same-origin allow-forms allow-popups allow-modals';
+  'allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads';
 
 const ALLOWED_IFRAME_API_METHODS = new Set([
   'getTasks',

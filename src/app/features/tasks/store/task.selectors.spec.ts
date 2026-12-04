@@ -1901,4 +1901,34 @@ describe('selectTasksWithDueTimeForDay', () => {
         .map((task: Task) => task.id),
     ).toEqual(['early', 'late']);
   });
+
+  describe('selectRepeatCfgIdsWithUndoneInstance', () => {
+    it('returns sorted, distinct repeat config ids of undone tasks only', () => {
+      const mk = (
+        id: string,
+        repeatCfgId: string | undefined,
+        isDone: boolean,
+      ): Task => ({
+        ...DEFAULT_TASK,
+        id,
+        projectId: 'p',
+        repeatCfgId,
+        isDone,
+      });
+      const state = taskAdapter.setAll(
+        [
+          mk('a', 'cfgB', false),
+          mk('b', 'cfgB', false),
+          mk('c', 'cfgA', false),
+          mk('d', 'cfgDone', true),
+          mk('e', undefined, false),
+        ],
+        taskAdapter.getInitialState(),
+      ) as TaskState;
+
+      expect(fromSelectors.selectRepeatCfgIdsWithUndoneInstance.projector(state)).toEqual(
+        ['cfgA', 'cfgB'],
+      );
+    });
+  });
 });

@@ -31,6 +31,7 @@ export const BUNDLED_PLUGIN_PATHS = [
   'assets/bundled-plugins/parallel-code',
   'assets/bundled-plugins/ai-command',
   'assets/bundled-plugins/invoicing',
+  'assets/bundled-plugins/task-dependencies',
 ] as const;
 
 // Reserved ids: an uploaded plugin may not reuse a bundled plugin's manifest id (it would
@@ -63,6 +64,7 @@ export const BUNDLED_PLUGIN_IDS = new Set<string>([
   'procrastination-buster',
   'redmine-issue-provider',
   'sync-md',
+  'task-dependencies',
   'ticktick-import',
   'todoist-import',
   'trello-issue-provider',
@@ -95,6 +97,7 @@ export const BUNDLED_PLUGIN_TABS: ReadonlyMap<string, BundledPluginTab> = new Ma
   ['parallel-code', 'integrations'],
   ['procrastination-buster', 'features'],
   ['sync-md', 'integrations'],
+  ['task-dependencies', 'features'],
   ['ticktick-import', 'integrations'],
   ['todoist-import', 'integrations'],
   ['voice-reminder', 'features'],
