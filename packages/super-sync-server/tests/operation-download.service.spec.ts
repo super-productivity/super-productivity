@@ -586,16 +586,20 @@ describe('OperationDownloadService', () => {
         capturedTx = {
           $queryRaw: mockTxQueryRaw(null),
           operation: {
-            findFirst: vi.fn().mockResolvedValue(null),
-            findMany: vi.fn().mockResolvedValue([]),
+            findFirst: vi.fn().mockResolvedValue({ serverSeq: 7 }),
+            findMany: vi.fn().mockResolvedValue([createMockOpRow(11)]),
           },
           userSyncState: {
-            findUnique: vi.fn().mockResolvedValue({ lastSeq: 42 }),
+            findUnique: vi.fn().mockResolvedValue({
+              lastSeq: 42,
+              latestStateReplacementSeq: 7,
+            }),
           },
         };
         return fn(capturedTx);
       });
-      await service.getOpsSinceWithSeq(1, 10);
+      const result = await service.getOpsSinceWithSeq(1, 10);
+      expect(result.stateReplacementSeq).toBe(7);
 
       expect(
         capturedTx.userSyncState.findUnique.mock.invocationCallOrder[0],

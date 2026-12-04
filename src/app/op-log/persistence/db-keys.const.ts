@@ -66,6 +66,7 @@ export const RAW_REBUILD_INCOMPLETE_META_KEY = 'raw_rebuild_incomplete' as const
  * replaces the latter with this entry so a reload cannot strand the backup.
  */
 export const RAW_REBUILD_RECOVERY_META_KEY = 'raw_rebuild_recovery' as const;
+export const CHECKPOINT_REVIEW_META_KEY = 'checkpoint_rebase_review' as const;
 
 /**
  * Meta key listing the ops a large catch-up applied without op rows. Written in

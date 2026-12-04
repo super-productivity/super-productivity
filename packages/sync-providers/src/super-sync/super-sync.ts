@@ -344,6 +344,21 @@ export class SuperSyncProvider
     return stored ?? 0;
   }
 
+  /** Opaque account key for device-local checkpoint recovery. */
+  async getCheckpointScope(): Promise<string> {
+    const config = await this._cfgOrError();
+    const key = new TextEncoder().encode(
+      JSON.stringify([
+        this._resolveBaseUrl(config),
+        this._sanitizeToken(config.accessToken),
+      ]),
+    );
+    const digest = await crypto.subtle.digest('SHA-256', key);
+    return Array.from(new Uint8Array(digest), (byte) =>
+      byte.toString(16).padStart(2, '0'),
+    ).join('');
+  }
+
   async setLastServerSeq(seq: number): Promise<void> {
     const key = await this._getServerSeqKey();
     this._deps.storage.setLastServerSeq(key, seq);

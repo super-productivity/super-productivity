@@ -39,6 +39,7 @@ import { DownloadResult } from '../core/types/sync-results.types';
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
 import { SyncProviderManager } from '../sync-providers/provider-manager.service';
 import { SyncCatchUpProgressService } from './sync-catch-up-progress.service';
+import { collectCoveredRepairPrefixes } from './covered-repair-prefix.util';
 
 /**
  * True when this client's vector clock already accounts for `op`: an author's
@@ -309,6 +310,8 @@ export class OperationLogDownloadService implements OnDestroy {
     let remoteLastModified: number | undefined;
     let ownUploadsMissing = false;
     let snapshotExtendsLastSeen = false;
+    const coveredRepairIds = new Set<string>();
+    let stateReplacementSeq: number | undefined;
     // Track encryption state of downloaded operations for detecting encryption config mismatch.
     // When another client disables encryption, all downloaded ops will be unencrypted.
     // We track this BEFORE decryption to detect the server's actual encryption state.
@@ -433,6 +436,7 @@ export class OperationLogDownloadService implements OnDestroy {
       // Download ops in pages
       let hasMore = true;
       let sinceSeq = resumeFrom ? resumeFrom.sinceSeq : lastServerSeq;
+      let coveredThrough = sinceSeq;
       let hasResetForGap = false;
       let iterationCount = 0;
       let isCatchUpReported = false;
@@ -453,6 +457,7 @@ export class OperationLogDownloadService implements OnDestroy {
           DOWNLOAD_PAGE_SIZE,
         );
         finalLatestSeq = response.latestSeq;
+        stateReplacementSeq = response.stateReplacementSeq;
         OpLog.verbose(
           `OperationLogDownloadService: [DEBUG] Download response: ops=${response.ops.length}, ` +
             `latestSeq=${response.latestSeq}, hasMore=${response.hasMore}, ` +
@@ -513,6 +518,8 @@ export class OperationLogDownloadService implements OnDestroy {
           );
           // Reset and re-download from the beginning
           sinceSeq = 0;
+          coveredThrough = 0;
+          coveredRepairIds.clear();
           hasResetForGap = true;
           allNewOps.length = 0; // Clear any ops we may have accumulated
           allOpClocks.length = 0; // Clear clocks too
@@ -696,6 +703,14 @@ export class OperationLogDownloadService implements OnDestroy {
             }
             throw error;
           }
+        }
+
+        if (syncProvider.providerMode === 'superSyncOps') {
+          coveredThrough = collectCoveredRepairPrefixes(
+            coveredThrough,
+            response.ops,
+            coveredRepairIds,
+          );
         }
 
         // Convert to Operation format
@@ -944,6 +959,8 @@ export class OperationLogDownloadService implements OnDestroy {
     return {
       ...baseResult,
       providerMode: 'superSyncOps',
+      ...(coveredRepairIds.size ? { coveredRepairIds } : {}),
+      ...(stateReplacementSeq ? { stateReplacementSeq } : {}),
     };
   }
 

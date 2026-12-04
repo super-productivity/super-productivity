@@ -301,17 +301,17 @@ export class OperationLogSyncService {
     if (result.piggybackedOps.length > 0) {
       let startupOpIdsToDiscard: string[] = [];
       let startupCleanupFullStateOpId: string | undefined;
-      // Check for piggybacked SYNC_IMPORT — mirrors the download path check (lines 552-604).
-      // Without this, a SYNC_IMPORT from another client arriving as a piggybacked op
-      // would silently replace local state via processRemoteOps().
+      // Protect pending work before a piggybacked full-state replacement.
+      const conflictRecheck = {
+        isNeverSynced: isNeverSyncedAtSyncStart,
+        preCapturedPendingOps: result.selectedPendingOps ?? [],
+        coveredRepairIds: result.coveredRepairIds,
+        providerMode: syncProvider.providerMode,
+      };
       const piggybackedConflict =
         await this.syncImportConflictGateService.checkIncomingFullStateConflict(
           result.piggybackedOps,
-          {
-            isNeverSynced: isNeverSyncedAtSyncStart,
-            flushPendingWrites: true,
-            preCapturedPendingOps: result.selectedPendingOps ?? [],
-          },
+          { ...conflictRecheck, flushPendingWrites: true },
         );
       if (piggybackedConflict.fullStateOp) {
         const { fullStateOp, pendingOps, dialogData, deferredRepairOpId } =
@@ -380,10 +380,7 @@ export class OperationLogSyncService {
         {
           repairBaseServerSeq: result.lastServerSeqToPersist,
           rebaseKeptTimeDeltas: syncProvider.providerMode === 'superSyncOps',
-          conflictRecheck: {
-            isNeverSynced: isNeverSyncedAtSyncStart,
-            preCapturedPendingOps: result.selectedPendingOps ?? [],
-          },
+          conflictRecheck,
           fenceEpoch: options?.fenceEpoch,
           ...(piggybackedConflict.deferredRepairOpId
             ? { deferredRepairOpId: piggybackedConflict.deferredRepairOpId }
@@ -1100,15 +1097,16 @@ export class OperationLogSyncService {
     // IndexedDB would be invisible to getUnsynced(), the gate would silently
     // accept the import, and SyncImportFilterService would then discard the
     // just-landed op as CONCURRENT.
+    const conflictRecheck = {
+      isNeverSynced: options?.isNeverSynced,
+      providerMode: result.providerMode,
+      coveredRepairIds:
+        result.providerMode === 'superSyncOps' ? result.coveredRepairIds : undefined,
+    };
     const incomingConflict =
       await this.syncImportConflictGateService.checkIncomingFullStateConflict(
         result.newOps,
-        {
-          flushPendingWrites: true,
-          // Pre-download snapshot from the orchestrator (falls back to a live read here,
-          // which is correct on this path: no ops are persisted until processRemoteOps).
-          isNeverSynced: options?.isNeverSynced,
-        },
+        { ...conflictRecheck, flushPendingWrites: true },
       );
     let startupOpIdsToDiscard: string[] = [];
     let startupCleanupFullStateOpId: string | undefined;
@@ -1163,7 +1161,7 @@ export class OperationLogSyncService {
         repairBaseServerSeq: result.latestServerSeq,
         rebaseKeptTimeDeltas: syncProvider.providerMode === 'superSyncOps',
         ignoredLocalFullStateOpIds: options?.ignoredLocalFullStateOpIds,
-        conflictRecheck: { isNeverSynced: options?.isNeverSynced },
+        conflictRecheck,
         fenceEpoch: options?.fenceEpoch,
         ...(incomingConflict.deferredRepairOpId
           ? { deferredRepairOpId: incomingConflict.deferredRepairOpId }
@@ -1305,6 +1303,8 @@ export class OperationLogSyncService {
       conflictRecheck?: {
         isNeverSynced?: boolean;
         preCapturedPendingOps?: OperationLogEntry[];
+        coveredRepairIds?: ReadonlySet<string>;
+        providerMode?: OperationSyncCapable['providerMode'];
       };
       /** Sync epoch captured at cycle start (#9074); fences the apply. */
       fenceEpoch?: number;
@@ -1330,10 +1330,7 @@ export class OperationLogSyncService {
             const conflict =
               await this.syncImportConflictGateService.checkIncomingFullStateConflict(
                 fullStateOps,
-                {
-                  isNeverSynced: conflictRecheck.isNeverSynced,
-                  preCapturedPendingOps: conflictRecheck.preCapturedPendingOps,
-                },
+                conflictRecheck,
               );
             for (const opId of conflict.discardablePendingOpIds) {
               startupOpIdsToDiscard.add(opId);
@@ -1693,8 +1690,6 @@ export class OperationLogSyncService {
    *
    * @param syncProvider - The sync provider to use for force upload/download
    * @param dialogData - Data passed to the conflict dialog
-   * @param logPrefix - Prefix for log messages to identify the calling context
-   * @returns The user's resolution choice after the action has been executed
    */
   private async _handleSyncImportConflict(
     syncProvider: OperationSyncCapable,
@@ -1706,7 +1701,12 @@ export class OperationLogSyncService {
       logPrefix,
       {
         useLocal: () => this.forceUploadLocalState(syncProvider),
-        useRemote: () => this.forceDownloadRemoteState(syncProvider),
+        useRemote: () =>
+          dialogData.isRepairCatchUp
+            ? this.remoteStateRebuild.forceDownloadRemoteState(syncProvider, {
+                rebaseCheckpoint: true,
+              })
+            : this.forceDownloadRemoteState(syncProvider),
       },
     );
   }

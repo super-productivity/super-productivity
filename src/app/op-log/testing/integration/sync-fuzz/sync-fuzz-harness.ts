@@ -115,6 +115,7 @@ import { ImmediateUploadService } from '../../../sync/immediate-upload.service';
 import { OperationLogDownloadService } from '../../../sync/operation-log-download.service';
 import { OperationLogSyncService } from '../../../sync/operation-log-sync.service';
 import { RemoteStateRebuildService } from '../../../sync/remote-state-rebuild.service';
+import { CheckpointReviewService } from '../../../sync/checkpoint-review.service';
 import { OperationWriteFlushService } from '../../../sync/operation-write-flush.service';
 import { RemoteOpsProcessingService } from '../../../sync/remote-ops-processing.service';
 import { RejectedOpsHandlerService } from '../../../sync/rejected-ops-handler.service';
@@ -251,6 +252,7 @@ const DEVICE_FIELDS: ReadonlyArray<readonly [ProviderToken<object>, readonly str
     // Once-per-session latches: every device is its own app session.
     [RepairOperationService, ['_hasShownRepairSnackThisSession']],
     [RemoteStateRebuildService, ['_hasWarnedRebuildVersionBlockThisSession']],
+    [CheckpointReviewService, ['lastOffered', 'reviewing']],
     [
       RemoteOpsProcessingService,
       ['_hasWarnedVersionBlockThisSession', '_hasWarnedMigrationFailureThisSession'],

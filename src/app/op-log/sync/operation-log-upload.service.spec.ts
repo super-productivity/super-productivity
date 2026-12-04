@@ -973,6 +973,47 @@ describe('OperationLogUploadService', () => {
       });
 
       describe('piggyback sequence handling', () => {
+        for (const baseCovered of [true, false]) {
+          it(`reports a piggybacked REPAIR base as ${baseCovered ? 'covered' : 'uncovered'} without using the response head`, async () => {
+            mockApiProvider.getLastServerSeq.and.resolveTo(baseCovered ? 105 : 104);
+            mockOpLogStore.getUnsynced.and.resolveTo([
+              createMockEntry(1, 'op-1', 'client-1'),
+            ]);
+            mockApiProvider.uploadOps.and.resolveTo({
+              results: [{ opId: 'op-1', accepted: true, serverSeq: 107 }],
+              latestSeq: 107,
+              newOps: [
+                {
+                  serverSeq: 106,
+                  receivedAt: 0,
+                  op: {
+                    id: 'checkpoint',
+                    clientId: 'other',
+                    actionType: ActionType.REPAIR_AUTO,
+                    opType: OpType.Repair,
+                    entityType: 'ALL',
+                    payload: {},
+                    timestamp: 0,
+                    vectorClock: { other: 1 },
+                    schemaVersion: 1,
+                    repairBaseServerSeq: 105,
+                  },
+                },
+              ],
+            });
+
+            const result = await service.uploadPendingOps(mockApiProvider, {
+              deferAcknowledgement: true,
+            });
+
+            expect(result.lastServerSeqToPersist).toBe(107);
+            expect(result.coveredRepairIds).toEqual(
+              baseCovered ? new Set(['checkpoint']) : undefined,
+            );
+            expect(mockApiProvider.setLastServerSeq).not.toHaveBeenCalled();
+          });
+        }
+
         it('should handle hasMorePiggyback=true with empty newOps array', async () => {
           mockApiProvider.getLastServerSeq.and.returnValue(Promise.resolve(40));
           mockOpLogStore.getUnsynced.and.returnValue(

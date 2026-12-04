@@ -1231,6 +1231,18 @@
         "TEXT": "Bringing {{count}} changes to this device. This can take a minute.",
         "TITLE": "Loading your sync history"
       },
+      "D_CHECKPOINT_REBASE": {
+        "LOCAL": "Your offline value",
+        "MISSING_ENTITY": "Changed or removed item",
+        "NEEDS_EVIDENCE": "Some offline edits were saved locally but could not be verified against the sync history.",
+        "REVIEW": "Review conflicts",
+        "REVIEW_AVAILABLE": "Some offline edits conflict with server changes.",
+        "SERVER": "Current server value",
+        "TITLE": "Review offline edit",
+        "USE_LOCAL": "Use my value",
+        "USE_SERVER": "Keep server value",
+        "VIEW_SAVED": "View saved edits"
+      },
       "D_CONFLICT": {
         "ADDITIONAL_INFO": "Additional Info",
         "CHANGES": "Changes",

@@ -199,7 +199,9 @@ describe('time delta upload retries', () => {
       expect({
         ...rebased,
         op: { ...rebased.op, vectorClock: original.op.vectorClock },
-      }).toEqual(original);
+      }).toEqual(
+        boundary === 'rejection' ? { ...original, checkpointSent: true } : original,
+      );
 
       const patch = (await pending()).find(({ op }) => isLwwUpdatePayload(op.payload))!;
       expect(patch).toBeDefined();

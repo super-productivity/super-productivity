@@ -32,6 +32,7 @@ import {
   MAX_COMPACTION_FAILURES,
 } from '../core/operation-log.const';
 import { CURRENT_SCHEMA_VERSION } from '../persistence/schema-migration.service';
+import { getCheckpointBasis } from './checkpoint-rebase-basis';
 import { OperationCaptureService } from './operation-capture.service';
 import { ImmediateUploadService } from '../sync/immediate-upload.service';
 import {
@@ -394,7 +395,14 @@ export class OperationLogEffects implements DeferredLocalActionsPort {
         // (one to SUP_OPS, one to pf.META_MODEL) into a single atomic transaction,
         // reducing disk I/O by ~50% on mobile devices.
         // The op.vectorClock already contains the incremented clock (from newClock above).
-        await this.opLogStore.appendWithVectorClockOverwrite(op, 'local');
+        const checkpointBasis = getCheckpointBasis(action);
+        if (checkpointBasis) {
+          await this.opLogStore.appendWithVectorClockOverwrite(op, 'local', {
+            checkpointBasis,
+          });
+        } else {
+          await this.opLogStore.appendWithVectorClockOverwrite(op, 'local');
+        }
 
         // The op is durably committed past this point. Bookkeeping failures
         // below must NOT propagate: a throw would send the deferred retry loop

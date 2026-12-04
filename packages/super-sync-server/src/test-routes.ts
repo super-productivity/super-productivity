@@ -444,6 +444,33 @@ export const testRoutes = async (fastify: FastifyInstance): Promise<void> => {
     },
   );
 
+  // Model retention's surviving prefix boundary without waiting for row ages.
+  // Keep the checkpoint and sync-state metadata so the real download route must
+  // discover the missing prefix and serve the checkpoint itself.
+  fastify.delete<{ Params: { userId: string } }>(
+    '/user/:userId/ops-before-latest-repair',
+    async (request, reply) => {
+      const userId = Number(request.params.userId);
+      if (!Number.isSafeInteger(userId) || userId <= 0) {
+        return reply.status(400).send({ error: 'Invalid userId' });
+      }
+
+      const checkpoint = await prisma.operation.findFirst({
+        where: { userId, opType: 'REPAIR', repairBaseServerSeq: { not: null } },
+        orderBy: { serverSeq: 'desc' },
+        select: { serverSeq: true },
+      });
+      if (!checkpoint) {
+        return reply.status(409).send({ error: 'No causal REPAIR for this user' });
+      }
+
+      const { count } = await prisma.operation.deleteMany({
+        where: { userId, serverSeq: { lt: checkpoint.serverSeq } },
+      });
+      return reply.send({ deleted: count, checkpointSeq: checkpoint.serverSeq });
+    },
+  );
+
   /**
    * Expires every capture lease of a user, so another device can take the
    * items over without waiting a day (CAPTURE_LEASE_MS).

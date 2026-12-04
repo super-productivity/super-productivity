@@ -21,6 +21,7 @@ import { SyncImportConflictData } from './dialog-sync-import-conflict/dialog-syn
 import { isExampleTaskCreateOp } from '../validation/is-example-task-op.util';
 import { OpLog } from '../../core/log';
 import { countAllTasks } from '../../imex/local-backup/backup-ring.util';
+import type { OperationSyncProviderMode } from '../sync-providers/provider.interface';
 
 /**
  * Enabling/configuring sync on a never-synced client necessarily writes the
@@ -45,7 +46,7 @@ export interface IncomingFullStateConflictGateResult {
   dialogData?: SyncImportConflictData;
   /**
    * Incoming causal REPAIR to skip this cycle rather than prompt for (#9773).
-   * Set only when this device holds meaningful pending work.
+   * Set only when this device holds meaningful pending work and has its base.
    */
   deferredRepairOpId?: string;
 }
@@ -131,6 +132,8 @@ export class SyncImportConflictGateService {
       flushPendingWrites?: boolean;
       isNeverSynced?: boolean;
       preCapturedPendingOps?: OperationLogEntry[];
+      coveredRepairIds?: ReadonlySet<string>;
+      providerMode?: OperationSyncProviderMode;
     } = {},
   ): Promise<IncomingFullStateConflictGateResult> {
     // Only the prefix this client can process may prompt: processRemoteOps
@@ -205,14 +208,15 @@ export class SyncImportConflictGateService {
       return result;
     }
 
-    // An automatic repair must not put the user in front of the import dialog:
-    // every answer it offers is wrong here. Force-upload would replace remote
-    // state with this device's (destroying the repair and every other device's
-    // concurrent work), force-download would discard this device's pending work,
-    // and cancel just re-prompts next cycle. Defer the repair instead — this
-    // device keeps its work, and its own post-sync repair pass fixes the same
-    // shared corruption locally. (#9773)
-    if (isCausalRepair(fullStateOp)) {
+    // The local heal can stand in for the repair only when this device has
+    // the repair's base. After a fast-forward the snapshot can be the sole
+    // source of missing remote edits (#12203).
+    const isRepairCatchUp = isCausalRepair(fullStateOp);
+    // File snapshots use revision-based sync and cannot skip a SuperSync prefix.
+    const canDeferRepair =
+      options.providerMode === 'fileSnapshotOps' ||
+      options.coveredRepairIds?.has(fullStateOp.id);
+    if (isRepairCatchUp && canDeferRepair) {
       OpLog.normal(
         `SyncImportConflictGateService: Deferring incoming causal REPAIR ` +
           `${fullStateOp.id} from client ${fullStateOp.clientId}; ` +
@@ -229,6 +233,7 @@ export class SyncImportConflictGateService {
         syncImportReason: fullStateOp.syncImportReason,
         scenario: 'INCOMING_IMPORT',
         isNeverSynced,
+        ...(isRepairCatchUp ? { isRepairCatchUp: true } : {}),
         // The last full-state op is the state that gets applied. 0 counts as
         // unknown: tasks added after an empty snapshot are missed, and 0 would
         // make any device look vastly bigger than the account.

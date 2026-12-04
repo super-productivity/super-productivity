@@ -89,6 +89,9 @@ export interface Operation extends Omit<LibOperation, 'actionType' | 'entityType
 
 export interface OperationLogEntry extends Omit<LibOperationLogEntry, 'op'> {
   op: Operation;
+  checkpointBasis?: import('./checkpoint-rebase.types').CheckpointEditBasis;
+  checkpointSent?: true;
+  checkpointReplay?: true;
 }
 
 export interface EntityChange extends Omit<LibEntityChange, 'entityType'> {

@@ -6,6 +6,7 @@ import {
 import { OperationCaptureService } from './operation-capture.service';
 import { OpLog } from '../../core/log';
 import { devError } from '../../util/dev-error';
+import { captureCheckpointBasis } from './checkpoint-rebase-basis';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ARCHITECTURAL DEBT: Module-Level State for Meta-Reducer Service Injection
@@ -291,6 +292,7 @@ export const operationCaptureMetaReducer = <S, A extends Action = Action>(
           // Record the action as pending; the persist effect decrements the
           // counter after writing it. No state diffing needed.
           operationCaptureService.incrementPending(persistentAction);
+          captureCheckpointBasis(persistentAction, state, afterState);
 
           // Reset failure counter on success
           consecutiveCaptureFailures = 0;

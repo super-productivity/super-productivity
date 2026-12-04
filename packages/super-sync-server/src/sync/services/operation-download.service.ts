@@ -45,6 +45,7 @@ type OperationDownloadResult = {
   gapDetected: boolean;
   latestSnapshotSeq?: number;
   snapshotVectorClock?: VectorClock;
+  stateReplacementSeq?: number;
 };
 
 type OperationDownloadTransactionResult = OperationDownloadResult & {
@@ -169,6 +170,7 @@ export class OperationDownloadService {
           select: {
             lastSeq: true,
             latestFullStateSeq: true,
+            latestStateReplacementSeq: true,
             latestFullStateVectorClock: true,
           },
         });
@@ -355,6 +357,7 @@ export class OperationDownloadService {
           gapDetected,
           latestSnapshotSeq,
           snapshotVectorClock: undefined,
+          stateReplacementSeq: seqRow?.latestStateReplacementSeq || undefined,
           shouldComputeSnapshotVectorClock,
           snapshotAuthorClientId: latestFullStateOp?.clientId ?? undefined,
           persistedSnapshotVectorClock,
@@ -394,6 +397,9 @@ export class OperationDownloadService {
       gapDetected: result.gapDetected,
       latestSnapshotSeq: result.latestSnapshotSeq,
       snapshotVectorClock,
+      ...(result.stateReplacementSeq
+        ? { stateReplacementSeq: result.stateReplacementSeq }
+        : {}),
     };
   }
 

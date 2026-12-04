@@ -45,6 +45,13 @@ import {
 import { OperationApplierService } from '../apply/operation-applier.service';
 import { processDeferredActions } from './process-deferred-actions-flush.util';
 import { partitionSnapshotOps } from './partition-snapshot-ops.util';
+import { CheckpointRebaseService } from './checkpoint-rebase.service';
+import type {
+  CheckpointRebaseState,
+  CheckpointReviewItem,
+} from '../core/checkpoint-rebase.types';
+import { CheckpointReviewService } from './checkpoint-review.service';
+import { TaskTimeSyncService } from '../../features/tasks/task-time-sync.service';
 
 /**
  * The USE_REMOTE rebuild: replaces local data with the complete remote
@@ -71,6 +78,8 @@ export class RemoteStateRebuildService {
   private vectorClockService = inject(VectorClockService);
   private syncHydrationService = inject(SyncHydrationService);
   private operationApplier = inject(OperationApplierService);
+  private checkpointRebaseService = inject(CheckpointRebaseService);
+  private checkpointReview = inject(CheckpointReviewService);
   private injector = inject(Injector);
 
   /**
@@ -106,8 +115,19 @@ export class RemoteStateRebuildService {
        * and re-capturing here would overwrite it with the partial baseline.
        */
       isCrashResume?: boolean;
+      rebaseCheckpoint?: boolean;
     },
   ): Promise<void> {
+    const sinceSeq = options?.rebaseCheckpoint
+      ? await syncProvider.getLastServerSeq()
+      : undefined;
+    const scope =
+      sinceSeq !== undefined || options?.isCrashResume
+        ? await syncProvider.getCheckpointScope?.()
+        : undefined;
+    if (sinceSeq !== undefined && !scope)
+      throw new Error('Checkpoint recovery requires a sync target.');
+    if (sinceSeq !== undefined) this.injector.get(TaskTimeSyncService).flush();
     OpLog.warn(
       'OperationLogSyncService: Force downloading remote state for a full rebuild.',
     );
@@ -235,6 +255,8 @@ export class RemoteStateRebuildService {
     let replacementCommitted = false;
     let backupRef: ImportBackupRef | undefined;
     let preservedLocalOps: Operation[] = [];
+    let checkpointRebase: CheckpointRebaseState | undefined;
+    let review: CheckpointReviewItem[] | undefined;
     // A capture racing the rebuild aborts the attempt (CaptureRacedRebuildError
     // from the asserts below). Retry in-call from the already-downloaded
     // history: the raced ops become durable in the next flush barrier and fold
@@ -255,6 +277,10 @@ export class RemoteStateRebuildService {
         // flight are durably written and included in the reversible safety backup.
         backupRef = await this.writeFlushService.flushThenRunExclusive(async () => {
           let currentBackupRef: ImportBackupRef | undefined;
+          const live =
+            sinceSeq !== undefined || isCrashResume
+              ? await this.opLogStore.getUnsynced()
+              : [];
           if (isCrashResume) {
             // Keep the first attempt's pre-replace backup (see option JSDoc).
             const marker = await this.opLogStore.loadRawRebuildIncomplete();
@@ -271,14 +297,33 @@ export class RemoteStateRebuildService {
                   }
                 : undefined;
             capturedBackupRef ??= currentBackupRef;
-            const liveLocalOps = (await this.opLogStore.getUnsynced()).map(
-              (entry) => entry.op,
-            );
-            preservedLocalOps = this._mergeOperationsById(
-              marker?.preservedLocalOps ?? [],
-              liveLocalOps,
-            );
+            if (marker?.checkpointRebase) {
+              const prior = marker.checkpointRebase;
+              if (prior.scope !== scope)
+                throw new Error('Checkpoint recovery target changed.');
+              const pending = new Map(prior.pending.map((entry) => [entry.op.id, entry]));
+              for (const entry of live) {
+                if (!entry.checkpointReplay && !pending.has(entry.op.id)) {
+                  pending.set(entry.op.id, entry);
+                }
+              }
+              checkpointRebase = { ...prior, pending: [...pending.values()] };
+            } else {
+              preservedLocalOps = this._mergeOperationsById(
+                marker?.preservedLocalOps ?? [],
+                live.map((entry) => entry.op),
+              );
+            }
           } else {
+            if (sinceSeq !== undefined && scope) {
+              if (
+                sinceSeq !== (await syncProvider.getLastServerSeq()) ||
+                scope !== (await syncProvider.getCheckpointScope?.())
+              ) {
+                throw new Error('Checkpoint recovery baseline changed during download.');
+              }
+              checkpointRebase = { sinceSeq, scope, pending: live };
+            }
             try {
               currentBackupRef =
                 await this.backupService.captureImportBackup('FORCE_DOWNLOAD');
@@ -313,6 +358,7 @@ export class RemoteStateRebuildService {
             archiveOld,
             preservedLocalOps,
             backupRef: currentBackupRef,
+            ...(checkpointRebase ? { checkpointRebase } : {}),
           });
           replacementCommitted = true;
 
@@ -427,7 +473,27 @@ export class RemoteStateRebuildService {
             );
           }
 
-          await this._restorePreservedLocalOps(preservedLocalOps);
+          if (checkpointRebase) {
+            const replacementSeq =
+              result.providerMode === 'superSyncOps'
+                ? result.stateReplacementSeq
+                : undefined;
+            review = (
+              await this.checkpointRebaseService.restore(
+                checkpointRebase.pending,
+                result.newOps,
+                replacementSeq !== undefined &&
+                  replacementSeq <= checkpointRebase.sinceSeq,
+                rebuiltClock,
+              )
+            ).map((item) => ({
+              ...item,
+              scope: checkpointRebase?.scope,
+              clock: rebuiltClock,
+            }));
+          } else {
+            await this._restorePreservedLocalOps(preservedLocalOps);
+          }
 
           await this._assertNoCaptureRacedWithRebuild();
 
@@ -436,7 +502,10 @@ export class RemoteStateRebuildService {
             await syncProvider.setLastServerSeq(result.latestServerSeq);
           }
 
-          const hasDurableRecovery = await this._completeRawRebuild(currentBackupRef);
+          const hasDurableRecovery = await this._completeRawRebuild(
+            currentBackupRef,
+            review,
+          );
 
           OpLog.normal(
             `OperationLogSyncService: Force download complete. Rebuilt from ${migratedRemoteOps.length} ops.`,
@@ -469,7 +538,9 @@ export class RemoteStateRebuildService {
     }
 
     // On a crash resume without a surviving backup there is nothing to offer.
-    if (backupRef) {
+    if (review) {
+      await this.checkpointReview.offer(syncProvider);
+    } else if (backupRef) {
       this._showRestorePreviousDataSnack(backupRef, true);
     }
   }
@@ -494,7 +565,10 @@ export class RemoteStateRebuildService {
     }
   }
 
-  private async _completeRawRebuild(backupRef?: ImportBackupRef): Promise<boolean> {
+  private async _completeRawRebuild(
+    backupRef?: ImportBackupRef,
+    review?: readonly CheckpointReviewItem[],
+  ): Promise<boolean> {
     this._assertNoCaptureRacedWithRebuild();
     // #9438: every op the rebuild wrote inside this exclusive section is
     // applied to live state by now (processRemoteOps, the snapshot
@@ -503,11 +577,13 @@ export class RemoteStateRebuildService {
     // snapshot/compaction guard that the pre-rebuild ops wipe correctly left
     // default-open.
     this.tabSeqFrontier.establishFrontier(await this.opLogStore.getLastSeq());
-    const hasDurableRecovery = await this.opLogStore.completeRawRebuild(backupRef);
+    const hasDurableRecovery = review
+      ? await this.opLogStore.completeRawRebuild(backupRef, review)
+      : await this.opLogStore.completeRawRebuild(backupRef);
     // This "Use Server Data" path replays the
     // complete server history over live state, replacing every note, and it
     // does NOT funnel through importCompleteBackup.
-    this.localDraftService.deleteAllDrafts();
+    if (!review) this.localDraftService.deleteAllDrafts();
     return hasDurableRecovery;
   }
 

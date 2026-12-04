@@ -195,6 +195,7 @@ export const SuperSyncDownloadOpsResponseSchema = z
     latestSeq: z.number(),
     gapDetected: z.boolean().optional(),
     snapshotVectorClock: SuperSyncVectorClockSchema.optional(),
+    stateReplacementSeq: z.number().int().positive().optional(),
     serverTime: z.number().optional(),
     // Capability flags are plain booleans: a `literal(true)` would turn a
     // server that ever reports `false` into a page-wide parse failure.

@@ -142,6 +142,60 @@ describe('OperationLogDownloadService', () => {
         expect(mockApiProvider.downloadOps).toHaveBeenCalled();
       });
 
+      for (const prefixDelivered of [false, true]) {
+        it(`tracks the REPAIR base when the wire prefix is ${prefixDelivered ? 'retained' : 'skipped with gapDetected=false'}`, async () => {
+          const edit: SyncOperation = {
+            id: 'remote-edit',
+            clientId: 'remote',
+            actionType: '[Task Shared] updateTask',
+            opType: OpType.Update,
+            entityType: 'TASK',
+            entityId: 'task-1',
+            payload: { title: 'Remote edit' },
+            timestamp: 0,
+            vectorClock: { remote: 1 },
+            schemaVersion: 1,
+          };
+          const checkpoint: SyncOperation = {
+            ...edit,
+            id: 'remote-checkpoint',
+            actionType: ActionType.REPAIR_AUTO,
+            opType: OpType.Repair,
+            entityType: 'ALL',
+            payload: {},
+            repairBaseServerSeq: 105,
+          };
+          mockApiProvider.getLastServerSeq.and.resolveTo(104);
+          // Known rows are still evidence of coverage when deduped from newOps.
+          mockOpLogStore.getAppliedOpIds.and.resolveTo(new Set([edit.id]));
+          const checkpointPage = {
+            ops: [{ op: checkpoint, serverSeq: 106, receivedAt: 0 }],
+            latestSeq: 106,
+            hasMore: false,
+            gapDetected: false,
+          };
+          if (prefixDelivered) {
+            mockApiProvider.downloadOps.and.returnValues(
+              Promise.resolve({
+                ops: [{ op: edit, serverSeq: 105, receivedAt: 0 }],
+                latestSeq: 106,
+                hasMore: true,
+              }),
+              Promise.resolve(checkpointPage),
+            );
+          } else {
+            mockApiProvider.downloadOps.and.resolveTo(checkpointPage);
+          }
+
+          const result = await service.downloadRemoteOps(mockApiProvider);
+
+          expect(result.newOps.map(({ id }) => id)).toEqual([checkpoint.id]);
+          expect(
+            result.providerMode === 'superSyncOps' && result.coveredRepairIds,
+          ).toEqual(prefixDelivered ? new Set([checkpoint.id]) : undefined);
+        });
+      }
+
       describe('cursor that outlived the op log (#11099)', () => {
         beforeEach(() => {
           mockApiProvider.getLastServerSeq.and.resolveTo(7);
