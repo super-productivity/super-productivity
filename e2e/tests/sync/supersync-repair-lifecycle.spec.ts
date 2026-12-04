@@ -1,7 +1,9 @@
 import { expect, test } from '../../fixtures/supersync.fixture';
 import type { APIResponse, Page, Route } from '@playwright/test';
+import { ProjectPage } from '../../pages/project.page';
 import { SuperSyncPage } from '../../pages/supersync.page';
 import { WorkViewPage } from '../../pages/work-view.page';
+import { getStoreProjectIdByTitle } from '../../utils/archive-project-facts';
 import { allowDevErrorsInCurrentTest } from '../../utils/runtime-errors';
 import {
   closeClient,
@@ -849,6 +851,109 @@ test.describe('@supersync REPAIR with an offline client', () => {
     } finally {
       if (clientA) await closeClient(clientA);
       if (clientB) await closeClient(clientB);
+    }
+  });
+
+  test('preserves the server rename and the returning client’s offline project after pruning (#12203)', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    test.setTimeout(180000);
+
+    const appUrl = baseURL || 'http://localhost:4242';
+    const originalTitle = `Before retention ${testRunId}`;
+    const remoteTitle = `Remote after retention ${testRunId}`;
+    const offlineProject = `Offline project ${testRunId}`;
+    const user = await createTestUser(testRunId);
+    const syncConfig = getSuperSyncConfig(user);
+    const clients: SimulatedE2EClient[] = [];
+
+    try {
+      for (const name of ['A', 'B', 'C']) {
+        const client = await createSimulatedClient(browser, appUrl, name, testRunId);
+        clients.push(client);
+        await client.workView.waitForTaskList();
+        await client.sync.setupSuperSync(syncConfig);
+      }
+      const [author, returning, peer] = clients;
+      await author.workView.addTask(originalTitle);
+      await author.sync.syncAndWait();
+      await returning.sync.syncAndWait();
+      await waitForTask(returning.page, originalTitle);
+
+      const offlineBase = await getLatestServerSeq(user.userId);
+      // The fixture uses manual sync with WebSockets disabled. Keep the
+      // returning client idle so the project stays in its local outbox.
+      await new ProjectPage(returning.page).createProject(offlineProject);
+      const projectId = await getStoreProjectIdByTitle(returning.page, offlineProject);
+      expect(projectId).not.toBeNull();
+      expect(await getLatestServerSeq(user.userId)).toBe(offlineBase);
+
+      await renameTask(author, originalTitle, remoteTitle);
+      await author.sync.syncAndWait();
+      const renameSeq = await getLatestServerSeq(user.userId);
+      expect(renameSeq).toBeGreaterThan(offlineBase);
+
+      // Generate a genuine encrypted causal checkpoint through the repair path.
+      await peer.sync.syncAndWait();
+      await waitForTask(peer.page, remoteTitle);
+      await addGhostTagReference(peer.page, remoteTitle, `ghost-retention-${testRunId}`);
+      await peer.sync.syncAndWait();
+      await author.sync.syncAndWait();
+      await author.sync.syncAndWait();
+
+      const prune = await fetch(
+        `${SUPERSYNC_BASE_URL}/api/test/user/${user.userId}/ops-before-latest-repair`,
+        { method: 'DELETE' },
+      );
+      expect(prune.ok, `server prefix pruning returned ${prune.status}`).toBe(true);
+      const { deleted, checkpointSeq } = (await prune.json()) as {
+        deleted: number;
+        checkpointSeq: number;
+      };
+      expect(deleted).toBeGreaterThan(0);
+      expect(checkpointSeq).toBeGreaterThan(renameSeq);
+      expect(
+        (await getServerOperations(user.userId)).every(
+          ({ serverSeq }) => serverSeq >= checkpointSeq,
+        ),
+      ).toBe(true);
+
+      const download = await fetch(
+        `${SUPERSYNC_BASE_URL}/api/sync/ops?sinceSeq=${offlineBase}`,
+        { headers: { Authorization: `Bearer ${user.token}` } },
+      );
+      expect(download.ok, `server download returned ${download.status}`).toBe(true);
+      const { ops, gapDetected } = (await download.json()) as {
+        ops: { serverSeq: number; op: { opType: string; isPayloadEncrypted: boolean } }[];
+        gapDetected?: boolean;
+      };
+      expect(gapDetected ?? false).toBe(false);
+      expect(ops[0]).toMatchObject({
+        serverSeq: checkpointSeq,
+        op: { opType: 'REPAIR', isPayloadEncrypted: true },
+      });
+
+      await returning.sync.syncAndWait();
+      await expect
+        .poll(() => getTaskSnapshots(returning.page, remoteTitle), {
+          message: 'the returning client recovered the remote rename from the checkpoint',
+        })
+        .toHaveLength(1);
+      await author.sync.syncAndWait();
+
+      for (const { page } of [returning, author]) {
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await waitForAppReady(page);
+        await expect.poll(() => getTaskSnapshots(page, remoteTitle)).toHaveLength(1);
+        expect(await getTaskSnapshots(page, originalTitle)).toHaveLength(0);
+        await expect
+          .poll(() => getStoreProjectIdByTitle(page, offlineProject))
+          .toBe(projectId);
+      }
+    } finally {
+      for (const client of clients) await closeClient(client);
     }
   });
 

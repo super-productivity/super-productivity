@@ -21,6 +21,11 @@ rebuilds the server state from the checkpoint and replays verified independent
 edits. Conflicting fields stay available for review after restart. Edits with
 insufficient evidence stay in the local recovery record.
 
+The #12203 regression removes the server's prefix in the test database and
+checks that the real download serves the encrypted checkpoint with no gap flag.
+It then verifies that both devices keep the remote rename and the returning
+device's offline project after reload.
+
 Automatic replay requires a state replacement watermark from the server at or
 before the device's previous cursor. This prevents offline edits from crossing
 an explicit restore that the checkpoint may have hidden. The client captures
