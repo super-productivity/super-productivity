@@ -480,14 +480,15 @@ class CapacitorMainActivity : BridgeActivity() {
         super.onSaveInstanceState(outState)
         // Save scoped storage permission on Android 10+
         storageHelper.onSaveInstanceState(outState)
-        bridge?.webView?.saveState(outState)
+        // No webView.saveState: its back/forward history can exceed the ~500 KB
+        // Binder limit and crash with TransactionTooLargeException on stop. Data lives in
+        // IndexedDB; after process death only the open page and back history reset.
     }
 
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
         super.onRestoreInstanceState(savedInstanceState)
         // Restore scoped storage permission on Android 10+
         storageHelper.onRestoreInstanceState(savedInstanceState)
-        bridge?.webView?.restoreState(savedInstanceState)
     }
 
     /**

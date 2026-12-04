@@ -184,16 +184,14 @@ test.describe('Task multi-select (touch)', () => {
       await expect(bar).toContainText('2 selected');
     };
 
-    // Switching the work context re-creates the work view's content: the old
-    // rows are destroyed but stay in the DOM while they fade out, and the new
-    // rows mount around then. An old row still matches the locators below; once
-    // destroyed, focusing it no longer reaches the app, so `q` opens no menu.
-    await page
-      .locator('task')
-      .evaluateAll((rows) => rows.forEach((row) => row.setAttribute('data-e2e-old', '')));
+    // The work view re-mounts its content on a context switch, and the old rows
+    // stay in the DOM until their fade-out ends. Before that, the old row alone
+    // matches the locator, so a count check can pass on it, and a menu opened
+    // from it closes when it unmounts. Wait for that exact element to go.
+    const oldRow = await taskPage.getTaskByText(first).elementHandle();
     await page.locator('[role="treeitem"]').filter({ hasText: tag }).first().click();
     await expect(page).toHaveURL(/#\/tag\//);
-    await expect(page.locator('task[data-e2e-old]')).toHaveCount(0);
+    await oldRow.waitForElementState('hidden');
     await expect(taskPage.getTaskByText(first)).toHaveCount(1);
     await expect(taskPage.getTaskByText(second)).toHaveCount(1);
 
