@@ -1146,11 +1146,15 @@ describe('Passkey Authentication', () => {
         },
         clientExtensionResults: {},
       };
+      const rawCredentialId = Buffer.from([9, 10, 11, 12]);
+      const credentialIdUtf8 = new Uint8Array(
+        Buffer.from(rawCredentialId.toString('base64url'), 'utf-8'),
+      );
       mockVerifyRegistration.mockResolvedValue({
         verified: true,
         registrationInfo: {
           credential: {
-            id: new Uint8Array([9, 10, 11, 12]),
+            id: credentialIdUtf8,
             publicKey: new Uint8Array([13, 14, 15, 16]),
             counter: 0,
           },
@@ -1168,6 +1172,7 @@ describe('Passkey Authentication', () => {
       await generateRegistrationOptions(testEmail);
       const secondResult = await verifyRegistration(testEmail, credential as any);
 
+      expect(firstResult.matchCode).toBe(matchCodeForCredentialId(rawCredentialId));
       expect(firstResult.matchCode).toBe(secondResult.matchCode);
     });
   });
