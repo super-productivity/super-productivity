@@ -49,7 +49,7 @@ jobs:
           args: --update --never-fork com.super_productivity.SuperProductivity.yml
 
       # The checker only bumps the .deb, so add the release notes to the
-      # metainfo on the PR branch it just opened. Best effort: a failure here
+      # metainfo (versions carry the "v" prefix) on the PR branch it just opened. Best effort: a failure here
       # must not fail the run; edit the metainfo in the PR by hand instead.
       - name: Fill metainfo release description from Highlights
         continue-on-error: true
@@ -64,7 +64,7 @@ jobs:
             RELEASE_TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
             RELEASE_BODY=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json body -q .body)
           fi
-          VERSION="${RELEASE_TAG#v}"
+          VERSION="$RELEASE_TAG"
           BRANCH=$(gh pr list --repo "$FLATHUB_REPO" --state open --limit 20 \
             --json headRefName,title,createdAt \
             -q "[.[] | select(.title | contains(\"$VERSION\"))] | sort_by(.createdAt) | last | .headRefName // empty")
@@ -75,7 +75,7 @@ jobs:
           printf '%s\n' "$RELEASE_BODY" > "$RUNNER_TEMP/notes.md"
           git fetch origin "$BRANCH"
           git checkout -B "$BRANCH" "origin/$BRANCH"
-          METAINFO=$(ls ./*.metainfo.xml ./*.appdata.xml 2>/dev/null | head -n1)
+          METAINFO=com.super_productivity.SuperProductivity.metainfo.xml
           # Script comes from the release tag of this repo, not the manifest repo.
           curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$RELEASE_TAG/tools/flathub-release-description.js" \
             -o "$RUNNER_TEMP/flathub-release-description.js"
