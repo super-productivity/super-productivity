@@ -27,8 +27,13 @@ const expandSection = async (tree: Locator): Promise<void> => {
   await expect(children).toHaveCount(1);
 };
 
-const clickSnackUndo = async (page: Page): Promise<void> => {
-  await page.locator('snack-custom button.action').click();
+// Picks the sort's snack by its message: another snack with an action (such as
+// the storage-persistence warning) can be on screen at the same time.
+const clickSnackUndo = async (page: Page, message: string): Promise<void> => {
+  await page
+    .locator('snack-custom', { hasText: message })
+    .locator('button.action')
+    .click();
 };
 
 const createFolderFromMenu = async (
@@ -115,7 +120,7 @@ test.describe('Sidebar header menu', () => {
     await page.getByRole('menuitem', { name: 'Sort tags A–Z' }).click();
     await expect(labels).toHaveText([created[1], created[2], created[0]]);
 
-    await clickSnackUndo(page);
+    await clickSnackUndo(page, 'Tags sorted A–Z');
     await expect(labels).toHaveText(created);
   });
 
@@ -195,7 +200,7 @@ test.describe('Sidebar header menu', () => {
     await page.getByRole('menuitem', { name: 'Sort projects A–Z' }).click();
     await expect(labels).toHaveText([created[1], created[2], created[0]]);
 
-    await clickSnackUndo(page);
+    await clickSnackUndo(page, 'Projects sorted A–Z');
     await expect(labels).toHaveText(created);
   });
 });
