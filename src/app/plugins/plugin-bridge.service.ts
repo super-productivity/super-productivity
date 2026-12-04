@@ -2,6 +2,7 @@ import { computed, inject, Injectable, Injector, OnDestroy, signal } from '@angu
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
 import { Store } from '@ngrx/store';
+import { PluginTaskDetailBlockRegistryService } from './plugin-task-detail-block-registry.service';
 import { SnackService } from '../core/snack/snack.service';
 import { NotifyService } from '../core/notify/notify.service';
 import {
@@ -31,6 +32,7 @@ import {
   BatchTaskCreate,
   BatchUpdateRequest,
   BatchUpdateResult,
+  PluginTaskDetailBlockCfg,
   OAuthFlowConfig,
   OAuthTokenResult,
   PluginAppState,
@@ -95,6 +97,7 @@ import {
   PluginBridgeContextService,
   PluginContextBoundMethods,
 } from './plugin-bridge-context.service';
+import { PluginBridgeRepeatCfgService } from './plugin-bridge-repeat-cfg.service';
 import { PluginTaskContextMenuRegistryService } from './plugin-task-context-menu-registry.service';
 import { formatDateForPlugin } from './plugin-i18n-date.util';
 
@@ -171,8 +174,10 @@ export class PluginBridgeService implements OnDestroy {
   private _dataInitService = inject(DataInitService);
   private _globalConfigService = inject(GlobalConfigService);
   private _dateService = inject(DateService);
+  private readonly _taskDetailBlocks = inject(PluginTaskDetailBlockRegistryService);
   private _taskContextMenuRegistry = inject(PluginTaskContextMenuRegistryService);
   private _contextBridge = inject(PluginBridgeContextService);
+  private _repeatCfgBridge = inject(PluginBridgeRepeatCfgService);
   readonly #nodeExecutionGrantTokens = new Map<string, string>();
   readonly #nodeExecutionApi = this._consumeNodeExecutionApi();
 
@@ -244,6 +249,8 @@ export class PluginBridgeService implements OnDestroy {
     pluginId: string,
     manifest?: PluginManifest,
   ): PluginContextBoundMethods & {
+    addTaskRepeatCfg: PluginBridgeRepeatCfgService['addTaskRepeatCfg'];
+    updateTaskRepeatCfg: PluginBridgeRepeatCfgService['updateTaskRepeatCfg'];
     persistDataSynced: (dataStr: string, key?: string) => Promise<void>;
     loadPersistedData: (key?: string) => Promise<string | null>;
     listSyncedDataKeys: (prefix?: string) => Promise<string[]>;
@@ -252,6 +259,7 @@ export class PluginBridgeService implements OnDestroy {
     registerHeaderButton: (cfg: PluginHeaderBtnCfg) => void;
     registerMenuEntry: (cfg: Omit<PluginMenuEntryCfg, 'pluginId'>) => void;
     registerTaskContextMenuEntry: (cfg: PluginTaskContextMenuEntryCfg) => void;
+    registerTaskDetailBlock: (cfg: PluginTaskDetailBlockCfg) => void;
     registerSidePanelButton: (cfg: Omit<PluginSidePanelBtnCfg, 'pluginId'>) => void;
     registerWorkContextHeaderButton: (
       cfg: Omit<PluginWorkContextHeaderBtnCfg, 'pluginId'>,
@@ -310,16 +318,16 @@ export class PluginBridgeService implements OnDestroy {
       listSyncedDataKeys: (prefix?: string) =>
         listPluginDataKeys(this._store, pluginId, prefix),
       getConfig: () => this._getConfig(pluginId),
-      downloadFile: (filename: string, data: string) =>
-        this._downloadFile(filename, data),
+      downloadFile: (filename, data) => this._downloadFile(filename, data),
 
       // UI registration
-      registerHeaderButton: (cfg: PluginHeaderBtnCfg) =>
-        this._registerHeaderButton(pluginId, cfg),
+      registerHeaderButton: (cfg) => this._registerHeaderButton(pluginId, cfg),
       registerMenuEntry: (cfg: Omit<PluginMenuEntryCfg, 'pluginId'>) =>
         this._registerMenuEntry(pluginId, cfg),
       registerTaskContextMenuEntry: (cfg: PluginTaskContextMenuEntryCfg) =>
         this._taskContextMenuRegistry.register(pluginId, cfg),
+      registerTaskDetailBlock: (cfg) =>
+        this._taskDetailBlocks.register(pluginId, cfg, manifest?.iFrame === true),
       registerSidePanelButton: (cfg: Omit<PluginSidePanelBtnCfg, 'pluginId'>) =>
         this._registerSidePanelButton(pluginId, cfg),
       registerWorkContextHeaderButton: (
@@ -328,14 +336,14 @@ export class PluginBridgeService implements OnDestroy {
       registerShortcut: (cfg: PluginShortcutCfg) => this._registerShortcut(pluginId, cfg),
       unregisterShortcut: (shortcutId: string) =>
         this._unregisterShortcut(pluginId, shortcutId),
-      registerConfigHandler: (handler: () => void) =>
-        this._configHandlers.set(pluginId, handler),
+      registerConfigHandler: (handler) => this._configHandlers.set(pluginId, handler),
 
       // Navigation
       showIndexHtmlAsView: () => this._showIndexHtmlAsView(pluginId),
       showInWorkContext: () => this._showInWorkContext(pluginId),
       closeWorkContextView: () => this._closeWorkContextView(pluginId),
       ...this._contextBridge.createBoundMethods(),
+      ...this._repeatCfgBridge.createBoundMethods(),
       getSelectedTask: () => this.getSelectedTask(),
       getFocusedTask: () => this.getFocusedTask(),
 
@@ -1444,6 +1452,7 @@ export class PluginBridgeService implements OnDestroy {
     this._removePluginSidePanelButtons(pluginId);
     this._removePluginWorkContextHeaderButtons(pluginId);
     this._taskContextMenuRegistry.unregisterPlugin(pluginId);
+    this._taskDetailBlocks.unregisterPlugin(pluginId);
     this.unregisterPluginShortcuts(pluginId);
     this._configHandlers.delete(pluginId);
 

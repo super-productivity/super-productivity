@@ -95,8 +95,8 @@ export const parseMarkdownWithErrors = (content: string): TaskParseResult => {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
 
-    // Match task line: - [ ] or - [x] with optional ID comment at the beginning
-    const taskMatch = line.match(/^(\s*)- \[([ x])\]\s*(?:<!--([^>]+)-->\s*)?(.*)$/);
+    // Match task line: - [ ], - [x] or - [X] (GFM) with optional ID comment at the beginning
+    const taskMatch = line.match(/^(\s*)- \[([ xX])\]\s*(?:<!--([^>]+)-->\s*)?(.*)$/);
 
     if (taskMatch) {
       // Mark the first task line if not already marked
@@ -163,7 +163,7 @@ export const parseMarkdownWithErrors = (content: string): TaskParseResult => {
         const task: ParsedTask = {
           line: i,
           indent: indentLevel,
-          completed: completed === 'x',
+          completed: completed !== ' ',
           id: taskId,
           title: title.trim(),
           originalLine: line,
