@@ -578,15 +578,49 @@ describe('LocalRestApiTaskRoutesService', () => {
         });
       });
 
-      it('creates a task directly in the requested project backlog', async () => {
+      it('creates an unscheduled backlog task when the request omits scheduling', async () => {
         const fields = { title: 'Read later', projectId: project.id };
         const result = await sendRequestAndWait(
           createRequest('POST', '/tasks', { body: { ...fields, isBacklog: true } }),
         );
         expect(result.status).toBe(201);
-        expect(taskServiceMock.add).toHaveBeenCalledOnceWith(fields.title, true, fields);
+        expect(taskServiceMock.add).toHaveBeenCalledOnceWith(fields.title, true, {
+          ...fields,
+          dueDay: undefined,
+        });
         expect(projectServiceMock.moveTaskToBacklog).not.toHaveBeenCalled();
       });
+
+      const explicitTime = new Date(2026, 4, 13, 14).getTime();
+      for (const { schedule, expected } of [
+        { schedule: { dueDay: '2026-05-13' }, expected: { dueDay: '2026-05-13' } },
+        {
+          schedule: { dueWithTime: explicitTime },
+          expected: { dueWithTime: explicitTime },
+        },
+        {
+          schedule: { plannedAt: explicitTime },
+          expected: { dueWithTime: explicitTime },
+        },
+        {
+          schedule: { dueWithTime: null },
+          expected: { dueWithTime: null, dueDay: undefined },
+        },
+      ]) {
+        it(`respects backlog capture scheduling fields ${JSON.stringify(schedule)}`, async () => {
+          const fields = { title: 'Read later', projectId: project.id };
+          const result = await sendRequestAndWait(
+            createRequest('POST', '/tasks', {
+              body: { ...fields, ...schedule, isBacklog: true },
+            }),
+          );
+          expect(result.status).toBe(201);
+          expect(taskServiceMock.add).toHaveBeenCalledOnceWith(fields.title, true, {
+            ...fields,
+            ...expected,
+          });
+        });
+      }
 
       it('honors the backlog and literal-title options together', async () => {
         const result = await sendRequestAndWait(
@@ -603,7 +637,7 @@ describe('LocalRestApiTaskRoutesService', () => {
         expect(taskServiceMock.add).toHaveBeenCalledOnceWith(
           '#later',
           true,
-          { title: '#later', projectId: project.id },
+          { title: '#later', projectId: project.id, dueDay: undefined },
           false,
           true,
         );

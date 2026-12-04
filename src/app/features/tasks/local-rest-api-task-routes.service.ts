@@ -717,6 +717,14 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
       return createSuccessResponse(requestId, 201, createdSubTask);
     }
 
+    if (
+      backlog.isBacklog &&
+      !hasOwn(additionalFields, 'dueDay') &&
+      !additionalFields.dueWithTime
+    ) {
+      // An explicit unset day keeps TaskService.add from inheriting Today.
+      additionalFields.dueDay = undefined;
+    }
     const taskId = isIgnoreShortSyntax
       ? this._taskService.add(title, backlog.isBacklog, additionalFields, false, true)
       : this._taskService.add(title, backlog.isBacklog, additionalFields);
