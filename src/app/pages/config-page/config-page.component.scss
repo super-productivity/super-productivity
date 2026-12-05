@@ -73,30 +73,32 @@
         background-color: var(--state-selected);
       }
 
-      @include mq(md, max) {
-        min-width: 48px;
+      @include mq(sm, max) {
+        min-width: 0;
         padding: 0 var(--s);
       }
     }
 
-    .tab-icon {
-      margin-inline-end: var(--s);
-      font-size: 20px;
-      width: 20px;
-      height: 20px;
+    // Icons alone didn't tell users which tab is which, so the label always
+    // shows. On narrow screens it stacks under the icon to keep tabs compact;
+    // tabs that still don't fit scroll via Material's header pagination.
+    .tab-label-content {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--s);
 
-      @include mq(md, max) {
-        margin-inline-end: 0;
-        font-size: 24px;
-        width: 24px;
-        height: 24px;
+      @include mq(sm, max) {
+        flex-direction: column;
+        gap: var(--s-quarter);
+        font-size: var(--font-size-sm);
+        line-height: var(--line-height-snug);
       }
     }
 
-    .tab-label {
-      @include mq(md, max) {
-        display: none;
-      }
+    .tab-icon {
+      font-size: 20px;
+      width: 20px;
+      height: 20px;
     }
   }
 
