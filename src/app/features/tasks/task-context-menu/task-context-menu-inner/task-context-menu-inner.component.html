@@ -90,13 +90,14 @@
     [attr.aria-label]="T.F.TASK.CMP.PRIORITY | translate"
     (keydown)="quickAccessKeydown($event)"
   >
-    <!-- None is always shown, so the levels keep their place between tasks. -->
+    <!-- None is always shown, so the levels keep their place between tasks.
+         A dash, not ×: an × in a menu reads as "close". -->
     <button
       type="button"
       [attr.aria-pressed]="!priority"
       (click)="setPriority(null)"
     >
-      <mat-icon aria-hidden="true">clear</mat-icon>
+      <mat-icon aria-hidden="true">remove</mat-icon>
       <span class="quick-access-label">{{ T.F.TASK.CMP.PRIORITY_NONE | translate }}</span>
     </button>
     @for (level of PRIORITY_LEVELS; track level) {
