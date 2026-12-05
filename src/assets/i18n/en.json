@@ -2428,6 +2428,8 @@
         "GROUP_DEADLINE": "Deadline",
         "GROUP_DEADLINE_NONE": "No deadline",
         "GROUP_DEFAULT": "No Group",
+        "GROUP_PRIORITY": "Priority",
+        "GROUP_PRIORITY_NONE": "No priority",
         "GROUP_PROJECT": "Project",
         "GROUP_SCHEDULED_DATE": "Planned Date",
         "GROUP_TAG": "Tag",
