@@ -1,6 +1,7 @@
 import { LocalRestApiResponsePayload } from '../shared-with-frontend/local-rest-api.model';
 import { AssistantAccessScope } from '../shared-with-frontend/assistant-access.model';
 import { McpToolDefinition, McpToolResult } from './mcp-protocol';
+import { ID_PATTERN } from '../shared-with-frontend/assistant-task-update.model';
 
 /**
  * A tool's title and behaviour hints. A tool is open-world when it can reach
@@ -49,8 +50,6 @@ export const MAX_NOTES_CHARS = 8 * 1024;
 export const MAX_TITLE_CHARS = 500;
 export const MAX_FILTER_CHARS = 200;
 export const MAX_RESPONSE_BYTES = 256 * 1024;
-// Task, project and tag ids are nanoids; a separator would change the route.
-const ID_PATTERN = /^[A-Za-z0-9_-]{1,200}$/;
 
 export interface RendererRequest {
   method: 'GET' | 'POST';
