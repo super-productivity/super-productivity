@@ -45,6 +45,9 @@
     "NO_TASKS": "Your backlog is empty. Add tasks here to plan them later."
   },
   "BN": {
+    "ISSUES": "Issues",
+    "MENU": "Menu",
+    "PANELS": "Panels",
     "SHOW_ISSUE_PANEL": "Issue Provider Panel",
     "SHOW_NOTES": "Project Notes",
     "SHOW_SCHEDULE": "Schedule",
@@ -3270,7 +3273,6 @@
     "SETTINGS": "Settings",
     "SHARE_TASK_LIST_MARKDOWN": "Share Task List",
     "SHOW_TRACKED_TASK": "Show tracked task",
-    "SIDE_PANEL_MENU": "Side Panel Menu",
     "SYNC_STATE": {
       "ERROR": "Sync problem — click to retry",
       "IN_SYNC": "In sync — click to sync now",
