@@ -502,6 +502,28 @@ describe('TaskService', () => {
     });
   });
 
+  describe('moveToCurrentWorkContext', () => {
+    // a move, not a tag edit of the occurrence
+    it('should retag without offering to the repeat series', () => {
+      const workContextService = TestBed.inject(WorkContextService);
+      const getter = (
+        prop: 'activeWorkContextType' | 'activeWorkContextId',
+      ): jasmine.Spy =>
+        Object.getOwnPropertyDescriptor(workContextService, prop)!.get as jasmine.Spy;
+      getter('activeWorkContextType').and.returnValue(WorkContextType.TAG);
+      getter('activeWorkContextId').and.returnValue('tag-x');
+
+      service.moveToCurrentWorkContext(createMockTask('task-1', { tagIds: ['a'] }));
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { tagIds: ['tag-x'] } },
+        }),
+      );
+      expect(repeatSeriesOfferSpy.offerTagChange).not.toHaveBeenCalled();
+    });
+  });
+
   describe('removeTagsForAllTask', () => {
     it('should dispatch removeTagsForAllTasks', () => {
       service.removeTagsForAllTask(['tag-1', 'tag-2']);
