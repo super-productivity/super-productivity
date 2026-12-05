@@ -205,6 +205,64 @@ export class TaskRepeatCfgService {
     });
   }
 
+  /**
+   * Adds the copy of a past occurrence that was never created (#12243), e.g.
+   * yesterday's daily copy when the app is first opened today, so a
+   * notification Done can complete it. The copy is open and has the same
+   * deterministic id the series uses, as if it had been created on its day:
+   * another device that creates it too then merges with it, and the caller's
+   * Done stays a separate field change that wins against that create in both
+   * orders (an already-done create would lose to an open one or diverge).
+   * The creation cursor is left alone. It joins the section of the previous
+   * copy; subtasks and reminder are left out: the copy is completed right away.
+   *
+   * Adds nothing if the series is gone or paused, the day was skipped, or a
+   * copy for that day already exists (live or archived).
+   *
+   * @returns whether the copy was added
+   */
+  async addCopyOfPastOccurrence(repeatCfgId: string, dayStr: string): Promise<boolean> {
+    const taskRepeatCfg = await firstValueFrom(
+      this.getTaskRepeatCfgByIdAllowUndefined$(repeatCfgId),
+    );
+    if (
+      !taskRepeatCfg ||
+      taskRepeatCfg.isPaused ||
+      taskRepeatCfg.deletedInstanceDates?.includes(dayStr)
+    ) {
+      return false;
+    }
+    const [liveInstances, archivedInstances] = await Promise.all([
+      firstValueFrom(this._taskService.getTasksWithSubTasksByRepeatCfgId$(repeatCfgId)),
+      this._taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId(repeatCfgId),
+    ]);
+    if (
+      [...liveInstances, ...archivedInstances].some(
+        (t) => getRepeatInstanceDay(t, repeatCfgId) === dayStr,
+      )
+    ) {
+      return false;
+    }
+
+    const created = dateStrToUtcDate(dayStr);
+    // Noon, like the series' own copies: `created` labels the repeat day.
+    created.setHours(12, 0, 0, 0);
+    const task: Task = {
+      ...this._getTaskFromRepeatCfg(taskRepeatCfg, dayStr, true),
+      created: created.getTime(),
+    };
+    this._store$.dispatch(this._getAddTaskAction(taskRepeatCfg, task));
+    // The copy is newest by `created`, so the next series copy takes its
+    // section from it (#10812); without one, that copy would lose its section.
+    const sectionActions = await this._getAddToSectionsOfPreviousInstance(
+      taskRepeatCfg,
+      task.id,
+      liveInstances,
+    );
+    sectionActions.forEach((action) => this._store$.dispatch(action));
+    return true;
+  }
+
   deleteTaskRepeatCfgWithDialog(id: string): void {
     this._matDialog
       .open(DialogConfirmComponent, {
