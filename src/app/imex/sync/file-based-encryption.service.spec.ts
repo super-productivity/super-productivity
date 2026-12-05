@@ -16,6 +16,28 @@ import {
   FileSyncProvider,
   SyncProviderBase,
 } from '../../op-log/sync-providers/provider.interface';
+import {
+  clearSessionKeyCache,
+  decrypt,
+  encrypt,
+  getSessionKeyCacheStats,
+  setArgon2ParamsForTesting,
+} from '@sp/sync-core';
+
+// Derives and caches real session keys for the old password, so a test can
+// prove the service drops them rather than reusing them for the new password.
+const seedSessionKeyCacheForOldPassword = async (): Promise<void> => {
+  // Start empty so a key leaked by another spec can't satisfy the precondition.
+  clearSessionKeyCache();
+  setArgon2ParamsForTesting({ parallelism: 1, memorySize: 8, iterations: 1 });
+  try {
+    const cipher = await encrypt('seed', 'old-password');
+    await decrypt(cipher, 'old-password');
+  } finally {
+    setArgon2ParamsForTesting();
+  }
+  expect(getSessionKeyCacheStats()).toEqual({ hasEncryptKey: true, decryptKeyCount: 1 });
+};
 
 describe('FileBasedEncryptionService', () => {
   let service: FileBasedEncryptionService;
@@ -287,10 +309,19 @@ describe('FileBasedEncryptionService', () => {
     });
 
     it('should clear derived key cache', async () => {
-      await service.enableEncryption('my-password');
+      await seedSessionKeyCacheForOldPassword();
 
-      // clearSessionKeyCache() is called directly (module-level function, not spyable)
-      // WrappedProviderService cache is now auto-invalidated via providerConfigChanged$
+      try {
+        await service.enableEncryption('my-password');
+
+        // WrappedProviderService cache is auto-invalidated via providerConfigChanged$
+        expect(getSessionKeyCacheStats()).toEqual({
+          hasEncryptKey: false,
+          decryptKeyCount: 0,
+        });
+      } finally {
+        clearSessionKeyCache();
+      }
     });
 
     it('should set lastServerSeq when returned from adapter', async () => {
@@ -384,10 +415,19 @@ describe('FileBasedEncryptionService', () => {
     });
 
     it('should clear derived key cache', async () => {
-      await service.changePassword('new-password');
+      await seedSessionKeyCacheForOldPassword();
 
-      // clearSessionKeyCache() is called directly (module-level function, not spyable)
-      // WrappedProviderService cache is now auto-invalidated via providerConfigChanged$
+      try {
+        await service.changePassword('new-password');
+
+        // WrappedProviderService cache is auto-invalidated via providerConfigChanged$
+        expect(getSessionKeyCacheStats()).toEqual({
+          hasEncryptKey: false,
+          decryptKeyCount: 0,
+        });
+      } finally {
+        clearSessionKeyCache();
+      }
     });
 
     it('should update global config with isEncryptionEnabled: true', async () => {
