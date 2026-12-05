@@ -9,6 +9,8 @@ import { TASK_REPEAT_CFG_FEATURE_NAME } from './store/task-repeat-cfg.selectors'
 import { updateTaskRepeatCfg } from './store/task-repeat-cfg.actions';
 import { Task, TaskReminderOptionId } from '../tasks/task.model';
 import { T } from '../../t.const';
+import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
+import { TranslateService } from '@ngx-translate/core';
 
 const cfg = (partial: Partial<TaskRepeatCfg> = {}): TaskRepeatCfg => ({
   ...DEFAULT_TASK_REPEAT_CFG,
@@ -27,6 +29,10 @@ const stateWith = (c: TaskRepeatCfg | null): object => ({
   },
 });
 
+// local time, as the schedule dialog passes it
+const at = (hours: number, minutes: number): number =>
+  new Date(2026, 5, 15, hours, minutes).getTime();
+
 const task = (partial: Partial<Task> = {}): Task =>
   ({
     id: 't1',
@@ -41,6 +47,7 @@ describe('RepeatSeriesOfferService', () => {
   let store: MockStore;
   let snackService: jasmine.SpyObj<SnackService>;
   let isSuppressed: boolean;
+  let dateTimeFormat: jasmine.SpyObj<DateTimeFormatService>;
 
   const lastSnack = (): SnackParams =>
     snackService.open.calls.mostRecent().args[0] as SnackParams;
@@ -53,11 +60,18 @@ describe('RepeatSeriesOfferService', () => {
   beforeEach(() => {
     isSuppressed = false;
     snackService = jasmine.createSpyObj('SnackService', ['open']);
+    dateTimeFormat = jasmine.createSpyObj('DateTimeFormatService', ['formatTime']);
+    dateTimeFormat.formatTime.and.returnValue('9:30 AM');
     TestBed.configureTestingModule({
       providers: [
         RepeatSeriesOfferService,
         provideMockStore({ initialState: stateWith(null) }),
         { provide: SnackService, useValue: snackService },
+        { provide: DateTimeFormatService, useValue: dateTimeFormat },
+        {
+          provide: TranslateService,
+          useValue: { instant: (key: string) => `translated:${key}` },
+        },
         {
           provide: TaskMultiSelectService,
           useValue: { isBulkFeedbackSuppressed: () => isSuppressed },
@@ -75,7 +89,7 @@ describe('RepeatSeriesOfferService', () => {
 
       expect(lastSnack().msg).toBe(T.F.TASK_REPEAT.SNACK_TAGS_THIS_OCCURRENCE);
       expect(lastSnack().translateParams).toEqual({ tags: '+Urgent' });
-      expect(lastSnack().actionStr).toBe(T.F.TASK_REPEAT.SNACK_APPLY_TO_ALL);
+      expect(lastSnack().actionStr).toBe(T.F.TASK_REPEAT.SNACK_USE_FROM_NOW_ON);
       // long enough to notice and reach: missing it means the tag is "lost" again
       expect(lastSnack().config?.duration).toBe(8000);
 
@@ -153,7 +167,9 @@ describe('RepeatSeriesOfferService', () => {
 
     it('keeps the series reminder unset for a series without a time', () => {
       setup(cfg({ startTime: undefined, remindAt: TaskReminderOptionId.AtStart }));
-      service.offerTimeChange(task(), '14:00', TaskReminderOptionId.DoNotRemind);
+      service.offerTimeChange(task(), at(14, 0), TaskReminderOptionId.DoNotRemind);
+      // no reminder is nothing to announce
+      expect(lastSnack().msg).toBe(T.F.TASK_REPEAT.SNACK_TIME_THIS_OCCURRENCE);
       (lastSnack().actionFn as () => void)();
 
       expect(store.dispatch).toHaveBeenCalledOnceWith(
@@ -222,10 +238,16 @@ describe('RepeatSeriesOfferService', () => {
   describe('offerTimeChange', () => {
     it('offers a new time and applies time plus reminder to the series', () => {
       setup(cfg());
-      service.offerTimeChange(task(), '9:30', TaskReminderOptionId.m10);
+      service.offerTimeChange(task(), at(9, 30), TaskReminderOptionId.m10);
 
-      expect(lastSnack().msg).toBe(T.F.TASK_REPEAT.SNACK_TIME_THIS_OCCURRENCE);
-      expect(lastSnack().translateParams).toEqual({ time: '9:30' });
+      // the time as the user's locale shows it, e.g. 12-hour in en-US
+      expect(dateTimeFormat.formatTime).toHaveBeenCalledWith(at(9, 30));
+      expect(lastSnack().msg).toBe(T.F.TASK_REPEAT.SNACK_TIME_REMINDER_THIS_OCCURRENCE);
+      expect(lastSnack().translateParams).toEqual({
+        time: '9:30 AM',
+        reminder: `translated:${T.F.TASK.D_SCHEDULE_TASK.RO_10M}`,
+      });
+      expect(lastSnack().actionStr).toBe(T.F.TASK_REPEAT.SNACK_USE_FROM_NOW_ON);
       expect(lastSnack().config?.duration).toBe(8000);
       (lastSnack().actionFn as () => void)();
 
@@ -240,11 +262,14 @@ describe('RepeatSeriesOfferService', () => {
       );
     });
 
-    it('stores a long lead as the longest lead a series supports', () => {
+    it('stores a long lead as the longest lead a series supports, and says so', () => {
       setup(cfg());
-      service.offerTimeChange(task(), '9:30', TaskReminderOptionId.d1);
-      (lastSnack().actionFn as () => void)();
+      service.offerTimeChange(task(), at(9, 30), TaskReminderOptionId.d1);
 
+      expect(lastSnack().translateParams?.['reminder']).toBe(
+        `translated:${T.F.TASK.D_SCHEDULE_TASK.RO_1H}`,
+      );
+      (lastSnack().actionFn as () => void)();
       expect(store.dispatch).toHaveBeenCalledOnceWith(
         updateTaskRepeatCfg({
           taskRepeatCfg: {
@@ -256,19 +281,28 @@ describe('RepeatSeriesOfferService', () => {
       );
     });
 
+    it('names only the time when the series already has that reminder', () => {
+      setup(cfg({ startTime: '9:00', remindAt: TaskReminderOptionId.m10 }));
+      service.offerTimeChange(task(), at(9, 30), TaskReminderOptionId.m10);
+
+      expect(lastSnack().msg).toBe(T.F.TASK_REPEAT.SNACK_TIME_THIS_OCCURRENCE);
+      expect(lastSnack().translateParams).toEqual({ time: '9:30 AM' });
+    });
+
     it('stays silent when time and reminder match the series', () => {
       setup(cfg({ startTime: '09:05', remindAt: TaskReminderOptionId.AtStart }));
-      service.offerTimeChange(task(), '9:05', TaskReminderOptionId.AtStart);
+      service.offerTimeChange(task(), at(9, 5), TaskReminderOptionId.AtStart);
       expect(snackService.open).not.toHaveBeenCalled();
     });
 
     // the dialog preselects "no reminder" once an occurrence's reminder was dismissed
     it('keeps the series reminder when the occurrence has none', () => {
       setup(cfg({ startTime: '9:00', remindAt: TaskReminderOptionId.AtStart }));
-      service.offerTimeChange(task(), '9:00', TaskReminderOptionId.DoNotRemind);
+      service.offerTimeChange(task(), at(9, 0), TaskReminderOptionId.DoNotRemind);
       expect(snackService.open).not.toHaveBeenCalled();
 
-      service.offerTimeChange(task(), '14:00', TaskReminderOptionId.DoNotRemind);
+      service.offerTimeChange(task(), at(14, 0), TaskReminderOptionId.DoNotRemind);
+      expect(lastSnack().msg).toBe(T.F.TASK_REPEAT.SNACK_TIME_THIS_OCCURRENCE);
       (lastSnack().actionFn as () => void)();
       expect(store.dispatch).toHaveBeenCalledOnceWith(
         updateTaskRepeatCfg({
@@ -281,10 +315,15 @@ describe('RepeatSeriesOfferService', () => {
       );
     });
 
-    it('offers when only the reminder differs', () => {
+    // the time alone would read as no change: the series has it already
+    it('names the reminder when only the reminder differs', () => {
       setup(cfg({ startTime: '9:05', remindAt: TaskReminderOptionId.AtStart }));
-      service.offerTimeChange(task(), '9:05', TaskReminderOptionId.m10);
-      expect(snackService.open).toHaveBeenCalledTimes(1);
+      service.offerTimeChange(task(), at(9, 5), TaskReminderOptionId.m10);
+
+      expect(lastSnack().msg).toBe(T.F.TASK_REPEAT.SNACK_TIME_REMINDER_THIS_OCCURRENCE);
+      expect(lastSnack().translateParams?.['reminder']).toBe(
+        `translated:${T.F.TASK.D_SCHEDULE_TASK.RO_10M}`,
+      );
     });
   });
 });

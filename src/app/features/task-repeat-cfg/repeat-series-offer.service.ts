@@ -14,8 +14,14 @@ import {
   SeriesTagDelta,
   toSeriesTagDelta,
 } from './repeat-series-tag-delta.util';
-import { toPersistableRemindOption } from '../planner/dialog-schedule-task/task-reminder-options.const';
+import {
+  TASK_REMINDER_OPTIONS,
+  toPersistableRemindOption,
+} from '../planner/dialog-schedule-task/task-reminder-options.const';
 import { T } from '../../t.const';
+import { TranslateService } from '@ngx-translate/core';
+import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
+import { clockStringFromDate } from '../../ui/duration/clock-string-from-date';
 
 type OccurrenceRef = Pick<Task, 'id' | 'repeatCfgId' | 'parentId' | 'tagIds'>;
 
@@ -83,38 +89,63 @@ export class RepeatSeriesOfferService {
     });
   }
 
-  /** Call after scheduling `task` with a clock time from the schedule dialog. */
+  /** Call after scheduling `task` at `plannedAt` from the schedule dialog. */
   offerTimeChange(
     task: OccurrenceRef,
-    startTime: string,
+    plannedAt: number,
     remindOption: TaskReminderOptionId,
   ): void {
     const cfg = this._getCfgFor(task);
-    // "No reminder" is also what the dialog preselects once an occurrence's
-    // reminder was dismissed; it must not switch off the series reminder (#12089).
-    // Turning that off stays in the repeat dialog.
-    const isKeepSeriesReminder =
-      remindOption === TaskReminderOptionId.DoNotRemind &&
-      !!cfg?.startTime &&
-      !!cfg.remindAt &&
-      cfg.remindAt !== TaskReminderOptionId.DoNotRemind;
-    // the series holds at most a 1h lead (#11816)
-    const remindAt = isKeepSeriesReminder
-      ? cfg.remindAt
-      : toPersistableRemindOption(remindOption);
-    if (
-      !cfg ||
-      (toMinutes(cfg.startTime) === toMinutes(startTime) && cfg.remindAt === remindAt)
-    ) {
+    if (!cfg) {
       return;
     }
+    const startTime = clockStringFromDate(plannedAt);
+    const remindAt = this._getSeriesRemindAt(cfg, remindOption);
+    if (toMinutes(cfg.startTime) === toMinutes(startTime) && cfg.remindAt === remindAt) {
+      return;
+    }
+    // Named only when it is news; the time alone would hide a new reminder.
+    const reminder = remindAt !== cfg.remindAt ? this._describeReminder(remindAt) : null;
     // Always write both: a series time without remindAt schedules nothing.
     this._offer({
-      msg: T.F.TASK_REPEAT.SNACK_TIME_THIS_OCCURRENCE,
-      translateParams: { time: startTime },
+      msg: reminder
+        ? T.F.TASK_REPEAT.SNACK_TIME_REMINDER_THIS_OCCURRENCE
+        : T.F.TASK_REPEAT.SNACK_TIME_THIS_OCCURRENCE,
+      translateParams: {
+        // the task row's formatter, so both read e.g. "2:00 PM" in en-US
+        time: this._injector.get(DateTimeFormatService).formatTime(plannedAt),
+        ...(reminder ? { reminder } : {}),
+      },
       cfgId: cfg.id,
       getChanges: () => ({ startTime, remindAt }),
     });
+  }
+
+  private _getSeriesRemindAt(
+    cfg: TaskRepeatCfg,
+    remindOption: TaskReminderOptionId,
+  ): TaskReminderOptionId {
+    // "No reminder" is also what the dialog preselects once an occurrence's
+    // reminder was dismissed; it must not switch off the series reminder (#12089).
+    // Turning that off stays in the repeat dialog.
+    if (
+      remindOption === TaskReminderOptionId.DoNotRemind &&
+      cfg.startTime &&
+      cfg.remindAt &&
+      cfg.remindAt !== TaskReminderOptionId.DoNotRemind
+    ) {
+      return cfg.remindAt;
+    }
+    // the series holds at most a 1h lead (#11816)
+    return toPersistableRemindOption(remindOption);
+  }
+
+  // "10 minutes before it starts"; null for "no reminder", nothing to announce
+  private _describeReminder(remindAt: TaskReminderOptionId): string | null {
+    const label =
+      remindAt !== TaskReminderOptionId.DoNotRemind &&
+      TASK_REMINDER_OPTIONS.find((opt) => opt.value === remindAt)?.label;
+    return label ? this._injector.get(TranslateService).instant(label) : null;
   }
 
   private _getCfgFor(task: OccurrenceRef): TaskRepeatCfg | undefined {
@@ -137,7 +168,7 @@ export class RepeatSeriesOfferService {
     return this._cfgState().entities[id];
   }
 
-  // "+Urgent, −Home": names what "Apply to all" would apply
+  // "+Urgent, −Home": names what "Use from now on" would apply
   private _describeTagDelta(delta: SeriesTagDelta): string {
     const tags = this._injector.get(Store).selectSignal(selectTagFeatureState)().entities;
     const title = (id: string): string => tags[id]?.title ?? id;
@@ -154,7 +185,7 @@ export class RepeatSeriesOfferService {
       msg,
       translateParams,
       config: { duration: OFFER_DURATION_MS },
-      actionStr: T.F.TASK_REPEAT.SNACK_APPLY_TO_ALL,
+      actionStr: T.F.TASK_REPEAT.SNACK_USE_FROM_NOW_ON,
       actionFn: () => {
         // the series may have been deleted (e.g. via sync) since the offer
         const fresh = this._getCfg(cfgId);
