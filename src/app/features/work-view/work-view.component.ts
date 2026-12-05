@@ -55,6 +55,7 @@ import { delay, filter, map, observeOn, switchMap } from 'rxjs/operators';
 import { of } from 'rxjs';
 import { fadeAnimation } from '../../ui/animations/fade.ani';
 import { T } from '../../t.const';
+import { INBOX_PROJECT } from '../project/project.const';
 import { workViewProjectChangeAnimation } from '../../ui/animations/work-view-project-change.ani';
 import { WorkContextService } from '../work-context/work-context.service';
 import { ProjectService } from '../project/project.service';
@@ -232,6 +233,7 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   });
 
   private _activeWorkContext = toSignal(this.workContextService.activeWorkContext$);
+  isInbox = computed(() => this._activeWorkContext()?.id === INBOX_PROJECT.id);
 
   private _isTodayContext = computed(
     () => this._activeWorkContext()?.id === TODAY_TAG.id,
