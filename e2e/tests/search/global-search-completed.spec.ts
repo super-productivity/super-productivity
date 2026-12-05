@@ -13,7 +13,9 @@ const NOTES = 'Dr. Meyer, room 4';
 const searchFor = async (page: Page, term: string): Promise<void> => {
   await page.keyboard.press('Shift+F');
   await expect(page).toHaveURL(/\/#\/search$/);
-  await page.locator('search-page .search-field input').fill(term);
+  const searchInput = page.locator('search-page .search-field input');
+  await expect(searchInput).toBeFocused();
+  await searchInput.fill(term);
 };
 
 const includeCompletedMatches = async (page: Page): Promise<void> => {
