@@ -388,9 +388,5 @@
       "owner": "johannesjo"
     }
   ],
-  "packageManager": "npm@11.18.0",
-  "volta": {
-    "node": "22.23.3",
-    "npm": "11.18.0"
-  }
+  "packageManager": "npm@11.18.0"
 }
