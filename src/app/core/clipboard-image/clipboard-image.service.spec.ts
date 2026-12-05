@@ -77,6 +77,11 @@ describe('ClipboardImageService', () => {
     service = TestBed.inject(ClipboardImageService);
   });
 
+  it('generates ids that a custom image folder accepts', () => {
+    const url = `file:///home/u/Pictures/sp/${service.generateImageId()}.png`;
+    expect(isCustomClipboardImageUrl(url, '/home/u/Pictures/sp')).toBeTrue();
+  });
+
   describe('resolveClipboardImageUrl', () => {
     it('returns null for an unrelated https URL', async () => {
       expect(
