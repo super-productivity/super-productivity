@@ -1,16 +1,33 @@
 @use '../mixins/_is-touch-device';
 
 .g-multi-btn-wrapper {
+  // Height of every side-nav row. Touch keeps 44px, the smallest comfortable
+  // tap target (Apple HIG, WCAG 2.5.5); a mouse gets denser rows. Keyed to the
+  // primary pointer, not to the body classes: `isMousePrimary` follows the live
+  // input and flips on a hybrid's first tap, so rows would grow under the
+  // finger and the tap could land on another entry; `isNoTouchOnly` is also set
+  // on Android Chrome phones, which detect-it calls hybrid (#9277).
+  --nav-row-height: 44px;
   display: flex;
   position: relative;
   align-items: stretch;
   justify-content: stretch;
 
+  @media (hover: hover) and (pointer: fine) {
+    --nav-row-height: 36px;
+  }
+
+  // The collapsed rail shows icons only: there are no labels to scan, so the
+  // density buys nothing and square cells read calmer than a tight stack.
+  .nav-sidenav.compactMode & {
+    --nav-row-height: 44px;
+  }
+
   a,
   button {
-    height: 44px !important;
-    line-height: 44px !important;
-    min-height: 44px !important;
+    height: var(--nav-row-height) !important;
+    line-height: var(--nav-row-height) !important;
+    min-height: var(--nav-row-height) !important;
   }
 
   button:first-of-type {

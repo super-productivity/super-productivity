@@ -7769,7 +7769,8 @@ describe('OperationLogSyncService', () => {
     });
 
     // The batch is already partitioned here, so the ops ahead of a REPAIR are
-    // gone; the first gate check already judged its prefix (#12203).
+    // gone and its prefix can't be judged. A deferral here only blocks the
+    // apply; the next cycle's first gate check judges the prefix (#12203).
     it('should recheck before the full-state apply assuming the REPAIR prefix is held', async () => {
       const gate = TestBed.inject(SyncImportConflictGateService);
       spyOn(gate, 'checkIncomingFullStateConflict').and.resolveTo({

@@ -701,10 +701,32 @@ describe('conflict-disjoint-merge.util', () => {
       expect(commutes([planOp()], [done, bulkDismiss])).toBe(false);
     });
 
-    it('is false beside the time deltas tracking emits (rebase gap)', () => {
-      expect(commutes([planOp(), syncTimeSpentOp()], [done])).toBe(false);
-      expect(commutes([done, syncTimeSpentOp()], [planOp()])).toBe(false);
+    it('is true beside the time deltas tracking emits (#12050)', () => {
+      expect(commutes([planOp(), syncTimeSpentOp()], [done])).toBe(true);
+      expect(commutes([done], [planOp(), syncTimeSpentOp()])).toBe(true);
+      expect(commutes([done, syncTimeSpentOp()], [planOp(), syncTimeSpentOp()])).toBe(
+        true,
+      );
+      expect(commutes([planOp()], [syncTimeSpentOp()])).toBe(true);
+    });
+
+    it('is true when the add to Today side also edits other fields (#12050)', () => {
+      const rename = update({ title: 'A' });
+      expect(commutes([planOp(), rename], [done])).toBe(true);
+      expect(commutes([done], [planOp(), rename])).toBe(true);
+      expect(commutes([planOp(), done], [rename])).toBe(true);
+    });
+
+    it('is false when both sides write one field', () => {
+      expect(commutes([planOp(), update({ title: 'B' })], [update({ title: 'A' })])).toBe(
+        false,
+      );
+      expect(commutes([planOp(), done], [update({ isDone: false })])).toBe(false);
+    });
+
+    it('is false without an add to Today', () => {
       expect(commutes([syncTimeSpentOp()], [done])).toBe(false);
+      expect(commutes([update({ title: 'A' })], [done])).toBe(false);
     });
 
     it('is false when the edit writes a field the add to Today writes', () => {
@@ -731,10 +753,8 @@ describe('conflict-disjoint-merge.util', () => {
         },
       });
       expect(commutes([planOp()], [replaceRow])).toBe(false);
-      expect(commutes([planOp()], [syncTimeSpentOp()])).toBe(false);
       expect(commutes([planOp()], [op({ opType: OpType.Delete })])).toBe(false);
       expect(commutes([planOp()], [convertToSubTaskOp()])).toBe(false);
-      expect(commutes([planOp(), done], [update({ title: 'A' })])).toBe(false);
       expect(commutes([planOp()], [planOp({ id: 'other-plan' })])).toBe(false);
     });
   });

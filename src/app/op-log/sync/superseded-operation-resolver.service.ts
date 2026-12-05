@@ -59,6 +59,7 @@ import { UnsupportedMultiEntityConflictError } from '../core/errors/sync-errors'
 import {
   isCommutingTimeDeltaCrossing,
   isDisjointMergeEligible,
+  isPlanForTodayBesideDisjointUpdates,
   touchesCrossEntityTaskFields,
 } from './conflict-disjoint-merge.util';
 import { getPayloadKey } from '../core/entity-registry';
@@ -320,6 +321,8 @@ export class SupersededOperationResolverService {
    * and it still replays exactly once. The proof is the applied row whose clock
    * the server compared against, so no full re-download is needed. A timeless
    * successor patch is also admissible when every intervening task op commutes.
+   * So is a group holding the auto-plan (`isPlanForTodayBesideDisjointUpdates`,
+   * #12050), with or without a delta, under the stricter tail checks below.
    *
    * SuperSync checks duplicate IDs before conflicts: a conflict rejection
    * proves this ID was absent at that decision. An ambiguous/lost response
@@ -442,6 +445,49 @@ export class SupersededOperationResolverService {
               getOpEntityIds(op).includes(taskId),
           )
           .map(({ op }) => op);
+        // Starting the timer on an unscheduled task plans it beside its delta
+        // (#12050). Receivers apply the moved plan after every op this device
+        // applied on top of it, so each must commute with it, not only the
+        // conflict row. Planner ops write `dueDay` too, some without declaring
+        // the task (`upsertPlannerDay`, `moveInList`), so none may follow, nor
+        // a full-state op that may already hold the group's time.
+        const pendingIds = new Set(pendingOps.map(({ id }) => id));
+        const planGroupStaysClear =
+          pendingOps.some(isPlanForToday) &&
+          completeHistory &&
+          !touchesCrossEntityTaskFields(
+            [...pendingOps.filter((op) => !isPlanForToday(op)), ...acceptedLaterOps],
+            payloadKey,
+            taskId,
+          ) &&
+          tail.every(
+            ({ seq, op }) =>
+              seq <= taskEntries[0].seq ||
+              pendingIds.has(op.id) ||
+              (op.entityType !== 'PLANNER' &&
+                !isFullStateOpType(op.opType) &&
+                !getOpEntityIds(op).includes(taskId)) ||
+              isPlanForTodayBesideDisjointUpdates({
+                localOps: pendingOps,
+                remoteOps: [op],
+                payloadKey,
+                entityId: taskId,
+              }),
+          );
+        const commutes = (localOps: Operation[], remoteOps: Operation[]): boolean =>
+          isCommutingTimeDeltaCrossing({
+            localOps,
+            remoteOps,
+            payloadKey,
+            entityId: taskId,
+          }) ||
+          (planGroupStaysClear &&
+            isPlanForTodayBesideDisjointUpdates({
+              localOps,
+              remoteOps,
+              payloadKey,
+              entityId: taskId,
+            }));
         let clockToDominate: VectorClock = {};
         const isProven =
           (retired.size === 0 || (completeHistory && onlyDeltas)) &&
@@ -460,6 +506,7 @@ export class SupersededOperationResolverService {
           // A moved op touching one could land on the wrong side of such a write.
           (onlyDeltas ||
             snapshotGroupCommutes ||
+            planGroupStaysClear ||
             !touchesCrossEntityTaskFields(
               [...pendingOps, ...acceptedLaterOps],
               payloadKey,
@@ -489,7 +536,8 @@ export class SupersededOperationResolverService {
               remoteOps: acceptedLaterOps,
               payloadKey,
               entityId: taskId,
-            })) &&
+            }) ||
+            commutes(pendingOps, acceptedLaterOps)) &&
           items
             .filter((item) => !retired.has(item.opId))
             .every((item) => {
@@ -504,13 +552,7 @@ export class SupersededOperationResolverService {
               clockToDominate = mergeVectorClocks(clockToDominate, row.op.vectorClock);
               return (
                 crossing.some((op) => op.id === item.opId) &&
-                (snapshotGroupCommutes ||
-                  isCommutingTimeDeltaCrossing({
-                    localOps: crossing,
-                    remoteOps: [row.op],
-                    payloadKey,
-                    entityId: taskId,
-                  }))
+                (snapshotGroupCommutes || commutes(crossing, [row.op]))
               );
             });
         if (!isProven) {
@@ -1049,3 +1091,6 @@ export class SupersededOperationResolverService {
     }
   }
 }
+
+const isPlanForToday = (op: Operation): boolean =>
+  op.actionType === ActionType.TASK_SHARED_PLAN_FOR_TODAY;

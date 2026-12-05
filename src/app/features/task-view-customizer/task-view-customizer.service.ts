@@ -370,8 +370,15 @@ export class TaskViewCustomizerService {
       // default branch is store-driven only — emitting it on the same tick drops
       // the extra frame between a drag-drop dispatch and the list re-render that
       // otherwise surfaces as a snap-back flicker on drop.
-      switchMap(({ result, isDefault }) =>
-        isDefault ? of(result) : of(result).pipe(observeOn(animationFrameScheduler)),
+      //
+      // The first emission is never deferred: the list would otherwise render
+      // empty first and then animate every row in, and a search reveal that
+      // measures mid-animation scrolls to where the row was while the rows
+      // above it were still collapsed, leaving it focused off-screen. (#11482)
+      switchMap(({ result, isDefault }, index) =>
+        isDefault || index === 0
+          ? of(result)
+          : of(result).pipe(observeOn(animationFrameScheduler)),
       ),
     );
   }

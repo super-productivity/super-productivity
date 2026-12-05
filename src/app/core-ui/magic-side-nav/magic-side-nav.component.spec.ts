@@ -202,31 +202,9 @@ describe('MagicSideNavComponent', () => {
     ).toBe(true);
   });
 
-  it('provides an initially focused close button inside the mobile focus trap', async () => {
-    isXs.set(true);
-    fixture = TestBed.createComponent(MagicSideNavComponent);
-    fixture.componentInstance.showMobileMenuOverlay.set(true);
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const closeButton = fixture.nativeElement.querySelector(
-      '.mobile-menu-close',
-    ) as HTMLButtonElement | null;
-
-    expect(closeButton).not.toBeNull();
-    expect(closeButton!.getAttribute('aria-label')).toBeTruthy();
-    expect(closeButton!.hasAttribute('cdkFocusInitial')).toBe(true);
-    expect(document.activeElement).toBe(closeButton);
-
-    closeButton!.click();
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.showMobileMenuOverlay()).toBe(false);
-  });
-
-  it('keeps the close button below the top safe area without doubling native spacing', () => {
+  it('shifts the native mobile drawer below the top safe area', () => {
     const wasNativeMobile = document.body.classList.contains('isNativeMobile');
-    document.body.classList.remove('isNativeMobile');
+    document.body.classList.add('isNativeMobile');
     isXs.set(true);
     fixture = TestBed.createComponent(MagicSideNavComponent);
     (fixture.nativeElement as HTMLElement).style.setProperty('--safe-area-top', '24px');
@@ -235,16 +213,7 @@ describe('MagicSideNavComponent', () => {
 
     try {
       const drawer = fixture.nativeElement.querySelector('.nav-sidenav') as HTMLElement;
-      const closeButton = fixture.nativeElement.querySelector(
-        '.mobile-menu-close',
-      ) as HTMLButtonElement;
-
-      expect(getComputedStyle(closeButton).marginTop).toBe('24px');
-
-      document.body.classList.add('isNativeMobile');
-
       expect(getComputedStyle(drawer).top).toBe('24px');
-      expect(getComputedStyle(closeButton).marginTop).toBe('0px');
     } finally {
       document.body.classList.toggle('isNativeMobile', wasNativeMobile);
     }
@@ -270,16 +239,16 @@ describe('MagicSideNavComponent', () => {
     // The hidden state style lands when the (noop) leave animation finishes.
     await fixture.whenStable();
 
-    const closeButton = fixture.nativeElement.querySelector(
-      '.mobile-menu-close',
-    ) as HTMLButtonElement;
     const drawer = fixture.nativeElement.querySelector('.nav-sidenav') as HTMLElement;
+    // Stands in for a nav row; the test bed loads no nav data.
+    const row = document.createElement('button');
+    drawer.appendChild(row);
     expect(drawer.contains(document.activeElement)).toBe(false);
     // content-visibility hides only the rows; the empty landmark must go too.
     expect(drawer.getAttribute('aria-hidden')).toBe('true');
-    closeButton.focus();
+    row.focus();
 
-    expect(document.activeElement).not.toBe(closeButton);
+    expect(document.activeElement).not.toBe(row);
     expect(
       fixture.debugElement.query(By.directive(CdkTrapFocus)).injector.get(CdkTrapFocus)
         .enabled,
@@ -297,7 +266,11 @@ describe('MagicSideNavComponent', () => {
       fixture.componentInstance.showMobileMenuOverlay.set(true);
       fixture.detectChanges();
       await fixture.whenStable();
-      expect(document.activeElement).not.toBe(opener);
+      // The test bed loads no nav rows to auto-focus; move focus in by hand.
+      const nav = fixture.nativeElement.querySelector('.nav-sidenav') as HTMLElement;
+      nav.tabIndex = -1;
+      nav.focus();
+      expect(document.activeElement).toBe(nav);
 
       fixture.componentInstance.showMobileMenuOverlay.set(false);
       fixture.detectChanges();
