@@ -17,6 +17,7 @@ import {
 import { GlobalConfigService } from '../../config/global-config.service';
 import { unique } from '../../../util/unique';
 import { TaskService } from '../task.service';
+import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
 import { EMPTY, from, of } from 'rxjs';
 import { ProjectService } from '../../project/project.service';
 import { TagService } from '../../tag/tag.service';
@@ -45,6 +46,7 @@ import { TaskTimeSyncService } from '../task-time-sync.service';
 export class ShortSyntaxEffects {
   private _actions$ = inject(LOCAL_ACTIONS);
   private _taskService = inject(TaskService);
+  private _repeatSeriesOffer = inject(RepeatSeriesOfferService);
   private _tagService = inject(TagService);
   private _projectService = inject(ProjectService);
   private _globalConfigService = inject(GlobalConfigService);
@@ -231,6 +233,10 @@ export class ShortSyntaxEffects {
               const finalTaskChanges = { ...taskChanges };
               if (tagIds && tagIds.length && !isEqualTags) {
                 finalTaskChanges.tagIds = unique(tagIds);
+                // title edits only: a new occurrence's tags come from its series
+                if (isReplaceTagIds) {
+                  this._repeatSeriesOffer.offerTagChange(task, finalTaskChanges.tagIds);
+                }
               }
 
               // Add parsed URL attachments to task (merge with existing)
@@ -340,6 +346,7 @@ export class ShortSyntaxEffects {
                   actions.push(action);
                   newTagIds.push(id);
                 });
+                this._repeatSeriesOffer.offerTagChange(task, newTagIds);
                 actions.push(
                   TaskSharedActions.updateTask({
                     task: {

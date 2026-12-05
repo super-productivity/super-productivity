@@ -25,6 +25,7 @@ import { WorkContextType } from '../../work-context/work-context.model';
 import { TaskTimeSyncService } from '../task-time-sync.service';
 import { IssueSharedTitleService } from '../../issue/two-way-sync/issue-shared-title.service';
 import { getDbDateStr } from '../../../util/get-db-date-str';
+import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
 
 describe('ShortSyntaxEffects', () => {
   let effects: ShortSyntaxEffects;
@@ -45,6 +46,7 @@ describe('ShortSyntaxEffects', () => {
     cfg: jasmine.Spy;
   };
   let snackServiceSpy: jasmine.SpyObj<SnackService>;
+  let repeatSeriesOfferSpy: jasmine.SpyObj<RepeatSeriesOfferService>;
   let matDialogMock: {
     open: jasmine.Spy;
   };
@@ -111,6 +113,9 @@ describe('ShortSyntaxEffects', () => {
     };
 
     snackServiceSpy = jasmine.createSpyObj('SnackService', ['open']);
+    repeatSeriesOfferSpy = jasmine.createSpyObj('RepeatSeriesOfferService', [
+      'offerTagChange',
+    ]);
     layoutServiceSpy = jasmine.createSpyObj('LayoutService', ['hideAddTaskBar']);
 
     const dialogRefMock = {
@@ -148,6 +153,7 @@ describe('ShortSyntaxEffects', () => {
         },
         { provide: TaskTimeSyncService, useValue: taskTimeSyncServiceSpy },
         { provide: IssueSharedTitleService, useValue: sharedTitleSpy },
+        { provide: RepeatSeriesOfferService, useValue: repeatSeriesOfferSpy },
       ],
     });
 
@@ -204,6 +210,42 @@ describe('ShortSyntaxEffects', () => {
       expect(emittedAction).toBeDefined();
       expect(emittedAction.type).toBe(TaskSharedActions.applyShortSyntax.type);
     }));
+
+    describe('repeat series tag offer (#12135)', () => {
+      const run = (type: 'add' | 'titleEdit'): void => {
+        const task = createTask('task-1', {
+          title: '#existingTag some task',
+          repeatCfgId: 'cfg1',
+        });
+        taskServiceMock.getByIdOnce$.and.returnValue(of(task));
+        effects.shortSyntax$.subscribe();
+        actions$.next(
+          type === 'add'
+            ? TaskSharedActions.addTask({
+                task,
+                workContextId: 'project-1',
+                workContextType: WorkContextType.PROJECT,
+                isAddToBacklog: false,
+                isAddToBottom: false,
+              })
+            : TaskSharedActions.updateTask({
+                task: { id: task.id, changes: { title: task.title } },
+              }),
+        );
+        tick(100);
+      };
+
+      it('offers when a title edit adds a tag', fakeAsync(() => {
+        run('titleEdit');
+        expect(repeatSeriesOfferSpy.offerTagChange).toHaveBeenCalledTimes(1);
+      }));
+
+      // a new occurrence takes its tags from the series
+      it('stays silent when an occurrence is created', fakeAsync(() => {
+        run('add');
+        expect(repeatSeriesOfferSpy.offerTagChange).not.toHaveBeenCalled();
+      }));
+    });
 
     it('should parse dates in the date input locale', async () => {
       dateInputLocale = { language: 'de', isDayFirst: true };
