@@ -401,7 +401,7 @@ test.describe('First-run onboarding', () => {
       await page.locator('mobile-bottom-nav nav > button:last-of-type').tap();
       await expect(page.locator(INBOX_NAV_ITEM)).toBeVisible();
       await expect(hint).toHaveCount(0);
-      await page.locator('.mobile-menu-close').tap();
+      await page.locator('.nav-backdrop-mobile').tap({ position: { x: 8, y: 200 } });
       await expect(page.locator(INBOX_NAV_ITEM)).toBeHidden();
       await expect(hint).toContainText(INBOX_TIP);
       await expect(hint).toContainText('Inbox, under ☰');
