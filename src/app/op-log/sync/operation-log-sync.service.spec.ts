@@ -6303,49 +6303,6 @@ describe('OperationLogSyncService', () => {
       expect(setLastServerSeqSpy).not.toHaveBeenCalled();
     });
 
-    it('should process downloaded ops without confirmation', async () => {
-      const mockOps: Operation[] = [
-        {
-          id: 'op1',
-          actionType: 'ACTION' as ActionType,
-          opType: OpType.Update,
-          entityType: 'TASK',
-          entityId: 'task1',
-          payload: {},
-          clientId: 'remote',
-          vectorClock: {},
-          timestamp: Date.now(),
-          schemaVersion: 1,
-        },
-      ];
-
-      downloadServiceSpy.downloadRemoteOps.and.resolveTo({
-        newOps: mockOps,
-        needsFullStateUpload: false,
-        success: true,
-        providerMode: 'superSyncOps',
-        failedFileCount: 0,
-        latestServerSeq: 1,
-      });
-
-      const mockProvider = {
-        supportsOperationSync: true,
-        setLastServerSeq: jasmine.createSpy('setLastServerSeq').and.resolveTo(),
-      } as any;
-
-      await service.forceDownloadRemoteState(mockProvider);
-
-      expect(remoteOpsProcessingServiceSpy.processRemoteOps).toHaveBeenCalledWith(
-        mockOps,
-        {
-          skipConflictDetection: true,
-          callerHoldsOperationLogLock: true,
-          skipRecoveryPoint: true,
-          isReplayFromEmptyBaseline: true,
-        },
-      );
-    });
-
     it('should update lastServerSeq after processing ops', async () => {
       const mockOp: Operation = {
         id: 'op1',

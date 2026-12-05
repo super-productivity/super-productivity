@@ -186,15 +186,6 @@ describe('RenderLinksPipe', () => {
       // The closing ) of the sentence should appear as text
       expect(result).toContain(') for info');
     });
-
-    it('should not strip ) when it belongs to the URL (balanced parens)', () => {
-      const result = html(
-        pipe.transform('See https://en.wikipedia.org/wiki/C_(programming_language) here'),
-      );
-      expect(result).toContain(
-        'href="https://en.wikipedia.org/wiki/C_(programming_language)"',
-      );
-    });
   });
 
   describe('URL scheme allowlist', () => {

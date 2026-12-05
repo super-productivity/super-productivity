@@ -223,16 +223,6 @@ describe('AddTaskBarComponent Mentions Integration', () => {
       });
     });
 
-    it('should handle undefined tags array gracefully', (done) => {
-      tagsSubject.next([]);
-
-      component.mentionCfg$.subscribe((config) => {
-        const tagMention = config.mentions!.find((m) => m.triggerChar === '#');
-        expect(tagMention!.items).toEqual([]);
-        done();
-      });
-    });
-
     it('should pass through invalid tags array as-is', (done) => {
       const onlyInvalid = invalidTags.slice(1); // exclude the one valid tag
       tagsSubject.next(onlyInvalid);

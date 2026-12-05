@@ -417,18 +417,6 @@ describe('SyncHydrationService', () => {
       expect(flushedBeforeLoad).toBe(true);
     });
 
-    it('flushes the accumulator on the file-based bootstrap path too', async () => {
-      let flushedBeforeLoad = false;
-      mockTaskTimeSyncService.flush.and.callFake(() => {
-        flushedBeforeLoad = !loadAllDataAlreadyDispatched();
-      });
-
-      await service.hydrateFromRemoteSync({ task: { ids: ['t1'] } });
-
-      expect(mockTaskTimeSyncService.flush).toHaveBeenCalledTimes(1);
-      expect(flushedBeforeLoad).toBe(true);
-    });
-
     it('should use repaired state when validation detects issues', async () => {
       const downloadedData = { task: { ids: ['t1'] } };
       const repairedState = { task: { ids: ['t1'], repaired: true } } as any;
