@@ -801,6 +801,146 @@ describe('SupersededOperationResolverService', () => {
     });
   });
 
+  describe('rejected auto-plan beside its delta (#12050)', () => {
+    for (const variant of [
+      'done only',
+      'later remote rename',
+      'later remote due day',
+      'later planner op',
+      'later tag op declaring the task',
+      'later own due day',
+      'pending tag edit',
+      'later repair',
+      'history gap',
+    ] as const) {
+      it(`rebases in place only when every later op commutes (${variant})`, async () => {
+        const plan: Operation = {
+          ...createMockOperation('plan', 'TASK', 'task-1', { [TEST_CLIENT_ID]: 1 }),
+          clientId: TEST_CLIENT_ID,
+          entityIds: ['task-1'],
+          actionType: ActionType.TASK_SHARED_PLAN_FOR_TODAY,
+          payload: {
+            actionPayload: {
+              taskIds: ['task-1'],
+              today: '2026-10-03',
+              startOfNextDayDiffMs: 0,
+            },
+            entityChanges: [],
+          },
+        };
+        const delta: Operation = {
+          ...createMockOperation('delta', 'TASK', 'task-1', { [TEST_CLIENT_ID]: 2 }),
+          clientId: TEST_CLIENT_ID,
+          actionType: ActionType.TIME_TRACKING_SYNC_TIME_SPENT,
+          payload: { taskId: 'task-1', date: '2026-10-03', duration: 3000 },
+        };
+        const remoteUpdate = (
+          id: string,
+          changes: Record<string, unknown>,
+        ): Operation => ({
+          ...createMockOperation(id, 'TASK', 'task-1', { remote: id === 'done' ? 2 : 1 }),
+          actionType: ActionType.TASK_SHARED_UPDATE,
+          payload: { task: { id: 'task-1', changes } },
+        });
+        const done = remoteUpdate('done', { isDone: true });
+        const applied = (seq: number, op: Operation): OperationLogEntry => ({
+          seq,
+          op,
+          source: 'remote',
+          appliedAt: seq,
+          syncedAt: seq,
+          applicationStatus: 'applied',
+        });
+        const tagEdit: Operation = {
+          ...createMockOperation('tags', 'TASK', 'task-1', { [TEST_CLIENT_ID]: 3 }),
+          clientId: TEST_CLIENT_ID,
+          actionType: ActionType.TASK_SHARED_UPDATE,
+          payload: { task: { id: 'task-1', changes: { tagIds: ['tag-1'] } } },
+        };
+        const group =
+          variant === 'pending tag edit' ? [plan, delta, tagEdit] : [plan, delta];
+        const pending: OperationLogEntry[] = group.map((op, index) => ({
+          seq: index + 1,
+          op,
+          source: 'local',
+          appliedAt: index + 1,
+        }));
+        // Contiguous seqs: the conflict row right after the group, then any later op.
+        const later = group.length + 2;
+        const tail: OperationLogEntry[] = [
+          ...pending.slice(1),
+          // A compacted op in between could have been a planner move.
+          applied(group.length + (variant === 'history gap' ? 2 : 1), done),
+        ];
+        if (variant === 'later remote rename')
+          tail.push(applied(later, remoteUpdate('rename', { title: 'A' })));
+        if (variant === 'later remote due day')
+          tail.push(applied(later, remoteUpdate('due', { dueDay: '2026-10-09' })));
+        if (variant === 'later planner op')
+          // Writes the task's dueDay without declaring it.
+          tail.push(
+            applied(later, {
+              ...createMockOperation('planner', 'PLANNER', '2026-10-09', { remote: 3 }),
+              payload: { actionPayload: {}, entityChanges: [] },
+            }),
+          );
+        if (variant === 'later tag op declaring the task')
+          tail.push(
+            applied(later, {
+              ...createMockOperation('tag', 'TAG', 'tag-1', { remote: 3 }),
+              entityIds: ['tag-1', 'task-1'],
+              payload: { actionPayload: {}, entityChanges: [] },
+            }),
+          );
+        if (variant === 'later repair')
+          // May already hold the group's tracked time.
+          tail.push(
+            applied(later, {
+              ...createMockOperation('repair', 'ALL' as EntityType, undefined, {
+                remote: 3,
+              }),
+              opType: OpType.Repair,
+              payload: {},
+            }),
+          );
+        if (variant === 'later own due day')
+          tail.push({
+            seq: later,
+            op: {
+              ...remoteUpdate('own-due', { dueDay: '2026-10-09' }),
+              clientId: TEST_CLIENT_ID,
+              vectorClock: { [TEST_CLIENT_ID]: 4, remote: 2 },
+            },
+            source: 'local',
+            appliedAt: later,
+            syncedAt: later,
+          });
+        mockOpLogStore.getUnsynced.and.resolveTo(pending);
+        mockOpLogStore.getOpsAfterSeq.and.resolveTo(tail);
+        mockOpLogStore.rebasePendingLocalOps.and.resolveTo(group);
+
+        const result = await service.rebaseCommutingTimeDeltaRejections(
+          group.map((op) => ({
+            opId: op.id,
+            op,
+            existingClock: done.vectorClock,
+          })),
+        );
+
+        const shouldRebase = variant === 'done only' || variant === 'later remote rename';
+        expect([...result]).toEqual(shouldRebase ? [plan.id, delta.id] : []);
+        if (shouldRebase) {
+          expect(mockOpLogStore.rebasePendingLocalOps).toHaveBeenCalledOnceWith(
+            [plan.id, delta.id],
+            done.vectorClock,
+          );
+        } else {
+          expect(mockOpLogStore.rebasePendingLocalOps).not.toHaveBeenCalled();
+        }
+      });
+    }
+  });
+
   describe('resolveSupersededLocalOps', () => {
     it('should acquire sp_op_log lock before writing operations', async () => {
       const supersededOp = createMockOperation('op-1', 'TASK', 'task-1', { clientA: 1 });
