@@ -1225,6 +1225,56 @@ describe('TaskRepeatCfgService', () => {
       ]);
     });
 
+    // An op the series makes and the back-fill lacks lost the Done when another
+    // device created the copy too (repeat-done-copy.issue-12243 sync spec).
+    it('dispatches the ops the series makes for that day, minus the cursor', async () => {
+      const cfg: TaskRepeatCfg = {
+        ...mockTaskRepeatCfg,
+        startDate: '2026-06-01',
+        lastTaskCreationDay: '2026-06-19',
+        startTime: '09:00',
+        remindAt: TaskReminderOptionId.AtStart,
+        shouldInheritSubtasks: true,
+        subTaskTemplates: [{ title: 'Sub A' }],
+      };
+      const previous = {
+        ...mockTaskWithSubTasks,
+        id: 'previous-instance',
+        repeatCfgId: 'test-cfg-id',
+        created: new Date(2026, 5, 19, 12).getTime(),
+      };
+      taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([previous]));
+      store.overrideSelector(selectSectionFeatureState, {
+        ids: ['s1'],
+        entities: {
+          s1: {
+            id: 's1',
+            contextId: 'test-project',
+            contextType: WorkContextType.PROJECT,
+            title: 's1',
+            taskIds: ['previous-instance'],
+          },
+        },
+      } as SectionState);
+      store.refreshState();
+
+      const seriesOps = (
+        await service._getActionsForTaskRepeatCfg(
+          cfg,
+          new Date(2026, 5, 20, 12).getTime(),
+        )
+      ).filter((a) => a.type !== updateTaskRepeatCfg.type);
+      expect(await add(cfg)).toBe(true);
+
+      expect(seriesOps.map((a) => a.type)).toEqual([
+        TaskSharedActions.addTask.type,
+        addTaskToSection.type,
+        TaskSharedActions.scheduleTaskWithTime.type,
+        '[Task] Add SubTask',
+      ]);
+      expect(dispatchSpy.calls.allArgs().map(([a]) => a)).toEqual(seriesOps);
+    });
+
     [
       { label: 'the series was deleted', cfg: undefined },
       { label: 'the series is paused', cfg: { ...mockTaskRepeatCfg, isPaused: true } },

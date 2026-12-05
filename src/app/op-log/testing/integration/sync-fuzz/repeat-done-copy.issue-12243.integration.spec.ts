@@ -8,7 +8,10 @@ import {
   getRepeatableSubTaskId,
   getRepeatableTaskId,
 } from '../../../../features/task-repeat-cfg/get-repeatable-task-id.util';
-import { addTaskRepeatCfgToTask } from '../../../../features/task-repeat-cfg/store/task-repeat-cfg.actions';
+import {
+  addTaskRepeatCfgToTask,
+  updateTaskRepeatCfg,
+} from '../../../../features/task-repeat-cfg/store/task-repeat-cfg.actions';
 import { DEFAULT_TASK_REPEAT_CFG } from '../../../../features/task-repeat-cfg/task-repeat-cfg.model';
 import { DEFAULT_TASK, Task } from '../../../../features/tasks/task.model';
 import { addSubTask } from '../../../../features/tasks/store/task.actions';
@@ -97,16 +100,31 @@ const createSyncedPair = async (
 /**
  * The ops TaskRepeatCfgService makes for that copy, whether the series creates
  * it or a #12243 Done adds it: the task, its section, its reminder and its
- * subtask. Each device stamps the subtask's `created` itself.
+ * subtask. Each device stamps the subtask's `created` itself. The series also
+ * moves its creation cursor and, on the copy's own day, keeps it in Today.
  */
 const createCopyAsSeries = (
   harness: SyncFuzzHarness,
   device: FuzzDevice,
+  isSeriesOnItsDay: boolean,
 ): Promise<void> =>
   harness.as(device, async () => {
     const add = addCopy();
     await harness.dispatch(add);
     await harness.dispatch(addCopyToSection());
+    if (isSeriesOnItsDay) {
+      await harness.dispatch(
+        updateTaskRepeatCfg({
+          taskRepeatCfg: {
+            id: CFG_ID,
+            changes: {
+              lastTaskCreation: add.task.created,
+              lastTaskCreationDay: PAST_DAY,
+            },
+          },
+        }),
+      );
+    }
     const dueWithTime = new Date(2020, 0, 1, 9).getTime();
     await harness.dispatch(
       TaskSharedActions.scheduleTaskWithTime({
@@ -114,7 +132,7 @@ const createCopyAsSeries = (
         dueWithTime,
         remindAt: dueWithTime,
         isMoveToBacklog: false,
-        isSkipAutoRemoveFromToday: false,
+        isSkipAutoRemoveFromToday: isSeriesOnItsDay,
       }),
     );
     await harness.dispatch(
@@ -137,7 +155,7 @@ const addAndCompleteCopy = async (
   harness: SyncFuzzHarness,
   phone: FuzzDevice,
 ): Promise<void> => {
-  await createCopyAsSeries(harness, phone);
+  await createCopyAsSeries(harness, phone, false);
   await harness.as(phone, () =>
     harness.dispatch(
       TaskSharedActions.updateTask({ task: { id: TASK_ID, changes: { isDone: true } } }),
@@ -210,7 +228,12 @@ describe('#12243 a done copy and an open copy of the same repeat day', () => {
     for (const order of ['open copy first', 'done copy first'] as const) {
       it(`converge on one done copy (${provider}, ${order})`, async () => {
         const { harness, desktop, phone } = await createSyncedPair(provider);
-        const addOpen = (): Promise<void> => createCopyAsSeries(harness, desktop);
+        // The series creates the copy before the Done on its own day, or
+        // after it on a later day. A device still on that day after the Done
+        // (another time zone) sends a different Today flag in its schedule op;
+        // that conflict keeps its open copy and loses the Done (accepted, #12243).
+        const addOpen = (): Promise<void> =>
+          createCopyAsSeries(harness, desktop, order === 'open copy first');
         const addDone = (): Promise<void> => addAndCompleteCopy(harness, phone);
         const [first, second] =
           order === 'open copy first' ? [addOpen, addDone] : [addDone, addOpen];

@@ -211,9 +211,11 @@ export class TaskRepeatCfgService {
    * notification Done can complete it. The copy is added open, with the
    * same ops the series would have made on its day (deterministic ids,
    * section, reminder, subtasks), only the creation cursor is left alone:
-   * another device that creates it too then sends identical ops, and the
-   * caller's Done stays a separate field change that wins in both orders (an
-   * already-done or reduced copy lost the Done to the other device's create).
+   * another device that creates it too on a later day then sends identical
+   * ops, and the caller's Done stays a separate field change that wins in both
+   * orders (an already-done or reduced copy lost the Done to the other
+   * device's create). A device still on that day sends a different Today flag
+   * and can win over the Done if it creates the copy afterwards (accepted).
    *
    * Adds nothing if the series is gone or paused, the day was skipped, or a
    * copy for that day already exists (live or archived).
