@@ -1,7 +1,7 @@
 import { inject, Injectable, Injector, Signal } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { SnackService } from '../../core/snack/snack.service';
-import { DEFAULT_SNACK_CFG } from '../../core/snack/snack.const';
+import { selectTagFeatureState } from '../tag/store/tag.reducer';
 import { TaskMultiSelectService } from '../tasks/task-multi-select.service';
 import { Task, TaskReminderOptionId } from '../tasks/task.model';
 import { TaskRepeatCfg, TaskRepeatCfgState } from './task-repeat-cfg.model';
@@ -18,6 +18,17 @@ import { toPersistableRemindOption } from '../planner/dialog-schedule-task/task-
 import { T } from '../../t.const';
 
 type OccurrenceRef = Pick<Task, 'id' | 'repeatCfgId' | 'parentId' | 'tagIds'>;
+
+// Longer than a regular snack: a missed offer means the edit is "lost" on the
+// next occurrence again, the very complaint of #12135 / #12089.
+const OFFER_DURATION_MS = 8000;
+
+interface Offer {
+  msg: string;
+  translateParams: Record<string, string>;
+  cfgId: string;
+  getChanges: (fresh: TaskRepeatCfg) => Partial<TaskRepeatCfg>;
+}
 
 // Clock strings come as "9:05" (picker) or "09:05" (repeat form).
 const toMinutes = (clock: string | undefined): number | null => {
@@ -54,9 +65,7 @@ export class RepeatSeriesOfferService {
     const now = Date.now();
     const last = this._tagChanges;
     const prev =
-      last?.taskId === task.id && now - last.at < DEFAULT_SNACK_CFG.duration
-        ? last.change
-        : null;
+      last?.taskId === task.id && now - last.at < OFFER_DURATION_MS ? last.change : null;
     const next = getTagChange(task.tagIds, newTagIds);
     const change = prev ? mergeSeriesTagDelta(prev, next) : next;
     this._tagChanges = { taskId: task.id, change, at: now };
@@ -64,11 +73,14 @@ export class RepeatSeriesOfferService {
     if (!delta) {
       return;
     }
-    this._offer(T.F.TASK_REPEAT.SNACK_TAGS_THIS_OCCURRENCE, cfg.id, (fresh) => ({
+    this._offer({
+      msg: T.F.TASK_REPEAT.SNACK_TAGS_THIS_OCCURRENCE,
+      translateParams: { tags: this._describeTagDelta(delta) },
+      cfgId: cfg.id,
       // fresh, not offer-time, tags: a stale full array would overwrite
       // a series tag edit synced in meanwhile
-      tagIds: applySeriesTagDelta(fresh.tagIds, delta),
-    }));
+      getChanges: (fresh) => ({ tagIds: applySeriesTagDelta(fresh.tagIds, delta) }),
+    });
   }
 
   /** Call after scheduling `task` with a clock time from the schedule dialog. */
@@ -97,10 +109,12 @@ export class RepeatSeriesOfferService {
       return;
     }
     // Always write both: a series time without remindAt schedules nothing.
-    this._offer(T.F.TASK_REPEAT.SNACK_TIME_THIS_OCCURRENCE, cfg.id, () => ({
-      startTime,
-      remindAt,
-    }));
+    this._offer({
+      msg: T.F.TASK_REPEAT.SNACK_TIME_THIS_OCCURRENCE,
+      translateParams: { time: startTime },
+      cfgId: cfg.id,
+      getChanges: () => ({ startTime, remindAt }),
+    });
   }
 
   private _getCfgFor(task: OccurrenceRef): TaskRepeatCfg | undefined {
@@ -123,15 +137,23 @@ export class RepeatSeriesOfferService {
     return this._cfgState().entities[id];
   }
 
-  private _offer(
-    msg: string,
-    cfgId: string,
-    getChanges: (fresh: TaskRepeatCfg) => Partial<TaskRepeatCfg>,
-  ): void {
+  // "+Urgent, −Home": names what "Apply to all" would apply
+  private _describeTagDelta(delta: SeriesTagDelta): string {
+    const tags = this._injector.get(Store).selectSignal(selectTagFeatureState)().entities;
+    const title = (id: string): string => tags[id]?.title ?? id;
+    return [
+      ...delta.added.map((id) => `+${title(id)}`),
+      ...delta.removed.map((id) => `−${title(id)}`),
+    ].join(', ');
+  }
+
+  private _offer({ msg, translateParams, cfgId, getChanges }: Offer): void {
     this._injector.get(SnackService).open({
       type: 'CUSTOM',
       ico: 'repeat',
       msg,
+      translateParams,
+      config: { duration: OFFER_DURATION_MS },
       actionStr: T.F.TASK_REPEAT.SNACK_APPLY_TO_ALL,
       actionFn: () => {
         // the series may have been deleted (e.g. via sync) since the offer

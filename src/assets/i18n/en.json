@@ -2402,8 +2402,8 @@
       "PREVIEW_HINT": "Preview of a recurring task: it can't be moved. To move only this day, click it and select \"Separate task\".",
       "SNACK_REPEAT_DIALOG_FAIL": "Could not open the recurring task dialog. To set it up, open the task's schedule and select Repeat.",
       "SNACK_APPLY_TO_ALL": "Apply to all",
-      "SNACK_TAGS_THIS_OCCURRENCE": "Tags changed for this occurrence only",
-      "SNACK_TIME_THIS_OCCURRENCE": "Time and reminder set for this occurrence only"
+      "SNACK_TAGS_THIS_OCCURRENCE": "Only this occurrence changed: {{tags}}",
+      "SNACK_TIME_THIS_OCCURRENCE": "Only this occurrence is set to {{time}}"
     },
     "TASK_VIEW": {
       "CUSTOMIZER": {

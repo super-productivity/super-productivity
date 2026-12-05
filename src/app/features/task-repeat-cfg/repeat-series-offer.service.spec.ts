@@ -21,6 +21,10 @@ const stateWith = (c: TaskRepeatCfg | null): object => ({
     ids: c ? [c.id] : [],
     entities: c ? { [c.id]: c } : {},
   },
+  tag: {
+    ids: ['a', 'b'],
+    entities: { a: { id: 'a', title: 'Home' }, b: { id: 'b', title: 'Urgent' } },
+  },
 });
 
 const task = (partial: Partial<Task> = {}): Task =>
@@ -70,7 +74,10 @@ describe('RepeatSeriesOfferService', () => {
       service.offerTagChange(task({ tagIds: ['a'] }), ['a', 'b']);
 
       expect(lastSnack().msg).toBe(T.F.TASK_REPEAT.SNACK_TAGS_THIS_OCCURRENCE);
+      expect(lastSnack().translateParams).toEqual({ tags: '+Urgent' });
       expect(lastSnack().actionStr).toBe(T.F.TASK_REPEAT.SNACK_APPLY_TO_ALL);
+      // long enough to notice and reach: missing it means the tag is "lost" again
+      expect(lastSnack().config?.duration).toBe(8000);
 
       // series gained 'x' elsewhere before the click: it must survive
       store.setState(stateWith(cfg({ tagIds: ['a', 'x'] })));
@@ -87,6 +94,7 @@ describe('RepeatSeriesOfferService', () => {
     it('offers removing a series tag', () => {
       setup(cfg({ tagIds: ['a', 'b'] }));
       service.offerTagChange(task({ tagIds: ['a', 'b'] }), ['a']);
+      expect(lastSnack().translateParams).toEqual({ tags: '−Urgent' });
       (lastSnack().actionFn as () => void)();
 
       expect(store.dispatch).toHaveBeenCalledOnceWith(
@@ -112,13 +120,25 @@ describe('RepeatSeriesOfferService', () => {
       );
     });
 
+    it('still merges a change made while the offer is on screen', () => {
+      jasmine.clock().install();
+      jasmine.clock().mockDate(new Date(2026, 0, 1, 9, 0, 0));
+      setup(cfg({ tagIds: [] }));
+      service.offerTagChange(task({ tagIds: [] }), ['a']);
+      jasmine.clock().tick(5000);
+      service.offerTagChange(task({ tagIds: ['a'] }), ['a', 'b']);
+      jasmine.clock().uninstall();
+
+      expect(lastSnack().translateParams).toEqual({ tags: '+Home, +Urgent' });
+    });
+
     // an offer the user let expire was a "no": that change stays a one-off
     it('does not carry over a change whose offer expired', () => {
       jasmine.clock().install();
       jasmine.clock().mockDate(new Date(2026, 0, 1, 9, 0, 0));
       setup(cfg({ tagIds: [] }));
       service.offerTagChange(task({ tagIds: [] }), ['a']);
-      jasmine.clock().tick(10000);
+      jasmine.clock().tick(8001);
       service.offerTagChange(task({ tagIds: ['a'] }), ['a', 'b']);
       (lastSnack().actionFn as () => void)();
       jasmine.clock().uninstall();
@@ -205,6 +225,8 @@ describe('RepeatSeriesOfferService', () => {
       service.offerTimeChange(task(), '9:30', TaskReminderOptionId.m10);
 
       expect(lastSnack().msg).toBe(T.F.TASK_REPEAT.SNACK_TIME_THIS_OCCURRENCE);
+      expect(lastSnack().translateParams).toEqual({ time: '9:30' });
+      expect(lastSnack().config?.duration).toBe(8000);
       (lastSnack().actionFn as () => void)();
 
       expect(store.dispatch).toHaveBeenCalledOnceWith(

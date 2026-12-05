@@ -1,6 +1,7 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { openRecurDialog, saveRecurDialog } from '../../utils/recurring-task-helpers';
 import { flushPendingWrites } from '../../utils/waits';
+import { scheduleTaskViaDetailPanel } from '../../utils/schedule-task-helper';
 
 /**
  * #12135: a tag added to one occurrence of a repeating task was gone on the
@@ -35,7 +36,7 @@ test.describe('Repeat Task - apply occurrence tag to series (#12135)', () => {
 
     await tagPage.assignTagToTask(undone.first(), tagName);
     const snack = page.locator('snack-custom');
-    await expect(snack).toContainText('Tags changed for this occurrence only');
+    await expect(snack).toContainText(`Only this occurrence changed: +${tagName}`);
     await snack.getByRole('button', { name: 'Apply to all' }).click();
 
     await taskPage.markTaskAsDone(undone.first());
@@ -49,5 +50,49 @@ test.describe('Repeat Task - apply occurrence tag to series (#12135)', () => {
 
     await expect(undone.first()).toBeVisible({ timeout: 60000 });
     await expect(tagPage.getTagOnTask(undone.first(), tagName)).toBeVisible();
+  });
+
+  // #12089: the time and reminder of the next occurrence come from the series
+  test('next occurrence keeps a time applied to all from the snack', async ({
+    page,
+    workViewPage,
+    taskPage,
+    testPrefix,
+  }) => {
+    const taskTitle = `${testPrefix}-RepeatTime`;
+
+    await page.clock.setSystemTime(new Date('2026-06-15T10:00:00'));
+    await page.reload();
+    await workViewPage.waitForTaskList();
+
+    await workViewPage.addTask(taskTitle);
+    const undone = taskPage.getUndoneTasks().filter({ hasText: taskTitle });
+    await expect(undone.first()).toBeVisible({ timeout: 10000 });
+
+    await taskPage.openTaskDetail(undone.first());
+    await openRecurDialog(page);
+    await saveRecurDialog(page);
+    await page.keyboard.press('Escape');
+
+    await scheduleTaskViaDetailPanel(
+      page,
+      undone.first(),
+      new Date('2026-06-15T14:00:00'),
+    );
+    const snack = page.locator('snack-custom');
+    await expect(snack).toContainText('Only this occurrence is set to 14:00');
+    await snack.getByRole('button', { name: 'Apply to all' }).click();
+
+    await taskPage.markTaskAsDone(undone.first());
+    await expect(undone).toHaveCount(0, { timeout: 10000 });
+    await flushPendingWrites(page);
+
+    await page.clock.setSystemTime(new Date('2026-06-16T10:00:00'));
+    await page.reload();
+    await workViewPage.waitForTaskList();
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+    await expect(undone.first()).toBeVisible({ timeout: 60000 });
+    await expect(undone.first()).toContainText('14:00');
   });
 });
