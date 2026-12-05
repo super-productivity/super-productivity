@@ -1,6 +1,7 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { signal, WritableSignal } from '@angular/core';
 import { Router } from '@angular/router';
+import { GlobalConfigService } from '../../features/config/global-config.service';
 import { NoteService } from '../../features/note/note.service';
 import { Note } from '../../features/note/note.model';
 import { LayoutService } from '../../core-ui/layout/layout.service';
@@ -120,6 +121,7 @@ describe('SearchPageComponent', () => {
       imports: [SearchPageComponent, NoopAnimationsModule, TranslateModule.forRoot()],
       providers: [
         { provide: TaskService, useValue: taskServiceSpy },
+        { provide: GlobalConfigService, useValue: { cfg: signal(undefined) } },
         { provide: TaskArchiveOrchestratorService, useValue: taskArchiveOrchestrator },
         {
           provide: ProjectService,

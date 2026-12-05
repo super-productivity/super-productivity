@@ -4,6 +4,7 @@ import {
   ElementRef,
   inject,
   OnInit,
+  signal,
   viewChild,
 } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
@@ -29,7 +30,7 @@ import { Project } from '../../features/project/project.model';
 import { Tag } from '../../features/tag/tag.model';
 import { ProjectService } from '../../features/project/project.service';
 import { TagService } from '../../features/tag/tag.service';
-import { Task } from '../../features/tasks/task.model';
+import { Task, TaskWithSubTasks } from '../../features/tasks/task.model';
 import { resolveDisplayTagIds } from '../../features/tasks/util/resolve-display-tag-ids.util';
 import { SearchItem } from './search-page.model';
 import { NavigateToTaskService } from '../../core-ui/navigate-to-task/navigate-to-task.service';
@@ -52,6 +53,12 @@ import {
   getRestoreTaskPayload,
   RecentlyDeletedEntry,
 } from '../../features/tasks/recently-deleted/recently-deleted.util';
+
+import { TaskContextMenuComponent } from '../../features/tasks/task-context-menu/task-context-menu.component';
+import { GlobalConfigService } from '../../features/config/global-config.service';
+import { LongPressDirective } from '../../ui/longpress/longpress.directive';
+import { checkKeyCombo } from '../../util/check-key-combo';
+import { isTouchActive } from '../../util/input-intent';
 
 const MAX_RESULTS = 50;
 // Deleted matches are listed last but always get a few of the result slots,
@@ -78,6 +85,8 @@ const MIN_DELETED_RESULTS = 5;
     MatFormField,
     MatLabel,
     MatCheckbox,
+    LongPressDirective,
+    TaskContextMenuComponent,
   ],
 })
 export class SearchPageComponent implements OnInit {
@@ -93,7 +102,12 @@ export class SearchPageComponent implements OnInit {
   private _menuTreeService = inject(MenuTreeService);
   private _recentlyDeletedService = inject(RecentlyDeletedService);
 
+  private readonly _globalConfigService = inject(GlobalConfigService);
+  private readonly _taskContextMenu = viewChild(TaskContextMenuComponent);
+  private _contextMenuOpenTimeout?: number;
+
   readonly inputEl = viewChild.required<ElementRef>('inputEl');
+  readonly contextMenuTask = signal<TaskWithSubTasks | undefined>(undefined);
 
   T: typeof T = T;
   searchForm: UntypedFormControl = new UntypedFormControl('');
@@ -160,7 +174,7 @@ export class SearchPageComponent implements OnInit {
             tagFolderMap,
           };
           this._cachedArchiveItems = this._mapTasksToSearchItems(
-            true,
+            'archive',
             archiveTasks,
             projects,
             tags,
@@ -175,7 +189,7 @@ export class SearchPageComponent implements OnInit {
           ...this._mapProjectsToSearchItems(projects),
           ...this._mapTagsToSearchItems(tags),
           ...this._mapTasksToSearchItems(
-            false,
+            'live',
             allTasks,
             projects,
             tags,
@@ -229,7 +243,7 @@ export class SearchPageComponent implements OnInit {
     const projectIds = new Set(projects.map((p) => p.id));
     // Shown where restoring puts it (list$ holds only unarchived projects).
     const items = this._mapTasksToSearchItems(
-      false,
+      'deleted',
       liveEntries.map(
         (entry) => getRestoreTaskPayload(entry, (id) => projectIds.has(id)).task,
       ),
@@ -252,7 +266,7 @@ export class SearchPageComponent implements OnInit {
   }
 
   private _mapTasksToSearchItems(
-    isArchiveTask: boolean,
+    source: 'live' | 'archive' | 'deleted',
     tasks: Task[],
     projects: Project[],
     tags: Tag[],
@@ -292,7 +306,8 @@ export class SearchPageComponent implements OnInit {
           projectFolderMap,
           tagFolderMap,
         ),
-        isArchiveTask,
+        isLiveTask: source === 'live',
+        isArchiveTask: source === 'archive',
         isDone: !!task.isDone,
       };
     });
@@ -492,6 +507,80 @@ export class SearchPageComponent implements OnInit {
       (item) =>
         (item.isDone || item.isArchiveTask) && item.searchText.includes(lowerSearchTerm),
     );
+  }
+
+  onResultKeydown(item: SearchItem, event: KeyboardEvent): void {
+    if (event.target !== event.currentTarget) return;
+
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      this.navigateToItem(item);
+      return;
+    }
+
+    const shortcut = this._globalConfigService.cfg()?.keyboard?.taskOpenContextMenu;
+    const isNativeMenuKey =
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      (event.key === 'ContextMenu' ||
+        event.key === 'Menu' ||
+        event.code === 'ContextMenu');
+    if (checkKeyCombo(event, shortcut) || isNativeMenuKey) {
+      this._openTaskContextMenu(item, event);
+    }
+  }
+
+  onResultContextMenu(item: SearchItem, event: MouseEvent): void {
+    if (item.isLiveTask && isTouchActive()) {
+      event.preventDefault();
+      return;
+    }
+    this._openTaskContextMenu(item, event);
+  }
+
+  onResultLongPress(item: SearchItem, event: MouseEvent | TouchEvent): void {
+    if ('touches' in event) {
+      this._openTaskContextMenu(item, event);
+    }
+  }
+
+  onResultTouchEnd(item: SearchItem, event: TouchEvent): void {
+    // Releasing a long press synthesizes a click that can dismiss the menu.
+    if (
+      this.contextMenuTask()?.id === item.id &&
+      (this._contextMenuOpenTimeout !== undefined || this._taskContextMenu()?.isOpen())
+    ) {
+      event.preventDefault();
+    }
+  }
+
+  private _openTaskContextMenu(
+    item: SearchItem,
+    event: MouseEvent | TouchEvent | KeyboardEvent,
+  ): void {
+    if (!item.isLiveTask) return;
+
+    const row = event.currentTarget;
+
+    event.preventDefault();
+    event.stopPropagation();
+    this._taskService.getByIdWithSubTaskData$(item.id).subscribe((task) => {
+      if (!task) return;
+
+      this.contextMenuTask.set(task);
+      // Wait for the shared menu to render and receive the selected task.
+      window.clearTimeout(this._contextMenuOpenTimeout);
+      this._contextMenuOpenTimeout = window.setTimeout(() => {
+        this._contextMenuOpenTimeout = undefined;
+        this._taskContextMenu()?.open(
+          event,
+          event instanceof KeyboardEvent,
+          row instanceof HTMLElement ? row : undefined,
+        );
+      });
+    });
   }
 
   navigateToItem(item: SearchItem): void {
