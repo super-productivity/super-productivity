@@ -133,12 +133,8 @@ const scheduling = (client: ResolutionClient, taskTitle: string): Promise<unknow
     { title: taskTitle },
   );
 
-const recordTaskTimeDelta = async (
-  client: ResolutionClient,
-  name: string,
-  duration: number,
-): Promise<void> => {
-  const date = await client.page.evaluate(() => {
+const todayOf = (client: ResolutionClient): Promise<string> =>
+  client.page.evaluate(() => {
     let state!: { appState: { todayStr: string } };
     const store = (
       window as unknown as {
@@ -152,7 +148,13 @@ const recordTaskTimeDelta = async (
     store.subscribe((value) => (state = value)).unsubscribe();
     return state.appState.todayStr;
   });
-  await recordDelta(client, name, date, duration);
+
+const recordTaskTimeDelta = async (
+  client: ResolutionClient,
+  name: string,
+  duration: number,
+): Promise<void> => {
+  await recordDelta(client, name, await todayOf(client), duration);
 };
 
 /** Use the normal conversion action so time ticks exercise parent aggregation. */
@@ -326,6 +328,7 @@ export const runIncomingNotesScenario = async (
       await client.sync();
     }
     const [a, b] = clients;
+    const plannedDay = await todayOf(a);
     await changeTask(a, title, 'plan');
     await changeTask(a, title, 'notes');
     // A dated task short-circuits the default auto-plan effect on B.
@@ -354,15 +357,14 @@ export const runIncomingNotesScenario = async (
           value.title.includes(name),
         );
       }, title);
-      // dueDay stays '2099-01-01' although A planned the task for today: the
-      // opaque `planTasksForToday` stays on whole-entity LWW, so B's winning
-      // snapshot keeps its dueDay. This is the documented outcome, not a bug
-      // (docs/sync-and-op-log/lww-field-level-resolution.md, Decision 6;
-      // #10393 queue item 1 and open question 6).
+      // A's add to Today survives beside B's rename and time delta: since
+      // #12281 the pair writes disjoint fields and commutes, so it merges
+      // field by field instead of B's snapshot keeping '2099-01-01'
+      // (docs/sync-and-op-log/lww-field-level-resolution.md, Decision 6).
       expect(task).toMatchObject({
         title: `${title}-renamed`,
         notes: 'Downloaded notes from A',
-        dueDay: '2099-01-01',
+        dueDay: plannedDay,
       });
       await expectExactTaskTime(client, title, 3000);
     };
