@@ -17,14 +17,28 @@
               @fade
               class="status-bar"
             >
+              @let isXs = layoutService.isXs();
+              @let isProject = workContextService.isActiveWorkContextProject$ | async;
+              <!-- Phones hide the labels for space, so a tap on the number explains it. -->
               <div
+                #remainingTip="matTooltip"
                 class="item"
-                matTooltip="{{ T.WW.TODAY_REMAINING | translate }} ~{{
-                  todayRemainingInProject() | msToString
+                matTooltip="{{
+                  isXs
+                    ? (T.WW.ESTIMATE_REMAINING | translate) +
+                      ' ~' +
+                      ((estimateRemainingToday() | msToString: false : true) || '0m') +
+                      (isProject ? ' · ' : '')
+                    : ''
+                }}{{
+                  isProject
+                    ? (T.WW.TODAY_REMAINING | translate) +
+                      ' ~' +
+                      (todayRemainingInProject() | msToString)
+                    : ''
                 }}"
-                [matTooltipDisabled]="
-                  !(workContextService.isActiveWorkContextProject$ | async)
-                "
+                [matTooltipDisabled]="!isXs && !isProject"
+                (click)="isXs && remainingTip.toggle()"
                 matTooltipPosition="above"
               >
                 <span class="label">{{ T.WW.ESTIMATE_REMAINING | translate }}</span>
@@ -35,7 +49,16 @@
                   <mat-icon>hourglass_empty</mat-icon>
                 </span>
               </div>
-              <div class="item">
+              <div
+                #workingTip="matTooltip"
+                class="item"
+                matTooltip="{{ T.WW.WORKING_TODAY | translate }} {{
+                  (workingToday() | msToString: false : true) || '0m'
+                }}"
+                [matTooltipDisabled]="!isXs"
+                (click)="isXs && workingTip.toggle()"
+                matTooltipPosition="above"
+              >
                 <span class="label">{{ T.WW.WORKING_TODAY | translate }}</span>
                 <span class="no-wrap">
                   <strong class="time-val">{{
