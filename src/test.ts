@@ -101,12 +101,9 @@ beforeEach(() => {
   // Swap in a fresh fake IDB factory per spec. `window.indexedDB` is
   // getter-only in browsers, so direct assignment throws — same
   // `defineProperty` trick `fake-indexeddb/auto` uses on initial install.
-  // No `deleteDatabase` dance (which blocks on open connections held by
-  // `providedIn: 'root'` services that have not been destroyed by TestBed).
-  // Singleton services from previous specs retain a stale `_db` reference
-  // until the next `TestBed.configureTestingModule` replaces them, so the
-  // previous factory plateaus on those references — it does not grow per
-  // spec — and is dropped on the next module reset.
+  // No `deleteDatabase` dance: it blocks on connections the previous spec's
+  // services left open (TestBed destroys them, but most never close `_db`).
+  // The previous factory is dropped together with those services.
   Object.defineProperty(globalThis, 'indexedDB', {
     value: new IDBFactory(),
     configurable: true,
@@ -217,7 +214,12 @@ getTestBed().initTestEnvironment(
   BrowserDynamicTestingModule,
   platformBrowserDynamicTesting(),
   {
-    teardown: { destroyAfterEach: false },
+    // Destroy each spec's module: root services' timers and subscriptions,
+    // component styles and overlay containers otherwise pile up, and the gaps
+    // between specs grew ~3x over the run (measured 2026-12: full Berlin run
+    // 6m01s → 3m30s on 4 cores). A spec that needs state to survive a
+    // simulated restart opts out on its own module.
+    teardown: { destroyAfterEach: true },
     errorOnUnknownElements: true,
     errorOnUnknownProperties: true,
   },

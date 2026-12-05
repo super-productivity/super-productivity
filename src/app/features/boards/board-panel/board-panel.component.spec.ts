@@ -192,7 +192,6 @@ describe('BoardPanelComponent - Backlog Feature', () => {
     };
 
     await TestBed.configureTestingModule({
-      teardown: { destroyAfterEach: true },
       imports: [
         BoardPanelComponent,
         TranslateModule.forRoot({
@@ -433,7 +432,6 @@ describe('BoardPanelComponent - Hidden Project Backlog', () => {
     };
 
     await TestBed.configureTestingModule({
-      teardown: { destroyAfterEach: true },
       imports: [
         BoardPanelComponent,
         TranslateModule.forRoot({
@@ -525,7 +523,6 @@ describe('BoardPanelComponent - Tag match mode, sort, inline-create computeds', 
     };
 
     await TestBed.configureTestingModule({
-      teardown: { destroyAfterEach: true },
       imports: [
         BoardPanelComponent,
         TranslateModule.forRoot({
@@ -989,7 +986,6 @@ describe('BoardPanelComponent - drop()', () => {
     };
 
     await TestBed.configureTestingModule({
-      teardown: { destroyAfterEach: true },
       imports: [
         BoardPanelComponent,
         TranslateModule.forRoot({
@@ -2430,7 +2426,6 @@ describe('BoardPanelComponent - add button lookup', () => {
     panel: Partial<BoardPanelCfg> = {},
   ): Promise<ComponentFixture<BoardPanelComponent>> => {
     await TestBed.configureTestingModule({
-      teardown: { destroyAfterEach: true },
       imports: [
         BoardPanelComponent,
         TranslateModule.forRoot({
