@@ -1271,6 +1271,71 @@ describe('SyncHydrationService', () => {
       expect(dispatchedSync['isManualSyncOnly']).toBe(true);
     });
   });
+
+  // The file-based bootstrap (OperationLogSyncService._hydrateSnapshotExclusive)
+  // calls hydrateFromRemoteSync with a remote snapshot clock, the represented
+  // remote ops and state-load hooks, inside an open remote-apply window. There
+  // the flushed syncTimeSpent action is deferred, and beforeStateLoad captures
+  // the deferred actions to re-apply on top of the snapshot. So the flush must
+  // land after the baseline commit (it appends an op past the asserted tail)
+  // and before beforeStateLoad, or the tracked time is lost.
+  describe('file-based snapshot bootstrap: tracked-time flush ordering', () => {
+    beforeEach(setupDefaultMocks);
+
+    it('flushes after the baseline commit and before beforeStateLoad/loadAllData', async () => {
+      const callOrder: string[] = [];
+      mockOpLogStore.commitFileSnapshotBaseline.and.callFake(async () => {
+        callOrder.push('commit-baseline');
+        return { seqs: [], writtenOps: [], skippedCount: 0 };
+      });
+      mockTaskTimeSyncService.flush.and.callFake(() => {
+        callOrder.push('flush');
+      });
+      mockStore.dispatch.and.callFake(((action: { type?: string }) => {
+        if (action.type === loadAllData.type) {
+          callOrder.push('loadAllData');
+        }
+      }) as Store['dispatch']);
+      const remoteOp: Operation = {
+        id: 'remote-op-1',
+        clientId: 'remoteClient',
+        actionType: ActionType.TASK_SHARED_UPDATE,
+        opType: OpType.Update,
+        entityType: 'TASK',
+        entityId: 't1',
+        payload: { title: 'remote' },
+        vectorClock: { remoteClient: 3 },
+        timestamp: 1,
+        schemaVersion: 1,
+      };
+
+      await service.hydrateFromRemoteSync(
+        {
+          task: { ids: ['t1'] },
+          archiveYoung: { task: { ids: [], entities: {} } },
+        },
+        { remoteClient: 3 },
+        {
+          snapshotIncludedOps: [remoteOp],
+          afterArchiveReplacement: () => callOrder.push('afterArchiveReplacement'),
+          beforeStateLoad: () => callOrder.push('beforeStateLoad'),
+          afterStateLoad: () => callOrder.push('afterStateLoad'),
+        },
+      );
+
+      expect(mockOpLogStore.commitFileSnapshotBaseline).toHaveBeenCalledWith(
+        jasmine.objectContaining({ snapshotIncludedOps: [remoteOp] }),
+      );
+      expect(callOrder).toEqual([
+        'commit-baseline',
+        'afterArchiveReplacement',
+        'flush',
+        'beforeStateLoad',
+        'loadAllData',
+        'afterStateLoad',
+      ]);
+    });
+  });
 });
 
 describe('SyncHydrationService operation-log persistence', () => {
