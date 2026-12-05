@@ -38,6 +38,8 @@ import { millisecondsDiffToRemindOption } from '../../tasks/util/remind-option-t
 import { DateService } from '../../../core/date/date.service';
 import { TaskService } from '../../tasks/task.service';
 import { TaskSchedulingService } from '../../tasks/task-scheduling.service';
+import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
+import { clockStringFromDate } from '../../../ui/duration/clock-string-from-date';
 import { ReminderService } from '../../reminder/reminder.service';
 import {
   getLogicalDayOfTimestamp,
@@ -112,6 +114,7 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
   private _datePipe = inject(LocaleDatePipe);
   private _taskService = inject(TaskService);
   private _taskSchedulingService = inject(TaskSchedulingService);
+  private _repeatSeriesOffer = inject(RepeatSeriesOfferService);
   private _reminderService = inject(ReminderService);
   private _translateService = inject(TranslateService);
   private _globalConfigService = inject(GlobalConfigService);
@@ -576,6 +579,12 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
       newDate.getTime(),
       this.selectedReminderCfgId,
       false,
+    );
+    // after scheduling, so this offer replaces the "scheduled" snack
+    this._repeatSeriesOffer.offerTimeChange(
+      this._liveTask() ?? task,
+      clockStringFromDate(plannedTimestamp),
+      this.selectedReminderCfgId,
     );
     // TODO if we want this, we should add it as an effect
     // const isTodayI = isToday(newDate);

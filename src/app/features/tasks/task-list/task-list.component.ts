@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 import { DropListModelSource, Task, TaskCopy, TaskWithSubTasks } from '../task.model';
 import { TaskService } from '../task.service';
+import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
 import { isWontDoTask } from '../util/is-wont-do-task';
 import { expandFadeFastAnimation } from '../../../ui/animations/expand.ani';
 import { filterDoneTasks } from '../filter-done-tasks.pipe';
@@ -127,6 +128,7 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
   private readonly _projectRows = inject(PLAINSPACE_PROJECT_ROWS, { optional: true });
   readonly multiDrag = inject(TaskMultiDragService);
   private _taskService = inject(TaskService);
+  private _repeatSeriesOffer = inject(RepeatSeriesOfferService);
   private _workContextService = inject(WorkContextService);
   private _store = inject(Store);
   private _sectionService = inject(SectionService);
@@ -967,6 +969,7 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
         (id) =>
           activeWorkContextType === WorkContextType.TAG && id === activeWorkContextId,
       );
+      this._repeatSeriesOffer.offerTagChange(task, keptTagIds);
       this._taskService.updateTags(task, keptTagIds);
       return;
     }
@@ -974,6 +977,7 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
       ...(task.tagIds ?? []).filter((id) => id !== srcTagId),
       targetTagId,
     ];
+    this._repeatSeriesOffer.offerTagChange(task, nextTagIds);
     this._taskService.updateTags(task, nextTagIds);
   }
 

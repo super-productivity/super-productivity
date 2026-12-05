@@ -31,6 +31,7 @@ import { getPointerPosition } from '../../util/get-pointer-position';
 import { MatMenuModule } from '@angular/material/menu';
 import { NavMatMenuComponent } from './nav-mat-menu/nav-mat-menu.component';
 import { TaskService } from '../../features/tasks/task.service';
+import { RepeatSeriesOfferService } from '../../features/task-repeat-cfg/repeat-series-offer.service';
 import { LayoutService } from '../layout/layout.service';
 import { magicSideNavAnimations } from './magic-side-nav.animations';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -104,6 +105,7 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
   private readonly _destroyRef = inject(DestroyRef);
   private readonly _sideNavConfigService = inject(MagicNavConfigService);
   private readonly _taskService = inject(TaskService);
+  private readonly _repeatSeriesOffer = inject(RepeatSeriesOfferService);
   private readonly _layoutService = inject(LayoutService);
   private readonly _dataInitStateService = inject(DataInitStateService);
   private readonly _router = inject(Router);
@@ -833,16 +835,12 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       if (tagId === TODAY_TAG.id) {
         this._taskService.addToToday(draggedTask);
       } else {
-        if (!draggedTask.tagIds.includes(tagId!)) {
-          // tag not yet assigned to task, add it
-          this._taskService.updateTags(draggedTask, [...draggedTask.tagIds, tagId!]);
-        } else {
-          // tag already assigned to task, remove it
-          this._taskService.updateTags(
-            draggedTask,
-            draggedTask.tagIds.filter((t) => t !== tagId),
-          );
-        }
+        // add the tag if not yet assigned, otherwise remove it
+        const newTagIds = draggedTask.tagIds.includes(tagId!)
+          ? draggedTask.tagIds.filter((t) => t !== tagId)
+          : [...draggedTask.tagIds, tagId!];
+        this._repeatSeriesOffer.offerTagChange(draggedTask, newTagIds);
+        this._taskService.updateTags(draggedTask, newTagIds);
       }
     }
 
