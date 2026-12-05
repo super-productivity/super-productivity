@@ -479,6 +479,9 @@ export const runDoneVsTrackedPlanScenario = async (
       await client.page.reload();
       await waitForAppReady(client.page);
       await assertMerged(client);
+      // A resync after restart must not reopen the task or drop the day.
+      await client.sync();
+      await assertMerged(client);
     }
     const fresh = await join('C');
     clients.push(fresh);
