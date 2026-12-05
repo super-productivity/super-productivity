@@ -64,9 +64,7 @@
                     matTooltipPosition="above"
                   >
                     <strong class="time-val">{{
-                      (takeABreakService.timeWorkingWithoutABreak$
-                        | async
-                        | msToString: false : true) || '0m'
+                      (timeWorkingWithoutABreak() | msToString: false : true) || '0m'
                     }}</strong
                     ><mat-icon>timer</mat-icon>
                   </span>
