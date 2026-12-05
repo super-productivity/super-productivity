@@ -13,7 +13,7 @@ for i in {1..60}; do
   fi
   if [ "$i" -eq 60 ]; then
     echo "Timeout waiting for WebDAV server."
-    docker compose logs webdav-e2e
+    ${COMPOSE:-docker compose} logs webdav-e2e
     exit 1
   fi
   sleep 1
@@ -34,7 +34,7 @@ curl -u admin:admin --silent --output /dev/null -X DELETE "$PROBE_URL"
 if [ "$CREATE" != "201" ] || [ "$STALE_IF_MATCH" != "412" ] || [ "$IF_NONE_MATCH" != "412" ]; then
   echo "WebDAV server does not enforce write preconditions" \
     "(create=$CREATE, stale If-Match=$STALE_IF_MATCH, If-None-Match *=$IF_NONE_MATCH; want 201/412/412)."
-  echo "Start the E2E server with: docker compose up -d --build webdav-e2e"
+  echo "Start the E2E server with: ${COMPOSE:-docker compose} up -d --build webdav-e2e"
   exit 1
 fi
 echo "WebDAV server enforces If-Match and If-None-Match."
