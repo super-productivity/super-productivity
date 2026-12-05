@@ -47,7 +47,8 @@
 }
 
 .input-item,
-.mat-expansion-panel {
+.mat-expansion-panel,
+.chip {
   border: 1px solid var(--divider-color);
   // Tighter vertical rhythm to match the main task list (#9266), but the
   // horizontal inset stays at --s: the panel header keeps it, so halving all
@@ -79,7 +80,8 @@
 // Consolidate hover states
 :host-context(.isNoTouchOnly.isLightTheme) {
   mat-expansion-panel::ng-deep .mat-expansion-panel-header:not(.mat-expanded),
-  .input-item.standard-size {
+  .input-item.standard-size,
+  .chip {
     &:hover,
     &:focus {
       background: var(--task-detail-bg-hover);
@@ -89,7 +91,8 @@
 
 :host-context(.isNoTouchOnly.isDarkTheme) {
   mat-expansion-panel::ng-deep .mat-expansion-panel-header:not(.mat-expanded),
-  .input-item.standard-size {
+  .input-item.standard-size,
+  .chip {
     &:hover,
     &:focus {
       background: var(--task-detail-bg-hover);
@@ -257,4 +260,22 @@
   .input-item:hover & {
     display: block !important;
   }
+}
+
+// Chip: an unset field shrunk to icon + label, so empty fields share one row.
+// The panel swaps it for a full row once the field has a value.
+.chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s-half);
+  // The task list's touch hit box; still compact next to the 48px rows.
+  height: var(--s5);
+  margin: 0;
+  // Same horizontal inset as the rows; long translations wrap to a second line.
+  padding: 0 var(--s);
+  // Clips the ripple to the rounded border.
+  overflow: hidden;
+  cursor: pointer;
+  white-space: nowrap;
 }

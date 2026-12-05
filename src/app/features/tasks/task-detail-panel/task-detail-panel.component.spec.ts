@@ -21,6 +21,8 @@ import { TaskDetailItemComponent } from './task-additional-info-item/task-detail
 import { TaskContextMenuComponent } from '../task-context-menu/task-context-menu.component';
 import { Navigation, Router } from '@angular/router';
 import { AddSubtaskInputComponent } from '../add-subtask-input/add-subtask-input.component';
+import { TaskAttachmentListComponent } from '../task-attachment/task-attachment-list/task-attachment-list.component';
+import { SnackService } from '../../../core/snack/snack.service';
 
 const MOCK_TASK: TaskWithSubTasks = {
   ...(DEFAULT_TASK as TaskWithSubTasks),
@@ -121,9 +123,18 @@ describe('TaskDetailPanelComponent', () => {
         { provide: Store, useValue: mockStore },
         { provide: MentionConfigService, useValue: { mentionConfig$: EMPTY } },
         { provide: Router, useValue: { currentNavigation } },
+        // Injected by the attachment list, which renders once a task has one.
+        {
+          provide: SnackService,
+          useValue: jasmine.createSpyObj('SnackService', ['open']),
+        },
       ],
     })
       .overrideComponent(TaskContextMenuComponent, {
+        set: { template: '', imports: [] },
+      })
+      // These specs only need to know whether the attachments panel renders.
+      .overrideComponent(TaskAttachmentListComponent, {
         set: { template: '', imports: [] },
       })
       .compileComponents();
@@ -376,6 +387,104 @@ describe('TaskDetailPanelComponent', () => {
       });
       fixture.detectChanges();
       expect(component.showScheduleIcon()).toBe('today');
+    });
+  });
+
+  describe('unset fields as chips', () => {
+    // No translation loader is configured, so the translate pipe renders keys.
+    const ATTACHMENT_CHIP = 'F.TASK.ADDITIONAL_INFO.ADD_ATTACHMENT';
+    const SET_DEADLINE_ROW = 'F.TASK.CMP.SET_DEADLINE';
+    const TAG_CHIP = 'F.TAG.D_EDIT.LABEL';
+
+    const chipTexts = (): string[] =>
+      Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll(
+          '.unset-fields task-detail-item',
+        ),
+      ).map((el) => (el.textContent || '').replace(/\s+/g, ''));
+    const cardTexts = (): string[] =>
+      Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll(
+          '.wrapper > task-detail-item',
+        ),
+      ).map((el) => el.textContent || '');
+
+    it('shows unset attachments and tags as chips, not as cards', () => {
+      expect(chipTexts()).toEqual([`attachment${ATTACHMENT_CHIP}`, `label${TAG_CHIP}`]);
+      expect(cardTexts().some((t) => t.includes(ATTACHMENT_CHIP))).toBeFalse();
+      expect(fixture.nativeElement.querySelector('tag-edit')).toBeNull();
+    });
+
+    // The deadline keeps its row next to the schedule, where users look for it.
+    it('keeps an unset deadline as a row, not a chip', () => {
+      expect(cardTexts().some((t) => t.includes(SET_DEADLINE_ROW))).toBeTrue();
+      expect(chipTexts().some((t) => t.includes('flag'))).toBeFalse();
+    });
+
+    it('drops the attachment chip once the task has an attachment', () => {
+      componentRef.setInput('task', {
+        ...MOCK_TASK,
+        attachments: [{ id: 'a1', type: 'LINK', path: 'https://example.com' }],
+      });
+      fixture.detectChanges();
+
+      expect(chipTexts()).toEqual([`label${TAG_CHIP}`]);
+    });
+
+    it('hides the chip row when attachments and tags have a value', () => {
+      componentRef.setInput('task', {
+        ...MOCK_TASK,
+        attachments: [{ id: 'a1', type: 'LINK', path: 'https://example.com' }],
+        tagIds: ['tag-1'],
+      });
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.unset-fields')).toBeNull();
+    });
+
+    it('shows the tag row instead of its chip once the task has a tag', () => {
+      componentRef.setInput('task', { ...MOCK_TASK, tagIds: ['tag-1'] });
+      fixture.detectChanges();
+
+      expect(chipTexts()).not.toContain(`label${TAG_CHIP}`);
+      expect(fixture.nativeElement.querySelector('tag-edit')).not.toBeNull();
+    });
+
+    it('opens the tag row from its chip and focuses the tag input', fakeAsync(() => {
+      const host = fixture.nativeElement as HTMLElement;
+      document.body.appendChild(host);
+      const tagChip = Array.from(
+        host.querySelectorAll('.unset-fields task-detail-item section'),
+      ).find((el) => (el.textContent || '').includes(TAG_CHIP)) as HTMLElement;
+
+      tagChip.click();
+      fixture.detectChanges();
+      tick(0);
+
+      expect(chipTexts()).not.toContain(`label${TAG_CHIP}`);
+      expect(document.activeElement).toBe(host.querySelector('tag-edit input'));
+      host.remove();
+    }));
+
+    // Removing the last tag must not pull the input out from under the user.
+    it('keeps the tag row for the same task after its last tag is removed', () => {
+      componentRef.setInput('task', { ...MOCK_TASK, tagIds: ['tag-1'] });
+      fixture.detectChanges();
+      componentRef.setInput('task', { ...MOCK_TASK, tagIds: [] });
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('tag-edit')).not.toBeNull();
+      expect(chipTexts()).not.toContain(`label${TAG_CHIP}`);
+    });
+
+    it('shows the tag chip again for the next task without tags', () => {
+      component.isTagRowShown.set(true);
+      fixture.detectChanges();
+      componentRef.setInput('task', { ...MOCK_TASK, id: 'other-task-id' });
+      fixture.detectChanges();
+
+      expect(chipTexts()).toContain(`label${TAG_CHIP}`);
+      expect(fixture.nativeElement.querySelector('tag-edit')).toBeNull();
     });
   });
 
@@ -686,10 +795,13 @@ describe('TaskDetailPanelComponent stale-focus guard', () => {
   }));
 
   describe('onItemKeyPress', () => {
-    let items: { focusEl: jasmine.Spy }[];
+    let items: { focusEl: jasmine.Spy; elementRef: { nativeElement: HTMLElement } }[];
 
     beforeEach(() => {
-      items = [{ focusEl: jasmine.createSpy() }, { focusEl: jasmine.createSpy() }];
+      items = [0, 1, 2].map(() => ({
+        focusEl: jasmine.createSpy(),
+        elementRef: { nativeElement: document.createElement('div') },
+      }));
       (component as unknown as { itemEls: () => unknown[] }).itemEls = () => items;
     });
 
@@ -709,6 +821,18 @@ describe('TaskDetailPanelComponent stale-focus guard', () => {
 
       expect(component.panelState.selectedItemIndex()).toBe(0);
       expect(items[1].focusEl).not.toHaveBeenCalled();
+    });
+
+    // Rows come and go (the tag chip becomes a row), so the stored index can
+    // point at another item than the one the key was pressed on.
+    it('moves on from the item the key was pressed on, not a stale index', () => {
+      const fromEl = items[1].elementRef.nativeElement;
+      fromEl.addEventListener('keydown', (ev) => component.onItemKeyPress(ev));
+
+      fromEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+
+      expect(component.panelState.selectedItemIndex()).toBe(2);
+      expect(items[2].focusEl).toHaveBeenCalled();
     });
   });
 });
