@@ -234,11 +234,12 @@ describe('LocalBackupService', () => {
       );
 
       expect(window.ea.backupAppData).toHaveBeenCalledOnceWith({
-        data: jasmine.objectContaining({
-          task: jasmine.objectContaining({ ids: ['task1'] }),
-        }),
+        data: jasmine.any(String),
         maxBackupFiles: 7,
       });
+      const { data } = (window.ea.backupAppData as jasmine.Spy).calls.mostRecent()
+        .args[0] as { data: string };
+      expect(JSON.parse(data)).toEqual(backupData);
     });
 
     it('should use the default desktop backup file limit for legacy config', async () => {
@@ -253,7 +254,7 @@ describe('LocalBackupService', () => {
       );
 
       expect(window.ea.backupAppData).toHaveBeenCalledOnceWith({
-        data: jasmine.any(Object),
+        data: jasmine.any(String),
         maxBackupFiles: DEFAULT_MAX_BACKUP_FILES,
       });
     });
