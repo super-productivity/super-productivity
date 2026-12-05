@@ -7,7 +7,7 @@
     "INCOMPLETE": "Import incomplete"
   },
   "SIGN_IN": {
-    "INTRO": "Brings your open Microsoft To Do lists, tasks, steps, notes, due dates and repeats into Super Productivity. The import only adds data — nothing in Super Productivity is changed or removed.",
+    "INTRO": "Brings your Microsoft To Do lists, tasks, steps, notes, due dates and repeats into Super Productivity. The import only adds data — nothing in Super Productivity is changed or removed.",
     "HELP": "You sign in with Microsoft in a browser window. The import asks only to read your tasks; the access is used for this import and then forgotten.",
     "LOADING": "Loading your Microsoft To Do data…",
     "NO_LISTS": "No lists found for this Microsoft account.",
@@ -36,7 +36,7 @@
     "SELECT_PROJECT": "Select at least one list to import."
   },
   "LOSS": {
-    "RECURRING": "Repeats that Super Productivity cannot express (the rule is noted in task notes): {{count}}.",
+    "RECURRING": "Repeats that Super Productivity cannot express, & recurring tasks imported without an active task (the rule is noted in task notes): {{count}}.",
     "REMINDERS": "Reminders not imported: {{count}}.",
     "ATTACHMENTS": "Tasks with file attachments, imported without the files: {{count}}.",
     "COMPLETED_TASKS": "Completed tasks not imported: {{count}}.",

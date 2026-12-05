@@ -93,7 +93,7 @@ const getAllPages = async <T>(
 };
 
 /**
- * Reads all lists and their open tasks (with steps) in sequence — one list at
+ * Reads all lists and their tasks (with steps) in sequence — one list at
  * a time keeps well under Graph's per-mailbox throttling limits.
  *
  * @see https://learn.microsoft.com/graph/api/todo-list-lists

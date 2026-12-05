@@ -102,6 +102,26 @@ describe('parseGraphData', () => {
     });
   });
 
+  it('keeps completed recurrence instructions in notes without setting up a repeat', () => {
+    const [task] = parseTasks([
+      {
+        id: 'T1',
+        title: 'Water plants',
+        status: 'completed',
+        completedDateTime: null,
+        body: { content: 'Balcony', contentType: 'text' },
+        dueDateTime: { dateTime: '2026-12-01T00:00:00.0000000', timeZone: 'UTC' },
+        recurrence: {
+          pattern: { type: 'daily', interval: 1 },
+          range: { type: 'noEnd', startDate: '2026-11-30' },
+        },
+      },
+    ]);
+    expect(task.isDone).toBe(true);
+    expect(task.repeat).toBeNull();
+    expect(task.notes).toBe('Balcony\n\nRepeats: every day');
+  });
+
   it('keeps an unmappable recurrence as text in the notes', () => {
     const [t] = parseTasks([
       {

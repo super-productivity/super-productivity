@@ -150,7 +150,6 @@ const renderPreviewStep = (
   const lossyList = el('ul');
   // calm default: no tag unless the user asks for one
   const tagImportantBox = el('input', { type: 'checkbox', checked: false });
-  const tagMicrosoftTodoBox = el('input', { type: 'checkbox', checked: false });
   const selectedIds = (): Set<string> => {
     const ids = new Set<string>();
     checkboxByExtId.forEach((box, extId) => {
@@ -248,7 +247,6 @@ const renderPreviewStep = (
       ` ${t('PREVIEW.INCLUDE_COMPLETED_TASKS')}`,
     ]),
     el('label', {}, [tagImportantBox, ` ${t('PREVIEW.TAG_IMPORTANT')}`]),
-    el('label', {}, [tagMicrosoftTodoBox, ` ${t('PREVIEW.TAG_MICROSOFT_TODO')}`]),
     el('h2', { text: t('PREVIEW.LOSS_HEADING') }),
     lossyList,
     el('div', { className: 'actions' }, [importBtn, backBtn]),

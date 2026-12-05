@@ -42,12 +42,14 @@ Steps become sub-tasks, checked steps done. Notes (HTML reduced
 to text), due days, categories (as tags) and, on opt-in, an `important` tag for
 starred tasks carry over. The flagged-email list is unselected by default.
 
-Repeats (`src/parse/map-recurrence.ts`) map to repeat configs when Super
-Productivity can express them: daily/weekly/monthly/yearly intervals, weekday
-sets, monthly on the due day, yearly on the due date, first–fourth weekday of
-the month, and an end date. Anything else — a monthly day other than the due
-day, "last weekday", a fixed number of occurrences, or a repeat the app rejects
-— keeps the next due date and the rule text in the notes.
+Repeats (`src/parse/map-recurrence.ts`) map to repeat configs for open tasks
+when Super Productivity can express them: daily/weekly/monthly/yearly
+intervals, weekday sets, monthly on the due day, yearly on the due date,
+first–fourth weekday of the month, and an end date. Completed tasks are not
+set to repeat; their rule text is saved in their notes. Anything else — a
+monthly day other than the due day, "last weekday", a fixed number of
+occurrences, or a repeat the app rejects — keeps the next due date and the rule
+text in the notes.
 
 Reminders, file attachments, folder groups, My Day and linked emails/files
 are not imported; the preview lists the counts. Collision detection sees

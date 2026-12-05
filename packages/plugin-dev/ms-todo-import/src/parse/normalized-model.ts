@@ -20,7 +20,6 @@ export interface MsTodoList {
 export interface MsTodoTask {
   extId: string;
   projectExtId: string;
-  created?: number;
   /** null = task; set = a step (checklist item) imported as sub-task */
   parentExtId: string | null;
   title: string;

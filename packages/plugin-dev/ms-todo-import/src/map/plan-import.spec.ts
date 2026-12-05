@@ -122,6 +122,36 @@ describe('planImport', () => {
     ]);
   });
 
+  it('does not set up a repeat for an included completed task', () => {
+    const repeat = {
+      schedule: { quickSetting: 'DAILY' as const },
+      notesWithRule: 'Repeats: every day',
+    };
+    const plan = planImport(
+      model({
+        tasks: [
+          task({
+            extId: 'done',
+            dueDay: '2026-12-02',
+            isDone: true,
+            repeat,
+          }),
+        ],
+      }),
+      {
+        ...NO_TAG,
+        includeCompletedTasks: true,
+      },
+    );
+    expect(plan.projects[0].batchChunks[0][0]).toMatchObject({
+      type: 'create',
+      data: { isDone: true },
+    });
+    expect(plan.projects[0].followUps).toEqual([
+      { tempId: 'temp-done', dueDay: '2026-12-02' },
+    ]);
+  });
+
   it('tags tasks with their categories but never steps', () => {
     const plan = planImport(
       model({
