@@ -25,7 +25,7 @@ export interface RawTask {
   body?: { content?: string; contentType?: string } | null;
   createdDateTime?: string; // in UTC
   lastModifiedDateTime?: String; // in UTC
-  completedDateTime: { dateTime: String; timeZone: String } | null;
+  completedDateTime?: { dateTime: String; timeZone: String } | null;
   dueDateTime?: { dateTime?: string; timeZone?: string } | null;
   recurrence?: RawRecurrence | null;
   reminderDateTime?: { dateTime?: string; timeZone?: string } | null;
