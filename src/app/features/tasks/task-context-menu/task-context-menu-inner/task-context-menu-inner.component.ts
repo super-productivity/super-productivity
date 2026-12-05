@@ -19,7 +19,7 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
-import { AsyncPipe } from '@angular/common';
+import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
 import { LocaleDatePipe } from 'src/app/ui/pipes/locale-date.pipe';
 import { MatIcon } from '@angular/material/icon';
 import {
@@ -113,6 +113,7 @@ import { DIALOG_AUTO_FOCUS_TYPING } from '../../../../util/dialog-auto-focus';
   selector: 'task-context-menu-inner',
   imports: [
     AsyncPipe,
+    NgTemplateOutlet,
     MatIcon,
     MatMenu,
     MatMenuContent,
