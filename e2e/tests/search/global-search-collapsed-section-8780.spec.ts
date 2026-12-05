@@ -96,7 +96,9 @@ test.describe('Global Search — collapsed section (#8780)', () => {
 
     await page.keyboard.press('Shift+F');
     await expect(page).toHaveURL(/\/#\/search$/);
-    await page.locator('search-page .search-field input').fill(taskName);
+    const searchInput = page.locator('search-page .search-field input');
+    await expect(searchInput).toBeFocused();
+    await searchInput.fill(taskName);
     const result = page
       .locator('search-page mat-list-item')
       .filter({ hasText: taskName });
@@ -173,7 +175,9 @@ test.describe('Global Search — collapsed section (#8780)', () => {
 
     await page.keyboard.press('Shift+F');
     await expect(page).toHaveURL(/\/#\/search$/);
-    await page.locator('search-page .search-field input').fill(subTaskName);
+    const searchInput = page.locator('search-page .search-field input');
+    await expect(searchInput).toBeFocused();
+    await searchInput.fill(subTaskName);
     const result = page
       .locator('search-page mat-list-item')
       .filter({ hasText: subTaskName });

@@ -1051,6 +1051,13 @@ const handleUpdateTask = (
         ]);
       }
     }
+  } else if (hasDueDayChange && newDueDay === undefined && currentTask.dueDay) {
+    // An explicit `dueDay: undefined` (withExclusiveDueFields above, when
+    // dueWithTime is set via the REST API or a plugin) must still leave the old
+    // planner day: selectAllTasksDueToday reads planner.days without checking
+    // dueWithTime (#11522). TODAY_TAG.taskIds only orders, and the task may
+    // still be timed for today, so it stays.
+    updatedState = removeTaskFromPlannerDays(updatedState, taskId);
   }
 
   return updatedState;

@@ -217,6 +217,8 @@
 
     .day {
       border: none !important;
+      // A single date here is the panel's title, not an axis label.
+      color: var(--text-color);
     }
 
     // Panel is a single, full-width day cell with centered content. Anchoring
@@ -270,12 +272,19 @@ schedule-tray {
   padding: 0 var(--s-quarter);
   box-sizing: border-box;
   line-height: 32px;
-  font-size: 18px;
+  // Quiet axis labels: the events below are the content, not the dates.
+  // Today keeps full contrast so it still stands out.
+  font-size: var(--font-size-md);
+  color: var(--text-color-muted);
   @include extraBorder('-left');
 
   @include mq(xs, max) {
-    font-size: 14px;
+    font-size: var(--font-size-sm);
     line-height: 20px;
+  }
+
+  &.is-today {
+    color: var(--text-color);
   }
 
   mat-icon {
@@ -292,11 +301,7 @@ schedule-tray {
 }
 
 .day-num {
-  font-weight: 600;
-}
-
-.day-day {
-  font-weight: 100;
+  font-weight: var(--font-weight-semibold);
 }
 
 .day-badges {

@@ -172,7 +172,10 @@ const configureWorkViewTestBed = (
           ...overrides.taskArchiveOrchestrator,
         },
       },
-      { provide: TakeABreakService, useValue: { resetTimer: () => {} } },
+      {
+        provide: TakeABreakService,
+        useValue: { resetTimer: () => {}, timeWorkingWithoutABreak$: of(0) },
+      },
       {
         provide: LayoutService,
         useValue: {

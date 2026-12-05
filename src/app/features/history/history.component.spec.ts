@@ -235,6 +235,60 @@ describe('HistoryComponent', () => {
     );
   });
 
+  it('explains how time gets recorded instead of empty totals', () => {
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.textContent).toContain('F.WORKLOG.CMP.NO_TIME_RECORDED');
+    expect(el.querySelector('h1.total-time')).toBeNull();
+    expect(el.querySelector('.year-time-spent')).toBeNull();
+    expect(el.querySelector('.month-time-spent')).toBeNull();
+    expect(el.querySelector<HTMLButtonElement>('.export-all')?.disabled).toBeTrue();
+  });
+
+  it('treats done tasks without tracked time as no tracked time', () => {
+    const task = {
+      ...createTaskForDate('2026-01-05'),
+      isDone: true,
+      timeSpent: 0,
+      timeSpentOnDay: {},
+    } as Task;
+    worklogData$.next(
+      mapArchiveToWorklog(
+        { ids: [task.id], entities: { [task.id]: task } },
+        [],
+        { workStart: {}, workEnd: {} },
+        1,
+        'en-US',
+      ),
+    );
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.textContent).toContain('F.WORKLOG.CMP.NO_TIME_RECORDED');
+    expect(el.querySelector('h1.total-time')).toBeNull();
+    expect(el.querySelector('.year-time-spent')).toBeNull();
+    expect(el.querySelector('.month-time-spent')).toBeNull();
+    expect(el.querySelector<HTMLButtonElement>('.export-all')?.disabled).toBeTrue();
+  });
+
+  it('shows the total time once time is tracked', () => {
+    const task = createTaskForDate('2026-01-05');
+    worklogData$.next(
+      mapArchiveToWorklog(
+        { ids: [task.id], entities: { [task.id]: task } },
+        [],
+        { workStart: {}, workEnd: {} },
+        1,
+        'en-US',
+      ),
+    );
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('h1.total-time')).not.toBeNull();
+    expect(el.textContent).not.toContain('F.WORKLOG.CMP.NO_TIME_RECORDED');
+  });
+
   it('does not open an export for an empty worklog', () => {
     fixture.componentInstance.exportAllData();
 
