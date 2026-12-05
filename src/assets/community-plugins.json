@@ -353,5 +353,31 @@
       "downloadUrl": "https://github.com/nkte-X/sp-liquid-glass-ui/releases/download/v1.1.0/liquid-glass-ui-1.1.0.zip",
       "sha256": "54674668aab97b0ed328e9570610ac495e827c8f412ee07fc3422e74bf03c42d"
     }
+  },
+  {
+    "name": "Daily Report",
+    "shortDescription": "A monthly calendar of the tasks and subtasks you checked off each day, plus what is planned. Click a day to see the list and check off planned items. English and Korean. Requires Super Productivity 20.0.0.",
+    "url": "https://github.com/riverandeye/super-productivity-daily-report",
+    "author": "riverandeye",
+    "authorUrl": "https://github.com/riverandeye",
+    "id": "daily-report",
+    "release": {
+      "version": "1.3.0",
+      "downloadUrl": "https://github.com/riverandeye/super-productivity-daily-report/releases/download/v1.3.0/daily-report-1.3.0.zip",
+      "sha256": "6db897f342681dd91539fde0f4508fd2d8825d97db8283b24e8fe5b7aae05901"
+    }
+  },
+  {
+    "name": "Goal Dashboard",
+    "shortDescription": "Goal progress for each project with completion rings, days of effort, pace against plan, a burndown chart and a check-in heatmap. It can replace Today as the home screen, and you can check off today's planned items there. English and Korean. Requires Super Productivity 20.0.0.",
+    "url": "https://github.com/riverandeye/super-productivity-dashboard",
+    "author": "riverandeye",
+    "authorUrl": "https://github.com/riverandeye",
+    "id": "aim-dashboard",
+    "release": {
+      "version": "1.3.0",
+      "downloadUrl": "https://github.com/riverandeye/super-productivity-dashboard/releases/download/v1.3.0/aim-dashboard-1.3.0.zip",
+      "sha256": "092c44176139522abe1baa9b4a36b51032a3673434faecaa0a49477e2cbbe3a8"
+    }
   }
 ]
