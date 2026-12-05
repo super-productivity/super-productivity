@@ -161,10 +161,6 @@ export class TaskService {
     // NOTE: we can't use share here, as we need the last emitted value
   );
 
-  firstStartableTask = computed(
-    () => this._workContextService.startableTasksForActiveContext()[0],
-  );
-
   taskDetailPanelTargetPanel$: Observable<TaskDetailTargetPanel | null | undefined> =
     this._store.pipe(select(selectTaskDetailTargetPanel), distinctUntilChanged());
 

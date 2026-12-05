@@ -13,7 +13,11 @@ import {
 import { ShortSyntaxConfig } from '../../config/global-config.model';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { DateService } from '../../../core/date/date.service';
-import { getLogicalDayForClockTime } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
+import {
+  getLogicalDayForClockTime,
+  getLogicalDayOfTimestamp,
+} from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
+import { formatTimeHHmm } from '../../../util/format-time-hhmm';
 import { TimeSpentOnDay, TaskPriority, TaskReminderOptionId } from '../task.model';
 import { TaskAttachment } from '../task-attachment/task-attachment.model';
 import { millisecondsDiffToRemindOption } from '../util/remind-option-to-milliseconds';
@@ -118,9 +122,11 @@ export class AddTaskBarParserService {
       return;
     }
 
-    // Get current tags from state to preserve pre-selected tags
+    // tagIdsFromTxt holds only the tags the text names (picked tags live in
+    // tagIds). Parsing from none means a text that names no tag clears them,
+    // even when a whole #word was deleted at once (#12207)
     const parseResult = await shortSyntax(
-      { title: text, tagIds: this._stateService.state().tagIdsFromTxt },
+      { title: text, tagIds: [] },
       config,
       allTags,
       allProjects,
@@ -179,7 +185,7 @@ export class AddTaskBarParserService {
         projectId: this._stateService.isAutoDetected()
           ? defaultProject?.id || null
           : null,
-        tagIds: currentState.tagIdsFromTxt, // Preserve pre-selected tags
+        tagIds: [],
         newTagTitles: [],
         timeSpentOnDay: null,
         timeEstimate: null,
@@ -200,7 +206,7 @@ export class AddTaskBarParserService {
       };
     } else {
       // Extract parsed values
-      const tagIds = parseResult.taskChanges.tagIds || currentState.tagIdsFromTxt;
+      const tagIds = parseResult.taskChanges.tagIds || [];
       const newTagTitles = parseResult.newTagTitles || currentState.newTagTitles;
 
       let dueDate: string | null = null;
@@ -208,7 +214,15 @@ export class AddTaskBarParserService {
 
       if (parseResult.taskChanges.dueWithTime) {
         const dueDateObj = new Date(parseResult.taskChanges.dueWithTime);
-        dueDate = getDbDateStr(dueDateObj);
+        // A bare time ("@3pm", "@midnight") on a bar opened for a future day
+        // (Planner) belongs to that day, not to its next occurrence from now. Only
+        // `defaultDate`: `currentState.date` may hold an earlier parse's day.
+        const isTimeForDefaultDay =
+          parseResult.taskChanges.isDueTimeOnly &&
+          !isDateExplicitlyCleared &&
+          !!defaultDate &&
+          defaultDate > this._dateService.todayStr();
+        dueDate = isTimeForDefaultDay ? defaultDate! : getDbDateStr(dueDateObj);
 
         if (parseResult.taskChanges.hasPlannedTime !== false) {
           const hours = dueDateObj.getHours().toString().padStart(2, '0');
@@ -220,13 +234,15 @@ export class AddTaskBarParserService {
 
           if (timeStr !== '00:00') {
             dueTime = timeStr;
-            // The bar holds logical days: a time before a custom day start
-            // ("@2am" typed at 22:00) is tonight, the late night of today (#12012)
-            dueDate = getLogicalDayForClockTime(
-              timeStr,
-              dueDateObj,
-              this._dateService.getStartOfNextDayDiffMs(),
-            );
+            if (!isTimeForDefaultDay) {
+              // The bar holds logical days: a time before a custom day start
+              // ("@2am" typed at 22:00) is tonight, the late night of today (#12012)
+              dueDate = getLogicalDayForClockTime(
+                timeStr,
+                dueDateObj,
+                this._dateService.getStartOfNextDayDiffMs(),
+              );
+            }
           }
         }
       } else if (defaultDueDate) {
@@ -242,17 +258,15 @@ export class AddTaskBarParserService {
         parseResult.taskChanges.deadlineDay !== undefined;
 
       if (parseResult.taskChanges.deadlineWithTime) {
-        const deadlineDateObj = new Date(parseResult.taskChanges.deadlineWithTime);
-        deadlineDate = getDbDateStr(deadlineDateObj);
-
-        if (parseResult.taskChanges.hasDeadlineTime !== false) {
-          const hours = deadlineDateObj.getHours().toString().padStart(2, '0');
-          const minutes = deadlineDateObj.getMinutes().toString().padStart(2, '0');
-          const timeStr = `${hours}:${minutes}`;
-
-          if (timeStr !== '00:00') {
-            deadlineTime = timeStr;
-          }
+        const { deadlineWithTime, hasDeadlineTime } = parseResult.taskChanges;
+        if (hasDeadlineTime === false) {
+          deadlineDate = getDbDateStr(deadlineWithTime);
+        } else {
+          deadlineTime = formatTimeHHmm(deadlineWithTime);
+          deadlineDate = getLogicalDayOfTimestamp(
+            deadlineWithTime,
+            this._dateService.getStartOfNextDayDiffMs(),
+          );
         }
 
         if (parseResult.taskChanges.deadlineRemindAt) {

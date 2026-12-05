@@ -14,14 +14,9 @@ import { IPC } from './shared-with-frontend/ipc-events.const';
 import { LocalBackupMeta } from '../src/app/imex/local-backup/local-backup.model';
 import * as path from 'path';
 import { error, log } from 'electron-log/main';
-import type { AppDataCompleteLegacy } from '../src/app/imex/sync/sync.model';
-import type { AppDataComplete } from '../src/app/op-log/model/model-config';
 import { getBackupTimestamp } from './shared-with-frontend/get-backup-timestamp';
 import { isPathInsideDir } from './file-path-guard';
-import {
-  DEFAULT_MAX_BACKUP_FILES,
-  selectBackupFilesToDelete,
-} from './shared-with-frontend/backup-file-cleanup.util';
+import { selectBackupFilesToDelete } from './shared-with-frontend/backup-file-cleanup.util';
 
 /**
  * Resolved at use time, not import time: this module is imported before
@@ -154,20 +149,19 @@ const isNewestBackup = (backup: string, timestamp: string): boolean => {
 };
 
 interface BackupDataArgs {
-  data: AppDataCompleteLegacy | AppDataComplete;
+  /**
+   * The snapshot as JSON, serialized in the renderer: this handler runs on the
+   * thread that handles input for every window, and deserializing plus
+   * stringifying a large snapshot here froze the whole app for ~0.5 s per backup.
+   */
+  data: string;
   maxBackupFiles?: number | null;
 }
-
-const isBackupDataArgs = (arg: unknown): arg is BackupDataArgs =>
-  !!arg &&
-  typeof arg === 'object' &&
-  'data' in arg &&
-  typeof (arg as { data?: unknown }).data === 'object';
 
 // eslint-disable-next-line prefer-arrow/prefer-arrow-functions
 function backupData(
   ev: IpcMainInvokeEvent,
-  dataOrArgs: AppDataCompleteLegacy | BackupDataArgs,
+  { data: backup, maxBackupFiles }: BackupDataArgs,
 ): void {
   const backupDir = getBackupDir();
   if (!existsSync(backupDir)) {
@@ -175,13 +169,8 @@ function backupData(
   }
   const timestamp = getBackupTimestamp();
   const filePath = `${backupDir}/${timestamp}.json`;
-  const data = isBackupDataArgs(dataOrArgs) ? dataOrArgs.data : dataOrArgs;
-  const maxBackupFiles = isBackupDataArgs(dataOrArgs)
-    ? dataOrArgs.maxBackupFiles
-    : DEFAULT_MAX_BACKUP_FILES;
 
   try {
-    const backup = JSON.stringify(data);
     // An idle app still backs up every 5 minutes. Writing the same snapshot
     // again on the same day would push older backups out of the retention window.
     if (!isNewestBackup(backup, timestamp)) {

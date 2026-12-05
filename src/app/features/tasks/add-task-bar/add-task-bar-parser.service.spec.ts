@@ -402,6 +402,26 @@ describe('AddTaskBarParserService', () => {
     });
 
     describe('Deadline Parsing', () => {
+      [
+        { input: '00:00', day: '2030-06-16', time: '00:00' },
+        { input: '02:00', day: '2030-06-16', time: '02:00' },
+        { input: '04:00', day: '2030-06-17', time: '04:00' },
+        { input: '', day: '2030-06-17', time: null },
+      ].forEach(({ input, day, time }) => {
+        it(`keeps the logical day and time of "!2030-06-17 ${input}" with a 04:00 day start`, async () => {
+          TestBed.inject(DateService).setStartOfNextDayDiff('04:00');
+          await service.parseAndUpdateText(
+            `Do taxes !2030-06-17 ${input}`.trimEnd(),
+            mockConfig,
+            mockProjects,
+            mockTags,
+            mockDefaultProject,
+          );
+
+          expect(mockStateService.updateDeadline).toHaveBeenCalledWith(day, time);
+        });
+      });
+
       it('should parse deadline date with !friday', async () => {
         const text = 'Do taxes !friday';
         await service.parseAndUpdateText(
@@ -2215,6 +2235,120 @@ describe('AddTaskBarParserService', () => {
 
       expect(realState.state().date).toBe(getDbDateStr(gap.sunday));
       expect(realState.state().time).toBe(`0${dayStartHour}:30`);
+    });
+
+    // Planner: the bar opened for a future day gets that day as default. A bare
+    // time typed there belongs to that day, not to its next occurrence from now.
+    describe('bare time on a future default day', () => {
+      const parseAtWedAfternoon = async (
+        text: string,
+        defaultDate: string,
+      ): Promise<void> => {
+        jasmine.clock().install();
+        jasmine.clock().mockDate(new Date(2026, 5, 10, 16, 0));
+        try {
+          await parse(text, defaultDate);
+        } finally {
+          jasmine.clock().uninstall();
+        }
+      };
+
+      ['Call @3pm', 'Call @15', 'Call @15h'].forEach((text) => {
+        it(`should put "${text}" on the future day`, async () => {
+          await parseAtWedAfternoon(text, '2026-06-14');
+
+          expect(realState.state().date).toBe('2026-06-14');
+          expect(realState.state().time).toBe('15:00');
+        });
+      });
+
+      // 00:00 reads as "no time", but the day must still be the future one
+      it('should put "@midnight" on the future day', async () => {
+        await parseAtWedAfternoon('Call @midnight', '2026-06-14');
+
+        expect(realState.state().date).toBe('2026-06-14');
+        expect(realState.state().time).toBeNull();
+      });
+
+      it('should let an explicit day win over the future day', async () => {
+        await parseAtWedAfternoon('Call @tomorrow 3pm', '2026-06-14');
+
+        expect(realState.state().date).toBe('2026-06-11');
+        expect(realState.state().time).toBe('15:00');
+      });
+
+      it('should still roll a passed time to tomorrow when the default day is today', async () => {
+        await parseAtWedAfternoon('Call @3pm', '2026-06-10');
+
+        expect(realState.state().date).toBe('2026-06-11');
+        expect(realState.state().time).toBe('15:00');
+      });
+    });
+
+    // tagIdsFromTxt holds only the tags the text names, so deleting the whole
+    // #word at once must clear its tag; deleting it character by character
+    // already did, through the "#sho" parse in between (#12207)
+    describe('tags from the text', () => {
+      const tags = [
+        { id: 'shop-id', title: 'shop' } as Tag,
+        { id: 'home-id', title: 'home' } as Tag,
+      ];
+      const parseWithTags = (text: string): Promise<void> =>
+        service.parseAndUpdateText(text, cfg, [], tags, defaultProject);
+
+      it('should clear the tag when its #word is deleted at once', async () => {
+        await parseWithTags('Buy milk #shop');
+        expect(realState.state().tagIdsFromTxt).toEqual(['shop-id']);
+
+        await parseWithTags('Buy milk');
+
+        expect(realState.state().tagIdsFromTxt).toEqual([]);
+      });
+
+      it('should clear the tag when other short syntax is left in the text', async () => {
+        await parseWithTags('Buy milk #shop');
+
+        await parseWithTags('Buy milk 10m');
+
+        expect(realState.state().tagIdsFromTxt).toEqual([]);
+        expect(realState.state().estimate).toBe(10 * 60 * 1000);
+      });
+
+      it('should clear the tag when only a new tag is left in the text', async () => {
+        await parseWithTags('Buy milk #shop');
+
+        await parseWithTags('Buy milk #groceries');
+
+        expect(realState.state().tagIdsFromTxt).toEqual([]);
+        expect(realState.state().newTagTitles).toEqual(['groceries']);
+      });
+
+      it('should keep the tag while its #word stays in the text', async () => {
+        await parseWithTags('Buy milk #shop');
+
+        await parseWithTags('Buy milk #shop 10m');
+
+        expect(realState.state().tagIdsFromTxt).toEqual(['shop-id']);
+      });
+
+      it('should keep only the tags still named when one of two is deleted', async () => {
+        await parseWithTags('Buy milk #shop #home');
+        expect(realState.state().tagIdsFromTxt).toEqual(['shop-id', 'home-id']);
+
+        await parseWithTags('Buy milk #home');
+
+        expect(realState.state().tagIdsFromTxt).toEqual(['home-id']);
+      });
+
+      it('should leave the tags picked in the menu alone', async () => {
+        realState.updateTagIds(['home-id']);
+        await parseWithTags('Buy milk #shop');
+
+        await parseWithTags('Buy milk');
+
+        expect(realState.state().tagIds).toEqual(['home-id']);
+        expect(realState.state().tagIdsFromTxt).toEqual([]);
+      });
     });
   });
 

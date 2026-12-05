@@ -19,12 +19,16 @@ import { updateGlobalConfigSection } from './global-config.actions';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { AppStateActions } from '../../../root-store/app-state/app-state.actions';
 import { loadAllData } from '../../../root-store/meta/load-all-data.action';
+import { allDataWasLoaded } from '../../../root-store/meta/all-data-was-loaded.actions';
 import { DEFAULT_GLOBAL_CONFIG } from '../default-global-config.const';
 import { KeyboardConfig } from '@sp/keyboard-config';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { selectAllTasks } from '../../tasks/store/task.selectors';
 import { IS_ELECTRON_TOKEN } from '../../../app.constants';
 import { IS_MAC_TOKEN } from '../../../util/is-mac';
+import { selectConfigFeatureState } from './global-config.reducer';
+import { bulkApplyOperations } from '../../../op-log/apply/bulk-hydration.action';
+import { Operation, OpType } from '../../../op-log/core/operation.types';
 
 describe('GlobalConfigEffects', () => {
   let effects: GlobalConfigEffects;
@@ -462,62 +466,137 @@ describe('GlobalConfigEffects', () => {
       });
     });
 
-    describe('registerGlobalShortcutInitially$', () => {
-      it('should register shortcuts initially in Electron', (done) => {
-        setup(true, false);
-
-        const keyboardCfg = {
-          ...DEFAULT_GLOBAL_CONFIG.keyboard,
-          globalShowHide: 'Ctrl+X',
-        };
-        effects.registerGlobalShortcutInitially$.subscribe(() => {
-          expect(registerGlobalShortcutsSpy).toHaveBeenCalledWith(keyboardCfg);
-          done();
+    describe('registerGlobalShortcutsFromState$', () => {
+      const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
+      const withKeyboard = (globalShowHide: string): KeyboardConfig => ({
+        ...DEFAULT_GLOBAL_CONFIG.keyboard,
+        globalShowHide,
+      });
+      const setStoreKeyboard = (keyboard: KeyboardConfig): void => {
+        store.overrideSelector(selectConfigFeatureState, {
+          ...DEFAULT_GLOBAL_CONFIG,
+          keyboard,
+        });
+        store.refreshState();
+      };
+      const keyboardOp = (entityId: string): Action =>
+        bulkApplyOperations({
+          operations: [
+            { entityType: 'GLOBAL_CONFIG', entityId, opType: OpType.Update } as Operation,
+          ],
+        });
+      const snapshotLoad = (keyboard: KeyboardConfig): Action =>
+        loadAllData({
+          appDataComplete: {
+            globalConfig: { ...DEFAULT_GLOBAL_CONFIG, keyboard },
+          } as any,
         });
 
-        actions$.next(
-          loadAllData({
-            appDataComplete: {
-              globalConfig: {
-                ...DEFAULT_GLOBAL_CONFIG,
-                keyboard: keyboardCfg,
-              },
-            } as any,
-          }),
+      it('should register the store config once hydration is done', async () => {
+        setup(true, false);
+        setStoreKeyboard(withKeyboard('Ctrl+X'));
+        effects.registerGlobalShortcutsFromState$.subscribe();
+
+        actions$.next(allDataWasLoaded());
+        await flush();
+
+        expect(registerGlobalShortcutsSpy).toHaveBeenCalledOnceWith(
+          withKeyboard('Ctrl+X'),
         );
       });
 
-      it('should wait for layout and translate to QWERTY initially on macOS Electron', (done) => {
+      // #12152: the boot snapshot still holds the old shortcut; the user's change is
+      // replayed as a tail op afterwards. The stale one must never be registered,
+      // otherwise Electron reports "Global Shortcut registration failed".
+      it('should never register the stale snapshot shortcut during boot', async () => {
+        setup(true, false);
+        setStoreKeyboard(withKeyboard('Ctrl+Shift+X'));
+        effects.registerGlobalShortcutsFromState$.subscribe();
+
+        actions$.next(snapshotLoad(withKeyboard('Ctrl+Shift+X')));
+        setStoreKeyboard(withKeyboard('Ctrl+Alt+Shift+X'));
+        actions$.next(keyboardOp('keyboard'));
+        actions$.next(allDataWasLoaded());
+        await flush();
+
+        expect(registerGlobalShortcutsSpy).toHaveBeenCalledOnceWith(
+          withKeyboard('Ctrl+Alt+Shift+X'),
+        );
+      });
+
+      it('should re-register when a keyboard op is replayed after boot', async () => {
+        setup(true, false);
+        setStoreKeyboard(withKeyboard('Ctrl+X'));
+        effects.registerGlobalShortcutsFromState$.subscribe();
+        actions$.next(allDataWasLoaded());
+        await flush();
+
+        setStoreKeyboard(withKeyboard('Ctrl+Y'));
+        actions$.next(keyboardOp('keyboard'));
+        await flush();
+
+        expect(registerGlobalShortcutsSpy).toHaveBeenCalledTimes(2);
+        expect(registerGlobalShortcutsSpy.calls.mostRecent().args[0]).toEqual(
+          withKeyboard('Ctrl+Y'),
+        );
+      });
+
+      it('should re-register on a data import after boot', async () => {
+        setup(true, false);
+        setStoreKeyboard(withKeyboard('Ctrl+X'));
+        effects.registerGlobalShortcutsFromState$.subscribe();
+        actions$.next(allDataWasLoaded());
+        await flush();
+
+        setStoreKeyboard(withKeyboard('Ctrl+Y'));
+        actions$.next(snapshotLoad(withKeyboard('Ctrl+Y')));
+        await flush();
+
+        expect(registerGlobalShortcutsSpy).toHaveBeenCalledTimes(2);
+        expect(registerGlobalShortcutsSpy.calls.mostRecent().args[0]).toEqual(
+          withKeyboard('Ctrl+Y'),
+        );
+      });
+
+      it('should ignore replayed ops that do not touch the keyboard config', async () => {
+        setup(true, false);
+        setStoreKeyboard(DEFAULT_GLOBAL_CONFIG.keyboard);
+        effects.registerGlobalShortcutsFromState$.subscribe();
+        actions$.next(allDataWasLoaded());
+        await flush();
+
+        actions$.next(keyboardOp('misc'));
+        await flush();
+
+        expect(registerGlobalShortcutsSpy).toHaveBeenCalledTimes(1);
+      });
+
+      it('should NOT register shortcuts if NOT in Electron', async () => {
+        setup(false, false);
+        setStoreKeyboard(DEFAULT_GLOBAL_CONFIG.keyboard);
+        effects.registerGlobalShortcutsFromState$.subscribe();
+        actions$.next(allDataWasLoaded());
+        await flush();
+
+        expect(registerGlobalShortcutsSpy).not.toHaveBeenCalled();
+      });
+
+      it('should wait for layout and translate to QWERTY on macOS Electron', (done) => {
         const keyboardLayoutService = new KeyboardLayoutService();
         setup(true, true, keyboardLayoutService);
+        // layoutReady stays pending until setLayout below
+        setStoreKeyboard(withKeyboard('Ctrl+Y'));
 
-        // We don't call setLayout yet, so layoutReady is still pending
-        const keyboardCfg = {
-          ...DEFAULT_GLOBAL_CONFIG.keyboard,
-          globalShowHide: 'Ctrl+Y',
-        };
-
-        effects.registerGlobalShortcutInitially$.subscribe(() => {
+        effects.registerGlobalShortcutsFromState$.subscribe(() => {
           expect(registerGlobalShortcutsSpy).toHaveBeenCalledWith(
-            jasmine.objectContaining({
-              globalShowHide: 'Ctrl+Z',
-            }),
+            jasmine.objectContaining({ globalShowHide: 'Ctrl+Z' }),
           );
           done();
         });
 
-        actions$.next(
-          loadAllData({
-            appDataComplete: {
-              globalConfig: {
-                ...DEFAULT_GLOBAL_CONFIG,
-                keyboard: keyboardCfg,
-              },
-            } as any,
-          }),
-        );
+        actions$.next(allDataWasLoaded());
 
-        // Now resolve the layout in a macrotask to ensure the await logic is exercised
+        // resolve the layout in a macrotask so the await is exercised
         setTimeout(() => {
           keyboardLayoutService.setLayout(
             new Map([

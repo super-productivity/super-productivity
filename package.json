@@ -208,7 +208,7 @@
   },
   "dependencies": {
     "@capacitor/browser": "^8.0.5",
-    "@capacitor/ios": "^8.6.0",
+    "@capacitor/ios": "^8.6.3",
     "@capacitor/keyboard": "^8.0.6",
     "@capacitor/status-bar": "^8.0.4",
     "@material-symbols/font-400": "^0.45.5",
@@ -244,11 +244,11 @@
     "@angular/platform-server": "^22.2.6",
     "@angular/router": "^22.2.6",
     "@angular/service-worker": "^22.2.6",
-    "@capacitor/android": "^8.6.0",
+    "@capacitor/android": "^8.6.3",
     "@capacitor/app": "^8.1.2",
-    "@capacitor/cli": "^8.6.0",
-    "@capacitor/core": "^8.5.3",
-    "@capacitor/filesystem": "^8.1.5",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.6",
     "@capacitor/local-notifications": "^8.3.1",
     "@capacitor/share": "^8.0.3",
     "@capawesome/capacitor-android-dark-mode-support": "^8.0.1",
@@ -263,7 +263,7 @@
     "@eslint/js": "^9.39.2",
     "@fontsource/open-sans": "^5.3.0",
     "@lezer/markdown": "^1.7.2",
-    "@nextcloud/cdav-library": "^1.5.3",
+    "@nextcloud/cdav-library": "^2.8.2",
     "@ngrx/effects": "^22.0.1",
     "@ngrx/entity": "^22.0.1",
     "@ngrx/schematics": "^22.0.1",
@@ -362,7 +362,7 @@
     "sockjs": {
       "uuid": "11.1.1"
     },
-    "ws": "8.21.0",
+    "ws": "8.23.1",
     "esbuild": "0.28.2",
     "karma": {
       "qs": "6.16.2"

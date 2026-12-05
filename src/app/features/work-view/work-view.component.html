@@ -64,9 +64,7 @@
                     matTooltipPosition="above"
                   >
                     <strong class="time-val">{{
-                      (takeABreakService.timeWorkingWithoutABreak$
-                        | async
-                        | msToString: false : true) || '0m'
+                      (timeWorkingWithoutABreak() | msToString: false : true) || '0m'
                     }}</strong
                     ><mat-icon>timer</mat-icon>
                   </span>
@@ -141,7 +139,20 @@
                 [(value)]="onlyMine"
               />
             </div>
-            @if (team.status !== 'ready') {
+            @if (team.status === 'spaceGone') {
+              <p
+                class="team-list-message"
+                role="status"
+              >
+                {{ T.PLAINSPACE.SPACE_GONE.MSG | translate }}
+                <button
+                  mat-button
+                  (click)="removePlainspaceLink(team.providerId)"
+                >
+                  {{ T.PLAINSPACE.SPACE_GONE.ACTION | translate }}
+                </button>
+              </p>
+            } @else if (team.status !== 'ready') {
               <p
                 class="team-list-message"
                 role="status"

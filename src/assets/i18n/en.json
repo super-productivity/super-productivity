@@ -335,6 +335,7 @@
       }
     },
     "CLIPBOARD_IMAGE": {
+      "PASTE_ERROR": "Could not save or preview the pasted image. Please try again.",
       "PASTE_SUCCESS": "Image pasted successfully",
       "SIZE_EXCEEDED": "Image size ({{actualSize}}) exceeds maximum allowed size ({{maxSize}})",
       "STORAGE_QUOTA_EXCEEDED": "Storage quota exceeded! Please free up space or reduce image sizes."
@@ -1388,6 +1389,7 @@
         "SIGN_IN": "Sign in with SuperSync",
         "START_FAILED": "Couldn't reach {{host}}. Check your connection and try again.",
         "START_FAILED_HTTP": "{{host}} answered, but couldn't start sign-in (HTTP {{status}}). Check the server address or try again later.",
+        "START_FAILED_TLS": "Couldn't make a secure (HTTPS) connection to {{host}}. Its certificate may be missing, expired or not yet issued. If you run this server, check its HTTPS setup.",
         "TIMED_OUT_TEXT": "Sign-in has to be finished within 10 minutes, or it was cancelled in the browser.",
         "TIMED_OUT_TITLE": "Sign-in timed out",
         "TITLE": "Sync your tasks",
@@ -1943,6 +1945,7 @@
         "CHECKLIST_PROGRESS": "Checklist: {{done}} of {{total}} done",
         "CLEAR_ESTIMATE": "Clear estimate",
         "CONVERT_TO_PARENT_TASK": "Convert to parent task",
+        "COPY_TASK_LINK": "Copy task link",
         "CUSTOM_ESTIMATE": "Custom…",
         "DELETE": "Delete task",
         "DELETE_REPEAT_INSTANCE": "Delete recurring task instance",
@@ -2426,6 +2429,8 @@
         "GROUP_DEADLINE": "Deadline",
         "GROUP_DEADLINE_NONE": "No deadline",
         "GROUP_DEFAULT": "No Group",
+        "GROUP_PRIORITY": "Priority",
+        "GROUP_PRIORITY_NONE": "No priority",
         "GROUP_PROJECT": "Project",
         "GROUP_SCHEDULED_DATE": "Planned Date",
         "GROUP_TAG": "Tag",
@@ -3509,6 +3514,10 @@
     "NO_OPEN_TASKS": "No open tasks in this project.",
     "NO_OPEN_TASKS_MINE": "You have no open tasks in this project.",
     "ONLY_MINE": "Only mine",
+    "SPACE_GONE": {
+      "ACTION": "Remove link",
+      "MSG": "Plainspace can no longer find this Space. It may have been deleted, or you may no longer have access. Remove the link to keep its tasks as your own."
+    },
     "TEAM_LOADING": "Loading team tasks…",
     "TEAM_OVERVIEW": "Team overview",
     "TEAM_SAVE_FAILED": "Couldn’t save this task in Plainspace. Check the shared list before trying again.",
