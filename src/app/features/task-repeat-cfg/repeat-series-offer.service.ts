@@ -1,4 +1,4 @@
-import { inject, Injectable, Signal } from '@angular/core';
+import { inject, Injectable, Injector, Signal } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { SnackService } from '../../core/snack/snack.service';
 import { DEFAULT_SNACK_CFG } from '../../core/snack/snack.const';
@@ -36,9 +36,9 @@ const toMinutes = (clock: string | undefined): number | null => {
  */
 @Injectable({ providedIn: 'root' })
 export class RepeatSeriesOfferService {
-  private readonly _store = inject(Store);
-  private readonly _snackService = inject(SnackService);
-  private readonly _multiSelect = inject(TaskMultiSelectService);
+  // Resolved on use: injected into hot, widely rendered components (task,
+  // context menu), whose construction should not pull in the snack stack.
+  private readonly _injector = inject(Injector);
   private _cfgState?: Signal<TaskRepeatCfgState>;
   // Tag changes on the occurrence whose offer is still on screen: a new snack
   // replaces it, so the new offer must carry those changes too. Changes whose
@@ -108,7 +108,7 @@ export class RepeatSeriesOfferService {
     if (
       !task.repeatCfgId ||
       task.parentId ||
-      this._multiSelect.isBulkFeedbackSuppressed()
+      this._injector.get(TaskMultiSelectService).isBulkFeedbackSuppressed()
     ) {
       return undefined;
     }
@@ -117,7 +117,9 @@ export class RepeatSeriesOfferService {
 
   private _getCfg(id: string): TaskRepeatCfg | undefined {
     // lazy, so constructing the service touches no store state
-    this._cfgState ??= this._store.selectSignal(selectTaskRepeatCfgFeatureState);
+    this._cfgState ??= this._injector
+      .get(Store)
+      .selectSignal(selectTaskRepeatCfgFeatureState);
     return this._cfgState().entities[id];
   }
 
@@ -126,7 +128,7 @@ export class RepeatSeriesOfferService {
     cfgId: string,
     getChanges: (fresh: TaskRepeatCfg) => Partial<TaskRepeatCfg>,
   ): void {
-    this._snackService.open({
+    this._injector.get(SnackService).open({
       type: 'CUSTOM',
       ico: 'repeat',
       msg,
@@ -137,7 +139,7 @@ export class RepeatSeriesOfferService {
         if (!fresh) {
           return;
         }
-        this._store.dispatch(
+        this._injector.get(Store).dispatch(
           updateTaskRepeatCfg({
             taskRepeatCfg: { id: cfgId, changes: getChanges(fresh) },
             isAskToUpdateAllTaskInstances: false,
