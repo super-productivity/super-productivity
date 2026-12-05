@@ -2547,6 +2547,7 @@
         "DAYS_WORKED": "Days, worked:",
         "EXPORT_DATA": "Export data",
         "MONTH_WORKED": "Month worked:",
+        "NO_TIME_TRACKED": "No time tracked yet: press play on a task to start its timer, and the time shows up here.",
         "REPEATING_TASK": "Recurring task",
         "RESTORE_TASK_FROM_ARCHIVE": "Restore task from archive",
         "TASKS": "Tasks",
