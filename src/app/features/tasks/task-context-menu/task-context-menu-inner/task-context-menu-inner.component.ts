@@ -45,6 +45,7 @@ import {
 } from 'rxjs/operators';
 import { Project } from '../../../project/project.model';
 import { TaskService } from '../../task.service';
+import { RepeatSeriesOfferService } from '../../../task-repeat-cfg/repeat-series-offer.service';
 import { TaskSchedulingService } from '../../task-scheduling.service';
 import { findTaskFocusTarget } from '../../../../core-ui/layout/layout.service';
 import { MatDialog } from '@angular/material/dialog';
@@ -136,6 +137,7 @@ import { DIALOG_AUTO_FOCUS_TYPING } from '../../../../util/dialog-auto-focus';
 export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
   private readonly _datePipe = inject(LocaleDatePipe);
   private readonly _taskService = inject(TaskService);
+  private readonly _repeatSeriesOffer = inject(RepeatSeriesOfferService);
   private readonly _taskSchedulingService = inject(TaskSchedulingService);
   private readonly _matDialog = inject(MatDialog);
   private readonly _issueService = inject(IssueService);
@@ -722,6 +724,7 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
   }
 
   onTagsUpdated(tagIds: string[]): void {
+    this._repeatSeriesOffer.offerTagChange(this.task, tagIds);
     this._taskService.updateTags(this.task, tagIds);
   }
 
@@ -749,6 +752,7 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
           const newTagId = this._tagService.addTag({
             title: val,
           });
+          this._repeatSeriesOffer.offerTagChange(t, [...t.tagIds, newTagId]);
           this._taskService.updateTags(t, [...t.tagIds, newTagId]);
         }
       });

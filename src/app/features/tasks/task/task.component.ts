@@ -17,6 +17,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { TaskService } from '../task.service';
+import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
 import { TaskSchedulingService } from '../task-scheduling.service';
 import { TaskDuplicateService } from '../task-duplicate.service';
 import { VIEW_TASK_LIST } from '../view-task-list.token';
@@ -202,6 +203,7 @@ const isInteractiveTarget = (target: EventTarget | null): boolean =>
 })
 export class TaskComponent implements OnDestroy, AfterViewInit {
   private readonly _taskService = inject(TaskService);
+  private readonly _repeatSeriesOffer = inject(RepeatSeriesOfferService);
   private readonly _taskSchedulingService = inject(TaskSchedulingService);
   private readonly _taskDuplicateService = inject(TaskDuplicateService);
   private readonly _matDialog = inject(MatDialog);
@@ -1552,6 +1554,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   }
 
   onTagsUpdated(tagIds: string[]): void {
+    this._repeatSeriesOffer.offerTagChange(this.task(), tagIds);
     this._taskService.updateTags(this.task(), tagIds);
   }
 
