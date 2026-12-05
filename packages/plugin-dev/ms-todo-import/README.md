@@ -40,7 +40,8 @@ Each list becomes a project (the default list is renamed
 become tasks by default; completed tasks are opt-in.
 Steps become sub-tasks, checked steps done. Notes (HTML reduced
 to text), due days, categories (as tags) and, on opt-in, an `important` tag for
-starred tasks carry over. The flagged-email list is unselected by default.
+starred tasks carry over, & 'microsoft-todo' on all imported tasks for easy
+lookup & cleanup. The flagged-email list is unselected by default.
 
 Repeats (`src/parse/map-recurrence.ts`) map to repeat configs for open tasks
 when Super Productivity can express them: daily/weekly/monthly/yearly
