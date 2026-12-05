@@ -9,6 +9,11 @@
   > button {
     @include quickAccessBtn(var(--state-hover));
   }
+
+  // The task's current priority.
+  > button[aria-pressed='true'] {
+    background-color: var(--state-selected);
+  }
 }
 
 .quick-access-label {

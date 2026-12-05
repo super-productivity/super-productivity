@@ -19,7 +19,7 @@
   <div
     mat-menu-item
     style="height: 0; padding: 0; margin: 0; border: none; min-height: 0"
-    (focus)="focusFirstBtn($event)"
+    (focus)="focusQuickAccessRow($event)"
   ></div>
 
   <div
@@ -73,6 +73,44 @@
         [matTooltip]="T.F.TASK.CMP.UNSCHEDULE_TASK | translate"
       >
         <mat-icon aria-hidden="true">event_busy</mat-icon>
+        <span class="quick-access-label">{{ T.G.CLEAR | translate }}</span>
+      </button>
+    }
+  </div>
+
+  <!-- Zero-height menu item: lets ArrowUp/Down reach the row below. -->
+  <div
+    mat-menu-item
+    style="height: 0; padding: 0; margin: 0; border: none; min-height: 0"
+    (focus)="focusQuickAccessRow($event)"
+  ></div>
+  <div
+    class="quick-access"
+    role="group"
+    [attr.aria-label]="T.F.TASK.CMP.PRIORITY | translate"
+    (keydown)="quickAccessKeydown($event)"
+  >
+    @for (level of PRIORITY_LEVELS; track level) {
+      <button
+        type="button"
+        [attr.aria-pressed]="priority === level"
+        (click)="setPriority(level)"
+      >
+        <task-priority-indicator
+          [priority]="level"
+          aria-hidden="true"
+        ></task-priority-indicator>
+        <span class="quick-access-label">{{
+          PRIORITY_LABEL_KEY[level] | translate
+        }}</span>
+      </button>
+    }
+    @if (priority) {
+      <button
+        type="button"
+        (click)="setPriority(null)"
+      >
+        <mat-icon aria-hidden="true">clear</mat-icon>
         <span class="quick-access-label">{{ T.G.CLEAR | translate }}</span>
       </button>
     }
@@ -216,18 +254,6 @@
       <span class="key-i">{{ kb.taskMoveToProject }}</span>
     </button>
   }
-  <button
-    #priorityMenuTrigger="matMenuTrigger"
-    [matMenuTriggerFor]="priorityMenu"
-    mat-menu-item
-    [menuTouchFix]="priorityMenuTrigger"
-    (menuOpened)="focusCheckedSubmenuItem(priorityMenu)"
-  >
-    <span class="menuItemLeft">
-      <mat-icon>priority_high</mat-icon>
-      {{ T.F.TASK.CMP.PRIORITY | translate }}
-    </span>
-  </button>
 
   <mat-divider></mat-divider>
 
@@ -534,41 +560,6 @@
       </button>
     }
   </ng-template>
-</mat-menu>
-
-<mat-menu #priorityMenu="matMenu">
-  <button
-    mat-menu-item
-    menuTouchFix
-    role="menuitemradio"
-    [attr.aria-checked]="!priority"
-    (click)="setPriority(null)"
-  >
-    <mat-icon>clear</mat-icon>
-    <span>{{ T.F.TASK.CMP.PRIORITY_NONE | translate }}</span>
-    @if (!priority) {
-      <div><mat-icon>check</mat-icon></div>
-    }
-  </button>
-  @for (level of PRIORITY_LEVELS; track level) {
-    <button
-      mat-menu-item
-      menuTouchFix
-      role="menuitemradio"
-      [attr.aria-checked]="priority === level"
-      (click)="setPriority(level)"
-    >
-      <task-priority-indicator
-        matMenuItemIcon
-        [priority]="level"
-        aria-hidden="true"
-      ></task-priority-indicator>
-      <span>{{ PRIORITY_LABEL_KEY[level] | translate }}</span>
-      @if (priority === level) {
-        <div><mat-icon>check</mat-icon></div>
-      }
-    </button>
-  }
 </mat-menu>
 
 <mat-menu #projectMenu="matMenu">
