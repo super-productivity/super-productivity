@@ -425,12 +425,12 @@ export const runIncomingNotesScenario = async (
  * #12281: A marks an unscheduled task done while B starts its timer, whose
  * effect adds the task to Today beside the tracked time. Whole-entity LWW used
  * to drop one side (an older done reopened the task, a newer done lost the
- * day); the done, B's day and B's time must reach every device in any order.
+ * day); the done, B's day and B's time must all reach every device.
  */
 export const runDoneVsTrackedPlanScenario = async (
   join: JoinResolutionClient,
   title: string,
-  { firstSync, isDoneNewer }: { firstSync: 'A' | 'B'; isDoneNewer: boolean },
+  isDoneNewer: boolean,
 ): Promise<void> => {
   const clients: ResolutionClient[] = [];
   try {
@@ -468,7 +468,8 @@ export const runDoneVsTrackedPlanScenario = async (
     expect(await doneAndDay(a, title)).toEqual({ isDone: true, dueDay: null });
     const { dueDay } = await doneAndDay(b, title);
     expect(dueDay).toEqual(expect.any(String));
-    await (firstSync === 'A' ? a : b).sync();
+    // A uploads first, so the server rejects B's tracked plan and B rebases
+    // it: the path #12281 fixed (B-first already converged before it).
     for (const client of [a, b, a, b]) await client.sync();
     const assertMerged = async (client: ResolutionClient): Promise<void> => {
       await expectExactTaskTime(client, title, 3000);

@@ -95,20 +95,18 @@ test.describe('@supersync time-preserving conflict resolution', () => {
       `IncomingNotes-${testRunId}`,
     );
   });
-  for (const firstSync of ['A', 'B'] as const) {
-    for (const isDoneNewer of [false, true]) {
-      test(`${firstSync}-first, done ${isDoneNewer ? 'newer' : 'older'}: done, tracked add to Today and time all survive`, async ({
-        browser,
-        baseURL,
-        testRunId,
-      }) => {
-        test.setTimeout(300000);
-        await runDoneVsTrackedPlanScenario(
-          await createJoin(browser, baseURL!, testRunId),
-          `DoneVsTrackedPlan-${testRunId}`,
-          { firstSync, isDoneNewer },
-        );
-      });
-    }
+  for (const isDoneNewer of [false, true]) {
+    test(`done ${isDoneNewer ? 'newer' : 'older'}: done, tracked add to Today and time all survive`, async ({
+      browser,
+      baseURL,
+      testRunId,
+    }) => {
+      test.setTimeout(300000);
+      await runDoneVsTrackedPlanScenario(
+        await createJoin(browser, baseURL!, testRunId),
+        `DoneVsTrackedPlan-${testRunId}`,
+        isDoneNewer,
+      );
+    });
   }
 });
