@@ -184,11 +184,16 @@
   },
   {
     "name": "Joplin Notes Sync",
-    "shortDescription": "One-way sync of project notes (and optional two-way task notes) to Joplin notebooks. Desktop only.",
+    "shortDescription": "Sync project notes, task notes, tags, due dates and done state into Joplin notebooks via Joplin's Web Clipper API. Desktop only.",
     "url": "https://github.com/BigWebstas/SuperProd-Joplin-Sync",
     "author": "BigWebstas",
     "authorUrl": "https://github.com/BigWebstas",
-    "id": "joplin-notes-sync"
+    "id": "joplin-notes-sync",
+    "release": {
+      "version": "1.15.2",
+      "downloadUrl": "https://github.com/BigWebstas/SuperProd-Joplin-Sync/releases/download/v1.15.2/joplin-notes-sync-1.15.2.zip",
+      "sha256": "bf0bdd086414d3fb60f831053188f5514359891d7b921a98d4b8039973cc2544"
+    }
   },
   {
     "name": "Bulk Add Tasks",
@@ -217,6 +222,19 @@
       "version": "0.1.1",
       "downloadUrl": "https://github.com/SileboxUnderfined/SuperGile/releases/download/v0.1.1/supergile-0.1.1.zip",
       "sha256": "67ebf31649f745950f38da4f58f6bf43ed73e89fb43d5b1537ff626f78fbca76"
+    }
+  },
+  {
+    "name": "Dynamic Time Board",
+    "shortDescription": "A bilingual rolling task board with schedule-first grouping, deadline fallback, and configurable deadline alerts.",
+    "url": "https://github.com/DT-2017/super-productivity-dynamic-time-board",
+    "author": "DT-2017",
+    "authorUrl": "https://github.com/DT-2017",
+    "id": "dynamic-time-board-cn",
+    "release": {
+      "version": "1.1.0",
+      "downloadUrl": "https://github.com/DT-2017/super-productivity-dynamic-time-board/releases/download/v1.1.0/SuperProductivity_DynamicTimeBoard_v1.1.0.zip",
+      "sha256": "321b730d3516bbe538ceb285c930f1b41b2a5f305c6956262aae5051c76ccf6b"
     }
   },
   {
@@ -321,6 +339,19 @@
       "version": "1.1.1",
       "downloadUrl": "https://github.com/ptrckmgl/sp-gamify/releases/download/v1.1.1/sp-gamify.zip",
       "sha256": "6471e6b58b6557bf957772aec9afaa0529fc05554a7048fce19bca50845d728e"
+    }
+  },
+  {
+    "name": "Liquid Glass UI",
+    "shortDescription": "Liquid Glass look in light and dark mode for Mac, iPhone and more: bundled theme, wallpapers, accent colour, floating tab bar and scroll edge effect. Requires Super Productivity 20.0.0.",
+    "url": "https://github.com/nkte-X/sp-liquid-glass-ui",
+    "author": "nkte-X",
+    "authorUrl": "https://github.com/nkte-X",
+    "id": "liquid-glass-ui",
+    "release": {
+      "version": "1.1.0",
+      "downloadUrl": "https://github.com/nkte-X/sp-liquid-glass-ui/releases/download/v1.1.0/liquid-glass-ui-1.1.0.zip",
+      "sha256": "54674668aab97b0ed328e9570610ac495e827c8f412ee07fc3422e74bf03c42d"
     }
   }
 ]

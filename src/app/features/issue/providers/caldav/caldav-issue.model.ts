@@ -29,4 +29,6 @@ export type CaldavIssue = CaldavIssueReduced &
     percent_complete?: number;
     location?: string;
     duration?: number;
+    /** Fetched resource holds a recurring VTODO (RRULE, RDATE or RECURRENCE-ID). */
+    isRecurring?: boolean;
   }>;

@@ -93,7 +93,7 @@ class CapacitorMainActivity : BridgeActivity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == TaskListWidgetProvider.ACTION_WIDGET_DONE_DRAIN) {
                 // Contentless drain signal: Angular pulls the queued IDs itself via
-                // getWidgetDoneQueue(), so there is a single delivery path and no
+                // peekWidgetDoneQueue(), so there is a single delivery path and no
                 // task data crosses the string-interpolated JS bridge.
                 callJSInterfaceFunctionIfExists("next", "onWidgetDoneDrainRequest$")
             }
@@ -480,14 +480,15 @@ class CapacitorMainActivity : BridgeActivity() {
         super.onSaveInstanceState(outState)
         // Save scoped storage permission on Android 10+
         storageHelper.onSaveInstanceState(outState)
-        bridge?.webView?.saveState(outState)
+        // No webView.saveState: its back/forward history can exceed the ~500 KB
+        // Binder limit and crash with TransactionTooLargeException on stop. Data lives in
+        // IndexedDB; after process death only the open page and back history reset.
     }
 
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
         super.onRestoreInstanceState(savedInstanceState)
         // Restore scoped storage permission on Android 10+
         storageHelper.onRestoreInstanceState(savedInstanceState)
-        bridge?.webView?.restoreState(savedInstanceState)
     }
 
     /**

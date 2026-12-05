@@ -1,6 +1,6 @@
 {
   "name": "superProductivity",
-  "version": "20.1.0",
+  "version": "20.2.0",
   "description": "A to-do list, time tracker and daily planner for focused personal work",
   "keywords": [
     "ToDo",
@@ -56,6 +56,7 @@
     "serveFrontend:e2e:pwa": "node e2e/pwa/pwa-test-server.cjs",
     "e2e": "npm run e2e:all -- --grep-invert \"@supersync|@webdav\"",
     "e2e:all": "npx playwright test --config e2e/playwright.config.ts --reporter=line",
+    "e2e:electron": "npx playwright test --config e2e/playwright.electron.config.ts",
     "e2e:ci": "npm run e2e",
     "e2e:pwa": "npm run buildFrontend:prodWeb && npx playwright test --config e2e/playwright.pwa.config.ts --reporter=line",
     "e2e:ui": "npx playwright test --config e2e/playwright.config.ts --ui",
@@ -117,7 +118,7 @@
     "lint": "npm run lint:ts && npm run lint:scss && npm run lint:css-vars && npm run test:lint-rules && npm run test:tools && npm run test:mac-icon",
     "sync-fuzz:compare": "node tools/sync-fuzz-compare.js",
     "test:lint-rules": "node eslint-local-rules/run-specs.js",
-    "test:tools": "node --test --test-reporter=dot tools/verify-electron-test-exclusion.test.js tools/theme-assets.test.js tools/check-css-vars.test.js tools/verify-linux-wm-class.test.js tools/verify-linux-rpm-exec.test.js tools/verify-windows-artifact-contract.test.js tools/verify-appx-config.test.js tools/strip-service-worker-assets.test.js tools/verify-ios-quick-actions.test.js tools/verify-android-url-hosts.test.js tools/verify-android-shortcuts.test.js tools/check-file.test.js tools/pre-check.test.js tools/sync-fuzz-compare.test.js tools/ios-testflight-version.test.js tools/test-affected.test.js tools/verify-community-plugins.test.js tools/quiet.test.js tools/test-shards.test.js tools/e2e-shard.test.js tools/wiki-stubs.test.js",
+    "test:tools": "node --test --test-reporter=dot tools/verify-electron-test-exclusion.test.js tools/theme-assets.test.js tools/check-css-vars.test.js tools/verify-linux-wm-class.test.js tools/verify-linux-rpm-exec.test.js tools/verify-windows-artifact-contract.test.js tools/verify-appx-config.test.js tools/strip-service-worker-assets.test.js tools/verify-ios-quick-actions.test.js tools/verify-android-url-hosts.test.js tools/verify-android-shortcuts.test.js tools/check-file.test.js tools/pre-check.test.js tools/sync-fuzz-compare.test.js tools/ios-testflight-version.test.js tools/test-affected.test.js tools/verify-community-plugins.test.js tools/quiet.test.js tools/test-shards.test.js tools/e2e-shard.test.js tools/wiki-stubs.test.js tools/docs-suggest.test.js",
     "test:mac-icon": "node --test --test-reporter=dot tools/verify-mac-icon.test.js",
     "lint:ts": "ng lint",
     "lint:scss": "stylelint \"**/*.scss\" \"src/assets/themes/*.css\" -- --custom-formatter @csstools/stylelint-formatter-github",
@@ -207,7 +208,7 @@
   },
   "dependencies": {
     "@capacitor/browser": "^8.0.5",
-    "@capacitor/ios": "^8.6.0",
+    "@capacitor/ios": "^8.6.3",
     "@capacitor/keyboard": "^8.0.6",
     "@capacitor/status-bar": "^8.0.4",
     "@material-symbols/font-400": "^0.45.5",
@@ -243,11 +244,11 @@
     "@angular/platform-server": "^22.2.6",
     "@angular/router": "^22.2.6",
     "@angular/service-worker": "^22.2.6",
-    "@capacitor/android": "^8.6.0",
+    "@capacitor/android": "^8.6.3",
     "@capacitor/app": "^8.1.2",
-    "@capacitor/cli": "^8.6.0",
-    "@capacitor/core": "^8.5.3",
-    "@capacitor/filesystem": "^8.1.5",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.6",
     "@capacitor/local-notifications": "^8.3.1",
     "@capacitor/share": "^8.0.3",
     "@capawesome/capacitor-android-dark-mode-support": "^8.0.1",
@@ -260,9 +261,9 @@
     "@dotenv-run/cli": "^1.3.6",
     "@electron/notarize": "^3.1.1",
     "@eslint/js": "^9.39.2",
-    "@fontsource/open-sans": "^5.2.7",
+    "@fontsource/open-sans": "^5.3.0",
     "@lezer/markdown": "^1.7.2",
-    "@nextcloud/cdav-library": "^1.5.3",
+    "@nextcloud/cdav-library": "^2.8.2",
     "@ngrx/effects": "^22.0.1",
     "@ngrx/entity": "^22.0.1",
     "@ngrx/schematics": "^22.0.1",
@@ -281,8 +282,8 @@
     "@types/jasminewd2": "~2.0.13",
     "@types/node": "^22.19.17",
     "@types/object-path": "^0.11.4",
-    "@typescript-eslint/types": "^8.72.2",
-    "@typescript-eslint/utils": "^8.72.2",
+    "@typescript-eslint/types": "^8.74.0",
+    "@typescript-eslint/utils": "^8.74.0",
     "angular-eslint": "^22.6.0",
     "angular-material-css-vars": "^11.0.0",
     "baseline-browser-mapping": "^2.10.24",
@@ -307,7 +308,7 @@
     "fflate": "^0.8.2",
     "file-saver": "^2.0.5",
     "fs-extra": "^11.3.4",
-    "glob": "^14.0.3",
+    "glob": "^14.0.7",
     "http-server": "^14.1.1",
     "husky": "^9.1.7",
     "ical.js": "^2.2.1",
@@ -341,7 +342,7 @@
     "ts-patch": "^3.3.0",
     "tslib": "^2.8.1",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.72.2",
+    "typescript-eslint": "^8.74.0",
     "typia": "^12.0.2",
     "zone.js": "^0.16.3"
   },
@@ -361,7 +362,7 @@
     "sockjs": {
       "uuid": "11.1.1"
     },
-    "ws": "8.21.0",
+    "ws": "8.23.1",
     "esbuild": "0.28.2",
     "karma": {
       "qs": "6.16.2"
@@ -371,9 +372,9 @@
     "@lmdb/lmdb-darwin-x64": "^3.5.4",
     "@lmdb/lmdb-linux-x64": "^3.5.9",
     "@lmdb/lmdb-win32-x64": "^3.5.4",
-    "@rollup/rollup-darwin-x64": "4.68.2",
-    "@rollup/rollup-linux-x64-gnu": "4.68.2",
-    "@rollup/rollup-win32-x64-msvc": "4.68.2"
+    "@rollup/rollup-darwin-x64": "4.68.9",
+    "@rollup/rollup-linux-x64-gnu": "4.68.9",
+    "@rollup/rollup-win32-x64-msvc": "4.68.9"
   },
   "workspaces": [
     "packages/*",

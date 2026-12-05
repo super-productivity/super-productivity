@@ -11,6 +11,7 @@ import { Store } from '@ngrx/store';
 import {
   selectAllTasksWithReminder,
   selectAllTasksWithDeadlineReminder,
+  selectRepeatCfgIdsWithUndoneInstance,
   selectUndoneTasksWithDueDayNoReminder,
 } from '../../tasks/store/task.selectors';
 import { CapacitorReminderService } from '../../../core/platform/capacitor-reminder.service';
@@ -280,10 +281,13 @@ export class MobileNotificationEffects {
               this._store.select(selectActiveTaskRepeatCfgs),
               this._store.select(selectAllTasksWithReminder),
               this._reminderCfg$,
+              this._store
+                .select(selectRepeatCfgIdsWithUndoneInstance)
+                .pipe(distinctUntilChanged((a, b) => a.join() === b.join())),
             ]),
           ),
           debounceTime(REPEAT_RESCHEDULE_DEBOUNCE),
-          tap(async ([cfgs, tasksWithReminders, reminderCfg]) => {
+          tap(async ([cfgs, tasksWithReminders, reminderCfg, openCfgIds]) => {
             try {
               if (reminderCfg?.disableReminders) {
                 for (const previousId of this._scheduledRepeatReminderIds.keys()) {
@@ -307,6 +311,11 @@ export class MobileNotificationEffects {
                     : REPEAT_LOOKAHEAD_DAYS,
                   maxScheduled: isIOS ? IOS_REMINDER_BUDGET : REPEAT_MAX_SCHEDULED,
                   soonestFirst: isIOS,
+                  armableWaitCfgIds: new Set(
+                    (cfgs || [])
+                      .filter((c) => c.waitForCompletion && !openCfgIds.includes(c.id))
+                      .map((c) => c.id),
+                  ),
                 },
               );
               const current = new Map(upcoming.map((u) => [u.taskId, u.triggerAtMs]));
@@ -403,7 +412,9 @@ export class MobileNotificationEffects {
             try {
               // Opt-in: one notification per planned task fires at the same hour, which
               // rang phones once per Today task every morning (2026 survey #88).
-              const notifyOnDueDate = reminderCfg?.notifyOnDueDate ?? false;
+              // The legacy `notifyOnDueDate` is deliberately not read: its old
+              // default-on value is still stored on installs that never chose it.
+              const isNotifyOnPlannedDay = reminderCfg?.isNotifyOnPlannedDay ?? false;
               const disableReminders = reminderCfg?.disableReminders ?? false;
               const dueDateHour = Math.floor(
                 Math.max(0, Math.min(23, reminderCfg?.dueDateNotificationHour ?? 9)),
@@ -411,7 +422,7 @@ export class MobileNotificationEffects {
 
               // If disabled (by master switch or per-category), cancel previously
               // scheduled due-date notifications and short-circuit.
-              if (disableReminders || !notifyOnDueDate) {
+              if (disableReminders || !isNotifyOnPlannedDay) {
                 // The persisted tracked set misses alarms armed by builds that kept
                 // it in-memory only (e.g. under the old default-on); native alarms
                 // outlive the app, so those would still fire. Ids are

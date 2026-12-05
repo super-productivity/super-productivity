@@ -1330,10 +1330,7 @@ export class OperationLogSyncService {
             const conflict =
               await this.syncImportConflictGateService.checkIncomingFullStateConflict(
                 fullStateOps,
-                {
-                  isNeverSynced: conflictRecheck.isNeverSynced,
-                  preCapturedPendingOps: conflictRecheck.preCapturedPendingOps,
-                },
+                { ...conflictRecheck, assumeRepairPrefixHeld: true },
               );
             for (const opId of conflict.discardablePendingOpIds) {
               startupOpIdsToDiscard.add(opId);
