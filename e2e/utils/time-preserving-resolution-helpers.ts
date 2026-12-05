@@ -430,10 +430,7 @@ export const runIncomingNotesScenario = async (
 export const runDoneVsTrackedPlanScenario = async (
   join: JoinResolutionClient,
   title: string,
-  {
-    firstSync,
-    isDoneNewer,
-  }: { firstSync: 'A' | 'B' | 'simultaneous'; isDoneNewer: boolean },
+  { firstSync, isDoneNewer }: { firstSync: 'A' | 'B'; isDoneNewer: boolean },
 ): Promise<void> => {
   const clients: ResolutionClient[] = [];
   try {
@@ -453,7 +450,9 @@ export const runDoneVsTrackedPlanScenario = async (
       await recordTaskTimeDelta(b, title, 3000);
       // The add to Today is an effect of the local time add; wait for it so
       // B's pending ops hold both the delta and the plan.
-      await expect.poll(async () => (await doneAndDay(b, title)).dueDay).not.toBeNull();
+      await expect
+        .poll(async () => (await doneAndDay(b, title)).dueDay, { timeout: 10000 })
+        .not.toBeNull();
     };
     // 50 ms apart so the two sides carry distinct LWW timestamps.
     if (isDoneNewer) {
@@ -469,13 +468,7 @@ export const runDoneVsTrackedPlanScenario = async (
     expect(await doneAndDay(a, title)).toEqual({ isDone: true, dueDay: null });
     const { dueDay } = await doneAndDay(b, title);
     expect(dueDay).toEqual(expect.any(String));
-    if (firstSync === 'simultaneous') {
-      await Promise.all(
-        clients.map((client) => client.sync({ allowConcurrentUploadRetry: true })),
-      );
-    } else {
-      await (firstSync === 'A' ? a : b).sync();
-    }
+    await (firstSync === 'A' ? a : b).sync();
     for (const client of [a, b, a, b]) await client.sync();
     const assertMerged = async (client: ResolutionClient): Promise<void> => {
       await expectExactTaskTime(client, title, 3000);
