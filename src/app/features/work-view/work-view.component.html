@@ -39,6 +39,7 @@
                 }}"
                 [matTooltipDisabled]="!isXs && !isProject"
                 (click)="isXs && remainingTip.toggle()"
+                [matTooltipTouchGestures]="isXs ? 'off' : 'auto'"
                 matTooltipPosition="above"
               >
                 <span class="label">{{ T.WW.ESTIMATE_REMAINING | translate }}</span>
@@ -57,6 +58,7 @@
                 }}"
                 [matTooltipDisabled]="!isXs"
                 (click)="isXs && workingTip.toggle()"
+                matTooltipTouchGestures="off"
                 matTooltipPosition="above"
               >
                 <span class="label">{{ T.WW.WORKING_TODAY | translate }}</span>
