@@ -65,10 +65,10 @@ const clickUnscheduleAndUndo = async (page: Page): Promise<void> => {
   await scheduleDialog.locator('[data-test-id="schedule-unschedule-btn"]').click();
   await scheduleDialog.waitFor({ state: 'hidden', timeout: 10000 });
 
-  // MatSnackBar attaches the new snack at opacity 0 while the previous one
-  // (e.g. "Scheduled …") is still exiting, and only adds the enter class once
-  // it is shown. Clicking Undo before that was silently lost in CI
-  // (run 47544844884), so wait for the snack to actually be on screen.
+  // MatSnackBar keeps the new snack hidden until the previous one (e.g.
+  // "Scheduled …") has exited, then starts its enter animation. An Undo
+  // click during that swap was lost in CI (run 47544844884), so wait until
+  // the snack has entered.
   const snack = page
     .locator('.mat-snack-bar-container-enter')
     .filter({ hasText: 'Removed plan date' });
