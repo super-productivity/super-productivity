@@ -21,6 +21,7 @@ import { TaskSchedulingService } from '../task-scheduling.service';
 import { TaskDuplicateService } from '../task-duplicate.service';
 import { VIEW_TASK_LIST } from '../view-task-list.token';
 import { TaskMultiSelectService } from '../task-multi-select.service';
+import { TaskMultiDragService } from '../task-multi-drag.service';
 import { TaskMoveToProjectService } from '../task-move-to-project.service';
 import { isMultiSelectModifierEvent } from '../../../util/is-multi-select-modifier-event';
 import { Subscription } from 'rxjs';
@@ -93,6 +94,7 @@ import { PlannerService } from '../../planner/planner.service';
 import { DialogDeadlineComponent } from '../dialog-deadline/dialog-deadline.component';
 import { isDeadlineOverdue as isDeadlineOverdueFn } from '../util/is-deadline-overdue';
 import { isDeadlineApproaching as isDeadlineApproachingFn } from '../util/is-deadline-approaching';
+import { canDropIntoEmptySubTaskList } from '../util/can-convert-task-to-sub-task';
 import { TaskContextMenuComponent } from '../task-context-menu/task-context-menu.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ICAL_TYPE, PLAINSPACE_TYPE } from '../../issue/issue.const';
@@ -222,6 +224,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   private readonly _plannerService = inject(PlannerService);
   private readonly _addSubtaskInputService = inject(AddSubtaskInputService);
   private readonly _multiSelect = inject(TaskMultiSelectService);
+  private readonly _multiDrag = inject(TaskMultiDragService);
   private readonly _taskMoveToProjectService = inject(TaskMoveToProjectService);
   private readonly _issueSyncState = inject(IssueSyncStateService);
 
@@ -380,6 +383,14 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     return t._hideSubTasksMode === HideSubTasksMode.HideAll
       ? getSubTaskProgress(t.subTasks)
       : null;
+  });
+
+  showEmptySubTaskDropTarget = computed(() => {
+    const t = this.task();
+    return (
+      !t.subTasks?.length &&
+      canDropIntoEmptySubTaskList(t, this._multiDrag.activeTask())
+    );
   });
 
   isShowRemoveFromToday = computed(() => {

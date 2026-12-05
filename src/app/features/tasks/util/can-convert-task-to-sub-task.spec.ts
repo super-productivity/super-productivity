@@ -2,6 +2,7 @@ import { Task } from '../task.model';
 import {
   canApplyConvertToSubTask,
   canConvertTaskToSubTask,
+  canDropIntoEmptySubTaskList,
   canDropTaskIntoSubTaskList,
 } from './can-convert-task-to-sub-task';
 
@@ -69,6 +70,38 @@ describe('canDropTaskIntoSubTaskList', () => {
     expect(canDropTaskIntoSubTaskList({ ...eligible(), subTaskIds: ['s1'] })).toBe(false);
     // legacy reminder: unscheduleTask doesn't clear reminderId
     expect(canDropTaskIntoSubTaskList({ ...eligible(), reminderId: 'rem1' })).toBe(false);
+  });
+});
+
+describe('canDropIntoEmptySubTaskList', () => {
+  const draggedTask = { ...eligible(), id: 't1' };
+  const target = { id: 'p1', parentId: undefined };
+
+  it('accepts an eligible dragged task on a top-level target', () => {
+    expect(canDropIntoEmptySubTaskList(target, draggedTask)).toBe(true);
+  });
+
+  it('accepts a timed task because the drop unschedules it first', () => {
+    expect(
+      canDropIntoEmptySubTaskList(
+        target,
+        { ...draggedTask, dueWithTime: 1234, remindAt: 1234 },
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects self-nesting and targets that are subtasks', () => {
+    expect(canDropIntoEmptySubTaskList(draggedTask, draggedTask)).toBe(false);
+    expect(
+      canDropIntoEmptySubTaskList({ ...target, parentId: 'root' }, draggedTask),
+    ).toBe(false);
+  });
+
+  it('rejects a missing drag task or an ineligible dragged task', () => {
+    expect(canDropIntoEmptySubTaskList(target, undefined)).toBe(false);
+    expect(
+      canDropIntoEmptySubTaskList(target, { ...draggedTask, subTaskIds: ['child'] }),
+    ).toBe(false);
   });
 });
 
