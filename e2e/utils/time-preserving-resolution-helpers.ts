@@ -133,8 +133,12 @@ const scheduling = (client: ResolutionClient, taskTitle: string): Promise<unknow
     { title: taskTitle },
   );
 
-const getTodayStr = (client: ResolutionClient): Promise<string> =>
-  client.page.evaluate(() => {
+const recordTaskTimeDelta = async (
+  client: ResolutionClient,
+  name: string,
+  duration: number,
+): Promise<void> => {
+  const date = await client.page.evaluate(() => {
     let state!: { appState: { todayStr: string } };
     const store = (
       window as unknown as {
@@ -148,13 +152,7 @@ const getTodayStr = (client: ResolutionClient): Promise<string> =>
     store.subscribe((value) => (state = value)).unsubscribe();
     return state.appState.todayStr;
   });
-
-const recordTaskTimeDelta = async (
-  client: ResolutionClient,
-  name: string,
-  duration: number,
-): Promise<void> => {
-  await recordDelta(client, name, await getTodayStr(client), duration);
+  await recordDelta(client, name, date, duration);
 };
 
 /** Use the normal conversion action so time ticks exercise parent aggregation. */
@@ -329,7 +327,9 @@ export const runIncomingNotesScenario = async (
     }
     const [a, b] = clients;
     await changeTask(a, title, 'plan');
-    const plannedDay = await getTodayStr(a);
+    const plannedScheduling = await scheduling(a, title);
+    // A no-op plan would let the survival check below pass vacuously.
+    expect(plannedScheduling).not.toMatchObject({ dueDay: '2099-01-01' });
     await changeTask(a, title, 'notes');
     // A dated task short-circuits the default auto-plan effect on B.
     await recordTaskTimeDelta(b, title, 3000);
@@ -357,14 +357,14 @@ export const runIncomingNotesScenario = async (
           value.title.includes(name),
         );
       }, title);
-      // A's add to Today survives B's rename: since #12281 an auto-plan
-      // followed by edits commutes with a disjoint edit, field by field
-      // (docs/sync-and-op-log/lww-field-level-resolution.md, Decision 6).
       expect(task).toMatchObject({
         title: `${title}-renamed`,
         notes: 'Downloaded notes from A',
-        dueDay: plannedDay,
       });
+      // A's plan for today survives too: A's plan and notes and B's rename and
+      // time delta write disjoint fields, so the two sides commute
+      // (docs/sync-and-op-log/lww-field-level-resolution.md, Decision 6, #12050).
+      expect(await scheduling(client, title)).toEqual(plannedScheduling);
       await expectExactTaskTime(client, title, 3000);
     };
     for (const client of clients) {

@@ -9,6 +9,18 @@
   > button {
     @include quickAccessBtn(var(--state-hover));
   }
+
+  // The task's current priority.
+  > button[aria-pressed='true'] {
+    background-color: var(--state-selected);
+  }
+
+  // Stacked rows' columns differ (dates 5, priority 4); behind a hairline they
+  // read as one misaligned grid. This 1px plus the row above's bottom border
+  // makes a 2px line.
+  & ~ .quick-access {
+    border-top: 1px solid var(--extra-border-color);
+  }
 }
 
 .quick-access-label {
