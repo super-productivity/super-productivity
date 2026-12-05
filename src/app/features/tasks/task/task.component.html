@@ -316,9 +316,7 @@
       ></progress-bar>
     }
     @if (
-      t.subTasks?.length ||
-      isAddSubtaskInputVisible() ||
-      showEmptySubTaskDropTarget()
+      t.subTasks?.length || isAddSubtaskInputVisible() || showEmptySubTaskDropTarget()
     ) {
       <div class="sub-tasks">
         @if (t.subTasks?.length) {

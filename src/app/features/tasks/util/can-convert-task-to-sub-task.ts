@@ -44,10 +44,7 @@ export const canDropIntoEmptySubTaskList = (
   target: Pick<Task, 'id' | 'parentId'>,
   task: (ConvertibleTaskFields & Pick<Task, 'id'>) | null | undefined,
 ): boolean =>
-  !!task &&
-  task.id !== target.id &&
-  !target.parentId &&
-  canDropTaskIntoSubTaskList(task);
+  !!task && task.id !== target.id && !target.parentId && canDropTaskIntoSubTaskList(task);
 
 /**
  * Whether a `convertToSubTask` op may be applied to the given (already

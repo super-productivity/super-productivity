@@ -83,10 +83,11 @@ describe('canDropIntoEmptySubTaskList', () => {
 
   it('accepts a timed task because the drop unschedules it first', () => {
     expect(
-      canDropIntoEmptySubTaskList(
-        target,
-        { ...draggedTask, dueWithTime: 1234, remindAt: 1234 },
-      ),
+      canDropIntoEmptySubTaskList(target, {
+        ...draggedTask,
+        dueWithTime: 1234,
+        remindAt: 1234,
+      }),
     ).toBe(true);
   });
 

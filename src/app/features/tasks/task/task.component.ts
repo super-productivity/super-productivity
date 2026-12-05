@@ -21,7 +21,6 @@ import { TaskSchedulingService } from '../task-scheduling.service';
 import { TaskDuplicateService } from '../task-duplicate.service';
 import { VIEW_TASK_LIST } from '../view-task-list.token';
 import { TaskMultiSelectService } from '../task-multi-select.service';
-import { TaskMultiDragService } from '../task-multi-drag.service';
 import { TaskMoveToProjectService } from '../task-move-to-project.service';
 import { isMultiSelectModifierEvent } from '../../../util/is-multi-select-modifier-event';
 import { Subscription } from 'rxjs';
@@ -29,6 +28,7 @@ import { first } from 'rxjs/operators';
 import {
   HideSubTasksMode,
   SubmitTrigger,
+  Task,
   TaskCopy,
   TaskDetailTargetPanel,
   TaskWithSubTasks,
@@ -224,7 +224,6 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   private readonly _plannerService = inject(PlannerService);
   private readonly _addSubtaskInputService = inject(AddSubtaskInputService);
   private readonly _multiSelect = inject(TaskMultiSelectService);
-  private readonly _multiDrag = inject(TaskMultiDragService);
   private readonly _taskMoveToProjectService = inject(TaskMoveToProjectService);
   private readonly _issueSyncState = inject(IssueSyncStateService);
 
@@ -235,6 +234,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   task = input.required<TaskWithSubTasks>();
   isBacklog = input<boolean>(false);
   isInSubTaskList = input<boolean>(false);
+  activeDragTask = input<Task | null>(null);
   showDoneAnimation = signal(false);
   showUndoneAnimation = signal(false);
 
@@ -388,8 +388,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   showEmptySubTaskDropTarget = computed(() => {
     const t = this.task();
     return (
-      !t.subTasks?.length &&
-      canDropIntoEmptySubTaskList(t, this._multiDrag.activeTask())
+      !t.subTasks?.length && canDropIntoEmptySubTaskList(t, this.activeDragTask())
     );
   });
 
