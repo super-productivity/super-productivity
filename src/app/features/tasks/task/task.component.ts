@@ -28,6 +28,7 @@ import { first } from 'rxjs/operators';
 import {
   HideSubTasksMode,
   SubmitTrigger,
+  Task,
   TaskCopy,
   TaskDetailTargetPanel,
   TaskWithSubTasks,
@@ -93,6 +94,7 @@ import { PlannerService } from '../../planner/planner.service';
 import { DialogDeadlineComponent } from '../dialog-deadline/dialog-deadline.component';
 import { isDeadlineOverdue as isDeadlineOverdueFn } from '../util/is-deadline-overdue';
 import { isDeadlineApproaching as isDeadlineApproachingFn } from '../util/is-deadline-approaching';
+import { canDropIntoEmptySubTaskList } from '../util/can-convert-task-to-sub-task';
 import { TaskContextMenuComponent } from '../task-context-menu/task-context-menu.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ICAL_TYPE, PLAINSPACE_TYPE } from '../../issue/issue.const';
@@ -232,6 +234,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   task = input.required<TaskWithSubTasks>();
   isBacklog = input<boolean>(false);
   isInSubTaskList = input<boolean>(false);
+  activeDragTask = input<Task | null>(null);
   showDoneAnimation = signal(false);
   showUndoneAnimation = signal(false);
 
@@ -380,6 +383,13 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     return t._hideSubTasksMode === HideSubTasksMode.HideAll
       ? getSubTaskProgress(t.subTasks)
       : null;
+  });
+
+  showEmptySubTaskDropTarget = computed(() => {
+    const t = this.task();
+    return (
+      !t.subTasks?.length && canDropIntoEmptySubTaskList(t, this.activeDragTask())
+    );
   });
 
   isShowRemoveFromToday = computed(() => {
