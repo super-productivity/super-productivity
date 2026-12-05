@@ -31,6 +31,7 @@ import {
 } from '../task.model';
 import { TaskService } from '../task.service';
 import { TaskSchedulingService } from '../task-scheduling.service';
+import { TaskOrderingService } from '../task-ordering.service';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { TaskComponent } from './task.component';
 import { SnackService } from '../../../core/snack/snack.service';
@@ -46,6 +47,7 @@ describe('TaskComponent shortcut handling', () => {
   let component: TaskComponent;
   let taskServiceSpy: jasmine.SpyObj<TaskService>;
   let taskSchedulingServiceSpy: jasmine.SpyObj<TaskSchedulingService>;
+  let taskOrderingServiceSpy: jasmine.SpyObj<TaskOrderingService>;
   let taskDuplicateServiceSpy: jasmine.SpyObj<TaskDuplicateService>;
   let addSubtaskInputServiceSpy: jasmine.SpyObj<AddSubtaskInputService>;
   let storeSpy: jasmine.SpyObj<Store>;
@@ -91,10 +93,6 @@ describe('TaskComponent shortcut handling', () => {
         'toggleSubTaskMode',
         'showSubTasks',
         'toggleDoneWithAnimation',
-        'moveUp',
-        'moveDown',
-        'moveToTop',
-        'moveToBottom',
         'setCurrentId',
         'pauseCurrent',
         'getByIdWithSubTaskData$',
@@ -110,6 +108,12 @@ describe('TaskComponent shortcut handling', () => {
     );
     taskSchedulingServiceSpy = jasmine.createSpyObj('TaskSchedulingService', [
       'scheduleTask',
+    ]);
+    taskOrderingServiceSpy = jasmine.createSpyObj('TaskOrderingService', [
+      'moveUp',
+      'moveDown',
+      'moveToTop',
+      'moveToBottom',
     ]);
     // Default: any parent lookup returns an empty-subTasks shell.
     // Individual specs may override via .and.returnValue(of({...})).
@@ -162,6 +166,7 @@ describe('TaskComponent shortcut handling', () => {
 
         { provide: TaskService, useValue: taskServiceSpy },
         { provide: TaskSchedulingService, useValue: taskSchedulingServiceSpy },
+        { provide: TaskOrderingService, useValue: taskOrderingServiceSpy },
         { provide: TaskDuplicateService, useValue: taskDuplicateServiceSpy },
         {
           provide: TaskRepeatCfgService,
@@ -1110,7 +1115,7 @@ describe('TaskComponent shortcut handling', () => {
         ['top-1', 'up'],
         ['top-1', 'bottom'],
       ]);
-      expect(taskServiceSpy.moveUp).not.toHaveBeenCalled();
+      expect(taskOrderingServiceSpy.moveUp).not.toHaveBeenCalled();
       destroy();
     });
 

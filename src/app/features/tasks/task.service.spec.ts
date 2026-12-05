@@ -19,8 +19,6 @@ import {
   unsetCurrentTask,
   setSelectedTask,
   addSubTask,
-  moveSubTaskToTop,
-  moveSubTaskToBottom,
 } from './store/task.actions';
 import { TaskDetailTargetPanel } from './task.model';
 import { TODAY_TAG } from '../tag/tag.const';
@@ -61,10 +59,6 @@ describe('TaskService', () => {
     const workContextServiceSpy = jasmine.createSpyObj('WorkContextService', [''], {
       activeWorkContextType: WorkContextType.PROJECT,
       activeWorkContextId: 'test-project',
-      mainListTaskIds$: of(['task-1', 'task-2']),
-      backlogTaskIds$: of([]),
-      undoneTaskIds$: of([]),
-      undoneBacklogTaskIds$: of([]),
       startableTasksForActiveContext$: of([]),
       startableTasksForActiveContext: signal([]),
       activeWorkContext$: of({
@@ -515,26 +509,6 @@ describe('TaskService', () => {
         TaskSharedActions.updateTask({
           task: { id: 'task-1', changes: { issueWasUpdated: false } },
         }),
-      );
-    });
-  });
-
-  describe('moveToTop', () => {
-    it('should dispatch moveSubTaskToTop for subtask', () => {
-      service.moveToTop('subtask-1', 'parent-1', false);
-
-      expect(store.dispatch).toHaveBeenCalledWith(
-        moveSubTaskToTop({ id: 'subtask-1', parentId: 'parent-1' }),
-      );
-    });
-  });
-
-  describe('moveToBottom', () => {
-    it('should dispatch moveSubTaskToBottom for subtask', () => {
-      service.moveToBottom('subtask-1', 'parent-1', false);
-
-      expect(store.dispatch).toHaveBeenCalledWith(
-        moveSubTaskToBottom({ id: 'subtask-1', parentId: 'parent-1' }),
       );
     });
   });
