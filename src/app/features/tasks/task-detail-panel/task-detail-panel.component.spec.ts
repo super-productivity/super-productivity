@@ -1,6 +1,6 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { ComponentRef, NO_ERRORS_SCHEMA, signal, WritableSignal } from '@angular/core';
-import { EMPTY, of, Subject } from 'rxjs';
+import { EMPTY, of } from 'rxjs';
 import { TaskDetailPanelComponent } from './task-detail-panel.component';
 import { ClipboardImageService } from '../../../core/clipboard-image/clipboard-image.service';
 import { TaskAttachmentService } from '../task-attachment/task-attachment.service';
@@ -392,9 +392,8 @@ describe('TaskDetailPanelComponent', () => {
 
   describe('unset fields as chips', () => {
     // No translation loader is configured, so the translate pipe renders keys.
-    const DEADLINE_CHIP = 'F.TASK.ADDITIONAL_INFO.DEADLINE';
     const ATTACHMENT_CHIP = 'F.TASK.ADDITIONAL_INFO.ADD_ATTACHMENT';
-    const DEADLINE_CARD = 'F.TASK.ADDITIONAL_INFO.DEADLINE_DUE_BY';
+    const SET_DEADLINE_ROW = 'F.TASK.CMP.SET_DEADLINE';
     const TAG_CHIP = 'F.TAG.D_EDIT.LABEL';
 
     const chipTexts = (): string[] =>
@@ -410,30 +409,16 @@ describe('TaskDetailPanelComponent', () => {
         ),
       ).map((el) => el.textContent || '');
 
-    it('shows an unset deadline, attachments and tags as chips, not as cards', () => {
-      expect(chipTexts()).toEqual([
-        `flag${DEADLINE_CHIP}`,
-        `attachment${ATTACHMENT_CHIP}`,
-        `label${TAG_CHIP}`,
-      ]);
-      expect(cardTexts().some((t) => t.includes('flag'))).toBeFalse();
+    it('shows unset attachments and tags as chips, not as cards', () => {
+      expect(chipTexts()).toEqual([`attachment${ATTACHMENT_CHIP}`, `label${TAG_CHIP}`]);
       expect(cardTexts().some((t) => t.includes(ATTACHMENT_CHIP))).toBeFalse();
       expect(fixture.nativeElement.querySelector('tag-edit')).toBeNull();
     });
 
-    it('shows a set deadline as a card and drops its chip', () => {
-      componentRef.setInput('task', { ...MOCK_TASK, deadlineDay: '2026-12-24' });
-      fixture.detectChanges();
-
-      expect(chipTexts()).toEqual([`attachment${ATTACHMENT_CHIP}`, `label${TAG_CHIP}`]);
-      expect(cardTexts().some((t) => t.includes(DEADLINE_CARD))).toBeTrue();
-    });
-
-    it('shows a timed deadline as a card too', () => {
-      componentRef.setInput('task', { ...MOCK_TASK, deadlineWithTime: 1700000000000 });
-      fixture.detectChanges();
-
-      expect(chipTexts()).toEqual([`attachment${ATTACHMENT_CHIP}`, `label${TAG_CHIP}`]);
+    // The deadline keeps its row next to the schedule, where users look for it.
+    it('keeps an unset deadline as a row, not a chip', () => {
+      expect(cardTexts().some((t) => t.includes(SET_DEADLINE_ROW))).toBeTrue();
+      expect(chipTexts().some((t) => t.includes('flag'))).toBeFalse();
     });
 
     it('drops the attachment chip once the task has an attachment', () => {
@@ -443,13 +428,12 @@ describe('TaskDetailPanelComponent', () => {
       });
       fixture.detectChanges();
 
-      expect(chipTexts()).toEqual([`flag${DEADLINE_CHIP}`, `label${TAG_CHIP}`]);
+      expect(chipTexts()).toEqual([`label${TAG_CHIP}`]);
     });
 
-    it('hides the chip row when every field has a value', () => {
+    it('hides the chip row when attachments and tags have a value', () => {
       componentRef.setInput('task', {
         ...MOCK_TASK,
-        deadlineDay: '2026-12-24',
         attachments: [{ id: 'a1', type: 'LINK', path: 'https://example.com' }],
         tagIds: ['tag-1'],
       });
@@ -457,80 +441,6 @@ describe('TaskDetailPanelComponent', () => {
 
       expect(fixture.nativeElement.querySelector('.unset-fields')).toBeNull();
     });
-
-    it('opens the deadline dialog from its chip', () => {
-      const openSpy = spyOn(component, 'openDeadlineDialog');
-      const chip = (fixture.nativeElement as HTMLElement).querySelector(
-        '.unset-fields task-detail-item section',
-      ) as HTMLElement;
-      chip.click();
-      expect(openSpy).toHaveBeenCalled();
-    });
-
-    // The chip the dialog would restore focus to is gone once the deadline is
-    // set, which would strand arrow-key navigation on <body>.
-    it('focuses the new deadline row after a deadline is set from its chip', fakeAsync(() => {
-      const host = fixture.nativeElement as HTMLElement;
-      document.body.appendChild(host);
-      const afterClosed$ = new Subject<void>();
-      (TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>).open.and.returnValue({
-        afterClosed: () => afterClosed$,
-      } as unknown as ReturnType<MatDialog['open']>);
-
-      component.openDeadlineDialog();
-      componentRef.setInput('task', { ...MOCK_TASK, deadlineDay: '2026-12-24' });
-      fixture.detectChanges();
-      afterClosed$.next();
-      tick(150);
-
-      const deadlineRow = Array.from(
-        host.querySelectorAll('.wrapper > task-detail-item'),
-      ).find((el) => (el.textContent || '').includes(DEADLINE_CARD));
-      expect(deadlineRow).toBeDefined();
-      expect(document.activeElement).toBe(deadlineRow as Element);
-      host.remove();
-    }));
-
-    it('focuses the deadline chip after the deadline is removed from its row', fakeAsync(() => {
-      const host = fixture.nativeElement as HTMLElement;
-      document.body.appendChild(host);
-      componentRef.setInput('task', { ...MOCK_TASK, deadlineDay: '2026-12-24' });
-      fixture.detectChanges();
-      const removeBtn = host.querySelector('.wrapper > task-detail-item .quick-chip');
-      (removeBtn as HTMLElement).focus();
-
-      (removeBtn as HTMLElement).click();
-      componentRef.setInput('task', { ...MOCK_TASK });
-      fixture.detectChanges();
-      tick(150);
-
-      const deadlineChip = Array.from(
-        host.querySelectorAll('.unset-fields task-detail-item'),
-      ).find((el) => (el.textContent || '').includes(DEADLINE_CHIP));
-      expect(deadlineChip).toBeDefined();
-      expect(document.activeElement).toBe(deadlineChip as Element);
-      host.remove();
-    }));
-
-    it('leaves focus alone when it moved elsewhere after the deadline dialog closed', fakeAsync(() => {
-      const host = fixture.nativeElement as HTMLElement;
-      document.body.appendChild(host);
-      const afterClosed$ = new Subject<void>();
-      (TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>).open.and.returnValue({
-        afterClosed: () => afterClosed$,
-      } as unknown as ReturnType<MatDialog['open']>);
-      const attachmentChip = Array.from(
-        host.querySelectorAll('.unset-fields task-detail-item'),
-      ).find((el) => (el.textContent || '').includes(ATTACHMENT_CHIP)) as HTMLElement;
-
-      component.openDeadlineDialog();
-      afterClosed$.next();
-      attachmentChip.focus();
-      tick(150);
-
-      expect(document.activeElement).toBe(attachmentChip);
-      host.remove();
-    }));
 
     it('shows the tag row instead of its chip once the task has a tag', () => {
       componentRef.setInput('task', { ...MOCK_TASK, tagIds: ['tag-1'] });
@@ -885,10 +795,13 @@ describe('TaskDetailPanelComponent stale-focus guard', () => {
   }));
 
   describe('onItemKeyPress', () => {
-    let items: { focusEl: jasmine.Spy }[];
+    let items: { focusEl: jasmine.Spy; elementRef: { nativeElement: HTMLElement } }[];
 
     beforeEach(() => {
-      items = [{ focusEl: jasmine.createSpy() }, { focusEl: jasmine.createSpy() }];
+      items = [0, 1, 2].map(() => ({
+        focusEl: jasmine.createSpy(),
+        elementRef: { nativeElement: document.createElement('div') },
+      }));
       (component as unknown as { itemEls: () => unknown[] }).itemEls = () => items;
     });
 
@@ -908,6 +821,18 @@ describe('TaskDetailPanelComponent stale-focus guard', () => {
 
       expect(component.panelState.selectedItemIndex()).toBe(0);
       expect(items[1].focusEl).not.toHaveBeenCalled();
+    });
+
+    // Rows come and go (the tag chip becomes a row), so the stored index can
+    // point at another item than the one the key was pressed on.
+    it('moves on from the item the key was pressed on, not a stale index', () => {
+      const fromEl = items[1].elementRef.nativeElement;
+      fromEl.addEventListener('keydown', (ev) => component.onItemKeyPress(ev));
+
+      fromEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+
+      expect(component.panelState.selectedItemIndex()).toBe(2);
+      expect(items[2].focusEl).toHaveBeenCalled();
     });
   });
 });

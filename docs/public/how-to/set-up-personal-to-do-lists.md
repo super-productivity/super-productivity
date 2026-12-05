@@ -44,7 +44,7 @@ In **Make task recurring**, choose **After I complete it…** under **Repeats**.
 1. Create a project for the course, such as `Statistics exam`.
 2. Add one task per chapter.
    For the steps inside a chapter, open the task's details and click **Add subtask**.
-3. Add a task `Exam`, open its details, click **Deadline**, and pick the exam day.
+3. Add a task `Exam`, open its details, click **Set deadline**, and pick the exam day.
 4. For each chapter, open its details, click **Schedule Task**, and pick the day you want to study it.
 
 Each chapter appears in Today on the day you picked, and **Planner** shows the chapters day by day.

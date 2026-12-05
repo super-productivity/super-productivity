@@ -272,8 +272,7 @@
   // The task list's touch hit box; still compact next to the 48px rows.
   height: var(--s5);
   margin: 0;
-  // Narrow enough for all three chips to share one line on a typical phone;
-  // smaller screens or longer translations wrap.
+  // Same horizontal inset as the rows; long translations wrap to a second line.
   padding: 0 var(--s);
   // Clips the ripple to the rounded border.
   overflow: hidden;
