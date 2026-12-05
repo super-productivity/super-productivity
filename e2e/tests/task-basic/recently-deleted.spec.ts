@@ -79,7 +79,9 @@ test.describe('Recently deleted', () => {
     await expectRecentlyDeletedStoredCount(page, 1);
 
     await page.goto('/#/search');
-    await page.locator('search-page .search-field input').fill(title);
+    const searchInput = page.locator('search-page .search-field input');
+    await expect(searchInput).toBeFocused();
+    await searchInput.fill(title);
     const result = page.locator('search-page mat-list-item').filter({ hasText: title });
     await expect(result).toHaveCount(1);
     await expect(result).toContainText('Deleted');

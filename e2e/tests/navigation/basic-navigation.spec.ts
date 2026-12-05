@@ -25,15 +25,13 @@ test.describe('Basic Navigation', () => {
     await page.goto('/#/tag/TODAY/worklog');
     await page.waitForLoadState('networkidle');
     await expect(page).toHaveURL(/\/#\/tag\/TODAY\/worklog/);
-    // fresh profile has no tracked time, so History shows the empty-state sentence
-    await expect(page.locator('history .no-time-tracked')).toBeVisible();
+    await expect(page.locator('history .total-time')).toBeVisible();
 
     // Legacy Quick History route now also opens the unified History view
     await page.goto('/#/tag/TODAY/quick-history');
     await page.waitForLoadState('networkidle');
     await expect(page).toHaveURL(/\/#\/tag\/TODAY\/quick-history/);
-    // fresh profile has no tracked time, so History shows the empty-state sentence
-    await expect(page.locator('history .no-time-tracked')).toBeVisible();
+    await expect(page.locator('history .total-time')).toBeVisible();
 
     // Navigate to metrics
     await page.goto('/#/tag/TODAY/metrics');
