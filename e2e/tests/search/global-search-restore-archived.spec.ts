@@ -25,7 +25,9 @@ const finishDay = async (page: Page): Promise<void> => {
 const searchIncludingCompleted = async (page: Page, term: string): Promise<Locator> => {
   await page.keyboard.press('Shift+F');
   await expect(page).toHaveURL(/\/#\/search$/);
-  await page.locator('search-page .search-field input').fill(term);
+  const searchInput = page.locator('search-page .search-field input');
+  await expect(searchInput).toBeFocused();
+  await searchInput.fill(term);
   await page.locator('search-page .include-completed-toggle input').check();
   return page.locator('search-page mat-list-item').filter({ hasText: term });
 };
