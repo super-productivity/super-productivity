@@ -1,5 +1,6 @@
 /* global FetchEvent */
-// Service worker entry point: Angular's ngsw-worker plus one transport fix.
+// Service worker entry point: Angular's ngsw-worker plus two transport fixes
+// (blob-backed cached bodies; real network errors for cross-origin requests).
 //
 // ngsw answers each prefetched asset with the Response that cache.match()
 // returned. Chromium streams that body to the page through a data pipe, and a

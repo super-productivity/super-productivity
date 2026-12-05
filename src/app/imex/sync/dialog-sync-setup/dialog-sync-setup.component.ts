@@ -49,6 +49,8 @@ const SAFE_START_DIAGNOSTICS = new Set([
   'SocketTimeoutException',
   'ConnectException',
   'SSLHandshakeException',
+  'SSLPeerUnverifiedException',
+  'SSLProtocolException',
   'NSURLErrorDomain',
   'NETWORK_ERROR',
   'TIMEOUT_ERROR',
