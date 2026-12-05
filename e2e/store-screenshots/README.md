@@ -33,6 +33,9 @@ npx playwright test --config e2e/playwright.store-screenshots.config.ts \
 | `SCREENSHOT_BASE_DATE=2026-05-06T09:30:00`                 | Pin the "today" anchor used by the seed builder. Default is a Wednesday well clear of midnight in CI timezones.                           |
 | `SP_SCREENSHOT_BG_DARK_URL` / `SP_SCREENSHOT_BG_LIGHT_URL` | Override the default Unsplash backgrounds (e.g. point to a vendored asset for offline / privacy-sensitive runs).                          |
 | `SP_SCREENSHOT_BG_DISABLE=1`                               | Drop background images entirely (set by `screenshots:flathub`).                                                                           |
+| `SP_SCREENSHOT_BG_BLUR=<px>`                               | Blur the background images.                                                                                                               |
+| `SP_SCREENSHOT_BG_DIR=<dir>`                               | Serve `https://bg.local/<file>` background URLs from a local folder (landing scenes/phone only).                                          |
+| `SP_SCREENSHOT_LANDING_SCENES=1`                           | Enable the optional website scenes/phone specs (`--project=landingScenes`, `landingCalm`, `landingPhone`).                                |
 | `SP_SCREENSHOT_BG_OVERLAY_OPACITY=80`                      | Drives the per-context "Darken/lighten background image for better contrast" slider (0–99). Default 80 for screenshots vs. 20 in the app. |
 | `SP_SCREENSHOTS_STORE=flathub`                             | Restrict post-processing to one store rule. Used by `screenshots:build:flathub` so Linux captures do not regenerate Mac App Store output. |
 

@@ -16,6 +16,7 @@ import {
   gotoAndSettle,
 } from '../../helpers';
 import type { Page } from '@playwright/test';
+import { markDone, startTimer } from './landing-helpers';
 
 const RUNNING_TASK = 't-pr-review';
 const DONE_TASK_TITLE = 'Water balcony plants';
@@ -28,32 +29,13 @@ const TRACKED_TODAY = [
 /** How long the timer has been running at capture time ("Without break"). */
 const SESSION_MS = 12 * 60_000;
 
-const markDone = async (page: Page, title: string): Promise<void> => {
-  const task = page.locator('task').filter({ hasText: title }).first();
-  // Done state is persisted, so it survives the theme reload; only toggle once.
-  if (await task.evaluate((el) => el.classList.contains('isDone'))) return;
-  await task.hover();
-  await task.locator('done-toggle').click();
-  await page.locator('task.isDone').filter({ hasText: title }).first().waitFor();
-};
-
-const startTimer = async (page: Page): Promise<void> => {
-  const task = page.locator(`task[data-task-id="${RUNNING_TASK}"]`).first();
-  if (await task.evaluate((el) => el.classList.contains('isCurrent'))) return;
-  await task.hover();
-  await task.locator('.start-task-btn').click();
-  await page.locator(`task.isCurrent[data-task-id="${RUNNING_TASK}"]`).waitFor();
-  // The click leaves keyboard focus on the row, which draws a selection outline.
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-};
-
 /** Tracked time is kept in memory only, so it is re-applied after every reload. */
 const stageDay = async (page: Page): Promise<void> => {
   await gotoAndSettle(page, '/#/tag/TODAY/tasks');
   await page.locator('task').first().waitFor({ state: 'visible' });
   await markDone(page, DONE_TASK_TITLE);
   await addTrackedTime(page, TRACKED_TODAY);
-  await startTimer(page);
+  await startTimer(page, RUNNING_TASK);
   await page.clock.runFor(SESSION_MS);
   await page.waitForTimeout(500);
 };

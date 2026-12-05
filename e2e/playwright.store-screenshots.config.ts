@@ -80,8 +80,29 @@ export default defineConfig({
     // UI legible when the site scales it down. 1000×720 CSS @2x → 2000×1440.
     {
       name: 'landingHero',
-      testMatch: /scenarios\/landing\/.+\.spec\.ts$/,
+      testMatch: /scenarios\/landing\/hero\.spec\.ts$/,
       use: { viewport: { width: 1000, height: 720 }, deviceScaleFactor: 2 },
+    },
+    // Optional website scenes + phone shot (opt-in via SP_SCREENSHOT_LANDING_SCENES=1).
+    {
+      name: 'landingScenes',
+      testMatch: /scenarios\/landing\/scenes\.spec\.ts$/,
+      use: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 },
+    },
+    {
+      name: 'landingCalm',
+      testMatch: /scenarios\/landing\/scenes\.spec\.ts$/,
+      use: { viewport: { width: 1000, height: 720 }, deviceScaleFactor: 2 },
+    },
+    {
+      name: 'landingPhone',
+      testMatch: /scenarios\/landing\/phone\.spec\.ts$/,
+      use: {
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 3,
+        isMobile: true,
+        hasTouch: true,
+      },
     },
   ],
 
