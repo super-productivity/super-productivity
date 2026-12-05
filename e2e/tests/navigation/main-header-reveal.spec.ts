@@ -1,5 +1,6 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import type { Page } from '@playwright/test';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 /**
  * The action row keeps whatever scroll it was left with, so the two moments
@@ -14,7 +15,7 @@ import type { Page } from '@playwright/test';
  *   scrolled behind the start edge, a running timer's pause control is
  *   invisible, and the start fade can land on the group gap and say nothing.
  *
- * Widths here are chosen so the row genuinely overflows (~60-80px at 720px
+ * Widths here are chosen so the row genuinely overflows (~60px at 630px
  * with the default side nav), which is what makes the reveal observable.
  */
 
@@ -33,11 +34,11 @@ test.describe('main header action-row reveal', () => {
     workViewPage,
   }) => {
     await workViewPage.waitForTaskList();
-    await page.setViewportSize({ width: 720, height: 860 });
+    await page.setViewportSize({ width: 630, height: 860 });
 
     // Playwright's actionability scroll parks the row wherever it needs to be
     // to click; the panel's width animation then shrinks the row under it.
-    await page.locator('.e2e-toggle-notes-btn').first().click();
+    await toggleSidePanel(page, 'notes');
     await expect(page.locator('right-panel.isOpen')).toBeVisible();
     await expect(page.locator('right-panel.isPanelAnimating')).toHaveCount(0);
 
@@ -46,7 +47,7 @@ test.describe('main header action-row reveal', () => {
     await expect(async () => {
       const seated = await page.evaluate(() => {
         const el = document.querySelector('.action-nav-scroll') as HTMLElement;
-        const btn = document.querySelector('.e2e-toggle-notes-btn') as HTMLElement;
+        const btn = document.querySelector('.e2e-side-panel-trigger') as HTMLElement;
         const s = el.getBoundingClientRect();
         const b = btn.getBoundingClientRect();
         return b.left >= s.left - 1 && b.right <= s.right + 1;
@@ -61,7 +62,7 @@ test.describe('main header action-row reveal', () => {
     taskPage,
   }) => {
     await workViewPage.waitForTaskList();
-    await page.setViewportSize({ width: 720, height: 860 });
+    await page.setViewportSize({ width: 630, height: 860 });
     await workViewPage.addTask('track me');
 
     // Park the row at its end, the state in which the play button is hidden

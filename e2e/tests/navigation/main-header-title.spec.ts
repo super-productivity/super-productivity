@@ -1,5 +1,6 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import type { Page } from '@playwright/test';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 /**
  * How the header divides a row that is too narrow for everything in it (#9480).
@@ -33,7 +34,7 @@ const createClickCounter = async (page: Page, title: string): Promise<void> => {
 };
 
 const openNotesPanel = async (page: Page): Promise<void> => {
-  await page.locator('.e2e-toggle-notes-btn').first().click();
+  await toggleSidePanel(page, 'notes');
   await expect(page.locator('right-panel.isOpen')).toBeVisible();
   await expect(page.locator('right-panel.isPanelAnimating')).toHaveCount(0);
 };

@@ -14,6 +14,7 @@ import {
   countLocalRepairOps,
   getStoreSummary,
 } from '../../utils/audit-error-paths-helpers';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 /**
  * The tag is gone from the store and no task still references it. Chip text
@@ -423,12 +424,10 @@ test.describe('@supersync SuperSync Models', () => {
       await clientB.page.waitForLoadState('networkidle');
 
       // Verify Note
-      const toggleNotesBtn = clientB.page.locator('.e2e-toggle-notes-btn');
-      if (await toggleNotesBtn.isVisible()) {
-        await toggleNotesBtn.click();
-      }
-
       const notesWrapper = clientB.page.locator('notes');
+      if (!(await notesWrapper.isVisible())) {
+        await toggleSidePanel(clientB.page, 'notes');
+      }
       await expect(notesWrapper).toBeVisible();
       await expect(notesWrapper).toContainText(noteContent);
     } finally {

@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { touchPan } from '../../utils/touch-pan';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 // The panel's own preview of a task dragged in from a list, at the time under
 // the pointer. CDK's preview is hidden over the panel, so if this one is not on
@@ -28,7 +29,7 @@ const openPanelWithTask = async (
   await page.goto('/#/tag/TODAY/tasks');
   await workViewPage.waitForTaskList();
   await workViewPage.addTask('Drag into schedule 1h');
-  await page.locator('.e2e-toggle-schedule-day-panel').first().click();
+  await toggleSidePanel(page, 'schedule');
   const panel = page.locator('right-panel .side');
   await expect(page.locator('schedule-day-panel schedule-week')).toBeVisible();
   const task = page.locator('task').filter({ hasText: 'Drag into schedule' }).first();

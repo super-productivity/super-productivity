@@ -156,16 +156,9 @@
              must not render them as well. Rendering
              both put the same plugin button in two places on a phone at once. -->
         @if (!hasBottomNav()) {
-          <plugin-side-panel-btns
-            class="secondary-header-action"
-          ></plugin-side-panel-btns>
-
           <desktop-panel-buttons
             class="secondary-header-action"
             [kb]="kb"
-            [isShowScheduleDayPanel]="isShowScheduleDayPanel()"
-            [isShowIssuePanel]="isShowIssuePanel()"
-            [isShowNotes]="isShowNotes()"
           ></desktop-panel-buttons>
         }
       }

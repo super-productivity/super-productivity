@@ -1,5 +1,6 @@
 import type { Locator, Page, Route } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 /**
  * Regression for https://github.com/super-productivity/super-productivity/issues/10155
@@ -15,7 +16,6 @@ import { expect, test } from '../../fixtures/test.fixture';
  * control's does.
  */
 
-const PANEL_BTN = '.e2e-toggle-issue-provider-panel';
 const DAV_ROOT = '/e2e-caldav/';
 const CAL_HREF = `${DAV_ROOT}cal/`;
 const UNDO_HREF = `${CAL_HREF}undo.ics`;
@@ -119,8 +119,7 @@ const stubCaldav = async (
 };
 
 const setUpCaldavProvider = async (page: Page): Promise<void> => {
-  await page.waitForSelector(PANEL_BTN, { state: 'visible' });
-  await page.click(PANEL_BTN);
+  await toggleSidePanel(page, 'issues');
   await page.waitForSelector('mat-tab-group', { state: 'visible' });
   await page.click('mat-tab-group .mat-mdc-tab:last-child');
   await page.waitForSelector('issue-provider-setup-overview', { state: 'visible' });

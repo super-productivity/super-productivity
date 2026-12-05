@@ -1,6 +1,7 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { BasePage } from './base.page';
 import { fillMarkdownEditor, markdownEditor } from '../utils/markdown-editor';
+import { toggleSidePanel } from '../utils/side-panel';
 
 export const isProjectTasksRoute = (url: string): boolean =>
   /\/#\/project\/[^/]+\/tasks(?:[/?#]|$)/.test(url);
@@ -412,13 +413,13 @@ export class ProjectPage extends BasePage {
     const workView = this.page.locator('work-view').first();
     await workView.waitFor({ state: 'attached', timeout: 15000 });
 
-    // First ensure notes section is visible by clicking toggle if needed
-    const toggleNotesBtn = this.page.locator('.e2e-toggle-notes-btn');
-    const isToggleBtnVisible = await toggleNotesBtn
+    // First ensure notes section is visible by toggling it if needed
+    const isNotesOpen = await this.page
+      .locator('notes')
       .isVisible({ timeout: 2000 })
       .catch(() => false);
-    if (isToggleBtnVisible) {
-      await toggleNotesBtn.click();
+    if (!isNotesOpen) {
+      await toggleSidePanel(this.page, 'notes');
       // Wait for notes section to appear after toggle
       await this.page.locator('notes').waitFor({ state: 'visible', timeout: 5000 });
     }
@@ -588,9 +589,7 @@ export class ProjectPage extends BasePage {
 
     if (!isNotesVisible) {
       // Toggle the notes panel
-      const toggleBtn = this.page.locator('.e2e-toggle-notes-btn');
-      await toggleBtn.waitFor({ state: 'visible' });
-      await toggleBtn.click();
+      await toggleSidePanel(this.page, 'notes');
       await notesWrapper.waitFor({ state: 'visible', timeout: 5000 });
     }
 

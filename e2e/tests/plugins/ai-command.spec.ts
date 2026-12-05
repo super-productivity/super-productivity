@@ -6,7 +6,9 @@ import {
   waitForPluginAssets,
   waitForPluginManagementInit,
 } from '../../helpers/plugin-test.helpers';
+import { toggleSidePanel } from '../../utils/side-panel';
 
+const PLUGIN_PANEL = { plugin: 'AI Command' };
 const PLUGIN_IFRAME = 'plugin-index iframe';
 
 type SentTask = { id: string; title: string; selected?: true };
@@ -57,7 +59,7 @@ test.describe('AI Command plugin', () => {
   test('a rejected API key shows an error in the side panel', async ({ page }) => {
     await reject401(page);
     await page.goto('/#/tag/TODAY/tasks');
-    await page.locator('.plugin-side-panel-btn').first().click();
+    await toggleSidePanel(page, PLUGIN_PANEL);
     await askWithBadKey(page.frameLocator('plugin-panel-container iframe'));
   });
 
@@ -98,7 +100,7 @@ test.describe('AI Command plugin', () => {
   };
 
   const openPanelAndAsk = async (page: Page, request: string): Promise<FrameLocator> => {
-    await page.locator('.plugin-side-panel-btn').first().click();
+    await toggleSidePanel(page, PLUGIN_PANEL);
     const panel = page.frameLocator('plugin-panel-container iframe');
     await panel.locator('input[type="password"]').fill('sk-ant-test');
     await panel.getByRole('button', { name: 'Turn on' }).click();
@@ -116,7 +118,6 @@ test.describe('AI Command plugin', () => {
     await workViewPage.waitForTaskList();
     await workViewPage.addTask('Alpha task');
     await workViewPage.addTask('Bravo task');
-    const sidePanelBtn = page.locator('.plugin-side-panel-btn').first();
     const panel = await openPanelAndAsk(page, 'alpha bravo');
 
     const rows = panel.locator('li.row');
@@ -143,9 +144,9 @@ test.describe('AI Command plugin', () => {
     await expect(alpha).toHaveClass(/off/);
 
     // Closing the panel drops its iframe; reopening shows the same list.
-    await sidePanelBtn.click();
+    await toggleSidePanel(page, PLUGIN_PANEL);
     await expect(page.locator('plugin-panel-container iframe')).toHaveCount(0);
-    await sidePanelBtn.click();
+    await toggleSidePanel(page, PLUGIN_PANEL);
     await expect(bravo).toBeVisible();
     await expect(alpha).toHaveClass(/off/);
 

@@ -14,6 +14,7 @@ import {
 import { waitForAppReady } from '../../utils/waits';
 import { readMigratedState } from '../../utils/legacy-migration-helpers';
 import { serveReleasedClientAssets } from '../../utils/released-client-assets';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 // Seeds and witnesses use the established store fixture path. Both conflicted
 // operations MUST come from the real panel drag and editor or pinned search.
@@ -125,7 +126,7 @@ const sync = async (client: SimulatedE2EClient): Promise<void> => {
 };
 const openPanel = async (page: Page): Promise<void> => {
   if (!(await page.locator('issue-panel').isVisible())) {
-    await page.locator('.e2e-toggle-issue-provider-panel:visible').click();
+    await toggleSidePanel(page, 'issues');
   }
   await expect(page.locator('issue-panel [role="tab"]')).toHaveCount(4);
 };

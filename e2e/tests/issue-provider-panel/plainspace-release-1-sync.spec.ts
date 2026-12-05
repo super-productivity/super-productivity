@@ -9,6 +9,7 @@ import {
   waitForPollAfter,
 } from '../../utils/plainspace-fake';
 import { deleteTaskViaContextMenu } from '../../utils/recently-deleted-helpers';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 // Release 1 of the multi-user collaboration plan
 // (docs/plans/2026-10-21-multi-user-collaboration.md): per-field pull,
@@ -417,7 +418,7 @@ test.describe('Plainspace Release 1 sync', () => {
     expect(server.patches.slice(1).map((p) => p.body)).toEqual([{ done: true }]);
     expect(server.tasks.get(TASK_ID)!.title).toBe('Buy tent');
 
-    await page.locator('.e2e-toggle-issue-provider-panel').click();
+    await toggleSidePanel(page, 'issues');
     const tooOld = page.locator('plainspace-reconnect-notice .callout', {
       hasText: 'too old to sync titles and times',
     });

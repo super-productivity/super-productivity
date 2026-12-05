@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 // The panel can open while plugins are still loading. Once the GitHub plugin
 // registers, the configured provider must stop showing as not installed.
@@ -11,14 +12,14 @@ test('a GitHub provider recovers when its plugin registers after the panel opene
   await page.route('https://api.github.com/**', (route) =>
     route.fulfill({ json: { items: [] } }),
   );
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   await page.locator('issue-panel .mat-mdc-tab').last().click();
   await page.getByRole('button', { name: 'GitHub Issues', exact: true }).click();
   const dialog = page.locator('dialog-edit-issue-provider');
   await dialog.locator('input[id*="repo"]').fill('e2e/panel');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   await page.evaluate(() =>
     (
       window as unknown as {
@@ -47,7 +48,7 @@ test('a GitHub provider recovers when its plugin registers after the panel opene
     await page.reload();
     await workViewPage.waitForTaskList();
     await expect.poll(() => isManifestRequested).toBe(true);
-    await page.locator('.e2e-toggle-issue-provider-panel').click();
+    await toggleSidePanel(page, 'issues');
     await page.locator('issue-panel .mat-mdc-tab').first().click();
     await expect(page.locator('issue-panel')).toContainText('is not installed');
 

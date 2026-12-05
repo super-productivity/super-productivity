@@ -21,12 +21,9 @@ import { filter, map } from 'rxjs/operators';
 import { LayoutService } from '../layout/layout.service';
 import { PluginBridgeService } from '../../plugins/plugin-bridge.service';
 import { PluginIconComponent } from '../../plugins/ui/plugin-icon/plugin-icon.component';
+import { SidePanelEntriesService } from '../side-panel-menu/side-panel-entries.service';
+import { SidePanelMenuComponent } from '../side-panel-menu/side-panel-menu.component';
 import { Store } from '@ngrx/store';
-import { togglePluginPanel } from '../layout/store/layout.actions';
-import {
-  selectActivePluginId,
-  selectIsShowPluginPanel,
-} from '../layout/store/layout.reducer';
 import { TODAY_TAG } from '../../features/tag/tag.const';
 import { T } from '../../t.const';
 import { WorkContextService } from '../../features/work-context/work-context.service';
@@ -55,6 +52,7 @@ import { selectAllBoards } from '../../features/boards/store/boards.selectors';
     TranslateModule,
     PluginIconComponent,
     LongPressDirective,
+    SidePanelMenuComponent,
   ],
   templateUrl: './mobile-bottom-nav.component.html',
   styleUrls: ['./mobile-bottom-nav.component.scss'],
@@ -82,26 +80,15 @@ export class MobileBottomNavComponent {
   // Output events
   toggleMobileNavEvent = output<void>();
 
-  // Plugin-related signals
-  readonly sidePanelButtons = this._pluginBridge.sidePanelButtons;
-  readonly activePluginId = toSignal(this._store.select(selectActivePluginId));
-  readonly isShowPluginPanel = toSignal(this._store.select(selectIsShowPluginPanel));
+  /**
+   * Below 600px this nav is the *only* route to every right-panel toggle --
+   * `desktop-panel-buttons` is not rendered there at all -- so it lists every
+   * entry of the shared panel list, menu or lone button alike.
+   */
+  readonly panels = inject(SidePanelEntriesService);
+
   readonly hasProjectBacklog = toSignal(
     this._workContextService.activeWorkContext$.pipe(map((ac) => ac.isEnableBacklog)),
-  );
-
-  // Panel state signals from layout service
-  readonly isShowNotes = this._layoutService.isShowNotes;
-  readonly isShowIssuePanel = this._layoutService.isShowIssuePanel;
-  readonly isShowScheduleDayPanel = this._layoutService.isShowScheduleDayPanel;
-  readonly isIssuesPanelEnabled = computed(
-    () => this._globalConfigService.appFeatures().isIssuesPanelEnabled,
-  );
-  readonly isProjectNotesEnabled = computed(
-    () => this._globalConfigService.appFeatures().isProjectNotesEnabled,
-  );
-  readonly isScheduleDayPanelEnabled = computed(
-    () => this._globalConfigService.appFeatures().isSchedulerEnabled,
   );
 
   // Second slot: configurable destination, Planner by default (#7637).
@@ -139,25 +126,6 @@ export class MobileBottomNavComponent {
   private readonly _slotButton = viewChild('slotButton', { read: ElementRef });
   // A long-press must not also navigate when the press ends in a click.
   private _isSlotMenuGesture = false;
-
-  /**
-   * Below 600px this menu is the *only* route to every right-panel toggle --
-   * `desktop-panel-buttons` is not rendered there at all. So every enabled
-   * panel must be listed here and must count towards showing the button:
-   * schedule was in neither, and `toggleScheduleDayPanel()` has no other
-   * caller and no keyboard shortcut, so the panel was simply unreachable on a
-   * phone.
-   *
-   * With exactly one entry the menu is skipped and that entry is rendered as
-   * the nav button itself.
-   */
-  readonly sidePanelItemCount = computed(
-    () =>
-      this.sidePanelButtons().length +
-      (this.isScheduleDayPanelEnabled() ? 1 : 0) +
-      (this.isIssuesPanelEnabled() ? 1 : 0) +
-      (this.isProjectNotesEnabled() ? 1 : 0),
-  );
 
   // Navigation methods
   showAddTaskBar(): void {
@@ -217,31 +185,5 @@ export class MobileBottomNavComponent {
     } else {
       slot.onClick();
     }
-  }
-
-  // Panel methods
-  onPluginButtonClick(button: {
-    pluginId: string;
-    onClick?: () => void;
-    label?: string;
-    icon?: string;
-  }): void {
-    this._store.dispatch(togglePluginPanel(button.pluginId));
-
-    if (button.onClick) {
-      button.onClick();
-    }
-  }
-
-  toggleIssuePanel(): void {
-    this._layoutService.toggleAddTaskPanel();
-  }
-
-  toggleNotes(): void {
-    this._layoutService.toggleNotes();
-  }
-
-  toggleScheduleDayPanel(): void {
-    this._layoutService.toggleScheduleDayPanel();
   }
 }

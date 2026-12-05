@@ -2,6 +2,7 @@ import { Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import type { RootState } from '../../../src/app/root-store/root-state';
 import type { Task } from '../../../src/app/features/tasks/task.model';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 const state = (page: Page): Promise<RootState> =>
   page.evaluate(() => {
@@ -53,7 +54,7 @@ const setup = async (page: Page): Promise<void> => {
       json: route.request().url().includes('/search/issues') ? { items: [issue] } : issue,
     });
   });
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   await page.locator('issue-panel .mat-mdc-tab').last().click();
   await page.getByRole('button', { name: 'GitHub Issues', exact: true }).click();
   const dialog = page.locator('dialog-edit-issue-provider');

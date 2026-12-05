@@ -1,7 +1,6 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { expectNoGlobalError } from '../../utils/assertions';
-
-const PANEL_BTN = '.e2e-toggle-issue-provider-panel';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 test.describe('Issue Provider Panel', () => {
   test('should render after reload without waiting for browser idle', async ({
@@ -17,7 +16,7 @@ test.describe('Issue Provider Panel', () => {
     });
     await page.reload();
     await workViewPage.waitForTaskList();
-    await page.locator(`${PANEL_BTN}:visible`).click();
+    await toggleSidePanel(page, 'issues');
     await expect(page.locator('issue-panel')).toBeVisible();
     await expect(page.locator('issue-provider-setup-overview')).toBeVisible();
   });
@@ -26,8 +25,7 @@ test.describe('Issue Provider Panel', () => {
     // Wait for work view to be ready
     await workViewPage.waitForTaskList();
 
-    await page.waitForSelector(PANEL_BTN, { state: 'visible' });
-    await page.click(PANEL_BTN);
+    await toggleSidePanel(page, 'issues');
     await page.waitForSelector('mat-tab-group', { state: 'visible' });
     // Click on the last tab (add tab) which contains the issue-provider-setup-overview
     await page.click('mat-tab-group .mat-mdc-tab:last-child');

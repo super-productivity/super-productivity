@@ -124,7 +124,7 @@ export class PluginRunner {
             label: pluginDisplayName,
             icon: manifest.icon || 'extension',
             onClick: () => {
-              // No-op: the side panel toggle is handled by PluginSidePanelBtnsComponent
+              // No-op: the side panel toggle is handled by SidePanelEntriesService
               // showIndexHtmlAsView() would navigate to full-screen which is not what we want
             },
           });

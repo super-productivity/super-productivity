@@ -9,6 +9,7 @@ import {
   successfulPolls,
   waitForPollAfter,
 } from '../../utils/plainspace-fake';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 // Release 2 of the multi-user collaboration plan
 // (docs/plans/2026-10-21-multi-user-collaboration.md § Scheduled time): the
@@ -213,7 +214,7 @@ test.describe('Plainspace Release 2: scheduled time', () => {
       }),
     ).toBeVisible();
     // A state conflict, not an old server: the provider shows no notice.
-    await page.locator('.e2e-toggle-issue-provider-panel').click();
+    await toggleSidePanel(page, 'issues');
     await expect(
       page.locator('plainspace-reconnect-notice .callout', { hasText: 'too old' }),
     ).toHaveCount(0);
@@ -246,7 +247,7 @@ test.describe('Plainspace Release 2: scheduled time', () => {
     expect(server.patches.slice(1).map((p) => p.body)).toEqual([{ done: true }]);
     expect(server.tasks.get(TASK_ID)!.scheduledAt).toBeNull();
 
-    await page.locator('.e2e-toggle-issue-provider-panel').click();
+    await toggleSidePanel(page, 'issues');
     const tooOld = page.locator('plainspace-reconnect-notice .callout', {
       hasText: 'too old',
     });

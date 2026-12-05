@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 // #9900: CalendarIntegrationService swallowed the HttpErrorResponse, so the
 // setup dialog could only say "Connection failed". Preserve the reason but
@@ -15,7 +16,7 @@ test('calendar connection failure shows the HTTP status without exposing its URL
     await route.fulfill({ status: 401, body: 'Unauthorized' });
   });
 
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   await page.locator('mat-tab-group .mat-mdc-tab:last-child').click();
   await page.getByRole('button', { name: 'Other (iCal)' }).click();
   const dialog = page.locator('dialog-edit-issue-provider');

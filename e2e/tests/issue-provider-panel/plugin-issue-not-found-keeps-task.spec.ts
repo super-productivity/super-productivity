@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 // v20.0.0 moved GitLab to the plugin adapter, which deleted a linked task
 // without tracked time as soon as a refresh got a 404. GitLab also answers 404
@@ -37,7 +38,7 @@ test('plugin issue refresh 404 keeps the linked task until the user deletes it',
     });
   });
 
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   await page.locator('issue-panel .mat-mdc-tab').last().click();
   await page.getByRole('button', { name: 'GitHub Issues', exact: true }).click();
   const dialog = page.locator('dialog-edit-issue-provider');
@@ -52,7 +53,7 @@ test('plugin issue refresh 404 keeps the linked task until the user deletes it',
     .getByRole('button')
     .first()
     .click();
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   const task = taskPage.getTaskByText('#42 Linked issue');
   await expect(task).toBeVisible();
   const taskId = await task.getAttribute('data-task-id');

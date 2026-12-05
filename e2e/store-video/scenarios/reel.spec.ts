@@ -38,6 +38,7 @@ import {
   showOverlay,
 } from '../../video-kit';
 import { LOGOS } from '../logos';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 const VARIANT = process.env.REEL_VARIANT ?? '';
 /** Variants this choreography serves; '' is the default reel. */
@@ -82,10 +83,8 @@ test.describe('@video reel', () => {
     // ── Pre-roll (trimmed off the gif) ────────────────────────────────────
     await page.goto('/#/tag/TODAY/tasks');
     await page.locator('task').first().waitFor({ state: 'visible', timeout: 15_000 });
-    const scheduleBtn = page.locator('.e2e-toggle-schedule-day-panel').first();
     if (!isShorts) {
-      await expect(scheduleBtn).toBeVisible();
-      await scheduleBtn.click();
+      await toggleSidePanel(page, 'schedule');
       await expect(page.locator('schedule-day-panel').first()).toBeVisible({
         timeout: 5_000,
       });
@@ -256,8 +255,7 @@ test.describe('@video reel', () => {
       async () => {
         if (!isShorts) void b2!.hide();
         if (!isShorts) {
-          await expect(scheduleBtn).toBeVisible();
-          await scheduleBtn.click();
+          await toggleSidePanel(page, 'schedule');
         }
         if (capturedTaskId) {
           await page.evaluate((id) => {

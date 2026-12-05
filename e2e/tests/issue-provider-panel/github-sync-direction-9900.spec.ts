@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 // #9900: refreshing a plugin issue used the import mapping and then raw issue
 // fields, overwriting task fields even when their sync direction was off.
@@ -31,7 +32,7 @@ test('GitHub refresh respects disabled title sync while still pulling status', a
     });
   });
 
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   await page.locator('issue-panel .mat-mdc-tab').last().click();
   await page.getByRole('button', { name: 'GitHub Issues', exact: true }).click();
   const dialog = page.locator('dialog-edit-issue-provider');
@@ -49,7 +50,7 @@ test('GitHub refresh respects disabled title sync while still pulling status', a
     .getByRole('button')
     .first()
     .click();
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   const task = taskPage.getTaskByText('#9900 Original issue');
   await expect(task).toBeVisible();
   await expect(task).not.toHaveClass(/isDone/);

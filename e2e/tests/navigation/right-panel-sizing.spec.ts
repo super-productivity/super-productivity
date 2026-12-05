@@ -1,5 +1,6 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import type { Page } from '@playwright/test';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 /**
  * The right panel shares one row with everything to its left, so its width is
@@ -34,7 +35,7 @@ test.describe('right panel sizing', () => {
   }) => {
     await workViewPage.waitForTaskList();
     await page.setViewportSize({ width: 1200, height: 860 });
-    await page.locator('.e2e-toggle-notes-btn').first().click();
+    await toggleSidePanel(page, 'notes');
     await expect(page.locator('right-panel.isOpen')).toBeVisible();
     await expect(page.locator('right-panel.isPanelAnimating')).toHaveCount(0);
 
@@ -57,7 +58,7 @@ test.describe('right panel sizing', () => {
   }) => {
     await workViewPage.waitForTaskList();
     await page.setViewportSize({ width: 1200, height: 860 });
-    await page.locator('.e2e-toggle-notes-btn').first().click();
+    await toggleSidePanel(page, 'notes');
     await expect(page.locator('right-panel.isOpen')).toBeVisible();
     await expect(page.locator('right-panel.isPanelAnimating')).toHaveCount(0);
     const before = (await measure(page)).panel;

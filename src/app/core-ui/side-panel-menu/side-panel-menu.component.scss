@@ -1,0 +1,8 @@
+// Same shortcut hint as the task menus, so every menu shows keys alike.
+@use '../../features/tasks/menu-item-styles';
+
+// No box of its own: the menu renders in an overlay, and an empty flex item
+// would still take a gap slot in the row that hosts it.
+:host {
+  display: none;
+}

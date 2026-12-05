@@ -13,10 +13,13 @@ The Schedule is off on a new install, so the first step switches it on.
 
 ## Turn on the Schedule
 
+> [!NOTE]
+> Not released yet: the side panel button in the desktop header ships in the first stable release after v20.2.0.
+
 1. Open **Settings → General**.
 2. Under **App Features**, switch on **Schedule**.
 
-**Schedule** appears in the side menu, and a **Schedule** button appears in the header, or in the bottom bar on a phone.
+**Schedule** appears in the side menu and in the header's side panel menu, or in the bottom bar on a phone.
 
 ## Estimate the tasks
 

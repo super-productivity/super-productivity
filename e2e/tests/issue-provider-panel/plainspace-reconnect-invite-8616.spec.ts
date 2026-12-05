@@ -5,6 +5,7 @@ import {
   openProviderTab,
   providerToken,
 } from '../../utils/plainspace-fake';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 // Plainspace has no E2E harness in this repo, so its integration API is stubbed
 // here with a small stateful fake that answers with the real wire shapes (`SPTask`,
@@ -185,7 +186,7 @@ test.describe('Plainspace Release 0', () => {
     await expect
       .poll(() => server.abortedTaskRequests, { timeout: 30000 })
       .toBeGreaterThan(0);
-    await page.locator('.e2e-toggle-issue-provider-panel').click();
+    await toggleSidePanel(page, 'issues');
     await expect(page.locator('issue-panel')).toBeVisible();
     const reconnectNotice = activeTab(page).locator(
       'plainspace-reconnect-notice .callout',
@@ -291,7 +292,7 @@ test.describe('Plainspace Release 0', () => {
 
     // An integration still on the revoked token, bound to the Inbox so it polls
     // (addressed by the space slug, so its tab reads "alpha").
-    await page.locator('.e2e-toggle-issue-provider-panel').click();
+    await toggleSidePanel(page, 'issues');
     await expect(page.locator('issue-panel')).toBeVisible();
     await page.locator('issue-panel .mat-mdc-tab').last().click();
     await page.getByRole('button', { name: 'Plainspace', exact: true }).click();
@@ -304,7 +305,7 @@ test.describe('Plainspace Release 0', () => {
     await page.getByRole('option', { name: 'Inbox' }).click();
     await editDialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(editDialog).toBeHidden();
-    await page.locator('.e2e-toggle-issue-provider-panel').click();
+    await toggleSidePanel(page, 'issues');
 
     // Share a project with the current token: saved account and provider hold it.
     await projectPage.createProject('Shared');
@@ -323,7 +324,7 @@ test.describe('Plainspace Release 0', () => {
         { timeout: 30000 },
       )
       .toBe(true);
-    await page.locator('.e2e-toggle-issue-provider-panel').click();
+    await toggleSidePanel(page, 'issues');
     await expect(page.locator('issue-panel')).toBeVisible();
     const reconnectNotice = activeTab(page).locator(
       'plainspace-reconnect-notice .callout',

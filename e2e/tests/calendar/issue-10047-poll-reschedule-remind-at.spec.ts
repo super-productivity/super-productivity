@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 /**
  * Repro for https://github.com/super-productivity/super-productivity/issues/10047
@@ -32,8 +33,6 @@ import { expect, test } from '../../fixtures/test.fixture';
 const ICAL_URL = 'https://example.com/sp-10047.ics';
 const EVENT_TITLE = 'E2E-10047 Standup';
 const UID = 'e2e-10047-event';
-
-const PANEL_BTN = '.e2e-toggle-issue-provider-panel';
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const ONE_HOUR_MS = 60 * 60 * 1000;
@@ -140,8 +139,7 @@ test.describe('Calendar #10047', () => {
     await workViewPage.waitForTaskList();
 
     // --- Configure a calendar provider with auto-import enabled ---
-    await page.waitForSelector(PANEL_BTN, { state: 'visible' });
-    await page.click(PANEL_BTN);
+    await toggleSidePanel(page, 'issues');
     await page.waitForSelector('mat-tab-group', { state: 'visible' });
     await page.click('mat-tab-group .mat-mdc-tab:last-child');
     await page.waitForSelector('issue-provider-setup-overview', { state: 'visible' });

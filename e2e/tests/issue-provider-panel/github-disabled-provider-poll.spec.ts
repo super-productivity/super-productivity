@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 // Disabling a provider must stop the update poll the open project started.
 test('a disabled GitHub provider stops updating its linked tasks', async ({
@@ -43,7 +44,7 @@ test('a disabled GitHub provider stops updating its linked tasks', async ({
   });
   await page.goto('/#/project/INBOX_PROJECT/tasks');
   await workViewPage.waitForTaskList();
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   await page.locator('issue-panel .mat-mdc-tab').last().click();
   await page.getByRole('button', { name: 'GitHub Issues', exact: true }).click();
   const dialog = page.locator('dialog-edit-issue-provider');
@@ -54,7 +55,7 @@ test('a disabled GitHub provider stops updating its linked tasks', async ({
   await dialog.getByText('Auto import to default project').click();
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
 
   const linkedTitles = (): Promise<string[]> =>
     page.evaluate(() => {
@@ -91,7 +92,7 @@ test('a disabled GitHub provider stops updating its linked tasks', async ({
   await page.clock.fastForward(11 * 60 * 1000);
   await expect.poll(linkedTitles).toEqual(['#43 Synthetic remote edit']);
 
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   await page.locator('issue-panel .mat-mdc-tab').first().click();
   await page.locator('issue-provider-tab header button').click();
   await dialog.getByRole('switch', { name: 'Enabled', exact: true }).click();

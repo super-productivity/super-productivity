@@ -10,6 +10,7 @@ import { MobileBottomNavComponent } from './mobile-bottom-nav.component';
 import { LayoutService } from '../layout/layout.service';
 import { PluginBridgeService } from '../../plugins/plugin-bridge.service';
 import { PluginIconComponent } from '../../plugins/ui/plugin-icon/plugin-icon.component';
+import { SidePanelMenuComponent } from '../side-panel-menu/side-panel-menu.component';
 import { WorkContextService } from '../../features/work-context/work-context.service';
 import { GlobalConfigService } from '../../features/config/global-config.service';
 import { togglePluginPanel } from '../layout/store/layout.actions';
@@ -153,6 +154,10 @@ describe('MobileBottomNavComponent', () => {
         remove: { imports: [PluginIconComponent] },
         add: { schemas: [NO_ERRORS_SCHEMA] },
       })
+      .overrideComponent(SidePanelMenuComponent, {
+        remove: { imports: [PluginIconComponent] },
+        add: { schemas: [NO_ERRORS_SCHEMA] },
+      })
       .compileComponents();
 
     fixture = TestBed.createComponent(MobileBottomNavComponent);
@@ -173,7 +178,7 @@ describe('MobileBottomNavComponent', () => {
     trigger.click();
     fixture.detectChanges();
 
-    const panel = document.querySelector('.mobile-bottom-nav-panels-menu');
+    const panel = document.querySelector('.side-panel-menu');
     if (!panel) {
       return [];
     }
@@ -203,7 +208,7 @@ describe('MobileBottomNavComponent', () => {
       const af = { ...DEFAULT_GLOBAL_CONFIG.appFeatures, ...over };
 
       const expected = PANEL_ITEMS.filter(([flag]) => af[flag]).map(([, sel]) => sel);
-      expect(cmp.sidePanelItemCount()).toBe(expected.length);
+      expect(cmp.panels.itemCount()).toBe(expected.length);
       expect(openPanelsMenu()).toEqual(expected);
     });
   });
@@ -215,7 +220,7 @@ describe('MobileBottomNavComponent', () => {
       { pluginId: 'p1', label: 'Doc Mode', icon: 'description' },
     ]);
 
-    expect(cmp.sidePanelItemCount()).toBe(2);
+    expect(cmp.panels.itemCount()).toBe(2);
     expect(openPanelsMenu()).toEqual(['.e2e-toggle-notes-btn', 'plugin-icon']);
   });
 
@@ -268,7 +273,7 @@ describe('MobileBottomNavComponent', () => {
   it('shows no panels button when nothing at all is enabled', async () => {
     const cmp = await render(ALL_OFF);
 
-    expect(cmp.sidePanelItemCount()).toBe(0);
+    expect(cmp.panels.itemCount()).toBe(0);
     expect(menuTrigger()).toBeFalsy();
     PANEL_ITEMS.forEach(([, sel]) => expect(nav().querySelector(sel)).toBeFalsy());
   });

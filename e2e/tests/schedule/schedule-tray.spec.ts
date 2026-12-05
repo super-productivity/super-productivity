@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 const TITLE = 'Plan without a time';
 const OVERDUE_TITLE = 'Left over from yesterday';
@@ -87,7 +88,7 @@ test.describe('Schedule tray mode', () => {
       }
       await enableTrayMode(page);
       if (mode === 'phone-panel') {
-        await page.locator('.e2e-toggle-schedule-day-panel').first().click();
+        await toggleSidePanel(page, 'schedule');
         await page.setViewportSize({ width: 390, height: 844 });
       } else {
         await page.getByRole('menuitem', { name: 'Schedule', exact: true }).click();
@@ -231,7 +232,7 @@ test.describe('Schedule tray mode', () => {
       .getAttribute('data-task-id'))!;
     await planForYesterday(page, overdueId);
     await enableTrayMode(page);
-    await page.locator('.e2e-toggle-schedule-day-panel').first().click();
+    await toggleSidePanel(page, 'schedule');
 
     // The swipe pager also renders the neighbouring days (inert) once touched.
     const dayPage = page.locator('right-panel schedule-day-panel .page:not([inert])');

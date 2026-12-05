@@ -1,6 +1,7 @@
 import { Page } from 'playwright/test';
 import { test, expect } from '../../fixtures/test.fixture';
 import { waitForAngularStability } from '../../utils/waits';
+import { sidePanelTrigger } from '../../utils/side-panel';
 
 // Navigate to config page and wait for it to be ready
 const goToConfig = async (page: Page): Promise<void> => {
@@ -12,6 +13,15 @@ const goToConfig = async (page: Page): Promise<void> => {
 const goToMainView = async (page: Page): Promise<void> => {
   await page.goto('/#/tag/TODAY/tasks');
   await waitForAngularStability(page);
+};
+
+// With several right panels enabled, the header lists them in one menu; the
+// toggles are items in it. Two of the three always remain while one is switched
+// off, so the menu is there in both states. The menu is closed again so it
+// does not block the next click.
+const openPanelMenu = async (page: Page): Promise<void> => {
+  await sidePanelTrigger(page).click();
+  await expect(page.locator('.side-panel-menu')).toBeVisible();
 };
 
 test.describe('App Features', () => {
@@ -34,15 +44,20 @@ test.describe('App Features', () => {
       // the day panel button follows the Schedule switch
       label: 'Schedule',
       title: 'Schedule (day panel button)',
-      locator: (page: Page) => page.locator('.e2e-toggle-schedule-day-panel'),
+      locator: (page: Page) =>
+        page.locator('.side-panel-menu .e2e-toggle-schedule-day-panel'),
+      reveal: openPanelMenu,
     },
     {
       label: 'Issues panel',
-      locator: (page: Page) => page.locator('.e2e-toggle-issue-provider-panel'),
+      locator: (page: Page) =>
+        page.locator('.side-panel-menu .e2e-toggle-issue-provider-panel'),
+      reveal: openPanelMenu,
     },
     {
       label: 'Project notes',
-      locator: (page: Page) => page.locator('.e2e-toggle-notes-btn'),
+      locator: (page: Page) => page.locator('.side-panel-menu .e2e-toggle-notes-btn'),
+      reveal: openPanelMenu,
     },
     {
       label: 'Sync button',
@@ -77,7 +92,9 @@ test.describe('App Features', () => {
       await goToMainView(page);
 
       // Feature's element should not be present when disabled
+      await feature.reveal?.(page);
       await expect(featureElement).not.toBeAttached();
+      if (feature.reveal) await page.keyboard.press('Escape');
 
       // Re-enable the feature
       await goToConfig(page);
@@ -91,6 +108,7 @@ test.describe('App Features', () => {
 
       // Go back to main view and expect feature's element to be visible
       await goToMainView(page);
+      await feature.reveal?.(page);
       await expect(featureElement).toBeAttached();
     });
   });

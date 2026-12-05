@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 // OpenProject and Jira refresh a provider's linked tasks one by one in the same
 // poll (BaseIssueProviderService). One failed refresh must not drop the others.
@@ -61,7 +62,7 @@ test('a missing OpenProject work package does not block other updates in the sam
       });
     }
   });
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   await page.locator('issue-panel .mat-mdc-tab').last().click();
   await page.getByRole('button', { name: 'Open Project', exact: true }).click();
   const dialog = page.locator('dialog-edit-issue-provider');
@@ -82,7 +83,7 @@ test('a missing OpenProject work package does not block other updates in the sam
       page.locator('task-title', { hasText: `#${id} OpenProject audit ${id}` }),
     ).toBeVisible();
   }
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   changed = true;
   // Re-entering the project restarts its update poll after the usual 8s delay.
   await page.goto('/#/tag/TODAY/tasks');

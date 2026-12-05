@@ -13,6 +13,7 @@ import {
   PLAINSPACE_HOST,
   PLAINSPACE_SPACE,
 } from '../../utils/plainspace-fake';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 /**
  * A device that joins via SuperSync gets the Plainspace provider and its
@@ -36,7 +37,7 @@ const blockBackgroundSync = (): void => {
  * can already be open, so it is only expanded when the project select is hidden.
  */
 const addPlainspaceProvider = async (page: Page, projectName: RegExp): Promise<void> => {
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   await expect(page.locator('issue-panel')).toBeVisible();
   await page.locator('issue-panel .mat-mdc-tab').last().click();
   await page.getByRole('button', { name: 'Plainspace', exact: true }).click();
@@ -52,7 +53,7 @@ const addPlainspaceProvider = async (page: Page, projectName: RegExp): Promise<v
   await page.getByRole('option', { name: projectName }).click();
   await editDialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(editDialog).toBeHidden();
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
 };
 
 /** Title of the task linked to Plainspace's TASK_ID, from the live store. */

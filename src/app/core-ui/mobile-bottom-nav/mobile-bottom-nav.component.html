@@ -63,15 +63,15 @@
     <mat-icon>add</mat-icon>
   </button>
 
-  @if (sidePanelItemCount() === 1) {
+  @if (panels.itemCount() === 1) {
     <!-- A menu with a single entry is just an extra tap: show the entry itself. -->
-    @if (sidePanelButtons()[0]; as button) {
+    @if (panels.pluginButtons()[0]; as button) {
       <button
         mat-button
         class="nav-button"
-        [class.active]="activePluginId() === button.pluginId && isShowPluginPanel()"
-        [attr.aria-pressed]="activePluginId() === button.pluginId && isShowPluginPanel()"
-        (click)="onPluginButtonClick(button)"
+        [class.active]="panels.activePluginButton()?.pluginId === button.pluginId"
+        [attr.aria-pressed]="panels.activePluginButton()?.pluginId === button.pluginId"
+        (click)="panels.togglePlugin(button)"
         [attr.aria-label]="button.label"
       >
         <plugin-icon
@@ -79,49 +79,50 @@
           [fallbackIcon]="button.icon || 'extension'"
         ></plugin-icon>
       </button>
-    } @else if (isScheduleDayPanelEnabled()) {
+    } @else if (panels.isScheduleDayPanelEnabled()) {
       <button
         mat-button
         class="nav-button e2e-toggle-schedule-day-panel"
-        [class.active]="isShowScheduleDayPanel()"
-        [attr.aria-pressed]="isShowScheduleDayPanel()"
-        (click)="toggleScheduleDayPanel()"
+        [class.active]="panels.isShowScheduleDayPanel()"
+        [attr.aria-pressed]="panels.isShowScheduleDayPanel()"
+        (click)="panels.toggleScheduleDayPanel()"
         [attr.aria-label]="T.BN.SHOW_SCHEDULE | translate"
       >
         <mat-icon>schedule</mat-icon>
       </button>
-    } @else if (isIssuesPanelEnabled()) {
+    } @else if (panels.isIssuesPanelEnabled()) {
       <button
         mat-button
         class="nav-button e2e-toggle-issue-provider-panel"
-        [class.active]="isShowIssuePanel()"
-        [attr.aria-pressed]="isShowIssuePanel()"
-        (click)="toggleIssuePanel()"
+        [class.active]="panels.isShowIssuePanel()"
+        [attr.aria-pressed]="panels.isShowIssuePanel()"
+        (click)="panels.toggleIssuePanel()"
         [attr.aria-label]="T.BN.SHOW_ISSUE_PANEL | translate"
       >
         <mat-icon>webhook</mat-icon>
       </button>
-    } @else if (isProjectNotesEnabled()) {
+    } @else if (panels.isProjectNotesEnabled()) {
       <button
         mat-button
         class="nav-button e2e-toggle-notes-btn"
-        [class.active]="isShowNotes()"
-        [attr.aria-pressed]="isShowNotes()"
-        (click)="toggleNotes()"
+        [class.active]="panels.isShowNotes()"
+        [attr.aria-pressed]="panels.isShowNotes()"
+        (click)="panels.toggleNotes()"
         [attr.aria-label]="T.BN.SHOW_NOTES | translate"
       >
         <mat-icon>comment</mat-icon>
       </button>
     }
-  } @else if (sidePanelItemCount() > 1) {
+  } @else if (panels.itemCount() > 1) {
     <button
       mat-button
       class="nav-button"
-      [matMenuTriggerFor]="panelsMenu"
+      [matMenuTriggerFor]="panelsMenu.menu()"
       [attr.aria-label]="T.MH.SIDE_PANEL_MENU | translate"
     >
       <mat-icon>bottom_panel_open</mat-icon>
     </button>
+    <side-panel-menu #panelsMenu="sidePanelMenu"></side-panel-menu>
   }
 
   <button
@@ -133,62 +134,6 @@
     <mat-icon>menu</mat-icon>
   </button>
 </nav>
-
-<mat-menu
-  #panelsMenu="matMenu"
-  class="mobile-bottom-nav-panels-menu"
->
-  @for (button of sidePanelButtons(); track button.pluginId) {
-    <button
-      mat-menu-item
-      (click)="onPluginButtonClick(button)"
-      [class.active]="activePluginId() === button.pluginId && isShowPluginPanel()"
-    >
-      <plugin-icon
-        matMenuItemIcon
-        [pluginId]="button.pluginId"
-        [fallbackIcon]="button.icon || 'extension'"
-      ></plugin-icon>
-      <span>{{ button.label }}</span>
-    </button>
-  }
-
-  @if (isScheduleDayPanelEnabled()) {
-    <button
-      mat-menu-item
-      class="e2e-toggle-schedule-day-panel"
-      [class.active]="isShowScheduleDayPanel()"
-      (click)="toggleScheduleDayPanel()"
-    >
-      <mat-icon>schedule</mat-icon>
-      <span>{{ T.BN.SHOW_SCHEDULE | translate }}</span>
-    </button>
-  }
-
-  @if (isIssuesPanelEnabled()) {
-    <button
-      mat-menu-item
-      class="e2e-toggle-issue-provider-panel"
-      [class.active]="isShowIssuePanel()"
-      (click)="toggleIssuePanel()"
-    >
-      <mat-icon>webhook</mat-icon>
-      <span>{{ T.BN.SHOW_ISSUE_PANEL | translate }}</span>
-    </button>
-  }
-
-  @if (isProjectNotesEnabled()) {
-    <button
-      mat-menu-item
-      class="e2e-toggle-notes-btn"
-      [class.active]="isShowNotes()"
-      (click)="toggleNotes()"
-    >
-      <mat-icon>comment</mat-icon>
-      <span>{{ T.BN.SHOW_NOTES | translate }}</span>
-    </button>
-  }
-</mat-menu>
 
 <mat-menu
   #slotMenu="matMenu"

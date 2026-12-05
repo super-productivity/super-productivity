@@ -37,7 +37,6 @@ import { DataInitStateService } from '../../core/data-init/data-init-state.servi
 import { SyncStatus } from '../../op-log/sync-exports';
 import { PluginHeaderBtnsComponent } from '../../plugins/ui/plugin-header-btns.component';
 import { PluginWorkContextHeaderBtnsComponent } from '../../plugins/ui/plugin-work-context-header-btns.component';
-import { PluginSidePanelBtnsComponent } from '../../plugins/ui/plugin-side-panel-btns.component';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { PageTitleComponent } from './page-title/page-title.component';
 import { PlayButtonComponent } from './play-button/play-button.component';
@@ -74,7 +73,6 @@ const ACTION_ROW_REVEAL_PIN_MS = 400;
     EmlDropDirective,
     PluginHeaderBtnsComponent,
     PluginWorkContextHeaderBtnsComponent,
-    PluginSidePanelBtnsComponent,
     CdkScrollable,
     PageTitleComponent,
     PlayButtonComponent,
@@ -558,10 +556,10 @@ export class MainHeaderComponent implements OnDestroy {
       // It does NOT catch the row's content growing inside a box that stays put
       // (a plugin registering a button). Observing the children was tried and
       // cannot work: this runs before `isDataLoaded()` flips, so the only child
-      // that exists yet is `.primary-action-group`, and four of the later ones
+      // that exists yet is `.primary-action-group`, and three of the later ones
       // (`plugin-header-btns`, `plugin-work-context-header-btns`,
-      // `plugin-side-panel-btns`, `desktop-panel-buttons`) are `display:
-      // contents`, which have no box for a ResizeObserver to report at all.
+      // `desktop-panel-buttons`) are `display: contents`, which have no box for
+      // a ResizeObserver to report at all.
       // Left uncovered rather than papered over: the row still scrolls, and the
       // fade corrects itself on the first scroll or resize after the change.
       this._isViewReady = true;

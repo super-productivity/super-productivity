@@ -85,7 +85,6 @@
     // `display: contents` removes it from the *rendered* tree but not from the
     // *selector* tree, so a `>` combinator would silently stop matching.
     plugin-header-btns,
-    plugin-side-panel-btns,
     desktop-panel-buttons {
       display: flex;
       flex-direction: column;

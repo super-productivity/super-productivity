@@ -1,9 +1,9 @@
 import { type Locator, type Page } from '@playwright/test';
 import { BasePage } from './base.page';
 import { fillMarkdownEditor, markdownEditor } from '../utils/markdown-editor';
+import { toggleSidePanel } from '../utils/side-panel';
 
 export class NotePage extends BasePage {
-  readonly toggleNotesBtn: Locator;
   readonly addNoteBtn: Locator;
   readonly notesSection: Locator;
   readonly notesList: Locator;
@@ -13,7 +13,6 @@ export class NotePage extends BasePage {
 
   constructor(page: Page, testPrefix: string = '') {
     super(page, testPrefix);
-    this.toggleNotesBtn = page.locator('.e2e-toggle-notes-btn');
     // Use multiple selectors for addNoteBtn - the button text or ID
     this.addNoteBtn = page.locator(
       '#add-note-btn, button:has-text("Add new Note"), [role="button"]:has-text("Add new Note")',
@@ -58,18 +57,12 @@ export class NotePage extends BasePage {
       return;
     }
 
-    const isToggleBtnVisible = await this.toggleNotesBtn
-      .isVisible({ timeout: 3000 })
-      .catch(() => false);
-    if (isToggleBtnVisible) {
-      await this.toggleNotesBtn.click();
-      // Wait for either the section or the add note button to become visible
-      await this.page
-        .locator('notes, button:has-text("Add new Note")')
-        .first()
-        .waitFor({ state: 'visible', timeout: 5000 });
-    }
-    // If toggle button not visible, notes might already be visible or on a page without notes
+    await toggleSidePanel(this.page, 'notes');
+    // Wait for either the section or the add note button to become visible
+    await this.page
+      .locator('notes, button:has-text("Add new Note")')
+      .first()
+      .waitFor({ state: 'visible', timeout: 5000 });
   }
 
   /**

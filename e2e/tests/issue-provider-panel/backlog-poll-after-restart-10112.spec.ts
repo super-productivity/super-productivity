@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 // #10112: after a restart, plugin providers (GitHub, Linear) register after the
 // per-project ("When context is open") poll effect evaluated its providers, so
@@ -22,7 +23,7 @@ test('per-project backlog polling starts after restart without a context switch'
   await page.goto('/#/project/INBOX_PROJECT/tasks');
   await workViewPage.waitForTaskList();
 
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   await page.locator('issue-panel .mat-mdc-tab').last().click();
   await page.getByRole('button', { name: 'GitHub Issues', exact: true }).click();
   const dialog = page.locator('dialog-edit-issue-provider');
@@ -33,7 +34,7 @@ test('per-project backlog polling starts after restart without a context switch'
   await dialog.getByText('Auto import to default project').click();
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
 
   // Control: re-entering the project in the running app starts polling.
   await page.goto('/#/tag/TODAY/tasks');

@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { Task } from '../../../src/app/features/tasks/task.model';
 import { expect, test } from '../../fixtures/test.fixture';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 const readTasks = (page: Page): Promise<Task[]> =>
   page.evaluate(() => {
@@ -60,7 +61,7 @@ const flush = (page: Page): Promise<void> =>
   );
 
 const importGithubTask = async (page: Page): Promise<string> => {
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   await page.locator('issue-panel .mat-mdc-tab').last().click();
   await page.getByRole('button', { name: 'GitHub Issues', exact: true }).click();
   const dialog = page.locator('dialog-edit-issue-provider');
@@ -74,7 +75,7 @@ const importGithubTask = async (page: Page): Promise<string> => {
     .getByRole('button')
     .first()
     .click();
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   const task = page.locator('task', { hasText: '#42 Audit issue' });
   await expect(task).toBeVisible();
   return (await task.getAttribute('data-task-id'))!;

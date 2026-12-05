@@ -653,10 +653,10 @@ describe('MainHeaderComponent action placement', () => {
   });
 
   it('leaves the bottom nav its own actions, below 600px', async () => {
-    // One action, one home. The nav's panels menu lists the plugin side-panel
-    // buttons and the three desktop panel toggles, so the header must not
-    // render them as well -- rendering both put the same plugin button in two
-    // places on a phone at once. The other end of the rule (a header slot
+    // One action, one home. The nav's panels menu lists the plugin side
+    // panels and the three built-in panels, so the header must not render
+    // them as well -- rendering both put the same plugin button in two places
+    // on a phone at once. The other end of the rule (a header slot
     // hidden without the menu listing it) is pinned by
     // `mobile-bottom-nav.component.spec`.
     const btn = { label: 'x', icon: 'x', onClick: () => {} };
@@ -665,7 +665,6 @@ describe('MainHeaderComponent action placement', () => {
 
     const host = await mountAtWidth(404);
 
-    expect(host.querySelector('plugin-side-panel-btns')).toBeFalsy();
     expect(host.querySelector('desktop-panel-buttons')).toBeFalsy();
     expect(host.querySelector('.tour-addBtn')).toBeFalsy();
   });
@@ -678,7 +677,6 @@ describe('MainHeaderComponent action placement', () => {
 
     const host = await mountAtWidth(1400);
 
-    expect(host.querySelector('plugin-side-panel-btns')).toBeTruthy();
     expect(host.querySelector('desktop-panel-buttons')).toBeTruthy();
     expect(host.querySelector('.tour-addBtn')).toBeTruthy();
   });

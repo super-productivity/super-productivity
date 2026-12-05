@@ -10,6 +10,7 @@ import {
   PLAINSPACE_SPACE,
   providerToken,
 } from '../../utils/plainspace-fake';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 // Connect to Plainspace, or sign up, inside SP: email → 6-digit code → key,
 // through the endpoints Plainspace's own connect page uses. Plainspace has no
@@ -60,7 +61,7 @@ const sentCode = async (server: FakePlainspace, email: string): Promise<string> 
 };
 
 const openIssuePanel = async (page: Page): Promise<void> => {
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   await expect(page.locator('issue-panel')).toBeVisible();
 };
 

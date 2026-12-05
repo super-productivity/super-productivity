@@ -9,32 +9,23 @@
 
 import type { Page } from '@playwright/test';
 import { waitForAppReady } from '../utils/waits';
+import { toggleSidePanel } from '../utils/side-panel';
 import { FORCED_THEME } from './matrix';
 
 /**
- * Toggle the right-hand notes panel. Selector from
- * `desktop-panel-buttons.component.ts` (`.e2e-toggle-notes-btn`) — desktop
- * only, since mobile uses a different bottom-nav flow.
+ * Toggle the right-hand notes panel. Desktop only, since mobile uses a
+ * different bottom-nav flow.
  */
-export const openNotesPanel = async (page: Page): Promise<void> => {
-  const btn = page.locator('.e2e-toggle-notes-btn').first();
-  await btn.waitFor({ state: 'visible', timeout: 10_000 });
-  await btn.click();
-};
+export const openNotesPanel = (page: Page): Promise<void> =>
+  toggleSidePanel(page, 'notes');
 
-/** Toggle the schedule day panel via the e2e-tagged header button. */
-export const openSchedulePanel = async (page: Page): Promise<void> => {
-  const btn = page.locator('.e2e-toggle-schedule-day-panel').first();
-  await btn.waitFor({ state: 'visible', timeout: 10_000 });
-  await btn.click();
-};
+/** Toggle the schedule day panel from the desktop header. */
+export const openSchedulePanel = (page: Page): Promise<void> =>
+  toggleSidePanel(page, 'schedule');
 
-/** Toggle the issue provider panel via the e2e-tagged header button. */
-export const openIssueProviderPanel = async (page: Page): Promise<void> => {
-  const btn = page.locator('.e2e-toggle-issue-provider-panel').first();
-  await btn.waitFor({ state: 'visible', timeout: 10_000 });
-  await btn.click();
-};
+/** Toggle the issue provider panel from the desktop header. */
+export const openIssueProviderPanel = (page: Page): Promise<void> =>
+  toggleSidePanel(page, 'issues');
 
 /** Open the right-hand task detail panel for a known seeded task id. */
 export const openTaskDetailPanel = async (page: Page, taskId: string): Promise<void> => {

@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { touchPan } from '../../utils/touch-pan';
 import { waitForStatePersistence } from '../../utils/waits';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 const TITLE = 'Left over from yesterday';
 // The swipe pager also renders the neighbouring days (inert) once touched.
@@ -86,7 +87,7 @@ const openDesktopPanel = async (
 ): Promise<{ dayPanel: Locator; taskId: string }> => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const taskId = await addOverdueTask(page, workViewPage);
-  await page.locator('.e2e-toggle-schedule-day-panel').first().click();
+  await toggleSidePanel(page, 'schedule');
   const dayPanel = page.locator('right-panel schedule-day-panel');
   await expect(dayPanel.locator('schedule-week')).toBeVisible();
   return { dayPanel, taskId };

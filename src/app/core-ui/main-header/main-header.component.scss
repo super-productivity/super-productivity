@@ -310,7 +310,7 @@ button {
       // can appear, and buy the clipped ink back as padding: the sync badge
       // above, and the play button's blurred elevation, which needs more than
       // the old 8px gutter. (No active-panel underline in that list: the
-      // only `::after` tab left is `display: none` in plugin-side-panel-btns.)
+      // panel button draws none.)
       //
       // Block and inline-start padding are each cancelled by an equal negative
       // margin, so the row's own box is exactly what it was — the padding buys

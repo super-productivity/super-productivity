@@ -1,4 +1,5 @@
 import { expect, Page } from '@playwright/test';
+import { toggleSidePanel } from './side-panel';
 
 // Plainspace has no E2E harness in this repo, so its integration API is stubbed
 // with a small stateful fake that answers with the real wire shapes (`SPTask`,
@@ -660,7 +661,7 @@ export const addPlainspaceProvider = async (
   projectName: string | RegExp,
   token = 'pat_e2e',
 ): Promise<void> => {
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   await expect(page.locator('issue-panel')).toBeVisible();
   await page.locator('issue-panel .mat-mdc-tab').last().click();
   await page.getByRole('button', { name: 'Plainspace', exact: true }).click();
@@ -673,7 +674,7 @@ export const addPlainspaceProvider = async (
   await page.getByRole('option', { name: projectName }).click();
   await editDialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(editDialog).toBeHidden();
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
 };
 
 /** Successful `/tasks` polls so far. */

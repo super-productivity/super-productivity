@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { fillTimeInput } from '../../utils/time-input-helper';
 import { flushPendingWrites } from '../../utils/waits';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
 
@@ -144,7 +145,7 @@ test.describe('Dragging a scheduled task keeps its reminder option', () => {
     const before = await readSchedule(page, 'Panel reminder');
     expect(leadOf(before)).toBe(THIRTY_MINUTES_MS);
 
-    await page.locator('.e2e-toggle-schedule-day-panel').first().click();
+    await toggleSidePanel(page, 'schedule');
     await expect(page.locator('schedule-day-panel schedule-week')).toBeVisible();
     const sourceBox = (await row.boundingBox())!;
     const start = { x: sourceBox.x + 60, y: centerOf(sourceBox).y };

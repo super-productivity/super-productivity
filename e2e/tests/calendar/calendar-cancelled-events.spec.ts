@@ -4,6 +4,7 @@ import type { Task } from '../../../src/app/features/tasks/task.model';
 import type { RootState } from '../../../src/app/root-store/root-state';
 import { expect, test } from '../../fixtures/test.fixture';
 import { flushPendingWrites } from '../../utils/waits';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 const URL = 'https://example.com/audit-calendar.ics';
 const NOW = new Date('2026-10-24T08:00:00Z');
@@ -30,7 +31,7 @@ const addFeed = async (page: Page, autoImport = true): Promise<void> => {
   );
   await page.clock.setFixedTime(NOW);
   await page.reload();
-  await page.locator('.e2e-toggle-issue-provider-panel').click();
+  await toggleSidePanel(page, 'issues');
   await page.locator('mat-tab-group .mat-mdc-tab').last().click();
   await page.getByRole('button', { name: 'Other (iCal)' }).click();
   const dialog = page.locator('mat-dialog-container');

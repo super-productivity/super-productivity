@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 /**
  * Live repro for https://github.com/super-productivity/super-productivity/issues/7971
@@ -23,7 +24,6 @@ const EVENT_TITLE = 'E2E-7971 Dentist Appointment';
 // rendering) before asserting the archived event is absent — no flaky fixed timeouts.
 const CONTROL_TITLE = 'E2E-7971 Control Tomorrow';
 
-const PANEL_BTN = '.e2e-toggle-issue-provider-panel';
 const BANNER_SELECTOR = 'banner';
 const SAVE_AND_GO_HOME_BTN =
   'daily-summary button[mat-flat-button]:has(mat-icon:has-text("wb_sunny"))';
@@ -79,8 +79,7 @@ test.describe('Calendar #7971', () => {
     await workViewPage.waitForTaskList();
 
     // --- Configure a calendar provider with auto-import enabled ---
-    await page.waitForSelector(PANEL_BTN, { state: 'visible' });
-    await page.click(PANEL_BTN);
+    await toggleSidePanel(page, 'issues');
     await page.waitForSelector('mat-tab-group', { state: 'visible' });
     await page.click('mat-tab-group .mat-mdc-tab:last-child');
     await page.waitForSelector('issue-provider-setup-overview', { state: 'visible' });

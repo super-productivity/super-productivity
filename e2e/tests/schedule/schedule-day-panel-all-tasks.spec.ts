@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { toggleSidePanel } from '../../utils/side-panel';
 
 const INBOX_URL = '/#/project/INBOX_PROJECT/tasks';
 
@@ -13,7 +14,7 @@ test.describe('Schedule day panel: "Show all tasks"', () => {
     await page.goto(INBOX_URL);
     await workViewPage.waitForTaskList();
     await workViewPage.addTask('Plan me from the all tasks list');
-    await page.locator('.e2e-toggle-schedule-day-panel').first().click();
+    await toggleSidePanel(page, 'schedule');
     // the panel's pager also renders the neighbouring days
     const panel = page.locator('schedule-day-panel schedule-week').first();
     await expect(panel).toBeVisible();

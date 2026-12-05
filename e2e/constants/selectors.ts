@@ -94,7 +94,6 @@ export const cssSelectors = {
   // NOTES SELECTORS
   // ============================================================================
   NOTES: 'notes',
-  TOGGLE_NOTES_BTN: '.e2e-toggle-notes-btn',
   ADD_NOTE_BTN: '#add-note-btn',
   SAVE_NOTE_BTN: '#T-save-note',
 
