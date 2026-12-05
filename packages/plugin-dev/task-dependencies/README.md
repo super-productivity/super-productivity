@@ -42,16 +42,20 @@ the rest of your data; the plugin makes no network requests.
 One synced plugin key per blocked task: `deps:<taskId>` →
 `{"v":1,"blockedBy":["<taskId>", …]}`. Concurrent edits to different tasks
 never conflict; edits to the same task's blockers resolve last-write-wins.
-Deleting a task removes it from every list (local deletes only; remote deletes
-are cleaned up by the device that deleted). The plugin API has no delete, so a
-cleared list stays as an empty record.
+Deleting a task removes it from every list about 10 seconds after the last
+delete, once the undo snack is gone, so an undone delete keeps its links
+(local deletes only; remote deletes are cleaned up by the device that
+deleted). The plugin API has no delete, so a cleared list stays as an empty
+record.
 
 ## Known limits
 
 - No "blocked" badge in task lists, and completing a blocked task can't be
   prevented — the plugin can only warn afterwards (plugin API limits).
 - No drag-to-reschedule in the Gantt (v1 is read-only).
-- Undoing a task delete does not restore its links. Subtasks deleted with their
+- Restoring a task from "Recently deleted" does not restore its links (undo
+  right after deleting does). Links are also kept if the app closes or the
+  plugin is turned off within those 10 seconds; they count as resolved. Subtasks deleted with their
   parent keep their links; they count as resolved and show as "Archived or
   deleted task" until removed. Archived tasks keep their stored links too.
 - Menu and panel labels follow the app language as it was when the plugin

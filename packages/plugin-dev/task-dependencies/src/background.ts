@@ -13,12 +13,11 @@ import { buildDialogHtml, readDialogForm } from './dialog';
 import {
   getBlockerCandidates,
   getBlocking,
-  getDeleteCleanup,
   getNewlyUnblocked,
   getOpenBlockers,
 } from './graph';
 import { groupByProject } from './labels';
-import { addBlocker, loadAllDeps, removeBlocker, saveBlockers } from './store';
+import { addBlocker, cleanupDeletedTasks, loadAllDeps, removeBlocker } from './store';
 
 declare const PluginAPI: PluginAPI;
 const api = PluginAPI;
@@ -108,17 +107,34 @@ const onTaskComplete = async ({ taskId }: TaskCompletePayload): Promise<void> =>
   });
 };
 
-/** Drop links to/from deleted tasks. Hooks fire for local actions only, so this is one write per user intent. */
-const onTaskDelete = async (payload: {
-  taskId?: string;
-  taskIds?: string[];
-}): Promise<void> => {
+/**
+ * Wait past the app's 5 s delete-undo snack before dropping links: undo
+ * restores the task under its old id, and its links must survive.
+ * shortcut: fixed delay — a restore hook in the plugin API if restores from
+ * "Recently deleted" (up to 30 days later) must keep links too.
+ */
+const DELETE_CLEANUP_DELAY_MS = 10_000;
+const pendingDeleteIds = new Set<string>();
+let deleteCleanupTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Hooks fire for local actions only, so this is one write per user intent. */
+const onTaskDelete = (payload: { taskId?: string; taskIds?: string[] }): void => {
   const ids = payload.taskIds ?? (payload.taskId ? [payload.taskId] : []);
   if (!ids.length) return;
-  const writes = getDeleteCleanup(await loadAllDeps(api, ids), ids);
-  for (const [taskId, blockedBy] of Object.entries(writes)) {
-    await saveBlockers(api, taskId, blockedBy);
-  }
+  ids.forEach((id) => pendingDeleteIds.add(id));
+  // Restart on every delete: a task deleted again after an undo gets a full
+  // new undo window. Not awaited: hook handlers time out after 5 s.
+  clearTimeout(deleteCleanupTimer);
+  deleteCleanupTimer = setTimeout(() => {
+    const deletedIds = [...pendingDeleteIds];
+    pendingDeleteIds.clear();
+    api
+      .getTasks()
+      .then((tasks) =>
+        cleanupDeletedTasks(api, deletedIds, new Set(tasks.map((x) => x.id))),
+      )
+      .catch((e) => reportError('delete', e));
+  }, DELETE_CLEANUP_DELAY_MS);
 };
 
 const openForCurrentTask = async (): Promise<void> => {
@@ -147,7 +163,5 @@ api.registerHook(api.Hooks.TASK_COMPLETE, (payload) =>
   onTaskComplete(payload).catch((e) => reportError('complete', e)),
 );
 api.registerHook(api.Hooks.TASK_DELETE, (payload) =>
-  onTaskDelete(payload as { taskId?: string; taskIds?: string[] }).catch((e) =>
-    reportError('delete', e),
-  ),
+  onTaskDelete(payload as { taskId?: string; taskIds?: string[] }),
 );
