@@ -250,7 +250,7 @@ export class TaskRepeatCfgService {
       ...this._getTaskFromRepeatCfg(taskRepeatCfg, dayStr, true),
       created: created.getTime(),
     };
-    // Built before any dispatch, so no other creation can slip in between.
+    // Built before the first dispatch, so the copy's ops go out back to back.
     const actions = [
       this._getAddTaskAction(taskRepeatCfg, task),
       ...(await this._getAddToSectionsOfPreviousInstance(

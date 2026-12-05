@@ -1132,11 +1132,12 @@ describe('TaskRepeatCfgService', () => {
       taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.resolveTo([]);
     });
 
-    it('adds the open copy for that day, in a single action', async () => {
+    it('adds the open copy for that day and leaves the cursor alone', async () => {
       expect(await add(mockTaskRepeatCfg)).toBe(true);
 
-      // Only the addTask: the creation cursor (lastTaskCreationDay) is left
-      // alone, and marking it done is the caller's separate op.
+      // No section, reminder or subtasks in this cfg, so only the addTask: the
+      // creation cursor (lastTaskCreationDay) is left alone, and marking it
+      // done is the caller's separate op.
       expect(dispatchSpy).toHaveBeenCalledTimes(1);
       const action = dispatchSpy.calls.argsFor(0)[0] as ReturnType<
         typeof TaskSharedActions.addTask
