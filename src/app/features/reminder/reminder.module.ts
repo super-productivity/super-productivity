@@ -458,22 +458,28 @@ export class ReminderModule {
   private async _markDone(taskId: string): Promise<boolean> {
     const occurrence = this._getPastOrTodayOccurrence(taskId);
     const task = await this._getDoneActionTask(taskId, occurrence);
-    if (task) {
-      if (task.isDone) {
-        return false;
-      }
-      this._taskService.setDone(taskId);
-      return true;
+    if (task?.isDone) {
+      return false;
     }
     // #12243: the copy of a past occurrence is not always created (e.g. a
-    // daily task opened a day later); then add that copy already done.
-    return (
+    // daily task opened a day later); then add it first, as the series would.
+    const isCopyAdded =
+      !task &&
       !!occurrence &&
-      (await this._taskRepeatCfgService.addDoneCopyOfPastOccurrence(
+      (await this._taskRepeatCfgService.addCopyOfPastOccurrence(
         occurrence.repeatCfgId,
         occurrence.day,
-      ))
-    );
+      ));
+    if (!task && !isCopyAdded) {
+      return false;
+    }
+    this._taskService.setDone(taskId);
+    if (isCopyAdded) {
+      // taskCreatedSnack$ opens its snack one macrotask after addTask; yield
+      // so the caller's Done confirmation replaces it, not the other way round.
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    return true;
   }
 
   /**

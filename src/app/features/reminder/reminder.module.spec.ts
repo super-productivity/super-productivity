@@ -91,7 +91,7 @@ describe('ReminderModule dialog opening', () => {
           provide: TaskRepeatCfgService,
           useValue: jasmine.createSpyObj('TaskRepeatCfgService', [
             'getTaskRepeatCfgByIdAllowUndefined$',
-            'addDoneCopyOfPastOccurrence',
+            'addCopyOfPastOccurrence',
           ]),
         },
         {
@@ -339,12 +339,12 @@ describe('ReminderModule iOS notification actions', () => {
 
     taskRepeatCfgServiceSpy = jasmine.createSpyObj('TaskRepeatCfgService', [
       'getTaskRepeatCfgByIdAllowUndefined$',
-      'addDoneCopyOfPastOccurrence',
+      'addCopyOfPastOccurrence',
     ]);
     taskRepeatCfgServiceSpy.getTaskRepeatCfgByIdAllowUndefined$.and.returnValue(
       of(WEEKLY_ON_YESTERDAY_CFG),
     );
-    taskRepeatCfgServiceSpy.addDoneCopyOfPastOccurrence.and.resolveTo(false);
+    taskRepeatCfgServiceSpy.addCopyOfPastOccurrence.and.resolveTo(false);
 
     TestBed.configureTestingModule({
       providers: [
@@ -597,7 +597,7 @@ describe('ReminderModule iOS notification actions', () => {
 
     expect(taskServiceSpy.setDone).not.toHaveBeenCalled();
     expect(taskServiceSpy.getByIdLive$).not.toHaveBeenCalled();
-    expect(taskRepeatCfgServiceSpy.addDoneCopyOfPastOccurrence).not.toHaveBeenCalled();
+    expect(taskRepeatCfgServiceSpy.addCopyOfPastOccurrence).not.toHaveBeenCalled();
     expect(snackServiceSpy.open).toHaveBeenCalledWith(
       jasmine.objectContaining({ msg: T.NOTIFICATION.TASK_ALREADY_COMPLETED }),
     );
@@ -672,7 +672,7 @@ describe('ReminderModule iOS notification actions', () => {
 
     // Lazy creation never materializes an occurrence after today.
     expect(taskServiceSpy.getByIdLive$).not.toHaveBeenCalled();
-    expect(taskRepeatCfgServiceSpy.addDoneCopyOfPastOccurrence).not.toHaveBeenCalled();
+    expect(taskRepeatCfgServiceSpy.addCopyOfPastOccurrence).not.toHaveBeenCalled();
     expect(taskServiceSpy.setDone).not.toHaveBeenCalled();
     expect(snackServiceSpy.open).toHaveBeenCalledWith(
       jasmine.objectContaining({ msg: T.NOTIFICATION.TASK_ALREADY_COMPLETED }),
@@ -708,11 +708,12 @@ describe('ReminderModule iOS notification actions', () => {
       tick(REPEATABLE_DONE_MAX_WAIT_MS + 1);
 
       expect(settled).toBe(true);
-      // #12243: the done copy is tried last; it refuses here (e.g. a deleted
+      // #12243: adding the copy is tried last; it refuses here (e.g. a deleted
       // or paused series), so the Done stays dropped.
-      expect(
-        taskRepeatCfgServiceSpy.addDoneCopyOfPastOccurrence,
-      ).toHaveBeenCalledOnceWith('cfg-1', day);
+      expect(taskRepeatCfgServiceSpy.addCopyOfPastOccurrence).toHaveBeenCalledOnceWith(
+        'cfg-1',
+        day,
+      );
       expect(taskServiceSpy.setDone).not.toHaveBeenCalled();
       expect(snackServiceSpy.open).toHaveBeenCalledWith(
         jasmine.objectContaining({ msg: T.NOTIFICATION.TASK_ALREADY_COMPLETED }),
@@ -722,7 +723,7 @@ describe('ReminderModule iOS notification actions', () => {
 
   // #12243: lazy creation never adds a copy for a past day once a newer
   // occurrence is due (daily opened a day later) or when overdue copies are
-  // skipped, so the Done adds that day's copy already done, without waiting.
+  // skipped, so the Done adds that day's copy and completes it, without waiting.
   [
     { cfg: DAILY_CFG, label: 'a daily series opened a day later' },
     {
@@ -730,13 +731,13 @@ describe('ReminderModule iOS notification actions', () => {
       label: 'a series that skips overdue copies',
     },
   ].forEach(({ cfg, label }) => {
-    it(`adds the done copy of a past occurrence that is never created, for ${label} (#12243)`, async () => {
+    it(`adds and completes the copy of a past occurrence that is never created, for ${label} (#12243)`, async () => {
       const yesterdayId = getRepeatableTaskId('cfg-1', YESTERDAY_STR);
       taskServiceSpy.getByIdOnce$.and.returnValue(of(undefined as unknown as Task));
       taskRepeatCfgServiceSpy.getTaskRepeatCfgByIdAllowUndefined$.and.returnValue(
         of(cfg),
       );
-      taskRepeatCfgServiceSpy.addDoneCopyOfPastOccurrence.and.resolveTo(true);
+      taskRepeatCfgServiceSpy.addCopyOfPastOccurrence.and.resolveTo(true);
 
       await handleIOSNotificationAction({
         actionId: NOTIFICATION_ACTION.DONE,
@@ -745,21 +746,22 @@ describe('ReminderModule iOS notification actions', () => {
       });
 
       expect(taskServiceSpy.getByIdLive$).not.toHaveBeenCalled();
-      expect(
-        taskRepeatCfgServiceSpy.addDoneCopyOfPastOccurrence,
-      ).toHaveBeenCalledOnceWith('cfg-1', YESTERDAY_STR);
-      expect(taskServiceSpy.setDone).not.toHaveBeenCalled();
+      expect(taskRepeatCfgServiceSpy.addCopyOfPastOccurrence).toHaveBeenCalledOnceWith(
+        'cfg-1',
+        YESTERDAY_STR,
+      );
+      expect(taskServiceSpy.setDone).toHaveBeenCalledOnceWith(yesterdayId);
       expect(snackServiceSpy.open).toHaveBeenCalledWith(
         jasmine.objectContaining({ msg: T.NOTIFICATION.TASK_MARKED_DONE }),
       );
     });
   });
 
-  it('adds the done copy when an expected copy is still missing after the wait (#12243)', fakeAsync(() => {
+  it('adds and completes an expected copy still missing after the wait (#12243)', fakeAsync(() => {
     const yesterdayId = getRepeatableTaskId('cfg-1', YESTERDAY_STR);
     taskServiceSpy.getByIdOnce$.and.returnValue(of(undefined as unknown as Task));
     taskServiceSpy.getByIdLive$.and.returnValue(NEVER);
-    taskRepeatCfgServiceSpy.addDoneCopyOfPastOccurrence.and.resolveTo(true);
+    taskRepeatCfgServiceSpy.addCopyOfPastOccurrence.and.resolveTo(true);
 
     void handleIOSNotificationAction({
       actionId: NOTIFICATION_ACTION.DONE,
@@ -768,10 +770,12 @@ describe('ReminderModule iOS notification actions', () => {
     });
     tick(15_001);
 
-    expect(taskRepeatCfgServiceSpy.addDoneCopyOfPastOccurrence).toHaveBeenCalledOnceWith(
+    expect(taskRepeatCfgServiceSpy.addCopyOfPastOccurrence).toHaveBeenCalledOnceWith(
       'cfg-1',
       YESTERDAY_STR,
     );
+    expect(taskServiceSpy.setDone).toHaveBeenCalledOnceWith(yesterdayId);
+    tick(0);
     expect(snackServiceSpy.open).toHaveBeenCalledWith(
       jasmine.objectContaining({ msg: T.NOTIFICATION.TASK_MARKED_DONE }),
     );
@@ -835,7 +839,7 @@ describe('ReminderModule _handleAfterDataLoaded gate (#8551)', () => {
           provide: TaskRepeatCfgService,
           useValue: jasmine.createSpyObj('TaskRepeatCfgService', [
             'getTaskRepeatCfgByIdAllowUndefined$',
-            'addDoneCopyOfPastOccurrence',
+            'addCopyOfPastOccurrence',
           ]),
         },
         {

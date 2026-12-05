@@ -206,28 +206,22 @@ export class TaskRepeatCfgService {
   }
 
   /**
-   * Records a Done for a past occurrence whose copy was never created (#12243),
-   * e.g. a notification Done for yesterday's daily copy when the app is first
-   * opened today. Adds that day's copy already done, under the same
-   * deterministic id the series uses, so a later creation run or another
-   * device sees it as existing. A single addTask op: one user intent. The
-   * creation cursor is left alone, like a copy completed on its own day.
-   *
-   * Skipping updateTask also skips updateStartDateOnComplete$, which is fine:
-   * it only re-anchors from the newest copy (never this one, which is past
-   * the cursor) and only unblocks waitForCompletion on an open copy (this one
-   * never was). Subtasks, section and reminder are left out: they are not
-   * useful on a copy that is done on creation.
+   * Adds the copy of a past occurrence that was never created (#12243), e.g.
+   * yesterday's daily copy when the app is first opened today, so a
+   * notification Done can complete it. The copy is open and has the same
+   * deterministic id the series uses, as if it had been created on its day:
+   * another device that creates it too then merges with it, and the caller's
+   * Done stays a separate field change that wins against that create in both
+   * orders (an already-done create would lose to an open one or diverge).
+   * The creation cursor is left alone. Subtasks, section and reminder are
+   * left out: the copy is completed right away.
    *
    * Adds nothing if the series is gone or paused, the day was skipped, or a
    * copy for that day already exists (live or archived).
    *
-   * @returns whether the done copy was added
+   * @returns whether the copy was added
    */
-  async addDoneCopyOfPastOccurrence(
-    repeatCfgId: string,
-    dayStr: string,
-  ): Promise<boolean> {
+  async addCopyOfPastOccurrence(repeatCfgId: string, dayStr: string): Promise<boolean> {
     const taskRepeatCfg = await firstValueFrom(
       this.getTaskRepeatCfgByIdAllowUndefined$(repeatCfgId),
     );
@@ -256,8 +250,6 @@ export class TaskRepeatCfgService {
     const task: Task = {
       ...this._getTaskFromRepeatCfg(taskRepeatCfg, dayStr, true),
       created: created.getTime(),
-      isDone: true,
-      doneOn: Date.now(),
     };
     this._store$.dispatch(this._getAddTaskAction(taskRepeatCfg, task));
     return true;

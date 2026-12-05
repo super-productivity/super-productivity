@@ -1114,19 +1114,16 @@ describe('TaskRepeatCfgService', () => {
     });
   });
 
-  describe('addDoneCopyOfPastOccurrence (#12243)', () => {
+  describe('addCopyOfPastOccurrence (#12243)', () => {
     const PAST_DAY = '2026-06-20';
-    const DONE_AT = new Date(2026, 5, 22, 9, 30).getTime();
 
     const add = (cfg: TaskRepeatCfg | undefined): Promise<boolean> => {
       store.overrideSelector(selectTaskRepeatCfgByIdAllowUndefined, cfg);
       store.refreshState();
-      return service.addDoneCopyOfPastOccurrence('test-cfg-id', PAST_DAY);
+      return service.addCopyOfPastOccurrence('test-cfg-id', PAST_DAY);
     };
 
     beforeEach(() => {
-      jasmine.clock().install();
-      jasmine.clock().mockDate(new Date(DONE_AT));
       taskService.createNewTaskWithDefaults.and.callFake(
         ({ title, id, additional }) =>
           ({ ...DEFAULT_TASK, ...additional, id, title: title ?? '' }) as Task,
@@ -1135,13 +1132,11 @@ describe('TaskRepeatCfgService', () => {
       taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId.and.resolveTo([]);
     });
 
-    afterEach(() => jasmine.clock().uninstall());
-
-    it('adds the copy for that day already done, in a single action', async () => {
+    it('adds the open copy for that day, in a single action', async () => {
       expect(await add(mockTaskRepeatCfg)).toBe(true);
 
-      // One op: the copy is created done, so no separate updateTask, and the
-      // creation cursor (lastTaskCreationDay) is left alone.
+      // Only the addTask: the creation cursor (lastTaskCreationDay) is left
+      // alone, and marking it done is the caller's separate op.
       expect(dispatchSpy).toHaveBeenCalledTimes(1);
       const action = dispatchSpy.calls.argsFor(0)[0] as ReturnType<
         typeof TaskSharedActions.addTask
@@ -1155,8 +1150,7 @@ describe('TaskRepeatCfgService', () => {
           projectId: 'test-project',
           dueDay: PAST_DAY,
           created: new Date(2026, 5, 20, 12).getTime(),
-          isDone: true,
-          doneOn: DONE_AT,
+          isDone: false,
         }),
       );
     });

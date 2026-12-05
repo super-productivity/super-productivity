@@ -283,24 +283,6 @@ describe('TaskUiEffects', () => {
       }, 10);
     });
 
-    // #12243: a notification Done adds a missed repeat copy already done and
-    // confirms that itself; a "created" snack would replace the confirmation.
-    it('should NOT show snack when the task is added already done', (done) => {
-      const task = createMockTask({
-        id: 'new-task-789',
-        projectId: 'project-1',
-        isDone: true,
-      });
-
-      effects.taskCreatedSnack$.subscribe();
-      actions$.next(createAddTaskAction(task));
-
-      setTimeout(() => {
-        expect(snackServiceMock.open).not.toHaveBeenCalled();
-        done();
-      }, 10);
-    });
-
     afterEach(() => {
       localStorage.removeItem(LS.ONBOARDING_HINTS_DONE);
     });
