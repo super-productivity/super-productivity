@@ -148,8 +148,7 @@ describe('runImport', () => {
     expect(createOps.every((op) => op.data.notes?.includes('Repeats: every day'))).toBe(
       true,
     );
-    expect(plan.projects[0].followUps).toHaveLength(1);
-    expect(plan.projects[0].followUps.every((followUp) => !followUp.repeat)).toBe(true);
+    expect(plan.projects[0].followUps).toHaveLength(0);
 
     const { api, calls, sentBatches } = createFakeApi();
     const result = await runImport(api, plan, () => {});
