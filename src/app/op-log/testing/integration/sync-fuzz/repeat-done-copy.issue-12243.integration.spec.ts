@@ -4,10 +4,14 @@ import {
 } from '../../../../features/section/store/section.actions';
 import { SECTION_FEATURE_NAME } from '../../../../features/section/store/section.reducer';
 import { SectionState } from '../../../../features/section/section.model';
-import { getRepeatableTaskId } from '../../../../features/task-repeat-cfg/get-repeatable-task-id.util';
+import {
+  getRepeatableSubTaskId,
+  getRepeatableTaskId,
+} from '../../../../features/task-repeat-cfg/get-repeatable-task-id.util';
 import { addTaskRepeatCfgToTask } from '../../../../features/task-repeat-cfg/store/task-repeat-cfg.actions';
 import { DEFAULT_TASK_REPEAT_CFG } from '../../../../features/task-repeat-cfg/task-repeat-cfg.model';
 import { DEFAULT_TASK, Task } from '../../../../features/tasks/task.model';
+import { addSubTask } from '../../../../features/tasks/store/task.actions';
 import { WorkContextType } from '../../../../features/work-context/work-context.model';
 import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
 import { SyncProviderId } from '../../../sync-providers/provider.const';
@@ -17,6 +21,7 @@ import { FuzzDevice, SyncFuzzHarness } from './sync-fuzz-harness';
 const CFG_ID = 'cfg1';
 const PAST_DAY = '2020-01-01';
 const TASK_ID = getRepeatableTaskId(CFG_ID, PAST_DAY);
+const SUB_TASK_ID = getRepeatableSubTaskId(TASK_ID, 0);
 const INBOX = 'INBOX_PROJECT';
 const SECTION_ID = 'sec1';
 
@@ -90,15 +95,15 @@ const createSyncedPair = async (
 };
 
 /**
- * The series' own creation of that copy. A series with a notification also
- * schedules it (TaskRepeatCfgService._getScheduleActions), so the Done has to
- * survive that update too.
+ * The ops TaskRepeatCfgService makes for that copy, whether the series creates
+ * it or a #12243 Done adds it: the task, its section, its reminder and its
+ * subtask. Each device stamps the subtask's `created` itself.
  */
 const createCopyAsSeries = (
   harness: SyncFuzzHarness,
-  desktop: FuzzDevice,
+  device: FuzzDevice,
 ): Promise<void> =>
-  harness.as(desktop, async () => {
+  harness.as(device, async () => {
     const add = addCopy();
     await harness.dispatch(add);
     await harness.dispatch(addCopyToSection());
@@ -112,17 +117,33 @@ const createCopyAsSeries = (
         isSkipAutoRemoveFromToday: false,
       }),
     );
+    await harness.dispatch(
+      addSubTask({
+        task: {
+          ...DEFAULT_TASK,
+          id: SUB_TASK_ID,
+          title: 'Step',
+          parentId: TASK_ID,
+          projectId: INBOX,
+          created: Date.now(),
+        } as Task,
+        parentId: TASK_ID,
+      }),
+    );
   });
 
 /** ReminderModule: addCopyOfPastOccurrence, then TaskService.setDone. */
-const addAndCompleteCopy = (harness: SyncFuzzHarness, phone: FuzzDevice): Promise<void> =>
-  harness.as(phone, async () => {
-    await harness.dispatch(addCopy());
-    await harness.dispatch(addCopyToSection());
-    await harness.dispatch(
+const addAndCompleteCopy = async (
+  harness: SyncFuzzHarness,
+  phone: FuzzDevice,
+): Promise<void> => {
+  await createCopyAsSeries(harness, phone);
+  await harness.as(phone, () =>
+    harness.dispatch(
       TaskSharedActions.updateTask({ task: { id: TASK_ID, changes: { isDone: true } } }),
-    );
-  });
+    ),
+  );
+};
 
 const syncRounds = async (
   harness: SyncFuzzHarness,
@@ -137,11 +158,12 @@ const syncRounds = async (
 interface Copies {
   done: boolean[];
   inSection: number;
+  subTasks: number;
 }
 
 /**
- * `isDone` of each copy of PAST_DAY, and how often the section lists it, on
- * desktop, phone and a fresh install.
+ * `isDone` of each copy of PAST_DAY, how often the section lists it, and its
+ * subtask count, on desktop, phone and a fresh install.
  */
 const copiesEverywhere = async (
   harness: SyncFuzzHarness,
@@ -161,6 +183,7 @@ const copiesEverywhere = async (
         inSection: (sections.entities[SECTION_ID]?.taskIds ?? []).filter(
           (id) => id === TASK_ID,
         ).length,
+        subTasks: viewOf(state).tasks.filter((t) => t.id === SUB_TASK_ID).length,
       };
     });
   return {
@@ -178,7 +201,7 @@ const copiesEverywhere = async (
  * copy already done in one op failed this: it lost the Done to the other
  * device's create, or left the devices disagreeing.)
  */
-const ONE_DONE_COPY: Copies = { done: [true], inSection: 1 };
+const ONE_DONE_COPY: Copies = { done: [true], inSection: 1, subTasks: 1 };
 
 describe('#12243 a done copy and an open copy of the same repeat day', () => {
   afterEach(() => SyncFuzzHarness.dispose());
@@ -187,17 +210,7 @@ describe('#12243 a done copy and an open copy of the same repeat day', () => {
     for (const order of ['open copy first', 'done copy first'] as const) {
       it(`converge on one done copy (${provider}, ${order})`, async () => {
         const { harness, desktop, phone } = await createSyncedPair(provider);
-        // The series creates a past day's copy on that day, so before the
-        // Done, with its reminder. Created after the Done only by a device
-        // whose series has no reminder: a scheduled copy created later still
-        // wins over the Done (whole-task conflict), accepted for #12243.
-        const addOpen = (): Promise<void> =>
-          order === 'open copy first'
-            ? createCopyAsSeries(harness, desktop)
-            : harness.as(desktop, async () => {
-                await harness.dispatch(addCopy());
-                await harness.dispatch(addCopyToSection());
-              });
+        const addOpen = (): Promise<void> => createCopyAsSeries(harness, desktop);
         const addDone = (): Promise<void> => addAndCompleteCopy(harness, phone);
         const [first, second] =
           order === 'open copy first' ? [addOpen, addDone] : [addDone, addOpen];

@@ -208,13 +208,12 @@ export class TaskRepeatCfgService {
   /**
    * Adds the copy of a past occurrence that was never created (#12243), e.g.
    * yesterday's daily copy when the app is first opened today, so a
-   * notification Done can complete it. The copy is open and has the same
-   * deterministic id the series uses, as if it had been created on its day:
-   * another device that creates it too then merges with it, and the caller's
-   * Done stays a separate field change that wins against that create in both
-   * orders (an already-done create would lose to an open one or diverge).
-   * The creation cursor is left alone. It joins the section of the previous
-   * copy; subtasks and reminder are left out: the copy is completed right away.
+   * notification Done can complete it. The copy is added open, with the
+   * same ops the series would have made on its day (deterministic ids,
+   * section, reminder, subtasks), only the creation cursor is left alone:
+   * another device that creates it too then sends identical ops, and the
+   * caller's Done stays a separate field change that wins in both orders (an
+   * already-done or reduced copy lost the Done to the other device's create).
    *
    * Adds nothing if the series is gone or paused, the day was skipped, or a
    * copy for that day already exists (live or archived).
@@ -251,15 +250,22 @@ export class TaskRepeatCfgService {
       ...this._getTaskFromRepeatCfg(taskRepeatCfg, dayStr, true),
       created: created.getTime(),
     };
-    this._store$.dispatch(this._getAddTaskAction(taskRepeatCfg, task));
-    // The copy is newest by `created`, so the next series copy takes its
-    // section from it (#10812); without one, that copy would lose its section.
-    const sectionActions = await this._getAddToSectionsOfPreviousInstance(
-      taskRepeatCfg,
-      task.id,
-      liveInstances,
-    );
-    sectionActions.forEach((action) => this._store$.dispatch(action));
+    // Built before any dispatch, so no other creation can slip in between.
+    const actions = [
+      this._getAddTaskAction(taskRepeatCfg, task),
+      ...(await this._getAddToSectionsOfPreviousInstance(
+        taskRepeatCfg,
+        task.id,
+        liveInstances,
+      )),
+      // A past reminder is neither scheduled natively nor shown before the
+      // caller's Done (mobile-notification.effects, reminder worker interval).
+      ...this._getScheduleActions(taskRepeatCfg, task, created),
+      ...this._getSubTaskActions(taskRepeatCfg, task, (i) =>
+        getRepeatableSubTaskId(task.id, i),
+      ),
+    ];
+    actions.forEach((action) => this._store$.dispatch(action));
     return true;
   }
 

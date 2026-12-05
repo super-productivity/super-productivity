@@ -1155,6 +1155,39 @@ describe('TaskRepeatCfgService', () => {
       );
     });
 
+    // The same ops the series would have made on that day: another device that
+    // creates the copy too then sends identical ops, which keep the Done.
+    it('adds the reminder and subtasks the series gives the copy', async () => {
+      expect(
+        await add({
+          ...mockTaskRepeatCfg,
+          startTime: '09:00',
+          remindAt: TaskReminderOptionId.AtStart,
+          shouldInheritSubtasks: true,
+          subTaskTemplates: [{ title: 'Sub A' }, { title: 'Sub B' }],
+        }),
+      ).toBe(true);
+
+      const nineAm = new Date(2026, 5, 20, 9).getTime();
+      expect(dispatchSpy.calls.allArgs().map(([a]) => a)).toEqual([
+        jasmine.objectContaining({ type: TaskSharedActions.addTask.type }),
+        jasmine.objectContaining({
+          type: TaskSharedActions.scheduleTaskWithTime.type,
+          dueWithTime: nineAm,
+          remindAt: nineAm,
+        }),
+        jasmine.objectContaining({
+          type: '[Task] Add SubTask',
+          parentId: 'rpt_test-cfg-id_2026-06-20',
+          task: jasmine.objectContaining({ id: 'rpt_test-cfg-id_2026-06-20_sub_0' }),
+        }),
+        jasmine.objectContaining({
+          type: '[Task] Add SubTask',
+          task: jasmine.objectContaining({ id: 'rpt_test-cfg-id_2026-06-20_sub_1' }),
+        }),
+      ]);
+    });
+
     // Otherwise the copy, newest by `created`, would be the "previous
     // instance" the next series copy takes its section from (#10812).
     it('adds the copy to the section of the previous copy', async () => {
