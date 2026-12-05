@@ -40,9 +40,8 @@
   >
     <!--
       The action row scrolls rather than hiding anything (#9480). Every action
-      the app offers at the current width is rendered here; when they stop
-      fitting the row becomes a horizontal scroller and the fade below says
-      there is more.
+      the app offers is rendered here at every width; when they stop fitting the
+      row becomes a horizontal scroller and the fade below says there is more.
 
       That replaces a fit that moved actions into an overflow panel by
       arithmetic over button counts. The panel worked, but it cost a solver, a
@@ -122,7 +121,7 @@
           }
         </div>
 
-        @if (isSyncBtnShown()) {
+        @if (isSyncIconEnabled()) {
           <button
             class="sync-btn secondary-header-action"
             [class.is-error]="syncIsEnabledAndReady() && syncState() === 'ERROR'"
