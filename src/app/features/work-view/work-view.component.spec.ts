@@ -906,8 +906,8 @@ describe('WorkViewComponent', () => {
         isExpanded: false,
       }) as unknown as Section;
 
-    // The focus retry loop keeps rescheduling for ~5s; without an explicit
-    // destroy those timers outlive the spec and run against a reset MockStore.
+    // The focus retry loop keeps rescheduling for ~5s; destroy the fixture
+    // before the MockStore resets so those timers stop with it.
     let fixture: ComponentFixture<WorkViewComponent> | undefined;
     /** Containers appended to the document by the success-branch spec. */
     const revealContainers: HTMLElement[] = [];
