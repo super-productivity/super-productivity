@@ -30,6 +30,11 @@ export const MISC_SETTINGS_FORM_CFG: ConfigFormSection<MiscConfig> = {
           },
         ] as LimitedFormlyFieldConfig<MiscConfig>[])
       : []),
+    {
+      key: 'isHidePlannedDates',
+      type: 'checkbox',
+      templateOptions: { label: T.GCF.MISC.IS_HIDE_PLANNED_DATES },
+    },
     ...((IS_ELECTRON
       ? [
           {
