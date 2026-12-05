@@ -1,10 +1,14 @@
 @if (worklogData(); as wData) {
   <div [@fadeInSlow]>
-    <h1 class="mat-headline-5 total-time">
-      {{ T.F.WORKLOG.CMP.TOTAL_TIME | translate }} <br /><strong>{{
-        wData.totalTimeSpent | msToString
-      }}</strong>
-    </h1>
+    @if (wData.totalTimeSpent) {
+      <h1 class="mat-headline-5 total-time">
+        {{ T.F.WORKLOG.CMP.TOTAL_TIME | translate }} <br /><strong>{{
+          wData.totalTimeSpent | msToString
+        }}</strong>
+      </h1>
+    } @else {
+      <p class="total-time">{{ T.F.WORKLOG.CMP.NO_TIME_RECORDED | translate }}</p>
+    }
     <button
       (click)="exportAllData()"
       [attr.aria-label]="T.F.WORKLOG.CMP.EXPORT_DATA | translate"

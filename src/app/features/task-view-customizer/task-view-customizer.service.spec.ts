@@ -1118,6 +1118,26 @@ describe('TaskViewCustomizerService', () => {
     const groupKeys = (result: CustomizedUndoneTasks | undefined): string[] =>
       (result?.groups ?? []).map((group) => group.key);
 
+    // #11482: an empty first render made every row animate in, and a search
+    // reveal measuring mid-animation left the task focused off-screen.
+    it('emits the first customized result without waiting a frame', async () => {
+      service.setSort({ type: SORT_OPTION_TYPE.name } as SortOption);
+      const tasks$ = new BehaviorSubject<TaskWithSubTasks[]>(mockTasks);
+      const emissions: CustomizedUndoneTasks[] = [];
+      TestBed.runInInjectionContext(() => service.customizeUndoneTasks(tasks$)).subscribe(
+        (result) => emissions.push(result),
+      );
+      TestBed.tick();
+      expect(emissions.length).toBe(1);
+
+      // Later updates keep the frame defer that batches context-switch bursts.
+      tasks$.next(mockTasks.slice(1));
+      TestBed.tick();
+      expect(emissions.length).toBe(1);
+      await nextFrame();
+      expect(emissions.length).toBe(2);
+    });
+
     it('emits tag groups in sidebar order with their retag targets', async () => {
       service.setGroup({ type: GROUP_OPTION_TYPE.tag, label: 'Tag' });
       const sink = collect();
