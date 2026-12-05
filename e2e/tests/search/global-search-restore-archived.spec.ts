@@ -23,6 +23,10 @@ const finishDay = async (page: Page): Promise<void> => {
 };
 
 const searchIncludingCompleted = async (page: Page, term: string): Promise<Locator> => {
+  // A search page left moments ago stays in the DOM while its route fade-out
+  // runs (warpRoute). Opening search again before it is gone either loses
+  // Shift+F to its still-focused checkbox or leaves two search fields.
+  await expect(page.locator('search-page')).toHaveCount(0);
   await page.keyboard.press('Shift+F');
   await expect(page).toHaveURL(/\/#\/search$/);
   const searchInput = page.locator('search-page .search-field input');
