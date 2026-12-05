@@ -492,7 +492,7 @@ class CapacitorMainActivity : BridgeActivity() {
     }
 
     /**
-     * Keeps the Android 12+ system splash up until the WebView shows index.html's
+     * Keeps the Android 14+ system splash up until the WebView shows index.html's
      * boot splash, which looks the same. By default the system removes its splash
      * on the activity's first frame, before the WebView has painted the page, so
      * a few frames of blank background (no logo) showed before the web splash.
@@ -503,10 +503,16 @@ class CapacitorMainActivity : BridgeActivity() {
      * the overlay removed. (Withholding the window's first draw instead would also
      * keep the WebView from drawing, so that signal could not arrive.) Page load,
      * a load error, or a 2s cap also release it, so a slow or failing page never
-     * leaves the app stuck on the splash. Older Android shows no icon splash.
+     * leaves the app stuck on the splash. Android 11 and older show no icon splash.
+     *
+     * Android 14+ only: registering the exit listener makes the system transfer
+     * its splash into our window, and on Android 12–13 that platform transfer can
+     * crash in ActivityThread.syncTransferSplashscreenViewTransaction on a
+     * released starting-window surface (no app frames, #12223). Those versions
+     * keep the default exit and its brief blank frame before the web splash.
      */
     private fun holdSystemSplashUntilPageVisible() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
         var isPageVisible = false
         var splashView: SplashScreenView? = null
         val handler = Handler(Looper.getMainLooper())
