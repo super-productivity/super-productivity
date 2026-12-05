@@ -90,6 +90,15 @@
     [attr.aria-label]="T.F.TASK.CMP.PRIORITY | translate"
     (keydown)="quickAccessKeydown($event)"
   >
+    <!-- None is always shown, so the levels keep their place between tasks. -->
+    <button
+      type="button"
+      [attr.aria-pressed]="!priority"
+      (click)="setPriority(null)"
+    >
+      <mat-icon aria-hidden="true">clear</mat-icon>
+      <span class="quick-access-label">{{ T.F.TASK.CMP.PRIORITY_NONE | translate }}</span>
+    </button>
     @for (level of PRIORITY_LEVELS; track level) {
       <button
         type="button"
@@ -103,15 +112,6 @@
         <span class="quick-access-label">{{
           PRIORITY_LABEL_KEY[level] | translate
         }}</span>
-      </button>
-    }
-    @if (priority) {
-      <button
-        type="button"
-        (click)="setPriority(null)"
-      >
-        <mat-icon aria-hidden="true">clear</mat-icon>
-        <span class="quick-access-label">{{ T.G.CLEAR | translate }}</span>
       </button>
     }
   </div>

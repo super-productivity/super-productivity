@@ -571,46 +571,47 @@ describe('TaskContextMenuInnerComponent', () => {
       (btns[0].parentElement!.previousElementSibling as HTMLElement).focus();
     };
 
-    it('shows Low, Medium, High and Clear, pressing only the current level', fakeAsync(() => {
+    it('shows None, Low, Medium, High, pressing only the current level', fakeAsync(() => {
       const btns = openRow('medium');
 
       expect(btns.map((el) => el.textContent?.trim())).toEqual([
+        jasmine.stringContaining(T.F.TASK.CMP.PRIORITY_NONE),
         T.F.TASK.CMP.PRIORITY_LOW,
         T.F.TASK.CMP.PRIORITY_MEDIUM,
         T.F.TASK.CMP.PRIORITY_HIGH,
-        jasmine.stringContaining(T.G.CLEAR),
       ]);
       expect(btns.map((el) => el.getAttribute('aria-pressed'))).toEqual([
         'false',
+        'false',
         'true',
         'false',
-        null,
       ]);
-      expect(btns[0].querySelector('task-priority-indicator')).not.toBeNull();
+      expect(btns[1].querySelector('task-priority-indicator')).not.toBeNull();
       // Keyboard entry lands on the current level, so Enter keeps it.
       focusRowAnchor(btns);
-      expect(document.activeElement).toBe(btns[1]);
-      btns[1].click();
+      expect(document.activeElement).toBe(btns[2]);
+      btns[2].click();
       flush();
       expect(taskService.update).not.toHaveBeenCalled();
       closeMenus();
     }));
 
-    it('hides Clear and enters on Low when no priority is set', fakeAsync(() => {
+    it('presses None and enters on it when no priority is set', fakeAsync(() => {
       const btns = openRow(undefined);
 
-      expect(btns.length).toBe(3);
+      expect(btns.length).toBe(4);
+      expect(btns[0].getAttribute('aria-pressed')).toBe('true');
       focusRowAnchor(btns);
       expect(document.activeElement).toBe(btns[0]);
       closeMenus();
     }));
 
     it('sets the numeric level, and clears with null', fakeAsync(() => {
-      openRow('medium')[2].click();
+      openRow('medium')[3].click();
       flush();
       expect(taskService.update).toHaveBeenCalledWith('task-1', { priority: 3 });
 
-      openRow('medium')[3].click();
+      openRow('medium')[0].click();
       flush();
       expect(taskService.update).toHaveBeenCalledWith('task-1', { priority: null });
       closeMenus();
