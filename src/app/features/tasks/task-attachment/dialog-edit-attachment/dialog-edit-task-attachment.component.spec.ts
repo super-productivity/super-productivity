@@ -80,6 +80,66 @@ describe('DialogEditTaskAttachmentComponent', () => {
     });
   });
 
+  describe('pickFile()', () => {
+    let originalEa: typeof window.ea;
+    let showOpenDialog: jasmine.Spy;
+
+    beforeEach(() => {
+      originalEa = window.ea;
+      showOpenDialog = jasmine.createSpy('showOpenDialog');
+      (window as any).ea = { showOpenDialog };
+    });
+
+    afterEach(() => {
+      (window as any).ea = originalEa;
+    });
+
+    it('fills path and title from the picked file', async () => {
+      setup({ type: 'FILE' });
+      showOpenDialog.and.resolveTo(['/home/user/docs/report.pdf']);
+
+      await component.pickFile();
+
+      expect(showOpenDialog).toHaveBeenCalledWith(
+        jasmine.objectContaining({ properties: ['openFile'] }),
+      );
+      expect(component.attachmentCopy.path).toBe('/home/user/docs/report.pdf');
+      expect(component.attachmentCopy.title).toBe('report.pdf');
+    });
+
+    it('derives the title from a Windows path', async () => {
+      setup({ type: 'FILE' });
+      showOpenDialog.and.resolveTo(['C:\\Users\\me\\notes.txt']);
+
+      await component.pickFile();
+
+      expect(component.attachmentCopy.title).toBe('notes.txt');
+    });
+
+    it('keeps an existing title', async () => {
+      setup({ type: 'FILE', title: 'My title' });
+      showOpenDialog.and.resolveTo(['/tmp/a.txt']);
+
+      await component.pickFile();
+
+      expect(component.attachmentCopy.path).toBe('/tmp/a.txt');
+      expect(component.attachmentCopy.title).toBe('My title');
+    });
+
+    it('leaves data untouched when the dialog is cancelled', async () => {
+      setup({ type: 'FILE', path: '/old/path.txt' });
+      showOpenDialog.and.resolveTo(undefined);
+
+      await component.pickFile();
+
+      expect(showOpenDialog).toHaveBeenCalledWith(
+        jasmine.objectContaining({ defaultPath: '/old/path.txt' }),
+      );
+      expect(component.attachmentCopy.path).toBe('/old/path.txt');
+      expect(component.attachmentCopy.title).toBeUndefined();
+    });
+  });
+
   describe('submit() URL scheme prepending', () => {
     it('prepends http:// for a bare hostname (www.google.com)', () => {
       setup();
