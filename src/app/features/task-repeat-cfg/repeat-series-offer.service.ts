@@ -102,15 +102,15 @@ export class RepeatSeriesOfferService {
     const remindAt = isKeepSeriesReminder
       ? cfg.remindAt
       : toPersistableRemindOption(remindOption);
-    if (
-      !cfg ||
-      (toMinutes(cfg.startTime) === toMinutes(startTime) && cfg.remindAt === remindAt)
-    ) {
+    const isSameTime = toMinutes(cfg?.startTime) === toMinutes(startTime);
+    if (!cfg || (isSameTime && cfg.remindAt === remindAt)) {
       return;
     }
     // Always write both: a series time without remindAt schedules nothing.
     this._offer({
-      msg: T.F.TASK_REPEAT.SNACK_TIME_THIS_OCCURRENCE,
+      msg: isSameTime
+        ? T.F.TASK_REPEAT.SNACK_REMINDER_THIS_OCCURRENCE
+        : T.F.TASK_REPEAT.SNACK_TIME_THIS_OCCURRENCE,
       translateParams: { time: startTime },
       cfgId: cfg.id,
       getChanges: () => ({ startTime, remindAt }),

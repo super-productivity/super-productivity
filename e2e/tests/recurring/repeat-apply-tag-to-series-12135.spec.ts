@@ -93,6 +93,9 @@ test.describe('Repeat Task - apply occurrence tag to series (#12135)', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 
     await expect(undone.first()).toBeVisible({ timeout: 60000 });
-    await expect(undone.first()).toContainText('14:00');
+    // the time badge sits on the reminder button, shown only with a reminder
+    const reminderBtn = undone.first().locator('.schedule-btn');
+    await expect(reminderBtn).toContainText('14:00');
+    await expect(reminderBtn.locator('mat-icon')).toHaveText('alarm');
   });
 });

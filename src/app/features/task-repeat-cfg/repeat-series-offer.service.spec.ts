@@ -285,6 +285,8 @@ describe('RepeatSeriesOfferService', () => {
       setup(cfg({ startTime: '9:05', remindAt: TaskReminderOptionId.AtStart }));
       service.offerTimeChange(task(), '9:05', TaskReminderOptionId.m10);
       expect(snackService.open).toHaveBeenCalledTimes(1);
+      // naming the unchanged time would hide what actually differs
+      expect(lastSnack().msg).toBe(T.F.TASK_REPEAT.SNACK_REMINDER_THIS_OCCURRENCE);
     });
   });
 });
