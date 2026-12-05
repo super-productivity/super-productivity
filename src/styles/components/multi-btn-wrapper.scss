@@ -17,6 +17,12 @@
     --nav-row-height: 36px;
   }
 
+  // The collapsed rail shows icons only: there are no labels to scan, so the
+  // density buys nothing and square cells read calmer than a tight stack.
+  .nav-sidenav.compactMode & {
+    --nav-row-height: 44px;
+  }
+
   a,
   button {
     height: var(--nav-row-height) !important;
