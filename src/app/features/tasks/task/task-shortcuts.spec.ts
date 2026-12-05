@@ -420,10 +420,9 @@ describe('TaskComponent shortcut handling', () => {
   // reintroduce the resize/back data loss (#8434): the helper always disables
   // closeOnNavigation.
   it('opens the fullscreen notes editor through the nav-persisting helper', () => {
-    // The helper subscribes to the real Location to close-on-navigation; with
-    // the suite's `destroyAfterEach: false` an un-torn-down subscription would
-    // outlive this spec and fire on a later test's popstate (#8434). Stub
-    // `subscribe` so no global listener leaks past this spec.
+    // The helper subscribes to the real Location to close-on-navigation; a
+    // subscription that outlived this spec would fire on a later test's
+    // popstate (#8434). Stub `subscribe` so no global listener is added.
     spyOn(TestBed.inject(Location), 'subscribe').and.returnValue({
       unsubscribe: () => {},
     } as never);

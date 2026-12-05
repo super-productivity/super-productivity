@@ -217,7 +217,12 @@ getTestBed().initTestEnvironment(
   BrowserDynamicTestingModule,
   platformBrowserDynamicTesting(),
   {
-    teardown: { destroyAfterEach: false },
+    // Destroy each spec's module: root services' timers and subscriptions,
+    // component styles and overlay containers otherwise pile up and slowed
+    // the late part of the suite ~3x (measured 2026-12: full Berlin run
+    // 6m01s → 3m40s on 4 cores). A spec that needs state to survive a
+    // simulated restart opts out on its own module.
+    teardown: { destroyAfterEach: true },
     errorOnUnknownElements: true,
     errorOnUnknownProperties: true,
   },
