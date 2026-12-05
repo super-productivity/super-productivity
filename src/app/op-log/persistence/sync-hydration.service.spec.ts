@@ -449,6 +449,59 @@ describe('SyncHydrationService', () => {
       expect(getCommittedBaseline().state).toBe(repairedState);
     });
 
+    it('should persist the repaired version of each archive the file supplied', async () => {
+      const downloadedYoung = { task: { ids: ['missing'], entities: { t1: {} } } };
+      const downloadedOld = { task: { ids: [], entities: {} } };
+      const repairedYoung = { task: { ids: ['t1'], entities: { t1: {} } } };
+      const repairedOld = { task: { ids: [], entities: {} }, repaired: true };
+      mockValidateStateService.validateAndRepair.and.resolveTo({
+        isValid: true,
+        wasRepaired: true,
+        repairedState: {
+          task: {},
+          archiveYoung: repairedYoung,
+          archiveOld: repairedOld,
+        },
+      });
+
+      await service.hydrateFromRemoteSync({
+        task: {},
+        archiveYoung: downloadedYoung,
+        archiveOld: downloadedOld,
+      });
+
+      const baseline =
+        mockOpLogStore.commitFileSnapshotBaseline.calls.mostRecent().args[0];
+      expect(baseline.archiveYoung).toBe(repairedYoung as any);
+      expect(baseline.archiveOld).toBe(repairedOld as any);
+    });
+
+    it('should not write an archive partition the file omitted', async () => {
+      mockStateSnapshotService.getAllSyncModelDataFromStoreAsync.and.resolveTo({
+        archiveOld: { task: { ids: [], entities: {} } },
+      } as any);
+      const repairedYoung = { task: { ids: [], entities: {} } };
+      mockValidateStateService.validateAndRepair.and.resolveTo({
+        isValid: true,
+        wasRepaired: true,
+        repairedState: {
+          task: {},
+          archiveYoung: repairedYoung,
+          archiveOld: { task: { ids: [], entities: {} }, repaired: true },
+        },
+      });
+
+      await service.hydrateFromRemoteSync({
+        task: {},
+        archiveYoung: { task: { ids: ['missing'], entities: {} } },
+      });
+
+      const baseline =
+        mockOpLogStore.commitFileSnapshotBaseline.calls.mostRecent().args[0];
+      expect(baseline.archiveYoung).toBe(repairedYoung as any);
+      expect('archiveOld' in baseline).toBeFalse();
+    });
+
     it('should use original data when no repair needed', async () => {
       const downloadedData = { task: { ids: ['t1'] } };
       mockValidateStateService.validateAndRepair.and.resolveTo({
