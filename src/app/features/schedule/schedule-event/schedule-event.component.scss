@@ -53,6 +53,13 @@
     --event-fill-strength: 30%;
   }
 
+  // The outline no longer signals hover; deepen the block's own hue instead.
+  // background-color only, so the reference-calendar stripes survive; type
+  // rules further down (e.g. LunchBreak) still win on source order.
+  @include hoverWithPointer {
+    background-color: color-mix(in srgb, var(--event-color) 12%, var(--event-fill));
+  }
+
   // Ensure resize handle has space and is clickable
   &.resizable {
     margin-bottom: calc(var(--margin-bottom) + 4px);
@@ -501,6 +508,12 @@
   opacity: 0.5;
   transition: opacity var(--transition-duration-m) ease;
   pointer-events: auto;
+
+  // With a pointer, reveal the grip on hover: at rest it cut through the
+  // title of short blocks. Touch keeps it visible, there is no hover.
+  @media (hover: hover) {
+    opacity: 0;
+  }
 
   &:hover {
     opacity: 1;
