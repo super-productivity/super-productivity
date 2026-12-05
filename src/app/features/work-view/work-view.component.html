@@ -206,6 +206,8 @@
                   <h2 class="no-tasks-label">
                     @if (isAllDone) {
                       {{ T.WW.NO_PLANNED_TASK_ALL_DONE | translate }}
+                    } @else if (isInbox()) {
+                      {{ T.WW.NO_INBOX_TASKS | translate }}
                     } @else {
                       {{ T.WW.NO_PLANNED_TASKS | translate }}
                     }
