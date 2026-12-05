@@ -490,16 +490,6 @@ describe('TaskService', () => {
         'tag-1',
       ]);
     });
-
-    it('should write other changes in the same op', () => {
-      service.updateTags(createMockTask('task-1'), ['tag-1'], { isDone: true });
-
-      expect(store.dispatch).toHaveBeenCalledOnceWith(
-        TaskSharedActions.updateTask({
-          task: { id: 'task-1', changes: { isDone: true, tagIds: ['tag-1'] } },
-        }),
-      );
-    });
   });
 
   describe('moveToCurrentWorkContext', () => {

@@ -12,12 +12,12 @@ import {
   moveProjectTaskToBacklogListAuto,
   moveProjectTaskToRegularListAuto,
 } from '../../project/store/project.actions';
+import { unique } from '../../../util/unique';
 import { TaskBulkActionService } from '../../tasks/task-bulk-action.service';
 import { getCalendarDateForDueDay } from '../boards.util';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { getDeadlineAutoPlanFields } from '../../tasks/util/get-deadline-auto-plan-fields';
 import { DateService } from '../../../core/date/date.service';
-import { TaskService } from '../../tasks/task.service';
 
 /**
  * Writes what a task needs to match a board panel (`TaskMatchChanges`) with
@@ -61,14 +61,14 @@ export class PanelTaskChangesService {
       );
     }
     const updates: Partial<TaskCopy> = {
+      // Not TaskService.updateTags: a column is the state of this copy (e.g.
+      // "In Progress"), so the move makes no offer to the repeat series.
+      ...(changes.tagIds ? { tagIds: unique(changes.tagIds) } : {}),
       ...(changes.isDone !== undefined ? { isDone: changes.isDone } : {}),
       // `null` clears it; `undefined` would be dropped from the synced op (#9776).
       ...(changes.priority !== undefined ? { priority: changes.priority } : {}),
     };
-    if (changes.tagIds) {
-      // Looked up on use, not injected eagerly.
-      this._injector.get(TaskService).updateTags(task, changes.tagIds, updates);
-    } else if (Object.keys(updates).length > 0) {
+    if (Object.keys(updates).length > 0) {
       this._store.dispatch(
         TaskSharedActions.updateTask({ task: { id: task.id, changes: updates } }),
       );

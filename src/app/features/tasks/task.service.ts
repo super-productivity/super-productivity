@@ -515,13 +515,13 @@ export class TaskService {
   }
 
   /**
-   * A user's tag edit; `otherChanges` go into the same op. The one place that
-   * offers to apply it to a repeating series, so every tag UI gets the offer.
-   * Writes no user made (e.g. syncing from the series) use `update()`.
+   * A user's tag edit; the one place that offers it to a repeating series, so
+   * every tag UI gets the offer. Tag writes that only track this copy's state
+   * (series sync, move to the current list, board columns) bypass it.
    */
-  updateTags(task: Task, newTagIds: string[], otherChanges: Partial<Task> = {}): void {
+  updateTags(task: Task, newTagIds: string[]): void {
     this._repeatSeriesOffer.offerTagChange(task, newTagIds);
-    const changes = { ...otherChanges, tagIds: unique(newTagIds) };
+    const changes = { tagIds: unique(newTagIds) };
     this._store.dispatch(
       TaskSharedActions.updateTask({ task: { id: task.id, changes } }),
     );
