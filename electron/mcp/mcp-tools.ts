@@ -3,7 +3,13 @@ import {
   ASSISTANT_CAPTURE_PATH,
   ASSISTANT_CAPTURE_TIMEOUT_MS,
   AssistantCaptureResult,
+  MAX_ASSISTANT_LIST_LIMIT as MAX_LIST_LIMIT,
 } from '../shared-with-frontend/assistant-access.model';
+import {
+  decodeTaskCursor,
+  encodeTaskCursor,
+  MAX_TASK_CURSOR_LENGTH,
+} from './mcp-task-cursor';
 import { McpToolDefinition, McpToolResult } from './mcp-protocol';
 import {
   DUE_DATE_PATTERN,
@@ -16,7 +22,6 @@ import {
 } from './capture-args';
 import {
   DEFAULT_LIST_LIMIT,
-  MAX_LIST_LIMIT,
   MAX_NAMED_ENTITIES,
   MAX_NOTES_CHARS,
   MAX_TITLE_CHARS,
@@ -89,7 +94,7 @@ const listTasks: ToolSpec = {
     description:
       'Lists active (not archived) tasks as summaries, open tasks only unless includeDone is set. ' +
       'Filter by a title search, a project id or a tag id (use tagId "TODAY" for today\'s tasks). ' +
-      `Returns at most ${MAX_LIST_LIMIT} tasks; "truncated" means there are more, so narrow the filter. ` +
+      `Returns up to ${MAX_LIST_LIMIT} tasks. When truncated, pass nextCursor as cursor with the same filters. ` +
       UNTRUSTED_NOTE,
     inputSchema: {
       type: 'object',
@@ -102,6 +107,11 @@ const listTasks: ToolSpec = {
         projectId: { type: 'string', description: 'Only tasks of this project.' },
         tagId: { type: 'string', description: 'Only tasks with this tag, or "TODAY".' },
         includeDone: { type: 'boolean', description: 'Also include completed tasks.' },
+        cursor: {
+          type: 'string',
+          maxLength: MAX_TASK_CURSOR_LENGTH,
+          description: 'Continuation returned by the previous page.',
+        },
         limit: {
           type: 'integer',
           minimum: 1,
@@ -119,6 +129,7 @@ const listTasks: ToolSpec = {
       'tagId',
       'includeDone',
       'limit',
+      'cursor',
     ]);
     if (unknownArg) {
       return invalid(unknownArg);
@@ -132,6 +143,8 @@ const listTasks: ToolSpec = {
         return invalid(value.message);
       }
     }
+    const after = decodeTaskCursor(args.cursor);
+    if (args.cursor !== undefined && !after) return invalid('Invalid task cursor');
     const rawLimit = args.limit;
     if (
       rawLimit !== undefined &&
@@ -146,27 +159,73 @@ const listTasks: ToolSpec = {
 
     const routeQuery: Record<string, string> = {
       source: 'active',
+      limit: String(limit),
       includeDone: includeDone === true ? 'true' : 'false',
     };
     if (typeof query === 'string' && query) routeQuery.query = query;
     if (typeof projectId === 'string') routeQuery.projectId = projectId;
     if (typeof tagId === 'string') routeQuery.tagId = tagId;
+    if (after) {
+      routeQuery.afterCreated = String(after[0]);
+      routeQuery.afterId = after[1];
+    }
 
     const reply = await forwardSafely(forward, {
       method: 'GET',
       path: '/tasks',
+      source: 'mcp',
       query: routeQuery,
     });
     if (isToolResult(reply)) {
       return reply;
     }
-    if (!reply.body.ok || !Array.isArray(reply.body.data)) {
-      return failFromRenderer(reply);
+    if (!reply.body.ok) return failFromRenderer(reply);
+    const page = reply.body.data;
+    if (
+      !isRecord(page) ||
+      !Array.isArray(page.tasks) ||
+      typeof page.hasMore !== 'boolean' ||
+      page.tasks.length > limit ||
+      (page.hasMore && page.tasks.length === 0)
+    ) {
+      return fail('INTERNAL_ERROR', 'Invalid task page.');
     }
-    const all = reply.body.data.filter(isRecord);
-    const page = all.slice(0, limit).map(toTaskSummary);
-    const fitted = fitToResponseCap(page, (tasks) => ({ tasks, truncated: true }));
-    return ok({ tasks: fitted, truncated: all.length > fitted.length });
+    const rows: { created: number; id: string; summary: Record<string, unknown> }[] = [];
+    for (const row of page.tasks) {
+      if (
+        !isRecord(row) ||
+        typeof row.id !== 'string' ||
+        !row.id ||
+        typeof row.created !== 'number' ||
+        !Number.isFinite(row.created)
+      ) {
+        return fail('INTERNAL_ERROR', 'Invalid task page.');
+      }
+      rows.push({ created: row.created, id: row.id, summary: toTaskSummary(row) });
+    }
+    const wrap = (items: Record<string, unknown>[]): Record<string, unknown> => {
+      const truncated = page.hasMore === true || items.length < rows.length;
+      const last = rows[items.length - 1];
+      return {
+        tasks: items,
+        truncated,
+        ...(truncated &&
+          last && {
+            nextCursor: encodeTaskCursor([last.created, last.id]),
+          }),
+      };
+    };
+    const fitted = fitToResponseCap(
+      rows.map((row) => row.summary),
+      wrap,
+    );
+    if (rows.length && !fitted.length) {
+      const stub = wrap([{ id: rows[0].id, summaryTruncated: true }]);
+      return byteLength(stub) <= MAX_RESPONSE_BYTES
+        ? ok(stub)
+        : fail('RESPONSE_TOO_LARGE', 'This task id is too large to return.');
+    }
+    return ok(wrap(fitted));
   },
 };
 
@@ -213,7 +272,8 @@ const getTask: ToolSpec = {
     const reply = await forwardSafely(forward, {
       method: 'GET',
       path: `/tasks/${id}`,
-      query: { source: 'active' },
+      source: 'mcp',
+      query: { source: 'active', ...(includeNotes && { includeNotes: 'true' }) },
     });
     if (isToolResult(reply)) {
       return reply;
