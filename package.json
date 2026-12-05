@@ -78,6 +78,7 @@
     "screenshots": "npm run screenshots:capture && npm run screenshots:build",
     "screenshots:capture": "npx playwright test --config e2e/playwright.store-screenshots.config.ts",
     "screenshots:capture:desktop": "npx playwright test --config e2e/playwright.store-screenshots.config.ts --project=desktopMaster",
+    "screenshots:capture:landing": "SP_SCREENSHOT_BG_DISABLE=1 npx playwright test --config e2e/playwright.store-screenshots.config.ts --project=landingHero",
     "screenshots:capture:mobile": "npx playwright test --config e2e/playwright.store-screenshots.config.ts --project=iphone69 --project=ipad13 --project=androidPhone --project=android7Tablet --project=android10Tablet",
     "screenshots:build": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"commonjs\",\"moduleResolution\":\"node\",\"ignoreDeprecations\":\"6.0\",\"rootDir\":\".\"}' npx ts-node --transpile-only e2e/store-screenshots/build-store-assets.ts",
     "screenshots:build:flathub": "SP_SCREENSHOTS_STORE=flathub npm run screenshots:build",
