@@ -92,8 +92,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--font-size-xs);
+    font-size: var(--font-size-sm);
     line-height: var(--line-height-tight);
+
+    // A 320px screen leaves about 42px per label: one size down keeps
+    // "Planner" whole instead of cutting it to "Plann…".
+    @container (max-width: 45px) {
+      font-size: var(--font-size-xs);
+    }
   }
 
   // Zero-size anchor at the slot's top centre, so the destination menu opens
