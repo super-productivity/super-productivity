@@ -146,7 +146,10 @@ test.describe('Phone menus (touch)', () => {
     const menu = page.locator('.mat-mdc-menu-panel').first();
 
     // The date shortcuts carry visible labels: tooltips never show on touch.
-    await expect(menu.locator('.quick-access-label')).toHaveText([
+    // The first quick-access row holds the dates; the priority row follows.
+    await expect(
+      menu.locator('.quick-access').first().locator('.quick-access-label'),
+    ).toHaveText([
       'Today',
       // Short weekday names for tomorrow and the first day of next week.
       /^\w{2,4}$/,

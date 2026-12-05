@@ -2915,6 +2915,38 @@ describe('taskSharedCrudMetaReducer', () => {
       expect(resultState.planner.days[newDay]).toContain('task1');
     });
 
+    it('should remove task from its old planner day when dueWithTime is set (#11522)', () => {
+      const oldDay = '2099-12-20';
+      const testState = createStateWithExistingTasks(['task1'], [], ['task1']);
+      (testState[TASK_FEATURE_NAME].entities['task1'] as any).dueDay = oldDay;
+      (testState as any).planner = {
+        days: { [oldDay]: ['task1', 'other-task'] },
+        addPlannedTasksDialogLastShown: undefined,
+      };
+      const dueWithTime = new Date(2099, 11, 25, 16, 0, 0, 0).getTime();
+
+      metaReducer(testState, createUpdateTaskAction('task1', { dueWithTime }));
+      const resultState = mockReducer.calls.mostRecent().args[0] as any;
+      expect(resultState.planner.days[oldDay]).toEqual(['other-task']);
+    });
+
+    it('should keep the Today order when a task due today gets a time today', () => {
+      const todayStr = getDbDateStr();
+      const testState = createStateWithExistingTasks(
+        ['task1', 'task2'],
+        [],
+        ['task1', 'task2'],
+        ['task1', 'task2'],
+      );
+      (testState[TASK_FEATURE_NAME].entities['task1'] as any).dueDay = todayStr;
+      const dueWithTime = new Date().setHours(23, 0, 0, 0);
+
+      metaReducer(testState, createUpdateTaskAction('task1', { dueWithTime }));
+      const resultState = mockReducer.calls.mostRecent().args[0] as any;
+      const todayTag = resultState[TAG_FEATURE_NAME].entities['TODAY'] as Tag;
+      expect(todayTag.taskIds).toEqual(['task1', 'task2']);
+    });
+
     it('should not update planner when dueDay does not change', () => {
       const day = '2099-12-20';
       const testState = createStateWithExistingTasks(['task1'], [], ['task1']);

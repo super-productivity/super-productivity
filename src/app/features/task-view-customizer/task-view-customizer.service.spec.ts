@@ -873,6 +873,40 @@ describe('TaskViewCustomizerService', () => {
     expect(grouped['Project B'][0].id).toBe('Beta(Tag B)');
   });
 
+  it('should group by priority in high-to-low order with no-priority tasks last', () => {
+    const tasks = [
+      { ...mockTasks[0], id: 'low', priority: 1 },
+      { ...mockTasks[0], id: 'low-string', priority: 'low' },
+      { ...mockTasks[0], id: 'high-string', priority: 'high' },
+      { ...mockTasks[0], id: 'medium', priority: 2 },
+      { ...mockTasks[0], id: 'medium-string', priority: 'medium' },
+      { ...mockTasks[0], id: 'none', priority: null },
+      { ...mockTasks[0], id: 'high', priority: 3 },
+    ] as TaskWithSubTasks[];
+
+    const grouped = service['applyGrouping'](tasks, GROUP_OPTION_TYPE.priority);
+
+    expect(service['_orderGroupKeys'](grouped, GROUP_OPTION_TYPE.priority)).toEqual([
+      T.F.TASK.CMP.PRIORITY_HIGH,
+      T.F.TASK.CMP.PRIORITY_MEDIUM,
+      T.F.TASK.CMP.PRIORITY_LOW,
+      T.F.TASK_VIEW.CUSTOMIZER.GROUP_PRIORITY_NONE,
+    ]);
+    expect(grouped[T.F.TASK.CMP.PRIORITY_HIGH].map((task) => task.id)).toEqual([
+      'high-string',
+      'high',
+    ]);
+    expect(grouped[T.F.TASK.CMP.PRIORITY_MEDIUM].map((task) => task.id)).toEqual([
+      'medium',
+      'medium-string',
+    ]);
+    expect(grouped[T.F.TASK.CMP.PRIORITY_LOW].map((task) => task.id)).toEqual([
+      'low',
+      'low-string',
+    ]);
+    expect(grouped[T.F.TASK_VIEW.CUSTOMIZER.GROUP_PRIORITY_NONE][0].id).toBe('none');
+  });
+
   it('should group by tag with a task in two groups', () => {
     const grouped = service['applyGrouping'](mockTasks, GROUP_OPTION_TYPE.tag);
     expect(Object.keys(grouped)).toContain('Tag A');
@@ -1083,6 +1117,26 @@ describe('TaskViewCustomizerService', () => {
 
     const groupKeys = (result: CustomizedUndoneTasks | undefined): string[] =>
       (result?.groups ?? []).map((group) => group.key);
+
+    // #11482: an empty first render made every row animate in, and a search
+    // reveal measuring mid-animation left the task focused off-screen.
+    it('emits the first customized result without waiting a frame', async () => {
+      service.setSort({ type: SORT_OPTION_TYPE.name } as SortOption);
+      const tasks$ = new BehaviorSubject<TaskWithSubTasks[]>(mockTasks);
+      const emissions: CustomizedUndoneTasks[] = [];
+      TestBed.runInInjectionContext(() => service.customizeUndoneTasks(tasks$)).subscribe(
+        (result) => emissions.push(result),
+      );
+      TestBed.tick();
+      expect(emissions.length).toBe(1);
+
+      // Later updates keep the frame defer that batches context-switch bursts.
+      tasks$.next(mockTasks.slice(1));
+      TestBed.tick();
+      expect(emissions.length).toBe(1);
+      await nextFrame();
+      expect(emissions.length).toBe(2);
+    });
 
     it('emits tag groups in sidebar order with their retag targets', async () => {
       service.setGroup({ type: GROUP_OPTION_TYPE.tag, label: 'Tag' });

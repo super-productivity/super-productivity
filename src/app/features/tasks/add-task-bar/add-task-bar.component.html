@@ -129,7 +129,7 @@
             type="button"
             [attr.aria-label]="T.G.REMOVE | translate"
             [matTooltip]="T.G.REMOVE | translate"
-            (click)="draftImages.remove(image.id)"
+            (click)="draftImages.discard(image.id)"
           >
             ×
           </button>

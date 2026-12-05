@@ -29,7 +29,12 @@ describe('AddTaskBarImagesService', () => {
     clipboard = jasmine.createSpyObj('ClipboardImageService', [
       'saveImage',
       'resolveClipboardImageUrl',
+      'deleteImage',
+      'generateImageId',
     ]);
+    clipboard.deleteImage.and.resolveTo(true);
+    let imageCount = 0;
+    clipboard.generateImageId.and.callFake(() => `clip-${++imageCount}`);
     clipboard.saveImage.and.callFake(
       async (file: Blob) => `indexeddb://${(file as File).name}`,
     );
@@ -90,6 +95,49 @@ describe('AddTaskBarImagesService', () => {
     finish('indexeddb://one.png');
     await settled();
     expect(service.images()).toEqual([]);
+  });
+
+  it('deletes the stored image when the user discards a saved draft image', async () => {
+    service.paste(paste(['one.png']));
+    await settled();
+    const { id } = service.images()[0];
+    expect(id).toBe('clip-1');
+    expect(clipboard.saveImage).toHaveBeenCalledWith(jasmine.any(File), 'clip-1');
+
+    service.discard(id);
+    await settled();
+
+    expect(service.images()).toEqual([]);
+    expect(clipboard.deleteImage).toHaveBeenCalledOnceWith(id);
+  });
+
+  it('deletes an image discarded while it was still saving', async () => {
+    let finish!: (path: string) => void;
+    clipboard.saveImage.and.returnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    service.paste(paste(['one.png']));
+    const { id } = service.images()[0];
+    service.discard(id);
+    expect(clipboard.deleteImage).not.toHaveBeenCalled();
+
+    finish('indexeddb://one.png');
+    await settled();
+
+    expect(service.images()).toEqual([]);
+    expect(clipboard.deleteImage).toHaveBeenCalledOnceWith(id);
+  });
+
+  it('keeps the stored image of a submitted draft image', async () => {
+    service.paste(paste(['one.png']));
+    await settled();
+
+    service.remove(service.images()[0].id);
+    await settled();
+
+    expect(clipboard.deleteImage).not.toHaveBeenCalled();
   });
 
   it('uses the resolved preview for an attachment saved in a custom folder', async () => {

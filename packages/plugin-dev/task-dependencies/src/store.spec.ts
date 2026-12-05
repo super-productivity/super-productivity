@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addBlocker, loadAllDeps, removeBlocker, StorageApi } from './store';
+import {
+  addBlocker,
+  cleanupDeletedTasks,
+  loadAllDeps,
+  removeBlocker,
+  StorageApi,
+} from './store';
 
 /** In-memory stand-in for the host's synced plugin storage. */
 const fakeApi = (
@@ -52,4 +58,24 @@ test('removeBlocker keeps the other blockers and stores an empty list last', asy
   assert.equal(api.data['deps:c'], '{"v":1,"blockedBy":["b"]}');
   await removeBlocker(api, 'c', 'b');
   assert.equal(api.data['deps:c'], '{"v":1,"blockedBy":[]}');
+});
+
+test('cleanupDeletedTasks keeps the links of a task restored by undo', async () => {
+  const api = fakeApi({
+    'deps:a': '{"v":1,"blockedBy":["b"]}',
+    'deps:c': '{"v":1,"blockedBy":["a"]}',
+  });
+  await cleanupDeletedTasks(api, ['a'], new Set(['a', 'b', 'c']));
+  assert.equal(api.data['deps:a'], '{"v":1,"blockedBy":["b"]}');
+  assert.equal(api.data['deps:c'], '{"v":1,"blockedBy":["a"]}');
+});
+
+test('cleanupDeletedTasks drops the links of a task that stayed deleted', async () => {
+  const api = fakeApi({
+    'deps:a': '{"v":1,"blockedBy":["b"]}',
+    'deps:c': '{"v":1,"blockedBy":["a","b"]}',
+  });
+  await cleanupDeletedTasks(api, ['a'], new Set(['b', 'c']));
+  assert.equal(api.data['deps:a'], '{"v":1,"blockedBy":[]}');
+  assert.equal(api.data['deps:c'], '{"v":1,"blockedBy":["b"]}');
 });
