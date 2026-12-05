@@ -456,29 +456,20 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  focusFirstBtn(ev: FocusEvent): void {
-    const t = ev.target as HTMLElement;
-    t?.parentElement?.querySelector('button')?.focus();
+  /**
+   * Moves focus from a zero-height anchor item into the quick-access row after
+   * it, onto the current choice so Enter keeps it, else onto the first button.
+   */
+  focusQuickAccessRow(ev: FocusEvent): void {
+    const row = (ev.target as HTMLElement)?.nextElementSibling;
+    const btn =
+      row?.querySelector<HTMLElement>('button[aria-pressed="true"]') ??
+      row?.querySelector<HTMLElement>('button');
+    btn?.focus();
   }
 
   focusFirstSubmenuItem(menu: MatMenu): void {
     menu.focusFirstItem('program');
-  }
-
-  /**
-   * For radio-style submenus: focus the checked item so opening the menu and
-   * pressing Enter keeps the current choice. Falls back to the first item.
-   * `MatMenuItem.focus()` also moves the menu's key manager to that item.
-   */
-  focusCheckedSubmenuItem(menu: MatMenu): void {
-    const checked = menu._allItems.find(
-      (item) => item._getHostElement().getAttribute('aria-checked') === 'true',
-    );
-    if (checked) {
-      checked.focus('program');
-    } else {
-      menu.focusFirstItem('program');
-    }
   }
 
   /** Touch entry point into multi-selection (there is no modifier key). */

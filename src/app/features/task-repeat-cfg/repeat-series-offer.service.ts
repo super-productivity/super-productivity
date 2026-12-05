@@ -46,6 +46,16 @@ const toMinutes = (clock: string | undefined): number | null => {
   return hourMinutes + minutes;
 };
 
+// names what "Use from now on" would change: the time, the reminder or both
+const getTimeOfferMsg = (isSameTime: boolean, reminder: string | null): string => {
+  if (!reminder) {
+    return T.F.TASK_REPEAT.SNACK_TIME_THIS_OCCURRENCE;
+  }
+  return isSameTime
+    ? T.F.TASK_REPEAT.SNACK_REMINDER_THIS_OCCURRENCE
+    : T.F.TASK_REPEAT.SNACK_TIME_REMINDER_THIS_OCCURRENCE;
+};
+
 /**
  * Edits on one repeating occurrence don't reach later ones, which users read as
  * data loss (#12135, #12089). This offers to carry such an edit over to the
@@ -101,16 +111,15 @@ export class RepeatSeriesOfferService {
     }
     const startTime = clockStringFromDate(plannedAt);
     const remindAt = this._getSeriesRemindAt(cfg, remindOption);
-    if (toMinutes(cfg.startTime) === toMinutes(startTime) && cfg.remindAt === remindAt) {
+    const isSameTime = toMinutes(cfg.startTime) === toMinutes(startTime);
+    if (isSameTime && cfg.remindAt === remindAt) {
       return;
     }
     // Named only when it is news; the time alone would hide a new reminder.
     const reminder = remindAt !== cfg.remindAt ? this._describeReminder(remindAt) : null;
     // Always write both: a series time without remindAt schedules nothing.
     this._offer({
-      msg: reminder
-        ? T.F.TASK_REPEAT.SNACK_TIME_REMINDER_THIS_OCCURRENCE
-        : T.F.TASK_REPEAT.SNACK_TIME_THIS_OCCURRENCE,
+      msg: getTimeOfferMsg(isSameTime, reminder),
       translateParams: {
         // the task row's formatter, so both read e.g. "2:00 PM" in en-US
         time: this._injector.get(DateTimeFormatService).formatTime(plannedAt),

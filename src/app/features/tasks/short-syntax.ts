@@ -397,7 +397,7 @@ const parseNthWeekdaySyntax = (
 // title ("Fix P1 incident") than typed as syntax. "p4" is deliberately not a
 // token: in Todoist it means "no priority", which is what a new task already
 // has, and on a title edit it would silently clear a priority the user set.
-const SHORT_SYNTAX_PRIORITY_REG_EX = /(?:^|\s)p([1-3])(?=\s|$)/;
+export const SHORT_SYNTAX_PRIORITY_REG_EX = /(?:^|\s)p([1-3])(?=\s|$)/;
 /* eslint-disable @typescript-eslint/naming-convention */
 const PRIORITY_FOR_TOKEN_NR: Record<string, TaskPriority> = { 1: 3, 2: 2, 3: 1 };
 /* eslint-enable @typescript-eslint/naming-convention */

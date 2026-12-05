@@ -182,7 +182,7 @@ describe('TaskMultiSelectBarComponent', () => {
     ).map((el) =>
       el.tagName === 'MAT-DIVIDER'
         ? '---'
-        : (el.textContent ?? '').replace('clear', '').trim(),
+        : (el.textContent ?? '').replace('remove', '').trim(),
     );
 
     expect(entries).toEqual([

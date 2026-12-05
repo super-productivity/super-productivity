@@ -29,11 +29,9 @@ const searchIncludingCompleted = async (page: Page, term: string): Promise<Locat
   await expect(page.locator('search-page')).toHaveCount(0);
   await page.keyboard.press('Shift+F');
   await expect(page).toHaveURL(/\/#\/search$/);
-  // The page focuses its input only once `[formControl]` is bound; a fill
-  // before that is wiped by the control's initial `writeValue('')`.
-  const input = page.locator('search-page .search-field input');
-  await expect(input).toBeFocused();
-  await input.fill(term);
+  const searchInput = page.locator('search-page .search-field input');
+  await expect(searchInput).toBeFocused();
+  await searchInput.fill(term);
   await page.locator('search-page .include-completed-toggle input').check();
   return page.locator('search-page mat-list-item').filter({ hasText: term });
 };

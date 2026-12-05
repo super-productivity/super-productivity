@@ -67,7 +67,14 @@ export class TaskDetailItemComponent {
     this.keyPress.emit(ev);
     if (ev.code === 'Escape') {
       this.collapseParent.emit();
-    } else if (ev.key === 'ArrowRight' || ev.key === 'Enter') {
+      return;
+    }
+    // Row keys act only when the row itself is focused: a nested control (remove
+    // button, panel header, sub-task) keeps its own Enter/arrow behavior, or
+    // Enter on the deadline's remove X would also open the deadline dialog.
+    if (targetEl !== this.elementRef.nativeElement) return;
+
+    if (ev.key === 'ArrowRight' || ev.key === 'Enter') {
       if (this.type === 'panel') {
         if (this.expanded) {
           this.editActionTriggered.emit();

@@ -9,6 +9,7 @@
       <!-- in tray mode the day header takes drops too: "this day, no time" -->
       <div
         class="day"
+        [class.is-today]="day === todayDateStr()"
         [class.drag-over]="dragOverTrayDay() === day"
         [attr.data-tray-day]="trays() ? day : null"
       >

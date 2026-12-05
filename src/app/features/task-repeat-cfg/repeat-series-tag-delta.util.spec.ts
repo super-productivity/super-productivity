@@ -1,11 +1,21 @@
 import {
   applySeriesTagDelta,
-  getSeriesTagDelta,
+  getTagChange,
   mergeSeriesTagDelta,
+  SeriesTagDelta,
+  toSeriesTagDelta,
 } from './repeat-series-tag-delta.util';
 import { TODAY_TAG } from '../tag/tag.const';
 
-describe('getSeriesTagDelta', () => {
+// the composition the offer service uses for a single edit
+const getSeriesTagDelta = (
+  oldTagIds: string[],
+  newTagIds: string[],
+  seriesTagIds: string[],
+): SeriesTagDelta | null =>
+  toSeriesTagDelta(getTagChange(oldTagIds, newTagIds), seriesTagIds);
+
+describe('getTagChange + toSeriesTagDelta', () => {
   it('returns the tag the user added when the series lacks it', () => {
     expect(getSeriesTagDelta(['a'], ['a', 'b'], ['a'])).toEqual({
       added: ['b'],

@@ -33,8 +33,7 @@ describe('#11883 a done that syncs before "add to today" from another device', (
   for (const providerId of [undefined, SyncProviderId.Dropbox]) {
     // #12050: with a reminder, the done also dismisses it as its own op.
     for (const reminder of ['none', 'remindAt', 'deadlineRemindAt'] as Reminder[]) {
-      // Not yet the auto-plan tracking emits beside its time delta: see the
-      // shortcut in isPlanForTodayBesideDisjointUpdates.
+      // The auto-plan tracking emits beside its time delta: see the #12050 spec.
       for (const [doneIsNewer, desktopSyncsFirst] of [
         [true, true],
         [false, true],

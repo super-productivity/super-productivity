@@ -30,13 +30,6 @@ export const toSeriesTagDelta = (
   return added.length || removed.length ? { added, removed } : null;
 };
 
-export const getSeriesTagDelta = (
-  oldTagIds: string[],
-  newTagIds: string[],
-  seriesTagIds: string[],
-): SeriesTagDelta | null =>
-  toSeriesTagDelta(getTagChange(oldTagIds, newTagIds), seriesTagIds);
-
 /** Applies a delta to the series tags, leaving its other tags untouched. */
 export const applySeriesTagDelta = (
   seriesTagIds: string[],

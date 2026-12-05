@@ -1,4 +1,10 @@
-import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { expandFadeAnimation } from '../../ui/animations/expand.ani';
 import { SimpleCounter } from '../simple-counter/simple-counter.model';
@@ -83,6 +89,10 @@ export class HistoryComponent {
   T: typeof T = T;
   readonly textLocale = this._dateTimeFormatService.textLocale;
   readonly worklogData = toSignal(this._worklogService.worklogData$);
+  // Under a minute the total renders as "-"; untracked done tasks add 1ms placeholders.
+  readonly hasTrackedTime = computed(
+    () => (this.worklogData()?.totalTimeSpent ?? 0) >= 60 * 1000,
+  );
   readonly enabledSimpleCounters = toSignal(
     this._simpleCounterService.enabledSimpleCounters$,
     { initialValue: [] as SimpleCounter[] },

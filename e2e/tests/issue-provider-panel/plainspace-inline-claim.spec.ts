@@ -193,7 +193,9 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
 
   await page.keyboard.press('Shift+F');
   await expect(page).toHaveURL(/\/#\/search$/);
-  await page.locator('search-page .search-field input').fill(myTitle);
+  const searchInput = page.locator('search-page .search-field input');
+  await expect(searchInput).toBeFocused();
+  await searchInput.fill(myTitle);
   const releaseTeamOverview = Promise.withResolvers<void>();
   await page.route(
     '**/team-tasks',

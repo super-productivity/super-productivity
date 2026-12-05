@@ -499,7 +499,8 @@ body.isDarkTheme {
   --button-warn-label: color-mix(in srgb, var(--palette-warn-500) 18%, var(--ink-strong));
 
   --right-panel-bg: transparent;
-  --bottom-nav-height: 44px;
+  // Fits an icon plus its label; the safe area is added on top.
+  --bottom-nav-height: 56px;
   --bottom-nav-extra-offset: 0px;
   --bottom-nav-bg: var(--sidenav-bg-mobile);
   --bottom-nav-shadow: var(--whiteframe-shadow-2dp);

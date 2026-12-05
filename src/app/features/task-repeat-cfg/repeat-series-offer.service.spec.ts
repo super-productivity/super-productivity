@@ -319,8 +319,9 @@ describe('RepeatSeriesOfferService', () => {
     it('names the reminder when only the reminder differs', () => {
       setup(cfg({ startTime: '9:05', remindAt: TaskReminderOptionId.AtStart }));
       service.offerTimeChange(task(), at(9, 5), TaskReminderOptionId.m10);
-
-      expect(lastSnack().msg).toBe(T.F.TASK_REPEAT.SNACK_TIME_REMINDER_THIS_OCCURRENCE);
+      expect(snackService.open).toHaveBeenCalledTimes(1);
+      // naming the unchanged time would hide what actually differs
+      expect(lastSnack().msg).toBe(T.F.TASK_REPEAT.SNACK_REMINDER_THIS_OCCURRENCE);
       expect(lastSnack().translateParams?.['reminder']).toBe(
         `translated:${T.F.TASK.D_SCHEDULE_TASK.RO_10M}`,
       );

@@ -396,7 +396,8 @@ describe('AddTaskBarParserService', () => {
       it('should leave p1 in the text when the flag is off', async () => {
         await parse('Fix login bug p1', { ...mockConfig, isEnablePriority: false });
 
-        expect(mockStateService.updatePriority).toHaveBeenCalledWith(null);
+        // No token, no write: a first parse must not clobber a picked priority
+        expect(mockStateService.updatePriority).not.toHaveBeenCalled();
         expect(mockStateService.updateCleanText).toHaveBeenCalledWith('Fix login bug p1');
       });
     });
@@ -1027,6 +1028,24 @@ describe('AddTaskBarParserService', () => {
         const input = 'Task content !2monday';
         const result = service.removeShortSyntaxFromInput(input, 'deadline');
         expect(result).toBe('Task content');
+      });
+    });
+
+    describe('priority removal', () => {
+      it('should remove only standalone p1-p3 tokens', () => {
+        const testCases = [
+          { input: 'Fix bug p1', expected: 'Fix bug' },
+          { input: 'p2 Fix bug', expected: 'Fix bug' },
+          { input: 'Fix p3 bug', expected: 'Fix bug' },
+          { input: 'Fix bug p4', expected: 'Fix bug p4' },
+          { input: 'Fix bug p0', expected: 'Fix bug p0' },
+          { input: 'Fix app1 bug', expected: 'Fix app1 bug' },
+          { input: 'Fix p1x bug', expected: 'Fix p1x bug' },
+        ];
+
+        testCases.forEach(({ input, expected }) => {
+          expect(service.removeShortSyntaxFromInput(input, 'priority')).toBe(expected);
+        });
       });
     });
 
@@ -2189,6 +2208,66 @@ describe('AddTaskBarParserService', () => {
       await inFlight;
 
       expect(realState.state().deadlineDate).toBe('2027-05-01');
+    });
+
+    it('should replace a typed priority token with a menu-picked priority', async () => {
+      realState.updateInputTxt('Fix bug p2 #work');
+      await parse('Fix bug p2 #work');
+      expect(realState.state().priority).toBe(2);
+
+      service.applyUserPriorityPick(3);
+      expect(realState.inputTxt()).toBe('Fix bug #work');
+      expect(realState.state().priority).toBe(3);
+
+      // The stripped text queues a parse that no longer sees a token; it must
+      // not read that as "the user deleted their priority"
+      await parse(realState.inputTxt());
+      expect(realState.state().priority).toBe(3);
+    });
+
+    it('should clear a typed priority token together with the priority', async () => {
+      realState.updateInputTxt('Fix bug p1');
+      await parse('Fix bug p1');
+      expect(realState.state().priority).toBe(3);
+
+      service.applyUserPriorityPick(null);
+      await parse(realState.inputTxt());
+
+      expect(realState.inputTxt()).toBe('Fix bug');
+      expect(realState.state().priority).toBeNull();
+    });
+
+    it('should keep a picked priority while unrelated text is typed', async () => {
+      realState.updateInputTxt('Fix bug');
+      await parse('Fix bug');
+
+      service.applyUserPriorityPick(1);
+      expect(realState.inputTxt()).toBe('Fix bug');
+      realState.updateInputTxt('Fix bug now');
+      await parse('Fix bug now');
+
+      expect(realState.state().priority).toBe(1);
+    });
+
+    it('should keep a priority picked on an empty bar once text is typed', async () => {
+      service.applyUserPriorityPick(3);
+      realState.updateInputTxt('Fix bug');
+      await parse('Fix bug');
+
+      expect(realState.state().priority).toBe(3);
+    });
+
+    it('should drop a typed priority once the text is emptied and retyped', async () => {
+      realState.updateInputTxt('Fix bug p1');
+      await parse('Fix bug p1');
+      expect(realState.state().priority).toBe(3);
+
+      realState.updateInputTxt('');
+      await parse('');
+      realState.updateInputTxt('Other');
+      await parse('Other');
+
+      expect(realState.state().priority).toBeNull();
     });
 
     // With the day starting at 04:00, "@2am" typed at 22:00 means tonight, the

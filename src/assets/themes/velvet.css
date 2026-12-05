@@ -197,8 +197,8 @@ body.isDarkTheme {
   --input-border-color: transparent;
   --input-border-radius: 8px;
 
-  /* Schedule events read as cards, not list rows — they have borders, a
-     project-color left edge, and distinct shapes — so they sit a few stops
+  /* Schedule events read as cards, not list rows — they have a
+     project-color fill and distinct shapes — so they sit a few stops
      above the task-row default. Side-panel variant stays one stop lower
      so events nested inside the side panel don't compete with its own
      frosted surface. */
