@@ -108,6 +108,7 @@ describe('LocalRestApiTaskRoutesService', () => {
       {
         allTasks$: of([]),
         currentTask$: of(null),
+        currentTaskId: () => null,
         getByIdOnce$: (_id: string) => of(undefined),
         getByIdWithSubTaskData$: (_id: string) => of(undefined),
       },
@@ -1024,6 +1025,36 @@ describe('LocalRestApiTaskRoutesService', () => {
         expect(response.status).toBe(400);
         expect((response.body as any).error.code).toBe('UNSUPPORTED_FIELD');
         expect(taskServiceMock.add).not.toHaveBeenCalled();
+      });
+
+      it('should reject a non-zero timeSpent in body with 400 and point to the time route', async () => {
+        const response = await sendRequestAndWait(
+          createRequest('POST', '/tasks', {
+            body: { title: 'New Task', timeSpent: 3600000 },
+          }),
+        );
+
+        expect(response.status).toBe(400);
+        expect((response.body as any).error.code).toBe('UNSUPPORTED_FIELD');
+        expect((response.body as any).error.message).toContain('/tasks/:id/time');
+        expect(taskServiceMock.add).not.toHaveBeenCalled();
+      });
+
+      it('should accept timeSpent 0, the total of a new task, and not pass it on', async () => {
+        Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+          get: () => (_id: string) => of(createMockTask('new-task-id')),
+        });
+
+        const response = await sendRequestAndWait(
+          createRequest('POST', '/tasks', {
+            body: { title: 'New Task', timeSpent: 0 },
+          }),
+        );
+
+        expect(response.status).toBe(201);
+        expect(taskServiceMock.add).toHaveBeenCalledWith('New Task', false, {
+          title: 'New Task',
+        });
       });
 
       describe('isIgnoreShortSyntax', () => {
@@ -2207,6 +2238,132 @@ describe('LocalRestApiTaskRoutesService', () => {
         expect(response.status).toBe(400);
         expect((response.body as any).error.code).toBe('UNSUPPORTED_FIELD');
         expect(taskServiceMock.update).not.toHaveBeenCalled();
+      });
+
+      it('should reject a changed timeSpent in PATCH body with 400 and point to the time route', async () => {
+        const mockTask = createMockTask('task-1');
+        Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+          get: () => (_id: string) => of(mockTask),
+        });
+
+        const response = await sendRequestAndWait(
+          createRequest('PATCH', '/tasks/task-1', {
+            body: { title: 'Updated', timeSpent: 3600000 },
+          }),
+        );
+
+        expect(response.status).toBe(400);
+        expect((response.body as any).error.code).toBe('UNSUPPORTED_FIELD');
+        expect((response.body as any).error.message).toContain('/tasks/:id/time');
+        expect(taskServiceMock.update).not.toHaveBeenCalled();
+        expect(dispatchSpy).not.toHaveBeenCalled();
+      });
+
+      it('should accept an unchanged timeSpent echoed back in PATCH and not write it', async () => {
+        const mockTask = createMockTask('task-1', { timeSpent: 3600000 });
+        Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+          get: () => (_id: string) => of(mockTask),
+        });
+
+        const response = await sendRequestAndWait(
+          createRequest('PATCH', '/tasks/task-1', {
+            body: { title: 'Updated', timeSpent: 3600000 },
+          }),
+        );
+
+        expect(response.status).toBe(200);
+        expect(taskServiceMock.update).toHaveBeenCalledWith('task-1', {
+          title: 'Updated',
+        });
+      });
+
+      it('should reject a timeSpent that differs from the current total', async () => {
+        const mockTask = createMockTask('task-1', { timeSpent: 3600000 });
+        Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+          get: () => (_id: string) => of(mockTask),
+        });
+
+        const response = await sendRequestAndWait(
+          createRequest('PATCH', '/tasks/task-1', {
+            body: { title: 'Updated', timeSpent: 0 },
+          }),
+        );
+
+        expect(response.status).toBe(400);
+        expect((response.body as any).error.code).toBe('UNSUPPORTED_FIELD');
+        expect(taskServiceMock.update).not.toHaveBeenCalled();
+        expect(dispatchSpy).not.toHaveBeenCalled();
+      });
+
+      describe('while time is tracked', () => {
+        const trackTask = (taskId: string): void => {
+          Object.defineProperty(taskServiceMock, 'currentTaskId', {
+            get: () => () => taskId,
+          });
+        };
+        const patchTimeSpent = (
+          task: Task,
+          timeSpent: number,
+        ): Promise<LocalRestApiResponsePayload> => {
+          Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+            get: () => (_id: string) => of(task),
+          });
+          return sendRequestAndWait(
+            createRequest('PATCH', `/tasks/${task.id}`, {
+              body: { title: 'Updated', isDone: true, timeSpent },
+            }),
+          );
+        };
+
+        it('should accept a timeSpent read a few ticks earlier on the tracked task', async () => {
+          trackTask('task-1');
+          const task = createMockTask('task-1', { timeSpent: 3602000 });
+
+          const response = await patchTimeSpent(task, 3600000);
+
+          expect(response.status).toBe(200);
+          expect(taskServiceMock.update).toHaveBeenCalledWith('task-1', {
+            title: 'Updated',
+            isDone: true,
+          });
+        });
+
+        it('should accept a timeSpent read a few ticks earlier on the parent of the tracked subtask', async () => {
+          trackTask('sub-1');
+          const parent = createMockTask('task-1', {
+            timeSpent: 3602000,
+            subTaskIds: ['sub-1'],
+          });
+
+          const response = await patchTimeSpent(parent, 3600000);
+
+          expect(response.status).toBe(200);
+          expect(taskServiceMock.update).toHaveBeenCalledWith('task-1', {
+            title: 'Updated',
+            isDone: true,
+          });
+        });
+
+        it('should still reject a timeSpent above the current total', async () => {
+          trackTask('task-1');
+          const task = createMockTask('task-1', { timeSpent: 3600000 });
+
+          const response = await patchTimeSpent(task, 7200000);
+
+          expect(response.status).toBe(400);
+          expect((response.body as any).error.code).toBe('UNSUPPORTED_FIELD');
+          expect(taskServiceMock.update).not.toHaveBeenCalled();
+        });
+
+        it('should still reject a lower timeSpent when another task is tracked', async () => {
+          trackTask('other-task');
+          const task = createMockTask('task-1', { timeSpent: 3602000 });
+
+          const response = await patchTimeSpent(task, 3600000);
+
+          expect(response.status).toBe(400);
+          expect(taskServiceMock.update).not.toHaveBeenCalled();
+        });
       });
 
       it('should return 400 (not dispatch) when a field has an invalid type', async () => {
