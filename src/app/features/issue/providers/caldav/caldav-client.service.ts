@@ -867,7 +867,8 @@ export class CaldavClientService {
       return;
     }
 
-    const now = ICAL.Time.now();
+    // UTC: RFC 5545 requires it for COMPLETED, DTSTAMP and LAST-MODIFIED.
+    const now = ICAL.Time.fromJSDate(new Date(), true);
     let changeObserved = false;
 
     const oldCompleted = CaldavClientService._isTodoCompleted(todo);
