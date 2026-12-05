@@ -45,3 +45,113 @@
     }
   }
 }
+
+// The "Toggle tags" entry as a line of tag chips. It keeps a menu item's icon
+// column so it reads as one of the rows, not as a toolbar.
+.tag-line {
+  display: flex;
+  align-items: stretch;
+
+  > mat-icon {
+    flex: none;
+    align-self: center;
+    margin-inline: var(--mat-menu-item-leading-spacing, 12px)
+      var(--mat-menu-item-spacing, 12px);
+    // Same matched 20px set as the other icons of the grouped menu.
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+    color: var(--mat-menu-item-icon-color);
+
+    @include mq(xs, max) {
+      margin-inline-end: 12px;
+    }
+  }
+}
+
+.tag-chips {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  // Chips keep their full names: one that doesn't fit wraps onto a second,
+  // clipped line, so fewer but whole chips show. Size containment stops that
+  // line from growing the row; only a lone first chip too wide truncates.
+  flex-wrap: wrap;
+  overflow: hidden;
+  contain: size;
+  gap: 0 var(--s-half);
+  // The first pill's padding would push its name off the label column.
+  margin-inline-start: calc(-1 * var(--s));
+
+  > button {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    // Full row height on every wrapped line: a 48px tap target.
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--text-color);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+
+    // The ring goes on the pill, not on the full-height button around it.
+    &:focus-visible {
+      outline: none;
+    }
+
+    &:focus-visible > .tag-chip {
+      outline: var(--focus-ring-width) solid var(--focus-ring-color);
+      // Drawn inside: the row clips anything past the first pill's edge.
+      outline-offset: calc(-1 * var(--focus-ring-width));
+    }
+
+    &:hover > .tag-chip,
+    &:active > .tag-chip {
+      background-color: var(--state-hover);
+    }
+
+    // On the task.
+    &[aria-pressed='true'] > .tag-chip {
+      background-color: var(--state-selected);
+    }
+  }
+}
+
+.tag-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--s-half);
+  min-width: 0;
+  height: var(--s3);
+  padding: 0 var(--s);
+  border-radius: var(--s3);
+  font-size: var(--font-size-sm);
+  transition: background-color var(--transition-duration-s) ease;
+
+  > mat-icon {
+    flex: none;
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.tag-chip-dot {
+  flex: none;
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+}
+
+.tag-chip-title {
+  @include truncateText();
+}
+
+// Opens the full list; takes only the room its hint and arrow need.
+.tag-line-more {
+  flex: none;
+  width: auto;
+}

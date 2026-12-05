@@ -14,6 +14,7 @@ import {
   input,
   Input,
   OnDestroy,
+  OnInit,
   output,
   signal,
   viewChild,
@@ -106,10 +107,25 @@ import {
 } from '../../../../plugins/plugin-task-context-menu-registry.service';
 import { PluginTaskContextMenuTarget } from '@super-productivity/plugin-api';
 import { getWontDoChanges } from '../../util/is-wont-do-task';
+import { Tag } from '../../../tag/tag.model';
+import { isSingleEmoji } from '../../../../util/extract-first-emoji';
+import { getQuickTags } from './get-quick-tags';
 import { IssueSyncStateService } from '../../../issue/two-way-sync/issue-sync-state.service';
 import { PlainspaceHandoffService } from '../../../issue/providers/plainspace/plainspace-handoff.service';
 import { PlainspaceMember } from '../../../issue/providers/plainspace/plainspace-api.service';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../../../util/dialog-auto-focus';
+
+// At most three short names fit beside the tag icon and the "all tags" arrow
+// at the menu's width; with longer names fewer show (see `.tag-chips`).
+const QUICK_TAG_COUNT = 3;
+
+// Tag chips that don't fit wrap onto a clipped second line; arrow keys and the
+// row's entry focus skip them. shortcut: screen readers still reach them (they
+// work, just unseen) — render only the chips that fit if that confuses anyone.
+const getShownButtons = (row: Element | null | undefined): HTMLButtonElement[] => {
+  const btns = Array.from(row?.querySelectorAll('button') ?? []);
+  return btns.filter((b) => b.offsetTop === btns[0].offsetTop);
+};
 
 @Component({
   selector: 'task-context-menu-inner',
@@ -133,7 +149,7 @@ import { DIALOG_AUTO_FOCUS_TYPING } from '../../../../util/dialog-auto-focus';
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.Emulated,
 })
-export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
+export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly _datePipe = inject(LocaleDatePipe);
   private readonly _taskService = inject(TaskService);
   private readonly _taskSchedulingService = inject(TaskSchedulingService);
@@ -236,6 +252,7 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
     ),
   );
   toggleTagList = this._tagService.tagsNoMyDayAndNoListInTreeOrder;
+  quickTags: { tag: Tag; isEmojiIcon: boolean }[] = [];
   projectFolderMap = computed(() => this._menuTreeService.projectFolderMap());
   tagFolderMap = computed(() => this._menuTreeService.tagFolderMap());
 
@@ -272,6 +289,15 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
       !!v.issueProviderId &&
       !this._issueSyncState.isMissing(v.id);
     this._task$.next(v);
+  }
+
+  ngOnInit(): void {
+    // Picked once per open: chips that re-sorted on toggle would jump under the pointer.
+    this.quickTags = getQuickTags(
+      this.toggleTagList(),
+      this.task.tagIds,
+      QUICK_TAG_COUNT,
+    ).map((tag) => ({ tag, isEmojiIcon: !!tag.icon && isSingleEmoji(tag.icon) }));
   }
 
   ngAfterViewInit(): void {
@@ -443,9 +469,7 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
 
   quickAccessKeydown(ev: KeyboardEvent): void {
     const t = ev.target as HTMLElement;
-    const btns = Array.from(
-      t?.closest('.quick-access')?.querySelectorAll('button') || [],
-    );
+    const btns = getShownButtons(t?.closest('.quick-access, .tag-chips'));
 
     const currentIndex = btns.indexOf(t as HTMLButtonElement);
 
@@ -461,10 +485,8 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
    * it, onto the current choice so Enter keeps it, else onto the first button.
    */
   focusQuickAccessRow(ev: FocusEvent): void {
-    const row = (ev.target as HTMLElement)?.nextElementSibling;
-    const btn =
-      row?.querySelector<HTMLElement>('button[aria-pressed="true"]') ??
-      row?.querySelector<HTMLElement>('button');
+    const btns = getShownButtons((ev.target as HTMLElement)?.nextElementSibling);
+    const btn = btns.find((b) => b.getAttribute('aria-pressed') === 'true') ?? btns[0];
     btn?.focus();
   }
 
