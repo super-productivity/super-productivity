@@ -19,6 +19,9 @@ const openGlobalSearch = async (page: Page): Promise<void> => {
   await page.keyboard.press('Shift+F');
   await expect(page).toHaveURL(/\/#\/search$/);
   await expect(page.locator('search-page')).toBeVisible();
+  // Filling before init binds `[formControl]` gets wiped by its initial writeValue('');
+  // the page focuses the input only after init.
+  await expect(page.locator('search-page .search-field input')).toBeFocused();
 };
 
 /**
