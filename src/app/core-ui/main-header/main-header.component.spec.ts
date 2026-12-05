@@ -416,6 +416,7 @@ describe('MainHeaderComponent action placement', () => {
   let isXs = signal(false);
   let isXxxs = signal(false);
   let appFeatures = signal(DEFAULT_GLOBAL_CONFIG.appFeatures);
+  let syncCfg = signal(DEFAULT_GLOBAL_CONFIG.sync);
   let enabledSimpleCounters: SimpleCounter[] = [];
   let isAllDataLoaded = true;
   let pluginHeaderButtons = signal<unknown[]>([]);
@@ -513,6 +514,7 @@ describe('MainHeaderComponent action placement', () => {
             cfg$: of(cfg),
             cfg: signal(cfg),
             appFeatures,
+            sync: syncCfg,
             misc: signal({ isVerticalActionBar: false }),
           },
         },
@@ -562,6 +564,7 @@ describe('MainHeaderComponent action placement', () => {
     isXs = signal(false);
     isXxxs = signal(false);
     appFeatures = signal(DEFAULT_GLOBAL_CONFIG.appFeatures);
+    syncCfg = signal(DEFAULT_GLOBAL_CONFIG.sync);
     enabledSimpleCounters = [];
     isAllDataLoaded = true;
     pluginHeaderButtons = signal<unknown[]>([]);
@@ -668,6 +671,29 @@ describe('MainHeaderComponent action placement', () => {
     expect(host.querySelector('plugin-side-panel-btns')).toBeFalsy();
     expect(host.querySelector('desktop-panel-buttons')).toBeFalsy();
     expect(host.querySelector('.tour-addBtn')).toBeFalsy();
+  });
+
+  it('leaves the sync setup shortcut out of the phone header while sync is off', async () => {
+    isXs = signal(true);
+
+    const host = await mountAtWidth(360);
+
+    expect(host.querySelector('.sync-btn')).toBeFalsy();
+  });
+
+  it('keeps the sync button on phones once sync is on, to report its state', async () => {
+    isXs = signal(true);
+    syncCfg = signal({ ...DEFAULT_GLOBAL_CONFIG.sync, isEnabled: true });
+
+    const host = await mountAtWidth(360);
+
+    expect(host.querySelector('.sync-btn')).toBeTruthy();
+  });
+
+  it('keeps the sync setup shortcut above 600px while sync is off', async () => {
+    const host = await mountAtWidth(1400);
+
+    expect(host.querySelector('.sync-btn')).toBeTruthy();
   });
 
   it('keeps every action in the row above 600px', async () => {

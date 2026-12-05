@@ -254,6 +254,18 @@ export class MainHeaderComponent implements OnDestroy {
     () => this.globalConfigService.appFeatures().isSyncIconEnabled,
   );
   /**
+   * While sync is off the button is only a shortcut to sync setup, which
+   * Settings also offers, and below 600px its slot is what the title needs: at
+   * 360px, a default header plus one counter cut "Today" to "T…". Once sync is
+   * on the icon reports state (sign-in needed, offline, error), so it is shown
+   * from then on.
+   */
+  readonly isSyncBtnShown = computed(
+    () =>
+      this.isSyncIconEnabled() &&
+      (!this.hasBottomNav() || !!this._configService.sync()?.isEnabled),
+  );
+  /**
    * Add-task, the desktop panel buttons and the plugin side-panel buttons are
    * absent below 600px rather than squeezed: the bottom nav owns all three
    * there, via its FAB and its panels menu. That is a placement rule, not a
