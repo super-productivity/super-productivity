@@ -205,6 +205,64 @@ export class TaskRepeatCfgService {
     });
   }
 
+  /**
+   * Records a Done for a past occurrence whose copy was never created (#12243),
+   * e.g. a notification Done for yesterday's daily copy when the app is first
+   * opened today. Adds that day's copy already done, under the same
+   * deterministic id the series uses, so a later creation run or another
+   * device sees it as existing. A single addTask op: one user intent. The
+   * creation cursor is left alone, like a copy completed on its own day.
+   *
+   * Skipping updateTask also skips updateStartDateOnComplete$, which is fine:
+   * it only re-anchors from the newest copy (never this one, which is past
+   * the cursor) and only unblocks waitForCompletion on an open copy (this one
+   * never was). Subtasks, section and reminder are left out: they are not
+   * useful on a copy that is done on creation.
+   *
+   * Adds nothing if the series is gone or paused, the day was skipped, or a
+   * copy for that day already exists (live or archived).
+   *
+   * @returns whether the done copy was added
+   */
+  async addDoneCopyOfPastOccurrence(
+    repeatCfgId: string,
+    dayStr: string,
+  ): Promise<boolean> {
+    const taskRepeatCfg = await firstValueFrom(
+      this.getTaskRepeatCfgByIdAllowUndefined$(repeatCfgId),
+    );
+    if (
+      !taskRepeatCfg ||
+      taskRepeatCfg.isPaused ||
+      taskRepeatCfg.deletedInstanceDates?.includes(dayStr)
+    ) {
+      return false;
+    }
+    const [liveInstances, archivedInstances] = await Promise.all([
+      firstValueFrom(this._taskService.getTasksWithSubTasksByRepeatCfgId$(repeatCfgId)),
+      this._taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId(repeatCfgId),
+    ]);
+    if (
+      [...liveInstances, ...archivedInstances].some(
+        (t) => getRepeatInstanceDay(t, repeatCfgId) === dayStr,
+      )
+    ) {
+      return false;
+    }
+
+    const created = dateStrToUtcDate(dayStr);
+    // Noon, like the series' own copies: `created` labels the repeat day.
+    created.setHours(12, 0, 0, 0);
+    const task: Task = {
+      ...this._getTaskFromRepeatCfg(taskRepeatCfg, dayStr, true),
+      created: created.getTime(),
+      isDone: true,
+      doneOn: Date.now(),
+    };
+    this._store$.dispatch(this._getAddTaskAction(taskRepeatCfg, task));
+    return true;
+  }
+
   deleteTaskRepeatCfgWithDialog(id: string): void {
     this._matDialog
       .open(DialogConfirmComponent, {

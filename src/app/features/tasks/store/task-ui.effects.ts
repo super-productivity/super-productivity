@@ -79,6 +79,9 @@ export class TaskUiEffects {
         ofType(TaskSharedActions.addTask),
         // Skip the created snack for accidentally created tasks with no title
         filter(({ task }) => !!task.title.trim()),
+        // An already-done copy (notification Done for a missed repeat copy,
+        // #12243) is confirmed by its caller; this snack would replace that.
+        filter(({ task }) => !task.isDone),
         withLatestFrom(this._workContextService.mainListTaskIds$),
         switchMap(([{ task }, activeContextTaskIds]) => {
           if (task.projectId) {
