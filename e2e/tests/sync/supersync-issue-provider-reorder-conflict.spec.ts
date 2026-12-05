@@ -134,19 +134,34 @@ const drag = async (page: Page): Promise<void> => {
   const tabs = page.locator('issue-panel .tab-header-item.cdk-drag');
   // The tabs keep sliding in after they render, and CDK sorts against the rects
   // it caches when the drag starts. A stale target lands one slot too far, so
-  // measure only once two reads a poll interval apart agree.
+  // measure only once two reads a poll interval apart agree. Agreeing reads are
+  // not enough on their own: the panel's slide-ins can stall on a frame, and at
+  // their first frame the tabs sit still past the window's right edge (run
+  // 47313872582 pressed at x=1947 of 1920). So no animation may still be moving
+  // the tabs, and every tab must be on screen.
   let boxes: { x: number; y: number; width: number; height: number }[] = [];
   let previous = '';
   await expect
     .poll(async () => {
-      boxes = await tabs.evaluateAll((els) =>
-        els.map((el) => {
+      const read = await tabs.evaluateAll((els) => ({
+        isSliding: document.getAnimations().some((a) => {
+          const target = (a.effect as KeyframeEffect | null)?.target;
+          return (
+            a.playState === 'running' && !!target && els.some((el) => target.contains(el))
+          );
+        }),
+        viewportWidth: window.innerWidth,
+        boxes: els.map((el) => {
           const { x, y, width, height } = el.getBoundingClientRect();
           return { x, y, width, height };
         }),
-      );
+      }));
+      boxes = read.boxes;
       const current = JSON.stringify(boxes);
-      const settled = current === previous;
+      const settled =
+        current === previous &&
+        !read.isSliding &&
+        boxes.every((b) => b.x >= 0 && b.x + b.width <= read.viewportWidth);
       previous = current;
       return settled;
     })
