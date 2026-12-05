@@ -24,6 +24,7 @@ import {
   getDeadlineOffsetDays,
   getTaskDeadlineDay,
 } from './store/get-repeat-deadline-day.util';
+import { getLogicalDayOfTimestamp } from './store/get-repeat-due-with-time.util';
 import {
   DEFAULT_TASK_REPEAT_CFG,
   RepeatCycleOption,
@@ -355,7 +356,7 @@ export class TaskRepeatCfgWriteService {
       task.dueDay ??
       (task.dueWithTime
         ? // the logical day, so a late-night time keeps its night (#3378)
-          getDbDateStr(task.dueWithTime - startOfNextDayDiffMs)
+          getLogicalDayOfTimestamp(task.dueWithTime, startOfNextDayDiffMs)
         : this._dateService.todayStr());
     return {
       ...DEFAULT_TASK_REPEAT_CFG,
