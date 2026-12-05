@@ -27,6 +27,7 @@ import type { ScheduledDateColor } from '../../tasks/util/get-scheduled-date-col
 import { isDeadlineOverdue } from '../../tasks/util/is-deadline-overdue';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { DateService } from '../../../core/date/date.service';
+import { GlobalConfigService } from '../../config/global-config.service';
 import { T } from '../../../t.const';
 import { BOARD_PANEL } from './board-panel.token';
 
@@ -66,6 +67,7 @@ export class BoardPanelCardsComponent {
   private readonly _trackingInterval = inject(GlobalTrackingIntervalService);
   readonly todayDateStr = this._trackingInterval.todayDateStr;
   private readonly _dateService = inject(DateService);
+  readonly isHidePlannedDates = inject(GlobalConfigService).isHidePlannedDates;
   private readonly _cards = viewChildren(PlannerTaskComponent, { read: ElementRef });
 
   /** The rendered cards, open then done (the panel's keyboard rows). */

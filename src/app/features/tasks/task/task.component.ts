@@ -340,6 +340,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
         : 0,
     );
   });
+  readonly isHidePlannedDates = this._configService.isHidePlannedDates;
   hasTimeConflict = computed(() => {
     const task = this.task();
     return (

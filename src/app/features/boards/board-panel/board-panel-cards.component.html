@@ -115,34 +115,36 @@
   #scheduleButtons
   let-task
 >
-  @if (task.remindAt) {
-    <button
-      (click)="panel.scheduleTask(task, $event)"
-      [title]="T.F.TASK.CMP.EDIT_SCHEDULED | translate"
-      class="ico-btn schedule-btn"
-      [attr.data-scheduled-date-color]="scheduledDateColor(task)"
-      color=""
-      mat-icon-button
-    >
-      <mat-icon>alarm</mat-icon>
-      <div
-        class="time-badge"
-        [innerHTML]="task.dueWithTime | shortPlannedAt"
-      ></div>
-    </button>
-  }
-  @if (task.dueDay) {
-    <button
-      (click)="panel.scheduleTask(task, $event)"
-      [title]="T.F.TASK.CMP.SCHEDULE | translate"
-      class="ico-btn schedule-btn"
-      [attr.data-scheduled-date-color]="scheduledDateColor(task)"
-      color=""
-      mat-icon-button
-    >
-      <mat-icon>today</mat-icon>
-      <div class="time-badge">{{ task.dueDay | localDateStr }}</div>
-    </button>
+  @if (!isHidePlannedDates()) {
+    @if (task.remindAt) {
+      <button
+        (click)="panel.scheduleTask(task, $event)"
+        [title]="T.F.TASK.CMP.EDIT_SCHEDULED | translate"
+        class="ico-btn schedule-btn"
+        [attr.data-scheduled-date-color]="scheduledDateColor(task)"
+        color=""
+        mat-icon-button
+      >
+        <mat-icon>alarm</mat-icon>
+        <div
+          class="time-badge"
+          [innerHTML]="task.dueWithTime | shortPlannedAt"
+        ></div>
+      </button>
+    }
+    @if (task.dueDay) {
+      <button
+        (click)="panel.scheduleTask(task, $event)"
+        [title]="T.F.TASK.CMP.SCHEDULE | translate"
+        class="ico-btn schedule-btn"
+        [attr.data-scheduled-date-color]="scheduledDateColor(task)"
+        color=""
+        mat-icon-button
+      >
+        <mat-icon>today</mat-icon>
+        <div class="time-badge">{{ task.dueDay | localDateStr }}</div>
+      </button>
+    }
   }
   @if (task.deadlineWithTime || task.deadlineDay) {
     <button

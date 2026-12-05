@@ -81,6 +81,8 @@ const storeSignal = (selector: unknown, tagIds: Signal<string[]>): Signal<unknow
 const daySelectSignal = (selector: unknown): Signal<unknown> =>
   storeSignal(selector, signal(TEST_TAG_IDS));
 
+const isHidePlannedDates = signal(false);
+
 const PLANNER_TASK_PROVIDERS = [
   {
     provide: GlobalConfigService,
@@ -88,6 +90,7 @@ const PLANNER_TASK_PROVIDERS = [
       cfg: () => null,
       localization: () => ({}),
       appFeatures: () => ({ isTimeTrackingEnabled: false }),
+      isHidePlannedDates,
     },
   },
   {
@@ -169,6 +172,7 @@ describe('BoardPanelComponent - Backlog Feature', () => {
   ];
 
   beforeEach(async () => {
+    isHidePlannedDates.set(false);
     actions$ = new ReplaySubject(1);
     tasks$ = new BehaviorSubject(mockTasks);
 
@@ -302,6 +306,33 @@ describe('BoardPanelComponent - Backlog Feature', () => {
     interval.clockTimestamp.set(deadlineWithTime);
     fixture.detectChanges();
     expect(deadlineBtn().getAttribute('data-scheduled-date-color')).toBe('overdue');
+  });
+
+  const scheduleIcons = (): string[] =>
+    Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.schedule-btn mat-icon'),
+    ).map((icon) => icon.textContent!.trim());
+
+  it('hides the planned date on cards but keeps the deadline when the setting is on', () => {
+    expect(scheduleIcons()).toEqual(['today', 'flag']);
+
+    isHidePlannedDates.set(true);
+    fixture.detectChanges();
+    expect(scheduleIcons()).toEqual(['flag']);
+  });
+
+  it('hides the reminder on cards when the setting is on', () => {
+    const dueWithTime = new Date(2026, 8, 14, 9).getTime();
+    tasks$.next([
+      { ...mockTasks[0], dueDay: undefined, dueWithTime, remindAt: dueWithTime },
+      mockTasks[1],
+    ]);
+    fixture.detectChanges();
+    expect(scheduleIcons()).toEqual(['alarm', 'flag']);
+
+    isHidePlannedDates.set(true);
+    fixture.detectChanges();
+    expect(scheduleIcons()).toEqual(['flag']);
   });
 
   it('should only include backlog tasks when backlogState is OnlyBacklog', () => {
