@@ -190,6 +190,8 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   itemEls = viewChildren(TaskDetailItemComponent);
   attachmentPanelElRef = viewChild<TaskDetailItemComponent>('attachmentPanelElRef');
   noteWrapperElRef = viewChild<TaskDetailItemComponent>('noteWrapperElRef');
+  // The deadline's chip or its row; only one of them is rendered at a time.
+  deadlineFieldElRef = viewChild<TaskDetailItemComponent>('deadlineFieldElRef');
   addSubtaskInput = viewChild(AddSubtaskInputComponent);
   addSubTaskBtn = viewChild<ElementRef<HTMLButtonElement>>('addSubTaskBtn');
   taskContextMenu = viewChild(TaskContextMenuComponent);
@@ -445,15 +447,16 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
 
   isDeadlineOverdue = computed(() => isDeadlineOverdueFn(this.task(), getDbDateStr()));
 
-  deadlineLabelKey = computed(() => {
-    const t = this.task();
-    if (t.deadlineWithTime || t.deadlineDay) {
-      return this.isDeadlineOverdue()
-        ? this.T.F.TASK.ADDITIONAL_INFO.DEADLINE_OVERDUE
-        : this.T.F.TASK.ADDITIONAL_INFO.DEADLINE_DUE_BY;
-    }
-    return this.T.F.TASK.CMP.SET_DEADLINE;
-  });
+  hasDeadline = computed(
+    () => !!(this.task().deadlineWithTime || this.task().deadlineDay),
+  );
+
+  // Only shown on the deadline row, which exists only once a deadline is set.
+  deadlineLabelKey = computed(() =>
+    this.isDeadlineOverdue()
+      ? this.T.F.TASK.ADDITIONAL_INFO.DEADLINE_OVERDUE
+      : this.T.F.TASK.ADDITIONAL_INFO.DEADLINE_DUE_BY,
+  );
 
   // EFFECTS
   // -------
@@ -681,16 +684,20 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   }
 
   openDeadlineDialog(): void {
-    this._matDialog.open(DialogDeadlineComponent, {
-      autoFocus: false,
-      restoreFocus: true,
-      data: { task: this.task() },
-    });
+    this._matDialog
+      .open(DialogDeadlineComponent, {
+        autoFocus: false,
+        restoreFocus: true,
+        data: { task: this.task() },
+      })
+      .afterClosed()
+      .subscribe(() => this._refocusDeadlineFieldIfFocusLost());
   }
 
   removeDeadline(ev: Event): void {
     ev.stopPropagation();
     this._store.dispatch(TaskSharedActions.removeDeadline({ taskId: this.task().id }));
+    this._refocusDeadlineFieldIfFocusLost();
   }
 
   addAttachment(): void {
@@ -878,6 +885,20 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       } else {
         this.panelState.selectedItemIndex.set(i);
         cmpInstance.elementRef.nativeElement.focus();
+      }
+    });
+  }
+
+  // Setting or removing a deadline swaps its chip for its row (or back), which
+  // destroys the focused element (the chip the dialog restores focus to, or the
+  // row's remove button) and strands keyboard users on <body>. Only then, move
+  // focus to whichever of the two is rendered; focus the user moved elsewhere
+  // stays put.
+  private _refocusDeadlineFieldIfFocusLost(): void {
+    this._scheduleTaskGuardedFocus(150, () => {
+      const deadlineField = this.deadlineFieldElRef();
+      if (deadlineField && document.activeElement === document.body) {
+        this.focusItem(deadlineField, 0);
       }
     });
   }

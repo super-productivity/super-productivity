@@ -181,3 +181,12 @@ progress-bar {
 .sub-tasks {
   --task-hover-underlay: var(--task-detail-bg);
 }
+
+// Inset like the rows (see task-detail-item.component.scss) so the chips line
+// up with their edges.
+.unset-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s);
+  margin: var(--s-half) var(--s);
+}

@@ -38,7 +38,9 @@ export class TaskDetailItemComponent {
   // TODO: Skipped for migration because:
   //  This input is used in a control flow expression (e.g. `@if` or `*ngIf`)
   //  and migrating would break narrowing currently.
-  @Input() type: 'input' | 'fullSizeInput' | 'panel' = 'input';
+  // 'chip' is the compact form of 'input' for a field that has no value yet. It
+  // keeps the same click and keyboard handling, so arrow keys still reach it.
+  @Input() type: 'input' | 'fullSizeInput' | 'panel' | 'chip' = 'input';
   // TODO: Skipped for migration because:
   //  Your application code writes to the input. This prevents migration.
   @Input() expanded: boolean = false;

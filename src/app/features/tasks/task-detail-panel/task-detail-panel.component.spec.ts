@@ -1,6 +1,6 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { ComponentRef, NO_ERRORS_SCHEMA, signal, WritableSignal } from '@angular/core';
-import { EMPTY, of } from 'rxjs';
+import { EMPTY, of, Subject } from 'rxjs';
 import { TaskDetailPanelComponent } from './task-detail-panel.component';
 import { ClipboardImageService } from '../../../core/clipboard-image/clipboard-image.service';
 import { TaskAttachmentService } from '../task-attachment/task-attachment.service';
@@ -21,6 +21,8 @@ import { TaskDetailItemComponent } from './task-additional-info-item/task-detail
 import { TaskContextMenuComponent } from '../task-context-menu/task-context-menu.component';
 import { Navigation, Router } from '@angular/router';
 import { AddSubtaskInputComponent } from '../add-subtask-input/add-subtask-input.component';
+import { TaskAttachmentListComponent } from '../task-attachment/task-attachment-list/task-attachment-list.component';
+import { SnackService } from '../../../core/snack/snack.service';
 
 const MOCK_TASK: TaskWithSubTasks = {
   ...(DEFAULT_TASK as TaskWithSubTasks),
@@ -121,9 +123,18 @@ describe('TaskDetailPanelComponent', () => {
         { provide: Store, useValue: mockStore },
         { provide: MentionConfigService, useValue: { mentionConfig$: EMPTY } },
         { provide: Router, useValue: { currentNavigation } },
+        // Injected by the attachment list, which renders once a task has one.
+        {
+          provide: SnackService,
+          useValue: jasmine.createSpyObj('SnackService', ['open']),
+        },
       ],
     })
       .overrideComponent(TaskContextMenuComponent, {
+        set: { template: '', imports: [] },
+      })
+      // These specs only need to know whether the attachments panel renders.
+      .overrideComponent(TaskAttachmentListComponent, {
         set: { template: '', imports: [] },
       })
       .compileComponents();
@@ -377,6 +388,145 @@ describe('TaskDetailPanelComponent', () => {
       fixture.detectChanges();
       expect(component.showScheduleIcon()).toBe('today');
     });
+  });
+
+  describe('unset fields as chips', () => {
+    // No translation loader is configured, so the translate pipe renders keys.
+    const DEADLINE_CHIP = 'F.TASK.ADDITIONAL_INFO.DEADLINE';
+    const ATTACHMENT_CHIP = 'F.TASK.ADDITIONAL_INFO.ADD_ATTACHMENT';
+    const DEADLINE_CARD = 'F.TASK.ADDITIONAL_INFO.DEADLINE_DUE_BY';
+
+    const chipTexts = (): string[] =>
+      Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll(
+          '.unset-fields task-detail-item',
+        ),
+      ).map((el) => (el.textContent || '').replace(/\s+/g, ''));
+    const cardTexts = (): string[] =>
+      Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll(
+          '.wrapper > task-detail-item',
+        ),
+      ).map((el) => el.textContent || '');
+
+    it('shows an unset deadline and unset attachments as chips, not as cards', () => {
+      expect(chipTexts()).toEqual([
+        `flag${DEADLINE_CHIP}`,
+        `attachment${ATTACHMENT_CHIP}`,
+      ]);
+      expect(cardTexts().some((t) => t.includes('flag'))).toBeFalse();
+      expect(cardTexts().some((t) => t.includes(ATTACHMENT_CHIP))).toBeFalse();
+    });
+
+    it('shows a set deadline as a card and drops its chip', () => {
+      componentRef.setInput('task', { ...MOCK_TASK, deadlineDay: '2026-12-24' });
+      fixture.detectChanges();
+
+      expect(chipTexts()).toEqual([`attachment${ATTACHMENT_CHIP}`]);
+      expect(cardTexts().some((t) => t.includes(DEADLINE_CARD))).toBeTrue();
+    });
+
+    it('shows a timed deadline as a card too', () => {
+      componentRef.setInput('task', { ...MOCK_TASK, deadlineWithTime: 1700000000000 });
+      fixture.detectChanges();
+
+      expect(chipTexts()).toEqual([`attachment${ATTACHMENT_CHIP}`]);
+    });
+
+    it('drops the attachment chip once the task has an attachment', () => {
+      componentRef.setInput('task', {
+        ...MOCK_TASK,
+        attachments: [{ id: 'a1', type: 'LINK', path: 'https://example.com' }],
+      });
+      fixture.detectChanges();
+
+      expect(chipTexts()).toEqual([`flag${DEADLINE_CHIP}`]);
+    });
+
+    it('hides the chip row when every field has a value', () => {
+      componentRef.setInput('task', {
+        ...MOCK_TASK,
+        deadlineDay: '2026-12-24',
+        attachments: [{ id: 'a1', type: 'LINK', path: 'https://example.com' }],
+      });
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.unset-fields')).toBeNull();
+    });
+
+    it('opens the deadline dialog from its chip', () => {
+      const openSpy = spyOn(component, 'openDeadlineDialog');
+      const chip = (fixture.nativeElement as HTMLElement).querySelector(
+        '.unset-fields task-detail-item section',
+      ) as HTMLElement;
+      chip.click();
+      expect(openSpy).toHaveBeenCalled();
+    });
+
+    // The chip the dialog would restore focus to is gone once the deadline is
+    // set, which would strand arrow-key navigation on <body>.
+    it('focuses the new deadline row after a deadline is set from its chip', fakeAsync(() => {
+      const host = fixture.nativeElement as HTMLElement;
+      document.body.appendChild(host);
+      const afterClosed$ = new Subject<void>();
+      (TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>).open.and.returnValue({
+        afterClosed: () => afterClosed$,
+      } as unknown as ReturnType<MatDialog['open']>);
+
+      component.openDeadlineDialog();
+      componentRef.setInput('task', { ...MOCK_TASK, deadlineDay: '2026-12-24' });
+      fixture.detectChanges();
+      afterClosed$.next();
+      tick(150);
+
+      const deadlineRow = Array.from(
+        host.querySelectorAll('.wrapper > task-detail-item'),
+      ).find((el) => (el.textContent || '').includes(DEADLINE_CARD));
+      expect(deadlineRow).toBeDefined();
+      expect(document.activeElement).toBe(deadlineRow as Element);
+      host.remove();
+    }));
+
+    it('focuses the deadline chip after the deadline is removed from its row', fakeAsync(() => {
+      const host = fixture.nativeElement as HTMLElement;
+      document.body.appendChild(host);
+      componentRef.setInput('task', { ...MOCK_TASK, deadlineDay: '2026-12-24' });
+      fixture.detectChanges();
+      const removeBtn = host.querySelector('.wrapper > task-detail-item .quick-chip');
+      (removeBtn as HTMLElement).focus();
+
+      (removeBtn as HTMLElement).click();
+      componentRef.setInput('task', { ...MOCK_TASK });
+      fixture.detectChanges();
+      tick(150);
+
+      const deadlineChip = Array.from(
+        host.querySelectorAll('.unset-fields task-detail-item'),
+      ).find((el) => (el.textContent || '').includes(DEADLINE_CHIP));
+      expect(deadlineChip).toBeDefined();
+      expect(document.activeElement).toBe(deadlineChip as Element);
+      host.remove();
+    }));
+
+    it('leaves focus alone when it moved elsewhere after the deadline dialog closed', fakeAsync(() => {
+      const host = fixture.nativeElement as HTMLElement;
+      document.body.appendChild(host);
+      const afterClosed$ = new Subject<void>();
+      (TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>).open.and.returnValue({
+        afterClosed: () => afterClosed$,
+      } as unknown as ReturnType<MatDialog['open']>);
+      const attachmentChip = Array.from(
+        host.querySelectorAll('.unset-fields task-detail-item'),
+      ).find((el) => (el.textContent || '').includes(ATTACHMENT_CHIP)) as HTMLElement;
+
+      component.openDeadlineDialog();
+      afterClosed$.next();
+      attachmentChip.focus();
+      tick(150);
+
+      expect(document.activeElement).toBe(attachmentChip);
+      host.remove();
+    }));
   });
 
   describe('title editor sizing (#9641)', () => {
