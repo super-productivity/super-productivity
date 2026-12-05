@@ -213,8 +213,8 @@ export class TaskRepeatCfgService {
    * another device that creates it too then merges with it, and the caller's
    * Done stays a separate field change that wins against that create in both
    * orders (an already-done create would lose to an open one or diverge).
-   * The creation cursor is left alone. Subtasks, section and reminder are
-   * left out: the copy is completed right away.
+   * The creation cursor is left alone. It joins the section of the previous
+   * copy; subtasks and reminder are left out: the copy is completed right away.
    *
    * Adds nothing if the series is gone or paused, the day was skipped, or a
    * copy for that day already exists (live or archived).
@@ -252,6 +252,14 @@ export class TaskRepeatCfgService {
       created: created.getTime(),
     };
     this._store$.dispatch(this._getAddTaskAction(taskRepeatCfg, task));
+    // The copy is newest by `created`, so the next series copy takes its
+    // section from it (#10812); without one, that copy would lose its section.
+    const sectionActions = await this._getAddToSectionsOfPreviousInstance(
+      taskRepeatCfg,
+      task.id,
+      liveInstances,
+    );
+    sectionActions.forEach((action) => this._store$.dispatch(action));
     return true;
   }
 

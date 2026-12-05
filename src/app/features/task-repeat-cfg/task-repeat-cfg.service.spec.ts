@@ -1155,6 +1155,42 @@ describe('TaskRepeatCfgService', () => {
       );
     });
 
+    // Otherwise the copy, newest by `created`, would be the "previous
+    // instance" the next series copy takes its section from (#10812).
+    it('adds the copy to the section of the previous copy', async () => {
+      const previous = {
+        ...mockTaskWithSubTasks,
+        id: 'previous-instance',
+        repeatCfgId: 'test-cfg-id',
+        created: new Date(2026, 5, 19, 12).getTime(),
+      };
+      taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([previous]));
+      store.overrideSelector(selectSectionFeatureState, {
+        ids: ['s1'],
+        entities: {
+          s1: {
+            id: 's1',
+            contextId: 'test-project',
+            contextType: WorkContextType.PROJECT,
+            title: 's1',
+            taskIds: ['a', 'previous-instance'],
+          },
+        },
+      } as SectionState);
+
+      expect(await add(mockTaskRepeatCfg)).toBe(true);
+
+      expect(dispatchSpy.calls.allArgs().map(([a]) => a)).toEqual([
+        jasmine.objectContaining({ type: TaskSharedActions.addTask.type }),
+        addTaskToSection({
+          sectionId: 's1',
+          taskId: 'rpt_test-cfg-id_2026-06-20',
+          afterTaskId: 'a',
+          sourceSectionId: null,
+        }),
+      ]);
+    });
+
     [
       { label: 'the series was deleted', cfg: undefined },
       { label: 'the series is paused', cfg: { ...mockTaskRepeatCfg, isPaused: true } },
