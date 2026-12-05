@@ -3780,7 +3780,7 @@
     "SECTION_OPTIONS": "Section options",
     "DONE_TASKS": "Completed Tasks",
     "DONE_TASKS_IN_ARCHIVE": "There are currently no completed tasks here, but there are some already archived.",
-    "EMPTY_HINT_INBOX": "Tasks without a project usually land here. Move them into a project when you know where they belong.",
+    "EMPTY_HINT_INBOX": "Note anything on your mind here and sort it into projects later. Tasks added without a project land here too.",
     "EMPTY_HINT_PROJECT": "Tasks you add here belong to this project.",
     "EMPTY_HINT_TAG": "Tasks with this tag appear here. Tasks you add here get this tag automatically.",
     "EMPTY_HINT_TODAY": "Today shows what you plan to do today. Add a task here, or plan one from your Inbox or the Planner.",
