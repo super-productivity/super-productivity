@@ -208,14 +208,14 @@ export class TaskRepeatCfgService {
   /**
    * Adds the copy of a past occurrence that was never created (#12243), e.g.
    * yesterday's daily copy when the app is first opened today, so a
-   * notification Done can complete it. The copy is added open, with the
-   * same ops the series would have made on its day (deterministic ids,
-   * section, reminder, subtasks), only the creation cursor is left alone:
-   * another device that creates it too on a later day then sends identical
-   * ops, and the caller's Done stays a separate field change that wins in both
-   * orders (an already-done or reduced copy lost the Done to the other
-   * device's create). A device still on that day sends a different Today flag
-   * and can win over the Done if it creates the copy afterwards (accepted).
+   * notification Done can complete it. The copy is added open and built the
+   * way the series builds it (deterministic ids, section, reminder, subtasks);
+   * only the creation cursor is left alone. Another device that creates it
+   * too then sends the same task ops, and the caller's Done stays a separate
+   * field change that wins in both orders (an already-done or reduced copy
+   * lost the Done to the other device's create). Accepted: device-dependent
+   * fields (Today flag, active context, deadline auto-plan) can differ, and
+   * then a create after the Done wins; that needs the devices on different days.
    *
    * Adds nothing if the series is gone or paused, the day was skipped, or a
    * copy for that day already exists (live or archived).
