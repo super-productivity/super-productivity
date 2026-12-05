@@ -5,6 +5,7 @@ import {
   attachPageErrorCollector,
   installDevErrorDialogHandler,
 } from '../../utils/runtime-errors';
+import { touchPan } from '../../utils/touch-pan';
 import { waitForMenuSettled, waitForStatePersistence } from '../../utils/waits';
 
 const pixel5TestOptions = { ...devices['Pixel 5'] };
@@ -391,9 +392,16 @@ test.describe('First-run onboarding', () => {
         })
         .toBe(true);
 
-      // Marking the task done (swipe right or checkbox) leads to the last tip,
-      // on the task's "Inbox" chip, saying where the Inbox is on phones.
-      await task.locator('done-toggle').tap();
+      // Marking the task done (swipe right) leads to the last tip, on the
+      // task's "Inbox" chip, saying where the Inbox is on phones. On touch the
+      // box at the left starts tracking instead (#10122), so start right of it.
+      const rowBox = await task.boundingBox();
+      if (!rowBox) throw new Error('task row has no bounding box');
+      const offsetX = rowBox.width * 0.3;
+      const halfHeight = rowBox.height / 2;
+      await touchPan(page, task, rowBox.width * 0.5, {
+        start: { x: rowBox.x + offsetX, y: rowBox.y + halfHeight },
+      });
       await expect(hint).toContainText(MODEL_TIP);
       await expect(hint).toContainText('Inbox, under ☰');
       await expectHintOnInboxChip(page, 'My first mobile task');
