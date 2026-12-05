@@ -327,6 +327,9 @@ export const runIncomingNotesScenario = async (
     }
     const [a, b] = clients;
     await changeTask(a, title, 'plan');
+    const plannedScheduling = await scheduling(a, title);
+    // A no-op plan would let the survival check below pass vacuously.
+    expect(plannedScheduling).not.toMatchObject({ dueDay: '2099-01-01' });
     await changeTask(a, title, 'notes');
     // A dated task short-circuits the default auto-plan effect on B.
     await recordTaskTimeDelta(b, title, 3000);
@@ -354,16 +357,14 @@ export const runIncomingNotesScenario = async (
           value.title.includes(name),
         );
       }, title);
-      // dueDay stays '2099-01-01' although A planned the task for today: the
-      // opaque `planTasksForToday` stays on whole-entity LWW, so B's winning
-      // snapshot keeps its dueDay. This is the documented outcome, not a bug
-      // (docs/sync-and-op-log/lww-field-level-resolution.md, Decision 6;
-      // #10393 queue item 1 and open question 6).
       expect(task).toMatchObject({
         title: `${title}-renamed`,
         notes: 'Downloaded notes from A',
-        dueDay: '2099-01-01',
       });
+      // A's plan for today survives too: A's plan and notes and B's rename and
+      // time delta write disjoint fields, so the two sides commute
+      // (docs/sync-and-op-log/lww-field-level-resolution.md, Decision 6, #12050).
+      expect(await scheduling(client, title)).toEqual(plannedScheduling);
       await expectExactTaskTime(client, title, 3000);
     };
     for (const client of clients) {
