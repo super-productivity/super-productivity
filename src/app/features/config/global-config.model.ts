@@ -30,7 +30,7 @@ export type MiscConfig = Readonly<{
   isMinimizeToTray: boolean;
   /** Optional for compatibility with settings saved before this option existed. */
   isHideNavTaskCount?: boolean;
-  /** Desktop only; absent in older persisted settings, defaults to off. */
+  /** @deprecated Now device-local (DueTaskBadgeLocalSettingsService). Kept so synced data from earlier builds keeps validating; never read. */
   isShowDueTaskBadge?: boolean;
   // Legacy: the local REST API switch is device-local now (Electron main's
   // simple store), because a synced switch started the listener on every
