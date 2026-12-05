@@ -4,6 +4,7 @@ import {
   Tag,
   Task,
 } from '@super-productivity/plugin-api';
+import { parseGraphData, RawTask } from '../parse/from-graph';
 import { MsTodoImportModel, MsTodoTask } from '../parse/normalized-model';
 import { planImport } from './plan-import';
 import { runImport } from './run-import';
@@ -118,6 +119,45 @@ const createFakeApi = (
 };
 
 describe('runImport', () => {
+  it('imports completed recurring mocks as done tasks without repeat configs', async () => {
+    const mockTask: RawTask = {
+      id: 't1',
+      title: 'task',
+      status: 'completed',
+      completedDateTime: null,
+      recurrence: {
+        pattern: { type: 'daily', interval: 1 },
+        range: { type: 'noEnd', startDate: '2026-07-15' },
+      },
+    };
+    const parsed = parseGraphData({
+      lists: [{ id: 'p1', displayName: 'Tasks', wellknownListName: 'defaultList' }],
+      tasksByListId: { p1: [mockTask] },
+    });
+    const defaultPlan = planImport(parsed, { isTagImportant: false });
+    expect(defaultPlan.projects[0].batchChunks).toEqual([]);
+
+    const plan = planImport(parsed, {
+      isTagImportant: false,
+      includeCompletedTasks: true,
+    });
+    const createOps = plan.projects[0].batchChunks.flat() as BatchTaskCreate[];
+    expect(createOps).toHaveLength(1);
+    expect(new Set(createOps.map((op) => op.tempId)).size).toBe(1);
+    expect(createOps.every((op) => op.data.isDone)).toBe(true);
+    expect(createOps.every((op) => op.data.notes?.includes('Repeats: every day'))).toBe(
+      true,
+    );
+    expect(plan.projects[0].followUps).toHaveLength(0);
+
+    const { api, calls, sentBatches } = createFakeApi();
+    const result = await runImport(api, plan, () => {});
+
+    expect(sentBatches.flatMap((batch) => batch.operations)).toHaveLength(1);
+    expect(calls.filter((call) => call.startsWith('repeat real-temp-'))).toHaveLength(0);
+    expect(result.imported[0].landedTaskCount).toBe(1);
+  });
+
   it('rewrites temp- parent refs to real IDs when a family straddles a chunk boundary', async () => {
     // 49 filler roots + 1 root at index 49 whose 3 subtasks land in chunk 2
     const tasks: MsTodoTask[] = [];

@@ -50,13 +50,17 @@ describe('parseGraphData', () => {
     });
   });
 
-  it('skips completed tasks but keeps in-progress and waiting ones', () => {
+  it('maps completed tasks as done and keeps in-progress and waiting ones open', () => {
     const tasks = parseTasks([
       { id: 'a', title: 'done', status: 'completed' },
       { id: 'b', title: 'started', status: 'inProgress' },
       { id: 'c', title: 'waiting', status: 'waitingOnOthers' },
     ]);
-    expect(tasks.map((t) => t.title)).toEqual(['started', 'waiting']);
+    expect(tasks.map((t) => [t.title, t.isDone])).toEqual([
+      ['done', true],
+      ['started', false],
+      ['waiting', false],
+    ]);
   });
 
   it('puts steps right after their task as sub-tasks, checked steps done', () => {
@@ -65,8 +69,19 @@ describe('parseGraphData', () => {
         id: 'T1',
         title: 'Trip',
         checklistItems: [
-          { id: 's1', displayName: 'Book flight', isChecked: true },
-          { id: 's2', displayName: 'Pack' },
+          {
+            id: 's1',
+            displayName: 'Book flight',
+            isChecked: true,
+            createdDateTime: '2026-09-01T10:30:00Z',
+            checkedDateTime: '2026-09-02T10:30:00Z',
+          },
+          {
+            id: 's2',
+            displayName: 'Pack',
+            createdDateTime: '2026-09-01T11:30:00Z',
+            checkedDateTime: null,
+          },
         ],
       },
       { id: 'T2', title: 'Next' },
@@ -96,6 +111,26 @@ describe('parseGraphData', () => {
       schedule: { quickSetting: 'CUSTOM', repeatCycle: 'DAILY', repeatEvery: 2 },
       notesWithRule: 'Balcony\n\nRepeats: every 2 days',
     });
+  });
+
+  it('keeps completed recurrence instructions in notes without setting up a repeat', () => {
+    const [task] = parseTasks([
+      {
+        id: 'T1',
+        title: 'Water plants',
+        status: 'completed',
+        completedDateTime: null,
+        body: { content: 'Balcony', contentType: 'text' },
+        dueDateTime: { dateTime: '2026-12-01T00:00:00.0000000', timeZone: 'UTC' },
+        recurrence: {
+          pattern: { type: 'daily', interval: 1 },
+          range: { type: 'noEnd', startDate: '2026-11-30' },
+        },
+      },
+    ]);
+    expect(task.isDone).toBe(true);
+    expect(task.repeat).toBeNull();
+    expect(task.notes).toBe('Balcony\n\nRepeats: every day');
   });
 
   it('keeps an unmappable recurrence as text in the notes', () => {
