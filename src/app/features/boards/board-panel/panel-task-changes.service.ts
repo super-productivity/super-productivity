@@ -18,7 +18,6 @@ import { getCalendarDateForDueDay } from '../boards.util';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { getDeadlineAutoPlanFields } from '../../tasks/util/get-deadline-auto-plan-fields';
 import { DateService } from '../../../core/date/date.service';
-import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
 
 /**
  * Writes what a task needs to match a board panel (`TaskMatchChanges`) with
@@ -29,7 +28,6 @@ export class PanelTaskChangesService {
   private readonly _store = inject(Store);
   private readonly _injector = inject(Injector);
   private readonly _dateService = inject(DateService);
-  private readonly _repeatSeriesOffer = inject(RepeatSeriesOfferService);
 
   /**
    * Applies the per-task part, in the order the changes depend on: project
@@ -62,10 +60,9 @@ export class PanelTaskChangesService {
           : moveProjectTaskToRegularListAuto({ taskId, projectId, isMoveToTop: false }),
       );
     }
-    if (changes.tagIds) {
-      this._repeatSeriesOffer.offerTagChange(task, changes.tagIds);
-    }
     const updates: Partial<TaskCopy> = {
+      // Not TaskService.updateTags: a column is the state of this copy (e.g.
+      // "In Progress"), so the move makes no offer to the repeat series.
       ...(changes.tagIds ? { tagIds: unique(changes.tagIds) } : {}),
       ...(changes.isDone !== undefined ? { isDone: changes.isDone } : {}),
       // `null` clears it; `undefined` would be dropped from the synced op (#9776).

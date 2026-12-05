@@ -17,7 +17,6 @@ import { DataInitStateService } from '../../core/data-init/data-init-state.servi
 import { ScheduleExternalDragService } from '../../features/schedule/schedule-week/schedule-external-drag.service';
 import { NavActionItem, NavConfig, NavPluginItem } from './magic-side-nav.model';
 import { HISTORY_STATE } from '../../app.constants';
-import { RepeatSeriesOfferService } from '../../features/task-repeat-cfg/repeat-series-offer.service';
 
 describe('MagicSideNavComponent', () => {
   let fixture: ComponentFixture<MagicSideNavComponent>;
@@ -99,10 +98,6 @@ describe('MagicSideNavComponent', () => {
             toggleSideNavModeTrigger,
             isMobileSideNavOpen,
           },
-        },
-        {
-          provide: RepeatSeriesOfferService,
-          useValue: jasmine.createSpyObj('RepeatSeriesOfferService', ['offerTagChange']),
         },
         {
           provide: TaskService,

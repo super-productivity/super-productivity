@@ -39,7 +39,6 @@ import { DateService } from '../../../core/date/date.service';
 import { TaskService } from '../../tasks/task.service';
 import { TaskSchedulingService } from '../../tasks/task-scheduling.service';
 import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
-import { clockStringFromDate } from '../../../ui/duration/clock-string-from-date';
 import { ReminderService } from '../../reminder/reminder.service';
 import {
   getLogicalDayOfTimestamp,
@@ -583,7 +582,7 @@ export class DialogScheduleTaskComponent implements AfterViewInit {
     // after scheduling, so this offer replaces the "scheduled" snack
     this._repeatSeriesOffer.offerTimeChange(
       this._liveTask() ?? task,
-      clockStringFromDate(plannedTimestamp),
+      plannedTimestamp,
       this.selectedReminderCfgId,
     );
     // TODO if we want this, we should add it as an effect
