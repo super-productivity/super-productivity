@@ -1,6 +1,6 @@
 import { TaskContextMenuInnerComponent } from './task-context-menu-inner.component';
 import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { TaskService } from '../../task.service';
 import { TaskArchiveOrchestratorService } from '../../task-archive-orchestrator.service';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
@@ -78,6 +78,7 @@ describe('TaskContextMenuInnerComponent', () => {
       'setCurrentId',
       'moveToTop',
       'moveToBottom',
+      'updateTags',
     ]);
     taskArchiveOrchestrator = jasmine.createSpyObj('TaskArchiveOrchestratorService', [
       'getArchiveTasksForRepeatCfgId',
@@ -518,6 +519,108 @@ describe('TaskContextMenuInnerComponent', () => {
       const dateRow = document.querySelector('.cdk-overlay-container .quick-access');
       (dateRow!.previousElementSibling as HTMLElement).focus();
       expect(document.activeElement).toBe(dateRow!.querySelector('button'));
+      closeMenus();
+    }));
+
+    it("offers the task's own tags first as chips that toggle in an open menu", fakeAsync(() => {
+      openMenu({ tagIds: ['tag-a'] });
+
+      const chips = Array.from(
+        document.querySelectorAll<HTMLButtonElement>(
+          '.cdk-overlay-container .tag-chips button',
+        ),
+      );
+      expect(chips.map((chip) => chip.textContent?.trim())).toEqual(['Tag A', 'Tag B']);
+      expect(chips.map((chip) => chip.getAttribute('aria-pressed'))).toEqual([
+        'true',
+        'false',
+      ]);
+
+      chips[1].click();
+      fixture.detectChanges();
+      tick();
+      expect(taskService.updateTags).toHaveBeenCalledWith(component.task, [
+        'tag-a',
+        'tag-b',
+      ]);
+      expect(component.contextMenuTrigger()?.menuOpen).toBeTrue();
+      closeMenus();
+    }));
+
+    it("keeps the menu open when the tag line's label icon is clicked", fakeAsync(() => {
+      openMenu({ tagIds: ['tag-a'] });
+
+      document
+        .querySelector<HTMLElement>('.cdk-overlay-container .tag-line > mat-icon')!
+        .click();
+      fixture.detectChanges();
+      tick();
+      expect(component.contextMenuTrigger()?.menuOpen).toBeTrue();
+      closeMenus();
+    }));
+
+    it('enters the tag chips from their anchor and moves along them with arrow keys', fakeAsync(() => {
+      openMenu({ tagIds: ['tag-a'] });
+
+      const tagLine = document.querySelector('.cdk-overlay-container .tag-line')!;
+      const chips = Array.from(
+        tagLine.querySelectorAll<HTMLButtonElement>('.tag-chips button'),
+      );
+      const press = (key: string): void => {
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true }),
+        );
+      };
+
+      (tagLine.previousElementSibling as HTMLElement).focus();
+      expect(document.activeElement).toBe(chips[0]);
+      press('ArrowRight');
+      expect(document.activeElement).toBe(chips[1]);
+      press('ArrowLeft');
+      expect(document.activeElement).toBe(chips[0]);
+      closeMenus();
+    }));
+
+    it('hides a chip whose name does not fit and keeps arrow keys off it', fakeAsync(() => {
+      (
+        TestBed.inject(TagService).tagsNoMyDayAndNoListInTreeOrder as WritableSignal<
+          Tag[]
+        >
+      ).set([
+        tagInTreeOrder('tag-a', 'Tag A'),
+        // wider than any menu, so it can never share the line with Tag A
+        tagInTreeOrder('tag-long', 'Errands and appointments for the whole family'),
+      ]);
+      openMenu({ tagIds: ['tag-a'] });
+
+      const tagLine = document.querySelector('.cdk-overlay-container .tag-line')!;
+      const chips = Array.from(
+        tagLine.querySelectorAll<HTMLButtonElement>('.tag-chips button'),
+      );
+      expect(chips.length).toBe(2);
+      expect(chips[1].offsetTop).toBeGreaterThan(chips[0].offsetTop);
+
+      (tagLine.previousElementSibling as HTMLElement).focus();
+      expect(document.activeElement).toBe(chips[0]);
+      chips[0].dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+      );
+      expect(document.activeElement).toBe(chips[0]);
+      closeMenus();
+    }));
+
+    it('keeps the plain Toggle tags item when there are no tags', fakeAsync(() => {
+      (
+        TestBed.inject(TagService).tagsNoMyDayAndNoListInTreeOrder as WritableSignal<
+          Tag[]
+        >
+      ).set([]);
+      openMenu();
+
+      expect(document.querySelector('.cdk-overlay-container .tag-line')).toBeNull();
+      expect(
+        overlayItems().some((el) => el.textContent?.includes(T.F.TASK.CMP.TOGGLE_TAGS)),
+      ).toBeTrue();
       closeMenus();
     }));
 
