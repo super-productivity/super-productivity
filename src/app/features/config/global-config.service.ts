@@ -1,4 +1,4 @@
-import { Injectable, inject, Signal } from '@angular/core';
+import { computed, Injectable, inject, Signal } from '@angular/core';
 import { select, Store } from '@ngrx/store';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { updateGlobalConfigSection } from './store/global-config.actions';
@@ -137,6 +137,9 @@ export class GlobalConfigService {
   readonly misc: Signal<MiscConfig | undefined> = toSignal(this.misc$, {
     initialValue: undefined,
   });
+  readonly isHidePlannedDates: Signal<boolean> = computed(
+    () => this.misc()?.isHidePlannedDates ?? false,
+  );
   readonly shortSyntax: Signal<ShortSyntaxConfig | undefined> = toSignal(
     this.shortSyntax$,
     { initialValue: undefined },
