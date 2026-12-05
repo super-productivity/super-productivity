@@ -395,6 +395,7 @@ describe('TaskDetailPanelComponent', () => {
     const DEADLINE_CHIP = 'F.TASK.ADDITIONAL_INFO.DEADLINE';
     const ATTACHMENT_CHIP = 'F.TASK.ADDITIONAL_INFO.ADD_ATTACHMENT';
     const DEADLINE_CARD = 'F.TASK.ADDITIONAL_INFO.DEADLINE_DUE_BY';
+    const TAG_CHIP = 'F.TAG.D_EDIT.LABEL';
 
     const chipTexts = (): string[] =>
       Array.from(
@@ -409,20 +410,22 @@ describe('TaskDetailPanelComponent', () => {
         ),
       ).map((el) => el.textContent || '');
 
-    it('shows an unset deadline and unset attachments as chips, not as cards', () => {
+    it('shows an unset deadline, attachments and tags as chips, not as cards', () => {
       expect(chipTexts()).toEqual([
         `flag${DEADLINE_CHIP}`,
         `attachment${ATTACHMENT_CHIP}`,
+        `label${TAG_CHIP}`,
       ]);
       expect(cardTexts().some((t) => t.includes('flag'))).toBeFalse();
       expect(cardTexts().some((t) => t.includes(ATTACHMENT_CHIP))).toBeFalse();
+      expect(fixture.nativeElement.querySelector('tag-edit')).toBeNull();
     });
 
     it('shows a set deadline as a card and drops its chip', () => {
       componentRef.setInput('task', { ...MOCK_TASK, deadlineDay: '2026-12-24' });
       fixture.detectChanges();
 
-      expect(chipTexts()).toEqual([`attachment${ATTACHMENT_CHIP}`]);
+      expect(chipTexts()).toEqual([`attachment${ATTACHMENT_CHIP}`, `label${TAG_CHIP}`]);
       expect(cardTexts().some((t) => t.includes(DEADLINE_CARD))).toBeTrue();
     });
 
@@ -430,7 +433,7 @@ describe('TaskDetailPanelComponent', () => {
       componentRef.setInput('task', { ...MOCK_TASK, deadlineWithTime: 1700000000000 });
       fixture.detectChanges();
 
-      expect(chipTexts()).toEqual([`attachment${ATTACHMENT_CHIP}`]);
+      expect(chipTexts()).toEqual([`attachment${ATTACHMENT_CHIP}`, `label${TAG_CHIP}`]);
     });
 
     it('drops the attachment chip once the task has an attachment', () => {
@@ -440,7 +443,7 @@ describe('TaskDetailPanelComponent', () => {
       });
       fixture.detectChanges();
 
-      expect(chipTexts()).toEqual([`flag${DEADLINE_CHIP}`]);
+      expect(chipTexts()).toEqual([`flag${DEADLINE_CHIP}`, `label${TAG_CHIP}`]);
     });
 
     it('hides the chip row when every field has a value', () => {
@@ -448,6 +451,7 @@ describe('TaskDetailPanelComponent', () => {
         ...MOCK_TASK,
         deadlineDay: '2026-12-24',
         attachments: [{ id: 'a1', type: 'LINK', path: 'https://example.com' }],
+        tagIds: ['tag-1'],
       });
       fixture.detectChanges();
 
@@ -527,6 +531,51 @@ describe('TaskDetailPanelComponent', () => {
       expect(document.activeElement).toBe(attachmentChip);
       host.remove();
     }));
+
+    it('shows the tag row instead of its chip once the task has a tag', () => {
+      componentRef.setInput('task', { ...MOCK_TASK, tagIds: ['tag-1'] });
+      fixture.detectChanges();
+
+      expect(chipTexts()).not.toContain(`label${TAG_CHIP}`);
+      expect(fixture.nativeElement.querySelector('tag-edit')).not.toBeNull();
+    });
+
+    it('opens the tag row from its chip and focuses the tag input', fakeAsync(() => {
+      const host = fixture.nativeElement as HTMLElement;
+      document.body.appendChild(host);
+      const tagChip = Array.from(
+        host.querySelectorAll('.unset-fields task-detail-item section'),
+      ).find((el) => (el.textContent || '').includes(TAG_CHIP)) as HTMLElement;
+
+      tagChip.click();
+      fixture.detectChanges();
+      tick(0);
+
+      expect(chipTexts()).not.toContain(`label${TAG_CHIP}`);
+      expect(document.activeElement).toBe(host.querySelector('tag-edit input'));
+      host.remove();
+    }));
+
+    // Removing the last tag must not pull the input out from under the user.
+    it('keeps the tag row for the same task after its last tag is removed', () => {
+      componentRef.setInput('task', { ...MOCK_TASK, tagIds: ['tag-1'] });
+      fixture.detectChanges();
+      componentRef.setInput('task', { ...MOCK_TASK, tagIds: [] });
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('tag-edit')).not.toBeNull();
+      expect(chipTexts()).not.toContain(`label${TAG_CHIP}`);
+    });
+
+    it('shows the tag chip again for the next task without tags', () => {
+      component.isTagRowShown.set(true);
+      fixture.detectChanges();
+      componentRef.setInput('task', { ...MOCK_TASK, id: 'other-task-id' });
+      fixture.detectChanges();
+
+      expect(chipTexts()).toContain(`label${TAG_CHIP}`);
+      expect(fixture.nativeElement.querySelector('tag-edit')).toBeNull();
+    });
   });
 
   describe('title editor sizing (#9641)', () => {

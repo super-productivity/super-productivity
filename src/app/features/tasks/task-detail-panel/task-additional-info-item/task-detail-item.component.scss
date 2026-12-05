@@ -268,14 +268,15 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--s);
+  gap: var(--s-half);
   // The task list's touch hit box; still compact next to the 48px rows.
   height: var(--s5);
   margin: 0;
-  padding: 0 var(--s2) 0 var(--s);
+  // Narrow enough for all three chips to share one line on a typical phone;
+  // smaller screens or longer translations wrap.
+  padding: 0 var(--s);
   // Clips the ripple to the rounded border.
   overflow: hidden;
   cursor: pointer;
   white-space: nowrap;
-  color: var(--text-color-muted);
 }

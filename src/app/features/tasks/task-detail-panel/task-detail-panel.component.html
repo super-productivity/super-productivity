@@ -207,42 +207,6 @@
     </task-detail-item>
   }
 
-  <!-- Unset optional fields share one row of chips; a field becomes a full row
-       (above, or in its usual place for attachments) once it has a value. -->
-  @if (!hasDeadline() || !hasAttachments()) {
-    <div class="unset-fields">
-      @if (!hasDeadline()) {
-        <task-detail-item
-          #deadlineFieldElRef
-          type="chip"
-          (collapseParent)="collapseParent()"
-          (editActionTriggered)="openDeadlineDialog()"
-          (keyPress)="onItemKeyPress($event)"
-        >
-          <ng-container chip-label>
-            <mat-icon>flag</mat-icon>
-            <span>{{ T.F.TASK.ADDITIONAL_INFO.DEADLINE | translate }}</span>
-          </ng-container>
-        </task-detail-item>
-      }
-      @if (!hasAttachments()) {
-        <task-detail-item
-          type="chip"
-          (collapseParent)="collapseParent()"
-          (editActionTriggered)="addAttachment()"
-          (keyPress)="onItemKeyPress($event)"
-          [matTooltip]="pasteImageHintKey | translate"
-          matTooltipPosition="above"
-        >
-          <ng-container chip-label>
-            <mat-icon>attachment</mat-icon>
-            <span>{{ T.F.TASK.ADDITIONAL_INFO.ADD_ATTACHMENT | translate }}</span>
-          </ng-container>
-        </task-detail-item>
-      }
-    </div>
-  }
-
   @if (task().issueId && task().issueType !== ICAL_TYPE) {
     <task-detail-item
       (collapseParent)="collapseParent()"
@@ -357,26 +321,77 @@
       </ng-container>
     </task-detail-item>
   }
-  <task-detail-item
-    #tagEditDetailItemElRef
-    (collapseParent)="collapseParent()"
-    (keyPress)="onItemKeyPress($event)"
-    (editActionTriggered)="tagEditElRef.focusInput()"
-    type="fullSizeInput"
-    class="input-item --estimate"
-  >
-    <ng-container input-title>
-      <mat-icon>label</mat-icon>
-    </ng-container>
-    <ng-container input-value>
-      <tag-edit
-        #tagEditElRef
-        [task]="task()"
-        [tagIds]="task().tagIds || []"
-        (escapePress)="tagEditDetailItemElRef.focusEl()"
-      ></tag-edit>
-    </ng-container>
-  </task-detail-item>
+  @if (isTagRowShown()) {
+    <task-detail-item
+      #tagEditDetailItemElRef
+      (collapseParent)="collapseParent()"
+      (keyPress)="onItemKeyPress($event)"
+      (editActionTriggered)="tagEditElRef.focusInput()"
+      type="fullSizeInput"
+      class="input-item --estimate"
+    >
+      <ng-container input-title>
+        <mat-icon>label</mat-icon>
+      </ng-container>
+      <ng-container input-value>
+        <tag-edit
+          #tagEditElRef
+          [task]="task()"
+          [tagIds]="task().tagIds || []"
+          (escapePress)="tagEditDetailItemElRef.focusEl()"
+        ></tag-edit>
+      </ng-container>
+    </task-detail-item>
+  }
+
+  <!-- Fields without a value wait here as chips, out of the way of the ones
+       in use; filling one shows its full row above instead. -->
+  @if (!hasDeadline() || !hasAttachments() || !isTagRowShown()) {
+    <div class="unset-fields">
+      @if (!hasDeadline()) {
+        <task-detail-item
+          #deadlineFieldElRef
+          type="chip"
+          (collapseParent)="collapseParent()"
+          (editActionTriggered)="openDeadlineDialog()"
+          (keyPress)="onItemKeyPress($event)"
+        >
+          <ng-container chip-label>
+            <mat-icon>flag</mat-icon>
+            <span>{{ T.F.TASK.ADDITIONAL_INFO.DEADLINE | translate }}</span>
+          </ng-container>
+        </task-detail-item>
+      }
+      @if (!hasAttachments()) {
+        <task-detail-item
+          type="chip"
+          (collapseParent)="collapseParent()"
+          (editActionTriggered)="addAttachment()"
+          (keyPress)="onItemKeyPress($event)"
+          [matTooltip]="pasteImageHintKey | translate"
+          matTooltipPosition="above"
+        >
+          <ng-container chip-label>
+            <mat-icon>attachment</mat-icon>
+            <span>{{ T.F.TASK.ADDITIONAL_INFO.ADD_ATTACHMENT | translate }}</span>
+          </ng-container>
+        </task-detail-item>
+      }
+      @if (!isTagRowShown()) {
+        <task-detail-item
+          type="chip"
+          (collapseParent)="collapseParent()"
+          (editActionTriggered)="openTagRow()"
+          (keyPress)="onItemKeyPress($event)"
+        >
+          <ng-container chip-label>
+            <mat-icon>label</mat-icon>
+            <span>{{ T.F.TAG.D_EDIT.LABEL | translate }}</span>
+          </ng-container>
+        </task-detail-item>
+      }
+    </div>
+  }
 
   <div class="date-info">
     <div

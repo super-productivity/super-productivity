@@ -8,6 +8,7 @@ import {
   HostListener,
   inject,
   input,
+  linkedSignal,
   OnDestroy,
   OnInit,
   signal,
@@ -192,6 +193,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   noteWrapperElRef = viewChild<TaskDetailItemComponent>('noteWrapperElRef');
   // The deadline's chip or its row; only one of them is rendered at a time.
   deadlineFieldElRef = viewChild<TaskDetailItemComponent>('deadlineFieldElRef');
+  tagEdit = viewChild(TagEditComponent);
   addSubtaskInput = viewChild(AddSubtaskInputComponent);
   addSubTaskBtn = viewChild<ElementRef<HTMLButtonElement>>('addSubTaskBtn');
   taskContextMenu = viewChild(TaskContextMenuComponent);
@@ -451,6 +453,15 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     () => !!(this.task().deadlineWithTime || this.task().deadlineDay),
   );
 
+  // The tag row replaces its chip once the task has a tag or the user opens it
+  // from the chip. It then stays for this task: removing the last tag must not
+  // pull the input out from under the user.
+  isTagRowShown = linkedSignal<{ taskId: string; hasTags: boolean }, boolean>({
+    source: () => ({ taskId: this.task().id, hasTags: !!this.task().tagIds?.length }),
+    computation: (src, prev) =>
+      src.hasTags || (prev?.source.taskId === src.taskId && prev.value),
+  });
+
   // Only shown on the deadline row, which exists only once a deadline is set.
   deadlineLabelKey = computed(() =>
     this.isDeadlineOverdue()
@@ -692,6 +703,12 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       })
       .afterClosed()
       .subscribe(() => this._refocusDeadlineFieldIfFocusLost());
+  }
+
+  openTagRow(): void {
+    this.isTagRowShown.set(true);
+    // The input renders with the row, after this change detection pass.
+    this._scheduleTaskGuardedFocus(0, () => this.tagEdit()?.focusInput());
   }
 
   removeDeadline(ev: Event): void {
