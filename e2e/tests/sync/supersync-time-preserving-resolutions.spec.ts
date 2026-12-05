@@ -7,6 +7,7 @@ import {
 } from '../../utils/supersync-helpers';
 import {
   blockBackgroundSync,
+  runDoneVsTrackedPlanScenario,
   runReminderClearScenario,
   runThreeTrackerScenario,
   runIncomingNotesScenario,
@@ -94,4 +95,20 @@ test.describe('@supersync time-preserving conflict resolution', () => {
       `IncomingNotes-${testRunId}`,
     );
   });
+  for (const firstSync of ['A', 'B', 'simultaneous'] as const) {
+    for (const isDoneNewer of [false, true]) {
+      test(`${firstSync}-first ${isDoneNewer ? 'a newer' : 'an older'} done keeps a tracked add to Today`, async ({
+        browser,
+        baseURL,
+        testRunId,
+      }) => {
+        test.setTimeout(300000);
+        await runDoneVsTrackedPlanScenario(
+          await createJoin(browser, baseURL!, testRunId),
+          `DoneVsTrackedPlan-${testRunId}`,
+          { firstSync, isDoneNewer },
+        );
+      });
+    }
+  }
 });

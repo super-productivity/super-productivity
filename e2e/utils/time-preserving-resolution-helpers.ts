@@ -23,7 +23,7 @@ export const blockBackgroundSync = (): void => {
 const changeTask = async (
   client: ResolutionClient,
   taskTitle: string,
-  changeKind: 'unschedule' | 'plan' | 'schedule' | 'rename' | 'future' | 'notes',
+  changeKind: 'unschedule' | 'plan' | 'schedule' | 'rename' | 'future' | 'notes' | 'done',
 ): Promise<void> => {
   await client.page.evaluate(
     ({ title, kind }) => {
@@ -55,6 +55,13 @@ const changeTask = async (
       };
       if (kind === 'unschedule')
         store.dispatch({ type: '[Task Shared] unscheduleTask', id: task.id, meta });
+      // TaskService.setDone
+      if (kind === 'done')
+        store.dispatch({
+          type: '[Task Shared] updateTask',
+          task: { id: task.id, changes: { isDone: true } },
+          meta,
+        });
       if (kind === 'rename')
         store.dispatch({
           type: '[Task Shared] updateTask',
@@ -129,6 +136,38 @@ const scheduling = (client: ResolutionClient, taskTitle: string): Promise<unknow
         dueWithTime: task.dueWithTime,
         remindAt: task.remindAt,
       };
+    },
+    { title: taskTitle },
+  );
+
+const doneAndDay = (
+  client: ResolutionClient,
+  taskTitle: string,
+): Promise<{ isDone: boolean; dueDay: string | null }> =>
+  client.page.evaluate(
+    ({ title }) => {
+      type Root = {
+        tasks: {
+          entities: Record<string, { title: string; isDone: boolean; dueDay?: string }>;
+        };
+      };
+      const store = (
+        window as unknown as {
+          __e2eTestHelpers: {
+            store: {
+              subscribe: (f: (root: Root) => void) => { unsubscribe: () => void };
+            };
+          };
+        }
+      ).__e2eTestHelpers.store;
+      let root!: Root;
+      const sub = store.subscribe((value) => (root = value));
+      sub.unsubscribe();
+      const task = Object.values(root.tasks.entities).find((t) =>
+        t.title.includes(title),
+      )!;
+      // A replayed clear may arrive as null instead of a missing key.
+      return { isDone: task.isDone, dueDay: task.dueDay ?? null };
     },
     { title: taskTitle },
   );
@@ -377,6 +416,81 @@ export const runIncomingNotesScenario = async (
     clients.push(fresh);
     await fresh.sync();
     await assertContent(fresh);
+  } finally {
+    for (const client of clients) await client.close();
+  }
+};
+
+/**
+ * #12281: A marks an unscheduled task done while B starts its timer, whose
+ * effect adds the task to Today beside the tracked time. Whole-entity LWW used
+ * to drop one side (an older done reopened the task, a newer done lost the
+ * day); the done, B's day and B's time must reach every device in any order.
+ */
+export const runDoneVsTrackedPlanScenario = async (
+  join: JoinResolutionClient,
+  title: string,
+  {
+    firstSync,
+    isDoneNewer,
+  }: { firstSync: 'A' | 'B' | 'simultaneous'; isDoneNewer: boolean },
+): Promise<void> => {
+  const clients: ResolutionClient[] = [];
+  try {
+    for (const name of ['A', 'B']) {
+      const client = await join(name);
+      clients.push(client);
+      if (name === 'A') {
+        await client.workView.addTask(title);
+        await changeTask(client, title, 'unschedule');
+      }
+      await client.sync();
+    }
+    const [a, b] = clients;
+    expect(await doneAndDay(b, title)).toEqual({ isDone: false, dueDay: null });
+    const markDone = (): Promise<void> => changeTask(a, title, 'done');
+    const track = async (): Promise<void> => {
+      await recordTaskTimeDelta(b, title, 3000);
+      // The add to Today is an effect of the local time add; wait for it so
+      // B's pending ops hold both the delta and the plan.
+      await expect.poll(async () => (await doneAndDay(b, title)).dueDay).not.toBeNull();
+    };
+    // 50 ms apart so the two sides carry distinct LWW timestamps.
+    if (isDoneNewer) {
+      await track();
+      await b.page.waitForTimeout(50);
+      await markDone();
+    } else {
+      await markDone();
+      await a.page.waitForTimeout(50);
+      await track();
+    }
+    // Each side holds only its own edit, so the merge below is not vacuous.
+    expect(await doneAndDay(a, title)).toEqual({ isDone: true, dueDay: null });
+    const { dueDay } = await doneAndDay(b, title);
+    expect(dueDay).toEqual(expect.any(String));
+    if (firstSync === 'simultaneous') {
+      await Promise.all(
+        clients.map((client) => client.sync({ allowConcurrentUploadRetry: true })),
+      );
+    } else {
+      await (firstSync === 'A' ? a : b).sync();
+    }
+    for (const client of [a, b, a, b]) await client.sync();
+    const assertMerged = async (client: ResolutionClient): Promise<void> => {
+      await expectExactTaskTime(client, title, 3000);
+      expect(await doneAndDay(client, title)).toEqual({ isDone: true, dueDay });
+    };
+    for (const client of clients) {
+      await assertMerged(client);
+      await client.page.reload();
+      await waitForAppReady(client.page);
+      await assertMerged(client);
+    }
+    const fresh = await join('C');
+    clients.push(fresh);
+    await fresh.sync();
+    await assertMerged(fresh);
   } finally {
     for (const client of clients) await client.close();
   }
