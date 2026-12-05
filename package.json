@@ -281,7 +281,7 @@
     "@types/file-saver": "^2.0.7",
     "@types/jasmine": "^6.0.0",
     "@types/jasminewd2": "~2.0.13",
-    "@types/node": "^22.19.17",
+    "@types/node": "^26.6.11",
     "@types/object-path": "^0.11.4",
     "@typescript-eslint/types": "^8.74.0",
     "@typescript-eslint/utils": "^8.74.0",
