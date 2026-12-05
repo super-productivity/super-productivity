@@ -16,28 +16,11 @@ import {
   FileSyncProvider,
   SyncProviderBase,
 } from '../../op-log/sync-providers/provider.interface';
+import { clearSessionKeyCache, getSessionKeyCacheStats } from '@sp/sync-core';
 import {
-  clearSessionKeyCache,
-  decrypt,
-  encrypt,
-  getSessionKeyCacheStats,
-  setArgon2ParamsForTesting,
-} from '@sp/sync-core';
-
-// Derives and caches real session keys for the old password, so a test can
-// prove the service drops them rather than reusing them for the new password.
-const seedSessionKeyCacheForOldPassword = async (): Promise<void> => {
-  // Start empty so a key leaked by another spec can't satisfy the precondition.
-  clearSessionKeyCache();
-  setArgon2ParamsForTesting({ parallelism: 1, memorySize: 8, iterations: 1 });
-  try {
-    const cipher = await encrypt('seed', 'old-password');
-    await decrypt(cipher, 'old-password');
-  } finally {
-    setArgon2ParamsForTesting();
-  }
-  expect(getSessionKeyCacheStats()).toEqual({ hasEncryptKey: true, decryptKeyCount: 1 });
-};
+  EMPTY_SESSION_KEY_CACHE,
+  seedSessionKeyCacheForOldPassword,
+} from './testing/session-key-cache';
 
 describe('FileBasedEncryptionService', () => {
   let service: FileBasedEncryptionService;
@@ -315,10 +298,7 @@ describe('FileBasedEncryptionService', () => {
         await service.enableEncryption('my-password');
 
         // WrappedProviderService cache is auto-invalidated via providerConfigChanged$
-        expect(getSessionKeyCacheStats()).toEqual({
-          hasEncryptKey: false,
-          decryptKeyCount: 0,
-        });
+        expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
       } finally {
         clearSessionKeyCache();
       }
@@ -421,10 +401,7 @@ describe('FileBasedEncryptionService', () => {
         await service.changePassword('new-password');
 
         // WrappedProviderService cache is auto-invalidated via providerConfigChanged$
-        expect(getSessionKeyCacheStats()).toEqual({
-          hasEncryptKey: false,
-          decryptKeyCount: 0,
-        });
+        expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
       } finally {
         clearSessionKeyCache();
       }
@@ -522,10 +499,16 @@ describe('FileBasedEncryptionService', () => {
     });
 
     it('should clear caches after successful upload', async () => {
-      await service.disableEncryption();
+      await seedSessionKeyCacheForOldPassword();
 
-      // clearSessionKeyCache() is called directly (module-level function, not spyable)
-      // WrappedProviderService cache is now auto-invalidated via providerConfigChanged$
+      try {
+        await service.disableEncryption();
+
+        // WrappedProviderService cache is auto-invalidated via providerConfigChanged$
+        expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
+      } finally {
+        clearSessionKeyCache();
+      }
     });
 
     it('should NOT update config on upload failure', async () => {
