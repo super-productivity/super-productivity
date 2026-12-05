@@ -103,6 +103,8 @@ export class ViewEditorSectionComponent {
   readonly total = input<number>(1);
   readonly isFirst = input<boolean>(false);
   readonly isLast = input<boolean>(false);
+  /** The only one the view still draws: it can't be hidden. */
+  readonly isOnlyVisible = input<boolean>(false);
   /** With several sections each opens and closes; closed, a summary. */
   readonly isCollapsible = input<boolean>(false);
   readonly isOpen = input<boolean>(true);
@@ -249,6 +251,17 @@ export class ViewEditorSectionComponent {
   /** A chip's edit of its rule. */
   setRule(rule: ViewRuleId, panel: BoardPanelCfg): void {
     this._touch(rule);
+    this._emit(panel);
+  }
+
+  /** Hides or shows it in the view, keeping its rules. */
+  toggleHidden(): void {
+    const panel = { ...this.panel() };
+    if (panel.isHidden) {
+      delete panel.isHidden;
+    } else {
+      panel.isHidden = true;
+    }
     this._emit(panel);
   }
 

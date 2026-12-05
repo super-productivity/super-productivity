@@ -37,7 +37,7 @@
   </div>
 }
 
-@for (panel of boardCfg().panels; track panel.id) {
+@for (panel of visiblePanels(); track panel.id) {
   <board-panel
     [panelCfg]="panel"
     [isListLayout]="isListLayout()"
