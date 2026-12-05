@@ -4,6 +4,7 @@ import { TaskService } from '../../features/tasks/task.service';
 import { SnackService } from '../snack/snack.service';
 import { Log } from '../log';
 import { T } from '../../t.const';
+import { DropPasteIcons } from './drop-paste.model';
 
 const makeFile = (content: string, name = 'mail.eml'): File =>
   new File([content], name, { type: '' });
@@ -42,6 +43,71 @@ describe('EmlDropService', () => {
     });
 
     service = TestBed.inject(EmlDropService);
+  });
+
+  describe('original file attachment', () => {
+    let originalEa: typeof window.ea | undefined;
+
+    beforeEach(() => {
+      originalEa = window.ea;
+    });
+
+    afterEach(() => {
+      if (originalEa === undefined) {
+        delete (window as { ea?: typeof window.ea }).ea;
+      } else {
+        window.ea = originalEa;
+      }
+    });
+
+    const stubFilePath = (path: string | null): void => {
+      window.ea = { getPathForFile: () => path } as unknown as typeof window.ea;
+    };
+
+    it('should attach the dropped file when its local path is known', async () => {
+      stubFilePath('/tmp/mail.eml');
+
+      await service.createTaskFromEml(makeFile(VALID_EML));
+
+      expect(taskService.add).toHaveBeenCalledOnceWith(
+        'Alice Example: Hello World',
+        false,
+        {
+          notes: '```\nbody\n```',
+          attachments: [
+            {
+              id: jasmine.any(String) as unknown as string,
+              type: 'FILE',
+              path: '/tmp/mail.eml',
+              title: 'mail.eml',
+              icon: DropPasteIcons.FILE,
+            },
+          ],
+        },
+        false,
+        true,
+      );
+    });
+
+    ['', null].forEach((path) => {
+      it(`should not add an attachment when the path is ${JSON.stringify(path)}`, async () => {
+        stubFilePath(path);
+
+        await service.createTaskFromEml(makeFile(VALID_EML));
+
+        const additional = taskService.add.calls.mostRecent().args[2]!;
+        expect(Object.keys(additional)).toEqual(['notes']);
+      });
+    });
+
+    it('should not add an attachment without the Electron bridge', async () => {
+      delete (window as { ea?: typeof window.ea }).ea;
+
+      await service.createTaskFromEml(makeFile(VALID_EML));
+
+      const additional = taskService.add.calls.mostRecent().args[2]!;
+      expect(Object.keys(additional)).toEqual(['notes']);
+    });
   });
 
   it('should add a task titled "sender: subject" for a valid eml, ignoring short syntax', async () => {
