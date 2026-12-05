@@ -12,6 +12,19 @@
   --offset: 20px;
   --offset-short-event: 15px;
   --standard-border-radius: 6px;
+  // Fill the whole block with the project/calendar color so events can be told
+  // apart at a glance instead of only by a thin edge stripe.
+  // Neutral fallback: an uncolored event must not look like it belongs to a
+  // project (tasks without project, calendar events without a color).
+  --event-color: var(--project-color, var(--text-color-muted));
+  --event-fill-strength: 22%;
+  --event-fill: color-mix(
+    in srgb,
+    var(--event-color) var(--event-fill-strength),
+    var(--schedule-event-bg)
+  );
+  // Only used where an edge carries meaning (projections, split seams).
+  --event-edge-color: color-mix(in srgb, var(--event-color) 55%, transparent);
 
   border-radius: var(--standard-border-radius);
   margin: 0 var(--margin-right) var(--margin-bottom) var(--margin-left);
@@ -21,9 +34,10 @@
   min-height: 20px;
   display: flex;
   align-items: flex-start;
-  border: 1px solid var(--separator-color);
-  border-left: 3px solid var(--project-color, var(--separator-color));
-  background: var(--schedule-event-bg);
+  // Transparent instead of none: keeps the box size stable and lets state
+  // rules (hover, resizing, split seams) color the edge without layout shift.
+  border: 1px solid transparent;
+  background: var(--event-fill);
   color: var(--text-color);
   position: relative;
   z-index: 2;
@@ -32,6 +46,12 @@
   // has to be for after elements
   overflow: visible !important;
   min-width: 0;
+
+  // Dark surfaces swallow a light tint; the hue needs more weight to read.
+  // The projection override below still wins (its :not() adds specificity).
+  @include darkTheme {
+    --event-fill-strength: 30%;
+  }
 
   // Ensure resize handle has space and is clickable
   &.resizable {
@@ -45,17 +65,21 @@
   &.split-start {
     border-radius: var(--split-extra-border-radius) var(--split-extra-border-radius) 0 0;
     border-bottom-style: dashed;
+    border-bottom-color: var(--event-edge-color);
   }
 
   &.split-continued {
     border-radius: 0 var(--split-extra-border-radius) 0 0;
     border-style: dashed solid dashed solid;
+    border-top-color: var(--event-edge-color);
+    border-bottom-color: var(--event-edge-color);
     min-height: 8px;
   }
 
   &.split-continued-last {
     border-radius: 0 0 var(--split-extra-border-radius) var(--split-extra-border-radius);
     border-top-style: dashed;
+    border-top-color: var(--event-edge-color);
     min-height: 8px;
   }
 
@@ -116,13 +140,14 @@
   &.RepeatProjectionSplitContinuedLast,
   &.ScheduledRepeatProjection {
     border-style: dashed;
-    border-left-style: solid;
+    border-color: var(--event-edge-color);
     opacity: 0.7;
-    background: var(--schedule-event-bg);
-  }
 
-  &.CalendarEvent {
-    border-left: 3px solid var(--project-color, var(--extra-border-color));
+    // Repeat projections aren't real tasks yet: lighter fill. Calendar events
+    // are real commitments, so they keep the full fill to stay scannable.
+    &:not(.CalendarEvent) {
+      --event-fill-strength: 10%;
+    }
   }
 
   &.CalendarEvent.is-reference-calendar {
