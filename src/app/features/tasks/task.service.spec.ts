@@ -29,10 +29,12 @@ import { signal } from '@angular/core';
 import { DeletedTaskIssueSidecarService } from '../issue/two-way-sync/deleted-task-issue-sidecar.service';
 import { TaskTimeSyncService } from './task-time-sync.service';
 import { selectTaskEntities } from './store/task.selectors';
+import { RepeatSeriesOfferService } from '../task-repeat-cfg/repeat-series-offer.service';
 
 describe('TaskService', () => {
   let service: TaskService;
   let store: MockStore;
+  let repeatSeriesOfferSpy: jasmine.SpyObj<RepeatSeriesOfferService>;
   let deletedTaskIssueSidecar: DeletedTaskIssueSidecarService;
   let taskTimeSync: TaskTimeSyncService;
   let tickSubject: Subject<{ duration: number; date: string }>;
@@ -122,6 +124,10 @@ describe('TaskService', () => {
       isDataImportInProgress$: of(false),
     });
 
+    repeatSeriesOfferSpy = jasmine.createSpyObj('RepeatSeriesOfferService', [
+      'offerTagChange',
+    ]);
+
     TestBed.configureTestingModule({
       providers: [
         TaskService,
@@ -153,6 +159,7 @@ describe('TaskService', () => {
         { provide: GlobalConfigService, useValue: globalConfigServiceSpy },
         { provide: TaskFocusService, useValue: taskFocusServiceSpy },
         { provide: ImexViewService, useValue: imexViewServiceSpy },
+        { provide: RepeatSeriesOfferService, useValue: repeatSeriesOfferSpy },
       ],
     });
 
@@ -467,6 +474,29 @@ describe('TaskService', () => {
       expect(store.dispatch).toHaveBeenCalledWith(
         TaskSharedActions.updateTask({
           task: { id: 'task-1', changes: { tagIds: ['tag-1', 'tag-2'] } },
+        }),
+      );
+    });
+
+    it('should offer the edit to the repeat series before dispatching', () => {
+      const task = createMockTask('task-1');
+      repeatSeriesOfferSpy.offerTagChange.and.callFake(() =>
+        expect(store.dispatch).not.toHaveBeenCalled(),
+      );
+
+      service.updateTags(task, ['tag-1']);
+
+      expect(repeatSeriesOfferSpy.offerTagChange).toHaveBeenCalledOnceWith(task, [
+        'tag-1',
+      ]);
+    });
+
+    it('should write other changes in the same op', () => {
+      service.updateTags(createMockTask('task-1'), ['tag-1'], { isDone: true });
+
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { isDone: true, tagIds: ['tag-1'] } },
         }),
       );
     });

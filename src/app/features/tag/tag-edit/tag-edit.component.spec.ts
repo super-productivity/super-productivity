@@ -6,7 +6,6 @@ import { DOWN_ARROW, ENTER, TAB } from '@angular/cdk/keycodes';
 import { TagEditComponent } from './tag-edit.component';
 import { TagService } from '../tag.service';
 import { TaskService } from '../../tasks/task.service';
-import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
 
 describe('TagEditComponent', () => {
   let fixture: ComponentFixture<TagEditComponent>;
@@ -64,10 +63,6 @@ describe('TagEditComponent', () => {
             tagsNoMyDayAndNoListInTreeOrder: signal(tags),
             addTag: addTagSpy,
           },
-        },
-        {
-          provide: RepeatSeriesOfferService,
-          useValue: jasmine.createSpyObj('RepeatSeriesOfferService', ['offerTagChange']),
         },
         { provide: TaskService, useValue: { updateTags: jasmine.createSpy() } },
       ],

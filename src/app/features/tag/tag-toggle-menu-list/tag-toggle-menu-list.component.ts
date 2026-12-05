@@ -22,7 +22,6 @@ import { T } from '../../../t.const';
 import { TranslatePipe } from '@ngx-translate/core';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered feature-boundary debt (#8299)
 import { TaskService } from '../../tasks/task.service';
-import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
 import { MenuTreeService } from '../../menu-tree/menu-tree.service';
 import { SelectOptionRowComponent } from '../../../ui/select-option-row/select-option-row.component';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../../util/dialog-auto-focus';
@@ -46,7 +45,6 @@ import { DIALOG_AUTO_FOCUS_TYPING } from '../../../util/dialog-auto-focus';
 export class TagToggleMenuListComponent {
   private _tagService = inject(TagService);
   private _taskService = inject(TaskService);
-  private _repeatSeriesOffer = inject(RepeatSeriesOfferService);
   private _matDialog = inject(MatDialog);
   private _menuTreeService = inject(MenuTreeService);
 
@@ -96,7 +94,6 @@ export class TagToggleMenuListComponent {
           const newTagId = this._tagService.addTag({
             title: val,
           });
-          this._repeatSeriesOffer.offerTagChange(t, [...t.tagIds, newTagId]);
           this._taskService.updateTags(t, [...t.tagIds, newTagId]);
         }
       });

@@ -30,7 +30,6 @@ import { T } from '../../../t.const';
 import { TagService } from '../tag.service';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered feature-boundary debt (#8299)
 import { TaskService } from '../../tasks/task.service';
-import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
 import { TaskCopy } from '../../tasks/task.model';
 import { TagComponent } from '../tag/tag.component';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -73,7 +72,6 @@ export class TagEditComponent {
 
   private _tagService = inject(TagService);
   private _taskService = inject(TaskService);
-  private _repeatSeriesOffer = inject(RepeatSeriesOfferService);
   private readonly _destroyRef = inject(DestroyRef);
 
   task = input<TaskCopy>();
@@ -196,7 +194,6 @@ export class TagEditComponent {
     this.tagUpdate.emit(v);
     const task = this.task();
     if (task) {
-      this._repeatSeriesOffer.offerTagChange(task, v);
       this._taskService.updateTags(task, v);
     }
   }

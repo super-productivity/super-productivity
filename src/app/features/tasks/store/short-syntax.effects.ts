@@ -18,7 +18,7 @@ import { GlobalConfigService } from '../../config/global-config.service';
 import { unique } from '../../../util/unique';
 import { TaskService } from '../task.service';
 import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
-import { EMPTY, from, of } from 'rxjs';
+import { concat, defer, EMPTY, from, of } from 'rxjs';
 import { ProjectService } from '../../project/project.service';
 import { TagService } from '../../tag/tag.service';
 import { shortSyntaxForNewWords } from '../util/short-syntax-for-new-words';
@@ -233,7 +233,9 @@ export class ShortSyntaxEffects {
               const finalTaskChanges = { ...taskChanges };
               if (tagIds && tagIds.length && !isEqualTags) {
                 finalTaskChanges.tagIds = unique(tagIds);
-                // title edits only: a new occurrence's tags come from its series
+                // title edits only: a new occurrence's tags come from its series.
+                // Not via TaskService.updateTags (the offer's home for all other
+                // tag edits): that would split the atomic applyShortSyntax op.
                 if (isReplaceTagIds) {
                   this._repeatSeriesOffer.offerTagChange(task, finalTaskChanges.tagIds);
                 }
@@ -336,29 +338,26 @@ export class ShortSyntaxEffects {
             // NOTE: it is important to get a fresh task here, since otherwise we might run into #3728
             withLatestFrom(this._taskService.getByIdOnce$(taskId)),
             mergeMap(([isConfirm, task]) => {
-              const actions: Action[] = [];
-              if (isConfirm) {
-                const newTagIds = [...task.tagIds];
-                uniqueNewTitles.forEach((newTagTitle) => {
-                  const { action, id } = this._tagService.getAddTagActionAndId({
-                    title: newTagTitle,
-                  });
-                  actions.push(action);
-                  newTagIds.push(id);
-                });
-                this._repeatSeriesOffer.offerTagChange(task, newTagIds);
-                actions.push(
-                  TaskSharedActions.updateTask({
-                    task: {
-                      id: task.id,
-                      changes: {
-                        tagIds: unique(newTagIds),
-                      },
-                    },
-                  }),
-                );
+              if (!isConfirm) {
+                return EMPTY;
               }
-              return of(...actions);
+              const actions: Action[] = [];
+              const newTagIds = [...task.tagIds];
+              uniqueNewTitles.forEach((newTagTitle) => {
+                const { action, id } = this._tagService.getAddTagActionAndId({
+                  title: newTagTitle,
+                });
+                actions.push(action);
+                newTagIds.push(id);
+              });
+              return concat(
+                of(...actions),
+                // once the tags exist; updateTags also offers them to the series
+                defer(() => {
+                  this._taskService.updateTags(task, newTagIds);
+                  return EMPTY;
+                }),
+              );
             }),
           );
       }),

@@ -32,6 +32,7 @@ describe('ShortSyntaxEffects', () => {
   let actions$: Subject<any>;
   let taskServiceMock: {
     getByIdOnce$: jasmine.Spy;
+    updateTags: jasmine.Spy;
   };
   let tagServiceMock: {
     tagsNoMyDayAndNoList$: BehaviorSubject<any[]>;
@@ -75,6 +76,7 @@ describe('ShortSyntaxEffects', () => {
       getByIdOnce$: jasmine
         .createSpy('getByIdOnce$')
         .and.callFake((id: string) => of(createTask(id))),
+      updateTags: jasmine.createSpy('updateTags'),
     };
 
     tagServiceMock = {
@@ -555,8 +557,9 @@ describe('ShortSyntaxEffects', () => {
       expect(matDialogMock.open).toHaveBeenCalled();
       // Should have gotten add tag action and id
       expect(tagServiceMock.getAddTagActionAndId).toHaveBeenCalled();
-      // Should have emitted actions
-      expect(emittedActions.length).toBeGreaterThan(0);
+      // the new tag first, then the task's tags via the shared user-edit path
+      expect(emittedActions).toEqual([{ type: '[Tag] Add Tag' }]);
+      expect(taskServiceMock.updateTags).toHaveBeenCalledOnceWith(task, ['new-tag-id']);
     }));
 
     it('should NOT create tags when dialog is cancelled', fakeAsync(() => {
@@ -585,6 +588,7 @@ describe('ShortSyntaxEffects', () => {
       expect(matDialogMock.open).toHaveBeenCalled();
       // Should NOT have created any tags (no actions emitted)
       expect(emittedActions.length).toBe(0);
+      expect(taskServiceMock.updateTags).not.toHaveBeenCalled();
     }));
   });
 });

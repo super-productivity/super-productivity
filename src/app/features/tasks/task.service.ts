@@ -9,6 +9,7 @@ import {
   REPLACEMENT_TASK_ID_PREFIX,
 } from '../../core-ui/layout/layout.service';
 import { pageHidden$ } from '../../util/page-hidden';
+import { RepeatSeriesOfferService } from '../task-repeat-cfg/repeat-series-offer.service';
 import {
   DEFAULT_TASK,
   DropListModelSource,
@@ -110,6 +111,7 @@ import { TaskTimeSyncService } from './task-time-sync.service';
 export class TaskService {
   private readonly _store = inject<Store<RootState>>(Store);
   private readonly _workContextService = inject(WorkContextService);
+  private readonly _repeatSeriesOffer = inject(RepeatSeriesOfferService);
   private readonly _imexMetaService = inject(ImexViewService);
   private readonly _timeTrackingService = inject(GlobalTrackingIntervalService);
   private readonly _dateService = inject(DateService);
@@ -512,16 +514,16 @@ export class TaskService {
     );
   }
 
-  updateTags(task: Task, newTagIds: string[]): void {
+  /**
+   * A user's tag edit; `otherChanges` go into the same op. The one place that
+   * offers to apply it to a repeating series, so every tag UI gets the offer.
+   * Writes no user made (e.g. syncing from the series) use `update()`.
+   */
+  updateTags(task: Task, newTagIds: string[], otherChanges: Partial<Task> = {}): void {
+    this._repeatSeriesOffer.offerTagChange(task, newTagIds);
+    const changes = { ...otherChanges, tagIds: unique(newTagIds) };
     this._store.dispatch(
-      TaskSharedActions.updateTask({
-        task: {
-          id: task.id,
-          changes: {
-            tagIds: unique(newTagIds),
-          },
-        },
-      }),
+      TaskSharedActions.updateTask({ task: { id: task.id, changes } }),
     );
   }
 
@@ -933,7 +935,10 @@ export class TaskService {
           }),
         );
       } else {
-        this.updateTags(task, [this._workContextService.activeWorkContextId as string]);
+        // a move, not a tag edit: no series offer (and its own snack would replace one)
+        this.update(task.id, {
+          tagIds: [this._workContextService.activeWorkContextId as string],
+        });
       }
     } else {
       if (!('subTasks' in task)) {

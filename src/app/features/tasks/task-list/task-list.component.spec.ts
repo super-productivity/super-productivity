@@ -20,7 +20,6 @@ import { WorkContextType } from '../../work-context/work-context.model';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { Task, TaskWithSubTasks } from '../task.model';
 import { Section } from '../../section/section.model';
-import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
 
 describe('TaskListComponent', () => {
   let component: TaskListComponent;
@@ -110,10 +109,6 @@ describe('TaskListComponent', () => {
           },
         },
         provideMockStore({ initialState: {} }),
-        {
-          provide: RepeatSeriesOfferService,
-          useValue: jasmine.createSpyObj('RepeatSeriesOfferService', ['offerTagChange']),
-        },
         {
           provide: TaskService,
           useValue: {
