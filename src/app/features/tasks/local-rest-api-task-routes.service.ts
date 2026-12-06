@@ -16,6 +16,12 @@ import { isValidDBDateStr } from '../../util/get-db-date-str';
 import { IssueLog } from '../../core/log';
 import { LocalRestApiFeatureBridgeService } from './local-rest-api-feature-bridge.service';
 import { TrackingPresenceService } from '../tracking-presence/tracking-presence.service';
+import {
+  ASSISTANT_TASK_SUMMARY_FIELDS,
+  MAX_ASSISTANT_LIST_LIMIT,
+} from '../../../../electron/shared-with-frontend/assistant-access.model';
+import { getTaskPriority } from './task-priority.const';
+import { isWontDoTask } from './util/is-wont-do-task';
 import { LocalRestApiFeatureRoutes } from '../../core/electron/local-rest-api-feature-routes';
 import {
   createErrorResponse,
@@ -380,6 +386,22 @@ const isTaskInToday = (
   return task.dueDay === todayStr;
 };
 
+const toAssistantTaskSummary = (task: Task): Record<string, unknown> => {
+  const fields = {
+    ...task,
+    priority: getTaskPriority(task.priority),
+    status: task.isDone ? (isWontDoTask(task) ? 'wont-do' : 'done') : 'open',
+  };
+  return Object.fromEntries(
+    ASSISTANT_TASK_SUMMARY_FIELDS.map((field) => [field, fields[field]]),
+  );
+};
+
+const taskCreated = (task: Task): number =>
+  Number.isFinite(task.created) ? task.created : 0;
+
+const compareTaskId = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 /** Local REST API routes under `/status`, `/task-control` and `/tasks`. */
 @Injectable()
 export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes {
@@ -443,7 +465,7 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
     }
 
     if (method === 'GET' && path === '/tasks') {
-      return this._handleListTasks(requestId, query);
+      return this._handleListTasks(requestId, query, payload.source === 'mcp');
     }
 
     if (method === 'POST' && path === '/tasks') {
@@ -451,7 +473,14 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
     }
 
     if (segments[0] === 'tasks' && segments[1] && segments.length >= 2) {
-      return this._handleTaskRoutes(method, segments, requestId, body, query);
+      return this._handleTaskRoutes(
+        method,
+        segments,
+        requestId,
+        body,
+        query,
+        payload.source === 'mcp',
+      );
     }
 
     return undefined;
@@ -549,13 +578,14 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
   private async _handleListTasks(
     requestId: string,
     query: Record<string, string | string[]>,
+    isAssistant: boolean,
   ): Promise<LocalRestApiResponsePayload> {
     const queryText = getQueryParam(query, 'query');
     const projectId = getQueryParam(query, 'projectId');
     const tagId = getQueryParam(query, 'tagId');
     const includeDone = getQueryParamAsBoolean(query, 'includeDone', false);
     const VALID_SOURCES: TaskSource[] = ['active', 'archived', 'all'];
-    const rawSource = getQueryParam(query, 'source') || 'active';
+    const rawSource = isAssistant ? 'active' : getQueryParam(query, 'source') || 'active';
     const source: TaskSource = VALID_SOURCES.includes(rawSource as TaskSource)
       ? (rawSource as TaskSource)
       : 'active';
@@ -601,7 +631,39 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
       filtered = filtered.filter((t) => !t.isDone);
     }
 
-    return createSuccessResponse(requestId, 200, filtered);
+    if (!isAssistant) return createSuccessResponse(requestId, 200, filtered);
+
+    const limit = Number(getQueryParam(query, 'limit'));
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_ASSISTANT_LIST_LIMIT) {
+      return createErrorResponse(requestId, 400, 'INVALID_INPUT', 'Invalid list limit');
+    }
+    const afterId = getQueryParam(query, 'afterId');
+    if (afterId !== undefined) {
+      const afterCreated = Number(getQueryParam(query, 'afterCreated'));
+      if (!Number.isFinite(afterCreated)) {
+        return createErrorResponse(
+          requestId,
+          400,
+          'INVALID_INPUT',
+          'Invalid task cursor',
+        );
+      }
+      filtered = filtered.filter(
+        (task) =>
+          (taskCreated(task) - afterCreated || compareTaskId(task.id, afterId)) > 0,
+      );
+    }
+    const sorted = [...filtered].sort(
+      (a, b) => taskCreated(a) - taskCreated(b) || compareTaskId(a.id, b.id),
+    );
+    const tasksOnPage = sorted.slice(0, limit).map((task) => ({
+      ...toAssistantTaskSummary(task),
+      created: taskCreated(task),
+    }));
+    return createSuccessResponse(requestId, 200, {
+      tasks: tasksOnPage,
+      hasMore: sorted.length > limit,
+    });
   }
 
   private async _handleCreateTask(
@@ -811,6 +873,7 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
     requestId: string,
     body: unknown,
     query: Record<string, string | string[]>,
+    isAssistant: boolean,
   ): Promise<LocalRestApiResponsePayload> {
     const taskId = segments[1];
 
@@ -826,6 +889,15 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
           );
         if (!task || isHidden) {
           return createErrorResponse(requestId, 404, 'TASK_NOT_FOUND', 'Task not found');
+        }
+        if (isAssistant) {
+          return createSuccessResponse(requestId, 200, {
+            ...toAssistantTaskSummary(task),
+            subTaskIds: task.subTaskIds,
+            ...(getQueryParamAsBoolean(query, 'includeNotes', false) && {
+              notes: task.notes,
+            }),
+          });
         }
         // Opt-in: some providers fetch the issue over the network to build
         // the link, and most callers (e.g. frequent status polls) don't need it.

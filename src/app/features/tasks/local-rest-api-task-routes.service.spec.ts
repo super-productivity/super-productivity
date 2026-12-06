@@ -289,6 +289,80 @@ describe('LocalRestApiTaskRoutesService', () => {
 
   describe('task routes', () => {
     describe('GET /tasks', () => {
+      for (const change of ['finished', 'deleted', 'moved']) {
+        it(`continues an assistant page when its final task is ${change}`, async () => {
+          const early = createMockTask('a', {
+            created: 1,
+            projectId: 'p1',
+            isDone: false,
+            priority: 'high',
+            notes: 'private',
+          });
+          const boundary = createMockTask('b', {
+            created: 1,
+            projectId: 'p1',
+            isDone: false,
+          });
+          const laterAtSameTime = createMockTask('c', {
+            created: 1,
+            projectId: 'p1',
+            isDone: false,
+          });
+          const later = createMockTask('a2', {
+            created: 2,
+            projectId: 'p1',
+            isDone: false,
+          });
+          let rows = [later, boundary, early, laterAtSameTime];
+          Object.defineProperty(taskServiceMock, 'allTasks$', { get: () => of(rows) });
+          const list = (
+            query: Record<string, string>,
+          ): Promise<LocalRestApiResponsePayload> =>
+            sendRequestAndWait({
+              ...createRequest('GET', '/tasks', {
+                query: { projectId: 'p1', limit: '2', ...query },
+              }),
+              source: 'mcp',
+            });
+          const first = await list({});
+          expect(first.body).toEqual({
+            ok: true,
+            data: {
+              hasMore: true,
+              tasks: [
+                jasmine.objectContaining({
+                  id: 'a',
+                  priority: 3,
+                  status: 'open',
+                  created: 1,
+                }),
+                jasmine.objectContaining({
+                  id: 'b',
+                  priority: null,
+                  status: 'open',
+                  created: 1,
+                }),
+              ],
+            },
+          });
+          expect(JSON.stringify(first.body)).not.toContain('private');
+          rows = [later, early, laterAtSameTime];
+          if (change === 'finished') rows.push({ ...boundary, isDone: true, doneOn: 2 });
+          if (change === 'moved') rows.push({ ...boundary, projectId: 'p2' });
+          const second = await list({ afterCreated: '1', afterId: 'b' });
+          expect(second.body).toEqual({
+            ok: true,
+            data: {
+              hasMore: false,
+              tasks: [
+                jasmine.objectContaining({ id: 'c' }),
+                jasmine.objectContaining({ id: 'a2' }),
+              ],
+            },
+          });
+        });
+      }
+
       it('should return all active tasks by default', async () => {
         const tasks = [createMockTask('task-1'), createMockTask('task-2')];
         Object.defineProperty(taskServiceMock, 'allTasks$', { get: () => of(tasks) });
@@ -1286,6 +1360,34 @@ describe('LocalRestApiTaskRoutesService', () => {
     });
 
     describe('GET /tasks/:id', () => {
+      it('projects the summary and omits notes for the assistant by default', async () => {
+        const task = createMockTask('task-1', {
+          isDone: true,
+          doneOn: 9,
+          wontDoOn: 9,
+          priority: 'low',
+          notes: 'private',
+        });
+        Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
+          get: () => () => of(task),
+        });
+        const request = createRequest('GET', '/tasks/task-1', {
+          query: { source: 'active' },
+        });
+        const response = await sendRequestAndWait({ ...request, source: 'mcp' });
+        expect(response.body).toEqual({
+          ok: true,
+          data: jasmine.objectContaining({
+            id: 'task-1',
+            priority: 1,
+            status: 'wont-do',
+            isDone: true,
+          }),
+        });
+        expect(JSON.stringify(response.body)).not.toContain('private');
+        expect(JSON.stringify(response.body)).not.toContain('wontDoOn');
+      });
+
       it('should return task by id', async () => {
         const mockTask = createMockTask('task-1');
         Object.defineProperty(taskServiceMock, 'getByIdOnce$', {
