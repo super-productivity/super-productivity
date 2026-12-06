@@ -173,6 +173,36 @@ describe('CaldavClientService.updateFields$ – completion push', () => {
     expect(davTask.data).toContain('STATUS:NEEDS-ACTION');
     expect(davTask.data).not.toContain('STATUS:COMPLETED');
   });
+
+  it('writes COMPLETED, DTSTAMP and LAST-MODIFIED in UTC when completing a todo', async () => {
+    const davTask = {
+      data: [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//Test//EN',
+        'BEGIN:VTODO',
+        'UID:todo-push-utc',
+        'SUMMARY:UTC timestamps',
+        'STATUS:NEEDS-ACTION',
+        'END:VTODO',
+        'END:VCALENDAR',
+      ].join('\r\n'),
+      url: 'https://cal.example.com/todo-push-utc.ics',
+      etag: '"etag-1"',
+      update: jasmine.createSpy('update').and.resolveTo(undefined),
+    };
+    spyOn(svc as any, '_getCalendar').and.resolveTo({ readOnly: false });
+    spyOn(CaldavClientService as any, '_findTaskByUid').and.resolveTo([davTask]);
+
+    await firstValueFrom(
+      svc.updateFields$(MOCK_CFG, 'todo-push-utc', { completed: true }),
+    );
+
+    expect(davTask.update).toHaveBeenCalled();
+    expect(davTask.data).toMatch(/COMPLETED:\d{8}T\d{6}Z/);
+    expect(davTask.data).toMatch(/DTSTAMP:\d{8}T\d{6}Z/);
+    expect(davTask.data).toMatch(/LAST-MODIFIED:\d{8}T\d{6}Z/);
+  });
 });
 
 describe('CaldavClientService.createTask$', () => {
