@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { CdkDropList } from '@angular/cdk/drag-drop';
 import { BehaviorSubject, merge, of, Subject, timer } from 'rxjs';
 import { map, startWith, switchMap } from 'rxjs/operators';
@@ -29,6 +29,7 @@ export class DropListService {
   private _list: CdkDropList[] = [];
   private _flushScheduled = false;
   private _activeDragPointer: DragPointer | null = null;
+  private readonly _emptySubTaskTargetId = signal<string | null>(null);
   private _isSubTaskDragStarting = false;
   private _pointerHit: {
     x: number;
@@ -36,14 +37,23 @@ export class DropListService {
     result: { listModelId: string; isOverRow: boolean } | null;
   } | null = null;
 
+  readonly emptySubTaskTargetId = this._emptySubTaskTargetId.asReadonly();
+
   activeDragPointer(): DragPointer | null {
     return this._activeDragPointer;
+  }
+
+  setEmptySubTaskTargetId(taskId: string | null): void {
+    if (this._emptySubTaskTargetId() !== taskId) {
+      this._emptySubTaskTargetId.set(taskId);
+    }
   }
 
   setActiveDragPointer(pointer: DragPointer | null): void {
     this._activeDragPointer = pointer;
     if (!pointer) {
       this._pointerHit = null;
+      this._emptySubTaskTargetId.set(null);
     }
   }
 

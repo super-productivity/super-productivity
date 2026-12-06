@@ -36,13 +36,6 @@
   padding: var(--s) 0;
 }
 
-:host(.is-empty-drop-target) .task-list-inner {
-  min-height: 32px;
-  outline: 2px dashed var(--c-accent);
-  outline-offset: -4px;
-  border-radius: var(--task-border-radius);
-}
-
 // Empty view sections still need a receiving rectangle for CDK hit testing.
 .task-list-inner[data-id='VIEW'] {
   min-height: var(--s5);

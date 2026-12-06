@@ -169,6 +169,7 @@ const isInteractiveTarget = (target: EventTarget | null): boolean =>
     '[class.isTouchSelectionMode]': 'isTouchSelectionMode()',
     '[class.hasNoSubTasks]': 'task().subTaskIds.length === 0',
     '[class.isDragReady]': 'isDragReady()',
+    '[class.isEmptySubTaskDropTarget]': 'isEmptySubTaskDropTarget()',
     '[class.isOverdue]': 'isOverdue()',
     '(contextmenu)': 'onHostContextMenu($event)',
     '(mousedown)': 'onHostMouseDown($event)',
@@ -235,6 +236,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   isBacklog = input<boolean>(false);
   isInSubTaskList = input<boolean>(false);
   activeDragTask = input<Task | null>(null);
+  emptySubTaskTargetId = input<string | null>(null);
   showDoneAnimation = signal(false);
   showUndoneAnimation = signal(false);
 
@@ -385,10 +387,12 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
       : null;
   });
 
-  showEmptySubTaskDropTarget = computed(() => {
+  isEmptySubTaskDropTarget = computed(() => {
     const t = this.task();
     return (
-      !t.subTasks?.length && canDropIntoEmptySubTaskList(t, this.activeDragTask())
+      this.emptySubTaskTargetId() === t.id &&
+      !t.subTasks?.length &&
+      canDropIntoEmptySubTaskList(t, this.activeDragTask())
     );
   });
 

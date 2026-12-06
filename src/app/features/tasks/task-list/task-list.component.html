@@ -45,6 +45,7 @@
       [isBacklog]="isBacklog()"
       [task]="task"
       [activeDragTask]="multiDrag.activeTask()"
+      [emptySubTaskTargetId]="dropListService.emptySubTaskTargetId()"
       cdkDrag
       [cdkDragStartDelay]="dragDelayForTouch()"
       [cdkDragLockAxis]="isXs() ? 'y' : ''"

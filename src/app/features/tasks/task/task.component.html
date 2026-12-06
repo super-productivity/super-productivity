@@ -315,9 +315,7 @@
         [progress]="progress()"
       ></progress-bar>
     }
-    @if (
-      t.subTasks?.length || isAddSubtaskInputVisible() || showEmptySubTaskDropTarget()
-    ) {
+    @if (t.subTasks?.length || isAddSubtaskInputVisible()) {
       <div class="sub-tasks">
         @if (t.subTasks?.length) {
           @let sp = subTaskProgress();
@@ -356,10 +354,9 @@
             }
           </button>
         }
-        @if (t.subTasks?.length || showEmptySubTaskDropTarget()) {
+        @if (t.subTasks?.length) {
           <task-list
             [@expandInOnly]
-            [class.is-empty-drop-target]="!t.subTasks?.length"
             [isHideAll]="!!t._hideSubTasksMode"
             [isHideDone]="t._hideSubTasksMode === ShowSubTasksMode.HideDone"
             [isSubTaskList]="true"
