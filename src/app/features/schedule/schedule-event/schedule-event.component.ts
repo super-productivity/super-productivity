@@ -335,7 +335,9 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     const lineHeight = parseFloat(styles.lineHeight);
     const paddingTop = parseFloat(styles.paddingTop);
     const paddingBottom = parseFloat(styles.paddingBottom);
-    const availableTitleHeight = hostEl.clientHeight - paddingTop - paddingBottom;
+    // offsetTop: in a narrow event the title sits below the icon, not at the top
+    const availableTitleHeight =
+      hostEl.clientHeight - titleEl.offsetTop - paddingTop - paddingBottom;
     const lineClamp = Math.max(1, Math.floor(availableTitleHeight / lineHeight));
 
     if (Number.isFinite(lineClamp) && lineClamp !== this._titleLineClamp()) {
