@@ -75,6 +75,20 @@
       >
         <mat-icon aria-hidden="true">today</mat-icon>
       </button>
+      @if (task.dueWithTime || task.dueDay) {
+        <button
+          mat-icon-button
+          type="button"
+          [attr.aria-label]="T.F.TASK.CMP.UNSCHEDULE_TASK | translate"
+          [matTooltip]="
+            (T.F.TASK.CMP.UNSCHEDULE_TASK | translate) +
+            (kb.taskUnschedule ? ' [' + kb.taskUnschedule + ']' : '')
+          "
+          (click)="unscheduleTask()"
+        >
+          <mat-icon aria-hidden="true">event_busy</mat-icon>
+        </button>
+      }
     </div>
 
     <span

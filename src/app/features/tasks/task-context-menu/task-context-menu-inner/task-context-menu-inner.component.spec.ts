@@ -551,11 +551,24 @@ describe('TaskContextMenuInnerComponent', () => {
           'false',
           'true',
           'false',
-          // opens the dialog, never a toggle
+          // opens the dialog and unschedules: actions, never toggles
+          null,
           null,
         ]);
         expect(dateBtns()[3].getAttribute('aria-label')).toBe(
           T.F.TASK.CMP.EDIT_SCHEDULED,
+        );
+        expect(dateBtns()[4].getAttribute('aria-label')).toBe(
+          T.F.TASK.CMP.UNSCHEDULE_TASK,
+        );
+        closeMenus();
+      }));
+
+      it('offers no unschedule button for a task without a date', fakeAsync(() => {
+        openMenu();
+
+        expect(dateBtns().map((btn) => btn.getAttribute('aria-label'))).not.toContain(
+          T.F.TASK.CMP.UNSCHEDULE_TASK,
         );
         closeMenus();
       }));
@@ -576,6 +589,21 @@ describe('TaskContextMenuInnerComponent', () => {
           dateBtns().filter((b) => b.getAttribute('aria-pressed') === 'true'),
         ).toEqual([]);
         closeMenus();
+      }));
+
+      it('unschedules an overdue task, which no shortcut presses', fakeAsync(() => {
+        const dispatch = spyOn(store, 'dispatch');
+        openMenu({ dueDay: dayStr(-3) });
+
+        const unscheduleBtn = dateBtns().at(-1)!;
+        expect(unscheduleBtn.getAttribute('aria-label')).toBe(
+          T.F.TASK.CMP.UNSCHEDULE_TASK,
+        );
+        unscheduleBtn.click();
+        flush();
+        expect(dispatch).toHaveBeenCalledWith(
+          TaskSharedActions.unscheduleTask({ id: 'task-1' }),
+        );
       }));
 
       it('unschedules from the pressed shortcut', fakeAsync(() => {
