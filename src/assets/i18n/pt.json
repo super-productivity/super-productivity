@@ -190,6 +190,7 @@
         "MISSING_TAGS": "{{nr}} etiquetas em falta",
         "MOVE_DOWN": "Mover para baixo",
         "MOVE_UP": "Mover para cima",
+        "NO_RULES_HINT": "Sem regras, isto lista todas as tarefas de todos os projetos.",
         "OTHER_KEPT": "Outro (mantido)",
         "PLANNED_HAS_DATE": "Tem data",
         "PLANNED_NO_DATE": "Sem data",
@@ -232,6 +233,7 @@
       "V": {
         "ADD_NEW_BOARD": "Criar vista",
         "ADD_TASK_TO": "Adicionar tarefa a {{title}}",
+        "ALL_TASKS_TITLE": "Todas as tarefas",
         "CONFIRM_DELETE": "Tem certeza de que deseja excluir esta vista?",
         "CREATE_NEW_TAG_BTN": "Criar Tag",
         "CREATE_NEW_TAGS_BTN": "Criar Tags",
@@ -700,7 +702,8 @@
         "ALT_PUBLIC_LINK_HOST": "Host alternativo para links do Jira (por exemplo, URL público quando o host da API é diferente; é permitido um prefixo de caminho)"
       },
       "FORM_SECTION": {
-        "ADV_CFG": "Configurações avançadas"
+        "ADV_CFG": "Configurações avançadas",
+        "HELP": "<p>Inicie sessão com o seu nome de utilizador do Jira e um <a target=\"_blank\" href=\"https://confluence.atlassian.com/cloud/api-tokens-938839638.html\">token de API</a>; versões mais recentes do Jira podem aceitar apenas um token. A consulta JQL define quais issues são sugeridas.</p><p>Os registos de trabalho enviam todo o tempo registado de uma tarefa, pelo que concluir uma tarefa duas vezes pode registar esse tempo duas vezes. Por isso, não é recomendado enviá-los automaticamente.</p>"
       },
       "ISSUE_CONTENT": {
         "ASSIGNEE": "Resposável",
@@ -1133,6 +1136,7 @@
       "PLAN_START_DAY": "Início de {{date}}",
       "SCHEDULE_TASK_PLACEHOLDER": "Agendar tarefa...",
       "SHIFT_KEY_INFO": "Mantenha Shift para alternar o modo de planeamento diário",
+      "SHOW_ALL_TASKS": "Mostrar todas as tarefas",
       "START": "Início do Trabalho",
       "TOGGLE_DAY_PLANNING_HINT": "Ctrl+1 para alternar o planeamento diário",
       "TOGGLE_TIME_SCHEDULING_HINT": "Ctrl+1 para alternar o agendamento por hora",
@@ -1148,6 +1152,7 @@
       "INCLUDE_COMPLETED": "Incluir tarefas concluídas e arquivadas",
       "INFO": "Clique no ícone da lista para procurar tarefas arquivadas",
       "NO_RESULTS": "Nenhuma tarefa encontrada correspondente à sua pesquisa",
+      "NO_RESULTS_COMPLETED_HIDDEN": "Apenas tarefas concluídas ou arquivadas correspondem à sua pesquisa. Assinale a opção acima para as incluir.",
       "PLACEHOLDER": "Pesquisa por tarefa ou descrição de tarefa"
     },
     "SIMPLE_COUNTER": {
@@ -1208,7 +1213,8 @@
       "BTN_SHOW_DEVICES": "Mostrar dispositivos ligados",
       "BTN_SYNC_NOW": "Sincronizar agora",
       "C": {
-        "FORCE_UPLOAD": "Enviar dados locais mesmo assim?"
+        "FORCE_UPLOAD": "Enviar dados locais mesmo assim?",
+        "FREE_UP_STORAGE": "Libertar o armazenamento de sincronização? Os dados no servidor e nos seus outros dispositivos são substituídos pelos dados deste dispositivo, para que a sincronização possa ser retomada. As alterações feitas noutros dispositivos que ainda não chegaram a este perdem-se. Se outro dispositivo tiver dados mais recentes, faça isto nesse dispositivo."
       },
       "D_AUTH_CODE": {
         "FOLLOW_LINK": "Abra o link a seguir e copie o código de autenticação fornecido no campo de entrada abaixo.",
@@ -1218,6 +1224,10 @@
         "MANUAL_URL_HINT": "O navegador não abriu? Copie este URL manualmente:",
         "TITLE": "Login: {{provider}}",
         "WAITING_FOR_AUTH": "A aguardar autenticação..."
+      },
+      "D_CATCH_UP": {
+        "TEXT": "A trazer {{count}} alterações para este dispositivo. Isto pode demorar um minuto.",
+        "TITLE": "A carregar o histórico de sincronização"
       },
       "D_CONFLICT": {
         "ADDITIONAL_INFO": "Informação adicional",
@@ -1376,6 +1386,7 @@
         "SERVER": "Servidor: {{host}}",
         "SIGN_IN": "Iniciar sessão com o SuperSync",
         "START_FAILED": "Não foi possível contactar {{host}}. Verifique a sua ligação e tente novamente.",
+        "START_FAILED_HTTP": "{{host}} respondeu, mas não foi possível iniciar a sessão (HTTP {{status}}). Verifique o endereço do servidor ou tente novamente mais tarde.",
         "TIMED_OUT_TEXT": "O início de sessão tem de ser concluído em 10 minutos, ou foi cancelado no navegador.",
         "TIMED_OUT_TITLE": "O início de sessão expirou",
         "TITLE": "Sincronize as suas tarefas",
@@ -1683,6 +1694,7 @@
         "AUTH_TOKEN_REJECTED": "O token de sincronização foi rejeitado pelo servidor: {{reason}}. Obtenha um novo token.",
         "BTN_CONFIGURE": "Configurar",
         "BTN_FORCE_OVERWRITE": "Forçar substituição",
+        "BTN_FREE_UP_SPACE": "Libertar espaço",
         "BTN_RESOLVE_CONFLICT": "Resolver…",
         "CHANGE_PASSWORD_FAILED": "Falha ao alterar palavra-passe: {{message}}",
         "CLOCK_DRIFT_WARNING": "O relógio do seu dispositivo parece estar desfasado em {{minutes}} minutos. Isto poderá causar problemas de sincronização.",
@@ -1694,6 +1706,7 @@
         "DEFERRED_ACTION_FAILED": "Algumas alterações feitas durante a sincronização não puderam ser guardadas. Recarregue para recuperar.",
         "DEFERRED_ACTION_PERMANENT_FAILED": "Não foi possível guardar uma alteração e a sincronização ficou em pausa. Recarregue para restaurar o último estado guardado.",
         "DEFERRED_ACTIONS_STUCK": "A sincronização parece bloqueada. As suas alterações recentes estão em espera e ainda não foram guardadas. Recarregar a aplicação recupera a sincronização, mas descarta-as.",
+        "DEVICE_STORAGE_FULL": "Este dispositivo ficou sem espaço de armazenamento para a aplicação, pelo que a sua última alteração não foi guardada. Liberte espaço em disco ou no armazenamento do navegador e recarregue.",
         "DISABLE_ENCRYPTION_FAILED": "Falha ao desativar encriptação: {{message}}",
         "ENABLE_ENCRYPTION_FAILED": "Falha ao ativar encriptação: {{message}}",
         "ENCRYPTION_PASSWORD_REQUIRED": "Dados encriptados recebidos, mas nenhuma palavra-passe de encriptação está configurada. Defina a palavra-passe nas definições de sincronização.",
@@ -1741,6 +1754,7 @@
         "OVERWRITE_SERVER_FAILED": "Falha ao substituir dados do servidor: {{message}}",
         "PARTIAL_APPLY_FAILURE": "Algumas operações de sincronização falharam ao ser aplicadas. Os dados foram validados.",
         "PERSIST_FAILED": "Falha ao guardar alterações. O estado poderá estar inconsistente - recarregue a página.",
+        "PERSIST_STORAGE_OFF": "Não é possível guardar alterações enquanto o armazenamento do seu dispositivo estiver desativado. Tudo o que introduzir agora será perdido quando a aplicação for fechada.",
         "REMOTE_DATA_TOO_OLD": "Os dados remotos são demasiado antigos para serem processados. Atualize a aplicação remota.",
         "REMOTE_NOT_ENCRYPTED": "Os dados sincronizados não estão encriptados, mas a encriptação está ativa neste dispositivo, por isso foram rejeitados. Se desativaste a encriptação noutro dispositivo, desativa-a também aqui nas definições de sincronização para continuar.",
         "REPLAY_LOCAL_OPS_FAILED": "Falha ao reproduzir operações locais após importação. Algumas alterações recentes poderão ter sido perdidas. Os dados foram validados.",
@@ -1748,10 +1762,12 @@
         "RESTORE_ERROR": "Falha ao restaurar dados",
         "RESTORE_SUCCESS": "Dados restaurados com sucesso",
         "SERVER_MIGRATION_VALIDATION_FAILED": "Não foi possível migrar dados para o servidor - validação de dados locais falhou. Tente importar uma cópia de segurança.",
+        "SERVER_STORAGE_FULL": "O armazenamento de sincronização está cheio. As alterações neste dispositivo estão guardadas, mas já não são sincronizadas. Libertar espaço mantém tudo neste dispositivo e limpa o histórico de sincronização antigo no servidor.",
         "SPLIT_FORMAT_ENABLE_SETTING": "Esta pasta de sincronização foi atualizada para o formato de ficheiros divididos. Ative o Surgical sync nas definições de Sincronização para continuar.",
         "STORAGE_RECOVERED_AFTER_COMPACTION": "O espaço estava a ficar reduzido. Dados antigos limpos com sucesso.",
         "SUCCESS_DOWNLOAD": "Dados sincronizados do controle remoto",
         "SUCCESS_VIA_BUTTON": "Dados sincronizados com sucesso",
+        "SYNC_BEFORE_CLOSE_FAILED": "A sincronização antes de fechar falhou. As suas alterações estão guardadas neste dispositivo e a sincronização será tentada novamente da próxima vez que abrir a aplicação.",
         "SYNC_DATA_RECOVERED_FROM_BACKUP": "Os dados de sincronização foram recuperados da cópia de segurança depois de não ter sido possível ler o ficheiro principal.",
         "SYNC_VALIDATION_FAILED": "Falha na validação do estado após a sincronização. Alguns dados podem estar inconsistentes.",
         "TIMEOUT_ERROR": "Operação de sincronização expirou. {{suggestion}}",
@@ -1974,6 +1990,7 @@
       "D_CONFIRM_DELETE": {
         "MSG": "Tem a certeza de que pretende eliminar a tarefa \"{{title}}\"?",
         "MSG_PLAINSPACE": "Eliminar a tarefa \"{{title}}\"? Também é eliminada no Plainspace para todos no Space.",
+        "MSG_REPEAT_INSTANCE": "Eliminar apenas esta cópia da tarefa repetida \"{{title}}\"? A própria tarefa repetida é mantida. Para a pausar ou parar, abra o agendamento da tarefa e selecione Repetir.",
         "OK": "APAGAR"
       },
       "D_CONFIRM_SHORT_SYNTAX_NEW_TAG": {
@@ -2056,6 +2073,7 @@
         "QA_TODAY": "Agendar hoje",
         "QA_TOMORROW": "Horário de amanhã",
         "REMIND_AT": "Lembre-se em",
+        "REMINDER_FOR_THIS_OCCURRENCE": "Lembrete para esta ocorrência",
         "REPEAT": "Repetir",
         "RO_1D": "1 dia antes de começar",
         "RO_1H": "1 hora antes de começar",
@@ -2376,6 +2394,7 @@
         "WEEKDAY": "Dia da semana",
         "WEEKDAY_REQUIRED": "Selecione pelo menos um dia da semana"
       },
+      "PREVIEW_HINT": "Pré-visualização de uma tarefa repetida: não pode ser movida. Para mover apenas este dia, clique nele e selecione \"Tarefa separada\".",
       "SNACK_REPEAT_DIALOG_FAIL": "Não foi possível abrir o diálogo de configuração de repetição. Pode configurá-lo a partir do menu da tarefa."
     },
     "TASK_VIEW": {
@@ -2589,6 +2608,8 @@
       "WARNING_TITLE": "Aviso"
     },
     "EXPORT_DATA": "Exportar dados",
+    "GROUP_BACKUP_RESTORE": "Cópia de segurança e restauro",
+    "GROUP_FROM_OTHER_APP": "De outra aplicação",
     "IMPORT_FROM_FILE": "Importar do arquivo",
     "IMPORT_FROM_TICKTICK": "Importar do TickTick",
     "IMPORT_FROM_MS_TODO": "Importar do Microsoft To Do",
@@ -2633,6 +2654,8 @@
     "ENABLED": "Ativado",
     "EXAMPLE_VAL": "Clique para editar",
     "EXTENSION_INFO": "Por favor <a target=\"_blank\" href=\"https://chrome.google.com/webstore/detail/super-productivity/ljkbjodfmekklcoibdnhahlaalhihmlb\"> faça o download da extensão chrome</a> para permitir a comunicação com o Jira Api e o Idle Time Handling. Observe que isso não funciona para dispositivos móveis.",
+    "HELP": "Ajuda",
+    "HELP_READ_GUIDE": "Ler o guia completo",
     "HIDE": "Esconder",
     "ICON_INP_DESCRIPTION": "Todos os emojis utf-8 também são suportados!",
     "INBOX_PROJECT_TITLE": "Caixa de entrada",
@@ -3287,6 +3310,7 @@
       "NO_THANKS": "Não, obrigado",
       "SHOW_ME_MORE": "Mostrar mais ›",
       "TASK_SWIPE_LEFT_TOUCH": "Deslize a tarefa para a esquerda para mais ações",
+      "OR_IMPORT": "ou importe de outra aplicação",
       "OR_PRESS": "ou prima",
       "SKIP_ARIA": "Fechar dica"
     },
@@ -3357,10 +3381,15 @@
     "WEEK": "Semana"
   },
   "PLAINSPACE": {
+    "ADD_UNASSIGNED_TASK": "Adicionar tarefa sem responsável",
     "CLAIM": "Assumir",
     "CLAIM_FAILED": "Não foi possível assumir esta tarefa — outra pessoa pode tê-la acabado de assumir ou pode estar offline.",
+    "CLAIM_ALREADY_TAKEN": "Outra pessoa já assumiu esta tarefa.",
+    "CLAIM_IMPORT_FAILED": "Tarefa assumida no Plainspace. O Super Productivity não conseguiu adicioná-la à sua lista.",
     "CLAIM_POOL_TITLE": "Disponíveis para assumir",
+    "CLAIM_REQUEST_FAILED": "Não foi possível assumir esta tarefa. Verifique a ligação e tente novamente.",
     "CLAIM_SUCCESS": "Tarefa assumida e adicionada à sua lista.",
+    "CLAIM_UNAVAILABLE": "Esta tarefa já não está disponível para ser assumida.",
     "CONNECT": {
       "ALREADY_CONNECTED": "{{email}} já tem uma chave Plainspace ativa noutra aplicação ou dispositivo.",
       "BACK": "Voltar",
@@ -3468,7 +3497,19 @@
       "ERR_TITLE_TOO_LONG": "O Plainspace aceita títulos até 500 caracteres.",
       "NOT_IN_LIST": "Já não está na sua lista do Plainspace: foi reatribuída ou eliminada, ou perdeu o acesso ao Space. Continua aqui, mas já não é sincronizada.",
       "SERVER_TOO_OLD": "Este servidor Plainspace é demasiado antigo para sincronizar títulos e horas. O estado de conclusão continua a ser sincronizado; os títulos e horas serão sincronizados quando o servidor for atualizado."
-    }
+    },
+    "EVERYONE": "Todos",
+    "LOCAL_COPY": "Cópia local",
+    "YOU": "Você",
+    "NO_OPEN_TASKS": "Não há tarefas em aberto neste projeto.",
+    "NO_OPEN_TASKS_MINE": "Não tem tarefas em aberto neste projeto.",
+    "ONLY_MINE": "Apenas minhas",
+    "TEAM_LOADING": "A carregar as tarefas da equipa…",
+    "TEAM_OVERVIEW": "Visão geral da equipa",
+    "TEAM_SAVE_FAILED": "Não foi possível guardar esta tarefa no Plainspace. Verifique a lista partilhada antes de tentar novamente.",
+    "TEAM_TASKS": "Tarefas do Plainspace",
+    "TEAM_UNAVAILABLE": "As atribuições da equipa não estão disponíveis de momento.",
+    "UNASSIGNED": "Sem responsável"
   },
   "PLUGINS": {
     "ACTION_TYPE_NOT_ALLOWED": "Tipo de ação '{{type}}' não é permitido",
@@ -3539,6 +3580,7 @@
     "PLUGIN_INSTALLED": "Plugin \"{{name}}\" instalado",
     "PLUGIN_JS_NOT_FOUND": "Ficheiro JavaScript do plugin (plugin.js) não encontrado no ficheiro ZIP",
     "PROJECT_DOES_NOT_EXIST": "Projeto não existe",
+    "PROJECT_NAVIGATION_BLOCKED": "Não foi possível abrir o projeto agora",
     "PROJECT_NOT_FOUND": "Projeto '{{contextId}}' não encontrado",
     "RECOMMENDATION": "Instale plugins apenas de fontes confiáveis e revise o código deles, se possível. Faça sempre backup dos seus dados antes de instalar novos plugins.",
     "REMOVE": "Remover",
