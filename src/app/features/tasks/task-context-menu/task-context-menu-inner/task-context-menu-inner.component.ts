@@ -30,7 +30,6 @@ import {
   MatMenuTrigger,
 } from '@angular/material/menu';
 import { MatDivider } from '@angular/material/divider';
-import { MatIconButton } from '@angular/material/button';
 import { DateAdapter, MatRipple } from '@angular/material/core';
 import { ESTIMATE_OPTIONS } from '../../add-task-bar/add-task-bar.const';
 import { Task, TaskPriority, TaskWithSubTasks } from '../../task.model';
@@ -147,7 +146,6 @@ const getShownButtons = (row: Element | null | undefined): HTMLButtonElement[] =
     MatMenuContent,
     MatMenuItem,
     MatDivider,
-    MatIconButton,
     MatRipple,
     TranslateModule,
     MatMenuTrigger,
@@ -492,6 +490,13 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
       (btns[currentIndex + 1] as HTMLElement).focus();
     } else if (ev.key === 'ArrowLeft' && currentIndex > 0) {
       (btns[currentIndex - 1] as HTMLElement).focus();
+    }
+  }
+
+  /** A click between a row's options, not on one, leaves the menu open. */
+  keepMenuOpenOnRowClick(ev: MouseEvent): void {
+    if (ev.target === ev.currentTarget) {
+      ev.stopPropagation();
     }
   }
 

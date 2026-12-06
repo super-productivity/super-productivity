@@ -145,19 +145,17 @@ test.describe('Phone menus (touch)', () => {
     await waitForMenuSettled(page);
     const menu = page.locator('.mat-mdc-menu-panel').first();
 
-    // Icon-only date shortcuts under a "Date" row label, each with a name.
+    // Date options, each named by the caption under its icon: touch has no
+    // tooltips.
     const dateRow = menu.getByRole('group', { name: 'Date' });
     await expect(dateRow.getByRole('button')).toHaveCount(5);
-    // Added to Today, so Today is pressed, the picker offers to reschedule and
-    // the row ends with unschedule.
-    await expect(dateRow.getByRole('button', { name: 'Today' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await expect(dateRow.getByRole('button', { name: 'Tomorrow' })).toBeVisible();
-    await expect(dateRow.getByRole('button', { name: 'Next week' })).toBeVisible();
-    await expect(dateRow.getByRole('button', { name: 'Reschedule' })).toBeVisible();
-    await expect(dateRow.getByRole('button', { name: 'Unschedule task' })).toBeVisible();
+    // Added to Today, so Today is pressed and the row ends with Clear.
+    await expect(
+      dateRow.getByRole('button', { name: 'Today', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    for (const name of ['Tomorrow', 'Next week', 'Date', 'Clear']) {
+      await expect(dateRow.getByRole('button', { name, exact: true })).toBeVisible();
+    }
     await expect(menu.getByRole('menuitem', { name: /Delete task/ })).toBeInViewport({
       ratio: 1,
     });

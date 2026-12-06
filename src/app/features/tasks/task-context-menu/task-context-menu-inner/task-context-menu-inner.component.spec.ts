@@ -56,6 +56,10 @@ const tagInTreeOrder = (id: string, title: string): Tag =>
     theme: { primary: '#999999' },
   }) as unknown as Tag;
 
+/** A quick-access option's caption, which is also its accessible name. */
+const caption = (btn: Element): string | undefined =>
+  btn.querySelector('.quick-option-caption')?.textContent?.trim();
+
 describe('TaskContextMenuInnerComponent', () => {
   let component: TaskContextMenuInnerComponent;
   let fixture: ComponentFixture<TaskContextMenuInnerComponent>;
@@ -499,35 +503,29 @@ describe('TaskContextMenuInnerComponent', () => {
       closeMenus();
     }));
 
-    it('names the rows in a label column and each icon-only date shortcut', fakeAsync(() => {
+    it('captions every date option under its icon, with no row labels', fakeAsync(() => {
       openMenu();
 
-      const labels = Array.from(
-        document.querySelectorAll('.cdk-overlay-container .quick-row-label'),
-      ).map((el) => el.textContent?.trim());
-      expect(labels).toEqual([
+      const rows = Array.from(
+        document.querySelectorAll('.cdk-overlay-container .quick-access'),
+      );
+      expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual([
         T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE,
         T.F.TASK.CMP.PRIORITY,
-        T.F.TAG.D_EDIT.LABEL,
       ]);
       // The first quick-access row holds the dates; the priority row follows.
-      const dateBtns = Array.from(
-        document
-          .querySelectorAll('.cdk-overlay-container .quick-access')[0]
-          ?.querySelectorAll('button') ?? [],
-      );
-      expect(dateBtns.map((btn) => btn.getAttribute('aria-label'))).toEqual([
+      const dateBtns = Array.from(rows[0].querySelectorAll('button'));
+      expect(dateBtns.map(caption)).toEqual([
         T.G.TODAY,
         T.G.TOMORROW,
         T.G.NEXT_WEEK,
-        T.F.TASK.CMP.SCHEDULE,
+        T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE,
       ]);
-      expect(dateBtns.map((btn) => btn.textContent?.trim())).toEqual([
-        'wb_sunny',
-        'wb_twilight',
-        'next_week',
-        'today',
-      ]);
+      expect(
+        dateBtns.map((btn) => btn.querySelector('mat-icon')?.textContent?.trim()),
+      ).toEqual(['wb_sunny', 'wb_twilight', 'next_week', 'today']);
+      // The caption is the name: no aria-label hides it from voice control.
+      expect(dateBtns.filter((btn) => btn.hasAttribute('aria-label'))).toEqual([]);
       closeMenus();
     }));
 
@@ -555,21 +553,17 @@ describe('TaskContextMenuInnerComponent', () => {
           null,
           null,
         ]);
-        expect(dateBtns()[3].getAttribute('aria-label')).toBe(
-          T.F.TASK.CMP.EDIT_SCHEDULED,
-        );
-        expect(dateBtns()[4].getAttribute('aria-label')).toBe(
-          T.F.TASK.CMP.UNSCHEDULE_TASK,
-        );
+        expect(dateBtns().slice(3).map(caption)).toEqual([
+          T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE,
+          T.G.CLEAR,
+        ]);
         closeMenus();
       }));
 
       it('offers no unschedule button for a task without a date', fakeAsync(() => {
         openMenu();
 
-        expect(dateBtns().map((btn) => btn.getAttribute('aria-label'))).not.toContain(
-          T.F.TASK.CMP.UNSCHEDULE_TASK,
-        );
+        expect(dateBtns().map(caption)).not.toContain(T.G.CLEAR);
         closeMenus();
       }));
 
@@ -596,9 +590,7 @@ describe('TaskContextMenuInnerComponent', () => {
         openMenu({ dueDay: dayStr(-3) });
 
         const unscheduleBtn = dateBtns().at(-1)!;
-        expect(unscheduleBtn.getAttribute('aria-label')).toBe(
-          T.F.TASK.CMP.UNSCHEDULE_TASK,
-        );
+        expect(caption(unscheduleBtn)).toBe(T.G.CLEAR);
         unscheduleBtn.click();
         flush();
         expect(dispatch).toHaveBeenCalledWith(
@@ -652,12 +644,12 @@ describe('TaskContextMenuInnerComponent', () => {
       closeMenus();
     }));
 
-    it('keeps the menu open when a row label is clicked', fakeAsync(() => {
+    it('keeps the menu open when a click lands between the options', fakeAsync(() => {
       openMenu({ tagIds: ['tag-a'] });
 
       document
-        .querySelectorAll<HTMLElement>('.cdk-overlay-container .quick-row-label')
-        .forEach((label) => label.click());
+        .querySelectorAll<HTMLElement>('.cdk-overlay-container .quick-access')
+        .forEach((row) => row.click());
       fixture.detectChanges();
       tick();
       expect(component.contextMenuTrigger()?.menuOpen).toBeTrue();
@@ -798,7 +790,7 @@ describe('TaskContextMenuInnerComponent', () => {
     it('shows None, Low, Medium, High, pressing only the current level', fakeAsync(() => {
       const btns = openRow('medium');
 
-      expect(btns.map((el) => el.getAttribute('aria-label'))).toEqual([
+      expect(btns.map(caption)).toEqual([
         T.F.TASK.CMP.PRIORITY_NONE,
         T.F.TASK.CMP.PRIORITY_LOW,
         T.F.TASK.CMP.PRIORITY_MEDIUM,

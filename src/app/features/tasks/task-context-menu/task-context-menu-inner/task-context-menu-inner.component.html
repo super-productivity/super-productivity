@@ -16,17 +16,12 @@
   "
   (close)="onClose()"
 >
-  <!-- Date, priority and tags: one-click rows, each named by a label in a
-       shared left column. Every row follows a zero-height menu item, which
-       ArrowUp/Down land on and which passes focus into the row. Clicks on a
-       label stay in the menu; the tag line's chips keep it open too. -->
+  <!-- Date, priority and tags: one-click rows. Each option has a caption
+       under its icon, and the captions name the rows. Every row follows a
+       zero-height menu item, which ArrowUp/Down land on and which passes focus
+       into the row. A click between a row's options stays in the menu, and
+       so do the tag line's chips. -->
   <div class="quick-rows">
-    <span
-      class="quick-row-label"
-      aria-hidden="true"
-      (click)="$event.stopPropagation()"
-      >{{ T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE | translate }}</span
-    >
     <div
       mat-menu-item
       class="quick-row-anchor"
@@ -36,35 +31,32 @@
       class="quick-access"
       role="group"
       [attr.aria-label]="T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE | translate"
+      (click)="keepMenuOpenOnRowClick($event)"
       (keydown)="quickAccessKeydown($event)"
     >
-      <!-- The day the task is due on is pressed; clicking it again unschedules. -->
+      <!-- The day the task is due on is pressed; clicking it again unschedules.
+           The tooltip names the day, which the caption doesn't. -->
       @for (quickDate of quickDates; track quickDate.item) {
         <button
-          mat-icon-button
-          class="btn-toggle"
+          class="quick-option"
           type="button"
-          [attr.aria-label]="quickDate.labelKey | translate"
+          matRipple
           [attr.aria-pressed]="activeQuickDate === quickDate.item"
           [matTooltip]="
             activeQuickDate === quickDate.item
               ? (T.F.TASK.CMP.UNSCHEDULE_TASK | translate)
-              : (quickDate.labelKey | translate) + ' · ' + quickDate.dayStr
+              : quickDate.dayStr
           "
           (click)="quickAccessBtnClick(quickDate.item)"
         >
           <mat-icon aria-hidden="true">{{ quickDate.icon }}</mat-icon>
+          <span class="quick-option-caption">{{ quickDate.labelKey | translate }}</span>
         </button>
       }
       <button
-        mat-icon-button
+        class="quick-option"
         type="button"
-        [attr.aria-label]="
-          (task.dueWithTime || task.dueDay
-            ? T.F.TASK.CMP.EDIT_SCHEDULED
-            : T.F.TASK.CMP.SCHEDULE
-          ) | translate
-        "
+        matRipple
         [matTooltip]="
           (task.dueWithTime || task.dueDay
             ? (T.F.TASK.CMP.EDIT_SCHEDULED | translate)
@@ -74,12 +66,15 @@
         (click)="scheduleTask()"
       >
         <mat-icon aria-hidden="true">today</mat-icon>
+        <span class="quick-option-caption">{{
+          T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE | translate
+        }}</span>
       </button>
       @if (task.dueWithTime || task.dueDay) {
         <button
-          mat-icon-button
+          class="quick-option"
           type="button"
-          [attr.aria-label]="T.F.TASK.CMP.UNSCHEDULE_TASK | translate"
+          matRipple
           [matTooltip]="
             (T.F.TASK.CMP.UNSCHEDULE_TASK | translate) +
             (kb.taskUnschedule ? ' [' + kb.taskUnschedule + ']' : '')
@@ -87,16 +82,11 @@
           (click)="unscheduleTask()"
         >
           <mat-icon aria-hidden="true">event_busy</mat-icon>
+          <span class="quick-option-caption">{{ T.G.CLEAR | translate }}</span>
         </button>
       }
     </div>
 
-    <span
-      class="quick-row-label"
-      aria-hidden="true"
-      (click)="$event.stopPropagation()"
-      >{{ T.F.TASK.CMP.PRIORITY | translate }}</span
-    >
     <div
       mat-menu-item
       class="quick-row-anchor"
@@ -106,45 +96,42 @@
       class="quick-access"
       role="group"
       [attr.aria-label]="T.F.TASK.CMP.PRIORITY | translate"
+      (click)="keepMenuOpenOnRowClick($event)"
       (keydown)="quickAccessKeydown($event)"
     >
       <!-- None is always shown, so the levels keep their place between tasks.
            A dash, not ×: an × in a menu reads as "close". -->
       <button
-        mat-icon-button
-        class="btn-toggle"
+        class="quick-option"
         type="button"
-        [attr.aria-label]="T.F.TASK.CMP.PRIORITY_NONE | translate"
+        matRipple
         [attr.aria-pressed]="!priority"
-        [matTooltip]="T.F.TASK.CMP.PRIORITY_NONE | translate"
         (click)="setPriority(null)"
       >
         <mat-icon aria-hidden="true">remove</mat-icon>
+        <span class="quick-option-caption">{{
+          T.F.TASK.CMP.PRIORITY_NONE | translate
+        }}</span>
       </button>
       @for (level of PRIORITY_LEVELS; track level) {
         <button
-          mat-icon-button
-          class="btn-toggle"
+          class="quick-option"
           type="button"
-          [attr.aria-label]="PRIORITY_LABEL_KEY[level] | translate"
+          matRipple
           [attr.aria-pressed]="priority === level"
-          [matTooltip]="PRIORITY_LABEL_KEY[level] | translate"
           (click)="setPriority(level)"
         >
           <task-priority-indicator
             [priority]="level"
             aria-hidden="true"
           ></task-priority-indicator>
+          <span class="quick-option-caption">{{
+            PRIORITY_LABEL_KEY[level] | translate
+          }}</span>
         </button>
       }
     </div>
 
-    <span
-      class="quick-row-label"
-      aria-hidden="true"
-      (click)="$event.stopPropagation()"
-      >{{ T.F.TAG.D_EDIT.LABEL | translate }}</span
-    >
     <div
       mat-menu-item
       class="quick-row-anchor"
