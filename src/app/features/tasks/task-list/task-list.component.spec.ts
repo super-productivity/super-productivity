@@ -18,7 +18,7 @@ import { moveSubTask } from '../store/task.actions';
 import { moveTaskInTodayList } from '../../work-context/store/work-context-meta.actions';
 import { WorkContextType } from '../../work-context/work-context.model';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
-import { Task, TaskWithSubTasks } from '../task.model';
+import { Task, TaskPriority, TaskWithSubTasks } from '../task.model';
 import { Section } from '../../section/section.model';
 
 describe('TaskListComponent', () => {
@@ -114,6 +114,7 @@ describe('TaskListComponent', () => {
           useValue: {
             currentTaskId$: of(null),
             updateTags: jasmine.createSpy('updateTags'),
+            update: jasmine.createSpy('update'),
             addToToday: jasmine.createSpy('addToToday'),
           },
         },
@@ -1501,6 +1502,160 @@ describe('TaskListComponent', () => {
 
       expect(taskService.updateTags).not.toHaveBeenCalled();
       expectReorderDispatched();
+    });
+  });
+
+  // Grouped-by-priority view: a task dragged into a DIFFERENT priority group
+  // gets that group's priority and is placed at the drop slot, as tag groups
+  // do (#12310). groupPriority is undefined outside that view, null for the
+  // "No priority" bucket.
+  describe('drop() priority-group reprioritize', () => {
+    type PriorityListData = {
+      listId: 'PARENT' | 'SUB';
+      listModelId: string;
+      filteredTasks: { id: string }[];
+      groupTagId?: string | null;
+      groupPriority?: TaskPriority | null;
+    };
+    const dropEvent = (opts: {
+      previous: PriorityListData;
+      target: PriorityListData;
+      dragged: MockDragTask;
+      currentIndex?: number;
+    }): Parameters<TaskListComponent['drop']>[0] =>
+      ({
+        previousContainer: { data: opts.previous },
+        container: { data: opts.target },
+        item: { data: opts.dragged },
+        previousIndex: 0,
+        currentIndex: opts.currentIndex ?? 0,
+      }) as unknown as Parameters<TaskListComponent['drop']>[0];
+
+    // A priority group's list is rendered with groupTagId null, like every
+    // group that is not a tag group.
+    const priorityGroup = (
+      groupPriority: TaskPriority | null | undefined,
+      filteredTasks: { id: string }[] = [],
+    ): PriorityListData => ({
+      listId: 'PARENT',
+      listModelId: 'UNDONE',
+      filteredTasks,
+      groupTagId: groupPriority === undefined ? undefined : null,
+      groupPriority,
+    });
+
+    let taskService: { update: jasmine.Spy; updateTags: jasmine.Spy };
+
+    beforeEach(() => {
+      taskService = TestBed.inject(TaskService) as unknown as typeof taskService;
+      taskService.update.calls.reset();
+      taskService.updateTags.calls.reset();
+      (store.dispatch as jasmine.Spy).calls.reset();
+    });
+
+    const moves = (): { taskId: string; afterTaskId: string | null }[] =>
+      (store.dispatch as jasmine.Spy).calls
+        .allArgs()
+        .map((args) => args[0])
+        .filter((a) => a.type === moveTaskInTodayList.type);
+
+    it('sets the target group priority and places the task before the row it was dropped on', async () => {
+      await component.drop(
+        dropEvent({
+          previous: priorityGroup(1),
+          target: priorityGroup(3, [{ id: 'h1' }, { id: 'h2' }, { id: 'h3' }]),
+          dragged: { id: 't1', parentId: null, priority: 1 },
+          currentIndex: 2,
+        }),
+      );
+
+      expect(taskService.update).toHaveBeenCalledOnceWith('t1', { priority: 3 });
+      expect(taskService.updateTags).not.toHaveBeenCalled();
+      expect(moves().map((m) => m.afterTaskId)).toEqual(['h2']);
+    });
+
+    it('clears the priority when dropping onto the "No priority" bucket', async () => {
+      await component.drop(
+        dropEvent({
+          previous: priorityGroup(2),
+          target: priorityGroup(null, [{ id: 'n1' }]),
+          dragged: { id: 't1', parentId: null, priority: 2 },
+        }),
+      );
+
+      expect(taskService.update).toHaveBeenCalledOnceWith('t1', { priority: null });
+      expect(moves().map((m) => m.afterTaskId)).toEqual([null]);
+    });
+
+    it('sets the priority when dragging out of the "No priority" bucket', async () => {
+      await component.drop(
+        dropEvent({
+          previous: priorityGroup(null),
+          target: priorityGroup(2, [{ id: 'm1' }]),
+          dragged: { id: 't1', parentId: null, priority: null },
+          currentIndex: 1,
+        }),
+      );
+
+      expect(taskService.update).toHaveBeenCalledOnceWith('t1', { priority: 2 });
+      expect(moves().map((m) => m.afterTaskId)).toEqual(['m1']);
+    });
+
+    it('sets the priority before it moves', async () => {
+      const order: string[] = [];
+      taskService.update.and.callFake(() => order.push('priority'));
+      (store.dispatch as jasmine.Spy).and.callFake(() => order.push('move'));
+      await component.drop(
+        dropEvent({
+          previous: priorityGroup(1),
+          target: priorityGroup(3, [{ id: 'h1' }]),
+          dragged: { id: 't1', parentId: null, priority: 1 },
+        }),
+      );
+
+      expect(order).toEqual(['priority', 'move']);
+    });
+
+    it('does NOT change the priority when reordering within the same priority group', async () => {
+      await component.drop(
+        dropEvent({
+          previous: priorityGroup(3),
+          target: priorityGroup(3, [{ id: 'other' }]),
+          dragged: { id: 't1', parentId: null, priority: 3 },
+        }),
+      );
+
+      expect(taskService.update).not.toHaveBeenCalled();
+      expect(moves().length).toBe(1);
+    });
+
+    it('does NOT change the priority of a subtask dragged out of a subtask list', async () => {
+      await component.drop(
+        dropEvent({
+          previous: {
+            listId: 'SUB',
+            listModelId: 'parent-1',
+            filteredTasks: [{ id: 'sub-1' }],
+          },
+          target: priorityGroup(3, [{ id: 'h1' }]),
+          dragged: { id: 'sub-1', parentId: 'parent-1', priority: 1 },
+        }),
+      );
+
+      expect(taskService.update).not.toHaveBeenCalled();
+    });
+
+    it('does NOT change the priority outside the grouped-by-priority view', async () => {
+      await component.drop(
+        dropEvent({
+          previous: priorityGroup(undefined),
+          target: priorityGroup(undefined, [{ id: 'other' }]),
+          dragged: { id: 't1', parentId: null, priority: 1 },
+        }),
+      );
+
+      expect(taskService.update).not.toHaveBeenCalled();
+      expect(moves().length).toBe(1);
     });
   });
 });
