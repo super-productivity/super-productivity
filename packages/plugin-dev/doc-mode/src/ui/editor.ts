@@ -38,6 +38,8 @@ import {
 import { iconSvg } from './icons';
 import * as docNav from './doc-nav';
 import { createTaskRefNode, type TaskRefNodeDeps } from './task-ref-node';
+import { getMathJaxStylesheet } from '../math-render';
+import { createMathBlockNode, createMathInlineNode } from './math-nodes';
 
 declare const PluginAPI: PluginAPI;
 
@@ -908,6 +910,12 @@ const insertItems = (): MenuItem[] => {
       icon: 'horizontal_rule',
       hint: '---',
       action: () => ed.chain().focus().setHorizontalRule().run(),
+    },
+    {
+      label: 'Equation',
+      icon: 'functions',
+      hint: '$$',
+      action: () => ed.chain().focus().insertMathBlock('', true).run(),
     },
     {
       label: 'New task',
@@ -1795,8 +1803,9 @@ const openBlockMenu = (anchorRect: DOMRect): void => {
   const items: MenuItem[] = [];
 
   // Turn-into options are text-block only: a task chip already *is* the task
-  // form, and converting it to text would orphan the host task.
-  if (!isTask) {
+  // form, and converting it to text would orphan the host task. Block equations
+  // are atom nodes whose content lives in `attrs.latex`, not textblock inline content.
+  if (!isTask && nodeName !== 'mathBlock') {
     items.push(
       {
         label: 'Turn into paragraph',
@@ -1896,6 +1905,12 @@ let isMounted = false;
 const mount = async (): Promise<void> => {
   if (isMounted) return;
   isMounted = true;
+  if (!document.getElementById('mathjax-styles')) {
+    const style = document.createElement('style');
+    style.id = 'mathjax-styles';
+    style.textContent = getMathJaxStylesheet();
+    document.head.appendChild(style);
+  }
   // Run the legacy → keyed migration in case background.ts hasn't finished
   // it before the user opened the editor for the first time. The migration
   // is idempotent and stamp-guarded, so a duplicate call here is free.
@@ -1956,6 +1971,8 @@ const mount = async (): Promise<void> => {
       }),
       createTaskRefNode('taskRef', taskRefDeps),
       createTaskRefNode('subTaskRef', taskRefDeps),
+      createMathBlockNode(),
+      createMathInlineNode(),
       BubbleMenu.configure({
         element: bubbleEl,
         // Body-level, as the 2.x tippy popup was.
