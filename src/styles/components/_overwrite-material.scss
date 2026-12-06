@@ -582,9 +582,9 @@ body .mat-mdc-button-base .mat-icon {
 .mat-mdc-menu-panel.mat-menu-grouped {
   --mat-menu-item-label-text-tracking: normal;
   --mat-menu-item-icon-color: var(--text-color-muted);
-  // One color for the group dividers and the task menu's quick-rows border,
-  // from the theme's ink: a theme's divider color is made for the page, and
-  // some (dracula, catppuccin) vanish on a menu's surface.
+  // One color for the group dividers, from the theme's ink: a theme's divider
+  // color is made for the page, and some (dracula, catppuccin) vanish on a
+  // menu's surface.
   --mat-menu-divider-color: rgba(var(--ink-on-channel), var(--border-alpha));
   // Space around each divider sets the groups apart: a hairline alone,
   // between 48px items, barely reads. Only 4px: more pushes the task menu's
@@ -600,8 +600,7 @@ body .mat-mdc-button-base .mat-icon {
   }
 
   // Groups render conditionally, so a group can be empty: drop the divider
-  // that would double up or sit right under the quick-access rows' border.
-  .quick-rows + .mat-divider,
+  // that would double up.
   .mat-divider + .mat-divider {
     display: none;
   }

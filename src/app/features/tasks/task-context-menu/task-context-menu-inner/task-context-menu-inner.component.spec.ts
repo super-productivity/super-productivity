@@ -474,8 +474,10 @@ describe('TaskContextMenuInnerComponent', () => {
       const dividers = shownDividers();
       expect(dividers.length).toBeGreaterThan(0);
       dividers.forEach((divider) => {
+        // The first divider closes the quick rows, which end in the tag line.
+        const prev = shownSibling(divider, 'previousElementSibling');
         expect(
-          shownSibling(divider, 'previousElementSibling')?.hasAttribute('mat-menu-item'),
+          !!prev?.hasAttribute('mat-menu-item') || !!prev?.classList.contains('tag-line'),
         ).toBeTrue();
         expect(
           shownSibling(divider, 'nextElementSibling')?.hasAttribute('mat-menu-item'),
@@ -490,7 +492,8 @@ describe('TaskContextMenuInnerComponent', () => {
     it('shows one divider between groups when a group is empty', fakeAsync(() => {
       openMenu();
 
-      expect(shownDividers().length).toBe(3);
+      // the quick rows' divider and three between the groups
+      expect(shownDividers().length).toBe(4);
       expectDividersBetweenItems();
       expect(shownItemBefore(T.F.TASK.CMP.MARK_WONT_DO)?.classList).toContain(
         'mat-divider',
@@ -501,7 +504,7 @@ describe('TaskContextMenuInnerComponent', () => {
     it('shows a divider around the issue group when it is present', fakeAsync(() => {
       openMenu({ issueId: 'issue-1', issueType: 'GITHUB' } as Partial<Task>);
 
-      expect(shownDividers().length).toBe(4);
+      expect(shownDividers().length).toBe(5);
       expectDividersBetweenItems();
       closeMenus();
     }));
