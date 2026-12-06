@@ -588,6 +588,15 @@ body .mat-mdc-button-base .mat-icon {
 .mat-mdc-menu-panel.mat-menu-grouped {
   --mat-menu-item-label-text-tracking: normal;
   --mat-menu-item-icon-color: var(--text-color-muted);
+  // One color for the group dividers and the task menu's quick-rows border,
+  // from the theme's ink: a theme's divider color is made for the page, and
+  // some (dracula, catppuccin) vanish on a menu's surface.
+  --mat-menu-divider-color: rgba(var(--ink-on-channel), 0.12);
+  // Space around each divider sets the groups apart: a hairline alone,
+  // between 48px items, barely reads. Only 4px: more pushes the task menu's
+  // Delete off a 360x800 phone screen (e2e touch-menus).
+  --mat-menu-divider-top-spacing: var(--s-half);
+  --mat-menu-divider-bottom-spacing: var(--s-half);
 
   .menuItemLeft > .mat-icon {
     // Matched set — the glyph must equal its box or it decenters.
@@ -596,19 +605,17 @@ body .mat-mdc-button-base .mat-icon {
     height: 20px;
   }
 
-  // Space around each divider sets the groups apart: a hairline alone,
-  // between 48px items, barely reads. Only 4px: more pushes the task menu's
-  // Delete off a 360x800 phone screen (e2e touch-menus).
-  .mat-divider {
-    margin-block: var(--s-half);
-  }
-
   // Groups render conditionally, so a group can be empty: drop the divider
   // that would double up or sit right under the quick-access rows' border.
   .quick-rows + .mat-divider,
   .mat-divider + .mat-divider {
     display: none;
   }
+}
+
+// A dark menu sits on a raised, lighter surface, where 12% barely shows.
+body.isDarkTheme .mat-mdc-menu-panel.mat-menu-grouped {
+  --mat-menu-divider-color: rgba(var(--ink-on-channel), 0.2);
 }
 
 .mat-mdc-menu-content {

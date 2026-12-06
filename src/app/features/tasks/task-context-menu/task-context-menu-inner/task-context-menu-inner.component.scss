@@ -7,8 +7,8 @@
 // wide as the longest one in any locale (capped, so a long one can't squeeze
 // the options out), and every row's options start at the same edge. The
 // bottom border separates the rows from the list like the menu's dividers,
-// with their color and spacing (a divider right after the rows is hidden, see
-// `.mat-menu-grouped`).
+// with their color and spacing (`.mat-menu-grouped` sets the color, and hides
+// a divider right after the rows).
 .quick-rows {
   position: relative;
   display: grid;
@@ -17,7 +17,7 @@
   align-items: center;
   padding-bottom: var(--s-half);
   margin-bottom: var(--s-half);
-  border-bottom: 1px solid var(--divider-color);
+  border-bottom: 1px solid var(--mat-menu-divider-color);
 }
 
 // Starts where the list's icons do. Little space after it: the icon buttons
