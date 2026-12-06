@@ -34,6 +34,8 @@ import { T } from '../../../t.const';
 import { DateService } from '../../../core/date/date.service';
 import { AFTER_COMPLETION_PRESET } from './after-completion-form-mapping';
 import { TASK_REMINDER_OPTIONS_WITHOUT_LONG_LEAD } from '../../planner/dialog-schedule-task/task-reminder-options.const';
+import { findSpringForwardSunday } from '../../tasks/dst.test-helper';
+import { getDbDateStr } from '../../../util/get-db-date-str';
 
 describe('DialogEditTaskRepeatCfgComponent', () => {
   let mockDialogRef: jasmine.SpyObj<MatDialogRef<DialogEditTaskRepeatCfgComponent>>;
@@ -587,6 +589,27 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
       });
 
       expect(fixture.componentInstance.repeatCfg().startDate).toBe('2026-06-09');
+    });
+
+    it('starts a time just after the day start on its own spring-forward day', async () => {
+      const gap = findSpringForwardSunday(2026);
+      if (!gap) {
+        // Timezone without a spring-forward transition (UTC, Tokyo).
+        return;
+      }
+      const dayStartHour = gap.missingHour + 2;
+      const due = new Date(gap.sunday);
+      due.setHours(dayStartHour, 30, 0, 0);
+      const fixture = await setupTestBed(
+        { task: { ...mockTask, dueWithTime: due.getTime() } as TaskCopy },
+        undefined,
+        false,
+        { startOfNextDayDiffMs: dayStartHour * 60 * 60 * 1000 },
+      );
+
+      expect(fixture.componentInstance.repeatCfg().startDate).toBe(
+        getDbDateStr(gap.sunday),
+      );
     });
 
     it('returns the created config ID when saving', async () => {
