@@ -2151,7 +2151,10 @@ describe('BoardPanelComponent - drop()', () => {
       fixture.detectChanges();
 
       const prefill = component.newTaskPrefill();
-      expect(prefill.fields).toEqual({ dueDay: '2026-09-12' });
+      expect(prefill.fields).toEqual({ dueDay: '2026-09-12', priority: 3 });
+      // A different bar priority hides the task in this panel (#11976).
+      expect(prefill.isHidden({ ...prefill.fields, priority: 2 })).toBeTrue();
+      expect(prefill.isHidden({ ...prefill.fields, priority: null })).toBeTrue();
       expect(component.newTaskBarFields()).toEqual(
         jasmine.objectContaining({ priority: 3 }),
       );
@@ -2205,6 +2208,59 @@ describe('BoardPanelComponent - drop()', () => {
       // New tasks get the priority on creation.
       expect(component.additionalTaskFields()).toEqual(
         jasmine.objectContaining({ priority: 3 }),
+      );
+    });
+
+    // #11976: in a Priority view the global add bar adds into the first
+    // (High) panel, whose priority rule must not overwrite the priority the
+    // bar parsed from a p2/p3 token (or picked) for the new task.
+    ([2, 1] as const).forEach((priority) => {
+      it(`keeps a new task's priority ${priority} instead of forcing the panel's High`, async () => {
+        const task = mkTask({ id: 'a', priority });
+        await setup([task]);
+        fixture.componentRef.setInput('panelCfg', {
+          ...DEFAULT_PANEL_CFG,
+          id: 'p',
+          priorityRule: '3',
+        });
+        fixture.detectChanges();
+
+        await component.afterTaskAdd({
+          taskId: 'a',
+          isAddToBottom: false,
+          isNewTask: true,
+        });
+
+        const priorityChanges = dispatchSpy.calls
+          .allArgs()
+          .map(([action]) => action)
+          .filter(
+            (action) =>
+              action.type === TaskSharedActions.updateTask.type &&
+              action.task.changes.priority !== undefined,
+          );
+        expect(priorityChanges).toEqual([]);
+      });
+    });
+
+    it('still sets the panel priority on an existing task added to the panel', async () => {
+      const task = mkTask({ id: 'a', priority: 2 });
+      await setup([task]);
+      fixture.componentRef.setInput('panelCfg', {
+        ...DEFAULT_PANEL_CFG,
+        id: 'p',
+        priorityRule: '3',
+      });
+      fixture.detectChanges();
+
+      await component.afterTaskAdd({
+        taskId: 'a',
+        isAddToBottom: false,
+        isNewTask: false,
+      });
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        TaskSharedActions.updateTask({ task: { id: 'a', changes: { priority: 3 } } }),
       );
     });
 
