@@ -1,0 +1,124 @@
+name: TMP iOS launch smoke (UIScene diagnosis)
+
+# Temporary diagnostic, lives only on this dev branch; never merge.
+# Builds the rejected v20.3.0 and the UIScene fix (98d8fc865c) with Xcode 27.1,
+# launches each in an iOS 27 simulator and records whether the process survives.
+
+on:
+  push:
+    branches:
+      - ccr-b449552b-248s7w
+    paths:
+      - '.github/workflows/tmp-ios-launch-smoke.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  launch:
+    name: Launch ${{ matrix.label }}
+    runs-on: xcode-27
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: rejected-v20.3.0
+            ref: e56ebcbfde2c13c935b4b25d9c5f58a1774441e5
+          - label: fixed-98d8fc865c
+            ref: 98d8fc865ccf6dbf7945e1fd2281d1f8ae0b59fa
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version-file: .nvmrc
+      - name: Select Xcode 27.1
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.1.app
+          xcodebuild -version
+          xcrun simctl list runtimes
+      - name: Reconfigure git dependencies to use HTTPS
+        run: git config --global url."https://github.com/".insteadOf ssh://git@github.com/
+      - name: Build web app and sync Capacitor
+        run: |
+          npm i
+          npm run env
+          npm run buildFrontend:prodWeb
+          npm run sync:ios
+          cd ios/App && pod install
+      - name: Build Release for the simulator
+        working-directory: ios/App
+        run: |
+          xcodebuild build \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/build.log" 2>&1 || { tail -80 "$RUNNER_TEMP/build.log"; exit 1; }
+          tail -3 "$RUNNER_TEMP/build.log"
+          APP="$RUNNER_TEMP/dd/Build/Products/Release-iphonesimulator/App.app"
+          test -d "$APP"
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          echo "SDK the app links against:"
+          otool -l "$APP/App" | grep -A4 LC_BUILD_VERSION | head -6
+          /usr/libexec/PlistBuddy -c 'Print :UIApplicationSceneManifest' "$APP/Info.plist" || echo "NO UIApplicationSceneManifest"
+      - name: Ensure an iOS 27 simulator runtime
+        run: |
+          if ! xcrun simctl list runtimes | grep -q 'iOS 27'; then
+            xcodebuild -downloadPlatform iOS
+          fi
+          RUNTIME=$(xcrun simctl list runtimes | grep 'iOS 27' | grep -v unavailable | tail -1 | sed -E 's/.* - (com\.apple\.CoreSimulator\.SimRuntime\.[^ ]+).*/\1/')
+          echo "Runtime: $RUNTIME"
+          test -n "$RUNTIME"
+          DEVTYPE=$(xcrun simctl list devicetypes | grep -E '^iPhone [0-9]+ \(' | tail -1 | sed -E 's/.*\((com\.apple[^)]+)\).*/\1/')
+          echo "Device type: $DEVTYPE"
+          UDID=$(xcrun simctl create smoke "$DEVTYPE" "$RUNTIME")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+      - name: Install and launch
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          xcrun simctl install "$UDID" "$APP"
+          START=$(date -u +%Y-%m-%dT%H:%M:%S)
+          echo "START=$START" >> "$GITHUB_ENV"
+          OUT=$(xcrun simctl launch "$UDID" com.super-productivity.app 2>&1) || true
+          echo "launch: $OUT"
+          PID=$(echo "$OUT" | awk -F': ' '/com.super-productivity.app/ {print $2}' | tr -d ' ')
+          echo "pid: $PID"
+          ALIVE=no
+          for i in 1 2 3 4 5 6; do
+            sleep 5
+            if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then ALIVE=yes; else ALIVE=no; break; fi
+          done
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/out/screenshot.png" || true
+          echo "RESULT ${{ matrix.label }}: process alive after 30s = $ALIVE"
+          echo "### ${{ matrix.label }}: alive after 30s = **$ALIVE**" >> "$GITHUB_STEP_SUMMARY"
+          echo "$ALIVE" > "$RUNNER_TEMP/out/alive.txt"
+      - name: Collect logs and crash reports
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          xcrun simctl spawn "$UDID" log show --start "$(date -u -v-3M +'%Y-%m-%d %H:%M:%S')" --style compact \
+            --predicate 'process == "App" OR eventMessage CONTAINS[c] "UIScene" OR eventMessage CONTAINS[c] "com.super-productivity.app"' \
+            > "$RUNNER_TEMP/out/device.log" 2>&1 || true
+          echo "--- log lines mentioning scene / terminat / crash / assert:"
+          grep -iE 'scene|terminat|crash|assert|exception|fatal' "$RUNNER_TEMP/out/device.log" | tail -40 || true
+          cp ~/Library/Logs/DiagnosticReports/App-*.ips "$RUNNER_TEMP/out/" 2>/dev/null || true
+          for f in "$RUNNER_TEMP"/out/App-*.ips; do
+            [ -f "$f" ] || continue
+            echo "--- crash report $f"
+            head -c 6000 "$f"
+            echo
+          done
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: launch-${{ matrix.label }}
+          path: ${{ runner.temp }}/out
