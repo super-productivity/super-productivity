@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F627AAF4D5DF438C85087914 /* FileExportPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F627AAF4D5DF438C85087915 /* FileExportPlugin.swift */; };
 		994800000000000000000001 /* ShareInbox.swift in App */ = {isa = PBXBuildFile; fileRef = 994800000000000000000010; };
 		994800000000000000000002 /* ShareInbox.swift in Extension */ = {isa = PBXBuildFile; fileRef = 994800000000000000000010; };
 		994800000000000000000003 /* ShareInboxPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 994800000000000000000011; };
@@ -76,6 +77,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		F627AAF4D5DF438C85087915 /* FileExportPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/FileExportPlugin.swift; sourceTree = SOURCE_ROOT; };
 		994800000000000000000010 /* ShareInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/ShareInbox.swift; sourceTree = SOURCE_ROOT; };
 		994800000000000000000011 /* ShareInboxPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/ShareInboxPlugin.swift; sourceTree = SOURCE_ROOT; };
 		994800000000000000000012 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareExtension/ShareViewController.swift; sourceTree = SOURCE_ROOT; };
@@ -160,6 +162,7 @@
 			children = (
 				994800000000000000000010 /* ShareInbox.swift */,
 				994800000000000000000011 /* ShareInboxPlugin.swift */,
+				F627AAF4D5DF438C85087915 /* FileExportPlugin.swift */,
 				994800000000000000000012 /* ShareViewController.swift */,
 				994800000000000000000013 /* en.json */,
 				994800000000000000000015 /* ShareExtension Info.plist */,
@@ -438,6 +441,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F627AAF4D5DF438C85087914 /* FileExportPlugin.swift in Sources */,
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				994800000000000000000001 /* ShareInbox.swift in App */,
 				994800000000000000000003 /* ShareInboxPlugin.swift in Sources */,
