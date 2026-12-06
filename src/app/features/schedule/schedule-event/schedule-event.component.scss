@@ -33,7 +33,13 @@
   line-height: 1;
   min-height: 20px;
   display: flex;
+  // Only ever wraps when a narrow event pushes the title below its icon.
+  flex-wrap: wrap;
+  align-content: flex-start;
   align-items: flex-start;
+  // Lets the icon and title react to the event's own width (several events
+  // sharing a phone column), which the viewport can't tell.
+  container-type: inline-size;
   // Transparent instead of none: keeps the box size stable and lets state
   // rules (hover, resizing, split seams) color the edge without layout shift.
   border: 1px solid transparent;
@@ -213,6 +219,8 @@
     }
 
     .ico-wrapper {
+      --ico-size: 24px;
+
       margin: var(--s-half) var(--s-half) 0 6px;
       opacity: 1;
 
@@ -259,17 +267,18 @@
   }
 }
 
+// Pinned over the lower half of the icon, but in flow: the badge is wider than
+// the icon, and out of flow it reached over the title text.
 .time-badge {
   opacity: 1 !important;
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, 0);
+  position: relative;
+  margin-top: calc(var(--ico-size) / -2);
   font-size: var(--font-size-xs);
   z-index: 1;
   line-height: 1;
   height: 13px;
   text-align: center;
+  white-space: nowrap;
   padding: 1px;
   @include extraBorder();
   border-radius: var(--card-border-radius);
@@ -277,7 +286,7 @@
   background: var(--bg-lighter);
 
   :host.very-short-event & {
-    margin-top: -4px;
+    margin-top: calc(var(--ico-size) / -2 - var(--s-half));
   }
 }
 
@@ -298,8 +307,18 @@
 }
 
 .ico-wrapper {
+  --ico-size: 15px;
+
   position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
   margin: var(--s) 0 0 6px;
+
+  @include mq(xs, max) {
+    --ico-size: 12px;
+  }
 
   @include mq(xs, max) {
     margin-top: var(--s-half);
@@ -339,7 +358,8 @@
   --title-line-height: 1.4em;
 
   font-size: 14px;
-  flex: 1 1 auto;
+  // Zero basis: the title never wraps below the icon on its own length.
+  flex: 1 1 0;
   min-width: 0;
   padding: var(--title-padding-y) 6px;
   box-sizing: border-box;
@@ -398,6 +418,16 @@
     cursor: pointer;
     position: relative;
     z-index: 4;
+  }
+}
+
+// Too narrow for icon, time and title side by side: the title would break
+// after every letter. Give it the full width below the icon instead. A very
+// short event has no room below, so it keeps the row and truncates.
+@container (max-width: 96px) {
+  :host:not(.very-short-event) .title {
+    flex-basis: 100%;
+    padding-top: var(--s-quarter);
   }
 }
 
