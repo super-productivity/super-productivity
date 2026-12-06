@@ -41,6 +41,8 @@
       <!-- The day the task is due on is pressed; clicking it again unschedules. -->
       @for (quickDate of quickDates; track quickDate.item) {
         <button
+          mat-icon-button
+          class="btn-toggle"
           type="button"
           [attr.aria-label]="quickDate.labelKey | translate"
           [attr.aria-pressed]="activeQuickDate === quickDate.item"
@@ -55,6 +57,7 @@
         </button>
       }
       <button
+        mat-icon-button
         type="button"
         [attr.aria-label]="
           (task.dueWithTime || task.dueDay
@@ -94,6 +97,8 @@
       <!-- None is always shown, so the levels keep their place between tasks.
            A dash, not ×: an × in a menu reads as "close". -->
       <button
+        mat-icon-button
+        class="btn-toggle"
         type="button"
         [attr.aria-label]="T.F.TASK.CMP.PRIORITY_NONE | translate"
         [attr.aria-pressed]="!priority"
@@ -104,6 +109,8 @@
       </button>
       @for (level of PRIORITY_LEVELS; track level) {
         <button
+          mat-icon-button
+          class="btn-toggle"
           type="button"
           [attr.aria-label]="PRIORITY_LABEL_KEY[level] | translate"
           [attr.aria-pressed]="priority === level"
@@ -145,12 +152,18 @@
         >
           @for (quickTag of quickTags; track quickTag.tag.id) {
             <button
+              #chipBtn
               type="button"
               [attr.aria-pressed]="task.tagIds.includes(quickTag.tag.id)"
               (click)="toggleTag(quickTag.tag.id)"
             >
-              <!-- The pill sits inside a full-height button: a 48px tap target. -->
-              <span class="tag-chip">
+              <!-- The pill sits inside a full-height button: a 48px tap target.
+                   A press anywhere on the button ripples inside the pill. -->
+              <span
+                class="tag-chip"
+                matRipple
+                [matRippleTrigger]="chipBtn"
+              >
                 @if (!quickTag.tag.icon) {
                   <span
                     class="tag-chip-dot"

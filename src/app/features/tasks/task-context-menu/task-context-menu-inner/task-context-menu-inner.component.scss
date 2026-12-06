@@ -37,50 +37,14 @@
   border: none;
 }
 
+// `mat-icon-button`s in equal steps, so the date and priority icons share
+// columns. Quiet 20px icons, like the list's; the pressed one is tinted
+// (`.btn-toggle`).
 .quick-access {
+  --mat-icon-button-icon-color: var(--text-color-muted);
+  --mat-icon-button-icon-size: 20px;
   display: flex;
-
-  > button {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: var(--s5);
-    height: var(--s5);
-    // Equal steps, so the date and priority icons share columns.
-    margin-inline-end: var(--s);
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--text-color-muted);
-    cursor: pointer;
-    transition: background-color var(--transition-duration-s) ease;
-    // Touch has no hover, so :active carries the tap feedback.
-    -webkit-tap-highlight-color: transparent;
-
-    &:hover,
-    &:active {
-      background-color: var(--state-hover);
-    }
-
-    &:focus-visible {
-      outline: var(--focus-ring-width) solid var(--focus-ring-color);
-      outline-offset: calc(-1 * var(--focus-ring-width));
-    }
-
-    // The task's due day and priority.
-    &[aria-pressed='true'] {
-      background-color: var(--state-selected);
-    }
-
-    mat-icon {
-      // Matched set — the glyph must equal its box or it decenters.
-      font-size: 20px;
-      width: 20px;
-      height: 20px;
-    }
-  }
+  gap: var(--s);
 }
 
 [mat-menu-item] {
@@ -158,7 +122,8 @@
   align-items: center;
   gap: var(--s-half);
   min-width: 0;
-  height: var(--s3);
+  // A Material button's height.
+  height: 36px;
   padding: 0 var(--s);
   border-radius: var(--s3);
   font-size: var(--font-size-sm);

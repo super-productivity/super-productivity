@@ -30,6 +30,8 @@ import {
   MatMenuTrigger,
 } from '@angular/material/menu';
 import { MatDivider } from '@angular/material/divider';
+import { MatIconButton } from '@angular/material/button';
+import { DateAdapter, MatRipple } from '@angular/material/core';
 import { ESTIMATE_OPTIONS } from '../../add-task-bar/add-task-bar.const';
 import { Task, TaskPriority, TaskWithSubTasks } from '../../task.model';
 import { VIEW_TASK_LIST, ViewTaskListHost } from '../../view-task-list.token';
@@ -78,7 +80,6 @@ import { DateTimeFormatService } from '../../../../core/date-time-format/date-ti
 import { PlannerActions } from '../../../planner/store/planner.actions';
 import { combineDateAndTime } from '../../../../util/combine-date-and-time';
 import { getNextWeekDayOffset } from '../../../../util/get-next-week-day-offset';
-import { DateAdapter } from '@angular/material/core';
 import { ICAL_TYPE, PLAINSPACE_TYPE } from '../../../issue/issue.const';
 // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { IssueIconPipe } from '../../../issue/issue-icon/issue-icon.pipe';
@@ -146,6 +147,8 @@ const getShownButtons = (row: Element | null | undefined): HTMLButtonElement[] =
     MatMenuContent,
     MatMenuItem,
     MatDivider,
+    MatIconButton,
+    MatRipple,
     TranslateModule,
     MatMenuTrigger,
     MatTooltip,
