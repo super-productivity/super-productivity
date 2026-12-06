@@ -714,19 +714,35 @@ describe('TaskContextMenuInnerComponent', () => {
       closeMenus();
     }));
 
-    it('keeps the plain Toggle tags item when there are no tags', fakeAsync(() => {
-      (
-        TestBed.inject(TagService).tagsNoMyDayAndNoListInTreeOrder as WritableSignal<
-          Tag[]
-        >
-      ).set([]);
+    it('offers to add the first tag when there are no tags', fakeAsync(() => {
+      const tagService = TestBed.inject(TagService);
+      (tagService.tagsNoMyDayAndNoListInTreeOrder as WritableSignal<Tag[]>).set([]);
+      const addTag = jasmine.createSpy('addTag').and.returnValue('tag-new');
+      Object.assign(tagService, { addTag });
+      spyOn(TestBed.inject(MatDialog), 'open').and.returnValue({
+        afterClosed: () => of('Errands'),
+      } as unknown as ReturnType<MatDialog['open']>);
       openMenu();
 
-      expect(document.querySelector('.cdk-overlay-container .tag-line')).toBeNull();
+      const chips = Array.from(
+        document.querySelectorAll<HTMLButtonElement>(
+          '.cdk-overlay-container .tag-chips button',
+        ),
+      );
       expect(
-        overlayItems().some((el) => el.textContent?.includes(T.F.TASK.CMP.TOGGLE_TAGS)),
-      ).toBeTrue();
-      closeMenus();
+        chips.map((chip) => chip.querySelector('.tag-chip-title')?.textContent?.trim()),
+      ).toEqual([T.F.TAG.TTL.ADD_NEW_TAG]);
+      // the full list stays one step away, as with tags
+      expect(
+        document.querySelector('.cdk-overlay-container .tag-line .e2e-edit-tags-btn'),
+      ).not.toBeNull();
+
+      chips[0].click();
+      fixture.detectChanges();
+      flush();
+      expect(addTag).toHaveBeenCalledWith({ title: 'Errands' });
+      expect(taskService.updateTags).toHaveBeenCalledWith(component.task, ['tag-new']);
+      expect(component.contextMenuTrigger()?.menuOpen).toBeFalse();
     }));
 
     it('moves to top and bottom from the Reorder submenu', fakeAsync(() => {

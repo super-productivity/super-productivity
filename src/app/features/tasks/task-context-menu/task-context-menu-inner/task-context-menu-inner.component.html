@@ -139,79 +139,95 @@
       }
     </div>
 
-    @if (quickTags.length) {
-      <span
-        class="quick-row-label"
-        aria-hidden="true"
-        (click)="$event.stopPropagation()"
-        >{{ T.F.TAG.D_EDIT.LABEL | translate }}</span
-      >
+    <span
+      class="quick-row-label"
+      aria-hidden="true"
+      (click)="$event.stopPropagation()"
+      >{{ T.F.TAG.D_EDIT.LABEL | translate }}</span
+    >
+    <div
+      mat-menu-item
+      class="quick-row-anchor"
+      (focus)="focusQuickAccessRow($event)"
+    ></div>
+    <!-- One-click tags (the task's own first, then the most used). Chips
+         toggle and keep the menu open; only the trailing item opens the full
+         list, so hovering a chip doesn't. -->
+    <div
+      class="tag-line"
+      (click)="$event.stopPropagation()"
+    >
       <div
-        mat-menu-item
-        class="quick-row-anchor"
-        (focus)="focusQuickAccessRow($event)"
-      ></div>
-      <!-- One-click tags (the task's own first, then the most used). Chips
-           toggle and keep the menu open; only the trailing item opens the full
-           list, so hovering a chip doesn't. -->
-      <div
-        class="tag-line"
-        (click)="$event.stopPropagation()"
+        class="tag-chips"
+        role="group"
+        [attr.aria-label]="T.F.TASK.CMP.TOGGLE_TAGS | translate"
+        (keydown)="quickAccessKeydown($event)"
       >
-        <div
-          class="tag-chips"
-          role="group"
-          [attr.aria-label]="T.F.TASK.CMP.TOGGLE_TAGS | translate"
-          (keydown)="quickAccessKeydown($event)"
-        >
-          @for (quickTag of quickTags; track quickTag.tag.id) {
-            <button
-              #chipBtn
-              type="button"
-              [attr.aria-pressed]="task.tagIds.includes(quickTag.tag.id)"
-              (click)="toggleTag(quickTag.tag.id)"
+        @for (quickTag of quickTags; track quickTag.tag.id) {
+          <button
+            #chipBtn
+            type="button"
+            [attr.aria-pressed]="task.tagIds.includes(quickTag.tag.id)"
+            (click)="toggleTag(quickTag.tag.id)"
+          >
+            <!-- The pill sits inside a full-height button: a 48px tap target.
+                 A press anywhere on the button ripples inside the pill. -->
+            <span
+              class="tag-chip"
+              matRipple
+              [matRippleTrigger]="chipBtn"
             >
-              <!-- The pill sits inside a full-height button: a 48px tap target.
-                   A press anywhere on the button ripples inside the pill. -->
-              <span
-                class="tag-chip"
-                matRipple
-                [matRippleTrigger]="chipBtn"
-              >
-                @if (!quickTag.tag.icon) {
-                  <span
-                    class="tag-chip-dot"
-                    [style.background]="quickTag.tag.color || quickTag.tag.theme?.primary"
-                  ></span>
-                } @else if (quickTag.isEmojiIcon) {
-                  <span aria-hidden="true">{{ quickTag.tag.icon }}</span>
-                } @else {
-                  <mat-icon
-                    aria-hidden="true"
-                    [fontIcon]="quickTag.tag.icon"
-                    [style.color]="quickTag.tag.color || quickTag.tag.theme?.primary"
-                  ></mat-icon>
-                }
-                <span class="tag-chip-title">{{ quickTag.tag.title }}</span>
-              </span>
-            </button>
-          }
-        </div>
-        <button
-          #tagMenuTrigger="matMenuTrigger"
-          [matMenuTriggerFor]="tagMenu"
-          mat-menu-item
-          [menuTouchFix]="tagMenuTrigger"
-          (menuOpened)="focusFirstSubmenuItem(tagMenu)"
-          class="e2e-edit-tags-btn tag-line-more"
-        >
-          <span class="cdk-visually-hidden">{{
-            T.F.TASK.CMP.TOGGLE_TAGS | translate
-          }}</span>
-          <span class="key-i">{{ kb.taskEditTags }}</span>
-        </button>
+              @if (!quickTag.tag.icon) {
+                <span
+                  class="tag-chip-dot"
+                  [style.background]="quickTag.tag.color || quickTag.tag.theme?.primary"
+                ></span>
+              } @else if (quickTag.isEmojiIcon) {
+                <span aria-hidden="true">{{ quickTag.tag.icon }}</span>
+              } @else {
+                <mat-icon
+                  aria-hidden="true"
+                  [fontIcon]="quickTag.tag.icon"
+                  [style.color]="quickTag.tag.color || quickTag.tag.theme?.primary"
+                ></mat-icon>
+              }
+              <span class="tag-chip-title">{{ quickTag.tag.title }}</span>
+            </span>
+          </button>
+        } @empty {
+          <!-- No tags yet: create the first one right here. -->
+          <button
+            #addTagBtn
+            type="button"
+            (click)="openAddNewTag()"
+          >
+            <span
+              class="tag-chip"
+              matRipple
+              [matRippleTrigger]="addTagBtn"
+            >
+              <mat-icon aria-hidden="true">add</mat-icon>
+              <span class="tag-chip-title">{{
+                T.F.TAG.TTL.ADD_NEW_TAG | translate
+              }}</span>
+            </span>
+          </button>
+        }
       </div>
-    }
+      <button
+        #tagMenuTrigger="matMenuTrigger"
+        [matMenuTriggerFor]="tagMenu"
+        mat-menu-item
+        [menuTouchFix]="tagMenuTrigger"
+        (menuOpened)="focusFirstSubmenuItem(tagMenu)"
+        class="e2e-edit-tags-btn tag-line-more"
+      >
+        <span class="cdk-visually-hidden">{{
+          T.F.TASK.CMP.TOGGLE_TAGS | translate
+        }}</span>
+        <span class="key-i">{{ kb.taskEditTags }}</span>
+      </button>
+    </div>
   </div>
 
   @if (!isTouchActive() && !isAdvancedControls()) {
@@ -314,23 +330,6 @@
         {{ T.F.TASK.CMP.ESTIMATE | translate }}
       </span>
       <span class="key-i">{{ kb.taskOpenEstimationDialog }}</span>
-    </button>
-  }
-
-  @if (!quickTags.length) {
-    <button
-      #tagMenuTrigger="matMenuTrigger"
-      [matMenuTriggerFor]="tagMenu"
-      mat-menu-item
-      [menuTouchFix]="tagMenuTrigger"
-      (menuOpened)="focusFirstSubmenuItem(tagMenu)"
-      class="e2e-edit-tags-btn"
-    >
-      <span class="menuItemLeft">
-        <mat-icon>label</mat-icon>
-        {{ T.F.TASK.CMP.TOGGLE_TAGS | translate }}
-      </span>
-      <span class="key-i">{{ kb.taskEditTags }}</span>
     </button>
   }
 

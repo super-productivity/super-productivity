@@ -780,6 +780,9 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
           this._taskService.updateTags(t, [...t.tagIds, newTagId]);
         }
       });
+    // After opening, like the submenu item whose click closes the menu: the
+    // tag row's chip stops its click, so it would leave the menu open.
+    this._closeContextMenu();
   }
 
   async moveTaskToProject(projectId: string): Promise<void> {
