@@ -120,6 +120,7 @@ describe('AddTaskBarComponent Mentions Integration', () => {
       localization: () => ({ timeLocale: DEFAULT_LOCALE }),
       misc$: miscSubject,
       tasks$: new BehaviorSubject({ defaultProjectId: null }),
+      cfg: () => undefined,
     });
     const addTaskBarIssueSearchServiceSpy = jasmine.createSpyObj(
       'AddTaskBarIssueSearchService',
@@ -213,16 +214,6 @@ describe('AddTaskBarComponent Mentions Integration', () => {
     });
 
     it('should handle empty tags array gracefully', (done) => {
-      tagsSubject.next([]);
-
-      component.mentionCfg$.subscribe((config) => {
-        const tagMention = config.mentions!.find((m) => m.triggerChar === '#');
-        expect(tagMention!.items).toEqual([]);
-        done();
-      });
-    });
-
-    it('should handle undefined tags array gracefully', (done) => {
       tagsSubject.next([]);
 
       component.mentionCfg$.subscribe((config) => {

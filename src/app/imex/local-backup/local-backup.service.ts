@@ -486,7 +486,10 @@ export class LocalBackupService {
   private async _backupElectron(data: AppDataComplete): Promise<void> {
     const cfg = await firstValueFrom(this._cfg$);
     await window.ea.backupAppData({
-      data,
+      // Serialize here, not in the main process: the main process handles input
+      // for the whole app, and turning a large snapshot back into objects there
+      // froze it for ~0.5 s on every backup.
+      data: JSON.stringify(data),
       maxBackupFiles: cfg.maxBackupFiles ?? DEFAULT_MAX_BACKUP_FILES,
     });
   }

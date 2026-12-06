@@ -28,6 +28,7 @@ import { Update } from '@ngrx/entity';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 import { getRepeatDueWithTime } from './get-repeat-due-with-time.util';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
+import { unique } from '../../../util/unique';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { TaskArchiveService } from '../../archive/task-archive.service';
 import { AddTasksForTomorrowService } from '../../add-tasks-for-tomorrow/add-tasks-for-tomorrow.service';
@@ -910,7 +911,8 @@ export class TaskRepeatCfgEffects {
       }
     }
     if (changes.tagIds) {
-      this._taskService.updateTags(task, changes.tagIds);
+      // not updateTags: that is for user edits and would offer them to the series
+      this._taskService.update(task.id, { tagIds: unique(changes.tagIds) });
     }
     if (changes.title || changes.notes || 'priority' in changes) {
       this._taskService.update(task.id, {

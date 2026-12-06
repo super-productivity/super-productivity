@@ -44,6 +44,9 @@ import { IS_ANDROID_WEB_VIEW } from '../../util/is-android-web-view';
 import { androidInterface } from '../android/android-interface';
 import { DateService } from '../../core/date/date.service';
 import { startLoopingAlarm, stopLoopingAlarm } from '../../util/looping-alarm';
+import { TaskRepeatCfgService } from '../task-repeat-cfg/task-repeat-cfg.service';
+import { getNewestPossibleDueDate } from '../task-repeat-cfg/store/get-newest-possible-due-date.util';
+import { getDbDateStr } from '../../util/get-db-date-str';
 
 const REMINDER_ALARM_SOUND = 'copper-bell-ding.mp3';
 const SNOOZE_10M_MS = 10 * 60 * 1000;
@@ -53,6 +56,14 @@ const SNOOZE_1H_MS = 60 * 60 * 1000;
 // The margin covers slow initial syncs; re-queue the done natively instead if
 // this ceiling ever proves too tight.
 const REPEATABLE_DONE_MAX_WAIT_MS = 15000;
+// `rpt_<cfgId>_<YYYY-MM-DD>`; YYYY-MM-DD strings compare chronologically.
+const PREDICTED_INSTANCE_ID_REGEX = /^rpt_(.+)_(\d{4}-\d{2}-\d{2})$/;
+
+/** A predicted repeat instance id for today or earlier, split into its parts. */
+interface PastOrTodayOccurrence {
+  repeatCfgId: string;
+  day: string;
+}
 
 @NgModule({
   declarations: [],
@@ -72,6 +83,7 @@ export class ReminderModule {
   private readonly _capacitorReminderService = inject(CapacitorReminderService);
   private readonly _syncWrapperService = inject(SyncWrapperService);
   private readonly _dateService = inject(DateService);
+  private readonly _taskRepeatCfgService = inject(TaskRepeatCfgService);
   private readonly _isElectron = inject(IS_ELECTRON_TOKEN);
 
   constructor() {
@@ -433,20 +445,55 @@ export class ReminderModule {
       // Continue even if sync fails
     }
 
-    const task = await this._getDoneActionTask(taskId);
-    if (!task || task.isDone) {
-      this._snackService.open({
-        type: 'SUCCESS',
-        msg: T.NOTIFICATION.TASK_ALREADY_COMPLETED,
-      });
-      return;
-    }
-
-    this._taskService.setDone(taskId);
+    const isMarkedDone = await this._markDone(taskId);
     this._snackService.open({
       type: 'SUCCESS',
-      msg: T.NOTIFICATION.TASK_MARKED_DONE,
+      msg: isMarkedDone
+        ? T.NOTIFICATION.TASK_MARKED_DONE
+        : T.NOTIFICATION.TASK_ALREADY_COMPLETED,
     });
+  }
+
+  /** @returns false when there is nothing (left) to mark done */
+  private async _markDone(taskId: string): Promise<boolean> {
+    const occurrence = this._getPastOrTodayOccurrence(taskId);
+    const task = await this._getDoneActionTask(taskId, occurrence);
+    if (task?.isDone) {
+      return false;
+    }
+    // #12243: the copy of a past occurrence is not always created (e.g. a
+    // daily task opened a day later); then add it first, as the series would.
+    const isCopyAdded =
+      !task &&
+      !!occurrence &&
+      (await this._taskRepeatCfgService.addCopyOfPastOccurrence(
+        occurrence.repeatCfgId,
+        occurrence.day,
+      ));
+    if (!task && !isCopyAdded) {
+      return false;
+    }
+    this._taskService.setDone(taskId);
+    if (isCopyAdded) {
+      // taskCreatedSnack$ opens its snack one macrotask after addTask; yield
+      // so the caller's Done confirmation replaces it, not the other way round.
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    return true;
+  }
+
+  /**
+   * Predicted instance ids have the shape `rpt_<cfgId>_<dayStr>`
+   * (getRepeatableTaskId). A future day is never created, so it is left out.
+   * todayStr() is deliberately the LOGICAL day: it must match the day
+   * addAllDueToday creates the instance for.
+   */
+  private _getPastOrTodayOccurrence(taskId: string): PastOrTodayOccurrence | undefined {
+    const match = PREDICTED_INSTANCE_ID_REGEX.exec(taskId);
+    if (!match || match[2] > this._dateService.todayStr()) {
+      return undefined;
+    }
+    return { repeatCfgId: match[1], day: match[2] };
   }
 
   /**
@@ -461,25 +508,18 @@ export class ReminderModule {
    * returns undefined and the #8551 guard would drop the done as "already
    * completed" while the unchecked instance appears right after (#10077).
    *
-   * Only a predicted id for TODAY can still be created (lazy creation
-   * materializes only the newest occurrence), so the bounded wait applies
-   * exactly to that case. For anything else a missing task is really missing
-   * and we fall through to the #8551 handling — the native done queue is
-   * already cleared, so there is nothing to replay.
+   * Lazy creation materializes the newest occurrence up to today, which can
+   * be an overdue day when the app was not opened on the due day (#12185), so
+   * the bounded wait also covers that day. Any other past occurrence is never
+   * created, so it is not waited for (#12243).
    */
-  private async _getDoneActionTask(taskId: string): Promise<Task | undefined> {
+  private async _getDoneActionTask(
+    taskId: string,
+    occurrence: PastOrTodayOccurrence | undefined,
+  ): Promise<Task | undefined> {
     const task = await firstValueFrom(this._taskService.getByIdOnce$(taskId));
-    if (task) {
+    if (task || !occurrence || !(await this._isCreatedLazily(occurrence))) {
       return task;
-    }
-
-    // Predicted instance ids have the shape `rpt_<cfgId>_<dayStr>` (getRepeatableTaskId).
-    // todayStr() is deliberately the LOGICAL day: it must match the day
-    // addAllDueToday creates the instance for.
-    const isTodaysPredictedInstance =
-      taskId.startsWith('rpt_') && taskId.endsWith(`_${this._dateService.todayStr()}`);
-    if (!isTodaysPredictedInstance) {
-      return undefined;
     }
 
     return await firstValueFrom(
@@ -490,6 +530,29 @@ export class ReminderModule {
         catchError(() => of(undefined)),
       ),
     );
+  }
+
+  /**
+   * Whether lazy creation (addAllDueToday) would add the copy for this day:
+   * today's, or the newest occurrence when overdue copies are not skipped.
+   * A wrong guess only costs time: a miss here adds the done copy right away,
+   * and a copy still missing after the wait gets added too.
+   */
+  private async _isCreatedLazily({
+    repeatCfgId,
+    day,
+  }: PastOrTodayOccurrence): Promise<boolean> {
+    if (day === this._dateService.todayStr()) {
+      return true;
+    }
+    const cfg = await firstValueFrom(
+      this._taskRepeatCfgService.getTaskRepeatCfgByIdAllowUndefined$(repeatCfgId),
+    );
+    if (!cfg || cfg.isPaused || cfg.skipOverdue) {
+      return false;
+    }
+    const newest = getNewestPossibleDueDate(cfg, this._dateService.getLogicalTodayDate());
+    return !!newest && getDbDateStr(newest) === day;
   }
 
   /**

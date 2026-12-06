@@ -11,7 +11,7 @@ const openDayPanelInBottomSheet = async (page: Page): Promise<Locator> => {
   await page.goto('/#/tag/TODAY/tasks');
   await waitForAngularStability(page);
 
-  await page.getByRole('button', { name: 'Side Panel Menu' }).click();
+  await page.getByRole('button', { name: 'Panels', exact: true }).click();
   await page.locator('.e2e-toggle-schedule-day-panel').click();
 
   const dayPanel = page.locator('bottom-panel-container schedule-day-panel');

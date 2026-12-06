@@ -327,37 +327,9 @@ describe('TaskListComponent', () => {
         const drop = createMockDrop('DONE');
         expect(component.enterPredicate(drag, drop)).toBe(true);
       });
-
-      it('should allow subtask to move from DONE to UNDONE', () => {
-        const subtask = { id: 'sub1', parentId: 'parent1' };
-        const drag = createMockDrag(subtask);
-        const drop = createMockDrop('UNDONE');
-        expect(component.enterPredicate(drag, drop)).toBe(true);
-      });
-
-      it('should allow subtask to reorder within DONE', () => {
-        const subtask = { id: 'sub1', parentId: 'parent1' };
-        const drag = createMockDrag(subtask);
-        const drop = createMockDrop('DONE');
-        expect(component.enterPredicate(drag, drop)).toBe(true);
-      });
     });
 
     describe('subtasks dragged from nested lists', () => {
-      it('should allow subtask to drop to UNDONE so it can become a main task', () => {
-        const subtask = { id: 'sub1', parentId: 'parent1' };
-        const drag = createMockDrag(subtask);
-        const drop = createMockDrop('UNDONE');
-        expect(component.enterPredicate(drag, drop)).toBe(true);
-      });
-
-      it('should allow subtask to drop to DONE so it can become a completed main task', () => {
-        const subtask = { id: 'sub1', parentId: 'parent1' };
-        const drag = createMockDrag(subtask);
-        const drop = createMockDrop('DONE');
-        expect(component.enterPredicate(drag, drop)).toBe(true);
-      });
-
       // Mounts a detached `.task-list-inner[data-list-id=SUB]` and points
       // `elementFromPoint` at either a real subtask row or the list's empty
       // padding, so enterPredicate exercises the live pointer hit-test.
@@ -569,13 +541,6 @@ describe('TaskListComponent', () => {
         expect(component.enterPredicate(drag, drop)).toBe(true);
       });
 
-      it('should allow parent task to move from DONE to UNDONE', () => {
-        const task = { id: 'task1', parentId: null };
-        const drag = createMockDrag(task);
-        const drop = createMockDrop('UNDONE');
-        expect(component.enterPredicate(drag, drop)).toBe(true);
-      });
-
       it('should allow parent task to move to BACKLOG', () => {
         const task = { id: 'task1', parentId: null };
         const drag = createMockDrag(task);
@@ -713,13 +678,6 @@ describe('TaskListComponent', () => {
     });
 
     describe('BACKLOG interactions', () => {
-      it('should allow parent task to drop into BACKLOG', () => {
-        const task = { id: 'task1', parentId: null };
-        const drag = createMockDrag(task);
-        const drop = createMockDrop('BACKLOG');
-        expect(component.enterPredicate(drag, drop)).toBe(true);
-      });
-
       it('should block subtask from dropping to BACKLOG', () => {
         const subtask = { id: 'sub1', parentId: 'parent1' };
         const drag = createMockDrag(subtask);

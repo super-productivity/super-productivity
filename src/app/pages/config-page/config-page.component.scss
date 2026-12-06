@@ -1,5 +1,12 @@
 @use '../../../styles/_globals.scss' as *;
 
+// Page widths (incl. its ~47px padding) at which the settings tabs compact.
+// Measured: one row needs ~740px of tabs in English, ~780px in German;
+// labels under icons need ~520px / ~560px; wrapped ones fit a 390px phone.
+// Longer translations fall back to Material's header pagination.
+$tabs-stack-below: 830px;
+$tabs-wrap-below: 640px;
+
 // The routed page is the scroll container. Reserve the scrollbar track so
 // switching tabs (different content heights) can't shift centred content
 // sideways as the scrollbar appears and disappears.
@@ -65,37 +72,68 @@
     }
 
     ::ng-deep .mat-mdc-tab {
-      min-width: 120px;
+      min-width: 0;
+      padding: 0 calc(var(--s) * 1.5);
       border-radius: var(--card-border-radius) var(--card-border-radius) 0 0;
       transition: background-color var(--transition-fast);
 
       &.mdc-tab--active {
         background-color: var(--state-selected);
       }
+    }
 
-      @include mq(md, max) {
-        min-width: 48px;
-        padding: 0 var(--s);
-      }
+    // Icons alone didn't tell users which tab is which, so the label always
+    // shows. Sized by the page width (not the window), as the side nav eats
+    // into it: when the row would overflow, the label stacks under the icon
+    // and two-word labels wrap, so all six tabs fit on a phone.
+    .tab-label-content {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--s);
     }
 
     .tab-icon {
-      margin-inline-end: var(--s);
+      flex-shrink: 0;
       font-size: 20px;
       width: 20px;
       height: 20px;
+    }
 
-      @include mq(md, max) {
-        margin-inline-end: 0;
-        font-size: 24px;
-        width: 24px;
-        height: 24px;
+    @container main-content (max-width: #{$tabs-stack-below - 1}) {
+      .tab-label-content {
+        flex-direction: column;
+        gap: var(--s-quarter);
+        font-size: var(--font-size-sm);
+        line-height: var(--line-height-tight);
       }
     }
 
-    .tab-label {
-      @include mq(md, max) {
-        display: none;
+    @container main-content (max-width: #{$tabs-wrap-below - 1}) {
+      ::ng-deep .mat-mdc-tab {
+        // Set on the tab itself: the theme re-declares the token there. Auto
+        // height lets a 3-line translation grow the strip instead of clipping.
+        --mat-tab-container-height: auto;
+        padding: var(--s-half);
+        // Top-align so icons stay on one row when only some labels grow.
+        align-items: flex-start;
+      }
+
+      .tab-label-content {
+        justify-content: flex-start;
+        // Room for the icon plus two label lines, so every icon sits on the
+        // same row whether its label wraps or not.
+        min-height: calc(20px + var(--s-quarter) + 2.4em);
+        font-size: var(--font-size-xs);
+        text-align: center;
+        white-space: normal;
+        text-wrap: balance;
+      }
+
+      .tab-label-text {
+        // Wraps "Time & Tracking"; min-width lets a long single word
+        // ("Productivity") widen the tab instead of overflowing it.
+        max-width: 4.5em;
+        min-width: min-content;
       }
     }
   }

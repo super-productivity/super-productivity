@@ -192,7 +192,6 @@ describe('BoardPanelComponent - Backlog Feature', () => {
     };
 
     await TestBed.configureTestingModule({
-      teardown: { destroyAfterEach: true },
       imports: [
         BoardPanelComponent,
         TranslateModule.forRoot({
@@ -433,7 +432,6 @@ describe('BoardPanelComponent - Hidden Project Backlog', () => {
     };
 
     await TestBed.configureTestingModule({
-      teardown: { destroyAfterEach: true },
       imports: [
         BoardPanelComponent,
         TranslateModule.forRoot({
@@ -525,7 +523,6 @@ describe('BoardPanelComponent - Tag match mode, sort, inline-create computeds', 
     };
 
     await TestBed.configureTestingModule({
-      teardown: { destroyAfterEach: true },
       imports: [
         BoardPanelComponent,
         TranslateModule.forRoot({
@@ -905,6 +902,7 @@ describe('BoardPanelComponent - drop()', () => {
   let dispatchSpy: jasmine.Spy;
   let scheduleForSpy: jasmine.Spy;
   let snackOpenSpy: jasmine.Spy;
+  let updateTagsSpy: jasmine.Spy;
   // The ids of the tags that exist; a test may remove one before `setup`.
   let existingTagIds: WritableSignal<string[]>;
 
@@ -967,6 +965,7 @@ describe('BoardPanelComponent - drop()', () => {
     dispatchSpy = jasmine.createSpy('dispatch');
     scheduleForSpy = jasmine.createSpy('scheduleFor').and.resolveTo();
     snackOpenSpy = jasmine.createSpy('open');
+    updateTagsSpy = jasmine.createSpy('updateTags');
 
     const storeMock = {
       // The list layout builds rows from the task entities.
@@ -987,7 +986,6 @@ describe('BoardPanelComponent - drop()', () => {
     };
 
     await TestBed.configureTestingModule({
-      teardown: { destroyAfterEach: true },
       imports: [
         BoardPanelComponent,
         TranslateModule.forRoot({
@@ -1005,6 +1003,7 @@ describe('BoardPanelComponent - drop()', () => {
           provide: TaskService,
           useValue: {
             currentTaskId: signal(null),
+            updateTags: updateTagsSpy,
           },
         },
         { provide: MatDialog, useValue: {} },
@@ -1270,6 +1269,27 @@ describe('BoardPanelComponent - drop()', () => {
     expect(dispatchSpy.calls.mostRecent().args[0]).toEqual(
       BoardsActions.updatePanelCfgTaskIds({ panelId: 'p', taskIds: ['a', 'b'] }),
     );
+  });
+
+  // A column is the state of this copy (e.g. "In Progress"), not something
+  // every new copy should start with, so the move makes no series offer.
+  it('moves a repeating task into a tag panel without the series offer', async () => {
+    const task = mkTask({ id: 'a', repeatCfgId: 'cfg1' });
+    await setup([task]);
+    fixture.componentRef.setInput('panelCfg', {
+      ...DEFAULT_PANEL_CFG,
+      id: 'p',
+      includedTagIds: ['in-progress'],
+    });
+    fixture.detectChanges();
+    await component.moveTasks(['a']);
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      TaskSharedActions.updateTask({
+        task: { id: 'a', changes: { tagIds: ['in-progress'] } },
+      }),
+    );
+    // updateTags is the user tag edit that offers the change to the series
+    expect(updateTagsSpy).not.toHaveBeenCalled();
   });
 
   it('asks for one schedule before mutations and cancels the whole placement', async () => {
@@ -2406,7 +2426,6 @@ describe('BoardPanelComponent - add button lookup', () => {
     panel: Partial<BoardPanelCfg> = {},
   ): Promise<ComponentFixture<BoardPanelComponent>> => {
     await TestBed.configureTestingModule({
-      teardown: { destroyAfterEach: true },
       imports: [
         BoardPanelComponent,
         TranslateModule.forRoot({

@@ -103,8 +103,9 @@ export class TagPage extends BasePage {
       .waitFor({ state: 'visible', timeout: 3000 });
     await waitForMenuSettled(this.page);
 
-    // Find and click the tag in the submenu
-    const tagOption = this.page.locator('.mat-mdc-menu-content button', {
+    // Find and click the tag in the submenu. Menu items only: the tag chips in
+    // the main menu carry the same names.
+    const tagOption = this.page.locator('.mat-mdc-menu-content button[mat-menu-item]', {
       hasText: tagName,
     });
 
@@ -162,8 +163,9 @@ export class TagPage extends BasePage {
     await waitForMenuSettled(this.page);
     await toggleTagsBtn.click();
 
-    // Click the tag (which will uncheck it since it's assigned)
-    const tagOption = this.page.locator('.mat-mdc-menu-content button', {
+    // Click the tag (which will uncheck it since it's assigned); menu items
+    // only, as the tag chips in the main menu carry the same names
+    const tagOption = this.page.locator('.mat-mdc-menu-content button[mat-menu-item]', {
       hasText: tagName,
     });
     await tagOption.waitFor({ state: 'visible', timeout: 3000 });

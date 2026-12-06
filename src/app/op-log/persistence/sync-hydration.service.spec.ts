@@ -417,18 +417,6 @@ describe('SyncHydrationService', () => {
       expect(flushedBeforeLoad).toBe(true);
     });
 
-    it('flushes the accumulator on the file-based bootstrap path too', async () => {
-      let flushedBeforeLoad = false;
-      mockTaskTimeSyncService.flush.and.callFake(() => {
-        flushedBeforeLoad = !loadAllDataAlreadyDispatched();
-      });
-
-      await service.hydrateFromRemoteSync({ task: { ids: ['t1'] } });
-
-      expect(mockTaskTimeSyncService.flush).toHaveBeenCalledTimes(1);
-      expect(flushedBeforeLoad).toBe(true);
-    });
-
     it('should use repaired state when validation detects issues', async () => {
       const downloadedData = { task: { ids: ['t1'] } };
       const repairedState = { task: { ids: ['t1'], repaired: true } } as any;
@@ -447,6 +435,59 @@ describe('SyncHydrationService', () => {
       );
       // State cache should also use repaired state
       expect(getCommittedBaseline().state).toBe(repairedState);
+    });
+
+    it('should persist the repaired version of each archive the file supplied', async () => {
+      const downloadedYoung = { task: { ids: ['missing'], entities: { t1: {} } } };
+      const downloadedOld = { task: { ids: [], entities: {} } };
+      const repairedYoung = { task: { ids: ['t1'], entities: { t1: {} } } };
+      const repairedOld = { task: { ids: [], entities: {} }, repaired: true };
+      mockValidateStateService.validateAndRepair.and.resolveTo({
+        isValid: true,
+        wasRepaired: true,
+        repairedState: {
+          task: {},
+          archiveYoung: repairedYoung,
+          archiveOld: repairedOld,
+        },
+      });
+
+      await service.hydrateFromRemoteSync({
+        task: {},
+        archiveYoung: downloadedYoung,
+        archiveOld: downloadedOld,
+      });
+
+      const baseline =
+        mockOpLogStore.commitFileSnapshotBaseline.calls.mostRecent().args[0];
+      expect(baseline.archiveYoung).toBe(repairedYoung as any);
+      expect(baseline.archiveOld).toBe(repairedOld as any);
+    });
+
+    it('should not write an archive partition the file omitted', async () => {
+      mockStateSnapshotService.getAllSyncModelDataFromStoreAsync.and.resolveTo({
+        archiveOld: { task: { ids: [], entities: {} } },
+      } as any);
+      const repairedYoung = { task: { ids: [], entities: {} } };
+      mockValidateStateService.validateAndRepair.and.resolveTo({
+        isValid: true,
+        wasRepaired: true,
+        repairedState: {
+          task: {},
+          archiveYoung: repairedYoung,
+          archiveOld: { task: { ids: [], entities: {} }, repaired: true },
+        },
+      });
+
+      await service.hydrateFromRemoteSync({
+        task: {},
+        archiveYoung: { task: { ids: ['missing'], entities: {} } },
+      });
+
+      const baseline =
+        mockOpLogStore.commitFileSnapshotBaseline.calls.mostRecent().args[0];
+      expect(baseline.archiveYoung).toBe(repairedYoung as any);
+      expect('archiveOld' in baseline).toBeFalse();
     });
 
     it('should use original data when no repair needed', async () => {
@@ -1228,6 +1269,71 @@ describe('SyncHydrationService', () => {
       expect(dispatchedSync['syncProvider']).toBe(SyncProviderId.SuperSync);
       expect(dispatchedSync['syncInterval']).toBe(300000);
       expect(dispatchedSync['isManualSyncOnly']).toBe(true);
+    });
+  });
+
+  // The file-based bootstrap (OperationLogSyncService._hydrateSnapshotExclusive)
+  // calls hydrateFromRemoteSync with a remote snapshot clock, the represented
+  // remote ops and state-load hooks, inside an open remote-apply window. There
+  // the flushed syncTimeSpent action is deferred, and beforeStateLoad captures
+  // the deferred actions to re-apply on top of the snapshot. So the flush must
+  // land after the baseline commit (it appends an op past the asserted tail)
+  // and before beforeStateLoad, or the tracked time is lost.
+  describe('file-based snapshot bootstrap: tracked-time flush ordering', () => {
+    beforeEach(setupDefaultMocks);
+
+    it('flushes after the baseline commit and before beforeStateLoad/loadAllData', async () => {
+      const callOrder: string[] = [];
+      mockOpLogStore.commitFileSnapshotBaseline.and.callFake(async () => {
+        callOrder.push('commit-baseline');
+        return { seqs: [], writtenOps: [], skippedCount: 0 };
+      });
+      mockTaskTimeSyncService.flush.and.callFake(() => {
+        callOrder.push('flush');
+      });
+      mockStore.dispatch.and.callFake(((action: { type?: string }) => {
+        if (action.type === loadAllData.type) {
+          callOrder.push('loadAllData');
+        }
+      }) as Store['dispatch']);
+      const remoteOp: Operation = {
+        id: 'remote-op-1',
+        clientId: 'remoteClient',
+        actionType: ActionType.TASK_SHARED_UPDATE,
+        opType: OpType.Update,
+        entityType: 'TASK',
+        entityId: 't1',
+        payload: { title: 'remote' },
+        vectorClock: { remoteClient: 3 },
+        timestamp: 1,
+        schemaVersion: 1,
+      };
+
+      await service.hydrateFromRemoteSync(
+        {
+          task: { ids: ['t1'] },
+          archiveYoung: { task: { ids: [], entities: {} } },
+        },
+        { remoteClient: 3 },
+        {
+          snapshotIncludedOps: [remoteOp],
+          afterArchiveReplacement: () => callOrder.push('afterArchiveReplacement'),
+          beforeStateLoad: () => callOrder.push('beforeStateLoad'),
+          afterStateLoad: () => callOrder.push('afterStateLoad'),
+        },
+      );
+
+      expect(mockOpLogStore.commitFileSnapshotBaseline).toHaveBeenCalledWith(
+        jasmine.objectContaining({ snapshotIncludedOps: [remoteOp] }),
+      );
+      expect(callOrder).toEqual([
+        'commit-baseline',
+        'afterArchiveReplacement',
+        'flush',
+        'beforeStateLoad',
+        'loadAllData',
+        'afterStateLoad',
+      ]);
     });
   });
 });

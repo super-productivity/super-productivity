@@ -314,13 +314,22 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
    `planTasksForToday` and `updateTask` edits of fields it never writes
    (anything but `dueDay`, `remindAt`, `dueWithTime`) commute: conflict
    detection applies both as they are, in either order
-   (`isPlanForTodayBesideDisjointUpdates`). Not yet on the tracking device,
-   whose pending side holds the auto-plan beside its time delta: SuperSync's
-   delta rebase cannot re-send that past this pair. Other devices check the
-   tracker's remote ops one at a time, so its auto-plan commutes there. On SuperSync
-   the server still rejects the later upload once; its re-send follows. Before, a done that synced first
-   was undone by the auto-plan's winning snapshot, or the losing auto-plan
-   stayed on its own device.
+   (`isPlanForTodayBesideDisjointUpdates`). #12050 adds the reminder clears a
+   done emits beside it (`dismissReminderOnly`, `clearDeadlineReminder`).
+   #12050 (2026-12-05) generalizes the check: each side may hold any ops
+   whose task-field writes are known (plain edits, the auto-plan, those
+   reminder clears, `syncTimeSpent` deltas), and the pair commutes when the
+   only fields both sides write are clears of the same field or additive time
+   deltas. So the timer's auto-plan beside its delta, and an auto-plan
+   followed by a rename, commute with a done. SuperSync's delta rebase
+   re-sends such a rejected group in place when every later op on the task
+   commutes with it the same way, no later planner op could write its `dueDay`
+   (some don't declare the task), no later full-state op may already hold its
+   time, the local log has no gap after it, and its other ops write no field another
+   entity type also writes. Otherwise it falls back to a replace snapshot,
+   which a later concurrent edit can overwrite together with the tracked time.
+   Before, a done that synced first was undone by the auto-plan's winning
+   snapshot, or the losing auto-plan stayed on its own device.
 7. **Time on a remote win:** ~~local-win direction only, for now.~~ Replaced
    on 2026-10-01 ([#10393](https://github.com/super-productivity/super-productivity/issues/10393#issuecomment-5936659621)):
    a pending time delta survives a remote win whose winner writes no time

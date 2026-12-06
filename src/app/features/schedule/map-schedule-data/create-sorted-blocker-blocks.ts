@@ -15,7 +15,12 @@ import {
 import { getTaskRepeatCfgsForExactDayCached } from '../../task-repeat-cfg/store/get-task-repeat-cfgs-for-exact-day-cached.util';
 import { isSameDay } from '../../../util/is-same-day';
 import { getDbDateStr } from '../../../util/get-db-date-str';
-import { getRepeatDueWithTime } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
+import { parseDbDateStr } from '../../../util/parse-db-date-str';
+import {
+  getLogicalDayForClockTime,
+  getLogicalDayOfTimestamp,
+  getRepeatDueWithTime,
+} from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 const PROJECTION_DAYS: number = 30;
 
 export const createSortedBlockerBlocks = (
@@ -67,6 +72,36 @@ export const createSortedBlockerBlocks = (
   return blockedBlocks;
 };
 
+const getRepeatInstanceDay = (
+  dueWithTime: number,
+  startTime: string | undefined,
+  startOfNextDayDiffMs: number,
+): string => {
+  if (startOfNextDayDiffMs === 0) return getDbDateStr(dueWithTime);
+
+  const actualDay = getLogicalDayOfTimestamp(dueWithTime, startOfNextDayDiffMs);
+  if (!isValidSplitTime(startTime)) return actualDay;
+
+  // A skipped clock time can move past the day boundary. Use the configured
+  // day's slot only when it produces this exact timestamp.
+  const configuredDay = getLogicalDayForClockTime(
+    startTime,
+    dueWithTime,
+    startOfNextDayDiffMs,
+  );
+  if (
+    configuredDay !== actualDay &&
+    getRepeatDueWithTime(
+      startTime,
+      parseDbDateStr(configuredDay),
+      startOfNextDayDiffMs,
+    ) === dueWithTime
+  ) {
+    return configuredDay;
+  }
+  return actualDay;
+};
+
 const createBlockerBlocksForScheduledRepeatProjections = (
   now: number,
   nrOfDays: number,
@@ -82,13 +117,18 @@ const createBlockerBlocksForScheduledRepeatProjections = (
   // (#7853). The today-skip below (i starts at 1) only ever covered today;
   // future-dated instances slipped through whenever the cfg's
   // lastTaskCreationDay lagged behind the instance's day.
+  const repeatStartTimes = startOfNextDayDiffMs
+    ? new Map(scheduledTaskRepeatCfgs.map((cfg) => [cfg.id, cfg.startTime]))
+    : undefined;
   const concreteInstanceDays = new Set<string>();
   scheduledTasks.forEach((task) => {
     if (task.repeatCfgId) {
-      // logical day: a late-night instance (#3378) sits on the next calendar day
-      concreteInstanceDays.add(
-        `${task.repeatCfgId}|${getDbDateStr(task.dueWithTime - startOfNextDayDiffMs)}`,
+      const day = getRepeatInstanceDay(
+        task.dueWithTime,
+        repeatStartTimes?.get(task.repeatCfgId),
+        startOfNextDayDiffMs,
       );
+      concreteInstanceDays.add(`${task.repeatCfgId}|${day}`);
     }
   });
 

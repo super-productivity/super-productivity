@@ -55,7 +55,7 @@ import {
   getTaskDeleteConfirmData,
   isTaskDeleteConfirmRequired,
 } from '../../tasks/util/get-task-delete-confirm';
-import { first } from 'rxjs/operators';
+import { distinctUntilChanged, first, map } from 'rxjs/operators';
 import { isInputElement, isLinkTarget } from '../../../util/dom-element';
 import { isMultiSelectModifierEvent } from '../../../util/is-multi-select-modifier-event';
 import { parseDbDateStr } from '../../../util/parse-db-date-str';
@@ -262,9 +262,14 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
     if (parentId) {
       this._taskService
         .getByIdLive$(parentId)
-        .pipe(takeUntilDestroyed(this._destroyRef))
-        .subscribe((parentTask) => {
-          this.parentTitle = parentTask && parentTask.title;
+        .pipe(
+          // the parent changes every second while one of its subtasks is tracked
+          map((parentTask) => parentTask?.title ?? null),
+          distinctUntilChanged(),
+          takeUntilDestroyed(this._destroyRef),
+        )
+        .subscribe((parentTitle) => {
+          this.parentTitle = parentTitle;
           this._cd.markForCheck();
         });
     }

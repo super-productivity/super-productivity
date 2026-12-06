@@ -1,4 +1,4 @@
-import { selectAndroidWidgetNextDayPlans } from './android-widget-next-days.selectors';
+import { selectWidgetNextDayPlans } from './widget-next-days.selectors';
 import {
   DEFAULT_TASK_REPEAT_CFG,
   TaskRepeatCfg,
@@ -17,11 +17,11 @@ const repeatCfg = (id: string, partial: Partial<TaskRepeatCfg> = {}): TaskRepeat
 });
 
 // #11944: what the device already knows about the days after today.
-describe('selectAndroidWidgetNextDayPlans', () => {
+describe('selectWidgetNextDayPlans', () => {
   const FRIDAY = '2026-07-17';
   const HOUR = 60 * 60 * 1000;
 
-  type Snapshots = Parameters<typeof selectAndroidWidgetNextDayPlans.projector>[0];
+  type Snapshots = Parameters<typeof selectWidgetNextDayPlans.projector>[0];
   const snapshots = (
     tasks: { id: string; dueDay?: string; dueWithTime?: number; parentId?: string }[],
   ): Snapshots =>
@@ -36,6 +36,7 @@ describe('selectAndroidWidgetNextDayPlans', () => {
           deadlineWithTime: null,
           parentId: null,
           subTaskIds: [],
+          tagIds: [],
           ...t,
         },
       ]),
@@ -44,7 +45,7 @@ describe('selectAndroidWidgetNextDayPlans', () => {
     ({ days }) as PlannerState;
 
   it('should cover the seven days after today', () => {
-    const plans = selectAndroidWidgetNextDayPlans.projector({}, planner(), [], FRIDAY, 0);
+    const plans = selectWidgetNextDayPlans.projector({}, planner(), [], FRIDAY, 0);
     expect(plans.map((plan) => plan.dayStr)).toEqual([
       '2026-07-18',
       '2026-07-19',
@@ -57,13 +58,7 @@ describe('selectAndroidWidgetNextDayPlans', () => {
   });
 
   it('should continue into the next month and year', () => {
-    const plans = selectAndroidWidgetNextDayPlans.projector(
-      {},
-      planner(),
-      [],
-      '2026-12-30',
-      0,
-    );
+    const plans = selectWidgetNextDayPlans.projector({}, planner(), [], '2026-12-30', 0);
     expect(plans.slice(0, 3).map((plan) => plan.dayStr)).toEqual([
       '2026-12-31',
       '2027-01-01',
@@ -72,7 +67,7 @@ describe('selectAndroidWidgetNextDayPlans', () => {
   });
 
   it("should list a day's tasks in the planner's order, then timed ones by start time", () => {
-    const plans = selectAndroidWidgetNextDayPlans.projector(
+    const plans = selectWidgetNextDayPlans.projector(
       snapshots([
         { id: 'a', dueDay: '2026-07-18' },
         { id: 'late', dueWithTime: new Date(2026, 6, 18, 15).getTime() },
@@ -93,7 +88,7 @@ describe('selectAndroidWidgetNextDayPlans', () => {
   });
 
   it('should leave out a sub task whose parent is due the same day', () => {
-    const plans = selectAndroidWidgetNextDayPlans.projector(
+    const plans = selectWidgetNextDayPlans.projector(
       snapshots([
         { id: 'parent', dueDay: '2026-07-18' },
         { id: 'sub', dueDay: '2026-07-18', parentId: 'parent' },
@@ -107,7 +102,7 @@ describe('selectAndroidWidgetNextDayPlans', () => {
   });
 
   it('should put a start before the start-of-next-day time on the day before', () => {
-    const plans = selectAndroidWidgetNextDayPlans.projector(
+    const plans = selectWidgetNextDayPlans.projector(
       snapshots([{ id: 'night', dueWithTime: new Date(2026, 6, 19, 2).getTime() }]),
       planner(),
       [],
@@ -127,7 +122,7 @@ describe('selectAndroidWidgetNextDayPlans', () => {
       thursday: false,
       friday: false,
     };
-    const plans = selectAndroidWidgetNextDayPlans.projector(
+    const plans = selectWidgetNextDayPlans.projector(
       {},
       planner(),
       [repeatCfg('daily'), repeatCfg('monday', everyMonday)],
@@ -143,7 +138,7 @@ describe('selectAndroidWidgetNextDayPlans', () => {
   });
 
   it('should leave out recurring tasks it cannot promise or name', () => {
-    const plans = selectAndroidWidgetNextDayPlans.projector(
+    const plans = selectWidgetNextDayPlans.projector(
       {},
       planner(),
       [

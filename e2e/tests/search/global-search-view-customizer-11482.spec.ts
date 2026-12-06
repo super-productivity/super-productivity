@@ -3,9 +3,8 @@ import type { Page } from '@playwright/test';
 
 /**
  * #11482: the reporter saw search results fail to reveal in sorted/grouped
- * views. Sort and grouping cases pin that scenario (they passed on master);
- * the reproduced failure was an active filter hiding the task, which used to
- * expire silently.
+ * views. An active filter hiding the task used to expire silently, and in a
+ * sorted list long enough to scroll the task was focused but left off-screen.
  */
 const sortByName = async (page: Page): Promise<void> => {
   await page.locator('.task-filter-btn').click();
@@ -64,6 +63,66 @@ test.describe('Global Search — customized view (#11482)', () => {
     await expect
       .poll(() => page.evaluate(() => document.activeElement?.id ?? ''))
       .toBe(`t-${taskId}`);
+  });
+
+  /**
+   * The reporter's Inbox case: with a sort active the customized list used to
+   * render empty first, so every row animated in after the route change and the
+   * reveal scrolled while the rows were still collapsed. The task ended up
+   * focused but off-screen, visible only after pressing Up/Down.
+   */
+  test('scrolls a task into view in a long sorted Inbox list', async ({
+    page,
+    workViewPage,
+    taskPage,
+    testPrefix,
+  }) => {
+    await page.goto('/#/project/INBOX_PROJECT/tasks');
+    await workViewPage.waitForTaskList();
+    // Sorts last by name, so it sits below the fold once the list is long.
+    const taskName = `${testPrefix}-ZTarget`;
+    await workViewPage.addTask(taskName);
+    for (let i = 0; i < 25; i++) {
+      await workViewPage.addTask(`${testPrefix}-A${String(i).padStart(2, '0')}`);
+    }
+    const taskEl = taskPage.getTaskByText(taskName);
+    const taskId = await taskEl.evaluate((el: HTMLElement) => {
+      const host = el.closest('task') ?? el;
+      return (host as HTMLElement).dataset.taskId ?? '';
+    });
+    expect(taskId).toBeTruthy();
+
+    await sortByName(page);
+    // The sort is persisted per list; the reporter's sort survives app restarts.
+    await page.reload();
+    await workViewPage.waitForTaskList();
+    const taskRow = page.locator(`task[data-task-id="${taskId}"]`);
+    await expect(taskRow).toBeAttached();
+    await expect(taskRow).not.toBeInViewport();
+
+    await searchFor(page, taskName);
+    const result = page
+      .locator('search-page mat-list-item')
+      .filter({ hasText: taskName });
+    await expect(result).toHaveCount(1);
+    await result.click();
+
+    await expect(page).toHaveURL(/\/#\/project\/INBOX_PROJECT\/tasks/);
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.id ?? ''))
+      .toBe(`t-${taskId}`);
+    // Judge the settled list: mid-animation the rows above are still collapsed,
+    // which puts the target on screen by accident.
+    await page.waitForFunction(() =>
+      document
+        .getAnimations()
+        .every(
+          (a) =>
+            a.playState !== 'running' ||
+            a.effect?.getComputedTiming().endTime === Infinity,
+        ),
+    );
+    await expect(taskRow).toBeInViewport();
   });
 
   /**
