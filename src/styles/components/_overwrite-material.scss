@@ -596,6 +596,13 @@ body .mat-mdc-button-base .mat-icon {
     height: 20px;
   }
 
+  // Space around each divider sets the groups apart: a hairline alone,
+  // between 48px items, barely reads. Only 4px: more pushes the task menu's
+  // Delete off a 360x800 phone screen (e2e touch-menus).
+  .mat-divider {
+    margin-block: var(--s-half);
+  }
+
   // Groups render conditionally, so a group can be empty: drop the divider
   // that would double up or sit right under the quick-access rows' border.
   .quick-rows + .mat-divider,

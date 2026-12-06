@@ -6,15 +6,18 @@
 // Date, priority and tags rows. One grid, so the labels share a column as
 // wide as the longest one in any locale (capped, so a long one can't squeeze
 // the options out), and every row's options start at the same edge. The
-// bottom border separates the rows from the list (a divider right after them
-// is hidden, see `.mat-menu-grouped`).
+// bottom border separates the rows from the list like the menu's dividers,
+// with their color and spacing (a divider right after the rows is hidden, see
+// `.mat-menu-grouped`).
 .quick-rows {
   position: relative;
   display: grid;
   grid-template-columns: fit-content(35%) minmax(0, 1fr);
   grid-auto-rows: var(--s6);
   align-items: center;
-  border-bottom: 1px solid var(--extra-border-color);
+  padding-bottom: var(--s-half);
+  margin-bottom: var(--s-half);
+  border-bottom: 1px solid var(--divider-color);
 }
 
 // Starts where the list's icons do. Little space after it: the icon buttons
