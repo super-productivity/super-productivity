@@ -2,7 +2,11 @@ import { PluginTaskRepeatCfgSchedule } from '@super-productivity/plugin-api';
 
 type Schedule = PluginTaskRepeatCfgSchedule;
 
-/** Microsoft Graph `patternedRecurrence` (only the fields To Do uses). */
+/**
+ * Microsoft Graph `patternedRecurrence`
+ *
+ * In MS Todo, recurrence creates new tasks. The recurring tasks share the same recurrence object, most notably `startDate`.
+ */
 export interface RawRecurrence {
   pattern?: {
     type?: string;
@@ -15,8 +19,10 @@ export interface RawRecurrence {
   };
   range?: {
     type?: string;
-    endDate?: string;
+    startDate?: string;
+    endDate?: string; // '0001-01-01' for unending tasks
     numberOfOccurrences?: number;
+    recurrenceTimeZone?: string; // Most likely UTC
   };
 }
 
