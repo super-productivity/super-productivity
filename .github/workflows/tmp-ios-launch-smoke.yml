@@ -25,8 +25,6 @@ jobs:
         include:
           - label: rejected-v20.3.0
             ref: e56ebcbfde2c13c935b4b25d9c5f58a1774441e5
-          - label: fixed-98d8fc865c
-            ref: 98d8fc865ccf6dbf7945e1fd2281d1f8ae0b59fa
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
@@ -87,7 +85,7 @@ jobs:
           xcrun simctl install "$UDID" "$APP"
           START=$(date -u +%Y-%m-%dT%H:%M:%S)
           echo "START=$START" >> "$GITHUB_ENV"
-          OUT=$(xcrun simctl launch "$UDID" com.super-productivity.app 2>&1) || true
+          OUT=$(xcrun simctl launch --stdout="$RUNNER_TEMP/out/stdout.txt" --stderr="$RUNNER_TEMP/out/stderr.txt" "$UDID" com.super-productivity.app 2>&1) || true
           echo "launch: $OUT"
           PID=$(echo "$OUT" | awk -F': ' '/com.super-productivity.app/ {print $2}' | tr -d ' ')
           echo "pid: $PID"
@@ -107,8 +105,15 @@ jobs:
           xcrun simctl spawn "$UDID" log show --start "$(date -u -v-3M +'%Y-%m-%d %H:%M:%S')" --style compact \
             --predicate 'process == "App" OR eventMessage CONTAINS[c] "UIScene" OR eventMessage CONTAINS[c] "com.super-productivity.app"' \
             > "$RUNNER_TEMP/out/device.log" 2>&1 || true
-          echo "--- log lines mentioning scene / terminat / crash / assert:"
-          grep -iE 'scene|terminat|crash|assert|exception|fatal' "$RUNNER_TEMP/out/device.log" | tail -40 || true
+          echo "--- app stdout/stderr:"
+          cat "$RUNNER_TEMP/out/stdout.txt" "$RUNNER_TEMP/out/stderr.txt" 2>/dev/null | head -80 || true
+          echo "--- App process log lines:"
+          grep -E ' App\[[0-9]+' "$RUNNER_TEMP/out/device.log" | grep -viE 'KeyboardSceneDelegate|compose failure' | tail -80 || true
+          echo "--- termination lines for the app:"
+          grep -iE 'terminat|exited|exit reason|crash|abort|signal|UIScene life|scene-based|UIApplicationSceneManifest' "$RUNNER_TEMP/out/device.log" \
+            | grep -iE 'super-productivity|App\[' | tail -40 || true
+          echo "--- recent diagnostic reports:"
+          ls -lt ~/Library/Logs/DiagnosticReports/ 2>/dev/null | head -10 || true
           cp ~/Library/Logs/DiagnosticReports/App-*.ips "$RUNNER_TEMP/out/" 2>/dev/null || true
           for f in "$RUNNER_TEMP"/out/App-*.ips; do
             [ -f "$f" ] || continue
