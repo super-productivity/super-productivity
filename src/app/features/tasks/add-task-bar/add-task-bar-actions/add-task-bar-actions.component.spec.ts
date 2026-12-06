@@ -92,6 +92,7 @@ describe('AddTaskBarActionsComponent', () => {
   const mockConfigService = (locale: DateTimeLocale): GlobalConfigService => {
     return jasmine.createSpyObj('GlobalConfigService', [], {
       localization: () => ({ timeLocale: locale }),
+      cfg: () => undefined,
     });
   };
   // Mutable locales backing the mock so a test can simulate the ISO 8601 option
@@ -165,6 +166,7 @@ describe('AddTaskBarActionsComponent', () => {
       'applyUserDatePick',
       'applyUserDeadlinePick',
       'applyUserEstimatePick',
+      'applyUserPriorityPick',
     ]);
     // Stand-in for "input held no syntax of that type"; tests that care about
     // the stripping override this
@@ -322,6 +324,50 @@ describe('AddTaskBarActionsComponent', () => {
 
       expect(getDeadlineBtn()).not.toBeNull();
       expect(getClearDeadlineBtn()).not.toBeNull();
+    });
+  });
+
+  describe('Priority button', () => {
+    const getPriorityBtn = (): HTMLElement =>
+      fixture.nativeElement.querySelector('[data-test="add-task-bar-priority-btn"]');
+    const getClearPriorityBtn = (): HTMLElement | null =>
+      fixture.nativeElement.querySelector(
+        '[data-test="add-task-bar-clear-priority-btn"]',
+      );
+
+    it('shows an empty priority button without a clear button per default', () => {
+      expect(getPriorityBtn().classList).not.toContain('has-value');
+      expect(getPriorityBtn().querySelector('task-priority-indicator')).toBeNull();
+      expect(getClearPriorityBtn()).toBeNull();
+    });
+
+    it('shows the set priority with its indicator and a clear button', () => {
+      (mockStateService as any)._mockStateSignal.set({ ...mockState, priority: 3 });
+      fixture.detectChanges();
+
+      expect(getPriorityBtn().classList).toContain('has-value');
+      expect(
+        getPriorityBtn()
+          .querySelector('task-priority-indicator')
+          ?.getAttribute('data-priority'),
+      ).toBe('3');
+      expect(getClearPriorityBtn()).not.toBeNull();
+    });
+
+    it('passes a picked level to the parser', () => {
+      component.selectPriority(2);
+
+      expect(mockParserService.applyUserPriorityPick).toHaveBeenCalledWith(2);
+    });
+
+    it('clears the priority through the parser and refocuses the input', () => {
+      (mockStateService as any)._mockStateSignal.set({ ...mockState, priority: 1 });
+      fixture.detectChanges();
+
+      getClearPriorityBtn()!.click();
+
+      expect(mockParserService.applyUserPriorityPick).toHaveBeenCalledWith(null);
+      expect(component.refocus.emit).toHaveBeenCalled();
     });
   });
 

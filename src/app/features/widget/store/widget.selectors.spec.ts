@@ -2,11 +2,11 @@ import {
   buildLocalCurrentTask,
   getWidgetValidUntil,
   resolveRemoteCurrentTask,
-  selectAndroidWidgetData,
-} from './android-widget.selectors';
+  selectWidgetData,
+} from './widget.selectors';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { Task } from '../../tasks/task.model';
-import { Project } from '../../project/project.model';
+import { Project, ProjectState } from '../../project/project.model';
 import {
   PRESENCE_STALE_AFTER_MS,
   RemoteSessionView,
@@ -82,10 +82,9 @@ describe('getWidgetValidUntil', () => {
   });
 });
 
-describe('selectAndroidWidgetData', () => {
+describe('selectWidgetData', () => {
   const DAY = '2026-07-17';
   const VALID_UNTIL = new Date(2026, 6, 18).getTime();
-
   const task = (id: string, partial: Partial<Task> = {}): Task =>
     ({
       id,
@@ -109,13 +108,13 @@ describe('selectAndroidWidgetData', () => {
       backlogTaskIds,
     }) as Project;
 
-  const projectState = (projects: Project[]): any => ({
+  const projectState = (projects: Project[]): ProjectState => ({
     ids: projects.map((p) => p.id),
     entities: Object.fromEntries(projects.map((p) => [p.id, p])),
   });
 
   it('should project today tasks in order with project colors', () => {
-    const result = selectAndroidWidgetData.projector(
+    const result = selectWidgetData.projector(
       ['t1', 't2'],
       {
         t1: task('t1', { title: 'Task one', projectId: 'p1' }),
@@ -146,7 +145,7 @@ describe('selectAndroidWidgetData', () => {
   });
 
   it('should skip today ids without a task entity', () => {
-    const result = selectAndroidWidgetData.projector(
+    const result = selectWidgetData.projector(
       ['missing', 't1'],
       { t1: task('t1') },
       projectState([]),
@@ -163,7 +162,7 @@ describe('selectAndroidWidgetData', () => {
   });
 
   it('should omit projectId key entirely for project-less tasks (JSON null breaks the Kotlin parser contract)', () => {
-    const result = selectAndroidWidgetData.projector(
+    const result = selectWidgetData.projector(
       ['t1'],
       { t1: task('t1', { projectId: undefined }) },
       projectState([]),
@@ -179,7 +178,7 @@ describe('selectAndroidWidgetData', () => {
   });
 
   it('should not include colors for projects without a theme primary', () => {
-    const result = selectAndroidWidgetData.projector(
+    const result = selectWidgetData.projector(
       ['t1'],
       { t1: task('t1', { projectId: 'p1' }) },
       projectState([project('p1')]),
@@ -199,7 +198,7 @@ describe('selectAndroidWidgetData', () => {
   // raw offset — is what has to cross the wire. dayStr rides along for the label only.
   it('should stamp the boundary including a custom start-of-next-day', () => {
     const fourAmOffset = 4 * 60 * 60 * 1000;
-    const result = selectAndroidWidgetData.projector(
+    const result = selectWidgetData.projector(
       ['t1'],
       { t1: task('t1') },
       projectState([]),
@@ -216,7 +215,7 @@ describe('selectAndroidWidgetData', () => {
   });
 
   it('should include the local device currentTask when a task is being tracked', () => {
-    const result = selectAndroidWidgetData.projector(
+    const result = selectWidgetData.projector(
       ['t1'],
       { t1: task('t1', { title: 'Task one', projectId: 'p1' }) },
       projectState([project('p1', '#ff0000')]),
@@ -237,12 +236,13 @@ describe('selectAndroidWidgetData', () => {
     });
   });
 
-  it('should serialize to the exact v:1 blob shape consumed by WidgetData.kt (see WidgetDataTest.kt)', () => {
-    const result = selectAndroidWidgetData.projector(
-      ['t1', 't2'],
+  it('should serialize to the exact v:1 blob shape consumed by WidgetData.kt and WidgetData.swift (see WidgetDataTest.kt / WidgetDataTests.swift)', () => {
+    const result = selectWidgetData.projector(
+      ['t1', 't2', 't3'],
       {
         t1: task('t1', { title: 'Task one', projectId: 'p1' }),
         t2: task('t2', { title: 'Task two', isDone: true }),
+        t3: task('t3', { title: 'Task three' }),
       },
       projectState([project('p1', '#ff0000')]),
       [],
@@ -262,6 +262,7 @@ describe('selectAndroidWidgetData', () => {
     expect(JSON.stringify(result)).toBe(
       `{"v":1,"dayStr":"${DAY}","validUntil":${VALID_UNTIL},"tasks":[` +
         '{"id":"t1","title":"Task one","isDone":false,"projectId":"p1"},' +
+        '{"id":"t3","title":"Task three","isDone":false},' +
         '{"id":"t2","title":"Task two","isDone":true}],' +
         '"projectColors":{"p1":"#ff0000"},"currentTask":null,"projects":[],' +
         `"nextDays":[{"dayStr":"2026-07-18","validUntil":${new Date(2026, 6, 19).getTime()},` +
@@ -272,7 +273,7 @@ describe('selectAndroidWidgetData', () => {
 
   // #11944: the days after today, so the widget can move on without the app running
   it('should give each next day its own boundary, its tasks and its recurring tasks', () => {
-    const result = selectAndroidWidgetData.projector(
+    const result = selectWidgetData.projector(
       [],
       { t3: task('t3') },
       projectState([project('p1', '#ff0000')]),
@@ -316,7 +317,7 @@ describe('selectAndroidWidgetData', () => {
   // day, so listing the config as well would show the same task twice. Its
   // lastTaskCreationDay can lag behind the task (#7923).
   it('should not list a recurring task again when its task for that day exists', () => {
-    const result = selectAndroidWidgetData.projector(
+    const result = selectWidgetData.projector(
       [],
       { t3: task('t3', { repeatCfgId: 'r1' }) },
       projectState([]),
@@ -346,7 +347,7 @@ describe('selectAndroidWidgetData', () => {
   // The native list renders 20 rows (MAX_TASKS); more would only grow every push.
   it('should keep a next day to the rows the widget can show', () => {
     const ids = Array.from({ length: 25 }, (_, i) => `t${i}`);
-    const result = selectAndroidWidgetData.projector(
+    const result = selectWidgetData.projector(
       [],
       Object.fromEntries(ids.map((id) => [id, task(id)])),
       projectState([]),
@@ -364,7 +365,7 @@ describe('selectAndroidWidgetData', () => {
 
   it('should keep open and recurring tasks ahead of completed tasks when a next day is full', () => {
     const doneIds = Array.from({ length: 20 }, (_, i) => `done${i}`);
-    const result = selectAndroidWidgetData.projector(
+    const result = selectWidgetData.projector(
       [],
       {
         ...Object.fromEntries(
@@ -399,8 +400,8 @@ describe('selectAndroidWidgetData', () => {
     const projectsFor = (
       projects: Project[],
       tasks: Task[],
-    ): ReturnType<typeof selectAndroidWidgetData.projector>['projects'] =>
-      selectAndroidWidgetData.projector(
+    ): ReturnType<typeof selectWidgetData.projector>['projects'] =>
+      selectWidgetData.projector(
         [],
         Object.fromEntries(tasks.map((t) => [t.id, t])),
         projectState(projects),
@@ -416,7 +417,7 @@ describe('selectAndroidWidgetData', () => {
     it('exports Inbox independently of Today and before ordinary projects', () => {
       const inbox = { ...INBOX_PROJECT, taskIds: ['inboxTask'] };
       const work = project('work', undefined, ['todayTask']);
-      const result = selectAndroidWidgetData.projector(
+      const result = selectWidgetData.projector(
         ['todayTask'],
         {
           inboxTask: task('inboxTask', { projectId: inbox.id }),
@@ -520,7 +521,7 @@ describe('selectAndroidWidgetData', () => {
 
     it('should add the colors of project tasks to projectColors', () => {
       const work = project('work', '#00ff00', ['t1']);
-      const result = selectAndroidWidgetData.projector(
+      const result = selectWidgetData.projector(
         [],
         { t1: task('t1', { projectId: 'work' }) },
         projectState([work]),
@@ -564,6 +565,7 @@ describe('selectAndroidWidgetData', () => {
           deadlineWithTime: null,
           parentId: t.parentId ?? null,
           subTaskIds: t.subTaskIds,
+          tagIds: t.tagIds,
         })),
         DAY,
         0,
@@ -576,7 +578,7 @@ describe('selectAndroidWidgetData', () => {
       currentTaskId: string | null = null,
       todaySections: Section[] = [],
     ): string[] =>
-      selectAndroidWidgetData
+      selectWidgetData
         .projector(
           storedOrder,
           Object.fromEntries(tasks.map((t) => [t.id, t])),
@@ -686,7 +688,7 @@ describe('selectAndroidWidgetData', () => {
       ];
       const staleStructure = laterTodayStructureFor(tasks, null);
       jasmine.clock().mockDate(new Date(2026, 6, 17, 10));
-      const result = selectAndroidWidgetData.projector(
+      const result = selectWidgetData.projector(
         ['B', 'C'],
         Object.fromEntries(tasks.map((t) => [t.id, t])),
         projectState([]),

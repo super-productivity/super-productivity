@@ -262,6 +262,58 @@ describe('workContext selectors', () => {
 
       expect(result.icon).toBeNull();
     });
+
+    describe('on a time tracking tick (only timeSpent changes)', () => {
+      const tracked = {
+        id: 'tracked',
+        tagIds: ['tagA'],
+        subTaskIds: [],
+        dueDay: todayStr,
+        timeSpent: 0,
+      } as Partial<TaskCopy> as TaskCopy;
+      const tagA = { id: 'tagA', title: 'A', taskIds: ['tracked'] };
+      const tasksWith = (timeSpent: number): object => ({
+        ...fakeEntityStateFromArray([{ ...tracked, timeSpent }]),
+        currentTaskId: 'tracked',
+      });
+      const stateFor = (activeId: string): Record<string, unknown> => ({
+        appState: { todayStr, startOfNextDayDiffMs: 0 },
+        workContext: { activeId, activeType: WorkContextType.TAG },
+        projects: fakeEntityStateFromArray([]),
+        note: { ...fakeEntityStateFromArray([]), todayOrder: [] },
+        tag: fakeEntityStateFromArray([TODAY_TAG, tagA]),
+        tasks: tasksWith(0),
+      });
+
+      beforeEach(() => selectActiveWorkContext.clearResult());
+
+      it('still excludes tasks of archived projects', () => {
+        selectActiveWorkContext.release();
+        const archivedTask = {
+          ...tracked,
+          id: 'archivedTask',
+          projectId: 'archivedP',
+        } as TaskCopy;
+        const result = selectActiveWorkContext({
+          ...stateFor(TODAY_TAG.id),
+          projects: fakeEntityStateFromArray([{ id: 'archivedP', isArchived: true }]),
+          tasks: fakeEntityStateFromArray([tracked, archivedTask]),
+        });
+        expect(result.taskIds).toEqual(['tracked']);
+      });
+
+      [TODAY_TAG.id, 'tagA'].forEach((activeId) => {
+        it(`returns the identical context for ${activeId}`, () => {
+          selectActiveWorkContext.release();
+          const state = stateFor(activeId);
+          const r1 = selectActiveWorkContext(state);
+          // a tick replaces only the tasks slice; every other slice keeps its ref
+          const r2 = selectActiveWorkContext({ ...state, tasks: tasksWith(1000) });
+          expect(r1.taskIds).toEqual(['tracked']);
+          expect(r2).toBe(r1);
+        });
+      });
+    });
   });
   describe('selectTrackableTasksForActiveContext', () => {
     it('should select tasks for project', () => {

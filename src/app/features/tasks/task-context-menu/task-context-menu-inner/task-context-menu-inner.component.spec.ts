@@ -1,6 +1,6 @@
 import { TaskContextMenuInnerComponent } from './task-context-menu-inner.component';
 import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { TaskService } from '../../task.service';
 import { TaskArchiveOrchestratorService } from '../../task-archive-orchestrator.service';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
@@ -78,6 +78,7 @@ describe('TaskContextMenuInnerComponent', () => {
       'setCurrentId',
       'moveToTop',
       'moveToBottom',
+      'updateTags',
     ]);
     taskArchiveOrchestrator = jasmine.createSpyObj('TaskArchiveOrchestratorService', [
       'getArchiveTasksForRepeatCfgId',
@@ -385,7 +386,6 @@ describe('TaskContextMenuInnerComponent', () => {
       T.F.TASK.CMP.ESTIMATE,
       T.F.TASK.CMP.TOGGLE_TAGS,
       T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
-      T.F.TASK.CMP.PRIORITY,
       T.F.TASK.CMP.REORDER,
       T.F.TASK.CMP.DUPLICATE,
       T.F.TASK.CMP.MARK_WONT_DO,
@@ -431,7 +431,6 @@ describe('TaskContextMenuInnerComponent', () => {
         T.F.TASK.CMP.ESTIMATE,
         T.F.TASK.CMP.TOGGLE_TAGS,
         T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
-        T.F.TASK.CMP.PRIORITY,
         T.F.TASK.CMP.REORDER,
         T.F.TASK.CMP.DUPLICATE,
         T.F.TASK.CMP.MARK_WONT_DO,
@@ -499,11 +498,11 @@ describe('TaskContextMenuInnerComponent', () => {
     it('labels every date shortcut visibly', fakeAsync(() => {
       openMenu();
 
-      const labels = Array.from(
-        document.querySelectorAll<HTMLElement>(
-          '.cdk-overlay-container .quick-access button',
-        ),
-      ).map((btn) => btn.querySelector('.quick-access-label')?.textContent?.trim());
+      // The first quick-access row holds the dates; the priority row follows.
+      const dateRow = document.querySelector('.cdk-overlay-container .quick-access');
+      const labels = Array.from(dateRow?.querySelectorAll('button') ?? []).map((btn) =>
+        btn.querySelector('.quick-access-label')?.textContent?.trim(),
+      );
       expect(labels).toEqual([
         T.G.TODAY,
         // weekday names keep every label on one line in the narrow row
@@ -511,6 +510,117 @@ describe('TaskContextMenuInnerComponent', () => {
         'Mon',
         T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE,
       ]);
+      closeMenus();
+    }));
+
+    it('enters the date row on Today from its zero-height anchor item', fakeAsync(() => {
+      openMenu();
+
+      const dateRow = document.querySelector('.cdk-overlay-container .quick-access');
+      (dateRow!.previousElementSibling as HTMLElement).focus();
+      expect(document.activeElement).toBe(dateRow!.querySelector('button'));
+      closeMenus();
+    }));
+
+    it("offers the task's own tags first as chips that toggle in an open menu", fakeAsync(() => {
+      openMenu({ tagIds: ['tag-a'] });
+
+      const chips = Array.from(
+        document.querySelectorAll<HTMLButtonElement>(
+          '.cdk-overlay-container .tag-chips button',
+        ),
+      );
+      expect(chips.map((chip) => chip.textContent?.trim())).toEqual(['Tag A', 'Tag B']);
+      expect(chips.map((chip) => chip.getAttribute('aria-pressed'))).toEqual([
+        'true',
+        'false',
+      ]);
+
+      chips[1].click();
+      fixture.detectChanges();
+      tick();
+      expect(taskService.updateTags).toHaveBeenCalledWith(component.task, [
+        'tag-a',
+        'tag-b',
+      ]);
+      expect(component.contextMenuTrigger()?.menuOpen).toBeTrue();
+      closeMenus();
+    }));
+
+    it("keeps the menu open when the tag line's label icon is clicked", fakeAsync(() => {
+      openMenu({ tagIds: ['tag-a'] });
+
+      document
+        .querySelector<HTMLElement>('.cdk-overlay-container .tag-line > mat-icon')!
+        .click();
+      fixture.detectChanges();
+      tick();
+      expect(component.contextMenuTrigger()?.menuOpen).toBeTrue();
+      closeMenus();
+    }));
+
+    it('enters the tag chips from their anchor and moves along them with arrow keys', fakeAsync(() => {
+      openMenu({ tagIds: ['tag-a'] });
+
+      const tagLine = document.querySelector('.cdk-overlay-container .tag-line')!;
+      const chips = Array.from(
+        tagLine.querySelectorAll<HTMLButtonElement>('.tag-chips button'),
+      );
+      const press = (key: string): void => {
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true }),
+        );
+      };
+
+      (tagLine.previousElementSibling as HTMLElement).focus();
+      expect(document.activeElement).toBe(chips[0]);
+      press('ArrowRight');
+      expect(document.activeElement).toBe(chips[1]);
+      press('ArrowLeft');
+      expect(document.activeElement).toBe(chips[0]);
+      closeMenus();
+    }));
+
+    it('hides a chip whose name does not fit and keeps arrow keys off it', fakeAsync(() => {
+      (
+        TestBed.inject(TagService).tagsNoMyDayAndNoListInTreeOrder as WritableSignal<
+          Tag[]
+        >
+      ).set([
+        tagInTreeOrder('tag-a', 'Tag A'),
+        // wider than any menu, so it can never share the line with Tag A
+        tagInTreeOrder('tag-long', 'Errands and appointments for the whole family'),
+      ]);
+      openMenu({ tagIds: ['tag-a'] });
+
+      const tagLine = document.querySelector('.cdk-overlay-container .tag-line')!;
+      const chips = Array.from(
+        tagLine.querySelectorAll<HTMLButtonElement>('.tag-chips button'),
+      );
+      expect(chips.length).toBe(2);
+      expect(chips[1].offsetTop).toBeGreaterThan(chips[0].offsetTop);
+
+      (tagLine.previousElementSibling as HTMLElement).focus();
+      expect(document.activeElement).toBe(chips[0]);
+      chips[0].dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+      );
+      expect(document.activeElement).toBe(chips[0]);
+      closeMenus();
+    }));
+
+    it('keeps the plain Toggle tags item when there are no tags', fakeAsync(() => {
+      (
+        TestBed.inject(TagService).tagsNoMyDayAndNoListInTreeOrder as WritableSignal<
+          Tag[]
+        >
+      ).set([]);
+      openMenu();
+
+      expect(document.querySelector('.cdk-overlay-container .tag-line')).toBeNull();
+      expect(
+        overlayItems().some((el) => el.textContent?.includes(T.F.TASK.CMP.TOGGLE_TAGS)),
+      ).toBeTrue();
       closeMenus();
     }));
 
@@ -542,66 +652,69 @@ describe('TaskContextMenuInnerComponent', () => {
     }));
   });
 
-  describe('priority submenu', () => {
-    const menuItems = (selector: string): HTMLElement[] =>
-      Array.from(
-        document.querySelectorAll<HTMLElement>(`.cdk-overlay-container ${selector}`),
-      );
-    const openPriorityMenu = (): HTMLElement[] => {
+  describe('priority row', () => {
+    const openRow = (priority: Task['priority']): HTMLButtonElement[] => {
+      component.taskSet = { ...DEFAULT_TASK, id: 'task-1', priority } as Task;
+      fixture.detectChanges();
       component.contextMenuTrigger()?.openMenu();
       fixture.detectChanges();
       tick();
-      const trigger = menuItems('[mat-menu-item]').find((el) =>
-        el.textContent?.trim().endsWith(T.F.TASK.CMP.PRIORITY),
+      const row = document.querySelector(
+        `.cdk-overlay-container .quick-access[aria-label="${T.F.TASK.CMP.PRIORITY}"]`,
       );
-      expect(trigger).toBeDefined();
-      trigger!.click();
-      fixture.detectChanges();
-      tick();
-      return menuItems('[role="menuitemradio"]');
+      expect(row).not.toBeNull();
+      return Array.from(row!.querySelectorAll('button'));
     };
     const closeMenus = (): void => {
       component.contextMenuTrigger()?.closeMenu();
       flush();
     };
+    // The zero-height menu item ArrowUp/Down lands on before entering the row.
+    const focusRowAnchor = (btns: HTMLButtonElement[]): void => {
+      (btns[0].parentElement!.previousElementSibling as HTMLElement).focus();
+    };
 
-    it('lists None, Low, Medium, High and checks only the current level', fakeAsync(() => {
-      component.taskSet = { ...DEFAULT_TASK, id: 'task-1', priority: 'medium' } as Task;
-      fixture.detectChanges();
+    it('shows None, Low, Medium, High, pressing only the current level', fakeAsync(() => {
+      const btns = openRow('medium');
 
-      const items = openPriorityMenu();
-
-      expect(items.map((el) => el.textContent)).toEqual([
+      expect(btns.map((el) => el.textContent?.trim())).toEqual([
         jasmine.stringContaining(T.F.TASK.CMP.PRIORITY_NONE),
-        jasmine.stringContaining(T.F.TASK.CMP.PRIORITY_LOW),
-        jasmine.stringContaining(T.F.TASK.CMP.PRIORITY_MEDIUM),
-        jasmine.stringContaining(T.F.TASK.CMP.PRIORITY_HIGH),
+        T.F.TASK.CMP.PRIORITY_LOW,
+        T.F.TASK.CMP.PRIORITY_MEDIUM,
+        T.F.TASK.CMP.PRIORITY_HIGH,
       ]);
-      expect(items.map((el) => el.getAttribute('aria-checked'))).toEqual([
+      expect(btns.map((el) => el.getAttribute('aria-pressed'))).toEqual([
         'false',
         'false',
         'true',
         'false',
       ]);
-      expect(items[2].textContent).toContain('check');
-      // Opening focuses the current level, so Enter keeps it.
-      expect(document.activeElement).toBe(items[2]);
-      expect(items[1].querySelector('task-priority-indicator')).not.toBeNull();
-      items[2].click();
+      expect(btns[1].querySelector('task-priority-indicator')).not.toBeNull();
+      // Keyboard entry lands on the current level, so Enter keeps it.
+      focusRowAnchor(btns);
+      expect(document.activeElement).toBe(btns[2]);
+      btns[2].click();
       flush();
       expect(taskService.update).not.toHaveBeenCalled();
       closeMenus();
     }));
 
-    it('sets the numeric level, and clears with null', fakeAsync(() => {
-      component.taskSet = { ...DEFAULT_TASK, id: 'task-1', priority: 'medium' } as Task;
-      fixture.detectChanges();
+    it('presses None and enters on it when no priority is set', fakeAsync(() => {
+      const btns = openRow(undefined);
 
-      openPriorityMenu()[3].click();
+      expect(btns.length).toBe(4);
+      expect(btns[0].getAttribute('aria-pressed')).toBe('true');
+      focusRowAnchor(btns);
+      expect(document.activeElement).toBe(btns[0]);
+      closeMenus();
+    }));
+
+    it('sets the numeric level, and clears with null', fakeAsync(() => {
+      openRow('medium')[3].click();
       flush();
       expect(taskService.update).toHaveBeenCalledWith('task-1', { priority: 3 });
 
-      openPriorityMenu()[0].click();
+      openRow('medium')[0].click();
       flush();
       expect(taskService.update).toHaveBeenCalledWith('task-1', { priority: null });
       closeMenus();
@@ -938,38 +1051,6 @@ describe('TaskContextMenuInnerComponent', () => {
       component.focusFirstSubmenuItem(menu);
 
       expect(menu.focusFirstItem).toHaveBeenCalledWith('program');
-    });
-  });
-
-  describe('focusCheckedSubmenuItem()', () => {
-    const fakeItem = (
-      ariaChecked: string | null,
-    ): { focus: jasmine.Spy; _getHostElement: () => HTMLElement } => {
-      const el = document.createElement('button');
-      if (ariaChecked !== null) {
-        el.setAttribute('aria-checked', ariaChecked);
-      }
-      return { focus: jasmine.createSpy('focus'), _getHostElement: () => el };
-    };
-
-    it('focuses the checked item', () => {
-      const items = [fakeItem('false'), fakeItem('true'), fakeItem('false')];
-      const menu = { _allItems: items, focusFirstItem: jasmine.createSpy() };
-
-      component.focusCheckedSubmenuItem(menu as unknown as MatMenu);
-
-      expect(items[1].focus).toHaveBeenCalledWith('program');
-      expect(menu.focusFirstItem).not.toHaveBeenCalled();
-    });
-
-    it('falls back to the first item when nothing is checked', () => {
-      const items = [fakeItem(null), fakeItem('false')];
-      const menu = { _allItems: items, focusFirstItem: jasmine.createSpy() };
-
-      component.focusCheckedSubmenuItem(menu as unknown as MatMenu);
-
-      expect(menu.focusFirstItem).toHaveBeenCalledWith('program');
-      expect(items[0].focus).not.toHaveBeenCalled();
     });
   });
 

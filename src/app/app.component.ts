@@ -266,6 +266,13 @@ export class AppComponent implements OnDestroy, AfterViewInit {
   );
 
   readonly resolvedBgImage = signal<string | null>(null);
+  // Built once per image: a locally picked image is a multi-MB data URL, and
+  // concatenating it in the template re-built and re-compared that string on
+  // every root change detection pass.
+  readonly bgImageCss = computed((): string | null => {
+    const bgImage = this.resolvedBgImage();
+    return bgImage ? `url(${bgImage})` : null;
+  });
 
   private _subs: Subscription = new Subscription();
 

@@ -30,8 +30,9 @@ const jiraToMarkdown = (str: string): string =>
     .replace(/\^([^^]*)\^/g, '<sup>$1</sup>')
     // Subscript
     .replace(/~([^~]*)~/g, '<sub>$1</sub>')
-    // Strikethrough
-    .replace(/(\s+)-(\S+.*?\S)-(\s+)/g, '$1~~$2~~$3')
+    // Strikethrough (`(?<!\s)` starts a match only at the first space of a run;
+    // retrying from every space backtracks cubically on a long unclosed run)
+    .replace(/(?<!\s)(\s+)-(\S+.*?\S)-(\s+)/g, '$1~~$2~~$3')
     // Code Block (any same-line parameters such as title=… are dropped; `[^}\n]*`
     // instead of a repeated `name=.+?` group avoids exponential backtracking,
     // CodeQL #82)
@@ -42,8 +43,9 @@ const jiraToMarkdown = (str: string): string =>
     .replace(/\[([^|]+?)\]/g, '<$1>')
     // Images
     .replace(/!(.+)!/g, '![]($1)')
-    // Named Links
-    .replace(/\[(.+?)\|(.+?)\]/g, '[$1]($2)')
+    // Named Links (after its first character the text stops at a `|` or at a `[`
+    // not right before one; a `.+?` text backtracks cubically on unclosed links)
+    .replace(/\[(.(?:(?!\||\[[^|]).)*)\|(.+?)\]/g, '[$1]($2)')
     // Single Paragraph Blockquote
     .replace(/^bq\.\s+/gm, '> ')
     // Remove color: unsupported in md

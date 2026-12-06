@@ -833,16 +833,11 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       if (tagId === TODAY_TAG.id) {
         this._taskService.addToToday(draggedTask);
       } else {
-        if (!draggedTask.tagIds.includes(tagId!)) {
-          // tag not yet assigned to task, add it
-          this._taskService.updateTags(draggedTask, [...draggedTask.tagIds, tagId!]);
-        } else {
-          // tag already assigned to task, remove it
-          this._taskService.updateTags(
-            draggedTask,
-            draggedTask.tagIds.filter((t) => t !== tagId),
-          );
-        }
+        // add the tag if not yet assigned, otherwise remove it
+        const newTagIds = draggedTask.tagIds.includes(tagId!)
+          ? draggedTask.tagIds.filter((t) => t !== tagId)
+          : [...draggedTask.tagIds, tagId!];
+        this._taskService.updateTags(draggedTask, newTagIds);
       }
     }
 

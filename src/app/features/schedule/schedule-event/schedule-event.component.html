@@ -1,65 +1,52 @@
-<div class="ico-wrapper">
-  @switch (icoType()) {
-    <!-- -->
-    @case ('REPEAT') {
-      <mat-icon
-        class="ico"
-        inline="true"
-        >repeat</mat-icon
-      >
-    }
-    @case ('PLANNED_FOR_DAY') {
-      <div class="day-of-month">{{ se().dayOfMonth }}</div>
-    }
-    @case ('SCHEDULED_TASK') {
-      @if (task()?.remindAt) {
+@if (icoType(); as ico) {
+  <div class="ico-wrapper">
+    @switch (ico) {
+      @case ('REPEAT') {
         <mat-icon
           class="ico"
           inline="true"
-          >alarm
+          >repeat</mat-icon
+        >
+      }
+      @case ('SCHEDULED_TASK') {
+        @if (task()?.remindAt) {
+          <mat-icon
+            class="ico"
+            inline="true"
+            >alarm
+          </mat-icon>
+        } @else {
+          <mat-icon
+            class="ico"
+            inline="true"
+            >schedule
+          </mat-icon>
+        }
+      }
+      @case ('LUNCH_BREAK') {
+        <mat-icon
+          class="ico"
+          inline="true"
+          >restaurant
         </mat-icon>
-      } @else {
+      }
+      @case ('CAL_PROJECTION') {
         <mat-icon
           class="ico"
           inline="true"
-          >schedule
+          >{{ $any(se().data)?.icon || 'event' }}
         </mat-icon>
       }
     }
-    @case ('FLOW') {
-      <!--<div class="fake-ico">~</div>-->
-      <mat-icon
-        class="ico"
-        inline="true"
-        >wb_sunny
-      </mat-icon>
-    }
-    @case ('LUNCH_BREAK') {
-      <mat-icon
-        class="ico"
-        inline="true"
-        >restaurant
-      </mat-icon>
-    }
-    @case ('CAL_PROJECTION') {
-      <mat-icon
-        class="ico"
-        inline="true"
-        >{{ $any(se().data)?.icon || 'event' }}
-      </mat-icon>
-    }
-    <!--- --->
-    @default {}
-    <!--- --->
-  }
-  <!--- -->
 
-  @if (
-    se().type === SVEType.ScheduledTask || se().type === SVEType.ScheduledRepeatProjection
-  ) {
-    <div class="time-badge">{{ scheduledClockStr() }}</div>
-  }
-</div>
+    @if (
+      se().type === SVEType.ScheduledTask ||
+      se().type === SVEType.ScheduledRepeatProjection
+    ) {
+      <div class="time-badge">{{ scheduledClockStr() }}</div>
+    }
+  </div>
+}
 <!-- -->
 
 <div

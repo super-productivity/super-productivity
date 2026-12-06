@@ -45,3 +45,15 @@
     </div>
   </mat-expansion-panel>
 }
+@if (type === 'chip') {
+  <section
+    (click)="onInputItemClick()"
+    class="chip"
+  >
+    <div
+      class="ripple"
+      mat-ripple
+    ></div>
+    <ng-content select="[chip-label]"></ng-content>
+  </section>
+}

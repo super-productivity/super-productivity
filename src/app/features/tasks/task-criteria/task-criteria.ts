@@ -33,8 +33,6 @@ export const createTaskCriteriaCtx = (opts: {
 }): TaskCriteriaCtx => {
   const { todayStr } = opts;
   const today = dateStrToUtcDate(todayStr);
-  // Week bounds from the logical day's date, not `getWeekRange`, which shifts
-  // by the timezone offset.
   const weekStartStr = getDbDateStr(getWeekStartDate(today, opts.firstDayOfWeek));
   const y = today.getFullYear();
   const m = today.getMonth();

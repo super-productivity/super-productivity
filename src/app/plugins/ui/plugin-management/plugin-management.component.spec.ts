@@ -744,7 +744,7 @@ describe('PluginManagementComponent', () => {
     });
 
     describe('after a plugin ZIP installs', () => {
-      const install = async (installed: PluginState): Promise<void> => {
+      const installWithoutRender = async (installed: PluginState): Promise<void> => {
         loadPluginFromZipSpy.and.callFake(async () => {
           pluginStates.update((states) =>
             new Map(states).set(installed.manifest.id, installed),
@@ -752,6 +752,10 @@ describe('PluginManagementComponent', () => {
           return { manifest: installed.manifest, loaded: false, isEnabled: false };
         });
         await component.onFileSelected(zipInputEvent());
+      };
+
+      const install = async (installed: PluginState): Promise<void> => {
+        await installWithoutRender(installed);
         fixture.detectChanges();
         await fixture.whenStable();
       };
@@ -777,7 +781,10 @@ describe('PluginManagementComponent', () => {
       describe('with a mocked clock', () => {
         beforeEach(() => {
           // The install warning reads the ZIP with fflate, whose callback waits on a
-          // real timer; these specs are about the highlight timer only.
+          // real timer; these specs are about the highlight timer only. They also
+          // skip rendering: with reduced motion (as on the Windows CI runner) the tab
+          // body schedules a render only the mocked clock could run, so
+          // `fixture.whenStable()` would never settle.
           spyOn(
             component as unknown as { _confirmInstall: () => Promise<boolean> },
             '_confirmInstall',
@@ -790,7 +797,7 @@ describe('PluginManagementComponent', () => {
         });
 
         it('removes the highlight after a few seconds', async () => {
-          await install(state('New Plugin', 'uploaded'));
+          await installWithoutRender(state('New Plugin', 'uploaded'));
 
           jasmine.clock().tick(2999);
           expect(component.highlightedPluginId()).toBe('new-plugin');
@@ -800,10 +807,10 @@ describe('PluginManagementComponent', () => {
         });
 
         it('keeps a second upload highlighted for its full time', async () => {
-          await install(state('First Plugin', 'uploaded'));
+          await installWithoutRender(state('First Plugin', 'uploaded'));
           jasmine.clock().tick(2000);
 
-          await install(state('Second Plugin', 'uploaded'));
+          await installWithoutRender(state('Second Plugin', 'uploaded'));
           jasmine.clock().tick(2000);
 
           expect(component.highlightedPluginId()).toBe('second-plugin');

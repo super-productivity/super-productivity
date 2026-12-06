@@ -1,0 +1,5 @@
+Set priority and paste images when adding a task. Group your list by priority and toggle suggested tags directly in the task menu.
+
+Choose whether edits to a recurring task’s tags or scheduled time carry over to future occurrences. See which tasks depend on others with the new Gantt plugin.
+
+The bottom bar now has labels. Tap a status number in the work view to see what it means. SuperSync loads long histories faster on a new device’s first sync. Fixed a startup crash on Android 12 and 13.

@@ -61,6 +61,8 @@ export class PanelTaskChangesService {
       );
     }
     const updates: Partial<TaskCopy> = {
+      // Not TaskService.updateTags: a column is the state of this copy (e.g.
+      // "In Progress"), so the move makes no offer to the repeat series.
       ...(changes.tagIds ? { tagIds: unique(changes.tagIds) } : {}),
       ...(changes.isDone !== undefined ? { isDone: changes.isDone } : {}),
       // `null` clears it; `undefined` would be dropped from the synced op (#9776).

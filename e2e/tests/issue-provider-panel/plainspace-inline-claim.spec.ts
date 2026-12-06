@@ -193,7 +193,9 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
 
   await page.keyboard.press('Shift+F');
   await expect(page).toHaveURL(/\/#\/search$/);
-  await page.locator('search-page .search-field input').fill(myTitle);
+  const searchInput = page.locator('search-page .search-field input');
+  await expect(searchInput).toBeFocused();
+  await searchInput.fill(myTitle);
   const releaseTeamOverview = Promise.withResolvers<void>();
   await page.route(
     '**/team-tasks',
@@ -356,6 +358,9 @@ test('refreshes the unclaimed row when another member claims it before assignmen
   });
   const row = claimRow(page);
   await row.getByRole('button', { name: `More actions — ${TITLE}` }).press('Enter');
+  // The menu focuses its first item after the next render; an ArrowDown sent
+  // before that only reaches the first item, never "Assign to…".
+  await expect(page.getByRole('menuitem', { name: 'Claim', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(
     page.getByRole('menuitem', { name: 'Assign to…', exact: true }),
