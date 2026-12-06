@@ -119,6 +119,7 @@
         [count]="counts()[i]"
         [isFirst]="$first"
         [isLast]="$last"
+        [isOnlyVisible]="!panel.isHidden && visibleCount() === 1"
         [isCollapsible]="isCollapsible()"
         [isOpen]="openPanelIds().has(panel.id)"
         [isFocusInitial]="panel.id === initialOpenPanelId()"
