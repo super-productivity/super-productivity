@@ -38,7 +38,14 @@
     @if (results && results.length > 0) {
       <mat-list>
         @for (item of results; track trackByFn($index, item)) {
-          <mat-list-item (click)="navigateToItem(item)">
+          <mat-list-item
+            tabindex="0"
+            (click)="navigateToItem(item)"
+            (keydown)="onResultKeydown(item, $event)"
+            (contextmenu)="onResultContextMenu(item, $event)"
+            (longPress)="onResultLongPress(item, $event)"
+            (touchend)="onResultTouchEnd(item, $event)"
+          >
             <div class="search-result-content">
               <div class="task-info">
                 @if (item.parentId && item.parentTitle) {
@@ -134,3 +141,10 @@
     }
   </div>
 </div>
+
+@if (contextMenuTask(); as task) {
+  <task-context-menu
+    [task]="task"
+    [showCompletionAction]="true"
+  ></task-context-menu>
+}

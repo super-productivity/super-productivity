@@ -211,6 +211,12 @@
   <mat-divider></mat-divider>
 
   @if (!isTouchActive() && !isAdvancedControls()) {
+    <ng-container [ngTemplateOutlet]="completionAction" />
+  } @else if (showCompletionAction()) {
+    <ng-container [ngTemplateOutlet]="completionAction" />
+  }
+
+  <ng-template #completionAction>
     <button
       (click)="toggleTaskDone()"
       mat-menu-item
@@ -227,7 +233,7 @@
       </span>
       <span class="key-i">{{ kb.taskToggleDone }}</span>
     </button>
-  }
+  </ng-template>
 
   @if (
     isFocusModeEnabled() &&
