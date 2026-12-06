@@ -126,6 +126,7 @@
       "COMMAND_UNSUPPORTED": "Command attachments can no longer run commands.",
       "DIALOG_EDIT": {
         "ADD_ATTACHMENT": "Add Link",
+        "BROWSE": "Browse",
         "EDIT_ATTACHMENT": "Edit Link",
         "LABELS": {
           "FILE": "File path",
