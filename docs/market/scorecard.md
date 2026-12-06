@@ -1,20 +1,23 @@
 # Market scorecard
 
-**Snapshot 2026-11** · SP v19.3.1, plus unreleased changes on `master` up to
-`0df0375` (2026-11-01) · target, competitor set and method: [README.md](README.md)
+**Snapshot 2026-12** · SP v20.2.0, plus unreleased changes on `master` up to
+`d65f06f` (2026-11-30) · target, competitor set and method: [README.md](README.md)
 
 How this snapshot was gathered:
 
 - **SP facts** come from the 2026-10 reading of the code, re-checked in 2026-11
-  against the 217 commits since `43269ba` and the issues and PRs linked in the gap
-  list. Dimensions those commits do not touch carry forward. Later changes on
-  `master` are listed under [Unreleased on master](#unreleased-on-master).
-- **Competitor facts:** in 2026-11 most vendor pages, changelogs and pricing pages
-  were fetched and are marked **read** on the Sources lines. Fetches summarise the
-  page, so quotes are paraphrased. Facts from search excerpts stay **snippet**.
-  Blocked or empty in 2026-11: reddit.com, alternativeto.net (403), the Google Play
-  listings (truncated), appbrain.com (403), several App Store ids (404) and the
-  help-center changelog of TickTick (truncated). GitHub was reachable.
+  and again in 2026-12 against the 473 commits from `0df0375` to v20.2.0 and the
+  issues and PRs linked in the gap list. Dimensions those commits do not touch
+  carry forward. Later changes on `master` are listed under
+  [Unreleased on master](#unreleased-on-master).
+- **Competitor facts:** in 2026-12 the vendor changelogs and pricing pages were
+  fetched again and are marked **read** on the Sources lines. Fetches summarise
+  the page, so quotes are paraphrased. Facts from search excerpts stay
+  **snippet**. Blocked or empty in 2026-12: reddit.com, the Google Play listings
+  (truncated), appbrain.com and aptoide.com (403), betanews.com (403),
+  efficient.app (429), the Exodus Privacy reports (anti-scraper page) and some
+  AlternativeTo and App Store URLs (404). The GitHub API was reachable for some
+  repositories and refused for others.
 - Each **Sources** line gives the month checked; prices and ratings are as of
   that month. Check store ratings and prices directly before quoting them.
 
@@ -26,8 +29,10 @@ How this snapshot was gathered:
   against the five scored on it. Three must-be-best dimensions are not met yet:
   - **Time tracking:** Toggl Track and Clockify are better on time entries and
     editing them.
-  - **Daily planning:** Sunsama and Akiflow add weekly rituals and two-way
-    Outlook sync. SP's own "Finish the week" is on `master`, unreleased.
+  - **Daily planning:** SP's weekly wrap-up shipped in v20.0.0, so the
+    weekly-ritual gap is closed and SP is now slightly worse, not worse, than
+    Sunsama and Akiflow. They still lead on two-way
+    Outlook sync and guided, one-key auto-scheduling.
   - **Focus:** a tie with TickTick.
 - **Must not lose badly:** this is where the distance to "best on the market"
   is. SP loses to TickTick and Todoist on all eight of these dimensions.
@@ -67,11 +72,11 @@ app's section below gives the reasons.
 | 18  | Sync reliability                 | Must not lose | Worse          | Worse          | Mixed           |
 | 19  | Offline, privacy, ownership      | Must be best  | Better, by far | Better, by far | Better          |
 | 20  | Price                            | Must be best  | Better         | Better         | Better          |
-| 21  | AI                               | Open decision | Worse          | Worse          | Tie             |
+| 21  | AI                               | Open decision | Worse          | Worse          | Slightly better |
 | 22  | Customization                    | Tracked       | Better         | Better         | Better          |
 | 23  | First run                        | Must not lose | Worse          | Worse          | Worse, by far   |
 
-### SP baseline (v19.3.1)
+### SP baseline (v20.2.0)
 
 1. **Capture**
    - The add-task bar parses `+project`, `#tag`, `@date`, `30m` estimates,
@@ -79,134 +84,147 @@ app's section below gives the reasons.
      follow the UI language and date order (#10970). `!deadline` exists but is off
      by default (`src/app/features/tasks/short-syntax.ts`).
    - The local REST API applies this syntax unless a request sets
-     `isIgnoreShortSyntax`. The Android share sheet, MCP (#10251), SuperSync AI
-     capture (#10759), iOS share, the URL scheme and `.eml` drops store titles
-     literally.
-   - Android launcher shortcuts for New task, Today and Inbox (#10971).
-   - No voice capture.
+     `isIgnoreShortSyntax`. The Android share sheet, MCP (#10251; tags, deadline
+     and estimate since #11863, #11593), SuperSync AI capture (#10759), iOS share,
+     the URL scheme and `.eml` drops store titles literally.
+   - Android launcher shortcuts for New task, Today and Inbox (#10971); New task,
+     Today and Inbox in the desktop dock menu and Windows jump list (#11017).
+   - Add a task from the Android widget (#11317), into the widget's project
+     (#11382, #11968).
+   - No voice capture (the opt-in AI Command plugin points to the keyboard's
+     dictation). No quick add from a notification.
 2. **Organization:** projects, Inbox, tags, sections, project folders, priorities.
-   - Subtasks go one level deep (`task.component.ts`: `parentId || id`).
-   - One filter, sort and grouping per view, stored on the device only. No saved
-     filters.
+   - Subtasks go one level deep (`task.component.ts`: `parentId || id`); deeper
+     nesting was declined (#2657, closed as not planned 2026-11-06).
+   - Saved views (Smart Lists, #11349 and follow-ups) in the side menu, with rules
+     for tags (all or any), projects, planned and deadline dates, estimate, time
+     spent, priority and untagged (`src/app/features/boards/boards.model.ts`).
+     Views sync. Multi-tag filtering in the view customizer (#11095).
 3. **Recurrence:**
    - Daily, weekly, monthly or yearly every N days, weeks, months or years.
    - Monthly by nth weekday or last day.
    - Repeat from the completion date, skip overdue, pause, subtask templates.
-   - Optional repeat end date (#10276). Missing: an end count, hourly, yearly by
-     nth weekday.
+   - Optional repeat end date (#10276), recurring deadlines (#11279), turn one
+     future occurrence into a normal task (#11700). Missing: an end count, hourly,
+     yearly by nth weekday.
 4. **Calendar:**
-   - The schedule has day, week and month views.
+   - The schedule has day, week and month views, a tray for tasks without a time
+     (#11712) and overdue tasks in the day panel (#11703).
    - iCal subscriptions, Outlook's included, are read-only.
    - The bundled Google Calendar and CalDAV Events plugins read, create, update
      and delete events, and can auto time-block tasks.
-   - The CalDAV tasks (VTODO) provider syncs done, title and notes, and can create
-     and delete VTODOs when you opt in (#10991, #10989).
+   - The CalDAV tasks (VTODO) provider syncs done, title and notes, can create and
+     delete VTODOs when you opt in (#10991, #10989), and imports todos by default
+     for new providers.
    - Deadlines show in the schedule (#10310); the planner colours each calendar
      (#10965).
 5. **Planning:**
    - A planner that opens with 15 days on desktop (5 on phones), loads more on
      scroll, and shows each day's capacity against work hours.
-   - The schedule fits tasks around fixed blocks.
-   - "Finish day" review. No weekly review.
+   - The schedule fits tasks around fixed blocks. Group drag in Today, tag views
+     and the planner (#11635).
+   - "Finish day" review, and on Fridays "Finish the week": time per day, a weekly
+     reflection and a Plan tab for next week (#11259).
 6. **Reminders:** one `remindAt` plus one deadline reminder per task
    (`task.model.ts`), with 1-day, 3-day and 1-week lead times (#10977).
    - Android: exact alarms, an optional alarm style, and Done or Snooze on the
-     notification.
+     notification; background reminders for WebDAV and Nextcloud (#11364) and for
+     repeating tasks (#11858).
+   - Desktop: a looping bell for alarm-style reminders (#11015).
    - No location reminders.
 7. **Time tracking:**
    - Time per task per day, estimates, idle detection and reminders to track.
    - Time is added or corrected per day as a duration, past days included.
-   - Worklog CSV export; worklog upload to Jira, OpenProject, Redmine and GitLab.
-   - No start and end timestamps per tracking session (#6378). One timer at a time
-     (#5832).
+   - Worklog CSV export, with time per project (#11639); worklog upload to Jira,
+     OpenProject, Redmine and GitLab.
+   - Opt-in logging of finished sessions as CalDAV events with real start and end
+     times (#11181). In the app there are still no start and end timestamps per
+     session and no timesheet (#7888, #7890); a community Timesheet plugin exists
+     (#11390). One timer at a time (#5832).
 8. **Focus:**
    - Pomodoro, Flowtime and countdown modes, with an optional tick or white-noise
-     sound.
-   - Optional full-screen breaks on desktop.
-   - Floating desktop task widget.
-9. **Views:** list, Kanban, Eisenhower matrix, custom tag-based boards, planner and
-   schedule. No timeline or Gantt view.
+     sound; explicit cancel of a running session (#11040).
+   - Optional full-screen breaks on desktop; opt-in notification at session or
+     break end (#11316) and opt-in raising of the window (#11877).
+   - Floating desktop task widget. No strict mode.
+9. **Views:** list, Kanban, Eisenhower matrix, custom tag-based boards, saved views,
+   planner and schedule. No timeline or Gantt view.
 10. **Habits:** simple counters, with optional streaks.
 11. **Notes:** markdown task notes, project notes, pasted images (stored locally,
     not synced).
 12. **Collaboration:** only through Plainspace.
 13. **Developer integrations:**
-    - Built in: Jira, GitLab, OpenProject and CalDAV. Bundled plugins: GitHub,
-      Gitea/Forgejo, Linear, Redmine, Azure DevOps, ClickUp, Trello and Nextcloud
-      Deck.
+    - Built in: Jira, OpenProject and CalDAV. Bundled plugins: GitLab (moved from
+      built in, #11547), GitHub, Gitea/Forgejo, Linear, Redmine, Azure DevOps,
+      ClickUp, Trello and Nextcloud Deck.
     - Per-field two-way sync for the plugin providers and CalDAV. Jira can move
-      an issue's status when a task starts or is done.
+      an issue's status when a task starts or is done; Azure DevOps pushes the
+      done state.
 14. **Consumer integrations:**
     - The URL scheme, which iOS Shortcuts can call.
-    - Importers for Todoist and TickTick.
+    - Importers for Todoist, TickTick and Microsoft To Do (#11893).
     - No Zapier or email-to-task.
 15. **Extensibility:**
-    - Plugin API with UI entry points and custom issue providers.
-    - Local REST API on desktop.
+    - Plugin API with UI entry points, custom issue providers, hooks and a
+      tracking API (#11359). Plugins declare what data they send off the device
+      (#11444).
+    - Local REST API and MCP server on desktop.
     - MIT licence.
 16. **Platforms:**
     - Desktop: Windows, macOS and Linux (AppImage, deb, rpm, snap, Flatpak).
     - Web/PWA, Android (Play, F-Droid) and iOS (App Store).
-    - One Android widget: up to 20 of Today's tasks, tap to complete, no adding.
+    - Android widget: up to 20 tasks from Today, the Inbox or a chosen project,
+      tap to complete, add tasks (#11317, #11382, #11988).
     - iOS Home Screen quick actions: New task, Today, Inbox.
     - No watch apps, no iOS widget.
 17. **Mobile polish:** bottom navigation below 600px with a choosable second slot
-    (#10990), swipe gestures, larger touch targets (#10975), long-press menus in
-    the side navigation (#10992). Users still call it clunky and dated (#9225,
-    #4864, both open).
+    (#10990), swipe gestures, swipe from the right edge for the drawer (#11640),
+    larger touch targets (#10975), long-press menus in the side navigation
+    (#10992), reduced motion respected (#11452). Users still call it clunky and
+    dated (#9225, open; the redesign request #4864 was closed as not planned).
 18. **Sync:** SuperSync (beta, end-to-end encrypted, self-hostable), Dropbox,
     Nextcloud, OneDrive, WebDAV and local file.
-    - Some conflicts fall back to a whole-dataset "keep local or remote" dialog.
-    - #7892 (Android data reset) and #9256 (SuperSync data could not be restored)
-      are closed after #10847 and #10855. Open reports: #11049 (Linux snap
-      IndexedDB corruption), #11184 (Dropbox on iOS), #11344 (server-migration
-      snapshot rejected) and #11192 (task reappearing).
+    - Simpler SuperSync setup (#11442); the import conflict dialog lists the local
+      changes at stake (#11726); actionable sync errors (#11653).
+    - Some conflicts still fall back to a whole-dataset "keep local or remote"
+      dialog.
+    - #11184 (Dropbox on iOS) and #11344 (server-migration snapshot) are closed by
+      #11884 and #11380. Open reports: #11049 (Linux snap IndexedDB corruption;
+      the thread points to a full disk). #11192 was traced to a third-party
+      plugin.
 19. **Privacy:** no account and no telemetry; data stays on the device unless
     you sync it.
     - Encryption (Argon2id + AES-GCM) is required on SuperSync and optional on
       the file-based providers.
     - Automatic local backups on desktop, Android and iOS; full JSON export.
 20. **Price:** free, no paid tier, no ads.
-21. **AI:** nothing built in.
+21. **AI:** the bundled AI Command plugin, off by default, uses your own Anthropic
+    key to add or change tasks and plan the day (#11443, #11494;
+    `packages/plugin-dev/ai-command/`). Nothing else is built in.
 22. **Customization:** 16 built-in themes plus custom CSS themes, 56 configurable
-    shortcuts, feature toggles, 28 languages.
+    shortcuts, feature toggles, 28 languages; task-count badges can be hidden
+    (#11822).
 23. **First run:**
-    - New installs start with fewer features switched on, with first-run hints, a
-      quick tour on the first task, an explanation of Today and the Inbox at the
-      end of the first run (#10913) and a guided tour in the Help menu.
+    - New installs start with calmer defaults and fewer features switched on
+      (#11315), with first-run hints, a first tip that offers importing from
+      another app (#12051), a quick tour on the first task, empty-list
+      explanations (#11176), an explanation of Today and the Inbox at the end of
+      the first run (#10913) and a guided tour in the Help menu.
     - Reviews (snippet) and #9225 still call it "intimidating" or "overwhelming".
 
 ### Unreleased on master
 
-Everything the 2026-10 snapshot listed here shipped in v19.3.0 (2026-10-23) or
-v19.3.1 (2026-10-25) and is now in the baseline. Merged after v19.3.1, up to
-`0df0375` (2026-11-01). Re-score these when they ship:
+Everything the 2026-11 snapshot listed here shipped in v20.0.0 (2026-11-06) and
+is now in the baseline, except the iOS due-task badge (#11346, still an open PR).
+Merged after v20.2.0, up to `d65f06f` (2026-11-30). Re-score these when they
+ship:
 
-- **Planning:** "Finish the week" on Fridays: time per day, a weekly reflection
-  and a Plan tab for next week (#11259). No weekly review exists in v19.3.1.
-- **Capture and platforms:**
-  - add a task from the Android widget (#11317)
-  - New task, Today and Inbox in the desktop dock menu and Windows jump list
-    (#11017)
-- **Time tracking:** opt-in logging of finished sessions as CalDAV events with real
-  start and end times (#11181, closes #6378; in-app per-session times and
-  timesheet editing are still missing).
-- **Views:** multi-tag filtering in the view customizer (#11095).
-- **Reminders and focus:**
-  - looping bell for alarm-style reminders on desktop (#11015)
-  - stale and lost Android reminders fixed (#11323)
-  - Android background reminders for WebDAV and Nextcloud (#11364)
-  - opt-in web notification at session or break end (#11316)
-  - explicit cancel of a running session (#11040)
-- **First run:** calmer defaults for new installs (#11315), empty-list
-  explanations (#11176), time-tracking switch on the Time & Tracking tab (#11363).
-- **Extensibility:** plugin hooks and a tracking API (#11359), help for AI
-  assistants writing plugins (#11366, #11345).
-- **Sync:** push pending operations when the mobile app goes to the background
-  (#11330); keep pending edits on a catch-up file snapshot, re-landed (#11171).
-- **In flight, not merged:** Smart Lists, saved views (#11349, for #10347);
-  recurring deadlines (#11279, draft); iOS due-task badge (#11346, a badge, not a
-  widget).
+- **Collaboration (Plainspace):** manage shared tasks from the project menu
+  (#12108); team ownership and claiming tasks (#12100).
+- **Keyboard:** Escape keeps the selection when it closes the bulk menu (#12101).
+- **Sync:** Android reads compressed SuperSync operations in the background
+  check (`d65f06f`).
+- **In flight, not merged:** iOS due-task badge (#11346, a badge, not a widget).
 
 ### TickTick
 
@@ -232,7 +250,7 @@ v19.3.1 (2026-10-25) and is now in the baseline. Merged after v19.3.1, up to
 | 18  | Worse          | Nothing to set up. Complaints are slow calendar sync and occasional delays, not data loss                                                                              |
 | 19  | Better, by far | Account required, no end-to-end encryption, not offline-first, CSV export. Operated by Appest                                                                          |
 | 20  | Better         | Premium US$49.99/yr (read), US$4.99/month in the App Store. The free tier caps lists at 9, tasks per list at 99, reminders per task at 2, members at 2 and habits at 5 |
-| 21  | Worse          | AI Assistant (2026-10), AI voice add, recording transcription                                                                                                          |
+| 21  | Worse          | AI Assistant (2026-10; opens from widgets and Control Center since iOS 8.3.10), AI voice add, recording summary                                                        |
 | 22  | Better         | Themes only, against SP's custom CSS, shortcuts and feature toggles                                                                                                    |
 | 23  | Worse          | Reviewers find it easy to start; Zapier calls it a power-user tool next to Todoist                                                                                     |
 
@@ -241,19 +259,27 @@ v19.3.1 (2026-10-25) and is now in the baseline. Merged after v19.3.1, up to
     change in 2026-08/09; the pricing page did not announce it.
   - Education discount 25%.
 - **Ratings:**
-  - Google Play: 4.6 from about 166K reviews, 10M+ installs.
-  - App Store US: 4.9 from about 47K ratings (read, 2026-11), Editors' Choice.
+  - Google Play: 4.6 from about 167K reviews, 10M+ installs (snippet).
+  - App Store US: 4.9 from about 47K ratings (read, 2026-12), Editors' Choice.
 - **2026 releases:**
   - 8.0 (Jan): suggested tasks, year view.
   - Official MCP server (Apr).
   - AI voice add and transcription (Apr).
   - Search filters (Jun).
   - Constant Reminder through Do Not Disturb on iOS 26 (Jun).
-  - AI Assistant (2026-10-08, snippet; plan and limits unknown).
-  - iOS 27 support with Siri AI task creation and extra-large widgets (snippet).
+  - Markdown symbols hidden while editing, collapsible sections, sort by created
+    or modified time (Sep 15, read).
+  - AI Assistant (2026-10-08, read): creates tasks, breaks down projects and
+    reviews progress. "AI Features" are listed under Premium; per-feature plans,
+    usage caps and the AI provider are not stated.
+  - iOS 27 support (read): Siri AI task creation, extra-large widgets, Live
+    Activities in landscape and StandBy.
   - 8.2.41 on iOS (read): iPhone Duo layout, several Eisenhower matrix views and an
     assignee filter for shared lists.
-- **Sources** (2026-11; upgrade page and App Store read, the rest snippet; the help-center pages came back truncated): [upgrade](https://ticktick.com/upgrade) ·
+  - Several saved Eisenhower Matrix views, each with its own rules (Nov 2, read).
+  - iOS 8.3.10 (Nov 23, read): AI Assistant shortcuts from a widget, Control
+    Center or a quick action. Android 8.3.0.2 (Nov 22, snippet).
+- **Sources** (2026-12; upgrade page, what's new, AI features and App Store read, the rest snippet; Google Play came back truncated): [upgrade](https://ticktick.com/upgrade) ·
   [price change](https://vyneron.com/en/blog/ticktick-pricing-2026) ·
   [help center](https://help.ticktick.com/) ·
   [what's new](https://help.ticktick.com/articles/7082552170989486080) ·
@@ -274,20 +300,20 @@ v19.3.1 (2026-10-25) and is now in the baseline. Merged after v19.3.1, up to
 | 6   | Worse          | Pro: several reminders, location reminders, urgent full-screen alarm. Free: automatic reminders and one urgent reminder per task                                                                             |
 | 7   | Better, by far | No native time tracking; Toggl's extension fills the gap                                                                                                                                                     |
 | 8   | Better, by far | No native focus timer                                                                                                                                                                                        |
-| 9   | Better         | List, board and calendar (Pro). No Eisenhower matrix, planner or schedule                                                                                                                                    |
+| 9   | Better         | List, board, table (Pro) and calendar (Pro). No Eisenhower matrix, planner or schedule                                                                                                                       |
 | 10  | —              | Karma points, goals and streaks, but no habit tracker                                                                                                                                                        |
 | 11  | Tie            | Descriptions and comments                                                                                                                                                                                    |
 | 12  | Worse, by far  | Shared projects, team workspaces, roles, Business plan                                                                                                                                                       |
 | 13  | Better         | No official Jira or GitHub integration; Jira only through a third-party app                                                                                                                                  |
 | 14  | Worse          | Slack, Zapier, Make, n8n, Gmail and Outlook, five browser extensions, Siri, Google Assistant, Alexa                                                                                                          |
-| 15  | Tie            | Todoist: unified API v1, official MCP server and CLI, large ecosystem. SP: plugins that add UI, open source                                                                                                  |
+| 15  | Tie            | Todoist: unified API v1, official MCP server and CLI, Automations (beta, 2026-11), large ecosystem. SP: plugins that add UI, open source                                                                     |
 | 16  | Worse          | Apple Watch, Wear OS, Vision Pro, widgets                                                                                                                                                                    |
 | 17  | Worse, by far  | Its reputation is the polished reference; PCMag Editors' Choice                                                                                                                                              |
 | 18  | Worse          | Invisible sync once signed in                                                                                                                                                                                |
 | 19  | Better, by far | Online-first: you must be signed in, and unsynced changes can be lost if the app closes. No end-to-end encryption; backups leave out completed tasks                                                         |
 | 20  | Better         | Pro US$7/month or $60/yr since 2025-12-10 (monthly price up 40%)                                                                                                                                             |
 | 21  | Worse          | Ramble, Task Assist, Filter Assist, Email Assist, Task Capture Assist (left beta 2026-10-22)                                                                                                                 |
-| 22  | Better         | Themes only                                                                                                                                                                                                  |
+| 22  | Better         | Themes only (all free since 2026-11-19), mobile tab bar with five choosable tabs                                                                                                                             |
 | 23  | Worse          | Clean and minimal; easy to start                                                                                                                                                                             |
 
 - **Price:**
@@ -296,7 +322,7 @@ v19.3.1 (2026-10-25) and is now in the baseline. Merged after v19.3.1, up to
     2025-12-10.
 - **Ratings** (sources conflict):
   - Google Play: 4.4–4.6 from about 265–300K reviews, 10M+ installs.
-  - App Store: 4.8 from about 130K ratings (read, 2026-11).
+  - App Store: 4.8 from about 131K ratings (read, 2026-12).
   - About 30M users (2024).
 - **2026 releases:**
   - Ramble generally available (Jan 21).
@@ -310,11 +336,28 @@ v19.3.1 (2026-10-25) and is now in the baseline. Merged after v19.3.1, up to
   - Redesigned Quick Add for everyone (Oct 8); durations without a date (Oct 1);
     Quick Find by task ID or link (Oct 15); Task Capture Assist out of beta
     (Oct 22).
-  - Todoist Comms, a team chat tool linked to tasks, opened to first teams with a
-    waitlist in late October (snippet).
-  - `%` for labels is recognised in Quick Add on iOS (Aug 20, read); that it
-    replaces `@` by the end of 2026 is unverified.
-- **Sources** (2026-11; pricing and the 2026 changelog read, first 100K characters of the changelog only; the rest snippet):
+  - Todoist Comms, a team chat tool linked to tasks, included in team workspaces
+    at no extra cost and "in active development" (FAQ read, 2026-12).
+  - `%` is the label shortcut on every platform, and "`@` also works for now"
+    (help pages read, 2026-12); a retirement date is unverified.
+  - Project reordering and nesting by drag, rich text on iOS, Project Health AI
+    analysis with a monthly limit (Nov 5–12, read).
+  - All colour themes free on every plan (Nov 19, read).
+  - Automations beta (Nov 27, read): scheduled workflows set up by describing
+    them to Claude or ChatGPT through an Automations MCP, with approval and AI
+    steps. Pro and Business per the pricing page; the update post lists it under
+    Business.
+  - Table layout (Pro and Business), subtasks in board cards, a configurable
+    five-tab mobile bar, completed recurring tasks kept visible in Today (Nov 27,
+    read).
+  - Microsoft To Do importer on all plans (about Nov 21, snippet; Microsoft
+    retires To Do on 2027-06-30).
+  - The free plan includes 10 AI task-capture sessions a month, Ramble included
+    (pricing read).
+- **Sources** (2026-12; pricing, the November update, the Comms FAQ and the 2026 changelog read, first 100K characters of the changelog only, covering Oct 22 to Nov 26; the rest snippet):
+  [November update](https://www.todoist.com/help/todoist/product-updates/november-2026-a-system-that-sticks-cGAcdTqXz) ·
+  [pricing](https://www.todoist.com/pricing) ·
+  [Comms FAQ](https://www.todoist.com/help/comms/get-started/todoist-comms-faq-rensoYRlR) ·
   [pricing update](https://www.todoist.com/help/articles/todoist-pro-pricing-update-in-2025-bxBvHZuJZ) ·
   [usage limits](https://www.todoist.com/help/articles/usage-limits-in-todoist-e5rcSY) ·
   [offline](https://todoist.com/help/articles/use-todoist-while-offline-4rbaZw) ·
@@ -325,36 +368,36 @@ v19.3.1 (2026-10-25) and is now in the baseline. Merged after v19.3.1, up to
 
 ### To Do List (Splend Apps)
 
-| #   | SP is           | Why                                                                                                                         |
-| --- | --------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Worse on phones | Voice entry, quick add from the notification bar, batch add, clipboard capture. Some 2026 reviews say 5.x removed quick add |
-| 2   | Better, by far  | Lists only; no documented subtasks, priorities or attachments; no manual reordering                                         |
-| 3   | Better          | Repeat rules are undocumented; reviews report finished recurring tasks coming back as overdue                               |
-| 4   | Better          | No calendar view; tasks sync with Google Tasks                                                                              |
-| 5   | Better, by far  | No planning features                                                                                                        |
-| 6   | Tie             | Reminders are read aloud; SP has exact alarms, an alarm style and Done/Snooze actions                                       |
-| 7   | Better, by far  | None                                                                                                                        |
-| 8   | Better, by far  | None                                                                                                                        |
-| 9   | Better          | Lists only                                                                                                                  |
-| 10  | —               | None                                                                                                                        |
-| 11  | Better          | Basic notes                                                                                                                 |
-| 12  | Tie             | Neither has collaboration                                                                                                   |
-| 13  | Better, by far  | None                                                                                                                        |
-| 14  | Tie             | Two-way Google Tasks sync                                                                                                   |
-| 15  | Better          | None                                                                                                                        |
-| 16  | Better          | Android only. Two widgets (a counter and a list) against SP's one                                                           |
-| 17  | Worse           | Simple and single-purpose. 2026 reviews complain about ads and glitches since 5.x                                           |
-| 18  | Mixed           | Google Tasks sync needs no setup on Android; SP syncs across every platform but asks you to pick a provider                 |
-| 19  | Better          | Shows ads. Its Data safety label says no data is collected, which is unusual for an ad-supported app (unverified)           |
-| 20  | Better          | Free with ads; one-time ad removal (price unverified); included in Play Pass                                                |
-| 21  | Tie             | None                                                                                                                        |
-| 22  | Better          | Limited theming                                                                                                             |
-| 23  | Worse, by far   | Nothing to learn                                                                                                            |
+| #   | SP is           | Why                                                                                                                                                                     |
+| --- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Worse on phones | Voice entry, quick add from the notification bar, batch add, clipboard capture. The 5.1.17 listing still advertises quick add; some reviews say it is gone (unverified) |
+| 2   | Better, by far  | Lists only; no documented subtasks, priorities or attachments; no manual reordering                                                                                     |
+| 3   | Better          | Repeat rules are undocumented; reviews report finished recurring tasks coming back as overdue                                                                           |
+| 4   | Better          | No calendar view; tasks sync with Google Tasks                                                                                                                          |
+| 5   | Better, by far  | No planning features                                                                                                                                                    |
+| 6   | Tie             | Reminders are read aloud; SP has exact alarms, an alarm style and Done/Snooze actions                                                                                   |
+| 7   | Better, by far  | None                                                                                                                                                                    |
+| 8   | Better, by far  | None                                                                                                                                                                    |
+| 9   | Better          | Lists only                                                                                                                                                              |
+| 10  | —               | None                                                                                                                                                                    |
+| 11  | Better          | Basic notes                                                                                                                                                             |
+| 12  | Tie             | Neither has collaboration                                                                                                                                               |
+| 13  | Better, by far  | None                                                                                                                                                                    |
+| 14  | Tie             | Two-way Google Tasks sync                                                                                                                                               |
+| 15  | Better          | None                                                                                                                                                                    |
+| 16  | Better          | Android only. Two widgets (a counter and a list) against SP's one                                                                                                       |
+| 17  | Worse           | Simple and single-purpose. 2026 reviews complain about ads and glitches since 5.x                                                                                       |
+| 18  | Mixed           | Google Tasks sync needs no setup on Android; SP syncs across every platform but asks you to pick a provider                                                             |
+| 19  | Better          | Shows ads. Its self-declared Data safety label says no data is collected or shared and offers no deletion request (read)                                                |
+| 20  | Better          | Free with ads; one-time ad removal (about US$3, unverified); included in Play Pass                                                                                      |
+| 21  | Slightly better | None. SP has an opt-in AI plugin that uses your own key                                                                                                                 |
+| 22  | Better          | Limited theming                                                                                                                                                         |
+| 23  | Worse, by far   | Nothing to learn                                                                                                                                                        |
 
 - **Ratings:**
-  - Google Play: 4.6 from about 933–960K reviews, 10M+ installs.
+  - Google Play: 4.6 from about 969K reviews, 10M+ installs (snippet).
   - AppBrain estimates about 41M installs.
-- **Developer:** Splend Apps, Poland. Version 5.1.15 (APKPure, read; 5.1.14 on 2026-10-13); listing updated 2026-10-19. Nothing but bug fixes since the 2026-10 snapshot.
+- **Developer:** Splend Apps, Poland. Version 5.1.17 (APKPure, read; 2026-11-30; 5.1.16 on 2026-11-10). Nothing but bug fixes since the 2026-10 snapshot.
 - **Market position:**
   - It has the most reviews of any dedicated to-do app on Play, but every major
     to-do app shows the same 10M+ install badge.
@@ -367,7 +410,7 @@ v19.3.1 (2026-10-25) and is now in the baseline. Merged after v19.3.1, up to
   - nothing to learn
   - widgets and a notification-bar entry keep it visible
   - free, and cross-promoted from a publisher with about 500M installs
-- **Sources** (2026-11, snippet; [APKPure](https://apkpure.com/to-do-list/com.splendapps.splendo) read for versions and features):
+- **Sources** (2026-12, snippet; [APKPure](https://apkpure.com/to-do-list/com.splendapps.splendo) read for versions and features, [Data safety](https://play.google.com/store/apps/datasafety?id=com.splendapps.splendo&hl=en) read):
   [Play](https://play.google.com/store/apps/details?id=com.splendapps.splendo) ·
   [AppBrain](https://www.appbrain.com/app/to-do-list/com.splendapps.splendo) ·
   [Galaxy Store](https://galaxystore.samsung.com/detail/com.splendapps.splendosum)
@@ -381,7 +424,7 @@ says which dimensions each group is scored on.
 | #   | Dimension                               | Toggl Track    | Clockify       | Sunsama        | Akiflow        | Motion         | Tasks.org | Vikunja | Things 3       |
 | --- | --------------------------------------- | -------------- | -------------- | -------------- | -------------- | -------------- | --------- | ------- | -------------- |
 | 4   | Calendar                                | —              | —              | Worse          | Worse          | Worse          | —         | —       | —              |
-| 5   | Daily planning and time-blocking        | —              | —              | Worse          | Worse          | Mixed          | —         | —       | —              |
+| 5   | Daily planning and time-blocking        | —              | —              | Slightly worse | Slightly worse | Mixed          | —         | —       | —              |
 | 7   | Time tracking: tracking tied to tasks   | Better         | Better         | Better         | Better, by far | Better         | Better    | Better  | —              |
 | 7   | Time tracking: time entries and editing | Worse          | Worse          | —              | —              | —              | —         | —       | —              |
 | 8   | Focus and breaks                        | Better         | Better         | —              | —              | —              | —         | —       | —              |
@@ -391,14 +434,16 @@ says which dimensions each group is scored on.
 
 - **Must be best, not yet met:**
   - **Time entries** (dimension 7): Toggl and Clockify record start and end times
-    on every entry and let you fix or add time in a timesheet or calendar (#6378,
-    #7888, #7890).
-  - **Daily planning** (dimension 5):
-    - Sunsama and Akiflow add weekly planning and review rituals, which SP doesn't
-      have.
+    on every entry and let you fix or add time in a timesheet or calendar (#7888,
+    #7890). SP's opt-in CalDAV session log (#11181) records real start and end
+    times outside the app only.
+  - **Daily planning** (dimension 5): now slightly worse against Sunsama and
+    Akiflow, no longer worse, because SP's weekly wrap-up shipped in v20.0.0.
     - All three planners sync calendars both ways with Google, Outlook and iCloud.
       SP does this for Google and CalDAV (iCloud included) through plugins; Outlook
       is read-only.
+    - Sunsama and Akiflow guide the daily plan and schedule a day in one step;
+      Sunsama added parallel tasks and non-blocking calendars in 2026-11.
 - **Met:**
   - privacy and price against all eight specialists
   - developer integrations against the five scored on it
@@ -409,24 +454,36 @@ says which dimensions each group is scored on.
 
 - **Toggl Track:**
   - "New Toggl" (formerly Toggl 2.0) became the flagship on 2026-09-08 (read).
-    Classic Track continues. Releases since are team features: capacity
-    management, forecasting, time accounting and shareable reports.
+    Classic Track continues. Team features since: capacity management,
+    forecasting, time accounting, shareable reports, admin-submitted timesheets
+    (2026-11-02), EU data hosting (2026-11-03).
+  - Features for one person (read): My Activity (2026-10-22) turns recorded
+    desktop activity into draft time entries to confirm; it stays on the device
+    for 30 days unless the beta Auto mode sends it to Toggl AI. Planned tasks
+    appear in Google or Outlook Calendar as focus blocks, and Toggl AI builds
+    reports from a plain-language request (2026-11-19). A Toggl MCP server is
+    listed on the pricing page.
   - Paid Starter is US$9–12 per user per month, Premium US$16–24 (read). The free
-    plan is shown as up to 3 users on the pricing FAQ; third-party pages still say
-    5 (conflict).
-  - The new iOS app is rated 3.6 from 8 ratings (snippet), so "mature mobile
-    apps" holds for Classic Track only.
-  - No Linux desktop app.
+    plan covers up to 3 users; the 5 users on third-party pages belonged to the
+    Classic Track free plan (read).
+  - The new iOS app is rated 4.5 from 71 US ratings (read, 2026-12); the Android
+    app was rebuilt in 2026-11 (snippet).
+  - No Linux desktop app (desktop docs read); the new desktop app tracks offline
+    since 1.12.
 - **Clockify:**
   - Activity monitoring launched in 2026-09 (read): a desktop agent records apps,
     sites, input activity and optional screenshots. It is on Pro (US$7.99–9.99),
     visible to admins only, so it is outside the personal target.
+  - 2026-11 releases are team and admin features: per-seat add-on pricing,
+    timesheet approval changes, dashboards filtered by user and exported as PDF
+    (read). An official MCP server has a help page marked "coming soon" (read).
   - Plans (read): Basic US$3.99–4.99, Standard 5.49–6.99, Pro 7.99–9.99,
     Enterprise 11.99–14.99 per user per month.
-  - The free plan was cut (2026-04-21 comes from a snippet; the help page gives no
-    date): up to 5 users, PDF-only exports, a
-    31-day report range, and billable rates and estimates moved to paid plans.
-  - Paid plans start at US$3.99 per user per month.
+  - The free plan was cut (announced 2026-04-21 per a third party, read; the
+    official page is undated): up to 5 users, PDF-only exports, a 31-day report
+    range, 30 API requests per hour, and billable rates and estimates moved to
+    paid plans.
+  - iOS app 4.6 from 4.7K ratings (read, 2026-12).
 - **Both:**
   - Account required.
   - Neither can run several timers at once, so #5832 is not a gap against them.
@@ -440,91 +497,124 @@ says which dimensions each group is scored on.
   - idle detection on Wayland
 - **They are better:**
   - start and end times on every entry, and timesheet and calendar editing
-  - automatic tracking of apps, sites and calendar events (SP's alpha App Auto
-    Track plugin only suggests a task from the active window)
+  - automatic tracking of apps, sites and calendar events, and Toggl's drafts
+    from recorded activity (SP's alpha App Auto Track plugin only suggests a task
+    from the active window)
   - a timer button in about 150 (Toggl) or 100 (Clockify) websites
   - billable rates, for client billing (outside the [target](README.md#target))
   - mature mobile apps
-- **Sources** (2026-11, read unless marked):
+- **Sources** (2026-12, read unless marked):
   [Toggl pricing](https://toggl.com/pricing) · [Toggl product updates](https://toggl.com/product) ·
-  [Toggl extension](https://github.com/toggl/track-extension) (read) ·
+  [Toggl My Activity](https://docs.toggl.com/my-activity) ·
+  [Toggl desktop app](https://docs.toggl.com/toggl-2-0-desktop-app) ·
+  [Toggl iOS](https://apps.apple.com/us/app/toggl-track-time-plan-work/id6746402581) ·
+  [Toggl extension](https://github.com/toggl/track-extension) (2026-11; blocked in 2026-12) ·
   [Clockify pricing](https://clockify.me/pricing) · [Clockify what's new](https://clockify.me/help/whats-new) ·
   [Clockify free-plan changes](https://clockify.me/help/administration/updates-to-clockify-free-plan) ·
-  [Clockify extension](https://github.com/clockify/browser-extension) (read)
+  [Clockify MCP](https://clockify.me/help/integrations-and-add-ons/use-clockify-mcp-server-to-connect-to-ai-agent) ·
+  [Clockify iOS](https://apps.apple.com/us/app/clockify-time-tracker/id1304431926) ·
+  [Clockify extension](https://github.com/clockify/browser-extension) (2026-11)
 
 ### Daily planners: Sunsama, Akiflow, Motion
 
-- **Price** (read 2026-11; none has a free tier):
+- **Price** (read 2026-12; none has a free tier):
   - Sunsama: US$22 per month, or US$17 per month billed yearly. 14-day trial.
-  - Akiflow: one Pro plan, US$34 per month, or US$19 per month billed yearly. The
-    AI Meeting Assistant costs US$19 more.
+    Custom-priced Enterprise plan.
+  - Akiflow: one Pro plan, US$34 per month, or US$19 per month billed yearly.
+    7-day trial, card required. The AI Meeting Assistant is an add-on; its price
+    is no longer listed.
   - Motion: Pro AI US$19 per seat (teams, annual) or US$29 (individual, annual),
-    about US$49 on individual monthly billing (snippet); Business AI US$29–39. AI
-    credit limits apply; 7-day trial.
+    US$49 on individual monthly billing; Business AI US$29–39 annual, US$49–69
+    monthly. 7,500 or 15,000 AI credits per seat per month. The trial length is
+    not stated.
 - **Sunsama:**
-  - Guided daily planning and shutdown, weekly planning and a weekly review.
+  - Guided daily planning and shutdown, weekly planning, a weekly review and a
+    "This week" objectives page with automatic task linking (2026-11-17).
   - Rule-based auto-scheduling that asks "Overcommitted?" when the day is full.
-  - Two-way calendar sync with Google, Outlook and iCloud; CalDAV opened to all
-    users in 2026-10 (read).
+    Parallel tasks share a time block and count once in the workload, and their
+    timers split elapsed time (2026-11-10, 11-12).
+  - Two-way calendar sync with Google, Outlook, iCloud and CalDAV; calendars can
+    be marked non-blocking (2026-11-16).
   - Sunny, an AI assistant included in Pro, and Autoplan, which builds a day from
-    a braindump. A hosted MCP server with OAuth.
+    a braindump. A hosted MCP server with OAuth; since 2026-11 any app with an
+    MCP server can connect to Sunny, and assistants can edit weekly objectives.
+    "Agent Delegation" (beta, Mac) links coding-agent threads to tasks.
   - Integration previews 2.0 (2026-10-30): most fields of a connected task are
     editable and sync back, but Jira descriptions and many GitHub fields stay
     read-only.
-  - Jira status is written back. GitHub is read-only, there is no GitLab, and
-    tracked time is not sent back to the source tool.
-  - No offline mode.
+  - Jira status is written back. GitHub labels can be edited, but completing a
+    task does not change the issue; there is no GitLab, and tracked time is not
+    sent back to the source tool.
+  - Planned versus actual time by month and CSV export (2026-11-30).
+  - No offline mode on desktop or web; a mobile offline mode exists only when an
+    organization enables it (read).
 - **Akiflow:**
   - Universal inbox from Gmail, Slack and Teams.
   - Daily and weekly planning and shutdown rituals.
-  - Two-way sync with Jira Cloud and GitHub (not re-verified).
-  - 2026-10-08 (release 2.83): two-way iCloud Calendar sync, Travel Time blocks
-    with leave-by reminders, an Apple Watch app. Task attachments (2026-09-24).
+  - Two-way sync with Jira (title, dates, done) and GitHub (title, done; closing
+    the issue), read. GitHub import filtered by label or milestone (2.85).
+  - 2.85 (2026-11-05): "Lock on another calendar" copies events as Busy to up to
+    four other calendars, month view on mobile, a Wear OS app, and an AI planning
+    preference that connected assistants can read. 2.86 (2026-11-19): a Files
+    view, Zapier triggers, more MCP tools.
   - An MCP connector for Claude, ChatGPT and Cursor, included in paid plans.
-  - Not re-verified: no GitLab, no per-task timer, no Linux app.
+  - Read in 2026-12: no GitLab, no per-task timer (the focus timer follows the
+    first open task on Today), no Linux app.
 - **Motion:**
   - Continuous AI auto-scheduling with deadline estimates and overbooking
     warnings.
-  - No native developer integrations.
+  - No native developer integrations and no official MCP server; the public API
+    is rate-limited.
   - Now a work-management suite: docs, chat, an AI note-taker, and on Business
-    time tracking and Gantt. No public changelog (404).
+    time tracking and Gantt. No public changelog (404) and no dated release
+    found for 2026-11.
   - Users complain that the plan "keeps reshuffling itself".
 - **SP better:**
   - GitLab, Gitea, Redmine, OpenProject and Azure DevOps
-  - writes back to GitHub, which Sunsama doesn't
+  - writes done state back to GitHub, which Sunsama doesn't
   - worklog upload
   - real time tracking
   - a day-by-day capacity view in the planner
   - free, offline and Linux
 - **They are better:**
-  - weekly rituals (SP's "Finish the week" is on `master`, unreleased)
   - two-way Outlook sync
-  - one-key auto-scheduling
+  - one-key auto-scheduling, and Sunsama's parallel tasks
   - email and chat as task sources
-- **Sources** (2026-11; Sunsama and Akiflow changelogs and pricing, Motion pricing read; the rest snippet):
+- **Sources** (2026-12; Sunsama and Akiflow changelogs, help pages and pricing, Motion pricing and integrations read; the rest snippet):
   [Sunsama changelog](https://sunsama.canny.io/changelog) ·
+  [Sunsama parallel tasks](https://sunsama.canny.io/changelog/parallel-tasks) ·
+  [Sunsama weekly objectives](https://sunsama.canny.io/changelog/improved-weekly-objectives) ·
   [Sunsama pricing](https://www.sunsama.com/pricing) ·
+  [Sunsama mobile settings](https://help.sunsama.com/docs/settings/mobile-settings/) ·
   [Akiflow changelog](https://product.akiflow.com/changelog) ·
   [Akiflow pricing](https://akiflow.com/pricing) ·
+  [Akiflow download](https://akiflow.com/download) ·
+  [Akiflow focus timer](https://product.akiflow.com/en/help/articles/0258393-focus-timer) ·
+  [Akiflow GitHub](https://product.akiflow.com/en/help/articles/5162538-github) ·
+  [Akiflow Jira](https://product.akiflow.com/en/help/articles/5520196-jira) ·
   [Motion pricing](https://www.usemotion.com/pricing) ·
   [Sunsama daily planning](https://help.sunsama.com/docs/daily-planning) ·
   [Sunsama auto-scheduling](https://help.sunsama.com/docs/timeboxing-auto-scheduling) ·
   [Sunsama GitHub](https://help.sunsama.com/docs/github-integration) ·
   [Akiflow rituals](https://akiflow.featurebase.app/en/help/articles/0805246-rituals) ·
-  [Akiflow Jira](https://akiflow.featurebase.app/en/changelog/boom-jira-software-cloud-2-ways-sync-integration) ·
   [Motion integrations](https://www.usemotion.com/help/settings/integrations/reference-integrations/native-integrations)
 
 ### Privacy-first: Tasks.org, Vikunja, Things 3
 
-- **Tasks.org** (GPL-3.0, Android; desktop early access since 2026-04, with a beta
-  channel and signed Windows builds since 15.13 on 2026-10-13):
+- **Tasks.org** (GPL-3.0, Android; desktop early access since 2026-04, with
+  Android, Windows, macOS and Linux builds in each release; latest 15.14.2 on
+  2026-11-30):
   - **SP better:**
     - SP has no telemetry in any build. Tasks.org's Play flavour includes Firebase
       Crashlytics and PostHog, on by default (read: `app/build.gradle.kts`,
-      `Preferences.kt`); its F-Droid flavour has none. Desktop is unverified.
+      `Preferences.kt`); its F-Droid flavour has none. The desktop app sends
+      PostHog events (app opened, task added or completed, exceptions) with an
+      anonymous install ID, on by default with an opt-out (read:
+      `PostHogReporting.kt`).
     - Tasks.org Cloud has no end-to-end encryption.
-    - On Play, CalDAV sync costs from US$0.99/yr, and that tier includes the
-      desktop app (read, 2026-11).
+    - CalDAV sync costs from US$0.99/yr (name your price), and that tier includes
+      the desktop app; Tasks.org Cloud is US$29.99/yr (read, 2026-12). Since 15.14
+      (2026-11-13) Desktop and F-Droid users can pay by card.
   - **Tasks.org better:**
     - Its data is iCalendar, which any CalDAV client opens, with DAVx⁵ and EteSync
       support.
@@ -535,68 +625,76 @@ says which dimensions each group is scored on.
   - **SP better:**
     - Vikunja is server-first, with no offline mode and no end-to-end encryption.
     - Time tracking is Pro only, self-hosted only, and Pro is a private beta behind
-      a waitlist (read, 2026-11).
-    - The mobile app is alpha; there is no official iOS app.
+      a waitlist (read, 2026-12).
+    - The official app is rough and there is no official iOS app. A replacement
+      Android app that works offline was announced on 2026-11-23; its beta has
+      not opened yet (read).
   - **Vikunja better:**
     - Multi-user self-hosting with a CalDAV endpoint.
     - Full ZIP export including attachments, and a generic CSV importer.
-    - 2.7.0 (2026-10-02, read) added a built-in MCP server with read-only tokens;
-      2.7.1 (2026-10-20) fixed 41 security advisories.
+    - 2.7.0 (2026-10-02, read) added a built-in MCP server with read-only tokens.
+      2.8.0 (2026-11-05, read) added a 30-day trash with restore and fixed 19
+      security issues.
 - **Things 3:** Apple only; syncing needs a free Things Cloud account. The vendor
   page (read) lists encryption in transit and at rest and does not mention
-  end-to-end encryption. No built-in standard export was found (unverified). It
+  end-to-end encryption. There is no export command; the vendor documents a raw
+  SQLite database copy, print to PDF on Mac, AppleScript and Shortcuts (read). It
   is better on native polish: 3.25 (2026-10-21) added the iPhone Duo layout,
-  windows and keyboard shortcuts; 3.23 reworked repeating to-dos. Mac is US$49.99
-  (read).
+  windows and keyboard shortcuts; Mac 3.25 (2026-11-24) added touch gestures for
+  touchscreen Macs. Mac is US$49.99 (read; 30% off until 2026-11-30).
 - **Ideas worth checking against the principles:**
   - DAVx⁵ through Android's tasks provider, as Tasks.org does. This is a narrower
     route to #2719 than full two-way CalDAV.
   - A "what syncs on each backend" table in the docs.
   - An Exodus Privacy report for each SP build, as proof that there are no
     trackers.
-- **Sources** (2026-11, read unless marked; Tasks.org changelog and pricing, Vikunja changelog and Pro page, Things release notes read):
+- **Sources** (2026-12, read unless marked; Tasks.org changelog, releases and pricing, Vikunja changelog, Pro and pricing pages, Things release notes and export page read):
   [Tasks.org changelog](https://github.com/tasks/tasks/blob/main/CHANGELOG.md) ·
+  [Tasks.org releases](https://api.github.com/repos/tasks/tasks/releases) ·
   [Tasks.org pricing](https://tasks.org/pricing) ·
-  [Vikunja 2.7.0](https://vikunja.io/changelog/vikunja-2.7.0-was-released/) ·
+  [Tasks.org desktop telemetry](https://github.com/tasks/tasks/blob/main/composeApp/src/desktopMain/kotlin/org/tasks/analytics/PostHogReporting.kt) ·
+  [F-Droid](https://f-droid.org/en/packages/org.tasks/) ·
+  [Vikunja 2.8.0](https://vikunja.io/changelog/vikunja-2.8.0-was-released/) ·
+  [Vikunja Android app](https://github.com/go-vikunja/app/issues/1) ·
   [Vikunja Pro](https://vikunja.io/pro) ·
+  [Vikunja pricing](https://vikunja.io/pricing) ·
   [Things release notes](https://culturedcode.com/things/support/articles/2409121/) ·
+  [Things Mac release notes](https://culturedcode.com/things/support/articles/1100684/) ·
+  [Things export](https://culturedcode.com/things/support/articles/2982272/) ·
   [Tasks.org sync](https://github.com/tasks/docs/blob/main/docs/sync.md) ·
   [Tasks.org build](https://github.com/tasks/tasks/blob/main/app/build.gradle.kts) ·
   [Exodus](https://reports.exodus-privacy.eu.org/en/reports/search/org.tasks/)
-  (snippet; 503 in 2026-11) ·
+  (snippet; unreadable in 2026-11 and 2026-12) ·
   [Vikunja import and export](https://github.com/go-vikunja/website/blob/main/src/content/help/import-and-export.mdx) ·
-  [Vikunja pricing](https://github.com/go-vikunja/website/blob/main/src/pages/pricing.astro) ·
   [Things Cloud](https://culturedcode.com/things/support/articles/2803586/)
 
 ## Gaps
 
 Gaps where SP misses its group's bar, in the order the 2026-10 comparison ranked
 them; the last three rows were added in review, unranked. Rows whose gap a release
-closed (Android app-icon shortcuts, priority in the add-task syntax, dates in the
-user's language, all in v19.3.0) are removed; the Capture and Platforms verdicts
-stand for the remaining gaps. A row is a prompt, not a
-plan: it still has to pass
+closed are removed: Android app-icon shortcuts, priority in the add-task syntax
+and dates in the user's language (v19.3.0); adding a task from the Android
+widget, weekly planning and review, and saved filters (v20.0.0). The Capture,
+Platforms and Organization verdicts stand for the remaining gaps. A row is a
+prompt, not a plan: it still has to pass
 [Does it earn its place?](../feature-review-guide.md#does-it-earn-its-place).
 Status values are defined in [README.md](README.md#monthly-refresh) (step 4).
 
-| Gap                                                          | #     | Who has it                                            | Issue                                                             | Status (2026-11)                                                          |
-| ------------------------------------------------------------ | ----- | ----------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Sync trust: data-loss reports, whole-dataset conflict dialog | 18    | TickTick, Todoist                                     | #10393 (#7892, #9256 closed); open reports #11049, #11184, #11344 | Partly released v19.3.0 (#10847, #10855); more on master (#11330, #11171) |
-| Add a task from the Android widget                           | 1, 16 | TickTick, Todoist, To Do List                         | #5139 (closed)                                                    | On master (#11317); draft PR #10612 is superseded                         |
-| Multiple reminders per task                                  | 6     | TickTick, Todoist                                     | #4331                                                             | —                                                                         |
-| Two-way Outlook sync; creating CalDAV tasks                  | 4     | Todoist, planners (Outlook); Tasks.org (CalDAV tasks) | #3938, #2719 (#5001 closed as covered by the calendar plugins)    | Partly released v19.3.0 (#10991, #10989: CalDAV tasks)                    |
-| Mobile UI refresh                                            | 17    | TickTick, Todoist                                     | #9225, #4864, #7637                                               | Partly released v19.3.0 (#10975, #10990, #10992)                          |
-| Start and end times per entry, timesheet editing             | 7     | Toggl Track, Clockify                                 | #7888, #7890 (#6378 closed)                                       | Partly on master (#11181: opt-in CalDAV event log)                        |
-| Weekly planning and review                                   | 5     | Sunsama, Akiflow                                      | none                                                              | On master (#11259, "Finish the week")                                     |
-| Nested subtasks                                              | 2     | TickTick, Todoist, Tasks.org                          | #2657                                                             | —                                                                         |
-| iOS home-screen widget                                       | 16    | TickTick, Todoist                                     | #6373                                                             | —                                                                         |
-| Quick add from a notification                                | 1     | To Do List                                            | none                                                              | —                                                                         |
-| Voice capture                                                | 1     | TickTick, Todoist, To Do List                         | none                                                              | —                                                                         |
-| Location reminders                                           | 6     | TickTick, Todoist, Tasks.org                          | #5336                                                             | Proposal ([plan](../long-term-plans/location-based-reminders.md))         |
-| Watch apps                                                   | 16    | TickTick, Todoist, Tasks.org                          | none                                                              | —                                                                         |
-| First run: time to first task, learning curve                | 23    | TickTick, Todoist, To Do List                         | #8824                                                             | Partly released v19.3.0 (#10913); more on master (#11315)                 |
-| Saved filters                                                | 2     | TickTick, Todoist                                     | #10347                                                            | PR open (#11349)                                                          |
-| Focus: strict mode, focus across devices                     | 8     | TickTick                                              | none                                                              | —                                                                         |
+| Gap                                                          | #   | Who has it                                            | Issue                                                          | Status (2026-12)                                                                 |
+| ------------------------------------------------------------ | --- | ----------------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Sync trust: data-loss reports, whole-dataset conflict dialog | 18  | TickTick, Todoist                                     | #10393 (#11184, #11344 closed); open report #11049             | Partly released v20.2.0 (#10847, #10855, #11330, #11171, #11380, #11884, #11726) |
+| Multiple reminders per task                                  | 6   | TickTick, Todoist                                     | #4331                                                          | —                                                                                |
+| Two-way Outlook sync; creating CalDAV tasks                  | 4   | Todoist, planners (Outlook); Tasks.org (CalDAV tasks) | #3938, #2719 (#5001 closed as covered by the calendar plugins) | Partly released v19.3.0 (#10991, #10989: CalDAV tasks)                           |
+| Mobile UI refresh                                            | 17  | TickTick, Todoist                                     | #9225, #7637 (#4864 closed as not planned)                     | Partly released v20.2.0 (#10975, #10990, #10992, #11640, #11452)                 |
+| Start and end times per entry, timesheet editing             | 7   | Toggl Track, Clockify                                 | #7888, #7890 (#6378 closed)                                    | Partly released v20.0.0 (#11181: opt-in CalDAV event log)                        |
+| Nested subtasks                                              | 2   | TickTick, Todoist, Tasks.org                          | #2657 (closed as not planned 2026-11-06)                       | — (declined; needs new evidence)                                                 |
+| iOS home-screen widget                                       | 16  | TickTick, Todoist                                     | #6373                                                          | — (PR #11346 is a badge, not a widget)                                           |
+| Quick add from a notification                                | 1   | To Do List                                            | none                                                           | —                                                                                |
+| Voice capture                                                | 1   | TickTick, Todoist, To Do List                         | none                                                           | —                                                                                |
+| Location reminders                                           | 6   | TickTick, Todoist, Tasks.org                          | #5336                                                          | Proposal ([plan](../long-term-plans/location-based-reminders.md))                |
+| Watch apps                                                   | 16  | TickTick, Todoist, Tasks.org, Akiflow                 | none                                                           | —                                                                                |
+| First run: time to first task, learning curve                | 23  | TickTick, Todoist, To Do List                         | #8824                                                          | Partly released v20.2.0 (#10913, #11315, #12051)                                 |
+| Focus: strict mode, focus across devices                     | 8   | TickTick                                              | none                                                           | —                                                                                |
 
 ## Speed benchmark
 
