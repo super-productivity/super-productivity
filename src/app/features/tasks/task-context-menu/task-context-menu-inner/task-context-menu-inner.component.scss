@@ -3,33 +3,68 @@
 @use '../../shared-tag-project-styles';
 @use '../../menu-item-styles';
 
+// Date, priority and tags rows. The bottom border separates them from the
+// list like the menu's dividers, with their color and spacing
+// (`.mat-menu-grouped` sets the color, and hides a divider right after the
+// rows).
+.quick-rows {
+  position: relative;
+  padding-bottom: var(--s-half);
+  margin-bottom: var(--s-half);
+  border-bottom: 1px solid var(--mat-menu-divider-color);
+}
+
+// Zero-height menu items that ArrowUp/Down land on and that pass focus into
+// the row after them (`focusQuickAccessRow`).
+.quick-row-anchor {
+  position: absolute;
+  height: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+
+// Five equal columns in both rows, so the priority options sit under the
+// first four date options. Little padding and gap: every column a caption
+// can use ("Next week" on one line) is taken from them.
 .quick-access {
-  @include quickAccessRow;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--s-quarter);
+  padding: var(--s-quarter) var(--s-half);
+}
 
-  > button {
-    @include quickAccessBtn(var(--state-hover));
-  }
+// The datetime picker's captioned buttons, rounded here: no separators
+// between them, and the pressed one is tinted. 52px fits a caption that
+// wraps to two lines, so the rows keep their height (56px) in long locales
+// and leave Delete on a 360x800 phone screen (e2e touch-menus).
+.quick-option {
+  @include quickAccessBtn(var(--state-hover));
+  min-height: 52px;
+  padding: 0;
+  border-radius: var(--s);
 
-  // The task's current priority.
-  > button[aria-pressed='true'] {
+  // Full ink as well as the tint, so the pressed option stands apart from
+  // the hover and touch-down tint next to it.
+  &[aria-pressed='true'] {
     background-color: var(--state-selected);
+
+    > mat-icon {
+      color: var(--text-color);
+    }
   }
 
-  // Stacked rows' columns differ (dates 5, priority 4); behind a hairline they
-  // read as one misaligned grid. This 1px plus the row above's bottom border
-  // makes a 2px line.
-  & ~ .quick-access {
-    border-top: 1px solid var(--extra-border-color);
+  // Its icon box, like a mat-icon's, so every caption starts at one height.
+  > task-priority-indicator {
+    height: 20px;
   }
 }
 
-.quick-access-label {
+// Smaller than the picker's, to fit a fifth of the menu.
+.quick-option-caption {
   @include quickAccessLabel;
-}
-
-.label {
-  display: block;
-  text-align: center;
+  font-size: var(--font-size-xs);
 }
 
 [mat-menu-item] {
@@ -46,27 +81,12 @@
   }
 }
 
-// The "Toggle tags" entry as a line of tag chips. It keeps a menu item's icon
-// column so it reads as one of the rows, not as a toolbar.
+// Tag chips, then the item that opens the full list. The first chip starts
+// where the first option does, its dot where the list's icons do.
 .tag-line {
   display: flex;
-  align-items: stretch;
-
-  > mat-icon {
-    flex: none;
-    align-self: center;
-    margin-inline: var(--mat-menu-item-leading-spacing, 12px)
-      var(--mat-menu-item-spacing, 12px);
-    // Same matched 20px set as the other icons of the grouped menu.
-    font-size: 20px;
-    width: 20px;
-    height: 20px;
-    color: var(--mat-menu-item-icon-color);
-
-    @include mq(xs, max) {
-      margin-inline-end: 12px;
-    }
-  }
+  height: var(--s6);
+  padding-inline-start: var(--s-half);
 }
 
 .tag-chips {
@@ -80,8 +100,6 @@
   overflow: hidden;
   contain: size;
   gap: 0 var(--s-half);
-  // The first pill's padding would push its name off the label column.
-  margin-inline-start: calc(-1 * var(--s));
 
   > button {
     display: flex;
@@ -108,7 +126,14 @@
       outline-offset: calc(-1 * var(--focus-ring-width));
     }
 
-    &:hover > .tag-chip,
+    // Hover only where a pointer can hover: touch keeps `:hover` on the last
+    // tapped chip, so a chip just taken off the task would still look on it.
+    @media (hover: hover) {
+      &:hover > .tag-chip {
+        background-color: var(--state-hover);
+      }
+    }
+
     &:active > .tag-chip {
       background-color: var(--state-hover);
     }
@@ -125,7 +150,8 @@
   align-items: center;
   gap: var(--s-half);
   min-width: 0;
-  height: var(--s3);
+  // A Material button's height.
+  height: 36px;
   padding: 0 var(--s);
   border-radius: var(--s3);
   font-size: var(--font-size-sm);
@@ -150,8 +176,10 @@
   @include truncateText();
 }
 
-// Opens the full list; takes only the room its hint and arrow need.
+// Opens the full list; takes only the room its hint and arrow need, and the
+// row's height rather than a menu item's.
 .tag-line-more {
   flex: none;
   width: auto;
+  min-height: 0;
 }

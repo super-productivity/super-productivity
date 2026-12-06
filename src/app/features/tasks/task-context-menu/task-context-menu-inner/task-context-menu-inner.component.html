@@ -16,105 +16,201 @@
   "
   (close)="onClose()"
 >
-  <div
-    mat-menu-item
-    style="height: 0; padding: 0; margin: 0; border: none; min-height: 0"
-    (focus)="focusQuickAccessRow($event)"
-  ></div>
-
-  <div
-    class="quick-access"
-    (keydown)="quickAccessKeydown($event)"
-  >
-    <button
-      type="button"
-      (click)="quickAccessBtnClick(1)"
-      [matTooltip]="T.F.TASK.D_SCHEDULE_TASK.QA_TODAY | translate"
+  <!-- Date, priority and tags: one-click rows. Each option has a caption
+       under its icon, and the captions name the rows. Every row follows a
+       zero-height menu item, which ArrowUp/Down land on and which passes focus
+       into the row. A click between a row's options stays in the menu, and
+       so do the tag line's chips. -->
+  <div class="quick-rows">
+    <div
+      mat-menu-item
+      class="quick-row-anchor"
+      (focus)="focusQuickAccessRow($event)"
+    ></div>
+    <div
+      class="quick-access"
+      role="group"
+      [attr.aria-label]="T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE | translate"
+      (click)="keepMenuOpenOnRowClick($event)"
+      (keydown)="quickAccessKeydown($event)"
     >
-      <mat-icon aria-hidden="true">wb_sunny</mat-icon>
-      <span class="quick-access-label">{{ T.G.TODAY | translate }}</span>
-    </button>
-    <button
-      type="button"
-      (click)="quickAccessBtnClick(2)"
-      [matTooltip]="T.F.TASK.D_SCHEDULE_TASK.QA_TOMORROW | translate"
-    >
-      <mat-icon aria-hidden="true">wb_twilight</mat-icon>
-      <span class="quick-access-label">{{ tomorrowLabel }}</span>
-    </button>
-    <button
-      type="button"
-      (click)="quickAccessBtnClick(3)"
-      [matTooltip]="T.F.TASK.D_SCHEDULE_TASK.QA_NEXT_WEEK | translate"
-    >
-      <mat-icon aria-hidden="true">next_week</mat-icon>
-      <span class="quick-access-label">{{ nextWeekLabel }}</span>
-    </button>
-    <button
-      type="button"
-      [matTooltip]="
-        (task.dueWithTime || task.dueDay
-          ? (T.F.TASK.CMP.EDIT_SCHEDULED | translate)
-          : (T.F.TASK.CMP.SCHEDULE | translate)) +
-        (kb.taskSchedule ? ' [' + kb.taskSchedule + ']' : '')
-      "
-      (click)="scheduleTask()"
-    >
-      <mat-icon aria-hidden="true">today</mat-icon>
-      <span class="quick-access-label">{{
-        T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE | translate
-      }}</span>
-    </button>
-
-    @if (task.dueWithTime || task.dueDay) {
+      <!-- The day the task is due on is pressed, like the current priority.
+           The tooltip names the day, which the caption doesn't. -->
+      @for (quickDate of quickDates; track quickDate.item) {
+        <button
+          class="quick-option"
+          type="button"
+          matRipple
+          [attr.aria-pressed]="activeQuickDate === quickDate.item"
+          [matTooltip]="quickDate.dayStr"
+          (click)="quickAccessBtnClick(quickDate.item)"
+        >
+          <mat-icon aria-hidden="true">{{ quickDate.icon }}</mat-icon>
+          <span class="quick-option-caption">{{ quickDate.labelKey | translate }}</span>
+        </button>
+      }
       <button
+        class="quick-option"
         type="button"
-        (click)="unscheduleTask()"
-        [matTooltip]="T.F.TASK.CMP.UNSCHEDULE_TASK | translate"
+        matRipple
+        [matTooltip]="
+          (task.dueWithTime || task.dueDay
+            ? (T.F.TASK.CMP.EDIT_SCHEDULED | translate)
+            : (T.F.TASK.CMP.SCHEDULE | translate)) +
+          (kb.taskSchedule ? ' [' + kb.taskSchedule + ']' : '')
+        "
+        (click)="scheduleTask()"
       >
-        <mat-icon aria-hidden="true">event_busy</mat-icon>
-        <span class="quick-access-label">{{ T.G.CLEAR | translate }}</span>
-      </button>
-    }
-  </div>
-
-  <!-- Zero-height menu item: lets ArrowUp/Down reach the row below. -->
-  <div
-    mat-menu-item
-    style="height: 0; padding: 0; margin: 0; border: none; min-height: 0"
-    (focus)="focusQuickAccessRow($event)"
-  ></div>
-  <div
-    class="quick-access"
-    role="group"
-    [attr.aria-label]="T.F.TASK.CMP.PRIORITY | translate"
-    (keydown)="quickAccessKeydown($event)"
-  >
-    <!-- None is always shown, so the levels keep their place between tasks.
-         A dash, not ×: an × in a menu reads as "close". -->
-    <button
-      type="button"
-      [attr.aria-pressed]="!priority"
-      (click)="setPriority(null)"
-    >
-      <mat-icon aria-hidden="true">remove</mat-icon>
-      <span class="quick-access-label">{{ T.F.TASK.CMP.PRIORITY_NONE | translate }}</span>
-    </button>
-    @for (level of PRIORITY_LEVELS; track level) {
-      <button
-        type="button"
-        [attr.aria-pressed]="priority === level"
-        (click)="setPriority(level)"
-      >
-        <task-priority-indicator
-          [priority]="level"
-          aria-hidden="true"
-        ></task-priority-indicator>
-        <span class="quick-access-label">{{
-          PRIORITY_LABEL_KEY[level] | translate
+        <mat-icon aria-hidden="true">today</mat-icon>
+        <span class="quick-option-caption">{{
+          T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE | translate
         }}</span>
       </button>
-    }
+      @if (task.dueWithTime || task.dueDay) {
+        <button
+          class="quick-option"
+          type="button"
+          matRipple
+          [matTooltip]="
+            (T.F.TASK.CMP.UNSCHEDULE_TASK | translate) +
+            (kb.taskUnschedule ? ' [' + kb.taskUnschedule + ']' : '')
+          "
+          (click)="unscheduleTask()"
+        >
+          <mat-icon aria-hidden="true">event_busy</mat-icon>
+          <span class="quick-option-caption">{{ T.G.CLEAR | translate }}</span>
+        </button>
+      }
+    </div>
+
+    <div
+      mat-menu-item
+      class="quick-row-anchor"
+      (focus)="focusQuickAccessRow($event)"
+    ></div>
+    <div
+      class="quick-access"
+      role="group"
+      [attr.aria-label]="T.F.TASK.CMP.PRIORITY | translate"
+      (click)="keepMenuOpenOnRowClick($event)"
+      (keydown)="quickAccessKeydown($event)"
+    >
+      <!-- None is always shown, so the levels keep their place between tasks.
+           A dash, not ×: an × in a menu reads as "close". -->
+      <button
+        class="quick-option"
+        type="button"
+        matRipple
+        [attr.aria-pressed]="!priority"
+        (click)="setPriority(null)"
+      >
+        <mat-icon aria-hidden="true">remove</mat-icon>
+        <span class="quick-option-caption">{{
+          T.F.TASK.CMP.PRIORITY_NONE | translate
+        }}</span>
+      </button>
+      @for (level of PRIORITY_LEVELS; track level) {
+        <button
+          class="quick-option"
+          type="button"
+          matRipple
+          [attr.aria-pressed]="priority === level"
+          (click)="setPriority(level)"
+        >
+          <task-priority-indicator
+            [priority]="level"
+            aria-hidden="true"
+          ></task-priority-indicator>
+          <span class="quick-option-caption">{{
+            PRIORITY_LABEL_KEY[level] | translate
+          }}</span>
+        </button>
+      }
+    </div>
+
+    <div
+      mat-menu-item
+      class="quick-row-anchor"
+      (focus)="focusQuickAccessRow($event)"
+    ></div>
+    <!-- One-click tags (the task's own first, then the most used). Chips
+         toggle and keep the menu open; only the trailing item opens the full
+         list, so hovering a chip doesn't. -->
+    <div
+      class="tag-line"
+      (click)="$event.stopPropagation()"
+    >
+      <div
+        class="tag-chips"
+        role="group"
+        [attr.aria-label]="T.F.TASK.CMP.TOGGLE_TAGS | translate"
+        (keydown)="quickAccessKeydown($event)"
+      >
+        @for (quickTag of quickTags; track quickTag.tag.id) {
+          <button
+            #chipBtn
+            type="button"
+            [attr.aria-pressed]="task.tagIds.includes(quickTag.tag.id)"
+            (click)="toggleTag(quickTag.tag.id)"
+          >
+            <!-- The pill sits inside a full-height button: a 48px tap target.
+                 A press anywhere on the button ripples inside the pill. -->
+            <span
+              class="tag-chip"
+              matRipple
+              [matRippleTrigger]="chipBtn"
+            >
+              @if (!quickTag.tag.icon) {
+                <span
+                  class="tag-chip-dot"
+                  [style.background]="quickTag.tag.color || quickTag.tag.theme?.primary"
+                ></span>
+              } @else if (quickTag.isEmojiIcon) {
+                <span aria-hidden="true">{{ quickTag.tag.icon }}</span>
+              } @else {
+                <mat-icon
+                  aria-hidden="true"
+                  [fontIcon]="quickTag.tag.icon"
+                  [style.color]="quickTag.tag.color || quickTag.tag.theme?.primary"
+                ></mat-icon>
+              }
+              <span class="tag-chip-title">{{ quickTag.tag.title }}</span>
+            </span>
+          </button>
+        } @empty {
+          <!-- No tags yet: create the first one right here. -->
+          <button
+            #addTagBtn
+            type="button"
+            (click)="openAddNewTag()"
+          >
+            <span
+              class="tag-chip"
+              matRipple
+              [matRippleTrigger]="addTagBtn"
+            >
+              <mat-icon aria-hidden="true">add</mat-icon>
+              <span class="tag-chip-title">{{
+                T.F.TAG.TTL.ADD_NEW_TAG | translate
+              }}</span>
+            </span>
+          </button>
+        }
+      </div>
+      <button
+        #tagMenuTrigger="matMenuTrigger"
+        [matMenuTriggerFor]="tagMenu"
+        mat-menu-item
+        [menuTouchFix]="tagMenuTrigger"
+        (menuOpened)="focusFirstSubmenuItem(tagMenu)"
+        class="e2e-edit-tags-btn tag-line-more"
+      >
+        <span class="cdk-visually-hidden">{{
+          T.F.TASK.CMP.TOGGLE_TAGS | translate
+        }}</span>
+        <span class="key-i">{{ kb.taskEditTags }}</span>
+      </button>
+    </div>
   </div>
 
   @if (!isTouchActive() && !isAdvancedControls()) {
@@ -217,84 +313,6 @@
         {{ T.F.TASK.CMP.ESTIMATE | translate }}
       </span>
       <span class="key-i">{{ kb.taskOpenEstimationDialog }}</span>
-    </button>
-  }
-
-  @if (quickTags.length) {
-    <div
-      mat-menu-item
-      style="height: 0; padding: 0; margin: 0; border: none; min-height: 0"
-      (focus)="focusQuickAccessRow($event)"
-    ></div>
-    <!-- The "Toggle tags" entry as a line of one-click tags (the task's own
-         first, then the most used). Chips toggle and keep the menu open; only
-         the trailing item opens the full list, so hovering a chip doesn't. -->
-    <div
-      class="tag-line"
-      (click)="$event.stopPropagation()"
-    >
-      <mat-icon aria-hidden="true">label</mat-icon>
-      <div
-        class="tag-chips"
-        role="group"
-        [attr.aria-label]="T.F.TASK.CMP.TOGGLE_TAGS | translate"
-        (keydown)="quickAccessKeydown($event)"
-      >
-        @for (quickTag of quickTags; track quickTag.tag.id) {
-          <button
-            type="button"
-            [attr.aria-pressed]="task.tagIds.includes(quickTag.tag.id)"
-            (click)="toggleTag(quickTag.tag.id)"
-          >
-            <!-- The pill sits inside a full-height button: a 48px tap target. -->
-            <span class="tag-chip">
-              @if (!quickTag.tag.icon) {
-                <span
-                  class="tag-chip-dot"
-                  [style.background]="quickTag.tag.color || quickTag.tag.theme?.primary"
-                ></span>
-              } @else if (quickTag.isEmojiIcon) {
-                <span aria-hidden="true">{{ quickTag.tag.icon }}</span>
-              } @else {
-                <mat-icon
-                  aria-hidden="true"
-                  [fontIcon]="quickTag.tag.icon"
-                  [style.color]="quickTag.tag.color || quickTag.tag.theme?.primary"
-                ></mat-icon>
-              }
-              <span class="tag-chip-title">{{ quickTag.tag.title }}</span>
-            </span>
-          </button>
-        }
-      </div>
-      <button
-        #tagMenuTrigger="matMenuTrigger"
-        [matMenuTriggerFor]="tagMenu"
-        mat-menu-item
-        [menuTouchFix]="tagMenuTrigger"
-        (menuOpened)="focusFirstSubmenuItem(tagMenu)"
-        class="e2e-edit-tags-btn tag-line-more"
-      >
-        <span class="cdk-visually-hidden">{{
-          T.F.TASK.CMP.TOGGLE_TAGS | translate
-        }}</span>
-        <span class="key-i">{{ kb.taskEditTags }}</span>
-      </button>
-    </div>
-  } @else {
-    <button
-      #tagMenuTrigger="matMenuTrigger"
-      [matMenuTriggerFor]="tagMenu"
-      mat-menu-item
-      [menuTouchFix]="tagMenuTrigger"
-      (menuOpened)="focusFirstSubmenuItem(tagMenu)"
-      class="e2e-edit-tags-btn"
-    >
-      <span class="menuItemLeft">
-        <mat-icon>label</mat-icon>
-        {{ T.F.TASK.CMP.TOGGLE_TAGS | translate }}
-      </span>
-      <span class="key-i">{{ kb.taskEditTags }}</span>
     </button>
   }
 

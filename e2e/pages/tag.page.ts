@@ -114,10 +114,14 @@ export class TagPage extends BasePage {
     if (tagExists) {
       await tagOption.click();
     } else {
-      // Click "Add New Tag" option
-      const addNewTagBtn = this.page.locator('.mat-mdc-menu-content button', {
-        hasText: 'Add New Tag',
-      });
+      // Click "Add New Tag" option (the submenu item, not the main menu's
+      // chip of the same name, shown while there are no tags)
+      const addNewTagBtn = this.page.locator(
+        '.mat-mdc-menu-content button[mat-menu-item]',
+        {
+          hasText: 'Add New Tag',
+        },
+      );
       await addNewTagBtn.click();
 
       // Fill in tag name in dialog
