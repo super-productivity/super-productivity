@@ -119,6 +119,11 @@
     // The current task floats (sticky + shadow); square corners read as a
     // hard box there even when the theme keeps list rows square.
     border-radius: max(var(--task-border-radius), var(--radius-sm));
+    // Bleed by the radius added above, so the straight top/bottom edges line up
+    // with the neighbours' separators; 0 in themes already rounding tasks.
+    --task-current-bleed: max(0px, var(--radius-sm) - var(--task-border-radius));
+    left: calc(-1 * var(--task-current-bleed));
+    right: calc(-1 * var(--task-current-bleed));
     box-shadow: var(--task-current-shadow);
   }
 
@@ -242,7 +247,14 @@
 
 // The task open in the detail panel has a surface highlight, distinct from
 // keyboard focus and multi-selection. Keep it on the owning row's box.
-:host.isSelected > swipe-block ::ng-deep > .inner-wrapper > .inner-wrapper > .box {
+// Not on the current task: its tinted surface already marks it, and the grey
+// selected surface would wipe out that tint while the detail panel is open.
+:host.isSelected:not(.isCurrent)
+  > swipe-block
+  ::ng-deep
+  > .inner-wrapper
+  > .inner-wrapper
+  > .box {
   // Override theme resting surfaces, including nested task surfaces.
   background: var(--task-c-selected-bg) !important;
 }
