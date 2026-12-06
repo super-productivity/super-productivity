@@ -501,6 +501,7 @@ body::before {
  * Scope `.week-header` to schedule-week: worklog uses the same class
  * for plain "Week N" headings and should remain unboxed. */
 schedule-week .week-header:not(.isInPanel),
+schedule-week schedule-tray.is-horizontal-scroll .filler,
 .weekday-header {
   background: var(--lg-solid-utility-bg) !important;
 }
