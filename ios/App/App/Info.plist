@@ -76,7 +76,7 @@
 		<string>fetch</string>
 	</array>
 	<!-- Home Screen quick actions (long-press the app icon). Each item carries
-	     its target URL in UIApplicationShortcutItemUserInfo; AppDelegate just
+	     its target URL in UIApplicationShortcutItemUserInfo; SceneDelegate just
 	     opens it, so the whole mapping lives in the shared URL-scheme parser
 	     (src/app/core/app-uri-actions/parse-app-uri-quick-action.ts) and is
 	     checked against this file by tools/verify-ios-quick-actions.test.js.

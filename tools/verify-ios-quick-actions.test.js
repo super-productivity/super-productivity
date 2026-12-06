@@ -24,6 +24,7 @@ const readRoot = (...p) => readFileSync(join(ROOT, ...p), 'utf8').replace(/\r\n/
 
 const INFO_PLIST = readRoot('ios', 'App', 'App', 'Info.plist');
 const SCENE_DELEGATE = readRoot('ios', 'App', 'App', 'SceneDelegate.swift');
+const PBXPROJ = readRoot('ios', 'App', 'App.xcodeproj', 'project.pbxproj');
 const PARSER = readRoot(
   'src',
   'app',
@@ -175,6 +176,17 @@ test('Info.plist routes the app scene to SceneDelegate', () => {
     INFO_PLIST,
     /<key>UISceneStoryboardFile<\/key>\s*<string>Main<\/string>/,
     'the app scene no longer loads Main.storyboard (CustomViewController)',
+  );
+  // A SceneDelegate.swift missing from the App target still builds, but the
+  // manifest's class lookup fails at runtime and the app launches to a black
+  // screen. The App target's Sources phase is the one compiling AppDelegate.
+  const appSources = [...PBXPROJ.matchAll(/isa = PBXSourcesBuildPhase;[\s\S]*?\);/g)]
+    .map((m) => m[0])
+    .find((phase) => phase.includes('AppDelegate.swift in Sources'));
+  assert.ok(appSources, 'no Sources build phase compiles AppDelegate.swift');
+  assert.ok(
+    appSources.includes('SceneDelegate.swift in Sources'),
+    'SceneDelegate.swift is not in the App target Sources phase',
   );
 });
 

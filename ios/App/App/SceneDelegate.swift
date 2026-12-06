@@ -18,8 +18,6 @@ import Capacitor
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
-    private var launchShortcutObserver: NSObjectProtocol?
-
     func scene(_ scene: UIScene,
                willConnectTo session: UISceneSession,
                options connectionOptions: UIScene.ConnectionOptions) {
@@ -34,15 +32,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // for the first `capacitorViewDidAppear`, as `SceneDelegateProxy` does
         // for URLs. From there Capacitor's `retainUntilConsumed: true` holds
         // the event until the JS listener in `src/main.ts` registers.
+        // The observer removes itself, independent of this delegate's lifetime.
         if let shortcutItem = connectionOptions.shortcutItem {
-            launchShortcutObserver = NotificationCenter.default.addObserver(
+            var token: NSObjectProtocol?
+            token = NotificationCenter.default.addObserver(
                 forName: .capacitorViewDidAppear,
                 object: nil,
                 queue: .main
-            ) { [weak self] _ in
-                if let observer = self?.launchShortcutObserver {
-                    NotificationCenter.default.removeObserver(observer)
-                    self?.launchShortcutObserver = nil
+            ) { _ in
+                if let token {
+                    NotificationCenter.default.removeObserver(token)
                 }
                 _ = SceneDelegate.openQuickAction(shortcutItem)
             }
