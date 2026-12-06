@@ -22,7 +22,12 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { signal, Signal } from '@angular/core';
 import { AddTaskSuggestion } from './add-task-suggestions.model';
 import { PlannerActions } from '../../planner/store/planner.actions';
-import { TaskCopy, TaskReminderOptionId, TaskWithSubTasks } from '../task.model';
+import {
+  TaskCopy,
+  TaskPriority,
+  TaskReminderOptionId,
+  TaskWithSubTasks,
+} from '../task.model';
 import { DateTimeFormatService } from 'src/app/core/date-time-format/date-time-format.service';
 import { DEFAULT_LOCALE } from 'src/app/core/locale.constants';
 import { DateService } from '../../../core/date/date.service';
@@ -590,6 +595,18 @@ describe('AddTaskBarComponent', () => {
         !f.tagIds?.includes('need') || f.dueDay !== '2026-09-12',
     };
 
+    // The parse runs async (it awaits the syntax stages), so wait until it
+    // publishes instead of assuming a tick is enough.
+    const waitForPriority = async (expected: TaskPriority): Promise<void> => {
+      for (
+        let i = 0;
+        i < 40 && component.stateService.state().priority !== expected;
+        i++
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+    };
+
     beforeEach(() => {
       fixture.componentRef.setInput('isNoDefaults', true);
       fixture.componentRef.setInput('viewPrefill', prefill);
@@ -622,6 +639,62 @@ describe('AddTaskBarComponent', () => {
       expect(component.isHiddenInView()).toBeFalse();
     });
 
+    it('tells when a bar priority hides the task in the view (#11976)', () => {
+      fixture.componentRef.setInput('viewPrefill', {
+        fields: {},
+        isHidden: (f: Partial<TaskCopy>) => f.priority !== undefined && f.priority !== 3,
+      });
+      fixture.detectChanges();
+
+      component.stateService.updatePriority(2);
+      expect(component.isHiddenInView()).toBeTrue();
+
+      component.stateService.updatePriority(3);
+      expect(component.isHiddenInView()).toBeFalse();
+    });
+    it('adds back the view priority, stripping the typed token', async () => {
+      fixture.componentRef.setInput('viewPrefill', {
+        fields: { priority: 3 },
+        isHidden: (f: Partial<TaskCopy>) => f.priority !== undefined && f.priority !== 3,
+      });
+      fixture.detectChanges();
+
+      // Through the real parser, not a manually assigned state priority.
+      component.stateService.updateInputTxt('Fix bug p2');
+      await waitForPriority(2);
+      expect(component.stateService.state().cleanText).toBe('Fix bug');
+      expect(component.isHiddenInView()).toBeTrue();
+
+      component.applyViewPrefill();
+      expect(component.stateService.state().priority).toBe(3);
+      expect(component.stateService.inputTxt()).toBe('Fix bug');
+      expect(component.isHiddenInView()).toBeFalse();
+
+      // The queued re-parse of the cleaned text must not undo the restore.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(component.stateService.state().priority).toBe(3);
+    });
+
+    it('keeps a restored draft priority token on initialization', async () => {
+      // A fresh instance seeds its input from sessionStorage, as on reopen.
+      fixture.destroy();
+      sessionStorage.setItem(SS.ADD_TASK_BAR_TXT, 'Fix bug p2');
+      fixture = TestBed.createComponent(AddTaskBarComponent);
+      component = fixture.componentInstance;
+      fixture.componentRef.setInput('isNoDefaults', true);
+      fixture.componentRef.setInput('viewPrefill', {
+        fields: { priority: 3 },
+        isHidden: (f: Partial<TaskCopy>) => f.priority !== undefined && f.priority !== 3,
+      });
+      fixture.detectChanges();
+
+      await waitForPriority(2);
+
+      expect(component.stateService.inputTxt()).toBe('Fix bug p2');
+      expect(component.stateService.state().priority).toBe(2);
+      expect(component.stateService.state().cleanText).toBe('Fix bug');
+    });
+
     it('keeps the view tags for the next task', async () => {
       mockTaskService.add.and.returnValue('task-1');
       component.stateService.updateInputTxt('First task');
@@ -652,6 +725,30 @@ describe('AddTaskBarComponent', () => {
       await component.addTask();
 
       expect(mockTaskService.add).not.toHaveBeenCalled();
+    });
+
+    // p1 is covered above; p2/p3 were flattened to High by the panel
+    // post-processing fixed in panel-rules (#11976), not here — the bar must
+    // hand the parsed level through for every token.
+    (
+      [
+        { token: 'p2', priority: 2 },
+        { token: 'p3', priority: 1 },
+      ] as const
+    ).forEach(({ token, priority }) => {
+      it(`should pass a syntax-parsed ${token} priority (${priority}) to the new task`, async () => {
+        mockTaskService.add.and.returnValue('task-1');
+
+        component.stateService.updateInputTxt(`Fix login bug ${token}`);
+        component.stateService.updateCleanText('Fix login bug');
+        component.stateService.updatePriority(priority as TaskPriority);
+        await component.addTask();
+
+        const taskData = mockTaskService.add.calls.mostRecent()
+          .args[2] as Partial<TaskCopy>;
+        expect(taskData.priority).toBe(priority);
+        expect(component.stateService.state().priority).toBeNull();
+      });
     });
 
     it('should keep the active tag selected for subsequent tasks in tag context', async () => {

@@ -930,7 +930,7 @@ export class BoardPanelComponent implements TaskCardList, ViewTaskListHost {
   );
 
   /**
-   * The add-task bar's chips for a new task (tags, planned day),
+   * The add-task bar's chips for a new task (tags, planned day, priority),
    * and whether the user's changes to them hide the task from the panel.
    */
   readonly newTaskPrefill = computed((): ViewTaskPrefill => {
@@ -952,6 +952,11 @@ export class BoardPanelComponent implements TaskCardList, ViewTaskListHost {
         ...(ruleProjectId ? { projectId: ruleProjectId } : {}),
         ...(tagIds?.length ? { tagIds } : {}),
         ...(dueDay ? { dueDay } : {}),
+        // The panel's priority as a chip (#11976): the bar reports a typed
+        // or picked priority to `isHidden`, so "add back" must restore this.
+        ...(criteria.priority !== undefined
+          ? { priority: typeof criteria.priority === 'number' ? criteria.priority : null }
+          : {}),
       },
       isHidden: (fields) => isHiddenByBarChoices(changesFor(fields)),
     };
