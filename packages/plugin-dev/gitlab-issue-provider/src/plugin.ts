@@ -339,6 +339,18 @@ registerIssueProvider({
 
   commentsConfig: COMMENTS_CONFIG,
 
+  // The host supplies the Tags direction and auto-create-tags controls. Keep
+  // existing integrations unchanged until the user opts into label import.
+  fieldMappings: [
+    {
+      taskField: 'tagIds',
+      issueField: 'labels',
+      defaultDirection: 'off',
+      toIssueValue: (value: unknown) => value,
+      toTaskValue: (value: unknown) => value ?? [],
+    },
+  ],
+
   timeTracking: {
     // GitLab cannot date a time entry (it stamps the server's "now"), so
     // `entry.started` is ignored.
