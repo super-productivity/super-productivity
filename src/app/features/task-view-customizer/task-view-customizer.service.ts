@@ -6,7 +6,7 @@ import {
 import { computed, effect, Injectable, inject, signal } from '@angular/core';
 import { Observable, Subject, animationFrameScheduler, combineLatest, of } from 'rxjs';
 import { map, observeOn, switchMap, take } from 'rxjs/operators';
-import { TaskWithSubTasks } from '../tasks/task.model';
+import { TaskPriority, TaskWithSubTasks } from '../tasks/task.model';
 import type { ViewTaskPrefill } from '../tasks/view-task-list.token';
 import { selectAllProjects } from '../project/store/project.selectors';
 import { Store } from '@ngrx/store';
@@ -73,6 +73,12 @@ export interface CustomizedTaskGroup {
    * so `TaskMultiDragService.canDrop` must keep rejecting group drops here.
    */
   tagId: string | null;
+  /**
+   * Drag-to-reprioritize target for priority groups: the group's level, or
+   * `null` for the "No priority" bucket. Only set when grouping by priority, so
+   * `undefined` tells `task-list` the group is of another kind (#12310).
+   */
+  priority?: TaskPriority | null;
   /**
    * What the group header's "add task" fills into the add-task bar so the new
    * task lands in this group; `null` for buckets no field can target ('No tag',
@@ -343,17 +349,26 @@ export class TaskViewCustomizerService {
           grouped && group.type === GROUP_OPTION_TYPE.tag
             ? this._buildGroupTagIdByKey(grouped)
             : undefined;
+        const groupPriorityByKey =
+          grouped && group.type === GROUP_OPTION_TYPE.priority
+            ? this._buildGroupPriorityByKey()
+            : undefined;
         const groups = grouped
-          ? this._orderGroupKeys(grouped, group.type).map((key) => ({
-              key,
-              tasks: grouped[key],
-              tagId: groupTagIdByKey?.[key] ?? null,
-              newTaskPrefill: this._newTaskPrefillForGroup(
-                group.type,
+          ? this._orderGroupKeys(grouped, group.type).map(
+              (key): CustomizedTaskGroup => ({
                 key,
-                groupTagIdByKey?.[key] ?? null,
-              ),
-            }))
+                tasks: grouped[key],
+                tagId: groupTagIdByKey?.[key] ?? null,
+                ...(groupPriorityByKey && {
+                  priority: groupPriorityByKey.get(key) ?? null,
+                }),
+                newTaskPrefill: this._newTaskPrefillForGroup(
+                  group.type,
+                  key,
+                  groupTagIdByKey?.[key] ?? null,
+                ),
+              }),
+            )
           : undefined;
 
         return {
@@ -608,6 +623,24 @@ export class TaskViewCustomizerService {
       }
     });
     return byTitle;
+  }
+
+  /**
+   * Map each priority-group header to its level, keyed by the same translated
+   * labels {@link applyGrouping} uses; the "No priority" header maps to `null`.
+   */
+  private _buildGroupPriorityByKey(): Map<string, TaskPriority | null> {
+    const byKey = new Map<string, TaskPriority | null>(
+      TASK_PRIORITY_LEVELS.map((priority) => [
+        this._translateService.instant(TASK_PRIORITY_LABEL_KEY[priority]),
+        priority,
+      ]),
+    );
+    byKey.set(
+      this._translateService.instant(T.F.TASK_VIEW.CUSTOMIZER.GROUP_PRIORITY_NONE),
+      null,
+    );
+    return byKey;
   }
 
   private _getTagTitleOrderMap(): Map<string, number> {

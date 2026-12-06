@@ -13,7 +13,13 @@ import {
   OnDestroy,
   viewChild,
 } from '@angular/core';
-import { DropListModelSource, Task, TaskCopy, TaskWithSubTasks } from '../task.model';
+import {
+  DropListModelSource,
+  Task,
+  TaskCopy,
+  TaskPriority,
+  TaskWithSubTasks,
+} from '../task.model';
 import { TaskService } from '../task.service';
 import { isWontDoTask } from '../util/is-wont-do-task';
 import { expandFadeFastAnimation } from '../../../ui/animations/expand.ani';
@@ -103,6 +109,9 @@ export interface DropModelDataForList {
   // `undefined` everywhere else (multi-drag `canDrop` relies on that split). A
   // drop across two different tag ids reassigns tags.
   groupTagId?: string | null;
+  // Set only for lists of priority groups: the group's level, `null` for the
+  // "No priority" bucket. A drop across two of them sets the priority (#12310).
+  groupPriority?: TaskPriority | null;
 }
 
 @Component({
@@ -163,6 +172,9 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
   // group or a no-single-tag bucket ('Unknown tag' / a title shared by multiple
   // tags). A real id enables drag-to-retag across groups.
   groupTagId = input<string | null | undefined>(undefined);
+  // Priority of the group this list renders when grouped by priority; `null`
+  // for the "No priority" bucket, `undefined` (default) everywhere else.
+  groupPriority = input<TaskPriority | null | undefined>(undefined);
 
   noTasksMsg = input<string | undefined>(undefined);
   isBacklog = input(false);
@@ -179,6 +191,7 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
       listModelId: this.listModelId(),
       filteredTasks: this.filteredTasks(),
       groupTagId: this.groupTagId(),
+      groupPriority: this.groupPriority(),
     };
   });
 
@@ -586,6 +599,18 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
     //
     // NOTE: a subtask dragged from a SUB list has groupTagId === undefined, so it
     // falls through to convertToMainTask without acquiring the target tag.
+    const placeAtDropSlot = (): void => {
+      this._move(
+        draggedTask.id,
+        srcListData.listModelId,
+        targetListData.listModelId,
+        srcListData.listId,
+        targetListData.listId,
+        newIds.map((p) => p.id),
+        draggedTask as TaskWithSubTasks,
+      );
+      this._taskViewCustomizerService.setSort(DEFAULT_OPTIONS.sort);
+    };
     const srcTagGroup = srcListData.groupTagId;
     const targetTagGroup = targetListData.groupTagId;
     if (
@@ -599,16 +624,24 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
         targetTagGroup,
         draggedTask as TaskWithSubTasks,
       );
-      this._move(
-        draggedTask.id,
-        srcListData.listModelId,
-        targetListData.listModelId,
-        srcListData.listId,
-        targetListData.listId,
-        newIds.map((p) => p.id),
-        draggedTask as TaskWithSubTasks,
-      );
-      this._taskViewCustomizerService.setSort(DEFAULT_OPTIONS.sort);
+      placeAtDropSlot();
+      return;
+    }
+
+    // Grouped-by-priority view: the same for priority groups (#12310). Dropping
+    // a task into another priority group sets that priority (the "No priority"
+    // bucket clears it) and places it at the drop slot. A subtask list has no
+    // groupPriority, so a subtask dragged out of one keeps its priority.
+    const srcPriorityGroup = srcListData.groupPriority;
+    const targetPriorityGroup = targetListData.groupPriority;
+    if (
+      targetPriorityGroup !== undefined &&
+      srcPriorityGroup !== undefined &&
+      targetPriorityGroup !== srcPriorityGroup
+    ) {
+      this.dropListService.blockAniTrigger$.next();
+      this._taskService.update(draggedTask.id, { priority: targetPriorityGroup });
+      placeAtDropSlot();
       return;
     }
 
@@ -655,17 +688,7 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
       }
       return;
     }
-    this._move(
-      draggedTask.id,
-      srcListData.listModelId,
-      targetListData.listModelId,
-      srcListData.listId,
-      targetListData.listId,
-      newIds.map((p) => p.id),
-      draggedTask as TaskWithSubTasks,
-    );
-
-    this._taskViewCustomizerService.setSort(DEFAULT_OPTIONS.sort);
+    placeAtDropSlot();
   }
 
   private _isListGroupDrag(): boolean {
