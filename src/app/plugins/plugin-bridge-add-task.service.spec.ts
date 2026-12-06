@@ -225,6 +225,26 @@ describe('PluginBridgeService.addTask() — subtask creation', () => {
     expect(withoutFlag.args[4]).toBeFalse();
   });
 
+  it('forwards isIgnoreShortSyntax to addSubTask for subtasks (#12165)', async () => {
+    const { service, store } = setup(true);
+
+    await service.addTask({
+      title: 'subtask @today !tomorrow p2',
+      parentId: 'parent-1',
+    });
+    await service.addTask({
+      title: 'subtask @today !tomorrow p2',
+      parentId: 'parent-1',
+      isIgnoreShortSyntax: true,
+    });
+
+    const [defaultCall, ignoredCall] = store.dispatch.calls.all();
+    const defaultAction = defaultCall.args[0] as unknown as ReturnType<typeof addSubTask>;
+    const ignoredAction = ignoredCall.args[0] as unknown as ReturnType<typeof addSubTask>;
+    expect(defaultAction.isIgnoreShortSyntax).toBeFalse();
+    expect(ignoredAction.isIgnoreShortSyntax).toBeTrue();
+  });
+
   // PluginCreateTaskData advertises dueDay, and TaskService.addSubTaskTo (used by
   // the local REST API) honours it — the plugin path used to drop it silently.
   it('passes dueDay through for subtasks', async () => {
