@@ -5,7 +5,9 @@ import UIKit
 public class FileExportPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate {
     public let identifier = "FileExportPlugin"
     public let jsName = "FileExport"
-    public let pluginMethods = [CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise)]
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise)
+    ]
 
     private var pendingExport: (call: CAPPluginCall, directory: URL)?
 

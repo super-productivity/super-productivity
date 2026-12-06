@@ -281,10 +281,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F627AAF4D5DF438C85087914 /* FileExportPlugin.swift in Sources */,
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				994800000000000000000001 /* ShareInbox.swift in App */,
 				994800000000000000000003 /* ShareInboxPlugin.swift in Sources */,
-				F627AAF4D5DF438C85087914 /* FileExportPlugin.swift in Sources */,
 				B63E17A52C5F3D8A00A1B2C3 /* CustomViewController.swift in Sources */,
 				B63E17A12C5F3D8A00A1B2C3 /* WebDavHttpPlugin.swift in Sources */,
 				B63E17A32C5F3D8A00A1B2C3 /* WebDavHttpPlugin.m in Sources */,
