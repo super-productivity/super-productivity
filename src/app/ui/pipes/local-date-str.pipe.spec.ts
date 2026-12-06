@@ -89,3 +89,61 @@ describe('LocalDateStrPipe', () => {
     }
   });
 });
+
+describe('LocalDateStrPipe year on badges (#10804)', () => {
+  let pipe: LocalDateStrPipe;
+  // The app's today as DateService reports it (start-of-next-day offset applied)
+  let appToday: string;
+
+  beforeEach(() => {
+    appToday = '2026-10-28';
+    TestBed.configureTestingModule({
+      providers: [
+        LocalDateStrPipe,
+        {
+          provide: DateTimeFormatService,
+          useValue: { currentLocale: () => DateTimeLocales.en_us },
+        },
+        { provide: TranslateService, useValue: { instant: () => 'Today' } },
+        { provide: DateService, useValue: { todayStr: () => appToday } },
+      ],
+    });
+    pipe = TestBed.inject(LocalDateStrPipe);
+  });
+
+  it('shows only month and day within the current year', () => {
+    expect(pipe.transform('2026-12-20', '2026-10-28')).toBe('12/20');
+  });
+
+  it('adds a 2-digit year outside the current year', () => {
+    expect(pipe.transform('2027-06-01', '2026-10-28')).toBe('6/1/27');
+    expect(pipe.transform('2025-12-31', '2026-10-28')).toBe('12/31/25');
+  });
+
+  it("uses DateService's today, not the wall clock, when no today string is given", () => {
+    appToday = '2031-03-01';
+    expect(pipe.transform('2031-03-01')).toBe('Today');
+    expect(pipe.transform('2031-12-20')).toBe('12/20');
+    expect(pipe.transform('2026-12-20')).toBe('12/20/26');
+  });
+
+  describe('just after midnight on New Year (start of next day at 4:00)', () => {
+    beforeEach(() => {
+      jasmine.clock().install();
+      jasmine.clock().mockDate(new Date(2027, 0, 1, 1, 0)); // wall clock: 2027
+      appToday = '2026-12-31'; // the app's day is still Dec 31, 2026
+    });
+    afterEach(() => jasmine.clock().uninstall());
+
+    it("takes the year from the app's day, not the wall clock", () => {
+      expect(pipe.transform('2026-12-30')).toBe('12/30');
+      expect(pipe.transform('2027-01-02')).toBe('1/2/27');
+    });
+  });
+
+  it('takes the year from DateService for an invalid today string, without showing "Today"', () => {
+    expect(pipe.transform('2026-10-28', '')).toBe('10/28');
+    expect(pipe.transform('2026-10-28', 'garbage')).toBe('10/28');
+    expect(pipe.transform('2027-06-01', '')).toBe('6/1/27');
+  });
+});

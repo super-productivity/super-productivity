@@ -17,6 +17,7 @@ import { AddTaskBarComponent } from '../../tasks/add-task-bar/add-task-bar.compo
 import { TaskCopy } from '../../tasks/task.model';
 import { LocalDateStrPipe } from '../../../ui/pipes/local-date-str.pipe';
 import { ShortPlannedAtPipe } from '../../../ui/pipes/short-planned-at.pipe';
+import { DateHasOtherYearPipe } from '../../../ui/pipes/date-has-other-year.pipe';
 import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 import { dragDelayForTouch } from '../../../util/input-intent';
 import {
@@ -53,6 +54,7 @@ import { BOARD_PANEL } from './board-panel.token';
     TranslatePipe,
     LocalDateStrPipe,
     ShortPlannedAtPipe,
+    DateHasOtherYearPipe,
     MsToStringPipe,
   ],
   templateUrl: './board-panel-cards.component.html',
