@@ -116,7 +116,9 @@
     > .inner-wrapper
     > & {
     background: var(--task-c-current-bg);
-    border-radius: var(--task-border-radius);
+    // The current task floats (sticky + shadow); square corners read as a
+    // hard box there even when the theme keeps list rows square.
+    border-radius: max(var(--task-border-radius), var(--radius-sm));
     box-shadow: var(--task-current-shadow);
   }
 
