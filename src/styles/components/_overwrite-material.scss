@@ -568,8 +568,8 @@ body .mat-mdc-button-base .mat-icon {
 }
 
 // Opt-in via `<mat-menu class="mat-menu-wide">`: Material caps panels at 280px,
-// which leaves a five-button quick-access row ~56px per label ("Tomorrow"
-// wraps). Fixed width so the row's equal shares don't depend on the items.
+// which leaves the task menu's tag chips little room beside their row label.
+// Fixed width so the rows don't depend on the items.
 .mat-mdc-menu-panel.mat-menu-wide {
   width: min(320px, calc(100vw - var(--s2)));
   max-width: none;
@@ -577,7 +577,7 @@ body .mat-mdc-button-base .mat-icon {
 
 // Opt-in via `<mat-menu class="mat-menu-grouped">` for long action menus whose
 // items are split into groups by unconditional `<mat-divider>`s and wrap icon +
-// label in `.menuItemLeft`. Quiet 20px icons (same as the quick-access row) let
+// label in `.menuItemLeft`. Quiet 20px icons (same as the quick-access rows) let
 // the labels lead; Material's default tracking is wider than the app's text.
 .mat-mdc-menu-panel.mat-menu-grouped {
   --mat-menu-item-label-text-tracking: normal;
@@ -591,8 +591,8 @@ body .mat-mdc-button-base .mat-icon {
   }
 
   // Groups render conditionally, so a group can be empty: drop the divider
-  // that would double up or sit right under the quick-access row's border.
-  .quick-access + .mat-divider,
+  // that would double up or sit right under the quick-access rows' border.
+  .quick-rows + .mat-divider,
   .mat-divider + .mat-divider {
     display: none;
   }

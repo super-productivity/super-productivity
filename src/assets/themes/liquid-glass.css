@@ -1061,13 +1061,6 @@ planner-task {
   padding-block: var(--lg-menu-inset) !important;
 }
 
-/* The task context menu opens with the quick-access row, a straight-edged
- * grid whose separators and hover fills are meant to meet the panel edge
- * (`quickAccessRow` mixin). Keep it flush with the top. */
-.mat-mdc-menu-panel .mat-mdc-menu-content:has(> .quick-access) {
-  padding-top: 0 !important;
-}
-
 .mat-mdc-menu-panel .mat-mdc-menu-item {
   width: calc(100% - 2 * var(--lg-menu-inset));
   margin-inline: var(--lg-menu-inset);
