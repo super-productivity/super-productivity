@@ -75,7 +75,7 @@ jobs:
           RUNTIME=$(xcrun simctl list runtimes | grep 'iOS 27' | grep -v unavailable | tail -1 | sed -E 's/.* - (com\.apple\.CoreSimulator\.SimRuntime\.[^ ]+).*/\1/')
           echo "Runtime: $RUNTIME"
           test -n "$RUNTIME"
-          DEVTYPE=$(xcrun simctl list devicetypes | grep -E '^iPhone [0-9]+ \(' | tail -1 | sed -E 's/.*\((com\.apple[^)]+)\).*/\1/')
+          DEVTYPE=$(xcrun simctl list runtimes -j | RUNTIME="$RUNTIME" python3 -c 'import json,os,sys; r=[x for x in json.load(sys.stdin)["runtimes"] if x["identifier"]==os.environ["RUNTIME"]][0]; print([d["identifier"] for d in r["supportedDeviceTypes"] if d.get("productFamily")=="iPhone"][-1])')
           echo "Device type: $DEVTYPE"
           UDID=$(xcrun simctl create smoke "$DEVTYPE" "$RUNTIME")
           echo "UDID=$UDID" >> "$GITHUB_ENV"
