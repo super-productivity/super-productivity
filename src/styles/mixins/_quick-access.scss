@@ -36,11 +36,17 @@
   cursor: pointer;
   transition: background-color var(--transition-duration-s) ease;
 
-  // Touch has no hover, so :active carries the tap feedback the Material
-  // ripple used to provide.
   -webkit-tap-highlight-color: transparent;
 
-  &:hover,
+  // Hover only where a pointer can hover: touch keeps `:hover` on the last
+  // tapped button, where the tint reads like a selection. `:active` gives the
+  // touch-down feedback (the pattern of `interactiveHighlight`).
+  @media (hover: hover) {
+    &:hover {
+      background-color: $hoverBg;
+    }
+  }
+
   &:active {
     background-color: $hoverBg;
   }

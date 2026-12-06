@@ -45,8 +45,14 @@
   padding: 0;
   border-radius: var(--s);
 
+  // Full ink as well as the tint, so the pressed option stands apart from
+  // the hover and touch-down tint next to it.
   &[aria-pressed='true'] {
     background-color: var(--state-selected);
+
+    > mat-icon {
+      color: var(--text-color);
+    }
   }
 
   // Its icon box, like a mat-icon's, so every caption starts at one height.
@@ -120,7 +126,14 @@
       outline-offset: calc(-1 * var(--focus-ring-width));
     }
 
-    &:hover > .tag-chip,
+    // Hover only where a pointer can hover: touch keeps `:hover` on the last
+    // tapped chip, so a chip just taken off the task would still look on it.
+    @media (hover: hover) {
+      &:hover > .tag-chip {
+        background-color: var(--state-hover);
+      }
+    }
+
     &:active > .tag-chip {
       background-color: var(--state-hover);
     }
