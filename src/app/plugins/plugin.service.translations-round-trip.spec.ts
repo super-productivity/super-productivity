@@ -175,7 +175,11 @@ describe('PluginService uploaded translations round-trip', () => {
         },
         { provide: PluginUserPersistenceService, useValue: {} },
         { provide: MatDialog, useValue: {} },
-        { provide: PluginCleanupService, useValue: {} },
+        // ngOnDestroy runs on TestBed teardown and calls cleanupAll()
+        {
+          provide: PluginCleanupService,
+          useValue: jasmine.createSpyObj('PluginCleanupService', ['cleanupAll']),
+        },
         { provide: Store, useValue: {} },
         { provide: SnackService, useValue: {} },
       ],
@@ -185,6 +189,17 @@ describe('PluginService uploaded translations round-trip', () => {
   beforeEach(() => {
     configure();
   });
+
+  // A restart is a page reload: ngOnDestroy never runs, and it would clear the
+  // plugin cache this restart has to read back. Call before the first inject().
+  const keepStoredDataOnRestart = (): void => {
+    TestBed.configureTestingModule({ teardown: { destroyAfterEach: false } });
+  };
+
+  const restart = (): void => {
+    TestBed.resetTestingModule();
+    configure();
+  };
 
   // Does not touch the cache — registration happens in memory during the upload.
   // Kept because it pins the shape users report: it works until you restart.
@@ -211,11 +226,11 @@ describe('PluginService uploaded translations round-trip', () => {
   // and registration — so removing the cache-to-i18n handoff anywhere along it fails
   // here, not just a broken write.
   it('still translates after a restart, via the real startup path', async () => {
+    keepStoredDataOnRestart();
     await TestBed.inject(PluginService).loadPluginFromZip(pluginZip({ en: EN, de: DE }));
 
-    // "Restart": tear down every service instance, keep the stored data.
-    TestBed.resetTestingModule();
-    configure();
+    // "Restart": drop every service instance, keep the stored data.
+    restart();
 
     const i18n = TestBed.inject(PluginI18nService);
     // Nothing is registered until startup reads the cache back.
@@ -233,9 +248,9 @@ describe('PluginService uploaded translations round-trip', () => {
   // run re-discovered the plugin, reset it to "not loaded" and ran its code again;
   // an open iframe view's API calls were silently dropped during that window.
   it('loads an uploaded plugin once when startup and a plugin view initialize concurrently', async () => {
+    keepStoredDataOnRestart();
     await TestBed.inject(PluginService).loadPluginFromZip(pluginZip({ en: EN }));
-    TestBed.resetTestingModule();
-    configure();
+    restart();
     const service = TestBed.inject(PluginService);
     const runner = TestBed.inject(PluginRunner) as jasmine.SpyObj<PluginRunner>;
 

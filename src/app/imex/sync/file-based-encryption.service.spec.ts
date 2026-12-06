@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { of, Subject } from 'rxjs';
 import { FileBasedEncryptionService } from './file-based-encryption.service';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
 import { StateSnapshotService } from '../../op-log/backup/state-snapshot.service';
@@ -9,11 +10,17 @@ import {
 } from '../../op-log/util/client-id.provider';
 import { FileBasedSyncAdapterService } from '../../op-log/sync-providers/file-based/file-based-sync-adapter.service';
 import { GlobalConfigService } from '../../features/config/global-config.service';
-import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
+import { SyncProviderId, SyncStatus } from '../../op-log/sync-providers/provider.const';
+import { SyncWrapperService } from './sync-wrapper.service';
 import {
   FileSyncProvider,
   SyncProviderBase,
 } from '../../op-log/sync-providers/provider.interface';
+import { clearSessionKeyCache, getSessionKeyCacheStats } from '@sp/sync-core';
+import {
+  EMPTY_SESSION_KEY_CACHE,
+  seedSessionKeyCacheForOldPassword,
+} from './testing/session-key-cache';
 
 describe('FileBasedEncryptionService', () => {
   let service: FileBasedEncryptionService;
@@ -23,6 +30,7 @@ describe('FileBasedEncryptionService', () => {
   let mockClientIdProvider: jasmine.SpyObj<ClientIdProvider>;
   let mockFileBasedAdapter: jasmine.SpyObj<FileBasedSyncAdapterService>;
   let mockGlobalConfigService: jasmine.SpyObj<GlobalConfigService>;
+  let mockSyncWrapper: jasmine.SpyObj<SyncWrapperService>;
   let mockProvider: FileSyncProvider<SyncProviderId>;
   let mockAdapter: {
     uploadSnapshot: jasmine.Spy;
@@ -100,9 +108,18 @@ describe('FileBasedEncryptionService', () => {
       'updateSection',
     ]);
 
+    mockSyncWrapper = jasmine.createSpyObj(
+      'SyncWrapperService',
+      ['sync', 'runWithSyncBlocked'],
+      { afterCurrentSyncDoneOrSyncDisabled$: of(undefined) },
+    );
+    mockSyncWrapper.sync.and.resolveTo(SyncStatus.InSync);
+    mockSyncWrapper.runWithSyncBlocked.and.callFake(<T>(op: () => Promise<T>) => op());
+
     TestBed.configureTestingModule({
       providers: [
         FileBasedEncryptionService,
+        { provide: SyncWrapperService, useValue: mockSyncWrapper },
         { provide: SyncProviderManager, useValue: mockProviderManager },
         { provide: StateSnapshotService, useValue: mockStateSnapshotService },
         { provide: VectorClockService, useValue: mockVectorClockService },
@@ -113,6 +130,72 @@ describe('FileBasedEncryptionService', () => {
     });
 
     service = TestBed.inject(FileBasedEncryptionService);
+  });
+
+  // #12189: the re-upload replaces the whole remote state, so edits a peer
+  // already synced must be downloaded first.
+  describe('syncing before the re-upload', () => {
+    const changes: [string, () => Promise<void>][] = [
+      ['enable', () => service.enableEncryption('new-password')],
+      ['change', () => service.changePassword('new-password')],
+      ['disable', () => service.disableEncryption()],
+    ];
+
+    changes.forEach(([action, run]) => {
+      it(`should sync, then re-upload with sync blocked (${action})`, async () => {
+        const calls: string[] = [];
+        mockSyncWrapper.sync.and.callFake(async () => {
+          calls.push('sync');
+          return SyncStatus.UpdateLocal;
+        });
+        mockSyncWrapper.runWithSyncBlocked.and.callFake(<T>(op: () => Promise<T>) => {
+          calls.push('block sync');
+          return op();
+        });
+        mockAdapter.uploadSnapshot.and.callFake(async () => {
+          calls.push('upload');
+          return { accepted: true, serverSeq: 42 };
+        });
+
+        await run();
+
+        expect(calls).toEqual(['sync', 'block sync', 'upload']);
+      });
+
+      it(`should leave the remote untouched when that sync fails (${action})`, async () => {
+        mockSyncWrapper.sync.and.resolveTo('HANDLED_ERROR');
+
+        await expectAsync(run()).toBeRejected();
+
+        expect(mockAdapter.uploadSnapshot).not.toHaveBeenCalled();
+        expect(mockProviderManager.setProviderConfig).not.toHaveBeenCalled();
+      });
+    });
+
+    it('should wait for a running sync before starting its own', async () => {
+      const runningSyncDone$ = new Subject<void>();
+      const accessor = Object.getOwnPropertyDescriptor(
+        mockSyncWrapper,
+        'afterCurrentSyncDoneOrSyncDisabled$',
+      )!.get as jasmine.Spy;
+      accessor.and.returnValue(runningSyncDone$);
+
+      const enabling = service.enableEncryption('new-password');
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(mockSyncWrapper.sync).not.toHaveBeenCalled();
+
+      runningSyncDone$.next();
+      await enabling;
+      expect(mockSyncWrapper.sync).toHaveBeenCalledTimes(1);
+    });
+
+    it('should leave the remote untouched when that sync ends in a conflict', async () => {
+      mockSyncWrapper.sync.and.resolveTo(SyncStatus.Conflict);
+
+      await expectAsync(service.enableEncryption('new-password')).toBeRejected();
+
+      expect(mockAdapter.uploadSnapshot).not.toHaveBeenCalled();
+    });
   });
 
   describe('enableEncryption', () => {
@@ -209,10 +292,16 @@ describe('FileBasedEncryptionService', () => {
     });
 
     it('should clear derived key cache', async () => {
-      await service.enableEncryption('my-password');
+      await seedSessionKeyCacheForOldPassword();
 
-      // clearSessionKeyCache() is called directly (module-level function, not spyable)
-      // WrappedProviderService cache is now auto-invalidated via providerConfigChanged$
+      try {
+        await service.enableEncryption('my-password');
+
+        // WrappedProviderService cache is auto-invalidated via providerConfigChanged$
+        expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
+      } finally {
+        clearSessionKeyCache();
+      }
     });
 
     it('should set lastServerSeq when returned from adapter', async () => {
@@ -306,10 +395,16 @@ describe('FileBasedEncryptionService', () => {
     });
 
     it('should clear derived key cache', async () => {
-      await service.changePassword('new-password');
+      await seedSessionKeyCacheForOldPassword();
 
-      // clearSessionKeyCache() is called directly (module-level function, not spyable)
-      // WrappedProviderService cache is now auto-invalidated via providerConfigChanged$
+      try {
+        await service.changePassword('new-password');
+
+        // WrappedProviderService cache is auto-invalidated via providerConfigChanged$
+        expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
+      } finally {
+        clearSessionKeyCache();
+      }
     });
 
     it('should update global config with isEncryptionEnabled: true', async () => {
@@ -404,10 +499,16 @@ describe('FileBasedEncryptionService', () => {
     });
 
     it('should clear caches after successful upload', async () => {
-      await service.disableEncryption();
+      await seedSessionKeyCacheForOldPassword();
 
-      // clearSessionKeyCache() is called directly (module-level function, not spyable)
-      // WrappedProviderService cache is now auto-invalidated via providerConfigChanged$
+      try {
+        await service.disableEncryption();
+
+        // WrappedProviderService cache is auto-invalidated via providerConfigChanged$
+        expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
+      } finally {
+        clearSessionKeyCache();
+      }
     });
 
     it('should NOT update config on upload failure', async () => {

@@ -17,14 +17,29 @@
               @fade
               class="status-bar"
             >
+              @let isXs = layoutService.isXs();
+              @let isProject = workContextService.isActiveWorkContextProject$ | async;
+              <!-- Phones hide the labels for space, so a tap on the number explains it. -->
               <div
+                #remainingTip="matTooltip"
                 class="item"
-                matTooltip="{{ T.WW.TODAY_REMAINING | translate }} ~{{
-                  todayRemainingInProject() | msToString
+                matTooltip="{{
+                  isXs
+                    ? (T.WW.ESTIMATE_REMAINING | translate) +
+                      ' ~' +
+                      ((estimateRemainingToday() | msToString: false : true) || '0m') +
+                      (isProject ? ' · ' : '')
+                    : ''
+                }}{{
+                  isProject
+                    ? (T.WW.TODAY_REMAINING | translate) +
+                      ' ~' +
+                      (todayRemainingInProject() | msToString)
+                    : ''
                 }}"
-                [matTooltipDisabled]="
-                  !(workContextService.isActiveWorkContextProject$ | async)
-                "
+                [matTooltipDisabled]="!isXs && !isProject"
+                (click)="isXs && remainingTip.toggle()"
+                [matTooltipTouchGestures]="isXs ? 'off' : 'auto'"
                 matTooltipPosition="above"
               >
                 <span class="label">{{ T.WW.ESTIMATE_REMAINING | translate }}</span>
@@ -35,7 +50,17 @@
                   <mat-icon>hourglass_empty</mat-icon>
                 </span>
               </div>
-              <div class="item">
+              <div
+                #workingTip="matTooltip"
+                class="item"
+                matTooltip="{{ T.WW.WORKING_TODAY | translate }} {{
+                  (workingToday() | msToString: false : true) || '0m'
+                }}"
+                [matTooltipDisabled]="!isXs"
+                (click)="isXs && workingTip.toggle()"
+                matTooltipTouchGestures="off"
+                matTooltipPosition="above"
+              >
                 <span class="label">{{ T.WW.WORKING_TODAY | translate }}</span>
                 <span class="no-wrap">
                   <strong class="time-val">{{
@@ -64,9 +89,7 @@
                     matTooltipPosition="above"
                   >
                     <strong class="time-val">{{
-                      (takeABreakService.timeWorkingWithoutABreak$
-                        | async
-                        | msToString: false : true) || '0m'
+                      (timeWorkingWithoutABreak() | msToString: false : true) || '0m'
                     }}</strong
                     ><mat-icon>timer</mat-icon>
                   </span>
@@ -98,8 +121,90 @@
           ></plugin-index>
         }
       } @else {
-        <div class="task-list-wrapper">
-          @if (!(workContextService.isHasTasksToWorkOn$ | async)) {
+        <div
+          #taskListRegion
+          class="task-list-wrapper"
+          [attr.role]="teamOverview() ? 'region' : null"
+          [attr.tabindex]="teamOverview() ? -1 : null"
+          [attr.aria-label]="teamOverview() ? (T.MH.TASK_LIST | translate) : null"
+        >
+          @if (teamOverview(); as team) {
+            @let actions = teamPool()?.actionsMenu() ?? null;
+            @let canAdd = team.canEditTeamTasks && !onlyMine();
+            <div class="team-toolbar">
+              @let teamTitle = T.PLAINSPACE.TEAM_TASKS | translate;
+              <h2
+                #teamHeading
+                [attr.aria-label]="teamTitle"
+                [attr.tabindex]="canAdd ? -1 : null"
+                [matContextMenuTriggerFor]="actions"
+                [matContextMenuTriggerData]="{ origin: teamHeading }"
+                [matContextMenuTriggerDisabled]="!canAdd"
+              >
+                @if (canAdd) {
+                  <button
+                    #teamMenuButton
+                    type="button"
+                    class="team-menu-title focus-ring"
+                    [attr.aria-label]="(T.G.MORE_ACTIONS | translate) + ' — ' + teamTitle"
+                    [matTooltip]="T.G.MORE_ACTIONS | translate"
+                    [matMenuTriggerFor]="actions"
+                    [matMenuTriggerData]="{ origin: teamMenuButton }"
+                  >
+                    {{ teamTitle }}
+                    <mat-icon>more_horiz</mat-icon>
+                  </button>
+                } @else {
+                  {{ teamTitle }}
+                }
+              </h2>
+              <compact-segmented-control
+                [ariaLabel]="T.PLAINSPACE.TEAM_OVERVIEW | translate"
+                [options]="teamFilterOptions"
+                [(value)]="onlyMine"
+              />
+            </div>
+            @if (team.status === 'spaceGone') {
+              <p
+                class="team-list-message"
+                role="status"
+              >
+                {{ T.PLAINSPACE.SPACE_GONE.MSG | translate }}
+                <button
+                  mat-button
+                  (click)="removePlainspaceLink(team.providerId)"
+                >
+                  {{ T.PLAINSPACE.SPACE_GONE.ACTION | translate }}
+                </button>
+              </p>
+            } @else if (team.status !== 'ready') {
+              <p
+                class="team-list-message"
+                role="status"
+              >
+                {{
+                  (team.status === 'loading'
+                    ? T.PLAINSPACE.TEAM_LOADING
+                    : T.PLAINSPACE.TEAM_UNAVAILABLE
+                  ) | translate
+                }}
+              </p>
+            } @else if (
+              !undoneTasks().length &&
+              !localSubtaskParents().length &&
+              !backlogTasks().length &&
+              !teamRows().length
+            ) {
+              <p class="team-list-message">
+                {{
+                  (onlyMine()
+                    ? T.PLAINSPACE.NO_OPEN_TASKS_MINE
+                    : T.PLAINSPACE.NO_OPEN_TASKS
+                  ) | translate
+                }}
+              </p>
+            }
+          } @else if (!(workContextService.isHasTasksToWorkOn$ | async)) {
             <!-- The archived count loads asynchronously (null until then). Wait
                  for it, so headline and hint render once in their final form
                  instead of flashing the "nothing planned" variant first. -->
@@ -126,6 +231,8 @@
                   <h2 class="no-tasks-label">
                     @if (isAllDone) {
                       {{ T.WW.NO_PLANNED_TASK_ALL_DONE | translate }}
+                    } @else if (isInbox()) {
+                      {{ T.WW.NO_INBOX_TASKS | translate }}
                     } @else {
                       {{ T.WW.NO_PLANNED_TASKS | translate }}
                     }
@@ -243,6 +350,18 @@
                       (isExpandedChange)="onSectionExpandedChange(section, $event)"
                       [isTitleDragHandle]="true"
                     >
+                      @if (!section.isExpanded) {
+                        <!-- No rows: the anchor is the section's last task, so the drop appends. -->
+                        <task-list
+                          class="collapsed-section-drop-target"
+                          header-drop-target
+                          [tasks]="[]"
+                          [listId]="'PARENT'"
+                          [listModelId]="section.id"
+                          [appendAfterTaskId]="bySection.dict[section.id]?.at(-1)?.id"
+                        ></task-list>
+                      }
+
                       <ng-container actions>
                         @let sectionAddLabel =
                           T.F.BOARDS.V.ADD_TASK_TO | translate: { title: section.title };
@@ -305,6 +424,39 @@
                 listModelId="UNDONE"
               ></task-list>
             }
+          }
+
+          @let localDraft = localSubtaskDraft();
+          @for (parent of localSubtaskParents(); track parent.id) {
+            <div #localSubtaskGroup>
+              <h4 class="team-section-title">{{ parent.title }}</h4>
+              <task-list
+                [isSubTaskList]="true"
+                [listModelId]="parent.id"
+                [parentId]="parent.id"
+                [tasks]="parent.subTasks"
+                listId="SUB"
+              />
+              @if (localDraft?.parentId === parent.id) {
+                <add-subtask-input
+                  @expandFade
+                  [parentId]="parent.id"
+                  (closed)="closeLocalSubtaskInput(parent.id, $event, localSubtaskGroup)"
+                />
+              }
+            </div>
+          }
+          @if (teamOverview()) {
+            <plainspace-claim-pool
+              [tasks]="teamRows()"
+              [canEditTeamTasks]="teamOverview()?.canEditTeamTasks === true"
+              [canAssignUnclaimedTasks]="teamOverview()?.canAssignUnclaimedTasks === true"
+              [canScheduleTeamTasks]="teamOverview()?.canScheduleTeamTasks === true"
+              [projectId]="workContextService.activeWorkContextId || ''"
+              (claimed)="focusClaimedTask($event)"
+              (focusList)="taskListRegion.focus()"
+              (openLocalCopy)="taskService.setSelectedId($event)"
+            ></plainspace-claim-pool>
           }
 
           @if (isShowOverduePanel()) {
@@ -526,32 +678,6 @@
                     }
                   }
                 </div>
-              </collapsible>
-            </div>
-          }
-
-          @if (isShowClaimPool()) {
-            <div
-              @expand
-              class="collapsible-section"
-            >
-              <collapsible
-                class="task-section"
-                [title]="
-                  (T.PLAINSPACE.CLAIM_POOL_TITLE | translate) +
-                  ' (' +
-                  unclaimedTasks().length +
-                  ')'
-                "
-                [isExpanded]="!isClaimPoolHidden()"
-                (isExpandedChange)="isClaimPoolHidden.set(!$event)"
-                [isIconBefore]="true"
-                [isGroup]="true"
-              >
-                <plainspace-claim-pool
-                  [tasks]="unclaimedTasks()"
-                  [projectId]="workContextService.activeWorkContextId || ''"
-                ></plainspace-claim-pool>
               </collapsible>
             </div>
           }

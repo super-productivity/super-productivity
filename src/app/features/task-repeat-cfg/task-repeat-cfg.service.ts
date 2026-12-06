@@ -205,6 +205,72 @@ export class TaskRepeatCfgService {
     });
   }
 
+  /**
+   * Adds the copy of a past occurrence that was never created (#12243), e.g.
+   * yesterday's daily copy when the app is first opened today, so a
+   * notification Done can complete it. The copy is added open and built the
+   * way the series builds it (deterministic ids, section, reminder, subtasks);
+   * only the creation cursor is left alone. Another device that creates it
+   * too then sends the same task ops, and the caller's Done stays a separate
+   * field change that wins in both orders (an already-done or reduced copy
+   * lost the Done to the other device's create). Accepted: device-dependent
+   * fields (Today flag, active context, deadline auto-plan) can differ, and
+   * then a create after the Done wins; that needs the devices on different days.
+   *
+   * Adds nothing if the series is gone or paused, the day was skipped, or a
+   * copy for that day already exists (live or archived).
+   *
+   * @returns whether the copy was added
+   */
+  async addCopyOfPastOccurrence(repeatCfgId: string, dayStr: string): Promise<boolean> {
+    const taskRepeatCfg = await firstValueFrom(
+      this.getTaskRepeatCfgByIdAllowUndefined$(repeatCfgId),
+    );
+    if (
+      !taskRepeatCfg ||
+      taskRepeatCfg.isPaused ||
+      taskRepeatCfg.deletedInstanceDates?.includes(dayStr)
+    ) {
+      return false;
+    }
+    const [liveInstances, archivedInstances] = await Promise.all([
+      firstValueFrom(this._taskService.getTasksWithSubTasksByRepeatCfgId$(repeatCfgId)),
+      this._taskArchiveOrchestrator.getArchiveTasksForRepeatCfgId(repeatCfgId),
+    ]);
+    if (
+      [...liveInstances, ...archivedInstances].some(
+        (t) => getRepeatInstanceDay(t, repeatCfgId) === dayStr,
+      )
+    ) {
+      return false;
+    }
+
+    const created = dateStrToUtcDate(dayStr);
+    // Noon, like the series' own copies: `created` labels the repeat day.
+    created.setHours(12, 0, 0, 0);
+    const task: Task = {
+      ...this._getTaskFromRepeatCfg(taskRepeatCfg, dayStr, true),
+      created: created.getTime(),
+    };
+    // Built before the first dispatch, so the copy's ops go out back to back.
+    const actions = [
+      this._getAddTaskAction(taskRepeatCfg, task),
+      ...(await this._getAddToSectionsOfPreviousInstance(
+        taskRepeatCfg,
+        task.id,
+        liveInstances,
+      )),
+      // A past reminder is neither scheduled natively nor shown before the
+      // caller's Done (mobile-notification.effects, reminder worker interval).
+      ...this._getScheduleActions(taskRepeatCfg, task, created),
+      ...this._getSubTaskActions(taskRepeatCfg, task, (i) =>
+        getRepeatableSubTaskId(task.id, i),
+      ),
+    ];
+    actions.forEach((action) => this._store$.dispatch(action));
+    return true;
+  }
+
   deleteTaskRepeatCfgWithDialog(id: string): void {
     this._matDialog
       .open(DialogConfirmComponent, {

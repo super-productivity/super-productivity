@@ -1,5 +1,5 @@
 import { NO_ERRORS_SCHEMA } from '@angular/core';
-import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import {
   MAT_DIALOG_DATA,
   MatDialog,
@@ -843,10 +843,32 @@ describe('DialogViewTaskRemindersComponent destroy clears unhandled deadline rem
 /**
  * Tests for accessibility attributes.
  */
-describe('DialogViewTaskRemindersComponent accessibility', () => {
-  let fixture: any;
+describe('DialogViewTaskRemindersComponent rendered actions', () => {
+  let fixture: ComponentFixture<DialogViewTaskRemindersComponent>;
+  let reminders: TaskWithReminderData[];
+
+  const render = (...tasks: Partial<TaskWithReminderData>[]): HTMLElement => {
+    reminders.push(
+      ...tasks.map((task, index) => ({
+        ...DEFAULT_TASK,
+        id: `t${index + 1}`,
+        title: `Task ${index + 1}`,
+        projectId: 'p1',
+        remindAt: Date.now(),
+        reminderData: { remindAt: Date.now() },
+        ...task,
+      })),
+    );
+    fixture = TestBed.createComponent(DialogViewTaskRemindersComponent);
+    fixture.detectChanges();
+    return fixture.nativeElement;
+  };
+
+  const primaryButton = (dialog: HTMLElement): HTMLButtonElement =>
+    dialog.querySelector<HTMLButtonElement>('.wrap-buttons button[mat-flat-button]')!;
 
   beforeEach(async () => {
+    reminders = [];
     await TestBed.configureTestingModule({
       imports: [
         DialogViewTaskRemindersComponent,
@@ -868,8 +890,8 @@ describe('DialogViewTaskRemindersComponent accessibility', () => {
             },
             tasks: {
               entities: {
-                t1: { id: 't1', title: 'T1', tagIds: ['today'] },
-                t2: { id: 't2', title: 'T2', tagIds: ['today'] },
+                t1: { ...DEFAULT_TASK, id: 't1', title: 'T1', projectId: 'p1' },
+                t2: { ...DEFAULT_TASK, id: 't2', title: 'T2', projectId: 'p1' },
               },
               ids: ['t1', 't2'],
             },
@@ -896,41 +918,13 @@ describe('DialogViewTaskRemindersComponent accessibility', () => {
         },
         {
           provide: MAT_DIALOG_DATA,
-          useValue: {
-            reminders: [
-              {
-                id: 't1',
-                title: 'T1',
-                reminderData: { remindAt: Date.now() },
-                tagIds: ['today'],
-              },
-              {
-                id: 't2',
-                title: 'T2',
-                reminderData: { remindAt: Date.now() },
-                tagIds: ['today'],
-              },
-            ],
-          },
+          useValue: { reminders },
         },
         {
           provide: TaskService,
           useValue: {
-            getByIdsLive$: () =>
-              of([
-                {
-                  id: 't1',
-                  title: 'T1',
-                  tagIds: ['today'],
-                  reminderData: { remindAt: Date.now() },
-                },
-                {
-                  id: 't2',
-                  title: 'T2',
-                  tagIds: ['today'],
-                  reminderData: { remindAt: Date.now() },
-                },
-              ]),
+            getByIdsLive$: (ids: string[]) =>
+              of(reminders.filter((task) => ids.includes(task.id))),
           },
         },
         { provide: ProjectService, useValue: {} },
@@ -958,19 +952,59 @@ describe('DialogViewTaskRemindersComponent accessibility', () => {
         set: { schemas: [NO_ERRORS_SCHEMA] },
       })
       .compileComponents();
-
-    fixture = TestBed.createComponent(DialogViewTaskRemindersComponent);
-    fixture.detectChanges();
   });
 
   it('should have aria-labels on action buttons in task rows', () => {
     // When multiple tasks are present, each task row has 4 icon buttons in .actions
-    const actionButtons = fixture.nativeElement.querySelectorAll('.actions button');
+    const actionButtons = render({}, {}).querySelectorAll<HTMLButtonElement>(
+      '.actions button',
+    );
     // 2 tasks * 4 buttons = 8 buttons
     expect(actionButtons.length).toBe(8);
     actionButtons.forEach((btn: HTMLElement) => {
       expect(btn.getAttribute('aria-label')).toBeTruthy();
     });
+  });
+
+  it('dismisses an early reminder without starting or rescheduling the task', async () => {
+    const dialog = render({ dueWithTime: new Date(2026, 5, 9, 10).getTime() });
+    const dispatch = spyOn(TestBed.inject(MockStore), 'dispatch');
+    const primary = primaryButton(dialog);
+    expect(primary.textContent).toContain('D_REMINDER_VIEW.DISMISS_REMINDER');
+    primary.click();
+    await fixture.whenStable();
+    expect(dispatch).toHaveBeenCalledOnceWith(
+      TaskSharedActions.dismissReminderOnly({ id: 't1' }),
+    );
+  });
+
+  it('offers to dismiss all early reminders, with planning in More actions', async () => {
+    const dialog = render({ dueDay: '2026-06-07' }, { dueDay: '2026-06-08' });
+    expect(primaryButton(dialog).textContent).toContain(
+      'D_REMINDER_VIEW.DISMISS_ALL_REMINDERS',
+    );
+    dialog.querySelector<HTMLButtonElement>('.wrap-buttons .split-btn-trigger')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.querySelector('[role="menu"]')?.textContent).toContain(
+      'D_REMINDER_VIEW.ADD_TO_TODAY',
+    );
+  });
+
+  it('keeps the regular bulk action when a reminder is for today', () => {
+    const dialog = render({ dueDay: '2026-06-07' }, { dueDay: '2026-06-06' });
+    expect(primaryButton(dialog).textContent).toContain('D_REMINDER_VIEW.KEEP_IN_TODAY');
+  });
+
+  it('keeps Start for an after-midnight task on the current logical day', () => {
+    TestBed.overrideProvider(DateService, {
+      useValue: {
+        todayStr: () => '2026-06-06',
+        getStartOfNextDayDiffMs: () => 4 * 60 * 60 * 1000,
+      },
+    });
+    const dialog = render({ dueWithTime: new Date(2026, 5, 7, 2).getTime() });
+    expect(primaryButton(dialog).textContent).toContain('D_REMINDER_VIEW.START');
   });
 });
 

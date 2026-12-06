@@ -27,7 +27,6 @@ export interface AddTaskBarState {
   deadlineDate?: string | null;
   deadlineTime?: string | null;
   deadlineRemindOption?: TaskReminderOptionId | null;
-  // Only ever set from "p1"-"p3" syntax; the bar has no priority control
   priority?: TaskPriority | null;
 }
 const M = 60 * 1000;

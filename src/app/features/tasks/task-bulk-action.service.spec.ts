@@ -615,9 +615,45 @@ describe('TaskBulkActionService', () => {
       expect(multiSelect.clear).not.toHaveBeenCalled();
     });
 
+    it('ends after a tag toggle only when the bulk menu closes, so more tags can be toggled (#11943)', async () => {
+      multiSelect.isTouchSelectionMode.set(true);
+      select([t('a', { tagIds: [] }), t('b', { tagIds: [] })]);
+      await service.toggleTag('x');
+      await service.toggleTag('y');
+      expect(taskService.updateTags).toHaveBeenCalledTimes(4);
+      expect(multiSelect.clear).not.toHaveBeenCalled();
+      service.onBulkMenuClosed();
+      expect(multiSelect.clear).toHaveBeenCalledTimes(1);
+      service.onBulkMenuClosed();
+      expect(multiSelect.clear).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves nothing pending when the selection ended before the bulk menu closed', async () => {
+      multiSelect.isTouchSelectionMode.set(true);
+      select([t('a', { tagIds: [] })]);
+      await service.toggleTag('x');
+      service.onSelectionEnded();
+      service.onBulkMenuClosed();
+      expect(multiSelect.clear).not.toHaveBeenCalled();
+    });
+
+    it('is not ended by closing the bulk menu when no tag was toggled', () => {
+      multiSelect.isTouchSelectionMode.set(true);
+      select([t('a', { tagIds: ['x'] })]);
+      service.onBulkMenuClosed();
+      expect(multiSelect.clear).not.toHaveBeenCalled();
+    });
+
     it('is not ended on desktop, where the selection is a working set', async () => {
       select([t('a'), t('b')]);
       await service.setEstimate(1000);
+      expect(multiSelect.clear).not.toHaveBeenCalled();
+    });
+
+    it('is not ended on desktop by a tag toggle or the bulk menu closing', async () => {
+      select([t('a', { tagIds: [] })]);
+      await service.toggleTag('x');
+      service.onBulkMenuClosed();
       expect(multiSelect.clear).not.toHaveBeenCalled();
     });
   });
@@ -879,6 +915,31 @@ describe('TaskBulkActionService', () => {
   });
 
   describe('openDeadlineDialog', () => {
+    it('sets and displays the next calendar morning for a deadline before the day start', async () => {
+      startOfNextDayDiffMs = 4 * 60 * 60 * 1000;
+      select([t('a'), t('b')]);
+      dialogResult = {
+        date: new Date(2026, 8, 10),
+        time: '02:00',
+        remindOption: TaskReminderOptionId.h1,
+      };
+      const formatDate = spyOn(
+        TestBed.inject(LocaleDatePipe),
+        'transform',
+      ).and.callThrough();
+
+      await service.openDeadlineDialog();
+
+      const deadlineWithTime = new Date(2026, 8, 11, 2).getTime();
+      const deadlineRemindAt = new Date(2026, 8, 11, 1).getTime();
+      for (const taskId of ['a', 'b']) {
+        expect(store.dispatch).toHaveBeenCalledWith(
+          TaskSharedActions.setDeadline({ taskId, deadlineWithTime, deadlineRemindAt }),
+        );
+      }
+      expect(formatDate).toHaveBeenCalledWith(deadlineWithTime, 'short');
+    });
+
     it("reports a removal when the dialog's Remove button closes with a null date", async () => {
       // DialogDeadlineComponent.remove() closes with {date: null, ...}, which is
       // a removal, not a set. Reporting DEADLINE_SET renders "Set the deadline

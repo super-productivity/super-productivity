@@ -79,7 +79,13 @@ test.describe('Task detail iOS focus zoom', () => {
       'zoom threshold task',
     );
 
-    // Tag field — the control all three issues named.
+    // Tag field — the control all three issues named. A task without tags
+    // shows only a Tags chip; tapping it reveals the field.
+    await page
+      .locator(
+        'task-detail-panel .unset-fields task-detail-item:has(mat-icon:text-is("label"))',
+      )
+      .click();
     await page.locator('tag-edit input').waitFor({ state: 'visible' });
     expect(await getFontSizePx(page, 'tag-edit input')).toBeGreaterThanOrEqual(
       IOS_ZOOM_THRESHOLD_PX,

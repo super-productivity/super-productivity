@@ -335,7 +335,9 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     const lineHeight = parseFloat(styles.lineHeight);
     const paddingTop = parseFloat(styles.paddingTop);
     const paddingBottom = parseFloat(styles.paddingBottom);
-    const availableTitleHeight = hostEl.clientHeight - paddingTop - paddingBottom;
+    // offsetTop: in a narrow event the title sits below the icon, not at the top
+    const availableTitleHeight =
+      hostEl.clientHeight - titleEl.offsetTop - paddingTop - paddingBottom;
     const lineClamp = Math.max(1, Math.floor(availableTitleHeight / lineHeight));
 
     if (Number.isFinite(lineClamp) && lineClamp !== this._titleLineClamp()) {
@@ -370,14 +372,11 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     return isDraggableSE(evt) ? T_ID_PREFIX + (evt.data as any).id : '';
   });
 
+  // Only exceptions get an icon: pinned to a time, repeating, external or a
+  // break. Auto-placed blocks stay bare; their column already says the day,
+  // and the icon cost title width in narrow columns.
   readonly icoType = computed<
-    | 'REPEAT'
-    | 'FLOW'
-    | 'SCHEDULED_TASK'
-    | 'PLANNED_FOR_DAY'
-    | 'CAL_PROJECTION'
-    | 'SPLIT_CONTINUE'
-    | 'LUNCH_BREAK'
+    'REPEAT' | 'SCHEDULED_TASK' | 'CAL_PROJECTION' | 'LUNCH_BREAK' | null
   >(() => {
     const evt = this.se();
     switch (evt.type) {
@@ -385,12 +384,6 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       case SVEType.RepeatProjection:
       case SVEType.RepeatProjectionSplit:
         return 'REPEAT';
-      case SVEType.TaskPlannedForDay:
-      case SVEType.SplitTaskPlannedForDay:
-        return 'PLANNED_FOR_DAY';
-      case SVEType.Task:
-      case SVEType.SplitTask:
-        return 'FLOW';
       case SVEType.CalendarEvent:
         return 'CAL_PROJECTION';
       case SVEType.ScheduledTask:
@@ -398,7 +391,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       case SVEType.LunchBreak:
         return 'LUNCH_BREAK';
     }
-    return 'SPLIT_CONTINUE';
+    return null;
   });
 
   async clickHandler(event: MouseEvent): Promise<void> {

@@ -106,7 +106,7 @@ export class TaskElectronEffects {
           select(selectCurrentTask),
           withLatestFrom(
             this._store$.pipe(select(selectIsOverlayShown)),
-            this._focusModeService.currentSessionTime$,
+            this._focusModeService.displayedSessionTime$,
           ),
           // Only take the first value and complete
           take(1),
@@ -200,7 +200,7 @@ export class TaskElectronEffects {
         withLatestFrom(
           this._store$.pipe(select(selectCurrentTask)),
           this._store$.pipe(select(selectIsOverlayShown)),
-          this._focusModeService.currentSessionTime$.pipe(startWith(0)),
+          this._focusModeService.displayedSessionTime$.pipe(startWith(0)),
         ),
         tap(([action, current, isFocusModeEnabled, currentFocusSessionTime]) => {
           window.ea.updateCurrentTask(
@@ -270,7 +270,9 @@ export class TaskElectronEffects {
         // progress below keeps the bar meaningful there.
         filter(([a, isOwnedByFocusSession]) => !isOwnedByFocusSession),
         tap(([{ task }]) => {
-          const progress = task.timeSpent / task.timeEstimate;
+          // Zero is the model default. Dividing by it is Infinity, which the
+          // progress IPC clamp turns into a full OS bar.
+          const progress = task.timeEstimate > 0 ? task.timeSpent / task.timeEstimate : 0;
           window.ea.setProgressBar({
             progress,
             progressBarMode: 'normal',

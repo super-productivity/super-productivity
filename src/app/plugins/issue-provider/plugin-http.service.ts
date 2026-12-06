@@ -407,14 +407,15 @@ export class PluginHttpService {
   }
 
   private _validateUrl(url: string, allowPrivateNetwork: boolean): void {
+    // Omit URLs, schemes, and private hosts from errors — log history is exportable.
     let parsed: URL;
     try {
       parsed = new URL(url);
     } catch {
-      throw new Error(`[PluginHttp] Invalid URL: ${url}`);
+      throw new Error('[PluginHttp] Invalid URL');
     }
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      throw new Error(`[PluginHttp] Unsupported URL scheme: ${parsed.protocol}`);
+      throw new Error('[PluginHttp] Unsupported URL scheme');
     }
     // Strip brackets from IPv6 addresses (URL.hostname may include them)
     const hostname = parsed.hostname.replace(/^\[|\]$/g, '');
@@ -429,7 +430,7 @@ export class PluginHttpService {
     if (!allowPrivateNetwork) {
       if (BLOCKED_HOSTNAMES.has(hostname) || isPrivateIp(hostname)) {
         throw new Error(
-          `[PluginHttp] Requests to private/local networks are not allowed: ${hostname}`,
+          '[PluginHttp] Requests to private/local networks are not allowed',
         );
       }
     }

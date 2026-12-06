@@ -225,6 +225,34 @@ describe('WorkContextService - undoneTasks$ filtering', () => {
       sub.unsubscribe();
     });
 
+    it('re-emits only when a done task changes, not on a tick of an undone one', () => {
+      const store = TestBed.inject(MockStore);
+      const emitted: string[][] = [];
+      const sub = service.doneTasks$.subscribe((tasks) =>
+        emitted.push(tasks.map((t) => t.title)),
+      );
+      const doneTasks = [DONE_EARLIER, DUE_TODAY, DONE_TODAY, DUE_TIME_TODAY];
+
+      store.overrideSelector(selectAllTasksWithSubTasks, [
+        ...doneTasks,
+        { ...UNDONE, timeSpent: 1000 },
+      ]);
+      store.refreshState();
+      expect(emitted.length).toBe(1);
+
+      store.overrideSelector(selectAllTasksWithSubTasks, [
+        DONE_EARLIER,
+        { ...DUE_TODAY, title: 'renamed' },
+        DONE_TODAY,
+        DUE_TIME_TODAY,
+        UNDONE,
+      ]);
+      store.refreshState();
+      expect(emitted.length).toBe(2);
+      expect(emitted[1]).toContain('renamed');
+      sub.unsubscribe();
+    });
+
     it('archives every unarchived done task, including earlier ones', async () => {
       const toArchive = await firstValueFrom(service.doneTasksToArchive$);
       expect(toArchive.map((t) => t.id)).toEqual([

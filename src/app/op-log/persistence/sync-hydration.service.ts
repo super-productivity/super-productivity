@@ -272,8 +272,9 @@ export class SyncHydrationService {
           snapshotIncludedOps: hooks?.snapshotIncludedOps ?? [],
           ...(rejectOpIds.length ? { rejectOpIds } : {}),
           ...(keepOpIds.length ? { keepOpIds } : {}),
-          ...(downloadedArchiveYoung ? { archiveYoung: downloadedArchiveYoung } : {}),
-          ...(downloadedArchiveOld ? { archiveOld: downloadedArchiveOld } : {}),
+          // Store the repaired archives the file supplied, matching the loaded state (#12190).
+          ...(downloadedArchiveYoung ? { archiveYoung: dataToLoad.archiveYoung } : {}),
+          ...(downloadedArchiveOld ? { archiveOld: dataToLoad.archiveOld } : {}),
         });
         if (downloadedArchiveYoung || downloadedArchiveOld) {
           hooks?.afterArchiveReplacement?.();

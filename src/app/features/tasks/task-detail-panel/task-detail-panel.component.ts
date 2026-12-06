@@ -8,6 +8,7 @@ import {
   HostListener,
   inject,
   input,
+  linkedSignal,
   OnDestroy,
   OnInit,
   signal,
@@ -44,7 +45,10 @@ import { TaskDetailItemComponent } from './task-additional-info-item/task-detail
 import { IssueData, IssueProviderJira } from '../../issue/issue.model';
 import { ICAL_TYPE, JIRA_TYPE } from '../../issue/issue.const';
 import { HISTORY_STATE, IS_ELECTRON } from '../../../app.constants';
-import { LayoutService } from '../../../core-ui/layout/layout.service';
+import {
+  findTaskFocusTarget,
+  LayoutService,
+} from '../../../core-ui/layout/layout.service';
 import { devError } from '../../../util/dev-error';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
@@ -103,6 +107,8 @@ import {
 import { findNextTaskAfterSubtree } from '../../../util/find-adjacent-focusable';
 import { TaskContextMenuComponent } from '../task-context-menu/task-context-menu.component';
 import { isWontDoTask } from '../util/is-wont-do-task';
+import { PluginTaskDetailBlockRegistryService } from '../../../plugins/plugin-task-detail-block-registry.service';
+import { PluginIndexComponent } from '../../../plugins/ui/plugin-index/plugin-index.component';
 import { hasModifierKey } from '@angular/cdk/keycodes';
 
 @Component({
@@ -117,6 +123,7 @@ import { hasModifierKey } from '@angular/cdk/keycodes';
     fadeAnimation,
   ],
   imports: [
+    PluginIndexComponent,
     TaskTitleComponent,
     TaskDetailItemComponent,
     MatIcon,
@@ -146,6 +153,16 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   // Services
   attachmentService = inject(TaskAttachmentService);
   taskService = inject(TaskService);
+  private readonly _pluginTaskDetailBlocks = inject(PluginTaskDetailBlockRegistryService)
+    .blocks;
+  readonly pluginTaskDetailBlocks = computed(() => {
+    const taskId = this.task().id;
+    return this._pluginTaskDetailBlocks().map((block) => ({
+      ...block,
+      taskId,
+      key: `${taskId}:${block.pluginId}:${block.id}`,
+    }));
+  });
   layoutService = inject(LayoutService);
 
   private _clipboardImageService = inject(ClipboardImageService);
@@ -174,6 +191,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   itemEls = viewChildren(TaskDetailItemComponent);
   attachmentPanelElRef = viewChild<TaskDetailItemComponent>('attachmentPanelElRef');
   noteWrapperElRef = viewChild<TaskDetailItemComponent>('noteWrapperElRef');
+  tagEdit = viewChild(TagEditComponent);
   addSubtaskInput = viewChild(AddSubtaskInputComponent);
   addSubTaskBtn = viewChild<ElementRef<HTMLButtonElement>>('addSubTaskBtn');
   taskContextMenu = viewChild(TaskContextMenuComponent);
@@ -429,6 +447,15 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
 
   isDeadlineOverdue = computed(() => isDeadlineOverdueFn(this.task(), getDbDateStr()));
 
+  // The tag row replaces its chip once the task has a tag or the user opens it
+  // from the chip. It then stays for this task: removing the last tag must not
+  // pull the input out from under the user.
+  isTagRowShown = linkedSignal<{ taskId: string; hasTags: boolean }, boolean>({
+    source: () => ({ taskId: this.task().id, hasTags: !!this.task().tagIds?.length }),
+    computation: (src, prev) =>
+      src.hasTags || (prev?.source.taskId === src.taskId && prev.value),
+  });
+
   deadlineLabelKey = computed(() => {
     const t = this.task();
     if (t.deadlineWithTime || t.deadlineDay) {
@@ -672,6 +699,12 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     });
   }
 
+  openTagRow(): void {
+    this.isTagRowShown.set(true);
+    // The input renders with the row, after this change detection pass.
+    this._scheduleTaskGuardedFocus(0, () => this.tagEdit()?.focusInput());
+  }
+
   removeDeadline(ev: Event): void {
     ev.stopPropagation();
     this._store.dispatch(TaskSharedActions.removeDeadline({ taskId: this.task().id }));
@@ -690,6 +723,20 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
           });
         }
       });
+  }
+
+  /**
+   * The "+ Add subtask" button below the section. An open draft with text is
+   * committed, as by its own submit button, so the button adds what was typed
+   * and keeps the draft open for the next one (#8873). An empty draft is left
+   * as it is and just gets focus. The add-subtask shortcut keeps calling
+   * addSubTask() directly, which only opens or focuses the draft.
+   */
+  onAddSubTaskBtnClick(): void {
+    if (this.isAddSubtaskInputVisible()) {
+      this.addSubtaskInput()?.onSubmitClick();
+    }
+    this.addSubTask();
   }
 
   addSubTask(): void {
@@ -752,9 +799,13 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     const panelSubtaskEls = Array.from(
       this._elementRef.nativeElement.querySelectorAll<HTMLElement>('task'),
     );
-    const mainParentTaskEl = Array.from(
-      document.querySelectorAll<HTMLElement>(`#t-${CSS.escape(this.task().id)}`),
-    ).find((taskEl) => !taskEl.closest('task-detail-panel'));
+    const parentId = this.task().id;
+    const parentFocusTarget = findTaskFocusTarget(parentId);
+    const mainParentTaskEl = parentFocusTarget?.closest('task-detail-panel')
+      ? Array.from(
+          document.querySelectorAll<HTMLElement>(`#t-${CSS.escape(parentId)}`),
+        ).find((taskEl) => !taskEl.closest('task-detail-panel'))
+      : parentFocusTarget;
     const fallbackTarget =
       panelSubtaskEls[panelSubtaskEls.length - 1] ??
       mainParentTaskEl ??
@@ -821,7 +872,13 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       throw new Error();
     }
 
-    const currentIndex = this.panelState.selectedItemIndex();
+    // Start from the item the key was pressed on: rows come and go (the tag
+    // chip becomes a row), so the stored index can point at another item.
+    const keyItemIndex = itemEls.findIndex((item) =>
+      item.elementRef.nativeElement.contains(ev.target as Node),
+    );
+    const currentIndex =
+      keyItemIndex === -1 ? this.panelState.selectedItemIndex() : keyItemIndex;
     if (ev.key === 'ArrowUp' && currentIndex > 0) {
       this.panelState.selectedItemIndex.set(currentIndex - 1);
       itemEls[currentIndex - 1].focusEl();

@@ -14,6 +14,7 @@ import {
   input,
   Input,
   OnDestroy,
+  OnInit,
   output,
   signal,
   viewChild,
@@ -29,6 +30,7 @@ import {
   MatMenuTrigger,
 } from '@angular/material/menu';
 import { MatDivider } from '@angular/material/divider';
+import { DateAdapter, MatRipple } from '@angular/material/core';
 import { ESTIMATE_OPTIONS } from '../../add-task-bar/add-task-bar.const';
 import { Task, TaskPriority, TaskWithSubTasks } from '../../task.model';
 import { VIEW_TASK_LIST, ViewTaskListHost } from '../../view-task-list.token';
@@ -46,6 +48,7 @@ import {
 import { Project } from '../../../project/project.model';
 import { TaskService } from '../../task.service';
 import { TaskSchedulingService } from '../../task-scheduling.service';
+import { findTaskFocusTarget } from '../../../../core-ui/layout/layout.service';
 import { MatDialog } from '@angular/material/dialog';
 import { IssueService } from '../../../issue/issue.service';
 import { SnackService } from '../../../../core/snack/snack.service';
@@ -70,11 +73,12 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { Store } from '@ngrx/store';
 import { selectTaskByIdWithSubTaskData } from '../../store/task.selectors';
 import { MatTooltip } from '@angular/material/tooltip';
-import { getDbDateStr } from '../../../../util/get-db-date-str';
+import { getDbDateStr, getDbDateStrWithOffset } from '../../../../util/get-db-date-str';
+import { formatDayMonthStr } from '../../../../util/format-day-month-str';
+import { DateTimeFormatService } from '../../../../core/date-time-format/date-time-format.service';
 import { PlannerActions } from '../../../planner/store/planner.actions';
 import { combineDateAndTime } from '../../../../util/combine-date-and-time';
 import { getNextWeekDayOffset } from '../../../../util/get-next-week-day-offset';
-import { DateAdapter } from '@angular/material/core';
 import { ICAL_TYPE, PLAINSPACE_TYPE } from '../../../issue/issue.const';
 // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { IssueIconPipe } from '../../../issue/issue-icon/issue-icon.pipe';
@@ -95,6 +99,8 @@ import { MenuTreeService } from '../../../menu-tree/menu-tree.service';
 import { SelectOptionRowComponent } from '../../../../ui/select-option-row/select-option-row.component';
 import { AddSubtaskInputService } from '../../add-subtask-input/add-subtask-input.service';
 import { TaskDuplicateService } from '../../task-duplicate.service';
+import { IS_ELECTRON } from '../../../../app.constants';
+import { buildOpenTaskUrl } from '../../../../../../electron/shared-with-frontend/open-task-url';
 import { TaskMoveToProjectService } from '../../task-move-to-project.service';
 import { TaskMultiSelectService } from '../../task-multi-select.service';
 import {
@@ -103,10 +109,38 @@ import {
 } from '../../../../plugins/plugin-task-context-menu-registry.service';
 import { PluginTaskContextMenuTarget } from '@super-productivity/plugin-api';
 import { getWontDoChanges } from '../../util/is-wont-do-task';
+import { Tag } from '../../../tag/tag.model';
+import { isSingleEmoji } from '../../../../util/extract-first-emoji';
+import { getQuickTags } from './get-quick-tags';
 import { IssueSyncStateService } from '../../../issue/two-way-sync/issue-sync-state.service';
 import { PlainspaceHandoffService } from '../../../issue/providers/plainspace/plainspace-handoff.service';
 import { PlainspaceMember } from '../../../issue/providers/plainspace/plainspace-api.service';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../../../util/dialog-auto-focus';
+
+// At most three short names fit before the "all tags" arrow at the menu's
+// width; with longer names fewer show (see `.tag-chips`).
+const QUICK_TAG_COUNT = 3;
+
+/** quickAccessBtnClick's items: today, tomorrow, first day of next week. */
+type QuickDateItem = 1 | 2 | 3;
+interface QuickDate {
+  item: QuickDateItem;
+  icon: string;
+  labelKey: string;
+}
+const QUICK_DATES: readonly QuickDate[] = [
+  { item: 1, icon: 'wb_sunny', labelKey: T.G.TODAY },
+  { item: 2, icon: 'wb_twilight', labelKey: T.G.TOMORROW },
+  { item: 3, icon: 'next_week', labelKey: T.G.NEXT_WEEK },
+];
+
+// Tag chips that don't fit wrap onto a clipped second line; arrow keys and the
+// row's entry focus skip them. shortcut: screen readers still reach them (they
+// work, just unseen) — render only the chips that fit if that confuses anyone.
+const getShownButtons = (row: Element | null | undefined): HTMLButtonElement[] => {
+  const btns = Array.from(row?.querySelectorAll('button') ?? []);
+  return btns.filter((b) => b.offsetTop === btns[0].offsetTop);
+};
 
 @Component({
   selector: 'task-context-menu-inner',
@@ -117,6 +151,7 @@ import { DIALOG_AUTO_FOCUS_TYPING } from '../../../../util/dialog-auto-focus';
     MatMenuContent,
     MatMenuItem,
     MatDivider,
+    MatRipple,
     TranslateModule,
     MatMenuTrigger,
     MatTooltip,
@@ -130,7 +165,7 @@ import { DIALOG_AUTO_FOCUS_TYPING } from '../../../../util/dialog-auto-focus';
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.Emulated,
 })
-export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
+export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly _datePipe = inject(LocaleDatePipe);
   private readonly _taskService = inject(TaskService);
   private readonly _taskSchedulingService = inject(TaskSchedulingService);
@@ -149,6 +184,7 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
   private readonly _workContextService = inject(WorkContextService);
   private readonly _taskFocusService = inject(TaskFocusService);
   private readonly _dateService = inject(DateService);
+  private readonly _dateTimeFormatService = inject(DateTimeFormatService);
   private readonly _menuTreeService = inject(MenuTreeService);
   private readonly _addSubtaskInputService = inject(AddSubtaskInputService);
   private readonly _taskDuplicateService = inject(TaskDuplicateService);
@@ -163,16 +199,8 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
 
   protected readonly isTouchActive = isTouchActive;
   protected readonly T = T;
-  // Weekday names instead of "Tomorrow"/"Next week" keep every label on one
-  // line in the narrow menu row; the tooltips keep the full wording. Matches
-  // the dates quickAccessBtnClick schedules: tomorrow and the week's first day.
-  private readonly _weekdayNames = this._dateAdapter.getDayOfWeekNames('short');
-  protected readonly tomorrowLabel =
-    this._weekdayNames[
-      (this._dateAdapter.getDayOfWeek(this._dateService.getLogicalTodayDate()) + 1) % 7
-    ];
-  protected readonly nextWeekLabel =
-    this._weekdayNames[this._dateAdapter.getFirstDayOfWeek()];
+  /** Only desktop registers the `superproductivity://` scheme a link opens with. */
+  protected readonly isElectron = IS_ELECTRON;
   protected readonly PRIORITY_LEVELS = TASK_PRIORITY_LEVELS;
   protected readonly PRIORITY_LABEL_KEY = TASK_PRIORITY_LABEL_KEY;
   readonly ESTIMATE_OPTIONS = ESTIMATE_OPTIONS;
@@ -204,6 +232,10 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
 
   task!: TaskWithSubTasks | Task;
   priority: TaskPriority | null = null;
+  /** The date shortcut (quickAccessBtnClick item) the task is due on, else 0. */
+  activeQuickDate: QuickDateItem | 0 = 0;
+  /** The date shortcuts; their tooltips name the day, as the captions don't. */
+  quickDates: (QuickDate & { dayStr: string })[] = [];
 
   isCurrent: boolean = false;
   /** A linked Plainspace task still assigned to me: it can be handed off. */
@@ -231,6 +263,7 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
     ),
   );
   toggleTagList = this._tagService.tagsNoMyDayAndNoListInTreeOrder;
+  quickTags: { tag: Tag; isEmojiIcon: boolean }[] = [];
   projectFolderMap = computed(() => this._menuTreeService.projectFolderMap());
   tagFolderMap = computed(() => this._menuTreeService.tagFolderMap());
 
@@ -259,6 +292,7 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
   @Input('task') set taskSet(v: TaskWithSubTasks | Task) {
     this.task = v;
     this.priority = getTaskPriority(v.priority);
+    this.activeQuickDate = this._getActiveQuickDate(v);
     this._pluginTaskContextMenuTarget.set(v.parentId ? 'SUBTASK' : 'TASK');
     this.isCurrent = this._taskService.currentTaskId() === v.id;
     this.isPlainspaceHandoff =
@@ -267,6 +301,26 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
       !!v.issueProviderId &&
       !this._issueSyncState.isMissing(v.id);
     this._task$.next(v);
+  }
+
+  ngOnInit(): void {
+    // Picked once per open: chips that re-sorted on toggle would jump under the pointer.
+    this.quickTags = getQuickTags(
+      this.toggleTagList(),
+      this.task.tagIds,
+      QUICK_TAG_COUNT,
+    ).map((tag) => ({ tag, isEmojiIcon: !!tag.icon && isSingleEmoji(tag.icon) }));
+    // The weekday in the UI language: under ISO 8601 the locale is `sv`.
+    const locale = this._dateTimeFormatService.currentLocale();
+    const textLocale = this._dateTimeFormatService.textLocale();
+    this.quickDates = QUICK_DATES.map((quickDate) => ({
+      ...quickDate,
+      dayStr: formatDayMonthStr(
+        getDbDateStr(this._getQuickDate(quickDate.item)),
+        locale,
+        textLocale,
+      ),
+    }));
   }
 
   ngAfterViewInit(): void {
@@ -398,7 +452,7 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
         return;
       }
 
-      const taskElement = document.getElementById(`t-${this.task.id}`);
+      const taskElement = findTaskFocusTarget(this.task.id);
       if (taskElement) {
         // Restore focus to the acted-on task (keyboard continuity) WITHOUT
         // scrolling: an action that relocates the task (e.g. Overdue -> Today)
@@ -438,9 +492,7 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
 
   quickAccessKeydown(ev: KeyboardEvent): void {
     const t = ev.target as HTMLElement;
-    const btns = Array.from(
-      t?.closest('.quick-access')?.querySelectorAll('button') || [],
-    );
+    const btns = getShownButtons(t?.closest('.quick-access, .tag-chips'));
 
     const currentIndex = btns.indexOf(t as HTMLButtonElement);
 
@@ -451,29 +503,25 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  focusFirstBtn(ev: FocusEvent): void {
-    const t = ev.target as HTMLElement;
-    t?.parentElement?.querySelector('button')?.focus();
+  /** A click between a row's options, not on one, leaves the menu open. */
+  keepMenuOpenOnRowClick(ev: MouseEvent): void {
+    if (ev.target === ev.currentTarget) {
+      ev.stopPropagation();
+    }
+  }
+
+  /**
+   * Moves focus from a zero-height anchor item into the quick-access row after
+   * it, onto the current choice so Enter keeps it, else onto the first button.
+   */
+  focusQuickAccessRow(ev: FocusEvent): void {
+    const btns = getShownButtons((ev.target as HTMLElement)?.nextElementSibling);
+    const btn = btns.find((b) => b.getAttribute('aria-pressed') === 'true') ?? btns[0];
+    btn?.focus();
   }
 
   focusFirstSubmenuItem(menu: MatMenu): void {
     menu.focusFirstItem('program');
-  }
-
-  /**
-   * For radio-style submenus: focus the checked item so opening the menu and
-   * pressing Enter keeps the current choice. Falls back to the first item.
-   * `MatMenuItem.focus()` also moves the menu's key manager to that item.
-   */
-  focusCheckedSubmenuItem(menu: MatMenu): void {
-    const checked = menu._allItems.find(
-      (item) => item._getHostElement().getAttribute('aria-checked') === 'true',
-    );
-    if (checked) {
-      checked.focus('program');
-    } else {
-      menu.focusFirstItem('program');
-    }
   }
 
   /** Touch entry point into multi-selection (there is no modifier key). */
@@ -634,6 +682,19 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
     this._taskDuplicateService.duplicate(taskWithSubtasks);
   }
 
+  /**
+   * Copies a `superproductivity://open-task?id=` link (wiki 3.01 §4) so the
+   * task can be referenced from notes or other tools.
+   */
+  async copyTaskLink(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(buildOpenTaskUrl(this.task.id));
+      this._snackService.open(T.GLOBAL_SNACK.COPY_TO_CLIPPBOARD);
+    } catch {
+      this._snackService.open({ type: 'ERROR', msg: T.PS.FAILED_TO_COPY_TO_CLIPBOARD });
+    }
+  }
+
   moveToTop(): void {
     const view = this._viewHostForRow();
     if (view) {
@@ -733,7 +794,12 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
           });
           this._taskService.updateTags(t, [...t.tagIds, newTagId]);
         }
+        // The chip the dialog would return focus to is gone with the menu.
+        this.focusRelatedTaskOrNext();
       });
+    // After opening, like the submenu item whose click closes the menu: the
+    // tag row's chip stops its click, so it would leave the menu open.
+    this._closeContextMenu();
   }
 
   async moveTaskToProject(projectId: string): Promise<void> {
@@ -769,7 +835,7 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
   }
 
   private _highlightSourceTask(): void {
-    const taskEl = document.getElementById(`t-${this.task.id}`);
+    const taskEl = findTaskFocusTarget(this.task.id);
     if (!taskEl) {
       return;
     }
@@ -792,26 +858,39 @@ export class TaskContextMenuInnerComponent implements AfterViewInit, OnDestroy {
       .toPromise();
   }
 
-  quickAccessBtnClick(item: number): void {
-    // logical today, as _schedule combines times on a logical day (#12012)
-    const tDate = this._dateService.getLogicalTodayDate();
-    tDate.setMinutes(0, 0, 0);
-    switch (item) {
-      case 1:
-        this._schedule(tDate);
-        break;
-      case 2:
-        const tomorrow = tDate;
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        this._schedule(tomorrow);
-        break;
-      case 3:
-        const nextFirstDayOfWeek = tDate;
-        const dayOffset = getNextWeekDayOffset(this._dateAdapter, nextFirstDayOfWeek);
-        nextFirstDayOfWeek.setDate(nextFirstDayOfWeek.getDate() + dayOffset);
-        this._schedule(nextFirstDayOfWeek);
-        break;
+  /** Schedules the shortcut's day; on the day the task is already due, only says so. */
+  quickAccessBtnClick(item: QuickDateItem): void {
+    this._schedule(this._getQuickDate(item));
+  }
+
+  // Today, tomorrow, or the first day of next week, on the logical day:
+  // _schedule combines times on a logical day (#12012).
+  private _getQuickDate(item: QuickDateItem): Date {
+    const date = this._dateService.getLogicalTodayDate();
+    date.setMinutes(0, 0, 0);
+    if (item === 2) {
+      date.setDate(date.getDate() + 1);
+    } else if (item === 3) {
+      date.setDate(date.getDate() + getNextWeekDayOffset(this._dateAdapter, date));
     }
+    return date;
+  }
+
+  // The first match wins: when next week starts tomorrow, only Tomorrow is pressed.
+  private _getActiveQuickDate(task: Task): QuickDateItem | 0 {
+    const dueDay = task.dueWithTime
+      ? getDbDateStrWithOffset(
+          task.dueWithTime,
+          this._dateService.getStartOfNextDayDiffMs(),
+        )
+      : task.dueDay;
+    if (!dueDay) {
+      return 0;
+    }
+    return (
+      QUICK_DATES.find(({ item }) => getDbDateStr(this._getQuickDate(item)) === dueDay)
+        ?.item ?? 0
+    );
   }
 
   private async _schedule(selectedDate: Date, isRemoveFromToday = false): Promise<void> {
