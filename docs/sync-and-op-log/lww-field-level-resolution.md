@@ -330,6 +330,20 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
    which a later concurrent edit can overwrite together with the tracked time.
    Before, a done that synced first was undone by the auto-plan's winning
    snapshot, or the losing auto-plan stayed on its own device.
+   #12280 (2026-12-06) extends this in two places:
+   - `knownTaskFieldWrites` also reads which top-level keys a single-task
+     non-recreation `'patch'` row writes or clears (never its values, decision
+     5a, every key counted as `'set'`), unless a conflicting whole-task
+     resolution snapshot in the same download batch already causally dominates
+     it (`reclassifyDominatedTaskPatches`). `buildTimeAwareResolutionBatches`
+     also keeps any unfolded op that causally dominates an unmoved remote winner
+     after that winner, and ignores `syncTimeSpent` deltas when overlaying plain
+     fields onto a timeless task snapshot.
+   - SuperSync's delta rebase (`acceptedTimelessSnapshotCoveringLoser`) also
+     rebases a kept `syncTimeSpent` delta (and retires an earlier rejected own
+     timeless snapshot) when its `existingClock` matches the rejected remote
+     loser of this client's own accepted timeless task snapshot, with complete,
+     commuting history after the oldest pending op.
 7. **Time on a remote win:** ~~local-win direction only, for now.~~ Replaced
    on 2026-10-01 ([#10393](https://github.com/super-productivity/super-productivity/issues/10393#issuecomment-5936659621)):
    a pending time delta survives a remote win whose winner writes no time
