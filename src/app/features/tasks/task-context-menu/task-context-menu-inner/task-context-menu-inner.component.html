@@ -34,7 +34,7 @@
       (click)="keepMenuOpenOnRowClick($event)"
       (keydown)="quickAccessKeydown($event)"
     >
-      <!-- The day the task is due on is pressed; clicking it again unschedules.
+      <!-- The day the task is due on is pressed, like the current priority.
            The tooltip names the day, which the caption doesn't. -->
       @for (quickDate of quickDates; track quickDate.item) {
         <button
@@ -42,11 +42,7 @@
           type="button"
           matRipple
           [attr.aria-pressed]="activeQuickDate === quickDate.item"
-          [matTooltip]="
-            activeQuickDate === quickDate.item
-              ? (T.F.TASK.CMP.UNSCHEDULE_TASK | translate)
-              : quickDate.dayStr
-          "
+          [matTooltip]="quickDate.dayStr"
           (click)="quickAccessBtnClick(quickDate.item)"
         >
           <mat-icon aria-hidden="true">{{ quickDate.icon }}</mat-icon>

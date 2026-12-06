@@ -117,13 +117,18 @@ import { PlainspaceHandoffService } from '../../../issue/providers/plainspace/pl
 import { PlainspaceMember } from '../../../issue/providers/plainspace/plainspace-api.service';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../../../util/dialog-auto-focus';
 
-// At most three short names fit between the row label and the "all tags"
-// arrow at the menu's width; with longer names fewer show (see `.tag-chips`).
+// At most three short names fit before the "all tags" arrow at the menu's
+// width; with longer names fewer show (see `.tag-chips`).
 const QUICK_TAG_COUNT = 3;
 
 /** quickAccessBtnClick's items: today, tomorrow, first day of next week. */
 type QuickDateItem = 1 | 2 | 3;
-const QUICK_DATES: readonly { item: QuickDateItem; icon: string; labelKey: string }[] = [
+interface QuickDate {
+  item: QuickDateItem;
+  icon: string;
+  labelKey: string;
+}
+const QUICK_DATES: readonly QuickDate[] = [
   { item: 1, icon: 'wb_sunny', labelKey: T.G.TODAY },
   { item: 2, icon: 'wb_twilight', labelKey: T.G.TOMORROW },
   { item: 3, icon: 'next_week', labelKey: T.G.NEXT_WEEK },
@@ -229,9 +234,8 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   priority: TaskPriority | null = null;
   /** The date shortcut (quickAccessBtnClick item) the task is due on, else 0. */
   activeQuickDate: QuickDateItem | 0 = 0;
-  /** The date shortcuts; their tooltips name the day, as the icons don't. */
-  quickDates: { item: QuickDateItem; icon: string; labelKey: string; dayStr: string }[] =
-    [];
+  /** The date shortcuts; their tooltips name the day, as the captions don't. */
+  quickDates: (QuickDate & { dayStr: string })[] = [];
 
   isCurrent: boolean = false;
   /** A linked Plainspace task still assigned to me: it can be handed off. */
@@ -306,10 +310,16 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
       this.task.tagIds,
       QUICK_TAG_COUNT,
     ).map((tag) => ({ tag, isEmojiIcon: !!tag.icon && isSingleEmoji(tag.icon) }));
+    // The weekday in the UI language: under ISO 8601 the locale is `sv`.
     const locale = this._dateTimeFormatService.currentLocale();
+    const textLocale = this._dateTimeFormatService.textLocale();
     this.quickDates = QUICK_DATES.map((quickDate) => ({
       ...quickDate,
-      dayStr: formatDayMonthStr(getDbDateStr(this._getQuickDate(quickDate.item)), locale),
+      dayStr: formatDayMonthStr(
+        getDbDateStr(this._getQuickDate(quickDate.item)),
+        locale,
+        textLocale,
+      ),
     }));
   }
 
@@ -784,6 +794,8 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
           });
           this._taskService.updateTags(t, [...t.tagIds, newTagId]);
         }
+        // The chip the dialog would return focus to is gone with the menu.
+        this.focusRelatedTaskOrNext();
       });
     // After opening, like the submenu item whose click closes the menu: the
     // tag row's chip stops its click, so it would leave the menu open.
@@ -846,12 +858,8 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
       .toPromise();
   }
 
-  /** Schedules the shortcut's day, or unschedules when the task is already due on it. */
+  /** Schedules the shortcut's day; on the day the task is already due, only says so. */
   quickAccessBtnClick(item: QuickDateItem): void {
-    if (item === this._getActiveQuickDate(this.task)) {
-      this.unscheduleTask();
-      return;
-    }
     this._schedule(this._getQuickDate(item));
   }
 

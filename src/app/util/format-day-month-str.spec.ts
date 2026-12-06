@@ -82,6 +82,12 @@ describe('formatDayMonthStr', () => {
     });
   });
 
+  it('names the weekday in the text locale when one is given', () => {
+    // ISO 8601: numbers from `sv`, the weekday in the UI language (#8987).
+    expect(formatDayMonthStr('2026-12-07', DateTimeLocales.sv, 'en-US')).toMatch(/^Mon /);
+    expect(formatDayMonthStr('2026-12-07', DateTimeLocales.sv)).toMatch(/^mån /);
+  });
+
   describe('different locales', () => {
     it('should format with US locale consistently', () => {
       expect(formatDayMonthStr('2024-01-15', DateTimeLocales.en_us)).toBe('Mon 1/15');

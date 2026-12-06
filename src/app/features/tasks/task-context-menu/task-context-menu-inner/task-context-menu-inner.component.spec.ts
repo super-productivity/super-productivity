@@ -169,7 +169,10 @@ describe('TaskContextMenuInnerComponent', () => {
           },
         },
         { provide: LocaleDatePipe, useValue: {} },
-        { provide: DateTimeFormatService, useValue: { currentLocale: () => 'en-US' } },
+        {
+          provide: DateTimeFormatService,
+          useValue: { currentLocale: () => 'en-US', textLocale: () => 'en-US' },
+        },
         {
           provide: DateAdapter,
           useValue: {
@@ -503,7 +506,7 @@ describe('TaskContextMenuInnerComponent', () => {
       closeMenus();
     }));
 
-    it('captions every date option under its icon, with no row labels', fakeAsync(() => {
+    it('captions every date option under its icon', fakeAsync(() => {
       openMenu();
 
       const rows = Array.from(
@@ -598,14 +601,19 @@ describe('TaskContextMenuInnerComponent', () => {
         );
       }));
 
-      it('unschedules from the pressed shortcut', fakeAsync(() => {
+      it('keeps the date when its pressed shortcut is clicked, as Enter on entry does', fakeAsync(() => {
         const dispatch = spyOn(store, 'dispatch');
+        const snackOpen = jasmine.createSpy('open');
+        Object.assign(TestBed.inject(SnackService), { open: snackOpen });
         openMenu({ dueDay: dayStr(0) });
 
         dateBtns()[0].click();
         flush();
-        expect(dispatch).toHaveBeenCalledWith(
+        expect(dispatch).not.toHaveBeenCalledWith(
           TaskSharedActions.unscheduleTask({ id: 'task-1' }),
+        );
+        expect(snackOpen).toHaveBeenCalledWith(
+          jasmine.objectContaining({ msg: T.F.PLANNER.S.TASK_ALREADY_PLANNED }),
         );
       }));
     });
@@ -900,6 +908,21 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(component.quickDates[1].dayStr).toMatch(/^Mon .*17/);
     });
 
+    it('names the weekday in the UI language under ISO 8601', () => {
+      // ISO 8601 resolves the date locale to the `sv` sentinel (#8987).
+      Object.assign(TestBed.inject(DateTimeFormatService), {
+        currentLocale: () => 'sv',
+        textLocale: () => 'en-US',
+      });
+      component.ngOnInit();
+      expect(component.quickDates[1].dayStr).toMatch(/^Mon /);
+    });
+
+    it('presses only Tomorrow when next week starts tomorrow', () => {
+      component.taskSet = { ...component.task, dueDay: '2030-06-17' };
+      expect(component.activeQuickDate).toBe(2);
+    });
+
     it('presses Today for a task due at 01:30, still on the logical today', () => {
       component.taskSet = {
         ...component.task,
@@ -933,6 +956,21 @@ describe('TaskContextMenuInnerComponent', () => {
           false,
         );
       });
+    });
+  });
+
+  describe('next week shortcut', () => {
+    beforeEach(() => {
+      jasmine.clock().install();
+      // A Wednesday: next week starts on Monday the 24th.
+      jasmine.clock().mockDate(new Date(2030, 5, 19, 12));
+    });
+
+    afterEach(() => jasmine.clock().uninstall());
+
+    it('is pressed for a task due on the first day of next week', () => {
+      component.taskSet = { ...component.task, dueDay: '2030-06-24' };
+      expect(component.activeQuickDate).toBe(3);
     });
   });
 
