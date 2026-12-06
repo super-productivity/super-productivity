@@ -47,6 +47,7 @@ import {
 import { Project } from '../../../project/project.model';
 import { TaskService } from '../../task.service';
 import { TaskSchedulingService } from '../../task-scheduling.service';
+import { TaskOrderingService } from '../../task-ordering.service';
 import { findTaskFocusTarget } from '../../../../core-ui/layout/layout.service';
 import { MatDialog } from '@angular/material/dialog';
 import { IssueService } from '../../../issue/issue.service';
@@ -153,6 +154,7 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   private readonly _datePipe = inject(LocaleDatePipe);
   private readonly _taskService = inject(TaskService);
   private readonly _taskSchedulingService = inject(TaskSchedulingService);
+  private readonly _taskOrderingService = inject(TaskOrderingService);
   private readonly _matDialog = inject(MatDialog);
   private readonly _issueService = inject(IssueService);
   private readonly _elementRef = inject(ElementRef);
@@ -671,7 +673,7 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
       view.moveRow(this.task.id, 'top');
       return;
     }
-    this._taskService.moveToTop(this.task.id, this.task.parentId, this.isBacklog);
+    this._taskOrderingService.moveToTop(this.task.id, this.task.parentId, this.isBacklog);
   }
 
   moveToBottom(): void {
@@ -680,7 +682,11 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
       view.moveRow(this.task.id, 'bottom');
       return;
     }
-    this._taskService.moveToBottom(this.task.id, this.task.parentId, this.isBacklog);
+    this._taskOrderingService.moveToBottom(
+      this.task.id,
+      this.task.parentId,
+      this.isBacklog,
+    );
   }
 
   // The row's own view column, or, from outside the rows (the task detail

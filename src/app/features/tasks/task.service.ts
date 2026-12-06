@@ -12,7 +12,6 @@ import { pageHidden$ } from '../../util/page-hidden';
 import { RepeatSeriesOfferService } from '../task-repeat-cfg/repeat-series-offer.service';
 import {
   DEFAULT_TASK,
-  DropListModelSource,
   HideSubTasksMode,
   Task,
   TaskCopy,
@@ -23,11 +22,6 @@ import {
 import { select, Store } from '@ngrx/store';
 import {
   addSubTask,
-  moveSubTask,
-  moveSubTaskDown,
-  moveSubTaskToBottom,
-  moveSubTaskToTop,
-  moveSubTaskUp,
   removeTimeSpent,
   roundTimeSpentForDay,
   setCurrentTask,
@@ -63,26 +57,9 @@ import { selectTodayTaskIds } from '../work-context/store/work-context.selectors
 import { RoundTimeOption } from '../project/project.model';
 import { WorkContextService } from '../work-context/work-context.service';
 import { WorkContextType } from '../work-context/work-context.model';
-import {
-  moveTaskDownInTodayList,
-  moveTaskInTodayList,
-  moveTaskToBottomInTodayList,
-  moveTaskToTopInTodayList,
-  moveTaskUpInTodayList,
-} from '../work-context/store/work-context-meta.actions';
-import { getAnchorFromDragDrop } from '../work-context/store/work-context-meta.helper';
 import { Router } from '@angular/router';
 import { unique } from '../../util/unique';
 import { ImexViewService } from '../../imex/imex-meta/imex-view.service';
-import {
-  moveProjectTaskDownInBacklogList,
-  moveProjectTaskInBacklogList,
-  moveProjectTaskToBacklogList,
-  moveProjectTaskToBottomInBacklogList,
-  moveProjectTaskToRegularList,
-  moveProjectTaskToTopInBacklogList,
-  moveProjectTaskUpInBacklogList,
-} from '../project/store/project.actions';
 import { RootState } from '../../root-store/root-state';
 import { DateService } from '../../core/date/date.service';
 import {
@@ -541,250 +518,6 @@ export class TaskService {
         task: { id, changes },
       }),
     );
-  }
-
-  move(
-    taskId: string,
-    src: DropListModelSource,
-    target: DropListModelSource,
-    newOrderedIds: string[],
-  ): void {
-    const isSrcTodayList = src === 'DONE' || src === 'UNDONE';
-    const isTargetTodayList = target === 'DONE' || target === 'UNDONE';
-    const workContextId = this._workContextService.activeWorkContextId as string;
-
-    if (isSrcTodayList && isTargetTodayList) {
-      // move inside today
-      const workContextType = this._workContextService
-        .activeWorkContextType as WorkContextType;
-      const afterTaskId = getAnchorFromDragDrop(taskId, newOrderedIds);
-      this._store.dispatch(
-        moveTaskInTodayList({
-          taskId,
-          afterTaskId,
-          src,
-          target,
-          workContextId,
-          workContextType,
-        }),
-      );
-    } else if (src === 'BACKLOG' && target === 'BACKLOG') {
-      // move inside backlog
-      const afterTaskId = getAnchorFromDragDrop(taskId, newOrderedIds);
-      this._store.dispatch(
-        moveProjectTaskInBacklogList({ taskId, afterTaskId, workContextId }),
-      );
-    } else if (src === 'BACKLOG' && isTargetTodayList) {
-      // move from backlog to today
-      const afterTaskId = getAnchorFromDragDrop(taskId, newOrderedIds);
-      this._store.dispatch(
-        moveProjectTaskToRegularList({
-          taskId,
-          afterTaskId,
-          src,
-          target,
-          workContextId,
-        }),
-      );
-    } else if (isSrcTodayList && target === 'BACKLOG') {
-      // move from today to backlog
-      const afterTaskId = getAnchorFromDragDrop(taskId, newOrderedIds);
-      this._store.dispatch(
-        moveProjectTaskToBacklogList({ taskId, afterTaskId, workContextId }),
-      );
-    } else {
-      // move sub task
-      const afterTaskId = getAnchorFromDragDrop(taskId, newOrderedIds);
-      this._store.dispatch(
-        moveSubTask({ taskId, srcTaskId: src, targetTaskId: target, afterTaskId }),
-      );
-    }
-  }
-
-  async moveUp(
-    id: string,
-    parentId: string | null = null,
-    isBacklog: boolean,
-  ): Promise<void> {
-    const allMainTaskIds = [
-      ...(await this._workContextService.mainListTaskIds$.pipe(first()).toPromise()),
-      ...(await this._workContextService.backlogTaskIds$.pipe(first()).toPromise()),
-    ];
-    const isSubTaskAsMain = parentId && allMainTaskIds.includes(id);
-
-    if (parentId && !isSubTaskAsMain) {
-      const parentTask = await this.getByIdOnce$(parentId).toPromise();
-      if (parentTask.subTaskIds[0] === id) {
-        return await this.moveUp(parentId, undefined, false);
-      } else {
-        this._store.dispatch(moveSubTaskUp({ id, parentId }));
-      }
-    } else {
-      const workContextId = this._workContextService.activeWorkContextId as string;
-      const workContextType = this._workContextService
-        .activeWorkContextType as WorkContextType;
-
-      if (isBacklog) {
-        const undoneBacklogTaskIds = await this._workContextService.undoneBacklogTaskIds$
-          .pipe(take(1))
-          .toPromise();
-        if (!undoneBacklogTaskIds) {
-          throw new Error('No undoneBacklogTaskIds found');
-        }
-        this._store.dispatch(
-          moveProjectTaskUpInBacklogList({
-            taskId: id,
-            workContextId,
-            doneBacklogTaskIds: undoneBacklogTaskIds,
-          }),
-        );
-      } else {
-        const undoneTaskIds = await this._workContextService.undoneTaskIds$
-          .pipe(take(1))
-          .toPromise();
-        this._store.dispatch(
-          moveTaskUpInTodayList({
-            taskId: id,
-            workContextType,
-            workContextId,
-            doneTaskIds: undoneTaskIds,
-          }),
-        );
-      }
-    }
-  }
-
-  async moveDown(
-    id: string,
-    parentId: string | null = null,
-    isBacklog: boolean,
-  ): Promise<void> {
-    const allMainTaskIds = [
-      ...(await this._workContextService.mainListTaskIds$.pipe(first()).toPromise()),
-      ...(await this._workContextService.backlogTaskIds$.pipe(first()).toPromise()),
-    ];
-    const isSubTaskAsMain = parentId && allMainTaskIds.includes(id);
-
-    if (parentId && !isSubTaskAsMain) {
-      const parentTask = await this.getByIdOnce$(parentId).toPromise();
-      if (parentTask.subTaskIds[parentTask.subTaskIds.length - 1] === id) {
-        return await this.moveDown(parentId, undefined, false);
-      } else {
-        this._store.dispatch(moveSubTaskDown({ id, parentId }));
-      }
-    } else {
-      const workContextId = this._workContextService.activeWorkContextId as string;
-      const workContextType = this._workContextService
-        .activeWorkContextType as WorkContextType;
-
-      if (isBacklog) {
-        const undoneBacklogTaskIds = await this._workContextService.undoneBacklogTaskIds$
-          .pipe(take(1))
-          .toPromise();
-        if (!undoneBacklogTaskIds) {
-          throw new Error('No undoneBacklogTaskIds found');
-        }
-        this._store.dispatch(
-          moveProjectTaskDownInBacklogList({
-            taskId: id,
-            workContextId,
-            doneBacklogTaskIds: undoneBacklogTaskIds,
-          }),
-        );
-      } else {
-        const undoneTaskIds = await this._workContextService.undoneTaskIds$
-          .pipe(take(1))
-          .toPromise();
-        this._store.dispatch(
-          moveTaskDownInTodayList({
-            taskId: id,
-            workContextType,
-            workContextId,
-            doneTaskIds: undoneTaskIds,
-          }),
-        );
-      }
-    }
-  }
-
-  moveToTop(id: string, parentId: string | null = null, isBacklog: boolean): void {
-    if (parentId) {
-      this._store.dispatch(moveSubTaskToTop({ id, parentId }));
-    } else {
-      const workContextId = this._workContextService.activeWorkContextId as string;
-      const workContextType = this._workContextService
-        .activeWorkContextType as WorkContextType;
-
-      if (isBacklog) {
-        this._workContextService.undoneBacklogTaskIds$
-          .pipe(take(1))
-          .subscribe((undoneBacklogTaskIds) => {
-            if (!undoneBacklogTaskIds) {
-              throw new Error('No undoneBacklogTaskIds found');
-            }
-            this._store.dispatch(
-              moveProjectTaskToTopInBacklogList({
-                taskId: id,
-                workContextId,
-                doneBacklogTaskIds: undoneBacklogTaskIds,
-              }),
-            );
-          });
-      } else {
-        this._workContextService.undoneTaskIds$
-          .pipe(take(1))
-          .subscribe((undoneTaskIds) => {
-            this._store.dispatch(
-              moveTaskToTopInTodayList({
-                taskId: id,
-                workContextType,
-                workContextId,
-                doneTaskIds: undoneTaskIds,
-              }),
-            );
-          });
-      }
-    }
-  }
-
-  moveToBottom(id: string, parentId: string | null = null, isBacklog: boolean): void {
-    if (parentId) {
-      this._store.dispatch(moveSubTaskToBottom({ id, parentId }));
-    } else {
-      const workContextId = this._workContextService.activeWorkContextId as string;
-      const workContextType = this._workContextService
-        .activeWorkContextType as WorkContextType;
-
-      if (isBacklog) {
-        this._workContextService.undoneBacklogTaskIds$
-          .pipe(take(1))
-          .subscribe((undoneBacklogTaskIds) => {
-            if (!undoneBacklogTaskIds) {
-              throw new Error('No undoneBacklogTaskIds found');
-            }
-            this._store.dispatch(
-              moveProjectTaskToBottomInBacklogList({
-                taskId: id,
-                workContextId,
-                doneBacklogTaskIds: undoneBacklogTaskIds,
-              }),
-            );
-          });
-      } else {
-        this._workContextService.undoneTaskIds$
-          .pipe(take(1))
-          .subscribe((undoneTaskIds) => {
-            this._store.dispatch(
-              moveTaskToBottomInTodayList({
-                taskId: id,
-                workContextType,
-                workContextId,
-                doneTaskIds: undoneTaskIds,
-              }),
-            );
-          });
-      }
-    }
   }
 
   addSubTaskTo(parentId: string, additional: Partial<Task> = {}): string {
