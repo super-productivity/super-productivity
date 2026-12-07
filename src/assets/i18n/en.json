@@ -2540,7 +2540,10 @@
         "WAS_TRACKING_ON": "Was tracking on {{device}}"
       },
       "PLAY_BTN": {
-        "TOOLTIP": "Tracking on {{device}} – start here to take over"
+        "TOOLTIP": "Tracking on {{device}} – click to continue here or stop it"
+      },
+      "D": {
+        "CONTINUE_HERE": "Continue here"
       },
       "B": {
         "MOVED_TO": "Tracking moved to {{device}} – stopped “{{title}}” here"

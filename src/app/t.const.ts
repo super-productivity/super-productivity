@@ -2615,6 +2615,9 @@ const T = {
       PLAY_BTN: {
         TOOLTIP: 'F.TRACKING_PRESENCE.PLAY_BTN.TOOLTIP',
       },
+      D: {
+        CONTINUE_HERE: 'F.TRACKING_PRESENCE.D.CONTINUE_HERE',
+      },
       B: {
         MOVED_TO: 'F.TRACKING_PRESENCE.B.MOVED_TO',
       },
