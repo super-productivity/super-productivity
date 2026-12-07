@@ -362,9 +362,9 @@
     "authorUrl": "https://github.com/Zombiehamser",
     "id": "task-history",
     "release": {
-      "version": "0.4.0",
-      "downloadUrl": "https://github.com/Zombiehamser/sp-task-history-plugin/releases/download/v0.4.0/task-history-0.4.0.zip",
-      "sha256": "c02ce76b5be074eb42cc21e5ff330238e5118e1a0dc0e45ddaf745bc90dcde8f"
+      "version": "0.4.1",
+      "downloadUrl": "https://github.com/Zombiehamser/sp-task-history-plugin/releases/download/v0.4.1/task-history-0.4.1.zip",
+      "sha256": "a1cba89c8042d2f5690d1ec689e6b4936d00ca1edc3af003ddb76efdcd702e44"
     }
   }
 ]
