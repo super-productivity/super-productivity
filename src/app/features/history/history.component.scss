@@ -16,8 +16,17 @@
 .year {
   border-top: 1px solid var(--separator-color);
 
-  &-title {
+  &-header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--s);
     margin-top: var(--s3);
+    margin-bottom: var(--s);
+  }
+
+  &-title {
+    margin: 0;
   }
 
   &-time-spent {

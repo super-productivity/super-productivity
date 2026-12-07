@@ -289,6 +289,55 @@ describe('HistoryComponent', () => {
     expect(el.textContent).not.toContain('F.WORKLOG.CMP.NO_TIME_RECORDED');
   });
 
+  it('exports from the first to the last day of the given year', () => {
+    fixture.componentInstance.exportYear('2026');
+
+    expect(matDialogSpy.open).toHaveBeenCalledOnceWith(
+      DialogWorklogExportComponent,
+      jasmine.objectContaining({
+        data: {
+          rangeStart: new Date(2026, 0, 1),
+          rangeEnd: new Date(2026, 11, 31, 23, 59, 59),
+        },
+      }),
+    );
+  });
+
+  it('exports a whole year from the year heading button', () => {
+    const tasks = [createTaskForDate('2025-03-02'), createTaskForDate('2026-08-14')];
+    worklogData$.next(
+      mapArchiveToWorklog(
+        {
+          ids: tasks.map((task) => task.id),
+          entities: tasks.reduce(
+            (entities, task) => ({ ...entities, [task.id]: task }),
+            {},
+          ),
+        },
+        [],
+        { workStart: {}, workEnd: {} },
+        1,
+        'en-US',
+      ),
+    );
+    fixture.detectChanges();
+
+    // the newest year is listed first, so the last button belongs to 2025
+    const yearButtons = fixture.debugElement.queryAll(By.css('.year-header button'));
+    yearButtons[yearButtons.length - 1].nativeElement.click();
+
+    expect(yearButtons.length).toBe(2);
+    expect(matDialogSpy.open).toHaveBeenCalledOnceWith(
+      DialogWorklogExportComponent,
+      jasmine.objectContaining({
+        data: {
+          rangeStart: new Date(2025, 0, 1),
+          rangeEnd: new Date(2025, 11, 31, 23, 59, 59),
+        },
+      }),
+    );
+  });
+
   it('does not open an export for an empty worklog', () => {
     fixture.componentInstance.exportAllData();
 
