@@ -353,5 +353,18 @@
       "downloadUrl": "https://github.com/nkte-X/sp-liquid-glass-ui/releases/download/v1.1.0/liquid-glass-ui-1.1.0.zip",
       "sha256": "54674668aab97b0ed328e9570610ac495e827c8f412ee07fc3422e74bf03c42d"
     }
+  },
+  {
+    "name": "Task History",
+    "shortDescription": "Record changes to tasks and view their history in task details. Supports English and Russian. Requires Super Productivity 20.3.2.",
+    "url": "https://github.com/Zombiehamser/sp-task-history-plugin",
+    "author": "Zombiehamser",
+    "authorUrl": "https://github.com/Zombiehamser",
+    "id": "task-history",
+    "release": {
+      "version": "0.4.0",
+      "downloadUrl": "https://github.com/Zombiehamser/sp-task-history-plugin/releases/download/v0.4.0/task-history-0.4.0.zip",
+      "sha256": "c02ce76b5be074eb42cc21e5ff330238e5118e1a0dc0e45ddaf745bc90dcde8f"
+    }
   }
 ]
