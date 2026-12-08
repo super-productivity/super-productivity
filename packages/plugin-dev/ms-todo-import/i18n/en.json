@@ -7,7 +7,7 @@
     "INCOMPLETE": "Import incomplete"
   },
   "SIGN_IN": {
-    "INTRO": "Brings your open Microsoft To Do lists, tasks, steps, notes, due dates and repeats into Super Productivity. The import only adds data — nothing in Super Productivity is changed or removed.",
+    "INTRO": "Brings your open Microsoft To Do lists, tasks, steps, notes, due dates, reminders and repeats into Super Productivity. The import only adds data — nothing in Super Productivity is changed or removed.",
     "HELP": "You sign in with Microsoft in a browser window. The import asks only to read your tasks; the access is used for this import and then forgotten.",
     "LOADING": "Loading your Microsoft To Do data…",
     "NO_LISTS": "No lists found for this Microsoft account.",
@@ -35,7 +35,7 @@
   },
   "LOSS": {
     "RECURRING": "Repeats that Super Productivity cannot express (the rule is noted in task notes): {{count}}.",
-    "REMINDERS": "Reminders not imported: {{count}}.",
+    "REMINDERS": "Reminders not imported (past, on a repeating task, or on another day than the due date): {{count}}.",
     "ATTACHMENTS": "Tasks with file attachments, imported without the files: {{count}}.",
     "TRUNCATED_FIELDS": "Unusually long values shortened to safe import limits: {{count}}.",
     "ALWAYS": "Completed tasks, My Day and linked emails or files are not imported."
@@ -44,7 +44,7 @@
     "STARTING": "Starting…",
     "PHASE_PROJECT": "creating project",
     "PHASE_TASKS": "creating tasks",
-    "PHASE_DETAILS": "applying dates, tags and repeats {{current}}/{{total}}",
+    "PHASE_DETAILS": "applying dates, reminders, tags and repeats {{current}}/{{total}}",
     "PROGRESS": "List {{current}} of {{total}}: {{title}} — {{detail}}"
   },
   "SUMMARY": {

@@ -22,7 +22,10 @@ export const buildLossyNotes = (
     'LOSS.RECURRING',
     tasks.filter((task) => task.isRecurring && !task.repeat).length,
   );
-  addCount('LOSS.REMINDERS', tasks.filter((task) => task.hasReminder).length);
+  addCount(
+    'LOSS.REMINDERS',
+    tasks.filter((task) => task.hasReminder && !task.remindAt).length,
+  );
   addCount('LOSS.ATTACHMENTS', tasks.filter((task) => task.hasAttachments).length);
   addCount(
     'LOSS.TRUNCATED_FIELDS',

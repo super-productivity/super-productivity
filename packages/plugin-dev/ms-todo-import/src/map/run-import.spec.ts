@@ -21,6 +21,7 @@ const task = (overrides: Partial<MsTodoTask>): MsTodoTask => ({
   isRecurring: false,
   repeat: null,
   hasReminder: false,
+  remindAt: null,
   hasAttachments: false,
   ...overrides,
 });
@@ -302,6 +303,21 @@ describe('runImport', () => {
       expect(result.failedRepeatCount).toBe(1);
       expect(result.errorMessage).toBeNull();
     });
+  });
+
+  it('schedules a task with a reminder at the reminder time instead of its due day', async () => {
+    const plan = planImport(
+      model([task({ extId: 'a', dueDay: '2026-12-10', remindAt: 1765355400000 })]),
+      { isTagImportant: false },
+    );
+    const { api, updates } = createFakeApi();
+    await runImport(api, plan, () => {});
+    expect(updates).toEqual([
+      {
+        taskId: 'real-temp-a',
+        changes: { dueWithTime: 1765355400000, remindAt: 1765355400000 },
+      },
+    ]);
   });
 
   it('reports detail progress during follow-ups', async () => {

@@ -158,7 +158,11 @@ const importProject = async (
       continue;
     }
     const updates: Partial<Task> = {};
-    if (followUp.dueDay) {
+    if (followUp.remindAt) {
+      // what the app's schedule dialog sets for "remind at start"
+      updates.dueWithTime = followUp.remindAt;
+      updates.remindAt = followUp.remindAt;
+    } else if (followUp.dueDay) {
       updates.dueDay = followUp.dueDay;
     }
     if (followUp.tagTitles?.length) {
