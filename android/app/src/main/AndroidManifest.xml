@@ -276,8 +276,8 @@
          the system. The custom click/done actions reach it through the app's own
          explicit-component PendingIntents. An intent filter does not stop another
          app from sending an explicit intent, so the permission does: only the
-         system holds BIND_APPWIDGET, and the app's own PendingIntents pass as
-         sent by this app. Without it any app could complete or un-complete tasks
+         system and privileged system apps can hold BIND_APPWIDGET, and the app's
+         own PendingIntents pass as sent by this app. Without it any app could complete or un-complete tasks
          through the widget's click action. -->
     <receiver
       android:name=".widget.TaskListWidgetProvider"
