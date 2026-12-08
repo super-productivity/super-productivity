@@ -35,6 +35,7 @@ import { GlobalConfigService } from '../../config/global-config.service';
 import {
   selectIsOsProgressBarOwnedBySession,
   selectIsOverlayShown,
+  selectTimer,
 } from '../../focus-mode/store/focus-mode.selectors';
 import { TimeTrackingActions } from '../../time-tracking/store/time-tracking.actions';
 import { FocusModeService } from '../../focus-mode/focus-mode.service';
@@ -87,6 +88,7 @@ export class TaskElectronEffects {
   private _hydrationState = inject(HydrationStateService);
   private _syncTrigger = inject(SyncTriggerService);
   private _isElectron = inject(IS_ELECTRON_TOKEN);
+  private _focusTimer = this._store$.selectSignal(selectTimer);
 
   // -----------------------------------------------------------------------------------
   // NOTE: IS_ELECTRON checks not necessary, since we check before importing this module
@@ -119,6 +121,7 @@ export class TaskElectronEffects {
             isFocusModeEnabled,
             currentFocusSessionTime,
             this._focusModeService.mode(),
+            this._focusTimer().purpose,
           );
         });
     });
@@ -210,6 +213,7 @@ export class TaskElectronEffects {
             isFocusModeEnabled,
             currentFocusSessionTime,
             this._focusModeService.mode(),
+            this._focusTimer().purpose,
           );
         }),
       ),

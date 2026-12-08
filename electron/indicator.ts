@@ -61,6 +61,7 @@ let _lastCurrentTask: any;
 let _lastIsPomodoroEnabled: boolean;
 let _lastCurrentPomodoroSessionTime: number;
 let _lastIsFocusModeEnabled: boolean;
+let _lastIsFocusModeEnabledForTray: boolean;
 let _lastCurrentFocusSessionTime: number;
 let _lastFocusModeMode: string;
 let _isAppListenersInitialized = false;
@@ -222,7 +223,7 @@ function initListeners(): void {
         _lastIsPomodoroEnabled || false,
         _lastCurrentPomodoroSessionTime || 0,
         isTrayShowCurrentCountdown,
-        _lastIsFocusModeEnabled || false,
+        _lastIsFocusModeEnabledForTray || false,
         _lastCurrentFocusSessionTime || 0,
         _lastFocusModeMode,
       );
@@ -264,6 +265,7 @@ function initListeners(): void {
       isFocusModeEnabled: boolean,
       currentFocusSessionTime: number,
       focusModeMode: string,
+      focusTimerPurpose?: 'work' | 'break' | null,
     ) => {
       _isRunning = !!currentTask;
       _currentTaskId = currentTask ? currentTask.id : null;
@@ -273,6 +275,11 @@ function initListeners(): void {
       _lastIsPomodoroEnabled = isPomodoroEnabled;
       _lastCurrentPomodoroSessionTime = currentPomodoroSessionTime;
       _lastIsFocusModeEnabled = isFocusModeEnabled;
+      _lastIsFocusModeEnabledForTray =
+        IS_MAC && focusModeMode === 'Pomodoro'
+          ? focusTimerPurpose === 'work' ||
+            (focusTimerPurpose !== null && isFocusModeEnabled)
+          : isFocusModeEnabled;
       _lastCurrentFocusSessionTime = currentFocusSessionTime;
       _lastFocusModeMode = focusModeMode;
 
@@ -305,7 +312,7 @@ function initListeners(): void {
             isPomodoroEnabled,
             currentPomodoroSessionTime,
             isTrayShowCurrentCountdown,
-            isFocusModeEnabled || false,
+            _lastIsFocusModeEnabledForTray || false,
             currentFocusSessionTime || 0,
             focusModeMode,
           )
@@ -409,7 +416,7 @@ const syncTray = (tr: Tray): void => {
         _lastIsPomodoroEnabled || false,
         _lastCurrentPomodoroSessionTime || 0,
         isTrayShowCurrentCountdown,
-        _lastIsFocusModeEnabled || false,
+        _lastIsFocusModeEnabledForTray || false,
         _lastCurrentFocusSessionTime || 0,
         _lastFocusModeMode,
       )

@@ -270,6 +270,7 @@ export interface ElectronAPI {
     isFocusModeEnabled?: boolean,
     currentFocusSessionTime?: number,
     focusModeMode?: string,
+    focusTimerPurpose?: 'work' | 'break' | null,
   );
 
   updateTodayTasks(

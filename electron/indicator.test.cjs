@@ -490,6 +490,48 @@ test('tray title shows the task title when countdown display is disabled', () =>
   assert.equal(traySetToolTipCalls.at(-1), 'Write release notes');
 });
 
+test('macOS tray keeps showing Pomodoro time when the focus overlay is hidden', () => {
+  Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' });
+  mockIsTrayShowCurrentTask = true;
+  mockIsTrayShowCurrentCountdown = true;
+  const { initIndicator, refreshIndicator } = loadIndicatorModule();
+  initIndicator({
+    showApp: () => {},
+    quitApp: () => {},
+    ICONS_FOLDER: '/icons/',
+    forceDarkTray: false,
+    app: { on: () => {} },
+  });
+
+  const update = ipcHandlers.get('CURRENT_TASK_UPDATED');
+  const task = { id: 'T1', title: 'Write release notes', timeSpent: 30 * 60000 };
+
+  update({}, task, false, 0, true, 18 * 60000, 'Pomodoro', 'work');
+  assert.equal(traySetTitleCalls.at(-1), '18m');
+
+  update({}, task, false, 0, false, 17 * 60000, 'Pomodoro', 'work');
+  assert.equal(traySetTitleCalls.at(-1), '17m');
+  ipcHandlers.get('SET_PROGRESS_BAR')({}, { progress: 0.32 });
+  assert.equal(traySetTitleCalls.at(-1), '17m');
+
+  mockIsTrayShowCurrentCountdown = false;
+  refreshIndicator();
+  assert.equal(traySetTitleCalls.at(-1), task.title);
+  mockIsTrayShowCurrentCountdown = true;
+  refreshIndicator();
+  assert.equal(traySetTitleCalls.at(-1), '17m');
+
+  update({}, task, false, 0, false, 26 * 60000, 'Pomodoro', 'work');
+  assert.equal(traySetTitleCalls.at(-1), '26m');
+  update({}, task, false, 0, true, 0, 'Pomodoro', null);
+  assert.equal(traySetTitleCalls.at(-1), '30m');
+
+  update({}, task, false, 0, true, 4 * 60000, 'Pomodoro', 'break');
+  assert.equal(traySetTitleCalls.at(-1), '4m');
+  update({}, task, false, 0, false, 4 * 60000, 'Pomodoro', 'break');
+  assert.equal(traySetTitleCalls.at(-1), '30m');
+});
+
 // Both writers fire every second while a focus session runs with the overlay
 // hidden: CURRENT_TASK_UPDATED carries task progress, SET_PROGRESS_BAR carries
 // the session's. When both reached the icon it flipped between the two frames
