@@ -88,11 +88,23 @@ The recognized crossings are:
   it declares, under the same rule: a placement writes only the declared
   sections' `taskIds` (a removal also the work context's task order, which no
   section patch writes), so a collapse or rename of either section of a
-  cross-section move commutes with it (#10969). A section delete still stops:
-  a rejected delete has no causal replay. So does a move
+  cross-section move commutes with it (#10969). A move
   beside a pending edit of the same section that the remote edit conflicts
   with (an expand, also the work view's auto-expand on focus, crossing a
-  collapse): section ops beside a conflict keep the stop; and
+  collapse) still stops: section ops beside a conflict keep the stop;
+- a cross-section move crossing a delete of either section it declares
+  (#11139). A delete only removes the section (its tasks become unsectioned)
+  and the move's reducer skips a missing section, so the delete wins in both
+  orders: the moved task ends in the destination if it survives, unsectioned
+  otherwise, and no task is removed. A rejected move is reissued from the
+  merged state (a placement into the surviving destination, or a removal from
+  the surviving source with the usual work-context snapshot); a rejected
+  delete is recreated as it is, like any rejected delete. A device that
+  already synced the delete applies a concurrent move that reaches it without
+  a rejection (file-based providers) instead of skipping it as superseded
+  (`isCrossSectionMoveDeclaring` in `ConflictDetectionService`). A
+  single-section placement or removal crossing a delete of its section is a
+  single-entity conflict and keeps entity LWW; and
 - two note orders or two habit orders, or a note order and the delete of a
   note it lists (#10377, below).
 

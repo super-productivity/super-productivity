@@ -196,6 +196,51 @@ const getSectionOrder = (operation: Operation): SectionOrder | undefined => {
   return { contextId, sectionIds: ids };
 };
 
+const getDeletedSectionId = (operation: Operation): string | undefined => {
+  if (
+    operation.actionType !== ActionType.SECTION_DELETE ||
+    operation.entityType !== 'SECTION' ||
+    operation.opType !== OpType.Delete
+  ) {
+    return undefined;
+  }
+  const id = getActionPayload(operation)?.['id'];
+  return typeof id === 'string' &&
+    operation.entityId === id &&
+    hasExactEntityIds(operation, [id])
+    ? id
+    : undefined;
+};
+
+/**
+ * A cross-section move commutes with the delete of either section it declares
+ * (#11139). A section delete only removes the section (its tasks become
+ * unsectioned) and the move's reducer skips a missing section, so both orders
+ * end with the section deleted and the task in the destination if it survives,
+ * unsectioned otherwise. The move therefore stays applicable on a device where
+ * one of its sections is already gone.
+ */
+export const isCrossSectionMoveDeclaring = (
+  operation: Operation,
+  sectionId: string,
+): boolean => {
+  const move = getSectionMove(operation);
+  return (
+    !!move &&
+    (move.sourceSectionId === sectionId || move.destinationSectionId === sectionId)
+  );
+};
+
+const isSectionDeleteAndMovePair = (
+  deleteOperation: Operation,
+  moveOperation: Operation,
+): boolean => {
+  const deletedSectionId = getDeletedSectionId(deleteOperation);
+  return (
+    !!deletedSectionId && isCrossSectionMoveDeclaring(moveOperation, deletedSectionId)
+  );
+};
+
 /**
  * A placement or removal: it writes the `taskIds` of the sections it declares
  * (and a removal the work context's undeclared task order), nothing else.
@@ -317,7 +362,9 @@ export const areCommutingSectionOperations = (
   return (
     areSectionListWritesOfDifferentTasks(first, second) ||
     isSectionOrderAndPlacementPair(first, second) ||
-    isSectionOrderAndPlacementPair(second, first)
+    isSectionOrderAndPlacementPair(second, first) ||
+    isSectionDeleteAndMovePair(first, second) ||
+    isSectionDeleteAndMovePair(second, first)
   );
 };
 
