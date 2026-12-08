@@ -12,6 +12,7 @@ import {
   readTaskTitles,
   readTodayOrder,
 } from '../../utils/section-sync';
+import { pending, rows } from '../../utils/reorder-crossing';
 import {
   closeContextsSafely,
   createSyncFolder,
@@ -130,12 +131,25 @@ test.describe('@webdav Cross-section task move vs concurrent section delete (#11
           // A drags "Mover" from S1 to the top of S2; B, concurrently, deletes
           // one of the two sections.
           await dispatch(a.page, moveTask(id.Mover, s2, s1, null));
+          // 'S5' is the compact code of '[Section] Add Task to Section'.
+          await expect
+            .poll(async () => pending(await rows(a.page)).filter((r) => r.op.a === 'S5'))
+            .toHaveLength(1);
+          const localMove = pending(await rows(a.page)).find((r) => r.op.a === 'S5')!.op;
           const isSourceDelete = deleted === 'source section S1';
           await dispatch(b.page, deleteSection(isSourceDelete ? s1 : s2));
 
           const [first, second] = order === 'deleter syncs first' ? [b, a] : [a, b];
           await sync(first);
           await sync(second);
+          if (order === 'deleter syncs first') {
+            // The stale move never uploads: the mover reissues it at download
+            // time with a clock that dominates the delete, which receivers
+            // released before #11139 (they skip a concurrent move whose
+            // section is gone) apply too.
+            const entry = (await rows(a.page)).find((r) => r.op.id === localMove.id)!;
+            expect(entry.rejectedAt).toBeDefined();
+          }
           await sync(first);
           await sync(second);
 

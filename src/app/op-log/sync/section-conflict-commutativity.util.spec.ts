@@ -340,6 +340,23 @@ describe('cross-section move vs section delete (#11139)', () => {
       });
     });
 
+    it(`reissues the move without a work-context snapshot after a delete of ${name}`, () => {
+      const projection = projectSectionReplayAgainstState(move, {
+        section: apply(base, [MOVE, del(deletedId)]).section,
+        project: base.projects,
+        tag: base.tag,
+      });
+      expect(projection.kind).toBe('replay');
+      if (projection.kind !== 'replay') return;
+      expect(projection.stateCompensation).toBeUndefined();
+      expect(projection.operation.actionType).toBe(move.actionType);
+      expect(projection.operation.entityIds).toEqual(['s1', 's2']);
+      if (deletedId === 's2') {
+        // The original move: receivers strip the source, skip the destination.
+        expect(projection.operation.payload).toEqual(move.payload);
+      }
+    });
+
     it(`converges with a delete of ${name} when the mover syncs first`, () => {
       // The deleter applies the accepted move; its rejected delete is
       // recreated as it is (SupersededOperationResolverService's DELETE path).

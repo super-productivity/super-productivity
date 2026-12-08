@@ -48,7 +48,7 @@ import { Task } from '../../features/tasks/task.model';
 import {
   areCommutingReorderAndContentOperations,
   isContentReorderOperation,
-  isReissuableReorder,
+  isDownloadReissuable,
   isReissuedReorderCrossing,
   isReorderConflictOperation,
   projectReorderConflictAgainstState,
@@ -1027,8 +1027,9 @@ export class SupersededOperationResolverService {
 
   /**
    * #10377: reissues each pending reorder that crossed an applied remote
-   * reorder or note delete (`isReissuedReorderCrossing`), as the rejection path
-   * above does once the server refuses it. File-based providers never refuse an
+   * reorder or note delete (`isReissuedReorderCrossing`), and each pending
+   * cross-section move that crossed an applied delete of one of its sections
+   * (#11139), as the rejection path above does once the server refuses it. File-based providers never refuse an
    * upload: a stale original would reach receivers that apply it over the
    * remote op and diverge. So this runs after every download and before every
    * upload (the caller holds the OPERATION_LOG lock), scanning every retained
@@ -1043,7 +1044,7 @@ export class SupersededOperationResolverService {
   }> {
     const none = { created: 0, deferredOpIds: [] };
     const pending = (await this.opLogStore.getUnsynced()).map(({ op }) => op);
-    if (!pending.some(isReissuableReorder)) return none;
+    if (!pending.some(isDownloadReissuable)) return none;
     const entries = await this.opLogStore.getOpsAfterSeq(0);
     const applied = entries
       .filter(

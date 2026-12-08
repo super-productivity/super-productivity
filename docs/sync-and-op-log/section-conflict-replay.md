@@ -96,13 +96,26 @@ The recognized crossings are:
   (#11139). A delete only removes the section (its tasks become unsectioned)
   and the move's reducer skips a missing section, so the delete wins in both
   orders: the moved task ends in the destination if it survives, unsectioned
-  otherwise, and no task is removed. A rejected move is reissued from the
-  merged state (a placement into the surviving destination, or a removal from
-  the surviving source with the usual work-context snapshot); a rejected
-  delete is recreated as it is, like any rejected delete. A device that
-  already synced the delete applies a concurrent move that reaches it without
-  a rejection (file-based providers) instead of skipping it as superseded
-  (`isCrossSectionMoveDeclaring` in `ConflictDetectionService`). A
+  otherwise, and no task is removed. The mover reissues its pending move at
+  download time, on every provider, once it has applied the delete
+  (`reissueCrossedPendingReorders`, below): a placement into the surviving
+  destination, or the original move unchanged when the destination is gone
+  (receivers strip the source and skip the missing destination, as every
+  client since v18.4.0 does, so no Project/Tag snapshot is needed and #11140
+  does not apply). The reissue's clock dominates the delete, so receivers
+  released before #11139, which skip a move concurrent with the delete of its
+  section as superseded, apply it. A rejected delete is recreated as it is,
+  like any rejected delete. A device that already synced the delete applies a
+  concurrent move that reaches it without a rejection or reissue (a released
+  mover on a file-based provider) instead of skipping it
+  (`isCrossSectionMoveDeclaring` in `ConflictDetectionService`). Known gaps,
+  recorded without a guard: a released device that holds the pending side
+  still stops; a released mover's original move still reaches released
+  receivers on a file-based provider, which skip it, so the moved task's
+  section can differ there until it is moved again; and a move rejected
+  without the causal proof (the delete row compacted away before the
+  download-time reissue ran, which needs it deferred across a compaction)
+  falls back to entity LWW of the source section. A
   single-section placement or removal crossing a delete of its section is a
   single-entity conflict and keeps entity LWW; and
 - two note orders or two habit orders, or a note order and the delete of a

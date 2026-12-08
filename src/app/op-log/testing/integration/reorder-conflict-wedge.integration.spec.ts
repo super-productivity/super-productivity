@@ -27,6 +27,8 @@ import { noteReducer, initialNoteState } from '../../../features/note/store/note
 import { projectReducer } from '../../../features/project/store/project.reducer';
 import {
   addSection,
+  addTaskToSection,
+  deleteSection,
   updateSection,
   updateSectionOrder,
 } from '../../../features/section/store/section.actions';
@@ -741,6 +743,75 @@ describe('reorder conflicts: real store, applier, reducers and durable replay (#
         { isLocalHydration: true },
       );
       expect((await state()).projects.entities[PROJECT]!.noteIds).toEqual(list);
+    });
+  }
+
+  // #11139: a file-based provider never rejects the move, and a released
+  // receiver that already synced the delete skips a move concurrent with it as
+  // superseded. The mover reissues it at download time with a clock that
+  // dominates the delete, so every receiver applies it.
+  for (const deleted of [IDS[0], IDS[1]]) {
+    const which = deleted === IDS[0] ? 'source' : 'destination';
+    it(`reissues a cross-section move crossed by a delete of its ${which} section`, async () => {
+      const task = 'moved-task';
+      // Synced baseline: the task sits in section "a".
+      store.dispatch(
+        addTaskToSection({
+          sectionId: IDS[0],
+          taskId: task,
+          afterTaskId: null,
+          sourceSectionId: null,
+        }),
+      );
+      const baseline = await state();
+      const moveAction = addTaskToSection({
+        sectionId: IDS[1],
+        taskId: task,
+        afterTaskId: null,
+        sourceSectionId: IDS[0],
+      }) as PersistentAction;
+      const local = capture(moveAction, 'local', 2000);
+      store.dispatch(moveAction);
+      await db.append(local, 'local');
+      const remote = capture(
+        deleteSection({ id: deleted }) as PersistentAction,
+        'remote',
+        1000,
+      );
+      await TestBed.inject(ConflictResolutionService).autoResolveConflictsLWW(
+        [],
+        [remote],
+      );
+
+      expect(
+        await TestBed.inject(
+          SupersededOperationResolverService,
+        ).reissueCrossedPendingReorders(),
+      ).toEqual({ created: 1, deferredOpIds: [] });
+      expect((await db.getOpById(local.id))?.rejectedAt).toBeDefined();
+      const pending = (await db.getUnsynced()).map((row) => row.op);
+      // Only the move: no Project/Tag snapshot rides along.
+      expect(pending.map((op) => op.actionType)).toEqual([ActionType.SECTION_ADD_TASK]);
+      const [reissue] = pending;
+      expect(compareVectorClocks(reissue.vectorClock, remote.vectorClock)).toBe(
+        VectorClockComparison.GREATER_THAN,
+      );
+      expect(reissue.entityIds).toEqual([IDS[0], IDS[1]]);
+      const mover = (await state()).section;
+
+      // The deleting device applies its delete, then the reissue.
+      resetProjection(baseline);
+      await TestBed.inject(OperationApplierService).applyOperations([remote, reissue], {
+        isLocalHydration: true,
+      });
+      const receiver = (await state()).section;
+      expect(receiver.ids).toEqual(mover.ids);
+      expect(receiver.entities).toEqual(mover.entities);
+      expect(receiver.entities[deleted]).toBeUndefined();
+      expect(receiver.entities[IDS[1]]?.taskIds ?? []).toEqual(
+        deleted === IDS[1] ? [] : [task],
+      );
+      expect(receiver.entities[IDS[0]]?.taskIds ?? []).toEqual([]);
     });
   }
 
