@@ -274,14 +274,6 @@ export class SyncProviderManager {
   }
 
   /**
-   * Gets all available sync providers
-   */
-  async getAllProviders(): Promise<SyncProviderBase<SyncProviderId>[]> {
-    const providers = await this._ensureProviders();
-    return [...providers];
-  }
-
-  /**
    * Gets the current encryption/compression configuration
    */
   getEncryptAndCompressCfg(): EncryptAndCompressCfg {

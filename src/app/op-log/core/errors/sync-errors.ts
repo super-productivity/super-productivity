@@ -79,10 +79,6 @@ export class ImpossibleError extends Error {
 }
 
 // --------------OTHER SYNC ERRORS--------------
-export class NoSyncProviderSetError extends Error {
-  override name = 'NoSyncProviderSetError';
-}
-
 /**
  * Thrown when file-based sync detects local unsynced changes that would be
  * lost if remote snapshot is applied. Caught by SyncWrapperService to show
@@ -158,10 +154,6 @@ export class OperationWriteCutoffError extends Error {
       `Operation write cutoff not reached after ${attempts} attempts — continuous dispatch activity. Try again.`,
     );
   }
-}
-
-export class UnknownSyncStateError extends Error {
-  override name = 'UnknownSyncStateError';
 }
 
 export class ForceUploadFailedError extends Error {
@@ -406,40 +398,8 @@ export class JsonParseError extends Error {
 }
 
 // --------------MODEL AND DB ERRORS--------------
-export class ClientIdNotFoundError extends Error {
-  override name = 'ClientIdNotFoundError';
-}
-
-export class DBNotInitializedError extends Error {
-  override name = 'DBNotInitializedError';
-}
-
-export class InvalidMetaError extends AdditionalLogErrorBase {
-  override name = 'InvalidMetaError';
-}
-
-export class ModelIdWithoutCtrlError extends AdditionalLogErrorBase {
-  override name = 'ModelIdWithoutCtrlError';
-}
-
-export class ModelMigrationError extends AdditionalLogErrorBase {
-  override name = 'ModelMigrationError';
-}
-
 export class CanNotMigrateMajorDownError extends AdditionalLogErrorBase {
   override name = 'CanNotMigrateMajorDownError';
-}
-
-export class ModelRepairError extends AdditionalLogErrorBase {
-  override name = 'ModelRepairError';
-}
-
-export class InvalidModelCfgError extends AdditionalLogErrorBase {
-  override name = 'InvalidModelCfgError';
-}
-
-export class InvalidSyncProviderError extends Error {
-  override name = 'InvalidSyncProviderError';
 }
 
 export class ModelValidationError extends Error {
@@ -542,22 +502,6 @@ export class InvalidFilePrefixError extends AdditionalLogErrorBase {
     });
     this.headShape = details.headShape;
   }
-}
-
-export class DataRepairNotPossibleError extends AdditionalLogErrorBase {
-  override name = 'DataRepairNotPossibleError';
-}
-
-export class NoRepairFunctionProvidedError extends Error {
-  override name = 'NoRepairFunctionProvidedError';
-}
-
-export class NoValidateFunctionProvidedError extends Error {
-  override name = 'NoValidateFunctionProvidedError';
-}
-
-export class BackupImportFailedError extends AdditionalLogErrorBase {
-  override name = 'BackupImportFailedError';
 }
 
 // Re-export from @sp/sync-core (the canonical definition). Must remain a
