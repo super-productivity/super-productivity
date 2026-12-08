@@ -556,7 +556,7 @@ class SuperSyncBackgroundProvider(
                         ?.optJSONObject("task")
                         ?.optString("title", "")
                         ?: ""
-                }.ifEmpty { "Task reminder" }
+                }.ifEmpty { UNTITLED_REMINDER_TITLE }
 
                 if (changes.has("remindAt") && !changes.isNull("remindAt")) {
                     val remindAt = changes.optLong("remindAt", 0L)
@@ -578,7 +578,7 @@ class SuperSyncBackgroundProvider(
         // LWW Update). A done task gets no alarm — its cancel wins in parseResponse anyway.
         for (patch in extractTaskPatches(actionType, payload)) {
             if (patch.fields.optBoolean("isDone", false)) continue
-            val title = patch.title.ifEmpty { "Task reminder" }
+            val title = patch.title.ifEmpty { UNTITLED_REMINDER_TITLE }
             if (hasTimestamp(patch.fields, "remindAt")) {
                 val remindAt = patch.fields.optLong("remindAt", 0L)
                 if (remindAt > now) {
@@ -611,7 +611,7 @@ class SuperSyncBackgroundProvider(
                 if (actionPayload.has("remindAt") && !actionPayload.isNull("remindAt")) {
                     val remindAt = actionPayload.optLong("remindAt", 0L)
                     if (remindAt > now) {
-                        val title = taskObj.optString("title", "").ifEmpty { "Task reminder" }
+                        val title = taskObj.optString("title", "").ifEmpty { UNTITLED_REMINDER_TITLE }
                         out[Pair(taskId, false)] = ReminderToSchedule(taskId, title, remindAt, isDeadline = false)
                     }
                 }
@@ -623,7 +623,7 @@ class SuperSyncBackgroundProvider(
                 if (actionPayload.has("deadlineRemindAt") && !actionPayload.isNull("deadlineRemindAt")) {
                     val deadlineRemindAt = actionPayload.optLong("deadlineRemindAt", 0L)
                     if (deadlineRemindAt > now) {
-                        out[Pair(taskId, true)] = ReminderToSchedule(taskId, "Task reminder", deadlineRemindAt, isDeadline = true)
+                        out[Pair(taskId, true)] = ReminderToSchedule(taskId, UNTITLED_REMINDER_TITLE, deadlineRemindAt, isDeadline = true)
                     }
                 }
             }

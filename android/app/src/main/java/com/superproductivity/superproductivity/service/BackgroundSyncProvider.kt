@@ -11,6 +11,12 @@ private const val DUE_DAY_SUFFIX = "_dueday"
 private const val DEADLINE_SUFFIX = "_deadline"
 
 /**
+ * Title the parsers give a reminder whose source has none, such as an op that
+ * only moves the reminder (setDeadline never carries a title).
+ */
+internal const val UNTITLED_REMINDER_TITLE = "Task reminder"
+
+/**
  * A reminder detected from sync operations that should be scheduled as an AlarmManager alarm.
  */
 data class ReminderToSchedule(
@@ -81,6 +87,7 @@ internal fun cancelReminderById(context: Context, reminderId: String) {
  * Schedule an AlarmManager alarm from a sync-detected reminder.
  * [useAlarmStyle] mirrors the user's setting; like the app
  * (capacitor-reminder.service.ts), alarm-style reminders are also ongoing.
+ * A reminder synced without a title keeps the one its task's alarm has.
  * No-op on failure — logs and continues.
  */
 fun scheduleReminderFromSync(context: Context, reminder: ReminderToSchedule, useAlarmStyle: Boolean) {
@@ -88,14 +95,31 @@ fun scheduleReminderFromSync(context: Context, reminder: ReminderToSchedule, use
         val reminderId = reminderIdOf(reminder)
         val notificationId = SuperSyncBackgroundProvider.generateNotificationId(reminderId)
         val reminderType = if (reminder.isDeadline) "DEADLINE" else "TASK"
+        // Only the title depends on the store read, so it must not cost the alarm
+        val title = if (reminder.title == UNTITLED_REMINDER_TITLE) {
+            runCatching { knownTitleOf(reminder.taskId, ReminderAlarmStore.getAll(context)) }
+                .getOrDefault(UNTITLED_REMINDER_TITLE)
+        } else {
+            reminder.title
+        }
         ReminderNotificationHelper.scheduleReminder(
-            context, notificationId, reminderId, reminder.taskId, reminder.title,
+            context, notificationId, reminderId, reminder.taskId, title,
             reminderType, reminder.remindAt, useAlarmStyle = useAlarmStyle, isOngoing = useAlarmStyle
         )
     } catch (e: Exception) {
         Log.w(TAG, "Failed to schedule reminder for task=${reminder.taskId}", e)
     }
 }
+
+/**
+ * Title for a reminder synced without one: the title an alarm of the same task
+ * already has, usually armed by the app, so the notification keeps naming the
+ * task instead of showing the generic title (#12112).
+ */
+internal fun knownTitleOf(taskId: String, storedAlarms: List<ReminderAlarmStore.AlarmData>): String =
+    storedAlarms.firstOrNull {
+        it.relatedId == taskId && it.title.isNotBlank() && it.title != UNTITLED_REMINDER_TITLE
+    }?.title ?: UNTITLED_REMINDER_TITLE
 
 /**
  * Result from a background sync provider's reminder change detection.
