@@ -815,6 +815,53 @@ describe('reorder conflicts: real store, applier, reducers and durable replay (#
     });
   }
 
+  // #11139: the deleter re-files the now unsectioned task into a third section
+  // before syncing. The mover's reissue cannot be projected (the task is in two
+  // sections) and entity LWW of the deleted source would discard the move while
+  // the mover keeps its placement, a silent divergence. It keeps the stop that
+  // this crossing showed before the delete commuted with the move.
+  it('keeps the stop when the deleter re-files the moved task into a third section', async () => {
+    const task = 'moved-task';
+    store.dispatch(
+      addTaskToSection({
+        sectionId: IDS[0],
+        taskId: task,
+        afterTaskId: null,
+        sourceSectionId: null,
+      }),
+    );
+    const moveAction = addTaskToSection({
+      sectionId: IDS[1],
+      taskId: task,
+      afterTaskId: null,
+      sourceSectionId: IDS[0],
+    }) as PersistentAction;
+    const local = { ...capture(moveAction, 'local', 2000), vectorClock: { local: 1 } };
+    store.dispatch(moveAction);
+    await db.append(local, 'local');
+    // Device B: delete S1, then drag the unsectioned task into S3.
+    const remotes = [
+      deleteSection({ id: IDS[0] }) as PersistentAction,
+      addTaskToSection({
+        sectionId: IDS[2],
+        taskId: task,
+        afterTaskId: null,
+        sourceSectionId: null,
+      }) as PersistentAction,
+    ].map((action, i) => ({
+      ...capture(action, 'remote', 1000 + i),
+      vectorClock: { remote: i + 1 },
+    }));
+    await TestBed.inject(ConflictResolutionService).autoResolveConflictsLWW([], remotes);
+
+    await expectAsync(
+      TestBed.inject(SupersededOperationResolverService).reissueCrossedPendingReorders(),
+    ).toBeRejectedWithError(UnsupportedMultiEntityConflictError);
+    // Nothing was written: the original move stays pending, as before the fix.
+    expect((await db.getUnsynced()).map((row) => row.op.id)).toEqual([local.id]);
+    expect((await state()).section.entities[IDS[1]]?.taskIds).toEqual([task]);
+  });
+
   it('leaves a crossed order pending when compaction removed the proof', async () => {
     const localAction = noteOrder(IDS, 'project');
     const local = capture(localAction, 'local', 2000);

@@ -6974,10 +6974,12 @@ describe('ConflictResolutionService', () => {
       expect(result.conflicts).toEqual([]);
     });
 
-    // #11139: a file-based provider never rejects the move, so a device that
-    // already synced a delete of one of its sections receives it as a
-    // no-pending crossing. Skipping it would keep the task in the surviving
-    // source section here while the mover has it in no section.
+    // #11139: a device that already synced the delete of one of the move's
+    // sections receives the original move as a no-pending crossing only from a
+    // mover that does not reissue it (released clients before v19.2.0, which
+    // have no multi-entity stop); updated movers send a reissue that dominates
+    // the delete. Skipping the move would keep the task in the surviving source
+    // section here while the mover has it in the destination or in none.
     ['section-left', 'section-right'].forEach((deletedSectionId) => {
       it(`should apply a CONCURRENT cross-section move whose section ${deletedSectionId} was deleted`, async () => {
         const remoteOp: Operation = {

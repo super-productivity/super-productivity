@@ -27,12 +27,14 @@ import { waitForAppReady } from '../../utils/waits';
 /**
  * #11139 on a file-based provider. A cross-section move (S1 → S2) crossing a
  * concurrent delete of either section used to stop sync with the
- * whole-dataset dialog. A file-based provider never rejects an upload, so the
- * device that already synced the delete receives the move with a clock
- * concurrent to its delete. It must apply the move (its reducer skips the
- * deleted section) instead of skipping it as superseded, or the task would stay
- * in the surviving source there while the mover has it unsectioned.
- * Same crossings and expectations as the SuperSync section spec.
+ * whole-dataset dialog. When the mover syncs first, the deleter receives the
+ * move beside its pending delete, which now commutes with it. When the deleter
+ * syncs first, a file-based provider never rejects the mover's upload, so the
+ * mover reissues its pending move at download time with a clock that dominates
+ * the delete (the original is marked rejected and never uploads); receivers,
+ * released ones included, apply the reissue, and the move's reducer skips the
+ * deleted section. Same crossings and expectations as the SuperSync section
+ * spec.
  */
 interface Client {
   page: Page;
