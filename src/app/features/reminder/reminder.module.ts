@@ -422,9 +422,17 @@ export class ReminderModule {
       return;
     }
 
+    // Only a reminder that is due can be the one this notification showed. One
+    // still ahead was set after the notification fired (e.g. rescheduled on
+    // another device, or a tap Android replays when it recreates the app), so
+    // the tap must not delete it.
+    const isDue = (remindAt?: number | null): boolean =>
+      typeof remindAt === 'number' && remindAt <= Date.now();
     if (reminderType === 'DEADLINE') {
-      this._store.dispatch(TaskSharedActions.clearDeadlineReminder({ taskId }));
-    } else if (reminderType !== 'DUE_DATE') {
+      if (isDue(task.deadlineRemindAt)) {
+        this._store.dispatch(TaskSharedActions.clearDeadlineReminder({ taskId }));
+      }
+    } else if (reminderType !== 'DUE_DATE' && isDue(task.remindAt)) {
       this._store.dispatch(TaskSharedActions.dismissReminderOnly({ id: taskId }));
     }
     try {

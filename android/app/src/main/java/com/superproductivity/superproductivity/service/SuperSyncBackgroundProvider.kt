@@ -555,7 +555,7 @@ class SuperSyncBackgroundProvider(
                         ?.optJSONObject("task")
                         ?.optString("title", "")
                         ?: ""
-                }.ifEmpty { "Task reminder" }
+                }.ifEmpty { UNTITLED_REMINDER_TITLE }
 
                 if (hasTimestamp(changes, "remindAt")) {
                     val remindAt = changes.optLong("remindAt")
@@ -573,7 +573,7 @@ class SuperSyncBackgroundProvider(
         // LWW Update). A done task gets no alarm — its cancel wins in parseResponse anyway.
         for (patch in extractTaskPatches(actionType, payload)) {
             if (patch.fields.optBoolean("isDone", false)) continue
-            val title = patch.title.ifEmpty { "Task reminder" }
+            val title = patch.title.ifEmpty { UNTITLED_REMINDER_TITLE }
             if (hasTimestamp(patch.fields, "remindAt")) {
                 val remindAt = patch.fields.optLong("remindAt")
                 out[Pair(patch.taskId, false)] = ReminderToSchedule(patch.taskId, title, remindAt, isDeadline = false)
@@ -601,7 +601,7 @@ class SuperSyncBackgroundProvider(
 
                 if (hasTimestamp(actionPayload, "remindAt")) {
                     val remindAt = actionPayload.optLong("remindAt")
-                    val title = taskObj.optString("title", "").ifEmpty { "Task reminder" }
+                    val title = taskObj.optString("title", "").ifEmpty { UNTITLED_REMINDER_TITLE }
                     out[Pair(taskId, false)] = ReminderToSchedule(taskId, title, remindAt, isDeadline = false)
                 }
             }
@@ -611,7 +611,7 @@ class SuperSyncBackgroundProvider(
 
                 if (hasTimestamp(actionPayload, "deadlineRemindAt")) {
                     val deadlineRemindAt = actionPayload.optLong("deadlineRemindAt")
-                    out[Pair(taskId, true)] = ReminderToSchedule(taskId, "Task reminder", deadlineRemindAt, isDeadline = true)
+                    out[Pair(taskId, true)] = ReminderToSchedule(taskId, UNTITLED_REMINDER_TITLE, deadlineRemindAt, isDeadline = true)
                 }
             }
         }
