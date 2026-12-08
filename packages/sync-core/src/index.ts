@@ -132,8 +132,6 @@ export {
 export type {
   ActionDispatchPort,
   ArchiveSideEffectPort,
-  ConflictUiDialogRequest,
-  ConflictUiPort,
   DeferredLocalActionsPort,
   OperationApplyPort,
   ReducerCommitAwareOperationApplyPort,
