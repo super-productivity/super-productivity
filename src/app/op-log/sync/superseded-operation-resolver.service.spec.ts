@@ -393,7 +393,6 @@ describe('SupersededOperationResolverService', () => {
             entityId: 'task-1',
             localOps: [delta],
             remoteOps: [delta],
-            suggestedResolution: 'manual',
           },
         );
         const rejectedSnapshot = { ...snapshot };

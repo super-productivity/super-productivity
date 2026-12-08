@@ -5,7 +5,6 @@ import {
   isIdenticalConflict,
   partitionLwwResolutions,
   planLwwConflictResolutions,
-  suggestConflictResolution,
 } from '../src/conflict-resolution';
 import { adjustForClockCorruption, buildEntityFrontier } from '../src/entity-frontier';
 import {
@@ -53,7 +52,6 @@ const createConflict = (
   entityId: 'task-1',
   localOps,
   remoteOps,
-  suggestedResolution: 'manual',
   ...overrides,
 });
 
@@ -232,46 +230,6 @@ describe('isIdenticalConflict', () => {
         ),
       ),
     ).toBe(false);
-  });
-});
-
-describe('suggestConflictResolution', () => {
-  it('chooses the non-empty side when one side is empty', () => {
-    expect(suggestConflictResolution([], [createOp()])).toBe('remote');
-    expect(suggestConflictResolution([createOp()], [])).toBe('local');
-  });
-
-  it('chooses the newer side when timestamps differ by more than one hour', () => {
-    expect(
-      suggestConflictResolution(
-        [createOp({ timestamp: 1_000 })],
-        [createOp({ timestamp: 3_601_001 })],
-      ),
-    ).toBe('remote');
-  });
-
-  it('prefers update over delete and create over update', () => {
-    expect(
-      suggestConflictResolution(
-        [createOp({ opType: OpType.Delete })],
-        [createOp({ opType: OpType.Update })],
-      ),
-    ).toBe('remote');
-    expect(
-      suggestConflictResolution(
-        [createOp({ opType: OpType.Update })],
-        [createOp({ opType: OpType.Create })],
-      ),
-    ).toBe('remote');
-  });
-
-  it('falls back to manual for close update conflicts', () => {
-    expect(
-      suggestConflictResolution(
-        [createOp({ timestamp: 1_000, opType: OpType.Update })],
-        [createOp({ timestamp: 1_500, opType: OpType.Update })],
-      ),
-    ).toBe('manual');
   });
 });
 

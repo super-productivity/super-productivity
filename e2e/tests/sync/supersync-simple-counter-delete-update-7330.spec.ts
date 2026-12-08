@@ -20,10 +20,9 @@ import { waitForAppReady } from '../../utils/waits';
  *
  * Scenario from ruckusvol's logs (both devices ≥ v18.6.0): a simple counter is
  * deleted on one device while it is concurrently incremented on another. The
- * LWW rule resurrects the counter (update wins over a concurrent delete —
- * `suggestConflictResolution` returns 'remote' for local-delete-vs-remote-
- * update), so the deleting client recreates the entity from its `{id}`-only
- * delete payload. Before the fix that recreated counter was missing required
+ * LWW rule resurrects the counter (update wins over a concurrent delete), so
+ * the deleting client recreates the entity from its `{id}`-only delete
+ * payload. Before the fix that recreated counter was missing required
  * fields — most often `type`, which typia rejects and dataRepair could not
  * heal — so the deleting client dead-ended on a native "Data Cleanup Needed" /
  * "Repair attempted but failed" dialog after every sync.

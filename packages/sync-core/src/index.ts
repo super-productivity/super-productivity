@@ -148,10 +148,8 @@ export {
   isIdenticalConflict,
   partitionLwwResolutions,
   planLwwConflictResolutions,
-  suggestConflictResolution,
 } from './conflict-resolution';
 export type {
-  ConflictResolutionSuggestion,
   EntityConflictLike,
   LwwConflictResolutionPlan,
   LwwConflictResolutionReason,

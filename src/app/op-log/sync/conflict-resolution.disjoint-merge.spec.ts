@@ -125,7 +125,6 @@ describe('ConflictResolutionService — disjoint-field merge', () => {
     entityId,
     localOps,
     remoteOps,
-    suggestedResolution: 'manual',
   });
 
   const mergedOpArgs = (entityId = 'task-1'): Operation | undefined =>
@@ -1400,7 +1399,6 @@ describe('ConflictResolutionService — disjoint-field merge', () => {
         entityId: 'note-1',
         localOps: [localOp],
         remoteOps: [remoteOp],
-        suggestedResolution: 'manual',
       },
     ]);
     const replacement = mergedOpArgs('note-1');
@@ -1459,7 +1457,6 @@ describe('ConflictResolutionService — disjoint-field merge', () => {
         entityId: 'cfg-1',
         localOps: [localOp],
         remoteOps: [remoteOp],
-        suggestedResolution: 'manual',
       },
     ]);
 
