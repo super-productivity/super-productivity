@@ -31,7 +31,7 @@ import { isDraggableSE } from '../map-schedule-data/is-schedule-types-type';
 import { MatDialog } from '@angular/material/dialog';
 import { DialogEditTaskRepeatCfgComponent } from '../../task-repeat-cfg/dialog-edit-task-repeat-cfg/dialog-edit-task-repeat-cfg.component';
 import { TaskRepeatCfg } from '../../task-repeat-cfg/task-repeat-cfg.model';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../../t.const';
 import { DateService } from '../../../core/date/date.service';
 import { isRepeatPreviewSeparable } from '../../task-repeat-cfg/is-repeat-preview-separable.util';
@@ -61,7 +61,7 @@ const REPEAT_PROJECTION_TYPES: ReadonlySet<SVEType> = new Set([
   selector: 'schedule-event',
   imports: [
     MatIcon,
-    TranslateModule,
+    TranslatePipe,
     TaskContextMenuComponent,
     RenderLinksPipe,
     MatMenu,

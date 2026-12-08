@@ -17,7 +17,7 @@ import { Task } from '../../features/tasks/task.model';
 import { Project } from '../../features/project/project.model';
 import { Tag } from '../../features/tag/tag.model';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { SearchItem } from './search-page.model';
 import { RecentlyDeletedService } from '../../features/tasks/recently-deleted/recently-deleted.service';
 import { RecentlyDeletedEntry } from '../../features/tasks/recently-deleted/recently-deleted.util';
@@ -117,8 +117,9 @@ describe('SearchPageComponent', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [SearchPageComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [SearchPageComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: TaskService, useValue: taskServiceSpy },
         { provide: TaskArchiveOrchestratorService, useValue: taskArchiveOrchestrator },
         {

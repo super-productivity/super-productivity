@@ -2,7 +2,11 @@ import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testin
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatMenuTrigger } from '@angular/material/menu';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule, TranslateService, TranslateStore } from '@ngx-translate/core';
+import {
+  TranslateService,
+  TranslateStore,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { AddTaskBarActionsComponent } from './add-task-bar-actions.component';
 import { AddTaskBarStateService } from '../add-task-bar-state.service';
@@ -205,12 +209,9 @@ describe('AddTaskBarActionsComponent', () => {
     mockDateService.getLogicalTodayDate.and.callFake(() => new Date());
 
     await TestBed.configureTestingModule({
-      imports: [
-        AddTaskBarActionsComponent,
-        BrowserAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [AddTaskBarActionsComponent, BrowserAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: AddTaskBarStateService, useValue: mockStateService },
         { provide: AddTaskBarParserService, useValue: mockParserService },
         { provide: DateTimeFormatService, useValue: mockDateTimeFormatService },
@@ -633,12 +634,9 @@ describe('AddTaskBarActionsComponent', () => {
       // Test with a German locale
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
-        imports: [
-          AddTaskBarActionsComponent,
-          BrowserAnimationsModule,
-          TranslateModule.forRoot(),
-        ],
+        imports: [AddTaskBarActionsComponent, BrowserAnimationsModule],
         providers: [
+          provideTranslateService(),
           {
             provide: DateTimeFormatService,
             useValue: jasmine.createSpyObj('DateTimeFormatService', ['-'], {

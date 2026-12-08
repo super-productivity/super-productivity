@@ -7,13 +7,12 @@ import {
   viewChild,
   inject,
 } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
 import { Task, TaskWithSubTasks } from '../task.model';
 import { TaskContextMenuInnerComponent } from './task-context-menu-inner/task-context-menu-inner.component';
 
 @Component({
   selector: 'task-context-menu',
-  imports: [TranslateModule, TaskContextMenuInnerComponent],
+  imports: [TaskContextMenuInnerComponent],
   templateUrl: './task-context-menu.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
