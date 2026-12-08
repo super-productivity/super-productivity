@@ -1945,6 +1945,30 @@ describe('SupersededOperationResolverService', () => {
             900,
           ),
         },
+        // #11139: the move's reducer skips the deleted source; the reissue
+        // keeps placing the task in the surviving destination.
+        {
+          description: 'cross-section move rejected behind a delete of its source',
+          op: {
+            ...remoteMoveOp,
+            id: 'op-section-move-behind-source-delete',
+            clientId: 'original-client',
+            vectorClock: { original: 3 },
+            timestamp: 5000,
+          },
+          remoteOp: {
+            id: 'remote-source-delete',
+            actionType: ActionType.SECTION_DELETE,
+            opType: OpType.Delete,
+            entityType: 'SECTION',
+            entityId: 'section-left',
+            payload: { actionPayload: { id: 'section-left' }, entityChanges: [] },
+            clientId: 'remote-client',
+            vectorClock: { remote: 4 },
+            timestamp: 900,
+            schemaVersion: 1,
+          },
+        },
         {
           description: 'source section rename rejected behind a cross-section move',
           op: sectionUpdateOp(

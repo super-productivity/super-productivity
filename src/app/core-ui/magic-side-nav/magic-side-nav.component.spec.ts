@@ -220,13 +220,44 @@ describe('MagicSideNavComponent', () => {
     }
   });
 
-  it('does not render the mobile drawer before it is first opened', () => {
+  it('does not render the mobile drawer during boot', () => {
     isXs.set(true);
     fixture = TestBed.createComponent(MagicSideNavComponent);
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('.nav-sidenav')).toBeNull();
     expect(fixture.debugElement.query(By.directive(CdkTrapFocus))).toBeNull();
+  });
+
+  // Otherwise the first tap after each app start builds every row (#10820).
+  it('renders the closed mobile drawer once idle after the nav data loaded', () => {
+    let onIdle: (() => void) | undefined;
+    spyOn(window, 'requestIdleCallback').and.callFake((cb: IdleRequestCallback) => {
+      onIdle = () => cb({ didTimeout: false, timeRemaining: () => 50 });
+      return 1;
+    });
+    TestBed.overrideProvider(DataInitStateService, {
+      useValue: { isAllDataLoadedInitially$: of(true) },
+    });
+    navConfigServiceMock.areInitialTreesReady.set(true);
+    isXs.set(true);
+    fixture = TestBed.createComponent(MagicSideNavComponent);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.nav-sidenav')).toBeNull();
+    expect(onIdle).toBeDefined();
+
+    onIdle!();
+    fixture.detectChanges();
+
+    const drawer = fixture.nativeElement.querySelector('.nav-sidenav') as HTMLElement;
+    expect(drawer).not.toBeNull();
+    expect(drawer.getAttribute('aria-hidden')).toBe('true');
+    expect(fixture.componentInstance.showMobileMenuOverlay()).toBe(false);
+    expect(
+      fixture.debugElement.query(By.directive(CdkTrapFocus)).injector.get(CdkTrapFocus)
+        .enabled,
+    ).toBe(false);
   });
 
   // Kept after the first open so reopening skips rebuilding every row (#10820).

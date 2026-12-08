@@ -62,7 +62,16 @@ export class FileBasedEncryptionService {
     action: 'enable' | 'change' | 'disable',
   ): Promise<void> {
     await firstValueFrom(this._syncWrapper.afterCurrentSyncDoneOrSyncDisabled$);
+    this._providerManager.isRemoteRejectedAsUnencrypted = false;
     const status = await this._syncWrapper.sync(true);
+    if (
+      action === 'disable' &&
+      status === 'HANDLED_ERROR' &&
+      this._providerManager.isRemoteRejectedAsUnencrypted
+    ) {
+      await this._disableOverUnencryptedRemote();
+      return;
+    }
     if (!COMPLETED_SYNC_STATUSES.has(status)) {
       SyncLog.warn(`${LOG_PREFIX}: Sync before ${action} did not complete`, { status });
       throw new Error(
@@ -74,6 +83,29 @@ export class FileBasedEncryptionService {
     await this._syncWrapper.runWithSyncBlocked(() =>
       this._applyEncryption(encryptKey, action),
     );
+  }
+
+  /**
+   * The sync above stopped because the remote is already unencrypted (another
+   * device turned encryption off), and that stop advises disabling it here too.
+   * No re-upload: only switch this device to unencrypted. The next sync then
+   * downloads the other devices' changes and adds this device's (#12189). It
+   * is not awaited here: the dialog's success snack would hide that sync's
+   * error, and closing the settings would close its password prompt.
+   */
+  private async _disableOverUnencryptedRemote(): Promise<void> {
+    SyncLog.normal(`${LOG_PREFIX}: Remote is unencrypted; disabling without re-upload`);
+    await this._syncWrapper.runWithSyncBlocked(async () => {
+      const provider = this._providerManager.getActiveProvider();
+      if (!provider || !isFileBasedProvider(provider)) {
+        throw new Error('No active file-based sync provider.');
+      }
+      const fileProvider = provider as FileSyncProvider<SyncProviderId>;
+      await this._writeDisabledConfig(fileProvider, await fileProvider.privateCfg.load());
+      clearSessionKeyCache();
+      // The stop's error no longer applies; the next sync sets the real status.
+      this._providerManager.setSyncStatus('UNKNOWN_OR_CHANGED');
+    });
   }
 
   private async _applyEncryption(
@@ -141,22 +173,7 @@ export class FileBasedEncryptionService {
 
     try {
       if (isDisable) {
-        // Use providerManager.setProviderConfig() instead of direct setPrivateCfg()
-        // to ensure the currentProviderPrivateCfg$ observable is updated.
-        // GHSA-9544: write the intent flag ATOMICALLY with the key removal in the
-        // single privateCfg write, so a crash before the global updateSection
-        // below cannot leave the durable per-provider state at "encryption on,
-        // key gone" — which would then (correctly) block all uploads for a
-        // provider the user deliberately switched to plaintext.
-        await this._providerManager.setProviderConfig(provider.id, {
-          ...existingCfg,
-          encryptKey: undefined,
-          isEncryptionEnabled: false,
-        });
-        this._globalConfigService.updateSection('sync', {
-          isEncryptionEnabled: false,
-          encryptKey: '',
-        });
+        await this._writeDisabledConfig(fileProvider, existingCfg);
       } else {
         await this._providerManager.setProviderConfig(provider.id, {
           ...existingCfg,
@@ -186,5 +203,29 @@ export class FileBasedEncryptionService {
     SyncLog.normal(
       `${LOG_PREFIX}: Encryption ${action} for file-based provider complete.`,
     );
+  }
+
+  private async _writeDisabledConfig(
+    provider: FileSyncProvider<SyncProviderId>,
+    existingCfg: Awaited<
+      ReturnType<FileSyncProvider<SyncProviderId>['privateCfg']['load']>
+    >,
+  ): Promise<void> {
+    // Use providerManager.setProviderConfig() instead of direct setPrivateCfg()
+    // to ensure the currentProviderPrivateCfg$ observable is updated.
+    // GHSA-9544: write the intent flag ATOMICALLY with the key removal in the
+    // single privateCfg write, so a crash before the global updateSection
+    // below cannot leave the durable per-provider state at "encryption on,
+    // key gone" — which would then (correctly) block all uploads for a
+    // provider the user deliberately switched to plaintext.
+    await this._providerManager.setProviderConfig(provider.id, {
+      ...existingCfg,
+      encryptKey: undefined,
+      isEncryptionEnabled: false,
+    });
+    this._globalConfigService.updateSection('sync', {
+      isEncryptionEnabled: false,
+      encryptKey: '',
+    });
   }
 }
