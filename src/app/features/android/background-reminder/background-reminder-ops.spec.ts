@@ -94,7 +94,6 @@ const buildOps = (): Record<string, WireOp> => {
     entityId: timedTask.id,
     localOps: [syncTime('local', 'A')],
     remoteOps: [syncTime('remote', 'B')],
-    suggestedResolution: 'manual',
   };
   const [timePreserving] = preserveTaskSnapshotTimes(
     [

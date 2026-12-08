@@ -848,7 +848,6 @@ describe('a pending order beside a conflict on a listed entity (#10420)', () => 
           entityId: 'alpha',
           localOps: [local],
           remoteOps: [rename('remote')],
-          suggestedResolution: 'remote',
         },
       ],
       new Map([['SECTION:alpha', [order, local]]]),
@@ -869,7 +868,6 @@ describe('a pending order beside a conflict on a listed entity (#10420)', () => 
       entityId,
       localOps,
       remoteOps: [{ ...count, id: `remote-${entityId}`, vectorClock: remote }],
-      suggestedResolution: 'remote',
     });
     const pendingByEntity = new Map([
       ['SIMPLE_COUNTER:a', [order, count]],
@@ -909,7 +907,6 @@ describe('a pending order beside a conflict on a listed entity (#10420)', () => 
           entityId: 'a',
           localOps: [edit],
           remoteOps: [remoteDelete],
-          suggestedResolution: 'remote',
         },
       ],
       new Map([
@@ -972,7 +969,6 @@ describe('a pending order beside a conflict on a listed entity (#10420)', () => 
           entityId: 'a',
           localOps: [edit],
           remoteOps: [remoteEdit],
-          suggestedResolution: 'remote',
         },
       ],
       new Map([

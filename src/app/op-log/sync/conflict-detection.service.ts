@@ -3,7 +3,6 @@ import {
   adjustForClockCorruption as adjustForClockCorruptionCore,
   buildEntityFrontier,
   isIdenticalConflict as isIdenticalConflictCore,
-  suggestConflictResolution,
 } from '@sp/sync-core';
 import {
   ActionType,
@@ -232,7 +231,6 @@ export class ConflictDetectionService {
         entityType: remoteOp.entityType,
         entityId,
         ...sides,
-        suggestedResolution: this._suggestResolution(localOps, [remoteOp]),
       };
       return { isSupersededOrDuplicate: false, conflict };
     }
@@ -301,7 +299,6 @@ export class ConflictDetectionService {
       entityId,
       localOps,
       remoteOps: [remoteOp],
-      suggestedResolution: this._suggestResolution(localOps, [remoteOp]),
     };
 
     // Same content on both sides: applying is equivalent either way. This also
@@ -398,23 +395,5 @@ export class ConflictDetectionService {
       logger: this.syncLogger,
       onPotentialCorruption: devError,
     }) as VectorClockComparison;
-  }
-
-  /**
-   * Suggests a conflict resolution based on heuristics.
-   *
-   * ## Heuristics (in priority order)
-   * 1. **Large time gap (>1 hour)**: Newer wins - user likely made sequential changes
-   * 2. **Delete vs Update**: Update wins - preserve data over deletion
-   * 3. **Create vs other**: Create wins - entity creation is more significant
-   * 4. **Default**: Manual - let user decide
-   *
-   * @returns 'local' | 'remote' | 'manual' suggestion for the conflict dialog
-   */
-  private _suggestResolution(
-    localOps: Operation[],
-    remoteOps: Operation[],
-  ): 'local' | 'remote' | 'manual' {
-    return suggestConflictResolution(localOps, remoteOps);
   }
 }
