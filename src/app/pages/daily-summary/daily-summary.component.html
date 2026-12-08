@@ -22,6 +22,7 @@
             (changed)="updateWorkStart($event)"
             [type]="'time'"
             [value]="started$ | async | momentFormat: 'HH:mm'"
+            [displayValue]="(started$ | async | shortTime) ?? undefined"
           >
           </inline-input>
           –
@@ -29,6 +30,7 @@
             (changed)="updateWorkEnd($event)"
             [type]="'time'"
             [value]="end$ | async | momentFormat: 'HH:mm'"
+            [displayValue]="(end$ | async | shortTime) ?? undefined"
           >
           </inline-input>
         </div>

@@ -11,7 +11,7 @@ import { By } from '@angular/platform-browser';
 import { MatDialog } from '@angular/material/dialog';
 
 import { provideTranslateService } from '@ngx-translate/core';
-import { provideMockStore } from '@ngrx/store/testing';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { Store } from '@ngrx/store';
 import { BehaviorSubject, of } from 'rxjs';
@@ -30,6 +30,9 @@ import { mapArchiveToWorklog } from '../worklog/util/map-archive-to-worklog';
 import { DateService } from '../../core/date/date.service';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { DialogWorklogExportComponent } from '../worklog/dialog-worklog-export/dialog-worklog-export.component';
+import { selectLocalizationConfig } from '../config/store/global-config.reducer';
+import { LocalizationConfig } from '../config/global-config.model';
+import { DateTimeLocales } from '../../core/locale.constants';
 
 describe('HistoryComponent', () => {
   let fixture: ComponentFixture<HistoryComponent>;
@@ -202,6 +205,44 @@ describe('HistoryComponent', () => {
       .map((de) => de.nativeElement.textContent.trim());
 
     expect(dayLabels).toEqual(['Wed 1.', 'Thu 2.', 'Fri 3.']);
+  });
+
+  it('shows work start and end in the 12/24-hour format of the dateTimeLocale setting (#5803)', () => {
+    const mockStore = TestBed.inject(MockStore);
+    mockStore.overrideSelector(selectLocalizationConfig, {
+      dateTimeLocale: DateTimeLocales.en_us,
+    } as LocalizationConfig);
+    mockStore.refreshState();
+
+    const dateStr = '2025-01-02';
+    const tasks = [createTaskForDate(dateStr)];
+    worklogData$.next(
+      mapArchiveToWorklog(
+        {
+          ids: tasks.map((task) => task.id),
+          entities: tasks.reduce(
+            (entities, task) => ({ ...entities, [task.id]: task }),
+            {},
+          ),
+        },
+        [],
+        {
+          workStart: { [dateStr]: new Date(2025, 0, 2, 13, 5).getTime() },
+          workEnd: { [dateStr]: new Date(2025, 0, 2, 17, 30).getTime() },
+        },
+        1,
+        'en-US',
+      ),
+    );
+    fixture.componentInstance.toggleMonth('2025', '1');
+    fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+
+    const workRange = fixture.debugElement
+      .query(By.css('td.work-range'))
+      .nativeElement.textContent.replace(/\s+/g, ' ')
+      .trim();
+    expect(workRange).toBe('1:05 PM-5:30 PM');
   });
 
   it('exports the complete worklog date range', () => {
