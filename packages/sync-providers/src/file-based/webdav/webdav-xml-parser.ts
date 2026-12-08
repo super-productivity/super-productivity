@@ -180,7 +180,10 @@ export class WebdavXmlParser {
     return (
       trimmed.startsWith('<!doctype html') ||
       trimmed.startsWith('<html') ||
-      text.includes('There is nothing here, sorry')
+      // Only in a markup body: sync file content never starts with '<', and a
+      // task or note may contain this sentence, which must not read as an
+      // error page on every download.
+      (trimmed.startsWith('<') && text.includes('There is nothing here, sorry'))
     );
   }
 
