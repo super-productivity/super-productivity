@@ -282,14 +282,16 @@ export class ConflictResolutionService {
     const compensationOpIdsToApply = new Set<string>();
 
     // A remote UPDATE that wins over a local DELETE cannot recreate the missing
-    // entity through the original update reducer. For a multi-entity row no
-    // recreate snapshot can be built: `_convertToLWWUpdatesIfNeeded` refuses to
+    // entity through the original update reducer, and for a multi-entity row no
+    // recreate snapshot is built: `_convertToLWWUpdatesIfNeeded` refuses to
     // rewrite multi-entity rows (#9426). Degrade like the single-entity path
     // (onMissingBaseEntity) instead of throwing: throwing here aborts
     // autoResolveConflictsLWW without advancing the cursor, so the same op
-    // re-downloads and wedges sync forever. The entity stays locally deleted (a
-    // bounded divergence for this one entity, logged below) while the bulk row
-    // still applies to its other entities.
+    // re-downloads and wedges sync forever. The entity stays deleted on this
+    // client (logged below). Its local DELETE is rejected with the conflict's
+    // other local ops and never uploaded, so other clients keep the entity: the
+    // clients diverge on this one entity. The bulk row still applies to its
+    // other entities.
     for (const resolution of resolutions) {
       if (
         resolution.winner !== 'remote' ||

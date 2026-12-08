@@ -4349,11 +4349,10 @@ describe('ConflictResolutionService', () => {
 
       it('keeps a locally deleted task deleted when a remote bulk plan op wins (#9426)', async () => {
         // Pins the multi-entity skip in _convertToLWWUpdatesIfNeeded: with it,
-        // delete-vs-bulk-plan takes the documented stays-deleted degrade (no
-        // recreation row); without it, the conversion feeds the recreate path
-        // and a fresh recreatesEntityAfterDelete row for the deleted task
-        // rides the LOCAL batch. The bulk op itself must stay unmangled either
-        // way so its sibling still gets planned.
+        // delete-vs-bulk-plan takes the stays-deleted degrade and the bulk op is
+        // appended unmangled, so its sibling still gets planned. Without it, the
+        // conversion rewrites the bulk row into a single-entity
+        // `[TASK] LWW Update` under the same op id.
         const remotePlanOp: Operation = {
           ...createOpWithTimestamp(
             'remote-bulk-plan',
@@ -4387,10 +4386,9 @@ describe('ConflictResolutionService', () => {
           createConflict('task-1', [localDelete], [remotePlanOp]),
         ]);
 
-        // The original atomic row is queued unmangled on the remote side.
-        // With no local-win/recreation rows, it takes the plain remote append;
-        // without the conversion guard it instead rides the mixed batch with a
-        // same-id LOCAL rewrite row alongside it.
+        // The original atomic row is queued unmangled on the remote side and
+        // takes the plain remote append. Its action type is the guard check:
+        // without the conversion guard the appended copy is an LWW Update.
         const plainRemoteAppends = mockOpLogStore.appendBatchSkipDuplicates.calls
           .allArgs()
           .flatMap(([ops]) => ops as Operation[]);
@@ -4400,8 +4398,7 @@ describe('ConflictResolutionService', () => {
         expect(appendedCopies.length).toBe(1);
         expect(appendedCopies[0].actionType).toBe(ActionType.TASK_SHARED_PLAN_FOR_TODAY);
         expect(appendedCopies[0].entityIds).toEqual(['task-1', 'task-2']);
-        // Stays-deleted degrade: NO local-source row touches the deleted task
-        // (a recreation row here means the conversion guard was bypassed).
+        // Stays-deleted degrade: no local-source row recreates the deleted task.
         expect(getMixedLocalOps().filter((op) => op.entityId === 'task-1')).toEqual([]);
       });
 
