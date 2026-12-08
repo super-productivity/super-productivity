@@ -257,7 +257,6 @@ describe('ConflictResolutionService', () => {
         entityId: 'task-1',
         localOps: [{ ...createMockOp('local-1', 'local'), opType: OpType.Delete }],
         remoteOps: [{ ...createMockOp('remote-1', 'remote'), opType: OpType.Delete }],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(true);
@@ -274,7 +273,6 @@ describe('ConflictResolutionService', () => {
         remoteOps: [
           { ...createMockOp('remote-1', 'remote'), opType: OpType.Update, payload },
         ],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(true);
@@ -298,7 +296,6 @@ describe('ConflictResolutionService', () => {
             payload: { title: 'Remote Title' },
           },
         ],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(false);
@@ -310,7 +307,6 @@ describe('ConflictResolutionService', () => {
         entityId: 'task-1',
         localOps: [{ ...createMockOp('local-1', 'local'), opType: OpType.Update }],
         remoteOps: [{ ...createMockOp('remote-1', 'remote'), opType: OpType.Delete }],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(false);
@@ -325,7 +321,6 @@ describe('ConflictResolutionService', () => {
           { ...createMockOp('local-2', 'local'), opType: OpType.Update },
         ],
         remoteOps: [{ ...createMockOp('remote-1', 'remote'), opType: OpType.Update }],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(false);
@@ -343,7 +338,6 @@ describe('ConflictResolutionService', () => {
           { ...createMockOp('remote-1', 'remote'), opType: OpType.Delete },
           { ...createMockOp('remote-2', 'remote'), opType: OpType.Delete },
         ],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(true);
@@ -363,7 +357,6 @@ describe('ConflictResolutionService', () => {
         remoteOps: [
           { ...createMockOp('remote-1', 'remote'), opType: OpType.Update, payload },
         ],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(true);
@@ -375,7 +368,6 @@ describe('ConflictResolutionService', () => {
         entityId: 'task-1',
         localOps: [],
         remoteOps: [{ ...createMockOp('remote-1', 'remote'), opType: OpType.Delete }],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(false);
@@ -400,7 +392,6 @@ describe('ConflictResolutionService', () => {
             payload: { tagIds: ['c', 'b', 'a'] },
           },
         ],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(false);
@@ -424,7 +415,6 @@ describe('ConflictResolutionService', () => {
             payload: { notes: null },
           },
         ],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(true);
@@ -448,7 +438,6 @@ describe('ConflictResolutionService', () => {
             payload: { notes: undefined },
           },
         ],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(false);
@@ -472,7 +461,6 @@ describe('ConflictResolutionService', () => {
             payload: {},
           },
         ],
-        suggestedResolution: 'manual',
       };
 
       expect(service.isIdenticalConflict(conflict)).toBe(true);
@@ -520,7 +508,7 @@ describe('ConflictResolutionService', () => {
       },
     });
 
-    // Helper to create conflict with suggestedResolution
+    // Helper to create conflict
     const createConflict = (
       entityId: string,
       localOps: Operation[],
@@ -530,7 +518,6 @@ describe('ConflictResolutionService', () => {
       entityId,
       localOps,
       remoteOps,
-      suggestedResolution: 'manual', // LWW will override this
     });
 
     beforeEach(() => {
@@ -918,7 +905,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'h1',
           localOps: [count],
           remoteOps: [remote],
-          suggestedResolution: 'manual',
         },
       ];
       mockOpLogStore.getUnsyncedByEntity.and.resolveTo(
@@ -1109,7 +1095,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'task-1',
             localOps: [], // Empty!
             remoteOps: [createOpWithTimestamp('remote-1', 'client-b', now)],
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -1137,7 +1122,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'task-1',
             localOps: [createOpWithTimestamp('local-1', 'client-a', now)],
             remoteOps: [], // Empty!
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -1252,7 +1236,6 @@ describe('ConflictResolutionService', () => {
               entityId: 'cnt-1',
               localOps: [habitOp('local-upd', 'client-a', now, OpType.Update)],
               remoteOps: [habitOp('remote-op', 'client-b', now - 1000, remoteOpType)],
-              suggestedResolution: 'manual',
             },
           ]);
 
@@ -1366,7 +1349,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'project-1',
           localOps: [localDelete],
           remoteOps: [remoteUpdate],
-          suggestedResolution: 'manual',
         };
 
         const result = await service.autoResolveConflictsLWW([conflict]);
@@ -1403,7 +1385,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'project-1',
           localOps: [localUpdate],
           remoteOps: [remoteDelete],
-          suggestedResolution: 'manual',
         };
         mockOperationApplier.applyOperations.and.resolveTo({
           appliedOps: [remoteDelete],
@@ -1445,7 +1426,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'project-1',
           localOps: [localDelete],
           remoteOps: [remoteUpdate],
-          suggestedResolution: 'manual',
         };
         mockOperationApplier.applyOperations.and.resolveTo({
           appliedOps: [remoteUpdate],
@@ -1500,7 +1480,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'project-1',
           localOps: [deleteA, deleteB],
           remoteOps: [remoteUpdate],
-          suggestedResolution: 'manual',
         };
 
         await service.autoResolveConflictsLWW([conflict]);
@@ -1548,7 +1527,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'project-1',
           localOps: [localUpdate],
           remoteOps: [retargetedDelete],
-          suggestedResolution: 'manual',
         };
         mockOperationApplier.applyOperations.and.resolveTo({ appliedOps: [] });
 
@@ -1601,7 +1579,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'tag-1',
           localOps,
           remoteOps,
-          suggestedResolution: 'manual',
         });
 
         it('keeps a marked local tag deletion when a concurrent rename is newer', async () => {
@@ -2231,7 +2208,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'project-1',
             localOps: [localProjectEdit],
             remoteOps: [remoteProjectDelete],
-            suggestedResolution: 'manual',
           },
         ]);
 
@@ -2373,7 +2349,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'project-1',
             localOps: [localProjectEdit],
             remoteOps: [remoteProjectDelete],
-            suggestedResolution: 'manual',
           },
         ]);
 
@@ -2534,7 +2509,6 @@ describe('ConflictResolutionService', () => {
               entityId: 'project-1',
               localOps: [localProjectEdit],
               remoteOps: [remoteProjectDelete],
-              suggestedResolution: 'manual',
             },
           ],
           [concurrentNoteDelete, concurrentSectionDelete, concurrentTaskDelete],
@@ -2638,7 +2612,6 @@ describe('ConflictResolutionService', () => {
               entityId: 'project-1',
               localOps: [localProjectEdit],
               remoteOps: [remoteProjectDelete],
-              suggestedResolution: 'manual',
             },
           ],
           [concurrentBacklogDelete],
@@ -2744,7 +2717,6 @@ describe('ConflictResolutionService', () => {
               entityId: 'project-1',
               localOps: [localProjectEdit],
               remoteOps: [remoteProjectDelete],
-              suggestedResolution: 'manual',
             },
           ],
           [concurrentBulkDelete],
@@ -2859,14 +2831,12 @@ describe('ConflictResolutionService', () => {
             entityId: 'project-1',
             localOps: [localProjectEdit],
             remoteOps: [remoteProjectDelete],
-            suggestedResolution: 'manual',
           },
           {
             entityType: 'TASK',
             entityId: 'contested-task',
             localOps: [localTaskEdit],
             remoteOps: [remoteTaskDelete],
-            suggestedResolution: 'manual',
           },
         ]);
 
@@ -2946,7 +2916,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'project-1',
             localOps: [localProjectEdit],
             remoteOps: [remoteProjectDelete],
-            suggestedResolution: 'manual',
           },
         ]);
 
@@ -4218,7 +4187,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'tag-1',
             localOps: [localBulkDelete],
             remoteOps: [remoteWinner],
-            suggestedResolution: 'manual',
           },
         ]);
 
@@ -4560,7 +4528,6 @@ describe('ConflictResolutionService', () => {
                 payload: { fromIndex: 0, toIndex: 10 },
               },
             ],
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -4593,7 +4560,6 @@ describe('ConflictResolutionService', () => {
                 payload: { changes: [{ done: false }] },
               },
             ],
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -4638,7 +4604,6 @@ describe('ConflictResolutionService', () => {
                 schemaVersion: 1,
               },
             ],
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -4684,7 +4649,6 @@ describe('ConflictResolutionService', () => {
                 schemaVersion: 1,
               },
             ],
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -4737,7 +4701,6 @@ describe('ConflictResolutionService', () => {
                 schemaVersion: 1,
               },
             ],
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -4782,7 +4745,6 @@ describe('ConflictResolutionService', () => {
                 schemaVersion: 1,
               },
             ],
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -4839,7 +4801,6 @@ describe('ConflictResolutionService', () => {
                 schemaVersion: 1,
               },
             ],
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -4871,7 +4832,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'task-1',
             localOps: [createOpWithTimestamp('local-task', 'client-a', now - 1000)],
             remoteOps: [createOpWithTimestamp('remote-task', 'client-b', now)],
-            suggestedResolution: 'manual',
           },
           {
             entityType: 'PROJECT',
@@ -4890,7 +4850,6 @@ describe('ConflictResolutionService', () => {
                 entityId: 'project-1',
               },
             ],
-            suggestedResolution: 'manual',
           },
           {
             entityType: 'TAG',
@@ -4909,7 +4868,6 @@ describe('ConflictResolutionService', () => {
                 entityId: 'tag-1',
               },
             ],
-            suggestedResolution: 'manual',
           },
         ];
 
@@ -5544,7 +5502,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'tasks',
             localOps: [migratedLocalOp],
             remoteOps: [currentRemoteOp],
-            suggestedResolution: 'manual',
           },
         ]);
 
@@ -6008,133 +5965,6 @@ describe('ConflictResolutionService', () => {
     });
   });
 
-  describe('_suggestResolution', () => {
-    // Access private method for testing
-    const callSuggestResolution = (
-      localOps: Operation[],
-      remoteOps: Operation[],
-    ): 'local' | 'remote' | 'manual' => {
-      return (TestBed.inject(ConflictDetectionService) as any)._suggestResolution(
-        localOps,
-        remoteOps,
-      );
-    };
-
-    const createOp = (partial: Partial<Operation>): Operation => ({
-      id: 'op-1',
-      actionType: '[Test] Action' as ActionType,
-      opType: OpType.Update,
-      entityType: 'TASK',
-      entityId: 'entity-1',
-      payload: {},
-      clientId: 'client-1',
-      vectorClock: { client1: 1 },
-      timestamp: Date.now(),
-      schemaVersion: 1,
-      ...partial,
-    });
-
-    it('should suggest remote when local ops are empty', () => {
-      const remoteOps = [createOp({ id: 'remote-1' })];
-      expect(callSuggestResolution([], remoteOps)).toBe('remote');
-    });
-
-    it('should suggest local when remote ops are empty', () => {
-      const localOps = [createOp({ id: 'local-1' })];
-      expect(callSuggestResolution(localOps, [])).toBe('local');
-    });
-
-    it('should suggest newer side when timestamps differ by more than 1 hour', () => {
-      const now = Date.now();
-      const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
-      const twoHoursAgo = now - TWO_HOURS_MS;
-
-      const localOps = [createOp({ id: 'local-1', timestamp: now })];
-      const remoteOps = [createOp({ id: 'remote-1', timestamp: twoHoursAgo })];
-
-      // Local is newer
-      expect(callSuggestResolution(localOps, remoteOps)).toBe('local');
-
-      // Flip: remote is newer
-      const localOpsOld = [createOp({ id: 'local-1', timestamp: twoHoursAgo })];
-      const remoteOpsNew = [createOp({ id: 'remote-1', timestamp: now })];
-      expect(callSuggestResolution(localOpsOld, remoteOpsNew)).toBe('remote');
-    });
-
-    it('should prefer update over delete (local delete, remote update)', () => {
-      const now = Date.now();
-      const localOps = [
-        createOp({ id: 'local-1', opType: OpType.Delete, timestamp: now }),
-      ];
-      const remoteOps = [
-        createOp({ id: 'remote-1', opType: OpType.Update, timestamp: now }),
-      ];
-
-      expect(callSuggestResolution(localOps, remoteOps)).toBe('remote');
-    });
-
-    it('should prefer update over delete (remote delete, local update)', () => {
-      const now = Date.now();
-      const localOps = [
-        createOp({ id: 'local-1', opType: OpType.Update, timestamp: now }),
-      ];
-      const remoteOps = [
-        createOp({ id: 'remote-1', opType: OpType.Delete, timestamp: now }),
-      ];
-
-      expect(callSuggestResolution(localOps, remoteOps)).toBe('local');
-    });
-
-    it('should prefer create over update', () => {
-      const now = Date.now();
-      const localOps = [
-        createOp({ id: 'local-1', opType: OpType.Create, timestamp: now }),
-      ];
-      const remoteOps = [
-        createOp({ id: 'remote-1', opType: OpType.Update, timestamp: now }),
-      ];
-
-      expect(callSuggestResolution(localOps, remoteOps)).toBe('local');
-
-      // Flip
-      const localOps2 = [
-        createOp({ id: 'local-1', opType: OpType.Update, timestamp: now }),
-      ];
-      const remoteOps2 = [
-        createOp({ id: 'remote-1', opType: OpType.Create, timestamp: now }),
-      ];
-      expect(callSuggestResolution(localOps2, remoteOps2)).toBe('remote');
-    });
-
-    it('should return manual for close timestamps with same op types', () => {
-      const now = Date.now();
-      const FIVE_MINUTES_MS = 5 * 60 * 1000;
-      const fiveMinutesAgo = now - FIVE_MINUTES_MS;
-
-      const localOps = [
-        createOp({ id: 'local-1', opType: OpType.Update, timestamp: now }),
-      ];
-      const remoteOps = [
-        createOp({ id: 'remote-1', opType: OpType.Update, timestamp: fiveMinutesAgo }),
-      ];
-
-      expect(callSuggestResolution(localOps, remoteOps)).toBe('manual');
-    });
-
-    it('should auto-resolve when both have delete ops (outcome is identical)', () => {
-      const now = Date.now();
-      const localOps = [
-        createOp({ id: 'local-1', opType: OpType.Delete, timestamp: now }),
-      ];
-      const remoteOps = [
-        createOp({ id: 'remote-1', opType: OpType.Delete, timestamp: now }),
-      ];
-
-      // Both want to delete - auto-resolve to local (could be either, outcome is same)
-      expect(callSuggestResolution(localOps, remoteOps)).toBe('local');
-    });
-  });
-
   // =========================================================================
   // Clock skew edge cases
   // =========================================================================
@@ -6173,7 +6003,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [createOpWithTimestamp('local-1', 'client-a', now)],
           remoteOps: [createOpWithTimestamp('remote-1', 'client-b', futureTime)],
-          suggestedResolution: 'remote',
         },
       ];
 
@@ -6205,7 +6034,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [createOpWithTimestamp('local-1', 'client-a', now)],
           remoteOps: [createOpWithTimestamp('remote-1', 'client-b', pastTime)],
-          suggestedResolution: 'local',
         },
       ];
 
@@ -6230,7 +6058,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [createOpWithTimestamp('local-1', 'client-a', now)],
           remoteOps: [createOpWithTimestamp('remote-1', 'client-b', 0)],
-          suggestedResolution: 'local',
         },
       ];
 
@@ -6255,7 +6082,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [createOpWithTimestamp('local-1', 'client-a', now)],
           remoteOps: [createOpWithTimestamp('remote-1', 'client-b', -1000)],
-          suggestedResolution: 'local',
         },
       ];
 
@@ -6283,7 +6109,6 @@ describe('ConflictResolutionService', () => {
           // deterministic tiebreak makes remote win the exact-timestamp tie.
           localOps: [createOpWithTimestamp('local-1', 'client-a', now)],
           remoteOps: [createOpWithTimestamp('remote-1', 'client-b', now)],
-          suggestedResolution: 'remote', // Remote wins on tie
         },
       ];
 
@@ -6320,7 +6145,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [createOpWithTimestamp('local-1', 'client-z', now)],
           remoteOps: [createOpWithTimestamp('remote-1', 'client-a', now)],
-          suggestedResolution: 'remote',
         },
       ];
 
@@ -6395,7 +6219,6 @@ describe('ConflictResolutionService', () => {
       entityId,
       localOps,
       remoteOps,
-      suggestedResolution: 'manual',
     });
 
     beforeEach(() => {
@@ -6799,7 +6622,6 @@ describe('ConflictResolutionService', () => {
           remoteOps: [
             createOpWithLargeClock('remote-1', 'client-b', now - 1000, remoteClock),
           ],
-          suggestedResolution: 'manual',
         },
       ];
 
@@ -6846,7 +6668,6 @@ describe('ConflictResolutionService', () => {
           remoteOps: [
             createOpWithLargeClock('remote-upd', 'client-b', now + 5000, remoteClock),
           ],
-          suggestedResolution: 'manual',
         },
       ];
 
@@ -6879,7 +6700,6 @@ describe('ConflictResolutionService', () => {
           remoteOps: [
             createOpWithLargeClock('remote-1', 'client-b', now - 1000, remoteClock),
           ],
-          suggestedResolution: 'manual',
         },
       ];
 
@@ -6928,7 +6748,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [localArchiveOp],
           remoteOps: [remoteUpdateOp],
-          suggestedResolution: 'manual',
         },
       ];
 
@@ -6974,7 +6793,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [localUpdateOp],
           remoteOps: [remoteArchiveOp],
-          suggestedResolution: 'manual',
         },
       ];
 
@@ -7025,7 +6843,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [localArchiveOp],
           remoteOps: [remoteDeleteOp],
-          suggestedResolution: 'manual',
         },
       ];
 
@@ -8331,7 +8148,6 @@ describe('ConflictResolutionService', () => {
       entityId,
       localOps,
       remoteOps,
-      suggestedResolution: 'manual',
     });
 
     // #11489: the losing marked tag delete is the re-create base here.
@@ -8362,7 +8178,6 @@ describe('ConflictResolutionService', () => {
         entityId: 'tag-1',
         localOps: [localDelete],
         remoteOps: [remoteRename],
-        suggestedResolution: 'manual',
       } satisfies EntityConflict) as Operation[];
 
       const recreated = extractActionPayload(converted.payload);
@@ -8423,7 +8238,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'counter-1',
           localOps: [deleteOp],
           remoteOps,
-          suggestedResolution: 'manual',
         } satisfies EntityConflict);
 
       it('recreates the whole deleted counter with the winning count replayed by its reducer', () => {
@@ -9142,7 +8956,6 @@ describe('ConflictResolutionService', () => {
             },
           },
         ],
-        suggestedResolution: 'manual',
       };
 
       const result = (
@@ -9168,7 +8981,6 @@ describe('ConflictResolutionService', () => {
             payload: { task: taskEntity },
           },
         ],
-        suggestedResolution: 'manual',
       };
 
       const result = (
@@ -9424,7 +9236,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [localOp],
           remoteOps: [remoteOp],
-          suggestedResolution: 'manual',
         },
       ];
 
@@ -9462,7 +9273,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [localOp],
           remoteOps: [remoteOp],
-          suggestedResolution: 'manual',
         },
       ];
 
@@ -9509,7 +9319,6 @@ describe('ConflictResolutionService', () => {
           entityId: 'task-1',
           localOps: [localOp],
           remoteOps: [remoteOp],
-          suggestedResolution: 'manual',
         },
       ];
       mockOperationApplier.applyOperations.and.callFake(async (ops, options) => {
@@ -9547,7 +9356,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'task-1',
             localOps: [localOp],
             remoteOps: [remoteOp],
-            suggestedResolution: 'manual',
           },
         ]),
       ).toBeRejectedWith(clockError);
@@ -9574,7 +9382,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'task-1',
             localOps: [localOp],
             remoteOps: [remoteOp],
-            suggestedResolution: 'manual',
           },
         ]),
       ).toBeRejectedWith(checkpointError);
@@ -9595,7 +9402,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'task-1',
             localOps: [localOp],
             remoteOps: [remoteOp],
-            suggestedResolution: 'manual',
           },
         ]),
       ).toBeRejectedWith(dispatchError);
@@ -9620,7 +9426,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'task-1',
             localOps: [localOp],
             remoteOps: [remoteOp],
-            suggestedResolution: 'manual',
           },
         ]),
       ).toBeRejectedWith(markAppliedError);
@@ -9648,7 +9453,6 @@ describe('ConflictResolutionService', () => {
             entityId: 'task-1',
             localOps: [localOp],
             remoteOps: [remoteOp],
-            suggestedResolution: 'manual',
           },
         ]),
       ).toBeRejectedWith(markAppliedError);
@@ -9860,7 +9664,6 @@ describe('ConflictResolutionService', () => {
       const conflict: EntityConflict = {
         entityType: 'TASK',
         entityId: 'task-1',
-        suggestedResolution: 'manual',
         localOps: [
           {
             id: 'local-del',
