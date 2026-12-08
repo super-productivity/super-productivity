@@ -1240,13 +1240,13 @@ export class SyncWrapperService {
         return 'HANDLED_ERROR';
       } else if (error instanceof PlaintextWhenEncryptionExpectedError) {
         // GHSA-vrc7-775g-ggqc: the remote is plaintext but encryption is enabled
-        // on this device, so we refused it (fail closed). This persists until the
-        // user acts (or an attacker stops tampering), so — like the transient
-        // branches above — only surface the snack on an explicit sync to avoid
-        // spamming every auto-sync cycle; the ERROR status keeps the sync
-        // indicator honest meanwhile. The message points to the only safe remedy
-        // (deliberately disabling encryption in Sync settings), never an
-        // auto-adopt action.
+        // on this device, so we refused it (fail closed) until the user acts (or
+        // an attacker stops tampering). Like the transient branches above, the
+        // snack shows only on an explicit sync; the ERROR status keeps the sync
+        // indicator honest meanwhile. The message points to the only safe remedy,
+        // deliberately disabling encryption in Sync settings (never auto-adopt),
+        // which reads this flag to tell the stop apart from other sync failures.
+        this._providerManager.isRemoteRejectedAsUnencrypted = true;
         this._providerManager.setSyncStatus('ERROR');
         if (isUserTriggered) {
           this._snackService.open({
