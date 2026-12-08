@@ -93,6 +93,7 @@ describe('SyncWrapperService', () => {
     overrides: Record<string, unknown> = {},
   ): { sync: any } => ({
     sync: {
+      isEnabled: true,
       syncProvider: provider,
       syncInterval: 60000,
       isManualSyncOnly: false,
@@ -125,10 +126,10 @@ describe('SyncWrapperService', () => {
       {
         syncStatus$: of('SYNCED'),
         isProviderReady$: of(true),
-        // Like the real manager: no active provider while sync is disabled.
-        // Fixtures without `isEnabled` model an enabled sync.
+        // Like the real manager (`cfg.isEnabled ? provider : null`): no active
+        // provider while sync is disabled, including a config without the flag.
         activeProviderId$: configSubject.pipe(
-          map((cfg) => (cfg.sync.isEnabled === false ? null : cfg.sync.syncProvider)),
+          map((cfg) => (cfg.sync.isEnabled ? cfg.sync.syncProvider : null)),
         ),
         isSyncInProgress: false,
         syncEpoch: 0,
