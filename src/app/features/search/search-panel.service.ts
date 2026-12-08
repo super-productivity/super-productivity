@@ -36,7 +36,7 @@ export class SearchPanelService {
         await import('./search-panel/search-panel.component');
       const isXs = this._layoutService.isXs();
       this._dialogRef = this._matDialog.open(SearchPanelComponent, {
-        panelClass: ['search-panel-dialog', 'fullscreen-xs-dialog'],
+        panelClass: 'fullscreen-xs-dialog',
         width: '680px',
         // Near the top, where the add-task bar opens, so the list can grow
         // downwards; full screen on phones.

@@ -1,8 +1,9 @@
 # Search — concept
 
-Status: concept, 2026-12-08. Nothing built yet. Mocks: [Search concept
-mocks canvas](https://claude.ai/artifact/4AmCiAutfphafoB3stU3QY) (private to
-the author; the desktop frame is interactive).
+Status: built, 2026-12-08, all four phases (§ 7), with the proposed answers to
+open questions 1, 2 and 4; board scope (open question 3) is not built. Mocks:
+[Search concept mocks canvas](https://claude.ai/artifact/4AmCiAutfphafoB3stU3QY)
+(private to the author; the desktop frame is interactive).
 
 Search should answer one question fast: "where is that thing I wrote down?"
 This concept keeps today's reach (tasks, notes, projects, tags, done, archived
@@ -144,10 +145,8 @@ add-task bar sits, so the app's two typing surfaces share one spot.
 - **Closing:** Esc, a click on the scrim, or picking a result. Closing without a
   pick returns focus to the element that had it (a focused task stays
   focused).
-- **Surface:** the shared floating-layer tokens (`--surface-floating`, hairline,
-  elevation, radius scale) via a panel class in `src/styles/components/`, per
-  the [styling guide](../styling-guide.md). No component-local Material
-  overrides.
+- **Surface:** the app's dialog surface, as every other dialog has it, per the
+  [styling guide](../styling-guide.md). No component-local Material overrides.
 
 ### 5.2 Matching
 
@@ -262,9 +261,10 @@ on the task component hot path.
 
 - The panel goes full-screen: input at the top, results below, the scope chip
   under the input.
-- It opens with `autoFocus: DIALOG_AUTO_FOCUS_TYPING`
-  ([mobile dialog autofocus](2026-11-01-mobile-dialog-autofocus.md)): typing is
-  the first step, so the keyboard should come up.
+- It focuses the input on every device, as `DIALOG_AUTO_FOCUS_TYPING` does
+  ([mobile dialog autofocus](2026-11-01-mobile-dialog-autofocus.md)), but
+  targets the input rather than the back button before it: typing is the first
+  step, so the keyboard should come up.
 - Back closes it. Rows are at least 48 px tall.
 - Entry stays the configurable bottom-nav slot (#11610 confirmed that is
   enough) and the side nav.
