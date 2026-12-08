@@ -60,7 +60,6 @@ import { showSetupHint } from './show-setup-hint';
 import { escapeHtml } from '../../util/escape-html';
 import { DialogConflictResolutionResult } from './sync.model';
 import { DialogSyncConflictComponent } from './dialog-sync-conflict/dialog-sync-conflict.component';
-import { ReminderService } from '../../features/reminder/reminder.service';
 
 import { DialogHandleDecryptErrorComponent } from './dialog-handle-decrypt-error/dialog-handle-decrypt-error.component';
 import { DialogEnterEncryptionPasswordComponent } from './dialog-enter-encryption-password/dialog-enter-encryption-password.component';
@@ -107,7 +106,6 @@ export class SyncWrapperService {
   private _snackService = inject(SnackService);
   private _matDialog = inject(MatDialog);
 
-  private _reminderService = inject(ReminderService);
   private _userInputWaitState = inject(UserInputWaitStateService);
   private _incompatibleVersionNotice = inject(SyncIncompatibleVersionNoticeService);
   private _uploadRejectionNotice = inject(SyncUploadRejectionNoticeService);
