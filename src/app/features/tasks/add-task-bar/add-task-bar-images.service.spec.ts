@@ -43,7 +43,6 @@ describe('AddTaskBarImagesService', () => {
     );
     snack = jasmine.createSpyObj('SnackService', ['open']);
     TestBed.configureTestingModule({
-      imports: [],
       providers: [
         provideTranslateService(),
         { provide: ClipboardImageService, useValue: clipboard },

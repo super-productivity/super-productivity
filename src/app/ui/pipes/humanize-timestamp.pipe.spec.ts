@@ -8,7 +8,6 @@ describe('HumanizeTimestampPipe', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [],
       providers: [provideTranslateService(), HumanizeTimestampPipe],
     });
 

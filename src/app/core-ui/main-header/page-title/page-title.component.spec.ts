@@ -697,7 +697,6 @@ describe('PageTitleComponent', () => {
     const renderTitle = async (url: string): Promise<void> => {
       TestBed.resetTestingModule();
       await TestBed.configureTestingModule({
-        imports: [],
         providers: [
           provideTranslateService(),
           ...stubProviders({ realTranslate: true, realRouter: true }),

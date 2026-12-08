@@ -102,7 +102,6 @@ describe('WorkContextService - undoneTasks$ filtering', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [],
       providers: [
         provideTranslateService(),
         provideMockStore({
@@ -606,7 +605,6 @@ describe('WorkContextService - getDoneTodayInArchive', () => {
     taskArchiveServiceMock = jasmine.createSpyObj('TaskArchiveService', ['loadYoung']);
 
     TestBed.configureTestingModule({
-      imports: [],
       providers: [
         provideTranslateService(),
         provideMockStore({
@@ -789,7 +787,6 @@ describe('WorkContextService - activeWorkContext$ distinctUntilChanged', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [],
       providers: [
         provideTranslateService(),
         provideMockStore({
@@ -928,7 +925,6 @@ describe('WorkContextService - isTodayListSignal reactivity', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [],
       providers: [
         provideTranslateService(),
         provideMockStore({
@@ -1027,7 +1023,6 @@ describe('WorkContextService - currentTheme$ wiring (#9139)', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [],
       providers: [
         provideTranslateService(),
         provideMockStore({
