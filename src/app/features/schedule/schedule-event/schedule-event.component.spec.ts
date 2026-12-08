@@ -618,6 +618,91 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
       expect(c.scheduledClockStr()).toBe('2:00');
     });
   });
+
+  describe('calendar event start time', () => {
+    const setup = async (
+      is24Hour: boolean,
+      event: ScheduleEvent,
+    ): Promise<ComponentFixture<ScheduleEventComponent>> => {
+      TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        imports: [ScheduleEventComponent, DragDropModule],
+        providers: [
+          provideTranslateService(),
+          provideMockStore(),
+          { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
+          {
+            provide: TaskService,
+            useValue: { setSelectedId: jasmine.createSpy('setSelectedId') },
+          },
+          {
+            provide: CalendarEventActionsService,
+            useValue: {
+              hasEventUrl: () => false,
+              isPluginEvent: () => false,
+              canMoveEvent: () => false,
+            },
+          },
+          {
+            provide: DateTimeFormatService,
+            useValue: { is24HourFormat: () => is24Hour },
+          },
+          { provide: DateService, useValue: { todayStr: () => '2026-07-15' } },
+        ],
+        schemas: [NO_ERRORS_SCHEMA],
+      }).compileComponents();
+
+      const f = TestBed.createComponent(ScheduleEventComponent);
+      f.componentRef.setInput('event', event);
+      f.detectChanges();
+      return f;
+    };
+
+    const calEventStartingAt = (start: Date, startHours = 14): ScheduleEvent => {
+      const evt = makeCalendarScheduleEvent(false);
+      return {
+        ...evt,
+        startHours,
+        data: { ...(evt.data as object), start: start.getTime() },
+      } as ScheduleEvent;
+    };
+
+    it('shows 24-hour time for a 24h locale', async () => {
+      const f = await setup(true, calEventStartingAt(new Date(2026, 6, 15, 14, 5)));
+      expect(f.componentInstance.calEventStartStr()).toBe('14:05');
+    });
+
+    it('folds to 12-hour time for a 12h locale, midnight as 12', async () => {
+      const afternoon = await setup(
+        false,
+        calEventStartingAt(new Date(2026, 6, 15, 14, 5)),
+      );
+      expect(afternoon.componentInstance.calEventStartStr()).toBe('2:05');
+
+      const midnight = await setup(
+        false,
+        calEventStartingAt(new Date(2026, 6, 15, 0, 30), 0.5),
+      );
+      expect(midnight.componentInstance.calEventStartStr()).toBe('12:30');
+    });
+
+    it('uses the event start, not the block start, past midnight', async () => {
+      // A block continued on the next day starts at 0:00 but the event began
+      // at 23:00 the day before.
+      const f = await setup(true, calEventStartingAt(new Date(2026, 6, 14, 23, 0), 0));
+      expect(f.componentInstance.calEventStartStr()).toBe('23:00');
+    });
+
+    it('renders the time before the title for calendar events only', async () => {
+      const cal = await setup(true, calEventStartingAt(new Date(2026, 6, 15, 9, 0)));
+      const time = (cal.nativeElement as HTMLElement).querySelector('.event-time');
+      expect(time?.textContent?.trim()).toBe('9:00');
+
+      const task = await setup(true, makeTaskScheduleEvent());
+      expect(task.componentInstance.calEventStartStr()).toBeNull();
+      expect((task.nativeElement as HTMLElement).querySelector('.event-time')).toBeNull();
+    });
+  });
 });
 
 // Mirrors schedule-week.component.ts, which sets '[class.is-not-dragging]' on an

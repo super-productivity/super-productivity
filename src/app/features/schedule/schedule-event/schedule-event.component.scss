@@ -54,7 +54,7 @@
   min-width: 0;
 
   // Dark surfaces swallow a light tint; the hue needs more weight to read.
-  // The projection override below still wins (its :not() adds specificity).
+  // The projection override below still wins: same specificity, later source.
   @include darkTheme {
     --event-fill-strength: 30%;
   }
@@ -146,33 +146,59 @@
     bottom: 0;
   }
 
-  &.CalendarEvent,
+  // Repeat projections aren't real tasks yet: dashed, dimmed, lighter fill.
+  // Dashed means "not real yet" and nothing else.
   &.RepeatProjection,
   &.RepeatProjectionSplit,
   &.RepeatProjectionSplitContinued,
   &.RepeatProjectionSplitContinuedLast,
   &.ScheduledRepeatProjection {
+    --event-fill-strength: 10%;
+
     border-style: dashed;
     border-color: var(--event-edge-color);
     opacity: 0.7;
+  }
 
-    // Repeat projections aren't real tasks yet: lighter fill. Calendar events
-    // are real commitments, so they keep the full fill to stay scannable.
-    &:not(.CalendarEvent) {
-      --event-fill-strength: 10%;
+  // Calendar events are real commitments: full fill, solid edge, full opacity.
+  // Edge and icon mix in the text color so very light (yellow) and very dark
+  // calendar colors stay visible on both themes.
+  &.CalendarEvent {
+    --event-hue-on-text: color-mix(in srgb, var(--event-color) 65%, var(--text-color));
+    --event-edge-color: color-mix(
+      in srgb,
+      color-mix(in srgb, var(--event-color) 75%, var(--text-color)) 60%,
+      transparent
+    );
+
+    border-color: var(--event-edge-color);
+
+    .ico {
+      color: var(--event-hue-on-text);
+      opacity: 1;
     }
   }
 
+  // Read-only context: hatched in its own hue, no fill. Muted text instead of
+  // opacity, which pulled the title below readable contrast.
   &.CalendarEvent.is-reference-calendar {
-    border-style: solid;
-    opacity: 0.55;
+    border-color: transparent;
+    background-color: transparent;
     background-image: repeating-linear-gradient(
       -45deg,
-      transparent,
-      transparent 4px,
-      rgba(128, 128, 128, 0.08) 4px,
-      rgba(128, 128, 128, 0.08) 8px
+      transparent 0 4px,
+      color-mix(in srgb, var(--event-color) 18%, transparent) 4px 8px
     );
+    color: var(--text-color-muted);
+
+    .ico {
+      color: inherit;
+    }
+  }
+
+  // No room for an icon: the start time and the fill already mark the event.
+  &.CalendarEvent.very-short-event .ico-wrapper {
+    display: none;
   }
 
   &.is-beyond-budget {
@@ -252,16 +278,22 @@
       opacity: 1;
       border-color: var(--c-accent);
 
-      &.CalendarEvent {
-        color: var(--c-accent);
-      }
-
       .ico {
         color: var(--c-accent);
       }
 
       > * {
         opacity: 1;
+      }
+
+      // Keep the event's own hue: the accent on top of a colored fill clashed
+      // (pink on teal by default). The deeper fill comes from the base hover.
+      &.CalendarEvent {
+        border-color: color-mix(in srgb, var(--event-color) 85%, var(--text-color));
+
+        .ico {
+          color: var(--event-hue-on-text);
+        }
       }
     }
   }
@@ -394,6 +426,15 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: var(--title-line-clamp, 1);
     line-clamp: var(--title-line-clamp, 1);
+  }
+
+  // Start time of a calendar event, always ahead of the title so long titles
+  // wrap under it. Relative size: the title itself shrinks on phones and in
+  // month chips. Text color, not muted: muted fails contrast on the fill.
+  .event-time {
+    margin-inline-end: var(--s-half);
+    font-size: 0.86em;
+    font-variant-numeric: tabular-nums;
   }
 
   :host.very-short-event & .title-text {

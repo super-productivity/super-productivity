@@ -175,6 +175,24 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     );
   });
 
+  // Read from the event itself, not startHours: a block continued past
+  // midnight starts at the top of the day but the meeting began the day before.
+  readonly calEventStartStr = computed<string | null>(() => {
+    const evt = this.se();
+    if (evt.type !== SVEType.CalendarEvent) {
+      return null;
+    }
+    const start = (evt.data as ScheduleFromCalendarEvent).start;
+    if (typeof start !== 'number') {
+      return null;
+    }
+    const d = new Date(start);
+    const hours = this._dateTimeFormatService.is24HourFormat()
+      ? d.getHours()
+      : d.getHours() % 12 || 12;
+    return hours + ':' + ('0' + d.getMinutes()).slice(-2);
+  });
+
   readonly beyondBudgetTooltip = this._translateService.instant(
     T.F.SCHEDULE.EXCESS_TASK_TOOLTIP,
   );
