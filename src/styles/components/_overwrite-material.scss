@@ -64,6 +64,73 @@ body .mat-mdc-standard-chip {
   --mat-chip-label-text-tracking: var(--letter-spacing-normal);
 }
 
+// FLOATING SURFACES
+// -----------------
+// Dialogs, menus, select and autocomplete panels and date pickers share one
+// surface, edge and radius scale in place of Material's M2 defaults (#424242
+// in dark, 4px corners, three stacked shadows). Tokens only, so a theme that
+// styles these elements directly still wins. Material declares the color
+// tokens on `html` (light) and `.isDarkTheme` (dark), hence both selectors.
+// The hairline keeps the edge readable where the shadow has little to work
+// with: dark mode, and a white panel over a white card.
+$floating-edge: 0 0 0 1px rgba(var(--ink-on-channel), var(--border-alpha));
+
+body,
+body.isDarkTheme {
+  --mat-dialog-container-color: var(--surface-floating);
+  --mat-menu-container-color: var(--surface-floating);
+  --mat-select-panel-background-color: var(--surface-floating);
+  --mat-autocomplete-background-color: var(--surface-floating);
+  --mat-datepicker-calendar-container-background-color: var(--surface-floating);
+
+  --mat-dialog-container-elevation-shadow:
+    #{$floating-edge}, var(--whiteframe-shadow-24dp);
+  --mat-menu-container-elevation-shadow: #{$floating-edge}, var(--whiteframe-shadow-8dp);
+  --mat-select-container-elevation-shadow:
+    #{$floating-edge}, var(--whiteframe-shadow-8dp);
+  --mat-autocomplete-container-elevation-shadow:
+    #{$floating-edge}, var(--whiteframe-shadow-8dp);
+  --mat-datepicker-calendar-container-elevation-shadow:
+    #{$floating-edge}, var(--whiteframe-shadow-8dp);
+  --mat-datepicker-calendar-container-touch-elevation-shadow:
+    #{$floating-edge}, var(--whiteframe-shadow-24dp);
+
+  --mat-dialog-container-shape: var(--radius-lg);
+  --mat-menu-container-shape: var(--radius-md);
+  --mat-autocomplete-container-shape: var(--radius-md);
+  --mat-datepicker-calendar-container-shape: var(--radius-md);
+  --mat-datepicker-calendar-container-touch-shape: var(--radius-lg);
+  --mat-snack-bar-container-shape: var(--radius-md);
+  --mat-tooltip-container-shape: var(--radius-sm);
+
+  // Dialog copy is the message, not a caption: Material's 54% black sits at
+  // the AA floor and reads as disabled.
+  --mat-dialog-supporting-text-color: var(--text-color);
+}
+
+// The select panel has no shape token and squares off the edge that touches
+// its field, which notches against the app's fully rounded fields. Round it
+// like a menu and let it float just clear of the trigger, above or below.
+body .cdk-overlay-pane div.mat-mdc-select-panel {
+  border-radius: var(--radius-md);
+  margin-block: var(--s-half);
+}
+
+// Material inverts snack bars and tooltips, which makes them pure white in
+// dark mode: the brightest thing on screen. Keep them a dark chip in both
+// modes instead — Material's own #424242 in light, a raised surface in dark,
+// one step above the floating layers they can appear over.
+body.isDarkTheme {
+  --mat-snack-bar-container-color: color-mix(
+    in srgb,
+    rgb(var(--ink-on-channel)) 14%,
+    var(--surface-2)
+  );
+  --mat-snack-bar-supporting-text-color: var(--text-color);
+  --mat-tooltip-container-color: var(--mat-snack-bar-container-color);
+  --mat-tooltip-supporting-text-color: var(--text-color);
+}
+
 :where(body, body.isDarkTheme) {
   // Active labels use theme ink so arbitrary project colours cannot reduce
   // text contrast. Brand stays visible in the indicator and ripple.
@@ -220,6 +287,15 @@ body.isIOS.isKeyboardVisible .cdk-overlay-pane.mat-mdc-dialog-panel {
   ) !important;
 }
 
+// Line the action row up with the content's 24px gutter: Material's 8px
+// leaves the buttons hanging in the corner of a rounded dialog. Phones keep
+// the narrow gutter, where three-button rows need the width.
+@include media-queries.mq(xs) {
+  body {
+    --mat-dialog-actions-padding: var(--s) var(--s3) var(--s2);
+  }
+}
+
 body .mat-mdc-dialog-content {
   overflow: auto;
   // Let content fill available space within the constrained panel
@@ -347,6 +423,12 @@ body.isNativeMobile .project-complete-fullscreen-dialog {
   // Feed semantic input tokens to official Material CSS variables
   --mat-form-field-filled-container-color: var(--input-bg);
   --mat-form-field-filled-container-shape: var(--input-border-radius);
+
+  // Hover and focus are drawn by the rules below. Material's own state layer
+  // stacks on top of them (another 12% ink on focus), which made the field
+  // being typed in the heaviest block in the form.
+  --mat-form-field-hover-state-layer-opacity: 0;
+  --mat-form-field-focus-state-layer-opacity: 0;
 
   // Hide the active indicators (underline ripple) by setting their color to transparent,
   // but leave the error indicators intact so the red invalid line shows up.

@@ -614,6 +614,9 @@ body {
   --bg-slightly-lighter: var(--bg);
   --bg-super-light: #fff;
   --card-shadow: var(--whiteframe-shadow-2dp);
+  // Floating layers (dialogs, menus, select panels, date pickers). Light keeps
+  // the card surface and lets the shadow carry the elevation.
+  --surface-floating: var(--surface-2);
 
   // Navigation & panel (Cat B)
   --sidenav-hover-bg: rgba(205, 205, 205, 0.35);
@@ -695,6 +698,10 @@ body.isDarkTheme {
   // Background colors (Cat B)
   --bg-slightly-lighter: var(--dark4);
   --bg-super-light: #616161;
+  // Shadows barely read on dark, so a floating layer is lifted one step off the
+  // card instead. Mixed from the two required theme tokens, so every theme gets
+  // a matching popover without declaring one (default: rgb(51, 51, 51)).
+  --surface-floating: color-mix(in srgb, rgb(var(--ink-on-channel)) 7%, var(--surface-2));
 
   // Navigation & panel (Cat B)
   --sidenav-hover-bg: rgba(255, 255, 255, 0.05);
