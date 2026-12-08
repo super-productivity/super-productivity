@@ -1,5 +1,4 @@
 import type { Page, Route } from '@playwright/test';
-import type { IssueProviderCaldav } from '../../../src/app/features/issue/issue.model';
 import { expect, test } from '../../fixtures/test.fixture';
 
 /**
@@ -57,10 +56,9 @@ const todoResponse = (todo: StoredTodo): string =>
   );
 
 /**
- * Enough CalDAV for `@nextcloud/cdav-library` v2: OPTIONS (DAV feature
- * advertisement on the principal), principal discovery, the calendar home,
- * VTODO REPORTs (narrowed by a UID text-match), PUT with If-None-Match,
- * PROPFIND of a single object, and DELETE.
+ * Enough CalDAV for the CalDAV Todo plugin: principal discovery, the calendar
+ * home, VTODO REPORTs (narrowed by a UID text-match), PUT with If-None-Match
+ * and DELETE. OPTIONS and single-object PROPFIND stay for other clients.
  */
 const stubCaldav = async (page: Page): Promise<CaldavStub> => {
   const stub: CaldavStub = { todos: [], puts: [], deletes: [] };
@@ -233,10 +231,10 @@ const currentProjectId = async (page: Page): Promise<string> => {
 const addProvider = async (
   page: Page,
   projectId: string,
-  twoWaySync: IssueProviderCaldav['twoWaySync'],
+  serverWrites: { createOnServer?: boolean; deleteOnServer?: boolean } | undefined,
 ): Promise<void> => {
   const id = `caldav-e2e-${Date.now()}`;
-  const provider: IssueProviderCaldav = {
+  const provider = {
     id,
     issueProviderKey: 'CALDAV',
     isEnabled: true,
@@ -245,12 +243,20 @@ const addProvider = async (
     isIntegratedAddTaskBar: false,
     defaultProjectId: projectId,
     pinnedSearch: null,
-    caldavUrl: new URL(page.url()).origin + DAV_ROOT,
-    resourceName: CALENDAR_NAME,
-    username: 'synthetic-user',
-    password: 'synthetic-only-not-a-credential',
-    categoryFilter: CATEGORY,
-    twoWaySync,
+    pluginId: 'caldav-issue-provider',
+    pluginConfig: {
+      resourceName: CALENDAR_NAME,
+      caldavUrl: new URL(page.url()).origin + DAV_ROOT,
+      username: 'synthetic-user',
+      password: 'synthetic-only-not-a-credential',
+      categoryFilter: CATEGORY,
+      ...(serverWrites
+        ? {
+            isAutoCreateIssues: !!serverWrites.createOnServer,
+            isDeleteOnServer: !!serverWrites.deleteOnServer,
+          }
+        : {}),
+    },
   };
   await dispatch(page, {
     type: '[IssueProvider/API] Add IssueProvider',
@@ -262,6 +268,8 @@ const addProvider = async (
       opType: 'CRT',
     },
   });
+  // The bundled plugin is enabled at startup for users who have the provider.
+  await page.reload();
 };
 
 const deleteTaskViaUi = async (page: Page, title: string): Promise<void> => {
@@ -294,6 +302,7 @@ test.describe('CalDAV VTODO create/delete on server (#10098, #10096)', () => {
     await projectPage.createAndGoToTestProject();
     const projectId = await currentProjectId(page);
     await addProvider(page, projectId, { createOnServer: true, deleteOnServer: true });
+    await workViewPage.waitForTaskList();
 
     const title = `${testPrefix}-VTODO create`;
     await workViewPage.addTask(title);
@@ -344,6 +353,7 @@ test.describe('CalDAV VTODO create/delete on server (#10098, #10096)', () => {
     await projectPage.createAndGoToTestProject();
     const projectId = await currentProjectId(page);
     await addProvider(page, projectId, undefined);
+    await workViewPage.waitForTaskList();
     // An existing VTODO, imported and linked by the poll.
     stub.todos.push(foreignTodo('e2e-foreign-1', `${testPrefix}-Foreign`));
 

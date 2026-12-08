@@ -257,44 +257,6 @@
         "VIEW_CREATED": "已建立檢視「{{title}}」"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "篩選議題的類別（留空表示無）",
-        "CALDAV_PASSWORD": "您的 CalDAV 密碼",
-        "CALDAV_RESOURCE": "CalDAV 資源的名稱（行事曆）",
-        "CALDAV_URL": "CalDAV 網址（基礎網址）",
-        "CALDAV_USER": "您的 CalDAV 使用者名稱",
-        "IS_ADD_SUB_TASKS": "新增任務時也匯入子任務",
-        "POLL_INTERVAL_MINUTES": "輪詢間隔（分鐘）",
-        "TWO_WAY_SYNC_BOTH": "雙向（雙向同步）",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "為預設專案中的每個新任務建立 CalDAV 任務",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "需要設定「預設 Super Productivity 專案」（進階設定）。僅適用於您在其中新增的頂層任務；子任務、重複任務以及從議題新增的任務會留在本機。若已設定類別篩選，新的 CalDAV 任務會套用該類別。",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "刪除連結的任務時，一併刪除 CalDAV 任務",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "僅限在 Super Productivity 中刪除的任務。單一任務會在復原期限過後從伺服器刪除；多個選取的任務則會在您確認後立即刪除。",
-        "TWO_WAY_SYNC_NOTES": "備註 / 描述同步方向",
-        "TWO_WAY_SYNC_OFF": "關閉",
-        "TWO_WAY_SYNC_PULL_ONLY": "僅拉取（從 CalDAV 讀取）",
-        "TWO_WAY_SYNC_PUSH_ONLY": "僅推送（寫入 CalDAV）",
-        "TWO_WAY_SYNC_SECTION": "雙向同步（實驗性）",
-        "TWO_WAY_SYNC_STATUS": "狀態同步方向",
-        "TWO_WAY_SYNC_TITLE": "標題同步方向"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>在此您可以設定 Super Productivity 在每日規劃檢視的工作建立面板中列出特定專案的未完成 CalDAV 待辦事項。它們將作為建議列出，並提供待辦事項的連結以及更多相關資訊。</p> <p>此外，您可以自動新增並同步所有未完成的待辦事項到您的工作待辦事項。</p><p>要在網頁應用程式中讓 Nextcloud 運作，您可能需要透過 Nextcloud 應用程式 <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a> 將 \"https://app.super-productivity.com\" 加入白名單。</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "描述",
-        "LABELS": "標籤",
-        "MARK_AS_CHECKED": "標記為已檢查",
-        "STATUS": "狀態",
-        "SUMMARY": "摘要"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDAV：找不到行事曆「{{calendarName}}」",
-        "CALENDAR_READ_ONLY": "CalDAV：行事曆「{{calendarName}}」為唯讀",
-        "ISSUE_NOT_FOUND": "CalDAV：待辦事項「{{issueId}}」似乎已在伺服器上刪除。"
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "新增為工作",

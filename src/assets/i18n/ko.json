@@ -257,44 +257,6 @@
         "VIEW_CREATED": "뷰 \"{{title}}\"을(를) 만들었습니다"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "할 일을 필터링할 카테고리(없으면 비워 두세요)",
-        "CALDAV_PASSWORD": "CalDAV 비밀번호",
-        "CALDAV_RESOURCE": "CalDAV 리소스의 이름 (캘린더)",
-        "CALDAV_URL": "CalDAV URL (기본 URL)",
-        "CALDAV_USER": "CalDAV 사용자명",
-        "IS_ADD_SUB_TASKS": "작업이 추가될 때 하위 작업도 가져오기",
-        "POLL_INTERVAL_MINUTES": "확인 간격(분)",
-        "TWO_WAY_SYNC_BOTH": "양방향",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "기본 프로젝트의 새 작업마다 CalDAV 작업 만들기",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "\"기본 Super Productivity 프로젝트\"(고급 설정)가 필요합니다. 그곳에 추가한 최상위 작업만 해당되며, 하위 작업, 반복 작업 및 이슈에서 추가한 작업은 로컬에 남습니다. 카테고리 필터가 설정되어 있으면 새 CalDAV 작업에 해당 카테고리가 지정됩니다.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "연결된 작업이 삭제되면 CalDAV 작업 삭제",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Super Productivity에서 삭제한 작업만 해당됩니다. 단일 작업은 실행 취소 기간이 지난 후 서버에서 삭제되고, 여러 개를 선택한 작업은 확인 직후 삭제됩니다.",
-        "TWO_WAY_SYNC_NOTES": "노트 / 설명 동기화 방향",
-        "TWO_WAY_SYNC_OFF": "끄기",
-        "TWO_WAY_SYNC_PULL_ONLY": "가져오기만 (CalDAV에서 읽기)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "보내기만 (CalDAV에 쓰기)",
-        "TWO_WAY_SYNC_SECTION": "양방향 동기화 (실험적)",
-        "TWO_WAY_SYNC_STATUS": "상태 동기화 방향",
-        "TWO_WAY_SYNC_TITLE": "제목 동기화 방향"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>여기에서 일일 계획 보기의 작업 생성 패널에서 특정 프로젝트에 대해 완료되지 않은 CalDAV 할 일을 나열하도록 SuperProductivity를 구성할 수 있습니다. 제안 사항으로 나열되며 할 일에 대한 링크와 이에 대한 추가 정보를 제공합니다.</p> <p>또한 완료되지 않은 모든 할 일을 작업 백로그에 자동으로 추가하고 동기화할 수 있습니다.</p><p>웹 앱에서 Nextcloud를 사용하려면 Nextcloud 앱 <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>를 통해 \"https://app.super-productivity.com\"을 허용 목록에 추가해야 할 수 있습니다.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "설명",
-        "LABELS": "레이블",
-        "MARK_AS_CHECKED": "완료로 표시",
-        "STATUS": "상태",
-        "SUMMARY": "요약"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDAV: 캘린더 \"{{calendarName}}\"을(를) 찾을 수 없습니다.",
-        "CALENDAR_READ_ONLY": "CalDAV: 캘린더 \"{{calendarName}}\"은(는) 읽기 전용입니다.",
-        "ISSUE_NOT_FOUND": "CalDAV: 서버에서 할 일 \"{{issueId}}\"이(가) 삭제된 것 같습니다."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "작업으로 추가",

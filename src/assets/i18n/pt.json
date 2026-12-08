@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Vista \"{{title}}\" criada"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Categoria para a qual filtrar problemas (não deixe em branco para nenhum)",
-        "CALDAV_PASSWORD": "Sua senha CalDav",
-        "CALDAV_RESOURCE": "O nome do recurso CalDav (o calendário)",
-        "CALDAV_URL": "URL CalDav (o URL base)",
-        "CALDAV_USER": "Seu nome de usuário CalDav",
-        "IS_ADD_SUB_TASKS": "Importar também subtarefas quando uma tarefa for adicionada",
-        "POLL_INTERVAL_MINUTES": "Intervalo de verificação (minutos)",
-        "TWO_WAY_SYNC_BOTH": "Ambos (bidirecional)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Criar uma tarefa CalDAV para cada nova tarefa no projeto predefinido",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Requer um \"Projeto Super Productivity predefinido\" (Configuração Avançada). Apenas as tarefas de nível superior que adicionar aí; subtarefas, tarefas recorrentes e tarefas adicionadas a partir de um issue ficam locais. Se estiver definido um filtro de categoria, a nova tarefa CalDAV recebe essa categoria.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Eliminar a tarefa CalDAV quando a tarefa associada for eliminada",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Apenas tarefas eliminadas no Super Productivity. Uma única tarefa é eliminada no servidor depois de terminar o período para anular; várias tarefas selecionadas logo após confirmar.",
-        "TWO_WAY_SYNC_NOTES": "Direção de sincronização das notas / descrição",
-        "TWO_WAY_SYNC_OFF": "Desligado",
-        "TWO_WAY_SYNC_PULL_ONLY": "Apenas receber (ler do CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Apenas enviar (escrever no CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Sincronização bidirecional (experimental)",
-        "TWO_WAY_SYNC_STATUS": "Direção de sincronização do estado",
-        "TWO_WAY_SYNC_TITLE": "Direção de sincronização do título"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Aqui você pode configurar SuperProductivity para listar CalDav todos incompletos para um projeto específico no painel de criação de tarefas na visualização de planejamento diário. Eles serão listados como sugestões e fornecerão um link para a tarefa, bem como mais informações sobre ela.</p> <p>Além disso, você pode adicionar e sincronizar automaticamente todas as tarefas não concluídas com a lista de pendências de suas tarefas.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Descrição",
-        "LABELS": "Etiquetas",
-        "MARK_AS_CHECKED": "Marcar como concluído",
-        "STATUS": "Estado",
-        "SUMMARY": "Resumo"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: Calendário \"{{calendarName}}\" não encontrado",
-        "CALENDAR_READ_ONLY": "CalDav: o calendário \"{{calendarName}}\" é somente leitura",
-        "ISSUE_NOT_FOUND": "CalDav: Todo \"{{issueId}}\" parece ter sido excluído do servidor."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Adicionar como Tarefa",

@@ -29,7 +29,6 @@ import { PlainspaceCommonInterfacesService } from './providers/plainspace/plains
 import { PlainspaceApiService } from './providers/plainspace/plainspace-api.service';
 import { SnackParams } from '../../core/snack/snack.model';
 import { JiraCommonInterfacesService } from './providers/jira/jira-common-interfaces.service';
-import { CaldavCommonInterfacesService } from './providers/caldav/caldav-common-interfaces.service';
 import { CalendarCommonInterfacesService } from './providers/calendar/calendar-common-interfaces.service';
 import { PluginIssueProviderAdapterService } from '../../plugins/issue-provider/plugin-issue-provider-adapter.service';
 import { PluginIssueProviderRegistryService } from '../../plugins/issue-provider/plugin-issue-provider-registry.service';
@@ -158,6 +157,7 @@ describe('IssueService', () => {
       'getName',
       'getIssueStrings',
       'getPollIntervalMs',
+      'getProvider',
     ]);
     pluginRegistrySpy.hasProvider.and.returnValue(false);
 
@@ -206,7 +206,6 @@ describe('IssueService', () => {
         { provide: GlobalProgressBarService, useValue: globalProgressBarServiceSpy },
         { provide: NavigateToTaskService, useValue: navigateToTaskServiceSpy },
         { provide: JiraCommonInterfacesService, useValue: mockCommonInterfaceService },
-        { provide: CaldavCommonInterfacesService, useValue: mockCommonInterfaceService },
         {
           provide: CalendarCommonInterfacesService,
           useValue: mockCommonInterfaceService,
@@ -766,18 +765,19 @@ describe('IssueService', () => {
     });
   });
 
-  describe('addTaskFromIssue - CalDAV sub-task / archived-parent path', () => {
+  // Generic sub-task logic, run on a built-in key whose service is a spy.
+  describe('addTaskFromIssue - sub-task / archived-parent path', () => {
     const caldavIssue = {
       id: 'child-uid',
       title: 'Child Task',
       related_to: 'parent-uid',
     };
-    let caldavServiceMock: jasmine.SpyObj<CaldavCommonInterfacesService>;
+    let caldavServiceMock: jasmine.SpyObj<JiraCommonInterfacesService>;
 
     beforeEach(() => {
       caldavServiceMock = service.ISSUE_SERVICE_MAP[
-        'CALDAV'
-      ] as jasmine.SpyObj<CaldavCommonInterfacesService>;
+        'JIRA'
+      ] as jasmine.SpyObj<JiraCommonInterfacesService>;
       (caldavServiceMock as any).getAddTaskData = () => ({
         title: 'Child Task',
         related_to: 'parent-uid',
@@ -818,7 +818,7 @@ describe('IssueService', () => {
       await service.addTaskFromIssue({
         issueDataReduced: caldavIssue as any,
         issueProviderId: 'caldav-provider-1',
-        issueProviderKey: 'CALDAV',
+        issueProviderKey: 'JIRA',
       });
 
       expect(taskServiceSpy.add).toHaveBeenCalled();
@@ -831,7 +831,7 @@ describe('IssueService', () => {
       await service.addTaskFromIssue({
         issueDataReduced: caldavIssue as any,
         issueProviderId: 'caldav-provider-1',
-        issueProviderKey: 'CALDAV',
+        issueProviderKey: 'JIRA',
       });
 
       expect(taskServiceSpy.add).toHaveBeenCalled();
@@ -855,10 +855,35 @@ describe('IssueService', () => {
       await service.addTaskFromIssue({
         issueDataReduced: { id: 'parent-uid', title: 'Parent Task' } as any,
         issueProviderId: 'caldav-provider-1',
-        issueProviderKey: 'CALDAV',
+        issueProviderKey: 'JIRA',
       });
 
       expect(taskServiceSpy.addSubTaskTo).toHaveBeenCalledTimes(2);
+    });
+
+    it('builds subtask data with the provider config (plugin field values)', async () => {
+      taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.resolveTo(null);
+      taskServiceSpy.add.and.returnValue('parent-task-id');
+      const child = { id: 'child-uid', title: 'Child Task' };
+      (caldavServiceMock as any).getSubTasks = jasmine
+        .createSpy('getSubTasks')
+        .and.resolveTo([child]);
+      const getAddTaskDataForCfg = jasmine
+        .createSpy('getAddTaskDataForCfg')
+        .and.returnValue({ title: 'Child Task' });
+      (caldavServiceMock as any).getAddTaskDataForCfg = getAddTaskDataForCfg;
+
+      await service.addTaskFromIssue({
+        issueDataReduced: { id: 'parent-uid', title: 'Parent Task' } as any,
+        issueProviderId: 'caldav-provider-1',
+        issueProviderKey: 'JIRA',
+      });
+
+      expect(getAddTaskDataForCfg).toHaveBeenCalledWith(
+        child,
+        jasmine.objectContaining({ defaultProjectId: 'proj-1' }),
+      );
+      delete (caldavServiceMock as any).getAddTaskDataForCfg;
     });
   });
 
@@ -1065,14 +1090,14 @@ describe('IssueService', () => {
     const newDue = new Date('2025-01-21T09:00:00Z').getTime();
     const caldavProvider = {
       id: 'caldav-provider-1',
-      issueProviderKey: 'CALDAV',
+      issueProviderKey: 'JIRA',
     } as IssueProvider;
     const createCaldavTask = (overrides: Partial<Task> = {}): Task =>
       createMockTask({
         id: 'caldav-task-1',
         issueId: 'caldav-issue-1',
         issueProviderId: 'caldav-provider-1',
-        issueType: 'CALDAV',
+        issueType: 'JIRA',
         dueWithTime: undefined,
         remindAt: undefined,
         ...overrides,
@@ -1720,6 +1745,44 @@ describe('IssueService', () => {
     it('still imports a work package that is not yet imported', async () => {
       const addSpy = await pollWith(['62'], 63);
       expect(addSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('getPollInterval for plugin providers', () => {
+    const provider = {
+      id: 'p1',
+      issueProviderKey: 'CALDAV',
+      pluginConfig: { pollIntervalMinutes: 5 },
+    } as unknown as IssueProvider;
+
+    beforeEach(() => {
+      pluginRegistrySpy.hasProvider.and.returnValue(true);
+      pluginRegistrySpy.getPollIntervalMs.and.returnValue(600000);
+    });
+
+    it("uses the plugin's interval for the provider's own config", () => {
+      const getPollIntervalMs = jasmine
+        .createSpy('getPollIntervalMs')
+        .and.callFake(
+          (cfg: Record<string, unknown>) => Number(cfg['pollIntervalMinutes']) * 60000,
+        );
+      pluginRegistrySpy.getProvider.and.returnValue({
+        definition: { getPollIntervalMs },
+      } as any);
+      expect(service.getPollInterval('CALDAV', provider)).toBe(300000);
+      expect(getPollIntervalMs).toHaveBeenCalledWith({ pollIntervalMinutes: 5 });
+    });
+
+    it('falls back to the manifest interval for an unusable value', () => {
+      for (const ms of [0, -1, NaN, 2 ** 31]) {
+        pluginRegistrySpy.getProvider.and.returnValue({
+          definition: { getPollIntervalMs: () => ms },
+        } as any);
+        expect(service.getPollInterval('CALDAV', provider)).toBe(600000);
+      }
+      pluginRegistrySpy.getProvider.and.returnValue({ definition: {} } as any);
+      expect(service.getPollInterval('CALDAV', provider)).toBe(600000);
+      expect(service.getPollInterval('CALDAV')).toBe(600000);
     });
   });
 });

@@ -564,6 +564,130 @@ describe('issueProviderReducer loadAllData migration', () => {
     });
   });
 
+  describe('CALDAV → caldav-issue-provider', () => {
+    const legacyCaldav = {
+      id: 'cd1',
+      issueProviderKey: 'CALDAV',
+      isEnabled: true,
+      isAutoPoll: true,
+      isAutoAddToBacklog: true,
+      defaultProjectId: 'p1',
+      caldavUrl: 'https://dav.example.com/remote.php/dav',
+      resourceName: 'Tasks',
+      username: 'me',
+      password: 'pw',
+      categoryFilter: 'sp',
+      isAddSubTasks: true,
+      pollIntervalMinutes: 5,
+      twoWaySync: {
+        isDone: 'both',
+        title: 'pushOnly',
+        notes: 'pullOnly',
+        deleteOnServer: true,
+        createOnServer: true,
+      },
+    };
+    const migrate = (provider: unknown): Record<string, unknown> =>
+      issueProviderReducer(issueProviderInitialState, loadWith({ cd1: provider }))
+        .entities['cd1'] as unknown as Record<string, unknown>;
+
+    it('moves every option into pluginConfig', () => {
+      const migrated = migrate(legacyCaldav);
+      expect(migrated['pluginId']).toBe('caldav-issue-provider');
+      expect(migrated['pluginConfig']).toEqual({
+        resourceName: 'Tasks',
+        caldavUrl: 'https://dav.example.com/remote.php/dav',
+        username: 'me',
+        password: 'pw',
+        categoryFilter: 'sp',
+        isAddSubTasks: true,
+        pollIntervalMinutes: 5,
+        isDeleteOnServer: true,
+        isAutoCreateIssues: true,
+        twoWaySync: { isDone: 'both', title: 'pushOnly', notes: 'pullOnly' },
+      });
+      // resourceName stays the tooltip/initials source
+      expect(Object.keys(migrated['pluginConfig'] as object)[0]).toBe('resourceName');
+      // legacy and common fields survive for clients that have not upgraded yet
+      expect(migrated['caldavUrl']).toBe(legacyCaldav.caldavUrl);
+      expect(migrated['twoWaySync']).toEqual(legacyCaldav.twoWaySync);
+      expect(migrated['isAutoAddToBacklog']).toBe(true);
+      expect(migrated['defaultProjectId']).toBe('p1');
+    });
+
+    it('keeps the built-in defaults for a provider saved without options', () => {
+      const migrated = migrate({
+        id: 'cd1',
+        issueProviderKey: 'CALDAV',
+        isEnabled: true,
+        caldavUrl: 'https://dav.example.com',
+        resourceName: 'Tasks',
+        username: 'me',
+        password: 'pw',
+        categoryFilter: null,
+      });
+      expect(migrated['pluginConfig']).toEqual({
+        resourceName: 'Tasks',
+        caldavUrl: 'https://dav.example.com',
+        username: 'me',
+        password: 'pw',
+        categoryFilter: '',
+        isAddSubTasks: false,
+        isDeleteOnServer: false,
+        isAutoCreateIssues: false,
+        twoWaySync: { isDone: 'pullOnly', title: 'pullOnly', notes: 'off' },
+      });
+    });
+
+    it('drops invalid values instead of carrying them over', () => {
+      const migrated = migrate({
+        ...legacyCaldav,
+        caldavUrl: null,
+        username: 42,
+        pollIntervalMinutes: 'abc',
+        twoWaySync: {
+          isDone: 'sideways',
+          title: null,
+          deleteOnServer: 'yes',
+          createOnServer: 1,
+        },
+      });
+      expect(migrated['pluginConfig']).toEqual(
+        jasmine.objectContaining({
+          caldavUrl: '',
+          username: '',
+          isDeleteOnServer: false,
+          isAutoCreateIssues: false,
+          twoWaySync: { isDone: 'pullOnly', title: 'pullOnly', notes: 'off' },
+        }),
+      );
+      expect(
+        (migrated['pluginConfig'] as Record<string, unknown>)['pollIntervalMinutes'],
+      ).toBeUndefined();
+      expect(
+        (
+          migrate({ ...legacyCaldav, pollIntervalMinutes: 0 })['pluginConfig'] as Record<
+            string,
+            unknown
+          >
+        )['pollIntervalMinutes'],
+      ).toBeUndefined();
+    });
+
+    it('is idempotent — already-migrated providers are left untouched', () => {
+      const already = { ...legacyCaldav, pluginId: 'x', pluginConfig: {} };
+      const state = issueProviderReducer(
+        issueProviderInitialState,
+        loadWith({ cd1: already }),
+      );
+      expect(state.entities['cd1'] as unknown).toBe(already);
+      const migratedOnce = migrate(legacyCaldav);
+      expect(migrate(migratedOnce)).toBe(
+        migratedOnce as unknown as Record<string, unknown>,
+      );
+    });
+  });
+
   it('returns state unchanged when no legacy providers need migration', () => {
     const action = loadWith({
       jp1: { id: 'jp1', issueProviderKey: 'JIRA', isEnabled: true },

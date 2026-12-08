@@ -15,7 +15,6 @@ import {
 import { TaskAttachment } from '../tasks/task-attachment/task-attachment.model';
 import { firstValueFrom, forkJoin, from, merge, Observable, of, Subject } from 'rxjs';
 import {
-  CALDAV_TYPE,
   ICAL_TYPE,
   ISSUE_PROVIDER_HUMANIZED,
   ISSUE_PROVIDER_ICON_MAP,
@@ -38,7 +37,6 @@ import { JiraCommonInterfacesService } from './providers/jira/jira-common-interf
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { IssueLog } from '../../core/log';
 // GitLab is now a plugin — no built-in service needed
-import { CaldavCommonInterfacesService } from './providers/caldav/caldav-common-interfaces.service';
 // Gitea is now a plugin — no built-in service needed
 // Redmine is now a plugin — no built-in service needed
 // Linear is now a plugin — no built-in service needed
@@ -100,6 +98,9 @@ interface AddTaskFromIssueOptions {
   isAutoImport?: boolean;
 }
 
+// Above 2^31-1 ms setInterval overflows; one day is the most any provider asks for.
+const MAX_POLL_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
 @Injectable({
   providedIn: 'root',
 })
@@ -113,7 +114,6 @@ export class IssueService {
   private _taskArchiveOrchestrator = inject(TaskArchiveOrchestratorService);
   private _pendingRemoteIssueDelete = inject(PendingRemoteIssueDeleteService);
   private _jiraCommonInterfacesService = inject(JiraCommonInterfacesService);
-  private _caldavCommonInterfaceService = inject(CaldavCommonInterfacesService);
   private _plainspaceCommonInterfaceService = inject(PlainspaceCommonInterfacesService);
   private _calendarCommonInterfaceService = inject(CalendarCommonInterfacesService);
   private _issueProviderService = inject(IssueProviderService);
@@ -132,7 +132,6 @@ export class IssueService {
 
   ISSUE_SERVICE_MAP: { [key: string]: IssueServiceInterface } = {
     [JIRA_TYPE]: this._jiraCommonInterfacesService,
-    [CALDAV_TYPE]: this._caldavCommonInterfaceService,
     [ICAL_TYPE]: this._calendarCommonInterfaceService,
     [PLAINSPACE_TYPE]: this._plainspaceCommonInterfaceService,
   };
@@ -747,9 +746,13 @@ export class IssueService {
       if (!subtasks || subtasks.length === 0) {
         return;
       }
+      // plugin providers build field values and sync baselines from the config
+      const providerCfg = await firstValueFrom(
+        this._issueProviderService.getCfgOnce$(issueProviderId, issueProviderKey),
+      );
 
       for (const subtask of subtasks) {
-        const subTaskData = this._getAddTaskData(issueProviderKey, subtask);
+        const subTaskData = this._getAddTaskData(issueProviderKey, subtask, providerCfg);
         const { title: subTaskTitle, ...subTaskAdditional } = subTaskData;
 
         this._taskService.addSubTaskTo(parentTaskId, {
@@ -1036,6 +1039,21 @@ export class IssueService {
 
   private _getPollInterval(key: IssueProviderKey, provider?: IssueProvider): number {
     if (this._pluginRegistry.hasProvider(key)) {
+      const getPollIntervalMs =
+        this._pluginRegistry.getProvider(key)?.definition.getPollIntervalMs;
+      const pluginConfig = (provider as { pluginConfig?: Record<string, unknown> })
+        ?.pluginConfig;
+      if (getPollIntervalMs && pluginConfig) {
+        try {
+          const ms = getPollIntervalMs(pluginConfig);
+          // setInterval overflows above 2^31-1 ms and then fires in a tight loop
+          if (Number.isFinite(ms) && ms > 0 && ms <= MAX_POLL_INTERVAL_MS) {
+            return ms;
+          }
+        } catch (e) {
+          IssueLog.err('getPollIntervalMs failed for ' + key, e);
+        }
+      }
       return this._pluginRegistry.getPollIntervalMs(key);
     }
     const service = this.ISSUE_SERVICE_MAP[key];

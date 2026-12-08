@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Zobrazenie \"{{title}}\" bolo vytvorené"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Kategória, pre ktorú chcete filtrovať problémy (nechajte prázdne pre žiadne)",
-        "CALDAV_PASSWORD": "Vaše CalDav heslo",
-        "CALDAV_RESOURCE": "Názov prostriedku CalDav (kalendár)",
-        "CALDAV_URL": "CalDav URL (základná adresa URL)",
-        "CALDAV_USER": "Vaše používateľské meno CalDav",
-        "IS_ADD_SUB_TASKS": "Pri pridaní úlohy importovať aj podúlohy",
-        "POLL_INTERVAL_MINUTES": "Interval zisťovania zmien (v minútach)",
-        "TWO_WAY_SYNC_BOTH": "Obojsmerná synchronizácia",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Vytvoriť úlohu CalDAV pre každú novú úlohu v predvolenom projekte",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Vyžaduje \"Predvolený projekt Super Productivity\" (Rozšírená konfigurácia). Iba úlohy najvyššej úrovne, ktoré tam pridáte; podúlohy, opakované úlohy a úlohy pridané z problému zostanú lokálne. Ak je nastavený filter kategórie, nová úloha CalDAV dostane túto kategóriu.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Odstrániť úlohu CalDAV, keď sa odstráni prepojená úloha",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Iba úlohy odstránené v Super Productivity. Jedna úloha sa na serveri odstráni po uplynutí lehoty na vrátenie späť; viacero vybraných úloh hneď po potvrdení.",
-        "TWO_WAY_SYNC_NOTES": "Smer synchronizácie poznámok / popisu",
-        "TWO_WAY_SYNC_OFF": "Vypnuté",
-        "TWO_WAY_SYNC_PULL_ONLY": "Len sťahovanie (čítanie z CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Len nahrávanie (zápis do CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Obojsmerná synchronizácia (experimentálne)",
-        "TWO_WAY_SYNC_STATUS": "Smer synchronizácie stavu",
-        "TWO_WAY_SYNC_TITLE": "Smer synchronizácie názvu"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Here you can configure SuperProductivity to list uncompleted CalDav todos for a specific project in the task creation panel in the daily planning view. They will be listed as suggestions and will provide a link to the todo as well as more information about it.</p> <p>In addition you can automatically add and sync all uncompleted todos to your task backlog.</p><p>To make it work for nextcloud on mobile and web, you might need to whitelist \"https://app.super-productivity.com\" via the nextcloud app <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Popis",
-        "LABELS": "Štítky",
-        "MARK_AS_CHECKED": "Označiť ako splnené",
-        "STATUS": "Stav",
-        "SUMMARY": "Zhrnutie"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: Kalendár \"{{calendarName}}\" nebol nájdený",
-        "CALENDAR_READ_ONLY": "CalDav: Kalendár \"{{calendarName}}\" je iba na čítanie",
-        "ISSUE_NOT_FOUND": "CalDav: Todo \"{{issueId}}\" sa zdá byť odstránené na serveri."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Pridať ako úlohu",

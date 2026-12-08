@@ -262,44 +262,6 @@
         "VIEW_CREATED": "View \"{{title}}\" created"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Category to filter issues for (leave empty for none)",
-        "CALDAV_PASSWORD": "Your CalDAV password",
-        "CALDAV_RESOURCE": "The name of the CalDAV resource (the calendar)",
-        "CALDAV_URL": "CalDAV URL (the base URL)",
-        "CALDAV_USER": "Your CalDAV username",
-        "IS_ADD_SUB_TASKS": "Also import subtasks when a task is added",
-        "POLL_INTERVAL_MINUTES": "Poll interval (minutes)",
-        "TWO_WAY_SYNC_BOTH": "Both (bidirectional)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Create a CalDAV task for each new task in the default project",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Needs a \"Default Super Productivity Project\" (Advanced Config). Only top-level tasks you add there; subtasks, repeating tasks and tasks added from an issue stay local. If a category filter is set, the new CalDAV task gets that category.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Delete the CalDAV task when the linked task is deleted",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Only tasks deleted in Super Productivity. A single task is deleted on the server once its undo period has passed; several selected tasks right after you confirm.",
-        "TWO_WAY_SYNC_NOTES": "Notes / Description sync direction",
-        "TWO_WAY_SYNC_OFF": "Off",
-        "TWO_WAY_SYNC_PULL_ONLY": "Pull only (read from CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Push only (write to CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Two-Way Sync (experimental)",
-        "TWO_WAY_SYNC_STATUS": "Status sync direction",
-        "TWO_WAY_SYNC_TITLE": "Title sync direction"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Lists your open CalDAV tasks so you can add them, or adds them to your backlog automatically.</p><p>For Nextcloud in the web app, you may need to allow \"https://app.super-productivity.com\" in the Nextcloud app <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Description",
-        "LABELS": "Labels",
-        "MARK_AS_CHECKED": "Mark as checked",
-        "STATUS": "Status",
-        "SUMMARY": "Summary"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDAV: Calendar \"{{calendarName}}\" not found",
-        "CALENDAR_READ_ONLY": "CalDAV: Calendar \"{{calendarName}}\" is read-only",
-        "ISSUE_NOT_FOUND": "CalDAV: Task \"{{issueId}}\" seems to be deleted on server."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Add as Task",
@@ -583,6 +545,8 @@
         "AUTO_CREATE_TAGS": "Auto-create tags for synced labels",
         "AUTO_CREATE_TAGS_DESCRIPTION": "Automatically creates local tags when unknown labels are pulled from the remote provider.",
         "BOTH": "Both (bidirectional)",
+        "DEADLINE_DAY": "Deadline Day",
+        "DEADLINE_WITH_TIME": "Deadline Date/Time",
         "DUE_DAY": "Due Day",
         "DUE_WITH_TIME": "Due Date/Time",
         "NOTES": "Notes / Description sync direction",

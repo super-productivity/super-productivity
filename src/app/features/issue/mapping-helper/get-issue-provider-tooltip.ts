@@ -53,10 +53,6 @@ export const getIssueProviderTooltip = (issueProvider: IssueProvider): string =>
     switch (issueProvider.issueProviderKey) {
       case 'JIRA':
         return issueProvider.host;
-      case 'CALDAV':
-        // resourceName is a required field the user filled in themselves, so it
-        // reads better than the raw URL (#9144).
-        return issueProvider.resourceName || issueProvider.caldavUrl;
       case 'ICAL':
         return (
           issueProvider.name?.trim() || sanitizeIcalUrlForDisplay(issueProvider.icalUrl)
@@ -104,12 +100,6 @@ export const getIssueProviderInitials = (
   switch (issueProvider.issueProviderKey) {
     case 'JIRA':
       return issueProvider.host
-        ?.replace('https://', '')
-        ?.replace('http://', '')
-        ?.substring(0, 2)
-        ?.toUpperCase();
-    case 'CALDAV':
-      return (issueProvider.resourceName || issueProvider.caldavUrl)
         ?.replace('https://', '')
         ?.replace('http://', '')
         ?.substring(0, 2)

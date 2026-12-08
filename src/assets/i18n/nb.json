@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Visningen «{{title}}» ble opprettet"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Kategori å filtrere saker etter (la stå tom for ingen)",
-        "CALDAV_PASSWORD": "CalDav-passordet ditt",
-        "CALDAV_RESOURCE": "Navnet på CalDav-ressursen (kalenderen)",
-        "CALDAV_URL": "CalDav URL (den grunnleggende URL-en)",
-        "CALDAV_USER": "Ditt CalDav-brukernavn",
-        "IS_ADD_SUB_TASKS": "Importer også deloppgaver når en oppgave legges til",
-        "POLL_INTERVAL_MINUTES": "Pollingsintervall (minutter)",
-        "TWO_WAY_SYNC_BOTH": "Begge (toveis)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Opprett en CalDAV-oppgave for hver nye oppgave i standardprosjektet",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Krever et \"Standard Super Productivity-prosjekt\" (Avansert konfigurasjon). Bare hovedoppgaver du legger til der; underoppgaver, gjentakende oppgaver og oppgaver lagt til fra en sak forblir lokale. Hvis et kategorifilter er satt, får den nye CalDAV-oppgaven den kategorien.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Slett CalDAV-oppgaven når den koblede oppgaven slettes",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Bare oppgaver slettet i Super Productivity. En enkelt oppgave slettes på serveren når angrefristen er over; flere valgte oppgaver rett etter at du bekrefter.",
-        "TWO_WAY_SYNC_NOTES": "Synkretningsretning for notater / beskrivelse",
-        "TWO_WAY_SYNC_OFF": "Av",
-        "TWO_WAY_SYNC_PULL_ONLY": "Kun henting (les fra CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Kun sending (skriv til CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Toveissynkronisering (eksperimentell)",
-        "TWO_WAY_SYNC_STATUS": "Synkretningsretning for status",
-        "TWO_WAY_SYNC_TITLE": "Synkretningsretning for tittel"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Her kan du konfigurere SuperProductivity til å liste ufullførte CalDav-oppgaver for et spesifikt prosjekt i opprettingspanelet for oppgaver i den daglige planleggingsvisningen. De vil bli listet som forslag og vil gi en lenke til oppgaven samt mer informasjon om den.</p> <p>I tillegg kan du automatisk legge til og synkronisere alle ufullførte oppgaver til oppgavelisten din.</p><p>For at det skal fungere for Nextcloud i nettappen, må du kanskje hviteliste \"https://app.super-productivity.com\" via Nextcloud-appen <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Beskrivelse",
-        "LABELS": "Etiketter",
-        "MARK_AS_CHECKED": "Merk som sjekket",
-        "STATUS": "Status",
-        "SUMMARY": "Sammendrag"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: Kalender \"{{calendarName}}\" ikke funnet",
-        "CALENDAR_READ_ONLY": "CalDav: Kalender \"{{calendarName}}\" er skrivebeskyttet",
-        "ISSUE_NOT_FOUND": "CalDav: Todo \"{{issueId}}\" ser ut til å være slettet på serveren."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Legg til som oppgave",

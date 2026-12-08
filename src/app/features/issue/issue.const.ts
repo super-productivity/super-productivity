@@ -6,10 +6,6 @@ import {
 } from './issue.model';
 // GitHub is now a plugin — no built-in config needed
 // GitLab is now a plugin — no built-in config needed
-import {
-  CALDAV_CONFIG_FORM_SECTION,
-  DEFAULT_CALDAV_CFG,
-} from './providers/caldav/caldav.const';
 import { T } from '../../t.const';
 // Gitea is now a plugin — no built-in config needed
 // Redmine is now a plugin — no built-in config needed
@@ -23,6 +19,7 @@ import {
 // Azure DevOps is now a plugin — no built-in config needed
 // Nextcloud Deck is now a plugin — no built-in config needed
 // OpenProject is now a plugin — no built-in config needed
+// CalDAV is now a plugin — no built-in config needed
 import {
   DEFAULT_PLAINSPACE_CFG,
   PLAINSPACE_CONFIG_FORM_SECTION,
@@ -32,7 +29,6 @@ export const DELAY_BEFORE_ISSUE_POLLING = 8000;
 
 export const GITHUB_TYPE: MigratedIssueProviderKey = 'GITHUB';
 export const JIRA_TYPE: BuiltInIssueProviderKey = 'JIRA';
-export const CALDAV_TYPE: BuiltInIssueProviderKey = 'CALDAV';
 export const ICAL_TYPE: BuiltInIssueProviderKey = 'ICAL';
 export const TRELLO_TYPE: MigratedIssueProviderKey = 'TRELLO';
 export const CLICKUP_TYPE: MigratedIssueProviderKey = 'CLICKUP';
@@ -41,35 +37,30 @@ export const PLAINSPACE_TYPE: BuiltInIssueProviderKey = 'PLAINSPACE';
 
 export const ISSUE_PROVIDER_TYPES: BuiltInIssueProviderKey[] = [
   JIRA_TYPE,
-  CALDAV_TYPE,
   ICAL_TYPE,
   PLAINSPACE_TYPE,
 ] as const;
 
 export const ISSUE_PROVIDER_ICON_MAP = {
   [JIRA_TYPE]: 'jira',
-  [CALDAV_TYPE]: 'caldav',
   [ICAL_TYPE]: 'calendar',
   [PLAINSPACE_TYPE]: 'plainspace',
 } as const;
 
 export const ISSUE_PROVIDER_HUMANIZED = {
   [JIRA_TYPE]: 'Jira',
-  [CALDAV_TYPE]: 'CalDAV',
   [ICAL_TYPE]: 'Calendar',
   [PLAINSPACE_TYPE]: 'Plainspace',
 } as const;
 
 export const DEFAULT_ISSUE_PROVIDER_CFGS = {
   [JIRA_TYPE]: DEFAULT_JIRA_CFG,
-  [CALDAV_TYPE]: DEFAULT_CALDAV_CFG,
   [ICAL_TYPE]: DEFAULT_CALENDAR_CFG,
   [PLAINSPACE_TYPE]: DEFAULT_PLAINSPACE_CFG,
 } as const;
 
 export const ISSUE_PROVIDER_FORM_CFGS_MAP = {
   [JIRA_TYPE]: JIRA_CONFIG_FORM_SECTION,
-  [CALDAV_TYPE]: CALDAV_CONFIG_FORM_SECTION,
   [ICAL_TYPE]: CALENDAR_FORM_CFG_NEW as any,
   [PLAINSPACE_TYPE]: PLAINSPACE_CONFIG_FORM_SECTION,
 } as const;
@@ -84,7 +75,6 @@ export const ISSUE_STR_MAP: Record<
   { ISSUE_STR: string; ISSUES_STR: string }
 > = {
   [JIRA_TYPE]: DEFAULT_ISSUE_STRS,
-  [CALDAV_TYPE]: DEFAULT_ISSUE_STRS,
   [ICAL_TYPE]: {
     ISSUE_STR: T.F.CALENDARS.EVENT_STRINGS.EVENT_STR,
     ISSUES_STR: T.F.CALENDARS.EVENT_STRINGS.EVENTS_STR,
@@ -125,5 +115,12 @@ export const MIGRATED_PROVIDER_LEGACY_FIELDS: Partial<
     isShowTimeTrackingDialogForEachSubTask: false,
     isTransitionIssuesEnabled: false,
     isSetProgressOnTaskDone: false,
+  },
+  CALDAV: {
+    caldavUrl: null,
+    resourceName: null,
+    username: null,
+    password: null,
+    categoryFilter: null,
   },
 };

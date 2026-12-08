@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Prikaz \"{{title}}\" je stvoren"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Kategorija za filtriranje zadataka (ostavi prazno ako ne želiš filtrirati)",
-        "CALDAV_PASSWORD": "Tvoja CalDAV lozinka",
-        "CALDAV_RESOURCE": "Ime CalDAV resursa (kalendar)",
-        "CALDAV_URL": "CalDAV URL (osnovni URL)",
-        "CALDAV_USER": "Tvoje CalDAV korisničko ime",
-        "IS_ADD_SUB_TASKS": "Kada se zadatak doda također uvezi i podzadatke",
-        "POLL_INTERVAL_MINUTES": "Interval provjere (minute)",
-        "TWO_WAY_SYNC_BOTH": "Oba (dvosmjerno)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Stvori CalDAV zadatak za svaki novi zadatak u zadanom projektu",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Potreban je \"Zadani Super Productivity projekt\" (Napredne postavke). Samo zadaci najviše razine koje tamo dodaš; podzadaci, ponavljajući zadaci i zadaci dodani iz problema ostaju lokalni. Ako je postavljen filtar kategorije, novi CalDAV zadatak dobiva tu kategoriju.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Izbriši CalDAV zadatak kad se izbriše povezani zadatak",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Samo zadaci izbrisani u Super Productivityju. Pojedinačni zadatak briše se na serveru nakon isteka razdoblja za poništavanje; više odabranih zadataka odmah nakon potvrde.",
-        "TWO_WAY_SYNC_NOTES": "Smjer sinkronizacije bilješki / opisa",
-        "TWO_WAY_SYNC_OFF": "Isključeno",
-        "TWO_WAY_SYNC_PULL_ONLY": "Samo povlačenje (čitanje iz CalDAV-a)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Samo slanje (pisanje u CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Dvosmjerna sinkronizacija (eksperimentalno)",
-        "TWO_WAY_SYNC_STATUS": "Status smjera sinkronizacije",
-        "TWO_WAY_SYNC_TITLE": "Naslov smjera sinkronizacije"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Ovdje možeš podesiti Super Productivity da prikazuje nezavršene CalDAV zadatke za određeni projekt u ploči za stvaranje zadataka u dnevnom planiranju. Prikazat će se kao prijedlozi i imat će poveznicu na zadatak kao i dodatne informacije.</p> <p>Također možeš automatski dodati i sinkronizirati sve nezavršene zadatke u svoj backlog.</p><p>Da bi radilo za Nextcloud u web aplikaciji, možda trebaš dopustiti \"https://app.super-productivity.com\" u Nextcloud aplikaciji <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Opis",
-        "LABELS": "Oznake",
-        "MARK_AS_CHECKED": "Označi kao riješeno",
-        "STATUS": "Status",
-        "SUMMARY": "Sažetak"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDAV: Kalendar \"{{calendarName}}\" nije pronađen",
-        "CALENDAR_READ_ONLY": "CalDAV: Kalendar \"{{calendarName}}\" je samo za čitanje",
-        "ISSUE_NOT_FOUND": "CalDAV: Čini se da je zadatak \"{{issueId}}\" izbrisan na serveru."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Dodaj kao zadatak",

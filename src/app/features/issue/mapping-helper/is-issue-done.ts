@@ -9,9 +9,6 @@ export const isIssueDone = (searchResultItem: SearchResultItem): boolean => {
         (searchResultItem as SearchResultItem<'JIRA'>).issueData.status?.name,
       );
 
-    case 'CALDAV':
-      return false;
-
     default: {
       // Handle plugin providers and migrated providers (e.g. 'GITHUB')
       // PluginIssue uses 'state', PluginSearchResult uses 'status'

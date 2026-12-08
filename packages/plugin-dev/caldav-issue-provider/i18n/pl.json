@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "Nazwa zasobu CalDAV do synchronizacji (kalendarz)",
+    "CALDAV_URL": "CalDAV URL (podstawowy URL)",
+    "CALDAV_USER": "Twój użytkownik CalDAV",
+    "CALDAV_PASSWORD": "Twoje hasło CalDAV",
+    "CATEGORY_FILTER": "Kategoria do filtrowania zadań (zostaw puste jeżeli brak)",
+    "IS_ADD_SUB_TASKS": "Importuj także podzadania po dodaniu zadania",
+    "POLL_INTERVAL_MINUTES": "Interwał odpytywania (minuty)",
+    "DELETE_ON_SERVER": "Usuwaj zadanie CalDAV po usunięciu powiązanego zadania",
+    "DELETE_ON_SERVER_DESC": "Dotyczy tylko zadań usuniętych w Super Productivity. Pojedyncze zadanie jest usuwane z serwera po upływie czasu na cofnięcie; kilka zaznaczonych zadań – zaraz po potwierdzeniu."
+  },
+  "DISPLAY": {
+    "SUMMARY": "Podsumowanie",
+    "START": "Rozpocznij",
+    "DUE": "Termin",
+    "DESCRIPTION": "Opis",
+    "STATUS": "Status",
+    "LOCATION": "Lokalizacja",
+    "LABELS": "Kategorie"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDAV: nie znaleziono kalendarza „{{calendarName}}”",
+    "CALENDAR_READ_ONLY": "CalDAV: kalendarz „{{calendarName}}” jest tylko do odczytu"
+  }
+}

@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Vista \"{{title}}\" creada"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Categoría para filtrar incidencias (dejar vacío para ninguna)",
-        "CALDAV_PASSWORD": "Tu contraseña de CalDav",
-        "CALDAV_RESOURCE": "El nombre del recurso CalDav (el calendario)",
-        "CALDAV_URL": "URL de CalDav (la URL base)",
-        "CALDAV_USER": "Tu nombre de usuario de CalDav",
-        "IS_ADD_SUB_TASKS": "Importar también subtareas cuando se añada una tarea",
-        "POLL_INTERVAL_MINUTES": "Intervalo de consulta (minutos)",
-        "TWO_WAY_SYNC_BOTH": "Ambos (bidireccional)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Crear una tarea CalDAV por cada tarea nueva del proyecto predeterminado",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Requiere un \"Proyecto predeterminado de Super Productivity\" (Configuración avanzada). Solo las tareas de nivel superior que añadas allí; las subtareas, las tareas repetitivas y las tareas añadidas desde una incidencia se quedan en local. Si hay un filtro de categoría, la nueva tarea CalDAV recibe esa categoría.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Eliminar la tarea CalDAV cuando se elimine la tarea vinculada",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Solo las tareas eliminadas en Super Productivity. Una tarea individual se elimina en el servidor cuando ha pasado su periodo para deshacer; varias tareas seleccionadas, justo después de que confirmes.",
-        "TWO_WAY_SYNC_NOTES": "Dirección de sincronización de notas / descripción",
-        "TWO_WAY_SYNC_OFF": "Desactivado",
-        "TWO_WAY_SYNC_PULL_ONLY": "Solo lectura (leer desde CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Solo escritura (escribir en CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Sincronización bidireccional (experimental)",
-        "TWO_WAY_SYNC_STATUS": "Dirección de sincronización de estado",
-        "TWO_WAY_SYNC_TITLE": "Dirección de sincronización de título"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Aquí puedes configurar SuperProductivity para listar tareas de CalDav no completadas para un proyecto específico en el panel de creación de tareas en la vista de planificación diaria. Se listarán como sugerencias y proporcionarán un enlace a la tarea así como más información sobre ella.</p> <p>Además puedes añadir y sincronizar automáticamente todas las tareas no completadas a tu backlog de tareas.</p><p>Para que funcione con nextcloud en la aplicación web, es posible que necesites poner en la lista blanca \"https://app.super-productivity.com\" a través de la aplicación de nextcloud <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Descripción",
-        "LABELS": "Etiquetas",
-        "MARK_AS_CHECKED": "Marcar como completado",
-        "STATUS": "Estado",
-        "SUMMARY": "Resumen"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: Calendario \"{{calendarName}}\" no encontrado",
-        "CALENDAR_READ_ONLY": "CalDav: El calendario \"{{calendarName}}\" es de solo lectura",
-        "ISSUE_NOT_FOUND": "CalDav: La tarea \"{{issueId}}\" parece estar eliminada en el servidor."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Agregar como tarea",

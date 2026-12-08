@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Näkymä \"{{title}}\" luotu"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Kategoria, jolla suodatetaan tehtäviä (jätä tyhjäksi, jos ei mitään)",
-        "CALDAV_PASSWORD": "CalDav-salasana",
-        "CALDAV_RESOURCE": "CalDav-resurssin nimi (kalenteri)",
-        "CALDAV_URL": "CalDav-URL (perus-URL)",
-        "CALDAV_USER": "CalDav-käyttäjänimi",
-        "IS_ADD_SUB_TASKS": "Tuo myös alitehtävät, kun tehtävä lisätään",
-        "POLL_INTERVAL_MINUTES": "Kyselyväli (minuutteina)",
-        "TWO_WAY_SYNC_BOTH": "Molemmat (kaksisuuntainen)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Luo CalDAV-tehtävä jokaiselle uudelle tehtävälle oletusprojektissa",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Vaatii \"Oletus Super Productivity -projektin\" (Lisäasetukset). Koskee vain sinne lisäämiäsi päätason tehtäviä; alitehtävät, toistuvat tehtävät ja ongelmista lisätyt tehtävät pysyvät paikallisina. Jos kategoriasuodatin on asetettu, uusi CalDAV-tehtävä saa sen kategorian.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Poista CalDAV-tehtävä, kun linkitetty tehtävä poistetaan",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Koskee vain Super Productivityssä poistettuja tehtäviä. Yksittäinen tehtävä poistetaan palvelimelta, kun sen kumoamisaika on kulunut; useat valitut tehtävät heti vahvistuksen jälkeen.",
-        "TWO_WAY_SYNC_NOTES": "Muistiinpanojen / kuvauksen synkronointisuunta",
-        "TWO_WAY_SYNC_OFF": "Pois päältä",
-        "TWO_WAY_SYNC_PULL_ONLY": "Vain nouto (lue CalDAV:stä)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Vain lähetys (kirjoita CalDAV:iin)",
-        "TWO_WAY_SYNC_SECTION": "Kaksisuuntainen synkronointi (kokeellinen)",
-        "TWO_WAY_SYNC_STATUS": "Tilan synkronointisuunta",
-        "TWO_WAY_SYNC_TITLE": "Otsikon synkronointisuunta"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Tässä voit määrittää SuperProductivityn listamaan keskeneräiset CalDav-tehtävät tietyn projektin osalta tehtävänluontipaneelissa päivittäisessä suunnittelinäkymässä. Ne listataan ehdotuksina ja tarjoavat linkin tehtävään sekä lisätietoja siitä.</p> <p>Lisäksi voit automaattisesti lisätä ja synkronoida kaikki keskeneräiset tehtävät taakkaputkeesi.</p><p>Jotta se toimisi nextcloudissa verkkosovelluksessa, sinun on ehkä sallittava \"https://app.super-productivity.com\" nextcloud-sovelluksen <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a> kautta.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Kuvaus",
-        "LABELS": "Tunnisteet",
-        "MARK_AS_CHECKED": "Merkitse tarkistetuksi",
-        "STATUS": "Tila",
-        "SUMMARY": "Yhteenveto"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: Kalenteria \"{{calendarName}}\" ei löytynyt",
-        "CALENDAR_READ_ONLY": "CalDav: Kalenteri \"{{calendarName}}\" on vain luku -tilassa",
-        "ISSUE_NOT_FOUND": "CalDav: Tehtävää \"{{issueId}}\" ei näytä olevan palvelimella."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Lisää tehtävänä",

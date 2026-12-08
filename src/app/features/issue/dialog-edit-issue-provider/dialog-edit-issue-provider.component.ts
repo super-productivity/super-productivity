@@ -618,10 +618,18 @@ export class DialogEditIssueProviderComponent {
       const isPushSupported = !!provider?.definition.updateIssue;
       const currentTwoWaySync =
         (migrated['twoWaySync'] as Record<string, PluginSyncDirection> | undefined) ?? {};
+      const pullOnlyFields = new Set(
+        (provider?.definition.fieldMappings ?? [])
+          .filter((m) => m.isPullOnly)
+          .map((m) => m.taskField as string),
+      );
       const normalizedCurrentTwoWaySync = Object.fromEntries(
         Object.entries(currentTwoWaySync).map(([field, direction]) => [
           field,
-          this._normalizeSyncDirectionForCapabilities(direction, isPushSupported),
+          this._normalizeSyncDirectionForCapabilities(
+            direction,
+            isPushSupported && !pullOnlyFields.has(field),
+          ),
         ]),
       );
       migrated['twoWaySync'] = {
@@ -646,7 +654,7 @@ export class DialogEditIssueProviderComponent {
     for (const m of fieldMappings) {
       twoWaySync[m.taskField] = this._normalizeSyncDirectionForCapabilities(
         m.defaultDirection as PluginSyncDirection,
-        isPushSupported,
+        isPushSupported && !m.isPullOnly,
       );
     }
     return { twoWaySync };
@@ -771,13 +779,21 @@ export class DialogEditIssueProviderComponent {
 
   private _buildTwoWaySyncSection(
     pluginKey: IssueProviderKey,
-    fieldMappings: { taskField: string; issueField: string; defaultDirection: string }[],
+    fieldMappings: {
+      taskField: string;
+      issueField: string;
+      defaultDirection: string;
+      isPullOnly?: boolean;
+    }[],
   ): unknown {
     const provider = this._pluginRegistry.getProvider(pluginKey);
     const isPushSupported = !!provider?.definition.updateIssue;
-    const syncDirectionOptions = [
+    const pullDirectionOptions = [
       { value: 'off', label: T.F.ISSUE.TWO_WAY_SYNC.OFF },
       { value: 'pullOnly', label: T.F.ISSUE.TWO_WAY_SYNC.PULL_ONLY },
+    ];
+    const syncDirectionOptions = [
+      ...pullDirectionOptions,
       ...(isPushSupported
         ? [
             { value: 'pushOnly', label: T.F.ISSUE.TWO_WAY_SYNC.PUSH_ONLY },
@@ -793,13 +809,15 @@ export class DialogEditIssueProviderComponent {
       dueWithTime: T.F.ISSUE.TWO_WAY_SYNC.DUE_WITH_TIME,
       timeEstimate: T.F.ISSUE.TWO_WAY_SYNC.TIME_ESTIMATE,
       tagIds: T.F.ISSUE.TWO_WAY_SYNC.TAGS,
+      deadlineDay: T.F.ISSUE.TWO_WAY_SYNC.DEADLINE_DAY,
+      deadlineWithTime: T.F.ISSUE.TWO_WAY_SYNC.DEADLINE_WITH_TIME,
     };
     const syncFields: any[] = fieldMappings.map((m) => ({
       key: ('pluginConfig.twoWaySync.' + m.taskField) as keyof IssueIntegrationCfg,
       type: 'select' as const,
       props: {
         label: TASK_FIELD_LABELS[m.taskField] ?? m.taskField,
-        options: syncDirectionOptions,
+        options: m.isPullOnly ? pullDirectionOptions : syncDirectionOptions,
       },
     }));
     if (provider?.definition.createIssue) {

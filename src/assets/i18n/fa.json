@@ -257,44 +257,6 @@
         "VIEW_CREATED": "نمای «{{title}}» ایجاد شد"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "دسته ای برای فیلتر کردن مسائل برای (خالی گذاشتن برای هیچ کس)",
-        "CALDAV_PASSWORD": "رمز ورود CalDav شما",
-        "CALDAV_RESOURCE": "نام منبع CalDav (تقویم)",
-        "CALDAV_URL": "CalDav URL (URL پایه)",
-        "CALDAV_USER": "نام کاربری CalDav شما",
-        "IS_ADD_SUB_TASKS": "هنگام افزودن وظیفه، زیر‌وظیفه‌ها نیز وارد شوند",
-        "POLL_INTERVAL_MINUTES": "فاصله بررسی (دقیقه)",
-        "TWO_WAY_SYNC_BOTH": "هر دو (دوطرفه)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "برای هر وظیفهٔ جدید در پروژهٔ پیش‌فرض یک وظیفهٔ CalDAV ایجاد شود",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "به یک «پروژهٔ پیش‌فرض Super Productivity» (پیکربندی پیشرفته) نیاز دارد. فقط وظایف سطح بالایی که آنجا اضافه می‌کنید؛ وظایف فرعی، وظایف تکرارشونده و وظایفی که از یک مسئله اضافه شده‌اند محلی می‌مانند. اگر فیلتر دسته‌بندی تنظیم شده باشد، وظیفهٔ CalDAV جدید آن دسته‌بندی را می‌گیرد.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "با حذف وظیفهٔ پیوندشده، وظیفهٔ CalDAV هم حذف شود",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "فقط وظایفی که در Super Productivity حذف شده‌اند. یک وظیفهٔ تکی پس از پایان مهلت واگرد روی سرور حذف می‌شود؛ چند وظیفهٔ انتخاب‌شده بلافاصله پس از تأیید شما.",
-        "TWO_WAY_SYNC_NOTES": "جهت همگام‌سازی یادداشت‌ها / توضیحات",
-        "TWO_WAY_SYNC_OFF": "خاموش",
-        "TWO_WAY_SYNC_PULL_ONLY": "فقط دریافت (خواندن از CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "فقط ارسال (نوشتن به CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "همگام‌سازی دوطرفه (آزمایشی)",
-        "TWO_WAY_SYNC_STATUS": "جهت همگام‌سازی وضعیت",
-        "TWO_WAY_SYNC_TITLE": "جهت همگام‌سازی عنوان"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>در اینجا می توانید SuperProductivity را پیکربندی کنید تا لیست های انجام نشده CalDav را برای یک پروژه خاص در صفحه ایجاد کار در نمای برنامه ریزی روزانه لیست کنید. آنها به عنوان پیشنهادها لیست می شوند و پیوندی به این کار و همچنین اطلاعات بیشتر در مورد آن را ارائه می دهند.</p> <p>علاوه بر این شما می توانید به طور خودکار تمام موارد خاتمه یافته ناقص را به پرونده کار خود اضافه و همگام سازی کنید.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "توضیحات",
-        "LABELS": "برچسب‌ها",
-        "MARK_AS_CHECKED": "علامت‌گذاری به عنوان بررسی شده",
-        "STATUS": "وضعیت",
-        "SUMMARY": "خلاصه"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: تقویم \"{{calendarName}}\" یافت نشد",
-        "CALENDAR_READ_ONLY": "CalDav: تقویم \"{{calendarName}}\" فقط خواندنی است",
-        "ISSUE_NOT_FOUND": "CalDav: به نظر می رسد Todo \"{{issueId}}\" در سرور حذف شده است."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "به عنوان وظیفه اضافه کنید",

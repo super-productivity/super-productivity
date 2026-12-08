@@ -170,9 +170,14 @@ The required contract is `configFields`, `getHeaders`, `searchIssues`, `getById`
 testing, comments, backlog import, batch refresh (`getByIds`), field mappings,
 create/update/delete, time logging (`timeTracking`), status transitions on task
 start and done (`transitions`, configured by the `transitionOnStart` and
-`transitionOnDone` config keys), attachment upload (`uploadAttachment`), and
-calendar time-block operations. Add only capabilities the provider actually
-supports.
+`transitionOnDone` config keys), attachment upload (`uploadAttachment`),
+subtasks (`getSubTasks`, with `parentId` on results), a poll interval per
+provider config (`getPollIntervalMs`), version markers instead of timestamps
+(`isLastUpdatedOpaque`), and calendar time-block operations. A field mapping
+marked `isPullOnly` is never pushed; the `deadlineDay` and `deadlineWithTime`
+task fields require it. `createIssue` receives the task id, and a result whose
+`createdForTaskId` names it is not auto-imported while that task is being
+linked. Add only capabilities the provider actually supports.
 
 Use the `PluginHttp` argument for provider requests. It returns Promises, applies
 the provider headers, and limits methods and timeouts. Its initial-URL check

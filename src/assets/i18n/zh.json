@@ -257,44 +257,6 @@
         "VIEW_CREATED": "已创建视图“{{title}}”"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "要筛选的问题类别（没有则留空）",
-        "CALDAV_PASSWORD": "您的 CalDav 密码",
-        "CALDAV_RESOURCE": "CalDav 资源名称（日历）",
-        "CALDAV_URL": "CalDav URL（基本 URL）",
-        "CALDAV_USER": "您的 CalDav 用户名",
-        "IS_ADD_SUB_TASKS": "添加任务时也导入子任务",
-        "POLL_INTERVAL_MINUTES": "轮询间隔（分钟）",
-        "TWO_WAY_SYNC_BOTH": "双向（双向同步）",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "为默认项目中的每个新任务创建 CalDAV 任务",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "需要设置“默认 Super Productivity 项目”（高级配置）。只对您在其中添加的顶级任务生效；子任务、重复任务以及从问题添加的任务会留在本地。如果设置了类别筛选，新的 CalDAV 任务会使用该类别。",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "关联任务被删除时删除 CalDAV 任务",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "仅限在 Super Productivity 中删除的任务。单个任务会在撤销期结束后从服务器删除；批量选中的任务则在确认后立即删除。",
-        "TWO_WAY_SYNC_NOTES": "笔记/描述同步方向",
-        "TWO_WAY_SYNC_OFF": "关闭",
-        "TWO_WAY_SYNC_PULL_ONLY": "仅拉取（从 CalDAV 读取）",
-        "TWO_WAY_SYNC_PUSH_ONLY": "仅推送（写入 CalDAV）",
-        "TWO_WAY_SYNC_SECTION": "双向同步（实验性）",
-        "TWO_WAY_SYNC_STATUS": "状态同步方向",
-        "TWO_WAY_SYNC_TITLE": "标题同步方向"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>在这里，您可以将 SuperProductivity 配置为在每日规划视图的任务创建面板中列出特定项目的未完成 CalDav 待办事项。它们将列为建议，并提供指向待办事项的链接以及有关它的更多信息。</p> <p>此外，您还可以自动添加并同步所有未完成的待办事项到您的任务待办事项列表。</p><p>要在网页应用中为 nextcloud 启用此功能，您可能需要通过 nextcloud 应用 <a href='https://apps.nextcloud.com/apps/webapppassword '>webapppassword</a> 将 \"https://app.super-productivity.com \" 加入白名单。</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "描述",
-        "LABELS": "类别",
-        "MARK_AS_CHECKED": "将更新标记为已检查",
-        "STATUS": "状态",
-        "SUMMARY": "摘要"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: 找不到日历 \"{{calendarName}}\"",
-        "CALENDAR_READ_ONLY": "CalDav: 日历 \"{{calendarName}}\" 是只读的",
-        "ISSUE_NOT_FOUND": "CalDav: 待办事项 \"{{issueId}}\" 似乎在服务器上已被删除。"
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "添加为任务",

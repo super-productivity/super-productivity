@@ -19,6 +19,8 @@ import { TaskService } from '../../features/tasks/task.service';
 import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
 import { TagService } from '../../features/tag/tag.service';
+import { GlobalConfigService } from '../../features/config/global-config.service';
+import { selectTaskEntities } from '../../features/tasks/store/task.selectors';
 
 describe('PluginIssueProviderAdapterService', () => {
   let service: PluginIssueProviderAdapterService;
@@ -28,6 +30,7 @@ describe('PluginIssueProviderAdapterService', () => {
   let snackSpy: jasmine.SpyObj<SnackService>;
   let taskServiceSpy: jasmine.SpyObj<TaskService>;
   let tagServiceSpy: jasmine.SpyObj<TagService>;
+  let isSyncEnabled: boolean;
 
   const PLUGIN_KEY = 'plugin:test-plugin';
   const PROVIDER_ID = 'provider-123';
@@ -99,6 +102,7 @@ describe('PluginIssueProviderAdapterService', () => {
       'tagsNoMyDayAndNoList',
       'addTag',
     ]);
+    isSyncEnabled = false;
     pluginHttpSpy.createHttpHelper.and.returnValue(mockHttpHelper);
     storeSpy.select.and.returnValue(of(mockPluginCfg));
     storeSpy.pipe.and.returnValue(of([]));
@@ -115,6 +119,10 @@ describe('PluginIssueProviderAdapterService', () => {
         { provide: SnackService, useValue: snackSpy },
         { provide: TaskService, useValue: taskServiceSpy },
         { provide: TagService, useValue: tagServiceSpy },
+        {
+          provide: GlobalConfigService,
+          useValue: { sync: () => ({ isEnabled: isSyncEnabled }) },
+        },
       ],
     });
 
@@ -1622,6 +1630,29 @@ describe('PluginIssueProviderAdapterService', () => {
         });
       }
 
+      // the native HTTP path and plugins that look an item up themselves
+      it('should warn for a 404 error that is not an HttpErrorResponse', async () => {
+        const provider = createMockProvider({
+          getById: jasmine
+            .createSpy('getById')
+            .and.rejectWith(Object.assign(new Error('gone'), { status: 404 })),
+        });
+        registrySpy.getProvider.and.returnValue(provider);
+        const task = {
+          id: 'task-1',
+          issueId: 'ISS-5',
+          issueProviderId: PROVIDER_ID,
+          timeSpent: 0,
+          title: 'Untracked task',
+        } as unknown as Task;
+        mockCurrentTask(task);
+
+        expect(await service.getFreshDataForIssueTask(task)).toBeNull();
+        expect(snackSpy.open).toHaveBeenCalledOnceWith(
+          jasmine.objectContaining({ msg: T.F.ISSUE.S.ISSUE_NOT_FOUND }),
+        );
+      });
+
       it('should warn only once per task across repeated polls', async () => {
         const provider = createMockProvider({
           getById: jasmine
@@ -2178,6 +2209,120 @@ describe('PluginIssueProviderAdapterService', () => {
       const result = await service.getNewIssuesToAddToBacklog!(PROVIDER_ID, []);
 
       expect(result).toEqual([]);
+    });
+  });
+
+  describe('opaque lastUpdated (isLastUpdatedOpaque)', () => {
+    const refresh = async (
+      isLastUpdatedOpaque: boolean | undefined,
+      lastUpdated: number,
+      stored: number,
+    ): Promise<unknown> => {
+      registrySpy.getProvider.and.returnValue(
+        createMockProvider({
+          isLastUpdatedOpaque,
+          getById: jasmine
+            .createSpy('getById')
+            .and.resolveTo({ id: 'ISS-5', title: 'Issue', lastUpdated }),
+        }),
+      );
+      return service.getFreshDataForIssueTask({
+        id: 'task-1',
+        issueId: 'ISS-5',
+        issueProviderId: PROVIDER_ID,
+        issueLastUpdated: stored,
+      } as unknown as Task);
+    };
+
+    it('treats any different marker as an update, also a smaller one', async () => {
+      expect(await refresh(true, -5, 100)).not.toBeNull();
+      expect(await refresh(true, 100, 100)).toBeNull();
+    });
+
+    it('keeps the greater-than rule for timestamps', async () => {
+      expect(await refresh(undefined, -5, 100)).toBeNull();
+      expect(await refresh(undefined, 200, 100)).not.toBeNull();
+    });
+  });
+
+  describe('subtasks', () => {
+    it('adds the parent issue as related_to', () => {
+      registrySpy.getProvider.and.returnValue(createMockProvider());
+      const data = service.getAddTaskDataForCfg(
+        { id: 'child', title: 'Child', parentId: 'parent' } as PluginSearchResult,
+        mockPluginCfg,
+      );
+      expect(data.related_to).toBe('parent');
+      const self = service.getAddTaskDataForCfg(
+        { id: 'child', title: 'Child', parentId: 'child' } as PluginSearchResult,
+        mockPluginCfg,
+      );
+      expect(self.related_to).toBeUndefined();
+    });
+
+    it("returns the plugin's subtasks without the parent itself", async () => {
+      const getSubTasks = jasmine.createSpy('getSubTasks').and.resolveTo([
+        { id: 'c1', title: 'C1' },
+        { id: 'p', title: 'Self' },
+      ]);
+      registrySpy.getProvider.and.returnValue(createMockProvider({ getSubTasks }));
+      const result = await service.getSubTasks('p', PROVIDER_ID);
+      expect(result.map((r) => (r as PluginSearchResult).id)).toEqual(['c1']);
+      expect(getSubTasks).toHaveBeenCalledWith('p', mockPluginConfig, mockHttpHelper);
+    });
+
+    it('returns no subtasks for a plugin without getSubTasks', async () => {
+      registrySpy.getProvider.and.returnValue(createMockProvider());
+      expect(await service.getSubTasks('p', PROVIDER_ID)).toEqual([]);
+    });
+  });
+
+  describe('backlog import of issues created for a task', () => {
+    const setupBacklog = (
+      taskEntities: Record<string, unknown>,
+    ): jasmine.Spy<
+      NonNullable<IssueProviderPluginDefinition['getNewIssuesForBacklog']>
+    > => {
+      const getNewIssuesForBacklog = jasmine
+        .createSpy('getNewIssuesForBacklog')
+        .and.resolveTo([
+          { id: 'foreign', title: 'Foreign' },
+          { id: 'mine', title: 'Mine', createdForTaskId: 'task-1' },
+        ]);
+      registrySpy.getProvider.and.returnValue(
+        createMockProvider({ getNewIssuesForBacklog }),
+      );
+      storeSpy.select.and.callFake(((selector: unknown) =>
+        selector === selectTaskEntities
+          ? of(taskEntities)
+          : of(mockPluginCfg)) as unknown as typeof storeSpy.select);
+      return getNewIssuesForBacklog;
+    };
+    const ids = (r: unknown[]): string[] => r.map((i) => (i as PluginSearchResult).id);
+
+    it('skips it while its task exists and passes the existing ids', async () => {
+      const spy = setupBacklog({ ['task-1']: { id: 'task-1' } });
+      const result = await service.getNewIssuesToAddToBacklog!(PROVIDER_ID, ['x']);
+      expect(ids(result)).toEqual(['foreign']);
+      expect(spy).toHaveBeenCalledWith(mockPluginConfig, mockHttpHelper, {
+        existingIssueIds: ['x'],
+      });
+    });
+
+    it('imports it when its task is gone and sync is off', async () => {
+      setupBacklog({});
+      expect(ids(await service.getNewIssuesToAddToBacklog!(PROVIDER_ID, []))).toEqual([
+        'foreign',
+        'mine',
+      ]);
+    });
+
+    it('always skips it with sync on, since sync delivers the linked task', async () => {
+      isSyncEnabled = true;
+      setupBacklog({});
+      expect(ids(await service.getNewIssuesToAddToBacklog!(PROVIDER_ID, []))).toEqual([
+        'foreign',
+      ]);
     });
   });
 });

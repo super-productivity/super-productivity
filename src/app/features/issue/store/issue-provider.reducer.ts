@@ -134,6 +134,53 @@ const migrateOpenProjectProvider = (provider: Record<string, unknown>): IssuePro
   } as unknown as IssueProvider;
 };
 
+const SYNC_DIRECTIONS: ReadonlySet<unknown> = new Set([
+  'off',
+  'pullOnly',
+  'pushOnly',
+  'both',
+]);
+const toSyncDirection = (direction: unknown, fallback: string): string =>
+  SYNC_DIRECTIONS.has(direction) ? (direction as string) : fallback;
+const toConfigStr = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+// TODO: Remove legacy field preservation after a few releases.
+// resourceName first so the tooltip/initials keep showing the calendar.
+// Unset two-way sync directions keep the built-in defaults; its opt-in server
+// writes map to the generic auto-create setting and the plugin's delete option.
+const migrateCaldavProvider = (provider: Record<string, unknown>): IssueProvider => {
+  const twoWaySync = (
+    typeof provider['twoWaySync'] === 'object' && provider['twoWaySync'] !== null
+      ? provider['twoWaySync']
+      : {}
+  ) as Record<string, unknown>;
+  const pollIntervalMinutes = provider['pollIntervalMinutes'];
+  return {
+    ...provider,
+    pluginId: 'caldav-issue-provider',
+    pluginConfig: {
+      resourceName: toConfigStr(provider['resourceName']),
+      caldavUrl: toConfigStr(provider['caldavUrl']),
+      username: toConfigStr(provider['username']),
+      password: toConfigStr(provider['password']),
+      categoryFilter: toConfigStr(provider['categoryFilter']),
+      isAddSubTasks: provider['isAddSubTasks'] === true,
+      ...(typeof pollIntervalMinutes === 'number' &&
+      Number.isFinite(pollIntervalMinutes) &&
+      pollIntervalMinutes > 0
+        ? { pollIntervalMinutes }
+        : {}),
+      isDeleteOnServer: twoWaySync['deleteOnServer'] === true,
+      isAutoCreateIssues: twoWaySync['createOnServer'] === true,
+      twoWaySync: {
+        isDone: toSyncDirection(twoWaySync['isDone'], 'pullOnly'),
+        title: toSyncDirection(twoWaySync['title'], 'pullOnly'),
+        notes: toSyncDirection(twoWaySync['notes'], 'off'),
+      },
+    },
+  } as unknown as IssueProvider;
+};
+
 export const issueProviderReducer = createReducer(
   issueProviderInitialState,
 
@@ -351,6 +398,16 @@ export const issueProviderReducer = createReducer(
       ) {
         needsMigration = true;
         migratedEntities[id] = migrateOpenProjectProvider(provider);
+      }
+
+      // Migrate pre-plugin CALDAV providers to plugin shape
+      if (
+        provider &&
+        provider['issueProviderKey'] === 'CALDAV' &&
+        !provider['pluginConfig']
+      ) {
+        needsMigration = true;
+        migratedEntities[id] = migrateCaldavProvider(provider);
       }
     }
     if (!needsMigration) {

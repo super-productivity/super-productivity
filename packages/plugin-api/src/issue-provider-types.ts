@@ -25,6 +25,13 @@ export interface PluginSearchResult {
    *  hex, rgb(a), hsl(a) or a color name (e.g. '#fbe983'); other values are
    *  ignored. A color the user set on the provider takes precedence. */
   color?: string;
+  /** Id of the parent issue. On add, the task becomes a subtask of the task linked
+   *  to that issue, when one exists (see also `getSubTasks`). */
+  parentId?: string;
+  /** Set when Super Productivity created this issue for a task (`createIssue`'s
+   *  `ctx.taskId`). Auto-import skips it while that task exists, and always when
+   *  sync is enabled, since sync delivers the task already linked. */
+  createdForTaskId?: string;
   /** Provider-specific fields used by issue display and field mappings */
   [key: string]: unknown;
 }
@@ -42,6 +49,8 @@ export interface PluginIssue {
    * task's done state.
    */
   state?: string;
+  /** Freshness marker; a refresh pulls only when it is greater than the stored
+   *  one, or different with `isLastUpdatedOpaque`. */
   lastUpdated?: number;
   assignee?: string;
   labels?: string[];
@@ -94,9 +103,14 @@ export interface PluginFieldMapping {
     | 'dueDay'
     | 'dueWithTime'
     | 'timeEstimate'
-    | 'tagIds';
+    | 'tagIds'
+    | 'deadlineDay'
+    | 'deadlineWithTime';
   issueField: string;
   defaultDirection: PluginSyncDirection;
+  /** The field can only be pulled: the sync settings offer `off` and `pullOnly`.
+   *  Required for `deadlineDay` and `deadlineWithTime`, which are never pushed. */
+  isPullOnly?: boolean;
   /** Task fields to clear when this field is set (e.g. dueWithTime and dueDay are mutually exclusive) */
   mutuallyExclusive?: string[];
   toIssueValue(
@@ -192,10 +206,25 @@ export interface IssueProviderPluginDefinition {
   ): Promise<PluginIssue[]>;
   getIssueLink(issueId: string, config: Record<string, unknown>): string;
   testConnection?(config: Record<string, unknown>, http: PluginHttp): Promise<boolean>;
+  /** `ctx.existingIssueIds` (absent in older hosts) lists the issue ids already linked
+   *  to a task of this provider; the host also filters them out of the result. */
   getNewIssuesForBacklog?(
     config: Record<string, unknown>,
     http: PluginHttp,
+    ctx?: { existingIssueIds: string[] },
   ): Promise<PluginSearchResult[]>;
+  /** Optional: child issues added as subtasks when their parent issue is added. */
+  getSubTasks?(
+    issueId: string,
+    config: Record<string, unknown>,
+    http: PluginHttp,
+  ): Promise<PluginSearchResult[]>;
+  /** Optional poll interval for one provider config (ms), e.g. a user setting.
+   *  Falls back to the manifest's `pollIntervalMs`. */
+  getPollIntervalMs?(config: Record<string, unknown>): number;
+  /** `PluginIssue.lastUpdated` is a version marker (e.g. a hashed ETag) rather than a
+   *  timestamp: any difference from the stored value means the issue changed. */
+  isLastUpdatedOpaque?: boolean;
   issueDisplay: PluginIssueField[];
   commentsConfig?: PluginCommentsConfig;
   fieldMappings?: PluginFieldMapping[];
@@ -205,10 +234,12 @@ export interface IssueProviderPluginDefinition {
     config: Record<string, unknown>,
     http: PluginHttp,
   ): Promise<void>;
+  /** `ctx.taskId` (absent in older hosts) is the task the issue is created for. */
   createIssue?(
     title: string,
     config: Record<string, unknown>,
     http: PluginHttp,
+    ctx?: { taskId: string },
   ): Promise<{ issueId: string; issueNumber?: number; issueData: PluginIssue }>;
   extractSyncValues?(issue: PluginIssue): Record<string, unknown>;
   deleteIssue?(
