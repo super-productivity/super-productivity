@@ -222,13 +222,24 @@ describe('FileBasedEncryptionService', () => {
       mockProviderManager.setProviderConfig.and.callFake(async () => {
         calls.push('write config');
       });
+      mockProviderManager.setSyncStatus.and.callFake((status) => {
+        calls.push(`status ${status}`);
+      });
     });
 
     it('should disable without a re-upload or a second sync', async () => {
       await service.disableEncryption();
 
-      // The next sync merges; one awaited here would hide its errors.
-      expect(calls).toEqual(['sync', 'block sync', 'write config', 'unblock sync']);
+      // The next sync merges; one awaited here would hide its errors. The
+      // status reset stays inside the block, so it cannot overwrite the
+      // SYNCING of a sync that starts once the block is released.
+      expect(calls).toEqual([
+        'sync',
+        'block sync',
+        'write config',
+        'status UNKNOWN_OR_CHANGED',
+        'unblock sync',
+      ]);
       expect(mockAdapter.uploadSnapshot).not.toHaveBeenCalled();
       expect(mockFileBasedAdapter.createAdapter).not.toHaveBeenCalled();
       expect(mockProviderManager.setProviderConfig).toHaveBeenCalledWith(
@@ -239,10 +250,7 @@ describe('FileBasedEncryptionService', () => {
         isEncryptionEnabled: false,
         encryptKey: '',
       });
-      // The stop's error status is stale once encryption is off.
-      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledOnceWith(
-        'UNKNOWN_OR_CHANGED',
-      );
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledTimes(1);
     });
 
     it('should clear the derived key cache', async () => {
