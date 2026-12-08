@@ -617,6 +617,11 @@ describe('ReminderModule iOS notification actions', () => {
   });
 
   it('does not dismiss regular reminders when tapping an iOS due-date notification', async () => {
+    // A due reminder: without one there would be nothing to dismiss anyway.
+    taskServiceSpy.getByIdOnce$.and.returnValue(
+      of({ ...task, remindAt: Date.now() - 60_000 }),
+    );
+
     await handleIOSNotificationAction({
       actionId: 'tap',
       notificationId: 1,
