@@ -185,6 +185,15 @@ export class IssueService {
     );
   }
 
+  /** Shows a freshly fetched issue wherever `getById$` streams that issue. */
+  emitIssueRefresh(
+    issueProviderId: string,
+    issueId: string | number,
+    issue: IssueData,
+  ): void {
+    this.ISSUE_REFRESH_MAP[issueProviderId]?.[issueId]?.next(issue);
+  }
+
   searchIssues(
     searchTerm: string,
     issueProviderId: string,

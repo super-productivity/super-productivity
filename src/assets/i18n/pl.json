@@ -514,7 +514,6 @@
         "ASSIGNEE": "Osoba przypisana",
         "AT": "na",
         "ATTACHMENTS": "Załączniki",
-        "AUTHOR": "Autor",
         "CATEGORY": "Kategoria",
         "COMPONENTS": "Komponenty",
         "DESCRIPTION": "Opis",
@@ -531,8 +530,6 @@
         "STORY_POINTS": "Punkty historii",
         "SUB_TASKS": "Podzadania",
         "SUMMARY": "Podsumowanie",
-        "TIME_SPENT": "Czas spędzony",
-        "TYPE": "Typ",
         "VERSION": "Wersja",
         "WORKLOG": "Dziennik pracy"
       },

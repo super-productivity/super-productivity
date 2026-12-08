@@ -520,7 +520,6 @@
         "ASSIGNEE": "Assignee",
         "AT": "at",
         "ATTACHMENTS": "Attachments",
-        "AUTHOR": "Author",
         "CATEGORY": "Category",
         "COMPONENTS": "Components",
         "DESCRIPTION": "Description",
@@ -537,8 +536,6 @@
         "STORY_POINTS": "Story Points",
         "SUB_TASKS": "Subtasks",
         "SUMMARY": "Summary",
-        "TIME_SPENT": "Time Spent",
-        "TYPE": "Type",
         "UPLOAD_ATTACHMENT": "Upload attachment",
         "VERSION": "Version",
         "WORKLOG": "Worklog"

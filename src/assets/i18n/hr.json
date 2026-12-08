@@ -514,7 +514,6 @@
         "ASSIGNEE": "Dodijeljeno",
         "AT": "u",
         "ATTACHMENTS": "Privici",
-        "AUTHOR": "Autor",
         "CATEGORY": "Kategorija",
         "COMPONENTS": "Komponente",
         "DESCRIPTION": "Opis",
@@ -531,8 +530,6 @@
         "STORY_POINTS": "Story bodovi",
         "SUB_TASKS": "Podzadaci",
         "SUMMARY": "Sažetak",
-        "TIME_SPENT": "Utrošeno vrijeme",
-        "TYPE": "Vrsta",
         "VERSION": "Verzija",
         "WORKLOG": "Evidencija rada"
       },
@@ -617,9 +614,9 @@
         "CHOOSE_STATUS": "Odaberi status",
         "CURRENT_ASSIGNEE": "Trenutačno dodijeljeno:",
         "CURRENT_STATUS": "Trenutni status:",
-        "SUBMIT": "Aktualiziraj statusa",
+        "SUBMIT": "Aktualiziraj status",
         "TASK_NAME": "Ime zadatka:",
-        "TITLE": "{{providerName}}: Aktualiziraj statusa"
+        "TITLE": "{{providerName}}: Aktualiziraj status"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Aktivnost",

@@ -514,7 +514,6 @@
         "ASSIGNEE": "Vastuuhenkilö",
         "AT": "klo",
         "ATTACHMENTS": "Liitteet",
-        "AUTHOR": "Tekijä",
         "CATEGORY": "Kategoria",
         "COMPONENTS": "Komponentit",
         "DESCRIPTION": "Kuvaus",
@@ -531,8 +530,6 @@
         "STORY_POINTS": "Story Pointit",
         "SUB_TASKS": "Alitehtävät",
         "SUMMARY": "Yhteenveto",
-        "TIME_SPENT": "Käytetty aika",
-        "TYPE": "Tyyppi",
         "VERSION": "Versio",
         "WORKLOG": "Työloki"
       },

@@ -28,7 +28,7 @@ const DEFAULT_ACTIVITY_ID = 1;
 
 type OpenProjectScope = 'all' | 'created-by-me' | 'assigned-to-me';
 
-export interface OpenProjectConfig {
+interface OpenProjectConfig {
   host?: string;
   token?: string;
   projectId?: string;
@@ -61,7 +61,7 @@ interface OpAttachment {
   _links?: { downloadLocation?: OpLink };
 }
 
-export interface OpWorkPackage {
+interface OpWorkPackage {
   id: number;
   subject: string;
   lockVersion: number;
@@ -98,7 +98,7 @@ type FilterItem = Record<string, { operator: string; values: string[] }>;
 
 // Tolerates surrounding whitespace and trailing slashes; keeps a sub-path
 // (e.g. https://example.com/openproject).
-export const getBaseUrl = (cfg: OpenProjectConfig): string => {
+const getBaseUrl = (cfg: OpenProjectConfig): string => {
   const host = (cfg.host || '').trim().replace(/\/+$/, '');
   if (!host) {
     throw new Error('OpenProject host is not configured.');
@@ -132,7 +132,7 @@ const workPackageUrl = (cfg: OpenProjectConfig, id: string | number): string =>
   `${getBaseUrl(cfg)}/projects/${cfg.projectId}/work_packages/${id}`;
 
 // No scope (or 'all') means no filter, like the built-in provider.
-export const getScopeFilter = (cfg: OpenProjectConfig): FilterItem[] => {
+const getScopeFilter = (cfg: OpenProjectConfig): FilterItem[] => {
   if (cfg.scope === 'created-by-me') {
     return [{ author: { operator: '=', values: ['me'] } }];
   }
@@ -201,14 +201,14 @@ export const dateToStart = (date: string | null | undefined): number | undefined
   return match ? new Date(+match[1], +match[2] - 1, +match[3]).getTime() : undefined;
 };
 
+const pad = (n: number): string => String(n).padStart(2, '0');
+
 const toLocalDateStr = (ms: number): string => {
   const d = new Date(ms);
-  const pad = (n: number): string => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
 const formatDateTimeForFilename = (date: Date): string => {
-  const pad = (n: number): string => String(n).padStart(2, '0');
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}_${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
 };
 
@@ -329,10 +329,14 @@ const getWorkPackage = (
 const allowedValues = <K extends string>(res: OpFormSchema<K>, key: K): OpNamed[] =>
   res?._embedded?.schema?.[key]?._embedded?.allowedValues ?? [];
 
-// 0–100; anything unparsable counts as 0, as the built-in provider sent then
-export const toProgress = (value: unknown): number => {
+// 0–100; undefined for a blank or unparsable value, so the progress stays as it is
+// (sending 0 would reset a work package at 80% to 0%)
+export const toProgress = (value: unknown): number | undefined => {
+  if (value == null || (typeof value === 'string' && value.trim() === '')) {
+    return undefined;
+  }
   const n = Math.round(Number(value));
-  return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0;
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : undefined;
 };
 
 const transitionOptions = (): { value: string; label: string }[] => [
@@ -611,12 +615,14 @@ registerIssueProvider({
       if (statusIdOf(wp) === transitionId) {
         return null;
       }
+      // only on completion: a start must not reset the work package's progress
+      const progress =
+        ctx.trigger === 'done' && cfg.isSetProgressOnTaskDone
+          ? toProgress(cfg.progressOnDone)
+          : undefined;
       const updated = await http.patch<OpWorkPackage>(workPackageApiUrl(cfg, issueId), {
         lockVersion: wp.lockVersion,
-        // only on completion: a start must not reset the work package's progress
-        ...(ctx.trigger === 'done' && cfg.isSetProgressOnTaskDone
-          ? { percentageDone: toProgress(cfg.progressOnDone) }
-          : {}),
+        ...(progress !== undefined ? { percentageDone: progress } : {}),
         _links: { status: { href: apiPath(cfg, `/statuses/${transitionId}`) } },
       });
       return (updated && linkedName(updated, 'status')) || transitionId;

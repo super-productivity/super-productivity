@@ -514,7 +514,6 @@
         "ASSIGNEE": "Mottagare",
         "AT": "vid",
         "ATTACHMENTS": "Bilagor",
-        "AUTHOR": "Författare",
         "CATEGORY": "Kategori",
         "COMPONENTS": "Komponenter",
         "DESCRIPTION": "Beskrivning",
@@ -531,8 +530,6 @@
         "STORY_POINTS": "Berättelsepoäng",
         "SUB_TASKS": "Deluppgifter",
         "SUMMARY": "Sammanfattning",
-        "TIME_SPENT": "Tid som spenderats",
-        "TYPE": "Typ",
         "VERSION": "Version",
         "WORKLOG": "Arbetslogg"
       },

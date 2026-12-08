@@ -514,7 +514,6 @@
         "ASSIGNEE": "Asignado",
         "AT": "a las",
         "ATTACHMENTS": "Adjuntos",
-        "AUTHOR": "Autor",
         "CATEGORY": "Categoría",
         "COMPONENTS": "Componentes",
         "DESCRIPTION": "Descripción",
@@ -531,8 +530,6 @@
         "STORY_POINTS": "Puntos de Historia",
         "SUB_TASKS": "Subtareas",
         "SUMMARY": "Resumen",
-        "TIME_SPENT": "Tiempo Dedicado",
-        "TYPE": "Tipo",
         "VERSION": "Versión",
         "WORKLOG": "Registro de trabajo"
       },

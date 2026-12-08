@@ -514,7 +514,6 @@
         "ASSIGNEE": "Tildelt",
         "AT": "på",
         "ATTACHMENTS": "Vedlegg",
-        "AUTHOR": "Forfatter",
         "CATEGORY": "Kategori",
         "COMPONENTS": "Komponenter",
         "DESCRIPTION": "Beskrivelse",
@@ -531,8 +530,6 @@
         "STORY_POINTS": "Story Points",
         "SUB_TASKS": "Deloppgaver",
         "SUMMARY": "Sammendrag",
-        "TIME_SPENT": "Brukt tid",
-        "TYPE": "Type",
         "VERSION": "Versjon",
         "WORKLOG": "Arbeidslogg"
       },

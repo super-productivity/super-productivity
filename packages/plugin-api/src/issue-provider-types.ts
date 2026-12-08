@@ -48,8 +48,11 @@ export interface PluginIssue {
   comments?: PluginIssueComment[];
   /** Story points or weight; becomes the task's `issuePoints` on add and refresh */
   points?: number;
-  /** Estimated time in ms; when greater than 0 it becomes the task's `timeEstimate` on
-   *  add and refresh. A `timeEstimate` field mapping takes precedence. */
+  /** Estimated time in ms. When greater than 0 it becomes the task's `timeEstimate` on
+   *  add, and again on every refresh that finds the issue changed (`lastUpdated`),
+   *  replacing a local edit, like the former built-in providers. A `timeEstimate`
+   *  field mapping takes precedence; declare one with `pullOnly` to pull the estimate
+   *  only when the remote value changed. Older hosts ignore this field. */
   timeEstimate?: number;
   [key: string]: unknown;
 }
@@ -274,14 +277,20 @@ export interface IssueProviderPluginDefinition {
    *  keys, which the plugin should expose as config fields (e.g. selects with
    *  `loadOptions`); each holds `DO_NOT`, `ALWAYS_ASK` or a transition id, and unset
    *  means `DO_NOT`:
-   *  - `transitionOnStart` — when the task is started
-   *  - `transitionOnDone` — when the task is marked done
+   *  - `transitionOnStart` — when the task is started. This includes automatic
+   *    resumes (after a pause or a focus-mode break, a restored session), so
+   *    `transitionIssue` should cheaply return null when the issue already has the
+   *    target status.
+   *  - `transitionOnDone` — when the user marks the task done; each task of a bulk
+   *    completion separately. Not when a refresh pulls a done state (`doneStates`, an
+   *    `isDone` field mapping), so a remote status is never overwritten.
    *  `ALWAYS_ASK` opens a host dialog that lists `getTransitions` and shows the
-   *  issue's `state` and `assignee`. After a transition the host refreshes the task. */
+   *  issue's `state` and `assignee`. After a transition the host refreshes the task.
+   *  Older hosts ignore `transitions`: the config fields show but do nothing. */
   transitions?: PluginIssueTransitions;
   /** Optional: upload a file to the issue. When implemented, the host shows an upload
    *  button in the issue panel and reloads the issue afterwards. Throw to report an
-   *  error. */
+   *  error. Older hosts ignore it. */
   uploadAttachment?(
     issueId: string,
     file: File,

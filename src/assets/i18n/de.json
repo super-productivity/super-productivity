@@ -514,7 +514,6 @@
         "ASSIGNEE": "Zuständiger",
         "AT": "Bei",
         "ATTACHMENTS": "Anhänge",
-        "AUTHOR": "Autor",
         "CATEGORY": "Kategorie",
         "COMPONENTS": "Komponenten",
         "DESCRIPTION": "Beschreibung",
@@ -531,8 +530,6 @@
         "STORY_POINTS": "Story-Punkte",
         "SUB_TASKS": "Unteraufgaben",
         "SUMMARY": "Zusammenfassung",
-        "TIME_SPENT": "Aufgewendete Zeit",
-        "TYPE": "Typ",
         "VERSION": "Version",
         "WORKLOG": "Arbeitsprotokoll"
       },

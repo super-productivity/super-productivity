@@ -4,7 +4,6 @@ import {
   computed,
   inject,
   input,
-  linkedSignal,
   signal,
 } from '@angular/core';
 import { TaskWithSubTasks } from '../../tasks/task.model';
@@ -123,12 +122,7 @@ export class IssueContentComponent {
   });
 
   currentTask = computed(() => this.task());
-  // the issue as reloaded after an attachment upload, until another issue is shown
-  private _reloadedIssue = linkedSignal<IssueData | undefined, IssueData | undefined>({
-    source: this.issueData,
-    computation: () => undefined,
-  });
-  currentIssue = computed(() => this._reloadedIssue() ?? this.issueData());
+  currentIssue = computed(() => this.issueData());
 
   canUploadAttachment = computed(() => {
     // re-evaluate when the plugin registers after this renders
@@ -139,10 +133,6 @@ export class IssueContentComponent {
       !!this._pluginRegistry.getProvider(issueType)?.definition.uploadAttachment
     );
   });
-
-  onIssueReloaded(issue: IssueData): void {
-    this._reloadedIssue.set(issue);
-  }
 
   visibleFields = computed(() => {
     const cfg = this.config();

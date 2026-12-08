@@ -4,7 +4,9 @@ import {
 } from './issue-provider.reducer';
 import { loadAllData } from '../../../root-store/meta/load-all-data.action';
 import { AppDataComplete } from '../../../op-log/model/model-config';
-import { IssueProviderState } from '../issue.model';
+import { IssueProvider, IssueProviderState } from '../issue.model';
+import { IssueProviderActions } from './issue-provider.actions';
+import frozen from '../../../op-log/validation/test-fixtures/frozen-state-v18.15.json';
 
 const loadWith = (entities: Record<string, unknown>): ReturnType<typeof loadAllData> =>
   loadAllData({
@@ -575,5 +577,165 @@ describe('issueProviderReducer loadAllData migration', () => {
     expect(
       (state.entities['jp1'] as unknown as Record<string, unknown>)['pluginConfig'],
     ).toBeUndefined();
+  });
+});
+
+describe('issueProviderReducer migration on other write paths', () => {
+  // a provider as a released client creates it, arriving after loadAllData:
+  // replayed tail ops at boot, or an op synced from a released device
+  const legacy = {
+    id: 'op2',
+    issueProviderKey: 'OPEN_PROJECT',
+    isEnabled: true,
+    host: 'https://op.example.com',
+    projectId: 'demo',
+    token: 'tok',
+    scope: 'created-by-me',
+  } as unknown as IssueProvider;
+  const entity = (state: IssueProviderState, id = 'op2'): Record<string, unknown> =>
+    state.entities[id] as unknown as Record<string, unknown>;
+
+  it('migrates a provider added unmigrated', () => {
+    const state = issueProviderReducer(
+      issueProviderInitialState,
+      IssueProviderActions.addIssueProvider({ issueProvider: legacy }),
+    );
+    expect(entity(state)['pluginId']).toBe('open-project-issue-provider');
+    expect(entity(state)['pluginConfig']).toEqual(
+      jasmine.objectContaining({
+        host: 'https://op.example.com',
+        projectId: 'demo',
+        token: 'tok',
+        scope: 'created-by-me',
+      }),
+    );
+    // legacy fields stay for released clients
+    expect(entity(state)['host']).toBe('https://op.example.com');
+  });
+
+  it('migrates providers added or upserted in bulk, of every migrated key', () => {
+    const gitea = {
+      id: 'g1',
+      issueProviderKey: 'GITEA',
+      isEnabled: true,
+      host: 'https://gitea.example.com',
+      token: 't',
+      repoFullname: 'me/repo',
+    } as unknown as IssueProvider;
+    for (const action of [
+      IssueProviderActions.addIssueProviders({ issueProviders: [legacy, gitea] }),
+      IssueProviderActions.upsertIssueProviders({ issueProviders: [legacy, gitea] }),
+      IssueProviderActions.loadIssueProviders({ issueProviders: [legacy, gitea] }),
+    ]) {
+      const state = issueProviderReducer(issueProviderInitialState, action);
+      expect(entity(state)['pluginId'])
+        .withContext(action.type)
+        .toBe('open-project-issue-provider');
+      expect(entity(state, 'g1')['pluginId'])
+        .withContext(action.type)
+        .toBe('gitea-issue-provider');
+    }
+  });
+
+  it('keeps the pluginConfig of a migrated provider when a legacy payload is upserted onto it', () => {
+    const migrated = issueProviderReducer(
+      issueProviderInitialState,
+      IssueProviderActions.addIssueProvider({ issueProvider: legacy }),
+    );
+    const pluginConfig = {
+      ...(entity(migrated)['pluginConfig'] as Record<string, unknown>),
+      transitionOnDone: '12',
+    };
+    const configured = issueProviderReducer(
+      migrated,
+      IssueProviderActions.updateIssueProvider({
+        issueProvider: { id: 'op2', changes: { pluginConfig } as never },
+      }),
+    );
+
+    const upserted = issueProviderReducer(
+      configured,
+      IssueProviderActions.upsertIssueProvider({
+        issueProvider: { ...legacy, isEnabled: false } as IssueProvider,
+      }),
+    );
+    expect(entity(upserted)['isEnabled']).toBe(false);
+    expect(entity(upserted)['pluginConfig']).toEqual(pluginConfig);
+  });
+
+  it('migrates an unmigrated provider when it is updated', () => {
+    // as left by an add replayed before this migration existed
+    const unmigrated: IssueProviderState = {
+      ids: ['op2'],
+      entities: { op2: legacy },
+    };
+    const state = issueProviderReducer(
+      unmigrated,
+      IssueProviderActions.updateIssueProvider({
+        issueProvider: { id: 'op2', changes: { token: 'rotated' } as never },
+      }),
+    );
+    expect(entity(state)['pluginConfig']).toEqual(
+      jasmine.objectContaining({ token: 'rotated' }),
+    );
+  });
+
+  it('leaves other providers and plugin providers untouched', () => {
+    const plugin = {
+      id: 'p1',
+      issueProviderKey: 'plugin:x',
+      isEnabled: true,
+      pluginId: 'x',
+      pluginConfig: { a: 1 },
+    } as unknown as IssueProvider;
+    const jira = {
+      id: 'j1',
+      issueProviderKey: 'JIRA',
+      isEnabled: true,
+    } as unknown as IssueProvider;
+    const state = issueProviderReducer(
+      issueProviderInitialState,
+      IssueProviderActions.addIssueProviders({ issueProviders: [plugin, jira] }),
+    );
+    expect(state.entities['p1']).toBe(plugin);
+    expect(state.entities['j1']).toBe(jira);
+  });
+});
+
+describe('issueProviderReducer with the frozen v18.15 state', () => {
+  // real on-disk shapes written by a released client
+  it('gives every provider of a migrated key its plugin shape', () => {
+    const migratedKeys = [
+      'GITHUB',
+      'CLICKUP',
+      'GITEA',
+      'LINEAR',
+      'TRELLO',
+      'AZURE_DEVOPS',
+      'REDMINE',
+      'NEXTCLOUD_DECK',
+      'GITLAB',
+      'OPEN_PROJECT',
+    ];
+    const issueProvider = (frozen as unknown as { state: Record<string, unknown> }).state[
+      'issueProvider'
+    ] as IssueProviderState;
+    const state = issueProviderReducer(
+      issueProviderInitialState,
+      loadAllData({ appDataComplete: { issueProvider } as AppDataComplete }),
+    );
+
+    const migrated = Object.values(state.entities)
+      .map((p) => p as unknown as Record<string, unknown>)
+      .filter((p) => migratedKeys.includes(p['issueProviderKey'] as string));
+    expect(migrated.map((p) => p['issueProviderKey']).sort()).toEqual(
+      [...migratedKeys].sort(),
+    );
+    for (const p of migrated) {
+      expect(typeof p['pluginId'])
+        .withContext(String(p['id']))
+        .toBe('string');
+      expect(p['pluginConfig']).withContext(String(p['id'])).toEqual(jasmine.any(Object));
+    }
   });
 });

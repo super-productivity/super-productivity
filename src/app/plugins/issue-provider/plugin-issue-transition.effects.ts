@@ -34,7 +34,7 @@ import { PluginHttpService } from './plugin-http.service';
 import type { DialogPluginIssueTransitionData } from './dialog-plugin-issue-transition/dialog-plugin-issue-transition.component';
 
 /** Well-known plugin config keys; see `IssueProviderPluginDefinition.transitions`. */
-export const PLUGIN_TRANSITION_CFG_KEYS = {
+const PLUGIN_TRANSITION_CFG_KEYS = {
   start: 'transitionOnStart',
   done: 'transitionOnDone',
 } as const;
@@ -53,7 +53,7 @@ interface TransitionCtx {
 /**
  * Moves the linked issue of a plugin issue provider when its task is started or
  * done, as configured by `transitionOnStart` / `transitionOnDone`. Mirrors the
- * built-in Jira/OpenProject transition handling (issue-transition-helper.ts).
+ * built-in Jira transition handling (issue-transition-helper.ts).
  * Local actions only: a synced or replayed op must not move the issue again.
  */
 @Injectable()
@@ -85,7 +85,13 @@ export class PluginIssueTransitionEffects {
     () =>
       this._actions$.pipe(
         ofType(TaskSharedActions.updateTask),
-        filter(({ task }) => task.changes.isDone === true),
+        // A refresh that pulls a done state (`doneStates`, an `isDone` mapping)
+        // marks `issueWasUpdated`: the issue moved remotely, so pushing a
+        // transition back would overwrite that status (e.g. "Rejected").
+        filter(
+          ({ task }) =>
+            task.changes.isDone === true && task.changes.issueWasUpdated !== true,
+        ),
         concatMap(({ task }) => this._taskService.getByIdOnce$(String(task.id))),
         filter((task) => !!task && !isWontDoTask(task)),
         concatMap((task) => this._transition$(task, 'done')),
@@ -182,7 +188,11 @@ export class PluginIssueTransitionEffects {
         statusName,
       },
     });
-    await this._issueService.refreshIssueTask(task, false, false);
+    // re-read: after an `ALWAYS_ASK` dialog the snapshot can be minutes old
+    const currentTask = await firstValueFrom(this._taskService.getByIdOnce$(task.id));
+    if (currentTask) {
+      await this._issueService.refreshIssueTask(currentTask, false, false);
+    }
   }
 
   private async _getCtx(issueProviderId: string): Promise<TransitionCtx | undefined> {

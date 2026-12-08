@@ -514,7 +514,6 @@
         "ASSIGNEE": "Priradený",
         "AT": "Na",
         "ATTACHMENTS": "Prílohy",
-        "AUTHOR": "Autor",
         "CATEGORY": "Kategória",
         "COMPONENTS": "Komponenty",
         "DESCRIPTION": "Popis",
@@ -531,8 +530,6 @@
         "STORY_POINTS": "Príbehové body",
         "SUB_TASKS": "Podúlohy",
         "SUMMARY": "Zhrnutie",
-        "TIME_SPENT": "Strávený čas",
-        "TYPE": "Typ",
         "VERSION": "Verzia",
         "WORKLOG": "Pracovný denník"
       },

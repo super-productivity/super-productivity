@@ -514,7 +514,6 @@
         "ASSIGNEE": "指派人",
         "AT": "在",
         "ATTACHMENTS": "附件",
-        "AUTHOR": "作者",
         "CATEGORY": "類別",
         "COMPONENTS": "組件",
         "DESCRIPTION": "描述",
@@ -531,8 +530,6 @@
         "STORY_POINTS": "故事點數",
         "SUB_TASKS": "子工作",
         "SUMMARY": "摘要",
-        "TIME_SPENT": "花費時間",
-        "TYPE": "類型",
         "VERSION": "版本",
         "WORKLOG": "工作記錄"
       },

@@ -514,7 +514,6 @@
         "ASSIGNEE": "Người được giao",
         "AT": "lúc",
         "ATTACHMENTS": "Tệp đính kèm",
-        "AUTHOR": "Tác giả",
         "CATEGORY": "Danh mục",
         "COMPONENTS": "Thành phần",
         "DESCRIPTION": "Mô tả",
@@ -531,8 +530,6 @@
         "STORY_POINTS": "Điểm story",
         "SUB_TASKS": "Công việc con",
         "SUMMARY": "Tóm tắt",
-        "TIME_SPENT": "Thời gian đã dùng",
-        "TYPE": "Loại",
         "VERSION": "Phiên bản",
         "WORKLOG": "Nhật ký làm việc"
       },

@@ -272,6 +272,78 @@ describe('PluginIssueTransitionEffects', () => {
     expect(transitions.transitionIssue).not.toHaveBeenCalled();
   });
 
+  it('does not push back a done state a refresh pulled from the issue', async () => {
+    setProvider({ transitionOnDone: '12' });
+    taskService.getByIdOnce$.and.returnValue(of(task));
+    actions$.next(
+      TaskSharedActions.updateTask({
+        task: { id: task.id, changes: { isDone: true, issueWasUpdated: true } },
+      }),
+    );
+    await settle();
+
+    expect(transitions.transitionIssue).not.toHaveBeenCalled();
+  });
+
+  it('refreshes the task as it is after the dialog closed', async () => {
+    setProvider({ transitionOnDone: 'ALWAYS_ASK' });
+    await markDone();
+    const editedMeanwhile = { ...task, title: 'Edited while the dialog was open' };
+    taskService.getByIdOnce$.and.returnValue(of(editedMeanwhile));
+    afterClosed$.next({ id: '12', name: 'Closed' });
+    afterClosed$.complete();
+    await settle();
+
+    expect(issueService.refreshIssueTask).toHaveBeenCalledOnceWith(
+      editedMeanwhile,
+      false,
+      false,
+    );
+  });
+
+  it('ignores a provider that is not a plugin provider (e.g. Jira)', async () => {
+    store.overrideSelector(selectIssueProviderState, {
+      ids: ['ip1'],
+      entities: {
+        ip1: {
+          id: 'ip1',
+          isEnabled: true,
+          issueProviderKey: 'JIRA',
+          transitionOnDone: '12',
+        },
+      },
+    } as never);
+    store.refreshState();
+    await markDone();
+
+    expect(registry.getProvider).not.toHaveBeenCalled();
+    expect(transitions.transitionIssue).not.toHaveBeenCalled();
+  });
+
+  it('does nothing while the plugin is not registered', async () => {
+    registry.getProvider.and.returnValue(undefined);
+    setProvider({ transitionOnDone: '12' });
+    await markDone();
+
+    expect(transitions.transitionIssue).not.toHaveBeenCalled();
+    expect(snackService.open).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for a plugin without transitions', async () => {
+    registry.getProvider.and.returnValue({
+      pluginId: 'open-project-issue-provider',
+      icon: 'open_project',
+      definition: { getById, getHeaders: () => ({}) },
+    } as never);
+    setProvider({ transitionOnDone: '12', transitionOnStart: '7' });
+    await markDone();
+    actions$.next(setCurrentTask({ id: task.id }));
+    await settle();
+
+    expect(transitions.transitionIssue).not.toHaveBeenCalled();
+    expect(matDialog.open).not.toHaveBeenCalled();
+  });
+
   it('keeps handling later transitions when reading the provider throws', async () => {
     setProvider({ host: 'h', transitionOnDone: '12' });
     const provider = registry.getProvider('OPEN_PROJECT');

@@ -514,7 +514,6 @@
         "ASSIGNEE": "Исполнитель",
         "AT": "в",
         "ATTACHMENTS": "Вложения",
-        "AUTHOR": "Автор",
         "CATEGORY": "Категория",
         "COMPONENTS": "Компоненты",
         "DESCRIPTION": "Описание",
@@ -531,8 +530,6 @@
         "STORY_POINTS": "История очков",
         "SUB_TASKS": "Подзадачи",
         "SUMMARY": "Резюме",
-        "TIME_SPENT": "Потраченное время",
-        "TYPE": "Тип",
         "VERSION": "Версия",
         "WORKLOG": "Журнал работы"
       },
@@ -617,9 +614,9 @@
         "CHOOSE_STATUS": "Выберите статус для присвоения",
         "CURRENT_ASSIGNEE": "Текущий назначенный:",
         "CURRENT_STATUS": "Текущий статус:",
-        "SUBMIT": "Статус обновления",
+        "SUBMIT": "Обновить статус",
         "TASK_NAME": "Название задачи:",
-        "TITLE": "{{providerName}}: Статус обновления"
+        "TITLE": "{{providerName}}: Обновить статус"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Деятельность",
