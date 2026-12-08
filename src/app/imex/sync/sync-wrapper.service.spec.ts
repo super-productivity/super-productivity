@@ -3,7 +3,7 @@ import { T } from '../../t.const';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { SyncCycleGuardService } from '../../op-log/sync/sync-cycle-guard.service';
 import { SYNC_WAIT_TIMEOUT_MS } from './sync.const';
-import { BehaviorSubject, firstValueFrom, of } from 'rxjs';
+import { BehaviorSubject, firstValueFrom, map, of } from 'rxjs';
 import { SyncWrapperService } from './sync-wrapper.service';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
 import { OperationLogSyncService } from '../../op-log/sync/operation-log-sync.service';
@@ -125,6 +125,11 @@ describe('SyncWrapperService', () => {
       {
         syncStatus$: of('SYNCED'),
         isProviderReady$: of(true),
+        // Like the real manager: no active provider while sync is disabled.
+        // Fixtures without `isEnabled` model an enabled sync.
+        activeProviderId$: configSubject.pipe(
+          map((cfg) => (cfg.sync.isEnabled === false ? null : cfg.sync.syncProvider)),
+        ),
         isSyncInProgress: false,
         syncEpoch: 0,
       },
@@ -671,6 +676,24 @@ describe('SyncWrapperService', () => {
   describe('websocket integration', () => {
     it('should disconnect websocket when provider changes away from SuperSync', async () => {
       configSubject.next(createMockSyncConfig(SyncProviderId.WebDAV));
+      await Promise.resolve();
+
+      expect(mockWsDownloadService.stop).toHaveBeenCalled();
+      expect(mockSuperSyncWsService.disconnect).toHaveBeenCalled();
+    });
+
+    it('should disconnect websocket when sync is disabled with SuperSync still selected', async () => {
+      configSubject.next(
+        createMockSyncConfig(SyncProviderId.SuperSync, { isEnabled: true }),
+      );
+      await Promise.resolve();
+      mockWsDownloadService.stop.calls.reset();
+      mockSuperSyncWsService.disconnect.calls.reset();
+
+      configSubject.next(
+        createMockSyncConfig(SyncProviderId.SuperSync, { isEnabled: false }),
+      );
+      await Promise.resolve();
       await Promise.resolve();
 
       expect(mockWsDownloadService.stop).toHaveBeenCalled();

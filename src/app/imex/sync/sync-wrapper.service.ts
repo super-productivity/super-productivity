@@ -140,7 +140,7 @@ export class SyncWrapperService {
   private _destroyRef = inject(DestroyRef);
 
   // Disconnect WebSocket when sync provider changes away from SuperSync or sync is disabled
-  private _wsProviderCleanup = this.syncProviderId$
+  private _wsProviderCleanup = this._providerManager.activeProviderId$
     .pipe(distinctUntilChanged(), takeUntilDestroyed(this._destroyRef))
     .subscribe((providerId) => {
       if (providerId !== SyncProviderId.SuperSync) {
