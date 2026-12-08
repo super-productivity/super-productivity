@@ -89,8 +89,14 @@ import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { IssueIconPipe } from '../../issue/issue-icon/issue-icon.pipe';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { getDbDateStr, isDBDateStr } from '../../../util/get-db-date-str';
+import { getDbDateStr } from '../../../util/get-db-date-str';
 import { isDeadlineOverdue as isDeadlineOverdueFn } from '../util/is-deadline-overdue';
+import {
+  getScheduledDateColor,
+  readClockUntilDue,
+} from '../util/get-scheduled-date-color';
+import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
+import { DateService } from '../../../core/date/date.service';
 import { isMarkdownChecklist } from '../../markdown-checklist/is-markdown-checklist';
 import { Log } from '../../../core/log';
 import { isInputElement } from '../../../util/dom-element';
@@ -177,6 +183,8 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   private _destroyRef = inject(DestroyRef);
   private _dateTimeFormatService = inject(DateTimeFormatService);
   private _router = inject(Router);
+  private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
+  private _dateService = inject(DateService);
 
   // Exposed so the template can pass the reactive locale to the now-pure
   // `localeDate` pipe, preserving re-render on a locale change.
@@ -400,15 +408,23 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     return (task && task.timeEstimate && (task.timeSpent / task.timeEstimate) * 100) || 0;
   });
 
+  // Reads the shared clock signals rather than Date.now(), so the colour flips
+  // while the panel stays open on an untouched task; same rule as the task row. #9393
   isOverdue = computed(() => {
     const t = this.task();
-    return !!(
-      !t.isDone &&
-      ((t.dueWithTime && t.dueWithTime < Date.now()) ||
-        (t.dueDay &&
-          isDBDateStr(t.dueDay) &&
-          t.dueDay !== getDbDateStr() &&
-          t.dueDay < getDbDateStr()))
+    return (
+      getScheduledDateColor(
+        t,
+        this._globalTrackingIntervalService.todayDateStr(),
+        this._dateService.getStartOfNextDayDiffMs(),
+        t.dueWithTime
+          ? readClockUntilDue(
+              this._globalTrackingIntervalService.clockTimestamp,
+              this._globalTrackingIntervalService.clockMinute,
+              t.dueWithTime,
+            )
+          : 0,
+      ) === 'overdue'
     );
   });
 
