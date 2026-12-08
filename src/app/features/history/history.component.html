@@ -248,7 +248,8 @@
                                               "
                                               [canRestore]="
                                                 !logEntry.task?.parentId &&
-                                                !logEntry.isNoRestore
+                                                !logEntry.isNoRestore &&
+                                                !activeTaskEntities()[logEntry.task.id]
                                               "
                                               [dateStr]="worklogForDay.value.dateStr"
                                               [entry]="logEntry"

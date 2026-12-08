@@ -11,7 +11,7 @@ import { By } from '@angular/platform-browser';
 import { MatDialog } from '@angular/material/dialog';
 
 import { TranslateModule } from '@ngx-translate/core';
-import { provideMockStore } from '@ngrx/store/testing';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { Store } from '@ngrx/store';
 import { BehaviorSubject, of } from 'rxjs';
@@ -355,8 +355,57 @@ describe('HistoryComponent', () => {
       today: '2026-01-05',
       startOfNextDayDiffMs: 0,
     });
-    expect(routerSpy.navigate).toHaveBeenCalledOnceWith(['/active/tasks']);
+    expect(routerSpy.navigate).not.toHaveBeenCalled();
   }));
+
+  it('removes every restore button for a newly active task while keeping the history rows', () => {
+    const firstDay = '2026-01-05';
+    const secondDay = '2026-01-06';
+    const restored = {
+      ...createTaskForDate(firstDay, 120000, true, 'restored'),
+      timeSpentOnDay: { [firstDay]: 60000, [secondDay]: 60000 },
+    };
+    const remaining = createTaskForDate('2026-01-06', 60000, true, 'remaining');
+    const snapshot = mapArchiveToWorklog(
+      {
+        ids: [restored.id, remaining.id],
+        entities: { [restored.id]: restored, [remaining.id]: remaining },
+      },
+      [],
+      { workStart: {}, workEnd: {} },
+      1,
+      'en-US',
+    );
+    worklogData$.next(snapshot);
+    fixture.componentInstance.toggleDay('2026-01-05');
+    fixture.componentInstance.toggleDay('2026-01-06');
+    fixture.detectChanges();
+    const rows = fixture.debugElement.queryAll(By.css('tr[worklogTaskRow]'));
+    expect(rows.length).toBe(3);
+    expect(fixture.debugElement.queryAll(By.css('td.actions button')).length).toBe(3);
+
+    const mockStore = TestBed.inject(MockStore);
+    mockStore.overrideSelector(selectTaskEntities, {
+      [restored.id]: { ...restored, isDone: false },
+    });
+    mockStore.refreshState();
+    fixture.detectChanges();
+
+    const restoreButtons = fixture.debugElement.queryAll(By.css('td.actions button'));
+    expect(restoreButtons.length).toBe(1);
+    expect(restoreButtons[0].nativeElement.closest('tr').textContent).toContain(
+      remaining.title,
+    );
+    expect(
+      fixture.debugElement
+        .queryAll(By.css('tr[worklogTaskRow]'))
+        .map((row) => row.nativeElement),
+    ).toEqual(rows.map((row) => row.nativeElement));
+    expect(fixture.componentInstance.worklogData()).toBe(snapshot);
+    expect(fixture.componentInstance.isMonthExpanded('2026', '1')).toBeTrue();
+    expect(fixture.componentInstance.isDayExpanded('2026-01-05')).toBeTrue();
+    expect(fixture.componentInstance.isDayExpanded('2026-01-06')).toBeTrue();
+  });
 
   it('captures the logical Today after the archive load finishes', fakeAsync(() => {
     const subTask = {

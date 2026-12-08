@@ -13,7 +13,7 @@ import { Task, TaskCopy } from '../tasks/task.model';
 import { TaskArchiveOrchestratorService } from '../tasks/task-archive-orchestrator.service';
 import { RestoreArchivedTaskService } from '../tasks/restore-archived-task.service';
 import { DialogWorklogExportComponent } from '../worklog/dialog-worklog-export/dialog-worklog-export.component';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { WorklogService } from '../worklog/worklog.service';
 import { getDateRangeForMonth } from '../../util/get-date-range-for-month';
 import { fadeInSlowAnimation } from '../../ui/animations/fade.ani';
@@ -23,6 +23,7 @@ import { SimpleCounterService } from '../simple-counter/simple-counter.service';
 import { SearchQueryParams } from '../../pages/search-page/search-page.model';
 import { Store } from '@ngrx/store';
 import { selectAllProjectColorsAndTitles } from '../project/store/project.selectors';
+import { selectTaskEntities } from '../tasks/store/task.selectors';
 import { FullPageSpinnerComponent } from '../../ui/full-page-spinner/full-page-spinner.component';
 import { KeyValue, KeyValuePipe } from '@angular/common';
 import { MatButton, MatMiniFabButton } from '@angular/material/button';
@@ -77,7 +78,6 @@ export class HistoryComponent {
   private readonly _taskArchiveOrchestrator = inject(TaskArchiveOrchestratorService);
   private readonly _restoreArchivedTaskService = inject(RestoreArchivedTaskService);
   private readonly _matDialog = inject(MatDialog);
-  private readonly _router = inject(Router);
   private readonly _route = inject(ActivatedRoute);
   private readonly _store = inject(Store);
   private readonly _dateService = inject(DateService);
@@ -89,6 +89,8 @@ export class HistoryComponent {
   T: typeof T = T;
   readonly textLocale = this._dateTimeFormatService.textLocale;
   readonly worklogData = toSignal(this._worklogService.worklogData$);
+  // 保留历史快照和浏览位置，仅按实时状态更新恢复按钮。
+  readonly activeTaskEntities = this._store.selectSignal(selectTaskEntities);
   // Under a minute the total renders as "-"; untracked done tasks add 1ms placeholders.
   readonly hasTrackedTime = computed(
     () => (this.worklogData()?.totalTimeSpent ?? 0) >= 60 * 1000,
@@ -193,10 +195,7 @@ export class HistoryComponent {
   }
 
   async restoreTask(task: TaskCopy): Promise<void> {
-    if (await this._restoreArchivedTaskService.confirmAndRestore(task)) {
-      // because we navigate away we don't need to worry about updating the worklog itself
-      this._router.navigate(['/active/tasks']);
-    }
+    await this._restoreArchivedTaskService.confirmAndRestore(task);
   }
 
   toggleMonth(yearKey: string, monthKey: string): void {
