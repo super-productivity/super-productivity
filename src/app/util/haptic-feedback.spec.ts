@@ -67,13 +67,26 @@ describe('performHapticFeedbackWith (iOS plugin)', () => {
     expect(androidSpy).not.toHaveBeenCalled();
   });
 
-  it('swallows a rejected plugin call', async () => {
-    const rejection = Promise.reject(new Error('UNIMPLEMENTED'));
-    const perform = jasmine.createSpy('perform').and.returnValue(rejection);
+  it('attaches a rejection handler that swallows a failed plugin call', () => {
+    // A recording promise-like: the test harness does not surface unhandled
+    // rejections, so assert the handler itself instead.
+    let onRejected: ((reason: unknown) => unknown) | undefined;
+    const result = {
+      then: (_: unknown, rejected?: (reason: unknown) => unknown) => {
+        onRejected = rejected;
+        return result;
+      },
+      catch: (rejected: (reason: unknown) => unknown) => {
+        onRejected = rejected;
+        return result;
+      },
+    } as unknown as Promise<void>;
+    const perform = jasmine.createSpy('perform').and.returnValue(result);
 
-    expect(() => performHapticFeedbackWith('confirm', { perform })).not.toThrow();
-    // Let the rejection settle; an unhandled one would fail the run.
-    await rejection.catch(() => undefined);
+    performHapticFeedbackWith('confirm', { perform });
+
+    expect(onRejected).toEqual(jasmine.any(Function));
+    expect(() => onRejected?.(new Error('UNIMPLEMENTED'))).not.toThrow();
   });
 
   it('swallows a synchronously throwing plugin', () => {
