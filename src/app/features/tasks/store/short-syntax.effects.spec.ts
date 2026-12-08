@@ -259,7 +259,7 @@ describe('ShortSyntaxEffects', () => {
         },
       });
       const task = createTask('sub-1', {
-        title: 'sub1 @today !tomorrow p2',
+        title: 'sub1 @today !tomorrow p2 +Project One',
         parentId: 'parent-1',
         projectId: 'parent-project',
       });
