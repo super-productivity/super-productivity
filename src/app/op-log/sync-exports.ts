@@ -39,9 +39,7 @@ export {
   MissingCredentialsSPError,
   NetworkUnavailableSPError,
   AuthFailSPError,
-  SyncAlreadyInProgressError,
   LockAcquisitionTimeoutError,
-  CanNotMigrateMajorDownError,
   PotentialCorsError,
 } from './core/errors/sync-errors';
 

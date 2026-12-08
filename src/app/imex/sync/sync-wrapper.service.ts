@@ -12,7 +12,6 @@ import {
 } from 'rxjs/operators';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
-  SyncAlreadyInProgressError,
   LockAcquisitionTimeoutError,
   LocalDataConflictError,
   WebCryptoNotAvailableError,
@@ -39,7 +38,6 @@ import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { SnackService } from '../../core/snack/snack.service';
 import {
   AuthFailSPError,
-  CanNotMigrateMajorDownError,
   ConflictData,
   ConflictReason,
   DecryptError,
@@ -1079,16 +1077,6 @@ export class SyncWrapperService {
         return 'HANDLED_ERROR';
       } else if (error instanceof DecryptError) {
         this._handleDecryptionError();
-        return 'HANDLED_ERROR';
-      } else if (error instanceof CanNotMigrateMajorDownError) {
-        // Log warning instead of alert - user can't do anything about version mismatch during import
-        SyncLog.warn(
-          'Remote model version newer than local - app update may be required',
-        );
-        return 'HANDLED_ERROR';
-      } else if (error instanceof SyncAlreadyInProgressError) {
-        // Silently ignore concurrent sync attempts (using proper error class)
-        SyncLog.log('Sync already in progress, skipping concurrent sync attempt');
         return 'HANDLED_ERROR';
       } else if (error instanceof LockAcquisitionTimeoutError) {
         SyncLog.err(

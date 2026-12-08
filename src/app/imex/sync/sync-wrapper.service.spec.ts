@@ -36,7 +36,6 @@ import {
   SyncStatus,
 } from '../../op-log/sync-exports';
 import {
-  SyncAlreadyInProgressError,
   LocalDataConflictError,
   LockAcquisitionTimeoutError,
   MissingRefreshTokenAPIError,
@@ -2182,18 +2181,6 @@ describe('SyncWrapperService', () => {
           actionFn: jasmine.any(Function),
         }),
       );
-    });
-
-    it('should handle SyncAlreadyInProgressError silently', async () => {
-      mockSyncService.downloadRemoteOps.and.returnValue(
-        Promise.reject(new SyncAlreadyInProgressError()),
-      );
-
-      const result = await service.sync();
-
-      expect(result).toBe('HANDLED_ERROR');
-      // Should NOT show snack for this error
-      expect(mockSnackService.open).not.toHaveBeenCalled();
     });
 
     it('should handle JsonParseError with force-overwrite action and corrupted-data message (#5574, #4616)', async () => {
