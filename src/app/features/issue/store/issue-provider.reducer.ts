@@ -80,6 +80,15 @@ const toOpenProjectTransitionOption = (isEnabled: unknown, option: unknown): str
   return 'ALWAYS_ASK';
 };
 
+// '0'..'100' (the plugin's input value); a number or numeric string from the
+// legacy slider, anything else is dropped.
+const toProgressStr = (v: unknown): string | undefined => {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 100
+    ? String(Math.round(n))
+    : undefined;
+};
+
 // TODO: Remove legacy field preservation after a few releases.
 // projectId first so the tooltip/initials keep showing it. Transitions are
 // stored as status ids (plugin select values).
@@ -91,6 +100,7 @@ const migrateOpenProjectProvider = (provider: Record<string, unknown>): IssuePro
   const attachmentsMeta = (
     provider['metadata'] as { attachments?: { fileNamePrefix?: unknown } } | undefined
   )?.attachments;
+  const progressOnDone = toProgressStr(provider['progressOnDone']);
   return {
     ...provider,
     pluginId: 'open-project-issue-provider',
@@ -115,9 +125,7 @@ const migrateOpenProjectProvider = (provider: Record<string, unknown>): IssuePro
         transitionConfig['DONE'],
       ),
       isSetProgressOnTaskDone: provider['isSetProgressOnTaskDone'] ?? false,
-      ...(typeof provider['progressOnDone'] === 'number'
-        ? { progressOnDone: String(provider['progressOnDone']) }
-        : {}),
+      ...(progressOnDone ? { progressOnDone } : {}),
       ...(typeof attachmentsMeta?.fileNamePrefix === 'string' &&
       attachmentsMeta.fileNamePrefix
         ? { fileNamePrefix: attachmentsMeta.fileNamePrefix }

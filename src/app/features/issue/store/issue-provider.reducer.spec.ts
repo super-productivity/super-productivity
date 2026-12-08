@@ -518,6 +518,19 @@ describe('issueProviderReducer loadAllData migration', () => {
       );
     });
 
+    it('keeps a numeric string progress and drops an invalid one', () => {
+      expect(
+        migrate({ ...legacyOpenProject, progressOnDone: '80' })['pluginConfig'],
+      ).toEqual(jasmine.objectContaining({ progressOnDone: '80' }));
+      expect(
+        (
+          migrate({ ...legacyOpenProject, progressOnDone: 'abc' })[
+            'pluginConfig'
+          ] as Record<string, unknown>
+        )['progressOnDone'],
+      ).toBeUndefined();
+    });
+
     it('defaults missing optional fields', () => {
       const migrated = migrate({
         id: 'op1',

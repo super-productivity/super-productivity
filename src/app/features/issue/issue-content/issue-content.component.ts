@@ -131,6 +131,8 @@ export class IssueContentComponent {
   currentIssue = computed(() => this._reloadedIssue() ?? this.issueData());
 
   canUploadAttachment = computed(() => {
+    // re-evaluate when the plugin registers after this renders
+    this._pluginRegistry.registrationVersion();
     const issueType = this.task().issueType;
     return (
       !!issueType &&

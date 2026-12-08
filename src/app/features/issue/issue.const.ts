@@ -109,8 +109,10 @@ export const ISSUE_PROVIDER_DEFAULT_COMMON_CFG: Omit<
 // TODO: Remove after a few releases.
 // Released clients still validate these keys against the built-in provider
 // shape and repair the whole state when a field is missing. Seeding new plugin
-// providers with the legacy fields makes those clients see an unconfigured,
-// inert provider instead.
+// providers with the legacy fields avoids that repair: those clients see an
+// unconfigured provider (no time tracking or transitions), though their poll
+// still reports it as not configured while its tasks are in the current
+// context. A repair would leave the same values, so this cannot be avoided.
 export const MIGRATED_PROVIDER_LEGACY_FIELDS: Partial<
   Record<MigratedIssueProviderKey, Readonly<Record<string, unknown>>>
 > = {

@@ -2,8 +2,8 @@ import { inject, Injectable } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { createEffect, ofType } from '@ngrx/effects';
 import { Store } from '@ngrx/store';
-import { firstValueFrom, from, Observable } from 'rxjs';
-import { concatMap, filter, map, withLatestFrom } from 'rxjs/operators';
+import { EMPTY, firstValueFrom, from, Observable } from 'rxjs';
+import { catchError, concatMap, filter, map, withLatestFrom } from 'rxjs/operators';
 import type {
   IssueProviderPluginDefinition,
   PluginHttp,
@@ -24,6 +24,7 @@ import { SnackService } from '../../core/snack/snack.service';
 import { getErrorTxt } from '../../util/get-error-text';
 import { truncate } from '../../util/truncate';
 import { T } from '../../t.const';
+import { PluginLog } from '../../core/log';
 import { withPluginOAuthTokenKey } from '../oauth/plugin-oauth-token-key.util';
 import {
   PluginIssueProviderRegistryService,
@@ -94,7 +95,12 @@ export class PluginIssueTransitionEffects {
 
   // never errors: a failed transition must not end the effect
   private _transition$(task: Task, trigger: TransitionTrigger): Observable<void> {
-    return from(this._transition(task, trigger));
+    return from(this._transition(task, trigger)).pipe(
+      catchError((e) => {
+        PluginLog.err('[PluginIssueTransition] transition failed', e);
+        return EMPTY;
+      }),
+    );
   }
 
   private async _transition(task: Task, trigger: TransitionTrigger): Promise<void> {

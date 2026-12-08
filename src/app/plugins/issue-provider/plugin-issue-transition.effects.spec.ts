@@ -33,6 +33,7 @@ describe('PluginIssueTransitionEffects', () => {
   let taskService: jasmine.SpyObj<TaskService>;
   let issueService: jasmine.SpyObj<IssueService>;
   let snackService: jasmine.SpyObj<SnackService>;
+  let registry: jasmine.SpyObj<PluginIssueProviderRegistryService>;
   const http = { get: () => Promise.resolve() };
   const task: Task = createTask({
     id: 't1',
@@ -93,10 +94,10 @@ describe('PluginIssueTransitionEffects', () => {
       state: 'New',
       assignee: 'Ada',
     });
-    const registry = jasmine.createSpyObj<PluginIssueProviderRegistryService>(
-      'Registry',
-      ['getProvider', 'getHumanReadableName'],
-    );
+    registry = jasmine.createSpyObj<PluginIssueProviderRegistryService>('Registry', [
+      'getProvider',
+      'getHumanReadableName',
+    ]);
     registry.getProvider.and.returnValue({
       pluginId: 'open-project-issue-provider',
       icon: 'open_project',
@@ -269,6 +270,18 @@ describe('PluginIssueTransitionEffects', () => {
     await settle();
 
     expect(transitions.transitionIssue).not.toHaveBeenCalled();
+  });
+
+  it('keeps handling later transitions when reading the provider throws', async () => {
+    setProvider({ host: 'h', transitionOnDone: '12' });
+    const provider = registry.getProvider('OPEN_PROJECT');
+    registry.getProvider.and.throwError('registry not ready');
+    await markDone();
+    expect(transitions.transitionIssue).not.toHaveBeenCalled();
+
+    registry.getProvider.and.returnValue(provider);
+    await markDone();
+    expect(transitions.transitionIssue).toHaveBeenCalledTimes(1);
   });
 
   it('reports a failed transition and keeps handling later ones', async () => {
