@@ -30,6 +30,7 @@ import { AppFeaturesConfig } from '../config/global-config.model';
   styleUrls: ['./metric.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   animations: [fadeAnimation],
+  providers: [ProjectMetricsService, AllTasksMetricsService],
   imports: [
     LazyChartComponent,
     DecimalPipe,

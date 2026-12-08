@@ -10,7 +10,7 @@ import { TaskService } from '../../tasks/task.service';
 import { DateService } from '../../../core/date/date.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { CdkDragDrop, CdkDragStart, DragRef } from '@angular/cdk/drag-drop';
 import { of } from 'rxjs';
 import { TaskCopy, TaskWithSubTasks } from '../../tasks/task.model';
@@ -77,8 +77,9 @@ describe('PlannerDayComponent', () => {
 
   const createRenderedComponent = (): ComponentFixture<PlannerDayComponent> => {
     TestBed.configureTestingModule({
-      imports: [PlannerDayComponent, TranslateModule.forRoot()],
+      imports: [PlannerDayComponent],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         { provide: TaskMultiDragService, useValue: createMultiDragStub() },
         { provide: PlannerGroupDropService, useValue: createGroupDropStub() },

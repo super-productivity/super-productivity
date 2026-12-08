@@ -10,7 +10,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { By } from '@angular/platform-browser';
 import { MatDialog } from '@angular/material/dialog';
 
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { provideMockStore } from '@ngrx/store/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { Store } from '@ngrx/store';
@@ -95,8 +95,9 @@ describe('HistoryComponent', () => {
     queryParams$.next({});
 
     await TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot(), HistoryComponent],
+      imports: [HistoryComponent],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           selectors: [
             { selector: selectTaskEntities, value: {} },

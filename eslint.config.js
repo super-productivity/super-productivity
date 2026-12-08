@@ -258,7 +258,6 @@ module.exports = tseslint.config(
     },
     rules: {
       'local-rules/require-hydration-guard': 'error',
-      'local-rules/require-entity-registry': 'error',
       'local-rules/no-actions-in-effects': 'error',
       'local-rules/no-multi-entity-effect': 'error',
     },

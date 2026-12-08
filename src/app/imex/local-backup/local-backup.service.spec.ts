@@ -1605,6 +1605,20 @@ describe('LocalBackupService', () => {
         expect(taskCountsInSlots(kv, ['backup', 'backup_prev'])).toEqual([40, 50]);
       });
 
+      it('leaves both slots alone while the state is unchanged, keeping the older generation', async () => {
+        localStorage.removeItem(LS.LAST_LOCAL_BACKUP);
+        kv.set('backup', JSON.stringify(makeState(10)));
+        kv.set('backup_prev', JSON.stringify(makeState(9)));
+
+        await runBackupCycles([makeState(10), makeState(10)]);
+
+        expect(seams()._nativeDbSave).not.toHaveBeenCalled();
+        expect(taskCountsInSlots(kv, ['backup', 'backup_prev'])).toEqual([10, 9]);
+        // An up-to-date backup still counts as a successful run.
+        expect(service.getLastBackupTime()).not.toBeNull();
+        localStorage.removeItem(LS.LAST_LOCAL_BACKUP);
+      });
+
       it('never promotes a corrupt primary over a good previous slot', async () => {
         kv.set('backup', '{half-written');
         kv.set('backup_prev', JSON.stringify(makeState(5)));
@@ -1646,6 +1660,21 @@ describe('LocalBackupService', () => {
             'super-productivity-backup.prev.json',
           ]),
         ).toEqual([5, 50]);
+      });
+
+      it('leaves both files alone while the state is unchanged', async () => {
+        files.set('super-productivity-backup.json', JSON.stringify(makeState(10)));
+        files.set('super-productivity-backup.prev.json', JSON.stringify(makeState(9)));
+
+        await runBackupCycles([makeState(10), makeState(10)]);
+
+        expect(seams()._writeIOSFile).not.toHaveBeenCalled();
+        expect(
+          taskCountsInSlots(files, [
+            'super-productivity-backup.json',
+            'super-productivity-backup.prev.json',
+          ]),
+        ).toEqual([10, 9]);
       });
 
       it('keeps the previous file when it exists but cannot be read', async () => {

@@ -11,7 +11,7 @@ import { SnackService } from '../../../../core/snack/snack.service';
 import { ProjectService } from '../../../project/project.service';
 import { GlobalConfigService } from '../../../config/global-config.service';
 import { TagService } from '../../../tag/tag.service';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { WorkContextService } from '../../../work-context/work-context.service';
 import { TaskFocusService } from '../../task-focus.service';
 import { LocaleDatePipe } from 'src/app/ui/pipes/locale-date.pipe';
@@ -105,12 +105,9 @@ describe('TaskContextMenuInnerComponent', () => {
     closeActiveTaskContextMenu = signal<(() => void) | null>(null);
 
     await TestBed.configureTestingModule({
-      imports: [
-        TaskContextMenuInnerComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [TaskContextMenuInnerComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         { provide: TaskService, useValue: taskService },
         { provide: TaskArchiveOrchestratorService, useValue: taskArchiveOrchestrator },

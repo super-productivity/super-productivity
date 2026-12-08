@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import {
   PlainspaceConnectDialogComponent,
@@ -38,12 +38,9 @@ describe('PlainspaceConnectDialogComponent', () => {
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [
-        PlainspaceConnectDialogComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [PlainspaceConnectDialogComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: MatDialogRef, useValue: dialogRef },
         { provide: MAT_DIALOG_DATA, useValue: data },
         { provide: PlainspaceAccountService, useValue: accountService },

@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideMockStore } from '@ngrx/store/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { ArchivedProjectsPageComponent } from './archived-projects-page.component';
@@ -28,12 +28,9 @@ describe('ArchivedProjectsPageComponent', () => {
     projectService = jasmine.createSpyObj('ProjectService', ['unarchive', 'reopen']);
 
     await TestBed.configureTestingModule({
-      imports: [
-        ArchivedProjectsPageComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [ArchivedProjectsPageComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideRouter([]),
         provideMockStore({
           selectors: [{ selector: selectArchivedProjectsSortedByTitle, value: projects }],

@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { DateAdapter } from '@angular/material/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, Subject, of } from 'rxjs';
 
 import { SnackService } from '../../../core/snack/snack.service';
@@ -139,8 +139,9 @@ describe('ActivityHeatmapComponent', () => {
     ]);
 
     TestBed.configureTestingModule({
-      imports: [ActivityHeatmapComponent, TranslateModule.forRoot()],
+      imports: [ActivityHeatmapComponent],
       providers: [
+        provideTranslateService(),
         {
           provide: DateAdapter,
           useValue: {

@@ -14,7 +14,7 @@ import { selectAllTasksWithSubTasks } from '../tasks/store/task.selectors';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { TagService } from '../tag/tag.service';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 import { DateService } from '../../core/date/date.service';
@@ -102,8 +102,8 @@ describe('WorkContextService - undoneTasks$ filtering', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           initialState: {
             workContext: {
@@ -605,8 +605,8 @@ describe('WorkContextService - getDoneTodayInArchive', () => {
     taskArchiveServiceMock = jasmine.createSpyObj('TaskArchiveService', ['loadYoung']);
 
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           initialState: {
             workContext: { activeId: TODAY_TAG.id, activeType: 'TAG' },
@@ -787,8 +787,8 @@ describe('WorkContextService - activeWorkContext$ distinctUntilChanged', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           initialState: {
             workContext: { activeId: TODAY_TAG.id, activeType: 'TAG' },
@@ -925,8 +925,8 @@ describe('WorkContextService - isTodayListSignal reactivity', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           initialState: {
             workContext: { activeId: TODAY_TAG.id, activeType: 'TAG' },
@@ -1023,8 +1023,8 @@ describe('WorkContextService - currentTheme$ wiring (#9139)', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           initialState: {
             workContext: { activeId: TODAY_TAG.id, activeType: 'TAG' },

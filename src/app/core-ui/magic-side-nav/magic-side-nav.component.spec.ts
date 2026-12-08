@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import { DragDropRegistry } from '@angular/cdk/drag-drop';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { By } from '@angular/platform-browser';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { EMPTY, of } from 'rxjs';
 
 import { MagicSideNavComponent } from './magic-side-nav.component';
@@ -73,8 +73,9 @@ describe('MagicSideNavComponent', () => {
     );
 
     await TestBed.configureTestingModule({
-      imports: [MagicSideNavComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [MagicSideNavComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         {
           provide: TaskMultiDragService,
           useValue: {

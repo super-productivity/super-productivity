@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { ScheduleTrayComponent } from './schedule-tray.component';
 import { ScheduleWeekDragService } from '../schedule-week/schedule-week-drag.service';
 import { ScheduleDayTray } from '../schedule.model';
@@ -59,8 +59,9 @@ describe('ScheduleTrayComponent', () => {
     matDialog = jasmine.createSpyObj('MatDialog', ['open']);
     isXs = signal(false);
     TestBed.configureTestingModule({
-      imports: [ScheduleTrayComponent, TranslateModule.forRoot()],
+      imports: [ScheduleTrayComponent],
       providers: [
+        provideTranslateService(),
         {
           provide: ScheduleWeekDragService,
           useValue: {

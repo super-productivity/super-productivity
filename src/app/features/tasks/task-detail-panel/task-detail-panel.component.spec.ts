@@ -14,7 +14,7 @@ import { DateTimeFormatService } from '../../../core/date-time-format/date-time-
 import { Store } from '@ngrx/store';
 import { MentionConfigService } from '../mention-config.service';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { MarkdownModule } from 'ngx-markdown';
 import { DEFAULT_TASK, TaskDetailTargetPanel, TaskWithSubTasks } from '../task.model';
 import { TaskDetailItemComponent } from './task-additional-info-item/task-detail-item.component';
@@ -103,14 +103,10 @@ describe('TaskDetailPanelComponent', () => {
     mockStore.pipe.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [
-        TaskDetailPanelComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-        MarkdownModule.forRoot(),
-      ],
+      imports: [TaskDetailPanelComponent, NoopAnimationsModule, MarkdownModule.forRoot()],
       schemas: [NO_ERRORS_SCHEMA],
       providers: [
+        provideTranslateService(),
         { provide: ClipboardImageService, useValue: mockClipboardImageService },
         { provide: TaskAttachmentService, useValue: mockAttachmentService },
         { provide: TaskService, useValue: mockTaskService },
