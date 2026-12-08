@@ -6,6 +6,7 @@ import {
   getTagIdsToMatch,
   isCriteriaUnreachableForNewTasks,
   matchesTaskCriteria,
+  sortTasks,
 } from './task-criteria';
 import {
   TASK_DATE_RULES,
@@ -433,5 +434,90 @@ describe('buildTaskComparator', () => {
       ]),
     });
     expect(ids(tasks.sort(cmp))).toEqual(['a', 'b', 'none']);
+  });
+});
+
+describe('sortTasks', () => {
+  const sortCtx = {
+    collator: new Intl.Collator('en', { sensitivity: 'base', numeric: true }),
+  };
+
+  for (const [key, dayField, timeField] of [
+    ['plannedDate', 'dueDay', 'dueWithTime'],
+    ['deadline', 'deadlineDay', 'deadlineWithTime'],
+  ] as const) {
+    for (const day of ['2026-03-08', '2026-03-29', '2026-10-25', '2026-11-01']) {
+      it(`preserves stable ${key} order around ${day} in either direction`, () => {
+        const tasks = Object.freeze(
+          [
+            mkTask({ id: 'none-a' }),
+            mkTask({ id: 'day-a', [dayField]: day, [timeField]: at(day, 48) }),
+            mkTask({ id: 'next', [timeField]: at(day, 24) }),
+            mkTask({ id: 'morning', [timeField]: at(day, 9) }),
+            mkTask({ id: 'day-b', [dayField]: day }),
+            mkTask({ id: 'none-b', [timeField]: 0 }),
+            mkTask({ id: 'previous', [timeField]: at(day, -1) }),
+            mkTask({
+              id: 'fallback',
+              [dayField]: 'not-a-date',
+              [timeField]: at(day, 12),
+            }),
+          ].map((task) => Object.freeze(task)),
+        );
+        const originalIds = tasks.map((task) => task.id);
+        const ascending = sortTasks(tasks, key, sortCtx);
+        const descending = sortTasks(tasks, key, sortCtx, -1);
+        expect(ascending.map((task) => task.id)).toEqual([
+          'previous',
+          'morning',
+          'fallback',
+          'day-a',
+          'day-b',
+          'next',
+          'none-a',
+          'none-b',
+        ]);
+        expect(descending.map((task) => task.id)).toEqual([
+          'none-a',
+          'none-b',
+          'next',
+          'day-a',
+          'day-b',
+          'fallback',
+          'morning',
+          'previous',
+        ]);
+        expect(ascending.every((task) => tasks.includes(task))).toBeTrue();
+        expect(tasks.map((task) => task.id)).toEqual(originalIds);
+      });
+    }
+  }
+
+  it('copies empty and single-item inputs without reading their date keys', () => {
+    const empty: TaskCopy[] = [];
+    const single = [mkTask({ dueDay: TODAY })];
+    const setHours = spyOn(Date.prototype, 'setHours').and.callThrough();
+    expect(sortTasks(empty, 'plannedDate', sortCtx)).toEqual([]);
+    expect(sortTasks(empty, 'plannedDate', sortCtx)).not.toBe(empty);
+    const result = sortTasks(single, 'plannedDate', sortCtx);
+    expect(result).not.toBe(single);
+    expect(result[0]).toBe(single[0]);
+    expect(setHours).not.toHaveBeenCalled();
+  });
+
+  it('keeps natural title ordering for non-date keys', () => {
+    const tasks = Object.freeze(
+      ['Task 10', 'task 2', 'Task 1'].map((title) => mkTask({ id: title, title })),
+    );
+    expect(sortTasks(tasks, 'title', sortCtx).map((task) => task.id)).toEqual([
+      'Task 1',
+      'task 2',
+      'Task 10',
+    ]);
+    expect(sortTasks(tasks, 'title', sortCtx, -1).map((task) => task.id)).toEqual([
+      'Task 10',
+      'task 2',
+      'Task 1',
+    ]);
   });
 });
