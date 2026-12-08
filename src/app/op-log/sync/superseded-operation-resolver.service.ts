@@ -33,6 +33,7 @@ import { uuidv7 } from '../../util/uuid-v7';
 import { CURRENT_SCHEMA_VERSION } from '../persistence/schema-migration.service';
 import {
   areCommutingSectionOperations,
+  isSectionDeleteAndMovePair,
   projectSectionReplayAgainstState,
   SectionReplayOrder,
   SectionReplayStateCompensation,
@@ -716,6 +717,22 @@ export class SupersededOperationResolverService {
                 `SupersededOperationResolverService: Cannot safely project SECTION ` +
                   `intent ${item.opId}: ${projection.reason}.`,
               );
+              // #11139: a move crossed by the delete of one of its sections that
+              // cannot be projected (e.g. the deleter re-filed the task into a
+              // third section) would fall back to entity LWW of the deleted
+              // section, which discards the move while this device keeps its
+              // placement: a silent divergence. Keep the stop this crossing
+              // showed before the delete commuted with the move.
+              const row = sectionReplayContext
+                ? this._findAppliedConflictRow(item, sectionReplayContext)
+                : undefined;
+              if (row && isSectionDeleteAndMovePair(row.op, item.op)) {
+                throw new UnsupportedMultiEntityConflictError(
+                  'local',
+                  item.op.actionType,
+                  getOpEntityIds(item.op).length,
+                );
+              }
             } else if (projection.kind === 'work-context-state') {
               projectedWorkContextState = projection;
             } else {
