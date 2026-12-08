@@ -107,6 +107,7 @@ export const SORT_OPTIONS: readonly { value: string; label: string }[] = [
   { value: 'estimate', label: T.F.BOARDS.FORM.SORT_BY_TIME_ESTIMATE },
   { value: 'timeSpent', label: T.F.TASK_VIEW.CUSTOMIZER.TIME_SPENT },
   { value: 'priority', label: T.F.TASK_VIEW.CUSTOMIZER.SORT_PRIORITY },
+  { value: 'project', label: T.F.TASK_VIEW.CUSTOMIZER.GROUP_PROJECT },
   { value: 'tag', label: T.F.TASK_VIEW.CUSTOMIZER.GROUP_TAG },
 ];
 

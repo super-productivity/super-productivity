@@ -20,6 +20,8 @@ The migration from [`docs/wiki`](../wiki/) is in progress.
 New and converted pages belong here.
 See the [documentation guide](../documentation-guide.md) for the workflow and checks, and the [diataxis skill](../../.agents/skills/diataxis/SKILL.md) for the writing method.
 
+Reference pages include [View project sorting](reference/view-project-sorting.md).
+
 ## Related
 
 - [Documentation guide](../documentation-guide.md) — repository-specific rules

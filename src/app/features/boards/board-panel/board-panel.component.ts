@@ -434,6 +434,8 @@ export class BoardPanelComponent implements TaskCardList, ViewTaskListHost {
             cmp: buildTaskComparator(sortKey, {
               collator: this._collator,
               tagRankById: sortKey === 'tag' ? this._tagRankById() : undefined,
+              projectById:
+                sortKey === 'project' ? this._viewCtx.projectById() : undefined,
             }),
             dir: panelCfg.sortDir === 'desc' ? -1 : 1,
           }

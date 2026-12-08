@@ -933,6 +933,20 @@ describe('panel sort keys', () => {
     expect('sortBy' in manual || 'sortKey' in manual).toBeFalse();
   });
 
+  it('restores project sorting after saving and reopening the editor', () => {
+    const board: BoardCfg = {
+      id: 'project-sort',
+      title: 'Projects',
+      cols: 1,
+      panels: [panel({ sortKey: 'project', sortDir: 'desc' })],
+    };
+    const saved = normalizeBoardForSave(toEditorModel(board));
+    expect(saved.panels[0].sortKey).toBe('project');
+    expect(saved.panels[0].sortBy).toBeUndefined();
+    expect(saved.panels[0].sortDir).toBe('desc');
+    expect<string | undefined>(getPanelSortKey(saved.panels[0])).toBe('project');
+  });
+
   it('reads sortBy first, so a sort picked on a released client wins', () => {
     expect(getPanelSortKey({ sortBy: 'created', sortKey: 'priority' })).toBe('created');
     expect(getPanelSortKey({ sortKey: 'priority' })).toBe('priority');

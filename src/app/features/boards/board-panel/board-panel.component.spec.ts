@@ -501,13 +501,17 @@ describe('BoardPanelComponent - Tag match mode, sort, inline-create computeds', 
       ...overrides,
     }) as TaskCopy;
 
-  const setup = async (tasks: TaskCopy[]): Promise<void> => {
+  const setup = async (
+    tasks: TaskCopy[],
+    projects$ = new BehaviorSubject([
+      { id: 'p1', title: 'Project 1', backlogTaskIds: [] as string[] },
+    ]),
+  ): Promise<void> => {
     actions$ = new ReplaySubject(1);
     const storeMock = {
       selectSignal: daySelectSignal,
       select: (selectorFn: any) => {
-        if (selectorFn === selectUnarchivedProjects)
-          return of([{ id: 'p1', backlogTaskIds: [] }]);
+        if (selectorFn === selectUnarchivedProjects) return projects$;
         if (selectorFn === selectAllTasksInActiveProjects) return of(tasks);
         return of([]);
       },
@@ -693,6 +697,48 @@ describe('BoardPanelComponent - Tag match mode, sort, inline-create computeds', 
       fixture.detectChanges();
 
       expect(component.additionalTaskFields().projectId).toBeUndefined();
+    });
+  });
+
+  describe('project sorting', () => {
+    it('updates on project rename and keeps manual ties in both directions', async () => {
+      const projects$ = new BehaviorSubject([
+        { id: 'p1', title: 'Project 10', backlogTaskIds: [] as string[] },
+        { id: 'p2', title: 'project 2', backlogTaskIds: [] as string[] },
+      ]);
+      await setup(
+        [
+          mkTask({ id: 'one', projectId: 'p1' }),
+          mkTask({ id: 'two', projectId: 'p2' }),
+          mkTask({ id: 'three', projectId: 'p2' }),
+        ],
+        projects$,
+      );
+      const panel = {
+        ...DEFAULT_PANEL_CFG,
+        taskIds: ['one', 'three', 'two'],
+        sortKey: 'project',
+        sortDir: 'asc' as const,
+      };
+      fixture.componentRef.setInput('panelCfg', panel);
+      fixture.detectChanges();
+      expect(component.tasks().map((t) => t.id)).toEqual(['three', 'two', 'one']);
+      expect(component.isManualOrder()).toBeFalse();
+
+      fixture.componentRef.setInput('panelCfg', { ...panel, sortDir: 'desc' });
+      fixture.detectChanges();
+      expect(component.tasks().map((t) => t.id)).toEqual(['one', 'three', 'two']);
+
+      projects$.next([
+        { id: 'p1', title: 'Project 1', backlogTaskIds: [] },
+        { id: 'p2', title: 'project 2', backlogTaskIds: [] },
+      ]);
+      fixture.detectChanges();
+      expect(component.tasks().map((t) => t.id)).toEqual(['three', 'two', 'one']);
+
+      fixture.componentRef.setInput('panelCfg', { ...panel, sortKey: undefined });
+      fixture.detectChanges();
+      expect(component.tasks().map((t) => t.id)).toEqual(['one', 'three', 'two']);
     });
   });
 

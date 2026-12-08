@@ -447,12 +447,14 @@ export type TaskSortKey =
   | 'estimate'
   | 'timeSpent'
   | 'priority'
+  | 'project'
   | 'tag';
 
 export interface TaskSortCtx {
   collator: Intl.Collator;
   /** Side-menu position per tag id (only needed for the `tag` key). */
   tagRankById?: ReadonlyMap<string, number>;
+  projectById?: ReadonlyMap<string, { readonly title: string }>;
 }
 
 /** A date-only value means "by the end of that day" for sorting (#9828). */
@@ -489,6 +491,15 @@ export const buildTaskComparator = (
   switch (key) {
     case 'title':
       return (a, b) => sortCtx.collator.compare(a.title || '', b.title || '');
+    case 'project':
+      return (a, b) => {
+        const aTitle = sortCtx.projectById?.get(a.projectId)?.title;
+        const bTitle = sortCtx.projectById?.get(b.projectId)?.title;
+        if (aTitle === undefined && bTitle === undefined) return 0;
+        if (aTitle === undefined) return 1;
+        if (bTitle === undefined) return -1;
+        return sortCtx.collator.compare(aTitle, bTitle);
+      };
     case 'created':
       return (a, b) => (a.created || 0) - (b.created || 0);
     case 'estimate':

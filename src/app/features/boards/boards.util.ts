@@ -40,6 +40,7 @@ const NEW_SORT_KEYS: ReadonlySet<string> = new Set<TaskSortKey>([
   'deadline',
   'timeSpent',
   'priority',
+  'project',
   'tag',
 ]);
 

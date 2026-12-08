@@ -395,6 +395,37 @@ describe('buildTaskComparator', () => {
     ]);
   });
 
+  it('sorts projects by name naturally, keeping missing projects last', () => {
+    const tasks = [
+      mkTask({ id: 'missing', projectId: 'missing' }),
+      mkTask({ id: 'ten', projectId: 'p10' }),
+      mkTask({ id: 'two', projectId: 'p2' }),
+      mkTask({ id: 'one', projectId: 'p1' }),
+    ];
+    const cmp = buildTaskComparator('project', {
+      ...sortCtx,
+      projectById: new Map([
+        ['p1', { title: 'Project 1' }],
+        ['p2', { title: 'project 2' }],
+        ['p10', { title: 'Project 10' }],
+      ]),
+    });
+    expect(ids(tasks.sort(cmp))).toEqual(['one', 'two', 'ten', 'missing']);
+  });
+
+  it('ties tasks with equal project names or unresolved projects', () => {
+    const cmp = buildTaskComparator('project', {
+      ...sortCtx,
+      projectById: new Map([
+        ['first', { title: 'Work' }],
+        ['second', { title: 'work' }],
+      ]),
+    });
+    expect(cmp(mkTask({ projectId: 'first' }), mkTask({ projectId: 'second' }))).toBe(0);
+    expect(cmp(mkTask({ projectId: 'missing' }), mkTask({ projectId: 'other' }))).toBe(0);
+    expect(buildTaskComparator('project', sortCtx)(mkTask({}), mkTask({}))).toBe(0);
+  });
+
   it('puts a date-only value at the end of its day and undated tasks last (#9828)', () => {
     const tasks = [
       mkTask({ id: 'none' }),
