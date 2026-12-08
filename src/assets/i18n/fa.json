@@ -476,7 +476,6 @@
         "ASSIGNEE": "وکیل",
         "AT": "در",
         "ATTACHMENTS": "پیوست",
-        "AUTHOR": "نویسنده",
         "CATEGORY": "رده",
         "COMPONENTS": "قطعات",
         "DESCRIPTION": "توضیحات",
@@ -493,8 +492,6 @@
         "STORY_POINTS": "نکات داستانی",
         "SUB_TASKS": "وظایف فرعی",
         "SUMMARY": "خلاصه",
-        "TIME_SPENT": "زمان صرف شده",
-        "TYPE": "نوع",
         "VERSION": "نسخه",
         "WORKLOG": "گزارش کار"
       },

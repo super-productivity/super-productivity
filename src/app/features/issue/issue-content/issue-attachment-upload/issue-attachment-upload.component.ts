@@ -1,9 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   inject,
   input,
-  output,
   signal,
 } from '@angular/core';
 import { MatButton } from '@angular/material/button';
@@ -16,7 +16,10 @@ import { PluginIssueProviderRegistryService } from '../../../../plugins/issue-pr
 import { T } from '../../../../t.const';
 import { getErrorTxt } from '../../../../util/get-error-text';
 import { TaskWithSubTasks } from '../../../tasks/task.model';
-import { IssueData } from '../../issue.model';
+import { IssueService } from '../../issue.service';
+
+const toUploadKey = (issueProviderId: string, issueId: string): string =>
+  `${issueProviderId}\n${issueId}`;
 
 /** Upload button for plugin issue providers that implement `uploadAttachment`. */
 @Component({
@@ -28,28 +31,41 @@ import { IssueData } from '../../issue.model';
 export class IssueAttachmentUploadComponent {
   private readonly _adapter = inject(PluginIssueProviderAdapterService);
   private readonly _registry = inject(PluginIssueProviderRegistryService);
+  private readonly _issueService = inject(IssueService);
   private readonly _snackService = inject(SnackService);
   protected readonly T = T;
 
   readonly task = input.required<TaskWithSubTasks>();
-  /** The issue as reloaded after an upload, so the panel shows the new attachment */
-  readonly issueReloaded = output<IssueData>();
 
-  protected readonly isUploading = signal(false);
+  // Keyed by issue: the task detail panel reuses this component when another
+  // task is selected, so an upload still running must not show (or block) there.
+  private readonly _uploadingKeys = signal<ReadonlySet<string>>(new Set());
+  protected readonly isUploading = computed(() => {
+    const { issueId, issueProviderId } = this.task();
+    return (
+      !!issueId &&
+      !!issueProviderId &&
+      this._uploadingKeys().has(toUploadKey(issueProviderId, issueId))
+    );
+  });
 
   async onFileSelected(event: Event): Promise<void> {
     const fileInput = event.target as HTMLInputElement;
     const file = fileInput.files?.[0];
+    // allows picking the same file again
+    fileInput.value = '';
     const { issueId, issueProviderId, issueType } = this.task();
     if (!file || !issueId || !issueProviderId || this.isUploading()) {
       return;
     }
-    this.isUploading.set(true);
+    const key = toUploadKey(issueProviderId, issueId);
+    this._setUploading(key, true);
     try {
       await this._adapter.uploadAttachment(issueProviderId, issueId, file);
       const issue = await this._adapter.getById(issueId, issueProviderId);
       if (issue) {
-        this.issueReloaded.emit(issue);
+        // goes only to views of this issue, whichever task is selected by now
+        this._issueService.emitIssueRefresh(issueProviderId, issueId, issue);
       }
     } catch (e) {
       this._snackService.open({
@@ -61,9 +77,19 @@ export class IssueAttachmentUploadComponent {
         },
       });
     } finally {
-      // allows picking the same file again
-      fileInput.value = '';
-      this.isUploading.set(false);
+      this._setUploading(key, false);
     }
+  }
+
+  private _setUploading(key: string, isUploading: boolean): void {
+    this._uploadingKeys.update((keys) => {
+      const next = new Set(keys);
+      if (isUploading) {
+        next.add(key);
+      } else {
+        next.delete(key);
+      }
+      return next;
+    });
   }
 }

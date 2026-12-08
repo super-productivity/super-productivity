@@ -476,7 +476,6 @@
         "ASSIGNEE": "Toegewezen aan",
         "AT": "om",
         "ATTACHMENTS": "Bijlagen",
-        "AUTHOR": "Auteur",
         "CATEGORY": "Categorie",
         "COMPONENTS": "Componenten",
         "DESCRIPTION": "Beschrijving",
@@ -493,8 +492,6 @@
         "STORY_POINTS": "Story Points",
         "SUB_TASKS": "Subtaken",
         "SUMMARY": "Samenvatting",
-        "TIME_SPENT": "Tijd besteed",
-        "TYPE": "Type",
         "VERSION": "Versie",
         "WORKLOG": "Werklog"
       },

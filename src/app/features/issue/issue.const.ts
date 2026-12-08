@@ -102,7 +102,9 @@ export const ISSUE_PROVIDER_DEFAULT_COMMON_CFG: Omit<
 // providers with the legacy fields avoids that repair: those clients see an
 // unconfigured provider (no time tracking or transitions), though their poll
 // still reports it as not configured while its tasks are in the current
-// context. A repair would leave the same values, so this cannot be avoided.
+// context (a repair would leave the same values). Mirroring host and token into
+// the legacy fields on every save would avoid that, at the cost of a second
+// copy of the token to keep in step; not worth it for a few releases.
 export const MIGRATED_PROVIDER_LEGACY_FIELDS: Partial<
   Record<MigratedIssueProviderKey, Readonly<Record<string, unknown>>>
 > = {

@@ -476,7 +476,6 @@
         "ASSIGNEE": "担当者",
         "AT": "で",
         "ATTACHMENTS": "添付 ファイル",
-        "AUTHOR": "著者",
         "CATEGORY": "カテゴリ",
         "COMPONENTS": "コンポーネント",
         "DESCRIPTION": "形容",
@@ -493,13 +492,11 @@
         "STORY_POINTS": "ストーリーポイント",
         "SUB_TASKS": "サブタスク",
         "SUMMARY": "概要",
-        "TIME_SPENT": "滞在時間",
-        "TYPE": "種類",
         "VERSION": "バージョン",
         "WORKLOG": "ワークログ"
       },
       "S": {
-        "TRANSITION_SUCCESS": "{{providerName}}：課題 {{issueKey}} を <strong>に設定 {{statusName}}</strong>",
+        "TRANSITION_SUCCESS": "{{providerName}}：課題 {{issueKey}} を <strong>{{statusName}}</strong> に設定しました",
         "AUTO_CREATE_FAILED": "課題の自動作成に失敗しました: {{errorMsg}}",
         "CONNECTION_FAILED": "接続に失敗しました",
         "CONNECTION_FAILED_WITH_ERROR": "接続に失敗しました: {{errorMsg}}",

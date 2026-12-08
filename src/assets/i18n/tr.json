@@ -476,7 +476,6 @@
         "ASSIGNEE": "Atanan",
         "AT": "üzerinde",
         "ATTACHMENTS": "Ekler",
-        "AUTHOR": "Yazar",
         "CATEGORY": "Kategori",
         "COMPONENTS": "Bileşenler",
         "DESCRIPTION": "Açıklama",
@@ -493,8 +492,6 @@
         "STORY_POINTS": "Hikaye Puanları",
         "SUB_TASKS": "Alt Görevler",
         "SUMMARY": "Özet",
-        "TIME_SPENT": "Geçen Zaman",
-        "TYPE": "Tür",
         "VERSION": "Sürüm",
         "WORKLOG": "Çalışma kaydı"
       },

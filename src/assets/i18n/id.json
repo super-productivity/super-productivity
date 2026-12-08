@@ -476,7 +476,6 @@
         "ASSIGNEE": "Penanggung jawab",
         "AT": "di",
         "ATTACHMENTS": "Lampiran",
-        "AUTHOR": "Penulis",
         "CATEGORY": "Kategori",
         "COMPONENTS": "Komponen",
         "DESCRIPTION": "Deskripsi",
@@ -493,8 +492,6 @@
         "STORY_POINTS": "Poin Cerita",
         "SUB_TASKS": "Subtugas",
         "SUMMARY": "Ringkasan",
-        "TIME_SPENT": "Waktu yang dihabiskan",
-        "TYPE": "Tipe",
         "VERSION": "Versi",
         "WORKLOG": "Catatan kerja"
       },

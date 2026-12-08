@@ -476,7 +476,6 @@
         "ASSIGNEE": "Bénéficiaire",
         "AT": "À",
         "ATTACHMENTS": "Pièces jointes",
-        "AUTHOR": "Auteur",
         "CATEGORY": "Catégorie",
         "COMPONENTS": "Composants",
         "DESCRIPTION": "Description",
@@ -493,8 +492,6 @@
         "STORY_POINTS": "Points d'histoire",
         "SUB_TASKS": "Sous-tâches",
         "SUMMARY": "Résumé",
-        "TIME_SPENT": "Temps passé",
-        "TYPE": "Type",
         "VERSION": "Version",
         "WORKLOG": "Journal de travail"
       },

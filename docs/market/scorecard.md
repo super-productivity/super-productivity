@@ -131,9 +131,9 @@ app's section below gives the reasons.
     not synced).
 12. **Collaboration:** only through Plainspace.
 13. **Developer integrations:**
-    - Built in: Jira, GitLab, OpenProject and CalDAV. Bundled plugins: GitHub,
-      Gitea/Forgejo, Linear, Redmine, Azure DevOps, ClickUp, Trello and Nextcloud
-      Deck.
+    - Built in: Jira and CalDAV. Bundled plugins: GitHub, GitLab, Gitea/Forgejo,
+      Linear, Redmine, Azure DevOps, ClickUp, Trello, Nextcloud Deck and
+      OpenProject.
     - Per-field two-way sync for the plugin providers and CalDAV. Jira can move
       an issue's status when a task starts or is done.
 14. **Consumer integrations:**

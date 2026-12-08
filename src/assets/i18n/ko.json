@@ -476,7 +476,6 @@
         "ASSIGNEE": "담당자",
         "AT": "에",
         "ATTACHMENTS": "첨부파일",
-        "AUTHOR": "저자",
         "CATEGORY": "범주",
         "COMPONENTS": "구성 요소",
         "DESCRIPTION": "설명",
@@ -493,8 +492,6 @@
         "STORY_POINTS": "스토리 포인트",
         "SUB_TASKS": "하위",
         "SUMMARY": "요약",
-        "TIME_SPENT": "소요 시간",
-        "TYPE": "유형",
         "VERSION": "버전",
         "WORKLOG": "작업 로그"
       },

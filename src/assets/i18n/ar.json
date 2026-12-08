@@ -476,7 +476,6 @@
         "ASSIGNEE": "المحال",
         "AT": "في",
         "ATTACHMENTS": "المرفقات",
-        "AUTHOR": "كاتب",
         "CATEGORY": "باب",
         "COMPONENTS": "مكونات",
         "DESCRIPTION": "وصف",
@@ -493,8 +492,6 @@
         "STORY_POINTS": "نقاط القصة",
         "SUB_TASKS": "الفرعيه",
         "SUMMARY": "ملخص",
-        "TIME_SPENT": "الوقت المستغرق",
-        "TYPE": "نوع",
         "VERSION": "الإصدار",
         "WORKLOG": "سجل العمل"
       },

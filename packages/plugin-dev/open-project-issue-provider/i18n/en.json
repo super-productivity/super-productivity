@@ -22,7 +22,7 @@
     "TRANSITION_DO_NOT": "Don't transition",
     "TRANSITION_ALWAYS_ASK": "Always open dialog",
     "IS_SET_PROGRESS_ON_TASK_DONE": "Set progress when completing a task",
-    "IS_SET_PROGRESS_ON_TASK_DONE_DESC": "Only when the work package is moved to a status on completion",
+    "IS_SET_PROGRESS_ON_TASK_DONE_DESC": "Only when the work package is moved to a status on completion. OpenProject accepts it only when it calculates progress from work, not from the status.",
     "PROGRESS_ON_DONE": "Progress in % (0–100)"
   },
   "DISPLAY": {

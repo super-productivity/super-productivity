@@ -476,7 +476,6 @@
         "ASSIGNEE": "Přiřazený",
         "AT": "v",
         "ATTACHMENTS": "Přílohy",
-        "AUTHOR": "Autor",
         "CATEGORY": "Kategorie",
         "COMPONENTS": "Komponenty",
         "DESCRIPTION": "Popis",
@@ -493,8 +492,6 @@
         "STORY_POINTS": "Story Body",
         "SUB_TASKS": "Podúkoly",
         "SUMMARY": "Shrnutí",
-        "TIME_SPENT": "Strávený čas",
-        "TYPE": "Typ",
         "VERSION": "Verze",
         "WORKLOG": "Pracovní protokol"
       },

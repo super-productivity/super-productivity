@@ -166,6 +166,16 @@ describe('OpenProject plugin - search and backlog', () => {
     }
   });
 
+  it('combines a search term with the scope filter', async () => {
+    const http = createHttp(() => collection());
+    await definition.searchIssues('fix', { ...cfg, scope: 'assigned-to-me' }, http);
+
+    expect(filtersOf(http)).toEqual([
+      { subjectOrId: { operator: '**', values: ['fix'] } },
+      { assignee: { operator: '=', values: ['me'] } },
+    ]);
+  });
+
   it('applies no scope filter without a scope', async () => {
     const http = createHttp(() => collection());
     await definition.searchIssues('', { ...cfg, scope: undefined }, http);
@@ -453,6 +463,30 @@ describe('OpenProject plugin - transitions', () => {
     });
   });
 
+  it('reads the current status from the embedded status first', async () => {
+    const http = createHttp(() =>
+      workPackage(12, { _embedded: { status: { id: 9, name: 'Closed' } } }),
+    );
+    const result = await transitions().transitionIssue('12', '9', cfg, http, {
+      trigger: 'done',
+    });
+
+    expect(result).toBeNull();
+    expect(http.patch).not.toHaveBeenCalled();
+  });
+
+  it('moves the work package of a host with a sub-path', async () => {
+    const http = createHttp(() => workPackage(12));
+    await transitions().transitionIssue('12', '7', { ...cfg, host: `${HOST}/op` }, http, {
+      trigger: 'start',
+    });
+
+    expect(http.patch).toHaveBeenCalledWith(`${HOST}/op/api/v3/work_packages/12`, {
+      lockVersion: 3,
+      _links: { status: { href: '/op/api/v3/statuses/7' } },
+    });
+  });
+
   it('changes nothing when the work package already has the status', async () => {
     const http = createHttp(() => workPackage(12));
     const result = await transitions().transitionIssue('12', '1', cfg, http, {
@@ -477,6 +511,21 @@ describe('OpenProject plugin - transitions', () => {
     expect((await bodyFor('done', progressCfg))['percentageDone']).toBe(90);
     expect(await bodyFor('start', progressCfg)).not.toHaveProperty('percentageDone');
     expect(await bodyFor('done', cfg)).not.toHaveProperty('percentageDone');
+  });
+
+  it('keeps the progress when the progress to set is left blank', async () => {
+    for (const progressOnDone of [undefined, '', '  ']) {
+      const http = createHttp(() => workPackage(12));
+      await transitions().transitionIssue(
+        '12',
+        '9',
+        { ...cfg, isSetProgressOnTaskDone: true, progressOnDone },
+        http,
+        { trigger: 'done' },
+      );
+
+      expect(http.patch.mock.calls[0][1]).not.toHaveProperty('percentageDone');
+    }
   });
 });
 
@@ -529,9 +578,31 @@ describe('OpenProject plugin - helpers', () => {
 
   it('clamps the progress to 0 to 100', () => {
     expect(mod.toProgress('55')).toBe(55);
+    expect(mod.toProgress('0')).toBe(0);
     expect(mod.toProgress(150)).toBe(100);
     expect(mod.toProgress(-3)).toBe(0);
-    expect(mod.toProgress(undefined)).toBe(0);
+  });
+
+  it('has no progress for a blank or unparsable value', () => {
+    for (const value of [undefined, null, '', ' ', 'abc']) {
+      expect(mod.toProgress(value)).toBeUndefined();
+    }
+  });
+
+  it('takes the start date as local midnight in any time zone', () => {
+    const originalTz = process.env.TZ;
+    try {
+      for (const tz of ['America/Los_Angeles', 'Pacific/Kiritimati', 'UTC']) {
+        process.env.TZ = tz;
+        const start = mod.dateToStart('2026-03-19')!;
+        const d = new Date(start);
+        expect([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()]).toEqual([
+          2026, 2, 19, 0,
+        ]);
+      }
+    } finally {
+      process.env.TZ = originalTz;
+    }
   });
 
   it('resolves API paths under the sub-path of the host', () => {

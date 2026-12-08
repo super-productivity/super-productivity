@@ -476,7 +476,6 @@
         "ASSIGNEE": "Assegnatario",
         "AT": "a",
         "ATTACHMENTS": "Allegati",
-        "AUTHOR": "Autore",
         "CATEGORY": "Categoria",
         "COMPONENTS": "Componenti",
         "DESCRIPTION": "Descrizione",
@@ -493,8 +492,6 @@
         "STORY_POINTS": "Punti storia",
         "SUB_TASKS": "Sotto-attività",
         "SUMMARY": "Riepilogo",
-        "TIME_SPENT": "Tempo impiegato",
-        "TYPE": "Tipo",
         "VERSION": "Versione",
         "WORKLOG": "Registro di lavoro"
       },

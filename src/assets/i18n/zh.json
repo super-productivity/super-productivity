@@ -476,7 +476,6 @@
         "ASSIGNEE": "负责人",
         "AT": "在",
         "ATTACHMENTS": "附件",
-        "AUTHOR": "作者",
         "CATEGORY": "类别",
         "COMPONENTS": "组件",
         "DESCRIPTION": "描述",
@@ -493,8 +492,6 @@
         "STORY_POINTS": "故事点",
         "SUB_TASKS": "子任务",
         "SUMMARY": "摘要",
-        "TIME_SPENT": "花费时间",
-        "TYPE": "类型",
         "VERSION": "版本",
         "WORKLOG": "工作日志"
       },

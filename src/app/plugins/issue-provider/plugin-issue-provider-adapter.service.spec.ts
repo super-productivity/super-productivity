@@ -644,6 +644,61 @@ describe('PluginIssueProviderAdapterService', () => {
       expect(result!.taskChanges.timeEstimate).toBe(7200000);
     });
 
+    describe('with a timeEstimate field mapping', () => {
+      const ESTIMATE_MAPPING: PluginFieldMapping = {
+        taskField: 'timeEstimate',
+        issueField: 'estimateHours',
+        defaultDirection: 'pullOnly',
+        toIssueValue: (v: unknown) => (v as number) / 3600000,
+        toTaskValue: (v: unknown) => (v as number) * 3600000,
+      };
+      const issue = {
+        id: 'ISS-5',
+        title: 'Issue',
+        lastUpdated: 2000,
+        timeEstimate: 7200000,
+        estimateHours: 3,
+      } as PluginIssue;
+
+      it('takes the estimate from the mapping on add', () => {
+        registrySpy.getProvider.and.returnValue(
+          createMockProvider({ fieldMappings: [ESTIMATE_MAPPING] }),
+        );
+
+        const result = service.getAddTaskDataForCfg(issue, mockPluginCfg);
+
+        expect(result.timeEstimate).toBe(3 * 3600000);
+      });
+
+      it('lets the mapping alone decide on refresh', async () => {
+        registrySpy.getProvider.and.returnValue(
+          createMockProvider({
+            getById: jasmine.createSpy('getById').and.resolveTo(issue),
+            fieldMappings: [ESTIMATE_MAPPING],
+          }),
+        );
+        storeSpy.select.and.returnValue(
+          of({
+            ...mockPluginCfg,
+            pluginConfig: { ...mockPluginConfig, twoWaySync: { timeEstimate: 'off' } },
+          } as IssueProviderPluginType),
+        );
+        const task = {
+          id: 'task-1',
+          issueId: 'ISS-5',
+          issueProviderId: PROVIDER_ID,
+          issueLastUpdated: 1000,
+          timeEstimate: 3600000,
+          issueLastSyncedValues: { estimateHours: 1 },
+        } as unknown as Task;
+
+        const result = await service.getFreshDataForIssueTask(task);
+
+        // direction off: neither the mapping nor the base timeEstimate writes it
+        expect(Object.keys(result!.taskChanges)).not.toContain('timeEstimate');
+      });
+    });
+
     it('keeps the task estimate when the issue has none', async () => {
       const provider = createMockProvider({
         getById: jasmine

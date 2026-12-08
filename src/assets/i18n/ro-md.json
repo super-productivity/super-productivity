@@ -476,7 +476,6 @@
         "ASSIGNEE": "Asignat lui",
         "AT": "la",
         "ATTACHMENTS": "Atașamente",
-        "AUTHOR": "Autor",
         "CATEGORY": "Categorie",
         "COMPONENTS": "Componente",
         "DESCRIPTION": "Descriere",
@@ -493,8 +492,6 @@
         "STORY_POINTS": "Story Points",
         "SUB_TASKS": "Subsarcini",
         "SUMMARY": "Sumar",
-        "TIME_SPENT": "Timp petrecut",
-        "TYPE": "Tip",
         "VERSION": "Versiune",
         "WORKLOG": "Jurnal de lucru"
       },

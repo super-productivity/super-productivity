@@ -476,7 +476,6 @@
         "ASSIGNEE": "Виконавець",
         "AT": "в",
         "ATTACHMENTS": "Вкладення",
-        "AUTHOR": "Автор",
         "CATEGORY": "Категорія",
         "COMPONENTS": "Компоненти",
         "DESCRIPTION": "Опис",
@@ -493,8 +492,6 @@
         "STORY_POINTS": "Story Points",
         "SUB_TASKS": "Підзавдання",
         "SUMMARY": "Підсумок",
-        "TIME_SPENT": "Витрачений час",
-        "TYPE": "Тип",
         "VERSION": "Версія",
         "WORKLOG": "Робочий журнал"
       },
