@@ -1,4 +1,3 @@
-import { IValidation } from 'typia';
 import type {
   SyncFileHeadShape,
   SyncFilePrefixInvalidPrefixDetails,
@@ -38,32 +37,6 @@ export {
 } from '@sp/sync-providers/errors';
 
 export const extractErrorMessage = packageExtractErrorMessage;
-
-const getValidationErrors = (
-  validationResult?: IValidation<unknown>,
-): IValidation.IError[] | undefined => {
-  if (
-    validationResult &&
-    typeof validationResult === 'object' &&
-    'errors' in validationResult &&
-    Array.isArray(validationResult.errors)
-  ) {
-    return validationResult.errors as IValidation.IError[];
-  }
-  return undefined;
-};
-
-/**
- * Typia's IError carries the offending `value` — a task title, note body,
- * project name. `additionalLog` on the classes below renders into the global
- * error alert and the prefilled GitHub issue body, so keep only the
- * schema-derived parts (rule: never log user content). `path`/`expected` are
- * what a maintainer needs to locate the failing field anyway.
- */
-const stripValidationErrorValues = (
-  errors: IValidation.IError[],
-): { path: string; expected: string }[] =>
-  errors.map((e) => ({ path: e.path, expected: e.expected }));
 
 // AdditionalLogErrorBase is provided by @sp/sync-providers (without the
 // previous constructor-time logging side effect). The remaining app-only
@@ -117,14 +90,6 @@ export class LocalDataConflictError extends Error {
 export class OwnUploadsMissingConflictError extends LocalDataConflictError {
   override name = 'OwnUploadsMissingConflictError';
   override readonly conflictReason = ConflictReason.OwnUploadsMissing;
-}
-
-export class SyncAlreadyInProgressError extends Error {
-  override name = 'SyncAlreadyInProgressError';
-
-  constructor() {
-    super('Sync already in progress');
-  }
 }
 
 export class LockAcquisitionTimeoutError extends Error {
@@ -398,36 +363,6 @@ export class JsonParseError extends Error {
 }
 
 // --------------MODEL AND DB ERRORS--------------
-export class CanNotMigrateMajorDownError extends AdditionalLogErrorBase {
-  override name = 'CanNotMigrateMajorDownError';
-}
-
-export class ModelValidationError extends Error {
-  override name = 'ModelValidationError';
-  additionalLog?: string;
-
-  constructor(params: {
-    id: string;
-    data: unknown;
-    validationResult?: IValidation<unknown>;
-    e?: unknown;
-  }) {
-    super('ModelValidationError');
-
-    if (params.validationResult) {
-      try {
-        const errors = getValidationErrors(params.validationResult);
-        if (errors) {
-          const str = JSON.stringify(stripValidationErrorValues(errors));
-          this.additionalLog = `Model: ${params.id}, Errors: ${str.substring(0, 400)}`;
-        }
-      } catch {
-        // Ignore stringification errors
-      }
-    }
-  }
-}
-
 /**
  * A backup import refused because its data is invalid and repair cannot fix it,
  * so importing would persist and broadcast state every client rejects (#8279).
@@ -438,43 +373,6 @@ export class BackupRepairFailedError extends Error {
 
   constructor() {
     super('Data validation failed and repair not possible');
-  }
-}
-
-export class DataValidationFailedError extends Error {
-  override name = 'DataValidationFailedError';
-  additionalLog?: string;
-
-  constructor(validationResult: IValidation<unknown>) {
-    const errorSummary = DataValidationFailedError._buildErrorSummary(validationResult);
-    super(errorSummary);
-
-    try {
-      const errors = getValidationErrors(validationResult);
-      if (errors) {
-        const str = JSON.stringify(stripValidationErrorValues(errors));
-        this.additionalLog = str.substring(0, 400);
-      }
-    } catch {
-      // Ignore stringification errors
-    }
-  }
-
-  private static _buildErrorSummary(validationResult: IValidation<unknown>): string {
-    try {
-      const errors = getValidationErrors(validationResult);
-      if (errors) {
-        const paths = errors
-          .slice(0, 3)
-          .map((e) => e.path)
-          .join(', ');
-        const suffix = errors.length > 3 ? ` (+${errors.length - 3} more)` : '';
-        return `Validation failed at: ${paths}${suffix}`;
-      }
-    } catch {
-      // Fall through to default message
-    }
-    return 'Data validation failed';
   }
 }
 
