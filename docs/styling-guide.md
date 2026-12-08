@@ -7,7 +7,7 @@
 - **Check `src/app/ui/` first** before creating new styled elements — 40+ reusable components exist.
 - **Component SCSS should be minimal** — shared styles belong in `src/styles/components/` or as a mixin.
 - **Material overlay components** (menus, dialogs, tooltips) render outside component scope — style them in `src/styles/components/` and add a comment in the component pointing there.
-- **Floating layers share one surface, edge and radius** — dialogs, menus, select and autocomplete panels and date pickers take `--surface-floating`, a hairline plus elevation shadow, and the radius scale from Material's own container tokens in `src/styles/components/_overwrite-material.scss`. Don't set a background, radius or shadow on an individual dialog or menu.
+- **Floating layers share one surface, edge and radius** — dialogs, menus, select and autocomplete panels and date pickers take `--surface-floating`, a hairline plus elevation shadow, and the radius scale from Material's own container tokens in `src/styles/components/_overwrite-material.scss`. Don't set a background, radius or shadow on an individual dialog or menu from a component; exceptions (fullscreen dialogs) live in that shared file, and themes restyle through the tokens.
 - **Only reference custom properties that can reach the rule** — a `var(--x)` whose `--x` is undeclared, or declared only inside some component's `:host`, silently voids the whole declaration. Enforced across SCSS, theme CSS and inline `styles:`/`[ngStyle]` by `npm run lint:css-vars` (`tools/check-css-vars.js`), which explains the fix when it fails.
 
 ## Anti-Patterns

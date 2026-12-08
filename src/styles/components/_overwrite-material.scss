@@ -164,9 +164,10 @@ body.isDarkTheme {
   --calendar-hover-bg: color-mix(in srgb, var(--c-primary) 20%, transparent);
 }
 
-// Material's own active-label rule ties the one below on specificity and is
-// injected later, so the theme primary used to win. Feed its tokens instead;
-// `:root` matches the specificity of `.isDarkTheme .mat-mdc-tab-group`.
+// Material's own active-label rule is injected after this stylesheet, so a
+// colour rule here loses the specificity tie and the theme primary used to
+// win. Feed its tokens instead; `:root` matches the specificity of
+// `.isDarkTheme .mat-mdc-tab-group`.
 :root .mat-mdc-tab-group,
 :root .mat-mdc-tab-nav-bar {
   --mat-tab-active-label-text-color: var(--mat-tab-header-active-label-text-color);
@@ -182,11 +183,6 @@ body.isDarkTheme {
 // Apply tab colors explicitly to tab components
 .mat-mdc-tab-group,
 .mat-mdc-tab-nav-bar {
-  // Active tab label color
-  .mdc-tab--active .mdc-tab__text-label {
-    color: var(--mat-tab-header-active-label-text-color);
-  }
-
   // Active tab indicator (underline)
   .mdc-tab-indicator--active .mdc-tab-indicator__content--underline {
     border-color: var(--mdc-tab-indicator-active-indicator-color);
@@ -757,9 +753,8 @@ body .mat-mdc-button-base .mat-icon {
 // Opt-in via `<mat-menu class="mat-menu-grouped">` for long action menus whose
 // items are split into groups by unconditional `<mat-divider>`s and wrap icon +
 // label in `.menuItemLeft`. Quiet 20px icons (same as the quick-access rows) let
-// the labels lead; Material's default tracking is wider than the app's text.
+// the labels lead.
 .mat-mdc-menu-panel.mat-menu-grouped {
-  --mat-menu-item-label-text-tracking: normal;
   --mat-menu-item-icon-color: var(--text-color-muted);
   // One color for the group dividers, from the theme's ink: a theme's divider
   // color is made for the page, and some (dracula, catppuccin) vanish on a
