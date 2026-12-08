@@ -55,32 +55,6 @@ $tabs-wrap-below: 640px;
     --mat-button-protected-label-text-tracking: var(--letter-spacing-normal);
     --mat-button-outlined-label-text-tracking: var(--letter-spacing-normal);
     --mat-button-tonal-label-text-tracking: var(--letter-spacing-normal);
-    --mat-tab-header-inactive-label-text-color: var(--text-color-less-intense);
-
-    // Prevent focus-induced scroll jumps: Material tab body containers default to
-    // overflow:auto/hidden, which makes the browser's focus-scrolling algorithm
-    // treat them as scroll boundaries and reset the parent scroll position.
-    ::ng-deep .mat-mdc-tab-body-wrapper,
-    ::ng-deep .mat-mdc-tab-body-active,
-    ::ng-deep .mat-mdc-tab-body-content {
-      overflow: visible !important;
-    }
-
-    ::ng-deep .mat-mdc-tab-header {
-      border-bottom: 1px solid var(--divider-color);
-      margin-bottom: var(--s2);
-    }
-
-    ::ng-deep .mat-mdc-tab {
-      min-width: 0;
-      padding: 0 calc(var(--s) * 1.5);
-      border-radius: var(--card-border-radius) var(--card-border-radius) 0 0;
-      transition: background-color var(--transition-fast);
-
-      &.mdc-tab--active {
-        background-color: var(--state-selected);
-      }
-    }
 
     // Icons alone didn't tell users which tab is which, so the label always
     // shows. Sized by the page width (not the window), as the side nav eats
@@ -109,15 +83,6 @@ $tabs-wrap-below: 640px;
     }
 
     @container main-content (max-width: #{$tabs-wrap-below - 1}) {
-      ::ng-deep .mat-mdc-tab {
-        // Set on the tab itself: the theme re-declares the token there. Auto
-        // height lets a 3-line translation grow the strip instead of clipping.
-        --mat-tab-container-height: auto;
-        padding: var(--s-half);
-        // Top-align so icons stay on one row when only some labels grow.
-        align-items: flex-start;
-      }
-
       .tab-label-content {
         justify-content: flex-start;
         // Room for the icon plus two label lines, so every icon sits on the
@@ -165,15 +130,6 @@ $tabs-wrap-below: 640px;
 
     .md-title {
       margin-top: 0;
-    }
-
-    ::ng-deep .collapsible-header {
-      border-bottom: 1px solid transparent;
-    }
-
-    ::ng-deep .isExpanded .collapsible-header {
-      font-weight: var(--font-weight-semibold);
-      border-color: var(--extra-border-color);
     }
   }
 
@@ -293,23 +249,6 @@ $tabs-wrap-below: 640px;
       vertical-align: middle;
       margin-left: var(--s-quarter);
       opacity: var(--muted-alpha);
-    }
-  }
-}
-
-:host .config-section ::ng-deep {
-  .collapsible-header {
-    font-size: var(--font-size-lg);
-    line-height: var(--line-height-snug);
-    margin-top: 0;
-    padding: var(--s) var(--s2);
-  }
-
-  .collapsible-panel {
-    overflow: visible;
-
-    > * {
-      padding: 0 var(--s2);
     }
   }
 }

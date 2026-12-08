@@ -84,28 +84,6 @@
   display: block;
 }
 
-$this-panel-padding-left-right: 12px;
-
-:host ::ng-deep .collapsible-header {
-  font-size: 16px;
-  margin-top: 0;
-  padding: 10px $this-panel-padding-left-right;
-}
-
-:host ::ng-deep .collapsible-panel {
-  //border-top: 1px solid black;
-  overflow: visible;
-
-  > * {
-    // for help icon positioning
-    // does not work because of translate on the slide down ani element
-    // position: static;
-
-    // add a padding
-    padding: 0 $this-panel-padding-left-right;
-  }
-}
-
 // Help is about the open section; a closed one stays a plain row.
 collapsible:not(.isExpanded) .help-toggle {
   display: none;

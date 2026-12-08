@@ -26,6 +26,23 @@ import { CollapsibleComponent } from './collapsible.component';
       [title]="'Non-Group'"
       [isGroup]="false"
     ></collapsible>
+    <collapsible
+      class="header-actions-on-hover"
+      [title]="'Hover Actions'"
+    >
+      <button
+        actions
+        mat-icon-button
+        class="hover-action-btn"
+      ></button>
+    </collapsible>
+    <collapsible
+      class="card-section"
+      [title]="'Card Section'"
+      [isExpanded]="true"
+    >
+      <div class="card-body">Body</div>
+    </collapsible>
   `,
   imports: [CollapsibleComponent],
 })
@@ -173,11 +190,35 @@ describe('CollapsibleComponent', () => {
   });
 
   it('makes every header a keyboard button, groups or not', () => {
-    headerElements.forEach((header) => {
+    headerElements.slice(0, 3).forEach((header) => {
       expect(header.getAttribute('tabindex')).toBe('0');
       expect(header.getAttribute('role')).toBe('button');
       expect(header.getAttribute('aria-expanded')).toBe('false');
     });
+    expect(headerElements[4].getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('hides projected mat-icon-button actions until hovered or focused, unless touch-only', () => {
+    const hoverActionBtn: HTMLElement =
+      fixture.nativeElement.querySelector('.hover-action-btn');
+
+    expect(getComputedStyle(hoverActionBtn).opacity).toBe('0');
+
+    document.body.classList.add('isTouchOnly');
+    try {
+      expect(getComputedStyle(hoverActionBtn).opacity).toBe('1');
+    } finally {
+      document.body.classList.remove('isTouchOnly');
+    }
+  });
+
+  it('allows panel overflow on expanded card-section collapsibles', () => {
+    const cardHost: HTMLElement = fixture.nativeElement.querySelector(
+      'collapsible.card-section',
+    );
+    const panel: HTMLElement = cardHost.querySelector('.collapsible-panel')!;
+
+    expect(getComputedStyle(panel).overflow).toBe('visible');
   });
 
   it('should toggle a non-group collapsible with Enter and Space', () => {

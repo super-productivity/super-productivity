@@ -155,7 +155,9 @@
   <mat-tab-group
     (selectedIndexChange)="onTabIndexChange($event)"
     [selectedIndex]="selectedTabIndex"
-    class="tabs"
+    class="tabs mat-tabs-page"
+    mat-align-tabs="center"
+    [mat-stretch-tabs]="false"
     dynamicHeight
   >
     <mat-tab [label]="'1. ' + (T.PDS.REVIEW_TASKS | translate)">

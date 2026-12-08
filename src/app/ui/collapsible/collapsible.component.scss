@@ -53,6 +53,54 @@
   color: var(--text-color);
 }
 
+// Opt-in for header icon-button actions (a section's "+" and menu) that would
+// crowd long lists: hidden until the section is hovered or holds focus.
+// Direct children only, so buttons inside the panel are never affected.
+:host(.header-actions-on-hover) > .collapsible-header {
+  --mat-icon-button-icon-color: var(--text-color-muted);
+
+  > ::ng-deep [mat-icon-button] {
+    opacity: 0;
+    transition: opacity var(--transition-duration-m) ease;
+  }
+}
+
+:host(.header-actions-on-hover:hover),
+:host(.header-actions-on-hover:focus-within) {
+  > .collapsible-header > ::ng-deep [mat-icon-button] {
+    opacity: 1;
+  }
+}
+
+// Touch-only devices have no hover: keep the actions visible.
+:host-context(.isTouchOnly) > .collapsible-header > ::ng-deep [mat-icon-button] {
+  opacity: 1;
+  transition: none;
+}
+
+// Card sections (a settings card): the heading leads the card's content, and
+// the projected content shares the header's inline padding.
+:host(.card-section) > .collapsible-header {
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-snug);
+  padding: var(--s) var(--s2);
+  border-bottom: 1px solid transparent;
+}
+
+:host(.card-section.isExpanded) > .collapsible-header {
+  font-weight: var(--font-weight-semibold);
+  border-bottom-color: var(--divider-color);
+}
+
+:host(.card-section) > .collapsible-panel {
+  overflow: visible;
+
+  // Projected content does not carry this component's encapsulation.
+  > ::ng-deep * {
+    padding: 0 var(--s2);
+  }
+}
+
 :host(.hasCount) .collapsible-title {
   flex-grow: 0;
 }
