@@ -34,7 +34,7 @@ import { Store } from '@ngrx/store';
 import { selectSyncConfig } from '../../features/config/store/global-config.reducer';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { selectEnabledIssueProviders } from '../../features/issue/store/issue-provider.selectors';
-import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
+import { isInternetNeeded } from './needs-internet.util';
 import { IPC } from '../../../../electron/shared-with-frontend/ipc-events.const';
 import { environment } from '../../../environments/environment';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
@@ -432,13 +432,9 @@ export class StartupService {
       this._store.select(selectSyncConfig),
       this._store.select(selectEnabledIssueProviders),
     ]).pipe(
-      map(([syncConfig, enabledIssueProviders]) => {
-        const hasCloudSync =
-          syncConfig.syncProvider !== null &&
-          syncConfig.syncProvider !== SyncProviderId.LocalFile;
-        const hasIssueProviders = enabledIssueProviders.length > 0;
-        return hasCloudSync || hasIssueProviders;
-      }),
+      map(([syncConfig, enabledIssueProviders]) =>
+        isInternetNeeded(syncConfig, enabledIssueProviders.length),
+      ),
     );
 
     combineLatest([isOnline$, needsInternet$]).subscribe(([isOnline, needsInternet]) => {
