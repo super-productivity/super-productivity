@@ -3,7 +3,7 @@ import { T } from '../../t.const';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { SyncCycleGuardService } from '../../op-log/sync/sync-cycle-guard.service';
 import { SYNC_WAIT_TIMEOUT_MS } from './sync.const';
-import { BehaviorSubject, firstValueFrom, of } from 'rxjs';
+import { BehaviorSubject, firstValueFrom, map, of } from 'rxjs';
 import { SyncWrapperService } from './sync-wrapper.service';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
 import { OperationLogSyncService } from '../../op-log/sync/operation-log-sync.service';
@@ -90,6 +90,7 @@ describe('SyncWrapperService', () => {
     overrides: Record<string, unknown> = {},
   ): { sync: any } => ({
     sync: {
+      isEnabled: true,
       syncProvider: provider,
       syncInterval: 60000,
       isManualSyncOnly: false,
@@ -122,6 +123,11 @@ describe('SyncWrapperService', () => {
       {
         syncStatus$: of('SYNCED'),
         isProviderReady$: of(true),
+        // Like the real manager (`cfg.isEnabled ? provider : null`): no active
+        // provider while sync is disabled, including a config without the flag.
+        activeProviderId$: configSubject.pipe(
+          map((cfg) => (cfg.sync.isEnabled ? cfg.sync.syncProvider : null)),
+        ),
         isSyncInProgress: false,
         syncEpoch: 0,
       },
@@ -672,6 +678,24 @@ describe('SyncWrapperService', () => {
       expect(mockSuperSyncWsService.disconnect).toHaveBeenCalled();
     });
 
+    it('should disconnect websocket when sync is disabled with SuperSync still selected', async () => {
+      configSubject.next(
+        createMockSyncConfig(SyncProviderId.SuperSync, { isEnabled: true }),
+      );
+      await Promise.resolve();
+      mockWsDownloadService.stop.calls.reset();
+      mockSuperSyncWsService.disconnect.calls.reset();
+
+      configSubject.next(
+        createMockSyncConfig(SyncProviderId.SuperSync, { isEnabled: false }),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(mockWsDownloadService.stop).toHaveBeenCalled();
+      expect(mockSuperSyncWsService.disconnect).toHaveBeenCalled();
+    });
+
     it('should close the websocket only after the presence stop frame flushed', async () => {
       const presence = TestBed.inject(
         TrackingPresenceService,
@@ -734,6 +758,31 @@ describe('SyncWrapperService', () => {
       await Promise.resolve();
 
       expect(mockProviderManager.getProviderById).not.toHaveBeenCalled();
+    });
+
+    it('should no-op connectWebSocket when sync is disabled with SuperSync still selected', async () => {
+      const mockProvider = {
+        getWebSocketParams: jasmine.createSpy().and.returnValue(
+          Promise.resolve({
+            baseUrl: 'https://sync.example.com',
+            accessToken: 'token-123',
+          }),
+        ),
+      };
+      mockProviderManager.getProviderById.and.returnValue(
+        Promise.resolve(mockProvider as unknown as SyncProviderBase<SyncProviderId>),
+      );
+      configSubject.next(
+        createMockSyncConfig(SyncProviderId.SuperSync, { isEnabled: false }),
+      );
+
+      await service.connectWebSocket();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(mockProvider.getWebSocketParams).not.toHaveBeenCalled();
+      expect(mockSuperSyncWsService.connect).not.toHaveBeenCalled();
+      expect(mockWsDownloadService.start).not.toHaveBeenCalled();
     });
 
     it('should no-op connectWebSocket when getWebSocketParams returns null', async () => {
