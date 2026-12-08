@@ -9,6 +9,139 @@
   --calendar-hover-bg: color-mix(in srgb, var(--c-primary) 35%, transparent);
 }
 
+// TYPOGRAPHY
+// ----------
+// Material's M2 type scale tracks text 0.1–0.5px wider than the app's own, so
+// inputs, options, dialog copy and tooltips read as a different typeface from
+// the page around them. Material declares these tokens on `html`; a value on
+// `body` is the nearer declaration and wins without a specificity fight.
+$normal-tracking-tokens: (
+  'bottom-sheet-container-text',
+  'button-toggle-label-text',
+  'card-subtitle-text',
+  'card-title-text',
+  'checkbox-label-text',
+  'dialog-supporting-text',
+  'expansion-container-text',
+  'fab-extended-label-text',
+  'form-field-container-text',
+  'form-field-filled-label-text',
+  'form-field-outlined-label-text',
+  'form-field-subscript-text',
+  'list-list-item-label-text',
+  'list-list-item-supporting-text',
+  'list-list-item-trailing-supporting-text',
+  'menu-item-label-text',
+  'optgroup-label-text',
+  'option-label-text',
+  'paginator-container-text',
+  'radio-label-text',
+  'select-trigger-text',
+  'slider-label-label-text',
+  'table-footer-supporting-text',
+  'table-header-headline',
+  'table-row-item-label-text',
+  'toolbar-title-text',
+  'tooltip-supporting-text'
+);
+
+body {
+  @each $token in $normal-tracking-tokens {
+    --mat-#{$token}-tracking: var(--letter-spacing-normal);
+  }
+
+  // Dialog titles are headings: same weight and tracking as h1–h6 in page.scss.
+  --mat-dialog-subhead-weight: var(--font-weight-semibold);
+  --mat-dialog-subhead-tracking: var(--letter-spacing-tight);
+}
+
+// These two are re-declared by Material on the component itself.
+body .mat-mdc-slide-toggle {
+  --mat-slide-toggle-label-text-tracking: var(--letter-spacing-normal);
+}
+
+body .mat-mdc-standard-chip {
+  --mat-chip-label-text-tracking: var(--letter-spacing-normal);
+}
+
+// FLOATING SURFACES
+// -----------------
+// Dialogs, menus, select and autocomplete panels and date pickers share one
+// surface, edge and radius scale in place of Material's M2 defaults (#424242
+// in dark, 4px corners, three stacked shadows). Tokens only, so a theme that
+// styles these elements directly still wins. Material declares the color
+// tokens on `html` (light) and `.isDarkTheme` (dark), hence both selectors.
+// The hairline keeps the edge readable where the shadow has little to work
+// with: dark mode, and a white panel over a white card.
+$floating-edge: 0 0 0 1px rgba(var(--ink-on-channel), var(--border-alpha));
+
+body,
+body.isDarkTheme {
+  --mat-dialog-container-color: var(--surface-floating);
+  --mat-menu-container-color: var(--surface-floating);
+  --mat-select-panel-background-color: var(--surface-floating);
+  --mat-autocomplete-background-color: var(--surface-floating);
+  --mat-datepicker-calendar-container-background-color: var(--surface-floating);
+
+  --mat-dialog-container-elevation-shadow:
+    #{$floating-edge}, var(--whiteframe-shadow-24dp);
+  --mat-menu-container-elevation-shadow: #{$floating-edge}, var(--whiteframe-shadow-8dp);
+  --mat-select-container-elevation-shadow:
+    #{$floating-edge}, var(--whiteframe-shadow-8dp);
+  --mat-autocomplete-container-elevation-shadow:
+    #{$floating-edge}, var(--whiteframe-shadow-8dp);
+  --mat-datepicker-calendar-container-elevation-shadow:
+    #{$floating-edge}, var(--whiteframe-shadow-8dp);
+  --mat-datepicker-calendar-container-touch-elevation-shadow:
+    #{$floating-edge}, var(--whiteframe-shadow-24dp);
+
+  --mat-dialog-container-shape: var(--radius-lg);
+  --mat-menu-container-shape: var(--radius-md);
+  --mat-autocomplete-container-shape: var(--radius-md);
+  --mat-datepicker-calendar-container-shape: var(--radius-md);
+  --mat-datepicker-calendar-container-touch-shape: var(--radius-lg);
+  --mat-snack-bar-container-shape: var(--radius-md);
+  --mat-tooltip-container-shape: var(--radius-sm);
+
+  // Dialog copy is the message, not a caption: Material's 54% black sits at
+  // the AA floor and reads as disabled.
+  --mat-dialog-supporting-text-color: var(--text-color);
+}
+
+// The select panel has no shape token and squares off the edge that touches
+// its field, which notches against the app's fully rounded fields. Round it
+// like a menu and let it float just clear of the trigger, above or below.
+body .cdk-overlay-pane div.mat-mdc-select-panel {
+  border-radius: var(--radius-md);
+  margin-block: var(--s-half);
+}
+
+// Material inverts snack bars and tooltips, which makes them pure white in
+// dark mode: the brightest thing on screen. Keep them a dark chip in both
+// modes instead — Material's own #424242 in light, a raised surface in dark,
+// one step above the floating layers they can appear over.
+body.isDarkTheme {
+  --mat-snack-bar-container-color: color-mix(
+    in srgb,
+    rgb(var(--ink-on-channel)) 14%,
+    var(--surface-2)
+  );
+  // Most-intense, not --text-color: some themes mute their body text, and on
+  // this mid-tone chip that drops the message close to the AA floor.
+  --mat-snack-bar-supporting-text-color: var(--text-color-most-intense);
+  --mat-tooltip-container-color: var(--mat-snack-bar-container-color);
+  --mat-tooltip-supporting-text-color: var(--text-color-most-intense);
+}
+
+// The chip is dark in both modes, so a role-coloured action inside it is
+// anchored in the chip's own text colour, not the page ink (near-black in
+// light mode). 40% keeps the default accent "Undo" pink at 6:1 and holds AA
+// on every bundled theme but nord-polar-night (3.7:1 on its mid-tone chip).
+.mat-mdc-snack-bar-container {
+  --role-label-anchor: var(--mat-snack-bar-supporting-text-color);
+  --role-label-weight: 40%;
+}
+
 :where(body, body.isDarkTheme) {
   // Active labels use theme ink so arbitrary project colours cannot reduce
   // text contrast. Brand stays visible in the indicator and ripple.
@@ -32,14 +165,25 @@ body.isDarkTheme {
   --calendar-hover-bg: color-mix(in srgb, var(--c-primary) 20%, transparent);
 }
 
+// Material's own active-label rule is injected after this stylesheet, so a
+// colour rule here loses the specificity tie and the theme primary used to
+// win. Feed its tokens instead; `:root` matches the specificity of
+// `.isDarkTheme .mat-mdc-tab-group`.
+:root .mat-mdc-tab-group,
+:root .mat-mdc-tab-nav-bar {
+  --mat-tab-active-label-text-color: var(--mat-tab-header-active-label-text-color);
+  --mat-tab-active-focus-label-text-color: var(
+    --mat-tab-header-active-focus-label-text-color
+  );
+  --mat-tab-active-hover-label-text-color: var(
+    --mat-tab-header-active-hover-label-text-color
+  );
+  --mat-tab-active-ripple-color: var(--mat-tab-header-active-ripple-color);
+}
+
 // Apply tab colors explicitly to tab components
 .mat-mdc-tab-group,
 .mat-mdc-tab-nav-bar {
-  // Active tab label color
-  .mdc-tab--active .mdc-tab__text-label {
-    color: var(--mat-tab-header-active-label-text-color);
-  }
-
   // Active tab indicator (underline)
   .mdc-tab-indicator--active .mdc-tab-indicator__content--underline {
     border-color: var(--mdc-tab-indicator-active-indicator-color);
@@ -149,6 +293,15 @@ body.isIOS.isKeyboardVisible .cdk-overlay-pane.mat-mdc-dialog-panel {
   max-height: calc(
     var(--visual-viewport-height) - var(--safe-area-top) - var(--safe-area-bottom)
   ) !important;
+}
+
+// Line the action row up with the content's 24px gutter: Material's 8px
+// leaves the buttons hanging in the corner of a rounded dialog. Phones keep
+// the narrow gutter, where three-button rows need the width.
+@include media-queries.mq(xs) {
+  body {
+    --mat-dialog-actions-padding: var(--s) var(--s3) var(--s2);
+  }
 }
 
 body .mat-mdc-dialog-content {
@@ -279,6 +432,12 @@ body.isNativeMobile .project-complete-fullscreen-dialog {
   --mat-form-field-filled-container-color: var(--input-bg);
   --mat-form-field-filled-container-shape: var(--input-border-radius);
 
+  // Hover and focus are drawn by the rules below. Material's own state layer
+  // stacks on top of them (another 12% ink on focus), which made the field
+  // being typed in the heaviest block in the form.
+  --mat-form-field-hover-state-layer-opacity: 0;
+  --mat-form-field-focus-state-layer-opacity: 0;
+
   // Hide the active indicators (underline ripple) by setting their color to transparent,
   // but leave the error indicators intact so the red invalid line shows up.
   --mat-form-field-filled-active-indicator-color: transparent;
@@ -355,26 +514,43 @@ mat-option.isDone {
   --mat-button-tonal-label-text-tracking: var(--letter-spacing-normal);
 }
 
-// Ensure proper contrast for text and stroked buttons on standard backgrounds
-// Text buttons use theme colors directly on background, so we need good contrast
-.mat-mdc-button,
-.mat-mdc-outlined-button {
-  &[color='primary'] {
-    --mdc-text-button-label-text-color: var(--button-primary-label);
-    --mdc-outlined-button-label-text-color: var(--button-primary-label);
-    --mdc-outlined-button-outline-color: var(--button-primary-label);
+// Coloured text and outlined buttons sit directly on a theme surface, where
+// the palette colour alone often fails as text (default primary on white is
+// 3.0:1, default warn on a dark dialog 2.6:1). Pull the label toward the
+// surface's text colour, far enough to read but not so far that primary,
+// accent and warn stop being told apart; the outline is the label at half
+// strength.
+// `:root` matches the specificity of Material's `.isDarkTheme .mat-mdc-button.mat-*`.
+@mixin role-label($role-color) {
+  --mat-button-text-label-text-color: color-mix(
+    in srgb,
+    #{$role-color} var(--role-label-weight),
+    var(--role-label-anchor)
+  );
+  --mat-button-outlined-label-text-color: color-mix(
+    in srgb,
+    #{$role-color} var(--role-label-weight),
+    var(--role-label-anchor)
+  );
+  --mat-button-outlined-outline-color: color-mix(
+    in srgb,
+    var(--mat-button-outlined-label-text-color) 50%,
+    transparent
+  );
+}
+
+:root .mat-mdc-button,
+:root .mat-mdc-outlined-button {
+  &.mat-primary {
+    @include role-label(var(--palette-primary-500));
   }
 
-  &[color='accent'] {
-    --mdc-text-button-label-text-color: var(--button-accent-label);
-    --mdc-outlined-button-label-text-color: var(--button-accent-label);
-    --mdc-outlined-button-outline-color: var(--button-accent-label);
+  &.mat-accent {
+    @include role-label(var(--palette-accent-500));
   }
 
-  &[color='warn'] {
-    --mdc-text-button-label-text-color: var(--button-warn-label);
-    --mdc-outlined-button-label-text-color: var(--button-warn-label);
-    --mdc-outlined-button-outline-color: var(--button-warn-label);
+  &.mat-warn {
+    @include role-label(var(--palette-warn-500));
   }
 }
 
@@ -578,9 +754,8 @@ body .mat-mdc-button-base .mat-icon {
 // Opt-in via `<mat-menu class="mat-menu-grouped">` for long action menus whose
 // items are split into groups by unconditional `<mat-divider>`s and wrap icon +
 // label in `.menuItemLeft`. Quiet 20px icons (same as the quick-access rows) let
-// the labels lead; Material's default tracking is wider than the app's text.
+// the labels lead.
 .mat-mdc-menu-panel.mat-menu-grouped {
-  --mat-menu-item-label-text-tracking: normal;
   --mat-menu-item-icon-color: var(--text-color-muted);
   // One color for the group dividers, from the theme's ink: a theme's divider
   // color is made for the page, and some (dracula, catppuccin) vanish on a
