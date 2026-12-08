@@ -131,25 +131,12 @@ body.isDarkTheme {
   --mat-tooltip-supporting-text-color: var(--text-color);
 }
 
-// The chip is dark in both modes, so a role-coloured action inside it takes
-// the chip's own text colour as its anchor instead of the page ink, which is
-// near-black in light mode.
+// The chip is dark in both modes, so a role-coloured action inside it is
+// anchored in the chip's own text colour, not the page ink (near-black in
+// light mode). 50% keeps the default accent "Undo" pink and above AA.
 .mat-mdc-snack-bar-container {
-  --button-primary-label: color-mix(
-    in srgb,
-    var(--palette-primary-500) 18%,
-    var(--mat-snack-bar-supporting-text-color)
-  );
-  --button-accent-label: color-mix(
-    in srgb,
-    var(--palette-accent-500) 18%,
-    var(--mat-snack-bar-supporting-text-color)
-  );
-  --button-warn-label: color-mix(
-    in srgb,
-    var(--palette-warn-500) 18%,
-    var(--mat-snack-bar-supporting-text-color)
-  );
+  --role-label-anchor: var(--mat-snack-bar-supporting-text-color);
+  --role-label-weight: 50%;
 }
 
 :where(body, body.isDarkTheme) {
@@ -528,16 +515,27 @@ mat-option.isDone {
   --mat-button-tonal-label-text-tracking: var(--letter-spacing-normal);
 }
 
-// Text and outlined buttons sit directly on a theme surface, where a project
-// colour can be anything. Their label is anchored in ink (--button-*-label)
-// and the role colour moves to the outline, which carries no text.
+// Coloured text and outlined buttons sit directly on a theme surface, where
+// the palette colour alone often fails as text (default primary on white is
+// 3.0:1, default warn on a dark dialog 2.6:1). Pull the label toward the
+// surface's text colour, far enough to read but not so far that primary,
+// accent and warn stop being told apart; the outline is the label at half
+// strength.
 // `:root` matches the specificity of Material's `.isDarkTheme .mat-mdc-button.mat-*`.
-@mixin ink-anchored-role($label, $role-color) {
-  --mat-button-text-label-text-color: #{$label};
-  --mat-button-outlined-label-text-color: #{$label};
+@mixin role-label($role-color) {
+  --mat-button-text-label-text-color: color-mix(
+    in srgb,
+    #{$role-color} var(--role-label-weight),
+    var(--role-label-anchor)
+  );
+  --mat-button-outlined-label-text-color: color-mix(
+    in srgb,
+    #{$role-color} var(--role-label-weight),
+    var(--role-label-anchor)
+  );
   --mat-button-outlined-outline-color: color-mix(
     in srgb,
-    #{$role-color} 55%,
+    var(--mat-button-outlined-label-text-color) 50%,
     transparent
   );
 }
@@ -545,15 +543,15 @@ mat-option.isDone {
 :root .mat-mdc-button,
 :root .mat-mdc-outlined-button {
   &.mat-primary {
-    @include ink-anchored-role(var(--button-primary-label), var(--palette-primary-500));
+    @include role-label(var(--palette-primary-500));
   }
 
   &.mat-accent {
-    @include ink-anchored-role(var(--button-accent-label), var(--palette-accent-500));
+    @include role-label(var(--palette-accent-500));
   }
 
   &.mat-warn {
-    @include ink-anchored-role(var(--button-warn-label), var(--palette-warn-500));
+    @include role-label(var(--palette-warn-500));
   }
 }
 
