@@ -49,27 +49,33 @@ internal fun taskIdOfReminderId(reminderId: String): String =
  * Each cancellation is independent — one failure won't block the other.
  */
 fun cancelRemindersForTask(context: Context, taskId: String) {
+    val notificationId = SuperSyncBackgroundProvider.generateNotificationId(taskId)
+    val dueDayNotificationId = SuperSyncBackgroundProvider.generateNotificationId(taskId + DUE_DAY_SUFFIX)
+    val deadlineNotificationId = SuperSyncBackgroundProvider.generateNotificationId(taskId + DEADLINE_SUFFIX)
     try {
-        val notificationId = SuperSyncBackgroundProvider.generateNotificationId(taskId)
         ReminderNotificationHelper.cancelReminder(context, notificationId)
         Log.d(TAG, "Cancelled standard reminder for $taskId (id=$notificationId)")
     } catch (e: Exception) {
         Log.w(TAG, "Failed to cancel standard reminder for $taskId", e)
     }
     try {
-        val dueDayNotificationId = SuperSyncBackgroundProvider.generateNotificationId(taskId + DUE_DAY_SUFFIX)
         ReminderNotificationHelper.cancelReminder(context, dueDayNotificationId)
         Log.d(TAG, "Cancelled dueday reminder for $taskId (id=$dueDayNotificationId)")
     } catch (e: Exception) {
         Log.w(TAG, "Failed to cancel dueday reminder for $taskId", e)
     }
     try {
-        val deadlineNotificationId = SuperSyncBackgroundProvider.generateNotificationId(taskId + DEADLINE_SUFFIX)
         ReminderNotificationHelper.cancelReminder(context, deadlineNotificationId)
         Log.d(TAG, "Cancelled deadline reminder for $taskId (id=$deadlineNotificationId)")
     } catch (e: Exception) {
         Log.w(TAG, "Failed to cancel deadline reminder for $taskId", e)
     }
+    // Each cancel above can still see the task's other notifications listed;
+    // checked together, the summary goes when they were the last ones.
+    ReminderNotificationHelper.cancelSummaryIfOrphaned(
+        context,
+        setOf(notificationId, dueDayNotificationId, deadlineNotificationId),
+    )
 }
 
 /** Cancel the single alarm keyed by [reminderId]. No-op on failure — logs and continues. */

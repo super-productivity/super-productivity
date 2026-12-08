@@ -209,15 +209,21 @@ object ReminderNotificationHelper {
      * action, task done or rescheduled) and then shows the summary on its own: a
      * bare "Task reminders" notification without a task (#12112).
      */
-    fun cancelSummaryIfOrphaned(context: Context, cancelledId: Int) {
+    fun cancelSummaryIfOrphaned(context: Context, cancelledId: Int) =
+        cancelSummaryIfOrphaned(context, setOf(cancelledId))
+
+    /** As above, for reminders cancelled together, such as all of a task's. */
+    fun cancelSummaryIfOrphaned(context: Context, cancelledIds: Set<Int>) {
         try {
             synchronized(summaryLock) {
+                // They go anyway, so their posts no longer hold the summary back.
+                recentPostAtMs.keys.removeAll(cancelledIds)
                 val nm = context.getSystemService(NotificationManager::class.java) ?: return
                 val groupIds = nm.activeNotifications
                     .filter { it.notification.group == GROUP_KEY }
                     .map { it.id }
                 val nowMs = SystemClock.elapsedRealtime()
-                if (isSummaryOrphaned(groupIds, cancelledId, recentPostAtMs, nowMs)) {
+                if (isSummaryOrphaned(groupIds, cancelledIds, recentPostAtMs, nowMs)) {
                     NotificationManagerCompat.from(context).cancel(SUMMARY_NOTIFICATION_ID)
                 }
             }
@@ -228,7 +234,7 @@ object ReminderNotificationHelper {
 
     /**
      * True when the reminder group's active notifications [groupIds] hold the
-     * summary and no reminder but [cancelledId]. That one still counts as gone:
+     * summary and no reminder but [cancelledIds]. Those still count as gone:
      * cancel() is asynchronous, so a reminder cancelled a moment ago can still be
      * listed. A summary not listed yet may be on its way with a new reminder, so
      * it is left alone.
@@ -236,19 +242,19 @@ object ReminderNotificationHelper {
      * Removing a summary also removes every reminder of its group, including one
      * Android has queued but not listed yet, so nothing is removed within
      * [POST_SETTLE_MS] of another reminder's post ([recentPostAtMs] at [nowMs]).
-     * A post of [cancelledId] itself does not hold it back: that reminder goes
+     * A post of a cancelled reminder does not hold it back: that reminder goes
      * anyway, and Done or Snooze on a heads-up comes within seconds of its post.
      */
     @VisibleForTesting
     internal fun isSummaryOrphaned(
         groupIds: Collection<Int>,
-        cancelledId: Int,
+        cancelledIds: Set<Int>,
         recentPostAtMs: Map<Int, Long>,
         nowMs: Long,
     ): Boolean =
-        recentPostAtMs.none { (id, postedAtMs) -> id != cancelledId && nowMs - postedAtMs < POST_SETTLE_MS } &&
+        recentPostAtMs.none { (id, postedAtMs) -> id !in cancelledIds && nowMs - postedAtMs < POST_SETTLE_MS } &&
             SUMMARY_NOTIFICATION_ID in groupIds &&
-            groupIds.all { it == SUMMARY_NOTIFICATION_ID || it == cancelledId }
+            groupIds.all { it == SUMMARY_NOTIFICATION_ID || it in cancelledIds }
 
     /** Titles of [taskId]'s reminder notifications on screen now. */
     fun shownTitlesOf(context: Context, taskId: String): List<String> {

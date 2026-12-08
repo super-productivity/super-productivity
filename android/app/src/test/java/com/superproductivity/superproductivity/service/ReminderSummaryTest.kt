@@ -10,7 +10,10 @@ class ReminderSummaryTest {
     private val nowMs = 1_000_000L
 
     private fun isOrphaned(groupIds: List<Int>, cancelledId: Int, recentPostAtMs: Map<Int, Long> = emptyMap()) =
-        ReminderNotificationHelper.isSummaryOrphaned(groupIds, cancelledId, recentPostAtMs, nowMs)
+        isOrphaned(groupIds, setOf(cancelledId), recentPostAtMs)
+
+    private fun isOrphaned(groupIds: List<Int>, cancelledIds: Set<Int>, recentPostAtMs: Map<Int, Long> = emptyMap()) =
+        ReminderNotificationHelper.isSummaryOrphaned(groupIds, cancelledIds, recentPostAtMs, nowMs)
 
     @Test
     fun `the summary goes with the last reminder, even while that one is still listed`() {
@@ -51,5 +54,19 @@ class ReminderSummaryTest {
     @Test
     fun `a post older than the settle time holds nothing back`() {
         assertTrue(isOrphaned(listOf(7, SUMMARY_NOTIFICATION_ID), cancelledId = 7, mapOf(8 to nowMs - POST_SETTLE_MS)))
+    }
+
+    // Done cancels all of a task's reminders; the other one can still be listed.
+    @Test
+    fun `a task's reminders cancelled together take the summary with them`() {
+        val group = listOf(7, 8, SUMMARY_NOTIFICATION_ID)
+        assertTrue(isOrphaned(group, cancelledIds = setOf(7, 8, 9), mapOf(7 to nowMs - 1_000, 8 to nowMs - 1_000)))
+        assertFalse(isOrphaned(group, cancelledId = 8))
+    }
+
+    @Test
+    fun `cancelling reminders together still keeps another task's reminder`() {
+        assertFalse(isOrphaned(listOf(7, 8, 10, SUMMARY_NOTIFICATION_ID), cancelledIds = setOf(7, 8, 9)))
+        assertFalse(isOrphaned(listOf(7, SUMMARY_NOTIFICATION_ID), cancelledIds = setOf(7, 8), mapOf(10 to nowMs - 150)))
     }
 }
