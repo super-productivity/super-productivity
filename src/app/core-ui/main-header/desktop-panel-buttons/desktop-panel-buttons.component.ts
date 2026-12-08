@@ -25,7 +25,9 @@ import { GlobalConfigService } from '../../../features/config/global-config.serv
         [class.isActive]="isShowScheduleDayPanel()"
         (click)="layoutService.toggleScheduleDayPanel()"
         mat-icon-button
-        matTooltip="{{ T.MH.SCHEDULE | translate }}"
+        matTooltip="{{ T.MH.SCHEDULE | translate }} {{
+          kb()?.toggleScheduleDayPanel ? '[' + kb()?.toggleScheduleDayPanel + ']' : ''
+        }}"
       >
         <mat-icon>schedule</mat-icon>
       </button>

@@ -141,15 +141,11 @@ export class MobileBottomNavComponent {
   private _isSlotMenuGesture = false;
 
   /**
-   * Below 600px this menu is the *only* route to every right-panel toggle --
-   * `desktop-panel-buttons` is not rendered there at all. So every enabled
-   * panel must be listed here and must count towards showing the button:
-   * schedule was in neither, and `toggleScheduleDayPanel()` has no other
-   * caller and no keyboard shortcut, so the panel was simply unreachable on a
-   * phone.
+   * 600px 以下不渲染 desktop-panel-buttons，触屏操作依赖这里的面板入口。
+   * 所有已启用的面板都必须进入菜单，并计入按钮显示条件；日程曾同时遗漏
+   * 这两处，导致手机上无法打开。可选键盘快捷键不能替代触屏入口。
    *
-   * With exactly one entry the menu is skipped and that entry is rendered as
-   * the nav button itself.
+   * 只有一个入口时跳过菜单，直接将该入口显示为导航按钮。
    */
   readonly sidePanelItemCount = computed(
     () =>

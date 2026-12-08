@@ -152,6 +152,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     openProjectNotes: 'Shift+N',
     toggleTaskViewCustomizerPanel: 'C',
     toggleIssuePanel: 'P',
+    toggleScheduleDayPanel: null,
     focusSideNav: 'Shift+D',
     toggleSideNavMode: 'Ctrl+B',
     showHelp: '?',

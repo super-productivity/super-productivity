@@ -59,6 +59,7 @@ describe('ShortcutService', () => {
     mockLayoutService = {
       isNavOpen: signal(false),
       showAddTaskBar: jasmine.createSpy('showAddTaskBar'),
+      toggleScheduleDayPanel: jasmine.createSpy('toggleScheduleDayPanel'),
     };
     mockConfigService = {
       cfg: signal({
@@ -100,6 +101,85 @@ describe('ShortcutService', () => {
   });
 
   describe('handleKeyDown', () => {
+    describe('schedule panel shortcut', () => {
+      const event = (target: HTMLElement = document.body): KeyboardEvent => {
+        const ev = new KeyboardEvent('keydown', {
+          key: 'Y',
+          code: 'KeyY',
+          ctrlKey: true,
+          shiftKey: true,
+          cancelable: true,
+        });
+        Object.defineProperty(ev, 'target', { value: target });
+        return ev;
+      };
+
+      beforeEach(() => {
+        mockConfigService.cfg.set({
+          keyboard: { toggleScheduleDayPanel: 'Ctrl+Shift+Y' },
+        });
+      });
+
+      it('toggles the existing panel on each press without navigating', async () => {
+        const first = event();
+        await service.handleKeyDown(first);
+        await service.handleKeyDown(event());
+
+        expect(mockLayoutService.toggleScheduleDayPanel).toHaveBeenCalledTimes(2);
+        expect(mockRouter.navigate).not.toHaveBeenCalled();
+        expect(first.defaultPrevented).toBeTrue();
+      });
+
+      it('uses the current binding after it is changed', async () => {
+        mockConfigService.cfg.set({
+          keyboard: { toggleScheduleDayPanel: 'Meta+Y' },
+        });
+        await service.handleKeyDown(event());
+        expect(mockLayoutService.toggleScheduleDayPanel).not.toHaveBeenCalled();
+
+        const remapped = new KeyboardEvent('keydown', {
+          key: 'y',
+          code: 'KeyY',
+          metaKey: true,
+        });
+        Object.defineProperty(remapped, 'target', { value: document.body });
+        await service.handleKeyDown(remapped);
+        expect(mockLayoutService.toggleScheduleDayPanel).toHaveBeenCalledTimes(1);
+      });
+
+      for (const binding of [undefined, null, '']) {
+        it(`leaves the panel alone when the binding is ${String(binding)}`, async () => {
+          mockConfigService.cfg.set({
+            keyboard: binding === undefined ? {} : { toggleScheduleDayPanel: binding },
+          });
+          const ev = event();
+          await service.handleKeyDown(ev);
+          expect(mockLayoutService.toggleScheduleDayPanel).not.toHaveBeenCalled();
+          expect(ev.defaultPrevented).toBeFalse();
+        });
+      }
+
+      it('respects the disabled Schedule feature', async () => {
+        mockConfigService.appFeatures.set({ isSchedulerEnabled: false });
+        await service.handleKeyDown(event());
+        expect(mockLayoutService.toggleScheduleDayPanel).not.toHaveBeenCalled();
+      });
+
+      it('keeps typing and open dialogs ahead of the shortcut', async () => {
+        await service.handleKeyDown(event(document.createElement('input')));
+        await service.handleKeyDown(event(document.createElement('textarea')));
+        mockMatDialog.openDialogs = [{}];
+        await service.handleKeyDown(event());
+        expect(mockLayoutService.toggleScheduleDayPanel).not.toHaveBeenCalled();
+      });
+
+      it('keeps task shortcuts ahead of the panel shortcut', async () => {
+        mockTaskShortcutService.handleTaskShortcuts.and.returnValue(true);
+        await service.handleKeyDown(event());
+        expect(mockLayoutService.toggleScheduleDayPanel).not.toHaveBeenCalled();
+      });
+    });
+
     it('preserves the selection when a menu has handled Escape from a task row', async () => {
       const row = document.createElement('task');
       const escape = (): KeyboardEvent => {

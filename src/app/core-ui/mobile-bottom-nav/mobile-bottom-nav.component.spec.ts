@@ -26,16 +26,10 @@ import { PluginMenuEntryCfg } from '../../plugins/plugin-api.model';
 import { selectAllBoards } from '../../features/boards/store/boards.selectors';
 
 /**
- * Below 600px this nav's panels menu is the ONLY route to every right-panel
- * toggle — `desktop-panel-buttons` is not rendered at that width at all, and
- * `toggleScheduleDayPanel()` has no keyboard shortcut and no other caller. So a
- * panel this menu forgets is a panel that cannot be opened on a phone, which is
- * exactly what happened to Schedule: it was in neither the menu nor the
- * button's show condition, and stayed unreachable for ~11 months because
- * nothing here asserted the two agree with the feature flags.
- *
- * That is what these pin: every enabled panel is reachable — listed in the
- * menu, or, when it is the only one, shown as the nav button itself.
+ * 600px 以下不渲染 desktop-panel-buttons，面板菜单必须覆盖所有触屏入口；
+ * 可选键盘快捷键不能替代它们。
+ * 日程曾同时遗漏菜单和按钮显示条件，因此这里验证每个已启用的面板均可
+ * 从菜单打开；只有一个面板时，则直接显示对应导航按钮。
  */
 describe('MobileBottomNavComponent', () => {
   interface SidePanelBtn {

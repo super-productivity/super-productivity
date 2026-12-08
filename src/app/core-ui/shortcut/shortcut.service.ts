@@ -338,6 +338,12 @@ export class ShortcutService {
     } else if (checkKeyCombo(ev, keys.toggleIssuePanel)) {
       ev.preventDefault();
       this._layoutService.toggleAddTaskPanel();
+    } else if (
+      checkKeyCombo(ev, keys.toggleScheduleDayPanel) &&
+      this._configService.appFeatures().isSchedulerEnabled
+    ) {
+      ev.preventDefault();
+      this._layoutService.toggleScheduleDayPanel();
     } else if (checkKeyCombo(ev, keys.triggerSync)) {
       ev.preventDefault();
       if (await this._syncWrapperService.isEnabledAndReady$.pipe(first()).toPromise()) {
