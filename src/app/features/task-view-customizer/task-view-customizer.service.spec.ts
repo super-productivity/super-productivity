@@ -873,6 +873,85 @@ describe('TaskViewCustomizerService', () => {
     expect(grouped['Project B'][0].id).toBe('Beta(Tag B)');
   });
 
+  it('groups a large list without scanning all projects for each task', () => {
+    let projectIdReads = 0;
+    const projects = Array.from({ length: 25 }, (_, index) => ({
+      get id(): string {
+        projectIdReads++;
+        return `project-${index}`;
+      },
+      title: `Project ${index}`,
+    })) as Project[];
+    service['_allProjects'] = projects;
+    const tasks = Array.from({ length: 200 }, (_, index) => ({
+      ...mockTasks[0],
+      id: `task-${index}`,
+      projectId: `project-${index % projects.length}`,
+    }));
+
+    const grouped = service['applyGrouping'](tasks, GROUP_OPTION_TYPE.project);
+
+    expect(Object.keys(grouped).length).toBe(projects.length);
+    for (let index = 0; index < projects.length; index++) {
+      expect(grouped[`Project ${index}`]).toEqual(
+        tasks.filter((task) => task.projectId === `project-${index}`),
+      );
+    }
+    expect(projectIdReads).toBeLessThanOrEqual(projects.length + tasks.length);
+  });
+
+  it('uses current project titles on each pass, retaining shared titles and task references', () => {
+    service['_allProjects'] = [
+      { id: 'Project A', title: 'Shared' },
+      { id: 'Project B', title: 'Shared' },
+    ] as Project[];
+    const tasks = mockTasks.slice(0, 3);
+    const first = service['applyGrouping'](tasks, GROUP_OPTION_TYPE.project);
+    expect(first['Shared']).toEqual(tasks.slice(0, 2));
+    expect(first['Shared'][0]).toBe(tasks[0]);
+    expect(first['No project'][0]).toBe(tasks[2]);
+
+    service['_allProjects'] = [{ id: 'Project A', title: '' }] as Project[];
+    const updated = { ...tasks[0], timeSpent: 1000 };
+    const second = service['applyGrouping'](
+      [updated, ...tasks.slice(1)],
+      GROUP_OPTION_TYPE.project,
+    );
+    expect(Object.keys(second)).toEqual(['', 'No project']);
+    expect(second[''][0]).toBe(updated);
+    expect(second['No project']).toEqual(tasks.slice(1));
+  });
+
+  for (const groupType of [GROUP_OPTION_TYPE.priority, GROUP_OPTION_TYPE.deadline]) {
+    it(`translates ${groupType} labels once per distinct label and refreshes them next pass`, () => {
+      let language = 'en';
+      const translate = spyOn(TestBed.inject(TranslateService), 'instant').and.callFake(
+        (key: string | string[]) => `${language}:${key}`,
+      );
+      const tasks: TaskWithSubTasks[] = Array.from({ length: 200 }, (_, index) => ({
+        ...mockTasks[0],
+        id: `task-${index}`,
+        priority: index % 2 ? 3 : null,
+      }));
+      const labelCount = groupType === GROUP_OPTION_TYPE.priority ? 2 : 1;
+      const first = service['applyGrouping'](tasks, groupType);
+      expect(Object.keys(first).length).toBe(labelCount);
+      expect(translate.calls.count()).toBe(labelCount);
+      expect(Object.values(first).flat().length).toBe(tasks.length);
+
+      language = 'de';
+      translate.calls.reset();
+      const second = service['applyGrouping'](tasks, groupType);
+      expect(Object.keys(second)).toEqual(
+        Object.keys(first).map((key) => key.replace('en:', 'de:')),
+      );
+      expect(translate.calls.count()).toBe(labelCount);
+      for (const key of Object.keys(first)) {
+        expect(second[key.replace('en:', 'de:')]).toEqual(first[key]);
+      }
+    });
+  }
+
   it('should group by priority in high-to-low order with no-priority tasks last', () => {
     const tasks = [
       { ...mockTasks[0], id: 'low', priority: 1 },
