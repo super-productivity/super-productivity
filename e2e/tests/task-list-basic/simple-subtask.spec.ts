@@ -24,7 +24,7 @@ test.describe('Simple Subtask', () => {
     // are rounded down and share a partial minute, so it used to be dropped twice and
     // the pair read '1m / 1m' against the 3m estimated. #9190
     await workViewPage.addSubTask(task, 'SubTask 2 1m');
-    const timeCells = task.locator('.time-wrapper').first().locator('.time-val');
-    await expect(timeCells).toHaveText([/\b1m\b/, /\b2m\b/]);
+    const timeValues = task.locator('.time-wrapper').first().locator('.time-val span');
+    await expect(timeValues).toHaveText(['1m', '2m']);
   });
 });
