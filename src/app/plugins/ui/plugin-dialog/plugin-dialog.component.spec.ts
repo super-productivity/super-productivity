@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { By } from '@angular/platform-browser';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { DialogCfg } from '../../plugin-api.model';
 import { PluginSecurityService } from '../../plugin-security';
 import { PluginDialogComponent } from './plugin-dialog.component';
@@ -21,13 +21,9 @@ describe('PluginDialogComponent', () => {
     );
 
     await TestBed.configureTestingModule({
-      imports: [
-        PluginDialogComponent,
-        MatDialogModule,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [PluginDialogComponent, MatDialogModule, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: MatDialogRef, useValue: dialogRef },
         { provide: MAT_DIALOG_DATA, useValue: dialogData },
         { provide: PluginSecurityService, useClass: PluginSecurityService },

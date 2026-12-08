@@ -15,7 +15,7 @@ export class TranslateMatDatepickerIntl extends MatDatepickerIntl {
     this._translateService.onTranslationChange.subscribe(() => {
       this._updateLabels();
     });
-    this._translateService.onDefaultLangChange.subscribe(() => {
+    this._translateService.onFallbackLangChange.subscribe(() => {
       this._updateLabels();
     });
     this._updateLabels();

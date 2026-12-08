@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { DialogEditTaskAttachmentComponent } from './dialog-edit-task-attachment.component';
 import { TaskAttachment } from '../task-attachment.model';
 import { provideMockStore } from '@ngrx/store/testing';
@@ -21,8 +21,9 @@ describe('DialogEditTaskAttachmentComponent', () => {
     dialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
 
     TestBed.configureTestingModule({
-      imports: [DialogEditTaskAttachmentComponent, TranslateModule.forRoot()],
+      imports: [DialogEditTaskAttachmentComponent],
       providers: [
+        provideTranslateService(),
         { provide: MatDialogRef, useValue: dialogRef },
         {
           provide: MAT_DIALOG_DATA,

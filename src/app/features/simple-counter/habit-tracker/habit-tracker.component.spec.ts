@@ -9,7 +9,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { DateTimeFormatService } from 'src/app/core/date-time-format/date-time-format.service';
 import { SimpleCounter, SimpleCounterType } from '../simple-counter.model';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { EMPTY_SIMPLE_COUNTER } from '../simple-counter.const';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { getDbDateStr } from '../../../util/get-db-date-str';
@@ -48,8 +48,9 @@ describe('HabitTrackerComponent', () => {
     todayDateStr = signal(getDbDateStr(logicalToday));
 
     await TestBed.configureTestingModule({
-      imports: [HabitTrackerComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [HabitTrackerComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: SimpleCounterService, useValue: simpleCounterService },
         { provide: MatDialog, useValue: matDialog },
         {

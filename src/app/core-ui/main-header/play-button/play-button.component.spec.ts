@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { NEVER, Observable, of, Subject } from 'rxjs';
 import { Task } from '../../../features/tasks/task.model';
 import { TaskService } from '../../../features/tasks/task.service';
@@ -43,8 +43,9 @@ describe('PlayButtonComponent', () => {
     matDialog = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
 
     TestBed.configureTestingModule({
-      imports: [PlayButtonComponent, TranslateModule.forRoot(), NoopAnimationsModule],
+      imports: [PlayButtonComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: TaskService, useValue: taskService },
         { provide: MagicNavConfigService, useValue: navConfigService },
         { provide: TrackingPresenceService, useValue: { remoteSessionView } },

@@ -5,7 +5,7 @@ import { FormlyFieldConfig, FormlyModule } from '@ngx-formly/core';
 import { FormlyMaterialModule } from '@ngx-formly/material';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { FormlyConfigModule } from './formly-config.module';
 
 /**
@@ -48,9 +48,9 @@ describe('checkbox indeterminate default', () => {
         NoopAnimationsModule,
         FormlyMaterialModule,
         // FormlyConfigModule's own field types translate their labels.
-        TranslateModule.forRoot(),
         FormlyConfigModule,
       ],
+      providers: [provideTranslateService()],
     }).compileComponents();
     fixture = TestBed.createComponent(HostComponent);
   });

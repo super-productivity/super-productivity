@@ -4,7 +4,7 @@ import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DateAdapter } from '@angular/material/core';
 import { By } from '@angular/platform-browser';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { Subject } from 'rxjs';
 
 import { HeatmapComponent, HeatmapData } from './heatmap.component';
@@ -76,8 +76,9 @@ describe('HeatmapComponent', () => {
     localeSig.set('en-US');
 
     await TestBed.configureTestingModule({
-      imports: [TestHostComponent, TranslateModule.forRoot()],
+      imports: [TestHostComponent],
       providers: [
+        provideTranslateService(),
         {
           provide: DateAdapter,
           useValue: {
