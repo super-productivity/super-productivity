@@ -14,7 +14,7 @@ import { TaskAttachment } from '../../../../tasks/task-attachment/task-attachmen
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { TaskService } from '../../../../tasks/task.service';
 import { formatDateTimeForFilename } from '../../../../../util/format-date-time-for-filename';
 import { SnackService } from '../../../../../core/snack/snack.service';
@@ -26,7 +26,7 @@ import { mapOpenProjectAttachmentToTaskAttachment } from '../../../providers/ope
   templateUrl: './open-project-attachments.component.html',
   styleUrls: ['./open-project-attachments.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatProgressBarModule, MatButtonModule, MatIconModule, TranslateModule],
+  imports: [MatProgressBarModule, MatButtonModule, MatIconModule, TranslatePipe],
 })
 export class OpenProjectAttachmentsComponent {
   private _taskService = inject(TaskService);

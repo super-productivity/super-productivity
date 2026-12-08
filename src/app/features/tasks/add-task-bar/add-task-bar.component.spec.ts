@@ -3,7 +3,7 @@ import { DEFAULT_DATE_INPUT_LOCALE } from 'src/app/core/date-time-format/date-in
 import { BehaviorSubject, Observable, of } from 'rxjs';
 import { Store } from '@ngrx/store';
 import { MatDialog } from '@angular/material/dialog';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { AddTaskBarComponent } from './add-task-bar.component';
 import { TaskService } from '../task.service';
 import { TaskSchedulingService } from '../task-scheduling.service';
@@ -249,8 +249,9 @@ describe('AddTaskBarComponent', () => {
     mockAddTaskBarIssueSearchService.getFilteredIssueSuggestions$.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [AddTaskBarComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [AddTaskBarComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: TaskService, useValue: mockTaskService },
         { provide: TaskSchedulingService, useValue: mockTaskSchedulingService },
         { provide: WorkContextService, useValue: mockWorkContextService },
@@ -1516,8 +1517,9 @@ describe('AddTaskBarComponent', () => {
       );
 
       await TestBed.configureTestingModule({
-        imports: [AddTaskBarComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+        imports: [AddTaskBarComponent, NoopAnimationsModule],
         providers: [
+          provideTranslateService(),
           { provide: TaskService, useValue: mockTaskService },
           { provide: TaskSchedulingService, useValue: mockTaskSchedulingService },
           { provide: WorkContextService, useValue: mockWorkContextService },
@@ -1847,8 +1849,9 @@ describe('AddTaskBarComponent', () => {
       beforeEach(async () => {
         TestBed.resetTestingModule();
         await TestBed.configureTestingModule({
-          imports: [AddTaskBarComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+          imports: [AddTaskBarComponent, NoopAnimationsModule],
           providers: [
+            provideTranslateService(),
             { provide: TaskService, useValue: mockTaskService },
             { provide: TaskSchedulingService, useValue: mockTaskSchedulingService },
             { provide: WorkContextService, useValue: mockWorkContextService },

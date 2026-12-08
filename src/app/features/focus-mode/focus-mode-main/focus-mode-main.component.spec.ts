@@ -2,7 +2,7 @@ import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testin
 import { Store } from '@ngrx/store';
 import { BehaviorSubject, EMPTY, of } from 'rxjs';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { FocusModeMainComponent } from './focus-mode-main.component';
@@ -145,13 +145,9 @@ describe('FocusModeMainComponent', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [
-        FocusModeMainComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-        EffectsModule.forRoot([]),
-      ],
+      imports: [FocusModeMainComponent, NoopAnimationsModule, EffectsModule.forRoot([])],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         provideMockActions(() => of()),
         { provide: GlobalConfigService, useValue: globalConfigServiceSpy },
@@ -924,11 +920,11 @@ describe('FocusModeMainComponent - notes panel (issue #5752)', () => {
       imports: [
         FocusModeMainComponent,
         NoopAnimationsModule,
-        TranslateModule.forRoot(),
         EffectsModule.forRoot([]),
         MarkdownModule.forRoot(),
       ],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         provideMockActions(() => of()),
         { provide: GlobalConfigService, useValue: globalConfigServiceSpy },
@@ -1314,11 +1310,11 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       imports: [
         FocusModeMainComponent,
         NoopAnimationsModule,
-        TranslateModule.forRoot(),
         EffectsModule.forRoot([]),
         MarkdownModule.forRoot(),
       ],
       providers: [
+        provideTranslateService(),
         { provide: Store, useValue: storeSpy },
         { provide: GlobalConfigService, useValue: globalConfigServiceSpy },
         { provide: TaskService, useValue: taskServiceSpy },

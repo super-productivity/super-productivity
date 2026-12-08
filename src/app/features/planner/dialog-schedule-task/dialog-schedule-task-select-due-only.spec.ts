@@ -8,7 +8,11 @@ import { MatInputModule } from '@angular/material/input';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatNativeDateModule } from '@angular/material/core';
 import { provideMockStore } from '@ngrx/store/testing';
-import { TranslateModule, TranslateService, TranslateStore } from '@ngx-translate/core';
+import {
+  TranslateService,
+  TranslateStore,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { SnackService } from '../../../core/snack/snack.service';
 import { LocaleDatePipe } from 'src/app/ui/pipes/locale-date.pipe';
 import { TaskService } from '../../../features/tasks/task.service';
@@ -68,9 +72,9 @@ describe('DialogScheduleTaskComponent - Select Due Only Mode', () => {
         MatInputModule,
         MatDatepickerModule,
         MatNativeDateModule,
-        TranslateModule.forRoot(),
       ],
       providers: [
+        provideTranslateService(),
         provideMockStore<Partial<RootState>>({
           initialState: {
             [CONFIG_FEATURE_NAME]: {

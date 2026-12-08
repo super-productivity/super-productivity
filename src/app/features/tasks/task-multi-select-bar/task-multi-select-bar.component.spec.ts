@@ -3,7 +3,7 @@ import { signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { of, Subject } from 'rxjs';
 import { TaskMultiSelectBarComponent } from './task-multi-select-bar.component';
 import { TaskMultiSelectService } from '../task-multi-select.service';
@@ -32,12 +32,9 @@ describe('TaskMultiSelectBarComponent', () => {
     workContext$ = new Subject();
     selectedTasks = signal<Task[]>([]);
     await TestBed.configureTestingModule({
-      imports: [
-        TaskMultiSelectBarComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [TaskMultiSelectBarComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         TaskMultiSelectService,
         { provide: Router, useValue: { events: routerEvents$.asObservable() } },
         {

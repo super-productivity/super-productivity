@@ -1,6 +1,6 @@
 import { NO_ERRORS_SCHEMA, WritableSignal, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { provideRouter, Router } from '@angular/router';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { Store } from '@ngrx/store';
@@ -121,12 +121,9 @@ describe('MobileBottomNavComponent', () => {
 
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
-      imports: [
-        TranslateModule.forRoot(),
-        NoopAnimationsModule,
-        MobileBottomNavComponent,
-      ],
+      imports: [NoopAnimationsModule, MobileBottomNavComponent],
       providers: [
+        provideTranslateService(),
         provideRouter([]),
         { provide: LayoutService, useValue: layout },
         {

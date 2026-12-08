@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialogRef } from '@angular/material/dialog';
 import { provideMockStore } from '@ngrx/store/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { TaskService } from '../../tasks/task.service';
 import { selectTaskEntities } from '../../tasks/store/task.selectors';
 import { TrackingPresenceService } from '../tracking-presence.service';
@@ -35,8 +35,9 @@ describe('DialogRemoteTrackingComponent', () => {
     presence = { remoteSessionView: signal<RemoteSessionView | null>(v) };
     dialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
     TestBed.configureTestingModule({
-      imports: [DialogRemoteTrackingComponent, TranslateModule.forRoot()],
+      imports: [DialogRemoteTrackingComponent],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           selectors: [{ selector: selectTaskEntities, value: entities }],
         }),
