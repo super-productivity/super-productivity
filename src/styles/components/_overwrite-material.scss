@@ -187,6 +187,7 @@ body.isDarkTheme {
   --mat-tab-active-hover-label-text-color: var(
     --mat-tab-header-active-hover-label-text-color
   );
+  --mat-tab-active-ripple-color: var(--mat-tab-header-active-ripple-color);
 }
 
 // Apply tab colors explicitly to tab components
