@@ -9,6 +9,61 @@
   --calendar-hover-bg: color-mix(in srgb, var(--c-primary) 35%, transparent);
 }
 
+// TYPOGRAPHY
+// ----------
+// Material's M2 type scale tracks text 0.1–0.5px wider than the app's own, so
+// inputs, options, dialog copy and tooltips read as a different typeface from
+// the page around them. Material declares these tokens on `html`; a value on
+// `body` is the nearer declaration and wins without a specificity fight.
+$normal-tracking-tokens: (
+  'bottom-sheet-container-text',
+  'button-toggle-label-text',
+  'card-subtitle-text',
+  'card-title-text',
+  'checkbox-label-text',
+  'dialog-supporting-text',
+  'expansion-container-text',
+  'fab-extended-label-text',
+  'form-field-container-text',
+  'form-field-filled-label-text',
+  'form-field-outlined-label-text',
+  'form-field-subscript-text',
+  'list-list-item-label-text',
+  'list-list-item-supporting-text',
+  'list-list-item-trailing-supporting-text',
+  'menu-item-label-text',
+  'optgroup-label-text',
+  'option-label-text',
+  'paginator-container-text',
+  'radio-label-text',
+  'select-trigger-text',
+  'slider-label-label-text',
+  'table-footer-supporting-text',
+  'table-header-headline',
+  'table-row-item-label-text',
+  'toolbar-title-text',
+  'tooltip-supporting-text'
+);
+
+body {
+  @each $token in $normal-tracking-tokens {
+    --mat-#{$token}-tracking: var(--letter-spacing-normal);
+  }
+
+  // Dialog titles are headings: same weight and tracking as h1–h6 in page.scss.
+  --mat-dialog-subhead-weight: var(--font-weight-semibold);
+  --mat-dialog-subhead-tracking: var(--letter-spacing-tight);
+}
+
+// These two are re-declared by Material on the component itself.
+body .mat-mdc-slide-toggle {
+  --mat-slide-toggle-label-text-tracking: var(--letter-spacing-normal);
+}
+
+body .mat-mdc-standard-chip {
+  --mat-chip-label-text-tracking: var(--letter-spacing-normal);
+}
+
 :where(body, body.isDarkTheme) {
   // Active labels use theme ink so arbitrary project colours cannot reduce
   // text contrast. Brand stays visible in the indicator and ripple.
