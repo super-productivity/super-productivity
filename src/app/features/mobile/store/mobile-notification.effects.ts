@@ -1,18 +1,27 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, InjectionToken } from '@angular/core';
 import { createEffect } from '@ngrx/effects';
 import { debounceTime, distinctUntilChanged, map, switchMap, tap } from 'rxjs/operators';
 import {
   combineLatest,
+  EMPTY,
   identity,
+  merge,
   MonoTypeOperatorFunction,
   Observable,
+  of,
   timer,
 } from 'rxjs';
 import { SnackService } from '../../../core/snack/snack.service';
 import { Log } from '../../../core/log';
 import { DateService } from '../../../core/date/date.service';
 import { generateNotificationId } from '../../android/android-notification-id.util';
-import { hasTypedReminderActions } from '../../android/android-interface';
+import {
+  androidInterface,
+  hasTypedReminderActions,
+} from '../../android/android-interface';
+import { iosInterface } from '../../ios/ios-interface';
+import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
+import { IS_IOS_NATIVE } from '../../../util/is-native-platform';
 import { Store } from '@ngrx/store';
 import {
   selectAllTasksWithReminder,
@@ -56,6 +65,20 @@ const IOS_REPEAT_LOOKAHEAD_DAYS = IOS_REMINDER_BUDGET;
 // otherwise it can observe the transient "config advanced but remindAt not yet
 // set" state and cancel an alarm that is about to graduate into a real instance.
 const REPEAT_RESCHEDULE_DEBOUNCE = 1000;
+
+/** Emits when the app returns to the foreground. A token so tests can drive it. */
+export const REMINDER_RESCHEDULE_ON_RESUME = new InjectionToken<Observable<unknown>>(
+  'REMINDER_RESCHEDULE_ON_RESUME',
+  {
+    providedIn: 'root',
+    factory: () =>
+      IS_ANDROID_WEB_VIEW
+        ? androidInterface.onResume$
+        : IS_IOS_NATIVE
+          ? iosInterface.onResume$
+          : EMPTY,
+  },
+);
 
 // Same tasks in the same order, equal in every field an effect schedules from.
 const isSameTaskFields =
@@ -105,6 +128,17 @@ export class MobileNotificationEffects {
   // the still-empty store would cancel every armed alarm.
   private _afterDataLoaded$: Observable<boolean> = timer(DELAY_SCHEDULE).pipe(
     switchMap(() => this._dataInitStateService.isAllDataLoadedInitially$),
+  );
+
+  // Every pass runs again when the app comes back to the foreground. Android
+  // passes skip unchanged reminders (see _onScheduleFieldChange) and the
+  // recurring one reads only ids, so this is what retries a pass that lacked
+  // the permission (granted in system settings meanwhile) or failed, re-arms
+  // due-day alarms, which are local clock times, after a time-zone change, and
+  // moves the recurring lookahead forward.
+  private _onStartAndResume$: Observable<unknown> = merge(
+    of(undefined),
+    inject(REMINDER_RESCHEDULE_ON_RESUME),
   );
 
   // Only SuperSync alarms run a stale-check GET on firing, so only SuperSync
@@ -176,6 +210,7 @@ export class MobileNotificationEffects {
                 .select(selectAllTasksWithReminder)
                 .pipe(this._onScheduleFieldChange(['id', 'remindAt', 'title'])),
               this._reminderCfg$,
+              this._onStartAndResume$,
             ]),
           ),
           tap(async ([tasksWithReminders, reminderCfg]) => {
@@ -304,6 +339,7 @@ export class MobileNotificationEffects {
               this._store
                 .select(selectRepeatCfgIdsWithUndoneInstance)
                 .pipe(distinctUntilChanged((a, b) => a.join() === b.join())),
+              this._onStartAndResume$,
             ]),
           ),
           debounceTime(REPEAT_RESCHEDULE_DEBOUNCE),
@@ -428,6 +464,7 @@ export class MobileNotificationEffects {
                 .pipe(this._onScheduleFieldChange(['id', 'dueDay', 'title'])),
               this._reminderCfg$,
               this._isSuperSyncActive$,
+              this._onStartAndResume$,
             ]),
           ),
           tap(async ([tasks, reminderCfg, isSuperSyncActive]) => {
@@ -547,6 +584,7 @@ export class MobileNotificationEffects {
                 .select(selectAllTasksWithDeadlineReminder)
                 .pipe(this._onScheduleFieldChange(['id', 'deadlineRemindAt', 'title'])),
               this._reminderCfg$,
+              this._onStartAndResume$,
             ]),
           ),
           tap(async ([tasks, reminderCfg]) => {
@@ -632,9 +670,10 @@ export class MobileNotificationEffects {
    * The task selectors return a new array on every store change, the 1 Hz
    * time-tracking tick included. On Android each scheduleReminder call re-arms
    * a native alarm and writes the alarm store to disk, so there an effect only
-   * re-runs when a field it schedules from changes. iOS keeps re-asking on
-   * every change: its budget talks to iOS only about what changed, and each
-   * pass refills the slots that fired reminders left (ios-reminder-budget.ts).
+   * re-runs when a field it schedules from changes, or on resume
+   * (_onStartAndResume$). iOS keeps re-asking on every change: its budget talks
+   * to iOS only about what changed, and each pass refills the slots that fired
+   * reminders left (ios-reminder-budget.ts).
    */
   private _onScheduleFieldChange(
     fields: readonly (keyof Task)[],

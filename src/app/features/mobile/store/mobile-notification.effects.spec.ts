@@ -1,8 +1,11 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { EffectsModule } from '@ngrx/effects';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { BehaviorSubject, NEVER, Observable, Subscription } from 'rxjs';
-import { MobileNotificationEffects } from './mobile-notification.effects';
+import { BehaviorSubject, NEVER, Observable, Subject, Subscription } from 'rxjs';
+import {
+  MobileNotificationEffects,
+  REMINDER_RESCHEDULE_ON_RESUME,
+} from './mobile-notification.effects';
 import { SnackService } from '../../../core/snack/snack.service';
 import { CapacitorReminderService } from '../../../core/platform/capacitor-reminder.service';
 import { CapacitorPlatformService } from '../../../core/platform/capacitor-platform.service';
@@ -46,6 +49,7 @@ describe('MobileNotificationEffects', () => {
   let effects: MobileNotificationEffects;
   let platformService: jasmine.SpyObj<CapacitorPlatformService>;
   let isDataLoaded$: BehaviorSubject<boolean>;
+  let resume$: Subject<void>;
 
   const TRACKED_ID_KEYS = [
     LS.MOBILE_ARMED_REMINDER_IDS,
@@ -62,12 +66,14 @@ describe('MobileNotificationEffects', () => {
   beforeEach(() => {
     TRACKED_ID_KEYS.forEach((k) => localStorage.removeItem(k));
     isDataLoaded$ = new BehaviorSubject<boolean>(true);
+    resume$ = new Subject<void>();
     TestBed.configureTestingModule({
       providers: [
         {
           provide: DataInitStateService,
           useValue: { isAllDataLoadedInitially$: isDataLoaded$.pipe(filter(Boolean)) },
         },
+        { provide: REMINDER_RESCHEDULE_ON_RESUME, useValue: resume$ },
       ],
     });
   });
@@ -355,6 +361,21 @@ describe('MobileNotificationEffects', () => {
       );
     }));
 
+    it('arms reminders on Android when the app resumes after a pass that lacked the permission', fakeAsync(() => {
+      reminderServiceSpy.ensurePermissions.and.resolveTo(false);
+      store.overrideSelector(selectAllTasksWithReminder, [futureReminder('a')]);
+      subscribeScheduleNotifications();
+      tick(EFFECT_DELAY_MS + 1);
+      expect(reminderServiceSpy.scheduleReminder).not.toHaveBeenCalled();
+
+      // Granted in system settings: nothing in the store changes.
+      reminderServiceSpy.ensurePermissions.and.resolveTo(true);
+      resume$.next();
+      tick(1);
+
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledTimes(1);
+    }));
+
     it('asks for every reminder again on each change on iOS, whose budget refills fired slots', fakeAsync(() => {
       platformService.isAndroid.and.returnValue(false);
       platformService.isIOS.and.returnValue(true);
@@ -545,6 +566,20 @@ describe('MobileNotificationEffects', () => {
       tick(EFFECT_DELAY_MS + 1);
 
       expect(reminderServiceSpy.scheduleReminder).not.toHaveBeenCalled();
+    }));
+
+    it('re-arms due-day notifications on Android when the app resumes, as their times are local clock times', fakeAsync(() => {
+      effects = TestBed.inject(MobileNotificationEffects);
+      (
+        effects.scheduleDueDateNotifications$ as unknown as Observable<unknown>
+      ).subscribe();
+      tick(EFFECT_DELAY_MS + 1);
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledTimes(1);
+
+      resume$.next();
+      tick(1);
+
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledTimes(2);
     }));
 
     it('does not schedule due-date notifications when isNotifyOnPlannedDay was never set (opt-in)', fakeAsync(() => {
@@ -798,6 +833,29 @@ describe('MobileNotificationEffects', () => {
           notificationId: generateNotificationId('d1_deadline'),
           relatedId: 'd1',
           reminderType: 'DEADLINE',
+        }),
+      );
+    }));
+
+    it('arms deadline reminders on Android when the app resumes after a pass that lacked the permission', fakeAsync(() => {
+      platformService.isIOS.and.returnValue(false);
+      platformService.isAndroid.and.returnValue(true);
+      const win = window as { SUPAndroid?: unknown };
+      const prevAndroid = win.SUPAndroid;
+      win.SUPAndroid = { supportsTypedReminderActions: () => true };
+      reminderServiceSpy.ensurePermissions.and.resolveTo(false);
+      subscribeDeadlineNotifications();
+      tick(EFFECT_DELAY_MS + 1);
+      expect(reminderServiceSpy.scheduleReminder).not.toHaveBeenCalled();
+
+      reminderServiceSpy.ensurePermissions.and.resolveTo(true);
+      resume$.next();
+      tick(1);
+      win.SUPAndroid = prevAndroid;
+
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({
+          notificationId: generateNotificationId('d1_deadline'),
         }),
       );
     }));
@@ -1304,6 +1362,24 @@ describe('MobileNotificationEffects', () => {
 
       expect(reminderServiceSpy.cancelReminder).not.toHaveBeenCalledWith(
         generateNotificationId(tomorrowId),
+      );
+    }));
+
+    it('arms recurring reminders when the app resumes after a pass that lacked the permission', fakeAsync(() => {
+      reminderServiceSpy.ensurePermissions.and.resolveTo(false);
+      store.overrideSelector(selectActiveTaskRepeatCfgs, [mkDailyCfg()]);
+      subscribeRepeatReminders();
+      tick(REPEAT_SETTLE_MS);
+      expect(reminderServiceSpy.scheduleReminder).not.toHaveBeenCalled();
+
+      reminderServiceSpy.ensurePermissions.and.resolveTo(true);
+      resume$.next();
+      tick(REPEAT_DEBOUNCE_MS);
+
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          reminderId: getRepeatableTaskId('cfgDaily', dayStr(1)),
+        }),
       );
     }));
 
