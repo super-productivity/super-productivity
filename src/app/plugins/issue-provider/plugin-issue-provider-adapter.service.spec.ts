@@ -1895,7 +1895,7 @@ describe('PluginIssueProviderAdapterService', () => {
 
         await expectAsync(
           service.getFreshDataForIssueTask(task, true, true),
-        ).toBeRejectedWith(jasmine.objectContaining({ message: 'Server unreachable' }));
+        ).toBeRejectedWith(jasmine.objectContaining({ message: 'Issue refresh failed' }));
         expect(snackSpy.open).toHaveBeenCalledOnceWith({
           type: 'ERROR',
           msg: T.F.ISSUE.S.ERR_GENERIC,

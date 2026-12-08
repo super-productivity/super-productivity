@@ -98,10 +98,10 @@ interface AddTaskFromIssueOptions {
   isAutoImport?: boolean;
 }
 
-// Above 2^31-1 ms setInterval overflows; one day is the most any provider asks for.
-const MAX_POLL_INTERVAL_MS = 24 * 60 * 60 * 1000;
-// A plugin's per-config interval below this would hammer the server.
+// Bounds for a plugin's own poll interval: setInterval overflows above 2^31-1 ms
+// and then fires in a tight loop; one day is the most any provider asks for.
 const MIN_POLL_INTERVAL_MS = 60 * 1000;
+const MAX_POLL_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 @Injectable({
   providedIn: 'root',
@@ -725,7 +725,7 @@ export class IssueService {
     }
 
     // Handle subtasks if provider supports it
-    if (this._getService(issueProviderKey)?.getSubTasks && subTaskParentId) {
+    if (this._hasSubTasks(issueProviderKey) && subTaskParentId) {
       await this._addSubTasks(
         issueDataReduced,
         subTaskParentId,
@@ -735,6 +735,14 @@ export class IssueService {
     }
 
     return taskId;
+  }
+
+  // The plugin adapter serves every plugin, so ask the plugin itself.
+  private _hasSubTasks(key: IssueProviderKey): boolean {
+    if (this._pluginRegistry.hasProvider(key)) {
+      return !!this._pluginRegistry.getProvider(key)?.definition.getSubTasks;
+    }
+    return !!this._getService(key)?.getSubTasks;
   }
 
   private async _addSubTasks(
@@ -1057,13 +1065,8 @@ export class IssueService {
       if (getPollIntervalMs && pluginConfig) {
         try {
           const ms = getPollIntervalMs(pluginConfig);
-          // setInterval overflows above 2^31-1 ms and then fires in a tight loop
-          if (
-            Number.isFinite(ms) &&
-            ms >= MIN_POLL_INTERVAL_MS &&
-            ms <= MAX_POLL_INTERVAL_MS
-          ) {
-            return ms;
+          if (Number.isFinite(ms) && ms > 0) {
+            return Math.min(Math.max(ms, MIN_POLL_INTERVAL_MS), MAX_POLL_INTERVAL_MS);
           }
         } catch (e) {
           IssueLog.err('getPollIntervalMs failed for ' + key, e);

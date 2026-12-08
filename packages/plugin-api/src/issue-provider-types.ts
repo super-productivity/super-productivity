@@ -114,7 +114,12 @@ export interface PluginFieldMapping {
   /** The field can only be pulled: the sync settings offer `off` and `pullOnly`.
    *  Required for `deadlineDay` and `deadlineWithTime`, which are never pushed.
    *  On add, `toTaskValue` also runs for a missing issue value and a `null` result
-   *  clears the task field (e.g. no default schedule for an undated issue). */
+   *  clears the task field (e.g. no default schedule for an undated issue).
+   *  On refresh, a changed issue value is applied even when it maps to the
+   *  same task value as before, so `toTaskValue` and `mutuallyExclusive` run
+   *  (a date moved to another all-day value still clears a local time).
+   *  Pull-only mappings reading the same `issueField` share the first one's
+   *  direction and show one setting. */
   isPullOnly?: boolean;
   /** Task fields to clear when this field is set (e.g. dueWithTime and dueDay are mutually exclusive) */
   mutuallyExclusive?: string[];
@@ -227,8 +232,8 @@ export interface IssueProviderPluginDefinition {
     http: PluginHttp,
   ): Promise<PluginSearchResult[]>;
   /** Optional poll interval for one provider config (ms), e.g. a user setting.
-   *  Outside 1 minute to 1 day, or on a throw, the host uses the manifest's
-   *  `pollIntervalMs`. */
+   *  The host clamps it to 1 minute to 1 day; for a value that is not a
+   *  positive number, or on a throw, it uses the manifest's `pollIntervalMs`. */
   getPollIntervalMs?(config: Record<string, unknown>): number;
   /** `PluginIssue.lastUpdated` is a version marker (e.g. a hashed ETag) rather than a
    *  timestamp: any difference from the stored value means the issue changed. */

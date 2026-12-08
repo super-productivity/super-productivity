@@ -106,7 +106,9 @@ export const ISSUE_PROVIDER_DEFAULT_COMMON_CFG: Omit<
 // default, the backlog poll while its default project is open (a repair would
 // leave the same values). Mirroring the connection settings into the legacy
 // fields on every save would avoid that, at the cost of a second copy of the
-// credentials to keep in step; not worth it for a few releases.
+// credentials to keep in step; not worth it for a few releases. Only CalDAV's
+// sync opt-ins are mirrored (mirror-legacy-provider-fields.util.ts), as they
+// decide whether a released client writes to the server.
 export const MIGRATED_PROVIDER_LEGACY_FIELDS: Partial<
   Record<MigratedIssueProviderKey, Readonly<Record<string, unknown>>>
 > = {

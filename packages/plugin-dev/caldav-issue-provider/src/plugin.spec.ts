@@ -79,12 +79,12 @@ interface Server {
   reports: string[];
   readOnly: boolean;
   noAcl?: boolean;
+  reportStatus?: number;
   calendarName: string;
   failPut?: boolean;
   failDelete?: boolean;
   /** Calendar homes the principal names before the real one. */
   extraHomesFirst?: string[];
-  calendarGone?: boolean;
 }
 
 const createServer = (): { server: Server; http: PluginHttp } => {
@@ -139,18 +139,18 @@ const createServer = (): { server: Server; http: PluginHttp } => {
                   `<d:displayname>${server.calendarName}</d:displayname><d:resourcetype><d:collection/><c:calendar/></d:resourcetype>${privileges}`,
                 )) +
             resp(
-              'https://evil.example.com/cal/',
-              '<d:displayname>My Tasks</d:displayname><d:resourcetype><d:collection/><c:calendar/></d:resourcetype>',
+              'https://evil.example.com/elsewhere/',
+              '<d:displayname>Elsewhere</d:displayname><d:resourcetype><d:collection/><c:calendar/></d:resourcetype>',
             ),
         );
       }
     }
     if (method === 'REPORT' && path === CAL) {
+      if (server.reportStatus) {
+        throw Object.assign(new Error('gone'), { status: server.reportStatus });
+      }
       const query = String(body);
       server.reports.push(query);
-      if (server.calendarGone) {
-        throw Object.assign(new Error('Not Found'), { status: 404 });
-      }
       const uid = /<c:text-match[^>]*>([^<]+)</.exec(query)?.[1];
       const openOnly = query.includes('is-not-defined');
       const matching = server.todos.filter(
@@ -345,13 +345,6 @@ describe('mapping a VTODO', () => {
     expect(issue.url).toBeUndefined();
   });
 
-  it('falls back to the content as marker when the server sends no ETag', () => {
-    const first = map(['SUMMARY:One'], '');
-    expect(first.lastUpdated).not.toBe(0);
-    expect(map(['SUMMARY:Two'], '').lastUpdated).not.toBe(first.lastUpdated);
-    expect(map(['SUMMARY:One'], '').lastUpdated).toBe(first.lastUpdated);
-  });
-
   it('marks VTODOs created for a task and ignores self references', () => {
     const uid = mod.taskIdToCaldavUid('task1');
     const issue = mod.mapTodo({
@@ -482,6 +475,9 @@ describe('calendar lookup and reads', () => {
     );
     expect(mod.resolveHref(ROOT, 'https://evil.example.com/a/')).toBe(`${ORIGIN}/a/`);
     expect(
+      new URL(mod.resolveHref(ROOT, 'http://x//attacker.example.net/a/')).origin,
+    ).toBe(ORIGIN);
+    expect(
       mod.resolveHref('https://caldav.icloud.com/', 'https://p42-caldav.icloud.com/a/'),
     ).toBe('https://p42-caldav.icloud.com/a/');
 
@@ -496,6 +492,17 @@ describe('calendar lookup and reads', () => {
       (c) => c[1] as string,
     );
     expect(urls.every((url) => url.startsWith(`${ORIGIN}/`))).toBe(true);
+  });
+
+  it('keeps an item whose href names another host on the configured origin', async () => {
+    server.todos.push(todo('a'), {
+      ...todo('b', ['SUMMARY:Beta']),
+      href: `http://x//attacker.example.net${CAL}b.ics`,
+    });
+    const results = await definition.searchIssues('', cfg(), http);
+    expect(results.map((r) => r.id)).toEqual(['a', 'b']);
+    await definition.deleteIssue!('b', cfg({ isDeleteOnServer: true }), http);
+    expect(server.deletes.map((d) => new URL(d.url).origin)).toEqual([ORIGIN]);
   });
 
   it('looks in every calendar home, past one that fails', async () => {
@@ -517,7 +524,7 @@ describe('calendar lookup and reads', () => {
   it('looks the calendar up again once it is gone, without a not-found', async () => {
     server.todos.push(todo('a'));
     await definition.getById('a', cfg(), http);
-    server.calendarGone = true;
+    server.reportStatus = 404;
     const error = await definition.getById('a', cfg(), http).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Error);
     expect((error as { status?: number }).status).toBeUndefined();
@@ -529,6 +536,8 @@ describe('calendar lookup and reads', () => {
     );
     // the first lookup, then a new one after the failed REPORT evicted it
     expect(propfinds).toHaveLength(6);
+    server.reportStatus = undefined;
+    expect((await definition.getById('a', cfg(), http)).id).toBe('a');
   });
 
   it('gives a REPORT of the whole calendar the longest timeout', async () => {

@@ -1,3 +1,4 @@
+import { mirrorLegacyProviderFields } from '../mirror-legacy-provider-fields.util';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -259,14 +260,14 @@ export class DialogEditIssueProviderComponent {
           IssueProviderActions.updateIssueProvider({
             issueProvider: {
               id: this.issueProvider!.id,
-              changes: this.model as IssueProvider,
+              changes: mirrorLegacyProviderFields(this.model) as IssueProvider,
             },
           }),
         );
       } else {
         this._store.dispatch(
           IssueProviderActions.addIssueProvider({
-            issueProvider: this.model as IssueProvider,
+            issueProvider: mirrorLegacyProviderFields(this.model) as IssueProvider,
           }),
         );
       }

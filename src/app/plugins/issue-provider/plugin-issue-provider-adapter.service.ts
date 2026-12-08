@@ -302,7 +302,9 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
           msg: T.F.ISSUE.S.ERR_GENERIC,
           translateParams: { issueProviderName: result.providerName, errTxt },
         });
-        throwHandledError(errTxt);
+        // _fetchFreshData logged the error; a fixed text keeps the global
+        // handler from logging the server's answer a second time
+        throwHandledError('Issue refresh failed');
       }
       return null;
     }

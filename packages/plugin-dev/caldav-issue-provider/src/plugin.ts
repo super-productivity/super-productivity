@@ -149,7 +149,9 @@ const isTrustedICloudPartition = (server: URL, resolved: URL): boolean =>
  * Resolves a server-supplied href onto the server's own origin: credentials go
  * with every request, so an href must not send them elsewhere. Another origin
  * keeps only its path, as the former built-in provider did, which also serves
- * reverse proxies that write absolute `http://` or other-port hrefs.
+ * reverse proxies that write absolute `http://` or other-port hrefs. The path
+ * is set on a URL of the server, never parsed against it: a path starting with
+ * `//` would otherwise name a host.
  */
 export const resolveHref = (baseUrl: string, href: string): string => {
   const server = new URL(baseUrl);
@@ -157,7 +159,13 @@ export const resolveHref = (baseUrl: string, href: string): string => {
   if (resolved.origin === server.origin || isTrustedICloudPartition(server, resolved)) {
     return resolved.toString();
   }
-  return new URL(resolved.pathname + resolved.search, server.origin).toString();
+  const onServer = new URL(server.origin);
+  onServer.pathname = resolved.pathname;
+  onServer.search = resolved.search;
+  if (onServer.origin !== server.origin) {
+    throw new Error('[CalDAV] Refusing cross-origin href');
+  }
+  return onServer.toString();
 };
 
 const propfind = (
@@ -421,13 +429,17 @@ const calendarQuery = async (
   for (let i = 0; i < responses.length; i++) {
     const href = getXmlText(responses[i], 'href').trim();
     const data = getXmlText(responses[i], 'calendar-data');
-    if (href && data) {
-      resources.push({
-        url: resolveHref(calendar.url, href),
-        etag: getXmlText(responses[i], 'getetag'),
-        data,
-      });
+    if (!href || !data) {
+      continue;
     }
+    let url: string;
+    try {
+      url = resolveHref(calendar.url, href);
+    } catch {
+      // unusable href: leave this item out, keep the others
+      continue;
+    }
+    resources.push({ url, etag: getXmlText(responses[i], 'getetag'), data });
   }
   return resources;
 };
@@ -607,8 +619,7 @@ export const mapTodo = (resource: TodoResource): CaldavTodo => {
   const percentComplete =
     Number(todo.getFirstPropertyValue('percent-complete')) || undefined;
   const parentId = getParentUid(todo);
-  // Without an ETag the content stands in, or the task would never refresh.
-  const etagHash = hashEtag(resource.etag || resource.data);
+  const etagHash = hashEtag(resource.etag);
   const createdForTaskId = caldavUidToTaskId(uid);
   return {
     id: uid,
@@ -716,15 +727,16 @@ const getTodoById = async (
   cfg: CaldavConfig,
   uid: string,
 ): Promise<CaldavTodo> => {
-  let calendar: CalendarRef;
+  let resource: TodoResource | undefined;
   try {
-    calendar = await getCalendar(http, cfg);
+    const calendar = await getCalendar(http, cfg);
+    [resource] = await findTodoByUid(http, calendar, uid);
   } catch (e) {
-    // A 404 while finding the calendar means a wrong setting, not a deleted
-    // VTODO: keep its status from reaching the host's "issue not found".
-    throw new Error(e instanceof Error ? e.message : '[CalDAV] Calendar lookup failed');
+    // A 404 from the lookup or the query means a wrong setting or a moved
+    // calendar, not a deleted VTODO: keep its status from reaching the host's
+    // "issue not found", which offers to delete the task.
+    throw new Error(e instanceof Error ? e.message : '[CalDAV] Request failed');
   }
-  const [resource] = await findTodoByUid(http, calendar, uid);
   if (!resource) {
     throw todoNotFound();
   }

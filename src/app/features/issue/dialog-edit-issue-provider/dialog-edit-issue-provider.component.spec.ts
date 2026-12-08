@@ -341,6 +341,29 @@ describe('DialogEditIssueProviderComponent', () => {
       );
     });
 
+    it('mirrors the CalDAV opt-ins into the legacy fields on save', async () => {
+      await setup({
+        data: {
+          issueProvider: {
+            id: 'cd1',
+            isEnabled: true,
+            issueProviderKey: 'CALDAV',
+            pluginId: 'caldav-issue-provider',
+            twoWaySync: { deleteOnServer: true, createOnServer: true },
+            pluginConfig: { isDeleteOnServer: false, isAutoCreateIssues: false },
+          } as unknown as IssueProvider,
+        },
+        pluginProvider: createCaldavProvider(),
+      });
+      component.submit(true);
+      const action = store.dispatch.calls.mostRecent().args[0] as unknown as {
+        issueProvider: { changes: Record<string, unknown> };
+      };
+      expect(action.issueProvider.changes['twoWaySync']).toEqual(
+        jasmine.objectContaining({ deleteOnServer: false, createOnServer: false }),
+      );
+    });
+
     it('offers only pull directions for a pull-only field mapping', async () => {
       await setup({
         data: { issueProviderKey: 'CALDAV' },
