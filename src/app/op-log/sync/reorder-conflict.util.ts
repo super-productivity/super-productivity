@@ -489,9 +489,10 @@ export const nonCommutingPendingOps = (
  * pending and move past those conflicts' remote clocks in place
  * (`rebaseKeptReorders`), so the server accepts them after either winner.
  * `reissuedCrossings` holds each kept order's remote ops that it crosses as a
- * competing order or a listed note delete (`isReissuedReorderCrossing`): those
- * of its conflicts, and the concurrent ones applied in the same batch
- * (`appliedAlongside`), whose clock a conflict's remote clock may dominate.
+ * competing order, a listed note delete or a listed note's resolution row
+ * (`isReissuedReorderCrossing`): those of its conflicts, and the concurrent
+ * ones applied in the same batch (`appliedAlongside`), whose clock a
+ * conflict's remote clock may dominate.
  */
 export interface KeptReorders {
   opIds: Set<string>;
@@ -549,9 +550,9 @@ export const keptCommutingReorders = (
  * a crash before it leaves the reorder with its old clock, which the server
  * rejects into the existing paths (at worst the stop, never a loss).
  *
- * An order that crosses an applied remote order or note delete stays where it
- * is: `reissueCrossedPendingReorders` reissues it from current state only while
- * it is still concurrent with that op. Moved, it would upload its stale list,
+ * An order that crosses an applied remote order, note delete or note row stays
+ * where it is: `reissueCrossedPendingReorders` reissues it from current state
+ * only while it is still concurrent with that op. Moved, it would upload its stale list,
  * such as the id of a note the remote delete removed, which released reducers
  * write as given. A crossing the local side won is rejected (`rejectedRemoteOpIds`)
  * and never applied, so that order moves.
