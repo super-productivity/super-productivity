@@ -262,7 +262,14 @@ export const areCommutingReorderAndContentOperations = (
  *   `note.todayOrder`): each writes only its own list, so they commute; and
  * - the delete of a note the reorder lists: the delete wins and the reissued
  *   list keeps the reorder's positions of the other notes. Both note lists
- *   keep only ids already in the list, so a delete commutes with a note order.
+ *   keep only ids already in the list, so a delete commutes with a note order;
+ * - the resolution row (`[NOTE] LWW Update`) of a note the reorder lists
+ *   (#11661). The row is a whole-note snapshot whose `projectId` and
+ *   `isPinnedToToday` may change the note's membership of either list, so it
+ *   does not commute (`isUnroutedLwwRow` admits habit rows only). The LWW
+ *   meta-reducer moves only that note in the lists and keeps every other
+ *   position, so the reissued list keeps the reorder's positions of the other
+ *   notes. Neither the row's mode nor its keys or values are read (decision 5).
  * Every Today and tag view writes `note.todayOrder`, so their orders compete.
  * A habit order fills the slots of the habits it lists, so a habit delete
  * shifts them around an unlisted (disabled) habit: it keeps the stop.
@@ -294,7 +301,22 @@ const isListedDelete = (order: Operation, op: Operation): boolean =>
   getOpEntityIds(op).length === 1 &&
   getOpEntityIds(order).includes(op.entityId);
 
-/** Whether `a` and `b` cross as two note or habit orders, or an order and a delete. */
+const isListedNoteLwwRow = (order: Operation, op: Operation): boolean =>
+  order.actionType === ActionType.NOTE_UPDATE_ORDER &&
+  isLwwUpdateActionType(op.actionType) &&
+  getLwwEntityType(op.actionType) === 'NOTE' &&
+  op.entityType === 'NOTE' &&
+  op.opType === OpType.Update &&
+  !!op.entityId &&
+  getOpEntityIds(op).length === 1 &&
+  getOpEntityIds(order).includes(op.entityId);
+
+/**
+ * Whether pending op `a` and remote op `b` cross as two note or habit orders,
+ * an order and a listed note's delete, or a pending order and a listed note's
+ * resolution row. A pending row beside a remote order is not admitted: the
+ * reissue moves pending orders only, and that crossing has no E2E.
+ */
 export const isReissuedReorderCrossing = (a: Operation, b: Operation): boolean => {
   const listA = reissuedListOf(a);
   const listB = reissuedListOf(b);
@@ -309,7 +331,10 @@ export const isReissuedReorderCrossing = (a: Operation, b: Operation): boolean =
           idsA.every((id) => idsB.includes(id))
       : a.actionType === b.actionType && idsA.some((id) => idsB.includes(id));
   }
-  return (!!listA && isListedDelete(a, b)) || (!!listB && isListedDelete(b, a));
+  return (
+    (!!listA && (isListedDelete(a, b) || isListedNoteLwwRow(a, b))) ||
+    (!!listB && isListedDelete(b, a))
+  );
 };
 
 /**
@@ -446,7 +471,7 @@ export const nonCommutingPendingOps = (
   const commutes = (op: Operation): boolean =>
     areCommutingSectionOperations(remoteOp, op) ||
     areCommutingReorderAndContentOperations(remoteOp, op, pending) ||
-    isReissuedReorderCrossing(remoteOp, op);
+    isReissuedReorderCrossing(op, remoteOp);
   // Only note and habit orders: no board, section or issue-provider crossing
   // beside a conflict has an E2E, so those keep the stop.
   const rest = pending.filter((op) => !isReissuableReorder(op) || !commutes(op));
@@ -464,9 +489,10 @@ export const nonCommutingPendingOps = (
  * pending and move past those conflicts' remote clocks in place
  * (`rebaseKeptReorders`), so the server accepts them after either winner.
  * `reissuedCrossings` holds each kept order's remote ops that it crosses as a
- * competing order or a listed note delete (`isReissuedReorderCrossing`): those
- * of its conflicts, and the concurrent ones applied in the same batch
- * (`appliedAlongside`), whose clock a conflict's remote clock may dominate.
+ * competing order, a listed note delete or a listed note's resolution row
+ * (`isReissuedReorderCrossing`): those of its conflicts, and the concurrent
+ * ones applied in the same batch (`appliedAlongside`), whose clock a
+ * conflict's remote clock may dominate.
  */
 export interface KeptReorders {
   opIds: Set<string>;
@@ -524,9 +550,9 @@ export const keptCommutingReorders = (
  * a crash before it leaves the reorder with its old clock, which the server
  * rejects into the existing paths (at worst the stop, never a loss).
  *
- * An order that crosses an applied remote order or note delete stays where it
- * is: `reissueCrossedPendingReorders` reissues it from current state only while
- * it is still concurrent with that op. Moved, it would upload its stale list,
+ * An order that crosses an applied remote order, note delete or note row stays
+ * where it is: `reissueCrossedPendingReorders` reissues it from current state
+ * only while it is still concurrent with that op. Moved, it would upload its stale list,
  * such as the id of a note the remote delete removed, which released reducers
  * write as given. A crossing the local side won is rejected (`rejectedRemoteOpIds`)
  * and never applied, so that order moves.
