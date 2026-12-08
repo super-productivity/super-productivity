@@ -50,8 +50,8 @@ class CapacitorMainActivity : BridgeActivity() {
     private var webViewCompatibility: WebViewCompatibilityChecker.Result? = null
     private var webViewBlocked = false
     private var webViewRecoveryScheduled = false
-    /** True while super.onCreate() runs; see onNewIntent. */
-    private var isInSuperOnCreate = false
+    /** True while super.onCreate() runs for a recreated activity; see onNewIntent. */
+    private var isRecreatingInSuperOnCreate = false
 
     // Soft-keyboard workaround: the WebView's resting layout height
     // (e.g. MATCH_PARENT), captured so it can be restored when the keyboard hides.
@@ -171,8 +171,7 @@ class CapacitorMainActivity : BridgeActivity() {
         // URL scheme task action, and a stale widget project extra would reopen that
         // project unasked; strip both before load() runs. The app's own actions in
         // the intent (reminder taps, notification actions) skip that replay
-        // instead (see onNewIntent): handleIntent at the end of onCreate runs them
-        // once for a fresh launch, and never for a recreated activity.
+        // instead (see onNewIntent), which is where a fresh launch handles them.
         if (savedInstanceState != null) {
             intent?.data = null
             intent?.removeExtra(TaskListWidgetProvider.EXTRA_OPEN_PROJECT_ID)
@@ -183,14 +182,14 @@ class CapacitorMainActivity : BridgeActivity() {
             intent.data = null
             intent.removeExtra(TaskListWidgetProvider.EXTRA_OPEN_PROJECT_ID)
         }
-        isInSuperOnCreate = true
+        isRecreatingInSuperOnCreate = savedInstanceState != null
         try {
             super.onCreate(savedInstanceState)
         } catch (e: Throwable) {
             showWebViewInitFailureOrThrow("BridgeActivity.onCreate() failed to initialize WebView", e)
             return
         } finally {
-            isInSuperOnCreate = false
+            isRecreatingInSuperOnCreate = false
         }
         // A recovery relaunch was scheduled during super.onCreate()/load(); don't
         // fall through to the (now-doomed) bridge.webView null check and re-handle it.
@@ -330,14 +329,7 @@ class CapacitorMainActivity : BridgeActivity() {
             }
         }, "sync-schedule-check").start()
 
-        // Handle initial intent (cold start) only on a fresh launch; load()'s replay
-        // of it skipped handleIntent (see onNewIntent). On Activity recreation
-        // (config change / process death) savedInstanceState is non-null and
-        // getIntent() still holds the original reminder/notification Intent —
-        // re-running handleIntent() there would replay the same action.
-        if (savedInstanceState == null) {
-            handleIntent(intent)
-        }
+        // The launch intent was handled by load()'s replay (see onNewIntent).
     }
 
     private fun showWebViewInitFailureOrThrow(message: String, error: Throwable) {
@@ -402,11 +394,12 @@ class CapacitorMainActivity : BridgeActivity() {
         super.onNewIntent(intent)
         handleWidgetProjectOpenIntent(intent)
         // During super.onCreate() this is BridgeActivity.load() replaying the
-        // launch intent, on every creation including a recreated activity, whose
-        // reminder tap would otherwise dismiss the task's reminder again (by then
-        // possibly a new one, synced to every device). onCreate handles the launch
-        // intent itself.
-        if (!isInSuperOnCreate) {
+        // launch intent. A fresh launch handles it here, so a tap is queued before
+        // the WebView setup that may still fail and relaunch the app. A recreated
+        // activity's intent was handled when it first launched; its reminder tap
+        // would dismiss the task's reminder again (by then possibly a new one,
+        // synced to every device).
+        if (!isRecreatingInSuperOnCreate) {
             handleIntent(intent)
         }
     }
