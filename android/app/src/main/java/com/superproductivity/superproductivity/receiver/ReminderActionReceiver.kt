@@ -75,13 +75,13 @@ class ReminderActionReceiver : BroadcastReceiver() {
             ACTION_DONE -> {
                 Log.d(TAG, "Done: notificationId=$notificationId, relatedId=$relatedId")
 
-                // Dismiss the notification and drop it from the alarm store so
-                // BootReceiver won't re-schedule it
+                // Dismiss the notification, then cancel all of the task's alarms and
+                // drop them from the alarm store: BootReceiver must not re-schedule
+                // them, and a deadline or due-day reminder must not ring for the
+                // done task before the app next opens.
                 if (notificationId != -1) {
-                    ReminderNotificationHelper.cancelReminder(context, notificationId)
+                    NotificationManagerCompat.from(context).cancel(notificationId)
                 }
-                // The task's other reminders (deadline, due day) would otherwise
-                // still ring for the done task until the app next opens.
                 cancelRemindersForTask(context, relatedId)
 
                 // Queue task ID for the frontend to pick up
