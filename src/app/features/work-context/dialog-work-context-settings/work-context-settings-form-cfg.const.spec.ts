@@ -34,4 +34,20 @@ describe('buildWorkContextSettingsFormCfg', () => {
       findThemeColorField(fields, 'primary')?.templateOptions?.description,
     ).toBeUndefined();
   });
+
+  // #12306: `.formly-row` only lays out side by side from 600px up, which stacked
+  // the three 36px color swatches one per line on phones.
+  [true, false].forEach((isProject) => {
+    it(`should keep the theme colors in one row on phones (isProject: ${isProject})`, () => {
+      const colorRow = findField(buildWorkContextSettingsFormCfg(isProject), 'theme')
+        ?.fieldGroup?.[0];
+
+      expect(colorRow?.fieldGroupClassName).toBe('formly-row-always');
+      expect(colorRow?.fieldGroup?.map((f) => f.key)).toEqual([
+        'primary',
+        'accent',
+        'warn',
+      ]);
+    });
+  });
 });

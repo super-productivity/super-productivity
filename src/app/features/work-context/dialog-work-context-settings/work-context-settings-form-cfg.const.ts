@@ -60,7 +60,7 @@ export const buildWorkContextSettingsFormCfg = (
 
   const themeFields: FormlyFieldConfig[] = [
     {
-      fieldGroupClassName: 'formly-row',
+      fieldGroupClassName: 'formly-row-always',
       fieldGroup: colorFields,
     },
     ...remainingFields,
