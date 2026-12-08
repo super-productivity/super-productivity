@@ -89,7 +89,9 @@ export class ScheduledListPageComponent {
 
   /**
    * Pauses every running series until the picked day. Series already paused
-   * keep their own pause. One ordinary update per series, not the bulk
+   * keep their own pause; ended ones (past `repeatUntilDay`) and those of
+   * archived projects (not listed) are left alone. One ordinary update per
+   * series, not the bulk
    * action: each then resolves a sync conflict on its own, while a bulk
    * repeat-config update has no multi-entity conflict path and would stop sync.
    */
@@ -101,8 +103,13 @@ export class ScheduledListPageComponent {
         if (!resumeOnDay) {
           return;
         }
+        const todayStr = this._dateService.todayStr();
         repeatCfgs
-          .filter((cfg) => !this.isPausedToday(cfg))
+          .filter(
+            (cfg) =>
+              !isRepeatCfgPaused(cfg, todayStr) &&
+              !(cfg.repeatUntilDay && cfg.repeatUntilDay < todayStr),
+          )
           .forEach((cfg) =>
             this._taskRepeatCfgService.updateTaskRepeatCfg(cfg.id, {
               isPaused: true,

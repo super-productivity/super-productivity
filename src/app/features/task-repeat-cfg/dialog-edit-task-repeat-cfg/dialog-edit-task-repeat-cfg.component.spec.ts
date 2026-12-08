@@ -1824,7 +1824,83 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
       component.onModelChange({ ...component.repeatCfg(), isPaused: true });
       component.save();
 
-      expect(updateChanges()).toEqual({ isPaused: true });
+      // A pause without a date clears any resume day in the same update.
+      expect(updateChanges()).toEqual({ isPaused: true, resumeOnDay: undefined });
+    });
+
+    it('pauses until a day in one update (#4865)', async () => {
+      const fixture = await setupTestBed({
+        repeatCfg: { ...mockRepeatCfg, repeatCycle: 'DAILY' },
+      });
+      const component = fixture.componentInstance;
+
+      component.onModelChange({
+        ...component.repeatCfg(),
+        isPaused: true,
+        resumeOnDay: '2026-06-20',
+      });
+      component.save();
+
+      expect(mockTaskRepeatCfgService.updateTaskRepeatCfg).toHaveBeenCalledTimes(1);
+      expect(updateChanges()).toEqual({ isPaused: true, resumeOnDay: '2026-06-20' });
+    });
+
+    it('clears the resume day when resuming by hand (#4865)', async () => {
+      const fixture = await setupTestBed({
+        repeatCfg: {
+          ...mockRepeatCfg,
+          repeatCycle: 'DAILY',
+          isPaused: true,
+          resumeOnDay: '2026-06-20',
+          lastTaskCreationDay: '2026-06-01',
+        },
+      });
+      const component = fixture.componentInstance;
+
+      component.onModelChange({ ...component.repeatCfg(), isPaused: false });
+      component.save();
+
+      expect(updateChanges()).toEqual(
+        jasmine.objectContaining({
+          isPaused: false,
+          resumeOnDay: undefined,
+          lastTaskCreationDay: '2026-06-08',
+        }),
+      );
+      expect('resumeOnDay' in updateChanges()).toBe(true);
+    });
+
+    it('also writes the pause when only the resume day changes (#4865)', async () => {
+      const fixture = await setupTestBed({
+        repeatCfg: {
+          ...mockRepeatCfg,
+          repeatCycle: 'DAILY',
+          isPaused: true,
+          resumeOnDay: '2026-06-20',
+        },
+      });
+      const component = fixture.componentInstance;
+
+      component.onModelChange({ ...component.repeatCfg(), resumeOnDay: '2026-06-25' });
+      component.save();
+
+      expect(updateChanges()).toEqual({ isPaused: true, resumeOnDay: '2026-06-25' });
+    });
+
+    it('opens a pause whose resume day has passed as running (#4865)', async () => {
+      const fixture = await setupTestBed({
+        repeatCfg: {
+          ...mockRepeatCfg,
+          repeatCycle: 'DAILY',
+          isPaused: true,
+          // MOCK_TODAY is 2026-06-09
+          resumeOnDay: '2026-06-09',
+        },
+      });
+      const component = fixture.componentInstance;
+
+      expect(component.repeatCfg().isPaused).toBe(false);
+      expect(component.repeatCfg().resumeOnDay).toBeUndefined();
     });
   });
   describe('rule summary', () => {
