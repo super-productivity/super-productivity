@@ -252,7 +252,7 @@ describe('createViewEntriesForBlock()', () => {
                   calProviderId: 'calProvId1',
                   title: 'Multi',
                   start: evStart,
-                  // 22:00 day1 -> 01:30 day4 (local; crosses the DST change on Oct 25)
+                  // 22:00 day1 -> 01:30 day4 (local; in Europe/Berlin this crosses the DST change on Oct 25)
                   duration: new Date(2026, 9, 26, 1, 30).getTime() - evStart,
                   issueProviderKey: 'ICAL',
                 },
