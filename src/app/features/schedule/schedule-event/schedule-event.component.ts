@@ -177,20 +177,18 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
 
   // Read from the event itself, not startHours: a block continued past
   // midnight starts at the top of the day but the meeting began the day before.
+  // Locale format (AM/PM, separators) like the drag label and shortTime pipe:
+  // month chips have no grid to tell 7:00 AM from PM.
   readonly calEventStartStr = computed<string | null>(() => {
     const evt = this.se();
-    if (evt.type !== SVEType.CalendarEvent) {
+    // The drag preview shows its own live time badge.
+    if (evt.type !== SVEType.CalendarEvent || this.isDragPreview()) {
       return null;
     }
     const start = (evt.data as ScheduleFromCalendarEvent).start;
-    if (typeof start !== 'number') {
-      return null;
-    }
-    const d = new Date(start);
-    const hours = this._dateTimeFormatService.is24HourFormat()
-      ? d.getHours()
-      : d.getHours() % 12 || 12;
-    return hours + ':' + ('0' + d.getMinutes()).slice(-2);
+    return typeof start === 'number'
+      ? this._dateTimeFormatService.formatTime(start)
+      : null;
   });
 
   readonly beyondBudgetTooltip = this._translateService.instant(

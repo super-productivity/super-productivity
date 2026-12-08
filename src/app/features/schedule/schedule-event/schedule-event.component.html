@@ -74,7 +74,7 @@
       @if (titleHasLinks()) {
         <span [innerHTML]="title() | renderLinks"></span>
       } @else {
-        {{ title() }}
+        <span>{{ title() }}</span>
       }
     }
   </span>

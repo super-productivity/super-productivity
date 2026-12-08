@@ -23,7 +23,8 @@
     var(--event-color) var(--event-fill-strength),
     var(--schedule-event-bg)
   );
-  // Only used where an edge carries meaning (projections, split seams).
+  // Only used where an edge carries meaning (projections, split seams);
+  // calendar events override it with a stronger solid edge below.
   --event-edge-color: color-mix(in srgb, var(--event-color) 55%, transparent);
 
   border-radius: var(--standard-border-radius);
@@ -60,8 +61,8 @@
   }
 
   // The outline no longer signals hover; deepen the block's own hue instead.
-  // background-color only, so the reference-calendar stripes survive; type
-  // rules further down (e.g. LunchBreak) still win on source order.
+  // Type rules further down (LunchBreak, reference calendars) win on source
+  // order or specificity and set their own hover.
   @include hoverWithPointer {
     background-color: color-mix(in srgb, var(--event-color) 12%, var(--event-fill));
   }
@@ -194,6 +195,12 @@
     .ico {
       color: inherit;
     }
+
+    // Beats the base hover (which would fill it like a normal event), so give
+    // it its own; month view has no other hover cue.
+    @include hoverWithPointer {
+      background-color: color-mix(in srgb, var(--event-color) 10%, transparent);
+    }
   }
 
   // No room for an icon: the start time and the fill already mark the event.
@@ -285,16 +292,16 @@
       > * {
         opacity: 1;
       }
+    }
+  }
 
-      // Keep the event's own hue: the accent on top of a colored fill clashed
-      // (pink on teal by default). The deeper fill comes from the base hover.
-      &.CalendarEvent {
-        border-color: color-mix(in srgb, var(--event-color) 85%, var(--text-color));
+  // Keep the event's own hue: the accent on top of a colored fill clashed
+  // (pink on teal by default). The deeper fill comes from the base hover.
+  :host.CalendarEvent:hover {
+    border-color: color-mix(in srgb, var(--event-color) 85%, var(--text-color));
 
-        .ico {
-          color: var(--event-hue-on-text);
-        }
-      }
+    .ico {
+      color: var(--event-hue-on-text);
     }
   }
 }
@@ -469,6 +476,11 @@
   :host:not(.very-short-event) .title {
     flex-basis: 100%;
     padding-top: var(--s-quarter);
+  }
+
+  // The grid already says when it starts; the title needs the width.
+  .event-time {
+    display: none;
   }
 }
 
