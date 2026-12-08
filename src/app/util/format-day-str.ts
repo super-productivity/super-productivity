@@ -2,7 +2,9 @@ import { dateStrToUtcDate } from './date-str-to-utc-date';
 
 // toLocaleDateString builds a new ICU formatter on every call, which costs far
 // more than formatting with an existing one; the worklog formats every
-// tracked day. The locale rarely changes, so one formatter is kept.
+// tracked day. The locale rarely changes, so one formatter is kept. It formats
+// in UTC: a formatter keeps the time zone it was built in, so local dates
+// would show the wrong day after the system time zone changes.
 let cachedLocale: string | undefined;
 let cachedFormat: Intl.DateTimeFormat | undefined;
 
@@ -19,8 +21,10 @@ export const formatDayStr = (dateStr: string, locale: string): string => {
     return date.toLocaleDateString(locale, { weekday: 'short' });
   }
   if (!cachedFormat || cachedLocale !== locale) {
-    cachedFormat = new Intl.DateTimeFormat(locale, { weekday: 'short' });
+    cachedFormat = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
     cachedLocale = locale;
   }
-  return cachedFormat.format(date);
+  return cachedFormat.format(
+    new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())),
+  );
 };

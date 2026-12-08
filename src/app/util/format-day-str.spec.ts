@@ -73,6 +73,22 @@ describe('formatDayStr', () => {
     });
   });
 
+  describe('time-zone changes', () => {
+    // The browser's zone cannot change during a test run. A kept formatter
+    // keeps the zone it was built in, so only one bound to UTC still shows
+    // the right day after the system zone changes.
+    it('keeps a formatter that does not depend on the system time zone', () => {
+      formatDayStr('2024-01-15', 'en-US');
+      const ctorSpy = spyOn(Intl, 'DateTimeFormat').and.callThrough();
+
+      expect(formatDayStr('2024-01-15', 'de-DE')).toBe('Mo');
+      expect(ctorSpy).toHaveBeenCalledWith(
+        'de-DE',
+        jasmine.objectContaining({ timeZone: 'UTC' }),
+      );
+    });
+  });
+
   describe('error handling', () => {
     it('should handle invalid date strings gracefully', () => {
       (window.confirm as jasmine.Spy).and.returnValue(false);
