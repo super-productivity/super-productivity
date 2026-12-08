@@ -73,13 +73,9 @@
       android:theme="@style/AppTheme.NoActionBarLaunch"
       android:windowSoftInputMode="adjustResize">
 
-      <!-- This intent-filter adds the Trusted Web Activity to the Android Launcher -->
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
-
-        <action android:name="com.superproductivity.superproductivity.DONE" />
-        <action android:name="com.superproductivity.superproductivity.PAUSE" />
       </intent-filter>
 
       <!-- Launcher shortcuts (long-press the app icon). Must sit on the
