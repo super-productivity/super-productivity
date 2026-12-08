@@ -477,7 +477,7 @@ module.exports = tseslint.config(
     'src/app/op-log/persistence/operation-log-store.service.ts': 2999,
     'src/app/op-log/sync/operation-log-sync.service.ts': 1872,
     'src/app/plugins/plugin-bridge.service.ts': 2307,
-    'src/app/imex/sync/sync-wrapper.service.ts': 1776,
+    'src/app/imex/sync/sync-wrapper.service.ts': 1773,
     'src/app/plugins/plugin.service.ts': 1851,
   }).map(([file, max]) => ({
     files: [file],

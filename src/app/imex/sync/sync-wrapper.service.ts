@@ -243,9 +243,6 @@ export class SyncWrapperService {
     this._suppressEncryptionDialogs = false;
   }
 
-  // Expose shared user input wait state for other services (e.g., SyncTriggerService)
-  isWaitingForUserInput$ = this._userInputWaitState.isWaitingForUserInput$;
-
   afterCurrentSyncDoneOrSyncDisabled$: Observable<unknown> = this.isEnabledAndReady$.pipe(
     switchMap((isEnabled) =>
       isEnabled
