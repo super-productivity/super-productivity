@@ -1,29 +1,15 @@
 import { type Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
+import { SEARCH, searchFor, searchResult } from '../../utils/search-helpers';
 
 /**
- * A search for a finished task must not end in "nothing found": the default
- * search leaves done and archived tasks out, so it says that they match and
- * points to the include option (2026-11 user survey: "could not find completed
- * or archived tasks").
+ * A search for a finished task must not end in "nothing found" (2026-11 user
+ * survey: "could not find completed or archived tasks"). Done and archived
+ * matches wait behind one divider, and show by themselves when nothing open
+ * matches.
  */
 
 const NOTES = 'Dr. Meyer, room 4';
-
-const searchFor = async (page: Page, term: string): Promise<void> => {
-  await page.keyboard.press('Shift+F');
-  await expect(page).toHaveURL(/\/#\/search$/);
-  const searchInput = page.locator('search-page .search-field input');
-  await expect(searchInput).toBeFocused();
-  await searchInput.fill(term);
-};
-
-const includeCompletedMatches = async (page: Page): Promise<void> => {
-  const hint = page.locator('search-page .e2e-completed-hidden');
-  await expect(hint).toContainText('Only completed or archived tasks match');
-  await page.locator('search-page mat-checkbox input').check();
-  await expect(hint).toHaveCount(0);
-};
 
 // Notes as a user would have written them; typing them is not what is under test.
 const setTaskNotes = async (page: Page, title: string, notes: string): Promise<void> => {
@@ -87,12 +73,10 @@ test.describe('Global Search: completed and archived tasks', () => {
     await taskPage.markTaskAsDone(taskPage.getTaskByText(taskName));
 
     await searchFor(page, taskName);
-    await includeCompletedMatches(page);
-
-    const result = page
-      .locator('search-page mat-list-item')
-      .filter({ hasText: taskName });
+    await expect(page.locator(SEARCH.DONE_TOGGLE)).toContainText('1');
+    const result = searchResult(page, taskName);
     await expect(result).toHaveCount(1);
+    await expect(result).toContainText('Done');
     await result.click();
 
     await expect(page).toHaveURL(/\/#\/tag\/TODAY\/tasks/);
@@ -106,6 +90,28 @@ test.describe('Global Search: completed and archived tasks', () => {
     const rows = page.locator('task').filter({ hasText: taskName });
     await expect(rows.and(page.locator('.isDone'))).toHaveCount(0);
     await expect(rows).toHaveCount(1);
+  });
+
+  test('keeps done matches behind the divider while open ones match', async ({
+    page,
+    workViewPage,
+    taskPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const openTask = `${testPrefix}-Report draft`;
+    const doneTask = `${testPrefix}-Report final`;
+    await workViewPage.addTask(openTask);
+    await workViewPage.addTask(doneTask);
+    await taskPage.markTaskAsDone(taskPage.getTaskByText(doneTask));
+
+    await searchFor(page, `${testPrefix}-Report`);
+    await expect(page.locator(SEARCH.RESULT)).toHaveCount(1);
+    await expect(searchResult(page, openTask)).toHaveCount(1);
+
+    await page.locator(SEARCH.DONE_TOGGLE).click();
+    await expect(page.locator(SEARCH.RESULT)).toHaveCount(2);
+    await expect(searchResult(page, doneTask)).toBeVisible();
   });
 
   test('finds an archived task and shows its notes', async ({
@@ -122,12 +128,9 @@ test.describe('Global Search: completed and archived tasks', () => {
     await finishDay(page);
 
     await searchFor(page, taskName);
-    await includeCompletedMatches(page);
-
-    const result = page
-      .locator('search-page mat-list-item')
-      .filter({ hasText: taskName });
+    const result = searchResult(page, taskName);
     await expect(result).toHaveCount(1);
+    await expect(result).toContainText('Archived');
     await result.click();
 
     // History opens on the day the task was finished
@@ -140,7 +143,7 @@ test.describe('Global Search: completed and archived tasks', () => {
     await expect(page.locator('dialog-view-archived-task')).toContainText(NOTES);
   });
 
-  test('points to completed matches on a phone-sized screen', async ({
+  test('fills a phone-sized screen', async ({
     page,
     workViewPage,
     taskPage,
@@ -153,29 +156,21 @@ test.describe('Global Search: completed and archived tasks', () => {
     await page.setViewportSize({ width: 390, height: 844 });
 
     await searchFor(page, taskName);
-    await expect(page.locator('search-page .e2e-completed-hidden')).toBeInViewport({
-      ratio: 1,
-    });
-    await includeCompletedMatches(page);
 
-    await expect(
-      page.locator('search-page mat-list-item').filter({ hasText: taskName }),
-    ).toBeInViewport();
+    const panelBox = await page.locator(SEARCH.PANEL).boundingBox();
+    expect(panelBox?.width).toBeGreaterThanOrEqual(390 - 1);
+    await expect(searchResult(page, taskName)).toBeInViewport();
   });
 
-  test('keeps the plain message when no completed task matches', async ({
-    page,
-    workViewPage,
-    testPrefix,
-  }) => {
+  test('says so when nothing matches', async ({ page, workViewPage, testPrefix }) => {
     await workViewPage.waitForTaskList();
     await workViewPage.addTask(`${testPrefix}-StillOpen`);
 
     await searchFor(page, `${testPrefix}-NoSuchTask`);
 
-    await expect(page.locator('search-page .no-results')).toContainText(
+    await expect(page.locator(SEARCH.HINT)).toContainText(
       'No tasks, notes, projects or tags found',
     );
-    await expect(page.locator('search-page .e2e-completed-hidden')).toHaveCount(0);
+    await expect(page.locator(SEARCH.DONE_TOGGLE)).toHaveCount(0);
   });
 });

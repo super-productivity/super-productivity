@@ -96,17 +96,29 @@
   }
 
   // Temporary attention highlight for a task revealed via navigation, e.g. from
-  // a search result (LayoutService.highlightTaskBriefly, #5476). An outline, so
-  // it stays clearly visible even once focus moves elsewhere, and it
-  // traces whatever radius the box already has — no border-radius of its own, so
-  // nothing can leak into the sub-task boxes (which are deliberately square).
+  // a search result (LayoutService.highlightTaskBriefly, #5476, #9911): a tint
+  // of the primary colour over whatever background the row has (done,
+  // current, selected), fading out while the class is on. An inset shadow, so
+  // it traces the box's own radius and leaks into no sub-task box.
   :host.highlight-searched-task
     > swipe-block
     ::ng-deep
     > .inner-wrapper
     > .inner-wrapper
     > & {
-    outline: var(--focus-ring-width) solid var(--c-accent);
+    // 3s: LayoutService._TASK_HIGHLIGHT_DURATION, how long the class stays.
+    animation: task-arrival-tint 3s var(--ani-standard-timing) both;
+
+    // Still an animation, without the fade: it outranks the current task's
+    // own shadow, which the keyframes keep under the tint.
+    @media (prefers-reduced-motion: reduce) {
+      animation-name: task-arrival-tint-hold;
+    }
+
+    // Forced colours drop shadows; an outline survives.
+    @media (forced-colors: active) {
+      outline: var(--focus-ring-width) solid Highlight;
+    }
   }
 
   :host.isCurrent.isCurrent.isCurrent.isCurrent.isCurrent
@@ -125,6 +137,7 @@
     left: calc(-1 * var(--task-current-bleed));
     right: calc(-1 * var(--task-current-bleed));
     box-shadow: var(--task-current-shadow);
+    --task-arrival-under: var(--task-current-shadow);
   }
 
   // Time conflict no longer draws a border/bar on the task box — it's surfaced as
@@ -174,14 +187,6 @@
 
   ::ng-deep task:last-of-type {
     border-bottom: none;
-  }
-
-  // The temporary search highlight uses a descendant selector, which leaks
-  // into subtask boxes because Angular emulated encapsulation shares the same
-  // _ngcontent attribute across all instances of the same component type.
-  // Without this, a highlighted parent would outline every subtask box too.
-  :host.highlight-searched-task & .inner-wrapper > .box {
-    outline: none;
   }
 }
 
@@ -329,4 +334,29 @@
 // be reached.
 :host.isTouchSelectionMode .all-controls-wrapper .ico-btn {
   pointer-events: none;
+}
+
+// Holds for a moment, then fades: the row is found, then it is just a row.
+// `--task-arrival-under`: the shadow the row has without the tint.
+@keyframes task-arrival-tint {
+  0%,
+  30% {
+    box-shadow:
+      inset 0 0 0 100vmax var(--task-arrival-tint),
+      var(--task-arrival-under, 0 0 transparent);
+  }
+  100% {
+    box-shadow:
+      inset 0 0 0 100vmax transparent,
+      var(--task-arrival-under, 0 0 transparent);
+  }
+}
+
+@keyframes task-arrival-tint-hold {
+  from,
+  to {
+    box-shadow:
+      inset 0 0 0 100vmax var(--task-arrival-tint),
+      var(--task-arrival-under, 0 0 transparent);
+  }
 }

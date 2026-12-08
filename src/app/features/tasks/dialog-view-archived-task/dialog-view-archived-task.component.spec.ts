@@ -129,7 +129,7 @@ describe('DialogViewArchivedTaskComponent', () => {
     await fixture.whenStable();
 
     expect(confirmAndRestore).toHaveBeenCalledOnceWith(parent);
-    expect(dialogRef.close).toHaveBeenCalledTimes(1);
+    expect(dialogRef.close).toHaveBeenCalledOnceWith(true);
     expect(navigateToTaskService.navigate).toHaveBeenCalledOnceWith('parent');
   });
 
