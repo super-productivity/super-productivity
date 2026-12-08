@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MetricComponent } from './metric.component';
 import { MetricService } from './metric.service';
 import { ProjectMetricsService } from './project-metrics.service';
@@ -17,6 +17,7 @@ import { GlobalConfigService } from '../config/global-config.service';
 import { AppFeaturesConfig } from '../config/global-config.model';
 
 describe('MetricComponent', () => {
+  let fixture: ComponentFixture<MetricComponent>;
   let component: MetricComponent;
   let metricService: jasmine.SpyObj<MetricService>;
   let projectMetricsService: jasmine.SpyObj<ProjectMetricsService>;
@@ -128,8 +129,15 @@ describe('MetricComponent', () => {
         template: '<div></div>',
       },
     });
+    // Also replaces the component's own providers.
+    TestBed.overrideProvider(ProjectMetricsService, {
+      useValue: projectMetricsServiceSpy,
+    });
+    TestBed.overrideProvider(AllTasksMetricsService, {
+      useValue: allTasksMetricsServiceSpy,
+    });
 
-    const fixture = TestBed.createComponent(MetricComponent);
+    fixture = TestBed.createComponent(MetricComponent);
     component = fixture.componentInstance;
 
     metricService = TestBed.inject(MetricService) as jasmine.SpyObj<MetricService>;
@@ -150,6 +158,18 @@ describe('MetricComponent', () => {
       expect(component.projectMetricsService).toBe(projectMetricsService);
       expect(component.allTasksMetricsService).toBe(allTasksMetricsService);
       expect(component.workContextService).toBe(workContextService);
+    });
+
+    // As root singletons their subscriptions, and the archive reads on each
+    // work context switch, outlived the page.
+    it('provides its own metrics services, so their loads end with the page', () => {
+      const injector = fixture.debugElement.injector;
+      expect(injector.get(ProjectMetricsService, null, { self: true })).toBe(
+        projectMetricsService,
+      );
+      expect(injector.get(AllTasksMetricsService, null, { self: true })).toBe(
+        allTasksMetricsService,
+      );
     });
   });
 

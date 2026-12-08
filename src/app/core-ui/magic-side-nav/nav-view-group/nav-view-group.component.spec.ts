@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { CdkDragDrop } from '@angular/cdk/drag-drop';
 import { Store } from '@ngrx/store';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { BoardCfg } from '../../../features/boards/boards.model';
 import { BoardsService } from '../../../features/boards/boards.service';
 import { BoardsActions } from '../../../features/boards/store/boards.actions';
@@ -36,8 +36,9 @@ describe('NavViewGroupComponent', () => {
     dispatch = jasmine.createSpy('dispatch');
     disableFeature = jasmine.createSpy('disableFeature');
     await TestBed.configureTestingModule({
-      imports: [NavViewGroupComponent, TranslateModule.forRoot()],
+      imports: [NavViewGroupComponent],
       providers: [
+        provideTranslateService(),
         provideNoopAnimations(),
         { provide: Store, useValue: { dispatch } },
         {

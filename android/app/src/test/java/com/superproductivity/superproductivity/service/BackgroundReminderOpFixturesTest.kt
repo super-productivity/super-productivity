@@ -5,7 +5,6 @@ import com.superproductivity.superproductivity.crypto.OpPayloadDecryptor
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -73,12 +72,20 @@ class BackgroundReminderOpFixturesTest {
         assertEquals("${case.name}: scheduled", case.expectSchedule, result.remindersToSchedule.toSet())
         assertEquals("${case.name}: cancelled", case.expectCancel, result.taskIdsToCancel)
         assertEquals("${case.name}: cancelled reminders", case.expectCancelReminders, result.reminderIdsToCancel)
-        // The fire-time check must keep every reminder this op (re)sets…
+        // Fire-time check, with each alarm firing at its own time: the alarm at
+        // the time this op (re)sets rings…
         for (r in result.remindersToSchedule) {
             val type = if (r.isDeadline) "DEADLINE" else "TASK"
-            assertFalse("${case.name}: own alarm judged stale", result.isAlarmStale(r.taskId, r.remindAt, type))
-            // …and drop an alarm of that slot set for another time
-            assertTrue("${case.name}: moved alarm kept", result.isAlarmStale(r.taskId, r.remindAt + 60_000, type))
+            assertEquals("${case.name}: own alarm", FiredAlarmCheck.Ring, result.checkFiredAlarm(r.taskId, r.remindAt, type, r.remindAt))
+            // …one of that slot set for an earlier time is armed again for it…
+            val early = r.remindAt - 60_000
+            assertEquals(
+                "${case.name}: alarm before the new time",
+                FiredAlarmCheck.Rearm(r.remindAt), result.checkFiredAlarm(r.taskId, early, type, early),
+            )
+            // …and one set for a later time rings, as the reminder is due by then
+            val late = r.remindAt + 60_000
+            assertEquals("${case.name}: alarm after the new time", FiredAlarmCheck.Ring, result.checkFiredAlarm(r.taskId, late, type, late))
         }
     }
 

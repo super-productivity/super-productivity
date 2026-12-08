@@ -2,7 +2,7 @@ import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testin
 import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { CdkDrag, CdkDragStart, DragDropModule } from '@angular/cdk/drag-drop';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { ScheduleEventComponent } from './schedule-event.component';
 import { SVEType } from '../schedule.const';
 import { ScheduleEvent } from '../schedule.model';
@@ -50,8 +50,9 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ScheduleEventComponent, DragDropModule, TranslateModule.forRoot()],
+      imports: [ScheduleEventComponent, DragDropModule],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
         {
@@ -570,8 +571,9 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
     const setupWith24h = async (is24Hour: boolean): Promise<ScheduleEventComponent> => {
       TestBed.resetTestingModule();
       await TestBed.configureTestingModule({
-        imports: [ScheduleEventComponent, DragDropModule, TranslateModule.forRoot()],
+        imports: [ScheduleEventComponent, DragDropModule],
         providers: [
+          provideTranslateService(),
           provideMockStore(),
           { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
           {
@@ -642,8 +644,9 @@ describe('ScheduleEventComponent – clickable affordance', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [AffordanceHostComponent, DragDropModule, TranslateModule.forRoot()],
+      imports: [AffordanceHostComponent, DragDropModule],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
         {

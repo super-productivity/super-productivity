@@ -4,7 +4,7 @@ import { By } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ReactiveFormsModule, UntypedFormGroup } from '@angular/forms';
 import { FormlyFieldConfig, FormlyModule } from '@ngx-formly/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { SYNC_FORM } from './sync-form.const';
 import { SyncProviderId } from '../../../op-log/sync-providers/provider.const';
 import { FormlyBtnComponent } from '../../../ui/formly-button/formly-btn.component';
@@ -66,9 +66,8 @@ describe('SYNC_FORM Android SAF pick → form value (#9075)', () => {
         FormlyModule.forRoot({
           types: [{ name: 'btn', component: FormlyBtnComponent, wrappers: [] }],
         }),
-        TranslateModule.forRoot(),
       ],
-      providers: [provideNoopAnimations()],
+      providers: [provideTranslateService(), provideNoopAnimations()],
     }).compileComponents();
 
     const realField = findAndroidSafField();

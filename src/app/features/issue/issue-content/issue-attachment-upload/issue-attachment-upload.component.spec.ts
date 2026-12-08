@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { SnackService } from '../../../../core/snack/snack.service';
 import { PluginIssueProviderAdapterService } from '../../../../plugins/issue-provider/plugin-issue-provider-adapter.service';
 import { PluginIssueProviderRegistryService } from '../../../../plugins/issue-provider/plugin-issue-provider-registry.service';
@@ -48,8 +48,9 @@ describe('IssueAttachmentUploadComponent', () => {
     registry.getHumanReadableName.and.returnValue('OpenProject');
 
     TestBed.configureTestingModule({
-      imports: [IssueAttachmentUploadComponent, TranslateModule.forRoot()],
+      imports: [IssueAttachmentUploadComponent],
       providers: [
+        provideTranslateService(),
         { provide: PluginIssueProviderAdapterService, useValue: adapter },
         { provide: PluginIssueProviderRegistryService, useValue: registry },
         { provide: IssueService, useValue: issueService },

@@ -21,7 +21,6 @@ import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
 import { OAuthCallbackHandlerService } from '../oauth-callback-handler.service';
 import { Subscription } from 'rxjs';
-import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { SnackService } from '../../../core/snack/snack.service';
 import { IS_ELECTRON } from '../../../app.constants';
 import { validateOAuthState } from '../oauth-state.util';
@@ -44,7 +43,6 @@ import { validateOAuthState } from '../oauth-state.util';
     MatDialogActions,
     MatButton,
     TranslatePipe,
-    MatProgressSpinner,
   ],
 })
 export class DialogGetAndEnterAuthCodeComponent implements OnDestroy {
@@ -61,11 +59,10 @@ export class DialogGetAndEnterAuthCodeComponent implements OnDestroy {
   T: typeof T = T;
   token?: string;
 
-  // Always use manual code entry flow (show input field on all platforms).
-  // The automatic deep-link redirect flow was reverted: it requires the
-  // redirect URI to be registered in the Dropbox developer console, and
-  // Android may kill the app during auth, losing the in-memory code verifier.
-  readonly isNativePlatform = false;
+  // Manual code entry on all platforms. The automatic deep-link redirect flow
+  // was reverted: it requires the redirect URI to be registered in the Dropbox
+  // developer console, and Android may kill the app during auth, losing the
+  // in-memory code verifier.
   // Flips to true once the user clicks "Get Auth Code". When true, the paste
   // field is rendered at the top of the dialog — keeps the field above the
   // iOS on-screen keyboard (discussion #7340).
@@ -76,8 +73,8 @@ export class DialogGetAndEnterAuthCodeComponent implements OnDestroy {
   constructor() {
     this._matDialogRef.disableClose = true;
 
-    // Listen for OAuth callback on native and Electron for automatic auth completion.
-    if (this.isNativePlatform || this.isElectron) {
+    // Listen for the OAuth callback on Electron for automatic auth completion.
+    if (this.isElectron) {
       const expectedProvider = this.data.providerName.toLowerCase();
       this._authCodeSub = this._oauthCallbackHandler.authCodeReceived$.subscribe(
         (data) => {

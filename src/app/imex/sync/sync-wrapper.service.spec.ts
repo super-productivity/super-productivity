@@ -16,7 +16,6 @@ import { TranslateService } from '@ngx-translate/core';
 import { MatDialog } from '@angular/material/dialog';
 import { SnackService } from '../../core/snack/snack.service';
 import type { SnackParams } from '../../core/snack/snack.model';
-import { ReminderService } from '../../features/reminder/reminder.service';
 import { DataInitService } from '../../core/data-init/data-init.service';
 import { UserInputWaitStateService } from './user-input-wait-state.service';
 import { SuperSyncStatusService } from '../../op-log/sync/super-sync-status.service';
@@ -36,7 +35,6 @@ import {
   SyncStatus,
 } from '../../op-log/sync-exports';
 import {
-  SyncAlreadyInProgressError,
   LocalDataConflictError,
   LockAcquisitionTimeoutError,
   MissingRefreshTokenAPIError,
@@ -77,7 +75,6 @@ describe('SyncWrapperService', () => {
   let mockMatDialog: jasmine.SpyObj<MatDialog>;
   let mockTranslateService: jasmine.SpyObj<TranslateService>;
   let mockDataInitService: jasmine.SpyObj<DataInitService>;
-  let mockReminderService: jasmine.SpyObj<ReminderService>;
   let mockUserInputWaitState: jasmine.SpyObj<UserInputWaitStateService>;
   let mockSuperSyncStatusService: jasmine.SpyObj<SuperSyncStatusService>;
   let mockSuperSyncWsService: jasmine.SpyObj<SuperSyncWebSocketService> & {
@@ -200,7 +197,6 @@ describe('SyncWrapperService', () => {
     mockTranslateService.instant.and.callFake((key: string) => key);
 
     mockDataInitService = jasmine.createSpyObj('DataInitService', ['reInit']);
-    mockReminderService = jasmine.createSpyObj('ReminderService', ['reloadFromDatabase']);
 
     mockUserInputWaitState = jasmine.createSpyObj(
       'UserInputWaitStateService',
@@ -247,7 +243,6 @@ describe('SyncWrapperService', () => {
         { provide: MatDialog, useValue: mockMatDialog },
         { provide: SnackService, useValue: mockSnackService },
         { provide: DataInitService, useValue: mockDataInitService },
-        { provide: ReminderService, useValue: mockReminderService },
         { provide: UserInputWaitStateService, useValue: mockUserInputWaitState },
         { provide: SuperSyncStatusService, useValue: mockSuperSyncStatusService },
         { provide: SuperSyncWebSocketService, useValue: mockSuperSyncWsService },
@@ -2184,18 +2179,6 @@ describe('SyncWrapperService', () => {
       );
     });
 
-    it('should handle SyncAlreadyInProgressError silently', async () => {
-      mockSyncService.downloadRemoteOps.and.returnValue(
-        Promise.reject(new SyncAlreadyInProgressError()),
-      );
-
-      const result = await service.sync();
-
-      expect(result).toBe('HANDLED_ERROR');
-      // Should NOT show snack for this error
-      expect(mockSnackService.open).not.toHaveBeenCalled();
-    });
-
     it('should handle JsonParseError with force-overwrite action and corrupted-data message (#5574, #4616)', async () => {
       mockSyncService.downloadRemoteOps.and.returnValue(
         Promise.reject(new JsonParseError(new SyntaxError('Unexpected end of JSON'))),
@@ -3403,7 +3386,6 @@ describe('SyncWrapperService', () => {
           { provide: MatDialog, useValue: mockMatDialog },
           { provide: SnackService, useValue: mockSnackService },
           { provide: DataInitService, useValue: mockDataInitService },
-          { provide: ReminderService, useValue: mockReminderService },
           { provide: UserInputWaitStateService, useValue: mockUserInputWaitState },
           { provide: SuperSyncStatusService, useValue: signalMockSuperSyncStatusService },
           {
@@ -3547,7 +3529,6 @@ describe('SyncWrapperService', () => {
           { provide: MatDialog, useValue: mockMatDialog },
           { provide: SnackService, useValue: mockSnackService },
           { provide: DataInitService, useValue: mockDataInitService },
-          { provide: ReminderService, useValue: mockReminderService },
           { provide: UserInputWaitStateService, useValue: mockUserInputWaitState },
           { provide: SuperSyncStatusService, useValue: signalMockSuperSyncStatusService },
           {

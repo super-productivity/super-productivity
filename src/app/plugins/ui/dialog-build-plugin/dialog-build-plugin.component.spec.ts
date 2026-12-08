@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpClient } from '@angular/common/http';
 import { MatDialog } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { Observable, of, throwError } from 'rxjs';
 import { unzipSync, strFromU8 } from 'fflate';
 import { ShareService } from '../../../core/share/share.service';
@@ -48,8 +48,9 @@ describe('DialogBuildPluginComponent', () => {
     matDialog = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
     confirmWith(true);
     TestBed.configureTestingModule({
-      imports: [DialogBuildPluginComponent, TranslateModule.forRoot()],
+      imports: [DialogBuildPluginComponent],
       providers: [
+        provideTranslateService(),
         { provide: PluginService, useValue: pluginService },
         { provide: ShareService, useValue: shareService },
         { provide: MatDialog, useValue: matDialog },

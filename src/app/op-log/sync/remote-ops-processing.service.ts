@@ -492,7 +492,6 @@ export class RemoteOpsProcessingService {
               entityId: conflict.entityId,
               localOpIds: conflict.localOps.map((op) => op.id),
               remoteOpIds: conflict.remoteOps.map((op) => op.id),
-              suggestedResolution: conflict.suggestedResolution,
             })),
           },
         );
