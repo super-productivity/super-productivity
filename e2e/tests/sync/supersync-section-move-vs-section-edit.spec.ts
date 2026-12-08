@@ -7,6 +7,18 @@ import {
   getSuperSyncConfig,
   type SimulatedE2EClient,
 } from '../../utils/supersync-helpers';
+import {
+  addSection,
+  deleteSection,
+  dispatch,
+  getTaskId,
+  moveTask,
+  readSections,
+  readTaskTitles,
+  readTodayOrder,
+  removeTask,
+  updateSection,
+} from '../../utils/section-sync';
 
 /**
  * #10969: a cross-section task move (`addTaskToSection` with a different
@@ -23,155 +35,6 @@ import {
  * removeTaskFromSection, section header → updateSection). syncAndWait() fails
  * on the conflict dialog.
  */
-
-type StoreLike = {
-  dispatch: (action: unknown) => void;
-  subscribe: (next: (state: unknown) => void) => { unsubscribe: () => void };
-};
-
-interface SectionView {
-  title: string;
-  isExpanded: boolean | undefined;
-  tasks: string[];
-}
-
-const readSections = async (
-  page: Page,
-  sectionIds: string[],
-): Promise<Record<string, SectionView | null>> =>
-  page.evaluate((ids) => {
-    type TaskLike = { id: string; title: string };
-    type SectionLike = { title: string; isExpanded?: boolean; taskIds: string[] };
-    type State = {
-      tasks?: { entities?: Record<string, TaskLike | undefined> };
-      section?: { entities?: Record<string, SectionLike | undefined> };
-    };
-    const store = (window as unknown as { __e2eTestHelpers?: { store?: StoreLike } })
-      .__e2eTestHelpers?.store;
-    if (!store) throw new Error('__e2eTestHelpers.store missing');
-    let state: State = {};
-    store.subscribe((value) => (state = value as State)).unsubscribe();
-    const tasks = state.tasks?.entities ?? {};
-    return Object.fromEntries(
-      ids.map((id) => {
-        const section = state.section?.entities?.[id];
-        return [
-          id,
-          section
-            ? {
-                title: section.title,
-                isExpanded: section.isExpanded,
-                tasks: section.taskIds.map(
-                  (taskId) => tasks[taskId]?.title ?? `[missing:${taskId}]`,
-                ),
-              }
-            : null,
-        ];
-      }),
-    );
-  }, sectionIds);
-
-const dispatch = async (page: Page, action: Record<string, unknown>): Promise<void> => {
-  const ok = await page.evaluate((a) => {
-    const store = (window as unknown as { __e2eTestHelpers?: { store?: StoreLike } })
-      .__e2eTestHelpers?.store;
-    if (!store) return false;
-    store.dispatch(a);
-    return true;
-  }, action);
-  expect(ok).toBe(true);
-};
-
-const getTaskId = async (page: Page, title: string): Promise<string> => {
-  const id = await page.evaluate((taskTitle) => {
-    type TaskLike = { id: string; title: string };
-    const store = (window as unknown as { __e2eTestHelpers?: { store?: StoreLike } })
-      .__e2eTestHelpers?.store;
-    if (!store) return null;
-    let state: { tasks?: { entities?: Record<string, TaskLike | undefined> } } = {};
-    store.subscribe((value) => (state = value as typeof state)).unsubscribe();
-    return (
-      Object.values(state.tasks?.entities ?? {}).find((t) => t?.title === taskTitle)
-        ?.id ?? null
-    );
-  }, title);
-  if (!id) throw new Error(`Task "${title}" not found`);
-  return id;
-};
-
-const addSection = (id: string, title: string): Record<string, unknown> => ({
-  type: '[Section] Add Section',
-  section: {
-    id,
-    contextId: 'TODAY',
-    contextType: 'TAG',
-    title,
-    isExpanded: true,
-    taskIds: [],
-  },
-  meta: { isPersistent: true, entityType: 'SECTION', entityId: id, opType: 'CRT' },
-});
-
-/** The action task-list.component.ts dispatches for a drag between sections. */
-const moveTask = (
-  taskId: string,
-  sectionId: string,
-  sourceSectionId: string | null,
-  afterTaskId: string | null,
-): Record<string, unknown> => ({
-  type: '[Section] Add Task to Section',
-  sectionId,
-  taskId,
-  afterTaskId,
-  sourceSectionId,
-  meta: {
-    isPersistent: true,
-    entityType: 'SECTION',
-    ...(sourceSectionId && sourceSectionId !== sectionId
-      ? { entityIds: [sourceSectionId, sectionId] }
-      : { entityId: sectionId }),
-    opType: 'MOV',
-  },
-});
-
-/** The action the section header (collapse, rename) dispatches. */
-const updateSection = (
-  id: string,
-  changes: Record<string, unknown>,
-): Record<string, unknown> => ({
-  type: '[Section] Update Section',
-  section: { id, changes },
-  meta: { isPersistent: true, entityType: 'SECTION', entityId: id, opType: 'UPD' },
-});
-
-/** Task titles in the TODAY tag's order, which a removal from a section writes. */
-const readTodayOrder = async (page: Page): Promise<string[]> =>
-  page.evaluate(() => {
-    type State = {
-      tasks?: { entities?: Record<string, { title: string } | undefined> };
-      tag?: { entities?: Record<string, { taskIds: string[] } | undefined> };
-    };
-    const store = (window as unknown as { __e2eTestHelpers?: { store?: StoreLike } })
-      .__e2eTestHelpers?.store;
-    if (!store) throw new Error('__e2eTestHelpers.store missing');
-    let state: State = {};
-    store.subscribe((value) => (state = value as State)).unsubscribe();
-    const tasks = state.tasks?.entities ?? {};
-    return (state.tag?.entities?.['TODAY']?.taskIds ?? []).map(
-      (taskId) => tasks[taskId]?.title ?? `[missing:${taskId}]`,
-    );
-  });
-
-/** The action task-list.component.ts dispatches for a drag to the no-section bucket. */
-const removeTask = (taskId: string, sectionId: string): Record<string, unknown> => ({
-  type: '[Section] Remove Task from Section',
-  sectionId,
-  taskId,
-  workContextId: 'TODAY',
-  workContextType: 'TAG',
-  workContextAfterTaskId: null,
-  meta: { isPersistent: true, entityType: 'SECTION', entityId: sectionId, opType: 'UPD' },
-});
 
 type Edit = 'collapse of the source section' | 'rename of the destination section';
 type FirstToSync = 'editor syncs first' | 'mover syncs first';
@@ -469,13 +332,6 @@ test.describe('@supersync Section drag vs concurrent drag of another task (#1096
   }
 });
 
-/** The action the section menu's "delete" dispatches (work-view.component.ts). */
-const deleteSection = (id: string): Record<string, unknown> => ({
-  type: '[Section] Delete Section',
-  id,
-  meta: { isPersistent: true, entityType: 'SECTION', entityId: id, opType: 'DEL' },
-});
-
 type DeletedSection = 'source section S1' | 'destination section S2';
 type DeleteOrder = 'deleter syncs first' | 'mover syncs first';
 
@@ -510,22 +366,6 @@ test.describe('@supersync Cross-section task move vs concurrent section delete (
         let clientA: SimulatedE2EClient | null = null;
         let clientB: SimulatedE2EClient | null = null;
         let clientC: SimulatedE2EClient | null = null;
-
-        const readTaskTitles = async (page: Page): Promise<string[]> =>
-          page.evaluate(() => {
-            type State = {
-              tasks?: { entities?: Record<string, { title: string } | undefined> };
-            };
-            const store = (
-              window as unknown as { __e2eTestHelpers?: { store?: StoreLike } }
-            ).__e2eTestHelpers?.store;
-            if (!store) throw new Error('__e2eTestHelpers.store missing');
-            let state: State = {};
-            store.subscribe((value) => (state = value as State)).unsubscribe();
-            return Object.values(state.tasks?.entities ?? {})
-              .map((t) => t?.title ?? '')
-              .sort();
-          });
 
         try {
           const user = await createTestUser(testRunId);
