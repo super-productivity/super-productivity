@@ -10,6 +10,7 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.superproductivity.superproductivity.CapacitorMainActivity
@@ -181,7 +182,40 @@ object ReminderNotificationHelper {
         alarmManager.cancel(pendingIntent)
         NotificationManagerCompat.from(context).cancel(notificationId)
         ReminderAlarmStore.remove(context, notificationId)
+        cancelSummaryIfOrphaned(context, notificationId)
     }
+
+    /**
+     * Removes the group summary once no reminder is left beside it. Android keeps
+     * an app-posted summary when the app cancels its last reminder (Done or Snooze
+     * action, task done or rescheduled) and then shows the summary on its own: a
+     * bare "Task reminders" notification without a task (#12112).
+     */
+    fun cancelSummaryIfOrphaned(context: Context, cancelledId: Int) {
+        try {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return
+            val groupIds = nm.activeNotifications
+                .filter { it.notification.group == GROUP_KEY }
+                .map { it.id }
+            if (isSummaryOrphaned(groupIds, cancelledId)) {
+                NotificationManagerCompat.from(context).cancel(SUMMARY_NOTIFICATION_ID)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not check for remaining reminders", e)
+        }
+    }
+
+    /**
+     * True when the reminder group's active notifications [groupIds] hold the
+     * summary and no reminder but [cancelledId]. That one still counts as gone:
+     * cancel() is asynchronous, so a reminder cancelled a moment ago can still be
+     * listed. A summary not listed yet may be on its way with a new reminder, so
+     * it is left alone.
+     */
+    @VisibleForTesting
+    internal fun isSummaryOrphaned(groupIds: Collection<Int>, cancelledId: Int): Boolean =
+        SUMMARY_NOTIFICATION_ID in groupIds &&
+            groupIds.all { it == SUMMARY_NOTIFICATION_ID || it == cancelledId }
 
     fun showNotification(
         context: Context,
