@@ -359,11 +359,7 @@ class FocusModeForegroundService : Service() {
 
     private fun startFocusMode(): Boolean {
         Log.d(TAG, "Starting focus mode: durationMs=$durationMs, remainingMs=$remainingMs, isBreak=$isBreak, isPaused=$isPaused")
-        // Don't clear the completion notification here. The app starts the next
-        // session right after one ends (the break after a work session, the next
-        // work session after a Pomodoro break), and cancelling a notification
-        // also stops its sound: that silenced both alarms (#10794). The next
-        // completion replaces it (same id), and tapping it dismisses it.
+        FocusModeNotificationHelper.cancelCompletionNotification(this)
 
         isRunning = true
         hasNotifiedCompletion = false
