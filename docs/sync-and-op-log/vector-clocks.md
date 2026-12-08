@@ -30,19 +30,15 @@ At 6-char client IDs, a 20-entry clock is ~333 bytes — negligible bandwidth. A
 
 ## 2. Core Operations
 
-Three operations — compare, merge, and prune (`limitVectorClockSize`) — are implemented in the generic sync-core package (`packages/sync-core/src/vector-clock.ts`), used by both client and server. Two operations — initialize and increment — are client-only (`src/app/core/util/vector-clock.ts`), which also wraps the shared operations with null-handling and logging.
-
-### Create
-
-```typescript
-initializeVectorClock(clientId) → { [clientId]: 0 }
-```
+Three operations — compare, merge, and prune (`limitVectorClockSize`) — are implemented in the generic sync-core package (`packages/sync-core/src/vector-clock.ts`), used by both client and server. Increment is client-only (`src/app/core/util/vector-clock.ts`), which also wraps the shared operations with null-handling and logging.
 
 ### Increment
 
 ```typescript
 incrementVectorClock(clock, clientId) → { ...clock, [clientId]: clock[clientId] + 1 }
 ```
+
+A missing clock or a missing entry counts as 0, so there is no separate create step: a client's first op gets `{ [clientId]: 1 }`.
 
 Throws on overflow (approaching `MAX_SAFE_INTEGER`). The only recovery is a `SYNC_IMPORT` to reset clocks.
 
