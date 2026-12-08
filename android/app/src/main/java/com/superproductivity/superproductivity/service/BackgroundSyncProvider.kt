@@ -101,7 +101,9 @@ fun scheduleReminderFromSync(context: Context, reminder: ReminderToSchedule, use
  * Result from a background sync provider's reminder change detection.
  *
  * @param taskIdsToCancel Task IDs whose alarms ALL go (deleted, done, archived)
- * @param remindersToSchedule List of reminders to schedule as AlarmManager alarms
+ * @param remindersToSchedule The latest time these ops set for each reminder,
+ *   past ones included so they still supersede an earlier op's cancel; only
+ *   [ReminderChangeResult.remindersToArm] get alarms
  * @param latestSeq The latest server sequence number processed
  * @param hasMore Whether more operations are available (pagination)
  * @param unreadableTaskIds Task IDs touched by encrypted ops whose payload could
@@ -129,40 +131,84 @@ data class ReminderChangeResult(
     val detachedSeries: RepeatCfgSyncState = RepeatCfgSyncState.EMPTY,
 ) {
     /**
-     * Fire-time stale check for one alarm: was it cancelled (deleted/done, or
-     * its own kind dismissed/unscheduled) or rescheduled to a different time by these ops?
+     * Reminders to arm alarms for: those of [remindersToSchedule] still ahead.
+     * A past one already fired, or the app's reminder dialog shows it.
+     */
+    fun remindersToArm(nowMs: Long): List<ReminderToSchedule> = remindersToSchedule.filter { it.remindAt > nowMs }
+
+    /**
+     * Fire-time check for one alarm: was it cancelled (deleted/done, or its own
+     * kind dismissed/unscheduled) or moved to another time by these ops?
      *
      * A reminder these ops (re)schedule for the alarm's own slot decides first:
      * an op may cancel a task's alarms and set one slot again (an LWW snapshot
-     * that sets remindAt and clears the absent deadlineRemindAt), and the alarm
-     * matching that slot's time is the current schedule, not a stale one.
+     * that sets remindAt and clears the absent deadlineRemindAt, or an
+     * unschedule and its UNDO), so the slot's latest schedule is current.
+     * A moved alarm is never dropped: one moved later is armed again for that
+     * time, as the worker that would arm it may first run after it has passed;
+     * one moved to a time already past rings now, the reminder being due.
      * Match on the kind: a task can have both a standard and a deadline
      * reminder with different times — don't let one suppress the other.
      * DUE_DATE alarms skip that step: sync never carries a due-day reminder.
      *
      * @param triggerAtMs the alarm's scheduled trigger time, 0 when unknown
+     * @param nowMs when it fired
      */
-    fun isAlarmStale(taskId: String, triggerAtMs: Long, reminderType: String): Boolean {
+    fun checkFiredAlarm(taskId: String, triggerAtMs: Long, reminderType: String, nowMs: Long): FiredAlarmCheck {
         if (reminderType != "DUE_DATE") {
             val isDeadline = reminderType == "DEADLINE"
             val current = remindersToSchedule.firstOrNull {
                 it.taskId == taskId && it.isDeadline == isDeadline
             }
-            if (current != null) return triggerAtMs > 0L && current.remindAt != triggerAtMs
+            if (current != null) {
+                val isMovedLater = triggerAtMs > 0L && current.remindAt != triggerAtMs && current.remindAt > nowMs
+                return if (isMovedLater) FiredAlarmCheck.Rearm(current.remindAt) else FiredAlarmCheck.Ring
+            }
         }
         if (taskId in taskIdsToCancel || reminderIdOfType(taskId, reminderType) in reminderIdsToCancel) {
-            return true
+            return FiredAlarmCheck.Drop
         }
         // Series-level removal only reaches alarms pre-scheduled from the config
         // (always "TASK"). An instance the config already created keeps its own
         // reminder and deadline under the same occurrence id.
-        if (reminderType != "TASK") return false
-        val repeatCfgId = parseRepeatOccurrenceId(taskId)?.cfgId ?: return false
-        if (repeatCfgId !in repeatCfgIdsRemoved) return false
+        if (reminderType != "TASK") return FiredAlarmCheck.Ring
+        val repeatCfgId = parseRepeatOccurrenceId(taskId)?.cfgId ?: return FiredAlarmCheck.Ring
+        if (repeatCfgId !in repeatCfgIdsRemoved) return FiredAlarmCheck.Ring
         // A deleted config detaches its instances; judge them by its last known state.
         val state = if (nextRepeatState.byId(repeatCfgId) == null) detachedSeries else nextRepeatState
-        return !isLiveRepeatInstance(taskId, state, TimeZone.getDefault())
+        return if (isLiveRepeatInstance(taskId, state, TimeZone.getDefault())) FiredAlarmCheck.Ring else FiredAlarmCheck.Drop
     }
+}
+
+/** What a fired alarm does, by the ops since the worker's cursor ([ReminderChangeResult.checkFiredAlarm]). */
+sealed interface FiredAlarmCheck {
+    /** Show it: current, or moved to a time already past. */
+    data object Ring : FiredAlarmCheck
+    /** Drop it: deleted, done, or its kind dismissed or unscheduled. */
+    data object Drop : FiredAlarmCheck
+    /** Arm it again for [atMs]: moved to a later time. */
+    data class Rearm(val atMs: Long) : FiredAlarmCheck
+}
+
+/**
+ * Fire-time check of one alarm against [cold], ops read with cached keys only.
+ * If an op of the task could not be read, [derive] reads them again with a
+ * derived key and decides: the unread op may cancel the alarm, or reschedule
+ * it after a cancel [cold] could read (an unschedule and its UNDO from a
+ * desktop session this phone has no key for yet). Without a derived result
+ * in time, [cold] decides.
+ */
+internal suspend fun resolveFiredAlarm(
+    cold: ReminderChangeResult,
+    taskId: String,
+    triggerAtMs: Long,
+    reminderType: String,
+    nowMs: Long,
+    derive: suspend () -> ReminderChangeResult?,
+): FiredAlarmCheck {
+    val check = cold.checkFiredAlarm(taskId, triggerAtMs, reminderType, nowMs)
+    if (taskId !in cold.unreadableTaskIds) return check
+    return derive()?.checkFiredAlarm(taskId, triggerAtMs, reminderType, nowMs) ?: check
 }
 
 /**
