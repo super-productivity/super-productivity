@@ -94,6 +94,7 @@ import { setLegacyKdfWarningHandler } from '@sp/sync-core';
 import { OperationWriteFlushService } from './app/op-log/sync/operation-write-flush.service';
 import { BackgroundExitSyncService } from './app/imex/sync/background-exit-sync.service';
 import { handleIosBackground } from './app/features/ios/handle-ios-background';
+import { scrollToTopOnStatusTap } from './app/features/ios/scroll-to-top-on-status-tap';
 import { TaskService } from './app/features/tasks/task.service';
 import { LOCAL_REST_API_FEATURE_ROUTES } from './app/core/electron/local-rest-api-feature-routes';
 import { LocalRestApiTaskRoutesService } from './app/features/tasks/local-rest-api-task-routes.service';
@@ -651,6 +652,12 @@ if (IS_ANDROID_WEB_VIEW) {
       BackgroundTask.finish({ taskId });
     });
   });
+}
+
+// iOS: tapping the status bar scrolls the visible list back up, as in any
+// native app (WKWebView only does this for the document, which never scrolls).
+if (IS_IOS_NATIVE) {
+  scrollToTopOnStatusTap(window);
 }
 
 // iOS: persist and push pending ops when the app leaves the foreground.
