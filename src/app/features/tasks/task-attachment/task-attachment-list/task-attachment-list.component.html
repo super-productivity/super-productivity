@@ -10,6 +10,9 @@
     <li
       class="attachment"
       draggable="false"
+      [matTooltip]="attachment.title || attachment.path"
+      matTooltipPosition="above"
+      matTooltipTouchGestures="off"
     >
       <!-- NOTE: view link exists twice, both for mobile and for clicks before animation is done -->
       <a
