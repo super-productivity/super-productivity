@@ -35,8 +35,8 @@
                       @if (day.value.workStart) {
                         <em
                           ><span class="spacer"></span
-                          >{{ day.value.workStart | momentFormat: 'HH:mm' }} -
-                          {{ day.value.workEnd | momentFormat: 'HH:mm' }}</em
+                          >{{ day.value.workStart | shortTime }} -
+                          {{ day.value.workEnd | shortTime }}</em
                         >
                       }
                       <div class="simple-counter-items">
