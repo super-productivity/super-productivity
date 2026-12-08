@@ -258,11 +258,13 @@ describe('MobileNotificationEffects', () => {
     beforeEach(() => {
       reminderServiceSpy = jasmine.createSpyObj('CapacitorReminderService', [
         'ensurePermissions',
+        'getPermissionState',
         'openExactAlarmSettings',
         'scheduleReminder',
         'cancelReminder',
       ]);
       reminderServiceSpy.ensurePermissions.and.resolveTo(true);
+      reminderServiceSpy.getPermissionState.and.resolveTo('granted');
       reminderServiceSpy.scheduleReminder.and.resolveTo();
       reminderServiceSpy.cancelReminder.and.resolveTo();
 
@@ -363,6 +365,7 @@ describe('MobileNotificationEffects', () => {
 
     it('arms reminders on Android when the app resumes after a pass that lacked the permission', fakeAsync(() => {
       reminderServiceSpy.ensurePermissions.and.resolveTo(false);
+      reminderServiceSpy.getPermissionState.and.resolveTo('denied');
       store.overrideSelector(selectAllTasksWithReminder, [futureReminder('a')]);
       subscribeScheduleNotifications();
       tick(EFFECT_DELAY_MS + 1);
@@ -370,10 +373,28 @@ describe('MobileNotificationEffects', () => {
 
       // Granted in system settings: nothing in the store changes.
       reminderServiceSpy.ensurePermissions.and.resolveTo(true);
+      reminderServiceSpy.getPermissionState.and.resolveTo('granted');
       resume$.next();
       tick(1);
 
       expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledTimes(1);
+    }));
+
+    it('does not ask again on resume for a missing permission, as the Android permission dialog itself resumes the app', fakeAsync(() => {
+      reminderServiceSpy.ensurePermissions.and.resolveTo(false);
+      reminderServiceSpy.getPermissionState.and.resolveTo('denied');
+      store.overrideSelector(selectAllTasksWithReminder, [futureReminder('a')]);
+      subscribeScheduleNotifications();
+      tick(EFFECT_DELAY_MS + 1);
+      expect(reminderServiceSpy.ensurePermissions).toHaveBeenCalledTimes(1);
+
+      for (let i = 0; i < 3; i++) {
+        resume$.next();
+        tick(1);
+      }
+
+      expect(reminderServiceSpy.ensurePermissions).toHaveBeenCalledTimes(1);
+      expect(reminderServiceSpy.scheduleReminder).not.toHaveBeenCalled();
     }));
 
     it('asks for every reminder again on each change on iOS, whose budget refills fired slots', fakeAsync(() => {
@@ -497,11 +518,13 @@ describe('MobileNotificationEffects', () => {
     beforeEach(() => {
       reminderServiceSpy = jasmine.createSpyObj('CapacitorReminderService', [
         'ensurePermissions',
+        'getPermissionState',
         'openExactAlarmSettings',
         'scheduleReminder',
         'cancelReminder',
       ]);
       reminderServiceSpy.ensurePermissions.and.resolveTo(true);
+      reminderServiceSpy.getPermissionState.and.resolveTo('granted');
       reminderServiceSpy.scheduleReminder.and.resolveTo();
       reminderServiceSpy.cancelReminder.and.resolveTo();
 
@@ -746,11 +769,13 @@ describe('MobileNotificationEffects', () => {
     beforeEach(() => {
       reminderServiceSpy = jasmine.createSpyObj('CapacitorReminderService', [
         'ensurePermissions',
+        'getPermissionState',
         'openExactAlarmSettings',
         'scheduleReminder',
         'cancelReminder',
       ]);
       reminderServiceSpy.ensurePermissions.and.resolveTo(true);
+      reminderServiceSpy.getPermissionState.and.resolveTo('granted');
       reminderServiceSpy.scheduleReminder.and.resolveTo();
       reminderServiceSpy.cancelReminder.and.resolveTo();
 
@@ -844,11 +869,13 @@ describe('MobileNotificationEffects', () => {
       const prevAndroid = win.SUPAndroid;
       win.SUPAndroid = { supportsTypedReminderActions: () => true };
       reminderServiceSpy.ensurePermissions.and.resolveTo(false);
+      reminderServiceSpy.getPermissionState.and.resolveTo('denied');
       subscribeDeadlineNotifications();
       tick(EFFECT_DELAY_MS + 1);
       expect(reminderServiceSpy.scheduleReminder).not.toHaveBeenCalled();
 
       reminderServiceSpy.ensurePermissions.and.resolveTo(true);
+      reminderServiceSpy.getPermissionState.and.resolveTo('granted');
       resume$.next();
       tick(1);
       win.SUPAndroid = prevAndroid;
@@ -1005,11 +1032,13 @@ describe('MobileNotificationEffects', () => {
     beforeEach(() => {
       reminderServiceSpy = jasmine.createSpyObj('CapacitorReminderService', [
         'ensurePermissions',
+        'getPermissionState',
         'openExactAlarmSettings',
         'scheduleReminder',
         'cancelReminder',
       ]);
       reminderServiceSpy.ensurePermissions.and.resolveTo(true);
+      reminderServiceSpy.getPermissionState.and.resolveTo('granted');
       reminderServiceSpy.scheduleReminder.and.resolveTo();
       reminderServiceSpy.cancelReminder.and.resolveTo();
 
@@ -1367,12 +1396,14 @@ describe('MobileNotificationEffects', () => {
 
     it('arms recurring reminders when the app resumes after a pass that lacked the permission', fakeAsync(() => {
       reminderServiceSpy.ensurePermissions.and.resolveTo(false);
+      reminderServiceSpy.getPermissionState.and.resolveTo('denied');
       store.overrideSelector(selectActiveTaskRepeatCfgs, [mkDailyCfg()]);
       subscribeRepeatReminders();
       tick(REPEAT_SETTLE_MS);
       expect(reminderServiceSpy.scheduleReminder).not.toHaveBeenCalled();
 
       reminderServiceSpy.ensurePermissions.and.resolveTo(true);
+      reminderServiceSpy.getPermissionState.and.resolveTo('granted');
       resume$.next();
       tick(REPEAT_DEBOUNCE_MS);
 

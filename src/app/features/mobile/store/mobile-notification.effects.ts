@@ -1,9 +1,17 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { createEffect } from '@ngrx/effects';
-import { debounceTime, distinctUntilChanged, map, switchMap, tap } from 'rxjs/operators';
+import {
+  debounceTime,
+  distinctUntilChanged,
+  filter,
+  map,
+  switchMap,
+  tap,
+} from 'rxjs/operators';
 import {
   combineLatest,
   EMPTY,
+  from,
   identity,
   merge,
   MonoTypeOperatorFunction,
@@ -130,15 +138,21 @@ export class MobileNotificationEffects {
     switchMap(() => this._dataInitStateService.isAllDataLoadedInitially$),
   );
 
-  // Every pass runs again when the app comes back to the foreground. Android
-  // passes skip unchanged reminders (see _onScheduleFieldChange) and the
-  // recurring one reads only ids, so this is what retries a pass that lacked
-  // the permission (granted in system settings meanwhile) or failed, re-arms
-  // due-day alarms, which are local clock times, after a time-zone change, and
-  // moves the recurring lookahead forward.
+  // Every pass runs again when the app comes back to the foreground with the
+  // notification permission granted. Android passes skip unchanged reminders
+  // (see _onScheduleFieldChange) and the recurring one reads only ids, so this
+  // is what retries a pass that lacked the permission (granted in system
+  // settings meanwhile) or failed, re-arms due-day alarms, which are local
+  // clock times, after a time-zone change, and moves the recurring lookahead
+  // forward. Without the permission a pass asks for it, and on Android the
+  // permission dialog itself pauses and resumes the app, so resume passes would
+  // keep asking; the state is read here without asking.
   private _onStartAndResume$: Observable<unknown> = merge(
     of(undefined),
-    inject(REMINDER_RESCHEDULE_ON_RESUME),
+    inject(REMINDER_RESCHEDULE_ON_RESUME).pipe(
+      switchMap(() => from(this._reminderService.getPermissionState())),
+      filter((state) => state === 'granted'),
+    ),
   );
 
   // Only SuperSync alarms run a stale-check GET on firing, so only SuperSync
