@@ -97,8 +97,13 @@ fun scheduleReminderFromSync(context: Context, reminder: ReminderToSchedule, use
         val reminderType = if (reminder.isDeadline) "DEADLINE" else "TASK"
         // Only the title depends on the store read, so it must not cost the alarm
         val title = if (reminder.title == UNTITLED_REMINDER_TITLE) {
-            runCatching { knownTitleOf(reminder.taskId, ReminderAlarmStore.getAll(context)) }
-                .getOrDefault(UNTITLED_REMINDER_TITLE)
+            runCatching {
+                knownTitleOf(
+                    reminder.taskId,
+                    ReminderAlarmStore.getAll(context),
+                    ReminderNotificationHelper.shownTitlesOf(context, reminder.taskId),
+                )
+            }.getOrDefault(UNTITLED_REMINDER_TITLE)
         } else {
             reminder.title
         }
@@ -112,14 +117,21 @@ fun scheduleReminderFromSync(context: Context, reminder: ReminderToSchedule, use
 }
 
 /**
- * Title for a reminder synced without one: the title an alarm of the same task
- * already has, usually armed by the app, so the notification keeps naming the
- * task instead of showing the generic title (#12112).
+ * Title for a reminder synced without one, so the notification keeps naming the
+ * task instead of showing the generic title (#12112): the title a pending alarm
+ * of the same task has, usually armed by the app, else one of [shownTitles], the
+ * task's reminders on screen. An alarm that already rang is no longer stored,
+ * but its notification often still shows, as when a deadline reminder is
+ * snoozed on another device.
  */
-internal fun knownTitleOf(taskId: String, storedAlarms: List<ReminderAlarmStore.AlarmData>): String =
-    storedAlarms.firstOrNull {
-        it.relatedId == taskId && it.title.isNotBlank() && it.title != UNTITLED_REMINDER_TITLE
-    }?.title ?: UNTITLED_REMINDER_TITLE
+internal fun knownTitleOf(
+    taskId: String,
+    storedAlarms: List<ReminderAlarmStore.AlarmData>,
+    shownTitles: List<String> = emptyList(),
+): String =
+    (storedAlarms.filter { it.relatedId == taskId }.map { it.title } + shownTitles)
+        .firstOrNull { it.isNotBlank() && it != UNTITLED_REMINDER_TITLE }
+        ?: UNTITLED_REMINDER_TITLE
 
 /**
  * Result from a background sync provider's reminder change detection.

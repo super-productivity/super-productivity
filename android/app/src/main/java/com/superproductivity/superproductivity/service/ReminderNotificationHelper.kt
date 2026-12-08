@@ -1,6 +1,7 @@
 package com.superproductivity.superproductivity.service
 
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -238,6 +239,17 @@ object ReminderNotificationHelper {
         msSinceLastPost >= POST_SETTLE_MS &&
             SUMMARY_NOTIFICATION_ID in groupIds &&
             groupIds.all { it == SUMMARY_NOTIFICATION_ID || it == cancelledId }
+
+    /** Titles of [taskId]'s reminder notifications on screen now. */
+    fun shownTitlesOf(context: Context, taskId: String): List<String> {
+        val ids = listOf(taskId, dueDayReminderIdOf(taskId), deadlineReminderIdOf(taskId))
+            .map { SuperSyncBackgroundProvider.generateNotificationId(it) }
+            .toSet()
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return emptyList()
+        return nm.activeNotifications
+            .filter { it.id in ids && it.notification.group == GROUP_KEY }
+            .mapNotNull { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() }
+    }
 
     fun showNotification(
         context: Context,
