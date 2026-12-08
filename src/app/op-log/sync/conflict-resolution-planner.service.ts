@@ -137,11 +137,13 @@ export class ConflictResolutionPlannerService {
         }
         if (together) {
           plan = together.plan;
-          OpLog.normal(
-            `ConflictResolutionService: No local field won for ` +
-              `${plan.conflict.entityType}:${plan.conflict.entityId}; ` +
-              `${entityPlans.length} conflict(s) resolve as one`,
-          );
+          if (entityPlans.length > 1) {
+            OpLog.normal(
+              `ConflictResolutionService: No local field won for ` +
+                `${plan.conflict.entityType}:${plan.conflict.entityId}; ` +
+                `its ${entityPlans.length} conflicts resolve as one`,
+            );
+          }
         }
       }
 

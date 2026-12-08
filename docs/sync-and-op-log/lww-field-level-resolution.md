@@ -480,7 +480,11 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   it keeps a delta), and a no-pending crossing
   (#9073) that the remote side won emits nothing; the winner's device
   patches. An echo is a new opaque row that can beat another device's pending
-  edit.
+  edit. Without a patch, the entity resolves by the one plan of all its
+  conflicts, not by one plan per remote op (#12367): alone, a conflict whose
+  remote op predated the local side kept the local side and re-sent a whole
+  snapshot over that op's fields, e.g. a done toggle older than the local
+  rename that a later remote rename beat.
 - **Done toggles:** a patch carries the `doneOn` the task reducer derives
   (the op's timestamp, or a clear when undone), as the op converter does for
   replay; otherwise live state and a restart differ.
