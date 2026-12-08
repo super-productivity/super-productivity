@@ -775,7 +775,7 @@ describe('SyncWrapperService', () => {
         ),
       };
       mockProviderManager.getProviderById.and.returnValue(
-        Promise.resolve(mockProvider as any),
+        Promise.resolve(mockProvider as unknown as SyncProviderBase<SyncProviderId>),
       );
       configSubject.next(
         createMockSyncConfig(SyncProviderId.SuperSync, { isEnabled: false }),
