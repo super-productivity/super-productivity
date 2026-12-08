@@ -660,7 +660,8 @@ describe('issueProviderReducer loadAllData migration', () => {
           username: '',
           isDeleteOnServer: false,
           isAutoCreateIssues: false,
-          twoWaySync: { isDone: 'pullOnly', title: 'pullOnly', notes: 'off' },
+          // an unknown direction acted as off; an unset one keeps the default
+          twoWaySync: { isDone: 'off', title: 'pullOnly', notes: 'off' },
         }),
       );
       expect(
@@ -680,7 +681,11 @@ describe('issueProviderReducer loadAllData migration', () => {
         ] as Record<string, unknown>;
       // the plugin's field takes whole minutes only
       expect(pluginConfigOf(2.5)['pollIntervalMinutes']).toBe(3);
-      expect(pluginConfigOf(0.2)['pollIntervalMinutes']).toBeUndefined();
+      // at least a minute, as the built-in clamped it
+      expect(pluginConfigOf(0.2)['pollIntervalMinutes']).toBe(1);
+      expect(pluginConfigOf('15')['pollIntervalMinutes']).toBe(15);
+      expect(pluginConfigOf('')['pollIntervalMinutes']).toBeUndefined();
+      expect(pluginConfigOf(-3)['pollIntervalMinutes']).toBeUndefined();
     });
 
     it('is idempotent — already-migrated providers are left untouched', () => {

@@ -21,8 +21,11 @@ import { TaskService } from '../../features/tasks/task.service';
 import { TagService } from '../../features/tag/tag.service';
 import { sortTagLabels } from './plugin-tag-utils';
 import { extractPluginSyncValues } from './plugin-sync-values';
+import { getSyncDirectionMapping } from './plugin-sync-direction.util';
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { T } from '../../t.const';
+import { getErrorTxt } from '../../util/get-error-text';
+import { throwHandledError } from '../../util/throw-handled-error';
 import { PluginLog } from '../../core/log';
 import { withPluginOAuthTokenKey } from '../oauth/plugin-oauth-token-key.util';
 import { selectTaskEntities } from '../../features/tasks/store/task.selectors';
@@ -35,6 +38,15 @@ type MutableTaskChanges = { -readonly [K in keyof Task]?: Task[K] };
 const DEFAULT_DONE_STATES = ['closed', 'done', 'completed', 'resolved'];
 
 const ISSUE_NOT_FOUND = 'ISSUE_NOT_FOUND';
+
+/** A refresh request that failed for another reason than a missing issue. */
+interface FetchFailed {
+  fetchError: unknown;
+  providerName: string;
+}
+
+const isFetchFailed = (v: unknown): v is FetchFailed =>
+  !!v && typeof v === 'object' && 'fetchError' in v;
 
 // HttpClient rejects with an HttpErrorResponse; the native HTTP path (WebDAV
 // verbs on mobile) and plugins that look an item up themselves reject with an
@@ -129,7 +141,12 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
     }
     // Fallback for providers whose links can't be derived from id + config
     // (e.g. Linear, whose URL needs the workspace slug): the canonical URL is
-    // carried on the issue itself, so fetch it on demand.
+    // carried on the issue itself, so fetch it on demand. Only where issues
+    // show a link at all: CalDAV todos have none, and the request would run on
+    // every context menu.
+    if (!provider.definition.issueDisplay.some((field) => field.type === 'link')) {
+      return '';
+    }
     try {
       const issue = (await this.getById(issueId, issueProviderId)) as PluginIssue | null;
       return issue?.url ?? '';
@@ -264,10 +281,29 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
     }
   }
 
-  async getFreshDataForIssueTask(task: Task): Promise<FreshIssueData | null> {
+  /** `isNotifyNoUpdateRequired`: the user asked for this refresh (`refreshIssueTask`). */
+  async getFreshDataForIssueTask(
+    task: Task,
+    _isNotifySuccess?: boolean,
+    isNotifyNoUpdateRequired?: boolean,
+  ): Promise<FreshIssueData | null> {
     const result = await this._fetchFreshData(task);
     if (result === ISSUE_NOT_FOUND) {
       this._warnIssuesNotFound([task]);
+      return null;
+    }
+    if (isFetchFailed(result)) {
+      // A background refresh stays quiet, the next poll retries. One the user
+      // asked for says it failed, not that no update was needed.
+      if (isNotifyNoUpdateRequired) {
+        const errTxt = getErrorTxt(result.fetchError);
+        this._snackService.open({
+          type: 'ERROR',
+          msg: T.F.ISSUE.S.ERR_GENERIC,
+          translateParams: { issueProviderName: result.providerName, errTxt },
+        });
+        throwHandledError(errTxt);
+      }
       return null;
     }
     return result;
@@ -275,7 +311,7 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
 
   private async _fetchFreshData(
     task: Task,
-  ): Promise<FreshIssueData | typeof ISSUE_NOT_FOUND | null> {
+  ): Promise<FreshIssueData | typeof ISSUE_NOT_FOUND | FetchFailed | null> {
     if (!task.issueProviderId || !task.issueId) {
       return null;
     }
@@ -305,7 +341,7 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
         `[PluginIssueAdapter] getFreshDataForIssueTask failed for ${cfg.issueProviderKey}:`,
         e,
       );
-      return null;
+      return { fetchError: e, providerName: resolved.provider.name };
     }
   }
 
@@ -339,7 +375,7 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
         const result = await this._fetchFreshData(task);
         if (result === ISSUE_NOT_FOUND) {
           notFoundTasks.push(task);
-        } else if (result) {
+        } else if (result && !isFetchFailed(result)) {
           results.push({ task, taskChanges: result.taskChanges, issue: result.issue });
         }
       }
@@ -835,7 +871,9 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
     const changes: Record<string, unknown> = {};
 
     for (const mapping of fieldMappings) {
-      const dir = twoWaySync[mapping.taskField] ?? mapping.defaultDirection;
+      const directionMapping = getSyncDirectionMapping(mapping, fieldMappings);
+      const dir =
+        twoWaySync[directionMapping.taskField] ?? directionMapping.defaultDirection;
       if (dir !== 'pullOnly' && dir !== 'both') {
         continue;
       }
@@ -873,7 +911,13 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
       // Search results can already contain display formatting (e.g. #42),
       // while getById returns the raw title. Compare the mapped values too
       // so that representation-only differences do not undo local edits.
-      if (lastValue !== undefined && taskValue === mapping.toTaskValue(lastValue, ctx)) {
+      // A pull-only mapping owns its task field, as on import: a date moved
+      // from one all-day value to another must still clear a local time.
+      if (
+        !mapping.isPullOnly &&
+        lastValue !== undefined &&
+        taskValue === mapping.toTaskValue(lastValue, ctx)
+      ) {
         continue;
       }
       if (taskValue !== undefined) {

@@ -41,6 +41,8 @@ interface Todo {
   path: string;
   etag: string;
   body: string;
+  /** The href the server answers with, when not the path. */
+  href?: string;
 }
 
 const vtodo = (lines: string[]): string =>
@@ -80,6 +82,9 @@ interface Server {
   calendarName: string;
   failPut?: boolean;
   failDelete?: boolean;
+  /** Calendar homes the principal names before the real one. */
+  extraHomesFirst?: string[];
+  calendarGone?: boolean;
 }
 
 const createServer = (): { server: Server; http: PluginHttp } => {
@@ -109,10 +114,11 @@ const createServer = (): { server: Server; http: PluginHttp } => {
         );
       }
       if (path === PRINCIPAL) {
+        const homes = [...(server.extraHomesFirst ?? []), HOME];
         return ms(
           resp(
             path,
-            `<c:calendar-home-set><d:href>${HOME}</d:href></c:calendar-home-set>`,
+            `<c:calendar-home-set>${homes.map((h) => `<d:href>${h}</d:href>`).join('')}</c:calendar-home-set>`,
           ),
         );
       }
@@ -142,6 +148,9 @@ const createServer = (): { server: Server; http: PluginHttp } => {
     if (method === 'REPORT' && path === CAL) {
       const query = String(body);
       server.reports.push(query);
+      if (server.calendarGone) {
+        throw Object.assign(new Error('Not Found'), { status: 404 });
+      }
       const uid = /<c:text-match[^>]*>([^<]+)</.exec(query)?.[1];
       const openOnly = query.includes('is-not-defined');
       const matching = server.todos.filter(
@@ -152,7 +161,7 @@ const createServer = (): { server: Server; http: PluginHttp } => {
         matching
           .map((t) =>
             resp(
-              t.path,
+              t.href ?? t.path,
               `<d:getetag>${esc(t.etag)}</d:getetag><c:calendar-data>${esc(t.body)}</c:calendar-data>`,
             ),
           )
@@ -231,6 +240,19 @@ describe('registration', () => {
       'off',
     ]);
     expect(definition.fieldMappings!.slice(3).every((m) => m.isPullOnly)).toBe(true);
+  });
+
+  it('accepts a server URL whatever the case of its scheme', () => {
+    const urlField = definition.configFields.find((f) => f.key === 'caldavUrl')!;
+    const pattern = new RegExp(urlField.pattern!);
+    for (const url of [
+      'https://dav.example.com/x/',
+      'Https://dav.example.com',
+      'dav.example.com:8443/',
+    ]) {
+      expect(pattern.test(url)).toBe(true);
+    }
+    expect(pattern.test('ftp://dav.example.com')).toBe(false);
   });
 
   it('sends basic auth and the X-Requested-With header', () => {
@@ -323,6 +345,13 @@ describe('mapping a VTODO', () => {
     expect(issue.url).toBeUndefined();
   });
 
+  it('falls back to the content as marker when the server sends no ETag', () => {
+    const first = map(['SUMMARY:One'], '');
+    expect(first.lastUpdated).not.toBe(0);
+    expect(map(['SUMMARY:Two'], '').lastUpdated).not.toBe(first.lastUpdated);
+    expect(map(['SUMMARY:One'], '').lastUpdated).toBe(first.lastUpdated);
+  });
+
   it('marks VTODOs created for a task and ignores self references', () => {
     const uid = mod.taskIdToCaldavUid('task1');
     const issue = mod.mapTodo({
@@ -383,6 +412,21 @@ describe('calendar lookup and reads', () => {
     expect(http.request).not.toHaveBeenCalled();
   });
 
+  it('leaves out todos completed by STATUS or PERCENT-COMPLETE alone', async () => {
+    server.todos.push(
+      todo('a'),
+      todo('b', ['STATUS:COMPLETED']),
+      todo('c', ['PERCENT-COMPLETE:100']),
+    );
+    expect((await definition.searchIssues('', cfg(), http)).map((r) => r.id)).toEqual([
+      'a',
+    ]);
+    const backlog = await definition.getNewIssuesForBacklog!(cfg(), http, {
+      existingIssueIds: [],
+    });
+    expect(backlog.map((r) => r.id)).toEqual(['a']);
+  });
+
   it('filters search by the category filter', async () => {
     server.todos.push(todo('a', ['CATEGORIES:work']), todo('b', ['CATEGORIES:home']));
     const results = await definition.searchIssues(
@@ -429,6 +473,70 @@ describe('calendar lookup and reads', () => {
     expect(
       (error as { isExpectedSyncSkip?: boolean }).isExpectedSyncSkip,
     ).toBeUndefined();
+  });
+
+  it('keeps every request on the configured origin', async () => {
+    expect(mod.resolveHref(ROOT, '/a/')).toBe(`${ORIGIN}/a/`);
+    expect(mod.resolveHref(ROOT, 'http://dav.example.com:8443/a/?x=1')).toBe(
+      `${ORIGIN}/a/?x=1`,
+    );
+    expect(mod.resolveHref(ROOT, 'https://evil.example.com/a/')).toBe(`${ORIGIN}/a/`);
+    expect(
+      mod.resolveHref('https://caldav.icloud.com/', 'https://p42-caldav.icloud.com/a/'),
+    ).toBe('https://p42-caldav.icloud.com/a/');
+
+    // a proxy answering with absolute hrefs of another scheme and port
+    server.todos.push({
+      ...todo('a', ['SUMMARY:Alpha']),
+      href: `http://dav.example.com:8443${CAL}a.ics`,
+    });
+    await definition.updateIssue!('a', { summary: 'New' }, cfg(), http);
+    expect(server.puts[0].url).toBe(`${ORIGIN}${CAL}a.ics`);
+    const urls = (http.request as ReturnType<typeof vi.fn>).mock.calls.map(
+      (c) => c[1] as string,
+    );
+    expect(urls.every((url) => url.startsWith(`${ORIGIN}/`))).toBe(true);
+  });
+
+  it('looks in every calendar home, past one that fails', async () => {
+    server.extraHomesFirst = ['/remote.php/dav/broken/'];
+    server.todos.push(todo('a'));
+    const results = await definition.searchIssues('', cfg(), http);
+    expect(results.map((r) => r.id)).toEqual(['a']);
+  });
+
+  it('matches a calendar URI as sent or decoded', () => {
+    const calendars = [
+      { url: `${ORIGIN}${HOME}my%20list/`, readOnly: false, displayName: 'Other' },
+    ];
+    expect(mod.findCalendar(calendars, 'my list')).toBe(calendars[0]);
+    expect(mod.findCalendar(calendars, 'my%20list')).toBe(calendars[0]);
+    expect(mod.findCalendar(calendars, 'my')).toBeUndefined();
+  });
+
+  it('looks the calendar up again once it is gone, without a not-found', async () => {
+    server.todos.push(todo('a'));
+    await definition.getById('a', cfg(), http);
+    server.calendarGone = true;
+    const error = await definition.getById('a', cfg(), http).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as { status?: number }).status).toBeUndefined();
+    await expect(definition.getByIds!(['a'], cfg(), http)).rejects.not.toHaveProperty(
+      'status',
+    );
+    const propfinds = (http.request as ReturnType<typeof vi.fn>).mock.calls.filter(
+      (c) => c[0] === 'PROPFIND',
+    );
+    // the first lookup, then a new one after the failed REPORT evicted it
+    expect(propfinds).toHaveLength(6);
+  });
+
+  it('gives a REPORT of the whole calendar the longest timeout', async () => {
+    await definition.getByIds!(['a'], cfg(), http);
+    const report = (http.request as ReturnType<typeof vi.fn>).mock.calls.find(
+      (c) => c[0] === 'REPORT',
+    )!;
+    expect(report[3]).toMatchObject({ timeout: 120_000 });
   });
 
   it('caches the calendar lookup', async () => {
@@ -490,7 +598,10 @@ describe('two-way sync writes', () => {
     expect(put.headers['If-Match']).toBe('"a-1"');
     expect(put.body).toContain('STATUS:COMPLETED');
     expect(put.body).toContain('PERCENT-COMPLETE:100');
-    expect(put.body).toMatch(/\r\nCOMPLETED:/);
+    // UTC, as RFC 5545 requires
+    expect(put.body).toMatch(/\r\nCOMPLETED:\d{8}T\d{6}Z\r\n/);
+    expect(put.body).toMatch(/\r\nDTSTAMP:\d{8}T\d{6}Z\r\n/);
+    expect(put.body).toMatch(/\r\nLAST-MODIFIED:\d{8}T\d{6}Z\r\n/);
     expect(put.body).toContain('SUMMARY:New');
     expect(put.body).toContain('DESCRIPTION:Body');
     expect(put.body).toContain('SEQUENCE:3');

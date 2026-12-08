@@ -209,6 +209,8 @@ export interface IssueProviderPluginDefinition {
     config: Record<string, unknown>,
     http: PluginHttp,
   ): Promise<PluginIssue[]>;
+  /** `''` when the link can't be derived from id and config: the host then reads
+   *  the issue's `url` via `getById`, if `issueDisplay` has a `link` field. */
   getIssueLink(issueId: string, config: Record<string, unknown>): string;
   testConnection?(config: Record<string, unknown>, http: PluginHttp): Promise<boolean>;
   /** `ctx.existingIssueIds` (absent in older hosts) lists the issue ids already linked
@@ -225,7 +227,8 @@ export interface IssueProviderPluginDefinition {
     http: PluginHttp,
   ): Promise<PluginSearchResult[]>;
   /** Optional poll interval for one provider config (ms), e.g. a user setting.
-   *  Falls back to the manifest's `pollIntervalMs`. */
+   *  Outside 1 minute to 1 day, or on a throw, the host uses the manifest's
+   *  `pollIntervalMs`. */
   getPollIntervalMs?(config: Record<string, unknown>): number;
   /** `PluginIssue.lastUpdated` is a version marker (e.g. a hashed ETag) rather than a
    *  timestamp: any difference from the stored value means the issue changed. */

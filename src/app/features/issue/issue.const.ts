@@ -100,11 +100,13 @@ export const ISSUE_PROVIDER_DEFAULT_COMMON_CFG: Omit<
 // Released clients still validate these keys against the built-in provider
 // shape and repair the whole state when a field is missing. Seeding new plugin
 // providers with the legacy fields avoids that repair: those clients see an
-// unconfigured provider (no time tracking or transitions), though their poll
-// still reports it as not configured while its tasks are in the current
-// context (a repair would leave the same values). Mirroring host and token into
-// the legacy fields on every save would avoid that, at the cost of a second
-// copy of the token to keep in step; not worth it for a few releases.
+// unconfigured provider (OpenProject: no time tracking or transitions). Their
+// polls still report it as not configured: the task poll while its tasks are in
+// the current context, and for CalDAV, which imports into the backlog by
+// default, the backlog poll while its default project is open (a repair would
+// leave the same values). Mirroring the connection settings into the legacy
+// fields on every save would avoid that, at the cost of a second copy of the
+// credentials to keep in step; not worth it for a few releases.
 export const MIGRATED_PROVIDER_LEGACY_FIELDS: Partial<
   Record<MigratedIssueProviderKey, Readonly<Record<string, unknown>>>
 > = {

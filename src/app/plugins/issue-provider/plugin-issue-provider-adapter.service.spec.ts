@@ -1874,6 +1874,37 @@ describe('PluginIssueProviderAdapterService', () => {
 
         expect(result).toBeNull();
         expect(taskServiceSpy.removeMultipleTasks).not.toHaveBeenCalled();
+        // a background refresh stays quiet
+        expect(snackSpy.open).not.toHaveBeenCalled();
+      });
+
+      it('reports a failed refresh the user asked for instead of "no update"', async () => {
+        const provider = createMockProvider({
+          getById: jasmine
+            .createSpy('getById')
+            .and.rejectWith(new Error('Server unreachable')),
+        });
+        registrySpy.getProvider.and.returnValue(provider);
+        spyOn(console, 'error');
+
+        const task = {
+          id: 'task-1',
+          issueId: 'ISS-5',
+          issueProviderId: PROVIDER_ID,
+        } as Task;
+
+        await expectAsync(
+          service.getFreshDataForIssueTask(task, true, true),
+        ).toBeRejectedWith(jasmine.objectContaining({ message: 'Server unreachable' }));
+        expect(snackSpy.open).toHaveBeenCalledOnceWith({
+          type: 'ERROR',
+          msg: T.F.ISSUE.S.ERR_GENERIC,
+          translateParams: {
+            issueProviderName: 'Test Plugin',
+            errTxt: 'Server unreachable',
+          },
+        });
+        expect(taskServiceSpy.removeMultipleTasks).not.toHaveBeenCalled();
       });
 
       it('should auto-delete task when issue state matches deletedStates (no time tracked)', async () => {
@@ -2204,6 +2235,38 @@ describe('PluginIssueProviderAdapterService', () => {
       );
     });
 
+    it("reads the issue's url when the link needs more than id and config", async () => {
+      const getById = jasmine
+        .createSpy('getById')
+        .and.resolveTo({ id: 'ISS-7', title: 'T', url: 'https://linear.app/x/ISS-7' });
+      registrySpy.getProvider.and.returnValue(
+        createMockProvider({
+          getIssueLink: jasmine.createSpy('getIssueLink').and.returnValue(''),
+          getById,
+          issueDisplay: [{ field: 'title', label: 'T', type: 'link', linkField: 'url' }],
+        }),
+      );
+
+      expect(await service.issueLink('ISS-7', PROVIDER_ID)).toBe(
+        'https://linear.app/x/ISS-7',
+      );
+      expect(getById).toHaveBeenCalled();
+    });
+
+    it('makes no request for a provider whose issues show no link', async () => {
+      const getById = jasmine.createSpy('getById');
+      registrySpy.getProvider.and.returnValue(
+        createMockProvider({
+          getIssueLink: jasmine.createSpy('getIssueLink').and.returnValue(''),
+          getById,
+          issueDisplay: [{ field: 'summary', label: 'S', type: 'text' }],
+        }),
+      );
+
+      expect(await service.issueLink('ISS-7', PROVIDER_ID)).toBe('');
+      expect(getById).not.toHaveBeenCalled();
+    });
+
     it('should return empty string when cfg is not found', async () => {
       storeSpy.select.and.returnValue(throwError(() => new Error('Not found')));
 
@@ -2336,6 +2399,85 @@ describe('PluginIssueProviderAdapterService', () => {
         mockPluginCfg,
       );
       expect('dueDay' in undated).toBe(false);
+    });
+  });
+
+  describe('pull-only date pairs on refresh', () => {
+    const dateMapping = (taskField: 'dueDay' | 'dueWithTime'): PluginFieldMapping => ({
+      taskField,
+      issueField: 'dtstart',
+      defaultDirection: 'pullOnly',
+      isPullOnly: true,
+      toIssueValue: () => undefined,
+      toTaskValue:
+        taskField === 'dueDay'
+          ? (v: unknown) => (typeof v === 'string' ? v : null)
+          : (v: unknown) => (typeof v === 'number' ? v : null),
+    });
+
+    const refresh = async (
+      dtstart: unknown,
+      lastDtstart: unknown,
+      twoWaySync: Record<string, string> = {},
+    ): Promise<Partial<Task>> => {
+      const issue = { id: 'ISS-1', title: 'T', lastUpdated: 2000, dtstart };
+      registrySpy.getProvider.and.returnValue(
+        createMockProvider({
+          getById: jasmine.createSpy('getById').and.resolveTo(issue),
+          fieldMappings: [dateMapping('dueWithTime'), dateMapping('dueDay')],
+          extractSyncValues: jasmine
+            .createSpy('extractSyncValues')
+            .and.returnValue({ dtstart }),
+        }),
+      );
+      storeSpy.select.and.returnValue(
+        of({
+          ...mockPluginCfg,
+          pluginConfig: { ...mockPluginConfig, twoWaySync },
+        } as IssueProviderPluginType),
+      );
+      const result = await service.getFreshDataForIssueTask({
+        id: 'task-1',
+        issueId: 'ISS-1',
+        issueProviderId: PROVIDER_ID,
+        issueLastUpdated: 1000,
+        dueWithTime: 1234,
+        issueLastSyncedValues: { dtstart: lastDtstart },
+      } as unknown as Task);
+      return result!.taskChanges;
+    };
+
+    it('clears a local time when the server moves an all-day date', async () => {
+      const changes = await refresh('2026-12-11', '2026-12-10');
+      expect(changes.dueDay).toBe('2026-12-11');
+      expect(changes.dueWithTime).toBeNull();
+    });
+
+    it('clears the day when the server sets a time', async () => {
+      const changes = await refresh(5000, '2026-12-10');
+      expect(changes.dueWithTime).toBe(5000);
+      expect(changes.dueDay).toBeNull();
+    });
+
+    it('leaves a local plan alone while the server date stays', async () => {
+      const changes = await refresh('2026-12-10', '2026-12-10');
+      expect('dueDay' in changes).toBe(false);
+      expect('dueWithTime' in changes).toBe(false);
+    });
+
+    it("follows the first mapping's direction for the whole pair", async () => {
+      const off = await refresh('2026-12-11', '2026-12-10', {
+        dueWithTime: 'off',
+        dueDay: 'pullOnly',
+      });
+      expect('dueDay' in off).toBe(false);
+      expect('dueWithTime' in off).toBe(false);
+      const on = await refresh('2026-12-11', '2026-12-10', {
+        dueWithTime: 'pullOnly',
+        dueDay: 'off',
+      });
+      expect(on.dueDay).toBe('2026-12-11');
+      expect(on.dueWithTime).toBeNull();
     });
   });
 

@@ -60,6 +60,7 @@ import { MatIcon } from '@angular/material/icon';
 import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
 import { IssueLog } from '../../../core/log';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
+import { getSyncDirectionMapping } from '../../../plugins/issue-provider/plugin-sync-direction.util';
 import { PluginBridgeService } from '../../../plugins/plugin-bridge.service';
 import { PluginService } from '../../../plugins/plugin.service';
 import { BUNDLED_PLUGIN_IDS } from '../../../plugins/bundled-plugins.const';
@@ -812,7 +813,11 @@ export class DialogEditIssueProviderComponent {
       deadlineDay: T.F.ISSUE.TWO_WAY_SYNC.DEADLINE_DAY,
       deadlineWithTime: T.F.ISSUE.TWO_WAY_SYNC.DEADLINE_WITH_TIME,
     };
-    const syncFields: any[] = fieldMappings.map((m) => ({
+    // A pull-only date pair shares the first mapping's direction: one select.
+    const directionMappings = fieldMappings.filter(
+      (m) => getSyncDirectionMapping(m, fieldMappings) === m,
+    );
+    const syncFields: any[] = directionMappings.map((m) => ({
       key: ('pluginConfig.twoWaySync.' + m.taskField) as keyof IssueIntegrationCfg,
       type: 'select' as const,
       props: {

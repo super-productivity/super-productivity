@@ -121,11 +121,30 @@ describe('MigratedProviderPluginEnableEffects', () => {
     expect(pluginService.enableAndActivatePlugin).not.toHaveBeenCalled();
   });
 
-  it('leaves startup to the plugin system while it initializes', async () => {
+  it('waits for the plugin system to finish starting, then enables', async () => {
+    pluginService.isInitialized.and.returnValue(false);
+    setProviders([provider('op1', 'OPEN_PROJECT')]);
+    await settle();
+    expect(pluginService.enableAndActivatePlugin).not.toHaveBeenCalled();
+
+    // startup enabled nothing for it: the provider is still served afterwards
+    pluginService.isInitialized.and.returnValue(true);
+    await new Promise((r) => setTimeout(r, 600));
+    await settle();
+    expect(pluginService.enableAndActivatePlugin).toHaveBeenCalledOnceWith(
+      'open-project-issue-provider',
+    );
+  });
+
+  it('leaves a plugin startup already enabled alone', async () => {
     pluginService.isInitialized.and.returnValue(false);
     setProviders([provider('op1', 'OPEN_PROJECT')]);
     await settle();
 
+    pluginService.getDisabledIssueProviderPlugins.and.returnValue([]);
+    pluginService.isInitialized.and.returnValue(true);
+    await new Promise((r) => setTimeout(r, 600));
+    await settle();
     expect(pluginService.enableAndActivatePlugin).not.toHaveBeenCalled();
   });
 

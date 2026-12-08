@@ -13,6 +13,19 @@ const HOME = '/dav/calendars/e2e/';
 const CALENDAR = `${HOME}tasks/`;
 const UID = 'legacy-todo-1';
 const ETAG = '"legacy-etag-1"';
+// linked by the built-in provider at the server's current ETag
+const UNCHANGED_UID = 'legacy-todo-2';
+const UNCHANGED_ETAG = '"legacy-etag-2"';
+
+// the built-in provider's ETag hash, which the plugin keeps
+const hashEtag = (etag: string): number => {
+  let hash = 0;
+  for (let i = 0; i < etag.length; i++) {
+    hash = (hash << 5) - hash + etag.charCodeAt(i);
+    hash |= 0;
+  }
+  return hash;
+};
 
 const escapeXml = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -27,13 +40,13 @@ const okResponse = (href: string, props: string): string =>
   `<d:response><d:href>${href}</d:href><d:propstat><d:prop>${props}</d:prop>` +
   '<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>';
 
-const vtodo = (summary: string): string =>
+const vtodo = (summary: string, uid = UID): string =>
   [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//E2E//EN',
     'BEGIN:VTODO',
-    `UID:${UID}`,
+    `UID:${uid}`,
     'DTSTAMP:20260901T120000Z',
     `SUMMARY:${summary}`,
     'STATUS:NEEDS-ACTION',
@@ -64,7 +77,8 @@ for (const isRestartedAfterImport of [true, false]) {
           id: 'caldavLegacy',
           issueProviderKey: 'CALDAV',
           isEnabled: true,
-          isAutoPoll: true,
+          // only the manual refresh below may touch the tasks
+          isAutoPoll: false,
           isAutoAddToBacklog: false,
           isIntegratedAddTaskBar: false,
           defaultProjectId: null,
@@ -109,7 +123,20 @@ for (const isRestartedAfterImport of [true, false]) {
       issueAttachmentNr: 0,
       issueLastSyncedValues: { completed: false, summary: 'Legacy todo' },
     };
-    data.project.entities.INBOX_PROJECT.taskIds.push('caldavLegacyTask');
+    data.task.ids.push('caldavUnchangedTask');
+    data.task.entities['caldavUnchangedTask'] = {
+      ...data.task.entities['caldavLegacyTask'],
+      id: 'caldavUnchangedTask',
+      title: 'Local title',
+      issueId: UNCHANGED_UID,
+      // A marker that no longer matched would pull the server's newer title.
+      issueLastUpdated: hashEtag(UNCHANGED_ETAG),
+      issueLastSyncedValues: { completed: false, summary: 'Local title' },
+    };
+    data.project.entities.INBOX_PROJECT.taskIds.push(
+      'caldavLegacyTask',
+      'caldavUnchangedTask',
+    );
     const backupPath = testInfo.outputPath('legacy-caldav-backup.json');
     fs.writeFileSync(backupPath, JSON.stringify(backup));
 
@@ -163,7 +190,12 @@ for (const isRestartedAfterImport of [true, false]) {
               `${CALENDAR}${UID}.ics`,
               `<d:getetag>${escapeXml(ETAG)}</d:getetag>` +
                 `<cal:calendar-data>${escapeXml(vtodo('Renamed todo'))}</cal:calendar-data>`,
-            ),
+            ) +
+              okResponse(
+                `${CALENDAR}${UNCHANGED_UID}.ics`,
+                `<d:getetag>${escapeXml(UNCHANGED_ETAG)}</d:getetag>` +
+                  `<cal:calendar-data>${escapeXml(vtodo('Server title', UNCHANGED_UID))}</cal:calendar-data>`,
+              ),
           ),
         );
       }
@@ -239,6 +271,15 @@ for (const isRestartedAfterImport of [true, false]) {
     await task.click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Update issue data' }).click();
     await expect(taskPage.getTaskByText('Renamed todo')).toBeVisible();
+
+    // An ETag the built-in provider already saw is no update: the local title stays.
+    const unchanged = taskPage.getTaskByText('Local title');
+    await unchanged.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Update issue data' }).click();
+    await expect(page.getByText('No update required')).toBeVisible();
+    await expect(unchanged).toBeVisible();
+    await expect(taskPage.getTaskByText('Server title')).toHaveCount(0);
+
     expect(authHeaders.length).toBeGreaterThan(0);
     expect(authHeaders[0]).toBe(
       `Basic ${Buffer.from('synthetic-user:synthetic-only-not-a-credential').toString('base64')}`,

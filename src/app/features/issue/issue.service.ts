@@ -100,6 +100,8 @@ interface AddTaskFromIssueOptions {
 
 // Above 2^31-1 ms setInterval overflows; one day is the most any provider asks for.
 const MAX_POLL_INTERVAL_MS = 24 * 60 * 60 * 1000;
+// A plugin's per-config interval below this would hammer the server.
+const MIN_POLL_INTERVAL_MS = 60 * 1000;
 
 @Injectable({
   providedIn: 'root',
@@ -1056,7 +1058,11 @@ export class IssueService {
         try {
           const ms = getPollIntervalMs(pluginConfig);
           // setInterval overflows above 2^31-1 ms and then fires in a tight loop
-          if (Number.isFinite(ms) && ms > 0 && ms <= MAX_POLL_INTERVAL_MS) {
+          if (
+            Number.isFinite(ms) &&
+            ms >= MIN_POLL_INTERVAL_MS &&
+            ms <= MAX_POLL_INTERVAL_MS
+          ) {
             return ms;
           }
         } catch (e) {

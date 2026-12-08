@@ -146,18 +146,18 @@ const isTrustedICloudPartition = (server: URL, resolved: URL): boolean =>
   /^p\d+-caldav\.icloud\.com$/i.test(resolved.hostname);
 
 /**
- * Resolves a server-supplied href and refuses another origin: credentials go
- * with every request, so a principal or calendar-home href must not send them
- * elsewhere. The href is not in the error since logs are exportable.
+ * Resolves a server-supplied href onto the server's own origin: credentials go
+ * with every request, so an href must not send them elsewhere. Another origin
+ * keeps only its path, as the former built-in provider did, which also serves
+ * reverse proxies that write absolute `http://` or other-port hrefs.
  */
-const resolveHref = (baseUrl: string, href: string): string => {
-  const base = new URL(baseUrl);
-  const resolved = new URL(href, base);
+export const resolveHref = (baseUrl: string, href: string): string => {
   const server = new URL(baseUrl);
-  if (resolved.origin !== server.origin && !isTrustedICloudPartition(server, resolved)) {
-    throw new Error('[CalDAV] Refusing cross-origin href');
+  const resolved = new URL(href, server);
+  if (resolved.origin === server.origin || isTrustedICloudPartition(server, resolved)) {
+    return resolved.toString();
   }
-  return resolved.toString();
+  return new URL(resolved.pathname + resolved.search, server.origin).toString();
 };
 
 const propfind = (
@@ -174,22 +174,20 @@ const propfind = (
     { headers: { ...XML_HEADERS, Depth: depth }, responseType: 'text' },
   );
 
-const getHrefInProp = (doc: Document, ns: string, localName: string): string => {
-  const els = doc.getElementsByTagNameNS(ns, localName);
-  for (let i = 0; i < els.length; i++) {
-    const text = els[i].getElementsByTagNameNS(DAV_NS, 'href')[0]?.textContent?.trim();
-    if (text) {
-      return text;
-    }
-  }
-  return '';
-};
+const getHrefsInProp = (doc: Document, ns: string, localName: string): string[] =>
+  Array.from(doc.getElementsByTagNameNS(ns, localName)).flatMap((el) =>
+    Array.from(el.getElementsByTagNameNS(DAV_NS, 'href'))
+      .map((href) => href.textContent?.trim() ?? '')
+      .filter(Boolean),
+  );
 
 // --- Calendar lookup ---
 
 export interface CalendarRef {
   url: string;
   readOnly: boolean;
+  /** The lookup's cache entry, dropped once the calendar turns out gone. */
+  cacheKey?: string;
 }
 
 interface CalendarListEntry extends CalendarRef {
@@ -218,13 +216,7 @@ const listCalendars = async (
     if (!href || !resourceType || !getChildByLocalName(resourceType, 'calendar')) {
       continue;
     }
-    let url: string;
-    try {
-      url = resolveHref(homeUrl, href);
-    } catch {
-      // another origin: never send the credentials there, keep the others
-      continue;
-    }
+    const url = resolveHref(homeUrl, href);
     if (
       normalizePath(new URL(url).pathname) === normalizePath(new URL(homeUrl).pathname)
     ) {
@@ -254,39 +246,43 @@ const listCalendars = async (
 };
 
 /**
- * The calendar home: RFC 4791 bootstrap from the entered URL (its own
- * calendar-home-set, else the current-user-principal's); the entered URL
- * itself when the server names neither.
+ * The calendar homes (a server may name several): RFC 4791 bootstrap from the
+ * entered URL (its own calendar-home-set, else the current-user-principal's);
+ * the entered URL itself when the server names neither.
  */
-const resolveCalendarHome = async (
+const resolveCalendarHomes = async (
   http: PluginHttp,
   baseUrl: string,
-): Promise<string> => {
+): Promise<string[]> => {
   const props = '<d:current-user-principal/><c:calendar-home-set/>';
+  const toHomes = (url: string, hrefs: string[]): string[] => [
+    ...new Set(hrefs.map((href) => ensureTrailingSlash(resolveHref(url, href)))),
+  ];
   const doc = parseXmlDoc(await propfind(http, baseUrl, props, '0'));
-  const directHome = getHrefInProp(doc, CALDAV_NS, 'calendar-home-set');
-  if (directHome) {
-    return ensureTrailingSlash(resolveHref(baseUrl, directHome));
+  const directHomes = getHrefsInProp(doc, CALDAV_NS, 'calendar-home-set');
+  if (directHomes.length) {
+    return toHomes(baseUrl, directHomes);
   }
-  const principal = getHrefInProp(doc, DAV_NS, 'current-user-principal');
+  const [principal] = getHrefsInProp(doc, DAV_NS, 'current-user-principal');
   if (principal) {
     const principalUrl = resolveHref(baseUrl, principal);
     const principalDoc = parseXmlDoc(await propfind(http, principalUrl, props, '0'));
-    const home = getHrefInProp(principalDoc, CALDAV_NS, 'calendar-home-set');
-    if (home) {
-      return ensureTrailingSlash(resolveHref(principalUrl, home));
+    const homes = getHrefsInProp(principalDoc, CALDAV_NS, 'calendar-home-set');
+    if (homes.length) {
+      return toHomes(principalUrl, homes);
     }
   }
-  return ensureTrailingSlash(baseUrl);
+  return [ensureTrailingSlash(baseUrl)];
 };
 
-const lastPathSegment = (url: string): string => {
+/** The last path segment, as sent and decoded (older settings hold either). */
+const lastPathSegments = (url: string): string[] => {
   const path = normalizePath(new URL(url).pathname);
   const segment = path.substring(path.lastIndexOf('/') + 1);
   try {
-    return decodeURIComponent(segment);
+    return [segment, decodeURIComponent(segment)];
   } catch {
-    return segment;
+    return [segment];
   }
 };
 
@@ -296,7 +292,7 @@ export const findCalendar = (
   resourceName: string,
 ): CalendarListEntry | undefined =>
   calendars.find((c) => c.displayName === resourceName) ??
-  calendars.find((c) => lastPathSegment(c.url) === resourceName);
+  calendars.find((c) => lastPathSegments(c.url).includes(resourceName));
 
 // Successful lookups only; keyed by everything that changes the answer.
 const calendarCache = new Map<string, Promise<CalendarRef>>();
@@ -304,29 +300,50 @@ const calendarCache = new Map<string, Promise<CalendarRef>>();
 const isValidConfig = (cfg: CaldavConfig): boolean =>
   !!cfg.caldavUrl && !!cfg.resourceName && !!cfg.username && !!cfg.password;
 
+const getCalendarCacheKey = (cfg: CaldavConfig): string =>
+  JSON.stringify([cfg.caldavUrl, cfg.username, cfg.password, cfg.resourceName]);
+
+/** The first home holding the calendar; a home that fails doesn't stop the others. */
+const findCalendarInHomes = async (
+  http: PluginHttp,
+  homes: string[],
+  resourceName: string,
+): Promise<CalendarListEntry | undefined> => {
+  let lastError: unknown;
+  for (const home of homes) {
+    try {
+      const calendar = findCalendar(await listCalendars(http, home), resourceName);
+      if (calendar) {
+        return calendar;
+      }
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  if (lastError) {
+    throw lastError;
+  }
+  return undefined;
+};
+
 const getCalendar = (http: PluginHttp, cfg: CaldavConfig): Promise<CalendarRef> => {
   if (!isValidConfig(cfg)) {
     return Promise.reject(new Error(t('ERR.NOT_CONFIGURED')));
   }
-  const key = JSON.stringify([
-    cfg.caldavUrl,
-    cfg.username,
-    cfg.password,
-    cfg.resourceName,
-  ]);
+  const key = getCalendarCacheKey(cfg);
   const cached = calendarCache.get(key);
   if (cached) {
     return cached;
   }
   const lookup = (async (): Promise<CalendarRef> => {
-    const home = await resolveCalendarHome(http, getBaseUrl(cfg));
-    const calendar = findCalendar(await listCalendars(http, home), cfg.resourceName!);
+    const homes = await resolveCalendarHomes(http, getBaseUrl(cfg));
+    const calendar = await findCalendarInHomes(http, homes, cfg.resourceName!);
     if (!calendar) {
       const msg = t('ERR.CALENDAR_NOT_FOUND', { calendarName: cfg.resourceName! });
       showError(msg);
       throw new Error(msg);
     }
-    return { url: calendar.url, readOnly: calendar.readOnly };
+    return { url: calendar.url, readOnly: calendar.readOnly, cacheKey: key };
   })();
   calendarCache.set(key, lookup);
   lookup.catch(() => calendarCache.delete(key));
@@ -362,21 +379,43 @@ interface TodoResource {
   data: string;
 }
 
+// The host's maximum: a refresh REPORTs every VTODO of the calendar.
+const REPORT_TIMEOUT_MS = 120_000;
+
 const calendarQuery = async (
   http: PluginHttp,
   calendar: CalendarRef,
   todoFilter: string,
 ): Promise<TodoResource[]> => {
-  const xml = await http.request<string>(
-    'REPORT',
-    calendar.url,
-    `<?xml version="1.0" encoding="UTF-8"?>
+  let xml: string;
+  try {
+    xml = await http.request<string>(
+      'REPORT',
+      calendar.url,
+      `<?xml version="1.0" encoding="UTF-8"?>
 <c:calendar-query xmlns:d="DAV:" xmlns:c="${CALDAV_NS}">
   <d:prop><d:getetag/><c:calendar-data/></d:prop>
   <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VTODO">${todoFilter}</c:comp-filter></c:comp-filter></c:filter>
 </c:calendar-query>`,
-    { headers: { ...XML_HEADERS, Depth: '1' }, responseType: 'text' },
-  );
+      {
+        headers: { ...XML_HEADERS, Depth: '1' },
+        responseType: 'text',
+        timeout: REPORT_TIMEOUT_MS,
+      },
+    );
+  } catch (e) {
+    const status = (e as { status?: unknown } | null)?.status;
+    if (status === 404 || status === 410) {
+      // The calendar moved or is gone (a missing VTODO is an empty answer):
+      // look it up again next time, and keep the status from reaching the
+      // host's "issue not found".
+      if (calendar.cacheKey) {
+        calendarCache.delete(calendar.cacheKey);
+      }
+      throw new Error('[CalDAV] Calendar not found on the server');
+    }
+    throw e;
+  }
   const responses = parseXmlDoc(xml).getElementsByTagNameNS(DAV_NS, 'response');
   const resources: TodoResource[] = [];
   for (let i = 0; i < responses.length; i++) {
@@ -568,7 +607,8 @@ export const mapTodo = (resource: TodoResource): CaldavTodo => {
   const percentComplete =
     Number(todo.getFirstPropertyValue('percent-complete')) || undefined;
   const parentId = getParentUid(todo);
-  const etagHash = hashEtag(resource.etag);
+  // Without an ETag the content stands in, or the task would never refresh.
+  const etagHash = hashEtag(resource.etag || resource.data);
   const createdForTaskId = caldavUidToTaskId(uid);
   return {
     id: uid,
@@ -616,8 +656,10 @@ const getOpenTodos = async (
   cfg: CaldavConfig,
 ): Promise<CaldavTodo[]> => {
   const calendar = await getCalendar(http, cfg);
-  return mapTodos(await getAllTodos(http, calendar, true)).filter((todo) =>
-    hasCategory(cfg, todo),
+  // The server filter only knows COMPLETED; STATUS or PERCENT-COMPLETE alone
+  // also complete a todo, and some servers ignore filters.
+  return mapTodos(await getAllTodos(http, calendar, true)).filter(
+    (todo) => !todo.completed && hasCategory(cfg, todo),
   );
 };
 
@@ -719,10 +761,13 @@ export const updateTodo = async (
   if (!todo) {
     throw new Error('[CalDAV] No VTODO in resource');
   }
-  const now = ICAL.Time.now();
+  // UTC: RFC 5545 requires it for COMPLETED, DTSTAMP and LAST-MODIFIED.
+  const now = ICAL.Time.fromJSDate(new Date(), true);
   let isChanged = false;
   // Completing a recurring VTODO's master would end the whole series on the
-  // server (#12104): never push completion for it.
+  // server (#12104): never push completion for it. The other fields are still
+  // written: a retry of pending edits always carries the local done state, so
+  // skipping them too would keep them from the server for good.
   const isSkippedCompletion =
     updates.completed !== undefined &&
     updates.completed !== isTodoCompleted(todo) &&
@@ -914,7 +959,9 @@ const definition: IssueProviderPluginDefinition = {
       type: 'input',
       label: t('CFG.CALDAV_URL'),
       required: true,
-      pattern: '^(http(s)?:\\/\\/)?([\\w\\-]+(?:\\.[\\w\\-]+)*)(:\\d+)?(\\/\\S*)?$',
+      // The scheme in any case: mobile keyboards capitalise the first letter.
+      pattern:
+        '^([hH][tT][tT][pP]([sS])?:\\/\\/)?([\\w\\-]+(?:\\.[\\w\\-]+)*)(:\\d+)?(\\/\\S*)?$',
     },
     { key: 'username', type: 'input', label: t('CFG.CALDAV_USER'), required: true },
     {

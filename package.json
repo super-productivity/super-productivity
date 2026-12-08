@@ -264,7 +264,6 @@
     "@eslint/js": "^9.39.2",
     "@fontsource/open-sans": "^5.3.0",
     "@lezer/markdown": "^1.7.2",
-    "@nextcloud/cdav-library": "^2.8.2",
     "@ngrx/effects": "^22.0.1",
     "@ngrx/entity": "^22.0.1",
     "@ngrx/schematics": "^22.0.1",

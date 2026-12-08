@@ -176,8 +176,12 @@ provider config (`getPollIntervalMs`), version markers instead of timestamps
 (`isLastUpdatedOpaque`), and calendar time-block operations. A field mapping
 marked `isPullOnly` is never pushed; the `deadlineDay` and `deadlineWithTime`
 task fields require it. `createIssue` receives the task id, and a result whose
-`createdForTaskId` names it is not auto-imported while that task is being
-linked. Add only capabilities the provider actually supports.
+`createdForTaskId` names it is skipped by auto-import while that task exists,
+and always while sync is enabled. A pull-only date pair reading one issue field
+shares the first mapping's sync direction and shows one setting. When
+`getIssueLink` returns `''`, the host reads the issue's `url` through `getById`,
+but only if `issueDisplay` has a `link` field. Per-config poll intervals outside
+1 minute to 1 day fall back to the manifest's. Add only capabilities the provider actually supports.
 
 Use the `PluginHttp` argument for provider requests. It returns Promises, applies
 the provider headers, and limits methods and timeouts. Its initial-URL check

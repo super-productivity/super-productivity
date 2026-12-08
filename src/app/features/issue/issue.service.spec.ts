@@ -1774,7 +1774,7 @@ describe('IssueService', () => {
     });
 
     it('falls back to the manifest interval for an unusable value', () => {
-      for (const ms of [0, -1, NaN, 2 ** 31]) {
+      for (const ms of [0, -1, NaN, 1000, 59999, 2 ** 31]) {
         pluginRegistrySpy.getProvider.and.returnValue({
           definition: { getPollIntervalMs: () => ms },
         } as any);

@@ -6,8 +6,9 @@ import { expect, test } from '../../fixtures/test.fixture';
  * - a task added in the bound project is uploaded as one VTODO, named after
  *   its UID, without overwriting an existing one, with the category filter's
  *   category; a later import poll does not add it a second time (the poll
- *   racing the in-flight create is covered by the CaldavCommonInterfaces
- *   unit specs; a page.route stub can't hold that window open reliably);
+ *   racing the in-flight create is covered by the plugin adapter's unit specs,
+ *   "backlog import of issues created for a task"; a page.route stub can't
+ *   hold that window open reliably);
  * - deleting that task deletes the VTODO once the undo window has passed;
  * - with the settings off (the default), neither write happens.
  *
@@ -58,7 +59,7 @@ const todoResponse = (todo: StoredTodo): string =>
 /**
  * Enough CalDAV for the CalDAV Todo plugin: principal discovery, the calendar
  * home, VTODO REPORTs (narrowed by a UID text-match), PUT with If-None-Match
- * and DELETE. OPTIONS and single-object PROPFIND stay for other clients.
+ * and DELETE.
  */
 const stubCaldav = async (page: Page): Promise<CaldavStub> => {
   const stub: CaldavStub = { todos: [], puts: [], deletes: [] };
@@ -79,18 +80,6 @@ const stubCaldav = async (page: Page): Promise<CaldavStub> => {
       });
     const todo = stub.todos.find((t) => t.path === path);
 
-    // v2 connect() PROPFINDs the principal and OPTIONs it in parallel; without
-    // a DAV header the library throws and CalDAV never connects.
-    if (method === 'OPTIONS') {
-      return route.fulfill({
-        status: 200,
-        headers: {
-          ...davHeaders,
-          Allow: 'OPTIONS, PROPFIND, REPORT, PUT, DELETE',
-        },
-        body: '',
-      });
-    }
     if (method === 'PUT') {
       const body = req.postData() ?? '';
       const ifNoneMatch = req.headers()['if-none-match'];
@@ -121,9 +110,6 @@ const stubCaldav = async (page: Page): Promise<CaldavStub> => {
       return xml(multistatus(todos.map(todoResponse).join('')));
     }
     if (method === 'PROPFIND') {
-      if (todo) {
-        return xml(multistatus(todoResponse(todo)));
-      }
       if (path === DAV_ROOT) {
         return xml(
           multistatus(
@@ -140,8 +126,7 @@ const stubCaldav = async (page: Page): Promise<CaldavStub> => {
             okResponse(
               PRINCIPAL_PATH,
               '<d:displayname>e2e</d:displayname>' +
-                `<cal:calendar-home-set><d:href>${HOME_PATH}</d:href></cal:calendar-home-set>` +
-                `<d:principal-collection-set><d:href>${DAV_ROOT}principals/</d:href></d:principal-collection-set>`,
+                `<cal:calendar-home-set><d:href>${HOME_PATH}</d:href></cal:calendar-home-set>`,
             ),
           ),
         );
@@ -258,6 +243,15 @@ const addProvider = async (
         : {}),
     },
   };
+  // The plugin is enabled once a provider of its key exists. Until its code has
+  // registered, a new task finds no adapter and is never uploaded.
+  const isRegistered = page.waitForEvent('console', {
+    predicate: (msg) =>
+      msg
+        .text()
+        .includes("caldav-issue-provider registered issue provider under 'CALDAV'"),
+    timeout: 60000,
+  });
   await dispatch(page, {
     type: '[IssueProvider/API] Add IssueProvider',
     issueProvider: provider,
@@ -268,8 +262,7 @@ const addProvider = async (
       opType: 'CRT',
     },
   });
-  // The bundled plugin is enabled at startup for users who have the provider.
-  await page.reload();
+  await isRegistered;
 };
 
 const deleteTaskViaUi = async (page: Page, title: string): Promise<void> => {

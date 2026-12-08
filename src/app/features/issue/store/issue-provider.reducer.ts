@@ -140,8 +140,13 @@ const SYNC_DIRECTIONS: ReadonlySet<unknown> = new Set([
   'pushOnly',
   'both',
 ]);
+// Unset keeps the default; an unknown value neither pulled nor pushed before.
 const toSyncDirection = (direction: unknown, fallback: string): string =>
-  SYNC_DIRECTIONS.has(direction) ? (direction as string) : fallback;
+  direction == null
+    ? fallback
+    : SYNC_DIRECTIONS.has(direction)
+      ? (direction as string)
+      : 'off';
 const toConfigStr = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 // TODO: Remove legacy field preservation after a few releases.
@@ -154,10 +159,16 @@ const migrateCaldavProvider = (provider: Record<string, unknown>): IssueProvider
       ? provider['twoWaySync']
       : {}
   ) as Record<string, unknown>;
-  // whole minutes: the plugin's field accepts digits only
+  // Whole minutes, at least 1 as before: the plugin's field accepts digits only.
+  const rawPollInterval = provider['pollIntervalMinutes'];
+  const pollMinutes =
+    typeof rawPollInterval === 'number' ||
+    (typeof rawPollInterval === 'string' && rawPollInterval.trim() !== '')
+      ? Number(rawPollInterval)
+      : NaN;
   const pollIntervalMinutes =
-    typeof provider['pollIntervalMinutes'] === 'number'
-      ? Math.round(provider['pollIntervalMinutes'])
+    Number.isFinite(pollMinutes) && pollMinutes > 0
+      ? Math.max(1, Math.round(pollMinutes))
       : undefined;
   return {
     ...provider,
@@ -169,11 +180,7 @@ const migrateCaldavProvider = (provider: Record<string, unknown>): IssueProvider
       password: toConfigStr(provider['password']),
       categoryFilter: toConfigStr(provider['categoryFilter']),
       isAddSubTasks: provider['isAddSubTasks'] === true,
-      ...(pollIntervalMinutes !== undefined &&
-      Number.isFinite(pollIntervalMinutes) &&
-      pollIntervalMinutes > 0
-        ? { pollIntervalMinutes }
-        : {}),
+      ...(pollIntervalMinutes !== undefined ? { pollIntervalMinutes } : {}),
       isDeleteOnServer: twoWaySync['deleteOnServer'] === true,
       isAutoCreateIssues: twoWaySync['createOnServer'] === true,
       twoWaySync: {

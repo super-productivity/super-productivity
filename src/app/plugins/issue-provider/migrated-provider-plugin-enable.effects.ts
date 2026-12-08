@@ -1,8 +1,15 @@
 import { inject, Injectable } from '@angular/core';
 import { createEffect } from '@ngrx/effects';
 import { Store } from '@ngrx/store';
-import { EMPTY, from } from 'rxjs';
-import { catchError, concatMap, distinctUntilChanged, map } from 'rxjs/operators';
+import { EMPTY, from, Observable, of, timer } from 'rxjs';
+import {
+  catchError,
+  concatMap,
+  distinctUntilChanged,
+  filter,
+  map,
+  take,
+} from 'rxjs/operators';
 import { issueProvidersFeature } from '../../features/issue/store/issue-provider.reducer';
 import { isPluginIssueProvider } from '../../features/issue/issue.model';
 import { HydrationStateService } from '../../op-log/apply/hydration-state.service';
@@ -10,6 +17,8 @@ import { waitForSyncWindow } from '../../util/wait-for-sync-window.operator';
 import { PluginLog } from '../../core/log';
 import { PluginService } from '../plugin.service';
 import { PluginMetaPersistenceService } from '../plugin-meta-persistence.service';
+
+const INIT_POLL_MS = 500;
 
 /**
  * Enables the bundled plugin that now serves a formerly built-in issue provider
@@ -44,7 +53,8 @@ export class MigratedProviderPluginEnableEffects {
         // defer, not drop: providers arrive exactly while sync applies them
         waitForSyncWindow(this._hydrationState, 'enablePluginForNewProviderKey$'),
         concatMap((keys) =>
-          from(this._enablePluginsFor(keys ? keys.split(',') : [])).pipe(
+          this._whenPluginsInitialized$().pipe(
+            concatMap(() => from(this._enablePluginsFor(keys ? keys.split(',') : []))),
             catchError((e) => {
               PluginLog.err('[MigratedProviderPluginEnable] failed', e);
               return EMPTY;
@@ -55,9 +65,22 @@ export class MigratedProviderPluginEnableEffects {
     { dispatch: false },
   );
 
+  /**
+   * Startup's own auto-enable decides first. A provider arriving while it still
+   * loads plugins is handled once it is done, not dropped: the key set may
+   * never change again before a restart.
+   */
+  private _whenPluginsInitialized$(): Observable<unknown> {
+    return this._pluginService.isInitialized()
+      ? of(true)
+      : timer(INIT_POLL_MS, INIT_POLL_MS).pipe(
+          filter(() => this._pluginService.isInitialized()),
+          take(1),
+        );
+  }
+
   private async _enablePluginsFor(providerKeys: string[]): Promise<void> {
-    // before that, startup's own auto-enable is still deciding
-    if (!providerKeys.length || !this._pluginService.isInitialized()) {
+    if (!providerKeys.length) {
       return;
     }
     for (const plugin of this._pluginService.getDisabledIssueProviderPlugins()) {
