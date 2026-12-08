@@ -22,8 +22,6 @@ import {
 import { getLwwEntityType, isLwwUpdateActionType } from '../core/lww-update-action-types';
 import {
   areCommutingSectionOperations,
-  isCrossSectionMove,
-  isSectionDeleteAndMovePair,
   isSectionTaskListWrite,
 } from './section-conflict-commutativity.util';
 import {
@@ -315,33 +313,22 @@ export const isReissuedReorderCrossing = (a: Operation, b: Operation): boolean =
 };
 
 /**
- * A pending op the download-time reissue covers: a note or habit order
- * (#10377), or a cross-section move, which a concurrent delete of one of its
- * sections crosses (#11139). Released receivers skip a move concurrent with
- * the delete of its section as superseded, so the move must reach them with a
- * clock that dominates the delete.
- */
-export const isDownloadReissuable = (op: Operation): boolean =>
-  isReissuableReorder(op) || isCrossSectionMove(op);
-
-/**
- * The pending reorders and moves that crossed one of the applied remote ops,
- * each with the clock of the last such op as the proof the resolver requires.
- * File-based providers never reject an upload, so the op is reissued at
- * download time on every provider instead of waiting for a server rejection.
+ * The pending reorders that crossed one of the applied remote ops, each with
+ * the clock of the last such op as the proof the resolver requires. File-based
+ * providers never reject an upload, so the reorder is reissued at download time
+ * on every provider instead of waiting for a server rejection.
  */
 export const selectCrossedPendingReorders = (
   pending: Operation[],
   applied: Operation[],
 ): { opId: string; op: Operation; existingClock: VectorClock }[] =>
   pending.flatMap((op) => {
-    if (!isDownloadReissuable(op)) return [];
+    if (!isReissuableReorder(op)) return [];
     const crossing = [...applied]
       .reverse()
       .find(
         (remote) =>
-          (isReissuedReorderCrossing(op, remote) ||
-            isSectionDeleteAndMovePair(remote, op)) &&
+          isReissuedReorderCrossing(op, remote) &&
           compareVectorClocks(op.vectorClock, remote.vectorClock) ===
             VectorClockComparison.CONCURRENT,
       );

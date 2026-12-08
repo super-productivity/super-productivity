@@ -15,7 +15,6 @@ import { Section, SectionState } from '../../features/section/section.model';
 import {
   addSection,
   addTaskToSection,
-  deleteSection,
   removeTaskFromSection,
   updateSection,
   updateSectionOrder,
@@ -74,7 +73,6 @@ import { EntityConflict, Operation, OpType } from '../core/operation.types';
 import { PersistentAction } from '../core/persistent-action.interface';
 import {
   areCommutingReorderAndContentOperations,
-  isDownloadReissuable,
   isReissuedReorderCrossing,
   keptCommutingReorders,
   KeptReorders,
@@ -715,41 +713,6 @@ describe('reissued reorder crossings (#10377)', () => {
     ]);
     // A remote op that already saw the pending order does not cross it.
     expect(selectCrossedPendingReorders([pending], [seen])).toEqual([]);
-  });
-
-  it('selects a pending cross-section move crossed by a delete of its section (#11139)', () => {
-    const move = {
-      ...toOp(
-        addTaskToSection({
-          sectionId: 's2',
-          taskId: 't',
-          afterTaskId: null,
-          sourceSectionId: 's1',
-        }),
-      ),
-      vectorClock: { local: 1 },
-    };
-    const placement = {
-      ...toOp(
-        addTaskToSection({
-          sectionId: 's2',
-          taskId: 't',
-          afterTaskId: null,
-          sourceSectionId: null,
-        }),
-      ),
-      vectorClock: { local: 1 },
-    };
-    const deleteS1 = { ...toOp(deleteSection({ id: 's1' })), vectorClock: { remote: 1 } };
-    const deleteS3 = { ...toOp(deleteSection({ id: 's3' })), vectorClock: { remote: 2 } };
-    const seen = { ...deleteS1, vectorClock: { local: 1, remote: 3 } };
-    expect(isDownloadReissuable(move)).toBeTrue();
-    expect(isDownloadReissuable(placement)).toBeFalse();
-    expect(selectCrossedPendingReorders([move, placement], [deleteS1, deleteS3])).toEqual(
-      [{ opId: move.id, op: move, existingClock: deleteS1.vectorClock }],
-    );
-    // A delete that already saw the move, or of another section, does not cross it.
-    expect(selectCrossedPendingReorders([move], [seen, deleteS3])).toEqual([]);
   });
 });
 
