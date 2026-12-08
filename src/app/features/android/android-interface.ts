@@ -5,9 +5,9 @@ import { mapTo } from 'rxjs/operators';
 import { DroidLog } from '../../core/log';
 
 /**
- * A notification tap from native. Deadline taps arrive as an object (native
- * pushes it as a JS object literal, the pull queue as JSON); all other taps
- * stay a plain task id so older bundles keep handling them.
+ * A notification tap from native. Deadline and due-day taps arrive as an object
+ * (native pushes it as a JS object literal, the pull queue as JSON); task
+ * reminder taps stay a plain task id so older bundles keep handling them.
  */
 export type AndroidReminderTap = string | { taskId: string; reminderType?: string };
 
