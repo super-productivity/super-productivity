@@ -445,7 +445,7 @@ export class SyncWrapperService {
    * Called after a successful SuperSync sync cycle.
    */
   async connectWebSocket(): Promise<void> {
-    const providerId = await firstValueFrom(this.syncProviderId$);
+    const providerId = await firstValueFrom(this._providerManager.activeProviderId$);
     if (providerId !== SyncProviderId.SuperSync) {
       return;
     }

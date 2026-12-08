@@ -765,6 +765,31 @@ describe('SyncWrapperService', () => {
       expect(mockProviderManager.getProviderById).not.toHaveBeenCalled();
     });
 
+    it('should no-op connectWebSocket when sync is disabled with SuperSync still selected', async () => {
+      const mockProvider = {
+        getWebSocketParams: jasmine.createSpy().and.returnValue(
+          Promise.resolve({
+            baseUrl: 'https://sync.example.com',
+            accessToken: 'token-123',
+          }),
+        ),
+      };
+      mockProviderManager.getProviderById.and.returnValue(
+        Promise.resolve(mockProvider as any),
+      );
+      configSubject.next(
+        createMockSyncConfig(SyncProviderId.SuperSync, { isEnabled: false }),
+      );
+
+      await service.connectWebSocket();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(mockProvider.getWebSocketParams).not.toHaveBeenCalled();
+      expect(mockSuperSyncWsService.connect).not.toHaveBeenCalled();
+      expect(mockWsDownloadService.start).not.toHaveBeenCalled();
+    });
+
     it('should no-op connectWebSocket when getWebSocketParams returns null', async () => {
       const mockProvider = {
         getWebSocketParams: jasmine.createSpy().and.returnValue(Promise.resolve(null)),
