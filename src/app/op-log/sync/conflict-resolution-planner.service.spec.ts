@@ -102,11 +102,12 @@ describe('ConflictResolutionPlannerService', () => {
     });
 
     it('re-sends one snapshot that dominates every remote op when the local side wins as a whole', async () => {
-      // B's newest op writes only a metadata field, so no local field wins a
+      // B's newest op writes only a noise field, so no local field wins a
       // patch, yet the local side is the newer one: the entity's single plan
       // keeps it. One snapshot then covers both conflicts, and its clock
       // dominates both remote ops, so the server cannot reject it as
-      // concurrent with either.
+      // concurrent with either. Residual, as before #12367: the snapshot
+      // still carries B's older title over A's newer rename and done toggle.
       mockStore.select.and.returnValue(
         of({ id: 'task-1', title: 'B title', isDone: false, modified: 4000 }),
       );

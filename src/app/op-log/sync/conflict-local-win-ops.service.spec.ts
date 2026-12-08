@@ -146,6 +146,57 @@ describe('ConflictLocalWinOpsService', () => {
       expect(together.merged.mergedOps.map((op) => op.timestamp)).toEqual([1000, 3000]);
     });
 
+    it('resolves a type without a recreate fallback by one plan too when no local field won', async () => {
+      // A NOTE never gets a patch (decision 4), but the one plan re-sends no
+      // partial entity, so A's older pin still applies under A's later edit.
+      mockStore.select.and.returnValue(of({ id: 'note-1', content: 'B' }));
+      const note = (
+        changes: Record<string, unknown>,
+        over: Partial<Operation>,
+      ): Operation =>
+        taskOp({
+          actionType: ActionType.NOTE_UPDATE,
+          entityType: 'NOTE',
+          entityId: 'note-1',
+          payload: { note: { id: 'note-1', changes } },
+          ...over,
+        });
+      const pinOnA = note({ isPinnedToToday: true }, { id: 'r-pin', timestamp: 1000 });
+      const editOnB = note(
+        { content: 'B' },
+        {
+          id: 'l-content',
+          clientId: 'clientB',
+          vectorClock: { clientB: 1 },
+          timestamp: 2000,
+        },
+      );
+      const editOnA = note(
+        { content: 'A' },
+        { id: 'r-content', vectorClock: { clientA: 2 }, timestamp: 3000 },
+      );
+      const plans = planLwwConflictResolutions<Operation, EntityConflict>(
+        [pinOnA, editOnA].map((remoteOp) => ({
+          entityType: 'NOTE',
+          entityId: 'note-1',
+          localOps: [editOnB],
+          remoteOps: [remoteOp],
+        })),
+        LWW_PLANNING_OPTIONS,
+      );
+      expect(plans.map((plan) => plan.winner)).toEqual(['local', 'remote']);
+
+      const together = await service._tryCreateFieldPatch(plans, []);
+
+      expect(together?.kind).toBe('whole-entity');
+      if (together?.kind !== 'whole-entity') return;
+      expect(together.plan.winner).toBe('remote');
+      expect(together.plan.conflict.remoteOps.map((op) => op.id)).toEqual([
+        'r-pin',
+        'r-content',
+      ]);
+    });
+
     it('leaves an entity the field patch cannot read to one plan per conflict', async () => {
       // A delete is never read per field, so the conflicts keep their own plans.
       mockStore.select.and.returnValue(of({ id: 'task-1', title: 'B title' }));
