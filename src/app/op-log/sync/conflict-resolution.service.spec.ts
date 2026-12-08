@@ -7160,6 +7160,54 @@ describe('ConflictResolutionService', () => {
       expect(result.conflicts).toEqual([]);
     });
 
+    // #11139: a file-based provider never rejects the move, so a device that
+    // already synced a delete of one of its sections receives it as a
+    // no-pending crossing. Skipping it would keep the task in the surviving
+    // source section here while the mover has it in no section.
+    ['section-left', 'section-right'].forEach((deletedSectionId) => {
+      it(`should apply a CONCURRENT cross-section move whose section ${deletedSectionId} was deleted`, async () => {
+        const remoteOp: Operation = {
+          ...createSectionMoveOp('remote-move', 'clientB'),
+          vectorClock: { clientA: 1, clientB: 2 },
+        };
+        const appliedFrontierByEntity = new Map<string, VectorClock>([
+          ['SECTION:section-left', { clientA: 1, clientB: 1 }],
+          ['SECTION:section-right', { clientA: 1, clientB: 1 }],
+        ]);
+        appliedFrontierByEntity.set(`SECTION:${deletedSectionId}`, {
+          clientA: 2,
+          clientB: 1,
+        });
+        mockStore.select.and.returnValue(of(undefined));
+
+        const result = await service.checkOpForConflicts(
+          remoteOp,
+          buildCtx({ appliedFrontierByEntity }),
+        );
+
+        expect(result.isSupersededOrDuplicate).toBe(false);
+        expect(result.conflicts).toEqual([]);
+      });
+    });
+
+    it('should still skip a CONCURRENT single-section placement into a deleted section', async () => {
+      const remoteOp: Operation = {
+        ...createSectionMoveOp('remote-place', 'clientB', null),
+        vectorClock: { clientA: 1, clientB: 2 },
+      };
+      const appliedFrontierByEntity = new Map<string, VectorClock>([
+        ['SECTION:section-right', { clientA: 2, clientB: 1 }],
+      ]);
+      mockStore.select.and.returnValue(of(undefined));
+
+      const result = await service.checkOpForConflicts(
+        remoteOp,
+        buildCtx({ appliedFrontierByEntity }),
+      );
+
+      expect(result.isSupersededOrDuplicate).toBe(true);
+    });
+
     it('should log a superseded skip with author counters that survive the log export cap', async () => {
       // #11184: the skip is permanent, so the exported log must show why.
       // Full-size clocks must not push the author counters past the cap.
