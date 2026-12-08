@@ -357,8 +357,8 @@ describe('TaskDetailPanelComponent', () => {
   });
 
   // The panel often stays open on a task nobody tracks or edits, so the task
-  // input keeps its reference; the overdue colour must follow the clock. #9393
-  describe('isOverdue while the panel stays open', () => {
+  // input keeps its reference; clock-derived state must follow the clock. #9393
+  describe('clock-derived state while the panel stays open', () => {
     const setClock = (d: Date): void => {
       jasmine.clock().mockDate(d);
       clockTimestamp.set(d.getTime());
@@ -395,6 +395,55 @@ describe('TaskDetailPanelComponent', () => {
       setClock(new Date(2026, 4, 6, 12, 0));
       componentRef.setInput('task', { ...MOCK_TASK, dueDay: '2026-05-05', isDone: true });
       expect(component.isOverdue()).toBe(false);
+    });
+
+    it('stops showing "Today" once the day rolls past the due day', () => {
+      setClock(new Date(2026, 4, 5, 23, 50));
+      componentRef.setInput('task', { ...MOCK_TASK, dueDay: '2026-05-05' });
+      expect(component.isPlannedForTodayDay()).toBe(true);
+
+      setClock(new Date(2026, 4, 6, 0, 10));
+      expect(component.isPlannedForTodayDay()).toBe(false);
+    });
+
+    it('starts showing "Today" once the day rolls onto the due day', () => {
+      setClock(new Date(2026, 4, 5, 23, 50));
+      componentRef.setInput('task', { ...MOCK_TASK, dueDay: '2026-05-06' });
+      expect(component.isPlannedForTodayDay()).toBe(false);
+
+      setClock(new Date(2026, 4, 6, 0, 10));
+      expect(component.isPlannedForTodayDay()).toBe(true);
+    });
+
+    it('marks a timed deadline overdue once it passes', () => {
+      setClock(new Date(2026, 4, 5, 12, 0));
+      componentRef.setInput('task', {
+        ...MOCK_TASK,
+        deadlineWithTime: new Date(2026, 4, 5, 12, 30).getTime(),
+      });
+      expect(component.isDeadlineOverdue()).toBe(false);
+
+      setClock(new Date(2026, 4, 5, 12, 31));
+      expect(component.isDeadlineOverdue()).toBe(true);
+    });
+
+    it('marks a day deadline overdue once the day rolls past it', () => {
+      setClock(new Date(2026, 4, 5, 23, 50));
+      componentRef.setInput('task', { ...MOCK_TASK, deadlineDay: '2026-05-05' });
+      expect(component.isDeadlineOverdue()).toBe(false);
+
+      setClock(new Date(2026, 4, 6, 0, 10));
+      expect(component.isDeadlineOverdue()).toBe(true);
+    });
+
+    it('does not mark the deadline of a done task as overdue', () => {
+      setClock(new Date(2026, 4, 6, 12, 0));
+      componentRef.setInput('task', {
+        ...MOCK_TASK,
+        deadlineWithTime: new Date(2026, 4, 5, 12, 30).getTime(),
+        isDone: true,
+      });
+      expect(component.isDeadlineOverdue()).toBe(false);
     });
   });
 
