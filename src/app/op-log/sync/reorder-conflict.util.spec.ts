@@ -601,6 +601,32 @@ describe('reissued reorder crossings (#10377)', () => {
       activeContextId: contextId,
     });
   const deleteA = deleteNote({ id: 'a', projectId: P, isPinnedToToday: true });
+  /** A whole-note resolution row of `a` as it is in `base`, with `fields`. */
+  const noteRow = (fields: Partial<Note>): PersistentAction => {
+    const id = fields.id ?? 'a';
+    return {
+      type: '[NOTE] LWW Update',
+      ...base.note.entities['a'],
+      ...fields,
+      id,
+      meta: {
+        isPersistent: true,
+        entityType: 'NOTE',
+        entityId: id,
+        opType: OpType.Update,
+        isRemote: true,
+        lwwUpdateMode: 'replace',
+      },
+    } as unknown as PersistentAction;
+  };
+  /** The same note order with `ids`, as the reissue carries it. */
+  const noteOrderOf = (order: PersistentAction, ids: string[]): PersistentAction => {
+    const { activeContextType, activeContextId } = order as unknown as {
+      activeContextType: WorkContextType;
+      activeContextId: string;
+    };
+    return updateNoteOrder({ ids, activeContextType, activeContextId });
+  };
   const lists = [
     {
       name: 'project notes',
@@ -653,7 +679,68 @@ describe('reissued reorder crossings (#10377)', () => {
       expect(list(deletedFirst)).not.toContain('a');
       expect(deletedFirst).toEqual(apply(base, [order, deleteA]));
     });
+
+    it(`${name}: admits a listed note's resolution row beside a pending order only (#11661)`, () => {
+      const orderOp = toOp(order);
+      const row = toOp(noteRow({}));
+      expect(isReissuedReorderCrossing(orderOp, row)).toBeTrue();
+      // A pending row beside a remote order is not reissued: it keeps the stop.
+      expect(isReissuedReorderCrossing(row, orderOp)).toBeFalse();
+      expect(nonCommutingPendingOps(row, [orderOp])).toEqual([]);
+      expect(nonCommutingPendingOps(orderOp, [row])).toEqual([row]);
+      expect(isReissuedReorderCrossing(orderOp, toOp(noteRow({ id: 'x' })))).toBeFalse();
+      // A habit row, a row declaring another entity type, or several entities.
+      const habitRow = { ...row, actionType: '[SIMPLE_COUNTER] LWW Update' };
+      for (const other of [
+        habitRow as unknown as Operation,
+        { ...row, entityType: 'SIMPLE_COUNTER' } as Operation,
+        { ...row, entityIds: ['a', 'b'] },
+      ]) {
+        expect(isReissuedReorderCrossing(orderOp, other)).toBeFalse();
+      }
+    });
+
+    for (const [change, fields] of [
+      ['content and lock', { content: 'changed', isLock: true }],
+      ['a move to another project', { projectId: OTHER_PROJECT }],
+      ['an unpin', { isPinnedToToday: false }],
+    ] as const) {
+      it(`${name}: the reissue after a row with ${change} converges (#11661)`, () => {
+        const row = noteRow(fields);
+        // The reordering device: its order, then the row, then the reissue of
+        // its order from the list as it now stands.
+        const crossed = apply(base, [order]);
+        const here = apply(crossed, [row]);
+        const reissue = noteOrderOf(order, list(here));
+        expect(apply(here, [reissue])).toEqual(here);
+        // The row changes membership only: the order's other positions stay.
+        expect(list(here)).toEqual(list(crossed).filter((id) => list(here).includes(id)));
+        // Every other device: the row (on the server first), then the reissue.
+        const there = apply(base, [row, reissue]);
+        // A row stamps `modified` with each device's apply time.
+        expect(there.note.entities['a']).toEqual({
+          ...here.note.entities['a']!,
+          modified: there.note.entities['a']!.modified,
+        });
+        expect(there.note.todayOrder).toEqual(here.note.todayOrder);
+        for (const project of [P, OTHER_PROJECT]) {
+          expect(there.projects.entities[project]!.noteIds).toEqual(
+            here.projects.entities[project]!.noteIds,
+          );
+        }
+      });
+    }
   }
+
+  it('selects a pending note order crossed by a listed note row (#11661)', () => {
+    const pending = { ...toOp(noteOrder(['b', 'a', 'w'], P)), vectorClock: { local: 1 } };
+    const row = { ...toOp(noteRow({ content: 'x' })), vectorClock: { remote: 2 } };
+    const seen = { ...row, id: 'seen', vectorClock: { local: 1, remote: 3 } };
+    expect(selectCrossedPendingReorders([pending], [row])).toEqual([
+      { opId: pending.id, op: pending, existingClock: row.vectorClock },
+    ]);
+    expect(selectCrossedPendingReorders([pending], [seen])).toEqual([]);
+  });
 
   it('admits competing habit orders but not a habit delete', () => {
     const order = toOp(updateSimpleCounterOrder({ ids: ['b', 'a', 'u'] }));
@@ -812,11 +899,12 @@ describe('a pending order beside a conflict on a listed entity (#10420)', () => 
     }
   });
 
-  it('keeps the stop for a row of an unlisted habit, a note row and other lists', () => {
+  it('does not commute a row of an unlisted habit, a note row or other lists', () => {
     const order = toOp(habitOrder);
     const unlisted = toOp(lwwRow('SIMPLE_COUNTER', 'disabled', 'patch', { title: 'x' }));
     expect(areCommutingReorderAndContentOperations(order, unlisted)).toBeFalse();
-    // A note row carries the routed `projectId` and `isPinnedToToday`.
+    // A note row carries the routed `projectId` and `isPinnedToToday`: a
+    // pending note order it crosses is reissued instead (#11661).
     const noteOrder = toOp(
       updateNoteOrder({
         ids: ['b', 'a', 'w'],

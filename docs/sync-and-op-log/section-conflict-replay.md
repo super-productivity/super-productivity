@@ -218,20 +218,27 @@ rejects the order into the paths above, and without causal proof (the remote
 row lost) that keeps the stop. A file-based provider uploads it with the old
 clock; no E2E covers that crash window. Board, section and issue-provider
 orders stay in the conflict and keep the stop.
-An order that crosses an order or note delete (`isReissuedReorderCrossing`)
-does not move when that op applies, whether the op is the conflict's remote
-op or applies beside it in the same batch: the reissue above runs only while
-the order is concurrent with it, and a moved order would upload its stale
-list. A conflict's remote clock can dominate such an op (the other device
-deleted a listed note, then edited the conflicting one). A released receiver
-writes a deleted note's id as given and its notes panel crashes (the v19.1.0
-E2E below).
+An order that crosses an order, a note delete or a note row
+(`isReissuedReorderCrossing`) does not move when that op applies, whether the
+op is the conflict's remote op or applies beside it in the same batch: the
+reissue above runs only while the order is concurrent with it, and a moved
+order would upload its stale list. A conflict's remote clock can dominate such
+an op (the other device deleted a listed note, then edited the conflicting
+one). A released receiver writes a deleted note's id as given and its notes
+panel crashes (the v19.1.0 E2E below).
 
 A remote LWW resolution row of a habit commutes with a habit order that lists
 an existing habit: the LWW meta-reducer writes that habit only, and no habit field is
 list-routed, so neither the row's mode nor its keys are read (decision 5). A
-note row keeps the stop, since a note snapshot carries `projectId` and
-`isPinnedToToday`; so do board, section and issue-provider orders.
+note row does not commute, since a note snapshot carries `projectId` and
+`isPinnedToToday`. It crosses a pending note order that lists the note like a
+listed note delete does (#11661): in `project.noteIds` and `note.todayOrder`
+the LWW meta-reducer moves only that note (adds, removes, or re-homes it to
+the end of the Inbox) and keeps every other position, so the row applies and
+the order is reissued from the lists as they then stand, with the row as its
+causal proof. Again neither the row's mode nor its keys or values are read. A
+pending note row beside a remote note order is not admitted and keeps the
+stop, as do board, section and issue-provider orders against their rows.
 
 A pending local delete of the entity keeps the order in the conflict, and
 sync stops as before #10420. When the remote side wins that conflict, this

@@ -1044,13 +1044,13 @@ export class SupersededOperationResolverService {
 
   /**
    * #10377: reissues each pending reorder that crossed an applied remote
-   * reorder or note delete (`isReissuedReorderCrossing`), and each pending
-   * cross-section move that crossed an applied delete of one of its sections
-   * (#11139), as the rejection path above does once the server refuses it.
-   * File-based providers never refuse an upload: a stale original would reach
-   * receivers that apply it over the remote op and diverge. So this runs after
-   * every download and before every upload (the caller holds the
-   * OPERATION_LOG lock), scanning every retained applied remote row. While
+   * reorder, note delete or note row (`isReissuedReorderCrossing`, #11661),
+   * and each pending cross-section move that crossed an applied delete of one
+   * of its sections (#11139), as the rejection path above does once the server
+   * refuses it. File-based providers never refuse an upload: a stale original
+   * would reach receivers that apply it over the remote op and diverge. So
+   * this runs after every download and before every upload (the caller holds
+   * the OPERATION_LOG lock), scanning every retained applied remote row. While
    * live state may hold an unpersisted change the reissue is deferred:
    * `deferredOpIds` must stay out of the upload. Without the causal proof
    * (compaction removed the remote row) it keeps the safety stop, as the
