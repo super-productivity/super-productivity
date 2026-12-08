@@ -64,6 +64,15 @@ describe('formatDayStr', () => {
     });
   });
 
+  describe('locale switching', () => {
+    it('follows a changed locale on the next call', () => {
+      expect(formatDayStr('2024-01-15', 'en-US')).toBe('Mon');
+      expect(formatDayStr('2024-01-15', 'de-DE')).toBe('Mo');
+      expect(formatDayStr('2024-01-16', 'de-DE')).toBe('Di');
+      expect(formatDayStr('2024-01-16', 'en-US')).toBe('Tue');
+    });
+  });
+
   describe('error handling', () => {
     it('should handle invalid date strings gracefully', () => {
       (window.confirm as jasmine.Spy).and.returnValue(false);
