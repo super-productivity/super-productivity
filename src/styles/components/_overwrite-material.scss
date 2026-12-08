@@ -135,10 +135,11 @@ body.isDarkTheme {
 
 // The chip is dark in both modes, so a role-coloured action inside it is
 // anchored in the chip's own text colour, not the page ink (near-black in
-// light mode). 50% keeps the default accent "Undo" pink and above AA.
+// light mode). 40% keeps the default accent "Undo" pink at 6:1 and holds AA
+// on every bundled theme but nord-polar-night (3.7:1 on its mid-tone chip).
 .mat-mdc-snack-bar-container {
   --role-label-anchor: var(--mat-snack-bar-supporting-text-color);
-  --role-label-weight: 50%;
+  --role-label-weight: 40%;
 }
 
 :where(body, body.isDarkTheme) {
