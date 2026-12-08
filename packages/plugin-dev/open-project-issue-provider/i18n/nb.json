@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Vert (f.eks.: https://www.openproject.org/)",
+    "TOKEN": "Tilgangstoken",
+    "HOW_TO_GET_TOKEN": "Hvordan får man et token?",
+    "PROJECT_ID": "Prosjekt-ID",
+    "PROJECT_ID_DESC": "Kan finnes som en del av URL-en når du ser på prosjektet i nettleseren.",
+    "SCOPE": "Omfang",
+    "SCOPE_ALL": "Alle",
+    "SCOPE_CREATED": "Opprettet av meg",
+    "SCOPE_ASSIGNED": "Tildelt meg",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "Vis tidsregistreringsdialog for å rapportere til OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "Krever at tidsregistreringsmodulen er aktivert for OpenProject-prosjektet",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Vis dialogboksen for tidsregistrering når underoppgaver er fullført",
+    "DEFAULT_TIME": "Standard tidsverdi for dialogboksen",
+    "DEFAULT_TIME_ALL_TIME": "Fyll inn all tid brukt på oppgaven",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Fyll inn all tid brukt minus loggført tid",
+    "DEFAULT_TIME_TODAY": "Fyll bare tiden i dag",
+    "DEFAULT_TIME_YESTERDAY": "Fyll bare tiden du brukte i går",
+    "TRANSITION_ON_START": "Status for start av oppgave",
+    "TRANSITION_ON_DONE": "Status for fullføring av oppgaven",
+    "TRANSITION_DO_NOT": "Ikke gå over",
+    "TRANSITION_ALWAYS_ASK": "Alltid åpen dialog"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Sammendrag",
+    "TYPE": "Type",
+    "STATUS": "Status",
+    "PRIORITY": "Prioritet",
+    "AUTHOR": "Forfatter",
+    "ASSIGNEE": "Tildelt",
+    "TIME_SPENT": "Brukt tid",
+    "DESCRIPTION": "Beskrivelse",
+    "ATTACHMENTS": "Vedlegg"
+  }
+}

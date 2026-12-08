@@ -537,6 +537,7 @@
         "WORKLOG": "Pracovní protokol"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Nastavit úkol {{issueKey}} na <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Automatické vytvoření úkolu selhalo: {{errorMsg}}",
         "CONNECTION_FAILED": "Připojení selhalo",
         "CONNECTION_FAILED_WITH_ERROR": "Připojení selhalo: {{errorMsg}}",
@@ -611,6 +612,14 @@
         "T_TO_BE_SUBMITTED": "K odeslání",
         "TITLE": "{{providerName}}: Odeslat čas za den",
         "TOTAL_MSG": "Celkem k odeslání: <em>{{totalTime}}</em> (problémy: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Vybrat stav pro přiřazení",
+        "CURRENT_ASSIGNEE": "Současný přiřazený:",
+        "CURRENT_STATUS": "Současný stav:",
+        "SUBMIT": "Aktualizovat stav",
+        "TASK_NAME": "Název úkolu:",
+        "TITLE": "{{providerName}}: Aktualizovat stav"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Aktivita",
@@ -867,77 +876,6 @@
       },
       "S": {
         "NOTE_ADDED": "Poznámka uložena"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Vždy se ptát",
-        "DO_NOT": "Nepřejít",
-        "DONE": "Stav pro dokončení úkolu",
-        "ENABLE": "Povolit integraci s OpenProject",
-        "ENABLE_TRANSITIONS": "Povolit řízení přechodů",
-        "IN_PROGRESS": "Stav pro spuštění úkolu",
-        "OPEN": "Stav pro pozastavení úkolu",
-        "PROGRESS_ON_SAVE": "Výchozí pokrok při uložení",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Vyberte úkol pro načtení dostupných přechodů",
-        "TRANSITION": "Řízení přechodu"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Aktivita",
-        "CURRENTLY_LOGGED": "Aktuálně zaznamenaný čas: ",
-        "INVALID_DATE": "Zadaná hodnota není datum!",
-        "POST_TIME": "Odeslat čas",
-        "STARTED": "Zahájeno",
-        "SUBMIT_TIME_FOR": "Odeslat čas do OpenProject pro",
-        "TIME_SPENT": "Strávený čas",
-        "TITLE": "OpenProject: Odeslat pracovní deník"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Vybrat stav pro přiřazení",
-        "CURRENT_ASSIGNEE": "Současný přiřazený:",
-        "CURRENT_STATUS": "Současný stav:",
-        "PERCENTAGE_DONE": "Postup:",
-        "TASK_NAME": "Název úkolu:",
-        "TITLE": "OpenProject: Aktualizovat stav"
-      },
-      "FORM": {
-        "FILTER_USER": "Uživatelské jméno (např. k filtrování změn od vás)",
-        "HOST": "Hostitel (např.: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Zobrazit dialog sledování času pro nahlášení do OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Vyžaduje zapnutý modul sledování času pro projekt v OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Zobrazit dialog sledování času při dokončení každého podúkolu",
-        "PROJECT_ID": "Identifikátor projektu",
-        "PROJECT_ID_DESCRIPTION": "Lze nalézt jako část adresy URL při zobrazení projektu v prohlížeči.",
-        "SCOPE": "Rozsah",
-        "SCOPE_ALL": "Vše",
-        "SCOPE_ASSIGNED": "Přiřazeno mně",
-        "SCOPE_CREATED": "Vytvořeno mnou",
-        "TOKEN": "Přístupový token"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Zde můžete nakonfigurovat SuperProductivity k zobrazení otevřených pracovních balíčků OpenProject. Upozorňujeme, že pro toto fungování v prohlížeči pravděpodobně musíte nakonfigurovat CORS pro váš server OpenProject, aby umožnil přístup z app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Přiřazený",
-        "ATTACHMENTS": "Přílohy",
-        "DESCRIPTION": "Popis",
-        "MARK_AS_CHECKED": "Označit aktualizace jako zkontrolované",
-        "STATUS": "Stav",
-        "SUMMARY": "Shrnutí",
-        "TYPE": "Typ",
-        "UPLOAD_ATTACHMENT": "Nahrát k úkolu"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "pracovní balíček",
-        "ISSUES_STR": "pracovní balíčky"
-      },
-      "S": {
-        "ERR_NO_FILE": "Nebyl vybrán žádný soubor",
-        "ERR_UNKNOWN": "OpenProject: Neznámá chyba {{statusCode}} {{errorMsg}}. Je CORS správně nakonfigurován pro server?",
-        "POST_TIME_SUCCESS": "OpenProject: Úspěšně vytvořen záznam o čase pro {{issueTitle}}",
-        "TRANSITION": "OpenProject: Nastavit úkol „{{issueKey}}“ na „{{name}}“",
-        "TRANSITION_SUCCESS": "OpenProject: Nastavit úkol {{issueKey}} na <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Přechody načteny. Použijte níže uvedené výběry k jejich přiřazení"
       }
     },
     "PLANNER": {

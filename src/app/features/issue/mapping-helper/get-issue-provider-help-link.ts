@@ -17,7 +17,6 @@ export const getIssueProviderHelpLink = (
     // case 'GITEA':
     // case 'CALDAV':
     // case 'REDMINE':
-    // case 'OPEN_PROJECT':
   }
   return undefined;
 };

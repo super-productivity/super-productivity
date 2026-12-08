@@ -537,6 +537,7 @@
         "WORKLOG": "ワークログ"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}：課題 {{issueKey}} を <strong>に設定 {{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "課題の自動作成に失敗しました: {{errorMsg}}",
         "CONNECTION_FAILED": "接続に失敗しました",
         "CONNECTION_FAILED_WITH_ERROR": "接続に失敗しました: {{errorMsg}}",
@@ -611,6 +612,14 @@
         "T_TO_BE_SUBMITTED": "送信予定",
         "TITLE": "{{providerName}}: この日の時間を送信",
         "TOTAL_MSG": "送信する合計: <em>{{totalTime}}</em>（イシュー: <em>{{nrOfIssues}}</em>）"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "割り当てるステータスを選択する",
+        "CURRENT_ASSIGNEE": "現在の譲受人",
+        "CURRENT_STATUS": "現在の状況",
+        "SUBMIT": "ステータスの更新",
+        "TASK_NAME": "タスク名",
+        "TITLE": "{{providerName}}：ステータスの更新"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "活動",
@@ -867,77 +876,6 @@
       },
       "S": {
         "NOTE_ADDED": "保存されたノート"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "常にダイアログを開く",
-        "DO_NOT": "移行しない",
-        "DONE": "タスク完了のステータス",
-        "ENABLE": "Openproject統合を有効にする",
-        "ENABLE_TRANSITIONS": "トランジション処理を有効にする",
-        "IN_PROGRESS": "タスク開始のステータス",
-        "OPEN": "タスクを一時停止するステータス",
-        "PROGRESS_ON_SAVE": "保存時のデフォルトの進行状況",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Issueを選択して利用可能なトランジションを読み込む",
-        "TRANSITION": "トランジション・ハンドリング"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "アクティビティ",
-        "CURRENTLY_LOGGED": "現在記録されている時間：",
-        "INVALID_DATE": "入力された値は日付ではありません。",
-        "POST_TIME": "投稿時間",
-        "STARTED": "始めました",
-        "SUBMIT_TIME_FOR": "OpenProjectに時間を送信します",
-        "TIME_SPENT": "使った時間",
-        "TITLE": "OpenProject：ワークログの送信"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "割り当てるステータスを選択する",
-        "CURRENT_ASSIGNEE": "現在の譲受人",
-        "CURRENT_STATUS": "現在の状況",
-        "PERCENTAGE_DONE": "進歩だ：",
-        "TASK_NAME": "タスク名",
-        "TITLE": "OpenProject：ステータスの更新"
-      },
-      "FORM": {
-        "FILTER_USER": "ユーザー名（例：自分で変更を除外するため）",
-        "HOST": "ホスト（例：https：//www.openproject.org/）",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "OpenProjectにレポートするタイムトラッキングダイアログを表示する",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "OpenProjectプロジェクトでタイムトラッキングモジュールを有効にする必要があります",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "サブタスクが完了したときにタイムトラッキングダイアログを表示する",
-        "PROJECT_ID": "プロジェクトID",
-        "PROJECT_ID_DESCRIPTION": "ブラウザでプロジェクトを表示すると、URLの一部として見つけることができます。",
-        "SCOPE": "範囲",
-        "SCOPE_ALL": "すべて",
-        "SCOPE_ASSIGNED": "私に割り当てられた",
-        "SCOPE_CREATED": "自分で作成",
-        "TOKEN": "アクセストークン"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>ここでは、開いているOpenProjectワークパッケージを一覧表示するようにSuperProductivityを構成できます。これがブラウザで機能するためには、おそらくOpenProjectサーバーのCORSを構成して、app.super-productivity.comからのアクセスを許可する必要があることに注意してください</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "譲受人",
-        "ATTACHMENTS": "添付ファイル",
-        "DESCRIPTION": "説明",
-        "MARK_AS_CHECKED": "更新をチェック済みとしてマーク",
-        "STATUS": "状態",
-        "SUMMARY": "概要",
-        "TYPE": "タイプ",
-        "UPLOAD_ATTACHMENT": "タスクにアップロード"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "ワークパッケージ",
-        "ISSUES_STR": "作業パッケージ"
-      },
-      "S": {
-        "ERR_NO_FILE": "ファイルが選択されていません",
-        "ERR_UNKNOWN": "OpenProject：不明なエラー {{statusCode}} {{errorMsg}}。 CORSはサーバー用に適切に構成されていますか？",
-        "POST_TIME_SUCCESS": "OpenProject： {{issueTitle}}の時間エントリが正常に作成されました",
-        "TRANSITION": "OpenProject：issue「{{issueKey}}」を「{{name}}」に設定します。\"",
-        "TRANSITION_SUCCESS": "OpenProject：課題 {{issueKey}} を <strong>に設定 {{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "トランジションがロードされました。以下のセレクトを使用して割り当てます。"
       }
     },
     "PLANNER": {

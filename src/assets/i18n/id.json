@@ -537,6 +537,7 @@
         "WORKLOG": "Catatan kerja"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Atur issue {{issueKey}} untuk <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Pembuatan isu otomatis gagal: {{errorMsg}}",
         "CONNECTION_FAILED": "Koneksi gagal",
         "CONNECTION_FAILED_WITH_ERROR": "Koneksi gagal: {{errorMsg}}",
@@ -611,6 +612,14 @@
         "T_TO_BE_SUBMITTED": "Akan dikirim",
         "TITLE": "{{providerName}}: Kirim Waktu untuk Hari Ini",
         "TOTAL_MSG": "Total yang akan dikirim: <em>{{totalTime}}</em> (isu: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Pilih status untuk ditetapkan",
+        "CURRENT_ASSIGNEE": "Penerima Tugas saat ini:",
+        "CURRENT_STATUS": "Status terkini:",
+        "SUBMIT": "Perbarui Status",
+        "TASK_NAME": "Nama tugas:",
+        "TITLE": "{{providerName}}: Perbarui Status"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Aktivitas",
@@ -867,77 +876,6 @@
       },
       "S": {
         "NOTE_ADDED": "Catatan disimpan"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Selalu buka dialog",
-        "DO_NOT": "Jangan bertransisi",
-        "DONE": "Status untuk menyelesaikan tugas",
-        "ENABLE": "Aktifkan integrasi Openproject",
-        "ENABLE_TRANSITIONS": "Aktifkan Penanganan Transisi",
-        "IN_PROGRESS": "Status untuk memulai tugas",
-        "OPEN": "Status untuk menjeda tugas",
-        "PROGRESS_ON_SAVE": "Kemajuan default saat disimpan",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Pilih masalah untuk memuat transisi yang tersedia",
-        "TRANSITION": "Penanganan Transisi"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Aktifitas",
-        "CURRENTLY_LOGGED": "Waktu login saat ini: ",
-        "INVALID_DATE": "Nilai yang dimasukkan bukan tanggal!",
-        "POST_TIME": "Waktu Posting",
-        "STARTED": "Dimulai",
-        "SUBMIT_TIME_FOR": "Kirim waktu ke OpenProject untuk",
-        "TIME_SPENT": "Waktu yang Dihabiskan",
-        "TITLE": "OpenProject: Kirim Worklog"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Pilih status untuk ditetapkan",
-        "CURRENT_ASSIGNEE": "Penerima Tugas saat ini:",
-        "CURRENT_STATUS": "Status terkini:",
-        "PERCENTAGE_DONE": "Proses:",
-        "TASK_NAME": "Nama tugas:",
-        "TITLE": "OpenProject: Perbarui Status"
-      },
-      "FORM": {
-        "FILTER_USER": "Nama pengguna (misalnya untuk memfilter perubahan sendiri)",
-        "HOST": "Host (contoh.: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Tampilkan dialog pelacakan waktu untuk melapor ke OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Membutuhkan modul pelacakan waktu untuk diaktifkan untuk proyek OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Tampilkan dialog pelacakan waktu ketika sub tugas selesai",
-        "PROJECT_ID": "ID Proyek",
-        "PROJECT_ID_DESCRIPTION": "Dapat ditemukan sebagai bagian dari URL, saat melihat proyek di Browser.",
-        "SCOPE": "Cakupan",
-        "SCOPE_ALL": "Semua",
-        "SCOPE_ASSIGNED": "Ditugaskan kepada saya",
-        "SCOPE_CREATED": "Dibuat oleh saya",
-        "TOKEN": "Akses Token"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Di sini Anda dapat mengonfigurasi SuperProductivity untuk membuat daftar work packages OpenProject yang terbuka. Harap Perhatikan bahwa agar ini berfungsi di browser, Anda mungkin perlu mengonfigurasi CORS untuk server OpenProject Anda, untuk mengizinkan akses dari app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Penerima tugas",
-        "ATTACHMENTS": "Lampiran",
-        "DESCRIPTION": "Deskripsi",
-        "MARK_AS_CHECKED": "Tandai pembaruan sebagai dicentang",
-        "STATUS": "Status",
-        "SUMMARY": "Ringkasan",
-        "TYPE": "Tipe",
-        "UPLOAD_ATTACHMENT": "Unggah ke Tugas"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "work package",
-        "ISSUES_STR": "work packages"
-      },
-      "S": {
-        "ERR_NO_FILE": "Tidak ada file yang dipilih",
-        "ERR_UNKNOWN": "OpenProject: Error tidak diketahui {{statusCode}} {{errorMsg}}. Apakah CORS dikonfigurasi dengan benar untuk server?",
-        "POST_TIME_SUCCESS": "OpenProject: Berhasil membuat entri waktu untuk {{issueTitle}}",
-        "TRANSITION": "OpenProject: Atur issue \"{{issueKey}}\" untuk \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Atur issue {{issueKey}} untuk <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Transisi dimuat. Gunakan pilihan di bawah ini untuk menetapkannya"
       }
     },
     "PLANNER": {

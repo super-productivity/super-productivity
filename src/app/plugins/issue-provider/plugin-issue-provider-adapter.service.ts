@@ -152,6 +152,21 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
     }
   }
 
+  /** Uploads a file to the issue via the plugin's `uploadAttachment`; throws on failure. */
+  async uploadAttachment(
+    issueProviderId: string,
+    issueId: string,
+    file: File,
+  ): Promise<void> {
+    const cfg = await this._getCfg(issueProviderId);
+    const resolved = cfg && this._resolve(cfg);
+    const definition = resolved?.provider.definition;
+    if (!cfg || !resolved || !definition?.uploadAttachment) {
+      throw new Error('Attachment upload is not available for this issue provider');
+    }
+    await definition.uploadAttachment(issueId, file, cfg.pluginConfig, resolved.http);
+  }
+
   getAddTaskData(issueData: IssueDataReduced): IssueTask {
     return this._buildBaseIssueTask(issueData as PluginIssue);
   }
@@ -558,6 +573,10 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
       issuePoints: typeof data.points === 'number' ? data.points : undefined,
       issueTimeTracked: undefined,
       isDone,
+      // never cleared by the issue: an estimate the remote drops stays on the task
+      ...(typeof data.timeEstimate === 'number' && data.timeEstimate > 0
+        ? { timeEstimate: data.timeEstimate }
+        : {}),
       ...(dueWithTime != null
         ? { dueWithTime }
         : startMs != null

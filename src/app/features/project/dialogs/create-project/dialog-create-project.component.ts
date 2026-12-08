@@ -31,7 +31,6 @@ import {
 import { T } from '../../../../t.const';
 import { WORK_CONTEXT_THEME_CONFIG_FORM_CONFIG } from '../../../work-context/work-context.const';
 import { CaldavCfg } from 'src/app/features/issue/providers/caldav/caldav.model';
-import { OpenProjectCfg } from '../../../issue/providers/open-project/open-project.model';
 import { getRandomWorkContextColor } from '../../../../ui/work-context-color';
 import { removeDebounceFromFormItems } from '../../../../util/remove-debounce-from-form-items';
 import { MatButton } from '@angular/material/button';
@@ -69,7 +68,6 @@ export class DialogCreateProjectComponent implements OnInit, OnDestroy {
   };
   jiraCfg?: JiraCfg;
   caldavCfg?: CaldavCfg;
-  openProjectCfg?: OpenProjectCfg;
 
   formBasic: UntypedFormGroup = new UntypedFormGroup({});
   formTheme: UntypedFormGroup = new UntypedFormGroup({});

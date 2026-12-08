@@ -537,6 +537,7 @@
         "WORKLOG": "Registro di lavoro"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Imposta issue {{issueKey}} a <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Creazione automatica issue fallita: {{errorMsg}}",
         "CONNECTION_FAILED": "Connessione fallita",
         "CONNECTION_FAILED_WITH_ERROR": "Connessione non riuscita: {{errorMsg}}",
@@ -611,6 +612,14 @@
         "T_TO_BE_SUBMITTED": "Da inviare",
         "TITLE": "{{providerName}}: invia il tempo della giornata",
         "TOTAL_MSG": "Totale da inviare: <em>{{totalTime}}</em> (issue: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Scegli lo stato da assegnare",
+        "CURRENT_ASSIGNEE": "Assegnato a:",
+        "CURRENT_STATUS": "Stato attuale:",
+        "SUBMIT": "Aggiorna Stato",
+        "TASK_NAME": "Nome attività:",
+        "TITLE": "{{providerName}}: Aggiorna Stato"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Attività",
@@ -867,77 +876,6 @@
       },
       "S": {
         "NOTE_ADDED": "Note salvate"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Apri sempre una finestra di dialogo",
-        "DO_NOT": "Non effettuare la transizione",
-        "DONE": "Stato per completamento attività",
-        "ENABLE": "Abilita integrazione con Openproject",
-        "ENABLE_TRANSITIONS": "Abilita Gestione Transizione",
-        "IN_PROGRESS": "Stato per avvio attività",
-        "OPEN": "Stato per pausa attività",
-        "PROGRESS_ON_SAVE": "Avanzamento predefinito al salvataggio",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Seleziona issue per caricare le transizioni disponibili",
-        "TRANSITION": "Gestione Transizione"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "attività",
-        "CURRENTLY_LOGGED": "Tempo attualmente registrato:",
-        "INVALID_DATE": "Il valore inserito non è una data!",
-        "POST_TIME": "Pubblica Registro",
-        "STARTED": "iniziato",
-        "SUBMIT_TIME_FOR": "Invia il tempo a OpenProject per",
-        "TIME_SPENT": "Tempo impiegato",
-        "TITLE": "OpenProject: invia il registro di lavoro"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Scegli lo stato da assegnare",
-        "CURRENT_ASSIGNEE": "Assegnato a:",
-        "CURRENT_STATUS": "Stato attuale:",
-        "PERCENTAGE_DONE": "Avanzamento:",
-        "TASK_NAME": "Nome attività:",
-        "TITLE": "OpenProject: Aggiorna Stato"
-      },
-      "FORM": {
-        "FILTER_USER": "Nome utente (ad es. per filtrare le modifiche da soli)",
-        "HOST": "Host (es.: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Mostra la finestra di dialogo del monitoraggio del tempo per segnalare a OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Richiede che il modulo di monitoraggio del tempo sia abilitato per il progetto OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Mostra la finestra di dialogo di monitoraggio del tempo quando le attività secondarie sono completate",
-        "PROJECT_ID": "ID progetto",
-        "PROJECT_ID_DESCRIPTION": "Può essere trovato come parte dell'URL, quando si visualizza il progetto nel Browser.",
-        "SCOPE": "Scopo",
-        "SCOPE_ALL": "Tutti",
-        "SCOPE_ASSIGNED": "Assegnato a me",
-        "SCOPE_CREATED": "Creato da me",
-        "TOKEN": "Token di accesso"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Qui puoi configurare SuperProductivity per elencare i pacchetti di lavoro OpenProject aperti. Nota che per farlo funzionare nel browser devi probabilmente configurare CORS per il tuo server OpenProject, per consentire l'accesso da app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Assegnatario",
-        "ATTACHMENTS": "Allegati",
-        "DESCRIPTION": "Descrizione",
-        "MARK_AS_CHECKED": "Contrassegna gli aggiornamenti come controllati",
-        "STATUS": "Stato",
-        "SUMMARY": "Sommario",
-        "TYPE": "Tipo",
-        "UPLOAD_ATTACHMENT": "Carica nel compito"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "pacchetto di lavoro",
-        "ISSUES_STR": "pacchetti di lavoro"
-      },
-      "S": {
-        "ERR_NO_FILE": "Nessun file selezionato",
-        "ERR_UNKNOWN": "OpenProject: errore sconosciuto {{statusCode}} {{errorMsg}}. CORS è configurato correttamente per il server?",
-        "POST_TIME_SUCCESS": "OpenProject: inserimento dell'ora creato con successo per {{issueTitle}}",
-        "TRANSITION": "OpenProject: Imposta issue \"{{issueKey}}\" a \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Imposta issue {{issueKey}} a <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Transizione caricata. Usa i selettori sotto per assegnarli"
       }
     },
     "PLANNER": {

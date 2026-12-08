@@ -261,6 +261,41 @@ describe('DialogEditIssueProviderComponent', () => {
     });
   });
 
+  describe('new provider of a migrated key', () => {
+    it('seeds the legacy fields released clients validate (OpenProject)', async () => {
+      const key = 'OPEN_PROJECT' as IssueProviderKey;
+      await setup({
+        data: { issueProviderKey: key },
+        pluginProvider: createProvider(key, 'open-project-issue-provider'),
+      });
+      expect(component.model as Record<string, unknown>).toEqual(
+        jasmine.objectContaining({
+          issueProviderKey: 'OPEN_PROJECT',
+          pluginId: 'open-project-issue-provider',
+          host: null,
+          projectId: null,
+          token: null,
+          filterUsername: null,
+          isShowTimeTrackingDialog: false,
+          isShowTimeTrackingDialogForEachSubTask: false,
+          isTransitionIssuesEnabled: false,
+          isSetProgressOnTaskDone: false,
+        }),
+      );
+    });
+
+    it('adds no legacy fields to other plugin providers', async () => {
+      await setup({
+        data: { issueProviderKey: OTHER_PROVIDER_KEY },
+        pluginProvider: createProvider(OTHER_PROVIDER_KEY, 'other-provider'),
+      });
+      expect((component.model as Record<string, unknown>)['host']).toBeUndefined();
+      expect(
+        (component.model as Record<string, unknown>)['isTransitionIssuesEnabled'],
+      ).toBeUndefined();
+    });
+  });
+
   describe('formlyModelChange (#8777 infinite rebuild-loop guard)', () => {
     // Formly runs in immutable mode (see formly-config.module.ts) and emits a
     // fresh clone of the full model on every change, short-circuiting its own

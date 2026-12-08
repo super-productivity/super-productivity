@@ -238,6 +238,31 @@ describe('PluginIssueProviderAdapterService', () => {
     });
   });
 
+  describe('uploadAttachment', () => {
+    it('hands the file to the plugin with the provider config', async () => {
+      const uploadAttachment = jasmine.createSpy('uploadAttachment').and.resolveTo();
+      registrySpy.getProvider.and.returnValue(createMockProvider({ uploadAttachment }));
+      const file = new File(['x'], 'a.txt');
+
+      await service.uploadAttachment(PROVIDER_ID, 'ISS-42', file);
+
+      expect(uploadAttachment).toHaveBeenCalledWith(
+        'ISS-42',
+        file,
+        mockPluginConfig,
+        mockHttpHelper,
+      );
+    });
+
+    it('rejects when the plugin cannot upload attachments', async () => {
+      registrySpy.getProvider.and.returnValue(createMockProvider());
+
+      await expectAsync(
+        service.uploadAttachment(PROVIDER_ID, 'ISS-42', new File(['x'], 'a.txt')),
+      ).toBeRejected();
+    });
+  });
+
   describe('getById', () => {
     it('should delegate to plugin definition getById', async () => {
       const issue: PluginIssue = {
@@ -325,6 +350,28 @@ describe('PluginIssueProviderAdapterService', () => {
       } as PluginSearchResult);
 
       expect(result.issuePoints).toBe(3);
+    });
+
+    it('takes timeEstimate from a positive timeEstimate field', () => {
+      const result = service.getAddTaskData({
+        id: 'ISS-10',
+        title: 'Estimated',
+        timeEstimate: 5400000,
+      } as PluginSearchResult);
+
+      expect(result.timeEstimate).toBe(5400000);
+    });
+
+    it('sets no timeEstimate for a zero or missing estimate', () => {
+      for (const timeEstimate of [0, undefined, '1h']) {
+        const result = service.getAddTaskData({
+          id: 'ISS-10',
+          title: 'Not estimated',
+          timeEstimate,
+        } as PluginSearchResult);
+
+        expect(Object.keys(result)).not.toContain('timeEstimate');
+      }
     });
 
     it('should derive dueDay from start timestamp when start is a number', () => {
@@ -564,6 +611,49 @@ describe('PluginIssueProviderAdapterService', () => {
       const result = await service.getFreshDataForIssueTask(task);
 
       expect(result!.taskChanges.issuePoints).toBe(5);
+    });
+
+    it('refreshes timeEstimate from the issue', async () => {
+      const provider = createMockProvider({
+        getById: jasmine.createSpy('getById').and.resolveTo({
+          id: 'ISS-5',
+          title: 'Issue',
+          lastUpdated: 2000,
+          timeEstimate: 7200000,
+        }),
+      });
+      registrySpy.getProvider.and.returnValue(provider);
+      const task = {
+        id: 'task-1',
+        issueId: 'ISS-5',
+        issueProviderId: PROVIDER_ID,
+        issueLastUpdated: 1000,
+        timeEstimate: 3600000,
+      } as unknown as Task;
+
+      const result = await service.getFreshDataForIssueTask(task);
+
+      expect(result!.taskChanges.timeEstimate).toBe(7200000);
+    });
+
+    it('keeps the task estimate when the issue has none', async () => {
+      const provider = createMockProvider({
+        getById: jasmine
+          .createSpy('getById')
+          .and.resolveTo({ id: 'ISS-5', title: 'Issue', lastUpdated: 2000 }),
+      });
+      registrySpy.getProvider.and.returnValue(provider);
+      const task = {
+        id: 'task-1',
+        issueId: 'ISS-5',
+        issueProviderId: PROVIDER_ID,
+        issueLastUpdated: 1000,
+        timeEstimate: 3600000,
+      } as unknown as Task;
+
+      const result = await service.getFreshDataForIssueTask(task);
+
+      expect(Object.keys(result!.taskChanges)).not.toContain('timeEstimate');
     });
 
     it('should return fresh data with taskChanges when issue is updated', async () => {

@@ -30,7 +30,6 @@ import { PlainspaceApiService } from './providers/plainspace/plainspace-api.serv
 import { SnackParams } from '../../core/snack/snack.model';
 import { JiraCommonInterfacesService } from './providers/jira/jira-common-interfaces.service';
 import { CaldavCommonInterfacesService } from './providers/caldav/caldav-common-interfaces.service';
-import { OpenProjectCommonInterfacesService } from './providers/open-project/open-project-common-interfaces.service';
 import { CalendarCommonInterfacesService } from './providers/calendar/calendar-common-interfaces.service';
 import { PluginIssueProviderAdapterService } from '../../plugins/issue-provider/plugin-issue-provider-adapter.service';
 import { PluginIssueProviderRegistryService } from '../../plugins/issue-provider/plugin-issue-provider-registry.service';
@@ -209,10 +208,6 @@ describe('IssueService', () => {
         { provide: JiraCommonInterfacesService, useValue: mockCommonInterfaceService },
         { provide: CaldavCommonInterfacesService, useValue: mockCommonInterfaceService },
         {
-          provide: OpenProjectCommonInterfacesService,
-          useValue: mockCommonInterfaceService,
-        },
-        {
           provide: CalendarCommonInterfacesService,
           useValue: mockCommonInterfaceService,
         },
@@ -349,7 +344,7 @@ describe('IssueService', () => {
             createMockTask({
               id: `task-${i}`,
               issueId: `issue-${i}`,
-              issueType: 'OPEN_PROJECT',
+              issueType: 'JIRA',
             }),
           );
           const updates = tasks.map((task) => ({
@@ -361,7 +356,7 @@ describe('IssueService', () => {
             // The provider shows an HTTP error before returning its successful updates.
             from(
               handleIssueProviderHttpError$(
-                'OPEN_PROJECT',
+                'JIRA',
                 snackService,
                 new HttpErrorResponse({ status: 404 }),
               ),
@@ -373,7 +368,7 @@ describe('IssueService', () => {
           void service
             .refreshIssueTasks(tasks, {
               id: 'provider',
-              issueProviderKey: 'OPEN_PROJECT',
+              issueProviderKey: 'JIRA',
             } as IssueProvider)
             .then(() => {
               completed = true;
@@ -1683,10 +1678,11 @@ describe('IssueService', () => {
     });
   });
 
-  // #11223: OpenProject returns numeric work package ids while task.issueId is
-  // stored as a string, so already imported work packages were re-imported
-  // (and moved to the current context) on every poll.
-  describe('checkAndImportNewIssuesToBacklogForProject - numeric OpenProject ids', () => {
+  // #11223: the built-in OpenProject returned numeric work package ids while
+  // task.issueId is stored as a string, so already imported work packages were
+  // re-imported (and moved to the current context) on every poll. The string
+  // comparison is generic, so it is pinned on a remaining built-in provider.
+  describe('checkAndImportNewIssuesToBacklogForProject - numeric issue ids', () => {
     const PROVIDER_ID = 'op-provider-1';
 
     const pollWith = async (
@@ -1694,24 +1690,20 @@ describe('IssueService', () => {
       workPackageId: number,
     ): Promise<jasmine.Spy> => {
       const addSpy = spyOn(service, 'addTaskFromIssue').and.resolveTo(undefined);
-      const openProjectService = service.ISSUE_SERVICE_MAP['OPEN_PROJECT'] as unknown as {
+      const providerService = service.ISSUE_SERVICE_MAP['JIRA'] as unknown as {
         getNewIssuesToAddToBacklog: jasmine.Spy;
         getAddTaskData: jasmine.Spy;
       };
-      openProjectService.getAddTaskData.and.returnValue({ title: 'Work package' });
-      // OpenProject's API returns the work package id as a number
-      openProjectService.getNewIssuesToAddToBacklog = jasmine
+      providerService.getAddTaskData.and.returnValue({ title: 'Work package' });
+      // the provider returns the id as a number
+      providerService.getNewIssuesToAddToBacklog = jasmine
         .createSpy('getNewIssuesToAddToBacklog')
         .and.resolveTo([{ id: workPackageId, subject: 'Work package' } as unknown]);
       taskArchiveOrchestratorSpy.getAllIssueIdsForProviderEverywhere.and.resolveTo(
         existingIssueIds as string[],
       );
       translateServiceSpy.instant.and.returnValue('work packages');
-      await service.checkAndImportNewIssuesToBacklogForProject(
-        'OPEN_PROJECT',
-        PROVIDER_ID,
-        true,
-      );
+      await service.checkAndImportNewIssuesToBacklogForProject('JIRA', PROVIDER_ID, true);
       return addSpy;
     };
 

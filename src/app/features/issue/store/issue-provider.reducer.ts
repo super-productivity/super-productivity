@@ -64,6 +64,68 @@ const migrateGitlabProvider = (provider: Record<string, unknown>): IssueProvider
     },
   }) as unknown as IssueProvider;
 
+// The legacy transitionConfig held 'DO_NOT', 'ALWAYS_ASK' or a status object.
+// An unset or invalid option made the built-in show an error and then ask, so
+// it maps to 'ALWAYS_ASK'.
+const toOpenProjectTransitionOption = (isEnabled: unknown, option: unknown): string => {
+  if (!isEnabled || option === 'DO_NOT') {
+    return 'DO_NOT';
+  }
+  if (typeof option === 'object' && option !== null) {
+    const statusId = toIdStr((option as Record<string, unknown>)['id']);
+    if (statusId) {
+      return statusId;
+    }
+  }
+  return 'ALWAYS_ASK';
+};
+
+// TODO: Remove legacy field preservation after a few releases.
+// projectId first so the tooltip/initials keep showing it. Transitions are
+// stored as status ids (plugin select values).
+const migrateOpenProjectProvider = (provider: Record<string, unknown>): IssueProvider => {
+  const transitionConfig = (provider['transitionConfig'] ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const attachmentsMeta = (
+    provider['metadata'] as { attachments?: { fileNamePrefix?: unknown } } | undefined
+  )?.attachments;
+  return {
+    ...provider,
+    pluginId: 'open-project-issue-provider',
+    pluginConfig: {
+      projectId: provider['projectId'] ?? '',
+      host: provider['host'] ?? '',
+      token: provider['token'] ?? '',
+      // the legacy request sent no scope filter when unset, i.e. all work packages
+      scope: provider['scope'] || 'all',
+      isShowTimeTrackingDialog: provider['isShowTimeTrackingDialog'] ?? false,
+      isShowTimeTrackingDialogForEachSubTask:
+        provider['isShowTimeTrackingDialogForEachSubTask'] ?? false,
+      ...(provider['timeTrackingDialogDefaultTime']
+        ? { timeTrackingDialogDefaultTime: provider['timeTrackingDialogDefaultTime'] }
+        : {}),
+      transitionOnStart: toOpenProjectTransitionOption(
+        provider['isTransitionIssuesEnabled'],
+        transitionConfig['IN_PROGRESS'],
+      ),
+      transitionOnDone: toOpenProjectTransitionOption(
+        provider['isTransitionIssuesEnabled'],
+        transitionConfig['DONE'],
+      ),
+      isSetProgressOnTaskDone: provider['isSetProgressOnTaskDone'] ?? false,
+      ...(typeof provider['progressOnDone'] === 'number'
+        ? { progressOnDone: String(provider['progressOnDone']) }
+        : {}),
+      ...(typeof attachmentsMeta?.fileNamePrefix === 'string' &&
+      attachmentsMeta.fileNamePrefix
+        ? { fileNamePrefix: attachmentsMeta.fileNamePrefix }
+        : {}),
+    },
+  } as unknown as IssueProvider;
+};
+
 export const issueProviderReducer = createReducer(
   issueProviderInitialState,
 
@@ -271,6 +333,16 @@ export const issueProviderReducer = createReducer(
       ) {
         needsMigration = true;
         migratedEntities[id] = migrateNextcloudDeckProvider(provider);
+      }
+
+      // Migrate pre-plugin OPEN_PROJECT providers to plugin shape
+      if (
+        provider &&
+        provider['issueProviderKey'] === 'OPEN_PROJECT' &&
+        !provider['pluginConfig']
+      ) {
+        needsMigration = true;
+        migratedEntities[id] = migrateOpenProjectProvider(provider);
       }
     }
     if (!needsMigration) {

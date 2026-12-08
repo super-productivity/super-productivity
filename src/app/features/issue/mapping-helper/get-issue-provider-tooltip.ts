@@ -61,8 +61,6 @@ export const getIssueProviderTooltip = (issueProvider: IssueProvider): string =>
         return (
           issueProvider.name?.trim() || sanitizeIcalUrlForDisplay(issueProvider.icalUrl)
         );
-      case 'OPEN_PROJECT':
-        return issueProvider.projectId;
       case 'PLAINSPACE':
         return issueProvider.spaceId || undefined;
       default:
@@ -127,9 +125,6 @@ export const getIssueProviderInitials = (
         .substring(0, 2)
         .toUpperCase();
     }
-    case 'OPEN_PROJECT':
-      return issueProvider.projectId?.substring(0, 2).toUpperCase();
-
     case 'PLAINSPACE':
       return issueProvider.spaceId?.substring(0, 2)?.toUpperCase() || 'PS';
   }

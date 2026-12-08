@@ -539,6 +539,7 @@
         "SUMMARY": "Summary",
         "TIME_SPENT": "Time Spent",
         "TYPE": "Type",
+        "UPLOAD_ATTACHMENT": "Upload attachment",
         "VERSION": "Version",
         "WORKLOG": "Worklog"
       },
@@ -569,6 +570,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "Remote issue was deleted but task \"{{taskTitle}}\" has tracked time. Delete anyway?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Two-way sync push failed: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: Successfully created time entry for {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}}: Set {{issueKey}} to <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: Time submitted (issues: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -617,6 +619,14 @@
         "T_TO_BE_SUBMITTED": "To be submitted",
         "TITLE": "{{providerName}}: Submit Time for the Day",
         "TOTAL_MSG": "Total to submit: <em>{{totalTime}}</em> (issues: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Choose status to assign",
+        "CURRENT_ASSIGNEE": "Current Assignee:",
+        "CURRENT_STATUS": "Current Status:",
+        "SUBMIT": "Update Status",
+        "TASK_NAME": "Task name:",
+        "TITLE": "{{providerName}}: Update Status"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Activity",
@@ -875,77 +885,6 @@
       },
       "S": {
         "NOTE_ADDED": "Note saved"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Always open dialog",
-        "DO_NOT": "Don't transition",
-        "DONE": "Status for completing task",
-        "ENABLE": "Enable OpenProject integration",
-        "ENABLE_TRANSITIONS": "Enable Transition Handling",
-        "IN_PROGRESS": "Status for starting task",
-        "OPEN": "Status for pausing task",
-        "PROGRESS_ON_SAVE": "Default progress on save",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Select issue to load available transitions",
-        "TRANSITION": "Transition Handling"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Activity",
-        "CURRENTLY_LOGGED": "Currently logged time: ",
-        "INVALID_DATE": "The entered value is not a date!",
-        "POST_TIME": "Post Time",
-        "STARTED": "Started",
-        "SUBMIT_TIME_FOR": "Submit time to OpenProject for",
-        "TIME_SPENT": "Time Spent",
-        "TITLE": "OpenProject: Submit Worklog"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Choose status to assign",
-        "CURRENT_ASSIGNEE": "Current Assignee:",
-        "CURRENT_STATUS": "Current Status:",
-        "PERCENTAGE_DONE": "Progress:",
-        "TASK_NAME": "Task name:",
-        "TITLE": "OpenProject: Update Status"
-      },
-      "FORM": {
-        "FILTER_USER": "Filter username",
-        "HOST": "Host (e.g. https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Show time tracking dialog to report to OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Requires time tracking module to be enabled for OpenProject project",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Show time tracking dialog when subtasks are completed",
-        "PROJECT_ID": "Project ID",
-        "PROJECT_ID_DESCRIPTION": "Can be found as part of the URL when viewing the project in the web browser.",
-        "SCOPE": "Scope",
-        "SCOPE_ALL": "All",
-        "SCOPE_ASSIGNED": "Assigned to me",
-        "SCOPE_CREATED": "Created by me",
-        "TOKEN": "Access Token"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>In the web version, your OpenProject server may need to allow CORS requests from app.super-productivity.com.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Assignee",
-        "ATTACHMENTS": "Attachments",
-        "DESCRIPTION": "Description",
-        "MARK_AS_CHECKED": "Mark updates as checked",
-        "STATUS": "Status",
-        "SUMMARY": "Summary",
-        "TYPE": "Type",
-        "UPLOAD_ATTACHMENT": "Upload to Task"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "work package",
-        "ISSUES_STR": "work packages"
-      },
-      "S": {
-        "ERR_NO_FILE": "No file selected",
-        "ERR_UNKNOWN": "OpenProject: Unknown error {{statusCode}} {{errorMsg}}. Is CORS properly configured for the server?",
-        "POST_TIME_SUCCESS": "OpenProject: Successfully created time entry for {{issueTitle}}",
-        "TRANSITION": "OpenProject: Set issue \"{{issueKey}}\" to \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Set issue {{issueKey}} to <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Transitions loaded. Use the selects below to assign them"
       }
     },
     "PLANNER": {

@@ -9,9 +9,6 @@ export const isIssueDone = (searchResultItem: SearchResultItem): boolean => {
         (searchResultItem as SearchResultItem<'JIRA'>).issueData.status?.name,
       );
 
-    case 'OPEN_PROJECT':
-      return false;
-
     case 'CALDAV':
       return false;
 

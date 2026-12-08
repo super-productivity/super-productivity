@@ -48,6 +48,9 @@ export interface PluginIssue {
   comments?: PluginIssueComment[];
   /** Story points or weight; becomes the task's `issuePoints` on add and refresh */
   points?: number;
+  /** Estimated time in ms; when greater than 0 it becomes the task's `timeEstimate` on
+   *  add and refresh. A `timeEstimate` field mapping takes precedence. */
+  timeEstimate?: number;
   [key: string]: unknown;
 }
 
@@ -265,6 +268,50 @@ export interface IssueProviderPluginDefinition {
    *    Offer it as an alternative to `isShowTimeTrackingDialog`: time logged in that
    *    dialog is not tracked as submitted, so enabling both can log it twice. */
   timeTracking?: PluginTimeTracking;
+  /** Optional status transitions. When implemented, the host moves the linked issue
+   *  when its task is started (made the current task; a subtask starts its parent's
+   *  issue) or marked done (not for won't-do tasks). It reads these well-known config
+   *  keys, which the plugin should expose as config fields (e.g. selects with
+   *  `loadOptions`); each holds `DO_NOT`, `ALWAYS_ASK` or a transition id, and unset
+   *  means `DO_NOT`:
+   *  - `transitionOnStart` — when the task is started
+   *  - `transitionOnDone` — when the task is marked done
+   *  `ALWAYS_ASK` opens a host dialog that lists `getTransitions` and shows the
+   *  issue's `state` and `assignee`. After a transition the host refreshes the task. */
+  transitions?: PluginIssueTransitions;
+  /** Optional: upload a file to the issue. When implemented, the host shows an upload
+   *  button in the issue panel and reloads the issue afterwards. Throw to report an
+   *  error. */
+  uploadAttachment?(
+    issueId: string,
+    file: File,
+    config: Record<string, unknown>,
+    http: PluginHttp,
+  ): Promise<void>;
+}
+
+export interface PluginIssueTransition {
+  id: string;
+  name: string;
+}
+
+export interface PluginIssueTransitions {
+  /** Statuses the issue can be moved to, for the host's `ALWAYS_ASK` dialog */
+  getTransitions(
+    issueId: string,
+    config: Record<string, unknown>,
+    http: PluginHttp,
+  ): Promise<PluginIssueTransition[]>;
+  /** Moves the issue to the given transition. Resolves with the name of the new
+   *  status for the success message, or null when the issue already had it (nothing
+   *  changed, no message). Throw to report an error. */
+  transitionIssue(
+    issueId: string,
+    transitionId: string,
+    config: Record<string, unknown>,
+    http: PluginHttp,
+    ctx: { trigger: 'start' | 'done' },
+  ): Promise<string | null>;
 }
 
 export interface PluginWorkSession {
@@ -300,10 +347,12 @@ export interface PluginTimeTracking {
     config: Record<string, unknown>,
     http: PluginHttp,
   ): Promise<number>;
-  /** Activities (e.g. "Development") the user can pick for a time entry */
+  /** Activities (e.g. "Development") the user can pick for a time entry. `ctx` names
+   *  the issue the dialog logs time for (absent in hosts older than this field). */
   getActivities?(
     config: Record<string, unknown>,
     http: PluginHttp,
+    ctx?: { issueId: string },
   ): Promise<{ id: number; name: string }[]>;
 }
 

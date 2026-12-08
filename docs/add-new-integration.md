@@ -168,8 +168,10 @@ PluginAPI.registerIssueProvider({
 The required contract is `configFields`, `getHeaders`, `searchIssues`, `getById`,
 `getIssueLink`, and `issueDisplay`. Optional capabilities include connection
 testing, comments, backlog import, batch refresh (`getByIds`), field mappings,
-create/update/delete, time logging (`timeTracking`), and calendar time-block
-operations. Add only capabilities the provider actually
+create/update/delete, time logging (`timeTracking`), status transitions on task
+start and done (`transitions`, configured by the `transitionOnStart` and
+`transitionOnDone` config keys), attachment upload (`uploadAttachment`), and
+calendar time-block operations. Add only capabilities the provider actually
 supports.
 
 Use the `PluginHttp` argument for provider requests. It returns Promises, applies

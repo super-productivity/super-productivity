@@ -537,6 +537,7 @@
         "WORKLOG": "Työloki"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Asetettiin ongelma {{issueKey}} tilaan <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Tehtävän automaattinen luonti epäonnistui: {{errorMsg}}",
         "CONNECTION_FAILED": "Yhteys epäonnistui",
         "CONNECTION_FAILED_WITH_ERROR": "Yhteys epäonnistui: {{errorMsg}}",
@@ -611,6 +612,14 @@
         "T_TO_BE_SUBMITTED": "Lähetettävä",
         "TITLE": "{{providerName}}: Lähetä päivän aika",
         "TOTAL_MSG": "Lähetettävä yhteensä: <em>{{totalTime}}</em> (ongelmia: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Valitse osoitettava tila",
+        "CURRENT_ASSIGNEE": "Nykyinen vastuuhenkilö:",
+        "CURRENT_STATUS": "Nykyinen tila:",
+        "SUBMIT": "Päivitä tila",
+        "TASK_NAME": "Tehtävän nimi:",
+        "TITLE": "{{providerName}}: Päivitä tila"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Toiminta",
@@ -867,77 +876,6 @@
       },
       "S": {
         "NOTE_ADDED": "Muistiinpano tallennettu"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Avaa aina ikkuna",
-        "DO_NOT": "Älä siirrä",
-        "DONE": "Tila tehtävän valmistuessa",
-        "ENABLE": "Ota Openproject-integraatio käyttöön",
-        "ENABLE_TRANSITIONS": "Ota siirtokäsittely käyttöön",
-        "IN_PROGRESS": "Tila tehtävän aloituksessa",
-        "OPEN": "Tila tehtävän keskeytyksessä",
-        "PROGRESS_ON_SAVE": "Oletus edistyminen tallennettaessa",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Valitse ongelma ladataksesi saatavilla olevat siirrot",
-        "TRANSITION": "Siirtokäsittely"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Toiminta",
-        "CURRENTLY_LOGGED": "Tällä hetkellä kirjattu aika: ",
-        "INVALID_DATE": "Annettu arvo ei ole päivämäärä!",
-        "POST_TIME": "Lähetä aika",
-        "STARTED": "Aloitettu",
-        "SUBMIT_TIME_FOR": "Lähetä aika OpenProjectiin kohteelle",
-        "TIME_SPENT": "Käytetty aika",
-        "TITLE": "OpenProject: Lähetä työloki"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Valitse osoitettava tila",
-        "CURRENT_ASSIGNEE": "Nykyinen vastuuhenkilö:",
-        "CURRENT_STATUS": "Nykyinen tila:",
-        "PERCENTAGE_DONE": "Edistyminen:",
-        "TASK_NAME": "Tehtävän nimi:",
-        "TITLE": "OpenProject: Päivitä tila"
-      },
-      "FORM": {
-        "FILTER_USER": "Suodata käyttäjänimi",
-        "HOST": "Isäntä (esim.: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Näytä ajanseurantaikkuna raportoidaksesi OpenProjectiin",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Vaatii ajanseuranta-moduulin olevan käytössä OpenProject-projektille",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Näytä ajanseurantaikkuna, kun alitehtävät on suoritettu",
-        "PROJECT_ID": "Projektin ID",
-        "PROJECT_ID_DESCRIPTION": "Löytyy osana URL-osoitetta, kun katsot projektia selaimessa.",
-        "SCOPE": "Laajuus",
-        "SCOPE_ALL": "Kaikki",
-        "SCOPE_ASSIGNED": "Minulle osoitetut",
-        "SCOPE_CREATED": "Minun luomat",
-        "TOKEN": "Käyttöoikeustunnus"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Tässä voit määrittää SuperProductivityn listamaan avoimet OpenProject-työpaketit. Huomaa, että jotta tämä toimisi selaimessa, sinun on todennäköisesti määritettävä CORS OpenProject-palvelimellesi, jotta pääsy app.super-productivity.com:sta sallitaan</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Vastuuhenkilö",
-        "ATTACHMENTS": "Liitteet",
-        "DESCRIPTION": "Kuvaus",
-        "MARK_AS_CHECKED": "Merkitse päivitykset tarkastetuiksi",
-        "STATUS": "Tila",
-        "SUMMARY": "Yhteenveto",
-        "TYPE": "Tyyppi",
-        "UPLOAD_ATTACHMENT": "Lataa tehtävään"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "työpaketti",
-        "ISSUES_STR": "työpakettia"
-      },
-      "S": {
-        "ERR_NO_FILE": "Ei tiedostoa valittuna",
-        "ERR_UNKNOWN": "OpenProject: Tuntematon virhe {{statusCode}} {{errorMsg}}. Onko CORS määritetty oikein palvelimelle?",
-        "POST_TIME_SUCCESS": "OpenProject: Aikamerkintä luotu onnistuneesti kohteelle {{issueTitle}}",
-        "TRANSITION": "OpenProject: Asetettiin ongelma \"{{issueKey}}\" tilaan \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Asetettiin ongelma {{issueKey}} tilaan <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Siirrot ladattu. Käytä alla olevia valintoja osoittaaksesi ne"
       }
     },
     "PLANNER": {

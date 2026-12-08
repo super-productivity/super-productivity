@@ -537,6 +537,7 @@
         "WORKLOG": "Werklog"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Stel issue {{issueKey}} in op <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Automatisch aanmaken van issue mislukt: {{errorMsg}}",
         "CONNECTION_FAILED": "Verbinding mislukt",
         "CONNECTION_FAILED_WITH_ERROR": "Verbinding mislukt: {{errorMsg}}",
@@ -611,6 +612,14 @@
         "T_TO_BE_SUBMITTED": "Nog in te dienen",
         "TITLE": "{{providerName}}: Tijd voor de dag indienen",
         "TOTAL_MSG": "Totaal in te dienen: <em>{{totalTime}}</em> (issues: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Kies status om toe te wijzen",
+        "CURRENT_ASSIGNEE": "Huidige toegewezene:",
+        "CURRENT_STATUS": "Huidige status:",
+        "SUBMIT": "Status bijwerken",
+        "TASK_NAME": "Taaknaam:",
+        "TITLE": "{{providerName}}: Status bijwerken"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Activiteit",
@@ -867,77 +876,6 @@
       },
       "S": {
         "NOTE_ADDED": "Notitie opgeslagen"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Altijd dialoog openen",
-        "DO_NOT": "Geen overgang",
-        "DONE": "Status voor het voltooien van de taak",
-        "ENABLE": "OpenProject-integratie inschakelen",
-        "ENABLE_TRANSITIONS": "Overgangsafhandeling inschakelen",
-        "IN_PROGRESS": "Status voor het starten van de taak",
-        "OPEN": "Status voor het pauzeren van een taak",
-        "PROGRESS_ON_SAVE": "Standaard voortgang bij opslaan",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Selecteer een issue om beschikbare overgangen te laden",
-        "TRANSITION": "Overgangsafhandeling"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Activiteit",
-        "CURRENTLY_LOGGED": "Momenteel geregistreerde tijd:",
-        "INVALID_DATE": "De ingevoerde waarde is geen datum!",
-        "POST_TIME": "Tijd versturen",
-        "STARTED": "Begonnen",
-        "SUBMIT_TIME_FOR": "Tijd indienen bij OpenProject voor",
-        "TIME_SPENT": "Tijd besteed",
-        "TITLE": "OpenProject: Werklog indienen"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Kies status om toe te wijzen",
-        "CURRENT_ASSIGNEE": "Huidige toegewezene:",
-        "CURRENT_STATUS": "Huidige status:",
-        "PERCENTAGE_DONE": "Voortgang:",
-        "TASK_NAME": "Taaknaam:",
-        "TITLE": "OpenProject: Status bijwerken"
-      },
-      "FORM": {
-        "FILTER_USER": "Gebruikersnaam filteren",
-        "HOST": "Host (bijv.: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Dialoogvenster voor tijdregistratie weergeven om te rapporteren aan OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Vereist dat de tijdregistratiemodule is ingeschakeld voor het OpenProject-project",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Dialoogvenster voor tijdregistratie weergeven wanneer subtaken zijn voltooid",
-        "PROJECT_ID": "Project-ID",
-        "PROJECT_ID_DESCRIPTION": "Te vinden als onderdeel van de URL wanneer je het project in de browser bekijkt.",
-        "SCOPE": "Bereik",
-        "SCOPE_ALL": "Alle",
-        "SCOPE_ASSIGNED": "Toegewezen aan mij",
-        "SCOPE_CREATED": "Aangemaakt door mij",
-        "TOKEN": "Toegangstoken"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Hier kun je Super Productivity configureren om open OpenProject-werkpakketten weer te geven. Houd er rekening mee dat je voor de browserversie waarschijnlijk CORS moet configureren voor je OpenProject-server, om toegang vanaf app.super-productivity.com toe te staan.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Toegewezen aan",
-        "ATTACHMENTS": "Bijlagen",
-        "DESCRIPTION": "Beschrijving",
-        "MARK_AS_CHECKED": "Markeer updates als gecontroleerd",
-        "STATUS": "Status",
-        "SUMMARY": "Samenvatting",
-        "TYPE": "Type",
-        "UPLOAD_ATTACHMENT": "Uploaden naar taak"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "werkpakket",
-        "ISSUES_STR": "werkpakketten"
-      },
-      "S": {
-        "ERR_NO_FILE": "Geen bestand geselecteerd",
-        "ERR_UNKNOWN": "OpenProject: onbekende fout {{statusCode}} {{errorMsg}}. Is CORS correct geconfigureerd voor de server?",
-        "POST_TIME_SUCCESS": "OpenProject: tijdregistratie voor {{issueTitle}} aangemaakt",
-        "TRANSITION": "OpenProject: Zet issue \"{{issueKey}}\" op \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Stel issue {{issueKey}} in op <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Overgangen geladen. Gebruik de onderstaande selecties om ze toe te wijzen"
       }
     },
     "PLANNER": {

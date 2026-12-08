@@ -537,6 +537,7 @@
         "WORKLOG": "Jurnal de lucru"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Setează problema {{issueKey}} la <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Crearea automată a problemei a eșuat: {{errorMsg}}",
         "CONNECTION_FAILED": "Conexiunea a eșuat",
         "CONNECTION_FAILED_WITH_ERROR": "Conexiunea a eșuat: {{errorMsg}}",
@@ -611,6 +612,14 @@
         "T_TO_BE_SUBMITTED": "De trimis",
         "TITLE": "{{providerName}}: Trimite timpul pentru ziua respectivă",
         "TOTAL_MSG": "Total de trimis: <em>{{totalTime}}</em> (probleme: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Alege starea de atribuit",
+        "CURRENT_ASSIGNEE": "Responsabil curent:",
+        "CURRENT_STATUS": "Stare curentă:",
+        "SUBMIT": "Actualizează starea",
+        "TASK_NAME": "Nume sarcină:",
+        "TITLE": "{{providerName}}: Actualizează starea"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Activitate",
@@ -867,77 +876,6 @@
       },
       "S": {
         "NOTE_ADDED": "Notiță salvată"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Deschide întotdeauna dialogul",
-        "DO_NOT": "Nu tranziționa",
-        "DONE": "Stare la finalizarea sarcinii",
-        "ENABLE": "Activează integrarea OpenProject",
-        "ENABLE_TRANSITIONS": "Activează gestionarea tranzițiilor",
-        "IN_PROGRESS": "Stare la începerea sarcinii",
-        "OPEN": "Stare la punerea în pauză a sarcinii",
-        "PROGRESS_ON_SAVE": "Progres implicit la salvare",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Selectează problema pentru a încărca tranzițiile disponibile",
-        "TRANSITION": "Gestionare tranziții"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Activitate",
-        "CURRENTLY_LOGGED": "Timp înregistrat în prezent: ",
-        "INVALID_DATE": "Valoarea introdusă nu este o dată!",
-        "POST_TIME": "Trimite timp",
-        "STARTED": "Început",
-        "SUBMIT_TIME_FOR": "Trimite timp către OpenProject pentru",
-        "TIME_SPENT": "Timp petrecut",
-        "TITLE": "OpenProject: Trimite worklog"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Alege starea de atribuit",
-        "CURRENT_ASSIGNEE": "Responsabil curent:",
-        "CURRENT_STATUS": "Stare curentă:",
-        "PERCENTAGE_DONE": "Progres:",
-        "TASK_NAME": "Nume sarcină:",
-        "TITLE": "OpenProject: Actualizează starea"
-      },
-      "FORM": {
-        "FILTER_USER": "Filtrează numele de utilizator",
-        "HOST": "Host (ex: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Afișează dialogul de urmărire a timpului pentru raportare către OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Necesită modul de urmărire a timpului activat pentru proiectul OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Afișează dialogul de urmărire a timpului când subtasks sunt finalizate",
-        "PROJECT_ID": "ID proiect",
-        "PROJECT_ID_DESCRIPTION": "Poate fi găsit ca parte a URL-ului atunci când vizualizezi proiectul în browser.",
-        "SCOPE": "Interval",
-        "SCOPE_ALL": "Toate",
-        "SCOPE_ASSIGNED": "Atribuite mie",
-        "SCOPE_CREATED": "Create de mine",
-        "TOKEN": "Token de acces"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Aici poți configura Super Productivity să listeze pachetele de lucru OpenProject deschise. Reține că pentru a funcționa în versiunea web, probabil trebuie să configurezi CORS pe serverul OpenProject pentru a permite accesul de la app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Responsabil",
-        "ATTACHMENTS": "Atașamente",
-        "DESCRIPTION": "Descriere",
-        "MARK_AS_CHECKED": "Marchează actualizările ca verificate",
-        "STATUS": "Stare",
-        "SUMMARY": "Sumar",
-        "TYPE": "Tip",
-        "UPLOAD_ATTACHMENT": "Încarcă la sarcină"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "pachet de lucru",
-        "ISSUES_STR": "pachete de lucru"
-      },
-      "S": {
-        "ERR_NO_FILE": "Niciun fișier selectat",
-        "ERR_UNKNOWN": "OpenProject: Eroare necunoscută {{statusCode}} {{errorMsg}}. Este CORS configurat corect pentru server?",
-        "POST_TIME_SUCCESS": "OpenProject: A fost creat cu succes un interval de timp pentru {{issueTitle}}",
-        "TRANSITION": "OpenProject: Setează problema \"{{issueKey}}\" la \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Setează problema {{issueKey}} la <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Tranzițiile au fost încărcate. Folosește selecțiile de mai jos pentru a le atribui"
       }
     },
     "PLANNER": {

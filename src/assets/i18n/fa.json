@@ -537,6 +537,7 @@
         "WORKLOG": "گزارش کار"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: شماره {{issueKey}} را روی <strong>{{statusName}}</strong>تنظیم کنید ",
         "AUTO_CREATE_FAILED": "ایجاد خودکار مسئله ناموفق بود",
         "CONNECTION_FAILED": "اتصال ناموفق بود",
         "CONNECTION_FAILED_WITH_ERROR": "اتصال ناموفق بود: {{errorMsg}}",
@@ -611,6 +612,14 @@
         "T_TO_BE_SUBMITTED": "برای ارسال",
         "TITLE": "{{providerName}}: ارسال زمان روز",
         "TOTAL_MSG": "مجموع برای ارسال: <em>{{totalTime}}</em> (مسائل: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "وضعیت را برای اختصاص انتخاب کنید",
+        "CURRENT_ASSIGNEE": "مامور فعلی:",
+        "CURRENT_STATUS": "وضعیت فعلی:",
+        "SUBMIT": "به روز رسانی وضعیت",
+        "TASK_NAME": "نام وظیفه:",
+        "TITLE": "{{providerName}}: به روز رسانی وضعیت"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "فعالیت",
@@ -867,77 +876,6 @@
       },
       "S": {
         "NOTE_ADDED": "یادداشت ذخیره شد"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "همیشه گفتگو را باز کنید",
-        "DO_NOT": "انتقال نکنید",
-        "DONE": "وضعیت برای تکمیل کار",
-        "ENABLE": "ادغام Openproject را فعال کنید",
-        "ENABLE_TRANSITIONS": "فعال کردن Transition Handling",
-        "IN_PROGRESS": "وضعیت شروع کار",
-        "OPEN": "وضعیت توقف کار",
-        "PROGRESS_ON_SAVE": "پیشرفت پیش‌فرض در ذخیره",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "برای بارگیری انتقال های موجود، مسئله را انتخاب کنید",
-        "TRANSITION": "انتقال"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "فعالیت",
-        "CURRENTLY_LOGGED": "زمان ثبت نام در حال حاضر:",
-        "INVALID_DATE": "مقدار وارد شده یک تاریخ نیست!",
-        "POST_TIME": "زمان ارسال",
-        "STARTED": "آغاز شده",
-        "SUBMIT_TIME_FOR": "ارسال زمان به OpenProject برای",
-        "TIME_SPENT": "زمان صرف شده",
-        "TITLE": "OpenProject: ارسال کارنامه"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "وضعیت را برای اختصاص انتخاب کنید",
-        "CURRENT_ASSIGNEE": "مامور فعلی:",
-        "CURRENT_STATUS": "وضعیت فعلی:",
-        "PERCENTAGE_DONE": "پیشرفت:",
-        "TASK_NAME": "نام وظیفه:",
-        "TITLE": "OpenProject: به روز رسانی وضعیت"
-      },
-      "FORM": {
-        "FILTER_USER": "نام کاربری (به عنوان مثال برای فیلتر کردن تغییرات توسط خودتان)",
-        "HOST": "میزبان (به عنوان مثال: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "نمایش گفتگوی ردیابی زمان برای گزارش به OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "برای پروژه OpenProject به ماژول ردیابی زمان نیاز دارد",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "نمایش گفتگوی ردیابی زمان پس از تکمیل وظایف فرعی",
-        "PROJECT_ID": "شناسه پروژه",
-        "PROJECT_ID_DESCRIPTION": "هنگام مشاهده پروژه در مرورگر ، می توانید آن را به عنوان بخشی از URL پیدا کنید.",
-        "SCOPE": "محدوده",
-        "SCOPE_ALL": "همه",
-        "SCOPE_ASSIGNED": "به من اختصاص داده شده است",
-        "SCOPE_CREATED": "ایجاد شده توسط من",
-        "TOKEN": "نشانه دسترسی"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>در اینجا می توانید SuperProductivity را برای لیست بسته های کاری OpenProject باز شده پیکربندی کنید. لطفاً توجه داشته باشید که برای کارکردن در مرورگر ، احتمالاً باید CORS را برای سرور OpenProject خود پیکربندی کنید ، تا از app.super-productivity.com اجازه دسترسی داشته باشید</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "اختصاص دهنده",
-        "ATTACHMENTS": "پیوست‌ها",
-        "DESCRIPTION": "شرح",
-        "MARK_AS_CHECKED": "به روزرسانی ها را به عنوان علامت گذاری شده علامت گذاری کنید",
-        "STATUS": "وضعیت",
-        "SUMMARY": "خلاصه",
-        "TYPE": "تایپ کنید",
-        "UPLOAD_ATTACHMENT": "بارگذاری در وظیفه"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "بسته کاری",
-        "ISSUES_STR": "بسته های کاری"
-      },
-      "S": {
-        "ERR_NO_FILE": "فایلی انتخاب نشده است",
-        "ERR_UNKNOWN": "OpenProject: خطای ناشناخته {{statusCode}} {{errorMsg}}. آیا CORS به درستی برای سرور پیکربندی شده است؟",
-        "POST_TIME_SUCCESS": "OpenProject: ورودی زمان برای {{issueTitle}}با موفقیت ایجاد شد",
-        "TRANSITION": "OpenProject: مسئله \"{{issueKey}}\" را روی \"{{name}}\" تنظیم کنید",
-        "TRANSITION_SUCCESS": "OpenProject: شماره {{issueKey}} را روی <strong>{{chosenTransition}}</strong>تنظیم کنید ",
-        "TRANSITIONS_LOADED": "انتقال بارگذاری شد. از انتخاب های زیر برای اختصاص دادن آنها استفاده کنید"
       }
     },
     "PLANNER": {

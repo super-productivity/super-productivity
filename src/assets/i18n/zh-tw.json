@@ -537,6 +537,7 @@
         "WORKLOG": "工作記錄"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}：將議題 {{issueKey}} 設定為 <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "自動建立議題失敗：{{errorMsg}}",
         "CONNECTION_FAILED": "連線失敗",
         "CONNECTION_FAILED_WITH_ERROR": "連線失敗：{{errorMsg}}",
@@ -611,6 +612,14 @@
         "T_TO_BE_SUBMITTED": "待提交",
         "TITLE": "{{providerName}}：提交當日時間",
         "TOTAL_MSG": "提交總計：<em>{{totalTime}}</em>（議題：<em>{{nrOfIssues}}</em>）"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "選擇要指派的狀態",
+        "CURRENT_ASSIGNEE": "目前受託人：",
+        "CURRENT_STATUS": "目前狀態：",
+        "SUBMIT": "更新狀態",
+        "TASK_NAME": "工作名稱：",
+        "TITLE": "{{providerName}}：更新狀態"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "活動",
@@ -867,77 +876,6 @@
       },
       "S": {
         "NOTE_ADDED": "筆記已儲存"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "總是開啟對話方塊",
-        "DO_NOT": "不要轉換",
-        "DONE": "完成工作時的狀態",
-        "ENABLE": "啟用 OpenProject 整合",
-        "ENABLE_TRANSITIONS": "啟用轉換處理",
-        "IN_PROGRESS": "開始工作時的狀態",
-        "OPEN": "暫停工作時的狀態",
-        "PROGRESS_ON_SAVE": "儲存時的預設進度",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "選擇議題以載入可用的轉換",
-        "TRANSITION": "轉換處理"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "活動",
-        "CURRENTLY_LOGGED": "目前記錄的時間：",
-        "INVALID_DATE": "輸入的值不是日期！",
-        "POST_TIME": "發佈時間",
-        "STARTED": "已開始",
-        "SUBMIT_TIME_FOR": "提交時間到 OpenProject",
-        "TIME_SPENT": "已用時間",
-        "TITLE": "OpenProject：提交工作記錄"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "選擇要指派的狀態",
-        "CURRENT_ASSIGNEE": "目前受託人：",
-        "CURRENT_STATUS": "目前狀態：",
-        "PERCENTAGE_DONE": "進度：",
-        "TASK_NAME": "工作名稱：",
-        "TITLE": "OpenProject：更新狀態"
-      },
-      "FORM": {
-        "FILTER_USER": "使用者名稱（例如：用於篩選自己的變更）",
-        "HOST": "主機位址（例如：https://www.openproject.org/）",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "顯示時間追蹤對話方塊以回報至 OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "需要為 OpenProject 專案啟用時間追蹤模組",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "子工作完成時顯示時間追蹤對話方塊",
-        "PROJECT_ID": "專案 ID",
-        "PROJECT_ID_DESCRIPTION": "可在瀏覽器中檢視專案時，從網址中找到。",
-        "SCOPE": "範圍",
-        "SCOPE_ALL": "全部",
-        "SCOPE_ASSIGNED": "指派給我",
-        "SCOPE_CREATED": "由我建立",
-        "TOKEN": "存取權杖"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>在此您可以設定 Super Productivity 列出開放的 OpenProject 工作套件。請注意，要在瀏覽器中運作，您可能需要為 OpenProject 伺服器設定 CORS，以允許從 app.super-productivity.com 存取</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "受託人",
-        "ATTACHMENTS": "附件",
-        "DESCRIPTION": "描述",
-        "MARK_AS_CHECKED": "標記更新為已檢查",
-        "STATUS": "狀態",
-        "SUMMARY": "摘要",
-        "TYPE": "類型",
-        "UPLOAD_ATTACHMENT": "上傳到工作"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "工作套件",
-        "ISSUES_STR": "工作套件"
-      },
-      "S": {
-        "ERR_NO_FILE": "未選擇檔案",
-        "ERR_UNKNOWN": "OpenProject：未知錯誤 {{statusCode}} {{errorMsg}}。伺服器是否正確設定了 CORS？",
-        "POST_TIME_SUCCESS": "OpenProject：成功為 {{issueTitle}} 建立時間條目",
-        "TRANSITION": "OpenProject：將議題「{{issueKey}}」設定為「{{name}}」",
-        "TRANSITION_SUCCESS": "OpenProject：將議題 {{issueKey}} 設定為 <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "已載入轉換。請使用下方的選項進行指派"
       }
     },
     "PLANNER": {

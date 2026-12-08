@@ -12,16 +12,6 @@
   @case ('jira-related') {
     <!-- TODO JIRA related issues would need additional service integration -->
   }
-  @case ('open-project-spent-time') {
-    <span>{{ getFieldValue(field(), issue()) }}</span>
-  }
-  @case ('open-project-attachments') {
-    <open-project-attachments
-      [issue]="issue()"
-      [config]="config()"
-      [task]="task()"
-    ></open-project-attachments>
-  }
   @case ('caldav-time') {
     <caldav-time
       [field]="field()"

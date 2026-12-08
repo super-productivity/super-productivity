@@ -22,7 +22,6 @@ import {
   ISSUE_STR_MAP,
   DEFAULT_ISSUE_STRS,
   JIRA_TYPE,
-  OPEN_PROJECT_TYPE,
   PLAINSPACE_TYPE,
 } from './issue.const';
 import { TaskService } from '../tasks/task.service';
@@ -40,13 +39,13 @@ import { catchError, map, switchMap } from 'rxjs/operators';
 import { IssueLog } from '../../core/log';
 // GitLab is now a plugin — no built-in service needed
 import { CaldavCommonInterfacesService } from './providers/caldav/caldav-common-interfaces.service';
-import { OpenProjectCommonInterfacesService } from './providers/open-project/open-project-common-interfaces.service';
 // Gitea is now a plugin — no built-in service needed
 // Redmine is now a plugin — no built-in service needed
 // Linear is now a plugin — no built-in service needed
 // ClickUp is now a plugin — no built-in service needed
 // Azure DevOps is now a plugin — no built-in service needed
 // Nextcloud Deck is now a plugin — no built-in service needed
+// OpenProject is now a plugin — no built-in service needed
 import { PlainspaceCommonInterfacesService } from './providers/plainspace/plainspace-common-interfaces.service';
 import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
@@ -115,7 +114,6 @@ export class IssueService {
   private _pendingRemoteIssueDelete = inject(PendingRemoteIssueDeleteService);
   private _jiraCommonInterfacesService = inject(JiraCommonInterfacesService);
   private _caldavCommonInterfaceService = inject(CaldavCommonInterfacesService);
-  private _openProjectInterfaceService = inject(OpenProjectCommonInterfacesService);
   private _plainspaceCommonInterfaceService = inject(PlainspaceCommonInterfacesService);
   private _calendarCommonInterfaceService = inject(CalendarCommonInterfacesService);
   private _issueProviderService = inject(IssueProviderService);
@@ -135,7 +133,6 @@ export class IssueService {
   ISSUE_SERVICE_MAP: { [key: string]: IssueServiceInterface } = {
     [JIRA_TYPE]: this._jiraCommonInterfacesService,
     [CALDAV_TYPE]: this._caldavCommonInterfaceService,
-    [OPEN_PROJECT_TYPE]: this._openProjectInterfaceService,
     [ICAL_TYPE]: this._calendarCommonInterfaceService,
     [PLAINSPACE_TYPE]: this._plainspaceCommonInterfaceService,
   };
@@ -315,7 +312,7 @@ export class IssueService {
     );
 
     // Compare as strings: task.issueId is stored as a string, but some providers
-    // (OpenProject) return numeric ids, which never matched and were re-imported
+    // (formerly the built-in OpenProject) return numeric ids, which never matched and were re-imported
     // on every poll (#11223).
     const existingIssueIds = new Set<string>(
       (allExistingIssueIds as (string | number)[]).map(String),

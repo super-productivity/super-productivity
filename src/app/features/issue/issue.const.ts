@@ -10,10 +10,6 @@ import {
   CALDAV_CONFIG_FORM_SECTION,
   DEFAULT_CALDAV_CFG,
 } from './providers/caldav/caldav.const';
-import {
-  DEFAULT_OPEN_PROJECT_CFG,
-  OPEN_PROJECT_CONFIG_FORM_SECTION,
-} from './providers/open-project/open-project.const';
 import { T } from '../../t.const';
 // Gitea is now a plugin — no built-in config needed
 // Redmine is now a plugin — no built-in config needed
@@ -26,6 +22,7 @@ import {
 // ClickUp is now a plugin — no built-in config needed
 // Azure DevOps is now a plugin — no built-in config needed
 // Nextcloud Deck is now a plugin — no built-in config needed
+// OpenProject is now a plugin — no built-in config needed
 import {
   DEFAULT_PLAINSPACE_CFG,
   PLAINSPACE_CONFIG_FORM_SECTION,
@@ -36,7 +33,6 @@ export const DELAY_BEFORE_ISSUE_POLLING = 8000;
 export const GITHUB_TYPE: MigratedIssueProviderKey = 'GITHUB';
 export const JIRA_TYPE: BuiltInIssueProviderKey = 'JIRA';
 export const CALDAV_TYPE: BuiltInIssueProviderKey = 'CALDAV';
-export const OPEN_PROJECT_TYPE: BuiltInIssueProviderKey = 'OPEN_PROJECT';
 export const ICAL_TYPE: BuiltInIssueProviderKey = 'ICAL';
 export const TRELLO_TYPE: MigratedIssueProviderKey = 'TRELLO';
 export const CLICKUP_TYPE: MigratedIssueProviderKey = 'CLICKUP';
@@ -47,7 +43,6 @@ export const ISSUE_PROVIDER_TYPES: BuiltInIssueProviderKey[] = [
   JIRA_TYPE,
   CALDAV_TYPE,
   ICAL_TYPE,
-  OPEN_PROJECT_TYPE,
   PLAINSPACE_TYPE,
 ] as const;
 
@@ -55,7 +50,6 @@ export const ISSUE_PROVIDER_ICON_MAP = {
   [JIRA_TYPE]: 'jira',
   [CALDAV_TYPE]: 'caldav',
   [ICAL_TYPE]: 'calendar',
-  [OPEN_PROJECT_TYPE]: 'open_project',
   [PLAINSPACE_TYPE]: 'plainspace',
 } as const;
 
@@ -63,7 +57,6 @@ export const ISSUE_PROVIDER_HUMANIZED = {
   [JIRA_TYPE]: 'Jira',
   [CALDAV_TYPE]: 'CalDAV',
   [ICAL_TYPE]: 'Calendar',
-  [OPEN_PROJECT_TYPE]: 'OpenProject',
   [PLAINSPACE_TYPE]: 'Plainspace',
 } as const;
 
@@ -71,7 +64,6 @@ export const DEFAULT_ISSUE_PROVIDER_CFGS = {
   [JIRA_TYPE]: DEFAULT_JIRA_CFG,
   [CALDAV_TYPE]: DEFAULT_CALDAV_CFG,
   [ICAL_TYPE]: DEFAULT_CALENDAR_CFG,
-  [OPEN_PROJECT_TYPE]: DEFAULT_OPEN_PROJECT_CFG,
   [PLAINSPACE_TYPE]: DEFAULT_PLAINSPACE_CFG,
 } as const;
 
@@ -79,7 +71,6 @@ export const ISSUE_PROVIDER_FORM_CFGS_MAP = {
   [JIRA_TYPE]: JIRA_CONFIG_FORM_SECTION,
   [CALDAV_TYPE]: CALDAV_CONFIG_FORM_SECTION,
   [ICAL_TYPE]: CALENDAR_FORM_CFG_NEW as any,
-  [OPEN_PROJECT_TYPE]: OPEN_PROJECT_CONFIG_FORM_SECTION,
   [PLAINSPACE_TYPE]: PLAINSPACE_CONFIG_FORM_SECTION,
 } as const;
 
@@ -98,10 +89,6 @@ export const ISSUE_STR_MAP: Record<
     ISSUE_STR: T.F.CALENDARS.EVENT_STRINGS.EVENT_STR,
     ISSUES_STR: T.F.CALENDARS.EVENT_STRINGS.EVENTS_STR,
   },
-  [OPEN_PROJECT_TYPE]: {
-    ISSUE_STR: T.F.OPEN_PROJECT.ISSUE_STRINGS.ISSUE_STR,
-    ISSUES_STR: T.F.OPEN_PROJECT.ISSUE_STRINGS.ISSUES_STR,
-  },
   [PLAINSPACE_TYPE]: DEFAULT_ISSUE_STRS,
 } as const;
 
@@ -118,3 +105,23 @@ export const ISSUE_PROVIDER_DEFAULT_COMMON_CFG: Omit<
   defaultTagIds: [],
   defaultNote: null,
 } as const;
+
+// TODO: Remove after a few releases.
+// Released clients still validate these keys against the built-in provider
+// shape and repair the whole state when a field is missing. Seeding new plugin
+// providers with the legacy fields makes those clients see an unconfigured,
+// inert provider instead.
+export const MIGRATED_PROVIDER_LEGACY_FIELDS: Partial<
+  Record<MigratedIssueProviderKey, Readonly<Record<string, unknown>>>
+> = {
+  OPEN_PROJECT: {
+    host: null,
+    projectId: null,
+    token: null,
+    filterUsername: null,
+    isShowTimeTrackingDialog: false,
+    isShowTimeTrackingDialogForEachSubTask: false,
+    isTransitionIssuesEnabled: false,
+    isSetProgressOnTaskDone: false,
+  },
+};

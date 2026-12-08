@@ -537,6 +537,7 @@
         "WORKLOG": "Evidencija rada"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Status za {{issueKey}} postavljen na <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Automatsko stvaranje nije uspjelo: {{errorMsg}}",
         "CONNECTION_FAILED": "Povezivanje nije uspjelo",
         "CONNECTION_FAILED_WITH_ERROR": "Povezivanje nije uspjelo: {{errorMsg}}",
@@ -611,6 +612,14 @@
         "T_TO_BE_SUBMITTED": "Za slanje",
         "TITLE": "{{providerName}}: pošalji vrijeme za dan",
         "TOTAL_MSG": "Ukupno za slanje: <em>{{totalTime}}</em> (problemi: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Odaberi status",
+        "CURRENT_ASSIGNEE": "Trenutačno dodijeljeno:",
+        "CURRENT_STATUS": "Trenutni status:",
+        "SUBMIT": "Aktualiziraj statusa",
+        "TASK_NAME": "Ime zadatka:",
+        "TITLE": "{{providerName}}: Aktualiziraj statusa"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Aktivnost",
@@ -867,77 +876,6 @@
       },
       "S": {
         "NOTE_ADDED": "Bilješka spremljena"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Uvijek pitaj",
-        "DO_NOT": "Nemoj mijenjati status",
-        "DONE": "Status za završeni zadatak",
-        "ENABLE": "Uključi OpenProject integraciju",
-        "ENABLE_TRANSITIONS": "Uključi promjene statusa",
-        "IN_PROGRESS": "Status za početak zadatka",
-        "OPEN": "Status za pauziranje zadatka",
-        "PROGRESS_ON_SAVE": "Default progres pri spremanju",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Odaberi problem za učitavanje dostupnih statusa",
-        "TRANSITION": "Promjena statusa"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Aktivnost",
-        "CURRENTLY_LOGGED": "Trenutačno evidentirano vrijeme: ",
-        "INVALID_DATE": "Unesena vrijednost nije datum!",
-        "POST_TIME": "Pošalji vrijeme",
-        "STARTED": "Započeto",
-        "SUBMIT_TIME_FOR": "Pošalji vrijeme u OpenProject za",
-        "TIME_SPENT": "Utrošeno vrijeme",
-        "TITLE": "OpenProject: Slanje dnevnika rada"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Odaberi status",
-        "CURRENT_ASSIGNEE": "Trenutačno dodijeljeno:",
-        "CURRENT_STATUS": "Trenutni status:",
-        "PERCENTAGE_DONE": "Napredak:",
-        "TASK_NAME": "Ime zadatka:",
-        "TITLE": "OpenProject: Aktualiziraj statusa"
-      },
-      "FORM": {
-        "FILTER_USER": "Filtriraj korisničko ime",
-        "HOST": "Host (npr. https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Prikaži dijalog za praćenje vremena za OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Zahtijeva uključen time tracking modul u OpenProject projektu",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Prikaži dijalog za praćenje vremena za svaki podzadatak",
-        "PROJECT_ID": "Project ID",
-        "PROJECT_ID_DESCRIPTION": "Može se naći u URL-u kad otvoriš projekt u browseru.",
-        "SCOPE": "Opseg",
-        "SCOPE_ALL": "Sve",
-        "SCOPE_ASSIGNED": "Dodijeljeno meni",
-        "SCOPE_CREATED": "Stvoreno od mene",
-        "TOKEN": "Token za pristup"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Ovdje možeš podesiti Super Productivity da prikazuje otvorene OpenProject zadatke. Napomena: za web verziju možda trebaš podesiti CORS na serveru da dozvoli pristup s app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Dodijeljeni",
-        "ATTACHMENTS": "Privitci",
-        "DESCRIPTION": "Opis",
-        "MARK_AS_CHECKED": "Označi aktualiziranja kao pročitana",
-        "STATUS": "Status",
-        "SUMMARY": "Sažetak",
-        "TYPE": "Vrsta",
-        "UPLOAD_ATTACHMENT": "Prenesi u „Zadatak”"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "zadatak",
-        "ISSUES_STR": "zadaci"
-      },
-      "S": {
-        "ERR_NO_FILE": "Nijedna datoteka nije odabrana",
-        "ERR_UNKNOWN": "OpenProject: Nepoznata greška {{statusCode}} {{errorMsg}}. Je li CORS dobro podešen?",
-        "POST_TIME_SUCCESS": "OpenProject: Uspješno dodano vrijeme za {{issueTitle}}",
-        "TRANSITION": "OpenProject: Postavljen status za \"{{issueKey}}\" na \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Status za {{issueKey}} postavljen na <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Statusi su učitani. Koristi opcije ispod za odabir"
       }
     },
     "PLANNER": {

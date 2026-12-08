@@ -4,6 +4,7 @@ import {
   computed,
   inject,
   input,
+  linkedSignal,
   signal,
 } from '@angular/core';
 import { TaskWithSubTasks } from '../../tasks/task.model';
@@ -32,6 +33,7 @@ import { SortPipe } from '../../../ui/pipes/sort.pipe';
 import { T } from '../../../t.const';
 import { devError } from '../../../util/dev-error';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
+import { IssueAttachmentUploadComponent } from './issue-attachment-upload/issue-attachment-upload.component';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { getByPath, getIssueFieldValue } from './get-by-path.util';
 
@@ -53,6 +55,7 @@ import { getByPath, getIssueFieldValue } from './get-by-path.util';
     JiraToMarkdownPipe,
     SortPipe,
     IssueContentCustomComponent,
+    IssueAttachmentUploadComponent,
   ],
   animations: [expandAnimation],
 })
@@ -120,7 +123,24 @@ export class IssueContentComponent {
   });
 
   currentTask = computed(() => this.task());
-  currentIssue = computed(() => this.issueData());
+  // the issue as reloaded after an attachment upload, until another issue is shown
+  private _reloadedIssue = linkedSignal<IssueData | undefined, IssueData | undefined>({
+    source: this.issueData,
+    computation: () => undefined,
+  });
+  currentIssue = computed(() => this._reloadedIssue() ?? this.issueData());
+
+  canUploadAttachment = computed(() => {
+    const issueType = this.task().issueType;
+    return (
+      !!issueType &&
+      !!this._pluginRegistry.getProvider(issueType)?.definition.uploadAttachment
+    );
+  });
+
+  onIssueReloaded(issue: IssueData): void {
+    this._reloadedIssue.set(issue);
+  }
 
   visibleFields = computed(() => {
     const cfg = this.config();

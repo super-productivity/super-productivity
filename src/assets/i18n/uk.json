@@ -537,6 +537,7 @@
         "WORKLOG": "Робочий журнал"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Встановлено завдання {{issueKey}} на <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Автоматичне створення задачі не вдалося: {{errorMsg}}",
         "CONNECTION_FAILED": "Помилка з'єднання",
         "CONNECTION_FAILED_WITH_ERROR": "Не вдалося підключитися: {{errorMsg}}",
@@ -611,6 +612,14 @@
         "T_TO_BE_SUBMITTED": "До надсилання",
         "TITLE": "{{providerName}}: надіслати час за день",
         "TOTAL_MSG": "Усього до надсилання: <em>{{totalTime}}</em> (завдань трекера: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Виберіть статус для призначення",
+        "CURRENT_ASSIGNEE": "Поточний виконавець:",
+        "CURRENT_STATUS": "Поточний статус:",
+        "SUBMIT": "Оновити статус",
+        "TASK_NAME": "Назва завдання:",
+        "TITLE": "{{providerName}}: Оновити статус"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Діяльність",
@@ -867,77 +876,6 @@
       },
       "S": {
         "NOTE_ADDED": "Примітка збережена"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Завжди відкривати діалог",
-        "DO_NOT": "Не переходити",
-        "DONE": "Статус для завершення завдання",
-        "ENABLE": "Увімкнути інтеграцію з Openproject",
-        "ENABLE_TRANSITIONS": "Увімкнути обробку переходів",
-        "IN_PROGRESS": "Статус для початку завдання",
-        "OPEN": "Статус для призупинення завдання",
-        "PROGRESS_ON_SAVE": "Стандартний прогрес при збереженні",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Виберіть завдання для завантаження доступних переходів",
-        "TRANSITION": "Обробка переходів"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Діяльність",
-        "CURRENTLY_LOGGED": "Наразі зареєстрований час: ",
-        "INVALID_DATE": "Введене значення не є датою!",
-        "POST_TIME": "Час публікації",
-        "STARTED": "Розпочато",
-        "SUBMIT_TIME_FOR": "Надіслати час до OpenProject для",
-        "TIME_SPENT": "Витрачений час",
-        "TITLE": "OpenProject: Надіслати робочий журнал"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Виберіть статус для призначення",
-        "CURRENT_ASSIGNEE": "Поточний виконавець:",
-        "CURRENT_STATUS": "Поточний статус:",
-        "PERCENTAGE_DONE": "Прогрес:",
-        "TASK_NAME": "Назва завдання:",
-        "TITLE": "OpenProject: Оновити статус"
-      },
-      "FORM": {
-        "FILTER_USER": "Ім'я користувача (наприклад, для фільтрації власних змін)",
-        "HOST": "Хост (наприклад: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Показувати діалог відстеження часу для звітування в OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Вимагає увімкнення модуля відстеження часу для проекту OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Показувати діалог відстеження часу, коли підзавдання завершені",
-        "PROJECT_ID": "ID проекту",
-        "PROJECT_ID_DESCRIPTION": "Можна знайти як частину URL-адреси при перегляді проекту в браузері.",
-        "SCOPE": "Скоуп",
-        "SCOPE_ALL": "Усі",
-        "SCOPE_ASSIGNED": "Призначені мені",
-        "SCOPE_CREATED": "Створені мною",
-        "TOKEN": "Токен доступу"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Тут ви можете налаштувати SuperProductivity для відображення відкритих робочих пакетів OpenProject. Зверніть увагу, що для роботи в браузері вам, ймовірно, потрібно налаштувати CORS для вашого сервера OpenProject, щоб дозволити доступ з app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Призначено",
-        "ATTACHMENTS": "Вкладення",
-        "DESCRIPTION": "Опис",
-        "MARK_AS_CHECKED": "Позначити оновлення як відмічені",
-        "STATUS": "Статус",
-        "SUMMARY": "Підсумок",
-        "TYPE": "Тип",
-        "UPLOAD_ATTACHMENT": "Завантажити в завдання"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "робочий пакет",
-        "ISSUES_STR": "робочі пакети"
-      },
-      "S": {
-        "ERR_NO_FILE": "Файл не вибрано",
-        "ERR_UNKNOWN": "OpenProject: Невідома помилка {{statusCode}} {{errorMsg}}. Чи правильно налаштований CORS для сервера?",
-        "POST_TIME_SUCCESS": "OpenProject: Успішно створено запис часу для {{issueTitle}}",
-        "TRANSITION": "OpenProject: Встановлено завдання \"{{issueKey}}\" на \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Встановлено завдання {{issueKey}} на <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Переходи завантажено. Використовуйте вибір нижче, щоб призначити їх"
       }
     },
     "PLANNER": {

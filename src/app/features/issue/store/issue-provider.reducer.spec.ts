@@ -436,6 +436,121 @@ describe('issueProviderReducer loadAllData migration', () => {
     });
   });
 
+  describe('OPEN_PROJECT → open-project-issue-provider', () => {
+    const legacyOpenProject = {
+      id: 'op1',
+      issueProviderKey: 'OPEN_PROJECT',
+      isEnabled: true,
+      host: 'https://op.example.com',
+      projectId: 'demo',
+      token: 'tok',
+      filterUsername: null,
+      scope: 'assigned-to-me',
+      isShowTimeTrackingDialog: true,
+      isShowTimeTrackingDialogForEachSubTask: true,
+      timeTrackingDialogDefaultTime: 'AllTime',
+      isTransitionIssuesEnabled: true,
+      isSetProgressOnTaskDone: true,
+      progressOnDone: 100,
+      transitionConfig: {
+        IN_PROGRESS: { id: 7, name: 'In progress', _links: {} },
+        DONE: 'ALWAYS_ASK',
+      },
+      availableTransitions: [],
+      metadata: { attachments: { fileNamePrefix: 'sp' } },
+    };
+    const migrate = (provider: unknown): Record<string, unknown> =>
+      issueProviderReducer(issueProviderInitialState, loadWith({ op1: provider }))
+        .entities['op1'] as unknown as Record<string, unknown>;
+
+    it('moves fields into pluginConfig with status ids as transitions', () => {
+      const migrated = migrate(legacyOpenProject);
+      expect(migrated['pluginId']).toBe('open-project-issue-provider');
+      expect(migrated['pluginConfig']).toEqual({
+        projectId: 'demo',
+        host: 'https://op.example.com',
+        token: 'tok',
+        scope: 'assigned-to-me',
+        isShowTimeTrackingDialog: true,
+        isShowTimeTrackingDialogForEachSubTask: true,
+        timeTrackingDialogDefaultTime: 'AllTime',
+        transitionOnStart: '7',
+        transitionOnDone: 'ALWAYS_ASK',
+        isSetProgressOnTaskDone: true,
+        progressOnDone: '100',
+        fileNamePrefix: 'sp',
+      });
+      // legacy fields survive for clients that have not upgraded yet
+      expect(migrated['host']).toBe('https://op.example.com');
+      expect(migrated['transitionConfig']).toEqual(legacyOpenProject.transitionConfig);
+    });
+
+    it('turns transitions off when the legacy toggle was off', () => {
+      const migrated = migrate({
+        ...legacyOpenProject,
+        isTransitionIssuesEnabled: false,
+      });
+      expect(migrated['pluginConfig']).toEqual(
+        jasmine.objectContaining({
+          transitionOnStart: 'DO_NOT',
+          transitionOnDone: 'DO_NOT',
+        }),
+      );
+    });
+
+    it('asks for unset or invalid transitions, like the built-in did', () => {
+      const migrated = migrate({
+        ...legacyOpenProject,
+        transitionConfig: { IN_PROGRESS: { name: 'no id' }, DONE: 'DO_NOT' },
+      });
+      expect(migrated['pluginConfig']).toEqual(
+        jasmine.objectContaining({
+          transitionOnStart: 'ALWAYS_ASK',
+          transitionOnDone: 'DO_NOT',
+        }),
+      );
+      const noCfg = migrate({ ...legacyOpenProject, transitionConfig: undefined });
+      expect(noCfg['pluginConfig']).toEqual(
+        jasmine.objectContaining({
+          transitionOnStart: 'ALWAYS_ASK',
+          transitionOnDone: 'ALWAYS_ASK',
+        }),
+      );
+    });
+
+    it('defaults missing optional fields', () => {
+      const migrated = migrate({
+        id: 'op1',
+        issueProviderKey: 'OPEN_PROJECT',
+        projectId: 'demo',
+        host: null,
+        token: null,
+        scope: null,
+        metadata: undefined,
+      });
+      expect(migrated['pluginConfig']).toEqual({
+        projectId: 'demo',
+        host: '',
+        token: '',
+        scope: 'all',
+        isShowTimeTrackingDialog: false,
+        isShowTimeTrackingDialogForEachSubTask: false,
+        transitionOnStart: 'DO_NOT',
+        transitionOnDone: 'DO_NOT',
+        isSetProgressOnTaskDone: false,
+      });
+    });
+
+    it('is idempotent — already-migrated providers are left untouched', () => {
+      const already = { ...legacyOpenProject, pluginId: 'x', pluginConfig: {} };
+      const state = issueProviderReducer(
+        issueProviderInitialState,
+        loadWith({ op1: already }),
+      );
+      expect(state.entities['op1'] as unknown).toBe(already);
+    });
+  });
+
   it('returns state unchanged when no legacy providers need migration', () => {
     const action = loadWith({
       jp1: { id: 'jp1', issueProviderKey: 'JIRA', isEnabled: true },

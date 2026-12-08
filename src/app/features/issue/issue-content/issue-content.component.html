@@ -70,6 +70,13 @@
         }
       </table>
 
+      @if (canUploadAttachment()) {
+        <issue-attachment-upload
+          [task]="currentTask()"
+          (issueReloaded)="onIssueReloaded($event)"
+        ></issue-attachment-upload>
+      }
+
       @if (hasComments()) {
         <div>
           @if (isCollapsedIssueComments() && cfg.hasCollapsingComments) {

@@ -537,6 +537,7 @@
         "WORKLOG": "Nhật ký làm việc"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Đã đặt {{issueKey}} thành <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Tự động tạo sự cố thất bại: {{errorMsg}}",
         "CONNECTION_FAILED": "Kết nối thất bại",
         "CONNECTION_FAILED_WITH_ERROR": "Kết nối thất bại: {{errorMsg}}",
@@ -611,6 +612,14 @@
         "T_TO_BE_SUBMITTED": "Sẽ gửi",
         "TITLE": "{{providerName}}: Gửi thời gian trong ngày",
         "TOTAL_MSG": "Tổng cần gửi: <em>{{totalTime}}</em> (sự cố: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Chọn trạng thái",
+        "CURRENT_ASSIGNEE": "Người được giao:",
+        "CURRENT_STATUS": "Trạng thái:",
+        "SUBMIT": "Cập nhật trạng thái",
+        "TASK_NAME": "Tên việc:",
+        "TITLE": "{{providerName}}: Cập nhật trạng thái"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Hoạt động",
@@ -867,77 +876,6 @@
       },
       "S": {
         "NOTE_ADDED": "Đã lưu ghi chú"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Luôn mở hộp thoại",
-        "DO_NOT": "Không chuyển",
-        "DONE": "Trạng thái hoàn thành",
-        "ENABLE": "Bật OpenProject",
-        "ENABLE_TRANSITIONS": "Bật chuyển trạng thái",
-        "IN_PROGRESS": "Trạng thái bắt đầu",
-        "OPEN": "Trạng thái tạm dừng",
-        "PROGRESS_ON_SAVE": "Tiến độ mặc định khi lưu",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Chọn sự cố để tải chuyển trạng thái",
-        "TRANSITION": "Xử lý chuyển trạng thái"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Hoạt động",
-        "CURRENTLY_LOGGED": "Đã ghi: ",
-        "INVALID_DATE": "Không phải ngày!",
-        "POST_TIME": "Đăng thời gian",
-        "STARTED": "Bắt đầu",
-        "SUBMIT_TIME_FOR": "Gửi lên OpenProject cho",
-        "TIME_SPENT": "Đã dùng",
-        "TITLE": "OpenProject: Gửi nhật ký"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Chọn trạng thái",
-        "CURRENT_ASSIGNEE": "Người được giao:",
-        "CURRENT_STATUS": "Trạng thái:",
-        "PERCENTAGE_DONE": "Tiến độ:",
-        "TASK_NAME": "Tên việc:",
-        "TITLE": "OpenProject: Cập nhật trạng thái"
-      },
-      "FORM": {
-        "FILTER_USER": "Lọc tên",
-        "HOST": "Máy chủ (ví dụ: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Hiện hộp thoại báo cáo OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Yêu cầu bật module theo dõi thời gian",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Hiện hộp thoại khi việc con hoàn thành",
-        "PROJECT_ID": "ID dự án",
-        "PROJECT_ID_DESCRIPTION": "Tìm thấy trong URL khi xem dự án.",
-        "SCOPE": "Phạm vi",
-        "SCOPE_ALL": "Tất cả",
-        "SCOPE_ASSIGNED": "Giao cho tôi",
-        "SCOPE_CREATED": "Tôi tạo",
-        "TOKEN": "Token truy cập"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Cấu hình Super Productivity để liệt kê gói công việc OpenProject. Có thể cần cấu hình CORS.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Người được giao",
-        "ATTACHMENTS": "Tệp đính kèm",
-        "DESCRIPTION": "Mô tả",
-        "MARK_AS_CHECKED": "Đánh dấu đã kiểm tra",
-        "STATUS": "Trạng thái",
-        "SUMMARY": "Tóm tắt",
-        "TYPE": "Loại",
-        "UPLOAD_ATTACHMENT": "Tải lên việc"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "gói công việc",
-        "ISSUES_STR": "gói công việc"
-      },
-      "S": {
-        "ERR_NO_FILE": "Chưa chọn tệp",
-        "ERR_UNKNOWN": "OpenProject: Lỗi {{statusCode}} {{errorMsg}}. CORS đã cấu hình?",
-        "POST_TIME_SUCCESS": "OpenProject: Đã tạo mục cho {{issueTitle}}",
-        "TRANSITION": "OpenProject: Đã đặt \"{{issueKey}}\" thành \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Đã đặt {{issueKey}} thành <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Đã tải chuyển trạng thái."
       }
     },
     "PLANNER": {

@@ -24,11 +24,13 @@ import {
   IssueProviderKey,
   IssueProviderTypeMap,
   BuiltInIssueProviderKey,
+  MigratedIssueProviderKey,
 } from '../issue.model';
 import {
   DEFAULT_ISSUE_PROVIDER_CFGS,
   ICAL_TYPE,
   ISSUE_PROVIDER_DEFAULT_COMMON_CFG,
+  MIGRATED_PROVIDER_LEGACY_FIELDS,
   ISSUE_PROVIDER_FORM_CFGS_MAP,
   ISSUE_PROVIDER_HUMANIZED,
 } from '../issue.const';
@@ -39,7 +41,6 @@ import {
 } from '../../config/global-config.model';
 import { IssueProviderActions } from '../store/issue-provider.actions';
 import { NgClass } from '@angular/common';
-import { OpenProjectAdditionalCfgComponent } from '../providers/open-project/open-project-view-components/openproject-cfg/open-project-additional-cfg.component';
 import { nanoid } from 'nanoid';
 import { HelperClasses, IS_ELECTRON, IS_WEB_BROWSER } from '../../../app.constants';
 import { MatInputModule } from '@angular/material/input';
@@ -88,7 +89,6 @@ type OptionsLoadState = 'idle' | 'loading' | 'loaded' | 'empty' | 'failed';
 @Component({
   selector: 'dialog-edit-issue-provider',
   imports: [
-    OpenProjectAdditionalCfgComponent,
     FormsModule,
     MatInputModule,
     NgClass,
@@ -155,6 +155,9 @@ export class DialogEditIssueProviderComponent {
           ...ISSUE_PROVIDER_DEFAULT_COMMON_CFG,
           ...(this._pluginRegistry.hasProvider(this.issueProviderKey)
             ? {
+                ...MIGRATED_PROVIDER_LEGACY_FIELDS[
+                  this.issueProviderKey as MigratedIssueProviderKey
+                ],
                 pluginId:
                   this._pluginRegistry.getProvider(this.issueProviderKey)?.pluginId ??
                   this.issueProviderKey.replace('plugin:', ''),

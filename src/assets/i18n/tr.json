@@ -537,6 +537,7 @@
         "WORKLOG": "Çalışma kaydı"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: {{issueKey}} sorununu <strong>{{statusName}}</strong> olarak ayarlayın",
         "AUTO_CREATE_FAILED": "Otomatik sorun oluşturma başarısız: {{errorMsg}}",
         "CONNECTION_FAILED": "Bağlantı başarısız",
         "CONNECTION_FAILED_WITH_ERROR": "Bağlantı başarısız: {{errorMsg}}",
@@ -611,6 +612,14 @@
         "T_TO_BE_SUBMITTED": "Gönderilecek",
         "TITLE": "{{providerName}}: Günün Süresini Gönder",
         "TOTAL_MSG": "Gönderilecek toplam: <em>{{totalTime}}</em> (sorunlar: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Atanacak durumu seçin",
+        "CURRENT_ASSIGNEE": "Mevcut Atanan:",
+        "CURRENT_STATUS": "Şu anki durum:",
+        "SUBMIT": "Durumu Güncelle",
+        "TASK_NAME": "Görev adı:",
+        "TITLE": "{{providerName}}: Durumu Güncelle"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Etkinlik",
@@ -867,77 +876,6 @@
       },
       "S": {
         "NOTE_ADDED": "Not kaydedildi"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "İletişim kutusunu her zaman aç",
-        "DO_NOT": "Geçiş yapma",
-        "DONE": " Görevi tamamlama durumu ",
-        "ENABLE": "Openproject entegrasyonunu etkinleştir",
-        "ENABLE_TRANSITIONS": "Geçiş İdaresini Etkinleştir",
-        "IN_PROGRESS": "Görev başlatma durumu",
-        "OPEN": "Görevi duraklatma durumu",
-        "PROGRESS_ON_SAVE": "Kaydetme sırasında varsayılan ilerleme",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Mevcut geçişleri yüklemek için sorunu seçin",
-        "TRANSITION": "Geçiş İdaresi"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Aktivite",
-        "CURRENTLY_LOGGED": "Şu anda kayıtlı saat:",
-        "INVALID_DATE": "Girilen değer bir tarih değil!",
-        "POST_TIME": "Posta zamanı",
-        "STARTED": "Başlatılan",
-        "SUBMIT_TIME_FOR": "için OpenProject'e zaman gönderin",
-        "TIME_SPENT": "Harcanan zaman",
-        "TITLE": "OpenProject: İş Günlüğünü Gönder"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Atanacak durumu seçin",
-        "CURRENT_ASSIGNEE": "Mevcut Atanan:",
-        "CURRENT_STATUS": "Şu anki durum:",
-        "PERCENTAGE_DONE": "İlerleme:",
-        "TASK_NAME": "Görev adı:",
-        "TITLE": "OpenProject: Durumu Güncelle"
-      },
-      "FORM": {
-        "FILTER_USER": "Kullanıcı adı (örneğin, değişiklikleri kendiniz filtrelemek için)",
-        "HOST": "Ana bilgisayar (ör.: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "OpenProject'e rapor vermek için zaman izleme iletişim kutusunu göster",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "OpenProject projesi için etkinleştirilecek zaman izleme modülünü gerektirir",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Alt görevler tamamlandığında zaman izleme iletişim kutusunu göster",
-        "PROJECT_ID": "Proje Kimliği",
-        "PROJECT_ID_DESCRIPTION": "Projeyi Tarayıcıda görüntülerken URL'nin bir parçası olarak bulunabilir.",
-        "SCOPE": "Kapsam",
-        "SCOPE_ALL": "Herşey",
-        "SCOPE_ASSIGNED": "Bana Atanan",
-        "SCOPE_CREATED": "Benim tarafımdan oluşturuldu",
-        "TOKEN": "Erişim Jetonu"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Burada SuperProductivity'yi açık OpenProject iş paketlerini listeleyecek şekilde yapılandırabilirsiniz. Lütfen bunun tarayıcıda çalışması için, app.super-productivity.com adresinden erişime izin vermek üzere OpenProject sunucunuz için CORS'u yapılandırmanız gerektiğini unutmayın</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Atanan",
-        "ATTACHMENTS": "Ekler",
-        "DESCRIPTION": "Açıklama",
-        "MARK_AS_CHECKED": "Güncellemeleri işaretli olarak işaretle",
-        "STATUS": "Durum",
-        "SUMMARY": "Özet",
-        "TYPE": "Tip",
-        "UPLOAD_ATTACHMENT": "Göreve yükle"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "iş paketi",
-        "ISSUES_STR": "iş paketleri"
-      },
-      "S": {
-        "ERR_NO_FILE": "Dosya seçilmedi",
-        "ERR_UNKNOWN": "OpenProject: Bilinmeyen hata {{statusCode}} {{errorMsg}}. CORS, sunucu için uygun şekilde yapılandırılmış mı?",
-        "POST_TIME_SUCCESS": "OpenProject: {{issueTitle}}için başarıyla oluşturulan zaman girişi",
-        "TRANSITION": "OpenProject: \"{{issueKey}}\" sorununu \"{{name}}\" olarak ayarlayın",
-        "TRANSITION_SUCCESS": "OpenProject: {{issueKey}} sorununu <strong>{{chosenTransition}}</strong> olarak ayarlayın",
-        "TRANSITIONS_LOADED": "Geçişler yüklendi. Bunları atamak için aşağıdaki seçimleri kullanın"
       }
     },
     "PLANNER": {
