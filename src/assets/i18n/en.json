@@ -1153,12 +1153,15 @@
       "TRAY_SHOW_LESS": "Show less"
     },
     "SEARCH_BAR": {
+      "ALL_PROJECTS": "All projects",
       "DELETED": "Deleted",
       "INCLUDE_COMPLETED": "Include completed and archived tasks",
       "INFO": "Start typing to search for tasks, notes, projects or tags",
       "NO_RESULTS": "No tasks, notes, projects or tags found matching your search",
       "NO_RESULTS_COMPLETED_HIDDEN": "Only completed or archived tasks match your search. Tick the option above to include them.",
-      "PLACEHOLDER": "Search for tasks, notes, projects or tags"
+      "PLACEHOLDER": "Search for tasks, notes, projects or tags",
+      "SEARCH_IN_PROJECT": "Search in project",
+      "UNAVAILABLE_PROJECT": "Unavailable project"
     },
     "SIMPLE_COUNTER": {
       "D_CONFIRM_REMOVE": {

@@ -1,6 +1,6 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { signal, WritableSignal } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, ParamMap, Router } from '@angular/router';
 import { NoteService } from '../../features/note/note.service';
 import { Note } from '../../features/note/note.model';
 import { LayoutService } from '../../core-ui/layout/layout.service';
@@ -64,6 +64,8 @@ describe('SearchPageComponent', () => {
   let allTasks$: BehaviorSubject<Task[]>;
   let archivedTasks: Task[];
   let projectList$: BehaviorSubject<Project[]>;
+  let projectParams$: BehaviorSubject<ParamMap>;
+  let archivedProjects$: BehaviorSubject<Project[]>;
   let tags$: BehaviorSubject<Tag[]>;
   let notes$: BehaviorSubject<Note[]>;
   let projectFolderMapSignal: WritableSignal<Map<string, string>>;
@@ -81,6 +83,8 @@ describe('SearchPageComponent', () => {
     allTasks$ = new BehaviorSubject<Task[]>([]);
     archivedTasks = [];
     projectList$ = new BehaviorSubject<Project[]>([createProject()]);
+    projectParams$ = new BehaviorSubject(convertToParamMap({}));
+    archivedProjects$ = new BehaviorSubject<Project[]>([]);
     tags$ = new BehaviorSubject<Tag[]>([createTag()]);
     notes$ = new BehaviorSubject<Note[]>([]);
     projectFolderMapSignal = signal<Map<string, string>>(new Map());
@@ -124,7 +128,10 @@ describe('SearchPageComponent', () => {
         { provide: TaskArchiveOrchestratorService, useValue: taskArchiveOrchestrator },
         {
           provide: ProjectService,
-          useValue: { list$: projectList$ },
+          useValue: {
+            list$: projectList$,
+            archived$: archivedProjects$,
+          },
         },
         { provide: TagService, useValue: { tags$: tags$ } },
         {
@@ -133,6 +140,7 @@ describe('SearchPageComponent', () => {
         },
         { provide: NoteService, useValue: { notes$ } },
         { provide: Router, useValue: routerSpy },
+        { provide: ActivatedRoute, useValue: { queryParamMap: projectParams$ } },
         { provide: LayoutService, useValue: layoutServiceSpy },
         { provide: RecentlyDeletedService, useValue: recentlyDeletedSpy },
         {
@@ -173,6 +181,89 @@ describe('SearchPageComponent', () => {
   };
 
   // --- Behavioral tests ---
+
+  it('scopes before the result limit and follows project changes without clearing the query', fakeAsync(() => {
+    projectList$.next([
+      createProject({ id: 'proj-1', title: 'Same name' }),
+      createProject({ id: 'other', title: 'Same name' }),
+    ]);
+    allTasks$.next([
+      ...Array.from({ length: 60 }, (_, i) =>
+        createTask({ id: `other-${i}`, title: 'Needle', projectId: 'other' }),
+      ),
+      createTask({ id: 'wanted', title: 'Needle', projectId: 'proj-1' }),
+      createTask({
+        id: 'child',
+        title: 'Needle child',
+        projectId: 'proj-1',
+        parentId: 'wanted',
+      }),
+    ]);
+    projectParams$.next(convertToParamMap({ projectId: 'proj-1' }));
+    initAndFlush();
+    typeAndFlush('needle');
+    expect(latestResults.map((item) => item.id)).toEqual(['wanted', 'child']);
+    projectParams$.next(convertToParamMap({ projectId: 'other' }));
+    tick(150);
+    expect(latestResults.length).toBe(50);
+    expect(latestResults.every((item) => item.projectId === 'other')).toBeTrue();
+    expect(component.searchForm.value).toBe('needle');
+    projectParams$.next(convertToParamMap({ projectId: 'missing' }));
+    tick(150);
+    expect(latestResults).toEqual([]);
+    projectParams$.next(convertToParamMap({}));
+    tick(150);
+    expect(latestResults.length).toBe(50);
+  }));
+
+  it('only reports hidden completed matches within the selected project', fakeAsync(() => {
+    allTasks$.next([
+      createTask({ id: 'done-other', title: 'Needle', projectId: 'other', isDone: true }),
+    ]);
+    archivedTasks.push(
+      createTask({ id: 'archived', title: 'Needle', projectId: 'proj-1' }),
+    );
+    projectParams$.next(convertToParamMap({ projectId: 'empty' }));
+    initAndFlush();
+    let hidden = false;
+    component.hasHiddenCompleted$.subscribe((value) => (hidden = value));
+    typeAndFlush('needle');
+    expect(hidden).toBeFalse();
+    projectParams$.next(convertToParamMap({ projectId: 'proj-1' }));
+    tick(150);
+    expect(hidden).toBeTrue();
+    component.includeCompletedForm.setValue(true);
+    tick(150);
+    expect(latestResults.map((item) => item.id)).toEqual(['archived']);
+    expect(hidden).toBeFalse();
+  }));
+
+  it('keeps project notes and excludes unrelated notes and tags', fakeAsync(() => {
+    notes$.next([
+      { id: 'note-in', content: 'Needle', projectId: 'proj-1' } as Note,
+      { id: 'note-out', content: 'Needle', projectId: 'other' } as Note,
+    ]);
+    tags$.next([createTag({ title: 'Needle' })]);
+    projectParams$.next(convertToParamMap({ projectId: 'proj-1' }));
+    initAndFlush();
+    typeAndFlush('needle');
+    expect(latestResults.map((item) => item.id)).toEqual(['note-in']);
+  }));
+
+  it('keeps archived projects selectable and shows when the selected project disappears', fakeAsync(() => {
+    archivedProjects$.next([
+      createProject({ id: 'old', title: 'Archived', isArchived: true }),
+    ]);
+    projectParams$.next(convertToParamMap({ projectId: 'old' }));
+    let options!: { projects: Project[]; missingProjectId: string };
+    component.projectOptions$.subscribe((value) => (options = value));
+    expect(options.projects.map((project) => project.id)).toEqual(['old', 'proj-1']);
+    expect(options.missingProjectId).toBe('');
+    archivedProjects$.next([]);
+    expect(options.missingProjectId).toBe('old');
+    projectParams$.next(convertToParamMap({}));
+    expect(options.missingProjectId).toBe('');
+  }));
 
   it('should return empty array for empty search', fakeAsync(() => {
     initAndFlush();
@@ -489,6 +580,24 @@ describe('SearchPageComponent', () => {
       const t = createTask(task);
       return { id: t.id, deletedAt: 1, task: t, subTasks };
     };
+
+    it('scopes deleted tasks to the project where restoring will put them', fakeAsync(() => {
+      projectList$.next([
+        createProject({ id: 'proj-1' }),
+        createProject({ id: 'INBOX_PROJECT', title: 'Inbox' }),
+      ]);
+      deletedEntries = [
+        deletedEntry({ id: 'local', title: 'Lost Report', projectId: 'proj-1' }),
+        deletedEntry({ id: 'orphan', title: 'Lost Report', projectId: 'removed' }),
+      ];
+      projectParams$.next(convertToParamMap({ projectId: 'proj-1' }));
+      initAndFlush();
+      typeAndFlush('lost');
+      expect(latestResults.map((item) => item.id)).toEqual(['local']);
+      projectParams$.next(convertToParamMap({ projectId: 'INBOX_PROJECT' }));
+      tick(150);
+      expect(latestResults.map((item) => item.id)).toEqual(['orphan']);
+    }));
 
     it('are found without "include completed", marked as deleted', fakeAsync(() => {
       deletedEntries = [deletedEntry({ id: 'gone', title: 'Lost Report' })];

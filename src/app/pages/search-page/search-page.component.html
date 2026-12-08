@@ -24,6 +24,30 @@
       }
     </mat-form-field>
 
+    <mat-form-field
+      class="project-filter"
+      appearance="outline"
+      subscriptSizing="dynamic"
+    >
+      <mat-label>{{ T.F.TASK_VIEW.CUSTOMIZER.FILTER_PROJECT | translate }}</mat-label>
+      <mat-select
+        [value]="(projectId$ | async) || ''"
+        (selectionChange)="selectProject($event.value)"
+      >
+        <mat-option value="">{{ T.F.SEARCH_BAR.ALL_PROJECTS | translate }}</mat-option>
+        @if (projectOptions$ | async; as options) {
+          @for (project of options.projects; track project.id) {
+            <mat-option [value]="project.id">{{ project.title }}</mat-option>
+          }
+          @if (options.missingProjectId) {
+            <mat-option [value]="options.missingProjectId">
+              {{ T.F.SEARCH_BAR.UNAVAILABLE_PROJECT | translate }}
+            </mat-option>
+          }
+        }
+      </mat-select>
+    </mat-form-field>
+
     <mat-checkbox
       class="include-completed-toggle"
       [formControl]="includeCompletedForm"

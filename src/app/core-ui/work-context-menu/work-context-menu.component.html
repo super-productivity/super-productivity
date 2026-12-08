@@ -16,6 +16,17 @@
       </button>
     }
 
+    @if (isForProject) {
+      <button
+        [routerLink]="['/search']"
+        [queryParams]="{ projectId: contextId }"
+        mat-menu-item
+      >
+        <mat-icon>search</mat-icon>
+        <span class="text">{{ T.F.SEARCH_BAR.SEARCH_IN_PROJECT | translate }}</span>
+      </button>
+    }
+
     <button
       [routerLink]="[base, contextId, 'history']"
       mat-menu-item

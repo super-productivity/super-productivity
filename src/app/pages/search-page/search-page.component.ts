@@ -12,6 +12,7 @@ import { ReactiveFormsModule, UntypedFormControl } from '@angular/forms';
 import { BehaviorSubject, combineLatest, from, Observable } from 'rxjs';
 import {
   debounceTime,
+  distinctUntilChanged,
   filter,
   map,
   shareReplay,
@@ -23,7 +24,7 @@ import { TaskArchiveOrchestratorService } from '../../features/tasks/task-archiv
 import { DEFAULT_TAG, TODAY_TAG } from '../../features/tag/tag.const';
 import { NoteService } from '../../features/note/note.service';
 import { Note } from '../../features/note/note.model';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { LayoutService } from '../../core-ui/layout/layout.service';
 import { Project } from '../../features/project/project.model';
 import { Tag } from '../../features/tag/tag.model';
@@ -47,6 +48,9 @@ import { DialogViewArchivedTaskComponent } from '../../features/tasks/dialog-vie
 import { Log } from '../../core/log';
 import { MenuTreeService } from '../../features/menu-tree/menu-tree.service';
 import { MatCheckbox } from '@angular/material/checkbox';
+import { MatSelect } from '@angular/material/select';
+import { MatOption } from '@angular/material/core';
+import { sortByTitle } from '../../util/sort-by-title';
 import { RecentlyDeletedService } from '../../features/tasks/recently-deleted/recently-deleted.service';
 import {
   getRestoreTaskPayload,
@@ -78,6 +82,8 @@ const MIN_DELETED_RESULTS = 5;
     MatFormField,
     MatLabel,
     MatCheckbox,
+    MatSelect,
+    MatOption,
   ],
 })
 export class SearchPageComponent implements OnInit {
@@ -89,6 +95,7 @@ export class SearchPageComponent implements OnInit {
   private _matDialog = inject(MatDialog);
   private _noteService = inject(NoteService);
   private _router = inject(Router);
+  private _route = inject(ActivatedRoute);
   private _layoutService = inject(LayoutService);
   private _menuTreeService = inject(MenuTreeService);
   private _recentlyDeletedService = inject(RecentlyDeletedService);
@@ -98,6 +105,26 @@ export class SearchPageComponent implements OnInit {
   T: typeof T = T;
   searchForm: UntypedFormControl = new UntypedFormControl('');
   includeCompletedForm: UntypedFormControl = new UntypedFormControl(false);
+  readonly projectId$ = this._route.queryParamMap.pipe(
+    map((params) => params.get('projectId') || ''),
+    distinctUntilChanged(),
+  );
+  readonly projectOptions$ = combineLatest([
+    this._projectService.list$,
+    this._projectService.archived$,
+    this.projectId$,
+  ]).pipe(
+    map(([projects, archived, selectedId]) => {
+      const all = sortByTitle([...projects, ...archived]);
+      return {
+        projects: all,
+        missingProjectId:
+          selectedId && !all.some((project) => project.id === selectedId)
+            ? selectedId
+            : '',
+      };
+    }),
+  );
   filteredResults$: Observable<SearchItem[]> = new Observable();
   /**
    * Whether done or archived tasks match the term but are left out by the
@@ -426,7 +453,11 @@ export class SearchPageComponent implements OnInit {
 
   ngOnInit(): void {
     const searchInput$ = combineLatest([
-      this._searchableItems$,
+      combineLatest([this._searchableItems$, this.projectId$]).pipe(
+        map(([items, projectId]) =>
+          projectId ? items.filter((item) => item.projectId === projectId) : items,
+        ),
+      ),
       this.searchForm.valueChanges.pipe(startWith('')),
       this.includeCompletedForm.valueChanges.pipe(startWith(false)),
     ]).pipe(
@@ -450,6 +481,14 @@ export class SearchPageComponent implements OnInit {
     setTimeout(() => {
       this.inputEl().nativeElement.focus();
     }, 100);
+  }
+
+  selectProject(projectId: string): void {
+    void this._router.navigate([], {
+      relativeTo: this._route,
+      queryParams: { projectId: projectId || null },
+      queryParamsHandling: 'merge',
+    });
   }
 
   private _filter(
