@@ -570,6 +570,13 @@ export class LocalBackupService {
     if (this._guardNearEmptyOverwrite(data, existing, 'Android')) {
       return false;
     }
+    const json = JSON.stringify(data);
+    if (existing === json) {
+      // Unchanged since the last backup, which is current: confirmed.
+      // Rewriting would rotate it into the previous slot too, replacing the
+      // older generation the ring keeps.
+      return true;
+    }
     if (
       existing &&
       !(await this._keepPrevSlot(
@@ -580,7 +587,6 @@ export class LocalBackupService {
     ) {
       await this._nativeDbSave(ANDROID_DB_KEY_PREV, existing);
     }
-    const json = JSON.stringify(data);
     // Size only, never content (core/log rule 9) — lands in shared log exports.
     Log.log(`LocalBackupService: writing Android backup (${json.length} chars)`);
     await this._nativeDbSave(ANDROID_DB_KEY, json);
@@ -608,6 +614,11 @@ export class LocalBackupService {
     if (this._guardNearEmptyOverwrite(data, existing, 'iOS')) {
       return false;
     }
+    const json = JSON.stringify(data);
+    if (existing === json) {
+      // Unchanged since the last backup: confirmed, see _backupAndroid.
+      return true;
+    }
     try {
       if (
         existing &&
@@ -619,7 +630,7 @@ export class LocalBackupService {
       ) {
         await this._writeIOSFile(IOS_BACKUP_PREV_FILENAME, existing);
       }
-      await this._writeIOSFile(IOS_BACKUP_FILENAME, JSON.stringify(data));
+      await this._writeIOSFile(IOS_BACKUP_FILENAME, json);
       Log.log('iOS backup saved successfully');
       return true;
     } catch (error) {
