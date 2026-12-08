@@ -131,6 +131,27 @@ body.isDarkTheme {
   --mat-tooltip-supporting-text-color: var(--text-color);
 }
 
+// The chip is dark in both modes, so a role-coloured action inside it takes
+// the chip's own text colour as its anchor instead of the page ink, which is
+// near-black in light mode.
+.mat-mdc-snack-bar-container {
+  --button-primary-label: color-mix(
+    in srgb,
+    var(--palette-primary-500) 18%,
+    var(--mat-snack-bar-supporting-text-color)
+  );
+  --button-accent-label: color-mix(
+    in srgb,
+    var(--palette-accent-500) 18%,
+    var(--mat-snack-bar-supporting-text-color)
+  );
+  --button-warn-label: color-mix(
+    in srgb,
+    var(--palette-warn-500) 18%,
+    var(--mat-snack-bar-supporting-text-color)
+  );
+}
+
 :where(body, body.isDarkTheme) {
   // Active labels use theme ink so arbitrary project colours cannot reduce
   // text contrast. Brand stays visible in the indicator and ripple.
@@ -506,26 +527,32 @@ mat-option.isDone {
   --mat-button-tonal-label-text-tracking: var(--letter-spacing-normal);
 }
 
-// Ensure proper contrast for text and stroked buttons on standard backgrounds
-// Text buttons use theme colors directly on background, so we need good contrast
-.mat-mdc-button,
-.mat-mdc-outlined-button {
-  &[color='primary'] {
-    --mdc-text-button-label-text-color: var(--button-primary-label);
-    --mdc-outlined-button-label-text-color: var(--button-primary-label);
-    --mdc-outlined-button-outline-color: var(--button-primary-label);
+// Text and outlined buttons sit directly on a theme surface, where a project
+// colour can be anything. Their label is anchored in ink (--button-*-label)
+// and the role colour moves to the outline, which carries no text.
+// `:root` matches the specificity of Material's `.isDarkTheme .mat-mdc-button.mat-*`.
+@mixin ink-anchored-role($label, $role-color) {
+  --mat-button-text-label-text-color: #{$label};
+  --mat-button-outlined-label-text-color: #{$label};
+  --mat-button-outlined-outline-color: color-mix(
+    in srgb,
+    #{$role-color} 55%,
+    transparent
+  );
+}
+
+:root .mat-mdc-button,
+:root .mat-mdc-outlined-button {
+  &.mat-primary {
+    @include ink-anchored-role(var(--button-primary-label), var(--palette-primary-500));
   }
 
-  &[color='accent'] {
-    --mdc-text-button-label-text-color: var(--button-accent-label);
-    --mdc-outlined-button-label-text-color: var(--button-accent-label);
-    --mdc-outlined-button-outline-color: var(--button-accent-label);
+  &.mat-accent {
+    @include ink-anchored-role(var(--button-accent-label), var(--palette-accent-500));
   }
 
-  &[color='warn'] {
-    --mdc-text-button-label-text-color: var(--button-warn-label);
-    --mdc-outlined-button-label-text-color: var(--button-warn-label);
-    --mdc-outlined-button-outline-color: var(--button-warn-label);
+  &.mat-warn {
+    @include ink-anchored-role(var(--button-warn-label), var(--palette-warn-500));
   }
 }
 
