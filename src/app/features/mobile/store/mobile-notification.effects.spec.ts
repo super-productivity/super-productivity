@@ -605,6 +605,38 @@ describe('MobileNotificationEffects', () => {
       expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledTimes(2);
     }));
 
+    it('re-arms a due-day notification on Android only when its day or title changes', fakeAsync(() => {
+      const store = TestBed.inject(MockStore);
+      const setTasks = (tasks: Task[]): void => {
+        store.overrideSelector(selectUndoneTasksWithDueDayNoReminder, tasks);
+        store.refreshState();
+        tick(1);
+      };
+      const task = futureDueTask('x') as Task;
+      const twoDaysMs = 2 * 86_400_000;
+      const laterDay = getDbDateStr(Date.now() + twoDaysMs);
+      effects = TestBed.inject(MobileNotificationEffects);
+      (
+        effects.scheduleDueDateNotifications$ as unknown as Observable<unknown>
+      ).subscribe();
+      tick(EFFECT_DELAY_MS + 1);
+
+      // e.g. the time-tracking tick
+      setTasks([{ ...task, timeSpent: 1000 }]);
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledTimes(1);
+
+      setTasks([{ ...task, dueDay: laterDay }]);
+      setTasks([{ ...task, dueDay: laterDay, title: 'renamed' }]);
+
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledTimes(3);
+      expect(reminderServiceSpy.scheduleReminder.calls.mostRecent().args[0]).toEqual(
+        jasmine.objectContaining({
+          title: 'renamed',
+          triggerAtMs: new Date(laterDay + 'T09:00:00').getTime(),
+        }),
+      );
+    }));
+
     it('does not schedule due-date notifications when isNotifyOnPlannedDay was never set (opt-in)', fakeAsync(() => {
       cfg$.next({ reminder: { disableReminders: false } });
 
@@ -884,6 +916,37 @@ describe('MobileNotificationEffects', () => {
         jasmine.objectContaining({
           notificationId: generateNotificationId('d1_deadline'),
         }),
+      );
+    }));
+
+    it('re-arms a deadline reminder on Android only when its time or title changes', fakeAsync(() => {
+      platformService.isIOS.and.returnValue(false);
+      platformService.isAndroid.and.returnValue(true);
+      const win = window as { SUPAndroid?: unknown };
+      const prevAndroid = win.SUPAndroid;
+      win.SUPAndroid = { supportsTypedReminderActions: () => true };
+      const setTasks = (tasks: Task[]): void => {
+        store.overrideSelector(selectAllTasksWithDeadlineReminder, tasks);
+        store.refreshState();
+        tick(1);
+      };
+      const task = futureDeadlineTask('d1');
+      const later = (task.deadlineRemindAt as number) + 60_000;
+      setTasks([task]);
+      subscribeDeadlineNotifications();
+      tick(EFFECT_DELAY_MS + 1);
+
+      // e.g. the time-tracking tick
+      setTasks([{ ...task, timeSpent: 1000 }]);
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledTimes(1);
+
+      setTasks([{ ...task, deadlineRemindAt: later }]);
+      setTasks([{ ...task, deadlineRemindAt: later, title: 'renamed' }]);
+      win.SUPAndroid = prevAndroid;
+
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledTimes(3);
+      expect(reminderServiceSpy.scheduleReminder.calls.mostRecent().args[0]).toEqual(
+        jasmine.objectContaining({ title: 'renamed', triggerAtMs: later }),
       );
     }));
 
