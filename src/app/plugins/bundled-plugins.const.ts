@@ -52,10 +52,16 @@ export const getBundledPluginPaths = (isNative: boolean): BundledPluginPath[] =>
     (path) => !isNative || !NATIVE_UNSUPPORTED_BUNDLED_PLUGIN_PATHS.has(path),
   );
 
-/** The bundled plugin paths offered on the current platform. */
+/** The bundled plugin paths discovered on the current platform, incl. discover-only ones. */
 export const PLATFORM_PLUGIN_PATHS = new InjectionToken<readonly string[]>(
   'PLATFORM_PLUGIN_PATHS',
-  { providedIn: 'root', factory: () => getBundledPluginPaths(IS_NATIVE_PLATFORM) },
+  {
+    providedIn: 'root',
+    factory: () => [
+      ...getBundledPluginPaths(IS_NATIVE_PLATFORM),
+      'assets/bundled-plugins/ai-productivity-prompts', // discover-only
+    ],
+  },
 );
 
 // Reserved ids: an uploaded plugin may not reuse a bundled plugin's manifest id (it would

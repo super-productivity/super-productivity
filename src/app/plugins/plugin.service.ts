@@ -134,10 +134,7 @@ export class PluginService implements OnDestroy {
   }
 
   private async _discoverBuiltInPlugins(): Promise<void> {
-    const pluginPaths = [
-      ...this._bundledPluginPaths,
-      'assets/bundled-plugins/ai-productivity-prompts', // discover-only
-    ];
+    const pluginPaths = this._bundledPluginPaths;
 
     // Only load manifests for discovery
     for (const path of pluginPaths) {
