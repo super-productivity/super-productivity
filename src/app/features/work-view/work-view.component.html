@@ -388,7 +388,7 @@
             @if (customized.groups) {
               @for (group of customized.groups; track group.key) {
                 <collapsible
-                  class="task-section"
+                  class="task-section header-actions-on-hover"
                   [title]="group.key | scheduledDateGroup: todayStr()"
                   [isIconBefore]="true"
                   [isExpanded]="
@@ -463,7 +463,7 @@
                     [cdkDragLockAxis]="'y'"
                   >
                     <collapsible
-                      class="task-section"
+                      class="task-section header-actions-on-hover"
                       [title]="
                         section.title + ' (' + bySection.dict[section.id].length + ')'
                       "
@@ -768,7 +768,7 @@
               class="collapsible-section"
             >
               <collapsible
-                class="task-section"
+                class="task-section header-actions-on-hover"
                 [title]="
                   (T.WW.RECURRING_TASKS | translate) +
                   ' (' +
@@ -781,8 +781,8 @@
                 [isGroup]="true"
               >
                 <ng-container actions>
+                  <!-- A <button>, not an <a>: themes color anchors with the link color. -->
                   <button
-                    class="all-repeat-cfgs-btn"
                     mat-icon-button
                     type="button"
                     routerLink="/scheduled-list"
