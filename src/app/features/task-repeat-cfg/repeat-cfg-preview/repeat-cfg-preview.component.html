@@ -17,7 +17,7 @@
     ></tag-list>
   </div>
   <div class="info">
-    @if (repeatCfg().isPaused) {
+    @if (isPausedToday()) {
       <mat-icon class="paused-icon">pause</mat-icon>
     }
     {{ repeatInfoText() }}

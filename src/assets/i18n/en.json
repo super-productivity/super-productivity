@@ -2209,6 +2209,7 @@
         "RULE_KEEPS_EVERY_COPY": "keeps every copy",
         "RULE_ONLY_LATEST": "only the latest is kept",
         "RULE_PAUSED": "paused, no new copies until you resume",
+        "RULE_PAUSED_UNTIL": "paused, new copies again from {{date}}",
         "RULE_WAITS": "waits until done",
         "RULE_WEEKLY_ON": "Every week on {{daysStr}}",
         "RULE_WITH_POLICY": "{{ruleStr}} · {{policyStr}}",
@@ -2216,6 +2217,12 @@
         "TIME_SPENT_THIS_MONTH": "This month",
         "TIME_SPENT_THIS_WEEK": "This week",
         "TIME_SPENT_TOTAL": "Total"
+      },
+      "D_PAUSE_ALL": {
+        "MSG": "No copies of your recurring tasks are added before the day you pick. Recurring tasks that are already paused stay as they are.",
+        "OK": "Pause",
+        "RESUME_ON": "Resume on",
+        "TITLE": "Pause all recurring tasks"
       },
       "F": {
         "C_DAY": "Day",
@@ -2284,6 +2291,8 @@
         "REPEAT_ON": "Repeat on",
         "REPEAT_UNTIL_DAY": "Ends on (optional)",
         "REPEAT_UNTIL_DAY_DESCRIPTION": "The last day is included.",
+        "RESUME_ON_DAY": "Resume on (optional)",
+        "RESUME_ON_DAY_DESCRIPTION": "No copies are added before this day. Leave empty to resume by hand.",
         "SATURDAY": "Saturday",
         "SCHEDULE_TYPE_LABEL": "Schedule type",
         "SKIP_OVERDUE": "Don't let overdue instances pile up",
@@ -2302,7 +2311,9 @@
         "WEEKDAY": "Weekday",
         "WEEKDAY_REQUIRED": "Select at least one weekday"
       },
+      "PAUSE_ALL": "Pause all",
       "PREVIEW_HINT": "Preview of a recurring task: it can't be moved. To move only this day, click it and select \"Separate task\".",
+      "RESUMES_ON": "Resumes on {{date}}",
       "SNACK_REPEAT_DIALOG_FAIL": "Could not open the recurring task dialog. To set it up, open the task's schedule and select Repeat.",
       "SNACK_REMINDER_THIS_OCCURRENCE": "Only this occurrence has a reminder {{reminder}}",
       "SNACK_TAGS_THIS_OCCURRENCE": "Only this occurrence changed: {{tags}}",

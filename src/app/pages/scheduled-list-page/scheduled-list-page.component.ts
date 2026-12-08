@@ -21,6 +21,12 @@ import { getNextCreatedOccurrence } from '../../features/task-repeat-cfg/store/g
 import { getEffectiveLastTaskCreationDay } from '../../features/task-repeat-cfg/store/get-effective-last-task-creation-day.util';
 import { MatTooltip } from '@angular/material/tooltip';
 import { getRepeatCfgTooltipText } from './get-repeat-cfg-tooltip-text.util';
+import { MatButton } from '@angular/material/button';
+import { DateService } from '../../core/date/date.service';
+import { isRepeatCfgPaused } from '../../features/task-repeat-cfg/is-repeat-cfg-paused.util';
+import { DialogPauseAllRepeatCfgsComponent } from '../../features/task-repeat-cfg/dialog-pause-all-repeat-cfgs/dialog-pause-all-repeat-cfgs.component';
+import { formatMonthDay } from '../../util/format-month-day.util';
+import { dateStrToUtcDate } from '../../util/date-str-to-utc-date';
 
 @Component({
   selector: 'scheduled-list-page',
@@ -39,6 +45,7 @@ import { getRepeatCfgTooltipText } from './get-repeat-cfg-tooltip-text.util';
     TranslatePipe,
     TagListComponent,
     MatTooltip,
+    MatButton,
   ],
 })
 export class ScheduledListPageComponent {
@@ -47,6 +54,7 @@ export class ScheduledListPageComponent {
   private _translateService = inject(TranslateService);
   private _taskRepeatCfgService = inject(TaskRepeatCfgService);
   private _dateTimeFormatService = inject(DateTimeFormatService);
+  private _dateService = inject(DateService);
   T: typeof T = T;
   taskRepeatCfgs$ = this._store.select(selectTaskRepeatCfgsSortedByTitleAndProject);
 
@@ -75,6 +83,35 @@ export class ScheduledListPageComponent {
     }
   }
 
+  isPausedToday(repeatCfg: TaskRepeatCfg): boolean {
+    return isRepeatCfgPaused(repeatCfg, this._dateService.todayStr());
+  }
+
+  /**
+   * Pauses every running series until the picked day. Series already paused
+   * keep their own pause. One ordinary update per series, not the bulk
+   * action: each then resolves a sync conflict on its own, while a bulk
+   * repeat-config update has no multi-entity conflict path and would stop sync.
+   */
+  pauseAll(repeatCfgs: TaskRepeatCfg[]): void {
+    this._matDialog
+      .open(DialogPauseAllRepeatCfgsComponent, { restoreFocus: true })
+      .afterClosed()
+      .subscribe((resumeOnDay: string | undefined) => {
+        if (!resumeOnDay) {
+          return;
+        }
+        repeatCfgs
+          .filter((cfg) => !this.isPausedToday(cfg))
+          .forEach((cfg) =>
+            this._taskRepeatCfgService.updateTaskRepeatCfg(cfg.id, {
+              isPaused: true,
+              resumeOnDay,
+            }),
+          );
+      });
+  }
+
   getRepeatInfoText(repeatCfg: TaskRepeatCfg): string {
     const [key, params] = getTaskRepeatInfoText(
       repeatCfg,
@@ -90,6 +127,14 @@ export class ScheduledListPageComponent {
   }
 
   getTooltipText(repeatCfg: TaskRepeatCfg): string {
+    if (repeatCfg.resumeOnDay && this.isPausedToday(repeatCfg)) {
+      return this._translateService.instant(T.F.TASK_REPEAT.RESUMES_ON, {
+        date: formatMonthDay(
+          dateStrToUtcDate(repeatCfg.resumeOnDay),
+          this._dateTimeFormatService.currentLocale(),
+        ),
+      });
+    }
     return getRepeatCfgTooltipText(
       this.getNextOccurrence(repeatCfg),
       getEffectiveLastTaskCreationDay(repeatCfg),

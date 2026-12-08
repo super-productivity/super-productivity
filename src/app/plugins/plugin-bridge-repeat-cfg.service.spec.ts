@@ -270,5 +270,49 @@ describe('PluginBridgeRepeatCfgService', () => {
       );
       expect(repeatCfgServiceMock.updateTaskRepeatCfg).not.toHaveBeenCalled();
     });
+
+    // Plugins don't know `resumeOnDay` (#4865): their pause is open-ended and
+    // their resume ends a dated pause, so writing isPaused clears it.
+    describe('a series paused until a day', () => {
+      beforeEach(() => {
+        cfgs$.next(
+          cfgs$.value.map((c) =>
+            c.id === 'daily' ? { ...c, isPaused: true, resumeOnDay: '2026-10-20' } : c,
+          ),
+        );
+      });
+
+      it('clears the resume day when a plugin resumes it', async () => {
+        await service.createBoundMethods().updateTaskRepeatCfg('daily', {
+          isPaused: false,
+        });
+
+        const changes = repeatCfgServiceMock.updateTaskRepeatCfg.calls.mostRecent()
+          .args[1] as Partial<TaskRepeatCfg>;
+        expect(changes.isPaused).toBe(false);
+        expect('resumeOnDay' in changes).toBe(true);
+        expect(changes.resumeOnDay).toBeUndefined();
+      });
+
+      it('makes the pause open-ended when a plugin pauses it', async () => {
+        await service.createBoundMethods().updateTaskRepeatCfg('daily', {
+          isPaused: true,
+        });
+
+        const changes = repeatCfgServiceMock.updateTaskRepeatCfg.calls.mostRecent()
+          .args[1] as Partial<TaskRepeatCfg>;
+        expect('resumeOnDay' in changes).toBe(true);
+        expect(changes.resumeOnDay).toBeUndefined();
+        expect(storedCfg('daily')?.isPaused).toBe(true);
+      });
+
+      it('leaves the resume day alone when isPaused is not written', async () => {
+        await service.createBoundMethods().updateTaskRepeatCfg('daily', {
+          skipOverdue: true,
+        });
+
+        expect(storedCfg('daily')?.resumeOnDay).toBe('2026-10-20');
+      });
+    });
   });
 });

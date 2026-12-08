@@ -36,6 +36,7 @@ import { DataInitStateService } from '../../../core/data-init/data-init-state.se
 import { selectAllTaskRepeatCfgs } from '../../task-repeat-cfg/store/task-repeat-cfg.selectors';
 import { selectArchivedProjectIds } from '../../project/store/project.selectors';
 import { getRepeatCfgSnapshotForNative } from './get-repeat-cfg-snapshot-for-native';
+import { DateService } from '../../../core/date/date.service';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
 import { waitForSyncWindow } from '../../../util/wait-for-sync-window.operator';
 
@@ -181,6 +182,7 @@ export class AndroidSyncBridgeEffects {
   private _dataInitStateService = inject(DataInitStateService);
   private _store = inject(Store);
   private _hydrationState = inject(HydrationStateService);
+  private _dateService = inject(DateService);
 
   // Created here, in the injection context: the operator injects on creation
   private readonly _skipWhileApplyingRemoteOps =
@@ -343,7 +345,13 @@ export class AndroidSyncBridgeEffects {
           // Also lets the credentials effect reach native first on a login.
           debounceTime(REPEAT_CFG_SNAPSHOT_DEBOUNCE_MS),
           waitForSyncWindow(this._hydrationState, 'AndroidRepeatCfgSnapshot'),
-          map(([cfgs, archivedIds]) => getRepeatCfgSnapshotForNative(cfgs, archivedIds)),
+          map(([cfgs, archivedIds]) =>
+            getRepeatCfgSnapshotForNative(
+              cfgs,
+              archivedIds,
+              this._dateService.todayStr(),
+            ),
+          ),
           tap((json) => {
             // Optional chaining: old APKs don't have this method yet.
             androidInterface.setRepeatCfgSnapshot?.(json);

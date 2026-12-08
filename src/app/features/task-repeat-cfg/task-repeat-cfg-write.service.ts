@@ -309,7 +309,9 @@ export class TaskRepeatCfgWriteService {
     }
     final = {
       ...final,
-      ...(isPaused !== undefined ? { isPaused } : {}),
+      // Callers don't know `resumeOnDay`: a pause they set is open-ended and a
+      // resume ends a dated pause, so writing `isPaused` always clears it.
+      ...(isPaused !== undefined ? { isPaused, resumeOnDay: undefined } : {}),
       ...(skipOverdue !== undefined ? { skipOverdue } : {}),
     };
 
