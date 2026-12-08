@@ -101,10 +101,15 @@ test.describe('Finish Day Quick History With Subtasks', () => {
     // Step 9: Restore the parent through the real History action
     await page.getByRole('button', { name: 'Restore task from archive' }).first().click();
     await dialogPage.waitForDialog();
-    await Promise.all([
-      page.waitForURL(/#\/tag\/TODAY\/tasks/, { timeout: 15000 }),
-      dialogPage.clickDialogButton('Do it!'),
-    ]);
+    await dialogPage.clickDialogButton('Do it!');
+    await expect(page.locator('dialog-confirm')).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Restore task from archive' }),
+    ).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/tag\/TODAY\/history/);
+    await expect(dayToggle).toHaveAttribute('aria-expanded', 'true');
+    await page.goto('/#/tag/TODAY/tasks');
+    await workViewPage.waitForTaskList();
 
     const expectRestoredHierarchy = async (): Promise<void> => {
       const restoredParent = taskPage.getTaskByText(parentTitle).first();
@@ -170,10 +175,15 @@ test.describe('Finish Day Quick History With Subtasks', () => {
     await expect(dayToggle).toHaveAttribute('aria-expanded', 'true');
     await page.getByRole('button', { name: 'Restore task from archive' }).first().click();
     await dialogPage.waitForDialog();
-    await Promise.all([
-      page.waitForURL(/#\/tag\/TODAY\/tasks/, { timeout: 15000 }),
-      dialogPage.clickDialogButton('Do it!'),
-    ]);
+    await dialogPage.clickDialogButton('Do it!');
+    await expect(page.locator('dialog-confirm')).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Restore task from archive' }),
+    ).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/tag\/TODAY\/history/);
+    await expect(dayToggle).toHaveAttribute('aria-expanded', 'true');
+    await page.goto('/#/tag/TODAY/tasks');
+    await workViewPage.waitForTaskList();
 
     const expectSubTaskStates = async (): Promise<void> => {
       const restoredParent = taskPage.getTaskByText(parentTitle).first();

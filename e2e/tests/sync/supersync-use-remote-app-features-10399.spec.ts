@@ -511,5 +511,7 @@ const restoreFromArchive = async (page: Page, title: string): Promise<void> => {
   const row = page.locator('.task-summary-table tr', { hasText: title });
   await row.getByRole('button', { name: 'Restore task from archive' }).click();
   await page.getByRole('button', { name: 'Do it!' }).click();
+  await expect(page.locator('dialog-confirm')).toHaveCount(0);
+  await page.goto('/#/tag/TODAY/tasks');
   await expect(page.locator('task', { hasText: title })).toBeVisible();
 };
