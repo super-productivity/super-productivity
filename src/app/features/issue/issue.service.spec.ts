@@ -861,6 +861,33 @@ describe('IssueService', () => {
       expect(taskServiceSpy.addSubTaskTo).toHaveBeenCalledTimes(2);
     });
 
+    it('asks a plugin provider for subtasks only when the plugin has them', async () => {
+      taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.resolveTo(null);
+      taskServiceSpy.add.and.returnValue('parent-task-id');
+      pluginRegistrySpy.hasProvider.and.returnValue(true);
+      pluginAdapterSpy.getAddTaskDataForCfg.and.returnValue({ title: 'Parent Task' });
+      const getSubTasks = jasmine.createSpy('getSubTasks').and.resolveTo([]);
+      (pluginAdapterSpy as any).getSubTasks = getSubTasks;
+      const add = (): Promise<string | undefined> =>
+        service.addTaskFromIssue({
+          issueDataReduced: { id: 'p1', title: 'Parent Task' } as any,
+          issueProviderId: 'plugin-provider-1',
+          issueProviderKey: 'plugin:x',
+        });
+
+      pluginRegistrySpy.getProvider.and.returnValue({ definition: {} } as any);
+      await add();
+      expect(getSubTasks).not.toHaveBeenCalled();
+
+      taskServiceSpy.getByIdWithSubTaskData$.and.returnValue(of(undefined as any));
+      taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.resolveTo(null);
+      pluginRegistrySpy.getProvider.and.returnValue({
+        definition: { getSubTasks: () => Promise.resolve([]) },
+      } as any);
+      await add();
+      expect(getSubTasks).toHaveBeenCalled();
+    });
+
     it('builds subtask data with the provider config (plugin field values)', async () => {
       taskArchiveOrchestratorSpy.checkForTaskWithIssueEverywhere.and.resolveTo(null);
       taskServiceSpy.add.and.returnValue('parent-task-id');
@@ -1773,8 +1800,20 @@ describe('IssueService', () => {
       expect(getPollIntervalMs).toHaveBeenCalledWith({ pollIntervalMinutes: 5 });
     });
 
+    it('clamps the interval to one minute .. one day', () => {
+      for (const [ms, expected] of [
+        [100, 60000],
+        [2 ** 31, 24 * 60 * 60 * 1000],
+      ]) {
+        pluginRegistrySpy.getProvider.and.returnValue({
+          definition: { getPollIntervalMs: () => ms },
+        } as any);
+        expect(service.getPollInterval('CALDAV', provider)).toBe(expected);
+      }
+    });
+
     it('falls back to the manifest interval for an unusable value', () => {
-      for (const ms of [0, -1, NaN, 2 ** 31]) {
+      for (const ms of [0, -1, NaN]) {
         pluginRegistrySpy.getProvider.and.returnValue({
           definition: { getPollIntervalMs: () => ms },
         } as any);

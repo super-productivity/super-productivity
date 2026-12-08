@@ -367,28 +367,41 @@ const calendarQuery = async (
   calendar: CalendarRef,
   todoFilter: string,
 ): Promise<TodoResource[]> => {
-  const xml = await http.request<string>(
-    'REPORT',
-    calendar.url,
-    `<?xml version="1.0" encoding="UTF-8"?>
+  const xml = await http
+    .request<string>(
+      'REPORT',
+      calendar.url,
+      `<?xml version="1.0" encoding="UTF-8"?>
 <c:calendar-query xmlns:d="DAV:" xmlns:c="${CALDAV_NS}">
   <d:prop><d:getetag/><c:calendar-data/></d:prop>
   <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VTODO">${todoFilter}</c:comp-filter></c:comp-filter></c:filter>
 </c:calendar-query>`,
-    { headers: { ...XML_HEADERS, Depth: '1' }, responseType: 'text' },
-  );
+      { headers: { ...XML_HEADERS, Depth: '1' }, responseType: 'text' },
+    )
+    .catch((err: unknown) => {
+      // The calendar was moved or deleted: look it up again next time.
+      const status = (err as { status?: unknown } | null)?.status;
+      if (status === 404 || status === 410) {
+        calendarCache.clear();
+      }
+      throw err;
+    });
   const responses = parseXmlDoc(xml).getElementsByTagNameNS(DAV_NS, 'response');
   const resources: TodoResource[] = [];
   for (let i = 0; i < responses.length; i++) {
     const href = getXmlText(responses[i], 'href').trim();
     const data = getXmlText(responses[i], 'calendar-data');
-    if (href && data) {
-      resources.push({
-        url: resolveHref(calendar.url, href),
-        etag: getXmlText(responses[i], 'getetag'),
-        data,
-      });
+    if (!href || !data) {
+      continue;
     }
+    let url: string;
+    try {
+      url = resolveHref(calendar.url, href);
+    } catch {
+      // another origin: leave this item out, keep the others
+      continue;
+    }
+    resources.push({ url, etag: getXmlText(responses[i], 'getetag'), data });
   }
   return resources;
 };
@@ -674,15 +687,16 @@ const getTodoById = async (
   cfg: CaldavConfig,
   uid: string,
 ): Promise<CaldavTodo> => {
-  let calendar: CalendarRef;
+  let resource: TodoResource | undefined;
   try {
-    calendar = await getCalendar(http, cfg);
+    const calendar = await getCalendar(http, cfg);
+    [resource] = await findTodoByUid(http, calendar, uid);
   } catch (e) {
-    // A 404 while finding the calendar means a wrong setting, not a deleted
-    // VTODO: keep its status from reaching the host's "issue not found".
-    throw new Error(e instanceof Error ? e.message : '[CalDAV] Calendar lookup failed');
+    // A 404 from the lookup or the query means a wrong setting or a moved
+    // calendar, not a deleted VTODO: keep its status from reaching the host's
+    // "issue not found", which offers to delete the task.
+    throw new Error(e instanceof Error ? e.message : '[CalDAV] Request failed');
   }
-  const [resource] = await findTodoByUid(http, calendar, uid);
   if (!resource) {
     throw todoNotFound();
   }
@@ -719,7 +733,8 @@ export const updateTodo = async (
   if (!todo) {
     throw new Error('[CalDAV] No VTODO in resource');
   }
-  const now = ICAL.Time.now();
+  // UTC: RFC 5545 requires it for COMPLETED, DTSTAMP and LAST-MODIFIED.
+  const now = ICAL.Time.fromJSDate(new Date(), true);
   let isChanged = false;
   // Completing a recurring VTODO's master would end the whole series on the
   // server (#12104): never push completion for it.

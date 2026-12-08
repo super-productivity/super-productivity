@@ -77,6 +77,7 @@ interface Server {
   reports: string[];
   readOnly: boolean;
   noAcl?: boolean;
+  reportStatus?: number;
   calendarName: string;
   failPut?: boolean;
   failDelete?: boolean;
@@ -140,6 +141,9 @@ const createServer = (): { server: Server; http: PluginHttp } => {
       }
     }
     if (method === 'REPORT' && path === CAL) {
+      if (server.reportStatus) {
+        throw Object.assign(new Error('gone'), { status: server.reportStatus });
+      }
       const query = String(body);
       server.reports.push(query);
       const uid = /<c:text-match[^>]*>([^<]+)</.exec(query)?.[1];
@@ -431,6 +435,32 @@ describe('calendar lookup and reads', () => {
     ).toBeUndefined();
   });
 
+  it('does not report a moved calendar as a deleted VTODO and looks it up again', async () => {
+    server.todos.push(todo('a'));
+    await definition.getById('a', cfg(), http);
+    server.reportStatus = 404;
+    const error = await definition.getById('a', cfg(), http).catch((e: unknown) => e);
+    expect((error as { status?: number }).status).toBeUndefined();
+    server.reportStatus = undefined;
+    const propfindsBefore = (http.request as ReturnType<typeof vi.fn>).mock.calls.filter(
+      (c) => c[0] === 'PROPFIND',
+    ).length;
+    await definition.getById('a', cfg(), http);
+    const propfindsAfter = (http.request as ReturnType<typeof vi.fn>).mock.calls.filter(
+      (c) => c[0] === 'PROPFIND',
+    ).length;
+    expect(propfindsAfter).toBeGreaterThan(propfindsBefore);
+  });
+
+  it('leaves out an item on another origin and keeps the others', async () => {
+    server.todos.push(todo('a'), {
+      ...todo('b'),
+      path: 'https://evil.example.com/b.ics',
+    });
+    const results = await definition.searchIssues('', cfg(), http);
+    expect(results.map((r) => r.id)).toEqual(['a']);
+  });
+
   it('caches the calendar lookup', async () => {
     await definition.searchIssues('', cfg(), http);
     await definition.searchIssues('', cfg(), http);
@@ -494,6 +524,9 @@ describe('two-way sync writes', () => {
     expect(put.body).toContain('SUMMARY:New');
     expect(put.body).toContain('DESCRIPTION:Body');
     expect(put.body).toContain('SEQUENCE:3');
+    // UTC, as RFC 5545 requires
+    expect(put.body).toMatch(/\r\nCOMPLETED:\d{8}T\d{6}Z\r\n/);
+    expect(put.body).toMatch(/\r\nLAST-MODIFIED:\d{8}T\d{6}Z\r\n/);
   });
 
   it('reopens a STATUS-only completed todo', async () => {
