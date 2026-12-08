@@ -23,14 +23,16 @@ test.describe('Context menu keyboard navigation', () => {
     const item = (name: string): ReturnType<typeof menu.getByRole> =>
       menu.getByRole('menuitem', { name, exact: true });
 
-    // The Inbox can't be renamed, so History comes first.
+    // Inbox 不能重命名，项目搜索是第一项。
+    await expect(item('Search in project')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
     await expect(item('History')).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(item('Metrics')).toBeFocused();
     await page.keyboard.press('End');
     await expect(item('Settings')).toBeFocused();
     await page.keyboard.press('Home');
-    await expect(item('History')).toBeFocused();
+    await expect(item('Search in project')).toBeFocused();
 
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
