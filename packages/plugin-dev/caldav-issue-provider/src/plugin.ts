@@ -1080,10 +1080,16 @@ const definition: IssueProviderPluginDefinition = {
     if (!cfg.isAddSubTasks) {
       return todos;
     }
-    // A child whose parent isn't imported yet comes with its parent
-    // (getSubTasks); one whose parent exists is attached to it now.
+    // A child whose open parent isn't imported yet comes with that parent
+    // (getSubTasks); one whose parent exists is attached to it now. A parent
+    // that is completed, outside the category filter or missing never comes,
+    // so its child is imported on its own.
     const existingIds = new Set(ctx?.existingIssueIds ?? []);
-    return todos.filter((todo) => !todo.parentId || existingIds.has(todo.parentId));
+    const openIds = new Set(todos.map((todo) => todo.id));
+    return todos.filter(
+      (todo) =>
+        !todo.parentId || existingIds.has(todo.parentId) || !openIds.has(todo.parentId),
+    );
   },
 
   async getSubTasks(

@@ -575,20 +575,33 @@ describe('backlog and subtasks', () => {
     expect(await definition.getSubTasks!('parent', cfg(), http)).toEqual([]);
   });
 
-  it('holds children back until their parent is imported', async () => {
+  it('holds children back until their open parent is imported', async () => {
     const c = cfg({ isAddSubTasks: true });
     const first = await definition.getNewIssuesForBacklog!(c, http, {
       existingIssueIds: [],
     });
-    expect(first.map((r) => r.id)).toEqual(['parent']);
+    expect(first.map((r) => r.id)).toEqual(['parent', 'orphan']);
     const subTasks = await definition.getSubTasks!('parent', c, http);
     expect(subTasks.map((r: PluginSearchResult) => r.id)).toEqual(['child']);
     const later = await definition.getNewIssuesForBacklog!(c, http, {
-      existingIssueIds: ['missing'],
+      existingIssueIds: ['parent', 'orphan'],
     });
-    expect(later.map((r) => r.id)).toEqual(['parent', 'orphan']);
+    expect(later.map((r) => r.id)).toEqual(['parent', 'child', 'orphan']);
     // one REPORT shared by the poll
     expect(server.reports).toHaveLength(1);
+  });
+
+  it('imports the open child of a parent completed by STATUS alone', async () => {
+    server.todos.push(
+      todo('done', ['STATUS:COMPLETED']),
+      todo('done-child', ['RELATED-TO:done']),
+    );
+    const results = await definition.getNewIssuesForBacklog!(
+      cfg({ isAddSubTasks: true }),
+      http,
+      { existingIssueIds: [] },
+    );
+    expect(results.map((r) => r.id)).toEqual(['parent', 'orphan', 'done-child']);
   });
 });
 
