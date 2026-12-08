@@ -183,4 +183,4 @@ export { NOOP_SYNC_LOGGER, toSyncLogError } from './sync-logger';
 export type { SyncLogError, SyncLogMeta, SyncLogger } from './sync-logger';
 
 // Entity key encoding helpers.
-export { toEntityKey, parseEntityKey } from './entity-key.util';
+export { toEntityKey } from './entity-key.util';
