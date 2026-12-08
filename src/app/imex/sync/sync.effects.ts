@@ -143,7 +143,7 @@ export class SyncEffects {
             this._syncWrapperService.isEnabledAndReady$,
           );
           const syncCfg = await firstValueFrom(this._syncWrapperService.syncCfg$);
-          // Sync off or "Only sync manually": no sync on quit (#11831).
+          // Skipped when sync is off or "Only sync manually" (#11831).
           if (isEnabled && !syncCfg?.isManualSyncOnly) {
             try {
               await this._syncWrapperService.sync();

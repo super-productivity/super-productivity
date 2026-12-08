@@ -10,7 +10,7 @@ import {
   startTracking,
 } from './electron-app';
 
-// Reproduces #12349: quitting while a sync cycle is still running lost the time
+// Regression: quitting while a sync cycle is still running lost the time
 // tracked just before the quit. The quit's own sync() returns at once in that
 // case, and the quit then went ahead without waiting for the tracked time to
 // be written to IndexedDB. The slow write is injected by this test (it holds a
@@ -125,10 +125,10 @@ const holdOpLogStore = (page: Page, ms: number): Promise<void> =>
 test('quit during a running sync cycle keeps the time tracked just before it', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'sp-electron-quit-flush-'));
   const syncFolder = path.join(directory, 'sync');
-  await mkdir(syncFolder);
   const electron = createElectronSession(directory);
 
   try {
+    await mkdir(syncFolder);
     let page = await electron.launch();
     await skipOnboardingAndReload(page);
     await setUpLocalFileSync(electron.app, page, syncFolder);
