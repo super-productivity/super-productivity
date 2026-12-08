@@ -15,6 +15,7 @@ import {
   type ListName,
   openNotes,
   pending,
+  renderedOrder,
   reorder,
   rows,
   seeds,
@@ -23,6 +24,7 @@ import {
   withoutModified,
 } from '../../utils/reorder-crossing';
 import { waitForAppReady } from '../../utils/waits';
+import { serveReleasedClientAssets } from '../../utils/released-client-assets';
 
 /**
  * #11661: two devices change the same note. B locks it and syncs; C edits its
@@ -238,6 +240,160 @@ test.describe('@supersync note reorder vs a note conflict (#11661)', () => {
         const fresh = await join('Fresh');
         await sync(fresh);
         expect(await shot(fresh, list, ids)).toEqual(final);
+      } finally {
+        evidence.stops = stopsOf(harness);
+        await writeFile(
+          testInfo.outputPath('evidence.json'),
+          JSON.stringify(evidence, null, 2),
+        );
+        for (const client of harness.clients) await closeClient(client);
+      }
+    });
+  }
+});
+
+/**
+ * #11661 with an unmodified released (v19.1.0) device on the other side. B
+ * (current) locks the note and syncs; the other device edits the note's content,
+ * wins the conflict and uploads the whole-note row; B reorders before its next
+ * sync, so the row crosses its pending order and B reissues the order from the
+ * post-apply lists. The released device must consume that reissue:
+ * - `released resolves`: the released device is the editor; it uploads the
+ *   row itself and then receives B's reissued order;
+ * - `released receives`: a current device uploads the row; the released device
+ *   only receives the row and the reissued order.
+ * Every device must end with B's order and the editor's content, also after a
+ * reload of the released device.
+ */
+test.describe('@supersync released device beside a note order reissued over a note row (#11661)', () => {
+  test.describe.configure({ mode: 'serial' });
+  const oldAssets = process.env.COMPAT_OLD_ASSETS;
+  test.skip(!oldAssets, 'Set COMPAT_OLD_ASSETS to the unmodified released assets');
+  let assets: Awaited<ReturnType<typeof serveReleasedClientAssets>>;
+  test.beforeAll(async () => {
+    // A free port: other released suites may serve their bundle concurrently.
+    assets = await serveReleasedClientAssets({ old: oldAssets!, new: oldAssets! }, 0);
+  });
+  test.afterAll(async () => assets?.close());
+
+  for (const releasedResolves of [true, false]) {
+    test(`project notes / reorderer syncs last / released ${releasedResolves ? 'resolves' : 'receives'}`, async ({
+      browser,
+      baseURL,
+      testRunId,
+    }, testInfo) => {
+      test.setTimeout(300000);
+      const list: ListName = 'project notes';
+      const harness: Harness = { clients: [], logs: [] };
+      const evidence: Record<string, unknown> = { releasedResolves };
+      const config = getSuperSyncConfig(await createTestUser(testRunId));
+      const join = async (
+        name: string,
+        released = false,
+      ): Promise<SimulatedE2EClient> => {
+        const client = await createSimulatedClient(
+          browser,
+          released ? assets.url : baseURL!,
+          name,
+          testRunId,
+          released ? { serviceWorkers: 'block' } : {},
+        );
+        harness.clients.push(client);
+        client.page.on('console', (m) => harness.logs.push(`${name}: ${m.text()}`));
+        await client.sync.setupSuperSync(config);
+        await client.page.addInitScript(() => {
+          const flags = window as unknown as Record<string, unknown>;
+          flags.__SP_E2E_BLOCK_AUTO_SYNC = true;
+          flags.__SP_E2E_BLOCK_IMMEDIATE_UPLOAD = true;
+          flags.__SP_E2E_BLOCK_WS_DOWNLOAD = true;
+        });
+        return client;
+      };
+      const sync = (client: SimulatedE2EClient): Promise<void> =>
+        syncStrict(client, harness);
+      try {
+        const ids = ['first', 'second', 'third', 'fourth'].map(
+          (id) => `${id}-${testRunId}`,
+        );
+        const listed = (all: string[]): string[] => all.filter((id) => ids.includes(id));
+        const target = ids[0];
+        const b = await join('B');
+        await dispatch(b.page, seeds(list, ids));
+        await sync(b);
+        const released = await join('Released', true);
+        const versions: (string | null)[] = [];
+        released.page.on('request', (request) => {
+          if (request.method() === 'GET' && request.url().includes('/api/sync/ops?'))
+            versions.push(new URL(request.url()).searchParams.get('appVersion'));
+        });
+        await sync(released);
+        const editor = releasedResolves ? released : await join('C');
+        if (editor !== released) await sync(editor);
+        await sync(b);
+        const before = await shot(b, list, ids);
+        expect(listed(await renderedOrder(released.page, list))).toEqual(before.order);
+        const fullStateBefore = new Set(
+          (
+            await Promise.all(
+              harness.clients.map(async (c) => fullStateOps(await rows(c.page))),
+            )
+          ).flat(),
+        );
+
+        // 1. B locks the note and syncs.
+        await lockNote(b.page, list, target);
+        await sync(b);
+        // 2. The editor edits the same note's content, resolves and uploads its row.
+        const valueC = `Edited on ${releasedResolves ? 'released' : 'C'} ${testRunId}`;
+        await editListed(editor.page, list, target, valueC);
+        await sync(editor);
+        expect(
+          (await rows(editor.page)).some(
+            (r) =>
+              r.source === 'local' &&
+              !!r.syncedAt &&
+              r.op.a === '[NOTE] LWW Update' &&
+              r.op.d === target,
+          ),
+        ).toBe(true);
+        // 3. B reorders the notes before syncing.
+        await reorder(b.page, list, 0);
+        const reordered = (await shot(b, list, ids)).order;
+        expect(reordered).not.toEqual(before.order);
+        expect(pending(await rows(b.page)).length).toBe(1);
+        evidence.reordered = reordered;
+
+        // 4. B syncs (the row crosses its order), then everyone.
+        await sync(b);
+        for (const client of [editor, released, b, editor, released]) await sync(client);
+
+        const final = await shot(b, list, ids);
+        evidence.final = final;
+        expect(final.order).toEqual(reordered);
+        expect(final.entities[target]?.content).toBe(valueC);
+        if (editor !== released) expect(await shot(editor, list, ids)).toEqual(final);
+        // The released device received B's reissued order and renders it,
+        // with the editor's content, also after a reload.
+        const receivedOrders = (await rows(released.page))
+          .filter((r) => r.source === 'remote' && r.op.e === 'NOTE' && r.op.o === 'MOV')
+          .map((r) => r.op.p);
+        evidence.releasedReceivedOrders = receivedOrders;
+        expect(receivedOrders.length).toBeGreaterThan(0);
+        for (const reload of [false, true]) {
+          if (reload) {
+            await released.page.reload();
+            await waitForAppReady(released.page, { ensureRoute: false });
+            await sync(released);
+          }
+          expect(listed(await renderedOrder(released.page, list))).toEqual(final.order);
+          await expect(released.page.locator(`#n-${target}`)).toContainText(valueC);
+        }
+        expect(versions).toContain('19.1.0');
+        for (const client of harness.clients) {
+          const entries = await rows(client.page);
+          expect(pending(entries)).toEqual([]);
+          expect(fullStateOps(entries).every((id) => fullStateBefore.has(id))).toBe(true);
+        }
       } finally {
         evidence.stops = stopsOf(harness);
         await writeFile(
