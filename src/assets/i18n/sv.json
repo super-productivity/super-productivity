@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Vyn \"{{title}}\" skapades"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Kategori att filtrera frågor för (lämna tom för ingen)",
-        "CALDAV_PASSWORD": "Ditt CalDav-lösenord",
-        "CALDAV_RESOURCE": "Namnet på CalDav-resursen (kalendern)",
-        "CALDAV_URL": "CalDav-URL (grund-URL:en)",
-        "CALDAV_USER": "Ditt CalDav-användarnamn",
-        "IS_ADD_SUB_TASKS": "Importera även deluppgifter när en uppgift läggs till",
-        "POLL_INTERVAL_MINUTES": "Hämtningsintervall (minuter)",
-        "TWO_WAY_SYNC_BOTH": "Båda (dubbelriktad)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Skapa en CalDAV-uppgift för varje ny uppgift i standardprojektet",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Kräver ett \"Standardprojekt för Super Productivity\" (Avancerad konfiguration). Bara huvuduppgifter som du lägger till där; deluppgifter, upprepade uppgifter och uppgifter som lagts till från ett ärende förblir lokala. Om ett kategorifilter är inställt får den nya CalDAV-uppgiften den kategorin.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Radera CalDAV-uppgiften när den länkade uppgiften raderas",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Bara uppgifter som raderats i Super Productivity. En enskild uppgift raderas på servern när ångra-perioden har gått ut; flera markerade uppgifter direkt när du bekräftar.",
-        "TWO_WAY_SYNC_NOTES": "Synkroniseringsriktning för anteckningar/beskrivning",
-        "TWO_WAY_SYNC_OFF": "Av",
-        "TWO_WAY_SYNC_PULL_ONLY": "Endast hämta (läs från CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Endast skicka (skriv till CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Tvåvägssynkronisering (experimentell)",
-        "TWO_WAY_SYNC_STATUS": "Synkroniseringsriktning för status",
-        "TWO_WAY_SYNC_TITLE": "Synkroniseringsriktning för titel"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Här kan du konfigurera SuperProductivity till att lista icke slutförda CalDav-uppgifter för ett specifikt projekt på panelen för uppgiftsskapande i den dagliga planeringsvyn. De kommer att listas som förslag och kommer att länka till uppgiften samt mer information om den.</p> <p>Dessutom kan du automatiskt lägga till och synkronisera alla icke slutförda uppgifter med din lista med eftersläpande uppgifter.</p><p>För att det ska fungera med Nextcloud i webbappen kan du behöva vitlista \"https://app.super-productivity.com\" via Nextcloud-appen <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Beskrivning",
-        "LABELS": "Etiketter",
-        "MARK_AS_CHECKED": "Markera som kontrollerad",
-        "STATUS": "Status",
-        "SUMMARY": "Sammanfattning"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: Kunde inte hitta kalendern \"{{calendarName}}\"",
-        "CALENDAR_READ_ONLY": "CalDav: Kalendern \"{{calendarName}}\" är skrivskyddad",
-        "ISSUE_NOT_FOUND": "CalDav: Ärendet \"{{issueId}}\" verkar ha raderats på servern."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Lägg till som uppgift",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "Mottagare",
         "AT": "vid",
         "ATTACHMENTS": "Bilagor",
-        "AUTHOR": "Författare",
         "CATEGORY": "Kategori",
         "COMPONENTS": "Komponenter",
         "DESCRIPTION": "Beskrivning",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "Berättelsepoäng",
         "SUB_TASKS": "Deluppgifter",
         "SUMMARY": "Sammanfattning",
-        "TIME_SPENT": "Tid som spenderats",
-        "TYPE": "Typ",
         "VERSION": "Version",
         "WORKLOG": "Arbetslogg"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Ställ in fråga {{issueKey}} till <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Automatiskt skapande av ärende misslyckades: {{errorMsg}}",
         "CONNECTION_FAILED": "Anslutning misslyckades",
         "CONNECTION_FAILED_WITH_ERROR": "Anslutningen misslyckades: {{errorMsg}}",
@@ -611,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "Att skicka",
         "TITLE": "{{providerName}}: Skicka tid för dagen",
         "TOTAL_MSG": "Totalt att skicka: <em>{{totalTime}}</em> (ärenden: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Välj status som ska tilldelas",
+        "CURRENT_ASSIGNEE": "Nuvarande uppdragstagare:",
+        "CURRENT_STATUS": "Nuvarande status:",
+        "SUBMIT": "Uppdatera status",
+        "TASK_NAME": "Uppgiftsnamn:",
+        "TITLE": "{{providerName}}: Uppdatera status"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Aktivitet",
@@ -867,77 +835,6 @@
       },
       "S": {
         "NOTE_ADDED": "Anteckning sparad"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Öppna alltid dialogruta",
-        "DO_NOT": "Gör ingen övergång",
-        "DONE": "Status för slutförande av uppgift",
-        "ENABLE": "Aktivera Openproject-integration",
-        "ENABLE_TRANSITIONS": "Aktivera övergångshantering",
-        "IN_PROGRESS": "Status för start av uppgift",
-        "OPEN": "Status för pausad uppgift",
-        "PROGRESS_ON_SAVE": "Standardförlopp vid sparande",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Välj ärende för att ladda tillgängliga övergångar",
-        "TRANSITION": "Hantering av övergångar"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Aktivitet",
-        "CURRENTLY_LOGGED": "För närvarande loggad tid: ",
-        "INVALID_DATE": "Det angivna värdet är inte ett datum!",
-        "POST_TIME": "Publiceringstid",
-        "STARTED": "Startad",
-        "SUBMIT_TIME_FOR": "Skicka in tid till OpenProject för",
-        "TIME_SPENT": "Använd tid",
-        "TITLE": "OpenProject: Skicka in arbetslogg"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Välj status som ska tilldelas",
-        "CURRENT_ASSIGNEE": "Nuvarande uppdragstagare:",
-        "CURRENT_STATUS": "Nuvarande status:",
-        "PERCENTAGE_DONE": "Framsteg:",
-        "TASK_NAME": "Uppgiftsnamn:",
-        "TITLE": "OpenProject: Uppdatera status"
-      },
-      "FORM": {
-        "FILTER_USER": "Filtrera användarnamn",
-        "HOST": "Värd (t.ex.: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Visa dialogrutan för tidrapportering för att rapportera till OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Kräver att tidsregistreringsmodulen är aktiverad för OpenProject-projektet.",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Visa dialogrutan för tidsspårning när deluppgifter är slutförda",
-        "PROJECT_ID": "Projekt ID",
-        "PROJECT_ID_DESCRIPTION": "Finns som en del av webbadressen när du visar projektet i webbläsaren.",
-        "SCOPE": "Omfattning",
-        "SCOPE_ALL": "Alla",
-        "SCOPE_ASSIGNED": "Tilldelad mig",
-        "SCOPE_CREATED": "Skapad av mig",
-        "TOKEN": "Åtkomsttoken"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Här kan du konfigurera SuperProductivity så att öppna OpenProject-arbetspaket listas. Observera att för att detta ska fungera i webbläsaren måste du troligen konfigurera CORS för din OpenProject-server, för att tillåta åtkomst från app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Mottagare",
-        "ATTACHMENTS": "Bilagor",
-        "DESCRIPTION": "Beskrivning",
-        "MARK_AS_CHECKED": "Markera uppdateringar som kontrollerade",
-        "STATUS": "Status",
-        "SUMMARY": "Sammanfattning",
-        "TYPE": "Typ",
-        "UPLOAD_ATTACHMENT": "Ladda upp till uppgift"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "arbetspaket",
-        "ISSUES_STR": "arbetspaket"
-      },
-      "S": {
-        "ERR_NO_FILE": "Ingen fil vald",
-        "ERR_UNKNOWN": "OpenProject: Okänt fel {{statusCode}} {{errorMsg}}. Är CORS korrekt konfigurerat för servern?",
-        "POST_TIME_SUCCESS": "OpenProject: Tidrapportering för {{issueTitle}} har skapats.",
-        "TRANSITION": "OpenProject: Ställ in fråga \"{{issueKey}}\" till \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Ställ in fråga {{issueKey}} till <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Övergångar laddade. Använd valen nedan för att tilldela dem"
       }
     },
     "PLANNER": {

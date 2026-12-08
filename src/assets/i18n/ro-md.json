@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Vizualizarea „{{title}}” a fost creată"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Categoria după care se filtrează problemele (lasă gol pentru niciuna)",
-        "CALDAV_PASSWORD": "Parola ta CalDAV",
-        "CALDAV_RESOURCE": "Numele resursei CalDAV (calendarul)",
-        "CALDAV_URL": "URL CalDAV (URL-ul de bază)",
-        "CALDAV_USER": "Numele tău de utilizator CalDAV",
-        "IS_ADD_SUB_TASKS": "Importă de asemenea sub-sarcinile cînd este adăugată o sarcină",
-        "POLL_INTERVAL_MINUTES": "Interval de sondare (minute)",
-        "TWO_WAY_SYNC_BOTH": "Ambele (bidirecțional)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Creează o sarcină CalDAV pentru fiecare sarcină nouă din proiectul implicit",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Necesită un „Proiect implicit pentru Super Productivity” (Configurare avansată). Doar sarcinile de nivel superior pe care le adaugi acolo; subsarcinile, sarcinile recurente și sarcinile adăugate dintr-o problemă rămîn locale. Dacă este setat un filtru de categorie, noua sarcină CalDAV primește acea categorie.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Șterge sarcina CalDAV cînd sarcina asociată este ștearsă",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Doar sarcinile șterse în Super Productivity. O singură sarcină este ștearsă de pe server după ce trece perioada de anulare; mai multe sarcini selectate imediat după ce confirmi.",
-        "TWO_WAY_SYNC_NOTES": "Direcție sincronizare note / descriere",
-        "TWO_WAY_SYNC_OFF": "Dezactivat",
-        "TWO_WAY_SYNC_PULL_ONLY": "Doar preluare (citire din CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Doar trimitere (scriere în CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Sincronizare bidirecțională (experimental)",
-        "TWO_WAY_SYNC_STATUS": "Direcție sincronizare status",
-        "TWO_WAY_SYNC_TITLE": "Direcție sincronizare titlu"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>De aici poți configura Super Productivity pentru a lista sarcinile CalDAV nefinalizate pentru un anumit proiect în panoul de creare a sarcinilor din vizualizarea planificării zilnice. Acestea vor fi listate ca sugestii și vor oferi o legătură către sarcină, precum și mai multe informații despre aceasta.</p><p>În plus, poți adăuga automat și sincroniza toate sarcinile nefinalizate în lista ta de sarcini restante.</p><p>Pentru a funcționa cu Nextcloud în aplicația web, este posibil să fie nevoie să oferi permisiune pentru \"https://app.super-productivity.com\" în aplicația Nextcloud <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Descriere",
-        "LABELS": "Etichete",
-        "MARK_AS_CHECKED": "Marchează ca finalizată",
-        "STATUS": "Stare",
-        "SUMMARY": "Sumar"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDAV: Calendarul \"{{calendarName}}\" nu a fost găsit",
-        "CALENDAR_READ_ONLY": "CalDAV: Calendarul \"{{calendarName}}\" este doar pentru citire",
-        "ISSUE_NOT_FOUND": "CalDAV: Sarcina \"{{issueId}}\" pare a fi ștearsă pe server."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Adaugă ca sarcină",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "Asignat lui",
         "AT": "la",
         "ATTACHMENTS": "Atașamente",
-        "AUTHOR": "Autor",
         "CATEGORY": "Categorie",
         "COMPONENTS": "Componente",
         "DESCRIPTION": "Descriere",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "Story Points",
         "SUB_TASKS": "Subsarcini",
         "SUMMARY": "Sumar",
-        "TIME_SPENT": "Timp petrecut",
-        "TYPE": "Tip",
         "VERSION": "Versiune",
         "WORKLOG": "Jurnal de lucru"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Setează problema {{issueKey}} la <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Crearea automată a problemei a eșuat: {{errorMsg}}",
         "CONNECTION_FAILED": "Conexiunea a eșuat",
         "CONNECTION_FAILED_WITH_ERROR": "Conexiunea a eșuat: {{errorMsg}}",
@@ -611,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "De trimis",
         "TITLE": "{{providerName}}: Trimite timpul pentru ziua respectivă",
         "TOTAL_MSG": "Total de trimis: <em>{{totalTime}}</em> (probleme: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Alege starea de atribuit",
+        "CURRENT_ASSIGNEE": "Responsabil curent:",
+        "CURRENT_STATUS": "Stare curentă:",
+        "SUBMIT": "Actualizează starea",
+        "TASK_NAME": "Nume sarcină:",
+        "TITLE": "{{providerName}}: Actualizează starea"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Activitate",
@@ -867,77 +835,6 @@
       },
       "S": {
         "NOTE_ADDED": "Notiță salvată"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Deschide întotdeauna dialogul",
-        "DO_NOT": "Nu tranziționa",
-        "DONE": "Stare la finalizarea sarcinii",
-        "ENABLE": "Activează integrarea OpenProject",
-        "ENABLE_TRANSITIONS": "Activează gestionarea tranzițiilor",
-        "IN_PROGRESS": "Stare la începerea sarcinii",
-        "OPEN": "Stare la punerea în pauză a sarcinii",
-        "PROGRESS_ON_SAVE": "Progres implicit la salvare",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Selectează problema pentru a încărca tranzițiile disponibile",
-        "TRANSITION": "Gestionare tranziții"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Activitate",
-        "CURRENTLY_LOGGED": "Timp înregistrat în prezent: ",
-        "INVALID_DATE": "Valoarea întrodusă nu este o dată!",
-        "POST_TIME": "Trimite timp",
-        "STARTED": "Început",
-        "SUBMIT_TIME_FOR": "Trimite timp către OpenProject pentru",
-        "TIME_SPENT": "Timp petrecut",
-        "TITLE": "OpenProject: Trimite worklog"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Alege starea de atribuit",
-        "CURRENT_ASSIGNEE": "Responsabil curent:",
-        "CURRENT_STATUS": "Stare curentă:",
-        "PERCENTAGE_DONE": "Progres:",
-        "TASK_NAME": "Nume sarcină:",
-        "TITLE": "OpenProject: Actualizează starea"
-      },
-      "FORM": {
-        "FILTER_USER": "Filtrează numele de utilizator",
-        "HOST": "Host (ex: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Afișează dialogul de urmărire a timpului pentru raportare către OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Necesită modul de urmărire a timpului activat pentru proiectul OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Afișează dialogul de urmărire a timpului cînd subtasks sînt finalizate",
-        "PROJECT_ID": "ID proiect",
-        "PROJECT_ID_DESCRIPTION": "Poate fi găsit ca parte a URL-ului atunci cînd vizualizezi proiectul în browser.",
-        "SCOPE": "Interval",
-        "SCOPE_ALL": "Toate",
-        "SCOPE_ASSIGNED": "Atribuite mie",
-        "SCOPE_CREATED": "Create de mine",
-        "TOKEN": "Token de acces"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Aici poți configura Super Productivity să listeze pachetele de lucru OpenProject deschise. Reține că pentru a funcționa în versiunea web, probabil trebuie să configurezi CORS pe serverul OpenProject pentru a permite accesul de la app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Responsabil",
-        "ATTACHMENTS": "Atașamente",
-        "DESCRIPTION": "Descriere",
-        "MARK_AS_CHECKED": "Marchează actualizările ca verificate",
-        "STATUS": "Stare",
-        "SUMMARY": "Sumar",
-        "TYPE": "Tip",
-        "UPLOAD_ATTACHMENT": "Încarcă la sarcină"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "pachet de lucru",
-        "ISSUES_STR": "pachete de lucru"
-      },
-      "S": {
-        "ERR_NO_FILE": "Niciun fișier selectat",
-        "ERR_UNKNOWN": "OpenProject: Eroare necunoscută {{statusCode}} {{errorMsg}}. Este CORS configurat corect pentru server?",
-        "POST_TIME_SUCCESS": "OpenProject: A fost creat cu succes un interval de timp pentru {{issueTitle}}",
-        "TRANSITION": "OpenProject: Setează problema \"{{issueKey}}\" la \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Setează problema {{issueKey}} la <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Tranzițiile au fost încărcate. Folosește selecțiile de mai jos pentru a le atribui"
       }
     },
     "PLANNER": {

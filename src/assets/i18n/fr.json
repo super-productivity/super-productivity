@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Vue « {{title}} » créée"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Catégorie pour laquelle filtrer les problèmes (laissez vide pour aucun)",
-        "CALDAV_PASSWORD": "Votre mot de passe CalDav",
-        "CALDAV_RESOURCE": "Le nom de la ressource CalDav (le calendrier)",
-        "CALDAV_URL": "URL CalDav (l'URL de base)",
-        "CALDAV_USER": "Votre nom d'utilisateur CalDav",
-        "IS_ADD_SUB_TASKS": "Importer également les sous-tâches lorsqu'une tâche est ajoutée",
-        "POLL_INTERVAL_MINUTES": "Intervalle d'interrogation (minutes)",
-        "TWO_WAY_SYNC_BOTH": "Les deux (bidirectionnel)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Créer une tâche CalDAV pour chaque nouvelle tâche du projet par défaut",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Nécessite un « Projet Super Productivity par défaut » (Configuration avancée). Uniquement les tâches de premier niveau que vous y ajoutez ; les sous-tâches, les tâches récurrentes et les tâches ajoutées depuis un ticket restent locales. Si un filtre de catégorie est défini, la nouvelle tâche CalDAV reçoit cette catégorie.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Supprimer la tâche CalDAV lorsque la tâche liée est supprimée",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Uniquement les tâches supprimées dans Super Productivity. Une tâche seule est supprimée sur le serveur une fois son délai d'annulation écoulé ; plusieurs tâches sélectionnées, juste après votre confirmation.",
-        "TWO_WAY_SYNC_NOTES": "Direction de synchronisation des notes / description",
-        "TWO_WAY_SYNC_OFF": "Hors",
-        "TWO_WAY_SYNC_PULL_ONLY": "Téléchargement uniquement (lire depuis CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Envoi uniquement (écrire vers CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Synchronisation bidirectionnelle (expérimental)",
-        "TWO_WAY_SYNC_STATUS": "Direction de synchronisation du statut",
-        "TWO_WAY_SYNC_TITLE": "Direction de synchronisation du titre"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Ici, vous pouvez configurer SuperProductivity pour répertorier les tâches CalDav inachevées pour un projet spécifique dans le panneau de création de tâches de la vue de planification quotidienne. Ils seront listés comme des suggestions et fourniront un lien vers le todo ainsi que plus d'informations à ce sujet.</p> <p>En outre, vous pouvez automatiquement ajouter et synchroniser toutes les tâches inachevées dans votre backlog de tâches.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Description",
-        "LABELS": "Étiquettes",
-        "MARK_AS_CHECKED": "Marquer comme vérifié",
-        "STATUS": "Statut",
-        "SUMMARY": "Résumé"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: calendrier \"{{calendarName}}\" introuvable",
-        "CALENDAR_READ_ONLY": "CalDav: l'agenda \"{{calendarName}}\" est en lecture seule",
-        "ISSUE_NOT_FOUND": "CalDav: Todo \"{{issueId}}\" semble être supprimé sur le serveur."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Ajouter une Tâche",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "Bénéficiaire",
         "AT": "À",
         "ATTACHMENTS": "Pièces jointes",
-        "AUTHOR": "Auteur",
         "CATEGORY": "Catégorie",
         "COMPONENTS": "Composants",
         "DESCRIPTION": "Description",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "Points d'histoire",
         "SUB_TASKS": "Sous-tâches",
         "SUMMARY": "Résumé",
-        "TIME_SPENT": "Temps passé",
-        "TYPE": "Type",
         "VERSION": "Version",
         "WORKLOG": "Journal de travail"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}} : définir le ticket {{issueKey}} sur <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Échec de la création automatique du ticket : {{errorMsg}}",
         "CONNECTION_FAILED": "Échec de la connexion",
         "CONNECTION_FAILED_WITH_ERROR": "Échec de la connexion : {{errorMsg}}",
@@ -611,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "À soumettre",
         "TITLE": "{{providerName}} : soumettre le temps de la journée",
         "TOTAL_MSG": "Total à soumettre : <em>{{totalTime}}</em> (tickets : <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Choisissez le statut à attribuer",
+        "CURRENT_ASSIGNEE": "Responsable actuel :",
+        "CURRENT_STATUS": "Statut actuel :",
+        "SUBMIT": "Mise à jour du statut",
+        "TASK_NAME": "Nom de la tâche",
+        "TITLE": "{{providerName}} : Mise à jour du statut"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Activité",
@@ -867,77 +835,6 @@
       },
       "S": {
         "NOTE_ADDED": "Note sauvegardée"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Toujours ouvrir la boîte de dialogue",
-        "DO_NOT": "Ne pas transitionner",
-        "DONE": "Statut d'achèvement de la tâche",
-        "ENABLE": "Activer l'intégration Openproject",
-        "ENABLE_TRANSITIONS": "Activer la gestion de transition",
-        "IN_PROGRESS": "Statut pour le démarrage de la tâche",
-        "OPEN": "Statut pour la mise en pause de la tâche",
-        "PROGRESS_ON_SAVE": "Progression par défaut lors de la sauvegarde",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Sélectionnez un ticket pour charger les transitions disponibles",
-        "TRANSITION": "Gestion de transition"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "activité",
-        "CURRENTLY_LOGGED": "Heure actuellement connectée:",
-        "INVALID_DATE": "La valeur entrée n'est pas une date!",
-        "POST_TIME": "Heure de publication",
-        "STARTED": "commencé",
-        "SUBMIT_TIME_FOR": "Soumettre du temps à OpenProject pour",
-        "TIME_SPENT": "Temps passé",
-        "TITLE": "OpenProject : Soumettre le journal de travail"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Choisissez le statut à attribuer",
-        "CURRENT_ASSIGNEE": "Responsable actuel :",
-        "CURRENT_STATUS": "Statut actuel :",
-        "PERCENTAGE_DONE": "Avancement :",
-        "TASK_NAME": "Nom de la tâche",
-        "TITLE": "OpenProject : Mise à jour du statut"
-      },
-      "FORM": {
-        "FILTER_USER": "Nom d'utilisateur (par exemple, pour filtrer vous-même les modifications)",
-        "HOST": "Hébergeur (ex : https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Afficher la boîte de dialogue de suivi du temps à signaler à OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Nécessite l'activation du module de suivi du temps pour le projet OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Afficher la boîte de dialogue de suivi du temps lorsque les sous-tâches sont terminées",
-        "PROJECT_ID": "identifiant du projet",
-        "PROJECT_ID_DESCRIPTION": "Peut être trouvé dans l'URL, lors de la visualisation du projet dans le navigateur.",
-        "SCOPE": "Portée",
-        "SCOPE_ALL": "Tout",
-        "SCOPE_ASSIGNED": "Assigné à moi",
-        "SCOPE_CREATED": "Créé par moi",
-        "TOKEN": "Jeton d'accès"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Ici, vous pouvez configurer SuperProductivity pour répertorier les packages de travail OpenProject ouverts. Veuillez noter que pour que cela fonctionne dans le navigateur, vous devez probablement configurer CORS pour votre serveur OpenProject, pour autoriser l'accès depuis app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Cessionnaire",
-        "ATTACHMENTS": "Pièces jointes",
-        "DESCRIPTION": "La description",
-        "MARK_AS_CHECKED": "Marquer les mises à jour comme cochées",
-        "STATUS": "Statut",
-        "SUMMARY": "Résumé",
-        "TYPE": "Type",
-        "UPLOAD_ATTACHMENT": "Téléverser dans la tâche"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "Lot de travaux",
-        "ISSUES_STR": "lots de travaux"
-      },
-      "S": {
-        "ERR_NO_FILE": "Aucun fichier sélectionné",
-        "ERR_UNKNOWN": "OpenProject : erreur inconnue {{statusCode}} {{errorMsg}}. CORS est-il correctement configuré pour le serveur ?",
-        "POST_TIME_SUCCESS": "OpenProject : entrée de temps créée avec succès pour {{issueTitle}}",
-        "TRANSITION": "OpenProject : définir le ticket \"{{issueKey}}\" sur \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject : définir le ticket {{issueKey}} sur <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Transitions chargées. Utilisez les sélections ci-dessous pour les attribuer"
       }
     },
     "PLANNER": {

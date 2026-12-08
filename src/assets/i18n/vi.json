@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Đã tạo chế độ xem \"{{title}}\""
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Danh mục để lọc sự cố (để trống nếu không cần)",
-        "CALDAV_PASSWORD": "Mật khẩu CalDAV của bạn",
-        "CALDAV_RESOURCE": "Tên tài nguyên CalDAV (lịch)",
-        "CALDAV_URL": "URL CalDAV (URL cơ sở)",
-        "CALDAV_USER": "Tên người dùng CalDAV của bạn",
-        "IS_ADD_SUB_TASKS": "Nhập cả công việc con khi thêm công việc",
-        "POLL_INTERVAL_MINUTES": "Khoảng thời gian kiểm tra (phút)",
-        "TWO_WAY_SYNC_BOTH": "Cả hai (hai chiều)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Tạo một công việc CalDAV cho mỗi công việc mới trong dự án mặc định",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Cần có \"Dự án Super Productivity mặc định\" (Cấu hình nâng cao). Chỉ áp dụng cho công việc cấp cao nhất bạn thêm vào đó; công việc con, công việc lặp lại và công việc được thêm từ sự cố vẫn ở cục bộ. Nếu đã đặt bộ lọc danh mục, công việc CalDAV mới sẽ nhận danh mục đó.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Xóa công việc CalDAV khi công việc liên kết bị xóa",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Chỉ áp dụng cho công việc bị xóa trong Super Productivity. Một công việc đơn lẻ sẽ bị xóa trên máy chủ khi hết thời gian hoàn tác; nhiều công việc được chọn sẽ bị xóa ngay sau khi bạn xác nhận.",
-        "TWO_WAY_SYNC_NOTES": "Hướng đồng bộ ghi chú / mô tả",
-        "TWO_WAY_SYNC_OFF": "Tắt",
-        "TWO_WAY_SYNC_PULL_ONLY": "Chỉ kéo (đọc từ CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Chỉ đẩy (ghi vào CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Đồng bộ hai chiều (thử nghiệm)",
-        "TWO_WAY_SYNC_STATUS": "Hướng đồng bộ trạng thái",
-        "TWO_WAY_SYNC_TITLE": "Hướng đồng bộ tiêu đề"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Tại đây bạn có thể cấu hình Super Productivity để liệt kê các công việc CalDAV chưa hoàn thành cho một dự án cụ thể trong bảng tạo công việc ở chế độ xem lên kế hoạch hàng ngày. Chúng sẽ được liệt kê làm gợi ý và cung cấp liên kết đến công việc cũng như thêm thông tin về nó.</p><p>Ngoài ra, bạn có thể tự động thêm và đồng bộ tất cả công việc chưa hoàn thành vào tồn đọng công việc của bạn.</p><p>Để hoạt động với Nextcloud trong ứng dụng web, bạn có thể cần cho phép \"https://app.super-productivity.com\" trong ứng dụng Nextcloud <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Mô tả",
-        "LABELS": "Nhãn",
-        "MARK_AS_CHECKED": "Đánh dấu đã kiểm tra",
-        "STATUS": "Trạng thái",
-        "SUMMARY": "Tóm tắt"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDAV: Lịch \"{{calendarName}}\" không tìm thấy",
-        "CALENDAR_READ_ONLY": "CalDAV: Lịch \"{{calendarName}}\" chỉ đọc",
-        "ISSUE_NOT_FOUND": "CalDAV: Công việc \"{{issueId}}\" có vẻ đã bị xóa trên máy chủ."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Thêm làm công việc",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "Người được giao",
         "AT": "lúc",
         "ATTACHMENTS": "Tệp đính kèm",
-        "AUTHOR": "Tác giả",
         "CATEGORY": "Danh mục",
         "COMPONENTS": "Thành phần",
         "DESCRIPTION": "Mô tả",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "Điểm story",
         "SUB_TASKS": "Công việc con",
         "SUMMARY": "Tóm tắt",
-        "TIME_SPENT": "Thời gian đã dùng",
-        "TYPE": "Loại",
         "VERSION": "Phiên bản",
         "WORKLOG": "Nhật ký làm việc"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Đã đặt {{issueKey}} thành <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Tự động tạo sự cố thất bại: {{errorMsg}}",
         "CONNECTION_FAILED": "Kết nối thất bại",
         "CONNECTION_FAILED_WITH_ERROR": "Kết nối thất bại: {{errorMsg}}",
@@ -611,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "Sẽ gửi",
         "TITLE": "{{providerName}}: Gửi thời gian trong ngày",
         "TOTAL_MSG": "Tổng cần gửi: <em>{{totalTime}}</em> (sự cố: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Chọn trạng thái",
+        "CURRENT_ASSIGNEE": "Người được giao:",
+        "CURRENT_STATUS": "Trạng thái:",
+        "SUBMIT": "Cập nhật trạng thái",
+        "TASK_NAME": "Tên việc:",
+        "TITLE": "{{providerName}}: Cập nhật trạng thái"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Hoạt động",
@@ -867,77 +835,6 @@
       },
       "S": {
         "NOTE_ADDED": "Đã lưu ghi chú"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Luôn mở hộp thoại",
-        "DO_NOT": "Không chuyển",
-        "DONE": "Trạng thái hoàn thành",
-        "ENABLE": "Bật OpenProject",
-        "ENABLE_TRANSITIONS": "Bật chuyển trạng thái",
-        "IN_PROGRESS": "Trạng thái bắt đầu",
-        "OPEN": "Trạng thái tạm dừng",
-        "PROGRESS_ON_SAVE": "Tiến độ mặc định khi lưu",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Chọn sự cố để tải chuyển trạng thái",
-        "TRANSITION": "Xử lý chuyển trạng thái"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Hoạt động",
-        "CURRENTLY_LOGGED": "Đã ghi: ",
-        "INVALID_DATE": "Không phải ngày!",
-        "POST_TIME": "Đăng thời gian",
-        "STARTED": "Bắt đầu",
-        "SUBMIT_TIME_FOR": "Gửi lên OpenProject cho",
-        "TIME_SPENT": "Đã dùng",
-        "TITLE": "OpenProject: Gửi nhật ký"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Chọn trạng thái",
-        "CURRENT_ASSIGNEE": "Người được giao:",
-        "CURRENT_STATUS": "Trạng thái:",
-        "PERCENTAGE_DONE": "Tiến độ:",
-        "TASK_NAME": "Tên việc:",
-        "TITLE": "OpenProject: Cập nhật trạng thái"
-      },
-      "FORM": {
-        "FILTER_USER": "Lọc tên",
-        "HOST": "Máy chủ (ví dụ: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Hiện hộp thoại báo cáo OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Yêu cầu bật module theo dõi thời gian",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Hiện hộp thoại khi việc con hoàn thành",
-        "PROJECT_ID": "ID dự án",
-        "PROJECT_ID_DESCRIPTION": "Tìm thấy trong URL khi xem dự án.",
-        "SCOPE": "Phạm vi",
-        "SCOPE_ALL": "Tất cả",
-        "SCOPE_ASSIGNED": "Giao cho tôi",
-        "SCOPE_CREATED": "Tôi tạo",
-        "TOKEN": "Token truy cập"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Cấu hình Super Productivity để liệt kê gói công việc OpenProject. Có thể cần cấu hình CORS.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Người được giao",
-        "ATTACHMENTS": "Tệp đính kèm",
-        "DESCRIPTION": "Mô tả",
-        "MARK_AS_CHECKED": "Đánh dấu đã kiểm tra",
-        "STATUS": "Trạng thái",
-        "SUMMARY": "Tóm tắt",
-        "TYPE": "Loại",
-        "UPLOAD_ATTACHMENT": "Tải lên việc"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "gói công việc",
-        "ISSUES_STR": "gói công việc"
-      },
-      "S": {
-        "ERR_NO_FILE": "Chưa chọn tệp",
-        "ERR_UNKNOWN": "OpenProject: Lỗi {{statusCode}} {{errorMsg}}. CORS đã cấu hình?",
-        "POST_TIME_SUCCESS": "OpenProject: Đã tạo mục cho {{issueTitle}}",
-        "TRANSITION": "OpenProject: Đã đặt \"{{issueKey}}\" thành \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Đã đặt {{issueKey}} thành <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Đã tải chuyển trạng thái."
       }
     },
     "PLANNER": {
