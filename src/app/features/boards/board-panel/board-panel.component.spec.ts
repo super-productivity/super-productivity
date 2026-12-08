@@ -15,10 +15,10 @@ import { TaskService } from '../../tasks/task.service';
 import { MatDialog } from '@angular/material/dialog';
 import { BehaviorSubject, of, ReplaySubject } from 'rxjs';
 import {
-  TranslateLoader,
-  TranslateModule,
   TranslateNoOpLoader,
   TranslateService,
+  provideTranslateService,
+  provideTranslateLoader,
 } from '@ngx-translate/core';
 import { provideMockStore } from '@ngrx/store/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
@@ -192,13 +192,9 @@ describe('BoardPanelComponent - Backlog Feature', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [
-        BoardPanelComponent,
-        TranslateModule.forRoot({
-          loader: { provide: TranslateLoader, useClass: TranslateNoOpLoader },
-        }),
-      ],
+      imports: [BoardPanelComponent],
       providers: [
+        provideTranslateService({ loader: provideTranslateLoader(TranslateNoOpLoader) }),
         ...PLANNER_TASK_PROVIDERS,
         provideMockStore({}),
         provideMockActions(() => actions$),
@@ -432,13 +428,9 @@ describe('BoardPanelComponent - Hidden Project Backlog', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [
-        BoardPanelComponent,
-        TranslateModule.forRoot({
-          loader: { provide: TranslateLoader, useClass: TranslateNoOpLoader },
-        }),
-      ],
+      imports: [BoardPanelComponent],
       providers: [
+        provideTranslateService({ loader: provideTranslateLoader(TranslateNoOpLoader) }),
         ...PLANNER_TASK_PROVIDERS,
         provideMockStore({}),
         provideMockActions(() => actions$),
@@ -523,13 +515,9 @@ describe('BoardPanelComponent - Tag match mode, sort, inline-create computeds', 
     };
 
     await TestBed.configureTestingModule({
-      imports: [
-        BoardPanelComponent,
-        TranslateModule.forRoot({
-          loader: { provide: TranslateLoader, useClass: TranslateNoOpLoader },
-        }),
-      ],
+      imports: [BoardPanelComponent],
       providers: [
+        provideTranslateService({ loader: provideTranslateLoader(TranslateNoOpLoader) }),
         ...PLANNER_TASK_PROVIDERS,
         provideMockStore({}),
         provideMockActions(() => actions$),
@@ -986,13 +974,9 @@ describe('BoardPanelComponent - drop()', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [
-        BoardPanelComponent,
-        TranslateModule.forRoot({
-          loader: { provide: TranslateLoader, useClass: TranslateNoOpLoader },
-        }),
-      ],
+      imports: [BoardPanelComponent],
       providers: [
+        provideTranslateService({ loader: provideTranslateLoader(TranslateNoOpLoader) }),
         ...PLANNER_TASK_PROVIDERS,
         // The done group's collapsible animates.
         provideNoopAnimations(),
@@ -2426,13 +2410,9 @@ describe('BoardPanelComponent - add button lookup', () => {
     panel: Partial<BoardPanelCfg> = {},
   ): Promise<ComponentFixture<BoardPanelComponent>> => {
     await TestBed.configureTestingModule({
-      imports: [
-        BoardPanelComponent,
-        TranslateModule.forRoot({
-          loader: { provide: TranslateLoader, useClass: TranslateNoOpLoader },
-        }),
-      ],
+      imports: [BoardPanelComponent],
       providers: [
+        provideTranslateService({ loader: provideTranslateLoader(TranslateNoOpLoader) }),
         ...PLANNER_TASK_PROVIDERS,
         provideMockStore({}),
         provideMockActions(() => new ReplaySubject(1)),

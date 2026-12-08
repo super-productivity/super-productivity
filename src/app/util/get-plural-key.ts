@@ -19,7 +19,8 @@ export const getPluralKey = (
   count: number,
   keyPrefix: string,
 ): string => {
-  const locale = translateService.currentLang || translateService.defaultLang || 'en';
+  const locale =
+    translateService.getCurrentLang() || translateService.getFallbackLang() || 'en';
   const category = new Intl.PluralRules(locale).select(count).toUpperCase();
   const specificKey = `${keyPrefix}.${category}`;
 

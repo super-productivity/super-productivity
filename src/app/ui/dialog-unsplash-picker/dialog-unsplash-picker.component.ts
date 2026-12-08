@@ -16,7 +16,7 @@ import { Subject } from 'rxjs';
 import { debounceTime, distinctUntilChanged, switchMap, takeUntil } from 'rxjs/operators';
 import { UnsplashPhoto, UnsplashService } from '../../core/unsplash/unsplash.service';
 import { GlobalThemeService } from '../../core/theme/global-theme.service';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../t.const';
 
 @Component({
@@ -30,7 +30,7 @@ import { T } from '../../t.const';
     MatLabel,
     MatInput,
     MatProgressSpinner,
-    TranslateModule,
+    TranslatePipe,
   ],
   templateUrl: './dialog-unsplash-picker.component.html',
   styleUrls: ['./dialog-unsplash-picker.component.scss'],

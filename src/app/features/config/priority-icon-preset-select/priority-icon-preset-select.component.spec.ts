@@ -3,7 +3,7 @@ import { Component, signal } from '@angular/core';
 import { FormControl, FormGroup } from '@angular/forms';
 import { FormlyFieldConfig, FormlyModule, provideFormlyConfig } from '@ngx-formly/core';
 import { FormlyMaterialModule } from '@ngx-formly/material';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import {
   PRIORITY_ICON_PRESET_SELECT_FORMLY_CONFIG,
@@ -42,10 +42,9 @@ describe('PriorityIconPresetSelectComponent', () => {
       imports: [
         PriorityIconPresetSelectComponent,
         FormlyModule.forRoot(),
-        TranslateModule.forRoot(),
         NoopAnimationsModule,
       ],
-      providers: [GLOBAL_CONFIG_MOCK],
+      providers: [provideTranslateService(), GLOBAL_CONFIG_MOCK],
     }).compileComponents();
 
     fixture = TestBed.createComponent(PriorityIconPresetSelectComponent);
@@ -123,10 +122,10 @@ describe('PriorityIconPresetSelectComponent in the tasks settings form', () => {
         PresetFormHostComponent,
         FormlyModule.forRoot(),
         FormlyMaterialModule,
-        TranslateModule.forRoot(),
         NoopAnimationsModule,
       ],
       providers: [
+        provideTranslateService(),
         GLOBAL_CONFIG_MOCK,
         provideFormlyConfig(PRIORITY_ICON_PRESET_SELECT_FORMLY_CONFIG),
       ],

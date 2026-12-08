@@ -3,7 +3,7 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { selectTaskEntities } from '../store/task.selectors';
 import { By } from '@angular/platform-browser';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { DialogViewArchivedTaskComponent } from './dialog-view-archived-task.component';
 import { RestoreArchivedTaskService } from '../restore-archived-task.service';
 import { NavigateToTaskService } from '../../../core-ui/navigate-to-task/navigate-to-task.service';
@@ -65,8 +65,9 @@ describe('DialogViewArchivedTaskComponent', () => {
     );
 
     await TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot(), DialogViewArchivedTaskComponent],
+      imports: [DialogViewArchivedTaskComponent],
       providers: [
+        provideTranslateService(),
         { provide: MAT_DIALOG_DATA, useValue: { task } },
         { provide: MatDialogRef, useValue: dialogRef },
         { provide: MatDialog, useValue: {} },

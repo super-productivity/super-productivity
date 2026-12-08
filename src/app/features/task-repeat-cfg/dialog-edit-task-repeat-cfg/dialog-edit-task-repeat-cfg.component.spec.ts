@@ -11,7 +11,7 @@ import { MatFormFieldHarness } from '@angular/material/form-field/testing';
 import { MatSelectHarness } from '@angular/material/select/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { provideMockStore } from '@ngrx/store/testing';
 import { Observable, of, Subject } from 'rxjs';
 import { ReactiveFormsModule } from '@angular/forms';
@@ -149,12 +149,12 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
         MatDialogModule,
         MatNativeDateModule,
         NoopAnimationsModule,
-        TranslateModule.forRoot(),
         FormlyConfigModule,
         ReactiveFormsModule,
       ],
       schemas: [NO_ERRORS_SCHEMA],
       providers: [
+        provideTranslateService(),
         provideRouter([]),
         provideMockStore(),
         { provide: MatDialogRef, useValue: mockDialogRef },

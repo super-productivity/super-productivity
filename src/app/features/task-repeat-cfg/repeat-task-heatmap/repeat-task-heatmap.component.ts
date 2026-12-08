@@ -20,7 +20,7 @@ import {
 } from '../../../ui/heatmap/heatmap.component';
 import { T } from '../../../t.const';
 import { getDbDateStr } from '../../../util/get-db-date-str';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { calcRepeatTaskSeriesTimeSpent } from '../calc-repeat-task-series-time-spent.util';
 import { msToString } from '../../../ui/duration/ms-to-string.pipe';
 @Component({
@@ -29,7 +29,7 @@ import { msToString } from '../../../ui/duration/ms-to-string.pipe';
   styleUrls: ['./repeat-task-heatmap.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
-  imports: [HeatmapComponent, TranslateModule],
+  imports: [HeatmapComponent, TranslatePipe],
 })
 export class RepeatTaskHeatmapComponent {
   readonly T = T;

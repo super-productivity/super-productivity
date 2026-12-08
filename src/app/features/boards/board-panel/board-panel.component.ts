@@ -411,7 +411,7 @@ export class BoardPanelComponent implements TaskCardList, ViewTaskListHost {
   // The UI language, like the task lists' sort, so a saved view sorts titles
   // like the list it came from.
   private readonly _collator = new Intl.Collator(
-    this._injector.get(TranslateService).currentLang || undefined,
+    this._injector.get(TranslateService).getCurrentLang() || undefined,
     { sensitivity: 'base', numeric: true },
   );
 

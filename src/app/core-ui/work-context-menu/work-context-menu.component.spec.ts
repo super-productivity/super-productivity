@@ -13,7 +13,7 @@ import { SnackService } from '../../core/snack/snack.service';
 import { WorkContextMarkdownService } from '../../features/work-context/work-context-markdown.service';
 import { ShareService } from '../../core/share/share.service';
 import { Store } from '@ngrx/store';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { WorkContextType } from '../../features/work-context/work-context.model';
 import { DialogCompleteResolveTasksComponent } from '../../features/project/dialog-complete-resolve-tasks/dialog-complete-resolve-tasks.component';
 import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.component';
@@ -145,8 +145,9 @@ describe('WorkContextMenuComponent', () => {
     });
 
     TestBed.configureTestingModule({
-      imports: [HostComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [HostComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideRouter([]),
         { provide: ProjectService, useValue: mockProjectService },
         { provide: WorkContextService, useValue: mockWorkContextService },
