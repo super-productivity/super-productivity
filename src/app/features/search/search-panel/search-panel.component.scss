@@ -47,6 +47,51 @@
   }
 }
 
+// Phones put the chip on its own row, under the input.
+.scope-row {
+  padding: var(--s) var(--s2) 0;
+}
+
+.scope-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-half);
+  max-width: 40%;
+  padding: var(--s-half) var(--s);
+  border: 1px solid var(--divider-color);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-color-muted);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+
+  .scope-label {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &:hover {
+    background: var(--state-hover);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  &.is-scoped {
+    color: var(--text-color);
+  }
+
+  .scope-row & {
+    max-width: 100%;
+  }
+}
+
 .search-panel-hint {
   margin: 0;
   padding: var(--s2);

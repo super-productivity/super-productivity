@@ -56,6 +56,15 @@ describe('MentionConfigService', () => {
     expect(titlesFor(cfg, '+')).toContain('Hidden');
   });
 
+  it('offers only +project and #tag in search, and a pick inserts no text', async () => {
+    const cfg = await firstValueFrom(service.searchMentionConfig$);
+
+    expect((cfg.mentions ?? []).map((m) => m.triggerChar).sort()).toEqual(['#', '+']);
+    for (const mention of cfg.mentions ?? []) {
+      expect(mention.mentionSelect?.({ title: 'Hidden' }, mention.triggerChar)).toBe('');
+    }
+  });
+
   it('offers recurrence phrases only for the add task bar due-date trigger', async () => {
     const titleEditCfg = await firstValueFrom(service.mentionConfig$);
     const addTaskBarCfg = await firstValueFrom(service.addTaskBarMentionConfig$);

@@ -8,6 +8,8 @@ export const SEARCH = {
   /** The "Done and archived · N" divider; selecting it shows that work. */
   DONE_TOGGLE: 'search-panel .done-toggle',
   HINT: 'search-panel .search-panel-hint',
+  /** "Everywhere" or "In <project or tag>"; selecting it switches. */
+  SCOPE_CHIP: 'search-panel .scope-chip',
 } as const;
 
 /**

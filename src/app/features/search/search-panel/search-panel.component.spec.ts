@@ -3,7 +3,7 @@ import { signal, WritableSignal } from '@angular/core';
 import { Router } from '@angular/router';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { provideTranslateService } from '@ngx-translate/core';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { SearchItemRow, SearchPanelComponent, SearchRow } from './search-panel.component';
 import { TaskService } from '../../tasks/task.service';
 import { TaskArchiveOrchestratorService } from '../../tasks/task-archive-orchestrator.service';
@@ -13,6 +13,7 @@ import { NoteService } from '../../note/note.service';
 import { ProjectService } from '../../project/project.service';
 import { TagService } from '../../tag/tag.service';
 import { MenuTreeService } from '../../menu-tree/menu-tree.service';
+import { MentionConfigService } from '../../tasks/mention-config.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { NavigateToTaskService } from '../../../core-ui/navigate-to-task/navigate-to-task.service';
 import { Task } from '../../tasks/task.model';
@@ -80,7 +81,7 @@ describe('SearchPanelComponent', () => {
     dialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
     navigateToTask = jasmine.createSpyObj('NavigateToTaskService', ['navigate']);
     navigateToTask.navigate.and.resolveTo(true);
-    router = jasmine.createSpyObj('Router', ['navigate']);
+    router = jasmine.createSpyObj('Router', ['navigate'], { url: '/tag/TODAY/tasks' });
     router.navigate.and.resolveTo(true);
     layoutService = jasmine.createSpyObj('LayoutService', ['toggleNotes'], {
       isShowNotes: signal(false),
@@ -116,6 +117,10 @@ describe('SearchPanelComponent', () => {
         {
           provide: MenuTreeService,
           useValue: { projectFolderMap, tagFolderMap: signal(new Map()) },
+        },
+        {
+          provide: MentionConfigService,
+          useValue: { searchMentionConfig$: of({ mentions: [] }) },
         },
       ],
     })
@@ -443,6 +448,95 @@ describe('SearchPanelComponent', () => {
       type('meeting');
       expect(itemRows().length).toBe(50);
       expect(ids()).toContain('gone');
+    }));
+  });
+  describe('scope (#11872, #7665)', () => {
+    const setUrl = (url: string): void => {
+      (
+        Object.getOwnPropertyDescriptor(router, 'url')!.get as jasmine.Spy
+      ).and.returnValue(url);
+    };
+
+    beforeEach(() => {
+      projectList$.next([createProject({ id: 'proj-1', title: 'Work' })]);
+      tags$.next([createTag({ id: 'tag-1', title: 'Home' })]);
+      allTasks$.next([
+        createTask({ id: 'w', title: 'Plan trip', projectId: 'proj-1', tagIds: [] }),
+        createTask({
+          id: 'h',
+          title: 'Plan dinner',
+          projectId: undefined,
+          tagIds: ['tag-1'],
+        }),
+      ]);
+    });
+
+    it('searches everywhere by default, and offers the project open behind', fakeAsync(() => {
+      setUrl('/project/proj-1/tasks');
+      create();
+      type('plan');
+      expect(component.scope()).toBeNull();
+      expect(component.contextScope()).toEqual(
+        jasmine.objectContaining({ type: 'PROJECT', id: 'proj-1', title: 'Work' }),
+      );
+      expect(ids().sort()).toEqual(['h', 'w']);
+
+      const input = document.createElement('input');
+      component.toggleScope(input);
+      tick();
+      expect(ids()).toEqual(['w']);
+      component.toggleScope(input);
+      tick();
+      expect(ids().sort()).toEqual(['h', 'w']);
+    }));
+
+    it('offers no scope on Today', fakeAsync(() => {
+      setUrl('/tag/TODAY/tasks');
+      create();
+      expect(component.contextScope()).toBeNull();
+    }));
+
+    it('narrows to a #tag picked from the list', fakeAsync(() => {
+      create();
+      type('plan');
+      component.onScopePicked({ id: 'tag-1', title: 'Home' });
+      tick();
+      expect(component.scope()).toEqual(
+        jasmine.objectContaining({ type: 'TAG', id: 'tag-1' }),
+      );
+      expect(ids()).toEqual(['h']);
+    }));
+
+    it('removes the scope with Backspace at the start of the input', fakeAsync(() => {
+      create();
+      component.onScopePicked({ id: 'proj-1', title: 'Work' });
+      const input = document.createElement('input');
+      input.value = 'plan';
+      input.setSelectionRange(0, 0);
+      const backspace = new KeyboardEvent('keydown', {
+        key: 'Backspace',
+        cancelable: true,
+      });
+      Object.defineProperty(backspace, 'target', { value: input });
+
+      component.onKeydown(backspace);
+
+      expect(component.scope()).toBeNull();
+      expect(backspace.defaultPrevented).toBeTrue();
+    }));
+
+    it('leaves the keys to the open +project list, and does not search the token', fakeAsync(() => {
+      create();
+      type('plan +Wo');
+      component.isMentionListShown.set(true);
+      tick();
+      expect(ids().sort()).toEqual(['h', 'w']);
+
+      component.onKeydown(key('ArrowDown'));
+      component.onKeydown(key('Enter'));
+      tick();
+      expect(component.activeIndex()).toBe(0);
+      expect(dialogRef.close).not.toHaveBeenCalled();
     }));
   });
 });

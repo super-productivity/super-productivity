@@ -119,6 +119,18 @@ export class MentionConfigService {
     shareReplay({ bufferSize: 1, refCount: true }),
   );
 
+  // Search: `+project` and `#tag` narrow the search. Picking one sets the
+  // search scope, so it removes the typed token instead of completing it.
+  readonly searchMentionConfig$: Observable<MentionConfig> = this.mentionConfig$.pipe(
+    map((cfg) => ({
+      ...cfg,
+      mentions: (cfg.mentions ?? [])
+        .filter((m) => m.triggerChar === '+' || m.triggerChar === '#')
+        .map((m) => ({ ...m, mentionSelect: () => '' })),
+    })),
+    shareReplay({ bufferSize: 1, refCount: true }),
+  );
+
   // Task creation: the due-date trigger also offers recurrence phrases.
   readonly addTaskBarMentionConfig$: Observable<MentionConfig> = this._sources$.pipe(
     map(([cfg, tags, projects]) => buildMentionConfig(cfg, tags, projects, true)),

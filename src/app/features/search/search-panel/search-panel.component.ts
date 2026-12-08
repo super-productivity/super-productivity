@@ -11,6 +11,7 @@ import {
   viewChildren,
 } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { NgTemplateOutlet } from '@angular/common';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { MatIconButton } from '@angular/material/button';
@@ -37,7 +38,13 @@ import { ProjectService } from '../../project/project.service';
 import { TagService } from '../../tag/tag.service';
 import { TODAY_TAG } from '../../tag/tag.const';
 import { MenuTreeService } from '../../menu-tree/menu-tree.service';
-import { SearchItem } from '../search.model';
+import { MentionConfigService } from '../../tasks/mention-config.service';
+import { MentionDirective } from '../../../ui/mentions/mention.directive';
+import { MentionItem } from '../../../ui/mentions/mention-types';
+import { SelectOptionRowComponent } from '../../../ui/select-option-row/select-option-row.component';
+import { Project } from '../../project/project.model';
+import { Tag } from '../../tag/tag.model';
+import { SearchItem, SearchScope } from '../search.model';
 import {
   getMatchSnippet,
   HighlightSegment,
@@ -47,6 +54,7 @@ import {
 } from '../search-match.util';
 import { buildSearchResults, SearchHit } from '../search-results.util';
 import {
+  getContextColor,
   mapDeletedEntriesToSearchItems,
   mapNotesToSearchItems,
   mapProjectsToSearchItems,
@@ -81,6 +89,27 @@ export interface SearchDoneToggleRow {
 export type SearchRow = SearchItemRow | SearchDoneToggleRow;
 
 const DONE_TOGGLE_KEY = 'done-toggle';
+
+/** A project or tag page, minus Today, offers to search only there. */
+const getContextRoute = (
+  url: string,
+): { type: SearchScope['type']; id: string } | null => {
+  const match = /^\/(project|tag)\/([^/?#]+)/.exec(url);
+  if (!match || (match[1] === 'tag' && match[2] === TODAY_TAG.id)) {
+    return null;
+  }
+  return { type: match[1] === 'project' ? 'PROJECT' : 'TAG', id: match[2] };
+};
+
+const toScope = (type: SearchScope['type'], ctx: Project | Tag): SearchScope => ({
+  type,
+  id: ctx.id,
+  title: ctx.title,
+  color: getContextColor(ctx),
+});
+
+/** The `+project` or `#tag` token being typed at the end of the query. */
+const TRAILING_TOKEN = /(^|\s)[+#]\S*$/;
 
 const getItemIcon = (item: SearchItem): string => {
   if (item.isProject) return 'list';
@@ -127,6 +156,9 @@ const toItemRow = (
     ShortPlannedAtPipe,
     LocalDateStrPipe,
     ShortDate2Pipe,
+    MentionDirective,
+    SelectOptionRowComponent,
+    NgTemplateOutlet,
   ],
 })
 export class SearchPanelComponent {
@@ -144,13 +176,54 @@ export class SearchPanelComponent {
   private _projectService = inject(ProjectService);
   private _tagService = inject(TagService);
   private _menuTreeService = inject(MenuTreeService);
+  private _mentionConfigService = inject(MentionConfigService);
 
   readonly T = T;
   readonly isXs = this._layoutService.isXs;
   readonly isTouch = isTouchActive;
 
   readonly queryText = signal('');
-  private readonly _query = computed(() => parseSearchQuery(this.queryText()));
+  /** While `+project` or `#tag` is being typed, the token is not searched for. */
+  readonly isMentionListShown = signal(false);
+  private readonly _query = computed(() =>
+    parseSearchQuery(
+      this.isMentionListShown()
+        ? this.queryText().replace(TRAILING_TOKEN, '')
+        : this.queryText(),
+    ),
+  );
+
+  private _projects = toSignal(this._projectService.list$, { initialValue: [] });
+  private _tags = toSignal(this._tagService.tags$, { initialValue: [] });
+  private readonly _contextRoute = getContextRoute(this._router.url);
+
+  /** The project or tag open behind the panel, which the chip can narrow to. */
+  readonly contextScope = computed<SearchScope | null>(() => {
+    const route = this._contextRoute;
+    if (!route) {
+      return null;
+    }
+    const ctx =
+      route.type === 'PROJECT'
+        ? this._projects().find((p) => p.id === route.id)
+        : this._tags().find((t) => t.id === route.id);
+    return ctx ? toScope(route.type, ctx) : null;
+  });
+
+  /** `null`: everywhere, the default. */
+  readonly scope = signal<SearchScope | null>(null);
+
+  readonly searchMentionConfig = toSignal(
+    this._mentionConfigService.searchMentionConfig$,
+    { initialValue: { mentions: [] } },
+  );
+  readonly folderPaths = computed(
+    () =>
+      new Map([
+        ...this._menuTreeService.projectFolderMap(),
+        ...this._menuTreeService.tagFolderMap(),
+      ]),
+  );
 
   private readonly _rowEls = viewChildren<ElementRef<HTMLElement>>('rowEl');
 
@@ -223,7 +296,7 @@ export class SearchPanelComponent {
   ]);
 
   readonly results = computed(() =>
-    buildSearchResults(this._items(), this._query(), null),
+    buildSearchResults(this._items(), this._query(), this.scope()),
   );
 
   /** `null` until toggled: then done work shows only when nothing else matches. */
@@ -259,7 +332,10 @@ export class SearchPanelComponent {
    * archive arrives, a sync lands), the active row stays the same row.
    */
   readonly activeIndex = linkedSignal<{ rows: SearchRow[]; text: string }, number>({
-    source: () => ({ rows: this.rows(), text: this._query().text }),
+    source: () => ({
+      rows: this.rows(),
+      text: `${this.scope()?.id ?? ''}:${this._query().text}`,
+    }),
     computation: ({ rows, text }, previous) => {
       if (previous && previous.source.text === text) {
         const activeKey = previous.source.rows[previous.value]?.key;
@@ -290,10 +366,21 @@ export class SearchPanelComponent {
   }
 
   onKeydown(ev: KeyboardEvent): void {
-    if (ev.isComposing) {
+    // The `+project` / `#tag` list handles its own keys.
+    if (ev.isComposing || ev.defaultPrevented || this.isMentionListShown()) {
       return;
     }
-    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+    const input = ev.target as HTMLInputElement;
+    if (
+      ev.key === 'Backspace' &&
+      this.scope() &&
+      input.selectionStart === 0 &&
+      input.selectionEnd === 0
+    ) {
+      // Backspace at the start removes the scope, as it would a typed token.
+      ev.preventDefault();
+      this.scope.set(null);
+    } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
       ev.preventDefault();
       this._moveActive(ev.key === 'ArrowDown' ? 1 : -1);
     } else if (ev.key === 'Enter') {
@@ -302,6 +389,25 @@ export class SearchPanelComponent {
       if (row) {
         void this.selectRow(row);
       }
+    }
+  }
+
+  toggleScope(inputEl: HTMLInputElement): void {
+    this.scope.set(this.scope() ? null : this.contextScope());
+    inputEl.focus();
+  }
+
+  /** A `+project` or `#tag` picked from the list narrows the search to it. */
+  onScopePicked(item: MentionItem | string): void {
+    if (typeof item === 'string') {
+      return;
+    }
+    const project = this._projects().find((p) => p.id === item.id);
+    const tag = project ? undefined : this._tags().find((t) => t.id === item.id);
+    if (project) {
+      this.scope.set(toScope('PROJECT', project));
+    } else if (tag) {
+      this.scope.set(toScope('TAG', tag));
     }
   }
 

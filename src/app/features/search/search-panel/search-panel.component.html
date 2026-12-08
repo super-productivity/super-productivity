@@ -11,6 +11,7 @@
     </button>
   } @else {
     <mat-icon class="search-icon">search</mat-icon>
+    <ng-container *ngTemplateOutlet="scopeChip"></ng-container>
   }
   <input
     #inputEl
@@ -26,6 +27,10 @@
     [attr.aria-label]="T.F.SEARCH_BAR.PLACEHOLDER | translate"
     [placeholder]="T.F.SEARCH_BAR.PLACEHOLDER | translate"
     [value]="queryText()"
+    [mentionConfig]="searchMentionConfig()"
+    [mentionListTemplate]="mentionListTemplate"
+    (itemSelected)="onScopePicked($event)"
+    (listShownChange)="isMentionListShown.set($event)"
     (input)="onInput($event)"
     (keydown)="onKeydown($event)"
   />
@@ -42,6 +47,49 @@
     </button>
   }
 </div>
+
+@if (isXs() && (scope() || contextScope())) {
+  <div class="scope-row">
+    <ng-container *ngTemplateOutlet="scopeChip"></ng-container>
+  </div>
+}
+
+<ng-template #scopeChip>
+  @if (scope() || contextScope()) {
+    <button
+      type="button"
+      class="scope-chip"
+      [class.is-scoped]="!!scope()"
+      [attr.aria-pressed]="!!scope()"
+      [title]="T.F.SEARCH_BAR.SCOPE_TOGGLE | translate"
+      (click)="toggleScope(inputEl)"
+    >
+      @if (scope(); as s) {
+        <span
+          class="dot"
+          [style.background-color]="s.color || null"
+        ></span>
+        <span class="scope-label">{{
+          T.F.SEARCH_BAR.SCOPE_IN | translate: { title: s.title }
+        }}</span>
+      } @else {
+        <span class="scope-label">{{ T.F.SEARCH_BAR.SCOPE_EVERYWHERE | translate }}</span>
+      }
+    </button>
+  }
+</ng-template>
+
+<ng-template
+  #mentionListTemplate
+  let-item="item"
+>
+  <select-option-row
+    [title]="item.title"
+    [icon]="item.icon"
+    [color]="item.color"
+    [folderPath]="folderPaths().get(item.id)"
+  ></select-option-row>
+</ng-template>
 
 @if (isQueryEmpty()) {
   <p class="search-panel-hint">

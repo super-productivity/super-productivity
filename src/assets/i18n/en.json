@@ -1067,6 +1067,9 @@
       "PLACEHOLDER": "Search for tasks, notes, projects or tags",
       "PROJECT": "Project",
       "RESULTS": "Search results",
+      "SCOPE_EVERYWHERE": "Everywhere",
+      "SCOPE_IN": "In {{title}}",
+      "SCOPE_TOGGLE": "Search everywhere or only here. Type +project or #tag to pick one.",
       "TAG": "Tag"
     },
     "SIMPLE_COUNTER": {
