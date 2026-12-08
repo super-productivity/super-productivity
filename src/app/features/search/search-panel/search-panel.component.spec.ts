@@ -1,9 +1,10 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { signal, WritableSignal } from '@angular/core';
 import { Router } from '@angular/router';
-import { MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { MatDialog, MatDialogRef, MatDialogState } from '@angular/material/dialog';
 import { provideTranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, of } from 'rxjs';
+import { DialogViewArchivedTaskComponent } from '../../tasks/dialog-view-archived-task/dialog-view-archived-task.component';
 import { SearchItemRow, SearchPanelComponent, SearchRow } from './search-panel.component';
 import { TaskService } from '../../tasks/task.service';
 import { TaskArchiveOrchestratorService } from '../../tasks/task-archive-orchestrator.service';
@@ -13,7 +14,6 @@ import { NoteService } from '../../note/note.service';
 import { ProjectService } from '../../project/project.service';
 import { TagService } from '../../tag/tag.service';
 import { MenuTreeService } from '../../menu-tree/menu-tree.service';
-import { MentionConfigService } from '../../tasks/mention-config.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { NavigateToTaskService } from '../../../core-ui/navigate-to-task/navigate-to-task.service';
 import { Task } from '../../tasks/task.model';
@@ -68,6 +68,8 @@ describe('SearchPanelComponent', () => {
   let router: jasmine.SpyObj<Router>;
   let layoutService: jasmine.SpyObj<LayoutService>;
   let recentlyDeleted: jasmine.SpyObj<RecentlyDeletedService>;
+  let matDialog: jasmine.SpyObj<MatDialog>;
+  let archive: jasmine.SpyObj<TaskArchiveOrchestratorService>;
 
   beforeEach(async () => {
     allTasks$ = new BehaviorSubject<Task[]>([]);
@@ -78,7 +80,12 @@ describe('SearchPanelComponent', () => {
     projectFolderMap = signal(new Map());
     deletedEntries = [];
 
-    dialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
+    dialogRef = jasmine.createSpyObj('MatDialogRef', ['close', 'getState']);
+    dialogRef.getState.and.returnValue(MatDialogState.OPEN);
+    matDialog = jasmine.createSpyObj('MatDialog', ['open']);
+    matDialog.open.and.returnValue({
+      afterClosed: () => of(undefined),
+    } as ReturnType<MatDialog['open']>);
     navigateToTask = jasmine.createSpyObj('NavigateToTaskService', ['navigate']);
     navigateToTask.navigate.and.resolveTo(true);
     router = jasmine.createSpyObj('Router', ['navigate'], { url: '/tag/TODAY/tasks' });
@@ -93,7 +100,7 @@ describe('SearchPanelComponent', () => {
     ]);
     recentlyDeleted.getEntries.and.callFake(() => Promise.resolve(deletedEntries));
     recentlyDeleted.restore.and.resolveTo();
-    const archive = jasmine.createSpyObj('TaskArchiveOrchestratorService', [
+    archive = jasmine.createSpyObj('TaskArchiveOrchestratorService', [
       'getArchivedTasks',
       'getByIdFromEverywhere',
     ]);
@@ -104,7 +111,7 @@ describe('SearchPanelComponent', () => {
       providers: [
         provideTranslateService(),
         { provide: MatDialogRef, useValue: dialogRef },
-        { provide: MatDialog, useValue: jasmine.createSpyObj('MatDialog', ['open']) },
+        { provide: MatDialog, useValue: matDialog },
         { provide: Router, useValue: router },
         { provide: LayoutService, useValue: layoutService },
         { provide: NavigateToTaskService, useValue: navigateToTask },
@@ -117,10 +124,6 @@ describe('SearchPanelComponent', () => {
         {
           provide: MenuTreeService,
           useValue: { projectFolderMap, tagFolderMap: signal(new Map()) },
-        },
-        {
-          provide: MentionConfigService,
-          useValue: { searchMentionConfig$: of({ mentions: [] }) },
         },
       ],
     })
@@ -297,7 +300,7 @@ describe('SearchPanelComponent', () => {
       expect(component.activeIndex()).toBe(0);
       component.onKeydown(key('ArrowUp'));
       expect(component.activeIndex()).toBe(1);
-      expect(component.activeRowId()).toBe(component.getRowId(1));
+      expect(component.activeRowId()).toBe(component.getRowId(component.rows()[1]));
     }));
 
     it('keeps the active row when only the data changes', fakeAsync(() => {
@@ -326,6 +329,28 @@ describe('SearchPanelComponent', () => {
       expect(navigateToTask.navigate).toHaveBeenCalledWith('b', false, {
         isFromSearch: true,
       });
+    }));
+
+    it('ignores the Enter that commits an IME candidate', fakeAsync(() => {
+      create();
+      type('alpha');
+      const enter = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        keyCode: 229,
+        cancelable: true,
+      });
+      component.onKeydown(enter);
+      tick();
+      expect(enter.defaultPrevented).toBeFalse();
+      expect(dialogRef.close).not.toHaveBeenCalled();
+    }));
+
+    it('gives the active row a new id when the top result changes', fakeAsync(() => {
+      create();
+      type('alpha o');
+      const firstId = component.activeRowId();
+      type('alpha t');
+      expect(component.activeRowId()).not.toBe(firstId);
     }));
   });
 
@@ -376,6 +401,54 @@ describe('SearchPanelComponent', () => {
       expect(navigateToTask.navigate).toHaveBeenCalledWith('old', true, {
         isFromSearch: true,
       });
+    }));
+
+    it('closes as not navigating for the project already open behind', fakeAsync(() => {
+      (
+        Object.getOwnPropertyDescriptor(router, 'url')!.get as jasmine.Spy
+      ).and.returnValue('/project/proj-x/tasks');
+      projectList$.next([createProject({ id: 'proj-x', title: 'Marketing' })]);
+      create();
+      type('market');
+      void component.selectRow(itemRows()[0]);
+      tick();
+      // Not navigating: focus goes back to where it was.
+      expect(dialogRef.close).toHaveBeenCalledWith(false);
+      expect(router.navigate).not.toHaveBeenCalled();
+    }));
+
+    it('opens the details of an archived task with Shift+Enter', fakeAsync(() => {
+      const old = createTask({ id: 'old', title: 'Archived thing', isDone: true });
+      archivedTasks = [old];
+      archive.getByIdFromEverywhere.and.resolveTo(old);
+      create();
+      type('archived');
+      const shiftEnter = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        shiftKey: true,
+        cancelable: true,
+      });
+      component.onKeydown(shiftEnter);
+      component.onKeydown(shiftEnter);
+      tick();
+      expect(matDialog.open).toHaveBeenCalledOnceWith(
+        DialogViewArchivedTaskComponent,
+        jasmine.objectContaining({ data: { task: old } }),
+      );
+      expect(navigateToTask.navigate).not.toHaveBeenCalled();
+      expect(dialogRef.close).not.toHaveBeenCalled();
+    }));
+
+    it('does not open archived task details once the panel has closed', fakeAsync(() => {
+      const old = createTask({ id: 'old', title: 'Archived thing', isDone: true });
+      archivedTasks = [old];
+      archive.getByIdFromEverywhere.and.resolveTo(old);
+      create();
+      type('archived');
+      dialogRef.getState.and.returnValue(MatDialogState.CLOSED);
+      void component.viewArchivedTaskDetails(itemRows()[0].item);
+      tick();
+      expect(matDialog.open).not.toHaveBeenCalled();
     }));
 
     it('closes without navigating on close()', fakeAsync(() => {
@@ -481,11 +554,10 @@ describe('SearchPanelComponent', () => {
       );
       expect(ids().sort()).toEqual(['h', 'w']);
 
-      const input = document.createElement('input');
-      component.toggleScope(input);
+      component.toggleScope();
       tick();
       expect(ids()).toEqual(['w']);
-      component.toggleScope(input);
+      component.toggleScope();
       tick();
       expect(ids().sort()).toEqual(['h', 'w']);
     }));
@@ -496,10 +568,11 @@ describe('SearchPanelComponent', () => {
       expect(component.contextScope()).toBeNull();
     }));
 
-    it('narrows to a #tag picked from the list', fakeAsync(() => {
+    it('narrows to the tag open behind', fakeAsync(() => {
+      setUrl('/tag/tag-1/tasks');
       create();
       type('plan');
-      component.onScopePicked({ id: 'tag-1', title: 'Home' });
+      component.toggleScope();
       tick();
       expect(component.scope()).toEqual(
         jasmine.objectContaining({ type: 'TAG', id: 'tag-1' }),
@@ -508,8 +581,10 @@ describe('SearchPanelComponent', () => {
     }));
 
     it('removes the scope with Backspace at the start of the input', fakeAsync(() => {
+      setUrl('/project/proj-1/tasks');
       create();
-      component.onScopePicked({ id: 'proj-1', title: 'Work' });
+      component.toggleScope();
+      expect(component.scope()).not.toBeNull();
       const input = document.createElement('input');
       input.value = 'plan';
       input.setSelectionRange(0, 0);
@@ -523,20 +598,6 @@ describe('SearchPanelComponent', () => {
 
       expect(component.scope()).toBeNull();
       expect(backspace.defaultPrevented).toBeTrue();
-    }));
-
-    it('leaves the keys to the open +project list, and does not search the token', fakeAsync(() => {
-      create();
-      type('plan +Wo');
-      component.isMentionListShown.set(true);
-      tick();
-      expect(ids().sort()).toEqual(['h', 'w']);
-
-      component.onKeydown(key('ArrowDown'));
-      component.onKeydown(key('Enter'));
-      tick();
-      expect(component.activeIndex()).toBe(0);
-      expect(dialogRef.close).not.toHaveBeenCalled();
     }));
   });
 });

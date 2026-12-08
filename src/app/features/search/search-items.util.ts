@@ -35,6 +35,30 @@ const getTaskBody = (task: Task): string =>
       .map((attachment) => attachment.path || ''),
   ].join('\n');
 
+interface NormalizedTaskText {
+  normTitle: string;
+  normBody: string;
+}
+
+/**
+ * Store tasks are immutable, so a task object's normalized text never goes
+ * stale. While a task is tracked, `allTasks$` emits every second; only the
+ * tracked task is a new object then, so only its text is normalized again.
+ */
+const normalizedTaskTextCache = new WeakMap<Task, NormalizedTaskText>();
+
+const getNormalizedTaskText = (task: Task): NormalizedTaskText => {
+  let text = normalizedTaskTextCache.get(task);
+  if (!text) {
+    text = {
+      normTitle: normalizeSearchText(task.title),
+      normBody: normalizeSearchText(getTaskBody(task)),
+    };
+    normalizedTaskTextCache.set(task, text);
+  }
+  return text;
+};
+
 export const mapTasksToSearchItems = (
   isArchiveTask: boolean,
   tasks: Task[],
@@ -66,13 +90,10 @@ export const mapTasksToSearchItems = (
           ? withFolder(ctx.title, tagFolderMap.get(tagId))
           : ctx.title;
     }
-    const body = getTaskBody(task);
-
     return {
       id: task.id,
       title: task.title,
-      normTitle: normalizeSearchText(task.title),
-      normBody: normalizeSearchText(body),
+      ...getNormalizedTaskText(task),
       body: task.notes || '',
       projectId: task.projectId || null,
       parentId: task.parentId || null,

@@ -91,11 +91,20 @@ export interface HighlightSegment {
  * from, so matches found in normalized text map back onto the original.
  */
 const normalizeWithSourceIndex = (text: string): { norm: string; src: number[] } => {
+  if (!NON_ASCII.test(text)) {
+    // Lowercasing ASCII keeps every index: the common case, kept cheap for long
+    // notes.
+    return {
+      norm: text.toLowerCase(),
+      src: Array.from({ length: text.length }, (_, i) => i),
+    };
+  }
   let norm = '';
   const src: number[] = [];
   let i = 0;
   for (const char of text) {
-    const piece = normalizeSearchText(char);
+    const piece =
+      char.charCodeAt(0) < 0x80 ? char.toLowerCase() : normalizeSearchText(char);
     for (let k = 0; k < piece.length; k++) {
       src.push(i);
     }

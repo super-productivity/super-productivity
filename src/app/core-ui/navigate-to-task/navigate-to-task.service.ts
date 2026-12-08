@@ -64,10 +64,11 @@ export class NavigateToTaskService {
         throw new Error(`Task with id ${taskId} not found`);
       }
       const contextTask = await this._getContextTask(task, isArchiveTask);
-      const { location, repairTargetProjectId } = this._resolveNavTarget(
-        contextTask,
-        isArchiveTask,
-      );
+      const homeTarget = this._resolveNavTarget(contextTask, isArchiveTask);
+      const { location, repairTargetProjectId } =
+        isFromSearch && !isArchiveTask
+          ? (this._getCurrentContextTarget(contextTask) ?? homeTarget)
+          : homeTarget;
       if (!location) {
         // Never fall through with an empty location: `''.startsWith` would make
         // the same-context check below always true and swallow the navigation.
@@ -212,6 +213,27 @@ export class NavigateToTaskService {
 
     devError("Couldn't find task location");
     return { location: '', repairTargetProjectId: null };
+  }
+
+  /**
+   * Search opens over the current view. When that view lists the task too, the
+   * jump stays there instead of moving to the task's home context: a search
+   * narrowed to a tag lands in the tag, not in the task's project or Today.
+   * `null` when the current view is not a project or tag list showing it.
+   */
+  private _getCurrentContextTarget(task: Task): NavTarget | null {
+    const match = /^\/(project|tag)\/([^/?#]+)\/tasks(?:[/?#]|$)/.exec(this._router.url);
+    if (!match) {
+      return null;
+    }
+    const [, type, id] = match;
+    const location = `/${type}/${id}/tasks`;
+    const isShownHere =
+      type === 'project'
+        ? task.projectId === id && !this._getProjectMembershipRepairTarget(task.id)
+        : // Today lists by due date, which the resolver already prefers.
+          id !== TODAY_TAG.id && !!task.tagIds?.includes(id);
+    return isShownHere ? { location, repairTargetProjectId: null } : null;
   }
 
   /**

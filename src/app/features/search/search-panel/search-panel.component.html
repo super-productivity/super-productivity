@@ -27,10 +27,6 @@
     [attr.aria-label]="T.F.SEARCH_BAR.PLACEHOLDER | translate"
     [placeholder]="T.F.SEARCH_BAR.PLACEHOLDER | translate"
     [value]="queryText()"
-    [mentionConfig]="searchMentionConfig()"
-    [mentionListTemplate]="mentionListTemplate"
-    (itemSelected)="onScopePicked($event)"
-    (listShownChange)="isMentionListShown.set($event)"
     (input)="onInput($event)"
     (keydown)="onKeydown($event)"
   />
@@ -40,7 +36,7 @@
       type="button"
       class="clear-btn"
       tabindex="-1"
-      (click)="clearQuery(inputEl)"
+      (click)="clearQuery()"
       [attr.aria-label]="T.G.CLEAR | translate"
     >
       <mat-icon>close</mat-icon>
@@ -62,7 +58,7 @@
       [class.is-scoped]="!!scope()"
       [attr.aria-pressed]="!!scope()"
       [title]="T.F.SEARCH_BAR.SCOPE_TOGGLE | translate"
-      (click)="toggleScope(inputEl)"
+      (click)="toggleScope()"
     >
       @if (scope(); as s) {
         <span
@@ -79,32 +75,23 @@
   }
 </ng-template>
 
-<ng-template
-  #mentionListTemplate
-  let-item="item"
->
-  <select-option-row
-    [title]="item.title"
-    [icon]="item.icon"
-    [color]="item.color"
-    [folderPath]="folderPaths().get(item.id)"
-  ></select-option-row>
-</ng-template>
-
-@if (isQueryEmpty()) {
-  <p class="search-panel-hint">
-    {{ T.F.SEARCH_BAR.EMPTY_HINT | translate }}
-    @if (!isTouch()) {
-      <span class="keys">
-        <kbd>↑</kbd><kbd>↓</kbd> {{ T.F.SEARCH_BAR.KEY_MOVE | translate }} <kbd>↵</kbd>
-        {{ T.F.SEARCH_BAR.KEY_OPEN | translate }} <kbd>Esc</kbd>
-        {{ T.F.SEARCH_BAR.KEY_CLOSE | translate }}
-      </span>
-    }
-  </p>
-} @else if (!rows().length) {
-  <p class="search-panel-hint">{{ T.F.SEARCH_BAR.NO_RESULTS | translate }}</p>
-}
+<!-- Always rendered, so screen readers announce "no results" as it appears. -->
+<div aria-live="polite">
+  @if (isQueryEmpty()) {
+    <p class="search-panel-hint">
+      {{ T.F.SEARCH_BAR.EMPTY_HINT | translate }}
+      @if (!isTouch()) {
+        <span class="keys">
+          <kbd>↑</kbd><kbd>↓</kbd> {{ T.F.SEARCH_BAR.KEY_MOVE | translate }} <kbd>↵</kbd>
+          {{ T.F.SEARCH_BAR.KEY_OPEN | translate }} <kbd>Esc</kbd>
+          {{ T.F.SEARCH_BAR.KEY_CLOSE | translate }}
+        </span>
+      }
+    </p>
+  } @else if (!rows().length) {
+    <p class="search-panel-hint">{{ T.F.SEARCH_BAR.NO_RESULTS | translate }}</p>
+  }
+</div>
 
 <div
   id="search-panel-results"
@@ -112,15 +99,18 @@
   role="listbox"
   [attr.aria-label]="T.F.SEARCH_BAR.RESULTS | translate"
 >
+  <!-- mousedown is prevented so a click keeps focus in the input. -->
   @for (row of rows(); track row.key; let i = $index) {
     @if (row.type === 'doneToggle') {
       <div
         #rowEl
         role="option"
         class="done-toggle"
-        [id]="getRowId(i)"
+        [id]="getRowId(row)"
         [class.is-active]="i === activeIndex()"
         [attr.aria-selected]="i === activeIndex()"
+        [attr.aria-expanded]="row.isExpanded"
+        (mousedown)="$event.preventDefault()"
         (click)="selectRow(row)"
       >
         <span>{{ T.F.SEARCH_BAR.DONE_SECTION | translate: { count: row.count } }}</span>
@@ -132,12 +122,13 @@
         #rowEl
         role="option"
         class="row"
-        [id]="getRowId(i)"
+        [id]="getRowId(row)"
         [class.is-active]="i === activeIndex()"
         [class.is-go-to]="row.section === 'goTo'"
         [class.is-done]="row.section === 'done'"
         [class.is-deleted]="!!item.deletedEntry"
         [attr.aria-selected]="i === activeIndex()"
+        (mousedown)="$event.preventDefault()"
         (click)="selectRow(row)"
       >
         <mat-icon
@@ -201,9 +192,11 @@
                 type="button"
                 tabindex="-1"
                 class="row-action view-details-btn"
-                (click)="viewArchivedTaskDetails(item, $event)"
+                (click)="$event.stopPropagation(); viewArchivedTaskDetails(item)"
                 [attr.aria-label]="T.F.WORKLOG.CMP.VIEW_TASK_DETAILS | translate"
-                [title]="T.F.WORKLOG.CMP.VIEW_TASK_DETAILS | translate"
+                [title]="
+                  (T.F.WORKLOG.CMP.VIEW_TASK_DETAILS | translate) + ' (Shift+Enter)'
+                "
               >
                 <mat-icon>info</mat-icon>
               </button>

@@ -3,8 +3,7 @@ import { openSearch, SEARCH, searchResult } from '../../utils/search-helpers';
 
 /**
  * Search starts everywhere. Opened in a project or tag it offers to narrow to
- * it with one chip, and `+project` / `#tag` narrow from the keyboard, as when
- * adding a task (#11872, #7665).
+ * it with one chip (#11872, #7665).
  */
 test.describe('Global Search: scope', () => {
   test('narrows to the open project with the scope chip', async ({
@@ -44,37 +43,22 @@ test.describe('Global Search: scope', () => {
     await expect(page.locator(SEARCH.SCOPE_CHIP)).toHaveCount(0);
   });
 
-  test('narrows to a project typed as +project, and Backspace widens again', async ({
+  test('Backspace at the start of the input widens the scope again', async ({
     page,
     workViewPage,
     projectPage,
-    testPrefix,
   }) => {
     await workViewPage.waitForTaskList();
-    const word = `${testPrefix}-Token`;
-    await workViewPage.addTask(`${word} in Today`);
     await projectPage.createAndGoToTestProject();
-    await workViewPage.addTask(`${word} in project`);
-    await page.goto('/#/tag/TODAY/tasks');
-    await workViewPage.waitForTaskList();
 
     const input = await openSearch(page);
-    await input.pressSequentially(`+${testPrefix}-Test`);
-    await expect(page.locator('mention-list ul')).toBeVisible();
-    await input.press('Enter');
-
     const chip = page.locator(SEARCH.SCOPE_CHIP);
-    await expect(chip).toHaveText(`In ${testPrefix}-Test Project`);
-    await expect(input).toHaveValue('');
-    // The pick only narrows; it opens nothing.
-    await expect(page.locator(SEARCH.PANEL)).toBeVisible();
+    await chip.click();
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
+    await expect(input).toBeFocused();
 
-    await input.fill(word);
-    await expect(page.locator(SEARCH.RESULT)).toHaveCount(1);
-    await expect(searchResult(page, `${word} in project`)).toHaveCount(1);
-
-    await input.fill('');
     await input.press('Backspace');
-    await expect(page.locator(SEARCH.SCOPE_CHIP)).toHaveCount(0);
+    await expect(chip).toHaveText('Everywhere');
+    await expect(chip).toHaveAttribute('aria-pressed', 'false');
   });
 });

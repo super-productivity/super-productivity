@@ -35,25 +35,26 @@ export class SearchPanelService {
       const { SearchPanelComponent } =
         await import('./search-panel/search-panel.component');
       const isXs = this._layoutService.isXs();
-      this._dialogRef = this._matDialog.open(SearchPanelComponent, {
+      const dialogRef = this._matDialog.open(SearchPanelComponent, {
         panelClass: 'fullscreen-xs-dialog',
         width: '680px',
-        // Near the top, where the add-task bar opens, so the list can grow
-        // downwards; full screen on phones.
-        position: isXs ? undefined : { top: 'calc(var(--s6) + 20px)' },
+        // Near the top, where the add-task bar opens (`--s6` plus its 20px
+        // margin), so the list can grow downwards; full screen on phones.
+        position: isXs ? undefined : { top: 'calc(var(--s8) + var(--s-half))' },
         // The input, not the first tabbable element: typing is the first step.
         autoFocus: '.search-panel-input',
         // Done by hand below: after a pick, focus belongs to the revealed task.
         restoreFocus: false,
       });
+      this._dialogRef = dialogRef;
+      dialogRef.afterClosed().subscribe((isNavigating) => {
+        this._dialogRef = undefined;
+        if (!isNavigating && previouslyFocused?.isConnected) {
+          previouslyFocused.focus();
+        }
+      });
     } finally {
       this._isOpening = false;
     }
-    this._dialogRef.afterClosed().subscribe((isNavigating) => {
-      this._dialogRef = undefined;
-      if (!isNavigating && previouslyFocused?.isConnected) {
-        previouslyFocused.focus();
-      }
-    });
   }
 }

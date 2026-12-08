@@ -8,11 +8,12 @@ import {
   Injector,
   linkedSignal,
   signal,
+  viewChild,
   viewChildren,
 } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
-import { MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { MatDialog, MatDialogRef, MatDialogState } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { MatIconButton } from '@angular/material/button';
 import { Router } from '@angular/router';
@@ -38,10 +39,6 @@ import { ProjectService } from '../../project/project.service';
 import { TagService } from '../../tag/tag.service';
 import { TODAY_TAG } from '../../tag/tag.const';
 import { MenuTreeService } from '../../menu-tree/menu-tree.service';
-import { MentionConfigService } from '../../tasks/mention-config.service';
-import { MentionDirective } from '../../../ui/mentions/mention.directive';
-import { MentionItem } from '../../../ui/mentions/mention-types';
-import { SelectOptionRowComponent } from '../../../ui/select-option-row/select-option-row.component';
 import { Project } from '../../project/project.model';
 import { Tag } from '../../tag/tag.model';
 import { SearchItem, SearchScope } from '../search.model';
@@ -108,9 +105,6 @@ const toScope = (type: SearchScope['type'], ctx: Project | Tag): SearchScope => 
   color: getContextColor(ctx),
 });
 
-/** The `+project` or `#tag` token being typed at the end of the query. */
-const TRAILING_TOKEN = /(^|\s)[+#]\S*$/;
-
 const getItemIcon = (item: SearchItem): string => {
   if (item.isProject) return 'list';
   if (item.isTag) return 'label';
@@ -156,8 +150,6 @@ const toItemRow = (
     ShortPlannedAtPipe,
     LocalDateStrPipe,
     ShortDate2Pipe,
-    MentionDirective,
-    SelectOptionRowComponent,
     NgTemplateOutlet,
   ],
 })
@@ -176,22 +168,13 @@ export class SearchPanelComponent {
   private _projectService = inject(ProjectService);
   private _tagService = inject(TagService);
   private _menuTreeService = inject(MenuTreeService);
-  private _mentionConfigService = inject(MentionConfigService);
 
   readonly T = T;
   readonly isXs = this._layoutService.isXs;
   readonly isTouch = isTouchActive;
 
   readonly queryText = signal('');
-  /** While `+project` or `#tag` is being typed, the token is not searched for. */
-  readonly isMentionListShown = signal(false);
-  private readonly _query = computed(() =>
-    parseSearchQuery(
-      this.isMentionListShown()
-        ? this.queryText().replace(TRAILING_TOKEN, '')
-        : this.queryText(),
-    ),
-  );
+  private readonly _query = computed(() => parseSearchQuery(this.queryText()));
 
   private _projects = toSignal(this._projectService.list$, { initialValue: [] });
   private _tags = toSignal(this._tagService.tags$, { initialValue: [] });
@@ -213,19 +196,9 @@ export class SearchPanelComponent {
   /** `null`: everywhere, the default. */
   readonly scope = signal<SearchScope | null>(null);
 
-  readonly searchMentionConfig = toSignal(
-    this._mentionConfigService.searchMentionConfig$,
-    { initialValue: { mentions: [] } },
-  );
-  readonly folderPaths = computed(
-    () =>
-      new Map([
-        ...this._menuTreeService.projectFolderMap(),
-        ...this._menuTreeService.tagFolderMap(),
-      ]),
-  );
-
+  private readonly _inputEl = viewChild<ElementRef<HTMLInputElement>>('inputEl');
   private readonly _rowEls = viewChildren<ElementRef<HTMLElement>>('rowEl');
+  private _isOpeningDetails = false;
 
   private _projectFolderMap$ = toObservable(this._menuTreeService.projectFolderMap);
   private _tagFolderMap$ = toObservable(this._menuTreeService.tagFolderMap);
@@ -351,14 +324,16 @@ export class SearchPanelComponent {
     },
   });
 
-  readonly activeRowId = computed(() =>
-    this.rows().length ? this.getRowId(this.activeIndex()) : null,
-  );
+  readonly activeRowId = computed(() => {
+    const row = this.rows()[this.activeIndex()];
+    return row ? this.getRowId(row) : null;
+  });
 
   readonly isQueryEmpty = computed(() => !this._query().terms.length);
 
-  getRowId(index: number): string {
-    return `search-panel-row-${index}`;
+  /** By key, not position: a new top result gets a new id, so it is announced. */
+  getRowId(row: SearchRow): string {
+    return `search-panel-row-${row.key}`;
   }
 
   onInput(ev: Event): void {
@@ -366,8 +341,9 @@ export class SearchPanelComponent {
   }
 
   onKeydown(ev: KeyboardEvent): void {
-    // The `+project` / `#tag` list handles its own keys.
-    if (ev.isComposing || ev.defaultPrevented || this.isMentionListShown()) {
+    // 229: the key that commits an IME candidate on WebKit, which reports it
+    // with `isComposing` false.
+    if (ev.isComposing || ev.keyCode === 229) {
       return;
     }
     const input = ev.target as HTMLInputElement;
@@ -386,34 +362,23 @@ export class SearchPanelComponent {
     } else if (ev.key === 'Enter') {
       ev.preventDefault();
       const row = this.rows()[this.activeIndex()];
-      if (row) {
+      if (ev.shiftKey && row?.type === 'item' && row.item.isArchiveTask) {
+        // The keyboard way to the details button on the row.
+        void this.viewArchivedTaskDetails(row.item);
+      } else if (row) {
         void this.selectRow(row);
       }
     }
   }
 
-  toggleScope(inputEl: HTMLInputElement): void {
+  toggleScope(): void {
     this.scope.set(this.scope() ? null : this.contextScope());
-    inputEl.focus();
+    this._focusInput();
   }
 
-  /** A `+project` or `#tag` picked from the list narrows the search to it. */
-  onScopePicked(item: MentionItem | string): void {
-    if (typeof item === 'string') {
-      return;
-    }
-    const project = this._projects().find((p) => p.id === item.id);
-    const tag = project ? undefined : this._tags().find((t) => t.id === item.id);
-    if (project) {
-      this.scope.set(toScope('PROJECT', project));
-    } else if (tag) {
-      this.scope.set(toScope('TAG', tag));
-    }
-  }
-
-  clearQuery(inputEl: HTMLInputElement): void {
+  clearQuery(): void {
     this.queryText.set('');
-    inputEl.focus();
+    this._focusInput();
   }
 
   close(): void {
@@ -426,13 +391,19 @@ export class SearchPanelComponent {
       return;
     }
     const { item } = row;
+    if (item.isProject || item.isTag) {
+      const path = `/${item.isProject ? 'project' : 'tag'}/${item.id}/tasks`;
+      // Already there: nothing to reveal, so focus goes back where it was.
+      const isHere = this._router.url.split('?')[0] === path;
+      this._dialogRef.close(!isHere);
+      if (!isHere) {
+        await this._router.navigate([path]);
+      }
+      return;
+    }
     // Closed first: after a pick, focus belongs to whatever the jump reveals.
     this._dialogRef.close(true);
-    if (item.isProject) {
-      await this._router.navigate([`/project/${item.id}/tasks`]);
-    } else if (item.isTag) {
-      await this._router.navigate([`/tag/${item.id}/tasks`]);
-    } else if (item.deletedEntry) {
+    if (item.deletedEntry) {
       await this._restoreDeletedItem(item);
     } else if (item.isNote) {
       const path = item.projectId
@@ -449,22 +420,34 @@ export class SearchPanelComponent {
     }
   }
 
-  async viewArchivedTaskDetails(item: SearchItem, ev: MouseEvent): Promise<void> {
-    ev.stopPropagation();
+  async viewArchivedTaskDetails(item: SearchItem): Promise<void> {
+    if (this._isOpeningDetails) {
+      return;
+    }
+    this._isOpeningDetails = true;
     let task: Task;
     try {
       task = await this._taskArchiveOrchestrator.getByIdFromEverywhere(item.id, true);
     } catch (e) {
       Log.warn('Could not load archived task', e);
+      this._isOpeningDetails = false;
+      return;
+    }
+    // Closed while the task loaded: the details would open over the view.
+    if (this._dialogRef.getState() !== MatDialogState.OPEN) {
+      this._isOpeningDetails = false;
       return;
     }
     this._matDialog
-      .open(DialogViewArchivedTaskComponent, { restoreFocus: true, data: { task } })
+      .open(DialogViewArchivedTaskComponent, { restoreFocus: false, data: { task } })
       .afterClosed()
       .subscribe((isRestored) => {
-        // Restoring goes to the task, so the results below are done with.
+        this._isOpeningDetails = false;
         if (isRestored) {
+          // Restoring goes to the task, so the results below are done with.
           this._dialogRef.close(true);
+        } else {
+          this._focusInput();
         }
       });
   }
@@ -476,6 +459,10 @@ export class SearchPanelComponent {
       await this._recentlyDeletedService.restore(item.deletedEntry);
     }
     await this._navigateToTaskService.navigate(item.id, false, { isFromSearch: true });
+  }
+
+  private _focusInput(): void {
+    this._inputEl()?.nativeElement.focus();
   }
 
   private _moveActive(delta: 1 | -1): void {

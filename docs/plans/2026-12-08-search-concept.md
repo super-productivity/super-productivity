@@ -1,7 +1,10 @@
 # Search — concept
 
 Status: built, 2026-12-08, all four phases (§ 7), with the proposed answers to
-open questions 1, 2 and 4; board scope (open question 3) is not built. Mocks:
+open questions 1, 2 and 4; board scope (open question 3) is not built. The
+`+project` / `#tag` tokens of § 5.6 were dropped in review: the chip covers the
+asks, and the tokens took over queries such as `C#` or `c++`.
+Mocks:
 [Search concept mocks canvas](https://claude.ai/artifact/4AmCiAutfphafoB3stU3QY)
 (private to the author; the desktop frame is interactive).
 
@@ -223,9 +226,9 @@ Two lines, three when a snippet is needed. No chips, no badges.
   `Everywhere`. Activating it switches to `In Work` (the current context) and
   back. Opened from Today, the planner or a board, there is no chip.
 - **Default: Everywhere**, as today. See open question 1.
-- **Keyboard (phase 3):** typing `+Work` or `#home` in the query sets the scope,
-  with the add-task bar's autocomplete. Same tokens, same meaning as when
-  adding a task. The token becomes the chip.
+- **Keyboard:** `Backspace` at the start of the input widens to Everywhere
+  again. (A `+Work` / `#home` token to pick any scope was built and dropped:
+  see the status line.)
 - This answers #11872 and #7665 without a search field in every list. Board
   scope (#5781) is open question 3.
 

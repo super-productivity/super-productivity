@@ -67,7 +67,8 @@ test.describe('Global Search: restore an archived task', () => {
 
     const archivedResult = await searchArchived(page, taskName);
     await expect(archivedResult).toHaveCount(1);
-    await archivedResult.locator('.view-details-btn').click();
+    // The keyboard way to the details: the row's button is pointer-only.
+    await page.keyboard.press('Shift+Enter');
 
     const detailsDialog = page.locator('dialog-view-archived-task');
     await expect(detailsDialog).toContainText(taskName);
