@@ -1027,8 +1027,8 @@ export class SupersededOperationResolverService {
 
   /**
    * #10377: reissues each pending reorder that crossed an applied remote
-   * reorder or note delete (`isReissuedReorderCrossing`), as the rejection path
-   * above does once the server refuses it. File-based providers never refuse an
+   * reorder, note delete or note row (`isReissuedReorderCrossing`, #11661), as
+   * the rejection path above does once the server refuses it. File-based providers never refuse an
    * upload: a stale original would reach receivers that apply it over the
    * remote op and diverge. So this runs after every download and before every
    * upload (the caller holds the OPERATION_LOG lock), scanning every retained
