@@ -342,9 +342,7 @@ export class AndroidSyncBridgeEffects {
               this._bridgeCommand$,
               // Resent on a new logical day: the worker reads `isPaused` as of
               // that day, so a series paused until today is armed again (#4865).
-              this._globalTrackingIntervalService.todayDateStr$.pipe(
-                distinctUntilChanged(),
-              ),
+              this._globalTrackingIntervalService.todayDateStr$,
             ]),
           ),
           // Also lets the credentials effect reach native first on a login.

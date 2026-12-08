@@ -109,11 +109,15 @@ describe('DialogEditTaskRepeatCfgComponent', () => {
     mockDateService = jasmine.createSpyObj('DateService', [
       'todayStr',
       'getLogicalTodayDate',
+      'getLogicalTomorrowMs',
       'getStartOfNextDayDiffMs',
     ]);
     mockDateService.todayStr.and.returnValue(MOCK_TODAY_STR);
     mockDateService.getStartOfNextDayDiffMs.and.returnValue(startOfNextDayDiffMs);
     mockDateService.getLogicalTodayDate.and.returnValue(new Date(MOCK_TODAY));
+    mockDateService.getLogicalTomorrowMs.and.returnValue(
+      new Date(2026, 5, 10, 0, 0, 0, 0).getTime(),
+    );
 
     // Set up the return value for the repeat-config lookup before creating the component
     if (getRepeatCfgReturnValue) {

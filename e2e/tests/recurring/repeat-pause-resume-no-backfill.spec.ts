@@ -15,18 +15,25 @@ import {
  * Moving clock + cold reopen per day, as in repeat-after-completion-weeks-5388.
  */
 
-const openCopyDueDays = async (page: Page, title: string): Promise<string[]> =>
-  page.evaluate((taskTitle: string) => {
-    type TaskLike = {
-      isDone?: boolean;
-      parentId?: string | null;
-      repeatCfgId?: string | null;
-      dueDay?: string;
-    };
-    type CfgLike = { id?: string; title?: string | null };
+type TaskLike = {
+  isDone?: boolean;
+  parentId?: string | null;
+  repeatCfgId?: string | null;
+  dueDay?: string;
+};
+type CfgLike = {
+  id?: string;
+  title?: string | null;
+  isPaused?: boolean;
+  resumeOnDay?: string;
+};
+
+/** The tasks and repeat configs from the app's store. */
+const readStore = async (page: Page): Promise<{ tasks: TaskLike[]; cfgs: CfgLike[] }> =>
+  page.evaluate(() => {
     type StoreState = {
-      tasks?: { entities?: Record<string, TaskLike | undefined> };
-      taskRepeatCfg?: { entities?: Record<string, CfgLike | undefined> };
+      tasks?: { entities?: Record<string, unknown> };
+      taskRepeatCfg?: { entities?: Record<string, unknown> };
     };
     type StoreLike = {
       subscribe: (next: (s: StoreState) => void) => { unsubscribe: () => void };
@@ -42,17 +49,31 @@ const openCopyDueDays = async (page: Page, title: string): Promise<string[]> =>
         latest = s;
       })
       .unsubscribe();
-    const cfg = Object.values(latest?.taskRepeatCfg?.entities ?? {}).find((c) =>
-      c?.title?.includes(taskTitle),
-    );
-    return Object.values(latest?.tasks?.entities ?? {})
-      .filter(
-        (t): t is TaskLike =>
-          !!t && !t.parentId && !t.isDone && !!cfg?.id && t.repeatCfgId === cfg.id,
-      )
-      .map((t) => t.dueDay ?? '')
-      .sort();
-  }, title);
+    return {
+      tasks: Object.values(latest?.tasks?.entities ?? {}).filter(Boolean),
+      cfgs: Object.values(latest?.taskRepeatCfg?.entities ?? {}).filter(Boolean),
+    } as { tasks: TaskLike[]; cfgs: CfgLike[] };
+  });
+
+const findCfg = (cfgs: CfgLike[], title: string): CfgLike | undefined =>
+  cfgs.find((c) => c.title?.includes(title));
+
+const openCopyDueDays = async (page: Page, title: string): Promise<string[]> => {
+  const { tasks, cfgs } = await readStore(page);
+  const cfg = findCfg(cfgs, title);
+  return tasks
+    .filter((t) => !t.parentId && !t.isDone && !!cfg?.id && t.repeatCfgId === cfg.id)
+    .map((t) => t.dueDay ?? '')
+    .sort();
+};
+
+const pauseFields = async (
+  page: Page,
+  title: string,
+): Promise<{ isPaused?: boolean; resumeOnDay?: string } | undefined> => {
+  const cfg = findCfg((await readStore(page)).cfgs, title);
+  return cfg ? { isPaused: cfg.isPaused, resumeOnDay: cfg.resumeOnDay } : undefined;
+};
 
 const reopenOn = async (
   page: Page,
@@ -113,35 +134,6 @@ const pauseUntil = async (page: Page, title: string, day: number): Promise<void>
   await pickDayInDatepicker(page, resumeOn, day);
   await saveRecurDialog(page);
 };
-
-const pauseFields = async (
-  page: Page,
-  title: string,
-): Promise<{ isPaused?: boolean; resumeOnDay?: string } | undefined> =>
-  page.evaluate((taskTitle: string) => {
-    type CfgLike = { title?: string | null; isPaused?: boolean; resumeOnDay?: string };
-    type StoreState = {
-      taskRepeatCfg?: { entities?: Record<string, CfgLike | undefined> };
-    };
-    type StoreLike = {
-      subscribe: (next: (s: StoreState) => void) => { unsubscribe: () => void };
-    };
-    const store = (window as unknown as { __e2eTestHelpers?: { store?: StoreLike } })
-      .__e2eTestHelpers?.store;
-    if (!store) {
-      throw new Error('__e2eTestHelpers.store missing');
-    }
-    let latest: StoreState | undefined;
-    store
-      .subscribe((s) => {
-        latest = s;
-      })
-      .unsubscribe();
-    const cfg = Object.values(latest?.taskRepeatCfg?.entities ?? {}).find((c) =>
-      c?.title?.includes(taskTitle),
-    );
-    return cfg ? { isPaused: cfg.isPaused, resumeOnDay: cfg.resumeOnDay } : undefined;
-  }, title);
 
 /** Day 0 (Mon 2026-06-15): a weekly Monday task whose first copy is done. */
 const createDoneWeeklyMondayTask = async (

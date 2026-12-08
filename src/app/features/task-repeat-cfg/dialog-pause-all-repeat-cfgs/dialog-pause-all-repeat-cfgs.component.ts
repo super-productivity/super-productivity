@@ -40,18 +40,12 @@ export class DialogPauseAllRepeatCfgsComponent {
 
   readonly T: typeof T = T;
   // A resume day of today or earlier would be no pause at all.
-  readonly minDay = this._getLogicalTomorrow();
+  readonly minDay = new Date(this._dateService.getLogicalTomorrowMs());
   resumeOn: Date | null = null;
 
   submit(): void {
     if (this.resumeOn) {
       this._matDialogRef.close(getDbDateStr(this.resumeOn));
     }
-  }
-
-  private _getLogicalTomorrow(): Date {
-    const day = new Date(this._dateService.getLogicalTodayDate());
-    day.setDate(day.getDate() + 1);
-    return day;
   }
 }

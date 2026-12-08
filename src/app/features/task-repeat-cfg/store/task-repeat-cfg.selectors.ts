@@ -161,7 +161,13 @@ export const selectAllUnprocessedTaskRepeatCfgs = createSelector(
         const rd = getNewestPossibleDueDate(taskRepeatCfg, dateToCheckDate);
         // A date that passed while the series was paused until a day is not
         // added once it runs again (no backfill, like a manual resume).
-        return !!rd && !isRepeatCfgPaused(taskRepeatCfg, getDbDateStr(rd), dateStr);
+        return (
+          !!rd &&
+          !(
+            taskRepeatCfg.isPaused &&
+            isRepeatCfgPaused(taskRepeatCfg, getDbDateStr(rd), dateStr)
+          )
+        );
       })
     );
   },

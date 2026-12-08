@@ -88,12 +88,9 @@ export class ScheduledListPageComponent {
   }
 
   /**
-   * Pauses every running series until the picked day. Series already paused
-   * keep their own pause; ended ones (past `repeatUntilDay`) and those of
-   * archived projects (not listed) are left alone. One ordinary update per
-   * series, not the bulk
-   * action: each then resolves a sync conflict on its own, while a bulk
-   * repeat-config update has no multi-entity conflict path and would stop sync.
+   * Pauses every running, not yet ended series until the picked day. One
+   * update per series, not the bulk action: that has no multi-entity conflict
+   * path and would stop sync (AGENTS.md sync rule 14).
    */
   pauseAll(repeatCfgs: TaskRepeatCfg[]): void {
     this._matDialog

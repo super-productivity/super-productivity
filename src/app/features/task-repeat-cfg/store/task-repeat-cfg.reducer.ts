@@ -96,7 +96,7 @@ export const taskRepeatCfgReducer = createReducer<TaskRepeatCfgState>(
     adapter.updateMany(
       ids.map((id) => ({
         id,
-        changes: withPausePair(changes),
+        changes,
       })),
       state,
     ),

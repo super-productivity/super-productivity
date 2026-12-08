@@ -831,9 +831,9 @@ export class DialogEditTaskRepeatCfgComponent {
     );
 
     // A resume day of today or earlier would be no pause at all.
-    const logicalTomorrow = new Date(this._dateService.getLogicalTodayDate());
-    logicalTomorrow.setDate(logicalTomorrow.getDate() + 1);
-    const minResumeOnDay = getDbDateStr(logicalTomorrow);
+    const minResumeOnDay = getDbDateStr(
+      new Date(this._dateService.getLogicalTomorrowMs()),
+    );
     // The hint follows the picked "If you fall behind" option.
     this.behaviourFormFields.set(
       TASK_REPEAT_CFG_BEHAVIOUR_FORM_CFG.map((field) =>
@@ -919,9 +919,8 @@ export class DialogEditTaskRepeatCfgComponent {
           getDbDateStr(logicalYesterday),
         ),
       };
-      // The pair is written together: the stored state can differ from the
-      // opened one (an ended dated pause), and a left-over resume day would
-      // end a later open-ended pause.
+      // The pause and its resume day travel in one op, so a conflict
+      // field-patch can never apply one without the other.
       if ('isPaused' in changes || 'resumeOnDay' in changes) {
         changes.isPaused = finalRepeatCfg.isPaused;
         changes.resumeOnDay = finalRepeatCfg.resumeOnDay;
