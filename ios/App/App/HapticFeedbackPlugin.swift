@@ -8,7 +8,8 @@ import UIKit
 /// `UIFeedbackGenerator` follows the system "System Haptics" setting and plays
 /// nothing on devices without a Taptic Engine, so there is no in-app setting.
 /// Unknown types resolve without feedback, so a newer bundle cannot fail on an
-/// older mapping.
+/// older mapping. Every type is one short pulse, like Android's constants: the
+/// done toggle fires often, so it gets no celebratory double tap.
 @objc(HapticFeedbackPlugin)
 public class HapticFeedbackPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "HapticFeedbackPlugin"
@@ -19,8 +20,8 @@ public class HapticFeedbackPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // Kept for the plugin's lifetime and only touched on the main thread:
     // UIKit's feedback generators are main-thread-only.
-    private lazy var confirmGenerator = UINotificationFeedbackGenerator()
-    private lazy var thresholdGenerator = UIImpactFeedbackGenerator(style: .light)
+    private lazy var confirmGenerator = UIImpactFeedbackGenerator(style: .light)
+    private lazy var thresholdGenerator = UISelectionFeedbackGenerator()
     private lazy var longPressGenerator = UIImpactFeedbackGenerator(style: .medium)
 
     @objc func perform(_ call: CAPPluginCall) {
@@ -29,10 +30,10 @@ public class HapticFeedbackPlugin: CAPPlugin, CAPBridgedPlugin {
             switch type {
             // Done toggle tapped to complete a task.
             case "confirm":
-                self.confirmGenerator.notificationOccurred(.success)
+                self.confirmGenerator.impactOccurred()
             // A swipe crossing its action point.
             case "threshold":
-                self.thresholdGenerator.impactOccurred()
+                self.thresholdGenerator.selectionChanged()
             // A long-press picking up an item or opening a menu.
             case "longPress":
                 self.longPressGenerator.impactOccurred()
