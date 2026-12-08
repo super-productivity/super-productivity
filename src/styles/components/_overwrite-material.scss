@@ -126,9 +126,11 @@ body.isDarkTheme {
     rgb(var(--ink-on-channel)) 14%,
     var(--surface-2)
   );
-  --mat-snack-bar-supporting-text-color: var(--text-color);
+  // Most-intense, not --text-color: some themes mute their body text, and on
+  // this mid-tone chip that drops the message close to the AA floor.
+  --mat-snack-bar-supporting-text-color: var(--text-color-most-intense);
   --mat-tooltip-container-color: var(--mat-snack-bar-container-color);
-  --mat-tooltip-supporting-text-color: var(--text-color);
+  --mat-tooltip-supporting-text-color: var(--text-color-most-intense);
 }
 
 // The chip is dark in both modes, so a role-coloured action inside it is
