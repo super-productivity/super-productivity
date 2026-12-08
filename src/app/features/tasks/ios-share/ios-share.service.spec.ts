@@ -272,6 +272,7 @@ describe('IosShareService', () => {
         [T.F.IOS_SHARE.SAVE_ERROR]: 'F.IOS_SHARE.SAVE_ERROR',
         [T.F.IOS_SHARE.INVALID]: '',
       });
+      loaded.next(true);
       service.start();
       await flushPromises();
 
@@ -287,6 +288,7 @@ describe('IosShareService', () => {
 
     it('hands them over again only when the language changes them', async () => {
       translations.next({ [T.F.IOS_SHARE.SAVE]: 'Save' });
+      loaded.next(true);
       service.start();
       await flushPromises();
       translations.next({ [T.F.IOS_SHARE.SAVE]: 'Save' });
@@ -298,6 +300,22 @@ describe('IosShareService', () => {
         [{ strings: { SAVE: 'Save' } }],
         [{ strings: { SAVE: 'Enregistrer' } }],
       ]);
+      TestBed.resetTestingModule();
+    });
+
+    it('waits for the saved config, so the language from before it loads is never handed over', async () => {
+      translations.next({ [T.F.IOS_SHARE.SAVE]: 'Save' });
+      service.start();
+      await flushPromises();
+      expect(plugin.setStrings).not.toHaveBeenCalled();
+
+      translations.next({ [T.F.IOS_SHARE.SAVE]: 'Speichern' });
+      loaded.next(true);
+      await flushPromises();
+
+      expect(plugin.setStrings).toHaveBeenCalledOnceWith({
+        strings: { SAVE: 'Speichern' },
+      });
       TestBed.resetTestingModule();
     });
 

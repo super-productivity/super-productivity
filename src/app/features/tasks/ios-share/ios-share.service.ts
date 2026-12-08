@@ -3,7 +3,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { registerPlugin } from '@capacitor/core';
 import { Store } from '@ngrx/store';
 import { TranslateService } from '@ngx-translate/core';
-import { concatMap, distinctUntilChanged, map, startWith } from 'rxjs';
+import { concatMap, distinctUntilChanged, map, startWith, switchMap } from 'rxjs';
+import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
 import { Log } from '../../../core/log';
 import { SnackService } from '../../../core/snack/snack.service';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
@@ -56,6 +57,7 @@ export class IosShareService {
   private _destroyRef = inject(DestroyRef);
   private _snack = inject(SnackService);
   private _translate = inject(TranslateService);
+  private _dataInitState = inject(DataInitStateService);
 
   start(): void {
     if (!this._plugin) {
@@ -86,9 +88,11 @@ export class IosShareService {
    */
   private _handStringsToExtension(plugin: IosSharePlugin): void {
     const keys = EXTENSION_STRING_KEYS.map((key) => T.F.IOS_SHARE[key]);
-    this._translate
-      .stream(keys)
+    // Before the saved config loads, the language is the detected or fallback
+    // one; handing that over would overwrite the user's choice from last time.
+    this._dataInitState.isAllDataLoadedInitially$
       .pipe(
+        switchMap(() => this._translate.stream(keys)),
         map((translated: Record<string, string>) => {
           const strings: Record<string, string> = {};
           for (const key of EXTENSION_STRING_KEYS) {
