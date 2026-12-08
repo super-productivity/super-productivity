@@ -126,6 +126,11 @@ describe('MetricComponent', () => {
       set: {
         imports: [],
         template: '<div></div>',
+        // The component provides these itself.
+        providers: [
+          { provide: ProjectMetricsService, useValue: projectMetricsServiceSpy },
+          { provide: AllTasksMetricsService, useValue: allTasksMetricsServiceSpy },
+        ],
       },
     });
 
