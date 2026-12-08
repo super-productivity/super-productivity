@@ -1,5 +1,4 @@
 import { effect, inject, Injectable, Injector } from '@angular/core';
-import { ImexViewService } from '../../imex/imex-meta/imex-view.service';
 import { TranslateService } from '@ngx-translate/core';
 import { LocalBackupService } from '../../imex/local-backup/local-backup.service';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
@@ -69,7 +68,6 @@ const APPLY_THEME_TIMEOUT_MS = 500;
   providedIn: 'root',
 })
 export class StartupService {
-  private _imexMetaService = inject(ImexViewService);
   private _translateService = inject(TranslateService);
   private _localBackupService = inject(LocalBackupService);
   private _globalConfigService = inject(GlobalConfigService);

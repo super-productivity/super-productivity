@@ -229,8 +229,6 @@ export class OperationLogSyncService {
   async uploadPendingOps(
     syncProvider: OperationSyncCapable,
     options?: {
-      skipPiggybackProcessing?: boolean;
-      skipServerMigrationCheck?: boolean;
       isNeverSynced?: boolean;
       /** Sync epoch captured at cycle start (#9074); fences local writes. */
       fenceEpoch?: number;
@@ -264,13 +262,9 @@ export class OperationLogSyncService {
     // SERVER MIGRATION CHECK: Run inside upload serialization before pending ops
     // are captured. ServerMigrationService deduplicates the final append inside
     // the cross-tab operation-log barrier.
-    // Skip migration check for force uploads (e.g., after password change) to avoid
-    // DecryptError when downloading ops encrypted with a different key.
     const result = await this.uploadService.uploadPendingOps(syncProvider, {
-      preUploadCallback: options?.skipServerMigrationCheck
-        ? undefined
-        : () => this.serverMigrationService.checkAndHandleMigration(syncProvider),
-      skipPiggybackProcessing: options?.skipPiggybackProcessing,
+      preUploadCallback: () =>
+        this.serverMigrationService.checkAndHandleMigration(syncProvider),
       // Keep accepted operations pending until piggyback processing commits. This
       // preserves the conflict gate across cancellation and crash/retry boundaries.
       deferAcknowledgement: true,

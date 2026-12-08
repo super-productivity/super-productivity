@@ -57,20 +57,12 @@ export type AllModelData<T extends ModelCfgs> = {
   [K in keyof T]: ExtractModelCfgType<T[K]>;
 };
 
-export type AllSyncModels<T extends ModelCfgs> = {
-  [K in keyof T]: ExtractModelCfgType<T[K]>;
-};
-
 // ============================================================================
 // Sync Provider Private Config Types
 // ============================================================================
 
-export interface SyncProviderPrivateCfgBase {
-  encryptKey?: string;
-}
-
 // Note: DropboxPrivateCfg, WebdavPrivateCfg, SuperSyncPrivateCfg are defined
-// in their respective provider files and extend SyncProviderPrivateCfgBase.
+// in their respective provider files.
 // They are imported lazily via type imports where needed.
 
 // ============================================================================

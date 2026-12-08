@@ -8,20 +8,3 @@
  */
 export const toEntityKey = (entityType: string, entityId: string): string =>
   `${entityType}:${entityId}`;
-
-/**
- * Parses an entity key back into its components.
- *
- * @param key The composite entity key
- * @returns An object containing entityType and entityId
- */
-export const parseEntityKey = (key: string): { entityType: string; entityId: string } => {
-  const colonIndex = key.indexOf(':');
-  if (colonIndex === -1) {
-    throw new Error(`Invalid entity key format: ${key}`);
-  }
-  return {
-    entityType: key.substring(0, colonIndex),
-    entityId: key.substring(colonIndex + 1),
-  };
-};
