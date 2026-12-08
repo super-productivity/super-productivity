@@ -319,6 +319,57 @@ describe('MobileNotificationEffects', () => {
       expect(reminderServiceSpy.cancelReminder).not.toHaveBeenCalled();
     }));
 
+    it('does not re-arm unchanged reminders on Android when other task fields change, e.g. on the time-tracking tick', fakeAsync(() => {
+      const task = futureReminder('a');
+      store.overrideSelector(selectAllTasksWithReminder, [task]);
+      subscribeScheduleNotifications();
+      tick(EFFECT_DELAY_MS + 1);
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledTimes(1);
+
+      store.overrideSelector(selectAllTasksWithReminder, [{ ...task, timeSpent: 1000 }]);
+      store.refreshState();
+      tick(1);
+
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledTimes(1);
+    }));
+
+    it('re-arms a reminder on Android when its time or title changes', fakeAsync(() => {
+      const task = futureReminder('a');
+      const later = task.remindAt + 60_000;
+      store.overrideSelector(selectAllTasksWithReminder, [task]);
+      subscribeScheduleNotifications();
+      tick(EFFECT_DELAY_MS + 1);
+
+      store.overrideSelector(selectAllTasksWithReminder, [{ ...task, remindAt: later }]);
+      store.refreshState();
+      tick(1);
+      store.overrideSelector(selectAllTasksWithReminder, [
+        { ...task, remindAt: later, title: 'renamed' },
+      ]);
+      store.refreshState();
+      tick(1);
+
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledTimes(3);
+      expect(reminderServiceSpy.scheduleReminder.calls.mostRecent().args[0]).toEqual(
+        jasmine.objectContaining({ title: 'renamed', triggerAtMs: later }),
+      );
+    }));
+
+    it('asks for every reminder again on each change on iOS, whose budget refills fired slots', fakeAsync(() => {
+      platformService.isAndroid.and.returnValue(false);
+      platformService.isIOS.and.returnValue(true);
+      const task = futureReminder('a');
+      store.overrideSelector(selectAllTasksWithReminder, [task]);
+      subscribeScheduleNotifications();
+      tick(EFFECT_DELAY_MS + 1);
+
+      store.overrideSelector(selectAllTasksWithReminder, [{ ...task, timeSpent: 1000 }]);
+      store.refreshState();
+      tick(1);
+
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledTimes(2);
+    }));
+
     it('never opens the exact alarm settings page while scheduling (#10684)', fakeAsync(() => {
       // A denied "Alarms & reminders" permission is surfaced inline where
       // reminders are set (<exact-alarm-hint>), never by redirecting the user.
@@ -1253,6 +1304,31 @@ describe('MobileNotificationEffects', () => {
 
       expect(reminderServiceSpy.cancelReminder).not.toHaveBeenCalledWith(
         generateNotificationId(tomorrowId),
+      );
+    }));
+
+    it('is not held off by the time-tracking tick handing it the same reminders again', fakeAsync(() => {
+      const live = {
+        id: 'live',
+        title: 'Live',
+        remindAt: Date.now() + 3_600_000,
+      } as TaskWithReminder;
+      store.overrideSelector(selectActiveTaskRepeatCfgs, [mkDailyCfg()]);
+      store.overrideSelector(selectAllTasksWithReminder, [live]);
+      subscribeRepeatReminders();
+      tick(EFFECT_DELAY_MS);
+
+      // A new array with the same reminders, more often than the debounce settles.
+      for (let i = 1; i <= 6; i++) {
+        store.overrideSelector(selectAllTasksWithReminder, [{ ...live, timeSpent: i }]);
+        store.refreshState();
+        tick(REPEAT_DEBOUNCE_MS / 2);
+      }
+
+      expect(reminderServiceSpy.scheduleReminder).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          reminderId: getRepeatableTaskId('cfgDaily', dayStr(1)),
+        }),
       );
     }));
 

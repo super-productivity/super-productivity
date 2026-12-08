@@ -1,7 +1,13 @@
 import { inject, Injectable } from '@angular/core';
 import { createEffect } from '@ngrx/effects';
 import { debounceTime, distinctUntilChanged, map, switchMap, tap } from 'rxjs/operators';
-import { combineLatest, Observable, timer } from 'rxjs';
+import {
+  combineLatest,
+  identity,
+  MonoTypeOperatorFunction,
+  Observable,
+  timer,
+} from 'rxjs';
 import { SnackService } from '../../../core/snack/snack.service';
 import { Log } from '../../../core/log';
 import { DateService } from '../../../core/date/date.service';
@@ -30,6 +36,7 @@ import { SyncProviderId } from '../../../op-log/sync-providers/provider.const';
 import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
 import { LS } from '../../../core/persistence/storage-keys.const';
 import { loadArmedIds, loadArmedTriggers, saveArmed } from '../armed-reminder-store';
+import { Task } from '../../tasks/task.model';
 
 const DELAY_PERMISSIONS = 2000;
 const DELAY_SCHEDULE = 5000;
@@ -49,6 +56,13 @@ const IOS_REPEAT_LOOKAHEAD_DAYS = IOS_REMINDER_BUDGET;
 // otherwise it can observe the transient "config advanced but remindAt not yet
 // set" state and cancel an alarm that is about to graduate into a real instance.
 const REPEAT_RESCHEDULE_DEBOUNCE = 1000;
+
+// Same tasks in the same order, equal in every field an effect schedules from.
+const isSameTaskFields =
+  (fields: readonly (keyof Task)[]) =>
+  (prev: Task[], curr: Task[]): boolean =>
+    prev.length === curr.length &&
+    prev.every((task, i) => fields.every((field) => task[field] === curr[i][field]));
 
 @Injectable()
 export class MobileNotificationEffects {
@@ -158,7 +172,9 @@ export class MobileNotificationEffects {
         this._afterDataLoaded$.pipe(
           switchMap(() =>
             combineLatest([
-              this._store.select(selectAllTasksWithReminder),
+              this._store
+                .select(selectAllTasksWithReminder)
+                .pipe(this._onScheduleFieldChange(['id', 'remindAt', 'title'])),
               this._reminderCfg$,
             ]),
           ),
@@ -279,7 +295,11 @@ export class MobileNotificationEffects {
           switchMap(() =>
             combineLatest([
               this._store.select(selectActiveTaskRepeatCfgs),
-              this._store.select(selectAllTasksWithReminder),
+              // Only the ids are read. Unfiltered, every 1 Hz tracking tick
+              // resets the debounce below, so it rarely fires while tracking.
+              this._store
+                .select(selectAllTasksWithReminder)
+                .pipe(distinctUntilChanged(isSameTaskFields(['id']))),
               this._reminderCfg$,
               this._store
                 .select(selectRepeatCfgIdsWithUndoneInstance)
@@ -403,7 +423,9 @@ export class MobileNotificationEffects {
         this._afterDataLoaded$.pipe(
           switchMap(() =>
             combineLatest([
-              this._store.select(selectUndoneTasksWithDueDayNoReminder),
+              this._store
+                .select(selectUndoneTasksWithDueDayNoReminder)
+                .pipe(this._onScheduleFieldChange(['id', 'dueDay', 'title'])),
               this._reminderCfg$,
               this._isSuperSyncActive$,
             ]),
@@ -521,7 +543,9 @@ export class MobileNotificationEffects {
         this._afterDataLoaded$.pipe(
           switchMap(() =>
             combineLatest([
-              this._store.select(selectAllTasksWithDeadlineReminder),
+              this._store
+                .select(selectAllTasksWithDeadlineReminder)
+                .pipe(this._onScheduleFieldChange(['id', 'deadlineRemindAt', 'title'])),
               this._reminderCfg$,
             ]),
           ),
@@ -603,6 +627,22 @@ export class MobileNotificationEffects {
         dispatch: false,
       },
     );
+
+  /**
+   * The task selectors return a new array on every store change, the 1 Hz
+   * time-tracking tick included. On Android each scheduleReminder call re-arms
+   * a native alarm and writes the alarm store to disk, so there an effect only
+   * re-runs when a field it schedules from changes. iOS keeps re-asking on
+   * every change: its budget talks to iOS only about what changed, and each
+   * pass refills the slots that fired reminders left (ios-reminder-budget.ts).
+   */
+  private _onScheduleFieldChange(
+    fields: readonly (keyof Task)[],
+  ): MonoTypeOperatorFunction<Task[]> {
+    return this._platformService.isAndroid()
+      ? distinctUntilChanged(isSameTaskFields(fields))
+      : identity;
+  }
 
   private _notifyPermissionIssue(message?: string): void {
     if (this._hasShownNotificationWarning) {
