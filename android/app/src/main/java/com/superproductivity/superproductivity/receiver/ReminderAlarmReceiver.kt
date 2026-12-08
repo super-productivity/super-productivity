@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.superproductivity.superproductivity.service.BackgroundReminderSettingsStore
 import com.superproductivity.superproductivity.service.BackgroundSyncCredentialStore
+import com.superproductivity.superproductivity.service.FiredAlarmCheck
 import com.superproductivity.superproductivity.service.QuickFetchCoalescer
 import com.superproductivity.superproductivity.service.ReminderChangeResult
 import com.superproductivity.superproductivity.service.ReminderNotificationHelper
@@ -14,6 +15,7 @@ import com.superproductivity.superproductivity.service.RepeatReminderCache
 import com.superproductivity.superproductivity.service.SuperSyncBackgroundProvider
 import com.superproductivity.superproductivity.service.TrackingForegroundService
 import com.superproductivity.superproductivity.service.buildPayloadDecryptor
+import com.superproductivity.superproductivity.service.resolveFiredAlarm
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,7 +26,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Receives alarm broadcasts and shows reminder notifications.
  * Before showing, does a quick server check to suppress stale notifications
- * (task deleted/done/dismissed on another device). Fail-open on any error.
+ * (task deleted/done/dismissed on another device) and to move the alarm to a
+ * later time set there. Fail-open on any error.
  */
 class ReminderAlarmReceiver : BroadcastReceiver() {
 
@@ -118,20 +121,30 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 // Hard cap on top of the fetch timeouts: system DNS ignores
                 // OkHttp's callTimeout, and a lookup stuck past the goAsync()
                 // window was an ACTION_SHOW_REMINDER ANR in Play vitals.
-                val isStale = awaitWithin(CHECK_BUDGET_MS, detachedScope) {
-                    isTaskStale(context, relatedId, triggerAtMs, reminderType)
+                val check = awaitWithin(CHECK_BUDGET_MS, detachedScope) {
+                    checkFiredAlarm(context, relatedId, triggerAtMs, reminderType)
                 } ?: run {
                     Log.d(TAG, "Stale check over budget, failing open: id=$notificationId")
-                    false
+                    FiredAlarmCheck.Ring
                 }
-                if (isStale) {
-                    Log.d(TAG, "Suppressed stale notification: id=$notificationId, task=$relatedId")
-                    ReminderNotificationHelper.cancelReminder(context, notificationId)
-                } else {
-                    ReminderNotificationHelper.showNotification(
+                when (check) {
+                    FiredAlarmCheck.Ring -> ReminderNotificationHelper.showNotification(
                         context, notificationId, reminderId, relatedId,
                         title, reminderType, useAlarmStyle, isOngoing
                     )
+                    FiredAlarmCheck.Drop -> {
+                        Log.d(TAG, "Suppressed stale notification: id=$notificationId, task=$relatedId")
+                        ReminderNotificationHelper.cancelReminder(context, notificationId)
+                    }
+                    // Moved later on another device: SyncReminderWorker may only see
+                    // that after the new time has passed, and then no longer arms it.
+                    is FiredAlarmCheck.Rearm -> {
+                        Log.d(TAG, "Reminder moved, re-arming: id=$notificationId")
+                        ReminderNotificationHelper.scheduleReminder(
+                            context, notificationId, reminderId, relatedId,
+                            title, reminderType, check.atMs, useAlarmStyle, isOngoing
+                        )
+                    }
                 }
             } catch (e: Exception) {
                 // Fail-open: show notification on any error
@@ -147,9 +160,9 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
     }
 
     /**
-     * Quick server check: is this task stale (deleted/done/dismissed/rescheduled)?
+     * Quick server check: is this alarm stale (deleted/done/dismissed) or moved?
      * Uses fetchQuick with tight OkHttp timeouts (5s callTimeout) that actually
-     * interrupt blocking I/O. Returns false (fail-open) on any error or timeout.
+     * interrupt blocking I/O. Rings (fail-open) on any error or timeout.
      *
      * Only checks the triggering task — all other reminder management is left
      * to the SyncReminderWorker which owns the seq cursor and handles pagination.
@@ -157,9 +170,15 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
      * @param triggerAtMs The alarm's scheduled trigger time. Used to distinguish
      *   "this is the current schedule" from "this was rescheduled to a different time".
      */
-    private suspend fun isTaskStale(context: Context, taskId: String, triggerAtMs: Long, reminderType: String): Boolean {
+    private suspend fun checkFiredAlarm(
+        context: Context,
+        taskId: String,
+        triggerAtMs: Long,
+        reminderType: String,
+    ): FiredAlarmCheck {
         val deadlineMs = SystemClock.elapsedRealtime() + CHECK_BUDGET_MS
-        val credentials = BackgroundSyncCredentialStore.get(context) ?: return false
+        val nowMs = System.currentTimeMillis()
+        val credentials = BackgroundSyncCredentialStore.get(context) ?: return FiredAlarmCheck.Ring
         val lastSeq = BackgroundSyncCredentialStore.getLastServerSeq(
             context, credentials.baseUrl
         )
@@ -178,18 +197,18 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 credentials.baseUrl, credentials.accessToken, lastSeq,
                 repeatState = RepeatReminderCache.getState(context),
             )
-        } ?: return false  // Error -> fail-open
+        } ?: return FiredAlarmCheck.Ring  // Error -> fail-open
 
-        if (result.isAlarmStale(taskId, triggerAtMs, reminderType)) return true
-        if (taskId !in result.unreadableTaskIds) return false
-        val derived = fetchWithDerivedKey(context, cacheKey, deadlineMs) ?: return false
-        return derived.isAlarmStale(taskId, triggerAtMs, reminderType)
+        return resolveFiredAlarm(result, taskId, triggerAtMs, reminderType, nowMs) {
+            fetchWithDerivedKey(context, cacheKey, deadlineMs)
+        }
     }
 
     /**
-     * Every desktop launch encrypts with a new salt, so a task completed right
-     * after a desktop restart is unreadable until its key is derived. Derive it
-     * now, but only wait until [deadlineMs]; past that, return null (fail open).
+     * Every desktop launch encrypts with a new salt, so a task completed or
+     * rescheduled right after a desktop restart is unreadable until its key is
+     * derived. Derive it now, but only wait until [deadlineMs]; past that,
+     * return null.
      *
      * shortcut: re-fetches the same page instead of re-parsing the first
      * response — keep the raw body if the second GET ever shows up in load.
@@ -211,7 +230,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 )
             }
         }
-        if (result == null) Log.d(TAG, "No derived-key result by the alarm deadline, failing open")
+        if (result == null) Log.d(TAG, "No derived-key result by the alarm deadline, using the cached-key result")
         return result
     }
 }

@@ -22,7 +22,7 @@ import fixtureJson from '../../../../../android/app/src/test/resources/backgroun
  * parser when it does.
  */
 
-// Year 2100: always in the future for the Kotlin parser's `remindAt > now`
+// Year 2100: always in the future, so the Android worker arms these (it skips past times)
 type Fixture = { name: string; op: unknown };
 const fixtures = fixtureJson as unknown as Fixture[];
 
