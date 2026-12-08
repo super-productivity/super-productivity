@@ -230,7 +230,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 )
             }
         }
-        if (result == null) Log.d(TAG, "No derived-key result by the alarm deadline, failing open")
+        if (result == null) Log.d(TAG, "No derived-key result by the alarm deadline, using the cached-key result")
         return result
     }
 }
