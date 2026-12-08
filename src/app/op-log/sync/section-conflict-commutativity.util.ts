@@ -231,7 +231,11 @@ export const isCrossSectionMoveDeclaring = (
   );
 };
 
-const isSectionDeleteAndMovePair = (
+/** A cross-section move: the download-time reissue covers it (#11139). */
+export const isCrossSectionMove = (operation: Operation): boolean =>
+  !!getSectionMove(operation);
+
+export const isSectionDeleteAndMovePair = (
   deleteOperation: Operation,
   moveOperation: Operation,
 ): boolean => {
@@ -587,6 +591,26 @@ export const projectSectionReplayAgainstState = (
             destination.id,
           ),
           position: destination.taskIds.indexOf(placement.taskId),
+        },
+      };
+    }
+
+    if (sourceSection && !destinationSection) {
+      // #11139: the destination was deleted. The original move strips the task
+      // from the source and skips the missing destination on every receiver
+      // (as since v18.4.0), which is this state; it writes no work-context
+      // order, so it needs no Project/Tag snapshot.
+      return {
+        kind: 'replay',
+        operation,
+        order: {
+          scope: getReplayScope(
+            'section-tasks',
+            sourceSection.contextType,
+            sourceSection.contextId,
+            sourceSection.id,
+          ),
+          position: 0,
         },
       };
     }
