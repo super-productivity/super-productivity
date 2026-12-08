@@ -1053,12 +1053,21 @@
       "TRAY_SHOW_LESS": "Show less"
     },
     "SEARCH_BAR": {
+      "ARCHIVED": "Archived",
+      "ARCHIVED_DONE_ON": "Archived · done {{date}}",
       "DELETED": "Deleted",
-      "INCLUDE_COMPLETED": "Include completed and archived tasks",
-      "INFO": "Start typing to search for tasks, notes, projects or tags",
+      "DONE": "Done",
+      "DONE_ON": "Done {{date}}",
+      "DONE_SECTION": "Done and archived · {{count}}",
+      "EMPTY_HINT": "Tasks, notes, projects and tags, including done work.",
+      "KEY_CLOSE": "close",
+      "KEY_MOVE": "move",
+      "KEY_OPEN": "open",
       "NO_RESULTS": "No tasks, notes, projects or tags found matching your search",
-      "NO_RESULTS_COMPLETED_HIDDEN": "Only completed or archived tasks match your search. Tick the option above to include them.",
-      "PLACEHOLDER": "Search for tasks, notes, projects or tags"
+      "PLACEHOLDER": "Search for tasks, notes, projects or tags",
+      "PROJECT": "Project",
+      "RESULTS": "Search results",
+      "TAG": "Tag"
     },
     "SIMPLE_COUNTER": {
       "D_CONFIRM_REMOVE": {

@@ -20,7 +20,7 @@ import { fadeInSlowAnimation } from '../../ui/animations/fade.ani';
 import { T } from '../../t.const';
 import { WorkContextService } from '../work-context/work-context.service';
 import { SimpleCounterService } from '../simple-counter/simple-counter.service';
-import { SearchQueryParams } from '../../pages/search-page/search-page.model';
+import { SearchQueryParams } from '../search/search.model';
 import { Store } from '@ngrx/store';
 import { selectAllProjectColorsAndTitles } from '../project/store/project.selectors';
 import { FullPageSpinnerComponent } from '../../ui/full-page-spinner/full-page-spinner.component';

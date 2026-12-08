@@ -96,7 +96,7 @@ describe('NavigateToTaskService', () => {
 
     const routerSpy = jasmine.createSpyObj('Router', ['navigate']);
     routerSpy.navigate.and.resolveTo(true);
-    routerSpy.url = '/search';
+    routerSpy.url = '/schedule';
     router = routerSpy;
 
     TestBed.configureTestingModule({
@@ -477,8 +477,28 @@ describe('NavigateToTaskService', () => {
       expect('isFromSearch' in queryParams).toBeFalse();
     });
 
-    it('highlights the revealed row on a same-context search jump', async () => {
+    it('routes a search jump that starts in the task context, so the view can reveal the row', async () => {
+      // Search opens over the current view; only the route change makes
+      // WorkViewComponent open a closed backlog, section or done panel.
       router.url = '/project/p1/tasks';
+      const task = createTask({ id: 's5', projectId: 'p1', tagIds: [] });
+      setNavigatedTask(task, [createProject('p1', ['s5'])]);
+
+      await service.navigate('s5', false, { isFromSearch: true });
+
+      expect(router.navigate).toHaveBeenCalledWith(
+        ['/project/p1/tasks'],
+        jasmine.objectContaining({
+          queryParams: jasmine.objectContaining({ focusItem: 's5', isFromSearch: true }),
+        }),
+      );
+      expect(layoutService.focusTaskInViewWhenReady).not.toHaveBeenCalled();
+    });
+
+    it('highlights the row in place when the URL already focuses it', async () => {
+      // The router ignores a navigation to the same URL, so a second search jump
+      // to the same task would otherwise do nothing.
+      router.url = '/project/p1/tasks?focusItem=s3&isFromSearch=true';
       const task = createTask({ id: 's3', projectId: 'p1', tagIds: [] });
       setNavigatedTask(task, [createProject('p1', ['s3'])]);
       const el = document.createElement('div');
@@ -488,6 +508,7 @@ describe('NavigateToTaskService', () => {
 
       await service.navigate('s3', false, { isFromSearch: true });
 
+      expect(router.navigate).not.toHaveBeenCalled();
       expect(layoutService.highlightTaskBriefly).toHaveBeenCalledOnceWith(el);
     });
 

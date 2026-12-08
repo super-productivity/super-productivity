@@ -35,6 +35,8 @@ const item = (
     doneOn: null,
     issueType: null,
     ctx: { id: 'p', title: 'P' } as Project,
+    contextPath: 'P',
+    color: '',
     ...rest,
   };
 };

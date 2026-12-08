@@ -1,6 +1,7 @@
 import type { Page, Response } from '@playwright/test';
 import type { Task, TaskState } from '../../../src/app/features/tasks/task.model';
 import { expect, test } from '../../fixtures/test.fixture';
+import { searchFor, searchResult } from '../../utils/search-helpers';
 import { ProjectPage } from '../../pages/project.page';
 import {
   addPlainspaceProvider,
@@ -191,11 +192,7 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
   await expect(handedOff).toHaveCount(0);
   await expect(myTask).toHaveCount(0);
 
-  await page.keyboard.press('Shift+F');
-  await expect(page).toHaveURL(/\/#\/search$/);
-  const searchInput = page.locator('search-page .search-field input');
-  await expect(searchInput).toBeFocused();
-  await searchInput.fill(myTitle);
+  await searchFor(page, myTitle);
   const releaseTeamOverview = Promise.withResolvers<void>();
   await page.route(
     '**/team-tasks',
@@ -206,7 +203,7 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
     { times: 1 },
   );
   try {
-    await page.locator('search-page mat-list-item').filter({ hasText: myTitle }).click();
+    await searchResult(page, myTitle).click();
     await expect(page).toHaveURL(
       new RegExp(`/project/[^/]+/tasks\\?focusItem=${localId}`),
     );

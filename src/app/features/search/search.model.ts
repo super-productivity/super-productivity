@@ -36,7 +36,12 @@ export interface SearchItem {
 
   // for the icons
   issueType: IssueProviderKey | null;
+  /** Where the item lives: its project, else its tag (for a note: Today). */
   ctx: Tag | Project;
+  /** `Folder › Project`: the breadcrumb, before a parent task's title. */
+  contextPath: string;
+  /** The context's colour, for the breadcrumb dot. */
+  color: string;
   isNote?: boolean;
   /** A project itself as a result; selecting it opens that project (#10223). */
   isProject?: boolean;

@@ -1,0 +1,400 @@
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  Injector,
+  linkedSignal,
+  signal,
+  viewChildren,
+} from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { MatIcon } from '@angular/material/icon';
+import { MatIconButton } from '@angular/material/button';
+import { Router } from '@angular/router';
+import { TranslatePipe } from '@ngx-translate/core';
+import { combineLatest, from, Observable, of } from 'rxjs';
+import { catchError, map, startWith } from 'rxjs/operators';
+import { T } from '../../../t.const';
+import { Log } from '../../../core/log';
+import { LayoutService } from '../../../core-ui/layout/layout.service';
+import { NavigateToTaskService } from '../../../core-ui/navigate-to-task/navigate-to-task.service';
+import { isTouchActive } from '../../../util/input-intent';
+import { ShortPlannedAtPipe } from '../../../ui/pipes/short-planned-at.pipe';
+import { LocalDateStrPipe } from '../../../ui/pipes/local-date-str.pipe';
+import { ShortDate2Pipe } from '../../../ui/pipes/short-date2.pipe';
+import { IssueIconPipe } from '../../issue/issue-icon/issue-icon.pipe';
+import { TaskService } from '../../tasks/task.service';
+import { TaskArchiveOrchestratorService } from '../../tasks/task-archive-orchestrator.service';
+import { Task } from '../../tasks/task.model';
+import { DialogViewArchivedTaskComponent } from '../../tasks/dialog-view-archived-task/dialog-view-archived-task.component';
+import { RecentlyDeletedService } from '../../tasks/recently-deleted/recently-deleted.service';
+import { NoteService } from '../../note/note.service';
+import { ProjectService } from '../../project/project.service';
+import { TagService } from '../../tag/tag.service';
+import { TODAY_TAG } from '../../tag/tag.const';
+import { MenuTreeService } from '../../menu-tree/menu-tree.service';
+import { SearchItem } from '../search.model';
+import {
+  getMatchSnippet,
+  HighlightSegment,
+  highlightMatches,
+  parseSearchQuery,
+  SEARCH_TIER_ELSEWHERE,
+} from '../search-match.util';
+import { buildSearchResults, SearchHit } from '../search-results.util';
+import {
+  mapDeletedEntriesToSearchItems,
+  mapNotesToSearchItems,
+  mapProjectsToSearchItems,
+  mapTagsToSearchItems,
+  mapTasksToSearchItems,
+} from '../search-items.util';
+import type { SearchPanelResult } from '../search-panel.service';
+
+type SearchSection = 'goTo' | 'open' | 'done';
+
+export interface SearchItemRow {
+  type: 'item';
+  key: string;
+  section: SearchSection;
+  item: SearchItem;
+  icon: string;
+  title: HighlightSegment[];
+  /** The notes around the first match, when the title alone does not match. */
+  snippet: HighlightSegment[] | null;
+  /** `Folder › Project › Parent task` */
+  breadcrumb: string;
+}
+
+/** The divider before done work; selecting it shows or hides that work. */
+export interface SearchDoneToggleRow {
+  type: 'doneToggle';
+  key: string;
+  count: number;
+  isExpanded: boolean;
+}
+
+export type SearchRow = SearchItemRow | SearchDoneToggleRow;
+
+const DONE_TOGGLE_KEY = 'done-toggle';
+
+const getItemIcon = (item: SearchItem): string => {
+  if (item.isProject) return 'list';
+  if (item.isTag) return 'label';
+  if (item.isNote) return 'comment';
+  if (item.deletedEntry) return 'delete_outline';
+  if (item.isArchiveTask) return 'archive';
+  return item.isDone ? 'check_circle' : 'radio_button_unchecked';
+};
+
+const toItemRow = (
+  { item, tier }: SearchHit,
+  section: SearchSection,
+  terms: readonly string[],
+): SearchItemRow => ({
+  type: 'item',
+  // A task can be live and archived at once after a bad sync; keep keys unique.
+  key: `${section}:${item.isArchiveTask ? 'a:' : ''}${item.deletedEntry ? 'd:' : ''}${item.id}`,
+  section,
+  item,
+  icon: getItemIcon(item),
+  title: highlightMatches(item.title, terms),
+  snippet: tier === SEARCH_TIER_ELSEWHERE ? getMatchSnippet(item.body, terms) : null,
+  breadcrumb: [item.contextPath, item.parentTitle].filter(Boolean).join(' › '),
+});
+
+/**
+ * Global search as a panel over the current view
+ * (docs/plans/2026-12-08-search-concept.md § 5). A WAI-ARIA combobox: the
+ * input keeps focus and `aria-activedescendant` points at the active row.
+ * Opened through `SearchPanelService`; panel-level styles live in
+ * `src/styles/components/_overwrite-material.scss` (`fullscreen-xs-dialog`).
+ */
+@Component({
+  selector: 'search-panel',
+  templateUrl: './search-panel.component.html',
+  styleUrls: ['./search-panel.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    MatIcon,
+    MatIconButton,
+    TranslatePipe,
+    IssueIconPipe,
+    ShortPlannedAtPipe,
+    LocalDateStrPipe,
+    ShortDate2Pipe,
+  ],
+})
+export class SearchPanelComponent {
+  private _dialogRef =
+    inject<MatDialogRef<SearchPanelComponent, SearchPanelResult>>(MatDialogRef);
+  private _matDialog = inject(MatDialog);
+  private _router = inject(Router);
+  private _injector = inject(Injector);
+  private _layoutService = inject(LayoutService);
+  private _navigateToTaskService = inject(NavigateToTaskService);
+  private _taskService = inject(TaskService);
+  private _taskArchiveOrchestrator = inject(TaskArchiveOrchestratorService);
+  private _recentlyDeletedService = inject(RecentlyDeletedService);
+  private _noteService = inject(NoteService);
+  private _projectService = inject(ProjectService);
+  private _tagService = inject(TagService);
+  private _menuTreeService = inject(MenuTreeService);
+
+  readonly T = T;
+  readonly isXs = this._layoutService.isXs;
+  readonly isTouch = isTouchActive;
+
+  readonly queryText = signal('');
+  private readonly _query = computed(() => parseSearchQuery(this.queryText()));
+
+  private readonly _rowEls = viewChildren<ElementRef<HTMLElement>>('rowEl');
+
+  private _projectFolderMap$ = toObservable(this._menuTreeService.projectFolderMap);
+  private _tagFolderMap$ = toObservable(this._menuTreeService.tagFolderMap);
+
+  private _liveItems = toSignal(
+    combineLatest([
+      this._taskService.allTasks$,
+      this._noteService.notes$,
+      this._projectService.list$,
+      this._tagService.tags$,
+      this._projectFolderMap$,
+      this._tagFolderMap$,
+    ]).pipe(
+      map(([tasks, notes, projects, tags, projectFolderMap, tagFolderMap]) => [
+        ...mapProjectsToSearchItems(projects, projectFolderMap),
+        ...mapTagsToSearchItems(tags, tagFolderMap),
+        ...mapTasksToSearchItems(
+          false,
+          tasks,
+          projects,
+          tags,
+          projectFolderMap,
+          tagFolderMap,
+        ),
+        ...mapNotesToSearchItems(notes, projects, projectFolderMap),
+      ]),
+    ),
+    { initialValue: [] },
+  );
+
+  // Its own stream: live results neither wait for the archive read nor map the
+  // archive again on every task change.
+  private _archiveItems = toSignal(
+    combineLatest([
+      this._loadArchivedTasks(),
+      this._projectService.list$,
+      this._tagService.tags$,
+      this._projectFolderMap$,
+      this._tagFolderMap$,
+    ]).pipe(map((args) => mapTasksToSearchItems(true, ...args))),
+    { initialValue: [] },
+  );
+
+  private _deletedItems = toSignal(
+    combineLatest([
+      from(this._recentlyDeletedService.getEntries()),
+      this._taskService.allTasks$,
+      this._projectService.list$,
+      this._tagService.tags$,
+      this._projectFolderMap$,
+      this._tagFolderMap$,
+    ]).pipe(
+      map(([entries, tasks, ...rest]) =>
+        mapDeletedEntriesToSearchItems(
+          entries,
+          new Set(tasks.map((task) => task.id)),
+          ...rest,
+        ),
+      ),
+    ),
+    { initialValue: [] },
+  );
+
+  private readonly _items = computed(() => [
+    ...this._liveItems(),
+    ...this._archiveItems(),
+    ...this._deletedItems(),
+  ]);
+
+  readonly results = computed(() =>
+    buildSearchResults(this._items(), this._query(), null),
+  );
+
+  /** `null` until toggled: then done work shows only when nothing else matches. */
+  private readonly _isDoneExpanded = linkedSignal<string, boolean | null>({
+    source: () => this._query().text,
+    computation: () => null,
+  });
+
+  readonly rows = computed<SearchRow[]>(() => {
+    const { goTo, open, done, doneCount } = this.results();
+    const { terms } = this._query();
+    const isDoneShown = this._isDoneExpanded() ?? goTo.length + open.length === 0;
+    const rows: SearchRow[] = [
+      ...goTo.map((hit) => toItemRow(hit, 'goTo', terms)),
+      ...open.map((hit) => toItemRow(hit, 'open', terms)),
+    ];
+    if (doneCount) {
+      rows.push({
+        type: 'doneToggle',
+        key: DONE_TOGGLE_KEY,
+        count: doneCount,
+        isExpanded: isDoneShown,
+      });
+      if (isDoneShown) {
+        rows.push(...done.map((hit) => toItemRow(hit, 'done', terms)));
+      }
+    }
+    return rows;
+  });
+
+  /**
+   * The first result is active as you type. When only the data changes (the
+   * archive arrives, a sync lands), the active row stays the same row.
+   */
+  readonly activeIndex = linkedSignal<{ rows: SearchRow[]; text: string }, number>({
+    source: () => ({ rows: this.rows(), text: this._query().text }),
+    computation: ({ rows, text }, previous) => {
+      if (previous && previous.source.text === text) {
+        const activeKey = previous.source.rows[previous.value]?.key;
+        const index = rows.findIndex((row) => row.key === activeKey);
+        if (index >= 0) {
+          return index;
+        }
+      }
+      return Math.max(
+        rows.findIndex((row) => row.type === 'item'),
+        0,
+      );
+    },
+  });
+
+  readonly activeRowId = computed(() =>
+    this.rows().length ? this.getRowId(this.activeIndex()) : null,
+  );
+
+  readonly isQueryEmpty = computed(() => !this._query().terms.length);
+
+  getRowId(index: number): string {
+    return `search-panel-row-${index}`;
+  }
+
+  onInput(ev: Event): void {
+    this.queryText.set((ev.target as HTMLInputElement).value);
+  }
+
+  onKeydown(ev: KeyboardEvent): void {
+    if (ev.isComposing) {
+      return;
+    }
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      this._moveActive(ev.key === 'ArrowDown' ? 1 : -1);
+    } else if (ev.key === 'Enter') {
+      ev.preventDefault();
+      const row = this.rows()[this.activeIndex()];
+      if (row) {
+        void this.selectRow(row);
+      }
+    }
+  }
+
+  clearQuery(inputEl: HTMLInputElement): void {
+    this.queryText.set('');
+    inputEl.focus();
+  }
+
+  close(): void {
+    this._dialogRef.close(false);
+  }
+
+  async selectRow(row: SearchRow): Promise<void> {
+    if (row.type === 'doneToggle') {
+      this._isDoneExpanded.set(!row.isExpanded);
+      return;
+    }
+    const { item } = row;
+    // Closed first: after a pick, focus belongs to whatever the jump reveals.
+    this._dialogRef.close(true);
+    if (item.isProject) {
+      await this._router.navigate([`/project/${item.id}/tasks`]);
+    } else if (item.isTag) {
+      await this._router.navigate([`/tag/${item.id}/tasks`]);
+    } else if (item.deletedEntry) {
+      await this._restoreDeletedItem(item);
+    } else if (item.isNote) {
+      const path = item.projectId
+        ? `/project/${item.projectId}/tasks`
+        : `/tag/${TODAY_TAG.id}/tasks`;
+      await this._router.navigate([path], { queryParams: { focusItem: item.id } });
+      if (!this._layoutService.isShowNotes()) {
+        this._layoutService.toggleNotes();
+      }
+    } else {
+      await this._navigateToTaskService.navigate(item.id, item.isArchiveTask, {
+        isFromSearch: true,
+      });
+    }
+  }
+
+  async viewArchivedTaskDetails(item: SearchItem, ev: MouseEvent): Promise<void> {
+    ev.stopPropagation();
+    let task: Task;
+    try {
+      task = await this._taskArchiveOrchestrator.getByIdFromEverywhere(item.id, true);
+    } catch (e) {
+      Log.warn('Could not load archived task', e);
+      return;
+    }
+    this._matDialog
+      .open(DialogViewArchivedTaskComponent, { restoreFocus: true, data: { task } })
+      .afterClosed()
+      .subscribe((isRestored) => {
+        // Restoring goes to the task, so the results below are done with.
+        if (isRestored) {
+          this._dialogRef.close(true);
+        }
+      });
+  }
+
+  private async _restoreDeletedItem(item: SearchItem): Promise<void> {
+    // Live again meanwhile (e.g. restored by sync): only go there.
+    const isStillDeleted = this._deletedItems().some((deleted) => deleted.id === item.id);
+    if (item.deletedEntry && isStillDeleted) {
+      await this._recentlyDeletedService.restore(item.deletedEntry);
+    }
+    await this._navigateToTaskService.navigate(item.id, false, { isFromSearch: true });
+  }
+
+  private _moveActive(delta: 1 | -1): void {
+    const count = this.rows().length;
+    if (!count) {
+      return;
+    }
+    this.activeIndex.set((this.activeIndex() + delta + count) % count);
+    afterNextRender(
+      () => {
+        this._rowEls()[this.activeIndex()]?.nativeElement.scrollIntoView({
+          block: 'nearest',
+        });
+      },
+      { injector: this._injector },
+    );
+  }
+
+  private _loadArchivedTasks(): Observable<Task[]> {
+    return from(this._taskArchiveOrchestrator.getArchivedTasks()).pipe(
+      catchError((e) => {
+        Log.err('Could not load archived tasks for search', e);
+        return of([] as Task[]);
+      }),
+      startWith([] as Task[]),
+    );
+  }
+}

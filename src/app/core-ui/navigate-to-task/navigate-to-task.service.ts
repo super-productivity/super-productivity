@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { SearchQueryParams } from '../../pages/search-page/search-page.model';
+import { SearchQueryParams } from '../../features/search/search.model';
 import { devError } from '../../util/dev-error';
 import { TaskService } from '../../features/tasks/task.service';
 import { TaskArchiveOrchestratorService } from '../../features/tasks/task-archive-orchestrator.service';
@@ -93,7 +93,15 @@ export class NavigateToTaskService {
       // still well before the navigation below.
       this._expandCollapsedParent(task, isArchiveTask);
 
-      if (this._router.url.startsWith(location)) {
+      // Search opens over the current view, so it often starts in the task's own
+      // context. It still takes the route-change path below: only there does
+      // WorkViewComponent open the backlog, section or done panel that hides the
+      // row. The exception is a URL that already carries this `focusItem`: the
+      // router would ignore the same URL, so focus the row in place instead.
+      if (
+        this._router.url.startsWith(location) &&
+        (!isFromSearch || this._isFocusItemInUrl(taskId))
+      ) {
         recordSearchNavDebug('navigateToTask:sameContext', {
           taskId,
           currentUrl: this._router.url,
@@ -337,8 +345,9 @@ export class NavigateToTaskService {
     // never opens the split, so a task in a CLOSED backlog has no row and ends in
     // the snack below.)
     //
-    // This is NOT the reported bug: global search runs from `/search`, so it never
-    // matches the same-context check above and always routes. The cost lands on the
+    // This is NOT the reported bug: global search skips the same-context check
+    // above (unless its `focusItem` is already in the URL) and always routes. The
+    // cost lands on the
     // in-app callers (tracked-task pill, notification actions, issue creation,
     // calendar events), and it fails loudly through the snack below.
     //
@@ -363,6 +372,13 @@ export class NavigateToTaskService {
         recordSearchNavDebug('navigateToTask:focusFailed', { taskId });
         this._showNavErrorSnack();
       },
+    );
+  }
+
+  private _isFocusItemInUrl(taskId: string): boolean {
+    const query = this._router.url.split('?')[1];
+    return (
+      !!query && new URLSearchParams(query.split('#')[0]).get('focusItem') === taskId
     );
   }
 
