@@ -873,6 +873,29 @@ describe('PollIssueUpdatesEffects', () => {
         );
       }));
 
+      it('does not poll a calendar provider with isAutoPoll false', fakeAsync(() => {
+        store.overrideSelector(selectEnabledIssueProviders, [
+          createMockIssueProvider({
+            id: 'cal-provider-1',
+            issueProviderKey: ICAL_TYPE,
+            isAutoPoll: false,
+          }),
+        ]);
+        store.overrideSelector(selectAllCalendarIssueTasks, [
+          createMockTask({
+            issueId: 'cal-event-123',
+            issueType: ICAL_TYPE,
+            issueProviderId: 'cal-provider-1',
+          }),
+        ]);
+        store.refreshState();
+
+        startAlwaysPolling();
+        tick(600000);
+
+        expect(issueServiceSpy.refreshIssueTasks).not.toHaveBeenCalled();
+      }));
+
       // Each refresh downloads and parses the whole feed.
       it('does not refresh calendars again when the work context changes', fakeAsync(() => {
         const calendarProvider = createMockIssueProvider({
