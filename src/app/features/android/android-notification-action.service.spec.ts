@@ -13,6 +13,7 @@ import { OperationWriteFlushService } from '../../op-log/sync/operation-write-fl
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
 import { selectCurrentTaskId } from '../tasks/store/task.selectors';
 import {
+  selectIsOvertimeEnabled,
   selectPausedTaskId,
   selectTimer,
 } from '../focus-mode/store/focus-mode.selectors';
@@ -102,6 +103,7 @@ describe('AndroidNotificationActionService', () => {
       timer?: TimerState;
       currentTaskId?: string | null;
       pausedTaskId?: string | null;
+      isOvertimeEnabled?: boolean;
     } = {},
   ): AndroidNotificationActionService => {
     TestBed.configureTestingModule({
@@ -112,6 +114,7 @@ describe('AndroidNotificationActionService', () => {
             { selector: selectTimer, value: state.timer ?? IDLE_TIMER },
             { selector: selectCurrentTaskId, value: state.currentTaskId ?? null },
             { selector: selectPausedTaskId, value: state.pausedTaskId ?? null },
+            { selector: selectIsOvertimeEnabled, value: !!state.isOvertimeEnabled },
           ],
         }),
         { provide: NOTIFICATION_ACTION_ANDROID_INTERFACE, useValue: native },
@@ -345,6 +348,48 @@ describe('AndroidNotificationActionService', () => {
           completedDuration: 25 * MIN,
         }),
       );
+    });
+
+    describe('in Pomodoro overtime', () => {
+      const OVERTIME_ELAPSED = 27 * MIN;
+      const overtimeTimer = (): TimerState => workTimer({ elapsed: OVERTIME_ELAPSED });
+
+      it('credits a pause up to the tap without capping at the duration', () => {
+        native.getFocusActionQueue.and.returnValue(queue('PAUSE'));
+        const service = setup({
+          timer: overtimeTimer(),
+          currentTaskId: 't1',
+          isOvertimeEnabled: true,
+        });
+
+        service.drainFocus();
+        expect(globalTracking.triggerWakeUpTickUntil).toHaveBeenCalledOnceWith(
+          1000,
+          undefined,
+        );
+      });
+
+      it('completes with the overtime included', () => {
+        native.getFocusActionQueue.and.returnValue(queue('COMPLETE'));
+        globalTracking.triggerWakeUpTickUntil.and.returnValue({
+          duration: 3 * MIN,
+          date: '2026-10-10',
+          timestamp: Date.now(),
+        });
+        const service = setup({ timer: overtimeTimer(), isOvertimeEnabled: true });
+
+        service.drainFocus();
+        expect(globalTracking.triggerWakeUpTickUntil).toHaveBeenCalledOnceWith(
+          1000,
+          undefined,
+        );
+        expect(store.dispatch).toHaveBeenCalledOnceWith(
+          focusModeActions.completeFocusSession({
+            isManual: true,
+            completedDuration: 30 * MIN,
+          }),
+        );
+      });
     });
   });
 });

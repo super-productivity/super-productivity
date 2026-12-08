@@ -32,11 +32,7 @@ import {
   selectTaskEntities,
 } from '../../tasks/store/task.selectors';
 import { combineLatest, firstValueFrom } from 'rxjs';
-import {
-  FocusModeMode,
-  getTimerRemainingMs,
-  TimerState,
-} from '../../focus-mode/focus-mode.model';
+import { FocusModeMode, TimerState } from '../../focus-mode/focus-mode.model';
 import { DroidLog } from '../../../core/log';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
 import { SnackService } from '../../../core/snack/snack.service';
@@ -52,6 +48,7 @@ import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
 import { waitForSyncWindow } from '../../../util/wait-for-sync-window.operator';
 import { bulkApplyOperations } from '../../../op-log/apply/bulk-hydration.action';
 import { AndroidNotificationActionService } from '../android-notification-action.service';
+import { getFocusAutoCompleteCapMs } from '../../focus-mode/resume-gap-credit';
 
 type FocusNotificationTask = Pick<Task, 'id' | 'title'> | null | undefined;
 
@@ -598,11 +595,13 @@ export class AndroidFocusModeEffects {
         withLatestFrom(
           this._store.select(selectTimer),
           this._store.select(selectCurrentTaskId),
+          this._store.select(selectIsOvertimeEnabled),
         ),
-        tap(([, timer]) => {
+        tap(([, timer, , isOvertimeEnabled]) => {
           if (timer.purpose === 'work' && timer.isRunning) {
-            const cap = timer.duration > 0 ? getTimerRemainingMs(timer) : undefined;
-            this._globalTrackingInterval.triggerWakeUpTick(cap);
+            this._globalTrackingInterval.triggerWakeUpTick(
+              getFocusAutoCompleteCapMs(timer, isOvertimeEnabled) ?? undefined,
+            );
           }
         }),
         map(([, , currentTaskId]) =>
@@ -752,12 +751,15 @@ export class AndroidFocusModeEffects {
     createEffect(() =>
       androidInterface.onFocusComplete$.pipe(
         tap(() => DroidLog.log('AndroidFocusModeEffects: Complete action received')),
-        withLatestFrom(this._store.select(selectTimer)),
+        withLatestFrom(
+          this._store.select(selectTimer),
+          this._store.select(selectIsOvertimeEnabled),
+        ),
         filter(([, timer]) => timer.purpose === 'work' && timer.isRunning),
-        map(([, timer]) =>
+        map(([, timer, isOvertimeEnabled]) =>
           focusModeActions.completeFocusSession({
             isManual: true,
-            completedDuration: this._completionDuration(timer),
+            completedDuration: this._completionDuration(timer, isOvertimeEnabled),
           }),
         ),
       ),
@@ -779,21 +781,20 @@ export class AndroidFocusModeEffects {
         filter(([isBreak, timer, isOvertimeEnabled]) =>
           shouldHandleNativeTimerComplete(isBreak, timer, isOvertimeEnabled),
         ),
-        map(([isBreak, timer]) =>
-          getNativeTimerCompleteAction(isBreak, () => this._completionDuration(timer)),
+        map(([isBreak, timer, isOvertimeEnabled]) =>
+          getNativeTimerCompleteAction(isBreak, () =>
+            this._completionDuration(timer, isOvertimeEnabled),
+          ),
         ),
       ),
     );
 
-  private _completionDuration(timer: TimerState): number {
-    if (timer.duration > 0) {
-      const tick = this._globalTrackingInterval.triggerWakeUpTick(
-        getTimerRemainingMs(timer),
-      );
-      return Math.min(timer.duration, timer.elapsed + tick.duration);
-    }
-    const tick = this._globalTrackingInterval.triggerWakeUpTick();
-    return timer.elapsed + tick.duration;
+  // For a running work session. Flowtime and overtime have no end to cap at.
+  private _completionDuration(timer: TimerState, isOvertimeEnabled: boolean): number {
+    const cap = getFocusAutoCompleteCapMs(timer, isOvertimeEnabled);
+    const tick = this._globalTrackingInterval.triggerWakeUpTick(cap ?? undefined);
+    const elapsed = timer.elapsed + tick.duration;
+    return cap === null ? elapsed : Math.min(timer.duration, elapsed);
   }
 
   /**
