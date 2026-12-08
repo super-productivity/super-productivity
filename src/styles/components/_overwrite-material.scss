@@ -32,6 +32,20 @@ body.isDarkTheme {
   --calendar-hover-bg: color-mix(in srgb, var(--c-primary) 20%, transparent);
 }
 
+// Material's own active-label rule ties the one below on specificity and is
+// injected later, so the theme primary used to win. Feed its tokens instead;
+// `:root` matches the specificity of `.isDarkTheme .mat-mdc-tab-group`.
+:root .mat-mdc-tab-group,
+:root .mat-mdc-tab-nav-bar {
+  --mat-tab-active-label-text-color: var(--mat-tab-header-active-label-text-color);
+  --mat-tab-active-focus-label-text-color: var(
+    --mat-tab-header-active-focus-label-text-color
+  );
+  --mat-tab-active-hover-label-text-color: var(
+    --mat-tab-header-active-hover-label-text-color
+  );
+}
+
 // Apply tab colors explicitly to tab components
 .mat-mdc-tab-group,
 .mat-mdc-tab-nav-bar {
