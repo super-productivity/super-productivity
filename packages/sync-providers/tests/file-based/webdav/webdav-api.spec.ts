@@ -201,7 +201,7 @@ describe('WebdavApi', () => {
       expect(r.rev).toBe(await md5HashWasm('hello world'));
     });
 
-    it('returns sync file content that contains the Nextcloud error sentence', async () => {
+    it('returns sync file content that contains the error sentence', async () => {
       // A task title or note can contain the sentence; the file must not read
       // as "remote file not found" on every download.
       const body = 'pf_2__{"state":{"task":{"title":"There is nothing here, sorry"}}}';
@@ -322,6 +322,14 @@ describe('WebdavApi', () => {
     it('throws RemoteFileNotFoundAPIError when body is HTML', async () => {
       const adapter = makeAdapter();
       adapter.request.mockResolvedValue(okResponse('<!DOCTYPE html><html/>'));
+      await expect(
+        makeApi(adapter).download({ path: 'op-1.json' }),
+      ).rejects.toBeInstanceOf(RemoteFileNotFoundAPIError);
+    });
+
+    it('throws RemoteFileNotFoundAPIError when a 200 body is the bare not-found sentence', async () => {
+      const adapter = makeAdapter();
+      adapter.request.mockResolvedValue(okResponse('There is nothing here, sorry.'));
       await expect(
         makeApi(adapter).download({ path: 'op-1.json' }),
       ).rejects.toBeInstanceOf(RemoteFileNotFoundAPIError);

@@ -12,13 +12,13 @@ import {
 } from '../../utils/sync-helpers';
 
 /**
- * WebdavXmlParser.isHtmlResponse treated any downloaded body containing the
- * Nextcloud error sentence as an HTML error page. An unencrypted,
+ * WebdavXmlParser.isHtmlResponse treated any downloaded body containing a
+ * server's "not found" sentence as an HTML error page. An unencrypted,
  * uncompressed sync file holds task titles verbatim, so a task with that
  * sentence turned every download (and the post-upload verification) into
- * "remote file not found". Both clients must sync and agree.
+ * "remote file not found", on every cycle. Both clients must sync and agree.
  */
-test.describe('@webdav WebDAV sync file containing the Nextcloud error sentence', () => {
+test.describe('@webdav WebDAV sync file containing the error sentence', () => {
   test.describe.configure({ mode: 'serial' });
 
   const SYNC_FOLDER_NAME = generateSyncFolderName('e2e-error-sentence');
@@ -50,8 +50,19 @@ test.describe('@webdav WebDAV sync file containing the Nextcloud error sentence'
       await expect(pageA.locator('task')).toHaveCount(1);
       await waitForStatePersistence(pageA);
 
-      await syncA.triggerSync();
-      expect(await waitForSyncComplete(pageA, syncA)).toBe('success');
+      // Two cycles: the first uploads the file and reads it back, the second
+      // downloads it. The error must not come back on a later cycle either.
+      const cyclesA: string[] = [];
+      for (let cycle = 1; cycle <= 2; cycle++) {
+        await syncA.triggerSync();
+        cyclesA.push(
+          await waitForSyncComplete(pageA, syncA).then(
+            (result) => String(result),
+            (e: unknown) => `cycle ${cycle} failed: ${String(e)}`,
+          ),
+        );
+      }
+      expect(cyclesA).toEqual(['success', 'success']);
 
       const clientB = await setupSyncClient(browser, url);
       contextB = clientB.context;
@@ -67,7 +78,7 @@ test.describe('@webdav WebDAV sync file containing the Nextcloud error sentence'
       await expect(pageB.locator('task')).toHaveCount(1);
       await expect(pageB.locator('task').first()).toContainText(title);
 
-      // A second cycle on A downloads the file it uploaded.
+      // After B joined, A downloads the file once more.
       await syncA.triggerSync();
       expect(await waitForSyncComplete(pageA, syncA)).toBe('success');
     } finally {
