@@ -83,9 +83,9 @@ export class PlannerCalendarNavComponent {
 
   showWeekNumbers = computed(() => {
     const system = this._weekNumberSystem();
-    // Show week numbers if explicitly set to ISO/US, OR if undefined (default)
-    // The default (undefined) shows ISO-style week numbers (Monday-based)
-    return system === 'iso' || system === 'us' || system === undefined;
+    // Off unless the user picked a numbering system ("None (default)" hides it,
+    // matching the setting dropdown and the docs)
+    return system === 'iso' || system === 'us';
   });
 
   visibleDayDate = input<string | null>(null);

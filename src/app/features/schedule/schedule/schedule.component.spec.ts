@@ -28,7 +28,11 @@ import { DateService } from '../../../core/date/date.service';
 import { LS } from '../../../core/persistence/storage-keys.const';
 
 describe('ScheduleComponent', () => {
-  const mockLocalization = signal({
+  const mockLocalization = signal<{
+    firstDayOfWeek: number;
+    dateTimeLocale: string;
+    weekNumberSystem?: 'none' | 'iso' | 'us' | null;
+  }>({
     firstDayOfWeek: 1,
     dateTimeLocale: 'en-US',
     weekNumberSystem: 'iso',
@@ -192,6 +196,31 @@ describe('ScheduleComponent', () => {
       component['_selectedDate'].set(new Date(2026, 3, 20));
       fixture.detectChanges();
       // Mon Apr 20 2026 is in ISO week 17
+      expect(component.headerTitle()).toMatch(/^Week 17 · .+ – .+$/);
+    });
+
+    it('shows the week label by default while weekNumberSystem is unset', () => {
+      // the schedule week label already shipped, so it stays on for users
+      // who never opened the setting (unlike the planner/picker columns)
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('en', {
+        F: { WORKLOG: { CMP: { WEEK_NR: 'Week {{nr}}' } } },
+      });
+      translate.use('en');
+
+      mockLayoutService.selectedTimeView.set('week');
+      mockScheduleService.getDaysToShow.and.returnValue([
+        '2026-04-20',
+        '2026-04-21',
+        '2026-04-22',
+        '2026-04-23',
+        '2026-04-24',
+        '2026-04-25',
+        '2026-04-26',
+      ]);
+      mockLocalization.set({ firstDayOfWeek: 1, dateTimeLocale: 'en-US' });
+      component['_selectedDate'].set(new Date(2026, 3, 20));
+      fixture.detectChanges();
       expect(component.headerTitle()).toMatch(/^Week 17 · .+ – .+$/);
     });
 

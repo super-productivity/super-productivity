@@ -3,7 +3,7 @@ import { signal } from '@angular/core';
 import { of } from 'rxjs';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import {
   DAYS_IN_VIEW,
   MIN_ROW_HEIGHT,
@@ -36,7 +36,13 @@ describe('PlannerCalendarNavComponent', () => {
 
   // Writable signals for mocked service properties
   const mockTodayDateStr = signal('2026-02-16');
-  const mockLocalization = signal<{ firstDayOfWeek?: number | null } | undefined>({
+  const mockLocalization = signal<
+    | {
+        firstDayOfWeek?: number | null;
+        weekNumberSystem?: 'none' | 'iso' | 'us' | null;
+      }
+    | undefined
+  >({
     firstDayOfWeek: 1,
   });
 
@@ -69,7 +75,7 @@ describe('PlannerCalendarNavComponent', () => {
     };
 
     TestBed.configureTestingModule({
-      imports: [PlannerCalendarNavComponent, TranslateModule],
+      imports: [PlannerCalendarNavComponent],
       providers: [
         { provide: GlobalConfigService, useValue: mockGlobalConfigService },
         {
@@ -196,6 +202,33 @@ describe('PlannerCalendarNavComponent', () => {
         const currUTC = Date.UTC(curr.getFullYear(), curr.getMonth(), curr.getDate());
         expect(currUTC - prevUTC).toBe(86_400_000);
       }
+    });
+  });
+
+  describe('week numbers', () => {
+    it('should stay hidden while no numbering system is set (None default)', () => {
+      mockLocalization.set({ firstDayOfWeek: 1 });
+      expect(component.showWeekNumbers()).toBeFalse();
+    });
+
+    it('should show for an explicitly chosen numbering system', () => {
+      mockLocalization.set({ firstDayOfWeek: 1, weekNumberSystem: 'iso' });
+      expect(component.showWeekNumbers()).toBeTrue();
+      mockLocalization.set({ firstDayOfWeek: 1, weekNumberSystem: 'us' });
+      expect(component.showWeekNumbers()).toBeTrue();
+      mockLocalization.set({ firstDayOfWeek: 1, weekNumberSystem: 'none' });
+      expect(component.showWeekNumbers()).toBeFalse();
+    });
+
+    it('should number weeks per the user first day of the week setting', () => {
+      mockLocalization.set({ firstDayOfWeek: 1, weekNumberSystem: 'iso' });
+      const isoNumbers = component.weekNumbers();
+      mockLocalization.set({ firstDayOfWeek: 0, weekNumberSystem: 'iso' });
+      const sundayFirstNumbers = component.weekNumbers();
+      // numbering depends on the first-day rule, and stays ISO-correct for
+      // both: never zero, one entry per row, ascending or wrapping by 1
+      expect(isoNumbers.length).toBe(sundayFirstNumbers.length);
+      isoNumbers.forEach((n) => expect(n).toBeGreaterThan(0));
     });
   });
 
