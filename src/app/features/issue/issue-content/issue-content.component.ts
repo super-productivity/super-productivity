@@ -15,7 +15,7 @@ import {
   IssueComment,
 } from './issue-content.model';
 import { ISSUE_CONTENT_CONFIGS } from './issue-content-configs.const';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { MatTableModule } from '@angular/material/table';
 import { MatButtonModule } from '@angular/material/button';
 import { MatChipsModule } from '@angular/material/chips';
@@ -41,7 +41,7 @@ import { getByPath, getIssueFieldValue } from './get-by-path.util';
   styleUrls: ['./issue-content.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    TranslateModule,
+    TranslatePipe,
     MatTableModule,
     MatButtonModule,
     MatChipsModule,

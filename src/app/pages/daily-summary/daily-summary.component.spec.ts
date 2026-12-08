@@ -329,7 +329,7 @@ describe('DailySummaryComponent', () => {
         },
         _taskArchiveOrchestrator: { moveToArchive },
         _snackService: { open: jasmine.createSpy('open') },
-        _translateService: { currentLang: 'en' },
+        _translateService: { getCurrentLang: () => 'en', getFallbackLang: () => 'en' },
         _translateStore: { getTranslations: () => ({}) },
       }) as DailySummaryComponent;
 
@@ -350,7 +350,7 @@ describe('DailySummaryComponent', () => {
         _taskArchiveOrchestrator: { moveToArchive: jasmine.createSpy().and.resolveTo() },
         _snackService: { open: snackOpen },
         _router: { navigate },
-        _translateService: { currentLang: 'en' },
+        _translateService: { getCurrentLang: () => 'en', getFallbackLang: () => 'en' },
         _translateStore: { getTranslations: () => ({}) },
       }) as DailySummaryComponent;
 

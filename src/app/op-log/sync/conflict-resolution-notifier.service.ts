@@ -22,7 +22,7 @@ import { LWWResolution, MergedResolution } from './conflict-resolution.util';
 })
 export class ConflictResolutionNotifierService {
   private bannerService = inject(BannerService);
-  // Optional: production always has it (TranslateModule.forRoot); optional keeps
+  // Optional: production always has it (provideTranslateService); optional keeps
   // the many specs that construct this service from needing to provide it.
   private translateService = inject(TranslateService, { optional: true });
   private entityState = inject(ConflictEntityStateService);

@@ -47,7 +47,7 @@ describe('InputTimeFormlyComponent', () => {
         },
         {
           provide: TranslateService,
-          useValue: { currentLang: clock.uiLang, defaultLang: 'en' },
+          useValue: { getCurrentLang: () => clock.uiLang, getFallbackLang: () => 'en' },
         },
         // the native time input would render 12h AM/PM here
         { provide: SYSTEM_USES_24H_CLOCK, useValue: false },

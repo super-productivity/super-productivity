@@ -2,7 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule, TranslateService, TranslateStore } from '@ngx-translate/core';
+import {
+  TranslateService,
+  TranslateStore,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { DateAdapter } from '@angular/material/core';
 import { DEFAULT_TASK, Task, TaskReminderOptionId } from '../task.model';
 import { DialogDeadlineComponent } from './dialog-deadline.component';
@@ -67,8 +71,9 @@ describe('DialogDeadlineComponent', () => {
   beforeEach(async () => {
     matDialogRefSpy = jasmine.createSpyObj('MatDialogRef', ['close']);
     await TestBed.configureTestingModule({
-      imports: [DialogDeadlineComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [DialogDeadlineComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideMockStore({ initialState: {} }),
         { provide: MatDialogRef, useValue: matDialogRefSpy },
         { provide: MAT_DIALOG_DATA, useValue: { task: buildTask() } },

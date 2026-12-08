@@ -3,7 +3,7 @@ import { FormlyModule } from '@ngx-formly/core';
 import { FormlyMaterialModule } from '@ngx-formly/material';
 import { FormlyMatToggleModule } from '@ngx-formly/material/toggle';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { ConfigFormComponent } from './config-form.component';
 import { FormlySlideToggleComponent } from '../../../ui/formly-slide-toggle/formly-slide-toggle.component';
 
@@ -29,9 +29,8 @@ describe('ConfigFormComponent', () => {
         }),
         FormlyMaterialModule,
         FormlyMatToggleModule,
-        TranslateModule.forRoot(),
       ],
-      providers: [provideNoopAnimations()],
+      providers: [provideTranslateService(), provideNoopAnimations()],
     }).compileComponents();
     fixture = TestBed.createComponent(ConfigFormComponent);
     fixture.componentRef.setInput('cfg', { isA: false, isB: false });

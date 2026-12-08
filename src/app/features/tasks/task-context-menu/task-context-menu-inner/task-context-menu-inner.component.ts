@@ -69,7 +69,7 @@ import {
 } from '../../util/get-task-delete-confirm';
 import { isTouchActive } from 'src/app/util/input-intent';
 import { T } from 'src/app/t.const';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, TranslatePipe } from '@ngx-translate/core';
 import { Store } from '@ngrx/store';
 import { selectTaskByIdWithSubTaskData } from '../../store/task.selectors';
 import { MatTooltip } from '@angular/material/tooltip';
@@ -152,7 +152,7 @@ const getShownButtons = (row: Element | null | undefined): HTMLButtonElement[] =
     MatMenuItem,
     MatDivider,
     MatRipple,
-    TranslateModule,
+    TranslatePipe,
     MatMenuTrigger,
     MatTooltip,
     IssueIconPipe,
