@@ -7,7 +7,10 @@ import { TimeTrackingActions } from '../../time-tracking/store/time-tracking.act
 import {
   selectIsOsProgressBarOwnedBySession,
   selectIsOverlayShown,
+  selectTimer,
 } from '../../focus-mode/store/focus-mode.selectors';
+import { TimerState } from '../../focus-mode/focus-mode.model';
+import { hideFocusOverlay } from '../../focus-mode/store/focus-mode.actions';
 import {
   selectCurrentTask,
   selectCurrentTaskId,
@@ -65,6 +68,14 @@ describe('TaskElectronEffects', () => {
       isFromTrackingReminder: false,
     });
 
+  const idleTimer: TimerState = {
+    isRunning: false,
+    startedAt: null,
+    elapsed: 0,
+    duration: 0,
+    purpose: null,
+  };
+
   beforeEach(() => {
     actions$ = new Subject<any>();
     setProgressBarSpy = jasmine.createSpy('setProgressBar');
@@ -101,6 +112,7 @@ describe('TaskElectronEffects', () => {
             { selector: selectStartOfNextDayDiffMs, value: 0 },
             { selector: selectIsOverlayShown, value: false },
             { selector: selectIsOsProgressBarOwnedBySession, value: false },
+            { selector: selectTimer, value: idleTimer },
           ],
         }),
         { provide: LOCAL_ACTIONS, useValue: actions$ },
@@ -303,6 +315,46 @@ describe('TaskElectronEffects', () => {
         progress: 0.5,
         progressBarMode: 'normal',
       });
+    });
+  });
+
+  describe('taskChangeElectron$', () => {
+    let updateCurrentTaskSpy: jasmine.Spy;
+
+    beforeEach(() => {
+      updateCurrentTaskSpy = jasmine.createSpy('updateCurrentTask');
+      (window as any).ea.updateCurrentTask = updateCurrentTaskSpy;
+    });
+
+    // #12339: leaving the focus overlay while a Pomodoro session keeps running
+    // made the tray fall back to the task's time spent and remaining estimate
+    // ("41m (-48m)") instead of the session countdown.
+    it('should keep sending the focus session while it runs with the overlay hidden', () => {
+      store.overrideSelector(selectIsOverlayShown, false);
+      store.overrideSelector(selectTimer, {
+        isRunning: true,
+        startedAt: Date.now(),
+        elapsed: 5 * 60000,
+        duration: 25 * 60000,
+        purpose: 'work',
+      });
+      store.refreshState();
+
+      const sub = effects.taskChangeElectron$.subscribe();
+      actions$.next(hideFocusOverlay());
+      sub.unsubscribe();
+
+      expect(updateCurrentTaskSpy).toHaveBeenCalledTimes(1);
+      expect(updateCurrentTaskSpy.calls.mostRecent().args[3]).toBe(true);
+    });
+
+    it('should send plain task time when no session is active and the overlay is hidden', () => {
+      const sub = effects.taskChangeElectron$.subscribe();
+      actions$.next(addTimeSpent());
+      sub.unsubscribe();
+
+      expect(updateCurrentTaskSpy).toHaveBeenCalledTimes(1);
+      expect(updateCurrentTaskSpy.calls.mostRecent().args[3]).toBe(false);
     });
   });
 });

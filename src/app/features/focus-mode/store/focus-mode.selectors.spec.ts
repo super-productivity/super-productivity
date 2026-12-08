@@ -475,6 +475,32 @@ describe('FocusModeSelectors', () => {
     });
   });
 
+  describe('selectIsFocusTimeShownInTray', () => {
+    const project = selectors.selectIsFocusTimeShownInTray.projector;
+
+    it('should be true while the overlay is shown', () => {
+      expect(project(true, createMockTimer())).toBe(true);
+    });
+
+    // #12339: hiding the overlay must not drop a running session's countdown.
+    it('should be true for a running session with the overlay hidden', () => {
+      expect(project(false, createMockTimer({ isRunning: true, purpose: 'work' }))).toBe(
+        true,
+      );
+    });
+
+    it('should be true for a paused session or a break with the overlay hidden', () => {
+      expect(project(false, createMockTimer({ purpose: 'work' }))).toBe(true);
+      expect(project(false, createMockTimer({ isRunning: true, purpose: 'break' }))).toBe(
+        true,
+      );
+    });
+
+    it('should be false with no active session and the overlay hidden', () => {
+      expect(project(false, createMockTimer())).toBe(false);
+    });
+  });
+
   describe('selectIsOsProgressBarOwnedBySession', () => {
     it('should own the bar for a running timed session', () => {
       const result = selectors.selectIsOsProgressBarOwnedBySession.projector(

@@ -25,6 +25,17 @@ export const selectIsOverlayShown = createSelector(
   (state) => state.isOverlayShown,
 );
 
+/**
+ * Whether the tray and the Electron task widget should show the focus session
+ * time instead of the task's own time: while the overlay is shown, and while a
+ * session or break is active even after leaving the overlay (#12339).
+ */
+export const selectIsFocusTimeShownInTray = createSelector(
+  selectIsOverlayShown,
+  selectTimer,
+  (isOverlayShown, timer) => isOverlayShown || timer.purpose !== null,
+);
+
 export const selectCurrentCycle = createSelector(
   selectFocusModeState,
   (state) => state.currentCycle,

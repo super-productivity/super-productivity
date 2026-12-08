@@ -33,8 +33,8 @@ import {
 import { selectTodayTaskIds } from '../../work-context/store/work-context.selectors';
 import { GlobalConfigService } from '../../config/global-config.service';
 import {
+  selectIsFocusTimeShownInTray,
   selectIsOsProgressBarOwnedBySession,
-  selectIsOverlayShown,
 } from '../../focus-mode/store/focus-mode.selectors';
 import { TimeTrackingActions } from '../../time-tracking/store/time-tracking.actions';
 import { FocusModeService } from '../../focus-mode/focus-mode.service';
@@ -105,7 +105,7 @@ export class TaskElectronEffects {
         .pipe(
           select(selectCurrentTask),
           withLatestFrom(
-            this._store$.pipe(select(selectIsOverlayShown)),
+            this._store$.pipe(select(selectIsFocusTimeShownInTray)),
             this._focusModeService.displayedSessionTime$,
           ),
           // Only take the first value and complete
@@ -199,7 +199,7 @@ export class TaskElectronEffects {
         throttleTime(500, undefined, { leading: true, trailing: true }),
         withLatestFrom(
           this._store$.pipe(select(selectCurrentTask)),
-          this._store$.pipe(select(selectIsOverlayShown)),
+          this._store$.pipe(select(selectIsFocusTimeShownInTray)),
           this._focusModeService.displayedSessionTime$.pipe(startWith(0)),
         ),
         tap(([action, current, isFocusModeEnabled, currentFocusSessionTime]) => {
