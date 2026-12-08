@@ -112,10 +112,13 @@ The recognized crossings are:
   recorded without a guard: a released device that holds the pending side
   still stops; a released mover's original move still reaches released
   receivers on a file-based provider, which skip it, so the moved task's
-  section can differ there until it is moved again; and a move rejected
+  section can differ there until it is moved again; a move rejected
   without the causal proof (the delete row compacted away before the
   download-time reissue ran, which needs it deferred across a compaction)
-  falls back to entity LWW of the source section. A
+  falls back to entity LWW of the source section, which drops it when the
+  source is the deleted one; and a reissue whose projection is blocked (the
+  deleter also placed the now unsectioned task in another section before
+  syncing, so the mover holds it in two sections) takes the same fallback. A
   single-section placement or removal crossing a delete of its section is a
   single-entity conflict and keeps entity LWW; and
 - two note orders or two habit orders, or a note order and the delete of a
