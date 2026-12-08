@@ -64,13 +64,6 @@ import {
 } from './super-sync-rejected-full-state-heal';
 import { getRepairSummary } from '../validation/repair-summary.util';
 
-// Re-export for consumers that import from this service
-export type {
-  RejectedOpInfo,
-  UploadResult,
-  UploadOptions,
-} from '../core/types/sync-results.types';
-
 /**
  * Handles uploading local pending operations to remote storage.
  *

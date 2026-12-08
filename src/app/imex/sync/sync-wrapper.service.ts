@@ -12,7 +12,6 @@ import {
 } from 'rxjs/operators';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
-  SyncAlreadyInProgressError,
   LockAcquisitionTimeoutError,
   LocalDataConflictError,
   WebCryptoNotAvailableError,
@@ -39,7 +38,6 @@ import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { SnackService } from '../../core/snack/snack.service';
 import {
   AuthFailSPError,
-  CanNotMigrateMajorDownError,
   ConflictData,
   ConflictReason,
   DecryptError,
@@ -60,7 +58,6 @@ import { showSetupHint } from './show-setup-hint';
 import { escapeHtml } from '../../util/escape-html';
 import { DialogConflictResolutionResult } from './sync.model';
 import { DialogSyncConflictComponent } from './dialog-sync-conflict/dialog-sync-conflict.component';
-import { ReminderService } from '../../features/reminder/reminder.service';
 
 import { DialogHandleDecryptErrorComponent } from './dialog-handle-decrypt-error/dialog-handle-decrypt-error.component';
 import { DialogEnterEncryptionPasswordComponent } from './dialog-enter-encryption-password/dialog-enter-encryption-password.component';
@@ -107,7 +104,6 @@ export class SyncWrapperService {
   private _snackService = inject(SnackService);
   private _matDialog = inject(MatDialog);
 
-  private _reminderService = inject(ReminderService);
   private _userInputWaitState = inject(UserInputWaitStateService);
   private _incompatibleVersionNotice = inject(SyncIncompatibleVersionNoticeService);
   private _uploadRejectionNotice = inject(SyncUploadRejectionNoticeService);
@@ -246,9 +242,6 @@ export class SyncWrapperService {
   clearEncryptionDialogSuppression(): void {
     this._suppressEncryptionDialogs = false;
   }
-
-  // Expose shared user input wait state for other services (e.g., SyncTriggerService)
-  isWaitingForUserInput$ = this._userInputWaitState.isWaitingForUserInput$;
 
   afterCurrentSyncDoneOrSyncDisabled$: Observable<unknown> = this.isEnabledAndReady$.pipe(
     switchMap((isEnabled) =>
@@ -1081,16 +1074,6 @@ export class SyncWrapperService {
         return 'HANDLED_ERROR';
       } else if (error instanceof DecryptError) {
         this._handleDecryptionError();
-        return 'HANDLED_ERROR';
-      } else if (error instanceof CanNotMigrateMajorDownError) {
-        // Log warning instead of alert - user can't do anything about version mismatch during import
-        SyncLog.warn(
-          'Remote model version newer than local - app update may be required',
-        );
-        return 'HANDLED_ERROR';
-      } else if (error instanceof SyncAlreadyInProgressError) {
-        // Silently ignore concurrent sync attempts (using proper error class)
-        SyncLog.log('Sync already in progress, skipping concurrent sync attempt');
         return 'HANDLED_ERROR';
       } else if (error instanceof LockAcquisitionTimeoutError) {
         SyncLog.err(
