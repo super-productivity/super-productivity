@@ -7,8 +7,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReminderSummaryTest {
-    private fun isOrphaned(groupIds: List<Int>, cancelledId: Int, msSinceLastPost: Long = POST_SETTLE_MS) =
-        ReminderNotificationHelper.isSummaryOrphaned(groupIds, cancelledId, msSinceLastPost)
+    private val nowMs = 1_000_000L
+
+    private fun isOrphaned(groupIds: List<Int>, cancelledId: Int, recentPostAtMs: Map<Int, Long> = emptyMap()) =
+        ReminderNotificationHelper.isSummaryOrphaned(groupIds, cancelledId, recentPostAtMs, nowMs)
 
     @Test
     fun `the summary goes with the last reminder, even while that one is still listed`() {
@@ -33,8 +35,21 @@ class ReminderSummaryTest {
     }
 
     @Test
-    fun `the summary stays right after a post, which may not be listed yet`() {
-        assertFalse(isOrphaned(listOf(7, SUMMARY_NOTIFICATION_ID), cancelledId = 7, msSinceLastPost = 150))
-        assertFalse(isOrphaned(listOf(SUMMARY_NOTIFICATION_ID), cancelledId = 7, msSinceLastPost = POST_SETTLE_MS - 1))
+    fun `the summary stays right after another reminder's post, which may not be listed yet`() {
+        assertFalse(isOrphaned(listOf(7, SUMMARY_NOTIFICATION_ID), cancelledId = 7, mapOf(8 to nowMs - 150)))
+        assertFalse(
+            isOrphaned(listOf(SUMMARY_NOTIFICATION_ID), cancelledId = 7, mapOf(8 to nowMs - POST_SETTLE_MS + 1)),
+        )
+    }
+
+    // Done or Snooze tapped on the heads-up, which shows for about five seconds.
+    @Test
+    fun `a reminder acted on right after its own post takes the summary with it`() {
+        assertTrue(isOrphaned(listOf(7, SUMMARY_NOTIFICATION_ID), cancelledId = 7, mapOf(7 to nowMs - 2_000)))
+    }
+
+    @Test
+    fun `a post older than the settle time holds nothing back`() {
+        assertTrue(isOrphaned(listOf(7, SUMMARY_NOTIFICATION_ID), cancelledId = 7, mapOf(8 to nowMs - POST_SETTLE_MS)))
     }
 }
