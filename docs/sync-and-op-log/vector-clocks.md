@@ -38,7 +38,7 @@ Three operations — compare, merge, and prune (`limitVectorClockSize`) — are 
 incrementVectorClock(clock, clientId) → { ...clock, [clientId]: clock[clientId] + 1 }
 ```
 
-A missing clock or a missing entry counts as 0, so there is no separate create step: a client's first op gets `{ [clientId]: 1 }`.
+A missing clock or a missing entry counts as 0, so there is no separate create step: a client's first op sets its own entry to 1 on top of whatever the clock already holds (`{ [clientId]: 1 }` only when the clock is empty).
 
 Throws on overflow (approaching `MAX_SAFE_INTEGER`). The only recovery is a `SYNC_IMPORT` to reset clocks.
 
@@ -441,7 +441,7 @@ Rules that must hold for the system to be correct. Use these to verify implement
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | Core algorithms (compare, merge, prune)                     | `packages/sync-core/src/vector-clock.ts`                                     |
 | Compatibility re-export for existing shared-schema imports  | (removed — imports now target `@sp/sync-core` directly)                      |
-| Client wrappers (null handling, logging, validation)        | `src/app/core/util/vector-clock.ts`                                          |
+| Client wrappers (null handling, logging) and increment      | `src/app/core/util/vector-clock.ts`                                          |
 | Global clock management, entity frontier                    | `src/app/op-log/sync/vector-clock.service.ts`                                |
 | Operation capture (no pruning, atomic clock update)         | `src/app/op-log/capture/operation-log.effects.ts`                            |
 | Clock persistence                                           | `src/app/op-log/persistence/operation-log-store.service.ts`                  |
