@@ -138,6 +138,7 @@ export class SyncProviderManager {
    * Set by SyncWrapperService when a sync stopped because the remote is
    * unencrypted while this device expects encryption. FileBasedEncryptionService
    * clears it before its own sync, so Disable Encryption can tell that stop apart.
+   * A completed sync does not reset it: read it only right after clearing it.
    */
   isRemoteRejectedAsUnencrypted = false;
 

@@ -74,6 +74,7 @@ describe('FileBasedEncryptionService', () => {
       'getActiveProvider',
       'getEncryptAndCompressCfg',
       'setProviderConfig',
+      'setSyncStatus',
     ]);
     mockProviderManager.getActiveProvider.and.returnValue(mockProvider);
     mockProviderManager.getEncryptAndCompressCfg.and.returnValue({
@@ -238,6 +239,10 @@ describe('FileBasedEncryptionService', () => {
         isEncryptionEnabled: false,
         encryptKey: '',
       });
+      // The stop's error status is stale once encryption is off.
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledOnceWith(
+        'UNKNOWN_OR_CHANGED',
+      );
     });
 
     it('should clear the derived key cache', async () => {

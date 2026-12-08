@@ -103,6 +103,8 @@ export class FileBasedEncryptionService {
       const fileProvider = provider as FileSyncProvider<SyncProviderId>;
       await this._writeDisabledConfig(fileProvider, await fileProvider.privateCfg.load());
       clearSessionKeyCache();
+      // The stop's error no longer applies; the next sync sets the real status.
+      this._providerManager.setSyncStatus('UNKNOWN_OR_CHANGED');
     });
   }
 
