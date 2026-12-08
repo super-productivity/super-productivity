@@ -585,10 +585,19 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
     for (const mapping of mappings) {
       const issueValue =
         syncValues[mapping.issueField] ?? issueRecord[mapping.issueField];
-      if (issueValue == null) {
+      if (mapping.taskField === 'tagIds') {
         continue;
       }
-      if (mapping.taskField === 'tagIds') {
+      // A pull-only mapping owns its task field: null clears it, e.g. a todo
+      // without a start date stays unscheduled instead of planned for today.
+      if (mapping.isPullOnly) {
+        const taskValue = mapping.toTaskValue(issueValue, ctx);
+        if (taskValue !== undefined) {
+          result[mapping.taskField] = taskValue;
+        }
+        continue;
+      }
+      if (issueValue == null) {
         continue;
       }
       const taskValue = mapping.toTaskValue(issueValue, ctx);

@@ -76,6 +76,7 @@ interface Server {
   deletes: { url: string; headers: Record<string, string> }[];
   reports: string[];
   readOnly: boolean;
+  noAcl?: boolean;
   calendarName: string;
   failPut?: boolean;
   failDelete?: boolean;
@@ -125,9 +126,15 @@ const createServer = (): { server: Server; http: PluginHttp } => {
               `${HOME}other/`,
               '<d:displayname>Other</d:displayname><d:resourcetype><d:collection/><c:calendar/></d:resourcetype>',
             ) +
+            (server.noAcl
+              ? `<d:response><d:href>${CAL}</d:href><d:propstat><d:prop><d:displayname>${server.calendarName}</d:displayname><d:resourcetype><d:collection/><c:calendar/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat><d:propstat><d:prop><d:current-user-privilege-set/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat></d:response>`
+              : resp(
+                  CAL,
+                  `<d:displayname>${server.calendarName}</d:displayname><d:resourcetype><d:collection/><c:calendar/></d:resourcetype>${privileges}`,
+                )) +
             resp(
-              CAL,
-              `<d:displayname>${server.calendarName}</d:displayname><d:resourcetype><d:collection/><c:calendar/></d:resourcetype>${privileges}`,
+              'https://evil.example.com/cal/',
+              '<d:displayname>My Tasks</d:displayname><d:resourcetype><d:collection/><c:calendar/></d:resourcetype>',
             ),
         );
       }
@@ -413,6 +420,17 @@ describe('calendar lookup and reads', () => {
     });
   });
 
+  it('does not report a missing calendar as a deleted VTODO', async () => {
+    const error = await definition
+      .getById('a', cfg({ resourceName: 'Nope' }), http)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as { status?: number }).status).toBeUndefined();
+    expect(
+      (error as { isExpectedSyncSkip?: boolean }).isExpectedSyncSkip,
+    ).toBeUndefined();
+  });
+
   it('caches the calendar lookup', async () => {
     await definition.searchIssues('', cfg(), http);
     await definition.searchIssues('', cfg(), http);
@@ -507,6 +525,13 @@ describe('two-way sync writes', () => {
       definition.updateIssue!('a', { summary: 'x' }, cfg(), http),
     ).rejects.toThrow('ERR.CALENDAR_READ_ONLY');
     expect(server.puts).toEqual([]);
+  });
+
+  it('writes to a calendar of a server without ACL support', async () => {
+    server.noAcl = true;
+    server.todos.push(todo('a', ['SUMMARY:Old']));
+    await definition.updateIssue!('a', { summary: 'New' }, cfg(), http);
+    expect(server.puts).toHaveLength(1);
   });
 
   it('creates a VTODO named after the task UID without overwriting', async () => {

@@ -218,15 +218,28 @@ const listCalendars = async (
     if (!href || !resourceType || !getChildByLocalName(resourceType, 'calendar')) {
       continue;
     }
-    const url = resolveHref(homeUrl, href);
+    let url: string;
+    try {
+      url = resolveHref(homeUrl, href);
+    } catch {
+      // another origin: never send the credentials there, keep the others
+      continue;
+    }
     if (
       normalizePath(new URL(url).pathname) === normalizePath(new URL(homeUrl).pathname)
     ) {
       continue;
     }
     // Without a privilege set the server didn't say, so writes are attempted.
+    // A server without ACL support (RFC 3744) echoes the property empty inside
+    // a 404 propstat: unknown, not read-only.
     const privileges = getChildByLocalName(resp, 'current-user-privilege-set');
+    const privilegesStatus = getXmlText(
+      (privileges?.parentNode?.parentNode as Element | null) ?? resp,
+      'status',
+    );
     const readOnly =
+      /\s2\d\d(\s|$)/.test(privilegesStatus) &&
       !!privileges &&
       !Array.from(privileges.getElementsByTagName('*')).some((el) =>
         ['write', 'write-content', 'all'].includes(el.localName),
@@ -269,7 +282,12 @@ const resolveCalendarHome = async (
 
 const lastPathSegment = (url: string): string => {
   const path = normalizePath(new URL(url).pathname);
-  return decodeURIComponent(path.substring(path.lastIndexOf('/') + 1));
+  const segment = path.substring(path.lastIndexOf('/') + 1);
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
 };
 
 /** The calendar named by `resourceName`: by display name, else by its URI. */
@@ -656,7 +674,14 @@ const getTodoById = async (
   cfg: CaldavConfig,
   uid: string,
 ): Promise<CaldavTodo> => {
-  const calendar = await getCalendar(http, cfg);
+  let calendar: CalendarRef;
+  try {
+    calendar = await getCalendar(http, cfg);
+  } catch (e) {
+    // A 404 while finding the calendar means a wrong setting, not a deleted
+    // VTODO: keep its status from reaching the host's "issue not found".
+    throw new Error(e instanceof Error ? e.message : '[CalDAV] Calendar lookup failed');
+  }
   const [resource] = await findTodoByUid(http, calendar, uid);
   if (!resource) {
     throw todoNotFound();

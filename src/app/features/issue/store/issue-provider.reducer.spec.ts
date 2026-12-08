@@ -674,6 +674,13 @@ describe('issueProviderReducer loadAllData migration', () => {
           >
         )['pollIntervalMinutes'],
       ).toBeUndefined();
+      const pluginConfigOf = (minutes: unknown): Record<string, unknown> =>
+        migrate({ ...legacyCaldav, pollIntervalMinutes: minutes })[
+          'pluginConfig'
+        ] as Record<string, unknown>;
+      // the plugin's field takes whole minutes only
+      expect(pluginConfigOf(2.5)['pollIntervalMinutes']).toBe(3);
+      expect(pluginConfigOf(0.2)['pollIntervalMinutes']).toBeUndefined();
     });
 
     it('is idempotent — already-migrated providers are left untouched', () => {

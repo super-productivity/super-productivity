@@ -2300,6 +2300,45 @@ describe('PluginIssueProviderAdapterService', () => {
     });
   });
 
+  describe('pull-only field mappings on add', () => {
+    const dayMapping: PluginFieldMapping = {
+      taskField: 'dueDay',
+      issueField: 'dtstart',
+      defaultDirection: 'pullOnly',
+      isPullOnly: true,
+      toIssueValue: () => undefined,
+      toTaskValue: (v: unknown) => (typeof v === 'string' ? v : null),
+    };
+
+    it('clears the task field for a missing issue value (no default schedule)', () => {
+      registrySpy.getProvider.and.returnValue(
+        createMockProvider({ fieldMappings: [dayMapping] }),
+      );
+      const undated = service.getAddTaskDataForCfg(
+        { id: 'a', title: 'A' } as PluginSearchResult,
+        mockPluginCfg,
+      );
+      expect('dueDay' in undated).toBe(true);
+      expect(undated.dueDay).toBeNull();
+      const dated = service.getAddTaskDataForCfg(
+        { id: 'a', title: 'A', dtstart: '2026-12-10' } as PluginSearchResult,
+        mockPluginCfg,
+      );
+      expect(dated.dueDay).toBe('2026-12-10');
+    });
+
+    it('keeps skipping missing values for other mappings', () => {
+      registrySpy.getProvider.and.returnValue(
+        createMockProvider({ fieldMappings: [{ ...dayMapping, isPullOnly: undefined }] }),
+      );
+      const undated = service.getAddTaskDataForCfg(
+        { id: 'a', title: 'A' } as PluginSearchResult,
+        mockPluginCfg,
+      );
+      expect('dueDay' in undated).toBe(false);
+    });
+  });
+
   describe('subtasks', () => {
     it('adds the parent issue as related_to', () => {
       registrySpy.getProvider.and.returnValue(createMockProvider());

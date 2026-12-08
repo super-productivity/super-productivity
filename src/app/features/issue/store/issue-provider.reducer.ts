@@ -154,7 +154,11 @@ const migrateCaldavProvider = (provider: Record<string, unknown>): IssueProvider
       ? provider['twoWaySync']
       : {}
   ) as Record<string, unknown>;
-  const pollIntervalMinutes = provider['pollIntervalMinutes'];
+  // whole minutes: the plugin's field accepts digits only
+  const pollIntervalMinutes =
+    typeof provider['pollIntervalMinutes'] === 'number'
+      ? Math.round(provider['pollIntervalMinutes'])
+      : undefined;
   return {
     ...provider,
     pluginId: 'caldav-issue-provider',
@@ -165,7 +169,7 @@ const migrateCaldavProvider = (provider: Record<string, unknown>): IssueProvider
       password: toConfigStr(provider['password']),
       categoryFilter: toConfigStr(provider['categoryFilter']),
       isAddSubTasks: provider['isAddSubTasks'] === true,
-      ...(typeof pollIntervalMinutes === 'number' &&
+      ...(pollIntervalMinutes !== undefined &&
       Number.isFinite(pollIntervalMinutes) &&
       pollIntervalMinutes > 0
         ? { pollIntervalMinutes }
