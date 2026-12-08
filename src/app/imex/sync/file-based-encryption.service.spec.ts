@@ -198,6 +198,88 @@ describe('FileBasedEncryptionService', () => {
     });
   });
 
+  // Another device turned encryption off: this device's sync stops on the
+  // unencrypted remote and its snackbar advises disabling encryption here too.
+  describe('when the sync stops on an unencrypted remote', () => {
+    const calls: string[] = [];
+
+    beforeEach(() => {
+      calls.length = 0;
+      mockSyncWrapper.sync.and.callFake(async () => {
+        calls.push('sync');
+        mockProviderManager.isRemoteRejectedAsUnencrypted = true;
+        return 'HANDLED_ERROR';
+      });
+      mockSyncWrapper.runWithSyncBlocked.and.callFake(
+        async <T>(op: () => Promise<T>): Promise<T> => {
+          calls.push('block sync');
+          const result = await op();
+          calls.push('unblock sync');
+          return result;
+        },
+      );
+      mockProviderManager.setProviderConfig.and.callFake(async () => {
+        calls.push('write config');
+      });
+    });
+
+    it('should disable without a re-upload or a second sync', async () => {
+      await service.disableEncryption();
+
+      // The next sync merges; one awaited here would hide its errors.
+      expect(calls).toEqual(['sync', 'block sync', 'write config', 'unblock sync']);
+      expect(mockAdapter.uploadSnapshot).not.toHaveBeenCalled();
+      expect(mockFileBasedAdapter.createAdapter).not.toHaveBeenCalled();
+      expect(mockProviderManager.setProviderConfig).toHaveBeenCalledWith(
+        SyncProviderId.WebDAV,
+        { ...mockExistingCfg, encryptKey: undefined, isEncryptionEnabled: false },
+      );
+      expect(mockGlobalConfigService.updateSection).toHaveBeenCalledWith('sync', {
+        isEncryptionEnabled: false,
+        encryptKey: '',
+      });
+    });
+
+    it('should clear the derived key cache', async () => {
+      await seedSessionKeyCacheForOldPassword();
+
+      try {
+        await service.disableEncryption();
+
+        expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
+      } finally {
+        clearSessionKeyCache();
+      }
+    });
+
+    it('should keep the existing error when this sync failed for another reason', async () => {
+      // Left over from an earlier cycle: cleared before this sync.
+      mockProviderManager.isRemoteRejectedAsUnencrypted = true;
+      mockSyncWrapper.sync.and.resolveTo('HANDLED_ERROR');
+
+      await expectAsync(service.disableEncryption()).toBeRejectedWithError(
+        /Sync did not complete/,
+      );
+
+      expect(mockProviderManager.setProviderConfig).not.toHaveBeenCalled();
+      expect(mockSyncWrapper.sync).toHaveBeenCalledTimes(1);
+    });
+
+    const unchanged: [string, () => Promise<void>][] = [
+      ['enable', () => service.enableEncryption('new-password')],
+      ['change', () => service.changePassword('new-password')],
+    ];
+    unchanged.forEach(([action, run]) => {
+      it(`should keep the existing error for ${action}`, async () => {
+        await expectAsync(run()).toBeRejectedWithError(/Sync did not complete/);
+
+        expect(mockProviderManager.setProviderConfig).not.toHaveBeenCalled();
+        expect(mockAdapter.uploadSnapshot).not.toHaveBeenCalled();
+        expect(mockSyncWrapper.sync).toHaveBeenCalledTimes(1);
+      });
+    });
+  });
+
   describe('enableEncryption', () => {
     it('should throw when encryptKey is empty', async () => {
       await expectAsync(service.enableEncryption('')).toBeRejectedWithError(

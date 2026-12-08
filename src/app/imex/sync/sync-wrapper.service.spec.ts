@@ -3011,6 +3011,30 @@ describe('SyncWrapperService', () => {
       expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
       expect(mockSnackService.open).not.toHaveBeenCalled();
     });
+
+    // Disable Encryption reads this to tell the stop apart from other failures.
+    it('should record that the sync stopped on a plaintext remote', async () => {
+      mockProviderManager.isRemoteRejectedAsUnencrypted = false;
+      mockSyncService.downloadRemoteOps.and.rejectWith(
+        new PlaintextWhenEncryptionExpectedError({
+          isCompressed: false,
+          modelVersion: 1,
+        }),
+      );
+
+      expect(await service.sync(true)).toBe('HANDLED_ERROR');
+
+      expect(mockProviderManager.isRemoteRejectedAsUnencrypted).toBe(true);
+    });
+
+    it('should not record a plaintext remote for another sync error', async () => {
+      mockProviderManager.isRemoteRejectedAsUnencrypted = false;
+      mockSyncService.downloadRemoteOps.and.rejectWith(new Error('network down'));
+
+      await service.sync(true);
+
+      expect(mockProviderManager.isRemoteRejectedAsUnencrypted).toBe(false);
+    });
   });
 
   describe('isSyncInProgressSync()', () => {
