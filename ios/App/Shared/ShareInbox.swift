@@ -39,10 +39,11 @@ enum ShareInbox {
 
     /// The extension's UI strings in the app's current language. The app owns
     /// the translations (`F.IOS_SHARE` in `src/assets/i18n/*.json`) and writes
-    /// them here on launch and on a language change; the extension bundles only
-    /// `en.json` as the fallback. A plain file rather than App Group
-    /// `UserDefaults`, which would need a required-reason privacy manifest in
-    /// the extension. Kept outside `directory()`, whose files are captures.
+    /// them here once its saved settings load and on a language change; the
+    /// extension bundles only `en.json` as the fallback. A plain file rather
+    /// than App Group `UserDefaults`, which would need a required-reason
+    /// privacy manifest in the extension. Kept outside `directory()`, whose
+    /// files are captures.
     static func saveStrings(_ strings: [String: String]) throws {
         try JSONEncoder().encode(strings).write(to: stringsFile(), options: .atomic)
     }

@@ -89,7 +89,8 @@ hardcode versions.
 The extension's custom strings (`F.IOS_SHARE`) follow the app's language. The
 extension cannot load the app's translations, so `IosShareService` writes them
 in the current language to `share-extension-strings.json` in the App Group
-container on launch and on every language change (`ShareInbox.saveStrings`).
+container once the saved settings have loaded at launch, and on every language
+change (`ShareInbox.saveStrings`).
 The extension bundles `src/assets/i18n/en.json` as the fallback, used before the
 app's first launch and for any key not translated yet. System controls follow
 the device language.
