@@ -1035,8 +1035,6 @@ describe('partitionLwwResolutions', () => {
     const result = partitionLwwResolutions([{ conflict, winner: 'remote' }]);
 
     expect(result).toEqual({
-      localWinsCount: 0,
-      remoteWinsCount: 1,
       remoteWinsOps: conflict.remoteOps,
       localWinsRemoteOps: [],
       localOpsToReject: ['local'],
@@ -1055,8 +1053,6 @@ describe('partitionLwwResolutions', () => {
 
     const result = partitionLwwResolutions([{ conflict, winner: 'local', localWinOp }]);
 
-    expect(result.localWinsCount).toBe(1);
-    expect(result.remoteWinsCount).toBe(0);
     expect(result.localWinsRemoteOps).toEqual(conflict.remoteOps);
     expect(result.localOpsToReject).toEqual(['local']);
     expect(result.remoteOpsToReject).toEqual(['remote']);
@@ -1065,7 +1061,7 @@ describe('partitionLwwResolutions', () => {
     expect(result.remoteWinnerAffectedEntityKeys).toEqual(new Set());
   });
 
-  it('counts a local winner without a localWinOp and still rejects remote ops', () => {
+  it('handles a local winner without a localWinOp and still rejects remote ops', () => {
     const conflict = createConflict(
       [createOp({ id: 'local' })],
       [createOp({ id: 'remote' })],
@@ -1073,7 +1069,6 @@ describe('partitionLwwResolutions', () => {
 
     const result = partitionLwwResolutions([{ conflict, winner: 'local' }]);
 
-    expect(result.localWinsCount).toBe(1);
     expect(result.localOpsToReject).toEqual(['local']);
     expect(result.localWinsRemoteOps).toEqual(conflict.remoteOps);
     expect(result.remoteOpsToReject).toEqual(['remote']);

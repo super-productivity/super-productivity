@@ -116,8 +116,6 @@ export interface LwwResolutionPartitionOptions<
 export interface LwwResolutionPartitions<
   TOperation extends Operation<string> = Operation,
 > {
-  localWinsCount: number;
-  remoteWinsCount: number;
   remoteWinsOps: TOperation[];
   localWinsRemoteOps: TOperation[];
   localOpsToReject: string[];
@@ -694,8 +692,6 @@ export const partitionLwwResolutions = <
     ((entityType: string, entityId: string) => `${entityType}:${entityId}`);
 
   const partitions: LwwResolutionPartitions<TOperation> = {
-    localWinsCount: 0,
-    remoteWinsCount: 0,
     remoteWinsOps: [],
     localWinsRemoteOps: [],
     localOpsToReject: [],
@@ -709,7 +705,6 @@ export const partitionLwwResolutions = <
     partitions.localOpsToReject.push(...conflict.localOps.map((op) => op.id));
 
     if (resolution.winner === 'remote') {
-      partitions.remoteWinsCount++;
       partitions.remoteWinsOps.push(...processRemoteWinnerOps(conflict));
 
       for (const op of conflict.remoteOps) {
@@ -726,7 +721,6 @@ export const partitionLwwResolutions = <
       continue;
     }
 
-    partitions.localWinsCount++;
     partitions.localWinsRemoteOps.push(...conflict.remoteOps);
     partitions.remoteOpsToReject.push(...conflict.remoteOps.map((op) => op.id));
 
