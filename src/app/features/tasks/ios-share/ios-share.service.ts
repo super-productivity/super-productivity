@@ -2,7 +2,8 @@ import { DestroyRef, inject, Injectable, InjectionToken } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { registerPlugin } from '@capacitor/core';
 import { Store } from '@ngrx/store';
-import { concatMap, startWith } from 'rxjs';
+import { TranslateService } from '@ngx-translate/core';
+import { concatMap, distinctUntilChanged, map, startWith } from 'rxjs';
 import { Log } from '../../../core/log';
 import { SnackService } from '../../../core/snack/snack.service';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
@@ -10,6 +11,7 @@ import { IS_IOS_NATIVE } from '../../../util/is-native-platform';
 import { INBOX_PROJECT } from '../../project/project.const';
 import { WorkContextType } from '../../work-context/work-context.model';
 import { DEFAULT_TASK } from '../task.model';
+import { T } from '../../../t.const';
 import { iosInterface } from '../../ios/ios-interface';
 import {
   CAPTURE_IMPORT_ERR,
@@ -27,6 +29,7 @@ interface IosShare {
 export interface IosSharePlugin {
   getPending(): Promise<{ shares: IosShare[] }>;
   acknowledge(options: { id: string }): Promise<void>;
+  setStrings(options: { strings: Record<string, string> }): Promise<void>;
 }
 
 export const IOS_SHARE = new InjectionToken<IosSharePlugin | null>('IOS_SHARE', {
@@ -36,6 +39,15 @@ export const IOS_SHARE = new InjectionToken<IosSharePlugin | null>('IOS_SHARE', 
 
 const RECEIPTS_KEY = 'sp-ios-share-receipts';
 
+/** The `F.IOS_SHARE` strings the share extension shows (`IMPORT_ERROR` is app-only). */
+const EXTENSION_STRING_KEYS = [
+  'SAVE',
+  'DESTINATION',
+  'NEXT_OPEN',
+  'SAVE_ERROR',
+  'INVALID',
+] as const;
+
 @Injectable({ providedIn: 'root' })
 export class IosShareService {
   private _plugin = inject(IOS_SHARE);
@@ -43,11 +55,13 @@ export class IosShareService {
   private _importer = inject(NativeCaptureImporter);
   private _destroyRef = inject(DestroyRef);
   private _snack = inject(SnackService);
+  private _translate = inject(TranslateService);
 
   start(): void {
     if (!this._plugin) {
       return;
     }
+    this._handStringsToExtension(this._plugin);
     iosInterface.onResume$
       .pipe(
         startWith(null),
@@ -57,6 +71,38 @@ export class IosShareService {
               reason: getCaptureImportErrorReason(e),
             });
             this._snack.open({ type: 'ERROR', msg: 'F.IOS_SHARE.IMPORT_ERROR' });
+          }),
+        ),
+        takeUntilDestroyed(this._destroyRef),
+      )
+      .subscribe();
+  }
+
+  /**
+   * The share extension cannot load the app's translations, so hand it its
+   * strings in the app's language whenever that resolves or changes. A key
+   * without a translation yet is left out, so the extension falls back to its
+   * bundled English for it instead of showing the raw key.
+   */
+  private _handStringsToExtension(plugin: IosSharePlugin): void {
+    const keys = EXTENSION_STRING_KEYS.map((key) => T.F.IOS_SHARE[key]);
+    this._translate
+      .stream(keys)
+      .pipe(
+        map((translated: Record<string, string>) => {
+          const strings: Record<string, string> = {};
+          for (const key of EXTENSION_STRING_KEYS) {
+            const value = translated[T.F.IOS_SHARE[key]];
+            if (value && value !== T.F.IOS_SHARE[key]) {
+              strings[key] = value;
+            }
+          }
+          return strings;
+        }),
+        distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
+        concatMap((strings) =>
+          plugin.setStrings({ strings }).catch((e: unknown) => {
+            Log.err('iOS share: could not hand strings to the extension', e);
           }),
         ),
         takeUntilDestroyed(this._destroyRef),
