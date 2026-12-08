@@ -472,6 +472,26 @@ describe('CalendarIntegrationEffects pollChanges$ startup guard', () => {
     expect(getBannerIds()).toEqual(['cal-evt-a', 'cal-evt-b', 'cal-evt-c']);
   }));
 
+  it('does not read the archive while every due event has an active task', fakeAsync(() => {
+    isInitialSyncDoneSyncSpy.and.returnValue(false);
+    setActiveTasks([buildLinkedTask('active-task', 'cal-evt-active')]);
+    requestEvents$Spy.and.returnValue(
+      of([
+        buildEvent('cal-evt-active', {
+          start: Date.now() + THIRTY_MINUTES_MS,
+          legacyIds: ['legacy-id'],
+        }),
+      ]),
+    );
+
+    sub = effects.pollChanges$.subscribe();
+    tick(0);
+    flush();
+
+    expect(getArchivedTasksSpy).not.toHaveBeenCalled();
+    expect(getBannerIds()).toEqual(['cal-evt-active']);
+  }));
+
   it('does not read the archive while no event is due', fakeAsync(() => {
     isInitialSyncDoneSyncSpy.and.returnValue(false);
 

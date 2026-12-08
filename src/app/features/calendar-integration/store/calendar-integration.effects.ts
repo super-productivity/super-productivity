@@ -199,7 +199,10 @@ export class CalendarIntegrationEffects {
                       const archivedLinkedEvents: CalendarIntegrationEvent[] = [];
                       if (dueEventsToShowBannerFor.length) {
                         const isLinkedToArchivedTask =
-                          await this._getIsLinkedToArchivedTask(calProvider);
+                          await this._getIsLinkedToArchivedTask(
+                            calProvider,
+                            dueEventsToShowBannerFor,
+                          );
                         for (const calEv of dueEventsToShowBannerFor) {
                           if (isLinkedToArchivedTask(calEv)) {
                             archivedLinkedEvents.push(calEv);
@@ -445,12 +448,13 @@ export class CalendarIntegrationEffects {
   /**
    * Whether an event's task was archived, as in checkForTaskWithIssueEverywhere
    * per event id: the first id with a task decides, and an active task wins.
-   * Reads the archive once for all due events of a check.
+   * Reads the archive at most once for all due events of a check, and only
+   * when the first id of one of them has no active task.
    */
   private async _getIsLinkedToArchivedTask(
     calProvider: IssueProviderCalendar,
+    dueEvents: CalendarIntegrationEvent[],
   ): Promise<(calEv: CalendarIntegrationEvent) => boolean> {
-    const archivedTasks = await this._taskArchiveOrchestrator.getArchivedTasks();
     const { ids, entities } = this._taskState();
     const activeTasks = (ids as string[]).map((id) => entities[id]);
     // issue type → issue ids of this provider's tasks
@@ -468,11 +472,18 @@ export class CalendarIntegrationEffects {
       }
       return byType;
     };
+    const getIssueType = (calEv: CalendarIntegrationEvent): IssueProviderKey =>
+      (calEv.issueProviderKey as IssueProviderKey) || 'ICAL';
     const activeIssueIds = indexIssueIds(activeTasks);
-    const archivedIssueIds = indexIssueIds(archivedTasks);
+    const isArchiveNeeded = dueEvents.some(
+      (calEv) => !activeIssueIds.get(getIssueType(calEv))?.has(calEv.id),
+    );
+    const archivedIssueIds = isArchiveNeeded
+      ? indexIssueIds(await this._taskArchiveOrchestrator.getArchivedTasks())
+      : new Map<IssueProviderKey | undefined, Set<string | undefined>>();
 
     return (calEv) => {
-      const issueProviderKey = (calEv.issueProviderKey as IssueProviderKey) || 'ICAL';
+      const issueProviderKey = getIssueType(calEv);
       for (const issueId of new Set([calEv.id, ...getCalendarEventIdCandidates(calEv)])) {
         if (activeIssueIds.get(issueProviderKey)?.has(issueId)) {
           return false;
