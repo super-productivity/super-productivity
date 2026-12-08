@@ -10,7 +10,10 @@ describe('DialogSimpleCounterEditSettingsComponent avoid start marker', () => {
   const PAST_DAY = '2026-01-20';
   let simpleCounterService: jasmine.SpyObj<SimpleCounterService>;
 
-  const createAndSave = (simpleCounter: Partial<SimpleCounterCopy>): void => {
+  const createAndSave = (
+    simpleCounter: Partial<SimpleCounterCopy>,
+    edit?: Partial<SimpleCounterCopy>,
+  ): void => {
     TestBed.configureTestingModule({
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: { simpleCounter } },
@@ -26,6 +29,7 @@ describe('DialogSimpleCounterEditSettingsComponent avoid start marker', () => {
     const component = TestBed.runInInjectionContext(
       () => new DialogSimpleCounterEditSettingsComponent(),
     );
+    Object.assign(component.model, edit);
     component.save();
   };
 
@@ -46,7 +50,7 @@ describe('DialogSimpleCounterEditSettingsComponent avoid start marker', () => {
     simpleCounterService = jasmine.createSpyObj('SimpleCounterService', [
       'addSimpleCounter',
       'updateSimpleCounter',
-      'setCounterToday',
+      'markAvoidStartIfEmpty',
     ]);
   });
 
@@ -56,20 +60,24 @@ describe('DialogSimpleCounterEditSettingsComponent avoid start marker', () => {
     expect(added.countOnDay).toEqual({ [TODAY]: 0 });
   });
 
-  it('should mark today when an existing habit without history switches to avoid', () => {
-    createAndSave(avoidCounter({ id: 'sc1' }));
-    expect(simpleCounterService.updateSimpleCounter).toHaveBeenCalled();
-    expect(simpleCounterService.setCounterToday).toHaveBeenCalledWith('sc1', 0);
-  });
-
-  it('should not add a marker when the habit already has history', () => {
+  it('should let the service check the live counter when an existing habit is avoid', () => {
+    // the dialog's copy may be stale (opened before a slip), so the decision about
+    // the start marker is left to the service, whatever the copy says
     createAndSave(avoidCounter({ id: 'sc1', countOnDay: { [PAST_DAY]: 2 } }));
-    expect(simpleCounterService.setCounterToday).not.toHaveBeenCalled();
+    expect(simpleCounterService.updateSimpleCounter).toHaveBeenCalled();
+    expect(simpleCounterService.markAvoidStartIfEmpty).toHaveBeenCalledWith('sc1');
   });
 
   it('should not add a marker for a build habit', () => {
     createAndSave(avoidCounter({ streakDirection: undefined }));
     const added = simpleCounterService.addSimpleCounter.calls.mostRecent().args[0];
     expect(added.countOnDay).toEqual({});
+  });
+
+  it('should save build explicitly when switching back from avoid', () => {
+    createAndSave(avoidCounter({ id: 'sc1' }), { streakDirection: 'build' });
+    const changes = simpleCounterService.updateSimpleCounter.calls.mostRecent().args[1];
+    expect(changes.streakDirection).toBe('build');
+    expect(simpleCounterService.markAvoidStartIfEmpty).not.toHaveBeenCalled();
   });
 });

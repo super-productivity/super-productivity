@@ -1,6 +1,11 @@
 import { SimpleCounterCopy } from './simple-counter.model';
 import { getDbDateStr } from '../../util/get-db-date-str';
 
+/** 'avoid' only applies while streaks are tracked; the stored value outlives the toggle. */
+export const isAvoidHabit = (
+  simpleCounter: Pick<SimpleCounterCopy, 'isTrackStreaks' | 'streakDirection'>,
+): boolean => !!simpleCounter.isTrackStreaks && simpleCounter.streakDirection === 'avoid';
+
 type AvoidDayFields = Pick<SimpleCounterCopy, 'countOnDay' | 'streakMinValue'>;
 
 /**
@@ -24,8 +29,8 @@ export const getAvoidDayCleanCheck = (
     (countOnDay[dayStr] || 0) < limit;
 };
 
-/** Earliest day key; 'YYYY-MM-DD' strings sort chronologically. */
-const getAvoidStartDayStr = (countOnDay: {
+/** Start of an 'avoid' habit: its earliest day key ('YYYY-MM-DD' strings sort chronologically). */
+export const getAvoidStartDayStr = (countOnDay: {
   [key: string]: number;
 }): string | undefined => {
   let start: string | undefined;

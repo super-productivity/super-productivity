@@ -11,7 +11,11 @@ import { CdkDrag, CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
 import { SimpleCounter, SimpleCounterType } from '../simple-counter.model';
 import { SimpleCounterService } from '../simple-counter.service';
 import { DateService } from '../../../core/date/date.service';
-import { getAvoidDayCleanCheck } from '../get-simple-counter-streak-duration';
+import {
+  getAvoidDayCleanCheck,
+  getAvoidStartDayStr,
+  isAvoidHabit,
+} from '../get-simple-counter-streak-duration';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { T } from '../../../t.const';
 import { TranslateModule } from '@ngx-translate/core';
@@ -79,7 +83,7 @@ export class HabitTrackerComponent {
     const todayStr = this._globalTrackingIntervalService.todayDateStr();
     return new Map(
       this.simpleCounters()
-        .filter((counter) => counter.streakDirection === 'avoid')
+        .filter((counter) => isAvoidHabit(counter))
         .map((counter) => [counter.id, getAvoidDayCleanCheck(counter, todayStr)]),
     );
   });
@@ -157,6 +161,16 @@ export class HabitTrackerComponent {
     if (this._isLongPress) {
       this._isLongPress = false;
       return;
+    }
+    // An avoid streak starts at the first entry; a tap before it would move the
+    // start back and turn the days in between into clean days.
+    if (isAvoidHabit(counter)) {
+      const startDayStr =
+        getAvoidStartDayStr(counter.countOnDay || {}) ??
+        this._globalTrackingIntervalService.todayDateStr();
+      if (date < startDayStr) {
+        return;
+      }
     }
 
     const currentValue = this.getVal(counter, date);
@@ -248,7 +262,7 @@ export class HabitTrackerComponent {
       counter.type === SimpleCounterType.ClickCounter &&
       !!counter.isTrackStreaks &&
       // in avoid mode a click is a slip, not a completion
-      counter.streakDirection !== 'avoid' &&
+      !isAvoidHabit(counter) &&
       (!counter.streakMinValue || counter.streakMinValue === 1)
     );
   }
