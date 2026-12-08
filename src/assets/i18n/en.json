@@ -1223,12 +1223,10 @@
       },
       "D_AUTH_CODE": {
         "FOLLOW_LINK": "Please open the following link and copy the auth code provided there into the input field below.",
-        "FOLLOW_LINK_MOBILE": "Please tap the button below to authorize. You will be automatically redirected back to the app.",
         "GET_AUTH_CODE": "Get Authorization Code",
         "L_AUTH_CODE": "Enter Auth Code",
         "MANUAL_URL_HINT": "Browser didn't open? Copy this URL manually:",
-        "TITLE": "Login: {{provider}}",
-        "WAITING_FOR_AUTH": "Waiting for authentication..."
+        "TITLE": "Login: {{provider}}"
       },
       "D_CATCH_UP": {
         "TEXT": "Bringing {{count}} changes to this device. This can take a minute.",
