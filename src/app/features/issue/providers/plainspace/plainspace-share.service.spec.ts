@@ -33,14 +33,12 @@ describe('PlainspaceShareService', () => {
   const openedConnectDialog = (): boolean =>
     matDialog.open.calls.allArgs().some((a) => a[0] === PlainspaceConnectDialogComponent);
 
-  const connectDialogHost = (): string | null | undefined =>
-    (
-      matDialog.open.calls
-        .allArgs()
-        .find((a) => a[0] === PlainspaceConnectDialogComponent)?.[1]?.data as
-        | PlainspaceConnectDialogData
-        | undefined
-    )?.host;
+  const connectDialogData = (): PlainspaceConnectDialogData | undefined =>
+    matDialog.open.calls
+      .allArgs()
+      .find((a) => a[0] === PlainspaceConnectDialogComponent)?.[1]?.data as
+      | PlainspaceConnectDialogData
+      | undefined;
 
   beforeEach(() => {
     localStorage.setItem(
@@ -159,8 +157,8 @@ describe('PlainspaceShareService', () => {
   });
 
   // A self-hosted instance set up as an issue provider first is where the
-  // account lives, not plainspace.org (#12183).
-  it('connects to the host of a self-hosted Plainspace provider', async () => {
+  // account lives, not plainspace.org (#12183); the cloud stays selectable.
+  it('offers the configured Plainspace hosts, self-hosted first', async () => {
     account.logout();
     connectResult = false;
     issueProviders = [
@@ -171,11 +169,22 @@ describe('PlainspaceShareService', () => {
         issueProviderKey: 'PLAINSPACE',
         host: ' https://ps.example.com:8443 ',
       },
+      { id: 'ip4', issueProviderKey: 'PLAINSPACE', host: 'https://PS.example.com:8443/' },
+      { id: 'ip5', issueProviderKey: 'PLAINSPACE', host: 'http://10.0.0.5' },
     ];
 
     await service.shareProjectOnPlainspace('p1', 'Proj');
 
-    expect(connectDialogHost()).toBe('https://ps.example.com:8443');
+    expect(connectDialogData()).toEqual(
+      jasmine.objectContaining({
+        host: 'https://ps.example.com:8443',
+        hosts: [
+          'https://ps.example.com:8443',
+          'http://10.0.0.5',
+          'https://plainspace.org',
+        ],
+      }),
+    );
   });
 
   it('connects to plainspace.org when no provider is self-hosted', async () => {
@@ -187,7 +196,12 @@ describe('PlainspaceShareService', () => {
 
     await service.shareProjectOnPlainspace('p1', 'Proj');
 
-    expect(connectDialogHost()).toBe('https://plainspace.org');
+    expect(connectDialogData()).toEqual(
+      jasmine.objectContaining({
+        host: 'https://plainspace.org',
+        hosts: ['https://plainspace.org'],
+      }),
+    );
   });
 
   it('prompts for connection again after disconnecting from the space picker', async () => {

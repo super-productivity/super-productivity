@@ -31,9 +31,9 @@ import {
 } from '../../../plainspace/space-picker-dialog/plainspace-space-picker-dialog.component';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../../../util/dialog-auto-focus';
 
-const isDefaultHost = (host: string): boolean =>
-  host.replace(/\/+$/, '').toLowerCase() ===
-  DEFAULT_PLAINSPACE_CFG.host?.replace(/\/+$/, '').toLowerCase();
+const DEFAULT_HOST = DEFAULT_PLAINSPACE_CFG.host || 'https://plainspace.org';
+// The same instance however its provider spells it.
+const hostKey = (host: string): string => host.replace(/\/+$/, '').toLowerCase();
 
 /**
  * Provisions Plainspace sharing for a project: ensures the user is signed in,
@@ -223,7 +223,7 @@ export class PlainspaceShareService {
    * if not. A stored token that has since gone stale is left to the space
    * picker, which detects it and offers a reconnect. A sign-up names its first
    * Space after the shared project (`title`) and reports it. The dialog
-   * connects to {@link _configuredHost}.
+   * offers {@link _configuredHosts}, the first preselected.
    */
   private async _ensureConnected(
     title: string,
@@ -231,8 +231,10 @@ export class PlainspaceShareService {
     if (this._accountService.isLoggedIn()) {
       return true;
     }
+    const hosts = await this._configuredHosts();
     const data: PlainspaceConnectDialogData = {
-      host: await this._configuredHost(),
+      host: hosts[0],
+      hosts,
       spaceName: title,
     };
     const connected = await firstValueFrom(
@@ -247,17 +249,21 @@ export class PlainspaceShareService {
   }
 
   /**
-   * The host to connect to before any account exists: the one an existing
-   * Plainspace provider was set up with, e.g. a self-hosted instance (#12183).
-   * A host other than the default wins, so a self-hosted setup never silently
-   * connects to plainspace.org; without any provider it is the default.
+   * The hosts to connect to before any account exists: each instance an
+   * existing Plainspace provider was set up with, e.g. a self-hosted one
+   * (#12183), then plainspace.org. Self-hosted ones come first, so a
+   * self-hosted setup never silently connects to plainspace.org.
    */
-  private async _configuredHost(): Promise<string | null> {
+  private async _configuredHosts(): Promise<string[]> {
     const providers = await firstValueFrom(this._store.select(selectAllIssueProviders));
-    const selfHosted = providers
-      .filter((ip): ip is IssueProviderPlainspace => ip.issueProviderKey === 'PLAINSPACE')
-      .map((ip) => ip.host?.trim())
-      .find((host): host is string => !!host && !isDefaultHost(host));
-    return selfHosted ?? DEFAULT_PLAINSPACE_CFG.host;
+    const hosts = new Map<string, string>();
+    for (const ip of providers) {
+      const host = ip.issueProviderKey === 'PLAINSPACE' ? ip.host?.trim() : null;
+      if (host && !hosts.has(hostKey(host))) {
+        hosts.set(hostKey(host), host);
+      }
+    }
+    hosts.delete(hostKey(DEFAULT_HOST));
+    return [...hosts.values(), DEFAULT_HOST];
   }
 }

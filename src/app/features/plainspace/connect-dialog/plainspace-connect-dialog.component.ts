@@ -16,6 +16,8 @@ import {
 import { FormsModule } from '@angular/forms';
 import { MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
+import { MatSelect } from '@angular/material/select';
+import { MatOption } from '@angular/material/core';
 import { MatAnchor, MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { DatePipe } from '@angular/common';
@@ -34,6 +36,11 @@ import {
 
 export interface PlainspaceConnectDialogData {
   host?: string | null;
+  /**
+   * The instances to choose from on the first step (the share flow): each
+   * configured Plainspace host, plainspace.org last. Shown when there are two.
+   */
+  hosts?: readonly string[];
   /**
    * The token this connect replaces, when reconnecting one provider whose
    * token was rejected; providers holding it get the new one (#8616).
@@ -102,6 +109,8 @@ const MAX_DISPLAY_NAME_LENGTH = 40;
     MatLabel,
     MatHint,
     MatInput,
+    MatSelect,
+    MatOption,
     MatButton,
     MatAnchor,
     MatIcon,
@@ -130,6 +139,7 @@ export class PlainspaceConnectDialogComponent {
    * this reconnects one provider: its token belongs to that provider's host.
    */
   readonly isHostEditable = !this._data?.replacedToken;
+  readonly hosts = this._data?.hosts ?? [];
   // Trailing slash stripped so we never produce a double slash.
   private readonly _origin = computed(() => this.host().replace(/\/+$/, ''));
   /** An absolute http(s) URL; anything else would resolve against the app. */

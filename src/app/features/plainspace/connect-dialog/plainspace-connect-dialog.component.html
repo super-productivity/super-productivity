@@ -10,6 +10,20 @@
   @switch (step()) {
     @case ('email') {
       <p class="intro">{{ T.PLAINSPACE.CONNECT.INTRO | translate }}</p>
+      @if (hosts.length > 1) {
+        <mat-form-field class="full-width">
+          <mat-label>{{ T.PLAINSPACE.FORM.HOST | translate }}</mat-label>
+          <mat-select
+            class="e2e-plainspace-host-select"
+            [value]="host()"
+            (valueChange)="host.set($event)"
+          >
+            @for (option of hosts; track option) {
+              <mat-option [value]="option">{{ option }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      }
       <mat-form-field class="full-width">
         <mat-label>{{ T.PLAINSPACE.CONNECT.EMAIL_LABEL | translate }}</mat-label>
         <input

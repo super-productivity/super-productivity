@@ -1,6 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { By } from '@angular/platform-browser';
+import { MatSelect } from '@angular/material/select';
 import { provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import {
@@ -146,6 +148,28 @@ describe('PlainspaceConnectDialogComponent', () => {
         key: T.PLAINSPACE.CONNECT.RATE_LIMITED,
         params: { minutes: 15 },
       });
+    });
+  });
+
+  // Several configured instances (the share flow): pick one before the code.
+  describe('host choice', () => {
+    const SELF_HOSTED = 'https://ps.example.com:8443';
+
+    it('requests the code from the chosen instance', async () => {
+      await setup({ host: SELF_HOSTED, hosts: [SELF_HOSTED, HOST] });
+      const select = fixture.debugElement.query(By.directive(MatSelect))
+        .componentInstance as MatSelect;
+      expect(select.value).toBe(SELF_HOSTED);
+
+      select.valueChange.emit(HOST);
+      await toCodeStep();
+
+      expect(authApi.requestCode$).toHaveBeenCalledWith(HOST, 'me@example.com');
+    });
+
+    it('offers no choice with a single instance', async () => {
+      await setup({ host: HOST, hosts: [HOST] });
+      expect(fixture.debugElement.query(By.directive(MatSelect))).toBeNull();
     });
   });
 
