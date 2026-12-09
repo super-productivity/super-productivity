@@ -87,8 +87,6 @@ const refresh = async (page: Page, id: string): Promise<void> => {
     .locator('task-title')
     .first()
     .click({ button: 'right' });
-  // "Update issue data" lives in the task menu's "More" submenu.
-  await page.getByRole('menuitem', { name: 'More', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Update issue data' }).click();
 };
 

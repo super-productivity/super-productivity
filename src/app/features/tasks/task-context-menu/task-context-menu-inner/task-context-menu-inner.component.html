@@ -418,6 +418,17 @@
       </span>
     </a>
   }
+  @if (task.issueId && task.issueType !== ICAL_TYPE) {
+    <button
+      (click)="updateIssueData()"
+      mat-menu-item
+    >
+      <span class="menuItemLeft">
+        <mat-icon [svgIcon]="task.issueType | issueIcon"></mat-icon>
+        {{ T.F.TASK.CMP.UPDATE_ISSUE_DATA | translate }}
+      </span>
+    </button>
+  }
   @if (isPlainspaceHandoff) {
     <button
       #plainspaceAssignMenuTrigger="matMenuTrigger"
@@ -447,12 +458,10 @@
     isAdvancedControls() && !task.isDone && (!task.parentId || isInSubTaskList);
   <!-- Only duplicate a parent unfinished task -->
   @let isShowDuplicate = isAdvancedControls() && !task.parentId && !task.isDone;
-  @let isShowUpdateIssue = !!task.issueId && task.issueType !== ICAL_TYPE;
   @if (
     isShowReorder ||
     isShowDuplicate ||
     isElectron ||
-    isShowUpdateIssue ||
     pluginTaskContextMenuEntries().length
   ) {
     <button
@@ -461,7 +470,6 @@
       [matMenuTriggerData]="{
         isShowReorder: isShowReorder,
         isShowDuplicate: isShowDuplicate,
-        isShowUpdateIssue: isShowUpdateIssue,
       }"
       mat-menu-item
       [menuTouchFix]="moreMenuTrigger"
@@ -535,7 +543,6 @@
     matMenuContent
     let-isShowReorder="isShowReorder"
     let-isShowDuplicate="isShowDuplicate"
-    let-isShowUpdateIssue="isShowUpdateIssue"
   >
     @if (isShowReorder) {
       <button
@@ -586,20 +593,8 @@
         </span>
       </button>
     }
-    @if (isShowUpdateIssue) {
-      <button
-        (click)="updateIssueData()"
-        mat-menu-item
-        menuTouchFix
-      >
-        <span class="menuItemLeft">
-          <mat-icon [svgIcon]="task.issueType | issueIcon"></mat-icon>
-          {{ T.F.TASK.CMP.UPDATE_ISSUE_DATA | translate }}
-        </span>
-      </button>
-    }
     @if (pluginTaskContextMenuEntries().length) {
-      @if (isShowReorder || isShowDuplicate || isElectron || isShowUpdateIssue) {
+      @if (isShowReorder || isShowDuplicate || isElectron) {
         <mat-divider></mat-divider>
       }
       @for (

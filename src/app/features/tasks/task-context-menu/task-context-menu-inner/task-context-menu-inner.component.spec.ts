@@ -499,7 +499,7 @@ describe('TaskContextMenuInnerComponent', () => {
       closeMenus();
     }));
 
-    it('keeps Open issue in the list and moves Update issue data to More', fakeAsync(() => {
+    it('keeps the issue actions in the list', fakeAsync(() => {
       openMenu({ issueId: 'issue-1', issueType: 'GITHUB' } as Partial<Task>);
 
       expect(itemKeys(overlayItems())).toEqual([
@@ -509,19 +509,13 @@ describe('TaskContextMenuInnerComponent', () => {
         T.F.TASK.CMP.ESTIMATE,
         T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
         T.F.TASK.CMP.OPEN_ISSUE,
+        T.F.TASK.CMP.UPDATE_ISSUE_DATA,
         T.F.TASK.CMP.MORE,
         T.F.TASK.CMP.MARK_WONT_DO,
         T.F.TASK.CMP.DELETE,
       ]);
       expect(shownDividers().length).toBe(4);
       expectDividersBetweenItems();
-
-      overlayItems()
-        .find((el) => el.textContent?.includes(T.F.TASK.CMP.MORE))!
-        .click();
-      fixture.detectChanges();
-      tick();
-      expect(itemKeys(overlayItems())).toContain(T.F.TASK.CMP.UPDATE_ISSUE_DATA);
       closeMenus();
     }));
 
