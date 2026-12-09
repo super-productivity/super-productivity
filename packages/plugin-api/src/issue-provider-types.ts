@@ -164,6 +164,10 @@ export interface PluginFormField {
     config: Record<string, unknown>,
     http: PluginHttp,
   ): Promise<{ label: string; value: string }[]>;
+  /** For type 'select' with `loadOptions`: the saved value stays an option, and
+   *  when loading fails or finds no options the field becomes a text input, so a
+   *  value the source does not list can still be entered. Older hosts ignore it. */
+  allowCustomValue?: boolean;
 }
 
 export interface PluginHttpOptions {

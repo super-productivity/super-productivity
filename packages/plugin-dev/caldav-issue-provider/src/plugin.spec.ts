@@ -558,6 +558,134 @@ describe('calendar lookup and reads', () => {
   });
 });
 
+describe('calendar options', () => {
+  const OTHER_HOME = '/remote.php/dav/calendars/shared/';
+  const calendar = (href: string, name: string, comps?: string[]): string =>
+    resp(
+      href,
+      `<d:displayname>${name}</d:displayname><d:resourcetype><d:collection/><c:calendar/></d:resourcetype>` +
+        (comps
+          ? `<c:supported-calendar-component-set>${comps.map((c) => `<c:comp name="${c}"/>`).join('')}</c:supported-calendar-component-set>`
+          : ''),
+    );
+
+  const optionsServer = (homes: Record<string, string | Error>): PluginHttp =>
+    ({
+      request: vi.fn(async (method: string, url: string) => {
+        const path = new URL(url).pathname;
+        if (path === new URL(ROOT).pathname) {
+          return ms(
+            resp(
+              path,
+              `<d:current-user-principal><d:href>${PRINCIPAL}</d:href></d:current-user-principal>`,
+            ),
+          );
+        }
+        if (path === PRINCIPAL) {
+          return ms(
+            resp(
+              path,
+              `<c:calendar-home-set>${Object.keys(homes)
+                .map((h) => `<d:href>${h}</d:href>`)
+                .join('')}</c:calendar-home-set>`,
+            ),
+          );
+        }
+        const home = homes[path];
+        if (method === 'PROPFIND' && home !== undefined) {
+          if (home instanceof Error) {
+            throw home;
+          }
+          return ms(
+            resp(path, '<d:resourcetype><d:collection/></d:resourcetype>') + home,
+          );
+        }
+        throw Object.assign(new Error(`unhandled ${method} ${path}`), { status: 404 });
+      }),
+    }) as unknown as PluginHttp;
+
+  const field = (key: string): IssueProviderPluginDefinition['configFields'][number] =>
+    definition.configFields.find((f) => f.key === key)!;
+  const loadOptions = (
+    config: Record<string, unknown>,
+    http: PluginHttp,
+  ): Promise<{ label: string; value: string }[]> =>
+    field('resourceName').loadOptions!(config, http);
+
+  it('offers the calendar as a select that also takes a typed name', () => {
+    const resource = field('resourceName');
+    expect(resource.type).toBe('select');
+    expect(resource.allowCustomValue).toBe(true);
+    expect(resource.required).toBe(true);
+    const keys = definition.configFields.map((f) => f.key);
+    expect(keys.indexOf('resourceName')).toBeGreaterThan(keys.indexOf('password'));
+  });
+
+  it('lists the task calendars of every home', async () => {
+    const http = optionsServer({
+      [HOME]:
+        calendar(`${HOME}tasks/`, 'My Tasks', ['VTODO']) +
+        calendar(`${HOME}events/`, 'Events', ['VEVENT']) +
+        calendar(`${HOME}mixed/`, 'Mixed', ['VEVENT', 'VTODO']) +
+        calendar(`${HOME}no%20name/`, ''),
+      [OTHER_HOME]: calendar(`${OTHER_HOME}inbox/`, 'Inbox'),
+    });
+    expect(await loadOptions(cfg(), http)).toEqual([
+      { label: 'My Tasks', value: 'My Tasks' },
+      { label: 'Mixed', value: 'Mixed' },
+      { label: 'no name', value: 'no name' },
+      { label: 'Inbox', value: 'Inbox' },
+    ]);
+  });
+
+  it('offers calendars that share a display name by their URI', async () => {
+    const http = optionsServer({
+      [HOME]: calendar(`${HOME}personal/`, 'Personal', ['VTODO']),
+      [OTHER_HOME]:
+        calendar(`${OTHER_HOME}personal_shared_by_bob/`, 'Personal', ['VTODO']) +
+        calendar(`${OTHER_HOME}work/`, 'Work', ['VTODO']),
+    });
+    const options = await loadOptions(cfg(), http);
+    expect(options).toEqual([
+      { label: 'Personal (personal)', value: 'personal' },
+      { label: 'Personal (personal_shared_by_bob)', value: 'personal_shared_by_bob' },
+      { label: 'Work', value: 'Work' },
+    ]);
+    // every value finds its own calendar
+    const calendars = [
+      { url: `${ORIGIN}${HOME}personal/`, readOnly: false, displayName: 'Personal' },
+      {
+        url: `${ORIGIN}${OTHER_HOME}personal_shared_by_bob/`,
+        readOnly: false,
+        displayName: 'Personal',
+      },
+    ];
+    expect(mod.findCalendar(calendars, options[1].value)).toBe(calendars[1]);
+  });
+
+  it('skips a home that fails, and fails when every home does', async () => {
+    const broken = Object.assign(new Error('forbidden'), { status: 403 });
+    expect(
+      await loadOptions(
+        cfg(),
+        optionsServer({ [OTHER_HOME]: broken, [HOME]: calendar(`${HOME}tasks/`, 'T') }),
+      ),
+    ).toEqual([{ label: 'T', value: 'T' }]);
+    await expect(loadOptions(cfg(), optionsServer({ [HOME]: broken }))).rejects.toBe(
+      broken,
+    );
+  });
+
+  it('needs the URL and the login, but not the calendar', async () => {
+    const http = optionsServer({ [HOME]: calendar(`${HOME}tasks/`, 'T') });
+    await expect(loadOptions(cfg({ password: '' }), http)).rejects.toThrow(
+      'ERR.NOT_CONFIGURED',
+    );
+    expect(http.request).not.toHaveBeenCalled();
+    expect(await loadOptions(cfg({ resourceName: '' }), http)).toHaveLength(1);
+  });
+});
+
 describe('backlog and subtasks', () => {
   beforeEach(() => {
     server.todos.push(

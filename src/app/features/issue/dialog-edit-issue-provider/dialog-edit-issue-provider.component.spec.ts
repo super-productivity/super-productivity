@@ -27,6 +27,7 @@ import {
 } from '../../../plugins/oauth/plugin-oauth-token-store';
 import { GOOGLE_CALENDAR_PLUGIN_ID } from '../../../plugins/oauth/plugin-oauth-token-key.util';
 import { CertTrustService } from '../cert-trust.service';
+import { FormlyFieldConfig } from '@ngx-formly/core';
 
 describe('DialogEditIssueProviderComponent', () => {
   let fixture: ComponentFixture<DialogEditIssueProviderComponent> | undefined;
@@ -674,6 +675,121 @@ describe('DialogEditIssueProviderComponent', () => {
       beforeClosed$.next();
 
       expect(certTrust.setPendingConfig).toHaveBeenCalledWith(component, null);
+    });
+  });
+
+  describe('a loaded select that allows a custom value', () => {
+    type Option = { label: string; value: string };
+    const WORK: Option = { label: 'Work', value: 'Work' };
+    let loadOptions: jasmine.Spy<() => Promise<Option[]>>;
+
+    const providerWithField = (
+      allowCustomValue = true,
+    ): RegisteredPluginIssueProvider => {
+      const provider = createCaldavProvider();
+      provider.definition.configFields = [
+        {
+          key: 'resourceName',
+          type: 'select',
+          label: 'Calendar',
+          required: true,
+          options: [],
+          loadOptions: (): Promise<Option[]> => loadOptions(),
+          allowCustomValue,
+        },
+      ];
+      return provider;
+    };
+
+    const editProvider = async (allowCustomValue = true): Promise<void> => {
+      await setup({
+        data: {
+          issueProvider: {
+            ...createIssueProvider('CALDAV' as IssueProviderKey, 'caldav-issue-provider'),
+            pluginConfig: { resourceName: 'Saved' },
+          } as IssueProvider,
+        },
+        pluginProvider: providerWithField(allowCustomValue),
+      });
+      await settled();
+    };
+
+    const settled = async (): Promise<void> => {
+      for (let i = 0; i < 20 && component.optionsLoadState() === 'loading'; i++) {
+        await new Promise((resolve) => setTimeout(resolve));
+      }
+    };
+
+    const resourceField = (): FormlyFieldConfig => {
+      const find = (fields: FormlyFieldConfig[]): FormlyFieldConfig | undefined => {
+        for (const f of fields) {
+          const found =
+            f.key === 'pluginConfig.resourceName'
+              ? f
+              : f.fieldGroup && find(f.fieldGroup);
+          if (found) {
+            return found;
+          }
+        }
+        return undefined;
+      };
+      return find(component.fields as FormlyFieldConfig[])!;
+    };
+
+    const snack = (): jasmine.SpyObj<SnackService> =>
+      TestBed.inject(SnackService) as jasmine.SpyObj<SnackService>;
+
+    beforeEach(() => {
+      loadOptions = jasmine.createSpy('loadOptions').and.resolveTo([WORK]);
+    });
+
+    it('keeps the saved value as an option when the list does not hold it', async () => {
+      await editProvider();
+
+      expect(loadOptions).toHaveBeenCalled();
+      expect(resourceField().type).toBe('select');
+      expect(resourceField().templateOptions!.options).toEqual([
+        WORK,
+        { label: 'Saved', value: 'Saved' },
+      ]);
+    });
+
+    it('turns into a text input when loading fails, quietly when the user did not ask', async () => {
+      loadOptions.and.rejectWith(new Error('offline'));
+      await editProvider();
+
+      expect(component.optionsLoadState()).toBe('failed');
+      expect(resourceField().type).toBe('input');
+      expect(resourceField().templateOptions!.disabled).toBeFalse();
+      expect(snack().open).not.toHaveBeenCalled();
+
+      await component.loadDynamicOptions();
+      expect(snack().open).toHaveBeenCalled();
+
+      loadOptions.and.resolveTo([WORK]);
+      await component.loadDynamicOptions();
+      expect(resourceField().type).toBe('select');
+    });
+
+    it('turns into a text input when the list is empty', async () => {
+      await setup({
+        data: { issueProviderKey: 'CALDAV' as IssueProviderKey },
+        pluginProvider: providerWithField(),
+      });
+      loadOptions.and.resolveTo([]);
+
+      await component.loadDynamicOptions();
+
+      expect(component.optionsLoadState()).toBe('empty');
+      expect(resourceField().type).toBe('input');
+      expect(resourceField().templateOptions!.disabled).toBeFalse();
+    });
+
+    it('leaves a select without the flag a select', async () => {
+      loadOptions.and.rejectWith(new Error('offline'));
+      await editProvider(false);
+
+      expect(resourceField().type).toBe('select');
     });
   });
 
