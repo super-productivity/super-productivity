@@ -17,7 +17,9 @@ import { first } from 'rxjs/operators';
 import { ProjectService } from '../../../project/project.service';
 import { TagService } from '../../../tag/tag.service';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
+// eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { DialogScheduleTaskComponent } from '../../../planner/dialog-schedule-task/dialog-schedule-task.component';
+import { TASK_REMINDER_OPTIONS_WITHOUT_LONG_LEAD } from '../../../planner/dialog-schedule-task/task-reminder-options.const';
 import { DialogDeadlineComponent } from '../../dialog-deadline/dialog-deadline.component';
 import { AddTaskBarStateService } from '../add-task-bar-state.service';
 import { AddTaskBarParserService } from '../add-task-bar-parser.service';
@@ -25,7 +27,7 @@ import { ESTIMATE_OPTIONS } from '../add-task-bar.const';
 import { stringToMs } from '../../../../ui/duration/string-to-ms.pipe';
 import { msToString } from '../../../../ui/duration/ms-to-string.pipe';
 import { T } from '../../../../t.const';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, TranslatePipe } from '@ngx-translate/core';
 import { dateStrToUtcDate } from '../../../../util/date-str-to-utc-date';
 import { getDateTimeFromClockString } from '../../../../util/get-date-time-from-clock-string';
 import { isValidSplitTime } from '../../../../util/is-valid-split-time';
@@ -43,8 +45,11 @@ import { buildRepeatQuickSettingOptions } from '../../../task-repeat-cfg/dialog-
 import { DateService } from '../../../../core/date/date.service';
 import { MenuTreeService } from '../../../menu-tree/menu-tree.service';
 import { SelectOptionRowComponent } from '../../../../ui/select-option-row/select-option-row.component';
+import { TaskPriorityIndicatorComponent } from '../../task-priority-indicator/task-priority-indicator.component';
+import { TASK_PRIORITY_LABEL_KEY, TASK_PRIORITY_LEVELS } from '../../task-priority.const';
+import { TaskPriority } from '../../task.model';
 
-type MenuType = 'project' | 'tags' | 'estimate' | 'repeat';
+type MenuType = 'project' | 'tags' | 'estimate' | 'repeat' | 'priority';
 
 // Label for an interval recurrence, which has no entry in the quick-setting
 // list. Only reached for counts >= 2 (an interval of 1 is parsed as the
@@ -69,8 +74,9 @@ const INTERVAL_LABEL_KEYS: Record<RepeatCycleOption, string> = {
     MatMenu,
     MatMenuTrigger,
     MatMenuItem,
-    TranslateModule,
+    TranslatePipe,
     SelectOptionRowComponent,
+    TaskPriorityIndicatorComponent,
   ],
 })
 export class AddTaskBarActionsComponent {
@@ -101,6 +107,7 @@ export class AddTaskBarActionsComponent {
   isProjectMenuOpen = signal<boolean>(false);
   isTagsMenuOpen = signal<boolean>(false);
   isEstimateMenuOpen = signal<boolean>(false);
+  isPriorityMenuOpen = signal<boolean>(false);
   isRepeatMenuOpen = signal<boolean>(false);
 
   // State from service
@@ -133,6 +140,7 @@ export class AddTaskBarActionsComponent {
   projectMenuTrigger = viewChild('projectMenuTrigger', { read: MatMenuTrigger });
   tagsMenuTrigger = viewChild('tagsMenuTrigger', { read: MatMenuTrigger });
   estimateMenuTrigger = viewChild('estimateMenuTrigger', { read: MatMenuTrigger });
+  priorityMenuTrigger = viewChild('priorityMenuTrigger', { read: MatMenuTrigger });
   repeatMenuTrigger = viewChild('repeatMenuTrigger', { read: MatMenuTrigger });
 
   // Computed values
@@ -271,6 +279,10 @@ export class AddTaskBarActionsComponent {
           targetDay: state.date || undefined,
           targetTime: state.time || undefined,
           isSelectDueOnly: true,
+          // a repeat config holds at most a 1h lead (#11816)
+          ...(state.repeat
+            ? { reminderOptions: TASK_REMINDER_OPTIONS_WITHOUT_LONG_LEAD }
+            : {}),
         },
       });
     } catch (err) {
@@ -344,6 +356,19 @@ export class AddTaskBarActionsComponent {
       this._parserService.applyUserEstimatePick(ms);
       this.estimateChanged.emit(value);
     }
+  }
+
+  selectPriority(priority: TaskPriority): void {
+    this._parserService.applyUserPriorityPick(priority);
+  }
+
+  clearPriority(): void {
+    this._parserService.applyUserPriorityPick(null);
+    this.refocus.emit();
+  }
+
+  onPriorityMenuClick(): void {
+    this._handleMenuClick('priority');
   }
 
   onProjectMenuClick(): void {
@@ -456,6 +481,11 @@ export class AddTaskBarActionsComponent {
           menuSignal: this.isRepeatMenuOpen,
           trigger: this.repeatMenuTrigger(),
         };
+      case 'priority':
+        return {
+          menuSignal: this.isPriorityMenuOpen,
+          trigger: this.priorityMenuTrigger(),
+        };
     }
   }
 
@@ -527,4 +557,6 @@ export class AddTaskBarActionsComponent {
   }
 
   protected readonly DEFAULT_PROJECT_ICON = DEFAULT_PROJECT_ICON;
+  protected readonly PRIORITY_LEVELS = TASK_PRIORITY_LEVELS;
+  protected readonly PRIORITY_LABEL_KEY = TASK_PRIORITY_LABEL_KEY;
 }

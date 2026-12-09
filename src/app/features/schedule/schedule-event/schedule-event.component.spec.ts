@@ -1,8 +1,8 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { DragDropModule } from '@angular/cdk/drag-drop';
-import { TranslateModule } from '@ngx-translate/core';
+import { CdkDrag, CdkDragStart, DragDropModule } from '@angular/cdk/drag-drop';
+import { provideTranslateService } from '@ngx-translate/core';
 import { ScheduleEventComponent } from './schedule-event.component';
 import { SVEType } from '../schedule.const';
 import { ScheduleEvent } from '../schedule.model';
@@ -14,6 +14,8 @@ import { selectTaskByIdWithSubTaskData } from '../../tasks/store/task.selectors'
 import { TaskRepeatCfg } from '../../task-repeat-cfg/task-repeat-cfg.model';
 import { isTouchActive } from '../../../util/input-intent';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
+import { T } from '../../../t.const';
+import { DateService } from '../../../core/date/date.service';
 
 const makeCalendarScheduleEvent = (isReferenceCalendar: boolean): ScheduleEvent => ({
   id: 'cal-1',
@@ -48,8 +50,9 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ScheduleEventComponent, DragDropModule, TranslateModule.forRoot()],
+      imports: [ScheduleEventComponent, DragDropModule],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
         {
@@ -72,8 +75,9 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         {
           provide: DateTimeFormatService,
           // is24HourFormat is a signal (a function); the component must call it.
-          useValue: { is24HourFormat: () => true },
+          useValue: { is24HourFormat: () => true, formatTime: () => '10:00' },
         },
+        { provide: DateService, useValue: { todayStr: () => '2026-07-15' } },
       ],
       schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
@@ -198,6 +202,50 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         );
         matDialog.open.calls.reset();
       }
+    });
+
+    const setProjection = (
+      repeatCfg: Partial<TaskRepeatCfg>,
+      plannedForDay = '2026-07-30',
+    ): void => {
+      fixture.componentRef.setInput('event', {
+        id: 'rc1_2026-07-30',
+        type: SVEType.RepeatProjection,
+        style: '',
+        startHours: 10,
+        timeLeftInHours: 1,
+        plannedForDay,
+        data: { id: 'rc1', title: 'Water plants', ...repeatCfg } as TaskRepeatCfg,
+      } as ScheduleEvent);
+      fixture.detectChanges();
+    };
+
+    // No translations are loaded, so instant() returns the key.
+    it('says on hover that a preview cannot be moved and how to move one day', () => {
+      setProjection({});
+
+      expect(fixture.nativeElement.title).toBe(
+        `10:00 - 11:00  Water plants  ${T.F.TASK_REPEAT.PREVIEW_HINT}`,
+      );
+    });
+
+    it('leaves the hint out for a series repeating from its completion date', () => {
+      setProjection({ repeatFromCompletionDate: true });
+
+      expect(fixture.nativeElement.title).toBe('10:00 - 11:00  Water plants');
+    });
+
+    it('leaves the hint out for today, which cannot become a separate task', () => {
+      setProjection({}, '2026-07-15');
+
+      expect(fixture.nativeElement.title).toBe('10:00 - 11:00  Water plants');
+    });
+
+    it('leaves the hint out for a real task', () => {
+      fixture.componentRef.setInput('event', makeTaskScheduleEvent());
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.title).not.toContain(T.F.TASK_REPEAT.PREVIEW_HINT);
     });
 
     // The spec above calls clickHandler() directly, so it cannot see the host
@@ -405,6 +453,55 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
     });
   });
 
+  describe('touch long-press menu (#11977)', () => {
+    // real TouchEvents: the host's CdkDrag reads their touches too
+    const fire = (type: string): Event => {
+      const target: HTMLElement = fixture.nativeElement;
+      const init = { bubbles: true, cancelable: true };
+      const touch = new Touch({ identifier: 1, target });
+      const down = type === 'touchstart' ? [touch] : [];
+      const ev =
+        type === 'contextmenu'
+          ? new MouseEvent(type, init)
+          : new TouchEvent(type, {
+              ...init,
+              touches: down,
+              targetTouches: down,
+              changedTouches: [touch],
+            });
+      target.dispatchEvent(ev);
+      return ev;
+    };
+
+    const longPress = (): jasmine.Spy => {
+      fixture.componentRef.setInput('event', makeTaskScheduleEvent());
+      fixture.detectChanges();
+      const openSpy = spyOn(component.taskContextMenu()!, 'open');
+      fire('touchstart');
+      expect(fire('contextmenu').defaultPrevented).toBe(true);
+      return openSpy;
+    };
+
+    it('should not open the menu when the long-press turns into a drag', () => {
+      const openSpy = longPress();
+      const drag = fixture.debugElement.injector.get(CdkDrag);
+      drag.started.emit({ source: drag } as CdkDragStart);
+      // a long-press timer that fires late, mid-drag
+      fire('contextmenu');
+      fire('touchend');
+
+      expect(openSpy).not.toHaveBeenCalled();
+    });
+
+    it('should open the menu on release when the long-press did not drag', () => {
+      const openSpy = longPress();
+      expect(openSpy).not.toHaveBeenCalled();
+
+      expect(fire('touchend').defaultPrevented).toBe(true);
+      expect(openSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('should delete scheduled tasks through TaskService cleanup', fakeAsync(() => {
     const task = {
       id: 'task-1',
@@ -474,8 +571,9 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
     const setupWith24h = async (is24Hour: boolean): Promise<ScheduleEventComponent> => {
       TestBed.resetTestingModule();
       await TestBed.configureTestingModule({
-        imports: [ScheduleEventComponent, DragDropModule, TranslateModule.forRoot()],
+        imports: [ScheduleEventComponent, DragDropModule],
         providers: [
+          provideTranslateService(),
           provideMockStore(),
           { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
           {
@@ -520,6 +618,101 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
       expect(c.scheduledClockStr()).toBe('2:00');
     });
   });
+
+  describe('calendar event start time', () => {
+    // Locale formatting itself is DateTimeFormatService's job; here we check
+    // which timestamp goes in and where the result lands.
+    let formatTime: jasmine.Spy;
+
+    const setup = async (
+      event: ScheduleEvent,
+      isDragPreview = false,
+    ): Promise<ComponentFixture<ScheduleEventComponent>> => {
+      TestBed.resetTestingModule();
+      formatTime = jasmine.createSpy('formatTime').and.callFake((ts: number) =>
+        new Date(ts).toLocaleTimeString('en-GB', {
+          hour: 'numeric',
+          minute: 'numeric',
+        }),
+      );
+      await TestBed.configureTestingModule({
+        imports: [ScheduleEventComponent, DragDropModule],
+        providers: [
+          provideTranslateService(),
+          provideMockStore(),
+          { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
+          {
+            provide: TaskService,
+            useValue: { setSelectedId: jasmine.createSpy('setSelectedId') },
+          },
+          {
+            provide: CalendarEventActionsService,
+            useValue: {
+              hasEventUrl: () => false,
+              isPluginEvent: () => false,
+              canMoveEvent: () => false,
+            },
+          },
+          {
+            provide: DateTimeFormatService,
+            useValue: { is24HourFormat: () => true, formatTime },
+          },
+          { provide: DateService, useValue: { todayStr: () => '2026-07-15' } },
+        ],
+        schemas: [NO_ERRORS_SCHEMA],
+      }).compileComponents();
+
+      const f = TestBed.createComponent(ScheduleEventComponent);
+      f.componentRef.setInput('event', event);
+      f.componentRef.setInput('isDragPreview', isDragPreview);
+      f.detectChanges();
+      return f;
+    };
+
+    const calEventStartingAt = (start: Date, startHours = 14): ScheduleEvent => {
+      const evt = makeCalendarScheduleEvent(false);
+      return {
+        ...evt,
+        startHours,
+        data: { ...(evt.data as object), start: start.getTime() },
+      } as ScheduleEvent;
+    };
+
+    it('renders the locale-formatted start before the title', async () => {
+      const start = new Date(2026, 6, 15, 14, 5);
+      const f = await setup(calEventStartingAt(start));
+
+      expect(formatTime).toHaveBeenCalledWith(start.getTime());
+      const titleText = (f.nativeElement as HTMLElement).querySelector('.title-text');
+      const first = titleText?.firstElementChild;
+      expect(first?.classList.contains('event-time')).toBe(true);
+      expect(first?.textContent?.trim()).toBe('14:05');
+    });
+
+    it('uses the event start, not the block start, past midnight', async () => {
+      // A block continued on the next day starts at 0:00 but the event began
+      // at 23:00 the day before.
+      const start = new Date(2026, 6, 14, 23, 0);
+      const f = await setup(calEventStartingAt(start, 0));
+
+      expect(formatTime).toHaveBeenCalledWith(start.getTime());
+      expect(f.componentInstance.calEventStartStr()).toBe('23:00');
+    });
+
+    it('leaves the time out of the drag preview, which has its own live badge', async () => {
+      const f = await setup(calEventStartingAt(new Date(2026, 6, 15, 9, 0)), true);
+
+      expect(f.componentInstance.calEventStartStr()).toBeNull();
+      expect((f.nativeElement as HTMLElement).querySelector('.event-time')).toBeNull();
+    });
+
+    it('shows no time on tasks', async () => {
+      const f = await setup(makeTaskScheduleEvent());
+
+      expect(f.componentInstance.calEventStartStr()).toBeNull();
+      expect((f.nativeElement as HTMLElement).querySelector('.event-time')).toBeNull();
+    });
+  });
 });
 
 // Mirrors schedule-week.component.ts, which sets '[class.is-not-dragging]' on an
@@ -546,8 +739,9 @@ describe('ScheduleEventComponent – clickable affordance', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [AffordanceHostComponent, DragDropModule, TranslateModule.forRoot()],
+      imports: [AffordanceHostComponent, DragDropModule],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
         {
@@ -562,7 +756,10 @@ describe('ScheduleEventComponent – clickable affordance', () => {
             canMoveEvent: () => false,
           },
         },
-        { provide: DateTimeFormatService, useValue: { is24HourFormat: () => true } },
+        {
+          provide: DateTimeFormatService,
+          useValue: { is24HourFormat: () => true, formatTime: () => '10:00' },
+        },
       ],
       schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
@@ -600,5 +797,48 @@ describe('ScheduleEventComponent – clickable affordance', () => {
   // as happily on '' -- a detached element, or styles that never applied.
   it('leaves the inert lunch break alone', () => {
     expect(cursorFor(SVEType.LunchBreak)).toBe('auto');
+  });
+  const hostFor = (event: ScheduleEvent): HTMLElement => {
+    const fixture = TestBed.createComponent(AffordanceHostComponent);
+    fixture.componentInstance.event = event;
+    fixture.detectChanges();
+    return fixture.nativeElement.querySelector('schedule-event') as HTMLElement;
+  };
+
+  const calendarEvent = (timeLeftInHours = 1): ScheduleEvent =>
+    ({ ...makeCalendarScheduleEvent(false), timeLeftInHours }) as ScheduleEvent;
+
+  // Dashed and dimmed means "not real yet": only repeat previews, never a
+  // calendar event, which is a real commitment.
+  it('draws calendar events solid and opaque, repeat previews dashed and dimmed', () => {
+    // Read right away: a later createComponent detaches the earlier host,
+    // and a live CSSStyleDeclaration then reads ''.
+    const look = (host: HTMLElement): string[] => {
+      const cs = getComputedStyle(host);
+      return [cs.opacity, cs.borderTopStyle];
+    };
+    const cal = look(hostFor(calendarEvent()));
+    const repeat = look(
+      hostFor({
+        id: 'repeat_cfg_1_2026-07-30_0',
+        type: SVEType.RepeatProjection,
+        style: '',
+        startHours: 10,
+        timeLeftInHours: 1,
+        plannedForDay: '2026-07-30',
+        data: { id: 'repeat_cfg_1', title: 'Repeat' },
+      } as ScheduleEvent),
+    );
+
+    expect(cal).toEqual(['1', 'solid']);
+    expect(repeat).toEqual(['0.7', 'dashed']);
+  });
+
+  it('drops the icon of a 15-minute calendar event, keeps it on longer ones', () => {
+    const icoDisplay = (host: HTMLElement): string =>
+      getComputedStyle(host.querySelector('.ico-wrapper') as HTMLElement).display;
+
+    expect(icoDisplay(hostFor(calendarEvent(0.25)))).toBe('none');
+    expect(icoDisplay(hostFor(calendarEvent(1)))).toBe('flex');
   });
 });

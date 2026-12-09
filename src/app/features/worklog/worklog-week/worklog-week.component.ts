@@ -14,14 +14,14 @@ import { fadeAnimation } from '../../../ui/animations/fade.ani';
 import { getWeekStartDate } from '../../../util/get-week-start-date';
 import { DateService } from '../../../core/date/date.service';
 import { Task } from '../../tasks/task.model';
-import { TaskService } from '../../tasks/task.service';
+import { TaskArchiveOrchestratorService } from '../../tasks/task-archive-orchestrator.service';
 import { T } from '../../../t.const';
 import { SimpleCounterService } from '../../simple-counter/simple-counter.service';
 import { DateAdapter, MatRipple } from '@angular/material/core';
 import { AsyncPipe, KeyValue, KeyValuePipe } from '@angular/common';
 import { MatIcon } from '@angular/material/icon';
 import { MatButton } from '@angular/material/button';
-import { MomentFormatPipe } from '../../../ui/pipes/moment-format.pipe';
+import { ShortTimePipe } from '../../../ui/pipes/short-time.pipe';
 import { MsToClockStringPipe } from '../../../ui/duration/ms-to-clock-string.pipe';
 import { MsToMinuteClockStringPipe } from '../../../ui/duration/ms-to-minute-clock-string.pipe';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -47,7 +47,7 @@ export const sortWorklogDays = (
     MatButton,
     AsyncPipe,
     KeyValuePipe,
-    MomentFormatPipe,
+    ShortTimePipe,
     MsToClockStringPipe,
     MsToMinuteClockStringPipe,
     TranslatePipe,
@@ -58,7 +58,7 @@ export class WorklogWeekComponent {
   readonly worklogService = inject(WorklogService);
   readonly simpleCounterService = inject(SimpleCounterService);
   private readonly _matDialog = inject(MatDialog);
-  private readonly _taskService = inject(TaskService);
+  private readonly _taskArchiveOrchestrator = inject(TaskArchiveOrchestratorService);
   private _dateAdapter = inject(DateAdapter);
   private readonly _dateService = inject(DateService);
   private readonly _metricService = inject(MetricService);
@@ -106,7 +106,7 @@ export class WorklogWeekComponent {
     dateStr: string,
     newVal: number | string,
   ): Promise<void> {
-    await this._taskService.updateEverywhere(task.id, {
+    await this._taskArchiveOrchestrator.updateEverywhere(task.id, {
       timeSpentOnDay: {
         ...task.timeSpentOnDay,
         [dateStr]: +newVal,

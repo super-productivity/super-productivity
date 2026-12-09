@@ -16,7 +16,7 @@ import {
 import { T } from 'src/app/t.const';
 import { isMultiSelectModifierEvent } from '../../util/is-multi-select-modifier-event';
 import { isLinkTarget } from '../../util/dom-element';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { IS_ANDROID_WEB_VIEW } from '../../util/is-android-web-view';
 import { Log } from '../../core/log';
 import { MentionConfig, MentionModule } from '../mentions';
@@ -35,7 +35,7 @@ import { SubmitTrigger } from 'src/app/features/tasks/task.model';
  */
 @Component({
   selector: 'task-title',
-  imports: [TranslateModule, MentionModule, AsyncPipe, RenderLinksPipe],
+  imports: [TranslatePipe, MentionModule, AsyncPipe, RenderLinksPipe],
   templateUrl: './task-title.component.html',
   styleUrl: './task-title.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -211,6 +211,8 @@ export class TaskTitleComponent implements OnDestroy {
   // Enter/Escape to submit and blur
   handleKeyDown(ev: KeyboardEvent): void {
     ev.stopPropagation();
+    // Leave an Enter or Escape that confirms or cancels an IME candidate to the IME.
+    if (ev.isComposing || ev.keyCode === 229) return;
 
     let trigger: SubmitTrigger | null = null;
     if (ev.key === 'Escape') {

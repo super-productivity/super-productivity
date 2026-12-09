@@ -45,7 +45,6 @@ const row = (localOps: Operation[], remoteOp: Operation): EntityConflict => ({
   entityId: remoteOp.entityId!,
   localOps,
   remoteOps: [remoteOp],
-  suggestedResolution: 'manual',
 });
 
 const archiveWinPlan = (

@@ -1,8 +1,13 @@
-import { getTaskPriority } from '../tasks/task-priority.const';
+import {
+  getTaskPriority,
+  TASK_PRIORITY_LABEL_KEY,
+  TASK_PRIORITY_LEVELS,
+} from '../tasks/task-priority.const';
 import { computed, effect, Injectable, inject, signal } from '@angular/core';
 import { Observable, Subject, animationFrameScheduler, combineLatest, of } from 'rxjs';
 import { map, observeOn, switchMap, take } from 'rxjs/operators';
 import { TaskWithSubTasks } from '../tasks/task.model';
+import type { ViewTaskPrefill } from '../tasks/view-task-list.token';
 import { selectAllProjects } from '../project/store/project.selectors';
 import { Store } from '@ngrx/store';
 import { Project } from '../project/project.model';
@@ -68,6 +73,12 @@ export interface CustomizedTaskGroup {
    * so `TaskMultiDragService.canDrop` must keep rejecting group drops here.
    */
   tagId: string | null;
+  /**
+   * What the group header's "add task" fills into the add-task bar so the new
+   * task lands in this group; `null` for buckets no field can target ('No tag',
+   * 'No date', or a title shared by several tags/projects).
+   */
+  newTaskPrefill: ViewTaskPrefill | null;
 }
 
 /** Result of {@link TaskViewCustomizerService.customizeUndoneTasks}. */
@@ -279,6 +290,21 @@ export class TaskViewCustomizerService {
     return sanitized;
   }
 
+  /** Groups tasks by the selected grouping only (no filter/sort); null if ungrouped. */
+  groupTasksBySelectedGroup(tasks: TaskWithSubTasks[]): CustomizedTaskGroup[] | null {
+    const group = this.selectedGroup();
+    if (!group.type || !tasks.length) {
+      return null;
+    }
+    const grouped = this.applyGrouping(tasks, group.type);
+    return this._orderGroupKeys(grouped, group.type).map((key) => ({
+      key,
+      tasks: grouped[key],
+      tagId: null,
+      newTaskPrefill: null,
+    }));
+  }
+
   customizeUndoneTasks(
     undoneTasks$: Observable<TaskWithSubTasks[]>,
   ): Observable<CustomizedUndoneTasks> {
@@ -322,6 +348,11 @@ export class TaskViewCustomizerService {
               key,
               tasks: grouped[key],
               tagId: groupTagIdByKey?.[key] ?? null,
+              newTaskPrefill: this._newTaskPrefillForGroup(
+                group.type,
+                key,
+                groupTagIdByKey?.[key] ?? null,
+              ),
             }))
           : undefined;
 
@@ -339,8 +370,15 @@ export class TaskViewCustomizerService {
       // default branch is store-driven only — emitting it on the same tick drops
       // the extra frame between a drag-drop dispatch and the list re-render that
       // otherwise surfaces as a snap-back flicker on drop.
-      switchMap(({ result, isDefault }) =>
-        isDefault ? of(result) : of(result).pipe(observeOn(animationFrameScheduler)),
+      //
+      // The first emission is never deferred: the list would otherwise render
+      // empty first and then animate every row in, and a search reveal that
+      // measures mid-animation scrolls to where the row was while the rows
+      // above it were still collapsed, leaving it focused off-screen. (#11482)
+      switchMap(({ result, isDefault }, index) =>
+        isDefault || index === 0
+          ? of(result)
+          : of(result).pipe(observeOn(animationFrameScheduler)),
       ),
     );
   }
@@ -418,6 +456,37 @@ export class TaskViewCustomizerService {
     return [...tasks].sort((a, b) => compare(a, b) * factor);
   }
 
+  private _newTaskPrefillForGroup(
+    groupType: GROUP_OPTION_TYPE | null,
+    key: string,
+    tagId: string | null,
+  ): ViewTaskPrefill | null {
+    // Date groups are keyed by their day; the "none" buckets are not a day.
+    const isDayKey = /^\d{4}-\d{2}-\d{2}$/.test(key);
+    switch (groupType) {
+      case GROUP_OPTION_TYPE.tag:
+        return tagId && tagId !== NO_TAG_GROUP_ID
+          ? { fields: { tagIds: [tagId] }, isHidden: (f) => !f.tagIds?.includes(tagId) }
+          : null;
+      case GROUP_OPTION_TYPE.project: {
+        const matches = this._allProjects.filter((p) => p.title === key);
+        const projectId = matches.length === 1 ? matches[0].id : null;
+        return projectId
+          ? { fields: { projectId }, isHidden: (f) => f.projectId !== projectId }
+          : null;
+      }
+      case GROUP_OPTION_TYPE.scheduledDate:
+        return isDayKey
+          ? { fields: { dueDay: key }, isHidden: (f) => f.dueDay !== key }
+          : null;
+      case GROUP_OPTION_TYPE.deadline:
+        // The bar reports no deadline to `isHidden`, so it can't tell.
+        return isDayKey ? { fields: { deadlineDay: key }, isHidden: () => false } : null;
+      default:
+        return null;
+    }
+  }
+
   private applyGrouping(
     tasks: TaskWithSubTasks[],
     groupType: GROUP_OPTION_TYPE | null,
@@ -449,6 +518,15 @@ export class TaskViewCustomizerService {
                 ));
           acc[key] = acc[key] || [];
           acc[key].push(task);
+        } else if (groupType === GROUP_OPTION_TYPE.priority) {
+          const priority = getTaskPriority(task.priority);
+          const key = priority
+            ? this._translateService.instant(TASK_PRIORITY_LABEL_KEY[priority])
+            : this._translateService.instant(
+                T.F.TASK_VIEW.CUSTOMIZER.GROUP_PRIORITY_NONE,
+              );
+          acc[key] = acc[key] || [];
+          acc[key].push(task);
         }
         return acc;
       },
@@ -468,6 +546,19 @@ export class TaskViewCustomizerService {
   ): string[] {
     const keys = Object.keys(grouped);
     const ascending = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+    if (groupType === GROUP_OPTION_TYPE.priority) {
+      // Match priority sorting: high first, tasks without a priority last.
+      const order = [...TASK_PRIORITY_LEVELS]
+        .reverse()
+        .map((priority) =>
+          this._translateService.instant(TASK_PRIORITY_LABEL_KEY[priority]),
+        );
+      order.push(
+        this._translateService.instant(T.F.TASK_VIEW.CUSTOMIZER.GROUP_PRIORITY_NONE),
+      );
+      return keys.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    }
 
     if (groupType !== GROUP_OPTION_TYPE.tag) {
       return keys.sort(ascending);

@@ -25,6 +25,13 @@ export interface PluginSearchResult {
    *  hex, rgb(a), hsl(a) or a color name (e.g. '#fbe983'); other values are
    *  ignored. A color the user set on the provider takes precedence. */
   color?: string;
+  /** Id of the parent issue. On add, the task becomes a subtask of the task linked
+   *  to that issue, when one exists (see also `getSubTasks`). */
+  parentId?: string;
+  /** Set when Super Productivity created this issue for a task (`createIssue`'s
+   *  `ctx.taskId`). Auto-import skips it while that task exists, and always when
+   *  sync is enabled, since sync delivers the task already linked. */
+  createdForTaskId?: string;
   /** Provider-specific fields used by issue display and field mappings */
   [key: string]: unknown;
 }
@@ -42,12 +49,20 @@ export interface PluginIssue {
    * task's done state.
    */
   state?: string;
+  /** Freshness marker; a refresh pulls only when it is greater than the stored
+   *  one, or different with `isLastUpdatedOpaque`. */
   lastUpdated?: number;
   assignee?: string;
   labels?: string[];
   comments?: PluginIssueComment[];
   /** Story points or weight; becomes the task's `issuePoints` on add and refresh */
   points?: number;
+  /** Estimated time in ms. When greater than 0 it becomes the task's `timeEstimate` on
+   *  add, and again on every refresh that finds the issue changed (`lastUpdated`),
+   *  replacing a local edit, like the former built-in providers. A `timeEstimate`
+   *  field mapping takes precedence; declare one with `pullOnly` to pull the estimate
+   *  only when the remote value changed. Older hosts ignore this field. */
+  timeEstimate?: number;
   [key: string]: unknown;
 }
 
@@ -91,9 +106,21 @@ export interface PluginFieldMapping {
     | 'dueDay'
     | 'dueWithTime'
     | 'timeEstimate'
-    | 'tagIds';
+    | 'tagIds'
+    | 'deadlineDay'
+    | 'deadlineWithTime';
   issueField: string;
   defaultDirection: PluginSyncDirection;
+  /** The field can only be pulled: the sync settings offer `off` and `pullOnly`.
+   *  Required for `deadlineDay` and `deadlineWithTime`, which are never pushed.
+   *  On add, `toTaskValue` also runs for a missing issue value and a `null` result
+   *  clears the task field (e.g. no default schedule for an undated issue).
+   *  On refresh, a changed issue value is applied even when it maps to the
+   *  same task value as before, so `toTaskValue` and `mutuallyExclusive` run
+   *  (a date moved to another all-day value still clears a local time).
+   *  Pull-only mappings reading the same `issueField` share the first one's
+   *  direction and show one setting. */
+  isPullOnly?: boolean;
   /** Task fields to clear when this field is set (e.g. dueWithTime and dueDay are mutually exclusive) */
   mutuallyExclusive?: string[];
   toIssueValue(
@@ -187,12 +214,30 @@ export interface IssueProviderPluginDefinition {
     config: Record<string, unknown>,
     http: PluginHttp,
   ): Promise<PluginIssue[]>;
+  /** `''` when the link can't be derived from id and config: the host then reads
+   *  the issue's `url` via `getById`, if `issueDisplay` has a `link` field. */
   getIssueLink(issueId: string, config: Record<string, unknown>): string;
   testConnection?(config: Record<string, unknown>, http: PluginHttp): Promise<boolean>;
+  /** `ctx.existingIssueIds` (absent in older hosts) lists the issue ids already linked
+   *  to a task of this provider; the host also filters them out of the result. */
   getNewIssuesForBacklog?(
     config: Record<string, unknown>,
     http: PluginHttp,
+    ctx?: { existingIssueIds: string[] },
   ): Promise<PluginSearchResult[]>;
+  /** Optional: child issues added as subtasks when their parent issue is added. */
+  getSubTasks?(
+    issueId: string,
+    config: Record<string, unknown>,
+    http: PluginHttp,
+  ): Promise<PluginSearchResult[]>;
+  /** Optional poll interval for one provider config (ms), e.g. a user setting.
+   *  The host clamps it to 1 minute to 1 day; for a value that is not a
+   *  positive number, or on a throw, it uses the manifest's `pollIntervalMs`. */
+  getPollIntervalMs?(config: Record<string, unknown>): number;
+  /** `PluginIssue.lastUpdated` is a version marker (e.g. a hashed ETag) rather than a
+   *  timestamp: any difference from the stored value means the issue changed. */
+  isLastUpdatedOpaque?: boolean;
   issueDisplay: PluginIssueField[];
   commentsConfig?: PluginCommentsConfig;
   fieldMappings?: PluginFieldMapping[];
@@ -202,10 +247,12 @@ export interface IssueProviderPluginDefinition {
     config: Record<string, unknown>,
     http: PluginHttp,
   ): Promise<void>;
+  /** `ctx.taskId` (absent in older hosts) is the task the issue is created for. */
   createIssue?(
     title: string,
     config: Record<string, unknown>,
     http: PluginHttp,
+    ctx?: { taskId: string },
   ): Promise<{ issueId: string; issueNumber?: number; issueData: PluginIssue }>;
   extractSyncValues?(issue: PluginIssue): Record<string, unknown>;
   deleteIssue?(
@@ -265,6 +312,56 @@ export interface IssueProviderPluginDefinition {
    *    Offer it as an alternative to `isShowTimeTrackingDialog`: time logged in that
    *    dialog is not tracked as submitted, so enabling both can log it twice. */
   timeTracking?: PluginTimeTracking;
+  /** Optional status transitions. When implemented, the host moves the linked issue
+   *  when its task is started (made the current task; a subtask starts its parent's
+   *  issue) or marked done (not for won't-do tasks). It reads these well-known config
+   *  keys, which the plugin should expose as config fields (e.g. selects with
+   *  `loadOptions`); each holds `DO_NOT`, `ALWAYS_ASK` or a transition id, and unset
+   *  means `DO_NOT`:
+   *  - `transitionOnStart` — when the task is started. This includes automatic
+   *    resumes (after a pause or a focus-mode break, a restored session), so
+   *    `transitionIssue` should cheaply return null when the issue already has the
+   *    target status.
+   *  - `transitionOnDone` — when the user marks the task done; each task of a bulk
+   *    completion separately. Not when a refresh pulls a done state (`doneStates`, an
+   *    `isDone` field mapping), so a remote status is never overwritten.
+   *  `ALWAYS_ASK` opens a host dialog that lists `getTransitions` and shows the
+   *  issue's `state` and `assignee`. After a transition the host refreshes the task.
+   *  Older hosts ignore `transitions`: the config fields show but do nothing. */
+  transitions?: PluginIssueTransitions;
+  /** Optional: upload a file to the issue. When implemented, the host shows an upload
+   *  button in the issue panel and reloads the issue afterwards. Throw to report an
+   *  error. Older hosts ignore it. */
+  uploadAttachment?(
+    issueId: string,
+    file: File,
+    config: Record<string, unknown>,
+    http: PluginHttp,
+  ): Promise<void>;
+}
+
+export interface PluginIssueTransition {
+  id: string;
+  name: string;
+}
+
+export interface PluginIssueTransitions {
+  /** Statuses the issue can be moved to, for the host's `ALWAYS_ASK` dialog */
+  getTransitions(
+    issueId: string,
+    config: Record<string, unknown>,
+    http: PluginHttp,
+  ): Promise<PluginIssueTransition[]>;
+  /** Moves the issue to the given transition. Resolves with the name of the new
+   *  status for the success message, or null when the issue already had it (nothing
+   *  changed, no message). Throw to report an error. */
+  transitionIssue(
+    issueId: string,
+    transitionId: string,
+    config: Record<string, unknown>,
+    http: PluginHttp,
+    ctx: { trigger: 'start' | 'done' },
+  ): Promise<string | null>;
 }
 
 export interface PluginWorkSession {
@@ -300,10 +397,12 @@ export interface PluginTimeTracking {
     config: Record<string, unknown>,
     http: PluginHttp,
   ): Promise<number>;
-  /** Activities (e.g. "Development") the user can pick for a time entry */
+  /** Activities (e.g. "Development") the user can pick for a time entry. `ctx` names
+   *  the issue the dialog logs time for (absent in hosts older than this field). */
   getActivities?(
     config: Record<string, unknown>,
     http: PluginHttp,
+    ctx?: { issueId: string },
   ): Promise<{ id: number; name: string }[]>;
 }
 

@@ -14,7 +14,7 @@ import { selectAllTasksWithSubTasks } from '../tasks/store/task.selectors';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { Router } from '@angular/router';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { TagService } from '../tag/tag.service';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 import { DateService } from '../../core/date/date.service';
@@ -102,8 +102,8 @@ describe('WorkContextService - undoneTasks$ filtering', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           initialState: {
             workContext: {
@@ -222,6 +222,34 @@ describe('WorkContextService - undoneTasks$ filtering', () => {
       day$.next('2023-06-14');
 
       expect(ids).toEqual([]);
+      sub.unsubscribe();
+    });
+
+    it('re-emits only when a done task changes, not on a tick of an undone one', () => {
+      const store = TestBed.inject(MockStore);
+      const emitted: string[][] = [];
+      const sub = service.doneTasks$.subscribe((tasks) =>
+        emitted.push(tasks.map((t) => t.title)),
+      );
+      const doneTasks = [DONE_EARLIER, DUE_TODAY, DONE_TODAY, DUE_TIME_TODAY];
+
+      store.overrideSelector(selectAllTasksWithSubTasks, [
+        ...doneTasks,
+        { ...UNDONE, timeSpent: 1000 },
+      ]);
+      store.refreshState();
+      expect(emitted.length).toBe(1);
+
+      store.overrideSelector(selectAllTasksWithSubTasks, [
+        DONE_EARLIER,
+        { ...DUE_TODAY, title: 'renamed' },
+        DONE_TODAY,
+        DUE_TIME_TODAY,
+        UNDONE,
+      ]);
+      store.refreshState();
+      expect(emitted.length).toBe(2);
+      expect(emitted[1]).toContain('renamed');
       sub.unsubscribe();
     });
 
@@ -577,8 +605,8 @@ describe('WorkContextService - getDoneTodayInArchive', () => {
     taskArchiveServiceMock = jasmine.createSpyObj('TaskArchiveService', ['loadYoung']);
 
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           initialState: {
             workContext: { activeId: TODAY_TAG.id, activeType: 'TAG' },
@@ -759,8 +787,8 @@ describe('WorkContextService - activeWorkContext$ distinctUntilChanged', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           initialState: {
             workContext: { activeId: TODAY_TAG.id, activeType: 'TAG' },
@@ -897,8 +925,8 @@ describe('WorkContextService - isTodayListSignal reactivity', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           initialState: {
             workContext: { activeId: TODAY_TAG.id, activeType: 'TAG' },
@@ -995,8 +1023,8 @@ describe('WorkContextService - currentTheme$ wiring (#9139)', () => {
     );
 
     TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot()],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           initialState: {
             workContext: { activeId: TODAY_TAG.id, activeType: 'TAG' },

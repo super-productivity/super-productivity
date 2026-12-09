@@ -4,6 +4,7 @@ import {
   type Locator,
   type Page,
   type APIRequestContext,
+  type APIResponse,
 } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { waitForAppReady } from './waits';
@@ -46,7 +47,8 @@ export const WEBDAV_CONFIG_TEMPLATE = {
 };
 
 // Test-only default. Individual migration/regression cases can override it via
-// setupWebdavSync({ isUseSplitSyncFiles: ... }). Scheduled runs remain v2.
+// setupWebdavSync({ isUseSplitSyncFiles: ... }). The scheduled workflow runs the
+// WebDAV job once per format (E2E_WEBDAV_FORMAT=v2 and v3).
 export const WEBDAV_SYNC_FORMAT = process.env.E2E_WEBDAV_FORMAT ?? 'v2';
 export const WEBDAV_SYNC_FILE =
   WEBDAV_SYNC_FORMAT === 'v3' ? 'sync-ops.json' : 'sync-data.json';
@@ -100,8 +102,9 @@ export const createSyncFolder = async (
 ): Promise<void> => {
   const mkcolUrl = `${baseUrl}${folderName}`;
   console.log(`Creating WebDAV folder: ${mkcolUrl}`);
+  let response: APIResponse;
   try {
-    const response = await request.fetch(mkcolUrl, {
+    response = await request.fetch(mkcolUrl, {
       method: 'MKCOL',
       headers: {
         Authorization:
@@ -111,15 +114,15 @@ export const createSyncFolder = async (
           ).toString('base64'),
       },
     });
-    if (!response.ok() && response.status() !== 405) {
-      throw new Error(
-        `Failed to create WebDAV folder "${folderName}": ${response.status()} ${response.statusText()}`,
-      );
-    }
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     throw new Error(
       `Error creating WebDAV folder "${folderName}" at ${mkcolUrl}: ${message}`,
+    );
+  }
+  if (!response.ok() && response.status() !== 405) {
+    throw new Error(
+      `Failed to create WebDAV folder "${folderName}": ${response.status()} ${response.statusText()}`,
     );
   }
 };

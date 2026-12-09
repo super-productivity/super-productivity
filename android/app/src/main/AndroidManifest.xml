@@ -73,13 +73,9 @@
       android:theme="@style/AppTheme.NoActionBarLaunch"
       android:windowSoftInputMode="adjustResize">
 
-      <!-- This intent-filter adds the Trusted Web Activity to the Android Launcher -->
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
-
-        <action android:name="com.superproductivity.superproductivity.DONE" />
-        <action android:name="com.superproductivity.superproductivity.PAUSE" />
       </intent-filter>
 
       <!-- Launcher shortcuts (long-press the app icon). Must sit on the
@@ -247,6 +243,11 @@
       android:exported="false" />
 
     <receiver
+      android:name=".receiver.TimeEstimateAlarmReceiver"
+      android:enabled="true"
+      android:exported="false" />
+
+    <receiver
       android:name=".receiver.BootReceiver"
       android:enabled="true"
       android:exported="true"
@@ -272,13 +273,17 @@
     </receiver>
 
     <!-- Home screen widget. exported="true" is required for APPWIDGET_UPDATE from
-         the launcher; the custom click/done actions are deliberately NOT listed here —
-         they are delivered via explicit-component PendingIntents, and listing them
-         would let any app on the device trigger them. -->
+         the system. The custom click/done actions reach it through the app's own
+         explicit-component PendingIntents. An intent filter does not stop another
+         app from sending an explicit intent, so the permission does: only the
+         system and privileged system apps can hold BIND_APPWIDGET, and the app's
+         own PendingIntents pass as sent by this app. Without it any app could complete or un-complete tasks
+         through the widget's click action. -->
     <receiver
       android:name=".widget.TaskListWidgetProvider"
       android:exported="true"
-      android:label="@string/widget_title">
+      android:label="@string/widget_title"
+      android:permission="android.permission.BIND_APPWIDGET">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
       </intent-filter>
@@ -286,6 +291,15 @@
         android:name="android.appwidget.provider"
         android:resource="@xml/appwidget_info" />
     </receiver>
+
+    <activity
+      android:name=".widget.TaskListWidgetConfigureActivity"
+      android:exported="true"
+      android:theme="@style/AppTheme.WidgetConfigure">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+      </intent-filter>
+    </activity>
 
     <service
       android:name=".widget.TaskListWidgetService"

@@ -64,7 +64,6 @@ describe('GitLab Plugin - manifest-facing config', () => {
       'tokenHelp',
       'scope',
       'gitlabBaseUrl',
-      'filterUsername',
       'filter',
       'isSubmitWorklogOnFinishDay',
     ]);
@@ -241,6 +240,26 @@ describe('GitLab Plugin - getById', () => {
     ]);
   });
 
+  it('returns notes oldest first so the last comment is the newest (#5911)', async () => {
+    // GitLab's notes API sorts by created_at desc unless `sort=asc` is passed.
+    const notesNewestFirst = [
+      { ...note('2026-01-10T09:00:00.000Z', 'carol'), body: 'third' },
+      { ...note('2026-01-09T09:00:00.000Z', 'bob'), body: 'second' },
+      { ...note('2026-01-08T09:00:00.000Z', 'alice'), body: 'first' },
+    ];
+    const http = createHttp((url, params) => {
+      if (!url.endsWith('/notes')) return apiIssue(42);
+      const byCreated =
+        params?.order_by === undefined || params.order_by === 'created_at';
+      if (!byCreated) throw new Error(`unexpected order_by ${params?.order_by}`);
+      return params?.sort === 'asc' ? [...notesNewestFirst].reverse() : notesNewestFirst;
+    });
+    const issue = await definition.getById('group/sub/proj#42', cfg, http);
+
+    expect(issue.comments!.map((c) => c.body)).toEqual(['first', 'second', 'third']);
+    expect(issue.comments![issue.comments!.length - 1].author).toBe('carol');
+  });
+
   it('keeps lastUpdated at updated_at even when a comment is later (no false update)', async () => {
     const http = createHttp((url) =>
       url.endsWith('/notes') ? [note('2026-01-08T03:29:14.717Z')] : apiIssue(42),
@@ -268,7 +287,7 @@ describe('GitLab Plugin - getById', () => {
 });
 
 describe('GitLab Plugin - getIssueLink', () => {
-  it('strips the project part of a full-reference id', () => {
+  it('builds the link from a full-reference or legacy id', () => {
     expect(definition.getIssueLink('group/sub/proj#44', cfg)).toBe(
       'https://gitlab.com/group/sub/proj/-/issues/44',
     );
@@ -295,8 +314,21 @@ describe('GitLab Plugin - getIssueLink', () => {
     ).toBe('https://git.x.io/g/p/-/issues/1');
   });
 
-  it('is empty without a project', () => {
-    expect(definition.getIssueLink('g/p#1', {})).toBe('');
+  it("links to the issue's own project, not a numeric configured project ID", () => {
+    expect(definition.getIssueLink('group/proj#44', { project: '12345' })).toBe(
+      'https://gitlab.com/group/proj/-/issues/44',
+    );
+  });
+
+  it('decodes a %2F-encoded configured project for legacy ids', () => {
+    expect(definition.getIssueLink('#44', { project: 'group%2Fproj' })).toBe(
+      'https://gitlab.com/group/proj/-/issues/44',
+    );
+  });
+
+  it('is empty for a legacy id without a configured project', () => {
+    expect(definition.getIssueLink('#1', {})).toBe('');
+    expect(definition.getIssueLink('1', {})).toBe('');
   });
 });
 

@@ -12,6 +12,7 @@ import {
   PluginAppState,
   PluginBaseCfg,
   PluginCreateTaskData,
+  PluginTaskRepeatCfgSchedule,
   PluginUpdateTaskOptions,
   PluginHeaderBtnCfg,
   PluginHookHandler,
@@ -19,6 +20,7 @@ import {
   PluginManifest,
   PluginMenuEntryCfg,
   PluginTaskContextMenuEntryCfg,
+  PluginTaskDetailBlockCfg,
   PluginNodeScriptRequest,
   PluginNodeScriptResult,
   PluginRequestOptions,
@@ -130,6 +132,10 @@ export class PluginAPI implements PluginAPIInterface {
     this.#boundMethods.registerTaskContextMenuEntry(cfg);
   }
 
+  registerTaskDetailBlock(cfg: PluginTaskDetailBlockCfg): void {
+    this.#boundMethods.registerTaskDetailBlock(cfg);
+  }
+
   registerConfigHandler(handler: () => void): void {
     PluginLog.log(`Plugin ${this.#pluginId} registered config handler`);
     this.#boundMethods.registerConfigHandler(handler);
@@ -210,6 +216,11 @@ export class PluginAPI implements PluginAPIInterface {
   async stopTracking(): Promise<void> {
     PluginLog.log(`Plugin ${this.#pluginId} stopped tracking`);
     return this.#boundMethods.stopTracking();
+  }
+
+  async openProject(projectId: string): Promise<void> {
+    PluginLog.log(`Plugin ${this.#pluginId} opened a project`, { projectId });
+    return this.#boundMethods.openProject(projectId);
   }
 
   async getTasks(): Promise<Task[]> {
@@ -307,6 +318,24 @@ export class PluginAPI implements PluginAPIInterface {
     return this.#pluginBridge.updateTag(tagId, updates as Partial<TagCopy>);
   }
 
+  async addTaskRepeatCfg(
+    taskId: string,
+    schedule?: PluginTaskRepeatCfgSchedule,
+  ): Promise<string> {
+    PluginLog.log(`Plugin ${this.#pluginId} requested to add repeat config to ${taskId}`);
+    return this.#boundMethods.addTaskRepeatCfg(taskId, schedule);
+  }
+
+  async updateTaskRepeatCfg(
+    repeatCfgId: string,
+    updates: PluginTaskRepeatCfgSchedule,
+  ): Promise<void> {
+    PluginLog.log(
+      `Plugin ${this.#pluginId} requested to update repeat config ${repeatCfgId}`,
+    );
+    return this.#boundMethods.updateTaskRepeatCfg(repeatCfgId, updates);
+  }
+
   async reorderTasks(
     taskIds: string[],
     contextId: string,
@@ -393,10 +422,11 @@ export class PluginAPI implements PluginAPIInterface {
 
   /**
    * Register a callback the host invokes when the plugin is disabled, reloaded,
-   * or uninstalled. Code-based plugins must clear timers/listeners they created
-   * here, since they run directly in the renderer and outlive their unload
-   * otherwise. The returned promise is not awaited — do synchronous cleanup
-   * before any await. Registering again replaces the previous callback.
+   * or uninstalled. Code-based plugins run directly in the renderer: the host
+   * stops plain setTimeout/setInterval timers and ignores API calls after
+   * unload, but listeners etc. must be cleared here. The returned promise is
+   * not awaited — do cleanup and API calls before any await. Registering
+   * again replaces the previous callback.
    */
   onUnload(fn: () => void | Promise<void>): void {
     this.#onUnloadRegister?.(fn);

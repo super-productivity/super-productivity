@@ -634,7 +634,7 @@ test.describe('@supersync Network Failure Recovery', () => {
    * Scenario:
    * 1. Client A creates a task
    * 2. Server returns STORAGE_QUOTA_EXCEEDED error
-   * 3. Client shows the storage-full alert
+   * 3. Client shows the storage-full notice with its "Free up space" action
    * 4. Operation is NOT marked as rejected (user needs to free space): once
    *    the server accepts uploads again, the same op uploads and B receives it
    *
@@ -657,23 +657,10 @@ test.describe('@supersync Network Failure Recovery', () => {
       clientA = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
       await clientA.sync.setupSuperSync(syncConfig);
 
-      // Set up dialog handler to dismiss alert dialogs BEFORE setting up route
-      // Only handles 'alert' dialogs - 'confirm' dialogs are handled by SuperSyncPage
-      const alertMessages: string[] = [];
-      clientA.page.on('dialog', async (dialog) => {
-        if (dialog.type() === 'alert') {
-          alertMessages.push(dialog.message());
-          await dialog.accept().catch(() => undefined);
-        }
-      });
-      const isQuotaAlert = (message: string): boolean =>
-        message.includes('Sync storage is full');
-
       // Wait for initial sync to complete so we have a baseline
       await clientA.sync.syncAndWait();
 
       // Intercept and return storage quota exceeded BEFORE creating task
-      // so the immediate upload service gets the error
       await routeSuperSyncOps(clientA.page, async (route) => {
         if (route.request().method() === 'POST') {
           console.log('[Test] Simulating storage quota exceeded');
@@ -695,33 +682,28 @@ test.describe('@supersync Network Failure Recovery', () => {
         }
       });
 
-      // Now create a task - the immediate upload will get 413
       const taskName = `Task-${testRunId}-quota`;
       await clientA.workView.addTask(taskName);
       await waitForTask(clientA.page, taskName);
 
-      // Wait for immediate upload to trigger and hit the 413
-      try {
-        await clientA.sync.triggerSync();
-        // Poll for alert with increased timeout (was fixed 3000ms)
-        const alertTimeout = 5000;
-        const pollInterval = 200;
-        let elapsed = 0;
-        while (!alertMessages.some(isQuotaAlert) && elapsed < alertTimeout) {
-          await clientA.page.waitForTimeout(pollInterval);
-          elapsed += pollInterval;
-        }
-      } catch {
-        console.log('[Test] Sync failed with quota exceeded as expected');
-      }
+      // Immediate uploads are off in E2E, so sync by hand. The helper rejects
+      // because this sync ends in the error state; the notice is the check.
+      await clientA.sync.triggerSync().catch(() => undefined);
+
+      // The upload hits the 413: the storage-full notice appears and offers
+      // the way out.
+      const storageFullNotice = clientA.page.locator('snack-custom', {
+        hasText: 'Sync storage is full',
+      });
+      await expect(storageFullNotice).toBeVisible({ timeout: 30000 });
+      await expect(
+        storageFullNotice.getByRole('button', { name: 'Free up space' }),
+      ).toBeVisible();
 
       // Task should still exist locally (not lost)
       await waitForTask(clientA.page, taskName);
       const taskLocator = clientA.page.locator(`task:has-text("${taskName}")`);
       await expect(taskLocator).toBeVisible();
-
-      // The storage-full alert, not just any alert
-      expect(alertMessages.some(isQuotaAlert)).toBe(true);
 
       // The op was kept for retry, not rejected: once the server accepts
       // uploads again it goes up, and a new client receives the task.

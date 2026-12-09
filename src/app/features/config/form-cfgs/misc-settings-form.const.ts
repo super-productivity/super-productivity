@@ -7,12 +7,20 @@ import { T } from '../../../t.const';
 import { IS_ELECTRON, IS_GNOME_WAYLAND } from '../../../app.constants';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { isUpdateCheckPossible } from '../../../core/update-check/is-update-check-possible.util';
+import { LOGIN_ITEM_CHANNELS } from '../../../../../electron/shared-with-frontend/get-dist-channel';
+
+const distChannel = window.ea?.getDistChannel?.();
 
 export const MISC_SETTINGS_FORM_CFG: ConfigFormSection<MiscConfig> = {
   title: T.GCF.MISC.TITLE,
   key: 'misc',
   help: T.GCF.MISC.HELP,
   items: [
+    {
+      key: 'isHideNavTaskCount',
+      type: 'checkbox',
+      templateOptions: { label: T.GCF.MISC.IS_HIDE_NAV_TASK_COUNT },
+    },
     ...(IS_ELECTRON
       ? ([
           {
@@ -48,6 +56,15 @@ export const MISC_SETTINGS_FORM_CFG: ConfigFormSection<MiscConfig> = {
         label: T.GCF.MISC.IS_MINIMIZE_TO_TRAY,
       },
     },
+    ...((distChannel && LOGIN_ITEM_CHANNELS.includes(distChannel)
+      ? [
+          {
+            // Keyless: this device's OS login item, read and written over IPC,
+            // never in the synced misc config.
+            type: 'login-item-setting',
+          },
+        ]
+      : []) as LimitedFormlyFieldConfig<MiscConfig>[]),
     ...((IS_ELECTRON
       ? [
           {

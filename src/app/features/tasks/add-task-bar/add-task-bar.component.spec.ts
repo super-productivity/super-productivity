@@ -3,9 +3,10 @@ import { DEFAULT_DATE_INPUT_LOCALE } from 'src/app/core/date-time-format/date-in
 import { BehaviorSubject, Observable, of } from 'rxjs';
 import { Store } from '@ngrx/store';
 import { MatDialog } from '@angular/material/dialog';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { AddTaskBarComponent } from './add-task-bar.component';
 import { TaskService } from '../task.service';
+import { TaskSchedulingService } from '../task-scheduling.service';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { ProjectService } from '../../project/project.service';
 import { TagService } from '../../tag/tag.service';
@@ -58,6 +59,7 @@ describe('AddTaskBarComponent', () => {
   let component: AddTaskBarComponent;
   let fixture: ComponentFixture<AddTaskBarComponent>;
   let mockTaskService: jasmine.SpyObj<TaskService>;
+  let mockTaskSchedulingService: jasmine.SpyObj<TaskSchedulingService>;
   let mockWorkContextService: jasmine.SpyObj<WorkContextService>;
   let mockProjectService: jasmine.SpyObj<ProjectService>;
   let mockTagService: jasmine.SpyObj<TagService>;
@@ -187,11 +189,13 @@ describe('AddTaskBarComponent', () => {
     sessionStorage.removeItem(SS.ADD_TASK_BAR_NOTE);
 
     // Create spies
+    mockTaskSchedulingService = jasmine.createSpyObj('TaskSchedulingService', [
+      'scheduleTask',
+    ]);
     mockTaskService = jasmine.createSpyObj('TaskService', [
       'add',
       'getByIdOnce$',
       'getByIdWithSubTaskData$',
-      'scheduleTask',
       'moveToCurrentWorkContext',
     ]);
     mockWorkContextService = jasmine.createSpyObj('WorkContextService', [], {
@@ -245,9 +249,11 @@ describe('AddTaskBarComponent', () => {
     mockAddTaskBarIssueSearchService.getFilteredIssueSuggestions$.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [AddTaskBarComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [AddTaskBarComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: TaskService, useValue: mockTaskService },
+        { provide: TaskSchedulingService, useValue: mockTaskSchedulingService },
         { provide: WorkContextService, useValue: mockWorkContextService },
         { provide: ProjectService, useValue: mockProjectService },
         { provide: TagService, useValue: mockTagService },
@@ -283,6 +289,32 @@ describe('AddTaskBarComponent', () => {
 
     fixture = TestBed.createComponent(AddTaskBarComponent);
     component = fixture.componentInstance;
+  });
+
+  describe('draft images', () => {
+    it('includes draft images in the task creation and clears them after saving', async () => {
+      mockTaskService.add.and.returnValue('task-1');
+      const attachment = {
+        id: 'image-1',
+        type: 'IMG' as const,
+        path: 'indexeddb://image-1',
+      };
+      spyOn(component.draftImages, 'attachments').and.returnValue([attachment]);
+      const remove = spyOn(component.draftImages, 'remove');
+      component.stateService.updateInputTxt('Task with image');
+      await component.addTask();
+      expect(mockTaskService.add.calls.mostRecent().args[2]?.attachments).toContain(
+        attachment,
+      );
+      expect(remove).toHaveBeenCalledWith('image-1');
+    });
+
+    it('does not submit while a draft image is still saving', async () => {
+      spyOn(component.draftImages, 'isLoading').and.returnValue(true);
+      component.stateService.updateInputTxt('Task with pending image');
+      await component.addTask();
+      expect(mockTaskService.add).not.toHaveBeenCalled();
+    });
   });
 
   describe('highlightSegments', () => {
@@ -599,6 +631,18 @@ describe('AddTaskBarComponent', () => {
 
       expect(component.stateService.state().tagIds).toEqual(['need']);
     });
+
+    it('adds the view tag once when the title also names it as #tag', async () => {
+      mockTaskService.add.and.returnValue('task-1');
+      component.stateService.updateInputTxt('First task #need');
+      component.stateService.updateCleanText('First task');
+      component.stateService.updateTagIdsFromTxt(['need']);
+      await component.addTask();
+
+      const taskData = mockTaskService.add.calls.mostRecent()
+        .args[2] as Partial<TaskCopy>;
+      expect(taskData.tagIds).toEqual(['need']);
+    });
   });
 
   describe('addTask', () => {
@@ -779,6 +823,24 @@ describe('AddTaskBarComponent', () => {
       const due = new Date(taskData.dueWithTime!);
       expect(`${due.getHours()}:${due.getMinutes()}`).toBe('9:30');
       expect(addRepeatCfgSpy.calls.mostRecent().args[2].startDate).toBe('2026-03-30');
+    });
+
+    // With the day starting at 04:00, logical day 2026-03-30 runs until 04:00 on
+    // the 31st, so 02:00 picked on it is the night of the 30th (#12012)
+    it('should put a time before a custom day start at the end of the picked day', async () => {
+      mockDateService.getStartOfNextDayDiffMs.and.returnValue(4 * 60 * 60 * 1000);
+      mockTaskService.add.and.returnValue('task-1');
+      mockTaskService.getByIdOnce$.and.returnValue(of({ id: 'task-1' } as TaskCopy));
+
+      component.stateService.updateInputTxt('Night shift');
+      component.stateService.updateCleanText('Night shift');
+      component.stateService.updateDate('2026-03-30', '02:00');
+
+      await component.addTask();
+
+      const taskData = mockTaskService.add.calls.mostRecent()
+        .args[2] as Partial<TaskCopy>;
+      expect(taskData.dueWithTime).toBe(new Date(2026, 2, 31, 2, 0).getTime());
     });
 
     // The schedule pick offers day/week lead times; a repeat config persists the
@@ -1062,21 +1124,28 @@ describe('AddTaskBarComponent', () => {
       expect(taskData.deadlineWithTime).toBeUndefined();
     });
 
-    it('should pass deadlineWithTime and deadlineRemindAt when a deadline is set with a time and reminder', async () => {
-      mockTaskService.add.and.returnValue('task-1');
+    [
+      { time: '14:30', startHour: 0, expected: new Date(2026, 5, 15, 14, 30) },
+      { time: '02:30', startHour: 4, expected: new Date(2026, 5, 16, 2, 30) },
+    ].forEach(({ time, startHour, expected }) => {
+      it(`saves a ${time} deadline and reminder when the day starts at ${startHour}:00`, async () => {
+        mockDateService.getStartOfNextDayDiffMs.and.returnValue(
+          startHour * 60 * 60 * 1000,
+        );
+        mockTaskService.add.and.returnValue('task-1');
 
-      component.stateService.updateInputTxt('Dentist appointment');
-      component.stateService.updateCleanText('Dentist appointment');
-      component.stateService.updateDeadline('2026-06-15', '14:30');
-      component.stateService.updateDeadlineRemindOption(TaskReminderOptionId.AtStart);
+        component.stateService.updateInputTxt('Dentist appointment');
+        component.stateService.updateCleanText('Dentist appointment');
+        component.stateService.updateDeadline('2026-06-15', time);
+        component.stateService.updateDeadlineRemindOption(TaskReminderOptionId.AtStart);
 
-      await component.addTask();
+        await component.addTask();
 
-      const taskData = mockTaskService.add.calls.mostRecent()
-        .args[2] as Partial<TaskCopy>;
-      const expectedTimestamp = new Date(2026, 5, 15, 14, 30, 0, 0).getTime();
-      expect(taskData.deadlineWithTime).toBe(expectedTimestamp);
-      expect(taskData.deadlineRemindAt).toBe(expectedTimestamp);
+        const taskData = mockTaskService.add.calls.mostRecent()
+          .args[2] as Partial<TaskCopy>;
+        expect(taskData.deadlineWithTime).toBe(expected.getTime());
+        expect(taskData.deadlineRemindAt).toBe(expected.getTime());
+      });
     });
 
     it('should pass the trimmed note text as notes when a note is entered', async () => {
@@ -1448,9 +1517,11 @@ describe('AddTaskBarComponent', () => {
       );
 
       await TestBed.configureTestingModule({
-        imports: [AddTaskBarComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+        imports: [AddTaskBarComponent, NoopAnimationsModule],
         providers: [
+          provideTranslateService(),
           { provide: TaskService, useValue: mockTaskService },
+          { provide: TaskSchedulingService, useValue: mockTaskSchedulingService },
           { provide: WorkContextService, useValue: mockWorkContextService },
           { provide: ProjectService, useValue: mockProjectServiceEmpty },
           { provide: TagService, useValue: mockTagService },
@@ -1539,6 +1610,16 @@ describe('AddTaskBarComponent', () => {
   describe('document click handling', () => {
     beforeEach(() => {
       fixture.detectChanges();
+    });
+
+    it('keeps the draft open when clicking the image preview overlay', () => {
+      const overlay = document.createElement('div');
+      overlay.className = 'enlarged-image-wrapper';
+      const image = document.createElement('img');
+      overlay.appendChild(image);
+      const done = spyOn(component.done, 'emit');
+      component.onDocumentClick({ target: image } as unknown as MouseEvent);
+      expect(done).not.toHaveBeenCalled();
     });
 
     it('should emit done when clicking outside and no dialog is open', () => {
@@ -1768,9 +1849,11 @@ describe('AddTaskBarComponent', () => {
       beforeEach(async () => {
         TestBed.resetTestingModule();
         await TestBed.configureTestingModule({
-          imports: [AddTaskBarComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+          imports: [AddTaskBarComponent, NoopAnimationsModule],
           providers: [
+            provideTranslateService(),
             { provide: TaskService, useValue: mockTaskService },
+            { provide: TaskSchedulingService, useValue: mockTaskSchedulingService },
             { provide: WorkContextService, useValue: mockWorkContextService },
             { provide: ProjectService, useValue: mockProjectService },
             { provide: TagService, useValue: mockTagService },

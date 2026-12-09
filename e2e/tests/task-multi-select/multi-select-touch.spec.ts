@@ -90,6 +90,141 @@ test.describe('Task multi-select (touch)', () => {
     await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(0);
   });
 
+  test('the tag menu stays open for several toggles and ends the mode on close (#11943)', async ({
+    page,
+    workViewPage,
+    taskPage,
+    tagPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const tagOne = `${testPrefix}-Tag One`;
+    const tagTwo = `${testPrefix}-Tag Two`;
+    await tagPage.createTag(tagOne);
+    await tagPage.createTag(tagTwo);
+    const first = `${testPrefix}-Tags One`;
+    const second = `${testPrefix}-Tags Two`;
+    await workViewPage.addTask(first);
+    await workViewPage.addTask(second);
+    const a = taskPage.getTaskByText(first);
+    const b = taskPage.getTaskByText(second);
+    const bar = page.locator(BAR);
+    const panels = page.locator('.mat-mdc-menu-panel');
+
+    await page.evaluate(() =>
+      window.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch' })),
+    );
+    await expect(page.locator('body')).toHaveClass(/isTouchPrimary/);
+    await a.focus();
+    await page.keyboard.press('q');
+    await waitForMenuSettled(page);
+    await page
+      .locator('.mat-mdc-menu-content button', { hasText: 'Select several tasks' })
+      .tap();
+    await b.tap();
+    await expect(bar).toContainText('2 selected');
+
+    await bar.getByRole('button', { name: 'Actions' }).tap();
+    await waitForMenuSettled(page);
+    await page.locator('.mat-mdc-menu-content button', { hasText: 'Toggle tags' }).tap();
+    await waitForMenuSettled(page);
+    const tagButton = (title: string): Locator =>
+      page.locator('.mat-mdc-menu-content button', { hasText: title });
+
+    // The first toggle used to end the mode, which removed the bar and closed
+    // the bulk menu, while the tag submenu stayed on screen with no way out.
+    await tagButton(tagOne).tap();
+    await expect(a.locator('tag', { hasText: tagOne })).toBeVisible();
+    await expect(b.locator('tag', { hasText: tagOne })).toBeVisible();
+    await expect(bar).toContainText('2 selected');
+    await expect(panels).toHaveCount(2);
+
+    await tagButton(tagTwo).tap();
+    await expect(a.locator('tag', { hasText: tagTwo })).toBeVisible();
+    await expect(b.locator('tag', { hasText: tagTwo })).toBeVisible();
+
+    // Tapping outside closes the menu; that ends the mode, as any completed
+    // action does.
+    await page.touchscreen.tap(5, 5);
+    await expect(panels).toHaveCount(0);
+    await expect(bar).toBeHidden();
+    await expect(page.locator('task .select-ring')).toHaveCount(0);
+  });
+
+  test('removing the tag of the current view from every selected task closes the tag menu (#11943)', async ({
+    page,
+    workViewPage,
+    taskPage,
+    tagPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const tag = `${testPrefix}-View Tag`;
+    await tagPage.createTag(tag);
+    const first = `${testPrefix}-View One`;
+    const second = `${testPrefix}-View Two`;
+    await workViewPage.addTask(first);
+    await workViewPage.addTask(second);
+    await tagPage.assignTagToTask(taskPage.getTaskByText(first), tag);
+    await tagPage.assignTagToTask(taskPage.getTaskByText(second), tag);
+    const bar = page.locator(BAR);
+    const panels = page.locator('.mat-mdc-menu-panel');
+    const enterTouchSelection = async (): Promise<void> => {
+      await page.evaluate(() =>
+        window.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch' })),
+      );
+      await expect(page.locator('body')).toHaveClass(/isTouchPrimary/);
+      await taskPage.getTaskByText(first).focus();
+      await page.keyboard.press('q');
+      await waitForMenuSettled(page);
+      await page
+        .locator('.mat-mdc-menu-content button', { hasText: 'Select several tasks' })
+        .tap();
+      await taskPage.getTaskByText(second).tap();
+      await expect(bar).toContainText('2 selected');
+    };
+
+    // The work view re-mounts its content on a context switch, and the old rows
+    // stay in the DOM until their fade-out ends. Before that, the old row alone
+    // matches the locator, so a count check can pass on it, and a menu opened
+    // from it closes when it unmounts. Wait for that exact element to go.
+    const oldRow = await taskPage.getTaskByText(first).elementHandle();
+    await page.locator('[role="treeitem"]').filter({ hasText: tag }).first().click();
+    await expect(page).toHaveURL(/#\/tag\//);
+    // 'hidden' is not enough: a collapsing row counts as hidden while still attached.
+    await page.waitForFunction((el) => !el?.isConnected, oldRow);
+    await expect(taskPage.getTaskByText(first)).toHaveCount(1);
+    await expect(taskPage.getTaskByText(second)).toHaveCount(1);
+
+    await enterTouchSelection();
+    await bar.getByRole('button', { name: 'Actions' }).tap();
+    await waitForMenuSettled(page);
+    await page.locator('.mat-mdc-menu-content button', { hasText: 'Toggle tags' }).tap();
+    await waitForMenuSettled(page);
+
+    // The tag is removed from both tasks, so they leave the view, the selection
+    // empties and the bar goes away while the menus are open. The tag submenu
+    // must not stay behind.
+    await page.locator('.mat-mdc-menu-content button', { hasText: tag }).tap();
+    await expect(taskPage.getTaskByText(first)).toBeHidden();
+    await expect(taskPage.getTaskByText(second)).toBeHidden();
+    await expect(bar).toBeHidden();
+    await expect(panels).toHaveCount(0);
+
+    // Nothing is left pending: closing the bulk menu without an action keeps
+    // the next touch selection.
+    await page.goto('/#/tag/TODAY/tasks');
+    await workViewPage.waitForTaskList();
+    await expect(taskPage.getTaskByText(first)).toHaveCount(1);
+    await expect(taskPage.getTaskByText(second)).toHaveCount(1);
+    await enterTouchSelection();
+    await bar.getByRole('button', { name: 'Actions' }).tap();
+    await waitForMenuSettled(page);
+    await page.touchscreen.tap(5, 5);
+    await expect(panels).toHaveCount(0);
+    await expect(bar).toContainText('2 selected');
+  });
+
   test('mobile planner swipe menu enables tap selection and pauses dragging', async ({
     page,
     workViewPage,

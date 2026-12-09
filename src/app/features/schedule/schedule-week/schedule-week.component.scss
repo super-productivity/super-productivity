@@ -26,7 +26,8 @@
       min-width: 100%;
 
       // Match grid-container column widths exactly
-      .week-header-dates {
+      .week-header-dates,
+      schedule-tray {
         grid-template-columns: var(--schedule-time-width) repeat(
             var(--nr-of-days),
             minmax(var(--schedule-day-width), 1fr)
@@ -188,7 +189,9 @@
   // of it both at rest and while scrolling.
   z-index: 12;
   color: var(--text-color);
-  background: var(--bg-lighter);
+  // Same surface as the page and the nav bar above, so dates, capacity and
+  // navigation read as one band rather than a grey slab on the grid.
+  background: var(--bg);
   // Flat sticky header: the extraBorder bottom line separates it from scrolling
   // content; a resting shadow on top of it just reads as a floating bar.
 
@@ -208,8 +211,16 @@
       grid-template-columns: 1fr;
     }
 
+    schedule-tray {
+      // below the date and its prev/next buttons, across all three
+      grid-column: 1 / -1;
+      grid-template-columns: 1fr;
+    }
+
     .day {
       border: none !important;
+      // A single date here is the panel's title, not an axis label.
+      color: var(--text-color);
     }
 
     // Panel is a single, full-width day cell with centered content. Anchoring
@@ -245,6 +256,14 @@
   }
 }
 
+// Same columns as the dates above it and the grid below.
+schedule-tray {
+  display: grid;
+  grid-template-columns: var(--schedule-time-width) repeat(var(--nr-of-days), 1fr);
+  width: 100%;
+  box-sizing: border-box;
+}
+
 .day {
   position: relative;
   display: flex;
@@ -255,12 +274,19 @@
   padding: 0 var(--s-quarter);
   box-sizing: border-box;
   line-height: 32px;
-  font-size: 18px;
+  // Quiet axis labels: the events below are the content, not the dates.
+  // Today keeps full contrast so it still stands out.
+  font-size: var(--font-size-md);
+  color: var(--text-color-muted);
   @include extraBorder('-left');
 
   @include mq(xs, max) {
-    font-size: 14px;
+    font-size: var(--font-size-sm);
     line-height: 20px;
+  }
+
+  &.is-today {
+    color: var(--text-color);
   }
 
   mat-icon {
@@ -270,14 +296,34 @@
     font-size: 16px;
     line-height: 16px;
   }
+
+  &.drag-over {
+    background: mat-css-vars.mat-css-color-primary($opacity: 0.05);
+  }
 }
 
 .day-num {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 
-.day-day {
-  font-weight: 100;
+// Same marker as today in the month view.
+.is-today .day-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--s3);
+  height: var(--s3);
+  padding: 0 var(--s-half);
+  box-sizing: border-box;
+  border-radius: var(--s2);
+  background: var(--c-primary);
+  color: var(--palette-primary-contrast-500);
+  line-height: 1;
+
+  @include mq(xs, max) {
+    min-width: calc(var(--s2) + var(--s-half));
+    height: calc(var(--s2) + var(--s-half));
+  }
 }
 
 .day-badges {

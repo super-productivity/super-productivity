@@ -308,7 +308,28 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
    by decisions 5a and 5a extended below: a conflict may read a row's keys,
    never its values.
 6. **Opaque ops:** stay on whole-entity LWW, with the narrow time-preserving
-   exception below.
+   exception below. Narrowed by #11184: when an opaque op wins remotely
+   (also one planning several tasks), the losing device re-emits the local fields that survived it
+   (see "A later round"). Narrowed by #11883 (2026-11-27): a single-task
+   `planTasksForToday` and `updateTask` edits of fields it never writes
+   (anything but `dueDay`, `remindAt`, `dueWithTime`) commute: conflict
+   detection applies both as they are, in either order
+   (`isPlanForTodayBesideDisjointUpdates`). #12050 adds the reminder clears a
+   done emits beside it (`dismissReminderOnly`, `clearDeadlineReminder`).
+   #12050 (2026-12-05) generalizes the check: each side may hold any ops
+   whose task-field writes are known (plain edits, the auto-plan, those
+   reminder clears, `syncTimeSpent` deltas), and the pair commutes when the
+   only fields both sides write are clears of the same field or additive time
+   deltas. So the timer's auto-plan beside its delta, and an auto-plan
+   followed by a rename, commute with a done. SuperSync's delta rebase
+   re-sends such a rejected group in place when every later op on the task
+   commutes with it the same way, no later planner op could write its `dueDay`
+   (some don't declare the task), no later full-state op may already hold its
+   time, the local log has no gap after it, and its other ops write no field another
+   entity type also writes. Otherwise it falls back to a replace snapshot,
+   which a later concurrent edit can overwrite together with the tracked time.
+   Before, a done that synced first was undone by the auto-plan's winning
+   snapshot, or the losing auto-plan stayed on its own device.
 7. **Time on a remote win:** ~~local-win direction only, for now.~~ Replaced
    on 2026-10-01 ([#10393](https://github.com/super-productivity/super-productivity/issues/10393#issuecomment-5936659621)):
    a pending time delta survives a remote win whose winner writes no time
@@ -416,8 +437,9 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   only ops whose payload is an `{ id, changes }` update. `moveToOtherProject`
   carries the full pre-move task, which would write the old `projectId` back.
 - **Aggregation:** an entity's conflicts (one per remote op) resolve together
-  as one patch of both full sides (`aggregateEntityConflict`). On the
-  whole-entity path they are still planned one remote op at a time, so a
+  as one patch of both full sides (`aggregateEntityConflict`). When the patch
+  is refused for any reason other than that no local field won (see "No
+  echo"), they are still planned one remote op at a time, so a
   local side can beat an older opaque op with a snapshot and lose to a newer
   op of the same task, which applies after the snapshot. The snapshot carries
   that winner's plain fields (`title`, `notes`) and so the post-batch value
@@ -459,7 +481,14 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   it keeps a delta), and a no-pending crossing
   (#9073) that the remote side won emits nothing; the winner's device
   patches. An echo is a new opaque row that can beat another device's pending
-  edit.
+  edit. When no local field won, the entity (of any type, NOTE included)
+  resolves by the one plan of all its conflicts, not by one plan per remote
+  op (#12367): alone, a conflict whose remote op predated the local side kept
+  the local side and re-sent a whole snapshot over that op's fields, e.g. a
+  done toggle older than the local rename that a later remote rename beat.
+  Residual: that plan is still a local win when the newest local op wrote no
+  field that won (only noise fields, or a clock that went back); its snapshot
+  then re-sends the local side whole, as before.
 - **Done toggles:** a patch carries the `doneOn` the task reducer derives
   (the op's timestamp, or a clear when undone), as the op converter does for
   replay; otherwise live state and a restart differ.
@@ -470,9 +499,17 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   applied are re-emitted as a patch, in the same transaction as their
   rejection (`survivingLocalFields`). That path reads no part of the row (decision
   5); a replace row used to hide this case by overwriting the fields
-  everywhere.
-- **Content banner:** a patch reports a content field only where both sides
-  wrote it (`findPatchContentConflicts`).
+  everywhere. Since #11184 the same applies when an opaque op (a habit
+  count, `planTasksForToday` for one or several tasks, tracking) wins: a done lost to another
+  device's add to Today never reached that device. A local time delta kept
+  pending beside the winner (decision 7) does not block the re-send: it stays
+  as it is and the patch never carries time. The device's own pending
+  patch rows (a re-send whose upload failed or was killed) are read by key,
+  like its edits; a replace row, a reminder clear or a remote delete keep the
+  whole-entity path.
+- **Content banner:** identical final writes to a task's title, notes, or
+  ordered subtask IDs do not trigger a warning. A patch only reports
+  differences in fields both sides wrote (`findPatchContentConflicts`).
 
 **Residuals:**
 
@@ -501,8 +538,9 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   path (`_buildNoPendingConcurrentConflict`, #9073), still resolve as before.
   The WebDAV E2E converges in both directions without it, so no guard is
   added (no evidence of harm).
-- **Opaque ops, NOTE, deletes and archives** keep whole-entity LWW, so the
-  habit, note and task-tracking pins of #10379 and #10260 stay.
+- **NOTE, deletes and archives** keep whole-entity LWW, so the note pins of
+  #10379 and #10260 stay. A remote opaque winner re-emits the surviving local fields (#11184); an opaque local side
+  that wins still sends its snapshot.
 - **Released resolvers:** a v19.1.0 device that resolves still emits replace
   snapshots; patches take over as clients update.
 - **Asymmetric time rule:** a local delta admits the patch, a remote one

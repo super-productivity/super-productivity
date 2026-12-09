@@ -10,7 +10,6 @@ import { NOOP_SYNC_LOGGER } from './sync-logger';
 import { compareVectorClocks, VectorClockComparison } from './vector-clock';
 import type { SyncLogger } from './sync-logger';
 
-export type ConflictResolutionSuggestion = 'local' | 'remote' | 'manual';
 export type LwwConflictResolutionWinner = 'local' | 'remote';
 export type LwwLocalWinOperationKind = 'archive-win' | 'delete-win' | 'update';
 export type LwwConflictResolutionReason =
@@ -20,10 +19,11 @@ export type LwwConflictResolutionReason =
   | 'remote-delete-wins'
   | 'local-delete-wins'
   | 'local-timestamp'
-  | 'remote-timestamp-or-tie';
+  | 'remote-timestamp-or-tie'
+  | 'local-duplicate-create'
+  | 'remote-duplicate-create';
 
 const DEFAULT_MAX_DEEP_EQUAL_DEPTH = 50;
-const ONE_HOUR_MS = 60 * 60 * 1000;
 
 export interface DeepEqualOptions {
   logger?: SyncLogger;
@@ -116,8 +116,6 @@ export interface LwwResolutionPartitionOptions<
 export interface LwwResolutionPartitions<
   TOperation extends Operation<string> = Operation,
 > {
-  localWinsCount: number;
-  remoteWinsCount: number;
   remoteWinsOps: TOperation[];
   localWinsRemoteOps: TOperation[];
   localOpsToReject: string[];
@@ -388,39 +386,6 @@ export const isIdenticalConflict = (
 };
 
 /**
- * Suggests a conservative default conflict resolution for the UI/orchestrator.
- */
-export const suggestConflictResolution = <TOperation extends Operation<string>>(
-  localOps: TOperation[],
-  remoteOps: TOperation[],
-): ConflictResolutionSuggestion => {
-  if (localOps.length === 0) return 'remote';
-  if (remoteOps.length === 0) return 'local';
-
-  const latestLocal = Math.max(...localOps.map((op) => op.timestamp));
-  const latestRemote = Math.max(...remoteOps.map((op) => op.timestamp));
-  const timeDiffMs = Math.abs(latestLocal - latestRemote);
-
-  if (timeDiffMs > ONE_HOUR_MS) {
-    return latestLocal > latestRemote ? 'local' : 'remote';
-  }
-
-  const hasLocalDelete = localOps.some((op) => op.opType === OpType.Delete);
-  const hasRemoteDelete = remoteOps.some((op) => op.opType === OpType.Delete);
-
-  if (hasLocalDelete && hasRemoteDelete) return 'local';
-  if (hasLocalDelete && !hasRemoteDelete) return 'remote';
-  if (hasRemoteDelete && !hasLocalDelete) return 'local';
-
-  const hasLocalCreate = localOps.some((op) => op.opType === OpType.Create);
-  const hasRemoteCreate = remoteOps.some((op) => op.opType === OpType.Create);
-  if (hasLocalCreate && !hasRemoteCreate) return 'local';
-  if (hasRemoteCreate && !hasLocalCreate) return 'remote';
-
-  return 'manual';
-};
-
-/**
  * The clientId of the op carrying a side's winning (max) timestamp. Used only as
  * a deterministic tiebreak when both sides share the same max timestamp: the two
  * devices see "local" and "remote" swapped, so comparing timestamps alone makes
@@ -435,6 +400,58 @@ const winningClientId = (
   ops: readonly Operation<string>[],
   maxTimestamp: number,
 ): string => ops.find((op) => op.timestamp === maxTimestamp)?.clientId ?? '';
+
+/**
+ * Both devices created the same id (deterministic ids, e.g. a repeat instance
+ * `rpt_<cfgId>_<day>`) without seeing each other (#11645). A side whose only
+ * ops on the entity are that create (plus follow-ups the other side made
+ * identically) holds no user edit, so the side that also
+ * edited wins, whatever the timestamps: otherwise a device that opens hours
+ * later wipes the other's tracked time with its blank copy. Undefined when
+ * this rule does not decide (not both created, or neither or both edited);
+ * timestamp LWW decides then. Symmetric, so both devices pick the same side.
+ * `localOps`/`remoteOps` hold all of a side's conflicting ops for the entity,
+ * across conflicts (commuting ops applied outside conflicts are absent). A delete
+ * counts as an edit, so a deleted instance does not come back as a blank copy.
+ * Archive and delete-wins are decided before this rule; they are edits too, so
+ * both rules always agree on the side.
+ *
+ * shortcut: an automatic follow-up counts as an edit unless the other side
+ * made it identically (e.g. both derived the same schedule); otherwise
+ * timestamps decide. Known residual: payloads that differ per device (devices
+ * on different days or timezones, or a series without a project, which takes
+ * each device's active project) never mirror, so the old timestamp loss
+ * remains there. Count only non-noise ops (host hook) if a report shows it.
+ */
+const editedSideOfDuplicateCreate = (
+  localOps: readonly Operation<string>[],
+  remoteOps: readonly Operation<string>[],
+): LwwConflictResolutionWinner | undefined => {
+  const isCreate = (op: Operation<string>): boolean => op.opType === OpType.Create;
+  if (!localOps.some(isCreate) || !remoteOps.some(isCreate)) return undefined;
+  // An op the other side made identically (a repeat's derived schedule) is
+  // part of creating the entity on both devices, not a user edit. Compare the
+  // wire form: a downloaded op lost its undefined keys in JSON, a local one
+  // kept them ("do not remind" schedules carry remindAt: undefined).
+  const wire = (payload: unknown): unknown =>
+    payload === undefined ? undefined : JSON.parse(JSON.stringify(payload));
+  const isMirrored = (
+    op: Operation<string>,
+    other: readonly Operation<string>[],
+  ): boolean =>
+    other.some(
+      (o) =>
+        o.opType === op.opType &&
+        o.actionType === op.actionType &&
+        deepEqual(wire(o.payload), wire(op.payload)),
+    );
+  const isEdit = (op: Operation<string>, other: readonly Operation<string>[]): boolean =>
+    !isCreate(op) && !isMirrored(op, other);
+  const localEdited = localOps.some((op) => isEdit(op, remoteOps));
+  const remoteEdited = remoteOps.some((op) => isEdit(op, localOps));
+  if (localEdited === remoteEdited) return undefined;
+  return localEdited ? 'local' : 'remote';
+};
 
 /**
  * Whether replaying `op` would re-create its entity after a delete: a Create,
@@ -595,6 +612,22 @@ export const planLwwConflictResolutions = <
       };
     }
 
+    const duplicateCreateWinner = editedSideOfDuplicateCreate(
+      [...(localOpsByEntity.get(entityKey)?.values() ?? [])],
+      [...(remoteOpsByEntity.get(entityKey)?.values() ?? [])],
+    );
+    if (duplicateCreateWinner === 'remote') {
+      return { conflict, winner: 'remote', reason: 'remote-duplicate-create' };
+    }
+    if (duplicateCreateWinner === 'local') {
+      return {
+        conflict,
+        winner: 'local',
+        reason: 'local-duplicate-create',
+        localWinOperationKind: 'update',
+      };
+    }
+
     const localMaxTimestamp = Math.max(...conflict.localOps.map((op) => op.timestamp));
     const remoteMaxTimestamp = Math.max(...conflict.remoteOps.map((op) => op.timestamp));
 
@@ -659,8 +692,6 @@ export const partitionLwwResolutions = <
     ((entityType: string, entityId: string) => `${entityType}:${entityId}`);
 
   const partitions: LwwResolutionPartitions<TOperation> = {
-    localWinsCount: 0,
-    remoteWinsCount: 0,
     remoteWinsOps: [],
     localWinsRemoteOps: [],
     localOpsToReject: [],
@@ -674,7 +705,6 @@ export const partitionLwwResolutions = <
     partitions.localOpsToReject.push(...conflict.localOps.map((op) => op.id));
 
     if (resolution.winner === 'remote') {
-      partitions.remoteWinsCount++;
       partitions.remoteWinsOps.push(...processRemoteWinnerOps(conflict));
 
       for (const op of conflict.remoteOps) {
@@ -691,7 +721,6 @@ export const partitionLwwResolutions = <
       continue;
     }
 
-    partitions.localWinsCount++;
     partitions.localWinsRemoteOps.push(...conflict.remoteOps);
     partitions.remoteOpsToReject.push(...conflict.remoteOps.map((op) => op.id));
 

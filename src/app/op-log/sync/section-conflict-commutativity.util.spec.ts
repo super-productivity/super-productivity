@@ -4,6 +4,7 @@ import { SectionState } from '../../features/section/section.model';
 import {
   addSection,
   addTaskToSection,
+  deleteSection,
   removeTaskFromSection,
 } from '../../features/section/store/section.actions';
 import {
@@ -19,6 +20,7 @@ import { extractActionPayload, Operation } from '../core/operation.types';
 import { PersistentAction } from '../core/persistent-action.interface';
 import {
   areCommutingSectionOperations,
+  isCrossSectionMoveDeclaring,
   projectSectionReplayAgainstState,
   SectionReplayStateCompensation,
 } from './section-conflict-commutativity.util';
@@ -294,6 +296,97 @@ describe('section list writes of different tasks (#10969)', () => {
     it(`keeps the stop against ${name}`, () => {
       expect(areCommutingSectionOperations(toOp(move), toOp(action))).toBe(false);
       expect(areCommutingSectionOperations(toOp(action), toOp(move))).toBe(false);
+    });
+  });
+});
+
+describe('cross-section move vs section delete (#11139)', () => {
+  const del = (id: string): PersistentAction => deleteSection({ id }) as PersistentAction;
+
+  ['s1', 's2'].forEach((deletedId) => {
+    const name = deletedId === 's1' ? 'the source section' : 'the destination section';
+    const [move, deletion] = [toOp(MOVE), toOp(del(deletedId))];
+
+    it(`commutes with a delete of ${name}`, () => {
+      expect(areCommutingSectionOperations(move, deletion)).toBe(true);
+      expect(areCommutingSectionOperations(deletion, move)).toBe(true);
+      expect(isCrossSectionMoveDeclaring(move, deletedId)).toBe(true);
+    });
+
+    it(`ends the same in both apply orders with a delete of ${name}`, () => {
+      // File-based providers apply both original ops in either order.
+      const moverFirst = apply(base, [MOVE, del(deletedId)]);
+      expect(lists(apply(base, [del(deletedId), MOVE]))).toEqual(lists(moverFirst));
+      expect(moverFirst.section.entities[deletedId]).toBeUndefined();
+      // No task leaves the project; the moved task is in S2 if S2 survives.
+      expect(lists(moverFirst).project).toEqual(base.projects.entities[P]!.taskIds);
+      expect(lists(moverFirst)['s2'] ?? []).toEqual(
+        deletedId === 's2' ? [] : ['mover', 'other', 'last'],
+      );
+      expect(lists(moverFirst)['s1'] ?? []).toEqual(deletedId === 's1' ? [] : ['stay']);
+    });
+
+    [true, false].forEach((withSnapshot) => {
+      const variant = withSnapshot ? '' : ', without the snapshot';
+
+      it(`converges with a delete of ${name} when the deleter syncs first${variant}`, () => {
+        // The mover applies the accepted delete, then reissues its rejected move.
+        const mover = apply(base, [MOVE, del(deletedId)]);
+        const deleter = apply(base, [
+          del(deletedId),
+          ...reissue(move, mover, withSnapshot),
+        ]);
+        expect(lists(deleter)).toEqual(lists(mover));
+      });
+    });
+
+    it(`reissues the move without a work-context snapshot after a delete of ${name}`, () => {
+      const projection = projectSectionReplayAgainstState(move, {
+        section: apply(base, [MOVE, del(deletedId)]).section,
+        project: base.projects,
+        tag: base.tag,
+      });
+      expect(projection.kind).toBe('replay');
+      if (projection.kind !== 'replay') return;
+      expect(projection.stateCompensation).toBeUndefined();
+      expect(projection.operation.actionType).toBe(move.actionType);
+      expect(projection.operation.entityIds).toEqual(['s1', 's2']);
+      if (deletedId === 's2') {
+        // The original move: receivers strip the source, skip the destination.
+        expect(projection.operation.payload).toEqual(move.payload);
+      }
+    });
+
+    it(`converges with a delete of ${name} when the mover syncs first`, () => {
+      // The deleter applies the accepted move; its rejected delete is
+      // recreated as it is (SupersededOperationResolverService's DELETE path).
+      const deleter = apply(base, [del(deletedId), MOVE]);
+      const mover = apply(base, [MOVE, del(deletedId)]);
+      expect(lists(mover)).toEqual(lists(deleter));
+    });
+  });
+
+  const STOPS: { name: string; op: PersistentAction; deleted: string }[] = [
+    // Single-entity ops of the deleted section: entity LWW, not the stop.
+    {
+      name: 'a placement into S2',
+      op: placement('loose', 's2', null, null),
+      deleted: 's2',
+    },
+    {
+      name: 'a reorder within S2',
+      op: placement('other', 's2', 's2', 'last'),
+      deleted: 's2',
+    },
+    { name: 'a removal from S1', op: removal('stay', 's1'), deleted: 's1' },
+    { name: 'a move between other sections', op: MOVE, deleted: 's3' },
+  ];
+
+  STOPS.forEach(({ name, op, deleted }) => {
+    it(`does not admit ${name} against a delete of ${deleted}`, () => {
+      expect(areCommutingSectionOperations(toOp(op), toOp(del(deleted)))).toBe(false);
+      expect(areCommutingSectionOperations(toOp(del(deleted)), toOp(op))).toBe(false);
+      expect(isCrossSectionMoveDeclaring(toOp(op), deleted)).toBe(false);
     });
   });
 });

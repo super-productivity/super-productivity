@@ -24,12 +24,15 @@ import { DEFAULT_TASK, Task } from '../task.model';
 import { WorkContextType } from '../../work-context/work-context.model';
 import { TaskTimeSyncService } from '../task-time-sync.service';
 import { IssueSharedTitleService } from '../../issue/two-way-sync/issue-shared-title.service';
+import { getDbDateStr } from '../../../util/get-db-date-str';
+import { RepeatSeriesOfferService } from '../../task-repeat-cfg/repeat-series-offer.service';
 
 describe('ShortSyntaxEffects', () => {
   let effects: ShortSyntaxEffects;
   let actions$: Subject<any>;
   let taskServiceMock: {
     getByIdOnce$: jasmine.Spy;
+    updateTags: jasmine.Spy;
   };
   let tagServiceMock: {
     tagsNoMyDayAndNoList$: BehaviorSubject<any[]>;
@@ -44,6 +47,7 @@ describe('ShortSyntaxEffects', () => {
     cfg: jasmine.Spy;
   };
   let snackServiceSpy: jasmine.SpyObj<SnackService>;
+  let repeatSeriesOfferSpy: jasmine.SpyObj<RepeatSeriesOfferService>;
   let matDialogMock: {
     open: jasmine.Spy;
   };
@@ -72,6 +76,7 @@ describe('ShortSyntaxEffects', () => {
       getByIdOnce$: jasmine
         .createSpy('getByIdOnce$')
         .and.callFake((id: string) => of(createTask(id))),
+      updateTags: jasmine.createSpy('updateTags'),
     };
 
     tagServiceMock = {
@@ -110,6 +115,9 @@ describe('ShortSyntaxEffects', () => {
     };
 
     snackServiceSpy = jasmine.createSpyObj('SnackService', ['open']);
+    repeatSeriesOfferSpy = jasmine.createSpyObj('RepeatSeriesOfferService', [
+      'offerTagChange',
+    ]);
     layoutServiceSpy = jasmine.createSpyObj('LayoutService', ['hideAddTaskBar']);
 
     const dialogRefMock = {
@@ -147,6 +155,7 @@ describe('ShortSyntaxEffects', () => {
         },
         { provide: TaskTimeSyncService, useValue: taskTimeSyncServiceSpy },
         { provide: IssueSharedTitleService, useValue: sharedTitleSpy },
+        { provide: RepeatSeriesOfferService, useValue: repeatSeriesOfferSpy },
       ],
     });
 
@@ -203,6 +212,42 @@ describe('ShortSyntaxEffects', () => {
       expect(emittedAction).toBeDefined();
       expect(emittedAction.type).toBe(TaskSharedActions.applyShortSyntax.type);
     }));
+
+    describe('repeat series tag offer (#12135)', () => {
+      const run = (type: 'add' | 'titleEdit'): void => {
+        const task = createTask('task-1', {
+          title: '#existingTag some task',
+          repeatCfgId: 'cfg1',
+        });
+        taskServiceMock.getByIdOnce$.and.returnValue(of(task));
+        effects.shortSyntax$.subscribe();
+        actions$.next(
+          type === 'add'
+            ? TaskSharedActions.addTask({
+                task,
+                workContextId: 'project-1',
+                workContextType: WorkContextType.PROJECT,
+                isAddToBacklog: false,
+                isAddToBottom: false,
+              })
+            : TaskSharedActions.updateTask({
+                task: { id: task.id, changes: { title: task.title } },
+              }),
+        );
+        tick(100);
+      };
+
+      it('offers when a title edit adds a tag', fakeAsync(() => {
+        run('titleEdit');
+        expect(repeatSeriesOfferSpy.offerTagChange).toHaveBeenCalledTimes(1);
+      }));
+
+      // a new occurrence takes its tags from the series
+      it('stays silent when an occurrence is created', fakeAsync(() => {
+        run('add');
+        expect(repeatSeriesOfferSpy.offerTagChange).not.toHaveBeenCalled();
+      }));
+    });
 
     it('should parse dates in the date input locale', async () => {
       dateInputLocale = { language: 'de', isDayFirst: true };
@@ -388,6 +433,32 @@ describe('ShortSyntaxEffects', () => {
       });
     }));
 
+    it('should keep a date-only deadline from a title edit all-day', async () => {
+      globalConfigServiceMock.cfg.and.returnValue({
+        ...DEFAULT_GLOBAL_CONFIG,
+        shortSyntax: { ...DEFAULT_GLOBAL_CONFIG.shortSyntax, isEnableDeadline: true },
+      });
+      const task = createTask('task-1', { title: 'Synthetic deadline !tomorrow' });
+      taskServiceMock.getByIdOnce$.and.returnValue(of(task));
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      const emitted = firstValueFrom(effects.shortSyntax$);
+
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { title: task.title } },
+        }),
+      );
+
+      const action = (await emitted) as ReturnType<
+        typeof TaskSharedActions.applyShortSyntax
+      >;
+      expect(action.taskChanges.title).toBe('Synthetic deadline');
+      expect(action.taskChanges.deadlineDay).toBe(getDbDateStr(tomorrow));
+      expect(action.taskChanges.deadlineWithTime).toBeNull();
+      expect('hasDeadlineTime' in action.taskChanges).toBe(false);
+    });
+
     it('should add URL as attachment when updating task title with a URL', fakeAsync(() => {
       const task = createTask('task-1', {
         title: 'Check out www.example.com for more info',
@@ -486,8 +557,9 @@ describe('ShortSyntaxEffects', () => {
       expect(matDialogMock.open).toHaveBeenCalled();
       // Should have gotten add tag action and id
       expect(tagServiceMock.getAddTagActionAndId).toHaveBeenCalled();
-      // Should have emitted actions
-      expect(emittedActions.length).toBeGreaterThan(0);
+      // the new tag first, then the task's tags via the shared user-edit path
+      expect(emittedActions).toEqual([{ type: '[Tag] Add Tag' }]);
+      expect(taskServiceMock.updateTags).toHaveBeenCalledOnceWith(task, ['new-tag-id']);
     }));
 
     it('should NOT create tags when dialog is cancelled', fakeAsync(() => {
@@ -516,6 +588,7 @@ describe('ShortSyntaxEffects', () => {
       expect(matDialogMock.open).toHaveBeenCalled();
       // Should NOT have created any tags (no actions emitted)
       expect(emittedActions.length).toBe(0);
+      expect(taskServiceMock.updateTags).not.toHaveBeenCalled();
     }));
   });
 });

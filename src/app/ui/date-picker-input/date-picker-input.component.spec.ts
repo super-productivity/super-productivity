@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { DatePickerInputComponent } from './date-picker-input.component';
 import { provideNativeDateAdapter } from '@angular/material/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { provideMockStore } from '@ngrx/store/testing';
 
 describe('DatePickerInputComponent', () => {
@@ -9,8 +9,12 @@ describe('DatePickerInputComponent', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [DatePickerInputComponent, TranslateModule.forRoot()],
-      providers: [provideNativeDateAdapter(), provideMockStore()],
+      imports: [DatePickerInputComponent],
+      providers: [
+        provideTranslateService(),
+        provideNativeDateAdapter(),
+        provideMockStore(),
+      ],
     });
     const fixture = TestBed.createComponent(DatePickerInputComponent);
     component = fixture.componentInstance;

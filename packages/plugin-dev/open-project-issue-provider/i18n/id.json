@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Host (contoh.: https://www.openproject.org/)",
+    "TOKEN": "Akses Token",
+    "HOW_TO_GET_TOKEN": "Bagaimana cara mendapatkan token?",
+    "PROJECT_ID": "ID Proyek",
+    "PROJECT_ID_DESC": "Dapat ditemukan sebagai bagian dari URL, saat melihat proyek di Browser.",
+    "SCOPE": "Cakupan",
+    "SCOPE_ALL": "Semua",
+    "SCOPE_CREATED": "Dibuat oleh saya",
+    "SCOPE_ASSIGNED": "Ditugaskan kepada saya",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "Tampilkan dialog pelacakan waktu untuk melapor ke OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "Membutuhkan modul pelacakan waktu untuk diaktifkan untuk proyek OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Tampilkan dialog pelacakan waktu ketika sub tugas selesai",
+    "DEFAULT_TIME": "Nilai waktu default untuk dialog",
+    "DEFAULT_TIME_ALL_TIME": "Isi semua waktu yang dihabiskan untuk tugas",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Isi semua waktu yang dihabiskan dikurangi waktu login",
+    "DEFAULT_TIME_TODAY": "Isi hanya waktu yang dihabiskan hari ini",
+    "DEFAULT_TIME_YESTERDAY": "Isi hanya waktu yang dihabiskan kemarin",
+    "TRANSITION_ON_START": "Status untuk memulai tugas",
+    "TRANSITION_ON_DONE": "Status untuk menyelesaikan tugas",
+    "TRANSITION_DO_NOT": "Jangan bertransisi",
+    "TRANSITION_ALWAYS_ASK": "Selalu buka dialog"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Ringkasan",
+    "TYPE": "Tipe",
+    "STATUS": "Status",
+    "PRIORITY": "Prioritas",
+    "AUTHOR": "Penulis",
+    "ASSIGNEE": "Penanggung jawab",
+    "TIME_SPENT": "Waktu yang dihabiskan",
+    "DESCRIPTION": "Deskripsi",
+    "ATTACHMENTS": "Lampiran"
+  }
+}

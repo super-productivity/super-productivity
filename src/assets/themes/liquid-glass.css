@@ -501,6 +501,7 @@ body::before {
  * Scope `.week-header` to schedule-week: worklog uses the same class
  * for plain "Week N" headings and should remain unboxed. */
 schedule-week .week-header:not(.isInPanel),
+schedule-week schedule-tray.is-horizontal-scroll .filler,
 .weekday-header {
   background: var(--lg-solid-utility-bg) !important;
 }
@@ -1041,6 +1042,30 @@ planner-task {
     0 8px 24px rgba(0, 0, 0, 0.18),
     0 16px 48px rgba(0, 0, 0, 0.22),
     0 0 0 0.5px var(--lg-hairline) !important;
+}
+
+/* Menu items highlight as rounded pills inset from the panel edge, as in
+ * macOS menus. A full-width highlight runs into the panel's rounded
+ * corners on the first and last item and gets its corners cut off. The
+ * pill radius is concentric with the panel's.
+ *
+ * The global `.mat-mdc-menu-content { padding: 0 !important }` is beaten
+ * by specificity, not order. Material sizes items `width: 100%` with
+ * `box-sizing: border-box`, so a margin alone would overflow the panel
+ * sideways; the width gives the inset back. Scoped to panels so the side
+ * nav's `button[mat-menu-item]` rows keep their own shape. */
+.mat-mdc-menu-panel {
+  --lg-menu-inset: 6px;
+}
+
+.mat-mdc-menu-panel .mat-mdc-menu-content {
+  padding-block: var(--lg-menu-inset) !important;
+}
+
+.mat-mdc-menu-panel .mat-mdc-menu-item {
+  width: calc(100% - 2 * var(--lg-menu-inset));
+  margin-inline: var(--lg-menu-inset);
+  border-radius: calc(var(--lg-radius-lg) - var(--lg-menu-inset));
 }
 
 /* ---------------------------------------------------------

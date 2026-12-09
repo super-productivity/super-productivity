@@ -46,6 +46,11 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { getDbDateStr, isDBDateStr } from '../../../util/get-db-date-str';
 import { formatMonthDay } from '../../../util/format-month-day.util';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
+import { isRepeatCfgPaused } from '../is-repeat-cfg-paused.util';
+import {
+  getDeadlineOffsetDays,
+  getTaskDeadlineDay,
+} from '../store/get-repeat-deadline-day.util';
 import { first } from 'rxjs/operators';
 import { getQuickSettingUpdates } from './get-quick-setting-updates';
 import { getDefaultSkipOverdue } from './get-default-skip-overdue';
@@ -53,9 +58,11 @@ import { getTaskRepeatCfgChanges } from './get-task-repeat-cfg-changes';
 import { clockStringFromDate } from '../../../ui/duration/clock-string-from-date';
 import { ChipListInputComponent } from '../../../ui/chip-list-input/chip-list-input.component';
 import { MatButton, MatIconButton } from '@angular/material/button';
+import { RouterLink } from '@angular/router';
 import { MatFormField, MatLabel, MatSuffix } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatIcon } from '@angular/material/icon';
+import { MatTooltip } from '@angular/material/tooltip';
 import { Log } from '../../../core/log';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confirm.component';
@@ -187,12 +194,14 @@ interface RuleSummary {
     ChipListInputComponent,
     MatDialogActions,
     MatButton,
+    RouterLink,
     MatIconButton,
     MatFormField,
     MatLabel,
     MatSuffix,
     MatInput,
     MatIcon,
+    MatTooltip,
     RepeatTaskHeatmapComponent,
     CollapsibleComponent,
   ],
@@ -449,11 +458,20 @@ export class DialogEditTaskRepeatCfgComponent {
       : isNonDefaultPolicy
         ? FALL_BEHIND_SUMMARY[choice]
         : null;
+    const policyStr =
+      cfg.isPaused && cfg.resumeOnDay
+        ? translate.instant(T.F.TASK_REPEAT.D_EDIT.RULE_PAUSED_UNTIL, {
+            date: formatMonthDay(
+              dateStrToUtcDate(cfg.resumeOnDay),
+              this._dateTimeFormatService.currentLocale(),
+            ),
+          })
+        : policyKey && translate.instant(policyKey);
     const withPolicy = (str: string): string =>
-      policyKey
+      policyStr
         ? translate.instant(T.F.TASK_REPEAT.D_EDIT.RULE_WITH_POLICY, {
             ruleStr: str,
-            policyStr: translate.instant(policyKey),
+            policyStr,
           })
         : str;
     if (cfg.isPaused) {
@@ -528,20 +546,27 @@ export class DialogEditTaskRepeatCfgComponent {
       return this._translateService.instant(T.F.TASK_REPEAT.F.SKIP_INSTANCE);
     }
 
-    // Format date using same logic as ShortDate2Pipe
-    const date = isDBDateStr(this._data.targetDate)
-      ? dateStrToUtcDate(this._data.targetDate)
-      : new Date(this._data.targetDate);
-
-    const formattedDate = formatMonthDay(
-      date,
-      this._dateTimeFormatService.currentLocale(),
-    );
-
     return this._translateService.instant(T.F.TASK_REPEAT.F.SKIP_FOR_DATE, {
-      date: formattedDate,
+      date: this._formatMonthDay(this._data.targetDate),
     });
   });
+  /**
+   * Offered for a future occurrence of a saved series (#11694). Not for
+   * "repeat from completion date": its future dates are forecasts that move
+   * with every completion, so the series would land next to the detached task.
+   */
+  canDetachInstance = computed(
+    () =>
+      this.canRemoveInstance() &&
+      isDBDateStr(this._data.targetDate ?? '') &&
+      !!this._data.repeatCfg &&
+      !this._data.repeatCfg.repeatFromCompletionDate,
+  );
+  detachInstanceButtonText = computed(() =>
+    this._translateService.instant(T.F.TASK_REPEAT.F.DETACH_FOR_DATE, {
+      date: this._formatMonthDay(this._data.targetDate ?? ''),
+    }),
+  );
 
   constructor() {
     // Initialize form config
@@ -655,8 +680,15 @@ export class DialogEditTaskRepeatCfgComponent {
 
   private _initializeRepeatCfg(): RepeatCfgModel {
     if (this._data.repeatCfg) {
+      // A pause whose resume day has passed is over (it ends without a write),
+      // so the series opens as running, and saving keeps it that way.
+      const repeatCfg =
+        this._data.repeatCfg.isPaused &&
+        !isRepeatCfgPaused(this._data.repeatCfg, this._dateService.todayStr())
+          ? { ...this._data.repeatCfg, isPaused: false, resumeOnDay: undefined }
+          : this._data.repeatCfg;
       // Process the repeat config to determine if quickSetting needs to be changed to CUSTOM
-      const processedCfg = this._processQuickSettingForDate({ ...this._data.repeatCfg });
+      const processedCfg = this._processQuickSettingForDate({ ...repeatCfg });
       processedCfg.priority = getTaskPriority(processedCfg.priority);
       if (processedCfg.startTime && processedCfg.remindAt === undefined) {
         processedCfg.remindAt =
@@ -667,29 +699,30 @@ export class DialogEditTaskRepeatCfgComponent {
 
       // Set initial value for comparison
       this.repeatCfgInitial.set({
-        ...this._data.repeatCfg,
-        priority: getTaskPriority(this._data.repeatCfg.priority),
+        ...repeatCfg,
+        priority: getTaskPriority(repeatCfg.priority),
       });
       return withFallBehind(toRepeatCfgFormModel(processedCfg));
     } else if (this._data.task) {
       const startTime = this._data.task.dueWithTime
         ? clockStringFromDate(this._data.task.dueWithTime)
         : undefined;
+      const startOfNextDayDiffMs = this._dateService.getStartOfNextDayDiffMs();
+      const startDate =
+        this._data.initialStartDate ??
+        this._data.task.dueDay ??
+        // the logical day, so a late-night time keeps its night (#3378)
+        (this._data.task.dueWithTime
+          ? getDbDateStr(this._data.task.dueWithTime - startOfNextDayDiffMs)
+          : this._dateService.todayStr());
+      const deadlineDay = getTaskDeadlineDay(this._data.task, startOfNextDayDiffMs);
       return withFallBehind({
         ...DEFAULT_TASK_REPEAT_CFG,
         // New configs open on the "Daily" quick setting, where collapsing empty
         // overdue instances is both useful and safe; see getDefaultSkipOverdue.
         // Re-derived from the final schedule on save in case the user switches.
         skipOverdue: getDefaultSkipOverdue(DEFAULT_TASK_REPEAT_CFG),
-        startDate:
-          this._data.initialStartDate ??
-          this._data.task.dueDay ??
-          // the logical day, so a late-night time keeps its night (#3378)
-          (this._data.task.dueWithTime
-            ? getDbDateStr(
-                this._data.task.dueWithTime - this._dateService.getStartOfNextDayDiffMs(),
-              )
-            : this._dateService.todayStr()),
+        startDate,
         startTime,
         remindAt: startTime
           ? (this._data.defaultRemindOption ??
@@ -702,6 +735,8 @@ export class DialogEditTaskRepeatCfgComponent {
         tagIds: unique(this._data.task.tagIds),
         defaultEstimate: this._data.task.timeEstimate,
         priority: getTaskPriority(this._data.task.priority),
+        // Keep the task's due→deadline gap for every occurrence (#10983).
+        deadlineOffsetDays: getDeadlineOffsetDays(startDate, deadlineDay),
       });
     } else {
       throw new Error('Invalid params given for repeat dialog!');
@@ -795,21 +830,33 @@ export class DialogEditTaskRepeatCfgComponent {
       ),
     );
 
+    // A resume day of today or earlier would be no pause at all.
+    const minResumeOnDay = getDbDateStr(
+      new Date(this._dateService.getLogicalTomorrowMs()),
+    );
     // The hint follows the picked "If you fall behind" option.
     this.behaviourFormFields.set(
       TASK_REPEAT_CFG_BEHAVIOUR_FORM_CFG.map((field) =>
-        field.key === 'fallBehind'
+        field.key === 'resumeOnDay'
           ? {
               ...field,
               expressionProperties: {
                 ...field.expressionProperties,
-                ['templateOptions.description']: (model: RepeatCfgModel) =>
-                  translateService.instant(
-                    FALL_BEHIND_HINTS[model.fallBehind ?? toFallBehindChoice(model)],
-                  ),
+                ['templateOptions.min']: () => minResumeOnDay,
               },
             }
-          : field,
+          : field.key === 'fallBehind'
+            ? {
+                ...field,
+                expressionProperties: {
+                  ...field.expressionProperties,
+                  ['templateOptions.description']: (model: RepeatCfgModel) =>
+                    translateService.instant(
+                      FALL_BEHIND_HINTS[model.fallBehind ?? toFallBehindChoice(model)],
+                    ),
+                },
+              }
+            : field,
       ),
     );
   }
@@ -863,7 +910,7 @@ export class DialogEditTaskRepeatCfgComponent {
       // when only the time was edited (issue #7373).
       const logicalYesterday = new Date(this._dateService.getLogicalTodayDate());
       logicalYesterday.setDate(logicalYesterday.getDate() - 1);
-      const changes = {
+      const changes: Partial<TaskRepeatCfgCopy> = {
         ...getTaskRepeatCfgChanges(initial, finalRepeatCfg),
         // Resuming must not add the dates missed while paused (same op).
         ...getResumeCursorChanges(
@@ -872,6 +919,12 @@ export class DialogEditTaskRepeatCfgComponent {
           getDbDateStr(logicalYesterday),
         ),
       };
+      // The pause and its resume day travel in one op, so a conflict
+      // field-patch can never apply one without the other.
+      if ('isPaused' in changes || 'resumeOnDay' in changes) {
+        changes.isPaused = finalRepeatCfg.isPaused;
+        changes.resumeOnDay = finalRepeatCfg.resumeOnDay;
+      }
       const isRelevantChangesForUpdateAllTasks = RELEVANT_KEYS_FOR_UPDATE_ALL_TASKS.some(
         (k) => k in changes,
       );
@@ -909,7 +962,11 @@ export class DialogEditTaskRepeatCfgComponent {
     const model = { ...this.repeatCfg() };
     delete model.fallBehind;
     const initial = this.repeatCfgInitial();
-    const stored = toStoredRepeatCfg(model) as StoredRepeatCfg;
+    const converted = toStoredRepeatCfg(model) as StoredRepeatCfg;
+    // No resume day without a pause.
+    const stored: StoredRepeatCfg = converted.isPaused
+      ? converted
+      : { ...converted, resumeOnDay: undefined };
     return this._normalizeMonthlyAnchor(
       initial
         ? keepUneditedAfterCompletionSchedule<StoredRepeatCfg>(
@@ -971,6 +1028,7 @@ export class DialogEditTaskRepeatCfgComponent {
       monthlyLastDay?: boolean;
       quickSetting?: string;
       repeatUntilDay?: string | null;
+      deadlineOffsetDays?: number | null;
     },
   >(cfg: T): T {
     let result = cfg;
@@ -992,6 +1050,15 @@ export class DialogEditTaskRepeatCfgComponent {
     // clear is sent via `clearedFields` (#10091).
     if (result.repeatUntilDay === null) {
       result = { ...result, repeatUntilDay: undefined };
+    }
+    // A cleared number input leaves `null`; the model only allows `undefined`.
+    if (result.deadlineOffsetDays === null) {
+      result = { ...result, deadlineOffsetDays: undefined };
+    } else if (
+      typeof result.deadlineOffsetDays === 'number' &&
+      !Number.isInteger(result.deadlineOffsetDays)
+    ) {
+      result = { ...result, deadlineOffsetDays: Math.round(result.deadlineOffsetDays) };
     }
     return result;
   }
@@ -1040,6 +1107,37 @@ export class DialogEditTaskRepeatCfgComponent {
           this.close();
         }
       });
+  }
+
+  detachInstance(): void {
+    const targetDate = this._data.targetDate;
+    const repeatCfgId = this._data.repeatCfg?.id;
+    if (!targetDate || !repeatCfgId || !this.canDetachInstance()) {
+      return;
+    }
+    // By id: the saved series is detached, not this form's unsaved edits,
+    // which are discarded on close.
+    void this._taskRepeatCfgService.detachTaskRepeatCfgInstance(repeatCfgId, targetDate);
+    this.close();
+  }
+
+  closeForRecurringOverview(event: MouseEvent): void {
+    if (
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    this.close();
+    this._matDialog.openDialogs
+      .find(
+        ({ componentInstance }) =>
+          componentInstance instanceof DialogScheduleTaskComponent,
+      )
+      ?.close();
   }
 
   close(createdRepeatCfgId?: string): void {
@@ -1102,6 +1200,14 @@ export class DialogEditTaskRepeatCfgComponent {
       }
     }
     return cfg;
+  }
+
+  /** Same format as ShortDate2Pipe. */
+  private _formatMonthDay(targetDate: string): string {
+    const date = isDBDateStr(targetDate)
+      ? dateStrToUtcDate(targetDate)
+      : new Date(targetDate);
+    return formatMonthDay(date, this._dateTimeFormatService.currentLocale());
   }
 
   private _checkCanRemoveInstance(): void {

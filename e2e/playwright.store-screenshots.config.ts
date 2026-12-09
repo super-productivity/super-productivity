@@ -53,27 +53,77 @@ export default defineConfig({
   // viewport by deviceScaleFactor when capturing — so divide here.
   // testMatch routes desktop/mobile specs to the right project so we don't pay
   // the seed-import + browser-launch cost for tests that would just skip.
-  projects: (Object.entries(VIEWPORTS) as [string, ViewportSpec][]).map(([name, vp]) => {
-    const dpr = vp.deviceScaleFactor ?? 1;
-    const isMobile = vp.isMobile ?? false;
-    const isTablet = (TABLET_VIEWPORTS as readonly string[]).includes(name);
-    return {
-      name,
-      // Three-way split: tablets get their own spec because they render the
-      // desktop layout but on a narrower / taller canvas than desktopMaster.
-      testMatch: isTablet
-        ? /scenarios\/tablet\/.+\.spec\.ts$/
-        : isMobile
-          ? /scenarios\/mobile\/.+\.spec\.ts$/
-          : /scenarios\/desktop\/.+\.spec\.ts$/,
+  projects: [
+    ...(Object.entries(VIEWPORTS) as [string, ViewportSpec][]).map(([name, vp]) => {
+      const dpr = vp.deviceScaleFactor ?? 1;
+      const isMobile = vp.isMobile ?? false;
+      const isTablet = (TABLET_VIEWPORTS as readonly string[]).includes(name);
+      return {
+        name,
+        // Three-way split: tablets get their own spec because they render the
+        // desktop layout but on a narrower / taller canvas than desktopMaster.
+        testMatch: isTablet
+          ? /scenarios\/tablet\/.+\.spec\.ts$/
+          : isMobile
+            ? /scenarios\/mobile\/.+\.spec\.ts$/
+            : /scenarios\/desktop\/.+\.spec\.ts$/,
+        use: {
+          viewport: { width: vp.width / dpr, height: vp.height / dpr },
+          deviceScaleFactor: dpr,
+          isMobile,
+          hasTouch: isMobile,
+        },
+      };
+    }),
+    // Homepage hero for super-productivity.com — not a store size, so it stays out
+    // of VIEWPORTS and store builds never pick it up. A compact window keeps the
+    // UI legible when the site scales it down. 1000×720 CSS @2x → 2000×1440.
+    {
+      name: 'landingHero',
+      testMatch: /scenarios\/landing\/hero\.spec\.ts$/,
+      use: { viewport: { width: 1000, height: 720 }, deviceScaleFactor: 2 },
+    },
+    // Homepage chapters (Boards, Focus, History): a tighter window than the hero
+    // keeps task titles readable at the ~650 px the site shows them. 800×628 CSS
+    // @2x → 1600×1256, the Boards and Focus aspect ratio on the site.
+    {
+      name: 'landingChapters',
+      testMatch: /scenarios\/landing\/chapters\.spec\.ts$/,
+      use: { viewport: { width: 800, height: 628 }, deviceScaleFactor: 2 },
+    },
+    // The phone app's own Boards screen, the site's closer crop below 640 px.
+    {
+      name: 'landingChaptersPhone',
+      testMatch: /scenarios\/landing\/chapters-phone\.spec\.ts$/,
       use: {
-        viewport: { width: vp.width / dpr, height: vp.height / dpr },
-        deviceScaleFactor: dpr,
-        isMobile,
-        hasTouch: isMobile,
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 3,
+        isMobile: true,
+        hasTouch: true,
       },
-    };
-  }),
+    },
+    // Optional website scenes + phone shot (opt-in via SP_SCREENSHOT_LANDING_SCENES=1).
+    {
+      name: 'landingScenes',
+      testMatch: /scenarios\/landing\/scenes\.spec\.ts$/,
+      use: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 },
+    },
+    {
+      name: 'landingCalm',
+      testMatch: /scenarios\/landing\/scenes\.spec\.ts$/,
+      use: { viewport: { width: 1000, height: 720 }, deviceScaleFactor: 2 },
+    },
+    {
+      name: 'landingPhone',
+      testMatch: /scenarios\/landing\/phone\.spec\.ts$/,
+      use: {
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 3,
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+  ],
 
   webServer: process.env.E2E_BASE_URL
     ? undefined

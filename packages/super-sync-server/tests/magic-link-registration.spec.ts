@@ -78,6 +78,7 @@ vi.mock('../src/auth', async (importOriginal) => {
 // Import mocked modules to get references
 import { prisma } from '../src/db';
 import { sendLoginMagicLinkEmail, sendVerificationEmail } from '../src/email';
+import { matchCodeForCredentialId } from '../src/match-code';
 import { Prisma } from '@prisma/client';
 
 // Import module under test
@@ -86,6 +87,7 @@ import {
   requestLoginMagicLink,
   verifyEmail,
   verifyLoginMagicLink,
+  getVerificationPreview,
 } from '../src/auth';
 
 describe('Magic Link Registration', () => {
@@ -243,6 +245,32 @@ describe('Magic Link Registration', () => {
     });
   });
 
+  describe('Verification token expiry', () => {
+    it('should give a new verification token a 24-hour lifetime', async () => {
+      vi.useFakeTimers({ now: new Date('2026-11-10T12:00:00Z') });
+      try {
+        mockPrisma.user.findUnique.mockResolvedValue(null);
+        mockPrisma.user.create.mockResolvedValue({
+          id: 1,
+          email: testEmail,
+          isVerified: 0,
+        });
+
+        await registerWithMagicLink(testEmail, Date.now());
+
+        expect(mockPrisma.user.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              verificationTokenExpiresAt: BigInt(Date.parse('2026-11-11T12:00:00Z')),
+            }),
+          }),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   describe('Existing user handling', () => {
     it('should return the neutral registration response for an existing verified user', async () => {
       mockPrisma.user.findUnique.mockResolvedValue({
@@ -384,6 +412,121 @@ describe('Magic Link Registration', () => {
       expect(mockPrisma.pendingPasskeyRegistration.deleteMany).toHaveBeenCalledWith({
         where: { userId: 1 },
       });
+    });
+
+    it('should preview the passkey a link authorizes, without activating it (#9032)', async () => {
+      const credentialId = Buffer.from('owner-credential');
+      mockPrisma.pendingPasskeyRegistration.findUnique.mockResolvedValue({
+        userId: 1,
+        verificationToken: 'pending-token',
+        verificationTokenExpiresAt: BigInt(Date.now() + 60_000),
+        credentialId,
+        publicKey: Buffer.from('owner-public-key'),
+        counter: 0n,
+        transports: '["internal"]',
+        createdAt: new Date(),
+        user: { email: testEmail },
+      });
+
+      const preview = await getVerificationPreview('pending-token');
+
+      expect(preview?.kind).toBe('passkey');
+      expect(preview?.email).toBe(testEmail);
+      // Same derived code the register response showed for this credential.
+      expect(preview?.matchCode).toBe(matchCodeForCredentialId(credentialId));
+      expect(preview?.matchCode).toMatch(/^[2-9A-HJKMNP-Z]{3}-[2-9A-HJKMNP-Z]{3}$/);
+      expect(mockPrisma.passkey.create).not.toHaveBeenCalled();
+      expect(mockPrisma.passkey.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('should return null for an expired pending token', async () => {
+      mockPrisma.pendingPasskeyRegistration.findUnique.mockResolvedValue({
+        userId: 1,
+        verificationToken: 'expired-token',
+        verificationTokenExpiresAt: BigInt(Date.now() - 1_000),
+        credentialId: Buffer.from('owner-credential'),
+        publicKey: Buffer.from('owner-public-key'),
+        counter: 0n,
+        transports: null,
+        createdAt: new Date(),
+        user: { email: testEmail },
+      });
+
+      await expect(getVerificationPreview('expired-token')).resolves.toBeNull();
+    });
+
+    it('should preview a magic-link token without credential details', async () => {
+      const token = 'magic-token';
+      mockPrisma.user.findFirst.mockResolvedValue({
+        id: 1,
+        email: testEmail,
+        verificationToken: token,
+        verificationTokenExpiresAt: BigInt(Date.now() + 60_000),
+      });
+
+      const preview = await getVerificationPreview(token);
+
+      expect(preview?.kind).toBe('magic-link');
+      expect(preview?.email).toBe(testEmail);
+      expect(preview?.matchCode).toBeUndefined();
+    });
+
+    it('should reject an unknown token without touching any account', async () => {
+      mockPrisma.user.findFirst.mockResolvedValue(null);
+
+      await expect(verifyEmail('unknown-token')).rejects.toThrow(
+        'Invalid verification token',
+      );
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('should reject an expired magic-link token', async () => {
+      mockPrisma.user.findFirst.mockResolvedValue({
+        id: 1,
+        verificationToken: 'expired-token',
+        verificationTokenExpiresAt: BigInt(Date.now() - 1),
+      });
+
+      await expect(verifyEmail('expired-token')).rejects.toThrow(
+        'Verification token has expired',
+      );
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('should reject an expired pending-passkey token', async () => {
+      mockPrisma.pendingPasskeyRegistration.findUnique.mockResolvedValue({
+        userId: 1,
+        verificationToken: 'expired-pending-token',
+        verificationTokenExpiresAt: BigInt(Date.now() - 1),
+      });
+
+      await expect(verifyEmail('expired-pending-token')).rejects.toThrow(
+        'Verification token has expired',
+      );
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('should clear the token with a compare-and-set update and reject when it matches nothing', async () => {
+      const token = 'one-time-token';
+      mockPrisma.user.findFirst.mockResolvedValue({
+        id: 1,
+        verificationToken: token,
+        verificationTokenExpiresAt: BigInt(Date.now() + 60_000),
+      });
+
+      await verifyEmail(token);
+      expect(mockPrisma.user.updateMany).toHaveBeenCalledWith({
+        where: { id: 1, isVerified: 0, verificationToken: token },
+        data: expect.objectContaining({
+          isVerified: 1,
+          verificationToken: null,
+          verificationTokenExpiresAt: null,
+        }),
+      });
+
+      // A concurrent or repeated use finds the token already cleared.
+      mockPrisma.user.updateMany.mockResolvedValue({ count: 0 });
+      await expect(verifyEmail(token)).rejects.toThrow('Invalid verification token');
     });
   });
 

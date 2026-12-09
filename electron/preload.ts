@@ -39,7 +39,8 @@ const _invoke: (channel: IPCEventValue, ...args: unknown[]) => Promise<unknown> 
 
 const consumeJiraApi = createJiraPreloadApiConsumer(_invoke);
 const consumeCertTrustApi = createOneShotApiConsumer<CertTrustElectronApi>(() => ({
-  setTrustedHosts: (hosts) => _send('SET_CERT_TRUSTED_HOSTS', hosts),
+  setTrustedHosts: (hosts) =>
+    _invoke('SET_CERT_TRUSTED_HOSTS', hosts).then(() => undefined),
 }));
 
 const ea: ElectronAPI = {
@@ -212,6 +213,9 @@ const ea: ElectronAPI = {
   sendAppSettingsToElectron: (globalCfg) =>
     _send('TRANSFER_SETTINGS_TO_ELECTRON', globalCfg),
   sendSettingsUpdate: (globalCfg) => _send('UPDATE_SETTINGS', globalCfg),
+  getOpenAtLogin: () => _invoke(IPC.GET_OPEN_AT_LOGIN) as Promise<boolean>,
+  setOpenAtLogin: (isOpenAtLogin: boolean) =>
+    _invoke(IPC.SET_OPEN_AT_LOGIN, isOpenAtLogin) as Promise<boolean>,
   updateTaskWidgetSettings: (cfg) => _send('UPDATE_TASK_WIDGET_SETTINGS', cfg),
   updateTitleBarDarkMode: (isDarkMode: boolean) =>
     _send('UPDATE_TITLE_BAR_DARK_MODE', isDarkMode),

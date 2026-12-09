@@ -3,21 +3,56 @@
 @use '../../shared-tag-project-styles';
 @use '../../menu-item-styles';
 
-.quick-access {
-  @include quickAccessRow;
+// Zero-height menu items that ArrowUp/Down land on and that pass focus into
+// the row after them (`focusQuickAccessRow`).
+.quick-row-anchor {
+  height: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+}
 
-  > button {
-    @include quickAccessBtn(var(--state-hover));
+// Five equal columns in both rows, so the priority options sit under the
+// first four date options. Little padding and gap: every column a caption
+// can use ("Next week" on one line) is taken from them.
+.quick-access {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--s-quarter);
+  padding: var(--s-quarter) var(--s-half);
+}
+
+// The datetime picker's captioned buttons, rounded here: no separators
+// between them, and the pressed one is tinted. 52px fits a caption that
+// wraps to two lines, so the rows keep their height (56px) in long locales
+// and leave Delete on a 360x800 phone screen (e2e touch-menus).
+.quick-option {
+  @include quickAccessBtn(var(--state-hover));
+  min-height: 52px;
+  padding: 0;
+  border-radius: var(--s);
+
+  // Full ink as well as the tint, so the pressed option stands apart from
+  // the hover and touch-down tint next to it.
+  &[aria-pressed='true'] {
+    background-color: var(--state-selected);
+
+    > mat-icon {
+      color: var(--text-color);
+    }
+  }
+
+  // Its icon box, like a mat-icon's, so every caption starts at one height.
+  > task-priority-indicator {
+    height: 20px;
   }
 }
 
-.quick-access-label {
+// Smaller than the picker's, to fit a fifth of the menu.
+.quick-option-caption {
   @include quickAccessLabel;
-}
-
-.label {
-  display: block;
-  text-align: center;
+  font-size: var(--font-size-xs);
 }
 
 [mat-menu-item] {
@@ -32,4 +67,107 @@
       margin-right: 12px;
     }
   }
+}
+
+// Tag chips, then the item that opens the full list. The first chip starts
+// where the first option does, its dot where the list's icons do.
+.tag-line {
+  display: flex;
+  height: var(--s6);
+  padding-inline-start: var(--s-half);
+}
+
+.tag-chips {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  // Chips keep their full names: one that doesn't fit wraps onto a second,
+  // clipped line, so fewer but whole chips show. Size containment stops that
+  // line from growing the row; only a lone first chip too wide truncates.
+  flex-wrap: wrap;
+  overflow: hidden;
+  contain: size;
+  gap: 0 var(--s-half);
+
+  > button {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    // Full row height on every wrapped line: a 48px tap target.
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--text-color);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+
+    // The ring goes on the pill, not on the full-height button around it.
+    &:focus-visible {
+      outline: none;
+    }
+
+    &:focus-visible > .tag-chip {
+      outline: var(--focus-ring-width) solid var(--focus-ring-color);
+      // Drawn inside: the row clips anything past the first pill's edge.
+      outline-offset: calc(-1 * var(--focus-ring-width));
+    }
+
+    // Hover only where a pointer can hover: touch keeps `:hover` on the last
+    // tapped chip, so a chip just taken off the task would still look on it.
+    @media (hover: hover) {
+      &:hover > .tag-chip {
+        background-color: var(--state-hover);
+      }
+    }
+
+    &:active > .tag-chip {
+      background-color: var(--state-hover);
+    }
+
+    // On the task.
+    &[aria-pressed='true'] > .tag-chip {
+      background-color: var(--state-selected);
+    }
+  }
+}
+
+.tag-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--s-half);
+  min-width: 0;
+  // A Material button's height.
+  height: 36px;
+  padding: 0 var(--s);
+  border-radius: var(--s3);
+  font-size: var(--font-size-sm);
+  transition: background-color var(--transition-duration-s) ease;
+
+  > mat-icon {
+    flex: none;
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.tag-chip-dot {
+  flex: none;
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+}
+
+.tag-chip-title {
+  @include truncateText();
+}
+
+// Opens the full list; takes only the room its hint and arrow need, and the
+// row's height rather than a menu item's.
+.tag-line-more {
+  flex: none;
+  width: auto;
+  min-height: 0;
 }

@@ -24,6 +24,8 @@ import { LayoutService } from './core-ui/layout/layout.service';
 import { SnackService } from './core/snack/snack.service';
 import { IS_ELECTRON } from './app.constants';
 import { IS_MAC } from './util/is-mac';
+import { handleHomeEndInTextField } from './util/handle-home-end-in-text-field';
+import { handleMenuItemHotkey } from './util/handle-menu-item-hotkey';
 import { expandAnimation } from './ui/animations/expand.ani';
 import { warpRouteAnimation } from './ui/animations/warp-route';
 import { firstValueFrom, Subscription } from 'rxjs';
@@ -67,6 +69,7 @@ import { MatMenu, MatMenuContent, MatMenuItem } from '@angular/material/menu';
 import { MatIcon } from '@angular/material/icon';
 import { NoteStartupBannerService } from './features/note/note-startup-banner.service';
 import { SyncSafetyBannerService } from './imex/sync/sync-safety-banner.service';
+import { SyncCatchUpDialogService } from './imex/sync/sync-catch-up-dialog.service';
 import { SuperSyncEncryptionMigrationBannerService } from './imex/sync/super-sync-encryption-migration-banner.service';
 import { ProjectService } from './features/project/project.service';
 import { TagService } from './features/tag/tag.service';
@@ -166,6 +169,7 @@ export class AppComponent implements OnDestroy, AfterViewInit {
   private _destroyRef = inject(DestroyRef);
   private _noteStartupBannerService = inject(NoteStartupBannerService);
   private _syncSafetyBannerService = inject(SyncSafetyBannerService);
+  private _syncCatchUpDialogService = inject(SyncCatchUpDialogService);
   private _superSyncEncryptionMigrationBannerService = inject(
     SuperSyncEncryptionMigrationBannerService,
   );
@@ -262,6 +266,13 @@ export class AppComponent implements OnDestroy, AfterViewInit {
   );
 
   readonly resolvedBgImage = signal<string | null>(null);
+  // Built once per image: a locally picked image is a multi-MB data URL, and
+  // concatenating it in the template re-built and re-compared that string on
+  // every root change detection pass.
+  readonly bgImageCss = computed((): string | null => {
+    const bgImage = this.resolvedBgImage();
+    return bgImage ? `url(${bgImage})` : null;
+  });
 
   private _subs: Subscription = new Subscription();
 
@@ -342,6 +353,9 @@ export class AppComponent implements OnDestroy, AfterViewInit {
         }
       });
     });
+
+    // Before the initial sync, which is where a long history arrives.
+    this._syncCatchUpDialogService.init();
 
     this._syncTriggerService.afterInitialSyncDoneAndDataLoadedInitially$
       .pipe(take(1))
@@ -583,6 +597,17 @@ export class AppComponent implements OnDestroy, AfterViewInit {
         });
       };
 
+      // Capture phase: fields like the task title stop keydown propagation, and
+      // an open menu's type-ahead must not see a shortcut the menu lists.
+      const onKeyDownCapture = (ev: KeyboardEvent): void => {
+        if (handleMenuItemHotkey(ev)) {
+          return;
+        }
+        if (IS_MAC) {
+          handleHomeEndInTextField(ev);
+        }
+      };
+
       // Keep the launch screen's frame current: theme or layout changes made in
       // this session show from the next launch on. Hidden covers mobile
       // backgrounding, pagehide a closing window.
@@ -596,6 +621,7 @@ export class AppComponent implements OnDestroy, AfterViewInit {
       doc.addEventListener('dragover', onDragOver, { passive: false });
       doc.addEventListener('drop', onDrop, { passive: false });
       doc.addEventListener('keydown', onKeyDown);
+      doc.addEventListener('keydown', onKeyDownCapture, true);
       doc.addEventListener('visibilitychange', onVisibilityChange);
       window.addEventListener('pagehide', onPageHide);
 
@@ -603,6 +629,7 @@ export class AppComponent implements OnDestroy, AfterViewInit {
         doc.removeEventListener('dragover', onDragOver);
         doc.removeEventListener('drop', onDrop);
         doc.removeEventListener('keydown', onKeyDown);
+        doc.removeEventListener('keydown', onKeyDownCapture, true);
         doc.removeEventListener('visibilitychange', onVisibilityChange);
         window.removeEventListener('pagehide', onPageHide);
       });

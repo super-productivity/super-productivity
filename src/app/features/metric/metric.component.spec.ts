@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MetricComponent } from './metric.component';
 import { MetricService } from './metric.service';
 import { ProjectMetricsService } from './project-metrics.service';
@@ -12,14 +12,21 @@ import { signal } from '@angular/core';
 import { T } from '../../t.const';
 import { INBOX_PROJECT } from '../project/project.const';
 import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
+import { Router } from '@angular/router';
+import { GlobalConfigService } from '../config/global-config.service';
+import { AppFeaturesConfig } from '../config/global-config.model';
 
 describe('MetricComponent', () => {
+  let fixture: ComponentFixture<MetricComponent>;
   let component: MetricComponent;
   let metricService: jasmine.SpyObj<MetricService>;
   let projectMetricsService: jasmine.SpyObj<ProjectMetricsService>;
   let allTasksMetricsService: jasmine.SpyObj<AllTasksMetricsService>;
   let workContextService: jasmine.SpyObj<WorkContextService>;
   let activeWorkContext$: BehaviorSubject<WorkContext | null>;
+  let appFeatures: ReturnType<typeof signal<Partial<AppFeaturesConfig>>>;
+  let globalConfigService: jasmine.SpyObj<GlobalConfigService>;
+  let router: jasmine.SpyObj<Router>;
 
   const createMockWorkContext = (
     id: string,
@@ -95,9 +102,18 @@ describe('MetricComponent', () => {
     metricServiceSpy.getEvaluationMetrics$.and.returnValue(of(null));
     metricServiceSpy.hasData.and.returnValue(false);
 
+    appFeatures = signal<Partial<AppFeaturesConfig>>({ isFinishDayEnabled: true });
+    globalConfigService = jasmine.createSpyObj('GlobalConfigService', ['updateSection'], {
+      appFeatures: appFeatures.asReadonly(),
+    });
+    router = jasmine.createSpyObj('Router', ['navigate']);
+    router.navigate.and.resolveTo(true);
+
     TestBed.configureTestingModule({
       imports: [MetricComponent],
       providers: [
+        { provide: GlobalConfigService, useValue: globalConfigService },
+        { provide: Router, useValue: router },
         { provide: MetricService, useValue: metricServiceSpy },
         { provide: ProjectMetricsService, useValue: projectMetricsServiceSpy },
         { provide: AllTasksMetricsService, useValue: allTasksMetricsServiceSpy },
@@ -113,8 +129,15 @@ describe('MetricComponent', () => {
         template: '<div></div>',
       },
     });
+    // Also replaces the component's own providers.
+    TestBed.overrideProvider(ProjectMetricsService, {
+      useValue: projectMetricsServiceSpy,
+    });
+    TestBed.overrideProvider(AllTasksMetricsService, {
+      useValue: allTasksMetricsServiceSpy,
+    });
 
-    const fixture = TestBed.createComponent(MetricComponent);
+    fixture = TestBed.createComponent(MetricComponent);
     component = fixture.componentInstance;
 
     metricService = TestBed.inject(MetricService) as jasmine.SpyObj<MetricService>;
@@ -135,6 +158,18 @@ describe('MetricComponent', () => {
       expect(component.projectMetricsService).toBe(projectMetricsService);
       expect(component.allTasksMetricsService).toBe(allTasksMetricsService);
       expect(component.workContextService).toBe(workContextService);
+    });
+
+    // As root singletons their subscriptions, and the archive reads on each
+    // work context switch, outlived the page.
+    it('provides its own metrics services, so their loads end with the page', () => {
+      const injector = fixture.debugElement.injector;
+      expect(injector.get(ProjectMetricsService, null, { self: true })).toBe(
+        projectMetricsService,
+      );
+      expect(injector.get(AllTasksMetricsService, null, { self: true })).toBe(
+        allTasksMetricsService,
+      );
     });
   });
 
@@ -369,6 +404,38 @@ describe('MetricComponent', () => {
 
       expect(payload).toBeDefined();
       expect(payload.text).toContain('50'); // completed tasks
+    });
+  });
+
+  describe('openDailySummary', () => {
+    it('should navigate to the daily summary without touching config when enabled', () => {
+      component.openDailySummary();
+
+      expect(globalConfigService.updateSection).not.toHaveBeenCalled();
+      expect(router.navigate).toHaveBeenCalledWith(['/active/daily-summary']);
+    });
+
+    it('should enable the daily summary feature first when it is disabled', () => {
+      appFeatures.set({ isFinishDayEnabled: false });
+
+      component.openDailySummary();
+
+      expect(globalConfigService.updateSection).toHaveBeenCalledWith('appFeatures', {
+        isFinishDayEnabled: true,
+      } as Partial<AppFeaturesConfig>);
+      expect(router.navigate).toHaveBeenCalledWith(['/active/daily-summary']);
+    });
+  });
+
+  describe('dailySummaryBtnLabel computed', () => {
+    it('should say "open" when the daily summary is enabled', () => {
+      expect(component.dailySummaryBtnLabel()).toBe('F.METRIC.CMP.OPEN_DAILY_SUMMARY');
+    });
+
+    it('should say "turn on" when the daily summary is disabled', () => {
+      appFeatures.set({ isFinishDayEnabled: false });
+
+      expect(component.dailySummaryBtnLabel()).toBe('F.METRIC.CMP.ENABLE_DAILY_SUMMARY');
     });
   });
 });

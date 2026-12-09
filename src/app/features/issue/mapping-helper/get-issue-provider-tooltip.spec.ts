@@ -92,33 +92,60 @@ describe('sanitizeIcalUrlForDisplay', () => {
 });
 
 describe('CalDAV display name (#9144)', () => {
-  const caldavProvider = (overrides: Record<string, unknown> = {}): IssueProvider =>
+  // the migrated provider keeps resourceName first in its pluginConfig
+  const caldavProvider = (): IssueProvider =>
     ({
       id: 'ip-1',
       issueProviderKey: 'CALDAV',
-      caldavUrl: 'https://dav.example.com/cal/personal',
-      ...overrides,
+      pluginId: 'caldav-issue-provider',
+      pluginConfig: {
+        resourceName: 'Family',
+        caldavUrl: 'https://dav.example.com/cal/personal',
+        username: 'me',
+        password: 'secret',
+      },
     }) as unknown as IssueProvider;
 
   it('prefers the user-entered resourceName over the raw URL', () => {
-    expect(getIssueProviderTooltip(caldavProvider({ resourceName: 'Family' }))).toBe(
-      'Family',
+    expect(getIssueProviderTooltip(caldavProvider())).toBe('Family');
+  });
+
+  it('derives initials from the resourceName', () => {
+    expect(getIssueProviderInitials(caldavProvider())).toBe('FA');
+  });
+});
+describe('iCal display name', () => {
+  const icalProvider = (overrides: Record<string, unknown> = {}): IssueProvider =>
+    ({
+      id: 'ip-1',
+      issueProviderKey: 'ICAL',
+      icalUrl: 'https://calendar.google.com/calendar/ical/secret/basic.ics',
+      ...overrides,
+    }) as unknown as IssueProvider;
+
+  it('prefers the user-entered name over the host', () => {
+    expect(getIssueProviderTooltip(icalProvider({ name: 'Work' }))).toBe('Work');
+  });
+
+  it('falls back to the host when name is empty', () => {
+    expect(getIssueProviderTooltip(icalProvider({ name: '' }))).toBe(
+      'calendar.google.com',
     );
   });
 
-  it('falls back to the URL when no resourceName is set', () => {
-    expect(getIssueProviderTooltip(caldavProvider())).toBe(
-      'https://dav.example.com/cal/personal',
-    );
+  it('derives initials from the name when present', () => {
+    expect(getIssueProviderInitials(icalProvider({ name: 'Work' }))).toBe('WO');
   });
 
-  it('derives initials from the resourceName when present', () => {
-    expect(getIssueProviderInitials(caldavProvider({ resourceName: 'Family' }))).toBe(
-      'FA',
-    );
+  it('keeps the google initial when no name is set', () => {
+    expect(getIssueProviderInitials(icalProvider())).toBe('G');
   });
 
-  it('derives initials from the host when no resourceName is set', () => {
-    expect(getIssueProviderInitials(caldavProvider())).toBe('DA');
+  it('ignores a whitespace-only name and trims padding', () => {
+    expect(getIssueProviderTooltip(icalProvider({ name: '  ' }))).toBe(
+      'calendar.google.com',
+    );
+    expect(getIssueProviderInitials(icalProvider({ name: '  ' }))).toBe('G');
+    expect(getIssueProviderInitials(icalProvider({ name: ' Work' }))).toBe('WO');
   });
 });

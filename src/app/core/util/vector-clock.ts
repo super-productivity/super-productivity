@@ -40,82 +40,12 @@ export type VectorClock = SharedVectorClock;
 export { VectorClockComparison } from '@sp/sync-core';
 
 /**
- * Initialize a new vector clock for a client
- * @param clientId The client's unique identifier
- * @param initialValue Optional initial value (defaults to 0)
- * @returns A new vector clock
- */
-export const initializeVectorClock = (
-  clientId: string,
-  initialValue: number = 0,
-): VectorClock => {
-  return { [clientId]: initialValue };
-};
-
-/**
  * Check if a vector clock is empty or uninitialized
  * @param clock The vector clock to check
  * @returns True if the clock is null, undefined, or has no entries
  */
 export const isVectorClockEmpty = (clock: VectorClock | null | undefined): boolean => {
   return !clock || Object.keys(clock).length === 0;
-};
-
-/**
- * Validates that a value is a valid VectorClock
- * @param clock The value to validate
- * @returns True if valid vector clock structure
- */
-export const isValidVectorClock = (clock: any): clock is VectorClock => {
-  if (!clock || typeof clock !== 'object') return false;
-
-  // Check it's not an array or other non-plain object
-  if (Array.isArray(clock) || clock.constructor !== Object) return false;
-
-  // Validate all entries
-  return Object.entries(clock).every(([key, value]) => {
-    // Client ID must be non-empty string
-    if (typeof key !== 'string' || key.length === 0) return false;
-
-    // Value must be a non-negative integer (matches server-side validation)
-    if (typeof value !== 'number' || !Number.isInteger(value)) return false;
-
-    // Value must be non-negative and within safe range
-    if (value < 0 || value > Number.MAX_SAFE_INTEGER) return false;
-
-    return true;
-  });
-};
-
-/**
- * Sanitizes a vector clock, removing invalid entries
- * @param clock The vector clock to sanitize
- * @returns A valid vector clock with invalid entries removed
- */
-export const sanitizeVectorClock = (clock: any): VectorClock => {
-  if (!clock || typeof clock !== 'object' || Array.isArray(clock)) return {};
-
-  const sanitized: VectorClock = {};
-
-  try {
-    for (const [key, value] of Object.entries(clock)) {
-      if (
-        typeof key === 'string' &&
-        key.length > 0 &&
-        typeof value === 'number' &&
-        Number.isInteger(value) &&
-        value >= 0 &&
-        value <= Number.MAX_SAFE_INTEGER
-      ) {
-        sanitized[key] = value;
-      }
-    }
-  } catch (e) {
-    OpLog.error('Error sanitizing vector clock', e);
-    return {};
-  }
-
-  return sanitized;
 };
 
 /**
@@ -236,52 +166,6 @@ export const vectorClockToString = (clock: VectorClock | null | undefined): stri
     .map(([id, val]) => `${id}:${val}`);
 
   return `{${entries.join(', ')}}`;
-};
-
-/**
- * Check if a vector clock has changes compared to a reference clock
- * Used to determine if local changes exist
- *
- * @param current The current vector clock
- * @param reference The reference vector clock (e.g., last synced)
- * @returns True if current has any components greater than reference OR if reference has clients missing from current
- */
-export const hasVectorClockChanges = (
-  current: VectorClock | null | undefined,
-  reference: VectorClock | null | undefined,
-): boolean => {
-  if (isVectorClockEmpty(current)) {
-    // If current is empty but reference has values, that's a change (reset/corruption)
-    return !isVectorClockEmpty(reference);
-  }
-  if (isVectorClockEmpty(reference)) {
-    return !isVectorClockEmpty(current);
-  }
-
-  // Check if any component in current is greater than in reference
-  for (const [clientId, currentVal] of Object.entries(current!)) {
-    const refVal = reference![clientId] ?? 0;
-    if (currentVal > refVal) {
-      return true;
-    }
-  }
-
-  // Check if reference has any clients missing from current.
-  // This detects when a client's entry has been removed/corrupted.
-  for (const [clientId, refVal] of Object.entries(reference!)) {
-    if (refVal > 0 && !(clientId in current!)) {
-      OpLog.warn('Vector clock change detected: client missing from current', {
-        clientId,
-        // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
-        refValue: refVal,
-        currentClock: vectorClockToString(current),
-        referenceClock: vectorClockToString(reference),
-      });
-      return true;
-    }
-  }
-
-  return false;
 };
 
 /**

@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
@@ -5,6 +6,8 @@ import { Store } from '@ngrx/store';
 import { TranslateService } from '@ngx-translate/core';
 import { strToU8, zipSync } from 'fflate';
 import { of } from 'rxjs';
+import { LanguageService } from '../core/language/language.service';
+import { LanguageCode } from '../core/locale.constants';
 import { GlobalConfigService } from '../features/config/global-config.service';
 import { GlobalThemeService } from '../core/theme/global-theme.service';
 import { SnackService } from '../core/snack/snack.service';
@@ -127,11 +130,18 @@ describe('PluginService uploaded translations round-trip', () => {
         PluginI18nService,
         { provide: HttpClient, useValue: { get: () => of(null) } },
         { provide: GlobalConfigService, useValue: globalConfig },
+        {
+          provide: LanguageService,
+          useValue: { currentLanguage: signal(LanguageCode.en).asReadonly() },
+        },
         { provide: PluginRunner, useValue: pluginRunner },
         { provide: PluginSecurityService, useValue: pluginSecurity },
         { provide: PluginMetaPersistenceService, useValue: pluginMetaPersistence },
         { provide: TranslateService, useValue: translateService },
-        { provide: GlobalThemeService, useValue: { darkMode: () => 'light' } },
+        {
+          provide: GlobalThemeService,
+          useValue: { darkMode: () => 'light', isDarkTheme: () => false },
+        },
         {
           provide: PluginHooksService,
           useValue: jasmine.createSpyObj<PluginHooksService>('PluginHooksService', [
@@ -165,7 +175,11 @@ describe('PluginService uploaded translations round-trip', () => {
         },
         { provide: PluginUserPersistenceService, useValue: {} },
         { provide: MatDialog, useValue: {} },
-        { provide: PluginCleanupService, useValue: {} },
+        // ngOnDestroy runs on TestBed teardown and calls cleanupAll()
+        {
+          provide: PluginCleanupService,
+          useValue: jasmine.createSpyObj('PluginCleanupService', ['cleanupAll']),
+        },
         { provide: Store, useValue: {} },
         { provide: SnackService, useValue: {} },
       ],
@@ -175,6 +189,17 @@ describe('PluginService uploaded translations round-trip', () => {
   beforeEach(() => {
     configure();
   });
+
+  // A restart is a page reload: ngOnDestroy never runs, and it would clear the
+  // plugin cache this restart has to read back. Call before the first inject().
+  const keepStoredDataOnRestart = (): void => {
+    TestBed.configureTestingModule({ teardown: { destroyAfterEach: false } });
+  };
+
+  const restart = (): void => {
+    TestBed.resetTestingModule();
+    configure();
+  };
 
   // Does not touch the cache — registration happens in memory during the upload.
   // Kept because it pins the shape users report: it works until you restart.
@@ -201,11 +226,11 @@ describe('PluginService uploaded translations round-trip', () => {
   // and registration — so removing the cache-to-i18n handoff anywhere along it fails
   // here, not just a broken write.
   it('still translates after a restart, via the real startup path', async () => {
+    keepStoredDataOnRestart();
     await TestBed.inject(PluginService).loadPluginFromZip(pluginZip({ en: EN, de: DE }));
 
-    // "Restart": tear down every service instance, keep the stored data.
-    TestBed.resetTestingModule();
-    configure();
+    // "Restart": drop every service instance, keep the stored data.
+    restart();
 
     const i18n = TestBed.inject(PluginI18nService);
     // Nothing is registered until startup reads the cache back.
@@ -217,6 +242,24 @@ describe('PluginService uploaded translations round-trip', () => {
     expect(i18n.translate(PLUGIN_ID, 'GREETING')).toBe('Hallo');
     i18n.setCurrentLanguage('en');
     expect(i18n.translate(PLUGIN_ID, 'GREETING')).toBe('Hello');
+  });
+
+  // Startup and a plugin view opened early both call initializePlugins(). A second
+  // run re-discovered the plugin, reset it to "not loaded" and ran its code again;
+  // an open iframe view's API calls were silently dropped during that window.
+  it('loads an uploaded plugin once when startup and a plugin view initialize concurrently', async () => {
+    keepStoredDataOnRestart();
+    await TestBed.inject(PluginService).loadPluginFromZip(pluginZip({ en: EN }));
+    restart();
+    const service = TestBed.inject(PluginService);
+    const runner = TestBed.inject(PluginRunner) as jasmine.SpyObj<PluginRunner>;
+
+    const startupInit = service.initializePlugins();
+    await service.initializePlugins(); // the plugin view's call
+    await startupInit;
+
+    expect(service.getPluginIndexHtml(PLUGIN_ID)).toBeTruthy();
+    expect(runner.loadPlugin).toHaveBeenCalledTimes(1);
   });
 
   it('never persists a language whose json cannot be parsed', async () => {

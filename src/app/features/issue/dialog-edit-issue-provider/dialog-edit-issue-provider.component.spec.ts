@@ -26,6 +26,7 @@ import {
   saveOAuthTokens,
 } from '../../../plugins/oauth/plugin-oauth-token-store';
 import { GOOGLE_CALENDAR_PLUGIN_ID } from '../../../plugins/oauth/plugin-oauth-token-key.util';
+import { CertTrustService } from '../cert-trust.service';
 
 describe('DialogEditIssueProviderComponent', () => {
   let fixture: ComponentFixture<DialogEditIssueProviderComponent> | undefined;
@@ -33,6 +34,7 @@ describe('DialogEditIssueProviderComponent', () => {
   let beforeClosed$: Subject<void>;
   let pluginBridge: jasmine.SpyObj<PluginBridgeService>;
   let store: jasmine.SpyObj<Store>;
+  let certTrust: jasmine.SpyObj<CertTrustService>;
   let cleanupPending: Promise<void> = Promise.resolve();
 
   const GOOGLE_PROVIDER_KEY = `plugin:${GOOGLE_CALENDAR_PLUGIN_ID}` as IssueProviderKey;
@@ -76,6 +78,42 @@ describe('DialogEditIssueProviderComponent', () => {
       pollIntervalMs: 0,
       issueStrings: { singular: 'Issue', plural: 'Issues' },
       useAgendaView: true,
+    }) as unknown as RegisteredPluginIssueProvider;
+
+  const createCaldavProvider = (): RegisteredPluginIssueProvider =>
+    ({
+      pluginId: 'caldav-issue-provider',
+      registeredKey: 'CALDAV',
+      definition: {
+        configFields: [{ key: 'resourceName', type: 'input', label: 'Calendar' }],
+        issueDisplay: [],
+        getHeaders: () => ({}),
+        updateIssue: () => Promise.resolve(),
+        fieldMappings: [
+          {
+            taskField: 'title',
+            issueField: 'summary',
+            defaultDirection: 'both',
+            toIssueValue: (v: unknown) => v,
+            toTaskValue: (v: unknown) => v,
+          },
+          {
+            taskField: 'dueDay',
+            issueField: 'dtstart',
+            defaultDirection: 'both',
+            isPullOnly: true,
+            toIssueValue: (v: unknown) => v,
+            toTaskValue: (v: unknown) => v,
+          },
+        ],
+      },
+      name: 'CalDAV Todo',
+      humanReadableName: 'CalDAV',
+      icon: 'caldav',
+      pollIntervalMs: 600000,
+      issueStrings: { singular: 'Task', plural: 'Tasks' },
+      useAgendaView: false,
+      defaultAutoAddToBacklog: true,
     }) as unknown as RegisteredPluginIssueProvider;
 
   const createIssueProvider = (
@@ -136,6 +174,10 @@ describe('DialogEditIssueProviderComponent', () => {
     beforeClosed$ = new Subject<void>();
     pluginBridge = bridge as jasmine.SpyObj<PluginBridgeService>;
     store = jasmine.createSpyObj<Store>('Store', ['dispatch', 'select', 'pipe']);
+    certTrust = jasmine.createSpyObj<CertTrustService>('CertTrustService', [
+      'setPendingConfig',
+    ]);
+    certTrust.setPendingConfig.and.resolveTo();
 
     const pluginRegistry = jasmine.createSpyObj<PluginIssueProviderRegistryService>(
       'PluginIssueProviderRegistryService',
@@ -212,6 +254,7 @@ describe('DialogEditIssueProviderComponent', () => {
         },
         { provide: TaskService, useValue: { allTasks$: of([]) } },
         { provide: TagService, useValue: { tagsNoMyDayAndNoList$: of([]) } },
+        { provide: CertTrustService, useValue: certTrust },
       ],
     })
       // Render nothing: we only exercise the component logic, not the
@@ -239,6 +282,131 @@ describe('DialogEditIssueProviderComponent', () => {
   afterEach(async () => {
     fixture?.destroy();
     await Promise.all(tokenStoreKeys.map((key) => deleteOAuthTokens(key)));
+  });
+
+  describe('auto import default for a new provider (#8275)', () => {
+    it('is on for CalDAV, but inert until a default project is chosen', async () => {
+      await setup({
+        data: { issueProviderKey: 'CALDAV' },
+        pluginProvider: createCaldavProvider(),
+      });
+
+      expect(component.model.isAutoAddToBacklog).toBe(true);
+      expect(component.model.defaultProjectId).toBeNull();
+    });
+
+    it('stays off for other built-in providers', () => {
+      expect(component.model.isAutoAddToBacklog).toBe(false);
+    });
+  });
+
+  describe('new provider of a migrated key', () => {
+    it('seeds the legacy fields released clients validate (OpenProject)', async () => {
+      const key = 'OPEN_PROJECT' as IssueProviderKey;
+      await setup({
+        data: { issueProviderKey: key },
+        pluginProvider: createProvider(key, 'open-project-issue-provider'),
+      });
+      expect(component.model as Record<string, unknown>).toEqual(
+        jasmine.objectContaining({
+          issueProviderKey: 'OPEN_PROJECT',
+          pluginId: 'open-project-issue-provider',
+          host: null,
+          projectId: null,
+          token: null,
+          filterUsername: null,
+          isShowTimeTrackingDialog: false,
+          isShowTimeTrackingDialogForEachSubTask: false,
+          isTransitionIssuesEnabled: false,
+          isSetProgressOnTaskDone: false,
+        }),
+      );
+    });
+
+    it('seeds the legacy fields released clients validate (CalDAV)', async () => {
+      await setup({
+        data: { issueProviderKey: 'CALDAV' },
+        pluginProvider: createCaldavProvider(),
+      });
+      expect(component.model as Record<string, unknown>).toEqual(
+        jasmine.objectContaining({
+          issueProviderKey: 'CALDAV',
+          pluginId: 'caldav-issue-provider',
+          caldavUrl: null,
+          resourceName: null,
+          username: null,
+          password: null,
+          categoryFilter: null,
+        }),
+      );
+    });
+
+    it('mirrors the CalDAV opt-ins into the legacy fields on save', async () => {
+      await setup({
+        data: {
+          issueProvider: {
+            id: 'cd1',
+            isEnabled: true,
+            issueProviderKey: 'CALDAV',
+            pluginId: 'caldav-issue-provider',
+            twoWaySync: { deleteOnServer: true, createOnServer: true },
+            pluginConfig: { isDeleteOnServer: false, isAutoCreateIssues: false },
+          } as unknown as IssueProvider,
+        },
+        pluginProvider: createCaldavProvider(),
+      });
+      component.submit(true);
+      const action = store.dispatch.calls.mostRecent().args[0] as unknown as {
+        issueProvider: { changes: Record<string, unknown> };
+      };
+      expect(action.issueProvider.changes['twoWaySync']).toEqual(
+        jasmine.objectContaining({ deleteOnServer: false, createOnServer: false }),
+      );
+    });
+
+    it('offers only pull directions for a pull-only field mapping', async () => {
+      await setup({
+        data: { issueProviderKey: 'CALDAV' },
+        pluginProvider: createCaldavProvider(),
+      });
+      const pluginConfig = (component.model as Record<string, unknown>)[
+        'pluginConfig'
+      ] as Record<string, unknown>;
+      // a push default of a pull-only mapping is normalized
+      expect(pluginConfig['twoWaySync']).toEqual({ title: 'both', dueDay: 'pullOnly' });
+      const twoWaySection = (component.fields as { fieldGroup?: unknown[] }[]).find(
+        (f) =>
+          (f as { props?: { label?: string } }).props?.label ===
+          T.F.ISSUE.TWO_WAY_SYNC.SECTION,
+      )!;
+      const options = (key: string): string[] =>
+        (
+          twoWaySection.fieldGroup as {
+            key: string;
+            props: { options: { value: string }[] };
+          }[]
+        )
+          .find((f) => f.key === key)!
+          .props.options.map((o) => o.value);
+      expect(options('pluginConfig.twoWaySync.title')).toEqual([
+        'off',
+        'pullOnly',
+        'pushOnly',
+        'both',
+      ]);
+      expect(options('pluginConfig.twoWaySync.dueDay')).toEqual(['off', 'pullOnly']);
+    });
+
+    it('adds no legacy fields to other plugin providers', async () => {
+      await setup({
+        data: { issueProviderKey: OTHER_PROVIDER_KEY },
+        pluginProvider: createProvider(OTHER_PROVIDER_KEY, 'other-provider'),
+      });
+      expect((component.model as Record<string, unknown>)['host']).toBeUndefined();
+      expect(
+        (component.model as Record<string, unknown>)['isTransitionIssuesEnabled'],
+      ).toBeUndefined();
+    });
   });
 
   describe('formlyModelChange (#8777 infinite rebuild-loop guard)', () => {
@@ -274,7 +442,7 @@ describe('DialogEditIssueProviderComponent', () => {
   });
 
   describe('customCfgCmpSave', () => {
-    // Custom cfg components (Jira/OpenProject/Nextcloud-Deck) emit PARTIAL config
+    // Custom cfg components (Jira/Nextcloud-Deck) emit PARTIAL config
     // updates, so this path must still merge to preserve omitted keys.
     it('merges partial pluginConfig updates, preserving omitted keys', () => {
       component.model = {
@@ -480,6 +648,32 @@ describe('DialogEditIssueProviderComponent', () => {
       beforeClosed$.next();
       await cleanupPending;
       expect(await loadOAuthTokens('other-provider__oauth')).toBe('connected-credential');
+    });
+  });
+
+  describe('certificate trust for the config under test (#11097)', () => {
+    it('trusts the unsaved config before sending the test request', async () => {
+      const issueService = TestBed.inject(IssueService) as jasmine.SpyObj<IssueService>;
+      let resolveTrust!: () => void;
+      certTrust.setPendingConfig.and.returnValue(
+        new Promise<void>((resolve) => (resolveTrust = resolve)),
+      );
+      issueService.testConnection.and.resolveTo(true);
+
+      const done = component.testConnection();
+      await Promise.resolve();
+
+      expect(certTrust.setPendingConfig).toHaveBeenCalledWith(component, component.model);
+      expect(issueService.testConnection).not.toHaveBeenCalled();
+      resolveTrust();
+      await done;
+      expect(issueService.testConnection).toHaveBeenCalled();
+    });
+
+    it('stops trusting the config when the dialog closes', () => {
+      beforeClosed$.next();
+
+      expect(certTrust.setPendingConfig).toHaveBeenCalledWith(component, null);
     });
   });
 

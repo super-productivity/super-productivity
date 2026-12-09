@@ -47,6 +47,7 @@ import { SwipeDirective } from '../../ui/swipe-gesture/swipe.directive';
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
 import { TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../t.const';
+import { EdgeSwipeOpenDetector } from './edge-swipe-open';
 
 // 56px = 24px icon + 16px (var(--s2)) padding on each side, so the left-aligned
 // nav icons sit centered in the collapsed rail.
@@ -60,6 +61,8 @@ const INITIAL_ENTER_ANIMATION_DURATION_MS = 425;
 // buffer is what keeps it from firing before the width has settled and clipping
 // the last of the collapse; the two numbers have to move together.
 const SIDENAV_WIDTH_ANIMATION_DURATION_MS = 425;
+/** Where requestIdleCallback is missing (iOS WKWebView): after boot settles. */
+const MOBILE_NAV_PRERENDER_FALLBACK_DELAY_MS = 2000;
 
 /**
  * The element at a point, looking through tooltips: one shown by a button the
@@ -110,6 +113,7 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
   private _multiDrag = inject(TaskMultiDragService);
   private _externalDragService = inject(ScheduleExternalDragService);
   private _pointerUpSubscription: Subscription | null = null;
+  private _removeEdgeSwipeListeners: (() => void) | null = null;
 
   // Use service's computed signal directly
   readonly config = this._sideNavConfigService.navConfig;
@@ -135,11 +139,15 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
   readonly isMobileNavOpen = computed(
     () => this.isMobile() && this.showMobileMenuOverlay(),
   );
-  // Sticky: once opened, the mobile drawer is hidden rather than destroyed, so
-  // later opens skip rebuilding every nav row (#10820). Boot still skips it.
+  // Set once the main thread is idle after the nav data has loaded.
+  private readonly _isIdlePrerendered = signal(false);
+  // Sticky: once rendered, the mobile drawer is hidden rather than destroyed, so
+  // later opens skip rebuilding every nav row (#10820). Boot skips it, but it is
+  // built hidden while idle afterwards: otherwise the first tap after each app
+  // start creates every row inside the tap (#10820).
   readonly isMobileNavRendered = linkedSignal<boolean, boolean>({
-    source: this.isMobileNavOpen,
-    computation: (isOpen, previous) => isOpen || !!previous?.value,
+    source: () => this.isMobileNavOpen() || this._isIdlePrerendered(),
+    computation: (isRendered, previous) => isRendered || !!previous?.value,
   });
   // True during the drawer's enter animation. Swipe is off so the touch from the
   // toggle button is not captured as a swipe, and taps are ignored so repeated
@@ -198,6 +206,23 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       }
     });
 
+    effect((onCleanup) => {
+      if (!this.isMobile() || !this.isDataLoaded() || this.isMobileNavRendered()) {
+        return;
+      }
+      const prerender = (): void => this._isIdlePrerendered.set(true);
+      if (typeof requestIdleCallback === 'function') {
+        const handle = requestIdleCallback(prerender);
+        onCleanup(() => cancelIdleCallback(handle));
+      } else {
+        const handle = window.setTimeout(
+          prerender,
+          MOBILE_NAV_PRERENDER_FALLBACK_DELAY_MS,
+        );
+        onCleanup(() => window.clearTimeout(handle));
+      }
+    });
+
     // Lets app-level overlays (onboarding tips) step aside while the menu is open.
     effect(() => {
       this._layoutService.isMobileSideNavOpen.set(
@@ -246,10 +271,20 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       }
     });
 
+    // LayoutService is root-provided and outlives this component, which is
+    // destroyed and rebuilt when focus mode opens/closes. Only presses made
+    // after construction count, otherwise the last one replays on every rebuild.
+    const initialFocusTrigger = untracked(() =>
+      this._layoutService.focusSideNavTrigger(),
+    );
+    const initialModeTrigger = untracked(() =>
+      this._layoutService.toggleSideNavModeTrigger(),
+    );
+
     // Listen for focus trigger from LayoutService
     effect(() => {
       const trigger = this._layoutService.focusSideNavTrigger();
-      if (trigger > 0) {
+      if (trigger > initialFocusTrigger) {
         // Small delay to ensure DOM is ready
         window.setTimeout(() => {
           this.toggleNavFocus();
@@ -259,7 +294,7 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
 
     effect(() => {
       const trigger = this._layoutService.toggleSideNavModeTrigger();
-      if (trigger > 0) {
+      if (trigger > initialModeTrigger) {
         untracked(() => {
           if (!this.isMobile()) this.toggleSideNavMode();
         });
@@ -318,6 +353,9 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       this._pointerUpSubscription.unsubscribe();
       this._pointerUpSubscription = null;
     }
+
+    this._removeEdgeSwipeListeners?.();
+    this._removeEdgeSwipeListeners = null;
   }
 
   ngAfterViewInit(): void {
@@ -325,6 +363,37 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
     this._pointerUpSubscription = this._dragDropRegistry.pointerUp.subscribe((event) => {
       this._handlePointerUp(event);
     });
+    this._initEdgeSwipeOpen();
+  }
+
+  /**
+   * Swiping left from the right screen edge opens the mobile drawer, which
+   * slides in from that edge (#4464). Passive capture listeners: they only
+   * observe, and claim the touchstart before a task's swipe-block sees it.
+   */
+  private _initEdgeSwipeOpen(): void {
+    const detector = new EdgeSwipeOpenDetector({
+      getViewportWidth: () => window.innerWidth,
+      isEnabled: () => this.isMobile() && !this.showMobileMenuOverlay(),
+      onOpen: () => {
+        if (!this.showMobileMenuOverlay()) this.toggleMobileNav();
+      },
+    });
+    const opts: AddEventListenerOptions = { capture: true, passive: true };
+    const listeners: [keyof DocumentEventMap, (e: TouchEvent) => void][] = [
+      ['touchstart', detector.onTouchStart],
+      ['touchmove', detector.onTouchMove],
+      ['touchend', detector.onTouchEnd],
+      ['touchcancel', detector.onTouchCancel],
+    ];
+    for (const [type, fn] of listeners) {
+      document.addEventListener(type, fn as EventListener, opts);
+    }
+    this._removeEdgeSwipeListeners = () => {
+      for (const [type, fn] of listeners) {
+        document.removeEventListener(type, fn as EventListener, opts);
+      }
+    };
   }
 
   onNavKeyDown(event: KeyboardEvent): void {
@@ -413,8 +482,11 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       else window.history.replaceState(args.state, args.title);
     }
 
-    // Mobile menu is visible but still has state in history - restore it
-    else window.history.back();
+    // Mobile menu is hidden but still has state in history - restore it.
+    // Not while a navigation is in flight (e.g. a nav tap closed the menu): the
+    // popstate would cancel that navigation and drop the tap. The leftover
+    // entry costs one extra back press.
+    else if (!this._router.currentNavigation()) window.history.back();
   }
 
   toggleSideNavMode(): void {
@@ -784,16 +856,11 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       if (tagId === TODAY_TAG.id) {
         this._taskService.addToToday(draggedTask);
       } else {
-        if (!draggedTask.tagIds.includes(tagId!)) {
-          // tag not yet assigned to task, add it
-          this._taskService.updateTags(draggedTask, [...draggedTask.tagIds, tagId!]);
-        } else {
-          // tag already assigned to task, remove it
-          this._taskService.updateTags(
-            draggedTask,
-            draggedTask.tagIds.filter((t) => t !== tagId),
-          );
-        }
+        // add the tag if not yet assigned, otherwise remove it
+        const newTagIds = draggedTask.tagIds.includes(tagId!)
+          ? draggedTask.tagIds.filter((t) => t !== tagId)
+          : [...draggedTask.tagIds, tagId!];
+        this._taskService.updateTags(draggedTask, newTagIds);
       }
     }
 

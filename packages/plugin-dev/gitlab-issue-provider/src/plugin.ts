@@ -56,7 +56,6 @@ interface GitlabConfig {
   token?: string;
   gitlabBaseUrl?: string;
   scope?: GitlabScope;
-  filterUsername?: string;
   filter?: string;
   isSubmitWorklogOnFinishDay?: boolean;
 }
@@ -93,9 +92,6 @@ interface GitlabApiNote {
 interface GitlabTimeStats {
   total_time_spent?: number | null;
 }
-
-const hasProject = (cfg: GitlabConfig): cfg is GitlabConfig & { project: string } =>
-  !!cfg.project;
 
 const assertProject = (cfg: GitlabConfig): string => {
   if (!cfg.project) {
@@ -174,17 +170,26 @@ const mapNote = (note: GitlabApiNote): PluginIssueComment => ({
   avatarUrl: note.author?.avatar_url,
 });
 
-const getPage = async <T>(url: string, page: number, http: PluginHttp): Promise<T[]> => {
+const getPage = async <T>(
+  url: string,
+  page: number,
+  http: PluginHttp,
+  extraParams: Record<string, string> = {},
+): Promise<T[]> => {
   const res = await http.get<T[]>(url, {
-    params: { per_page: String(PER_PAGE), page: String(page) },
+    params: { ...extraParams, per_page: String(PER_PAGE), page: String(page) },
   });
   return Array.isArray(res) ? res : [];
 };
 
-const getAllPages = async <T>(url: string, http: PluginHttp): Promise<T[]> => {
+const getAllPages = async <T>(
+  url: string,
+  http: PluginHttp,
+  extraParams: Record<string, string> = {},
+): Promise<T[]> => {
   const all: T[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const batch = await getPage<T>(url, page, http);
+    const batch = await getPage<T>(url, page, http, extraParams);
     all.push(...batch);
     if (batch.length < PER_PAGE) {
       break;
@@ -251,13 +256,6 @@ registerIssueProvider({
       advanced: true,
     },
     {
-      key: 'filterUsername',
-      type: 'input',
-      label: t('CFG.FILTER_USER'),
-      description: t('CFG.FILTER_USER_DESC'),
-      advanced: true,
-    },
-    {
       key: 'filter',
       type: 'input',
       label: t('CFG.FILTER'),
@@ -296,18 +294,29 @@ registerIssueProvider({
     const url = issueApiUrl(cfg, issueId);
     const issue = await http.get<GitlabApiIssue>(url);
     // Always loaded (incl. system notes): user_notes_count excludes system notes.
-    const notes = await getAllPages<GitlabApiNote>(`${url}/notes`, http);
+    // GitLab returns notes newest first; the host shows comments oldest first and
+    // treats the last one as "Last comment" (#5911).
+    const notes = await getAllPages<GitlabApiNote>(`${url}/notes`, http, {
+      order_by: 'created_at',
+      sort: 'asc',
+    });
     return { ...mapIssue(issue), comments: notes.map(mapNote) };
   },
 
   getIssueLink(issueId: string, config: Record<string, unknown>): string {
     const cfg = asConfig<GitlabConfig>(config);
-    if (!hasProject(cfg)) {
+    // 'group/repo#123' links to the issue's own project, so a numeric project ID in the
+    // config still yields a path URL; legacy '#123' or '123' falls back to the config.
+    const id = issueId.toString();
+    const hashIndex = id.lastIndexOf('#');
+    const project = (id.slice(0, Math.max(hashIndex, 0)) || cfg.project || '').replace(
+      /%2F/gi,
+      '/',
+    );
+    if (!project) {
       return '';
     }
-    // 'project/repo#123' or '#123' -> '123'
-    const iid = issueId.toString().replace(/^.*#/, '');
-    return `${getBaseUrl(cfg)}${cfg.project}/-/issues/${iid}`;
+    return `${getBaseUrl(cfg)}${project}/-/issues/${id.slice(hashIndex + 1)}`;
   },
 
   async testConnection(
