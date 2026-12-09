@@ -231,7 +231,7 @@ describe('LocalRestApiTaskRoutesService', () => {
     describe('trackingOnOtherDevice', () => {
       const setRemote = (
         state: 'tracking' | 'stopped',
-        opts: { isStale?: boolean } = {},
+        opts: { isStale?: boolean; reason?: 'idle' } = {},
       ): void => {
         remoteSessionView.set({
           session: {
@@ -240,6 +240,7 @@ describe('LocalRestApiTaskRoutesService', () => {
               sessionId: 's1',
               seq: 1,
               state,
+              reason: opts.reason,
               taskId: 'remote-task',
               sinceTs: 1000,
               deviceLabel: 'Android',
@@ -268,14 +269,32 @@ describe('LocalRestApiTaskRoutesService', () => {
           taskId: 'remote-task',
           deviceLabel: 'Android',
           sinceTs: 1000,
+          isPausedForIdle: false,
         });
+      });
+
+      // The idle dialog there may still credit the gap to the task; tracking
+      // here meanwhile would count the same time twice.
+      it('reports a session the other device paused for idle', async () => {
+        setRemote('stopped', { reason: 'idle' });
+        expect((await getStatusBody()).trackingOnOtherDevice).toEqual({
+          taskId: 'remote-task',
+          deviceLabel: 'Android',
+          sinceTs: 1000,
+          isPausedForIdle: true,
+        });
+      });
+
+      it('is null when the idle-paused session is stale', async () => {
+        setRemote('stopped', { reason: 'idle', isStale: true });
+        expect((await getStatusBody()).trackingOnOtherDevice).toBeNull();
       });
 
       it('is null when no other device is tracking', async () => {
         expect((await getStatusBody()).trackingOnOtherDevice).toBeNull();
       });
 
-      it('is null when the other device stopped or paused', async () => {
+      it('is null when the other device stopped', async () => {
         setRemote('stopped');
         expect((await getStatusBody()).trackingOnOtherDevice).toBeNull();
       });

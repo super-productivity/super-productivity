@@ -16,6 +16,7 @@ import { isValidDBDateStr } from '../../util/get-db-date-str';
 import { IssueLog } from '../../core/log';
 import { LocalRestApiFeatureBridgeService } from './local-rest-api-feature-bridge.service';
 import { TrackingPresenceService } from '../tracking-presence/tracking-presence.service';
+import { getTrackingOnOtherDevice } from '../tracking-presence/get-tracking-on-other-device.util';
 import { LocalRestApiFeatureRoutes } from '../../core/electron/local-rest-api-feature-routes';
 import {
   createErrorResponse,
@@ -472,28 +473,10 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
       // The logical day (start-of-next-day setting), so clients writing
       // `dueDay` mean the same day as Today.
       todayStr: this._dateService.todayStr(),
-      trackingOnOtherDevice: this._getTrackingOnOtherDevice(),
+      trackingOnOtherDevice: getTrackingOnOtherDevice(
+        this._trackingPresence.remoteSessionView(),
+      ),
     });
-  }
-
-  /**
-   * The session another device is live-tracking (SuperSync presence), so
-   * clients that start tracking on their own (e.g. Parallel Code) can leave
-   * it alone instead of taking it over. Null while this device tracks, when
-   * the other device stopped or paused, or once its session went stale — a
-   * stale session must not block tracking here forever.
-   */
-  private _getTrackingOnOtherDevice(): {
-    taskId: string | null;
-    deviceLabel: string;
-    sinceTs: number;
-  } | null {
-    const view = this._trackingPresence.remoteSessionView();
-    const p = view?.session.payload;
-    if (!view || view.isStale || p?.state !== 'tracking') {
-      return null;
-    }
-    return { taskId: p.taskId, deviceLabel: p.deviceLabel, sinceTs: p.sinceTs };
   }
 
   private async _handleGetCurrentTask(
