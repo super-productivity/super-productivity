@@ -118,8 +118,10 @@ import { PlainspaceMember } from '../../../issue/providers/plainspace/plainspace
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../../../util/dialog-auto-focus';
 
 // At most three short names fit before the "all tags" arrow at the menu's
-// width; with longer names fewer show (see `.tag-chips`).
+// width; with longer names fewer show (see `.tag-chips`). The touch menu runs
+// the screen's width, so it offers more; those that don't fit stay hidden.
 const QUICK_TAG_COUNT = 3;
+const QUICK_TAG_COUNT_TOUCH = 6;
 
 /** quickAccessBtnClick's items: today, tomorrow, first day of next week. */
 type QuickDateItem = 1 | 2 | 3;
@@ -266,6 +268,8 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   );
   toggleTagList = this._tagService.tagsNoMyDayAndNoListInTreeOrder;
   quickTags: { tag: Tag; isEmojiIcon: boolean }[] = [];
+  /** Every tag is a chip already: offer to add one where a chip would go next. */
+  isEveryTagQuick: boolean = false;
   projectFolderMap = computed(() => this._menuTreeService.projectFolderMap());
   tagFolderMap = computed(() => this._menuTreeService.tagFolderMap());
 
@@ -307,11 +311,14 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
 
   ngOnInit(): void {
     // Picked once per open: chips that re-sorted on toggle would jump under the pointer.
+    const allTags = this.toggleTagList();
     this.quickTags = getQuickTags(
-      this.toggleTagList(),
+      allTags,
       this.task.tagIds,
-      QUICK_TAG_COUNT,
+      isTouchActive() ? QUICK_TAG_COUNT_TOUCH : QUICK_TAG_COUNT,
     ).map((tag) => ({ tag, isEmojiIcon: !!tag.icon && isSingleEmoji(tag.icon) }));
+    this.isEveryTagQuick =
+      this.quickTags.length > 0 && this.quickTags.length === allTags.length;
     // The weekday in the UI language: under ISO 8601 the locale is `sv`.
     const locale = this._dateTimeFormatService.currentLocale();
     const textLocale = this._dateTimeFormatService.textLocale();
@@ -433,7 +440,12 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
             'var(--card-border-radius) var(--card-border-radius) 0 0';
           menuPanel.style.maxHeight = '85vh';
           // Clear of the home indicator / gesture bar on edge-to-edge screens.
+          // A little air above the first row, now that it meets the screen's
+          // edge; side insets for a phone in landscape.
+          menuPanel.style.paddingTop = 'var(--s-half)';
           menuPanel.style.paddingBottom = 'var(--safe-area-bottom, 0px)';
+          menuPanel.style.paddingLeft = 'var(--safe-area-left, 0px)';
+          menuPanel.style.paddingRight = 'var(--safe-area-right, 0px)';
           menuPanel.style.animation = 'none';
           menuPanel.style.transform = 'translateY(24px)';
           menuPanel.style.opacity = '0';

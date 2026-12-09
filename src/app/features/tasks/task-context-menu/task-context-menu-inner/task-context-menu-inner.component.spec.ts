@@ -490,8 +490,8 @@ describe('TaskContextMenuInnerComponent', () => {
     it('shows one divider between groups when a group is empty', fakeAsync(() => {
       openMenu();
 
-      // the quick rows' divider and three between the groups
-      expect(shownDividers().length).toBe(4);
+      // the quick rows' divider and two between the groups
+      expect(shownDividers().length).toBe(3);
       expectDividersBetweenItems();
       expect(shownItemBefore(T.F.TASK.CMP.MARK_WONT_DO)?.classList).toContain(
         'mat-divider',
@@ -514,7 +514,7 @@ describe('TaskContextMenuInnerComponent', () => {
         T.F.TASK.CMP.MARK_WONT_DO,
         T.F.TASK.CMP.DELETE,
       ]);
-      expect(shownDividers().length).toBe(4);
+      expect(shownDividers().length).toBe(3);
       expectDividersBetweenItems();
       closeMenus();
     }));
@@ -657,9 +657,10 @@ describe('TaskContextMenuInnerComponent', () => {
     it("offers the task's own tags first as chips that toggle in an open menu", fakeAsync(() => {
       openMenu({ tagIds: ['tag-a'] });
 
+      // the toggles; an "add tag" chip follows when every tag is one
       const chips = Array.from(
         document.querySelectorAll<HTMLButtonElement>(
-          '.cdk-overlay-container .tag-chips button',
+          '.cdk-overlay-container .tag-chips button[aria-pressed]',
         ),
       );
       expect(chips.map((chip) => chip.textContent?.trim())).toEqual(['Tag A', 'Tag B']);
@@ -727,7 +728,7 @@ describe('TaskContextMenuInnerComponent', () => {
 
       const tagLine = document.querySelector('.cdk-overlay-container .tag-line')!;
       const chips = Array.from(
-        tagLine.querySelectorAll<HTMLButtonElement>('.tag-chips button'),
+        tagLine.querySelectorAll<HTMLButtonElement>('.tag-chips button[aria-pressed]'),
       );
       expect(chips.length).toBe(2);
       expect(chips[1].offsetTop).toBeGreaterThan(chips[0].offsetTop);
@@ -738,6 +739,16 @@ describe('TaskContextMenuInnerComponent', () => {
         new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
       );
       expect(document.activeElement).toBe(chips[0]);
+      closeMenus();
+    }));
+
+    it('offers to add a tag after the chips once every tag is one', fakeAsync(() => {
+      openMenu({ tagIds: ['tag-a'] });
+
+      const titles = Array.from(
+        document.querySelectorAll('.cdk-overlay-container .tag-chips .tag-chip-title'),
+      ).map((el) => el.textContent?.trim());
+      expect(titles).toEqual(['Tag A', 'Tag B', T.F.TAG.TTL.ADD_NEW_TAG]);
       closeMenus();
     }));
 

@@ -198,6 +198,25 @@
             </span>
           </button>
         }
+        @if (isEveryTagQuick) {
+          <!-- Every tag is a chip already: a new one is the next useful option. -->
+          <button
+            #addMoreTagBtn
+            type="button"
+            (click)="openAddNewTag()"
+          >
+            <span
+              class="tag-chip"
+              matRipple
+              [matRippleTrigger]="addMoreTagBtn"
+            >
+              <mat-icon aria-hidden="true">add</mat-icon>
+              <span class="tag-chip-title">{{
+                T.F.TAG.TTL.ADD_NEW_TAG | translate
+              }}</span>
+            </span>
+          </button>
+        }
       </div>
       <button
         #tagMenuTrigger="matMenuTrigger"
@@ -287,8 +306,6 @@
       <span class="key-i">{{ kb.togglePlay }}</span>
     </button>
   }
-
-  <mat-divider></mat-divider>
 
   <!-- The detail panel has its own Add subtask, estimate and tags (#11293). -->
   @if (isAdvancedControls() && !task.parentId && !task.isDone && !isInDetailPanel) {
