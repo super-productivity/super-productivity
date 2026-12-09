@@ -7,10 +7,11 @@ import {
 import { IssueProviderPlainspace } from '../../issue.model';
 import { ISSUE_PROVIDER_COMMON_FORM_FIELDS } from '../../common-issue-form-stuff.const';
 import { PlainspaceCfg } from './plainspace.model';
+import { PLAINSPACE_DEFAULT_HOST } from './plainspace-host.util';
 
 export const DEFAULT_PLAINSPACE_CFG: PlainspaceCfg = {
   isEnabled: false,
-  host: 'https://plainspace.org',
+  host: PLAINSPACE_DEFAULT_HOST,
   spaceId: null,
   token: null,
   isAutoPoll: true,

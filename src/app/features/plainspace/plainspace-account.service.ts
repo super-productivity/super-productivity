@@ -10,8 +10,10 @@ import { PlainspaceConnectionStateService } from '../issue/providers/plainspace/
 import { IssueProviderPlainspace } from '../issue/issue.model';
 import { IssueProviderActions } from '../issue/store/issue-provider.actions';
 import { selectAll as selectAllIssueProviders } from '../issue/store/issue-provider.selectors';
-
-const DEFAULT_HOST = 'https://plainspace.org';
+import {
+  PLAINSPACE_DEFAULT_HOST,
+  isSamePlainspaceHost,
+} from '../issue/providers/plainspace/plainspace-host.util';
 
 /**
  * Why a connect attempt ended. `aborted` means the user disconnected while the
@@ -68,7 +70,7 @@ export class PlainspaceAccountService {
    */
   async connect(
     token: string,
-    host: string = DEFAULT_HOST,
+    host: string = PLAINSPACE_DEFAULT_HOST,
     replacedToken?: string | null,
     sameAccountTokens: readonly string[] = [],
   ): Promise<PlainspaceConnectResult> {
@@ -108,7 +110,9 @@ export class PlainspaceAccountService {
     // person on the same host; "Use a different token" may switch accounts,
     // and the same email on another host is a different account.
     const isSameAccount =
-      previous?.email === account.email && previous?.host === account.host;
+      !!previous &&
+      previous.email === account.email &&
+      isSamePlainspaceHost(previous.host, account.host);
     // Reconnecting one provider of another account (another host, or another
     // email on the same host) must not replace this device's saved account,
     // used by "Collaborate on Plainspace": its token is still valid.
@@ -137,12 +141,12 @@ export class PlainspaceAccountService {
     const account = this._account();
     const candidates = new Set(
       [
-        account?.host === host ? account.token : null,
+        account && isSamePlainspaceHost(account.host, host) ? account.token : null,
         ...providers
           .filter(
             (ip): ip is IssueProviderPlainspace => ip.issueProviderKey === 'PLAINSPACE',
           )
-          .filter((ip) => ip.host === host)
+          .filter((ip) => !!ip.host && isSamePlainspaceHost(ip.host, host))
           .map((ip) => ip.token),
       ].filter((t): t is string => !!t),
     );

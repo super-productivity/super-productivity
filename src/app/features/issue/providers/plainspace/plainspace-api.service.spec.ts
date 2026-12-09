@@ -316,6 +316,20 @@ describe('PlainspaceApiService', () => {
     expect(await p).toBe('https://plainspace.org/two');
   });
 
+  // A self-hosted host is often entered with a trailing slash.
+  it('builds no double slash from a host with a trailing slash', async () => {
+    const p = firstValueFrom(
+      service.getSpaceUrl$({ ...cfg, host: 'https://ps.example.com/', spaceId: 'p2' }),
+    );
+    httpMock.expectOne('https://ps.example.com/api/integration/me').flush({
+      email: 'a@b.c',
+      projects: [
+        { id: 'p2', name: 'Two', slug: 'two', memberDisplayName: 'Me', role: 'member' },
+      ],
+    });
+    expect(await p).toBe('https://ps.example.com/two');
+  });
+
   it('getSpaceUrl$ also matches the bound space by slug', async () => {
     const p = firstValueFrom(service.getSpaceUrl$({ ...cfg, spaceId: 'two' }));
     httpMock.expectOne(`${BASE}/me`).flush({

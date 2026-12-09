@@ -353,7 +353,13 @@ describe('PlainspaceAccountService', () => {
       { id: 'mine', issueProviderKey: 'PLAINSPACE', host: HOST, token: 'pat_mine' },
       { id: 'mine-2', issueProviderKey: 'PLAINSPACE', host: HOST, token: 'pat_mine' },
       { id: 'theirs', issueProviderKey: 'PLAINSPACE', host: HOST, token: 'pat_theirs' },
-      { id: 'dead', issueProviderKey: 'PLAINSPACE', host: HOST, token: 'pat_dead' },
+      // The same host, spelled differently in its provider settings.
+      {
+        id: 'dead',
+        issueProviderKey: 'PLAINSPACE',
+        host: 'https://Plainspace.org/',
+        token: 'pat_dead',
+      },
       {
         id: 'elsewhere',
         issueProviderKey: 'PLAINSPACE',

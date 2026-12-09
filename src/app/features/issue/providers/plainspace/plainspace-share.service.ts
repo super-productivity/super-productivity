@@ -10,6 +10,11 @@ import { ISSUE_PROVIDER_DEFAULT_COMMON_CFG } from '../../issue.const';
 import { PlainspaceApiService } from './plainspace-api.service';
 import { PlainspaceCfg } from './plainspace.model';
 import { DEFAULT_PLAINSPACE_CFG } from './plainspace-cfg-form.const';
+import {
+  PLAINSPACE_DEFAULT_HOST,
+  isPlainspaceHostValid,
+  plainspaceHostKey,
+} from './plainspace-host.util';
 import { SnackService } from '../../../../core/snack/snack.service';
 import { Log } from '../../../../core/log';
 import { T } from '../../../../t.const';
@@ -30,10 +35,6 @@ import {
   PlainspaceSpacePickerDialogComponent,
 } from '../../../plainspace/space-picker-dialog/plainspace-space-picker-dialog.component';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../../../util/dialog-auto-focus';
-
-const DEFAULT_HOST = DEFAULT_PLAINSPACE_CFG.host || 'https://plainspace.org';
-// The same instance however its provider spells it.
-const hostKey = (host: string): string => host.replace(/\/+$/, '').toLowerCase();
 
 /**
  * Provisions Plainspace sharing for a project: ensures the user is signed in,
@@ -252,18 +253,19 @@ export class PlainspaceShareService {
    * The hosts to connect to before any account exists: each instance an
    * existing Plainspace provider was set up with, e.g. a self-hosted one
    * (#12183), then plainspace.org. Self-hosted ones come first, so a
-   * self-hosted setup never silently connects to plainspace.org.
+   * self-hosted setup never silently connects to plainspace.org. A host that
+   * is no http(s) URL is skipped: it could not be connected to.
    */
   private async _configuredHosts(): Promise<string[]> {
     const providers = await firstValueFrom(this._store.select(selectAllIssueProviders));
     const hosts = new Map<string, string>();
     for (const ip of providers) {
       const host = ip.issueProviderKey === 'PLAINSPACE' ? ip.host?.trim() : null;
-      if (host && !hosts.has(hostKey(host))) {
-        hosts.set(hostKey(host), host);
+      if (host && isPlainspaceHostValid(host) && !hosts.has(plainspaceHostKey(host))) {
+        hosts.set(plainspaceHostKey(host), host);
       }
     }
-    hosts.delete(hostKey(DEFAULT_HOST));
-    return [...hosts.values(), DEFAULT_HOST];
+    hosts.delete(plainspaceHostKey(PLAINSPACE_DEFAULT_HOST));
+    return [...hosts.values(), PLAINSPACE_DEFAULT_HOST];
   }
 }

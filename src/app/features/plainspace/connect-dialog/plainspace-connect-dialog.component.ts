@@ -33,6 +33,11 @@ import {
   PlainspaceAuthApiService,
   PlainspaceAuthFailure,
 } from '../plainspace-auth-api.service';
+import {
+  PLAINSPACE_DEFAULT_HOST,
+  isPlainspaceHostValid,
+  plainspaceOrigin,
+} from '../../issue/providers/plainspace/plainspace-host.util';
 
 export interface PlainspaceConnectDialogData {
   host?: string | null;
@@ -133,7 +138,7 @@ export class PlainspaceConnectDialogComponent {
   });
 
   readonly T = T;
-  readonly host = signal(this._data?.host || 'https://plainspace.org');
+  readonly host = signal(this._data?.host || PLAINSPACE_DEFAULT_HOST);
   /**
    * The browser step lets a self-hosted instance be entered (#11070), unless
    * this reconnects one provider: its token belongs to that provider's host.
@@ -141,9 +146,8 @@ export class PlainspaceConnectDialogComponent {
   readonly isHostEditable = !this._data?.replacedToken;
   readonly hosts = this._data?.hosts ?? [];
   // Trailing slash stripped so we never produce a double slash.
-  private readonly _origin = computed(() => this.host().replace(/\/+$/, ''));
-  /** An absolute http(s) URL; anything else would resolve against the app. */
-  readonly isHostValid = computed(() => /^https?:\/\/[^/\s]+/i.test(this.host()));
+  private readonly _origin = computed(() => plainspaceOrigin(this.host()));
+  readonly isHostValid = computed(() => isPlainspaceHostValid(this.host()));
   // Deep link to the dedicated "from Super Productivity" onboarding flow, which
   // guides token creation — instead of dropping the user on the bare marketing
   // host.

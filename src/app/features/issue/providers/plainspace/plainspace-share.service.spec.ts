@@ -171,6 +171,8 @@ describe('PlainspaceShareService', () => {
       },
       { id: 'ip4', issueProviderKey: 'PLAINSPACE', host: 'https://PS.example.com:8443/' },
       { id: 'ip5', issueProviderKey: 'PLAINSPACE', host: 'http://10.0.0.5' },
+      // Not a URL this device could connect to.
+      { id: 'ip6', issueProviderKey: 'PLAINSPACE', host: 'ps.example.com' },
     ];
 
     await service.shareProjectOnPlainspace('p1', 'Proj');
