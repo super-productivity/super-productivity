@@ -437,8 +437,9 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   only ops whose payload is an `{ id, changes }` update. `moveToOtherProject`
   carries the full pre-move task, which would write the old `projectId` back.
 - **Aggregation:** an entity's conflicts (one per remote op) resolve together
-  as one patch of both full sides (`aggregateEntityConflict`). On the
-  whole-entity path they are still planned one remote op at a time, so a
+  as one patch of both full sides (`aggregateEntityConflict`). When the patch
+  is refused for any reason other than that no local field won (see "No
+  echo"), they are still planned one remote op at a time, so a
   local side can beat an older opaque op with a snapshot and lose to a newer
   op of the same task, which applies after the snapshot. The snapshot carries
   that winner's plain fields (`title`, `notes`) and so the post-batch value
@@ -480,7 +481,14 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   it keeps a delta), and a no-pending crossing
   (#9073) that the remote side won emits nothing; the winner's device
   patches. An echo is a new opaque row that can beat another device's pending
-  edit.
+  edit. When no local field won, the entity (of any type, NOTE included)
+  resolves by the one plan of all its conflicts, not by one plan per remote
+  op (#12367): alone, a conflict whose remote op predated the local side kept
+  the local side and re-sent a whole snapshot over that op's fields, e.g. a
+  done toggle older than the local rename that a later remote rename beat.
+  Residual: that plan is still a local win when the newest local op wrote no
+  field that won (only noise fields, or a clock that went back); its snapshot
+  then re-sends the local side whole, as before.
 - **Done toggles:** a patch carries the `doneOn` the task reducer derives
   (the op's timestamp, or a clear when undone), as the op converter does for
   replay; otherwise live state and a restart differ.

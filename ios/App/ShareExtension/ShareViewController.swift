@@ -9,17 +9,19 @@ final class ShareViewController: SLComposeServiceViewController {
     private var sharedTitle = ""
     private var status = ""
 
-    // Bundle the canonical English strings from en.json; no separate native copy
-    // to drift from the app's translation source.
+    // The app's language as last handed over by the app (ShareInbox.saveStrings),
+    // over the canonical English strings bundled from en.json: no separate
+    // native copy to drift from the app's translation source.
     private let strings: [String: String] = {
-        guard let url = Bundle.main.url(forResource: "en", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let features = root["F"] as? [String: Any],
-              let strings = features["IOS_SHARE"] as? [String: String] else {
-            return [:]
+        var strings: [String: String] = [:]
+        if let url = Bundle.main.url(forResource: "en", withExtension: "json"),
+           let data = try? Data(contentsOf: url),
+           let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let features = root["F"] as? [String: Any],
+           let english = features["IOS_SHARE"] as? [String: String] {
+            strings = english
         }
-        return strings
+        return strings.merging(ShareInbox.savedStrings()) { _, translated in translated }
     }()
 
     override func viewDidLoad() {

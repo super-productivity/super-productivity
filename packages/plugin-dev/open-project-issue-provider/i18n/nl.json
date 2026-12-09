@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Host (bijv.: https://www.openproject.org/)",
+    "TOKEN": "Toegangstoken",
+    "HOW_TO_GET_TOKEN": "Hoe krijg ik een token?",
+    "PROJECT_ID": "Project-ID",
+    "PROJECT_ID_DESC": "Te vinden als onderdeel van de URL wanneer je het project in de browser bekijkt.",
+    "SCOPE": "Bereik",
+    "SCOPE_ALL": "Alle",
+    "SCOPE_CREATED": "Aangemaakt door mij",
+    "SCOPE_ASSIGNED": "Toegewezen aan mij",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "Dialoogvenster voor tijdregistratie weergeven om te rapporteren aan OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "Vereist dat de tijdregistratiemodule is ingeschakeld voor het OpenProject-project",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Dialoogvenster voor tijdregistratie weergeven wanneer subtaken zijn voltooid",
+    "DEFAULT_TIME": "Standaard tijdwaarde voor dialoog",
+    "DEFAULT_TIME_ALL_TIME": "Vul alle tijd in die aan een taak is besteed",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Vul alle bestede tijd min de geregistreerde tijd in",
+    "DEFAULT_TIME_TODAY": "Vul alleen de tijd in die vandaag aan de taak is besteed",
+    "DEFAULT_TIME_YESTERDAY": "Vul alleen de tijd in die gisteren aan de taak is besteed",
+    "TRANSITION_ON_START": "Status voor het starten van de taak",
+    "TRANSITION_ON_DONE": "Status voor het voltooien van de taak",
+    "TRANSITION_DO_NOT": "Geen overgang",
+    "TRANSITION_ALWAYS_ASK": "Altijd dialoog openen"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Samenvatting",
+    "TYPE": "Type",
+    "STATUS": "Status",
+    "PRIORITY": "Prioriteit",
+    "AUTHOR": "Auteur",
+    "ASSIGNEE": "Toegewezen aan",
+    "TIME_SPENT": "Tijd besteed",
+    "DESCRIPTION": "Beschrijving",
+    "ATTACHMENTS": "Bijlagen"
+  }
+}

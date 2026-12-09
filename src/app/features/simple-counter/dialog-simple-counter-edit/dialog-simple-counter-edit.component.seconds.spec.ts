@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { DialogSimpleCounterEditComponent } from './dialog-simple-counter-edit.component';
 import { SimpleCounterService } from '../simple-counter.service';
 import { DateService } from '../../../core/date/date.service';
@@ -18,12 +18,9 @@ describe('DialogSimpleCounterEditComponent stopwatch seconds (#10577)', () => {
       ['setCounterForDate', 'updateSimpleCounter'],
     );
     await TestBed.configureTestingModule({
-      imports: [
-        DialogSimpleCounterEditComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogSimpleCounterEditComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         {
           provide: MatDialogRef,
           useValue: jasmine.createSpyObj('MatDialogRef', ['close']),

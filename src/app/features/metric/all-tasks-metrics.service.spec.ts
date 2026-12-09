@@ -6,7 +6,7 @@ import { TaskArchiveOrchestratorService } from '../tasks/task-archive-orchestrat
 import { WorklogService } from '../worklog/worklog.service';
 import { WorkContextService } from '../work-context/work-context.service';
 import { TimeTrackingService } from '../time-tracking/time-tracking.service';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { createTask } from '../tasks/task.test-helper';
 import { Worklog } from '../worklog/worklog.model';
 import { TimeTrackingState } from '../time-tracking/time-tracking.model';
@@ -438,6 +438,57 @@ describe('AllTasksMetricsService', () => {
       metrics = service.simpleMetrics();
       expect(metrics).toBeDefined();
       expect(metrics?.timeSpent).toBe(99999);
+    }));
+  });
+
+  describe('opened while Today is active', () => {
+    it('computes the metrics once the worklog has loaded', fakeAsync(() => {
+      // The real worklog loads from the archive asynchronously: it has no
+      // value yet when the already-active Today context is replayed.
+      const worklogLoading$ = new Subject<Worklog>();
+      const totalTimeSpentLoading$ = new Subject<number>();
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          AllTasksMetricsService,
+          provideMockStore(),
+          {
+            provide: TaskArchiveOrchestratorService,
+            useValue: {
+              getAllTasksEverywhere: () => Promise.resolve([createTask({ id: '1' })]),
+            },
+          },
+          {
+            provide: WorklogService,
+            useValue: {
+              worklog$: worklogLoading$,
+              totalTimeSpent$: totalTimeSpentLoading$,
+            },
+          },
+          {
+            provide: WorkContextService,
+            useValue: {
+              activeWorkContext$: new BehaviorSubject(
+                createMockWorkContext(TODAY_TAG.id, WorkContextType.TAG, 'Today'),
+              ),
+            },
+          },
+          {
+            provide: TimeTrackingService,
+            useValue: { state$: new BehaviorSubject(createTimeTrackingState()) },
+          },
+        ],
+      });
+      const openedService = TestBed.inject(AllTasksMetricsService);
+      tick(200);
+      expect(openedService.simpleMetrics()).toBeUndefined();
+
+      worklogLoading$.next(createWorklog(5000));
+      totalTimeSpentLoading$.next(5000);
+      tick(200);
+      flush();
+
+      expect(openedService.simpleMetrics()?.timeSpent).toBe(5000);
     }));
   });
 });

@@ -2797,19 +2797,14 @@ export class SuperSyncPage extends BasePage {
     await this.clickSyncBtn({ button: 'right', noWaitAfter: true });
     await this.providerSelect.waitFor({ state: 'visible', timeout: 10000 });
 
-    // Look for "Enable Syncing" toggle (appears when editing existing config)
-    const enableToggle = this.page.locator('.e2e-isEnabled input[type="checkbox"]');
-    const toggleExists = await enableToggle.isVisible().catch(() => false);
-
-    if (toggleExists) {
-      const isChecked = await enableToggle.isChecked();
-      if (isChecked) {
-        // Click the label to toggle off
-        const toggleLabel = this.page.locator('.e2e-isEnabled label');
-        await toggleLabel.click();
-        await this.page.waitForTimeout(200);
-      }
-    }
+    // The "Enable syncing" checkbox is only offered when editing an enabled
+    // config. It used to be looked up by a class no element has, so this
+    // helper saved without turning sync off; fail instead of skipping it.
+    const enableToggle = this.page
+      .locator('dialog-sync-cfg')
+      .getByRole('checkbox', { name: /enable syncing/i });
+    await enableToggle.setChecked(false);
+    await expect(enableToggle).not.toBeChecked();
 
     // Save configuration
     await expect(this.saveBtn).toBeEnabled({ timeout: 5000 });

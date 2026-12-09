@@ -14,7 +14,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatMenuModule, MatMenuTrigger } from '@angular/material/menu';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs/operators';
 
@@ -52,7 +52,7 @@ import { selectAllBoards } from '../../features/boards/store/boards.selectors';
     MatButtonModule,
     MatTooltipModule,
     MatMenuModule,
-    TranslateModule,
+    TranslatePipe,
     PluginIconComponent,
     LongPressDirective,
   ],

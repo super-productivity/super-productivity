@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Zobrazení „{{title}}“ vytvořeno"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Kategorie pro filtrování úkolů (nechte prázdné pro žádné)",
-        "CALDAV_PASSWORD": "Vaše heslo CalDav",
-        "CALDAV_RESOURCE": "Název zdroje CalDav (kalendář)",
-        "CALDAV_URL": "URL CalDav (základní URL)",
-        "CALDAV_USER": "Vaše uživatelské jméno CalDav",
-        "IS_ADD_SUB_TASKS": "Při přidání úkolu importovat také podúkoly",
-        "POLL_INTERVAL_MINUTES": "Interval dotazování (v minutách)",
-        "TWO_WAY_SYNC_BOTH": "Oboje (obousměrně)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Vytvořit úkol CalDAV pro každý nový úkol ve výchozím projektu",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Vyžaduje „Výchozí projekt Super Productivity“ (Pokročilá konfigurace). Jen úkoly nejvyšší úrovně, které tam přidáte; podúkoly, opakující se úkoly a úkoly přidané z problému zůstávají místní. Pokud je nastaven filtr kategorie, nový úkol CalDAV dostane tuto kategorii.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Smazat úkol CalDAV při smazání propojeného úkolu",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Jen úkoly smazané v Super Productivity. Jednotlivý úkol se na serveru smaže po uplynutí lhůty pro vrácení; více vybraných úkolů hned po potvrzení.",
-        "TWO_WAY_SYNC_NOTES": "Směr synchronizace poznámek / popisu",
-        "TWO_WAY_SYNC_OFF": "Vypnuto",
-        "TWO_WAY_SYNC_PULL_ONLY": "Pouze stahování (čtení z CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Pouze odesílání (zápis do CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Obousměrná synchronizace (experimentální)",
-        "TWO_WAY_SYNC_STATUS": "Směr synchronizace stavu",
-        "TWO_WAY_SYNC_TITLE": "Směr synchronizace názvu"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Zde můžete nakonfigurovat SuperProductivity tak, aby v seznamu úkolů pro konkrétní projekt v panelu vytváření úkolů v denním plánovacím zobrazení zobrazoval neukončené úkoly CalDav. Budou uvedeny jako návrhy a poskytnou odkaz na úkol a další informace o něm.</p> <p>Kromě toho můžete automaticky přidat a synchronizovat všechny neukončené úkoly do vašeho backlogu úkolů.</p><p>Aby to fungovalo v Nextcloud ve webové aplikaci, možná budete muset přidat „https://app.super-productivity.com“ na bílý seznam pomocí aplikace Nextcloud <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Popis",
-        "LABELS": "Štítky",
-        "MARK_AS_CHECKED": "Označit jako zkontrolované",
-        "STATUS": "Stav",
-        "SUMMARY": "Shrnutí"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: Kalendář „{{calendarName}}“ nebyl nalezen",
-        "CALENDAR_READ_ONLY": "CalDav: Kalendář „{{calendarName}}“ je pouze pro čtení",
-        "ISSUE_NOT_FOUND": "CalDav: Úkol „{{issueId}}“ zdá se, že byl na serveru smazán."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Přidat jako úkol",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "Přiřazený",
         "AT": "v",
         "ATTACHMENTS": "Přílohy",
-        "AUTHOR": "Autor",
         "CATEGORY": "Kategorie",
         "COMPONENTS": "Komponenty",
         "DESCRIPTION": "Popis",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "Story Body",
         "SUB_TASKS": "Podúkoly",
         "SUMMARY": "Shrnutí",
-        "TIME_SPENT": "Strávený čas",
-        "TYPE": "Typ",
         "VERSION": "Verze",
         "WORKLOG": "Pracovní protokol"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Nastavit úkol {{issueKey}} na <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Automatické vytvoření úkolu selhalo: {{errorMsg}}",
         "CONNECTION_FAILED": "Připojení selhalo",
         "CONNECTION_FAILED_WITH_ERROR": "Připojení selhalo: {{errorMsg}}",
@@ -611,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "K odeslání",
         "TITLE": "{{providerName}}: Odeslat čas za den",
         "TOTAL_MSG": "Celkem k odeslání: <em>{{totalTime}}</em> (problémy: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Vybrat stav pro přiřazení",
+        "CURRENT_ASSIGNEE": "Současný přiřazený:",
+        "CURRENT_STATUS": "Současný stav:",
+        "SUBMIT": "Aktualizovat stav",
+        "TASK_NAME": "Název úkolu:",
+        "TITLE": "{{providerName}}: Aktualizovat stav"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Aktivita",
@@ -867,77 +835,6 @@
       },
       "S": {
         "NOTE_ADDED": "Poznámka uložena"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Vždy se ptát",
-        "DO_NOT": "Nepřejít",
-        "DONE": "Stav pro dokončení úkolu",
-        "ENABLE": "Povolit integraci s OpenProject",
-        "ENABLE_TRANSITIONS": "Povolit řízení přechodů",
-        "IN_PROGRESS": "Stav pro spuštění úkolu",
-        "OPEN": "Stav pro pozastavení úkolu",
-        "PROGRESS_ON_SAVE": "Výchozí pokrok při uložení",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Vyberte úkol pro načtení dostupných přechodů",
-        "TRANSITION": "Řízení přechodu"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Aktivita",
-        "CURRENTLY_LOGGED": "Aktuálně zaznamenaný čas: ",
-        "INVALID_DATE": "Zadaná hodnota není datum!",
-        "POST_TIME": "Odeslat čas",
-        "STARTED": "Zahájeno",
-        "SUBMIT_TIME_FOR": "Odeslat čas do OpenProject pro",
-        "TIME_SPENT": "Strávený čas",
-        "TITLE": "OpenProject: Odeslat pracovní deník"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Vybrat stav pro přiřazení",
-        "CURRENT_ASSIGNEE": "Současný přiřazený:",
-        "CURRENT_STATUS": "Současný stav:",
-        "PERCENTAGE_DONE": "Postup:",
-        "TASK_NAME": "Název úkolu:",
-        "TITLE": "OpenProject: Aktualizovat stav"
-      },
-      "FORM": {
-        "FILTER_USER": "Uživatelské jméno (např. k filtrování změn od vás)",
-        "HOST": "Hostitel (např.: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Zobrazit dialog sledování času pro nahlášení do OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Vyžaduje zapnutý modul sledování času pro projekt v OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Zobrazit dialog sledování času při dokončení každého podúkolu",
-        "PROJECT_ID": "Identifikátor projektu",
-        "PROJECT_ID_DESCRIPTION": "Lze nalézt jako část adresy URL při zobrazení projektu v prohlížeči.",
-        "SCOPE": "Rozsah",
-        "SCOPE_ALL": "Vše",
-        "SCOPE_ASSIGNED": "Přiřazeno mně",
-        "SCOPE_CREATED": "Vytvořeno mnou",
-        "TOKEN": "Přístupový token"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Zde můžete nakonfigurovat SuperProductivity k zobrazení otevřených pracovních balíčků OpenProject. Upozorňujeme, že pro toto fungování v prohlížeči pravděpodobně musíte nakonfigurovat CORS pro váš server OpenProject, aby umožnil přístup z app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Přiřazený",
-        "ATTACHMENTS": "Přílohy",
-        "DESCRIPTION": "Popis",
-        "MARK_AS_CHECKED": "Označit aktualizace jako zkontrolované",
-        "STATUS": "Stav",
-        "SUMMARY": "Shrnutí",
-        "TYPE": "Typ",
-        "UPLOAD_ATTACHMENT": "Nahrát k úkolu"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "pracovní balíček",
-        "ISSUES_STR": "pracovní balíčky"
-      },
-      "S": {
-        "ERR_NO_FILE": "Nebyl vybrán žádný soubor",
-        "ERR_UNKNOWN": "OpenProject: Neznámá chyba {{statusCode}} {{errorMsg}}. Je CORS správně nakonfigurován pro server?",
-        "POST_TIME_SUCCESS": "OpenProject: Úspěšně vytvořen záznam o čase pro {{issueTitle}}",
-        "TRANSITION": "OpenProject: Nastavit úkol „{{issueKey}}“ na „{{name}}“",
-        "TRANSITION_SUCCESS": "OpenProject: Nastavit úkol {{issueKey}} na <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Přechody načteny. Použijte níže uvedené výběry k jejich přiřazení"
       }
     },
     "PLANNER": {

@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Visningen «{{title}}» ble opprettet"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Kategori å filtrere saker etter (la stå tom for ingen)",
-        "CALDAV_PASSWORD": "CalDav-passordet ditt",
-        "CALDAV_RESOURCE": "Navnet på CalDav-ressursen (kalenderen)",
-        "CALDAV_URL": "CalDav URL (den grunnleggende URL-en)",
-        "CALDAV_USER": "Ditt CalDav-brukernavn",
-        "IS_ADD_SUB_TASKS": "Importer også deloppgaver når en oppgave legges til",
-        "POLL_INTERVAL_MINUTES": "Pollingsintervall (minutter)",
-        "TWO_WAY_SYNC_BOTH": "Begge (toveis)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Opprett en CalDAV-oppgave for hver nye oppgave i standardprosjektet",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Krever et \"Standard Super Productivity-prosjekt\" (Avansert konfigurasjon). Bare hovedoppgaver du legger til der; underoppgaver, gjentakende oppgaver og oppgaver lagt til fra en sak forblir lokale. Hvis et kategorifilter er satt, får den nye CalDAV-oppgaven den kategorien.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Slett CalDAV-oppgaven når den koblede oppgaven slettes",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Bare oppgaver slettet i Super Productivity. En enkelt oppgave slettes på serveren når angrefristen er over; flere valgte oppgaver rett etter at du bekrefter.",
-        "TWO_WAY_SYNC_NOTES": "Synkretningsretning for notater / beskrivelse",
-        "TWO_WAY_SYNC_OFF": "Av",
-        "TWO_WAY_SYNC_PULL_ONLY": "Kun henting (les fra CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Kun sending (skriv til CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Toveissynkronisering (eksperimentell)",
-        "TWO_WAY_SYNC_STATUS": "Synkretningsretning for status",
-        "TWO_WAY_SYNC_TITLE": "Synkretningsretning for tittel"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Her kan du konfigurere SuperProductivity til å liste ufullførte CalDav-oppgaver for et spesifikt prosjekt i opprettingspanelet for oppgaver i den daglige planleggingsvisningen. De vil bli listet som forslag og vil gi en lenke til oppgaven samt mer informasjon om den.</p> <p>I tillegg kan du automatisk legge til og synkronisere alle ufullførte oppgaver til oppgavelisten din.</p><p>For at det skal fungere for Nextcloud i nettappen, må du kanskje hviteliste \"https://app.super-productivity.com\" via Nextcloud-appen <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Beskrivelse",
-        "LABELS": "Etiketter",
-        "MARK_AS_CHECKED": "Merk som sjekket",
-        "STATUS": "Status",
-        "SUMMARY": "Sammendrag"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: Kalender \"{{calendarName}}\" ikke funnet",
-        "CALENDAR_READ_ONLY": "CalDav: Kalender \"{{calendarName}}\" er skrivebeskyttet",
-        "ISSUE_NOT_FOUND": "CalDav: Todo \"{{issueId}}\" ser ut til å være slettet på serveren."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Legg til som oppgave",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "Tildelt",
         "AT": "på",
         "ATTACHMENTS": "Vedlegg",
-        "AUTHOR": "Forfatter",
         "CATEGORY": "Kategori",
         "COMPONENTS": "Komponenter",
         "DESCRIPTION": "Beskrivelse",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "Story Points",
         "SUB_TASKS": "Deloppgaver",
         "SUMMARY": "Sammendrag",
-        "TIME_SPENT": "Brukt tid",
-        "TYPE": "Type",
         "VERSION": "Versjon",
         "WORKLOG": "Arbeidslogg"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Sett problem {{issueKey}} til <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Automatisk opprettelse av sak mislyktes: {{errorMsg}}",
         "CONNECTION_FAILED": "Tilkobling mislyktes",
         "CONNECTION_FAILED_WITH_ERROR": "Tilkoblingen mislyktes: {{errorMsg}}",
@@ -611,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "Skal sendes inn",
         "TITLE": "{{providerName}}: Send inn tid for dagen",
         "TOTAL_MSG": "Totalt å sende inn: <em>{{totalTime}}</em> (saker: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Velg status som skal tildeles",
+        "CURRENT_ASSIGNEE": "Nåværende rettighetshaver:",
+        "CURRENT_STATUS": "Nåværende status:",
+        "SUBMIT": "Oppdater status",
+        "TASK_NAME": "Oppgavenavn:",
+        "TITLE": "{{providerName}}: Oppdater status"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Aktivitet",
@@ -867,77 +835,6 @@
       },
       "S": {
         "NOTE_ADDED": "Merk lagret"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Alltid åpen dialog",
-        "DO_NOT": "Ikke gå over",
-        "DONE": "Status for fullføring av oppgaven",
-        "ENABLE": "Aktiver Openproject-integrering",
-        "ENABLE_TRANSITIONS": "Aktiver håndtering av overganger",
-        "IN_PROGRESS": "Status for start av oppgave",
-        "OPEN": "Status for å sette oppgaven på pause",
-        "PROGRESS_ON_SAVE": "Standard fremdrift ved lagring",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Velg utgave for å laste inn tilgjengelige overganger",
-        "TRANSITION": "Håndtering av overganger"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Aktivitet",
-        "CURRENTLY_LOGGED": "For øyeblikket logget tid:",
-        "INVALID_DATE": "Den angitte verdien er ikke en dato!",
-        "POST_TIME": "Posttid",
-        "STARTED": "Startet",
-        "SUBMIT_TIME_FOR": "Send inn tid til OpenProject for",
-        "TIME_SPENT": "Brukt tid",
-        "TITLE": "OpenProject: Send inn arbeidslogg"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Velg status som skal tildeles",
-        "CURRENT_ASSIGNEE": "Nåværende rettighetshaver:",
-        "CURRENT_STATUS": "Nåværende status:",
-        "PERCENTAGE_DONE": "Fremgang:",
-        "TASK_NAME": "Oppgavenavn:",
-        "TITLE": "OpenProject: Oppdater status"
-      },
-      "FORM": {
-        "FILTER_USER": "Filtrer brukernavn",
-        "HOST": "Vert (f.eks.: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Vis tidsregistreringsdialog for å rapportere til OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Krever at tidsregistreringsmodulen er aktivert for OpenProject-prosjektet",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Vis dialogboksen for tidsregistrering når underoppgaver er fullført",
-        "PROJECT_ID": "Prosjekt-ID",
-        "PROJECT_ID_DESCRIPTION": "Kan finnes som en del av URL-en når du ser på prosjektet i nettleseren.",
-        "SCOPE": "Omfang",
-        "SCOPE_ALL": "Alle",
-        "SCOPE_ASSIGNED": "Tildelt meg",
-        "SCOPE_CREATED": "Opprettet av meg",
-        "TOKEN": "Tilgangstoken"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Her kan du konfigurere SuperProductivity til å liste opp åpne OpenProject-arbeidspakker. Vær oppmerksom på at for at dette skal fungere i nettleseren, må du sannsynligvis konfigurere CORS for OpenProject-serveren din, for å tillate tilgang fra app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Tildelt",
-        "ATTACHMENTS": "Vedlegg",
-        "DESCRIPTION": "Beskrivelse",
-        "MARK_AS_CHECKED": "Merk oppdateringer som sjekket",
-        "STATUS": "Status",
-        "SUMMARY": "Sammendrag",
-        "TYPE": "Type",
-        "UPLOAD_ATTACHMENT": "Last opp til oppgave"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "arbeidspakke",
-        "ISSUES_STR": "arbeidspakker"
-      },
-      "S": {
-        "ERR_NO_FILE": "Ingen fil valgt",
-        "ERR_UNKNOWN": "OpenProject: Ukjent feil {{statusCode}} {{errorMsg}}. Er CORS riktig konfigurert for serveren?",
-        "POST_TIME_SUCCESS": "OpenProject: Vellykket opprettet tidsoppføring for {{issueTitle}}",
-        "TRANSITION": "OpenProject: Sett problem \"{{issueKey}}\" til \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Sett problem {{issueKey}} til <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Overganger lastet inn. Bruk valgene nedenfor for å tilordne dem"
       }
     },
     "PLANNER": {

@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Prikaz \"{{title}}\" je stvoren"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Kategorija za filtriranje zadataka (ostavi prazno ako ne želiš filtrirati)",
-        "CALDAV_PASSWORD": "Tvoja CalDAV lozinka",
-        "CALDAV_RESOURCE": "Ime CalDAV resursa (kalendar)",
-        "CALDAV_URL": "CalDAV URL (osnovni URL)",
-        "CALDAV_USER": "Tvoje CalDAV korisničko ime",
-        "IS_ADD_SUB_TASKS": "Kada se zadatak doda također uvezi i podzadatke",
-        "POLL_INTERVAL_MINUTES": "Interval provjere (minute)",
-        "TWO_WAY_SYNC_BOTH": "Oba (dvosmjerno)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Stvori CalDAV zadatak za svaki novi zadatak u zadanom projektu",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Potreban je \"Zadani Super Productivity projekt\" (Napredne postavke). Samo zadaci najviše razine koje tamo dodaš; podzadaci, ponavljajući zadaci i zadaci dodani iz problema ostaju lokalni. Ako je postavljen filtar kategorije, novi CalDAV zadatak dobiva tu kategoriju.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Izbriši CalDAV zadatak kad se izbriše povezani zadatak",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Samo zadaci izbrisani u Super Productivityju. Pojedinačni zadatak briše se na serveru nakon isteka razdoblja za poništavanje; više odabranih zadataka odmah nakon potvrde.",
-        "TWO_WAY_SYNC_NOTES": "Smjer sinkronizacije bilješki / opisa",
-        "TWO_WAY_SYNC_OFF": "Isključeno",
-        "TWO_WAY_SYNC_PULL_ONLY": "Samo povlačenje (čitanje iz CalDAV-a)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Samo slanje (pisanje u CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Dvosmjerna sinkronizacija (eksperimentalno)",
-        "TWO_WAY_SYNC_STATUS": "Status smjera sinkronizacije",
-        "TWO_WAY_SYNC_TITLE": "Naslov smjera sinkronizacije"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Ovdje možeš podesiti Super Productivity da prikazuje nezavršene CalDAV zadatke za određeni projekt u ploči za stvaranje zadataka u dnevnom planiranju. Prikazat će se kao prijedlozi i imat će poveznicu na zadatak kao i dodatne informacije.</p> <p>Također možeš automatski dodati i sinkronizirati sve nezavršene zadatke u svoj backlog.</p><p>Da bi radilo za Nextcloud u web aplikaciji, možda trebaš dopustiti \"https://app.super-productivity.com\" u Nextcloud aplikaciji <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Opis",
-        "LABELS": "Oznake",
-        "MARK_AS_CHECKED": "Označi kao riješeno",
-        "STATUS": "Status",
-        "SUMMARY": "Sažetak"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDAV: Kalendar \"{{calendarName}}\" nije pronađen",
-        "CALENDAR_READ_ONLY": "CalDAV: Kalendar \"{{calendarName}}\" je samo za čitanje",
-        "ISSUE_NOT_FOUND": "CalDAV: Čini se da je zadatak \"{{issueId}}\" izbrisan na serveru."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Dodaj kao zadatak",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "Dodijeljeno",
         "AT": "u",
         "ATTACHMENTS": "Privici",
-        "AUTHOR": "Autor",
         "CATEGORY": "Kategorija",
         "COMPONENTS": "Komponente",
         "DESCRIPTION": "Opis",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "Story bodovi",
         "SUB_TASKS": "Podzadaci",
         "SUMMARY": "Sažetak",
-        "TIME_SPENT": "Utrošeno vrijeme",
-        "TYPE": "Vrsta",
         "VERSION": "Verzija",
         "WORKLOG": "Evidencija rada"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Status za {{issueKey}} postavljen na <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Automatsko stvaranje nije uspjelo: {{errorMsg}}",
         "CONNECTION_FAILED": "Povezivanje nije uspjelo",
         "CONNECTION_FAILED_WITH_ERROR": "Povezivanje nije uspjelo: {{errorMsg}}",
@@ -611,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "Za slanje",
         "TITLE": "{{providerName}}: pošalji vrijeme za dan",
         "TOTAL_MSG": "Ukupno za slanje: <em>{{totalTime}}</em> (problemi: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Odaberi status",
+        "CURRENT_ASSIGNEE": "Trenutačno dodijeljeno:",
+        "CURRENT_STATUS": "Trenutni status:",
+        "SUBMIT": "Aktualiziraj status",
+        "TASK_NAME": "Ime zadatka:",
+        "TITLE": "{{providerName}}: Aktualiziraj status"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Aktivnost",
@@ -867,77 +835,6 @@
       },
       "S": {
         "NOTE_ADDED": "Bilješka spremljena"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Uvijek pitaj",
-        "DO_NOT": "Nemoj mijenjati status",
-        "DONE": "Status za završeni zadatak",
-        "ENABLE": "Uključi OpenProject integraciju",
-        "ENABLE_TRANSITIONS": "Uključi promjene statusa",
-        "IN_PROGRESS": "Status za početak zadatka",
-        "OPEN": "Status za pauziranje zadatka",
-        "PROGRESS_ON_SAVE": "Default progres pri spremanju",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Odaberi problem za učitavanje dostupnih statusa",
-        "TRANSITION": "Promjena statusa"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Aktivnost",
-        "CURRENTLY_LOGGED": "Trenutačno evidentirano vrijeme: ",
-        "INVALID_DATE": "Unesena vrijednost nije datum!",
-        "POST_TIME": "Pošalji vrijeme",
-        "STARTED": "Započeto",
-        "SUBMIT_TIME_FOR": "Pošalji vrijeme u OpenProject za",
-        "TIME_SPENT": "Utrošeno vrijeme",
-        "TITLE": "OpenProject: Slanje dnevnika rada"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Odaberi status",
-        "CURRENT_ASSIGNEE": "Trenutačno dodijeljeno:",
-        "CURRENT_STATUS": "Trenutni status:",
-        "PERCENTAGE_DONE": "Napredak:",
-        "TASK_NAME": "Ime zadatka:",
-        "TITLE": "OpenProject: Aktualiziraj statusa"
-      },
-      "FORM": {
-        "FILTER_USER": "Filtriraj korisničko ime",
-        "HOST": "Host (npr. https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Prikaži dijalog za praćenje vremena za OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Zahtijeva uključen time tracking modul u OpenProject projektu",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Prikaži dijalog za praćenje vremena za svaki podzadatak",
-        "PROJECT_ID": "Project ID",
-        "PROJECT_ID_DESCRIPTION": "Može se naći u URL-u kad otvoriš projekt u browseru.",
-        "SCOPE": "Opseg",
-        "SCOPE_ALL": "Sve",
-        "SCOPE_ASSIGNED": "Dodijeljeno meni",
-        "SCOPE_CREATED": "Stvoreno od mene",
-        "TOKEN": "Token za pristup"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Ovdje možeš podesiti Super Productivity da prikazuje otvorene OpenProject zadatke. Napomena: za web verziju možda trebaš podesiti CORS na serveru da dozvoli pristup s app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Dodijeljeni",
-        "ATTACHMENTS": "Privitci",
-        "DESCRIPTION": "Opis",
-        "MARK_AS_CHECKED": "Označi aktualiziranja kao pročitana",
-        "STATUS": "Status",
-        "SUMMARY": "Sažetak",
-        "TYPE": "Vrsta",
-        "UPLOAD_ATTACHMENT": "Prenesi u „Zadatak”"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "zadatak",
-        "ISSUES_STR": "zadaci"
-      },
-      "S": {
-        "ERR_NO_FILE": "Nijedna datoteka nije odabrana",
-        "ERR_UNKNOWN": "OpenProject: Nepoznata greška {{statusCode}} {{errorMsg}}. Je li CORS dobro podešen?",
-        "POST_TIME_SUCCESS": "OpenProject: Uspješno dodano vrijeme za {{issueTitle}}",
-        "TRANSITION": "OpenProject: Postavljen status za \"{{issueKey}}\" na \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Status za {{issueKey}} postavljen na <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Statusi su učitani. Koristi opcije ispod za odabir"
       }
     },
     "PLANNER": {

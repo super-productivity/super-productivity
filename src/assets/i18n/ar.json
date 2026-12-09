@@ -257,44 +257,6 @@
         "VIEW_CREATED": "تم إنشاء العرض \"{{title}}\""
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "فئة من أجل تصفية المشكلات (اتركها خالية من أجل لا شيء)",
-        "CALDAV_PASSWORD": "كلمة مرور ’كالداف’ الخاصة بك",
-        "CALDAV_RESOURCE": "اسم مورد كالداف (التقويم)",
-        "CALDAV_URL": "عنوان الرابط لـ كالداف (عنوان الرابط الأساسي)",
-        "CALDAV_USER": "اسم مستخدم كالداف الخاص بك",
-        "IS_ADD_SUB_TASKS": "استيراد المهام الفرعية أيضاً عند إضافة مهمة",
-        "POLL_INTERVAL_MINUTES": "فاصل التحقق (بالدقائق)",
-        "TWO_WAY_SYNC_BOTH": "كلا الاتجاهين (ثنائي الاتجاه)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "إنشاء مهمة CalDAV لكل مهمة جديدة في المشروع الافتراضي",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "يتطلب \"مشروع Super Productivity الافتراضي\" (الإعدادات المتقدمة). يشمل فقط المهام الرئيسية التي تضيفها هناك؛ أما المهام الفرعية والمهام المتكررة والمهام المضافة من مشكلة فتبقى محلية. إذا تم تعيين عامل تصفية للفئة، تحصل مهمة CalDAV الجديدة على تلك الفئة.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "حذف مهمة CalDAV عند حذف المهمة المرتبطة",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "فقط المهام المحذوفة في Super Productivity. تُحذف المهمة الواحدة من الخادم بعد انتهاء مهلة التراجع؛ أما عدة مهام محددة فتُحذف فور تأكيدك.",
-        "TWO_WAY_SYNC_NOTES": "اتجاه مزامنة الملاحظات / الوصف",
-        "TWO_WAY_SYNC_OFF": "إيقاف",
-        "TWO_WAY_SYNC_PULL_ONLY": "سحب فقط (قراءة من CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "دفع فقط (كتابة إلى CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "مزامنة ثنائية الاتجاه (تجريبي)",
-        "TWO_WAY_SYNC_STATUS": "اتجاه مزامنة الحالة",
-        "TWO_WAY_SYNC_TITLE": "اتجاه مزامنة العنوان"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>\nهنا يمكنك تهيئة الإنتاجية الفائقة لإدراج مهام كالداف غير المكتملة لمشروع معين في لوحة إنشاء المهام في عرض التخطيط اليومي. سيتم إدراجها كاقتراحات وستوفر رابطًا للمهمة بالإضافة إلى مزيد من المعلومات عنها. \n</p>\n<p>\n.بالإضافة إلى ذلك، يمكنك إضافة جميع المهام غير المكتملة ومزامنتها تلقائيًا إلى المهام المتراكمة لديك \n</p>\n<p><a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "الوصف",
-        "LABELS": "التسميات",
-        "MARK_AS_CHECKED": "وضع علامة محدد",
-        "STATUS": "الحالة",
-        "SUMMARY": "الملخص"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": " كالداف : التقويم غير موجود\n\"{{calendarName}}\" ",
-        "CALENDAR_READ_ONLY": "كالداف: التقويم للقراءة فقط\n\"{{calendarName}}\"",
-        "ISSUE_NOT_FOUND": "كالداف : يبدو أن المهمة محذوفة من الخادم.\n\"{{issueId}}\""
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "إضافة كمهمة",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "المحال",
         "AT": "في",
         "ATTACHMENTS": "المرفقات",
-        "AUTHOR": "كاتب",
         "CATEGORY": "باب",
         "COMPONENTS": "مكونات",
         "DESCRIPTION": "وصف",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "نقاط القصة",
         "SUB_TASKS": "الفرعيه",
         "SUMMARY": "ملخص",
-        "TIME_SPENT": "الوقت المستغرق",
-        "TYPE": "نوع",
         "VERSION": "الإصدار",
         "WORKLOG": "سجل العمل"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: تعيين المشكلة {{issueKey}} إلى <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "فشل الإنشاء التلقائي للمشكلة: {{errorMsg}}",
         "CONNECTION_FAILED": "فشل الاتصال",
         "CONNECTION_FAILED_WITH_ERROR": "فشل الاتصال: {{errorMsg}}",
@@ -611,6 +571,12 @@
         "T_TO_BE_SUBMITTED": "سيتم إرساله",
         "TITLE": "{{providerName}}: إرسال وقت اليوم",
         "TOTAL_MSG": "الإجمالي المطلوب إرساله: <em>{{totalTime}}</em> (المشكلات: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "اختر الحالة المراد تعيينها",
+        "CURRENT_ASSIGNEE": "المُسند إليه الحالي:",
+        "CURRENT_STATUS": "الوضع الحالي:",
+        "TASK_NAME": "اسم المهمة:"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "النشاط",
@@ -867,77 +833,6 @@
       },
       "S": {
         "NOTE_ADDED": "تم حفظ الملاحظة"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "حوار مفتوح دائماً",
-        "DO_NOT": "لا تحوُّل",
-        "DONE": "حالة إنجاز المهمة",
-        "ENABLE": "تفعيل تكامل المشروع المفتوح",
-        "ENABLE_TRANSITIONS": "تفعيل معالجة الانتقال",
-        "IN_PROGRESS": "حالة بدء المهمة",
-        "OPEN": "حالة إيقاف المهمة مؤقتاً",
-        "PROGRESS_ON_SAVE": "التقدم الافتراضي عند الحفظ",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "حدد المشكلة لتحميل الانتقالات المتاحة",
-        "TRANSITION": "التعامل مع الانتقال"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "نشاط",
-        "CURRENTLY_LOGGED": "الوقت المسجل حاليا:",
-        "INVALID_DATE": "القيمة المدخلة ليست تاريخًا!",
-        "POST_TIME": "الوقت بعد",
-        "STARTED": "بدأت",
-        "SUBMIT_TIME_FOR": "إرسال الوقت إلى OpenProject لـ",
-        "TIME_SPENT": "قضاء الوقت",
-        "TITLE": "OpenProject: إرسال سجل العمل"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "اختر الحالة المراد تعيينها",
-        "CURRENT_ASSIGNEE": "المُسند إليه الحالي:",
-        "CURRENT_STATUS": "الوضع الحالي:",
-        "PERCENTAGE_DONE": "التقدم:",
-        "TASK_NAME": "اسم المهمة:",
-        "TITLE": "أوبن بروجكت: تحديث الحالة"
-      },
-      "FORM": {
-        "FILTER_USER": "اسم المستخدم (مثل تصفية التغييرات بنفسك)",
-        "HOST": "المضيف (على سبيل المثال: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "إظهار مربع حوار تعقب الوقت لتقديم تقرير إلى OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "يتطلب وحدة تتبع الوقت ليتم تمكينها لمشروع OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "إظهار مربع حوار تتبع الوقت عند اكتمال المهام الفرعية",
-        "PROJECT_ID": "معرف المشروع",
-        "PROJECT_ID_DESCRIPTION": "يمكن العثور عليها كجزء من عنوان URL عند عرض المشروع في المتصفح.",
-        "SCOPE": "نطاق",
-        "SCOPE_ALL": "الكل",
-        "SCOPE_ASSIGNED": "تعيين لي",
-        "SCOPE_CREATED": "التي أنشأتها بنفسي",
-        "TOKEN": "رمز وصول"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>هنا يمكنك تكوين SuperProductivity لإدراج حزم عمل OpenProject المفتوحة. يرجى ملاحظة أنه لكي يعمل هذا في المتصفح ، ربما تحتاج إلى تكوين CORS لخادم OpenProject الخاص بك ، للسماح بالوصول من app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "المحال",
-        "ATTACHMENTS": "المرفقات",
-        "DESCRIPTION": "وصف",
-        "MARK_AS_CHECKED": "وضع علامة على التحديثات على أنها محددة",
-        "STATUS": "الحالة",
-        "SUMMARY": "ملخص",
-        "TYPE": "نوع",
-        "UPLOAD_ATTACHMENT": "تحميل إلى المهمة"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "حزمة العمل",
-        "ISSUES_STR": "حزم العمل"
-      },
-      "S": {
-        "ERR_NO_FILE": "لم يتم تحديد ملف",
-        "ERR_UNKNOWN": "OpenProject: خطأ غير معروف {{statusCode}} {{errorMsg}}. هل تم تكوين CORS بشكل صحيح للخادم؟",
-        "POST_TIME_SUCCESS": "OpenProject: تم إنشاء إدخال الوقت بنجاح لـ {{issueTitle}}",
-        "TRANSITION": "OpenProject: تعيين المشكلة \"{{issueKey}}\" إلى \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: تعيين المشكلة {{issueKey}} إلى <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "تم تحميل الانتقالات. استخدم التحديدات أدناه لتعيينها"
       }
     },
     "PLANNER": {

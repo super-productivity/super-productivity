@@ -262,44 +262,6 @@
         "VIEW_CREATED": "View \"{{title}}\" created"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Category to filter issues for (leave empty for none)",
-        "CALDAV_PASSWORD": "Your CalDAV password",
-        "CALDAV_RESOURCE": "The name of the CalDAV resource (the calendar)",
-        "CALDAV_URL": "CalDAV URL (the base URL)",
-        "CALDAV_USER": "Your CalDAV username",
-        "IS_ADD_SUB_TASKS": "Also import subtasks when a task is added",
-        "POLL_INTERVAL_MINUTES": "Poll interval (minutes)",
-        "TWO_WAY_SYNC_BOTH": "Both (bidirectional)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Create a CalDAV task for each new task in the default project",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Needs a \"Default Super Productivity Project\" (Advanced Config). Only top-level tasks you add there; subtasks, repeating tasks and tasks added from an issue stay local. If a category filter is set, the new CalDAV task gets that category.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Delete the CalDAV task when the linked task is deleted",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Only tasks deleted in Super Productivity. A single task is deleted on the server once its undo period has passed; several selected tasks right after you confirm.",
-        "TWO_WAY_SYNC_NOTES": "Notes / Description sync direction",
-        "TWO_WAY_SYNC_OFF": "Off",
-        "TWO_WAY_SYNC_PULL_ONLY": "Pull only (read from CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Push only (write to CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Two-Way Sync (experimental)",
-        "TWO_WAY_SYNC_STATUS": "Status sync direction",
-        "TWO_WAY_SYNC_TITLE": "Title sync direction"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Lists your open CalDAV tasks so you can add them, or adds them to your backlog automatically.</p><p>For Nextcloud in the web app, you may need to allow \"https://app.super-productivity.com\" in the Nextcloud app <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Description",
-        "LABELS": "Labels",
-        "MARK_AS_CHECKED": "Mark as checked",
-        "STATUS": "Status",
-        "SUMMARY": "Summary"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDAV: Calendar \"{{calendarName}}\" not found",
-        "CALENDAR_READ_ONLY": "CalDAV: Calendar \"{{calendarName}}\" is read-only",
-        "ISSUE_NOT_FOUND": "CalDAV: Task \"{{issueId}}\" seems to be deleted on server."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Add as Task",
@@ -520,7 +482,6 @@
         "ASSIGNEE": "Assignee",
         "AT": "at",
         "ATTACHMENTS": "Attachments",
-        "AUTHOR": "Author",
         "CATEGORY": "Category",
         "COMPONENTS": "Components",
         "DESCRIPTION": "Description",
@@ -537,8 +498,7 @@
         "STORY_POINTS": "Story Points",
         "SUB_TASKS": "Subtasks",
         "SUMMARY": "Summary",
-        "TIME_SPENT": "Time Spent",
-        "TYPE": "Type",
+        "UPLOAD_ATTACHMENT": "Upload attachment",
         "VERSION": "Version",
         "WORKLOG": "Worklog"
       },
@@ -569,6 +529,7 @@
         "REMOTE_ISSUE_DELETED_WITH_TIME": "Remote issue was deleted but task \"{{taskTitle}}\" has tracked time. Delete anyway?",
         "TWO_WAY_SYNC_PUSH_FAILED": "Two-way sync push failed: {{errorMsg}}",
         "POST_TIME_SUCCESS": "{{providerName}}: Successfully created time entry for {{issueTitle}}",
+        "TRANSITION_SUCCESS": "{{providerName}}: Set {{issueKey}} to <strong>{{statusName}}</strong>",
         "WORKLOG_FOR_DAY_SUCCESS": "{{providerName}}: Time submitted (issues: {{nrOfIssues}})"
       },
       "SYNC_STATE": {
@@ -581,6 +542,8 @@
         "AUTO_CREATE_TAGS": "Auto-create tags for synced labels",
         "AUTO_CREATE_TAGS_DESCRIPTION": "Automatically creates local tags when unknown labels are pulled from the remote provider.",
         "BOTH": "Both (bidirectional)",
+        "DEADLINE_DAY": "Deadline Day",
+        "DEADLINE_WITH_TIME": "Deadline Date/Time",
         "DUE_DAY": "Due Day",
         "DUE_WITH_TIME": "Due Date/Time",
         "NOTES": "Notes / Description sync direction",
@@ -617,6 +580,14 @@
         "T_TO_BE_SUBMITTED": "To be submitted",
         "TITLE": "{{providerName}}: Submit Time for the Day",
         "TOTAL_MSG": "Total to submit: <em>{{totalTime}}</em> (issues: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Choose status to assign",
+        "CURRENT_ASSIGNEE": "Current Assignee:",
+        "CURRENT_STATUS": "Current Status:",
+        "SUBMIT": "Update Status",
+        "TASK_NAME": "Task name:",
+        "TITLE": "{{providerName}}: Update Status"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Activity",
@@ -877,77 +848,6 @@
         "NOTE_ADDED": "Note saved"
       }
     },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Always open dialog",
-        "DO_NOT": "Don't transition",
-        "DONE": "Status for completing task",
-        "ENABLE": "Enable OpenProject integration",
-        "ENABLE_TRANSITIONS": "Enable Transition Handling",
-        "IN_PROGRESS": "Status for starting task",
-        "OPEN": "Status for pausing task",
-        "PROGRESS_ON_SAVE": "Default progress on save",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Select issue to load available transitions",
-        "TRANSITION": "Transition Handling"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Activity",
-        "CURRENTLY_LOGGED": "Currently logged time: ",
-        "INVALID_DATE": "The entered value is not a date!",
-        "POST_TIME": "Post Time",
-        "STARTED": "Started",
-        "SUBMIT_TIME_FOR": "Submit time to OpenProject for",
-        "TIME_SPENT": "Time Spent",
-        "TITLE": "OpenProject: Submit Worklog"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Choose status to assign",
-        "CURRENT_ASSIGNEE": "Current Assignee:",
-        "CURRENT_STATUS": "Current Status:",
-        "PERCENTAGE_DONE": "Progress:",
-        "TASK_NAME": "Task name:",
-        "TITLE": "OpenProject: Update Status"
-      },
-      "FORM": {
-        "FILTER_USER": "Filter username",
-        "HOST": "Host (e.g. https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Show time tracking dialog to report to OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Requires time tracking module to be enabled for OpenProject project",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Show time tracking dialog when subtasks are completed",
-        "PROJECT_ID": "Project ID",
-        "PROJECT_ID_DESCRIPTION": "Can be found as part of the URL when viewing the project in the web browser.",
-        "SCOPE": "Scope",
-        "SCOPE_ALL": "All",
-        "SCOPE_ASSIGNED": "Assigned to me",
-        "SCOPE_CREATED": "Created by me",
-        "TOKEN": "Access Token"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>In the web version, your OpenProject server may need to allow CORS requests from app.super-productivity.com.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Assignee",
-        "ATTACHMENTS": "Attachments",
-        "DESCRIPTION": "Description",
-        "MARK_AS_CHECKED": "Mark updates as checked",
-        "STATUS": "Status",
-        "SUMMARY": "Summary",
-        "TYPE": "Type",
-        "UPLOAD_ATTACHMENT": "Upload to Task"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "work package",
-        "ISSUES_STR": "work packages"
-      },
-      "S": {
-        "ERR_NO_FILE": "No file selected",
-        "ERR_UNKNOWN": "OpenProject: Unknown error {{statusCode}} {{errorMsg}}. Is CORS properly configured for the server?",
-        "POST_TIME_SUCCESS": "OpenProject: Successfully created time entry for {{issueTitle}}",
-        "TRANSITION": "OpenProject: Set issue \"{{issueKey}}\" to \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Set issue {{issueKey}} to <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Transitions loaded. Use the selects below to assign them"
-      }
-    },
     "PLANNER": {
       "D": {
         "ADD_PLANNED": {
@@ -1153,12 +1053,24 @@
       "TRAY_SHOW_LESS": "Show less"
     },
     "SEARCH_BAR": {
+      "ARCHIVED": "Archived",
+      "ARCHIVED_DONE_ON": "Archived · done {{date}}",
       "DELETED": "Deleted",
-      "INCLUDE_COMPLETED": "Include completed and archived tasks",
-      "INFO": "Start typing to search for tasks, notes, projects or tags",
+      "DONE": "Done",
+      "DONE_ON": "Done {{date}}",
+      "DONE_SECTION": "Done and archived · {{count}}",
+      "EMPTY_HINT": "Tasks, notes, projects and tags, including done work.",
+      "KEY_CLOSE": "close",
+      "KEY_MOVE": "move",
+      "KEY_OPEN": "open",
       "NO_RESULTS": "No tasks, notes, projects or tags found matching your search",
-      "NO_RESULTS_COMPLETED_HIDDEN": "Only completed or archived tasks match your search. Tick the option above to include them.",
-      "PLACEHOLDER": "Search for tasks, notes, projects or tags"
+      "PLACEHOLDER": "Search for tasks, notes, projects or tags",
+      "PROJECT": "Project",
+      "RESULTS": "Search results",
+      "SCOPE_EVERYWHERE": "Everywhere",
+      "SCOPE_IN": "In {{title}}",
+      "SCOPE_TOGGLE": "Search everywhere or only here",
+      "TAG": "Tag"
     },
     "SIMPLE_COUNTER": {
       "D_CONFIRM_REMOVE": {
@@ -1223,12 +1135,10 @@
       },
       "D_AUTH_CODE": {
         "FOLLOW_LINK": "Please open the following link and copy the auth code provided there into the input field below.",
-        "FOLLOW_LINK_MOBILE": "Please tap the button below to authorize. You will be automatically redirected back to the app.",
         "GET_AUTH_CODE": "Get Authorization Code",
         "L_AUTH_CODE": "Enter Auth Code",
         "MANUAL_URL_HINT": "Browser didn't open? Copy this URL manually:",
-        "TITLE": "Login: {{provider}}",
-        "WAITING_FOR_AUTH": "Waiting for authentication..."
+        "TITLE": "Login: {{provider}}"
       },
       "D_CATCH_UP": {
         "TEXT": "Bringing {{count}} changes to this device. This can take a minute.",
@@ -2311,6 +2221,7 @@
         "RULE_KEEPS_EVERY_COPY": "keeps every copy",
         "RULE_ONLY_LATEST": "only the latest is kept",
         "RULE_PAUSED": "paused, no new copies until you resume",
+        "RULE_PAUSED_UNTIL": "paused, new copies again from {{date}}",
         "RULE_WAITS": "waits until done",
         "RULE_WEEKLY_ON": "Every week on {{daysStr}}",
         "RULE_WITH_POLICY": "{{ruleStr}} · {{policyStr}}",
@@ -2318,6 +2229,12 @@
         "TIME_SPENT_THIS_MONTH": "This month",
         "TIME_SPENT_THIS_WEEK": "This week",
         "TIME_SPENT_TOTAL": "Total"
+      },
+      "D_PAUSE_ALL": {
+        "MSG": "No copies of your recurring tasks are added before the day you pick. Recurring tasks that are already paused stay as they are.",
+        "OK": "Pause",
+        "RESUME_ON": "Resume on",
+        "TITLE": "Pause all recurring tasks"
       },
       "F": {
         "C_DAY": "Day",
@@ -2386,6 +2303,8 @@
         "REPEAT_ON": "Repeat on",
         "REPEAT_UNTIL_DAY": "Ends on (optional)",
         "REPEAT_UNTIL_DAY_DESCRIPTION": "The last day is included.",
+        "RESUME_ON_DAY": "Resume on (optional)",
+        "RESUME_ON_DAY_DESCRIPTION": "No copies are added before this day. Leave empty to resume by hand.",
         "SATURDAY": "Saturday",
         "SCHEDULE_TYPE_LABEL": "Schedule type",
         "SKIP_OVERDUE": "Don't let overdue instances pile up",
@@ -2404,7 +2323,9 @@
         "WEEKDAY": "Weekday",
         "WEEKDAY_REQUIRED": "Select at least one weekday"
       },
+      "PAUSE_ALL": "Pause all",
       "PREVIEW_HINT": "Preview of a recurring task: it can't be moved. To move only this day, click it and select \"Separate task\".",
+      "RESUMES_ON": "Resumes on {{date}}",
       "SNACK_REPEAT_DIALOG_FAIL": "Could not open the recurring task dialog. To set it up, open the task's schedule and select Repeat.",
       "SNACK_REMINDER_THIS_OCCURRENCE": "Only this occurrence has a reminder {{reminder}}",
       "SNACK_TAGS_THIS_OCCURRENCE": "Only this occurrence changed: {{tags}}",

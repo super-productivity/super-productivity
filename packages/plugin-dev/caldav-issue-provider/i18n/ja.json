@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "CalDavリソースの名前（カレンダー）",
+    "CALDAV_URL": "CalDav URL（ベースURL）",
+    "CALDAV_USER": "CalDavユーザー名",
+    "CALDAV_PASSWORD": "CalDavパスワード",
+    "CATEGORY_FILTER": "問題をフィルタリングするカテゴリ（なしの場合は空のままにします）",
+    "IS_ADD_SUB_TASKS": "タスクが追加されたときにサブタスクもインポートする",
+    "POLL_INTERVAL_MINUTES": "ポーリング間隔（分）",
+    "DELETE_ON_SERVER": "リンクされたタスクが削除されたら CalDAV タスクも削除する",
+    "DELETE_ON_SERVER_DESC": "Super Productivity で削除したタスクのみが対象です。単一のタスクは元に戻せる期間が過ぎた後にサーバー上で削除され、複数選択したタスクは確定した直後に削除されます。"
+  },
+  "DISPLAY": {
+    "SUMMARY": "概要",
+    "START": "始める",
+    "DUE": "期日",
+    "DESCRIPTION": "説明",
+    "STATUS": "ステータス",
+    "LOCATION": "場所",
+    "LABELS": "ラベル"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDav：カレンダー \"{{calendarName}}\"が見つかりません",
+    "CALENDAR_READ_ONLY": "CalDav：カレンダー \"{{calendarName}}\"は読み取り専用です"
+  }
+}

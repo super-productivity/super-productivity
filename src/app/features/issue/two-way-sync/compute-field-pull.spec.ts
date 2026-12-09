@@ -61,7 +61,6 @@ const input = (overrides: Partial<FieldPullInput>): FieldPullInput => ({
   fieldMappings: MAPPINGS,
   syncConfig: {},
   ctx: { issueId: 'i-1' },
-  isPullOnlyAuthoritative: false,
   ...overrides,
 });
 
@@ -125,40 +124,6 @@ describe('computeFieldPullChanges', () => {
           input({ wasUpdated: false, issueValues: { ...BASELINE, summary: 'Remote' } }),
         ),
       ).toBeNull();
-    });
-  });
-
-  describe('pull-only authoritative (CalDAV)', () => {
-    it('always takes a pull-only field when the marker moved', () => {
-      const changes = computeFieldPullChanges(
-        input({
-          task: task({ notes: 'Local notes' }),
-          isPullOnlyAuthoritative: true,
-        }),
-      );
-      expect(changes?.notes).toBe('D');
-    });
-
-    it('keeps a pending "both" edit while that remote field is unchanged', () => {
-      const changes = computeFieldPullChanges(
-        input({
-          task: task({ title: 'Local' }),
-          addTaskData: { title: 'Old' },
-          isPullOnlyAuthoritative: true,
-        }),
-      );
-      expect('title' in changes!).toBeFalse();
-    });
-
-    it('heals a pull-only mismatch while the marker is unchanged', () => {
-      const changes = computeFieldPullChanges(
-        input({
-          task: task({ notes: 'Stale' }),
-          wasUpdated: false,
-          isPullOnlyAuthoritative: true,
-        }),
-      );
-      expect(changes).toEqual({ notes: 'D' });
     });
   });
 });

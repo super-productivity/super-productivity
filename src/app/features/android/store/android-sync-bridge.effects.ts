@@ -36,6 +36,7 @@ import { DataInitStateService } from '../../../core/data-init/data-init-state.se
 import { selectAllTaskRepeatCfgs } from '../../task-repeat-cfg/store/task-repeat-cfg.selectors';
 import { selectArchivedProjectIds } from '../../project/store/project.selectors';
 import { getRepeatCfgSnapshotForNative } from './get-repeat-cfg-snapshot-for-native';
+import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
 import { waitForSyncWindow } from '../../../util/wait-for-sync-window.operator';
 
@@ -181,6 +182,7 @@ export class AndroidSyncBridgeEffects {
   private _dataInitStateService = inject(DataInitStateService);
   private _store = inject(Store);
   private _hydrationState = inject(HydrationStateService);
+  private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
 
   // Created here, in the injection context: the operator injects on creation
   private readonly _skipWhileApplyingRemoteOps =
@@ -338,12 +340,17 @@ export class AndroidSyncBridgeEffects {
               this._store.select(selectAllTaskRepeatCfgs),
               this._store.select(selectArchivedProjectIds),
               this._bridgeCommand$,
+              // Resent on a new logical day: the worker reads `isPaused` as of
+              // that day, so a series paused until today is armed again (#4865).
+              this._globalTrackingIntervalService.todayDateStr$,
             ]),
           ),
           // Also lets the credentials effect reach native first on a login.
           debounceTime(REPEAT_CFG_SNAPSHOT_DEBOUNCE_MS),
           waitForSyncWindow(this._hydrationState, 'AndroidRepeatCfgSnapshot'),
-          map(([cfgs, archivedIds]) => getRepeatCfgSnapshotForNative(cfgs, archivedIds)),
+          map(([cfgs, archivedIds, , todayStr]) =>
+            getRepeatCfgSnapshotForNative(cfgs, archivedIds, todayStr),
+          ),
           tap((json) => {
             // Optional chaining: old APKs don't have this method yet.
             androidInterface.setRepeatCfgSnapshot?.(json);

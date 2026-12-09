@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Näkymä \"{{title}}\" luotu"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Kategoria, jolla suodatetaan tehtäviä (jätä tyhjäksi, jos ei mitään)",
-        "CALDAV_PASSWORD": "CalDav-salasana",
-        "CALDAV_RESOURCE": "CalDav-resurssin nimi (kalenteri)",
-        "CALDAV_URL": "CalDav-URL (perus-URL)",
-        "CALDAV_USER": "CalDav-käyttäjänimi",
-        "IS_ADD_SUB_TASKS": "Tuo myös alitehtävät, kun tehtävä lisätään",
-        "POLL_INTERVAL_MINUTES": "Kyselyväli (minuutteina)",
-        "TWO_WAY_SYNC_BOTH": "Molemmat (kaksisuuntainen)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Luo CalDAV-tehtävä jokaiselle uudelle tehtävälle oletusprojektissa",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Vaatii \"Oletus Super Productivity -projektin\" (Lisäasetukset). Koskee vain sinne lisäämiäsi päätason tehtäviä; alitehtävät, toistuvat tehtävät ja ongelmista lisätyt tehtävät pysyvät paikallisina. Jos kategoriasuodatin on asetettu, uusi CalDAV-tehtävä saa sen kategorian.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Poista CalDAV-tehtävä, kun linkitetty tehtävä poistetaan",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Koskee vain Super Productivityssä poistettuja tehtäviä. Yksittäinen tehtävä poistetaan palvelimelta, kun sen kumoamisaika on kulunut; useat valitut tehtävät heti vahvistuksen jälkeen.",
-        "TWO_WAY_SYNC_NOTES": "Muistiinpanojen / kuvauksen synkronointisuunta",
-        "TWO_WAY_SYNC_OFF": "Pois päältä",
-        "TWO_WAY_SYNC_PULL_ONLY": "Vain nouto (lue CalDAV:stä)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Vain lähetys (kirjoita CalDAV:iin)",
-        "TWO_WAY_SYNC_SECTION": "Kaksisuuntainen synkronointi (kokeellinen)",
-        "TWO_WAY_SYNC_STATUS": "Tilan synkronointisuunta",
-        "TWO_WAY_SYNC_TITLE": "Otsikon synkronointisuunta"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Tässä voit määrittää SuperProductivityn listamaan keskeneräiset CalDav-tehtävät tietyn projektin osalta tehtävänluontipaneelissa päivittäisessä suunnittelinäkymässä. Ne listataan ehdotuksina ja tarjoavat linkin tehtävään sekä lisätietoja siitä.</p> <p>Lisäksi voit automaattisesti lisätä ja synkronoida kaikki keskeneräiset tehtävät taakkaputkeesi.</p><p>Jotta se toimisi nextcloudissa verkkosovelluksessa, sinun on ehkä sallittava \"https://app.super-productivity.com\" nextcloud-sovelluksen <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a> kautta.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Kuvaus",
-        "LABELS": "Tunnisteet",
-        "MARK_AS_CHECKED": "Merkitse tarkistetuksi",
-        "STATUS": "Tila",
-        "SUMMARY": "Yhteenveto"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: Kalenteria \"{{calendarName}}\" ei löytynyt",
-        "CALENDAR_READ_ONLY": "CalDav: Kalenteri \"{{calendarName}}\" on vain luku -tilassa",
-        "ISSUE_NOT_FOUND": "CalDav: Tehtävää \"{{issueId}}\" ei näytä olevan palvelimella."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Lisää tehtävänä",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "Vastuuhenkilö",
         "AT": "klo",
         "ATTACHMENTS": "Liitteet",
-        "AUTHOR": "Tekijä",
         "CATEGORY": "Kategoria",
         "COMPONENTS": "Komponentit",
         "DESCRIPTION": "Kuvaus",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "Story Pointit",
         "SUB_TASKS": "Alitehtävät",
         "SUMMARY": "Yhteenveto",
-        "TIME_SPENT": "Käytetty aika",
-        "TYPE": "Tyyppi",
         "VERSION": "Versio",
         "WORKLOG": "Työloki"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Asetettiin ongelma {{issueKey}} tilaan <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Tehtävän automaattinen luonti epäonnistui: {{errorMsg}}",
         "CONNECTION_FAILED": "Yhteys epäonnistui",
         "CONNECTION_FAILED_WITH_ERROR": "Yhteys epäonnistui: {{errorMsg}}",
@@ -611,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "Lähetettävä",
         "TITLE": "{{providerName}}: Lähetä päivän aika",
         "TOTAL_MSG": "Lähetettävä yhteensä: <em>{{totalTime}}</em> (ongelmia: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Valitse osoitettava tila",
+        "CURRENT_ASSIGNEE": "Nykyinen vastuuhenkilö:",
+        "CURRENT_STATUS": "Nykyinen tila:",
+        "SUBMIT": "Päivitä tila",
+        "TASK_NAME": "Tehtävän nimi:",
+        "TITLE": "{{providerName}}: Päivitä tila"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Toiminta",
@@ -867,77 +835,6 @@
       },
       "S": {
         "NOTE_ADDED": "Muistiinpano tallennettu"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Avaa aina ikkuna",
-        "DO_NOT": "Älä siirrä",
-        "DONE": "Tila tehtävän valmistuessa",
-        "ENABLE": "Ota Openproject-integraatio käyttöön",
-        "ENABLE_TRANSITIONS": "Ota siirtokäsittely käyttöön",
-        "IN_PROGRESS": "Tila tehtävän aloituksessa",
-        "OPEN": "Tila tehtävän keskeytyksessä",
-        "PROGRESS_ON_SAVE": "Oletus edistyminen tallennettaessa",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Valitse ongelma ladataksesi saatavilla olevat siirrot",
-        "TRANSITION": "Siirtokäsittely"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Toiminta",
-        "CURRENTLY_LOGGED": "Tällä hetkellä kirjattu aika: ",
-        "INVALID_DATE": "Annettu arvo ei ole päivämäärä!",
-        "POST_TIME": "Lähetä aika",
-        "STARTED": "Aloitettu",
-        "SUBMIT_TIME_FOR": "Lähetä aika OpenProjectiin kohteelle",
-        "TIME_SPENT": "Käytetty aika",
-        "TITLE": "OpenProject: Lähetä työloki"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Valitse osoitettava tila",
-        "CURRENT_ASSIGNEE": "Nykyinen vastuuhenkilö:",
-        "CURRENT_STATUS": "Nykyinen tila:",
-        "PERCENTAGE_DONE": "Edistyminen:",
-        "TASK_NAME": "Tehtävän nimi:",
-        "TITLE": "OpenProject: Päivitä tila"
-      },
-      "FORM": {
-        "FILTER_USER": "Suodata käyttäjänimi",
-        "HOST": "Isäntä (esim.: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Näytä ajanseurantaikkuna raportoidaksesi OpenProjectiin",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Vaatii ajanseuranta-moduulin olevan käytössä OpenProject-projektille",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Näytä ajanseurantaikkuna, kun alitehtävät on suoritettu",
-        "PROJECT_ID": "Projektin ID",
-        "PROJECT_ID_DESCRIPTION": "Löytyy osana URL-osoitetta, kun katsot projektia selaimessa.",
-        "SCOPE": "Laajuus",
-        "SCOPE_ALL": "Kaikki",
-        "SCOPE_ASSIGNED": "Minulle osoitetut",
-        "SCOPE_CREATED": "Minun luomat",
-        "TOKEN": "Käyttöoikeustunnus"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Tässä voit määrittää SuperProductivityn listamaan avoimet OpenProject-työpaketit. Huomaa, että jotta tämä toimisi selaimessa, sinun on todennäköisesti määritettävä CORS OpenProject-palvelimellesi, jotta pääsy app.super-productivity.com:sta sallitaan</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Vastuuhenkilö",
-        "ATTACHMENTS": "Liitteet",
-        "DESCRIPTION": "Kuvaus",
-        "MARK_AS_CHECKED": "Merkitse päivitykset tarkastetuiksi",
-        "STATUS": "Tila",
-        "SUMMARY": "Yhteenveto",
-        "TYPE": "Tyyppi",
-        "UPLOAD_ATTACHMENT": "Lataa tehtävään"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "työpaketti",
-        "ISSUES_STR": "työpakettia"
-      },
-      "S": {
-        "ERR_NO_FILE": "Ei tiedostoa valittuna",
-        "ERR_UNKNOWN": "OpenProject: Tuntematon virhe {{statusCode}} {{errorMsg}}. Onko CORS määritetty oikein palvelimelle?",
-        "POST_TIME_SUCCESS": "OpenProject: Aikamerkintä luotu onnistuneesti kohteelle {{issueTitle}}",
-        "TRANSITION": "OpenProject: Asetettiin ongelma \"{{issueKey}}\" tilaan \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Asetettiin ongelma {{issueKey}} tilaan <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Siirrot ladattu. Käytä alla olevia valintoja osoittaaksesi ne"
       }
     },
     "PLANNER": {

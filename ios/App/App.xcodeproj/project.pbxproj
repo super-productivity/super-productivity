@@ -29,6 +29,7 @@
 		DD5CE00000000000000000B1 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD5CE00000000000000000A1 /* SceneDelegate.swift */; };
 		DDCAFE0000000000000000B1 /* WidgetBridgePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDCAFE0000000000000000AA /* WidgetBridgePlugin.swift */; };
 		DDCAFE0000000000000000B2 /* WidgetBridgePlugin.m in Sources */ = {isa = PBXBuildFile; fileRef = DDCAFE0000000000000000AB /* WidgetBridgePlugin.m */; };
+		DDA7F1C00000000000000002 /* HapticFeedbackPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDA7F1C00000000000000001 /* HapticFeedbackPlugin.swift */; };
 		DDCAFE0000000000000000B3 /* WidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDCAFE0000000000000000A2 /* WidgetShared.swift */; };
 		DDCAFE0000000000000000B4 /* DoneQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDCAFE0000000000000000A3 /* DoneQueue.swift */; };
 		DDCAFE0000000000000000B5 /* WidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDCAFE0000000000000000A2 /* WidgetShared.swift */; };
@@ -113,6 +114,7 @@
 		DDCAFE0000000000000000A9 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		DDCAFE0000000000000000AA /* WidgetBridgePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetBridgePlugin.swift; sourceTree = "<group>"; };
 		DDCAFE0000000000000000AB /* WidgetBridgePlugin.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = WidgetBridgePlugin.m; sourceTree = "<group>"; };
+		DDA7F1C00000000000000001 /* HapticFeedbackPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticFeedbackPlugin.swift; sourceTree = "<group>"; };
 		DDCAFE0000000000000000AC /* WidgetDataTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetDataTests.swift; sourceTree = "<group>"; };
 		DDBEEF0000000000000000A1 /* SupWidgetTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SupWidgetTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		DDC0DE0000000000000000A1 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -199,6 +201,7 @@
 				B63E17B22C5F3D8A00A1B2C3 /* StoreReviewPlugin.m */,
 				DDCAFE0000000000000000AA /* WidgetBridgePlugin.swift */,
 				DDCAFE0000000000000000AB /* WidgetBridgePlugin.m */,
+				DDA7F1C00000000000000001 /* HapticFeedbackPlugin.swift */,
 				DDCAFE0000000000000000A9 /* App.entitlements */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -449,6 +452,7 @@
 				B63E17B32C5F3D8A00A1B2C3 /* StoreReviewPlugin.m in Sources */,
 				DDCAFE0000000000000000B1 /* WidgetBridgePlugin.swift in Sources */,
 				DDCAFE0000000000000000B2 /* WidgetBridgePlugin.m in Sources */,
+				DDA7F1C00000000000000002 /* HapticFeedbackPlugin.swift in Sources */,
 				DDCAFE0000000000000000B3 /* WidgetShared.swift in Sources */,
 				DDCAFE0000000000000000B4 /* DoneQueue.swift in Sources */,
 			);

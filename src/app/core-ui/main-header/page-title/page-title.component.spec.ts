@@ -20,7 +20,11 @@ import { By } from '@angular/platform-browser';
 import { MatDialog } from '@angular/material/dialog';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { LayoutService } from '../../layout/layout.service';
-import { TranslateModule, TranslatePipe, TranslateService } from '@ngx-translate/core';
+import {
+  TranslatePipe,
+  TranslateService,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { MatMenu, MatMenuTrigger } from '@angular/material/menu';
 import { Store } from '@ngrx/store';
 
@@ -230,7 +234,6 @@ describe('PageTitleComponent', () => {
       ['/planner', T.MH.PLANNER],
       ['/boards', T.MH.BOARDS],
       ['/habits', T.MH.HABITS],
-      ['/search', T.MH.SEARCH],
       ['/scheduled-list', T.WW.RECURRING_TASKS],
       ['/donate', T.MH.DONATE],
       ['/config', T.PS.GLOBAL_SETTINGS],
@@ -463,7 +466,6 @@ describe('PageTitleComponent', () => {
       ['/planner', NAV_SECTION_ICON.PLANNER],
       ['/boards', NAV_SECTION_ICON.BOARDS],
       ['/habits', NAV_SECTION_ICON.HABITS],
-      ['/search', NAV_SECTION_ICON.SEARCH],
       ['/scheduled-list', NAV_SECTION_ICON.RECURRING_TASKS],
       ['/donate', NAV_SECTION_ICON.DONATE],
       ['/config', NAV_SECTION_ICON.SETTINGS],
@@ -503,8 +505,8 @@ describe('PageTitleComponent', () => {
   const configureRender = async (): Promise<void> => {
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
-      imports: [TranslateModule.forRoot(), TitleHostComponent],
-      providers: stubProviders({ realTranslate: true }),
+      imports: [TitleHostComponent],
+      providers: [provideTranslateService(), ...stubProviders({ realTranslate: true })],
     })
       .overrideComponent(PageTitleComponent, {
         set: {
@@ -693,8 +695,10 @@ describe('PageTitleComponent', () => {
     const renderTitle = async (url: string): Promise<void> => {
       TestBed.resetTestingModule();
       await TestBed.configureTestingModule({
-        imports: [TranslateModule.forRoot()],
-        providers: stubProviders({ realTranslate: true, realRouter: true }),
+        providers: [
+          provideTranslateService(),
+          ...stubProviders({ realTranslate: true, realRouter: true }),
+        ],
       })
         .overrideComponent(PageTitleComponent, {
           set: {

@@ -5191,7 +5191,6 @@ describe('OperationLogSyncService', () => {
         piggybackedOps: [],
         rejectedCount: 0,
         rejectedOps: [],
-        localWinOpsCreated: 0,
       });
       serverMigrationServiceSpy.handleServerMigration.and.resolveTo({
         kind: 'created',
@@ -5352,7 +5351,6 @@ describe('OperationLogSyncService', () => {
             errorCode: 'VALIDATION_ERROR',
           },
         ],
-        localWinOpsCreated: 0,
       });
 
       const mockProvider = {

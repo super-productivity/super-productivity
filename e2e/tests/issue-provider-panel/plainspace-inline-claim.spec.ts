@@ -1,6 +1,7 @@
 import type { Page, Response } from '@playwright/test';
 import type { Task, TaskState } from '../../../src/app/features/tasks/task.model';
 import { expect, test } from '../../fixtures/test.fixture';
+import { searchFor, searchResult } from '../../utils/search-helpers';
 import { ProjectPage } from '../../pages/project.page';
 import {
   addPlainspaceProvider,
@@ -191,11 +192,22 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
   await expect(handedOff).toHaveCount(0);
   await expect(myTask).toHaveCount(0);
 
-  await page.keyboard.press('Shift+F');
-  await expect(page).toHaveURL(/\/#\/search$/);
-  const searchInput = page.locator('search-page .search-field input');
-  await expect(searchInput).toBeFocused();
-  await searchInput.fill(myTitle);
+  // Search opens over the project, so the page and its loaded team overview
+  // stay; the jump switches Only mine back to Everyone to show the task.
+  await searchFor(page, myTitle);
+  await searchResult(page, myTitle).click();
+  await expect(page).toHaveURL(new RegExp(`/project/[^/]+/tasks\\?focusItem=${localId}`));
+  await expect(everyone).toBeChecked();
+  const openLocalCopy = handedOff.getByRole('button', { name: `Local copy ${myTitle}` });
+  await expect(myTask).toHaveCount(0);
+  await expect(openLocalCopy).toBeFocused();
+  await expect(openLocalCopy).toHaveClass(/highlight-searched-task/);
+
+  // From another view the jump builds the page again: search can focus the
+  // native row before the team overview replaces it.
+  await page.goto('/#/tag/TODAY/tasks');
+  await workViewPage.waitForTaskList();
+  await searchFor(page, myTitle);
   const releaseTeamOverview = Promise.withResolvers<void>();
   await page.route(
     '**/team-tasks',
@@ -206,17 +218,14 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
     { times: 1 },
   );
   try {
-    await page.locator('search-page mat-list-item').filter({ hasText: myTitle }).click();
+    await searchResult(page, myTitle).click();
     await expect(page).toHaveURL(
       new RegExp(`/project/[^/]+/tasks\\?focusItem=${localId}`),
     );
-    // Search can focus the native row before the team overview replaces it.
     await expect(myTask).toBeFocused();
   } finally {
     releaseTeamOverview.resolve();
   }
-  await expect(everyone).toBeChecked();
-  const openLocalCopy = handedOff.getByRole('button', { name: `Local copy ${myTitle}` });
   await expect(myTask).toHaveCount(0);
   await expect(openLocalCopy).toBeFocused();
   await expect(openLocalCopy).toHaveClass(/highlight-searched-task/);

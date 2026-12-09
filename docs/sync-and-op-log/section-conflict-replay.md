@@ -88,11 +88,45 @@ The recognized crossings are:
   it declares, under the same rule: a placement writes only the declared
   sections' `taskIds` (a removal also the work context's task order, which no
   section patch writes), so a collapse or rename of either section of a
-  cross-section move commutes with it (#10969). A section delete still stops:
-  a rejected delete has no causal replay. So does a move
+  cross-section move commutes with it (#10969). A move
   beside a pending edit of the same section that the remote edit conflicts
   with (an expand, also the work view's auto-expand on focus, crossing a
-  collapse): section ops beside a conflict keep the stop; and
+  collapse) still stops: section ops beside a conflict keep the stop;
+- a cross-section move crossing a delete of either section it declares
+  (#11139). A delete only removes the section (its tasks become unsectioned)
+  and the move's reducer skips a missing section, so the delete wins in both
+  orders: the moved task ends in the destination if it survives, unsectioned
+  otherwise, and no task is removed. The mover reissues its pending move at
+  download time, on every provider, once it has applied the delete
+  (`reissueCrossedPendingReorders`, below): a placement into the surviving
+  destination, or the original move unchanged when the destination is gone
+  (receivers strip the source and skip the missing destination, as every
+  client since v18.4.0 does, so no Project/Tag snapshot is needed and #11140
+  does not apply). The reissue's clock dominates the delete, so receivers
+  released before #11139, which skip a move concurrent with the delete of its
+  section as superseded, apply it. A rejected delete is recreated as it is,
+  like any rejected delete. A device that already synced the delete applies a
+  concurrent move that reaches it without a rejection or reissue (a mover
+  released before v19.2.0, which has no multi-entity stop and uploads the
+  original) instead of skipping it (`isCrossSectionMoveDeclaring` in
+  `ConflictDetectionService`). A reissue whose projection is blocked (the
+  deleter also placed the now unsectioned task in another section before
+  syncing, so the mover holds it in two sections) keeps the stop this crossing
+  showed before: entity LWW of the deleted section would drop the move while
+  the mover keeps its placement. Known gaps,
+  recorded without a guard: a released device that holds the pending side
+  still stops; a released mover's original move still reaches released
+  receivers on a file-based provider, which skip it, so the moved task's
+  section can differ there until it is moved again; a move rejected
+  without the causal proof (the delete row compacted away before the
+  download-time reissue ran, which needs it deferred across a compaction)
+  falls back to entity LWW of the source section, which drops it when the
+  source is the deleted one; and a placement the mover made after the moved
+  task in the destination, before syncing, reaches receivers ahead of the
+  reissued move, so its anchor is missing there and it lands at the end of the
+  section (order only, as on the #10969 rejection path). A
+  single-section placement or removal crossing a delete of its section is a
+  single-entity conflict and keeps entity LWW; and
 - two note orders or two habit orders, or a note order and the delete of a
   note it lists (#10377, below).
 
@@ -184,20 +218,27 @@ rejects the order into the paths above, and without causal proof (the remote
 row lost) that keeps the stop. A file-based provider uploads it with the old
 clock; no E2E covers that crash window. Board, section and issue-provider
 orders stay in the conflict and keep the stop.
-An order that crosses an order or note delete (`isReissuedReorderCrossing`)
-does not move when that op applies, whether the op is the conflict's remote
-op or applies beside it in the same batch: the reissue above runs only while
-the order is concurrent with it, and a moved order would upload its stale
-list. A conflict's remote clock can dominate such an op (the other device
-deleted a listed note, then edited the conflicting one). A released receiver
-writes a deleted note's id as given and its notes panel crashes (the v19.1.0
-E2E below).
+An order that crosses an order, a note delete or a note row
+(`isReissuedReorderCrossing`) does not move when that op applies, whether the
+op is the conflict's remote op or applies beside it in the same batch: the
+reissue above runs only while the order is concurrent with it, and a moved
+order would upload its stale list. A conflict's remote clock can dominate such
+an op (the other device deleted a listed note, then edited the conflicting
+one). A released receiver writes a deleted note's id as given and its notes
+panel crashes (the v19.1.0 E2E below).
 
 A remote LWW resolution row of a habit commutes with a habit order that lists
 an existing habit: the LWW meta-reducer writes that habit only, and no habit field is
 list-routed, so neither the row's mode nor its keys are read (decision 5). A
-note row keeps the stop, since a note snapshot carries `projectId` and
-`isPinnedToToday`; so do board, section and issue-provider orders.
+note row does not commute, since a note snapshot carries `projectId` and
+`isPinnedToToday`. It crosses a pending note order that lists the note like a
+listed note delete does (#11661): in `project.noteIds` and `note.todayOrder`
+the LWW meta-reducer moves only that note (adds, removes, or re-homes it to
+the end of the Inbox) and keeps every other position, so the row applies and
+the order is reissued from the lists as they then stand, with the row as its
+causal proof. Again neither the row's mode nor its keys or values are read. A
+pending note row beside a remote note order is not admitted and keeps the
+stop, as do board, section and issue-provider orders against their rows.
 
 A pending local delete of the entity keeps the order in the conflict, and
 sync stops as before #10420. When the remote side wins that conflict, this
