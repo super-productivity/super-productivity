@@ -2921,7 +2921,7 @@
       "NOTIFY_ON_DUE_DATE": "Näytä ilmoitukset tänään erääntyville tehtäville",
       "TITLE": "Muistutukset",
       "USE_ALARM_STYLE_REMINDERS": "Käytä hälytystyylisiä ilmoituksia (vain Android)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Käytössä ollessaan muistutukset käyttävät voimakkaampia hälytysääniä ja näkyvämpiä ilmoituksia. Suositellaan tärkeille muistutuksille."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Kun asetus on käytössä, muistutukset käyttävät kovempia hälytysääniä ja näkyvämpiä ilmoituksia. Työpöydällä kello soi, kunnes reagoit muistutukseen (enintään 10 minuuttia), ja ikkuna tuodaan etualalle. Androidilla hälytysääni soi kerran; voit vaihtaa sen sovelluksen ilmoitusasetuksista kohdasta \"Reminders (Alarm)\". Suositellaan tärkeille muistutuksille."
     },
     "SCHEDULE": {
       "HELP": "Aikatauluominaisuuden pitäisi tarjota sinulle nopean yleiskatsauksen siitä, miten suunnitellut tehtävät toteutuvat ajan kuluessa. Löydät sen vasemmanpuoleisesta valikosta kohdasta <a href='#/schedule'>'Aikataulu'</a>. ",

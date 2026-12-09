@@ -2921,7 +2921,7 @@
       "NOTIFY_ON_DUE_DATE": "Benachrichtigungen für heute fällige Aufgaben anzeigen",
       "TITLE": "Erinnerungen",
       "USE_ALARM_STYLE_REMINDERS": "Alarmstil-Benachrichtigungen verwenden (nur Android)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Wenn aktiviert, verwenden Erinnerungen lautere Alarmtöne und aufdringlichere Benachrichtigungen. Empfohlen für kritische Erinnerungen."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Wenn aktiviert, verwenden Erinnerungen lautere Alarmtöne und aufdringlichere Benachrichtigungen. Auf dem Desktop läutet eine Glocke, bis du auf die Erinnerung reagierst (höchstens 10 Minuten), und das Fenster kommt in den Vordergrund. Auf Android wird der Alarmton einmal abgespielt; ändern kannst du ihn in den Benachrichtigungseinstellungen der App unter \"Reminders (Alarm)\". Empfohlen für kritische Erinnerungen."
     },
     "SCHEDULE": {
       "HELP": "Die Schedule-Funktion soll dir einen schnellen Überblick darüber geben, wie sich deine geplanten Aufgaben im Laufe der Zeit entwickeln. du findest es im Menü auf der linken Seite unter <a href='#/schedule'>'Schedule'</a>.",

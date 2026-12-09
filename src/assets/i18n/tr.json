@@ -2921,7 +2921,7 @@
       "NOTIFY_ON_DUE_DATE": "Bugün son tarihi olan görevler için bildirim göster",
       "TITLE": "Hatırlatıcılar",
       "USE_ALARM_STYLE_REMINDERS": "Alarm tarzı bildirimleri kullan (Android)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Etkinleştirildiğinde, hatırlatıcılar daha yüksek sesli alarm sesleri ve daha müdahaleci bildirimler kullanır. Kritik hatırlatıcılar için önerilir."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Etkinleştirildiğinde hatırlatıcılar daha yüksek alarm sesleri ve daha müdahaleci bildirimler kullanır. Masaüstünde, hatırlatıcıya yanıt verene kadar (en fazla 10 dakika) bir zil çalar ve pencere öne gelir. Android'de alarm sesi bir kez çalar; uygulamanın bildirim ayarlarında \"Reminders (Alarm)\" altından değiştirebilirsiniz. Kritik hatırlatıcılar için önerilir."
     },
     "SCHEDULE": {
       "HELP": "Zaman çizelgesi özelliği, planlanan görevlerinizin zaman içinde nasıl oynandığına dair size hızlı bir genel bakış sağlamalıdır. Bunu sol taraftaki menüde <a href='#/schedule'>\"Zaman çizelgesi\"</a>altında bulabilirsiniz.",

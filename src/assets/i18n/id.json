@@ -2921,7 +2921,7 @@
       "NOTIFY_ON_DUE_DATE": "Tampilkan notifikasi untuk tugas yang jatuh tempo hari ini",
       "TITLE": "Pengingat",
       "USE_ALARM_STYLE_REMINDERS": "Gunakan notifikasi gaya alarm (khusus Android)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Saat diaktifkan, pengingat menggunakan suara alarm yang lebih keras dan notifikasi yang lebih mencolok. Disarankan untuk pengingat penting."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Saat diaktifkan, pengingat menggunakan suara alarm yang lebih keras dan notifikasi yang lebih mencolok. Di desktop, bel berbunyi hingga Anda menanggapi pengingat (paling lama 10 menit) dan jendela muncul ke depan. Di Android, suara alarm diputar sekali; ubah di pengaturan notifikasi aplikasi pada \"Reminders (Alarm)\". Disarankan untuk pengingat penting."
     },
     "SCHEDULE": {
       "HELP": "Fitur garis waktu akan memberi Anda gambaran singkat tentang bagaimana tugas yang Anda rencanakan berjalan dari waktu ke waktu. Anda dapat menemukannya di menu sebelah kiri di bawah <a href='#/schedule'>'Schedule'</a>. ",

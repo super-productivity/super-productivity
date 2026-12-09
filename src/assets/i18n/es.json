@@ -2921,7 +2921,7 @@
       "NOTIFY_ON_DUE_DATE": "Mostrar notificaciones para tareas que vencen hoy",
       "TITLE": "Recordatorios",
       "USE_ALARM_STYLE_REMINDERS": "Usar notificaciones tipo alarma (solo Android)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Cuando está habilitado, los recordatorios usan sonidos de alarma más fuertes y notificaciones más intrusivas. Recomendado para recordatorios críticos."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Cuando está activado, los recordatorios usan sonidos de alarma más fuertes y notificaciones más intrusivas. En el escritorio, suena una campana hasta que actúas sobre el recordatorio (como máximo 10 minutos) y la ventana pasa al frente. En Android, el sonido de alarma suena una vez; puedes cambiarlo en los ajustes de notificaciones de la app, en \"Reminders (Alarm)\". Recomendado para recordatorios críticos."
     },
     "SCHEDULE": {
       "HELP": "La característica de línea de tiempo debería proporcionarte una visión general rápida sobre cómo se desarrollan tus tareas planificadas a lo largo del tiempo. Puedes encontrarla en el menú de la izquierda bajo <a href='#/schedule'>'Cronograma'</a>. ",

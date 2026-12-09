@@ -2927,7 +2927,7 @@
       "NOTIFY_ON_DUE_DATE": "顯示今天到期任務的通知",
       "TITLE": "提醒",
       "USE_ALARM_STYLE_REMINDERS": "使用鬧鐘式通知（僅 Android）",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "啟用時，提醒使用更響亮的鬧鐘聲音和更醒目的通知。建議用於重要提醒。"
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "啟用時，提醒使用更響亮的鬧鐘聲音和更醒目的通知。在桌面版上，鈴聲會持續響起直到你處理提醒（最多 10 分鐘），且視窗會移到最前方。在 Android 上，鬧鐘聲音只播放一次；可在應用程式的通知設定中的 \"Reminders (Alarm)\" 更改。建議用於重要提醒。"
     },
     "SCHEDULE": {
       "HELP": "時間軸功能可讓您快速概覽計劃工作如何隨時間展開。您可以在左側選單的<a href='#/schedule'>「時間軸」</a>中找到它。",
