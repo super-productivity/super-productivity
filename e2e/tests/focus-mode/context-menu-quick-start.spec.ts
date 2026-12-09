@@ -54,7 +54,10 @@ test('context menu starts a countdown capped to the task estimate', async ({
   await expect(task).toBeVisible();
 
   await task.click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Start Focus Session' }).click();
+  await page
+    .locator('.mat-mdc-menu-panel')
+    .getByRole('button', { name: 'Start Focus Session' })
+    .click();
 
   // the overlay opens on the running session, not the setup screen
   await expect(overlay.getByRole('button', { name: 'Pause session' })).toBeVisible();

@@ -245,6 +245,8 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   isInSubTaskList: boolean = false;
   /** Multi-select needs a rendered `<task>` row outside the detail panel. */
   isInTaskRow: boolean = false;
+  /** Opened from the detail panel's header, which has its own subtask, estimate and tags. */
+  isInDetailPanel: boolean = false;
 
   private _task$: ReplaySubject<TaskWithSubTasks | Task> = new ReplaySubject(1);
   issueUrl$: Observable<string | null> = this._task$.pipe(
@@ -330,9 +332,10 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     // rendered flat in a tag or Today list would reorder invisibly.
     this.isInSubTaskList = !!this._elementRef.nativeElement.closest('.sub-tasks');
     const host = this._elementRef.nativeElement as HTMLElement;
+    this.isInDetailPanel = !!host.closest('task-detail-panel');
     this.isInTaskRow =
       !!host.closest('task, planner-task[data-task-selectable="true"]') &&
-      !host.closest('task-detail-panel');
+      !this.isInDetailPanel;
 
     setTimeout(() => {
       if (!this._isOpenedFromKeyboard) {

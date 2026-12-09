@@ -324,7 +324,7 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(onClick).toHaveBeenCalledOnceWith({ taskId: 'task-1' });
     });
 
-    it('renders the plugin submenu and runs the selected entry on click', fakeAsync(() => {
+    it('lists plugin entries under More and runs the selected entry on click', fakeAsync(() => {
       const onClick = jasmine.createSpy('onClick');
       registry.register('plugin-a', {
         id: 'action',
@@ -347,7 +347,7 @@ describe('TaskContextMenuInnerComponent', () => {
       component.contextMenuTrigger()?.openMenu();
       fixture.detectChanges();
       tick();
-      const submenuTrigger = findMenuItem(T.PLUGINS.TASK_CONTEXT_MENU_ACTIONS);
+      const submenuTrigger = findMenuItem(T.F.TASK.CMP.MORE);
       expect(submenuTrigger).toBeDefined();
 
       submenuTrigger!.click();
@@ -388,13 +388,13 @@ describe('TaskContextMenuInnerComponent', () => {
   // ones last, so Delete stays above the fold of a phone-sized menu.
   describe('menu layout', () => {
     const ITEM_KEYS = [
-      T.F.TASK.CMP.FOCUS_SESSION,
-      T.F.TASK.CMP.ADD_SUB_TASK,
       T.F.TASK.CMP.ESTIMATE,
       T.F.TASK.CMP.TOGGLE_TAGS,
       T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
-      T.F.TASK.CMP.REORDER,
+      T.F.TASK.CMP.OPEN_ISSUE,
+      T.F.TASK.CMP.MORE,
       T.F.TASK.CMP.DUPLICATE,
+      T.F.TASK.CMP.UPDATE_ISSUE_DATA,
       T.F.TASK.CMP.MARK_WONT_DO,
       T.F.TASK.CMP.DELETE,
       T.F.TASK.CMP.MOVE_TO_TOP,
@@ -435,12 +435,9 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(itemKeys(overlayItems())).toEqual([
         // the tag row's "all tags" item, among the quick rows at the top
         T.F.TASK.CMP.TOGGLE_TAGS,
-        T.F.TASK.CMP.FOCUS_SESSION,
-        T.F.TASK.CMP.ADD_SUB_TASK,
         T.F.TASK.CMP.ESTIMATE,
         T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
-        T.F.TASK.CMP.REORDER,
-        T.F.TASK.CMP.DUPLICATE,
+        T.F.TASK.CMP.MORE,
         T.F.TASK.CMP.MARK_WONT_DO,
         T.F.TASK.CMP.DELETE,
       ]);
@@ -471,10 +468,13 @@ describe('TaskContextMenuInnerComponent', () => {
       const dividers = shownDividers();
       expect(dividers.length).toBeGreaterThan(0);
       dividers.forEach((divider) => {
-        // The first divider closes the quick rows, which end in the tag line.
+        // The first divider closes the quick rows, which end in the action
+        // row, or in the tag line when no action applies.
         const prev = shownSibling(divider, 'previousElementSibling');
         expect(
-          !!prev?.hasAttribute('mat-menu-item') || !!prev?.classList.contains('tag-line'),
+          !!prev?.hasAttribute('mat-menu-item') ||
+            !!prev?.classList.contains('quick-access') ||
+            !!prev?.classList.contains('tag-line'),
         ).toBeTrue();
         expect(
           shownSibling(divider, 'nextElementSibling')?.hasAttribute('mat-menu-item'),
@@ -489,8 +489,8 @@ describe('TaskContextMenuInnerComponent', () => {
     it('shows one divider between groups when a group is empty', fakeAsync(() => {
       openMenu();
 
-      // the quick rows' divider and three between the groups
-      expect(shownDividers().length).toBe(4);
+      // the quick rows' divider and two between the groups
+      expect(shownDividers().length).toBe(3);
       expectDividersBetweenItems();
       expect(shownItemBefore(T.F.TASK.CMP.MARK_WONT_DO)?.classList).toContain(
         'mat-divider',
@@ -498,11 +498,71 @@ describe('TaskContextMenuInnerComponent', () => {
       closeMenus();
     }));
 
-    it('shows a divider around the issue group when it is present', fakeAsync(() => {
+    it('keeps Open issue in the list and moves Update issue data to More', fakeAsync(() => {
       openMenu({ issueId: 'issue-1', issueType: 'GITHUB' } as Partial<Task>);
 
-      expect(shownDividers().length).toBe(5);
+      expect(itemKeys(overlayItems())).toEqual([
+        T.F.TASK.CMP.TOGGLE_TAGS,
+        T.F.TASK.CMP.ESTIMATE,
+        T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
+        T.F.TASK.CMP.OPEN_ISSUE,
+        T.F.TASK.CMP.MORE,
+        T.F.TASK.CMP.MARK_WONT_DO,
+        T.F.TASK.CMP.DELETE,
+      ]);
+      expect(shownDividers().length).toBe(3);
       expectDividersBetweenItems();
+
+      overlayItems()
+        .find((el) => el.textContent?.includes(T.F.TASK.CMP.MORE))!
+        .click();
+      fixture.detectChanges();
+      tick();
+      expect(itemKeys(overlayItems())).toContain(T.F.TASK.CMP.UPDATE_ISSUE_DATA);
+      closeMenus();
+    }));
+
+    it('offers the actions without a list of their own as one captioned row', fakeAsync(() => {
+      openMenu();
+
+      const row = document.querySelector(
+        `.cdk-overlay-container .quick-access[aria-label="${T.F.TASK.CMP.QA_ACTIONS}"]`,
+      )!;
+      const btns = Array.from(row.querySelectorAll('button'));
+      expect(btns.map(caption)).toEqual([
+        T.F.TASK.CMP.QA_FOCUS,
+        T.F.TASK.CMP.QA_SUB_TASK,
+      ]);
+      expect(btns.map((btn) => btn.getAttribute('aria-label'))).toEqual([
+        T.F.TASK.CMP.FOCUS_SESSION,
+        T.F.TASK.CMP.ADD_SUB_TASK,
+      ]);
+
+      spyOn(component, 'addSubTask');
+      btns[1].click();
+      flush();
+      expect(component.addSubTask).toHaveBeenCalled();
+      expect(component.contextMenuTrigger()?.menuOpen).toBeFalse();
+    }));
+
+    it('leaves out what the detail panel already has when opened from it', fakeAsync(() => {
+      fixture.detectChanges();
+      component.isInDetailPanel = true;
+      openMenu();
+
+      expect(itemKeys(overlayItems())).toEqual([
+        T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
+        T.F.TASK.CMP.MORE,
+        T.F.TASK.CMP.MARK_WONT_DO,
+        T.F.TASK.CMP.DELETE,
+      ]);
+      expect(document.querySelector('.cdk-overlay-container .tag-line')).toBeNull();
+      const actionCaptions = Array.from(
+        document.querySelectorAll(
+          `.cdk-overlay-container .quick-access[aria-label="${T.F.TASK.CMP.QA_ACTIONS}"] button`,
+        ),
+      ).map(caption);
+      expect(actionCaptions).not.toContain(T.F.TASK.CMP.QA_SUB_TASK);
       closeMenus();
     }));
 
@@ -515,6 +575,7 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual([
         T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE,
         T.F.TASK.CMP.PRIORITY,
+        T.F.TASK.CMP.QA_ACTIONS,
       ]);
       // The first quick-access row holds the dates; the priority row follows.
       const dateBtns = Array.from(rows[0].querySelectorAll('button'));
@@ -745,11 +806,11 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(component.contextMenuTrigger()?.menuOpen).toBeFalse();
     }));
 
-    it('moves to top and bottom from the Reorder submenu', fakeAsync(() => {
+    it('moves to top and bottom from the More submenu', fakeAsync(() => {
       const openReorder = (): HTMLElement[] => {
         openMenu();
         const trigger = overlayItems().find((el) =>
-          el.textContent?.includes(T.F.TASK.CMP.REORDER),
+          el.textContent?.includes(T.F.TASK.CMP.MORE),
         );
         expect(trigger).toBeDefined();
         trigger!.click();

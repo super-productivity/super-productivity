@@ -83,7 +83,10 @@ test.describe('Quick tour', () => {
 
     // 2: add a subtask from the task's menu.
     await task.click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Add subtask' }).click();
+    await page
+      .locator('.mat-mdc-menu-panel')
+      .getByRole('button', { name: 'Add subtask' })
+      .click();
     const subtaskInput = page.locator('.e2e-add-subtask-input');
     await subtaskInput.fill('Tour subtask');
     await subtaskInput.press('Enter');
