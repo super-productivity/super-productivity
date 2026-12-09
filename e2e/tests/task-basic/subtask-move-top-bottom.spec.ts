@@ -26,11 +26,11 @@ const seedParentWithSubTasks = async (
   return { parent, subTasks };
 };
 
-// Move to top/bottom live in the context menu's "Reorder" submenu.
+// Move to top/bottom live in the context menu's "More" submenu.
 const clickReorderItem = async (page: Page, name: RegExp): Promise<void> => {
   const panels = page.locator('.mat-mdc-menu-panel');
   await expect(panels).toHaveCount(1);
-  await panels.getByRole('menuitem', { name: /reorder/i }).click();
+  await panels.getByRole('menuitem', { name: /^more$/i }).click();
   await expect(panels).toHaveCount(2);
   await panels.last().getByRole('menuitem', { name }).click();
 };

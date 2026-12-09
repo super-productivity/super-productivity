@@ -324,7 +324,7 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(onClick).toHaveBeenCalledOnceWith({ taskId: 'task-1' });
     });
 
-    it('renders the plugin submenu and runs the selected entry on click', fakeAsync(() => {
+    it('lists plugin entries under More and runs the selected entry on click', fakeAsync(() => {
       const onClick = jasmine.createSpy('onClick');
       registry.register('plugin-a', {
         id: 'action',
@@ -347,7 +347,7 @@ describe('TaskContextMenuInnerComponent', () => {
       component.contextMenuTrigger()?.openMenu();
       fixture.detectChanges();
       tick();
-      const submenuTrigger = findMenuItem(T.PLUGINS.TASK_CONTEXT_MENU_ACTIONS);
+      const submenuTrigger = findMenuItem(T.F.TASK.CMP.MORE);
       expect(submenuTrigger).toBeDefined();
 
       submenuTrigger!.click();
@@ -393,8 +393,10 @@ describe('TaskContextMenuInnerComponent', () => {
       T.F.TASK.CMP.ESTIMATE,
       T.F.TASK.CMP.TOGGLE_TAGS,
       T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
-      T.F.TASK.CMP.REORDER,
+      T.F.TASK.CMP.OPEN_ISSUE,
+      T.F.TASK.CMP.MORE,
       T.F.TASK.CMP.DUPLICATE,
+      T.F.TASK.CMP.UPDATE_ISSUE_DATA,
       T.F.TASK.CMP.MARK_WONT_DO,
       T.F.TASK.CMP.DELETE,
       T.F.TASK.CMP.MOVE_TO_TOP,
@@ -439,8 +441,7 @@ describe('TaskContextMenuInnerComponent', () => {
         T.F.TASK.CMP.ADD_SUB_TASK,
         T.F.TASK.CMP.ESTIMATE,
         T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
-        T.F.TASK.CMP.REORDER,
-        T.F.TASK.CMP.DUPLICATE,
+        T.F.TASK.CMP.MORE,
         T.F.TASK.CMP.MARK_WONT_DO,
         T.F.TASK.CMP.DELETE,
       ]);
@@ -489,8 +490,8 @@ describe('TaskContextMenuInnerComponent', () => {
     it('shows one divider between groups when a group is empty', fakeAsync(() => {
       openMenu();
 
-      // the quick rows' divider and three between the groups
-      expect(shownDividers().length).toBe(4);
+      // the quick rows' divider and two between the groups
+      expect(shownDividers().length).toBe(3);
       expectDividersBetweenItems();
       expect(shownItemBefore(T.F.TASK.CMP.MARK_WONT_DO)?.classList).toContain(
         'mat-divider',
@@ -498,11 +499,37 @@ describe('TaskContextMenuInnerComponent', () => {
       closeMenus();
     }));
 
-    it('shows a divider around the issue group when it is present', fakeAsync(() => {
+    it('keeps the issue actions in the list', fakeAsync(() => {
       openMenu({ issueId: 'issue-1', issueType: 'GITHUB' } as Partial<Task>);
 
-      expect(shownDividers().length).toBe(5);
+      expect(itemKeys(overlayItems())).toEqual([
+        T.F.TASK.CMP.TOGGLE_TAGS,
+        T.F.TASK.CMP.FOCUS_SESSION,
+        T.F.TASK.CMP.ADD_SUB_TASK,
+        T.F.TASK.CMP.ESTIMATE,
+        T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
+        T.F.TASK.CMP.OPEN_ISSUE,
+        T.F.TASK.CMP.UPDATE_ISSUE_DATA,
+        T.F.TASK.CMP.MORE,
+        T.F.TASK.CMP.MARK_WONT_DO,
+        T.F.TASK.CMP.DELETE,
+      ]);
+      expect(shownDividers().length).toBe(3);
       expectDividersBetweenItems();
+      closeMenus();
+    }));
+
+    it('leaves out what the detail panel already has when opened from it', fakeAsync(() => {
+      fixture.detectChanges();
+      component.isInDetailPanel = true;
+      openMenu();
+
+      const keys = itemKeys(overlayItems());
+      expect(keys).not.toContain(T.F.TASK.CMP.ADD_SUB_TASK);
+      expect(keys).not.toContain(T.F.TASK.CMP.ESTIMATE);
+      expect(keys).not.toContain(T.F.TASK.CMP.TOGGLE_TAGS);
+      expect(keys).toContain(T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT);
+      expect(document.querySelector('.cdk-overlay-container .tag-line')).toBeNull();
       closeMenus();
     }));
 
@@ -630,9 +657,10 @@ describe('TaskContextMenuInnerComponent', () => {
     it("offers the task's own tags first as chips that toggle in an open menu", fakeAsync(() => {
       openMenu({ tagIds: ['tag-a'] });
 
+      // the toggles; an "add tag" chip follows when every tag is one
       const chips = Array.from(
         document.querySelectorAll<HTMLButtonElement>(
-          '.cdk-overlay-container .tag-chips button',
+          '.cdk-overlay-container .tag-chips button[aria-pressed]',
         ),
       );
       expect(chips.map((chip) => chip.textContent?.trim())).toEqual(['Tag A', 'Tag B']);
@@ -700,7 +728,7 @@ describe('TaskContextMenuInnerComponent', () => {
 
       const tagLine = document.querySelector('.cdk-overlay-container .tag-line')!;
       const chips = Array.from(
-        tagLine.querySelectorAll<HTMLButtonElement>('.tag-chips button'),
+        tagLine.querySelectorAll<HTMLButtonElement>('.tag-chips button[aria-pressed]'),
       );
       expect(chips.length).toBe(2);
       expect(chips[1].offsetTop).toBeGreaterThan(chips[0].offsetTop);
@@ -711,6 +739,16 @@ describe('TaskContextMenuInnerComponent', () => {
         new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
       );
       expect(document.activeElement).toBe(chips[0]);
+      closeMenus();
+    }));
+
+    it('offers to add a tag after the chips once every tag is one', fakeAsync(() => {
+      openMenu({ tagIds: ['tag-a'] });
+
+      const titles = Array.from(
+        document.querySelectorAll('.cdk-overlay-container .tag-chips .tag-chip-title'),
+      ).map((el) => el.textContent?.trim());
+      expect(titles).toEqual(['Tag A', 'Tag B', T.F.TAG.TTL.ADD_NEW_TAG]);
       closeMenus();
     }));
 
@@ -745,11 +783,11 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(component.contextMenuTrigger()?.menuOpen).toBeFalse();
     }));
 
-    it('moves to top and bottom from the Reorder submenu', fakeAsync(() => {
+    it('moves to top and bottom from the More submenu', fakeAsync(() => {
       const openReorder = (): HTMLElement[] => {
         openMenu();
         const trigger = overlayItems().find((el) =>
-          el.textContent?.includes(T.F.TASK.CMP.REORDER),
+          el.textContent?.includes(T.F.TASK.CMP.MORE),
         );
         expect(trigger).toBeDefined();
         trigger!.click();

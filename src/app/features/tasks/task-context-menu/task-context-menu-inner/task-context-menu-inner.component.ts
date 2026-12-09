@@ -118,8 +118,10 @@ import { PlainspaceMember } from '../../../issue/providers/plainspace/plainspace
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../../../util/dialog-auto-focus';
 
 // At most three short names fit before the "all tags" arrow at the menu's
-// width; with longer names fewer show (see `.tag-chips`).
+// width; with longer names fewer show (see `.tag-chips`). The touch menu runs
+// the screen's width, so it offers more; those that don't fit stay hidden.
 const QUICK_TAG_COUNT = 3;
+const QUICK_TAG_COUNT_TOUCH = 6;
 
 /** quickAccessBtnClick's items: today, tomorrow, first day of next week. */
 type QuickDateItem = 1 | 2 | 3;
@@ -245,6 +247,8 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   isInSubTaskList: boolean = false;
   /** Multi-select needs a rendered `<task>` row outside the detail panel. */
   isInTaskRow: boolean = false;
+  /** Opened from the detail panel's header, which has its own subtask, estimate and tags. */
+  isInDetailPanel: boolean = false;
 
   private _task$: ReplaySubject<TaskWithSubTasks | Task> = new ReplaySubject(1);
   issueUrl$: Observable<string | null> = this._task$.pipe(
@@ -264,6 +268,8 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   );
   toggleTagList = this._tagService.tagsNoMyDayAndNoListInTreeOrder;
   quickTags: { tag: Tag; isEmojiIcon: boolean }[] = [];
+  /** Every tag is a chip already: offer to add one where a chip would go next. */
+  isEveryTagQuick: boolean = false;
   projectFolderMap = computed(() => this._menuTreeService.projectFolderMap());
   tagFolderMap = computed(() => this._menuTreeService.tagFolderMap());
 
@@ -305,11 +311,14 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
 
   ngOnInit(): void {
     // Picked once per open: chips that re-sorted on toggle would jump under the pointer.
+    const allTags = this.toggleTagList();
     this.quickTags = getQuickTags(
-      this.toggleTagList(),
+      allTags,
       this.task.tagIds,
-      QUICK_TAG_COUNT,
+      isTouchActive() ? QUICK_TAG_COUNT_TOUCH : QUICK_TAG_COUNT,
     ).map((tag) => ({ tag, isEmojiIcon: !!tag.icon && isSingleEmoji(tag.icon) }));
+    this.isEveryTagQuick =
+      this.quickTags.length > 0 && this.quickTags.length === allTags.length;
     // The weekday in the UI language: under ISO 8601 the locale is `sv`.
     const locale = this._dateTimeFormatService.currentLocale();
     const textLocale = this._dateTimeFormatService.textLocale();
@@ -330,9 +339,10 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     // rendered flat in a tag or Today list would reorder invisibly.
     this.isInSubTaskList = !!this._elementRef.nativeElement.closest('.sub-tasks');
     const host = this._elementRef.nativeElement as HTMLElement;
+    this.isInDetailPanel = !!host.closest('task-detail-panel');
     this.isInTaskRow =
       !!host.closest('task, planner-task[data-task-selectable="true"]') &&
-      !host.closest('task-detail-panel');
+      !this.isInDetailPanel;
 
     setTimeout(() => {
       if (!this._isOpenedFromKeyboard) {
@@ -395,15 +405,19 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
         if (!boundingBox) {
           return;
         }
-        // Layout only — CDK backdrop handles scrim + click-to-close
-        // pointer-events: none so taps pass through to the backdrop sibling
+        // A sheet along the bottom edge, within thumb reach; submenus stay
+        // flyouts. Layout only — CDK backdrop handles scrim + click-to-close;
+        // pointer-events: none so taps pass through to the backdrop sibling.
+        // The box is a column (CDK's own style), so justify-content is the
+        // vertical axis: `center` there left the menu floating mid-screen.
         boundingBox.style.position = 'fixed';
         boundingBox.style.inset = '0';
         boundingBox.style.width = '';
         boundingBox.style.height = '';
         boundingBox.style.display = 'flex';
-        boundingBox.style.justifyContent = 'center';
-        boundingBox.style.alignItems = 'flex-end';
+        boundingBox.style.flexDirection = 'column';
+        boundingBox.style.justifyContent = 'flex-end';
+        boundingBox.style.alignItems = 'center';
         boundingBox.style.pointerEvents = 'none';
 
         const pane = boundingBox.querySelector('.cdk-overlay-pane') as HTMLElement;
@@ -419,11 +433,19 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
         if (menuPanel) {
           // Re-enable pointer events on the menu panel itself
           menuPanel.style.pointerEvents = 'auto';
-          menuPanel.style.maxWidth = '300px';
+          // Full width on a phone; a tablet keeps a readable column.
+          menuPanel.style.maxWidth = '560px';
           menuPanel.style.width = '100%';
           menuPanel.style.borderRadius =
             'var(--card-border-radius) var(--card-border-radius) 0 0';
-          menuPanel.style.maxHeight = '80vh';
+          menuPanel.style.maxHeight = '85vh';
+          // Clear of the home indicator / gesture bar on edge-to-edge screens.
+          // A little air above the first row, now that it meets the screen's
+          // edge; side insets for a phone in landscape.
+          menuPanel.style.paddingTop = 'var(--s-half)';
+          menuPanel.style.paddingBottom = 'var(--safe-area-bottom, 0px)';
+          menuPanel.style.paddingLeft = 'var(--safe-area-left, 0px)';
+          menuPanel.style.paddingRight = 'var(--safe-area-right, 0px)';
           menuPanel.style.animation = 'none';
           menuPanel.style.transform = 'translateY(24px)';
           menuPanel.style.opacity = '0';
