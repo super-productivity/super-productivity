@@ -40,6 +40,10 @@
     min-width: 0;
     border-radius: var(--radius-xl);
     transition: var(--transition-standard);
+    // Lets the label cap itself at the button's content width (see
+    // .nav-label): the button's width comes from `flex: 1 1 0`, never from
+    // its content.
+    container-type: inline-size;
 
     // No `:active` here: as a `mat-button` it already has Material's
     // pressed state layer and ripple.
@@ -79,6 +83,25 @@
     }
   }
 
+  // Plugin and slot names are user-defined, so a long one ellipsizes. `100cqi`
+  // rather than `100%`: the label's wrapper sizes to its content, so a
+  // percentage would never bind.
+  .nav-label {
+    display: block;
+    max-width: 100cqi;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-tight);
+
+    // A 320px screen leaves about 42px per label: one size down keeps
+    // "Planner" whole instead of cutting it to "Plann…".
+    @container (max-width: 45px) {
+      font-size: var(--font-size-xs);
+    }
+  }
+
   // Zero-size anchor at the slot's top centre, so the destination menu opens
   // above the bar instead of under the finger.
   .slot-menu-anchor {
@@ -109,10 +132,12 @@
       transform: scale(0.95);
     }
 
+    // Sits inside the bar instead of rising above it, inset so it does not
+    // fill the full height the labels need.
     &.smaller {
-      flex-basis: var(--bottom-nav-height);
-      width: var(--bottom-nav-height);
-      height: var(--bottom-nav-height);
+      flex-basis: var(--s6);
+      width: var(--s6);
+      height: var(--s6);
       margin-left: var(--s);
       margin-right: var(--s);
       margin-bottom: 0;

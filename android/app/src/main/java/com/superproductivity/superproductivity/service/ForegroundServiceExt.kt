@@ -34,3 +34,20 @@ fun Service.startForegroundSpecialUse(id: Int, notification: Notification): Bool
         false
     }
 }
+
+// Why stopSelf(startId), never stopSelf(): the JS bridge thread can call
+// startForegroundService() while the main thread is stopping the service.
+// stopSelf() tears the service down even with that newer start queued. If it
+// lands in the gap between the stopForeground() and stopSelf() binder calls,
+// Android still waits for its startForeground() and crashes the app with
+// ForegroundServiceDidNotStartInTimeException (AOSP bringDownServiceLocked
+// with fgRequired set, #12047); if it arrived before, the new session is
+// silently dropped. stopSelf(startId) does nothing while a newer start exists,
+// so that start runs and promotes the service itself.
+fun Service.stopForegroundAndSelf(tag: String, lastStartId: Int) {
+    stopForeground(Service.STOP_FOREGROUND_REMOVE)
+    if (!stopSelfResult(lastStartId)) {
+        // Logcat evidence for #12047: shows the stop/start race happening in the field.
+        Log.d(tag, "Stop deferred: a newer start is pending")
+    }
+}

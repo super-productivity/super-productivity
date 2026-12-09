@@ -8,6 +8,7 @@ import {
   HostListener,
   inject,
   input,
+  linkedSignal,
   OnDestroy,
   OnInit,
   signal,
@@ -88,8 +89,13 @@ import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { IssueIconPipe } from '../../issue/issue-icon/issue-icon.pipe';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { getDbDateStr, isDBDateStr } from '../../../util/get-db-date-str';
 import { isDeadlineOverdue as isDeadlineOverdueFn } from '../util/is-deadline-overdue';
+import {
+  getScheduledDateColor,
+  readClockUntilDue,
+} from '../util/get-scheduled-date-color';
+import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
+import { DateService } from '../../../core/date/date.service';
 import { isMarkdownChecklist } from '../../markdown-checklist/is-markdown-checklist';
 import { Log } from '../../../core/log';
 import { isInputElement } from '../../../util/dom-element';
@@ -106,6 +112,8 @@ import {
 import { findNextTaskAfterSubtree } from '../../../util/find-adjacent-focusable';
 import { TaskContextMenuComponent } from '../task-context-menu/task-context-menu.component';
 import { isWontDoTask } from '../util/is-wont-do-task';
+import { PluginTaskDetailBlockRegistryService } from '../../../plugins/plugin-task-detail-block-registry.service';
+import { PluginIndexComponent } from '../../../plugins/ui/plugin-index/plugin-index.component';
 import { hasModifierKey } from '@angular/cdk/keycodes';
 
 @Component({
@@ -120,6 +128,7 @@ import { hasModifierKey } from '@angular/cdk/keycodes';
     fadeAnimation,
   ],
   imports: [
+    PluginIndexComponent,
     TaskTitleComponent,
     TaskDetailItemComponent,
     MatIcon,
@@ -149,6 +158,16 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   // Services
   attachmentService = inject(TaskAttachmentService);
   taskService = inject(TaskService);
+  private readonly _pluginTaskDetailBlocks = inject(PluginTaskDetailBlockRegistryService)
+    .blocks;
+  readonly pluginTaskDetailBlocks = computed(() => {
+    const taskId = this.task().id;
+    return this._pluginTaskDetailBlocks().map((block) => ({
+      ...block,
+      taskId,
+      key: `${taskId}:${block.pluginId}:${block.id}`,
+    }));
+  });
   layoutService = inject(LayoutService);
 
   private _clipboardImageService = inject(ClipboardImageService);
@@ -163,6 +182,8 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   private _destroyRef = inject(DestroyRef);
   private _dateTimeFormatService = inject(DateTimeFormatService);
   private _router = inject(Router);
+  private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
+  private _dateService = inject(DateService);
 
   // Exposed so the template can pass the reactive locale to the now-pure
   // `localeDate` pipe, preserving re-render on a locale change.
@@ -177,6 +198,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   itemEls = viewChildren(TaskDetailItemComponent);
   attachmentPanelElRef = viewChild<TaskDetailItemComponent>('attachmentPanelElRef');
   noteWrapperElRef = viewChild<TaskDetailItemComponent>('noteWrapperElRef');
+  tagEdit = viewChild(TagEditComponent);
   addSubtaskInput = viewChild(AddSubtaskInputComponent);
   addSubTaskBtn = viewChild<ElementRef<HTMLButtonElement>>('addSubTaskBtn');
   taskContextMenu = viewChild(TaskContextMenuComponent);
@@ -375,9 +397,13 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     return isMarkdownChecklist(notes || '');
   });
 
+  // Logical day from the shared clock, so "Today" follows a day change while
+  // the panel stays open. #9393
   isPlannedForTodayDay = computed(() => {
     const task = this.task();
-    return !!task.dueDay && task.dueDay === getDbDateStr();
+    return (
+      !!task.dueDay && task.dueDay === this._globalTrackingIntervalService.todayDateStr()
+    );
   });
 
   progress = computed(() => {
@@ -385,15 +411,23 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     return (task && task.timeEstimate && (task.timeSpent / task.timeEstimate) * 100) || 0;
   });
 
+  // Reads the shared clock signals rather than Date.now(), so the colour flips
+  // while the panel stays open on an untouched task; same rule as the task row. #9393
   isOverdue = computed(() => {
     const t = this.task();
-    return !!(
-      !t.isDone &&
-      ((t.dueWithTime && t.dueWithTime < Date.now()) ||
-        (t.dueDay &&
-          isDBDateStr(t.dueDay) &&
-          t.dueDay !== getDbDateStr() &&
-          t.dueDay < getDbDateStr()))
+    return (
+      getScheduledDateColor(
+        t,
+        this._globalTrackingIntervalService.todayDateStr(),
+        this._dateService.getStartOfNextDayDiffMs(),
+        t.dueWithTime
+          ? readClockUntilDue(
+              this._globalTrackingIntervalService.clockTimestamp,
+              this._globalTrackingIntervalService.clockMinute,
+              t.dueWithTime,
+            )
+          : 0,
+      ) === 'overdue'
     );
   });
 
@@ -430,7 +464,30 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       : this.T.F.TASK.ADDITIONAL_INFO.SCHEDULE_TASK;
   });
 
-  isDeadlineOverdue = computed(() => isDeadlineOverdueFn(this.task(), getDbDateStr()));
+  // Same rule as the board cards: timed deadlines read the minute clock until
+  // they pass, day deadlines the logical day, so the row turns warn-coloured
+  // while the panel stays open. #9393
+  isDeadlineOverdue = computed(() => {
+    const t = this.task();
+    if (t.isDone) return false;
+    return t.deadlineWithTime
+      ? t.deadlineWithTime <=
+          readClockUntilDue(
+            this._globalTrackingIntervalService.clockTimestamp,
+            this._globalTrackingIntervalService.clockMinute,
+            t.deadlineWithTime,
+          )
+      : isDeadlineOverdueFn(t, this._globalTrackingIntervalService.todayDateStr());
+  });
+
+  // The tag row replaces its chip once the task has a tag or the user opens it
+  // from the chip. It then stays for this task: removing the last tag must not
+  // pull the input out from under the user.
+  isTagRowShown = linkedSignal<{ taskId: string; hasTags: boolean }, boolean>({
+    source: () => ({ taskId: this.task().id, hasTags: !!this.task().tagIds?.length }),
+    computation: (src, prev) =>
+      src.hasTags || (prev?.source.taskId === src.taskId && prev.value),
+  });
 
   deadlineLabelKey = computed(() => {
     const t = this.task();
@@ -675,6 +732,12 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     });
   }
 
+  openTagRow(): void {
+    this.isTagRowShown.set(true);
+    // The input renders with the row, after this change detection pass.
+    this._scheduleTaskGuardedFocus(0, () => this.tagEdit()?.focusInput());
+  }
+
   removeDeadline(ev: Event): void {
     ev.stopPropagation();
     this._store.dispatch(TaskSharedActions.removeDeadline({ taskId: this.task().id }));
@@ -693,6 +756,20 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
           });
         }
       });
+  }
+
+  /**
+   * The "+ Add subtask" button below the section. An open draft with text is
+   * committed, as by its own submit button, so the button adds what was typed
+   * and keeps the draft open for the next one (#8873). An empty draft is left
+   * as it is and just gets focus. The add-subtask shortcut keeps calling
+   * addSubTask() directly, which only opens or focuses the draft.
+   */
+  onAddSubTaskBtnClick(): void {
+    if (this.isAddSubtaskInputVisible()) {
+      this.addSubtaskInput()?.onSubmitClick();
+    }
+    this.addSubTask();
   }
 
   addSubTask(): void {
@@ -828,7 +905,13 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       throw new Error();
     }
 
-    const currentIndex = this.panelState.selectedItemIndex();
+    // Start from the item the key was pressed on: rows come and go (the tag
+    // chip becomes a row), so the stored index can point at another item.
+    const keyItemIndex = itemEls.findIndex((item) =>
+      item.elementRef.nativeElement.contains(ev.target as Node),
+    );
+    const currentIndex =
+      keyItemIndex === -1 ? this.panelState.selectedItemIndex() : keyItemIndex;
     if (ev.key === 'ArrowUp' && currentIndex > 0) {
       this.panelState.selectedItemIndex.set(currentIndex - 1);
       itemEls[currentIndex - 1].focusEl();

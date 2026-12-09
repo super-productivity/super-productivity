@@ -91,7 +91,14 @@ describe('PlainspaceClaimPoolService', () => {
     createdTasks$ = new Subject();
     apiSpy = jasmine.createSpyObj<PlainspaceApiService>(
       'PlainspaceApiService',
-      ['getUnclaimedTasks$', 'getMyTasks$', 'getTeamTasks$', 'claimTask$'],
+      [
+        'getUnclaimedTasks$',
+        'getMyTasks$',
+        'getTeamTasks$',
+        'claimTask$',
+        'createTeamTask$',
+        'patchTeamTask$',
+      ],
       { createdTasks$: createdTasks$.asObservable() },
     );
     apiSpy.getUnclaimedTasks$.and.returnValue(of([issue('ps-102'), issue('ps-105')]));
@@ -226,6 +233,25 @@ describe('PlainspaceClaimPoolService', () => {
     expect(overview?.assignedTaskIds).toBeUndefined();
   });
 
+  // #12202: the Space was deleted, or the caller is no longer a member.
+  it('reports a deleted Space without a legacy request', async () => {
+    apiSpy.getTeamTasks$.and.returnValue(
+      throwError(
+        () => new HttpErrorResponse({ status: 404, error: { error: 'Space not found' } }),
+      ),
+    );
+    const overview = await firstValueFrom(
+      service.teamOverviewForProject$('proj-1').pipe(skip(1)),
+    );
+
+    expect(overview).toEqual({
+      providerId: PLAINSPACE_PROVIDER.id,
+      status: 'spaceGone',
+      tasks: [],
+    });
+    expect(apiSpy.getUnclaimedTasks$).not.toHaveBeenCalled();
+  });
+
   it('reports a non-HTML parse failure without a legacy request', async () => {
     apiSpy.getTeamTasks$.and.returnValue(
       throwError(
@@ -287,6 +313,81 @@ describe('PlainspaceClaimPoolService', () => {
       status: 'loading',
       tasks: [],
     });
+    subscription.unsubscribe();
+  });
+
+  it('saves an open edit when only provider preferences have changed', async () => {
+    store.overrideSelector(selectEnabledIssueProviders, [
+      { ...PLAINSPACE_PROVIDER, isAutoPoll: true },
+    ]);
+    store.refreshState();
+    apiSpy.patchTeamTask$.and.returnValue(of(undefined));
+
+    await service.saveTeamTask('proj-1', PLAINSPACE_PROVIDER, {
+      taskId: 'task',
+      changes: { title: 'New title' },
+    });
+
+    expect(apiSpy.patchTeamTask$).toHaveBeenCalledOnceWith(PLAINSPACE_PROVIDER, 'task', {
+      title: 'New title',
+    });
+  });
+
+  it('keeps a teammate selection bound to the space where the picker opened', async () => {
+    store.overrideSelector(selectEnabledIssueProviders, [
+      { ...PLAINSPACE_PROVIDER, spaceId: 'other-space' },
+    ]);
+    store.refreshState();
+    await service.assignUnclaimedTask('proj-1', PLAINSPACE_PROVIDER, 'task', {
+      id: 'm-a',
+      displayName: 'Alice',
+    });
+
+    expect(apiSpy.patchTeamTask$).not.toHaveBeenCalled();
+  });
+
+  it('discards an open edit when the project now points to another space', async () => {
+    store.overrideSelector(selectEnabledIssueProviders, [
+      { ...PLAINSPACE_PROVIDER, spaceId: 'space-2' },
+    ]);
+    store.refreshState();
+
+    await service.saveTeamTask('proj-1', PLAINSPACE_PROVIDER, {
+      taskId: 'task',
+      changes: { scheduledAt: null },
+    });
+
+    expect(apiSpy.patchTeamTask$).not.toHaveBeenCalled();
+  });
+
+  it('refreshes the team list after a refused edit so a stale row can disappear', async () => {
+    apiSpy.getTeamTasks$.and.returnValues(
+      of({ ...teamFeed([teamTask('removed')]), canEditTeamTasks: true }),
+      of({ ...teamFeed([]), canEditTeamTasks: true }),
+    );
+    apiSpy.patchTeamTask$.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 404 })),
+    );
+    const pool = jasmine.createSpy('pool');
+    const subscription = service.teamOverviewForProject$('proj-1').subscribe(pool);
+
+    await service.saveTeamTask('proj-1', PLAINSPACE_PROVIDER, {
+      taskId: 'removed',
+      changes: { title: 'New title' },
+    });
+
+    expect(snackSpy.open).toHaveBeenCalledWith({
+      type: 'ERROR',
+      msg: T.PLAINSPACE.TEAM_SAVE_FAILED,
+    });
+    expect(pool.calls.mostRecent().args[0]).toEqual(
+      jasmine.objectContaining({
+        canEditTeamTasks: true,
+        tasks: [],
+        assignedTaskIds: new Set(),
+      }),
+    );
+    expect(addTaskFromIssueSpy).not.toHaveBeenCalled();
     subscription.unsubscribe();
   });
 
@@ -415,7 +516,8 @@ describe('PlainspaceClaimPoolService', () => {
 
       expect(pool.calls.mostRecent().args[0]).toEqual({
         providerId: PLAINSPACE_PROVIDER.id,
-        status: 'unavailable',
+        // A deleted Space or lost membership offers to remove the link (#12202).
+        status: error.status === 404 ? 'spaceGone' : 'unavailable',
         tasks: [],
       });
       expect(apiSpy.getMyTasks$).not.toHaveBeenCalled();

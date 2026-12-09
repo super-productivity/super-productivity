@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Подання «{{title}}» створено"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Категорія для фільтрації завдань (залиште порожнім, якщо не потрібно)",
-        "CALDAV_PASSWORD": "Ваш пароль CalDav",
-        "CALDAV_RESOURCE": "Назва ресурсу CalDav (календар)",
-        "CALDAV_URL": "CalDav URL (базовий URL)",
-        "CALDAV_USER": "Ваше ім'я користувача CalDav",
-        "IS_ADD_SUB_TASKS": "Також імпортувати підзавдання, коли додано завдання",
-        "POLL_INTERVAL_MINUTES": "Інтервал опитування (хвилини)",
-        "TWO_WAY_SYNC_BOTH": "Обидва (двонаправлена)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Створювати завдання CalDAV для кожного нового завдання в проєкті за замовчуванням",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Потрібен «Проєкт Super Productivity за замовчуванням» (Розширені налаштування). Лише завдання верхнього рівня, які ви туди додаєте; підзавдання, повторювані завдання та завдання, додані із завдання трекера, залишаються локальними. Якщо задано фільтр категорій, нове завдання CalDAV отримає цю категорію.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Видаляти завдання CalDAV, коли видаляється пов’язане завдання",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Лише завдання, видалені в Super Productivity. Окреме завдання видаляється на сервері після завершення періоду скасування; кілька вибраних завдань — одразу після підтвердження.",
-        "TWO_WAY_SYNC_NOTES": "Напрямок синхронізації нотаток / опису",
-        "TWO_WAY_SYNC_OFF": "Вимкнено",
-        "TWO_WAY_SYNC_PULL_ONLY": "Тільки завантаження (читання з CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Тільки вивантаження (запис у CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Двонаправлена синхронізація (експериментальна)",
-        "TWO_WAY_SYNC_STATUS": "Напрямок синхронізації статусу",
-        "TWO_WAY_SYNC_TITLE": "Напрямок синхронізації назви"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Тут ви можете налаштувати SuperProductivity для відображення незавершених завдань CalDav для конкретного проекту в панелі створення завдань у вікні щоденного планування. Вони будуть показані як пропозиції та надаватимуть посилання на завдання, а також додаткову інформацію про нього.</p> <p>Крім того, ви можете автоматично додавати та синхронізувати всі незавершені завдання до вашого беклогу завдань.</p><p>Щоб це працювало для nextcloud у веб-додатку, вам може знадобитися додати в білий список \"https://app.super-productivity.com\" через застосунок nextcloud <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Опис",
-        "LABELS": "Мітки",
-        "MARK_AS_CHECKED": "Позначити як перевірене",
-        "STATUS": "Статус",
-        "SUMMARY": "Підсумок"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: Календар \"{{calendarName}}\" не знайдено",
-        "CALENDAR_READ_ONLY": "CalDav: Календар \"{{calendarName}}\" доступний лише для читання",
-        "ISSUE_NOT_FOUND": "CalDav: Здається, завдання \"{{issueId}}\" видалено на сервері."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Додати як завдання",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "Виконавець",
         "AT": "в",
         "ATTACHMENTS": "Вкладення",
-        "AUTHOR": "Автор",
         "CATEGORY": "Категорія",
         "COMPONENTS": "Компоненти",
         "DESCRIPTION": "Опис",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "Story Points",
         "SUB_TASKS": "Підзавдання",
         "SUMMARY": "Підсумок",
-        "TIME_SPENT": "Витрачений час",
-        "TYPE": "Тип",
         "VERSION": "Версія",
         "WORKLOG": "Робочий журнал"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Встановлено завдання {{issueKey}} на <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Автоматичне створення задачі не вдалося: {{errorMsg}}",
         "CONNECTION_FAILED": "Помилка з'єднання",
         "CONNECTION_FAILED_WITH_ERROR": "Не вдалося підключитися: {{errorMsg}}",
@@ -611,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "До надсилання",
         "TITLE": "{{providerName}}: надіслати час за день",
         "TOTAL_MSG": "Усього до надсилання: <em>{{totalTime}}</em> (завдань трекера: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Виберіть статус для призначення",
+        "CURRENT_ASSIGNEE": "Поточний виконавець:",
+        "CURRENT_STATUS": "Поточний статус:",
+        "SUBMIT": "Оновити статус",
+        "TASK_NAME": "Назва завдання:",
+        "TITLE": "{{providerName}}: Оновити статус"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Діяльність",
@@ -867,77 +835,6 @@
       },
       "S": {
         "NOTE_ADDED": "Примітка збережена"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Завжди відкривати діалог",
-        "DO_NOT": "Не переходити",
-        "DONE": "Статус для завершення завдання",
-        "ENABLE": "Увімкнути інтеграцію з Openproject",
-        "ENABLE_TRANSITIONS": "Увімкнути обробку переходів",
-        "IN_PROGRESS": "Статус для початку завдання",
-        "OPEN": "Статус для призупинення завдання",
-        "PROGRESS_ON_SAVE": "Стандартний прогрес при збереженні",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Виберіть завдання для завантаження доступних переходів",
-        "TRANSITION": "Обробка переходів"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Діяльність",
-        "CURRENTLY_LOGGED": "Наразі зареєстрований час: ",
-        "INVALID_DATE": "Введене значення не є датою!",
-        "POST_TIME": "Час публікації",
-        "STARTED": "Розпочато",
-        "SUBMIT_TIME_FOR": "Надіслати час до OpenProject для",
-        "TIME_SPENT": "Витрачений час",
-        "TITLE": "OpenProject: Надіслати робочий журнал"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Виберіть статус для призначення",
-        "CURRENT_ASSIGNEE": "Поточний виконавець:",
-        "CURRENT_STATUS": "Поточний статус:",
-        "PERCENTAGE_DONE": "Прогрес:",
-        "TASK_NAME": "Назва завдання:",
-        "TITLE": "OpenProject: Оновити статус"
-      },
-      "FORM": {
-        "FILTER_USER": "Ім'я користувача (наприклад, для фільтрації власних змін)",
-        "HOST": "Хост (наприклад: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Показувати діалог відстеження часу для звітування в OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Вимагає увімкнення модуля відстеження часу для проекту OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Показувати діалог відстеження часу, коли підзавдання завершені",
-        "PROJECT_ID": "ID проекту",
-        "PROJECT_ID_DESCRIPTION": "Можна знайти як частину URL-адреси при перегляді проекту в браузері.",
-        "SCOPE": "Скоуп",
-        "SCOPE_ALL": "Усі",
-        "SCOPE_ASSIGNED": "Призначені мені",
-        "SCOPE_CREATED": "Створені мною",
-        "TOKEN": "Токен доступу"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Тут ви можете налаштувати SuperProductivity для відображення відкритих робочих пакетів OpenProject. Зверніть увагу, що для роботи в браузері вам, ймовірно, потрібно налаштувати CORS для вашого сервера OpenProject, щоб дозволити доступ з app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Призначено",
-        "ATTACHMENTS": "Вкладення",
-        "DESCRIPTION": "Опис",
-        "MARK_AS_CHECKED": "Позначити оновлення як відмічені",
-        "STATUS": "Статус",
-        "SUMMARY": "Підсумок",
-        "TYPE": "Тип",
-        "UPLOAD_ATTACHMENT": "Завантажити в завдання"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "робочий пакет",
-        "ISSUES_STR": "робочі пакети"
-      },
-      "S": {
-        "ERR_NO_FILE": "Файл не вибрано",
-        "ERR_UNKNOWN": "OpenProject: Невідома помилка {{statusCode}} {{errorMsg}}. Чи правильно налаштований CORS для сервера?",
-        "POST_TIME_SUCCESS": "OpenProject: Успішно створено запис часу для {{issueTitle}}",
-        "TRANSITION": "OpenProject: Встановлено завдання \"{{issueKey}}\" на \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Встановлено завдання {{issueKey}} на <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Переходи завантажено. Використовуйте вибір нижче, щоб призначити їх"
       }
     },
     "PLANNER": {

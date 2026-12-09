@@ -14,6 +14,7 @@ import {
 } from './file-based-sync.types';
 import {
   AuthFailSPError,
+  DecryptNoPasswordError,
   LegacySyncFormatDetectedError,
   EncryptNoPasswordError,
   FileSyncTargetChangedError,
@@ -1085,6 +1086,29 @@ describe('FileBasedSyncAdapterService', () => {
       // The default `adapter` (outer beforeEach) is created with isEncrypt=false.
       expect(await adapter.isEncryptionEnabled!()).toBe(false);
       expect(await adapter.isEncryptionKeyMissing!()).toBe(false);
+    });
+
+    // A device that has just disabled encryption, with no key left, must stop
+    // at an encrypted primary (password prompt) instead of recovering from a
+    // plaintext .bak and healing the primary with plaintext.
+    it('should refuse an encrypted primary without a key, with no .bak recovery or upload', async () => {
+      const encryptedMain =
+        getSyncFilePrefix({ isCompress: false, isEncrypt: true, modelVersion: 2 }) +
+        'bm90LXZhbGlkLWNpcGhlcnRleHQ=';
+      mockProvider.downloadFile.and.callFake((path: string) =>
+        Promise.resolve(
+          path === FILE_BASED_SYNC_CONSTANTS.BACKUP_FILE
+            ? { dataStr: addPrefix(createMockSyncData({ syncVersion: 5 })), rev: 'bak' }
+            : { dataStr: encryptedMain, rev: 'enc-rev' },
+        ),
+      );
+
+      await expectAsync(adapter.downloadOps(0)).toBeRejectedWithError(
+        DecryptNoPasswordError,
+      );
+      const downloaded = mockProvider.downloadFile.calls.allArgs().map((args) => args[0]);
+      expect(downloaded).not.toContain(FILE_BASED_SYNC_CONSTANTS.BACKUP_FILE);
+      expect(mockProvider.uploadFile).not.toHaveBeenCalled();
     });
   });
 

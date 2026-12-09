@@ -207,8 +207,11 @@ export class AddTaskBarStateService {
     return time ? normalizeClockStr(time) : time;
   }
 
-  updatePriority(priority: TaskPriority | null): void {
+  updatePriority(priority: TaskPriority | null, cleanedInputTxt?: string): void {
     this._taskInputState.update((state) => ({ ...state, priority }));
+    if (cleanedInputTxt !== undefined) {
+      this.inputTxt.set(cleanedInputTxt);
+    }
   }
 
   updateDeadlineRemindOption(deadlineRemindOption: TaskReminderOptionId | null): void {

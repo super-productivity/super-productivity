@@ -25,9 +25,10 @@ import {
 import { MatInput } from '@angular/material/input';
 import { MatSelect } from '@angular/material/select';
 import { MatOption } from '@angular/material/core';
-import { TranslateModule, TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../t.const';
 import { DateService } from '../../core/date/date.service';
+import { getDbDateStr } from '../../util/get-db-date-str';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { GlobalConfigService } from '../../features/config/global-config.service';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
@@ -78,7 +79,6 @@ const QUICK_ACCESS_ITEMS = [
     MatInput,
     MatSelect,
     MatOption,
-    TranslateModule,
     TranslatePipe,
     TimeStepDirective,
     TimeHourTypeaheadDirective,
@@ -224,8 +224,10 @@ export class DateTimePickerComponent implements AfterViewInit {
       const inAnHour = new Date(now);
       inAnHour.setHours(inAnHour.getHours() + 1, 0, 0, 0);
       const selDate = this.selectedDate();
+      // A picked cell already names a logical day. Shifting its local midnight
+      // by the day-start offset would count it as the previous day.
       const targetTime =
-        selDate && !this._dateService.isToday(selDate)
+        selDate && getDbDateStr(selDate) !== this._dateService.todayStr()
           ? DEFAULT_TIME
           : inAnHour.toTimeString().slice(0, 5);
 

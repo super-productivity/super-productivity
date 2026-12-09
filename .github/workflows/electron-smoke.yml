@@ -13,11 +13,11 @@ name: Electron Packaging Smoke Test
 # also runs a task-create-and-reload flow under xvfb on every invocation, so
 # pull requests prove the native shell can perform and persist a core action.
 #
-# The same job also runs the Playwright `_electron` regression from
-# e2e/electron/idle-resume.spec.ts (#11895). It needs the production renderer
-# and the compiled main process this job already builds, and it drives the real
-# main-process powerMonitor suspend/resume path, which the CDP smoke tests above
-# cannot emit.
+# The same job also runs the Playwright `_electron` regressions in e2e/electron/.
+# They need the production renderer and the compiled main process this job
+# already builds. idle-resume.spec.ts (#11895) drives the real main-process
+# powerMonitor suspend/resume path, and quit-flush.spec.ts quits the real app
+# during a sync cycle; the CDP smoke tests above can do neither.
 
 on:
   pull_request:
@@ -154,7 +154,7 @@ jobs:
           shell: bash
           command: node node_modules/electron/install.js
 
-      - name: Run the Electron idle-resume regression
+      - name: Run the Electron regression specs
         # No ELECTRON_PATH: without it Playwright injects its own Electron loader
         # (`-r .../server/electron/loader.js`) and manages the app's teardown.
         # Pointing it at the binary directly skips the loader, whose Chromium
@@ -164,7 +164,7 @@ jobs:
           mkdir -p .tmp/smoke
           xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" \
             npm run e2e:electron \
-            2>&1 | tee .tmp/smoke/idle-resume.log
+            2>&1 | tee .tmp/smoke/electron-e2e.log
 
       - name: Upload logs on failure
         if: failure()

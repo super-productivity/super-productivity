@@ -7,12 +7,10 @@
         let-icon
         let-labelKey="labelKey"
       >
-        <mat-icon
-          class="tab-icon"
-          [matTooltip]="labelKey | translate"
-          >{{ icon }}</mat-icon
-        >
-        <span class="tab-label">{{ labelKey | translate }}</span>
+        <span class="tab-label-content">
+          <mat-icon class="tab-icon">{{ icon }}</mat-icon>
+          <span class="tab-label-text">{{ labelKey | translate }}</span>
+        </span>
       </ng-template>
 
       <mat-form-field

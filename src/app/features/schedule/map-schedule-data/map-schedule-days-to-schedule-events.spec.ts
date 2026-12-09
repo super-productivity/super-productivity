@@ -87,7 +87,6 @@ describe('mapScheduleDaysToScheduleEvents()', () => {
             timeSpent: 0,
             title: 'AAA_TITLE',
           },
-          dayOfMonth: undefined,
           plannedForDay: undefined,
           id: 'AAA',
           startHours: 5,
@@ -105,7 +104,6 @@ describe('mapScheduleDaysToScheduleEvents()', () => {
             timeSpent: 0,
             title: 'BBB_TITLE',
           },
-          dayOfMonth: undefined,
           plannedForDay: undefined,
           id: 'BBB',
           startHours: 6,
@@ -172,7 +170,6 @@ describe('mapScheduleDaysToScheduleEvents()', () => {
 
     expect(res.beyondBudgetDays[0][0]).toEqual(
       jasmine.objectContaining({
-        dayOfMonth: 12,
         plannedForDay: '2020-12-12',
         isBeyondBudget: true,
         style: '',

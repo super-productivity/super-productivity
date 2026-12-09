@@ -257,44 +257,6 @@
         "VIEW_CREATED": "نمای «{{title}}» ایجاد شد"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "دسته ای برای فیلتر کردن مسائل برای (خالی گذاشتن برای هیچ کس)",
-        "CALDAV_PASSWORD": "رمز ورود CalDav شما",
-        "CALDAV_RESOURCE": "نام منبع CalDav (تقویم)",
-        "CALDAV_URL": "CalDav URL (URL پایه)",
-        "CALDAV_USER": "نام کاربری CalDav شما",
-        "IS_ADD_SUB_TASKS": "هنگام افزودن وظیفه، زیر‌وظیفه‌ها نیز وارد شوند",
-        "POLL_INTERVAL_MINUTES": "فاصله بررسی (دقیقه)",
-        "TWO_WAY_SYNC_BOTH": "هر دو (دوطرفه)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "برای هر وظیفهٔ جدید در پروژهٔ پیش‌فرض یک وظیفهٔ CalDAV ایجاد شود",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "به یک «پروژهٔ پیش‌فرض Super Productivity» (پیکربندی پیشرفته) نیاز دارد. فقط وظایف سطح بالایی که آنجا اضافه می‌کنید؛ وظایف فرعی، وظایف تکرارشونده و وظایفی که از یک مسئله اضافه شده‌اند محلی می‌مانند. اگر فیلتر دسته‌بندی تنظیم شده باشد، وظیفهٔ CalDAV جدید آن دسته‌بندی را می‌گیرد.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "با حذف وظیفهٔ پیوندشده، وظیفهٔ CalDAV هم حذف شود",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "فقط وظایفی که در Super Productivity حذف شده‌اند. یک وظیفهٔ تکی پس از پایان مهلت واگرد روی سرور حذف می‌شود؛ چند وظیفهٔ انتخاب‌شده بلافاصله پس از تأیید شما.",
-        "TWO_WAY_SYNC_NOTES": "جهت همگام‌سازی یادداشت‌ها / توضیحات",
-        "TWO_WAY_SYNC_OFF": "خاموش",
-        "TWO_WAY_SYNC_PULL_ONLY": "فقط دریافت (خواندن از CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "فقط ارسال (نوشتن به CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "همگام‌سازی دوطرفه (آزمایشی)",
-        "TWO_WAY_SYNC_STATUS": "جهت همگام‌سازی وضعیت",
-        "TWO_WAY_SYNC_TITLE": "جهت همگام‌سازی عنوان"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>در اینجا می توانید SuperProductivity را پیکربندی کنید تا لیست های انجام نشده CalDav را برای یک پروژه خاص در صفحه ایجاد کار در نمای برنامه ریزی روزانه لیست کنید. آنها به عنوان پیشنهادها لیست می شوند و پیوندی به این کار و همچنین اطلاعات بیشتر در مورد آن را ارائه می دهند.</p> <p>علاوه بر این شما می توانید به طور خودکار تمام موارد خاتمه یافته ناقص را به پرونده کار خود اضافه و همگام سازی کنید.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "توضیحات",
-        "LABELS": "برچسب‌ها",
-        "MARK_AS_CHECKED": "علامت‌گذاری به عنوان بررسی شده",
-        "STATUS": "وضعیت",
-        "SUMMARY": "خلاصه"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: تقویم \"{{calendarName}}\" یافت نشد",
-        "CALENDAR_READ_ONLY": "CalDav: تقویم \"{{calendarName}}\" فقط خواندنی است",
-        "ISSUE_NOT_FOUND": "CalDav: به نظر می رسد Todo \"{{issueId}}\" در سرور حذف شده است."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "به عنوان وظیفه اضافه کنید",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "وکیل",
         "AT": "در",
         "ATTACHMENTS": "پیوست",
-        "AUTHOR": "نویسنده",
         "CATEGORY": "رده",
         "COMPONENTS": "قطعات",
         "DESCRIPTION": "توضیحات",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "نکات داستانی",
         "SUB_TASKS": "وظایف فرعی",
         "SUMMARY": "خلاصه",
-        "TIME_SPENT": "زمان صرف شده",
-        "TYPE": "نوع",
         "VERSION": "نسخه",
         "WORKLOG": "گزارش کار"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: شماره {{issueKey}} را روی <strong>{{statusName}}</strong>تنظیم کنید ",
         "AUTO_CREATE_FAILED": "ایجاد خودکار مسئله ناموفق بود",
         "CONNECTION_FAILED": "اتصال ناموفق بود",
         "CONNECTION_FAILED_WITH_ERROR": "اتصال ناموفق بود: {{errorMsg}}",
@@ -611,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "برای ارسال",
         "TITLE": "{{providerName}}: ارسال زمان روز",
         "TOTAL_MSG": "مجموع برای ارسال: <em>{{totalTime}}</em> (مسائل: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "وضعیت را برای اختصاص انتخاب کنید",
+        "CURRENT_ASSIGNEE": "مامور فعلی:",
+        "CURRENT_STATUS": "وضعیت فعلی:",
+        "SUBMIT": "به روز رسانی وضعیت",
+        "TASK_NAME": "نام وظیفه:",
+        "TITLE": "{{providerName}}: به روز رسانی وضعیت"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "فعالیت",
@@ -867,77 +835,6 @@
       },
       "S": {
         "NOTE_ADDED": "یادداشت ذخیره شد"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "همیشه گفتگو را باز کنید",
-        "DO_NOT": "انتقال نکنید",
-        "DONE": "وضعیت برای تکمیل کار",
-        "ENABLE": "ادغام Openproject را فعال کنید",
-        "ENABLE_TRANSITIONS": "فعال کردن Transition Handling",
-        "IN_PROGRESS": "وضعیت شروع کار",
-        "OPEN": "وضعیت توقف کار",
-        "PROGRESS_ON_SAVE": "پیشرفت پیش‌فرض در ذخیره",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "برای بارگیری انتقال های موجود، مسئله را انتخاب کنید",
-        "TRANSITION": "انتقال"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "فعالیت",
-        "CURRENTLY_LOGGED": "زمان ثبت نام در حال حاضر:",
-        "INVALID_DATE": "مقدار وارد شده یک تاریخ نیست!",
-        "POST_TIME": "زمان ارسال",
-        "STARTED": "آغاز شده",
-        "SUBMIT_TIME_FOR": "ارسال زمان به OpenProject برای",
-        "TIME_SPENT": "زمان صرف شده",
-        "TITLE": "OpenProject: ارسال کارنامه"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "وضعیت را برای اختصاص انتخاب کنید",
-        "CURRENT_ASSIGNEE": "مامور فعلی:",
-        "CURRENT_STATUS": "وضعیت فعلی:",
-        "PERCENTAGE_DONE": "پیشرفت:",
-        "TASK_NAME": "نام وظیفه:",
-        "TITLE": "OpenProject: به روز رسانی وضعیت"
-      },
-      "FORM": {
-        "FILTER_USER": "نام کاربری (به عنوان مثال برای فیلتر کردن تغییرات توسط خودتان)",
-        "HOST": "میزبان (به عنوان مثال: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "نمایش گفتگوی ردیابی زمان برای گزارش به OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "برای پروژه OpenProject به ماژول ردیابی زمان نیاز دارد",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "نمایش گفتگوی ردیابی زمان پس از تکمیل وظایف فرعی",
-        "PROJECT_ID": "شناسه پروژه",
-        "PROJECT_ID_DESCRIPTION": "هنگام مشاهده پروژه در مرورگر ، می توانید آن را به عنوان بخشی از URL پیدا کنید.",
-        "SCOPE": "محدوده",
-        "SCOPE_ALL": "همه",
-        "SCOPE_ASSIGNED": "به من اختصاص داده شده است",
-        "SCOPE_CREATED": "ایجاد شده توسط من",
-        "TOKEN": "نشانه دسترسی"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>در اینجا می توانید SuperProductivity را برای لیست بسته های کاری OpenProject باز شده پیکربندی کنید. لطفاً توجه داشته باشید که برای کارکردن در مرورگر ، احتمالاً باید CORS را برای سرور OpenProject خود پیکربندی کنید ، تا از app.super-productivity.com اجازه دسترسی داشته باشید</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "اختصاص دهنده",
-        "ATTACHMENTS": "پیوست‌ها",
-        "DESCRIPTION": "شرح",
-        "MARK_AS_CHECKED": "به روزرسانی ها را به عنوان علامت گذاری شده علامت گذاری کنید",
-        "STATUS": "وضعیت",
-        "SUMMARY": "خلاصه",
-        "TYPE": "تایپ کنید",
-        "UPLOAD_ATTACHMENT": "بارگذاری در وظیفه"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "بسته کاری",
-        "ISSUES_STR": "بسته های کاری"
-      },
-      "S": {
-        "ERR_NO_FILE": "فایلی انتخاب نشده است",
-        "ERR_UNKNOWN": "OpenProject: خطای ناشناخته {{statusCode}} {{errorMsg}}. آیا CORS به درستی برای سرور پیکربندی شده است؟",
-        "POST_TIME_SUCCESS": "OpenProject: ورودی زمان برای {{issueTitle}}با موفقیت ایجاد شد",
-        "TRANSITION": "OpenProject: مسئله \"{{issueKey}}\" را روی \"{{name}}\" تنظیم کنید",
-        "TRANSITION_SUCCESS": "OpenProject: شماره {{issueKey}} را روی <strong>{{chosenTransition}}</strong>تنظیم کنید ",
-        "TRANSITIONS_LOADED": "انتقال بارگذاری شد. از انتخاب های زیر برای اختصاص دادن آنها استفاده کنید"
       }
     },
     "PLANNER": {

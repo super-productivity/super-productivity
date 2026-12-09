@@ -21,7 +21,6 @@ import { GlobalConfigService } from '../../features/config/global-config.service
 import { isOnline$ } from '../../util/is-online';
 import {
   SYNC_BEFORE_GOING_TO_SLEEP_THROTTLE_TIME,
-  SYNC_DEFAULT_AUDIT_TIME,
   SYNC_MIN_INTERVAL,
 } from './sync.const';
 import { IdleService } from '../../features/idle/idle.service';
@@ -258,10 +257,7 @@ export class SyncTriggerService {
     shareReplay(1),
   );
 
-  getSyncTrigger$(
-    syncInterval: number = SYNC_DEFAULT_AUDIT_TIME,
-    useIntervalTimer = false,
-  ): Observable<unknown> {
+  getSyncTrigger$(syncInterval: number, useIntervalTimer: boolean): Observable<unknown> {
     const android = this._androidEvents;
     const _immediateSyncTrigger$: Observable<string> = this._isAndroidWebView
       ? // ANDROID ONLY

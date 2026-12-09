@@ -15,7 +15,7 @@ import {
   IssueComment,
 } from './issue-content.model';
 import { ISSUE_CONTENT_CONFIGS } from './issue-content-configs.const';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { MatTableModule } from '@angular/material/table';
 import { MatButtonModule } from '@angular/material/button';
 import { MatChipsModule } from '@angular/material/chips';
@@ -32,6 +32,7 @@ import { SortPipe } from '../../../ui/pipes/sort.pipe';
 import { T } from '../../../t.const';
 import { devError } from '../../../util/dev-error';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
+import { IssueAttachmentUploadComponent } from './issue-attachment-upload/issue-attachment-upload.component';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { getByPath, getIssueFieldValue } from './get-by-path.util';
 
@@ -41,7 +42,7 @@ import { getByPath, getIssueFieldValue } from './get-by-path.util';
   styleUrls: ['./issue-content.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    TranslateModule,
+    TranslatePipe,
     MatTableModule,
     MatButtonModule,
     MatChipsModule,
@@ -53,6 +54,7 @@ import { getByPath, getIssueFieldValue } from './get-by-path.util';
     JiraToMarkdownPipe,
     SortPipe,
     IssueContentCustomComponent,
+    IssueAttachmentUploadComponent,
   ],
   animations: [expandAnimation],
 })
@@ -121,6 +123,16 @@ export class IssueContentComponent {
 
   currentTask = computed(() => this.task());
   currentIssue = computed(() => this.issueData());
+
+  canUploadAttachment = computed(() => {
+    // re-evaluate when the plugin registers after this renders
+    this._pluginRegistry.registrationVersion();
+    const issueType = this.task().issueType;
+    return (
+      !!issueType &&
+      !!this._pluginRegistry.getProvider(issueType)?.definition.uploadAttachment
+    );
+  });
 
   visibleFields = computed(() => {
     const cfg = this.config();

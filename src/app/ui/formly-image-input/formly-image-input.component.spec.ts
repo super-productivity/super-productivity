@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl } from '@angular/forms';
 import { FormlyModule } from '@ngx-formly/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { MatDialog } from '@angular/material/dialog';
 import { UnsplashService } from '../../core/unsplash/unsplash.service';
 import { SnackService } from '../../core/snack/snack.service';
@@ -23,12 +23,9 @@ describe('FormlyImageInputComponent', () => {
     unsplashServiceMock.isAvailable.and.returnValue(false);
 
     await TestBed.configureTestingModule({
-      imports: [
-        FormlyImageInputComponent,
-        FormlyModule.forRoot(),
-        TranslateModule.forRoot(),
-      ],
+      imports: [FormlyImageInputComponent, FormlyModule.forRoot()],
       providers: [
+        provideTranslateService(),
         { provide: SnackService, useValue: snackService },
         { provide: MatDialog, useValue: matDialogMock },
         { provide: UnsplashService, useValue: unsplashServiceMock },

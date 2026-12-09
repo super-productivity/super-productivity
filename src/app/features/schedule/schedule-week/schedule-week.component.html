@@ -9,12 +9,10 @@
       <!-- in tray mode the day header takes drops too: "this day, no time" -->
       <div
         class="day"
+        [class.is-today]="day === todayDateStr()"
         [class.drag-over]="dragOverTrayDay() === day"
         [attr.data-tray-day]="trays() ? day : null"
       >
-        @if (day === todayDateStr()) {
-          <mat-icon>wb_sunny</mat-icon>
-        }
         <div class="day-num">{{ dayHeaderLabels()[day].num }}</div>
         <div class="day-day">{{ dayHeaderLabels()[day].day }}</div>
         @if (beyondBudgetStats()[$index].count > 0 || deadlineStats()[$index].count > 0) {

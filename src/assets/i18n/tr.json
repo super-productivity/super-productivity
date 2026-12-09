@@ -257,44 +257,6 @@
         "VIEW_CREATED": "\"{{title}}\" görünümü oluşturuldu"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Sorunların filtreleneceği kategori (hiçbiri için boş bırakın)",
-        "CALDAV_PASSWORD": "CalDav şifreniz",
-        "CALDAV_RESOURCE": "CalDav kaynağının adı (takvim)",
-        "CALDAV_URL": "CalDav URL'si (temel URL)",
-        "CALDAV_USER": "CalDav kullanıcı adınız",
-        "IS_ADD_SUB_TASKS": "Bir görev eklendiğinde alt görevleri de içe aktar",
-        "POLL_INTERVAL_MINUTES": "Sorgulama aralığı (dakika)",
-        "TWO_WAY_SYNC_BOTH": "Her ikisi (çift yönlü)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Varsayılan projedeki her yeni görev için bir CalDAV görevi oluştur",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Bir \"Varsayılan Super Productivity Projesi\" gerektirir (Gelişmiş Yapılandırma). Yalnızca oraya eklediğin üst düzey görevler; alt görevler, tekrarlanan görevler ve bir sorundan eklenen görevler yerel kalır. Bir kategori filtresi ayarlıysa yeni CalDAV görevi o kategoriyi alır.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Bağlantılı görev silindiğinde CalDAV görevini sil",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Yalnızca Super Productivity'de silinen görevler. Tek bir görev, geri alma süresi geçtikten sonra sunucuda silinir; seçili birden fazla görev ise onayladıktan hemen sonra.",
-        "TWO_WAY_SYNC_NOTES": "Notlar / Açıklama senkronizasyon yönü",
-        "TWO_WAY_SYNC_OFF": "Kapalı",
-        "TWO_WAY_SYNC_PULL_ONLY": "Yalnızca çekme (CalDAV'dan oku)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Yalnızca gönderme (CalDAV'a yaz)",
-        "TWO_WAY_SYNC_SECTION": "Çift Yönlü Senkronizasyon (deneysel)",
-        "TWO_WAY_SYNC_STATUS": "Durum senkronizasyon yönü",
-        "TWO_WAY_SYNC_TITLE": "Başlık senkronizasyon yönü"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Burada, SuperProductivity'yi günlük planlama görünümündeki görev oluşturma panelinde belirli bir proje için tamamlanmamış CalDav yapılacak işleri listeleyecek şekilde yapılandırabilirsiniz. Öneriler olarak listelenecekler ve yapılacaklar için bir bağlantı ve bununla ilgili daha fazla bilgi sağlayacaklar.</p> <p>Ek olarak, tamamlanmamış tüm görevleri görev biriktirme listesine otomatik olarak ekleyebilir ve senkronize edebilirsiniz.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Açıklama",
-        "LABELS": "Etiketler",
-        "MARK_AS_CHECKED": "İşaretle",
-        "STATUS": "Durum",
-        "SUMMARY": "Özet"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: \"{{calendarName}}\" takvimi bulunamadı",
-        "CALENDAR_READ_ONLY": "CalDav: \"{{calendarName}}\" takvimi salt okunur",
-        "ISSUE_NOT_FOUND": "CalDav: Yapılacak \"{{issueId}}\" sunucudan silinmiş görünüyor."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Görev Olarak Ekle",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "Atanan",
         "AT": "üzerinde",
         "ATTACHMENTS": "Ekler",
-        "AUTHOR": "Yazar",
         "CATEGORY": "Kategori",
         "COMPONENTS": "Bileşenler",
         "DESCRIPTION": "Açıklama",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "Hikaye Puanları",
         "SUB_TASKS": "Alt Görevler",
         "SUMMARY": "Özet",
-        "TIME_SPENT": "Geçen Zaman",
-        "TYPE": "Tür",
         "VERSION": "Sürüm",
         "WORKLOG": "Çalışma kaydı"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: {{issueKey}} sorununu <strong>{{statusName}}</strong> olarak ayarlayın",
         "AUTO_CREATE_FAILED": "Otomatik sorun oluşturma başarısız: {{errorMsg}}",
         "CONNECTION_FAILED": "Bağlantı başarısız",
         "CONNECTION_FAILED_WITH_ERROR": "Bağlantı başarısız: {{errorMsg}}",
@@ -611,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "Gönderilecek",
         "TITLE": "{{providerName}}: Günün Süresini Gönder",
         "TOTAL_MSG": "Gönderilecek toplam: <em>{{totalTime}}</em> (sorunlar: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Atanacak durumu seçin",
+        "CURRENT_ASSIGNEE": "Mevcut Atanan:",
+        "CURRENT_STATUS": "Şu anki durum:",
+        "SUBMIT": "Durumu Güncelle",
+        "TASK_NAME": "Görev adı:",
+        "TITLE": "{{providerName}}: Durumu Güncelle"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Etkinlik",
@@ -867,77 +835,6 @@
       },
       "S": {
         "NOTE_ADDED": "Not kaydedildi"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "İletişim kutusunu her zaman aç",
-        "DO_NOT": "Geçiş yapma",
-        "DONE": " Görevi tamamlama durumu ",
-        "ENABLE": "Openproject entegrasyonunu etkinleştir",
-        "ENABLE_TRANSITIONS": "Geçiş İdaresini Etkinleştir",
-        "IN_PROGRESS": "Görev başlatma durumu",
-        "OPEN": "Görevi duraklatma durumu",
-        "PROGRESS_ON_SAVE": "Kaydetme sırasında varsayılan ilerleme",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Mevcut geçişleri yüklemek için sorunu seçin",
-        "TRANSITION": "Geçiş İdaresi"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Aktivite",
-        "CURRENTLY_LOGGED": "Şu anda kayıtlı saat:",
-        "INVALID_DATE": "Girilen değer bir tarih değil!",
-        "POST_TIME": "Posta zamanı",
-        "STARTED": "Başlatılan",
-        "SUBMIT_TIME_FOR": "için OpenProject'e zaman gönderin",
-        "TIME_SPENT": "Harcanan zaman",
-        "TITLE": "OpenProject: İş Günlüğünü Gönder"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Atanacak durumu seçin",
-        "CURRENT_ASSIGNEE": "Mevcut Atanan:",
-        "CURRENT_STATUS": "Şu anki durum:",
-        "PERCENTAGE_DONE": "İlerleme:",
-        "TASK_NAME": "Görev adı:",
-        "TITLE": "OpenProject: Durumu Güncelle"
-      },
-      "FORM": {
-        "FILTER_USER": "Kullanıcı adı (örneğin, değişiklikleri kendiniz filtrelemek için)",
-        "HOST": "Ana bilgisayar (ör.: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "OpenProject'e rapor vermek için zaman izleme iletişim kutusunu göster",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "OpenProject projesi için etkinleştirilecek zaman izleme modülünü gerektirir",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Alt görevler tamamlandığında zaman izleme iletişim kutusunu göster",
-        "PROJECT_ID": "Proje Kimliği",
-        "PROJECT_ID_DESCRIPTION": "Projeyi Tarayıcıda görüntülerken URL'nin bir parçası olarak bulunabilir.",
-        "SCOPE": "Kapsam",
-        "SCOPE_ALL": "Herşey",
-        "SCOPE_ASSIGNED": "Bana Atanan",
-        "SCOPE_CREATED": "Benim tarafımdan oluşturuldu",
-        "TOKEN": "Erişim Jetonu"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Burada SuperProductivity'yi açık OpenProject iş paketlerini listeleyecek şekilde yapılandırabilirsiniz. Lütfen bunun tarayıcıda çalışması için, app.super-productivity.com adresinden erişime izin vermek üzere OpenProject sunucunuz için CORS'u yapılandırmanız gerektiğini unutmayın</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Atanan",
-        "ATTACHMENTS": "Ekler",
-        "DESCRIPTION": "Açıklama",
-        "MARK_AS_CHECKED": "Güncellemeleri işaretli olarak işaretle",
-        "STATUS": "Durum",
-        "SUMMARY": "Özet",
-        "TYPE": "Tip",
-        "UPLOAD_ATTACHMENT": "Göreve yükle"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "iş paketi",
-        "ISSUES_STR": "iş paketleri"
-      },
-      "S": {
-        "ERR_NO_FILE": "Dosya seçilmedi",
-        "ERR_UNKNOWN": "OpenProject: Bilinmeyen hata {{statusCode}} {{errorMsg}}. CORS, sunucu için uygun şekilde yapılandırılmış mı?",
-        "POST_TIME_SUCCESS": "OpenProject: {{issueTitle}}için başarıyla oluşturulan zaman girişi",
-        "TRANSITION": "OpenProject: \"{{issueKey}}\" sorununu \"{{name}}\" olarak ayarlayın",
-        "TRANSITION_SUCCESS": "OpenProject: {{issueKey}} sorununu <strong>{{chosenTransition}}</strong> olarak ayarlayın",
-        "TRANSITIONS_LOADED": "Geçişler yüklendi. Bunları atamak için aşağıdaki seçimleri kullanın"
       }
     },
     "PLANNER": {

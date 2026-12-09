@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Hostiteľ (napr.: https://www.openproject.org/)",
+    "TOKEN": "Access Token",
+    "HOW_TO_GET_TOKEN": "Ako získať token?",
+    "PROJECT_ID": "ID projektu",
+    "PROJECT_ID_DESC": "Dá sa nájsť ako súčasť adresy URL pri prezeraní projektu v Prehliadači",
+    "SCOPE": "Rozsah",
+    "SCOPE_ALL": "Všetko",
+    "SCOPE_CREATED": "Vytvorené mnou",
+    "SCOPE_ASSIGNED": "Pridelené mne",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "Zobrazenie dialógového okna na sledovanie času na nahlásenie do programu OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "Vyžaduje, aby bol pre projekt OpenProject povolený modul sledovania času",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Zobrazenie dialógového okna sledovania času po dokončení čiastkových úloh",
+    "DEFAULT_TIME": "Predvolená časová hodnota pre dialógové okno",
+    "DEFAULT_TIME_ALL_TIME": "Vyplňte všetok čas strávený nad úlohou",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Vyplňte všetok strávený čas mínus zaznamenaný čas",
+    "DEFAULT_TIME_TODAY": "Vyplňte len čas strávený dnes",
+    "DEFAULT_TIME_YESTERDAY": "Vyplňte len čas strávený včera",
+    "TRANSITION_ON_START": "Stav pre spustenie úlohy",
+    "TRANSITION_ON_DONE": "Stav plnenia úlohy",
+    "TRANSITION_DO_NOT": "Neprechádzajte",
+    "TRANSITION_ALWAYS_ASK": "Vždy otvorený dialóg"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Zhrnutie",
+    "TYPE": "Typ",
+    "STATUS": "Stav",
+    "PRIORITY": "Priorita",
+    "AUTHOR": "Autor",
+    "ASSIGNEE": "Priradený",
+    "TIME_SPENT": "Strávený čas",
+    "DESCRIPTION": "Popis",
+    "ATTACHMENTS": "Prílohy"
+  }
+}

@@ -20,7 +20,6 @@ export interface MultiEntityRemoteOpWinners {
   localWinnerKeys: Set<string>;
   resolvedEntityKeys: Set<string>;
   localWinOpIds: Set<string>;
-  remoteWinCompensationIds: Set<string>;
 }
 
 /** Collect atomic remote actions whose per-entity winners need compensation. */
@@ -40,7 +39,6 @@ export const collectMultiEntityRemoteOpWinners = (
         localWinnerKeys: new Set<string>(),
         resolvedEntityKeys: new Set<string>(),
         localWinOpIds: new Set<string>(),
-        remoteWinCompensationIds: new Set<string>(),
       };
       winners.resolvedEntityKeys.add(
         toEntityKey(resolution.conflict.entityType, resolution.conflict.entityId),

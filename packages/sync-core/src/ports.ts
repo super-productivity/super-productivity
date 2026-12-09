@@ -5,8 +5,6 @@ import type {
 } from './apply.types';
 import type { Operation } from './operation.types';
 
-export type SyncPortMeta = Record<string, string | number | boolean | null | undefined>;
-
 /**
  * Minimal action shape used at sync-core boundaries.
  *
@@ -86,21 +84,4 @@ export interface DeferredLocalActionsPort {
  */
 export interface ArchiveSideEffectPort<TAction extends SyncActionLike = SyncActionLike> {
   handleOperation(action: TAction): Promise<void> | void;
-}
-
-export interface ConflictUiDialogRequest {
-  conflictType: string;
-  scenario?: string;
-  reason?: string;
-  counts?: Record<string, number>;
-  timestamps?: Record<string, number>;
-  meta?: SyncPortMeta;
-}
-
-/**
- * Port for conflict dialogs/snacks. Resolutions are strings so the host owns
- * user-facing choices such as USE_LOCAL, USE_REMOTE, or CANCEL.
- */
-export interface ConflictUiPort<TResolution extends string = string> {
-  showConflictDialog(request: ConflictUiDialogRequest): Promise<TResolution>;
 }

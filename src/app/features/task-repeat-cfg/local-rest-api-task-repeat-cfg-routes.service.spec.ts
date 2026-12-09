@@ -227,6 +227,20 @@ describe('LocalRestApiTaskRepeatCfgRoutesService', () => {
 
       expect(data<TaskRepeatCfg[]>(response).map((c) => c.id)).toEqual(['lastDay']);
     });
+
+    it('reports a series paused until a day as of today (#4865)', async () => {
+      cfgs$.next([
+        createCfg('away', { isPaused: true, resumeOnDay: '2026-10-05' }),
+        createCfg('back', { isPaused: true, resumeOnDay: TODAY }),
+      ]);
+
+      const response = await handle(request('GET', '/task-repeat-cfgs'));
+
+      expect(data<TaskRepeatCfg[]>(response).map((c) => [c.id, c.isPaused])).toEqual([
+        ['away', true],
+        ['back', false],
+      ]);
+    });
   });
 
   describe('GET /task-repeat-cfgs/:id', () => {

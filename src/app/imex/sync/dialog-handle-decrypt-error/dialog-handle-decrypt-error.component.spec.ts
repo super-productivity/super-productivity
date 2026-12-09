@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MatDialogRef } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { DialogHandleDecryptErrorComponent } from './dialog-handle-decrypt-error.component';
 import { SyncConfigService } from '../sync-config.service';
 import { SnackService } from '../../../core/snack/snack.service';
@@ -21,12 +21,9 @@ describe('DialogHandleDecryptErrorComponent', () => {
     mockSnackService = jasmine.createSpyObj('SnackService', ['open']);
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogHandleDecryptErrorComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogHandleDecryptErrorComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: MatDialogRef, useValue: mockDialogRef },
         { provide: SyncConfigService, useValue: mockSyncConfigService },
         { provide: SnackService, useValue: mockSnackService },

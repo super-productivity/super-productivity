@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Zobrazenie \"{{title}}\" bolo vytvorené"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Kategória, pre ktorú chcete filtrovať problémy (nechajte prázdne pre žiadne)",
-        "CALDAV_PASSWORD": "Vaše CalDav heslo",
-        "CALDAV_RESOURCE": "Názov prostriedku CalDav (kalendár)",
-        "CALDAV_URL": "CalDav URL (základná adresa URL)",
-        "CALDAV_USER": "Vaše používateľské meno CalDav",
-        "IS_ADD_SUB_TASKS": "Pri pridaní úlohy importovať aj podúlohy",
-        "POLL_INTERVAL_MINUTES": "Interval zisťovania zmien (v minútach)",
-        "TWO_WAY_SYNC_BOTH": "Obojsmerná synchronizácia",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Vytvoriť úlohu CalDAV pre každú novú úlohu v predvolenom projekte",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Vyžaduje \"Predvolený projekt Super Productivity\" (Rozšírená konfigurácia). Iba úlohy najvyššej úrovne, ktoré tam pridáte; podúlohy, opakované úlohy a úlohy pridané z problému zostanú lokálne. Ak je nastavený filter kategórie, nová úloha CalDAV dostane túto kategóriu.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Odstrániť úlohu CalDAV, keď sa odstráni prepojená úloha",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Iba úlohy odstránené v Super Productivity. Jedna úloha sa na serveri odstráni po uplynutí lehoty na vrátenie späť; viacero vybraných úloh hneď po potvrdení.",
-        "TWO_WAY_SYNC_NOTES": "Smer synchronizácie poznámok / popisu",
-        "TWO_WAY_SYNC_OFF": "Vypnuté",
-        "TWO_WAY_SYNC_PULL_ONLY": "Len sťahovanie (čítanie z CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Len nahrávanie (zápis do CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Obojsmerná synchronizácia (experimentálne)",
-        "TWO_WAY_SYNC_STATUS": "Smer synchronizácie stavu",
-        "TWO_WAY_SYNC_TITLE": "Smer synchronizácie názvu"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Here you can configure SuperProductivity to list uncompleted CalDav todos for a specific project in the task creation panel in the daily planning view. They will be listed as suggestions and will provide a link to the todo as well as more information about it.</p> <p>In addition you can automatically add and sync all uncompleted todos to your task backlog.</p><p>To make it work for nextcloud on mobile and web, you might need to whitelist \"https://app.super-productivity.com\" via the nextcloud app <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Popis",
-        "LABELS": "Štítky",
-        "MARK_AS_CHECKED": "Označiť ako splnené",
-        "STATUS": "Stav",
-        "SUMMARY": "Zhrnutie"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: Kalendár \"{{calendarName}}\" nebol nájdený",
-        "CALENDAR_READ_ONLY": "CalDav: Kalendár \"{{calendarName}}\" je iba na čítanie",
-        "ISSUE_NOT_FOUND": "CalDav: Todo \"{{issueId}}\" sa zdá byť odstránené na serveri."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Pridať ako úlohu",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "Priradený",
         "AT": "Na",
         "ATTACHMENTS": "Prílohy",
-        "AUTHOR": "Autor",
         "CATEGORY": "Kategória",
         "COMPONENTS": "Komponenty",
         "DESCRIPTION": "Popis",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "Príbehové body",
         "SUB_TASKS": "Podúlohy",
         "SUMMARY": "Zhrnutie",
-        "TIME_SPENT": "Strávený čas",
-        "TYPE": "Typ",
         "VERSION": "Verzia",
         "WORKLOG": "Pracovný denník"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Nastaviť číslo {{issueKey}} na <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Automatické vytvorenie úlohy zlyhalo: {{errorMsg}}",
         "CONNECTION_FAILED": "Pripojenie zlyhalo",
         "CONNECTION_FAILED_WITH_ERROR": "Pripojenie zlyhalo: {{errorMsg}}",
@@ -611,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "Na odoslanie",
         "TITLE": "{{providerName}}: Odoslať čas za deň",
         "TOTAL_MSG": "Celkom na odoslanie: <em>{{totalTime}}</em> (problémy: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Vyberte stav, ktorý chcete priradiť",
+        "CURRENT_ASSIGNEE": "Súčasný nadobúdateľ:",
+        "CURRENT_STATUS": "Súčasný stav:",
+        "SUBMIT": "Aktualizovať stav",
+        "TASK_NAME": "Názov úlohy:",
+        "TITLE": "{{providerName}}: Aktualizovať stav"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Aktivita",
@@ -867,77 +835,6 @@
       },
       "S": {
         "NOTE_ADDED": "Poznámka Uložené"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Vždy otvorený dialóg",
-        "DO_NOT": "Neprechádzajte",
-        "DONE": "Stav plnenia úlohy",
-        "ENABLE": "Povolenie integrácie Openproject",
-        "ENABLE_TRANSITIONS": "Povolenie manipulácie s prechodmi",
-        "IN_PROGRESS": "Stav pre spustenie úlohy",
-        "OPEN": "Stav pre pozastavenie úlohy",
-        "PROGRESS_ON_SAVE": "Predvolený postup pri ukladaní",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Výberom problému načítate dostupné prechody",
-        "TRANSITION": "Manipulácia s prechodom"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Aktivita",
-        "CURRENTLY_LOGGED": "Aktuálne zaznamenaný čas: ",
-        "INVALID_DATE": "Zadaná hodnota nie je dátum!",
-        "POST_TIME": "Čas odoslania",
-        "STARTED": "Started",
-        "SUBMIT_TIME_FOR": "Odoslať čas OpenProject pre",
-        "TIME_SPENT": "Strávený čas",
-        "TITLE": "OpenProject: Odoslať pracovný denník"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Vyberte stav, ktorý chcete priradiť",
-        "CURRENT_ASSIGNEE": "Súčasný nadobúdateľ:",
-        "CURRENT_STATUS": "Súčasný stav:",
-        "PERCENTAGE_DONE": "Pokrok:",
-        "TASK_NAME": "Názov úlohy:",
-        "TITLE": "OpenProject: Aktualizovať stav"
-      },
-      "FORM": {
-        "FILTER_USER": "Používateľské meno (napr. na odfiltrovanie vlastných zmien)",
-        "HOST": "Hostiteľ (napr.: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Zobrazenie dialógového okna na sledovanie času na nahlásenie do programu OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Vyžaduje, aby bol pre projekt OpenProject povolený modul sledovania času",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Zobrazenie dialógového okna sledovania času po dokončení čiastkových úloh",
-        "PROJECT_ID": "ID projektu",
-        "PROJECT_ID_DESCRIPTION": "Dá sa nájsť ako súčasť adresy URL pri prezeraní projektu v Prehliadači",
-        "SCOPE": "Rozsah",
-        "SCOPE_ALL": "Všetko",
-        "SCOPE_ASSIGNED": "Pridelené mne",
-        "SCOPE_CREATED": "Vytvorené mnou",
-        "TOKEN": "Access Token"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Here you can configure SuperProductivity to list open OpenProject work packages. Please Note that for this to work in the browser you need to probably configure CORS for your OpenProject server, to allow access from app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Príjemca",
-        "ATTACHMENTS": "Prílohy",
-        "DESCRIPTION": "Popis",
-        "MARK_AS_CHECKED": "Označiť aktualizácie ako skontrolované",
-        "STATUS": "Stav",
-        "SUMMARY": "Súhrn",
-        "TYPE": "Typ",
-        "UPLOAD_ATTACHMENT": "Nahrať do úlohy"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "pracovný balík",
-        "ISSUES_STR": "pracovné balíky"
-      },
-      "S": {
-        "ERR_NO_FILE": "Nie je vybraný žiadny súbor",
-        "ERR_UNKNOWN": "OpenProject: Neznáma chyba {{statusCode}} {{errorMsg}}. Je CORS správne nakonfigurovaný pre server?",
-        "POST_TIME_SUCCESS": "OpenProject: Úspešne vytvorený časový záznam pre {{issueTitle}}",
-        "TRANSITION": "OpenProject: Nastavte číslo \"{{issueKey}}\" na \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Nastaviť číslo {{issueKey}} na <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Prechody sú načítané. Na ich priradenie použite nasledujúce výbery"
       }
     },
     "PLANNER": {

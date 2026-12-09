@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Ansicht „{{title}}“ erstellt"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Kategorie, nach der Aufgaben gefiltert werden sollen (leer lassen für alle)",
-        "CALDAV_PASSWORD": "Dein CalDav-Passwort",
-        "CALDAV_RESOURCE": "Der Name der CalDav-Ressource (der Kalender)",
-        "CALDAV_URL": "CalDav-URL (die Basis-URL)",
-        "CALDAV_USER": "Dein CalDav-Benutzername",
-        "IS_ADD_SUB_TASKS": "Auch Unteraufgaben importieren, wenn eine Aufgabe hinzugefügt wird",
-        "POLL_INTERVAL_MINUTES": "Poll interval (minutes)",
-        "TWO_WAY_SYNC_BOTH": "Beide (bidirektional)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Für jede neue Aufgabe im Standardprojekt eine CalDAV-Aufgabe erstellen",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Benötigt ein „Standard-Super-Productivity-Projekt“ (Erweiterte Konfiguration). Nur Aufgaben der obersten Ebene, die du dort hinzufügst; Unteraufgaben, wiederkehrende Aufgaben und aus einem Issue hinzugefügte Aufgaben bleiben lokal. Ist ein Kategoriefilter gesetzt, erhält die neue CalDAV-Aufgabe diese Kategorie.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "CalDAV-Aufgabe löschen, wenn die verknüpfte Aufgabe gelöscht wird",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Nur in Super Productivity gelöschte Aufgaben. Eine einzelne Aufgabe wird auf dem Server gelöscht, sobald ihre Rückgängig-Frist abgelaufen ist; mehrere ausgewählte Aufgaben direkt nach deiner Bestätigung.",
-        "TWO_WAY_SYNC_NOTES": "Notizen / Beschreibung Synchronisationsrichtung",
-        "TWO_WAY_SYNC_OFF": "Aus",
-        "TWO_WAY_SYNC_PULL_ONLY": "Nur empfangen (von CalDAV lesen)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Nur senden (in CalDAV schreiben)",
-        "TWO_WAY_SYNC_SECTION": "Zwei-Wege-Synchronisation (experimentell)",
-        "TWO_WAY_SYNC_STATUS": "Status-Synchronisationsrichtung",
-        "TWO_WAY_SYNC_TITLE": "Titel-Synchronisationsrichtung"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Hier kannst du SuperProductivity so konfigurieren, dass unvollständige CalDav-Aufgaben für ein bestimmtes Projekt im Aufgabenerstellungsfenster in der täglichen Planungsansicht aufgelistet werden. Sie werden als Vorschläge angezeigt und enthalten einen Link zur Aufgabe sowie weitere Informationen dazu.</p> <p>Außerdem kannst du automatisch alle nicht abgeschlossenen Aufgaben zu deinem Aufgaben-Backlog hinzufügen und synchronisieren.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Beschreibung",
-        "LABELS": "Beschriftungen",
-        "MARK_AS_CHECKED": "Als überprüft markieren",
-        "STATUS": "Status",
-        "SUMMARY": "Zusammenfassung"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: Kalender \"{{calendarName}}\" nicht gefunden",
-        "CALENDAR_READ_ONLY": "CalDav: Kalender \"{{calendarName}}\" ist schreibgeschützt",
-        "ISSUE_NOT_FOUND": "CalDav: Todo \"{{issueId}}\" scheint auf dem Server gelöscht zu sein."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Als Aufgabe hinzufügen",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "Zuständiger",
         "AT": "Bei",
         "ATTACHMENTS": "Anhänge",
-        "AUTHOR": "Autor",
         "CATEGORY": "Kategorie",
         "COMPONENTS": "Komponenten",
         "DESCRIPTION": "Beschreibung",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "Story-Punkte",
         "SUB_TASKS": "Unteraufgaben",
         "SUMMARY": "Zusammenfassung",
-        "TIME_SPENT": "Aufgewendete Zeit",
-        "TYPE": "Typ",
         "VERSION": "Version",
         "WORKLOG": "Arbeitsprotokoll"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Das Issue {{issueKey}} wurde auf <strong>{{statusName}}</strong> gesetzt",
         "AUTO_CREATE_FAILED": "Automatische Issue-Erstellung fehlgeschlagen: {{errorMsg}}",
         "CONNECTION_FAILED": "Verbindung fehlgeschlagen",
         "CONNECTION_FAILED_WITH_ERROR": "Verbindung fehlgeschlagen: {{errorMsg}}",
@@ -611,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "Zu übermitteln",
         "TITLE": "{{providerName}}: Zeit für den Tag übermitteln",
         "TOTAL_MSG": "Insgesamt zu übermitteln: <em>{{totalTime}}</em> (Issues: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Wähle den zuzuweisenden Status aus",
+        "CURRENT_ASSIGNEE": "Aktueller Bearbeiter:",
+        "CURRENT_STATUS": "Aktueller Status:",
+        "SUBMIT": "Status aktualisieren",
+        "TASK_NAME": "Aufgabenname:",
+        "TITLE": "{{providerName}}: Status aktualisieren"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Aktivität",
@@ -867,77 +835,6 @@
       },
       "S": {
         "NOTE_ADDED": "Notiz gespeichert"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Dialog immer öffnen",
-        "DO_NOT": "Kein Statusübergang",
-        "DONE": "Status für den Abschluss der Aufgabe",
-        "ENABLE": "Aktiviere die Openproject-Integration",
-        "ENABLE_TRANSITIONS": "Aktiviere die Übergangsbehandlung",
-        "IN_PROGRESS": "Status für angefangene Aufgabe",
-        "OPEN": "Status für die angehaltene Aufgabe",
-        "PROGRESS_ON_SAVE": "Standardfortschritt beim Speichern",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Wähle das Issue aus, um die verfügbaren Übergänge zu laden",
-        "TRANSITION": "Übergangsbehandlung"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Aktivität",
-        "CURRENTLY_LOGGED": "Derzeit geloggte Zeit:",
-        "INVALID_DATE": "Der eingegebene Wert ist kein Datum!",
-        "POST_TIME": "Postzeit",
-        "STARTED": "gestartet",
-        "SUBMIT_TIME_FOR": "Zeit an OpenProject senden für",
-        "TIME_SPENT": "Zeitaufwand",
-        "TITLE": "OpenProject: Worklog einreichen"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Wähle den zuzuweisenden Status aus",
-        "CURRENT_ASSIGNEE": "Aktueller Bearbeiter:",
-        "CURRENT_STATUS": "Aktueller Status:",
-        "PERCENTAGE_DONE": "Fortschritt:",
-        "TASK_NAME": "Aufgabenname:",
-        "TITLE": "OpenProject: Status aktualisieren"
-      },
-      "FORM": {
-        "FILTER_USER": "Benutzername (z. B. um Änderungen selbst herauszufiltern)",
-        "HOST": "Host (z. B. : https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Zeiterfassungsdialog anzeigen, um an OpenProject zu berichten",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Erfordert die Aktivierung des Zeiterfassungsmoduls für das OpenProject-Projekt",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Zeiterfassungsdialog anzeigen, wenn Unteraufgaben abgeschlossen sind",
-        "PROJECT_ID": "Projekt-ID",
-        "PROJECT_ID_DESCRIPTION": "Kann als Teil der URL gefunden werden, wenn das Projekt im Browser angezeigt wird.",
-        "SCOPE": "Bereich",
-        "SCOPE_ALL": "Alles",
-        "SCOPE_ASSIGNED": "Mir zugewiesen",
-        "SCOPE_CREATED": "Von mir erstellt",
-        "TOKEN": "Zugangstoken"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Hier kannst du SuperProductivity konfigurieren, um offene OpenProject-Arbeitspakete aufzulisten. Bitte beachte, dass du, damit dies im Browser funktioniert, wahrscheinlich CORS für deinen OpenProject-Server konfigurieren musst, um den Zugriff von app.super-productivity.com zu ermöglichen</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Bearbeiter",
-        "ATTACHMENTS": "Anhänge",
-        "DESCRIPTION": "Beschreibung",
-        "MARK_AS_CHECKED": "Updates als erledigt markieren",
-        "STATUS": "Status",
-        "SUMMARY": "Zusammenfassung",
-        "TYPE": "Typ",
-        "UPLOAD_ATTACHMENT": "Hochladen zur Aufgabe"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "Arbeitspaket",
-        "ISSUES_STR": "Arbeitspakete"
-      },
-      "S": {
-        "ERR_NO_FILE": "Keine Datei ausgewählt",
-        "ERR_UNKNOWN": "OpenProject: Unbekannter Fehler {{statusCode}} {{errorMsg}}. Ist CORS für den Server richtig konfiguriert?",
-        "POST_TIME_SUCCESS": "OpenProject: Zeiteintrag für {{issueTitle}}erfolgreich erstellt",
-        "TRANSITION": "OpenProject: Setze das Issue „ {{issueKey}}“ auf „ {{name}}“",
-        "TRANSITION_SUCCESS": "OpenProject: Das Issue {{issueKey}} wurde auf <strong>{{chosenTransition}}</strong> gesetzt",
-        "TRANSITIONS_LOADED": "Übergänge geladen. Verwende die Auswahl unten, um sie zuzuweisen"
       }
     },
     "PLANNER": {

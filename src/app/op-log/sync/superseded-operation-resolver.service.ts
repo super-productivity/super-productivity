@@ -33,6 +33,7 @@ import { uuidv7 } from '../../util/uuid-v7';
 import { CURRENT_SCHEMA_VERSION } from '../persistence/schema-migration.service';
 import {
   areCommutingSectionOperations,
+  isSectionDeleteAndMovePair,
   projectSectionReplayAgainstState,
   SectionReplayOrder,
   SectionReplayStateCompensation,
@@ -48,7 +49,7 @@ import { Task } from '../../features/tasks/task.model';
 import {
   areCommutingReorderAndContentOperations,
   isContentReorderOperation,
-  isReissuableReorder,
+  isDownloadReissuable,
   isReissuedReorderCrossing,
   isReorderConflictOperation,
   projectReorderConflictAgainstState,
@@ -59,6 +60,7 @@ import { UnsupportedMultiEntityConflictError } from '../core/errors/sync-errors'
 import {
   isCommutingTimeDeltaCrossing,
   isDisjointMergeEligible,
+  isPlanForTodayBesideDisjointUpdates,
   touchesCrossEntityTaskFields,
 } from './conflict-disjoint-merge.util';
 import { getPayloadKey } from '../core/entity-registry';
@@ -320,6 +322,8 @@ export class SupersededOperationResolverService {
    * and it still replays exactly once. The proof is the applied row whose clock
    * the server compared against, so no full re-download is needed. A timeless
    * successor patch is also admissible when every intervening task op commutes.
+   * So is a group holding the auto-plan (`isPlanForTodayBesideDisjointUpdates`,
+   * #12050), with or without a delta, under the stricter tail checks below.
    *
    * SuperSync checks duplicate IDs before conflicts: a conflict rejection
    * proves this ID was absent at that decision. An ambiguous/lost response
@@ -442,6 +446,49 @@ export class SupersededOperationResolverService {
               getOpEntityIds(op).includes(taskId),
           )
           .map(({ op }) => op);
+        // Starting the timer on an unscheduled task plans it beside its delta
+        // (#12050). Receivers apply the moved plan after every op this device
+        // applied on top of it, so each must commute with it, not only the
+        // conflict row. Planner ops write `dueDay` too, some without declaring
+        // the task (`upsertPlannerDay`, `moveInList`), so none may follow, nor
+        // a full-state op that may already hold the group's time.
+        const pendingIds = new Set(pendingOps.map(({ id }) => id));
+        const planGroupStaysClear =
+          pendingOps.some(isPlanForToday) &&
+          completeHistory &&
+          !touchesCrossEntityTaskFields(
+            [...pendingOps.filter((op) => !isPlanForToday(op)), ...acceptedLaterOps],
+            payloadKey,
+            taskId,
+          ) &&
+          tail.every(
+            ({ seq, op }) =>
+              seq <= taskEntries[0].seq ||
+              pendingIds.has(op.id) ||
+              (op.entityType !== 'PLANNER' &&
+                !isFullStateOpType(op.opType) &&
+                !getOpEntityIds(op).includes(taskId)) ||
+              isPlanForTodayBesideDisjointUpdates({
+                localOps: pendingOps,
+                remoteOps: [op],
+                payloadKey,
+                entityId: taskId,
+              }),
+          );
+        const commutes = (localOps: Operation[], remoteOps: Operation[]): boolean =>
+          isCommutingTimeDeltaCrossing({
+            localOps,
+            remoteOps,
+            payloadKey,
+            entityId: taskId,
+          }) ||
+          (planGroupStaysClear &&
+            isPlanForTodayBesideDisjointUpdates({
+              localOps,
+              remoteOps,
+              payloadKey,
+              entityId: taskId,
+            }));
         let clockToDominate: VectorClock = {};
         const isProven =
           (retired.size === 0 || (completeHistory && onlyDeltas)) &&
@@ -460,6 +507,7 @@ export class SupersededOperationResolverService {
           // A moved op touching one could land on the wrong side of such a write.
           (onlyDeltas ||
             snapshotGroupCommutes ||
+            planGroupStaysClear ||
             !touchesCrossEntityTaskFields(
               [...pendingOps, ...acceptedLaterOps],
               payloadKey,
@@ -489,7 +537,8 @@ export class SupersededOperationResolverService {
               remoteOps: acceptedLaterOps,
               payloadKey,
               entityId: taskId,
-            })) &&
+            }) ||
+            commutes(pendingOps, acceptedLaterOps)) &&
           items
             .filter((item) => !retired.has(item.opId))
             .every((item) => {
@@ -504,13 +553,7 @@ export class SupersededOperationResolverService {
               clockToDominate = mergeVectorClocks(clockToDominate, row.op.vectorClock);
               return (
                 crossing.some((op) => op.id === item.opId) &&
-                (snapshotGroupCommutes ||
-                  isCommutingTimeDeltaCrossing({
-                    localOps: crossing,
-                    remoteOps: [row.op],
-                    payloadKey,
-                    entityId: taskId,
-                  }))
+                (snapshotGroupCommutes || commutes(crossing, [row.op]))
               );
             });
         if (!isProven) {
@@ -674,6 +717,22 @@ export class SupersededOperationResolverService {
                 `SupersededOperationResolverService: Cannot safely project SECTION ` +
                   `intent ${item.opId}: ${projection.reason}.`,
               );
+              // #11139: a move crossed by the delete of one of its sections that
+              // cannot be projected (e.g. the deleter re-filed the task into a
+              // third section) would fall back to entity LWW of the deleted
+              // section, which discards the move while this device keeps its
+              // placement: a silent divergence. Keep the stop this crossing
+              // showed before the delete commuted with the move.
+              const row = sectionReplayContext
+                ? this._findAppliedConflictRow(item, sectionReplayContext)
+                : undefined;
+              if (row && isSectionDeleteAndMovePair(row.op, item.op)) {
+                throw new UnsupportedMultiEntityConflictError(
+                  'local',
+                  item.op.actionType,
+                  getOpEntityIds(item.op).length,
+                );
+              }
             } else if (projection.kind === 'work-context-state') {
               projectedWorkContextState = projection;
             } else {
@@ -985,15 +1044,17 @@ export class SupersededOperationResolverService {
 
   /**
    * #10377: reissues each pending reorder that crossed an applied remote
-   * reorder or note delete (`isReissuedReorderCrossing`), as the rejection path
-   * above does once the server refuses it. File-based providers never refuse an
-   * upload: a stale original would reach receivers that apply it over the
-   * remote op and diverge. So this runs after every download and before every
-   * upload (the caller holds the OPERATION_LOG lock), scanning every retained
-   * applied remote row. While live state may hold an unpersisted change the
-   * reissue is deferred: `deferredOpIds` must stay out of the upload. Without
-   * the causal proof (compaction removed the remote row) it keeps the safety
-   * stop, as the rejection path does.
+   * reorder, note delete or note row (`isReissuedReorderCrossing`, #11661),
+   * and each pending cross-section move that crossed an applied delete of one
+   * of its sections (#11139), as the rejection path above does once the server
+   * refuses it. File-based providers never refuse an upload: a stale original
+   * would reach receivers that apply it over the remote op and diverge. So
+   * this runs after every download and before every upload (the caller holds
+   * the OPERATION_LOG lock), scanning every retained applied remote row. While
+   * live state may hold an unpersisted change the reissue is deferred:
+   * `deferredOpIds` must stay out of the upload. Without the causal proof
+   * (compaction removed the remote row) it keeps the safety stop, as the
+   * rejection path does.
    */
   async reissueCrossedPendingReorders(): Promise<{
     created: number;
@@ -1001,7 +1062,7 @@ export class SupersededOperationResolverService {
   }> {
     const none = { created: 0, deferredOpIds: [] };
     const pending = (await this.opLogStore.getUnsynced()).map(({ op }) => op);
-    if (!pending.some(isReissuableReorder)) return none;
+    if (!pending.some(isDownloadReissuable)) return none;
     const entries = await this.opLogStore.getOpsAfterSeq(0);
     const applied = entries
       .filter(
@@ -1049,3 +1110,6 @@ export class SupersededOperationResolverService {
     }
   }
 }
+
+const isPlanForToday = (op: Operation): boolean =>
+  op.actionType === ActionType.TASK_SHARED_PLAN_FOR_TODAY;

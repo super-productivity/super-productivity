@@ -17,7 +17,7 @@ import { AsyncPipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { TranslateModule, TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, provideTranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, Observable, of, Subject } from 'rxjs';
 
 import { WorkViewComponent } from './work-view.component';
@@ -153,8 +153,9 @@ const configureWorkViewTestBed = (
   activeContext.id = 'ctx';
 
   TestBed.configureTestingModule({
-    imports: [WorkViewComponent, TranslateModule.forRoot()],
+    imports: [WorkViewComponent],
     providers: [
+      provideTranslateService(),
       provideNoopAnimations(),
       provideMockStore({ initialState: {} }),
       {
@@ -172,7 +173,10 @@ const configureWorkViewTestBed = (
           ...overrides.taskArchiveOrchestrator,
         },
       },
-      { provide: TakeABreakService, useValue: { resetTimer: () => {} } },
+      {
+        provide: TakeABreakService,
+        useValue: { resetTimer: () => {}, timeWorkingWithoutABreak$: of(0) },
+      },
       {
         provide: LayoutService,
         useValue: {
@@ -903,8 +907,8 @@ describe('WorkViewComponent', () => {
         isExpanded: false,
       }) as unknown as Section;
 
-    // The focus retry loop keeps rescheduling for ~5s; without an explicit
-    // destroy those timers outlive the spec and run against a reset MockStore.
+    // The focus retry loop keeps rescheduling for ~5s; destroy the fixture
+    // before the MockStore resets so those timers stop with it.
     let fixture: ComponentFixture<WorkViewComponent> | undefined;
     /** Containers appended to the document by the success-branch spec. */
     const revealContainers: HTMLElement[] = [];

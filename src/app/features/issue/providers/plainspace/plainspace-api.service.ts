@@ -160,7 +160,7 @@ export class PlainspaceApiService {
 
   /** Open tasks and the caller's assigned IDs in the bound space. */
   getTeamTasks$(cfg: PlainspaceCfg): Observable<SPTeamTasksResponse> {
-    const url = `${this._base(cfg)}/spaces/${encodeURIComponent(cfg.spaceId ?? '')}/team-tasks`;
+    const url = this._teamTasksUrl(cfg);
     return this._http.get<unknown>(url, { headers: this._headers(cfg) }).pipe(
       map((res) => {
         if (!isTeamTasksResponse(res)) {
@@ -172,6 +172,27 @@ export class PlainspaceApiService {
         }
         return res;
       }),
+    );
+  }
+
+  /** Team-list writes never claim a task or announce a personal task creation. */
+  createTeamTask$(cfg: PlainspaceCfg, title: string): Observable<unknown> {
+    return this._http.post(
+      this._teamTasksUrl(cfg),
+      { title },
+      { headers: this._headers(cfg) },
+    );
+  }
+
+  patchTeamTask$(
+    cfg: PlainspaceCfg,
+    taskId: string,
+    changes: { title: string } | { scheduledAt: string | null } | { assigneeId: string },
+  ): Observable<unknown> {
+    return this._http.patch(
+      `${this._teamTasksUrl(cfg)}/${encodeURIComponent(taskId)}`,
+      changes,
+      { headers: this._headers(cfg) },
     );
   }
 
@@ -331,6 +352,10 @@ export class PlainspaceApiService {
     );
   }
 
+  private _teamTasksUrl(cfg: PlainspaceCfg): string {
+    return `${this._base(cfg)}/spaces/${encodeURIComponent(cfg.spaceId ?? '')}/team-tasks`;
+  }
+
   private _base(cfg: PlainspaceCfg): string {
     return `${cfg.host}/api/integration`;
   }
@@ -463,6 +488,8 @@ export interface PlainspaceTaskPatch {
 export interface PlainspaceMember {
   id: string;
   displayName: string;
+  /** Supplied for assignees by newer team overview endpoints. */
+  color?: string;
 }
 
 interface SPSpaceMembersResponse {
@@ -472,12 +499,16 @@ interface SPSpaceMembersResponse {
 export interface PlainspaceTeamTask {
   id: string;
   title: string;
+  scheduledAt?: string | null;
   isRecurring: boolean;
   url: string;
   assignee: PlainspaceMember | null;
 }
 
 export interface SPTeamTasksResponse {
+  canScheduleTeamTasks?: boolean;
+  canEditTeamTasks?: boolean;
+  canAssignUnclaimedTasks?: boolean;
   tasks: PlainspaceTeamTask[];
   assignedTaskIds: string[];
 }
@@ -529,11 +560,14 @@ const isTeamTask = (value: unknown): value is PlainspaceTeamTask => {
     return false;
   }
   const assignee = value['assignee'];
+  const scheduledAt = value['scheduledAt'];
   return (
     typeof value['id'] === 'string' &&
     !!value['id'] &&
     typeof value['title'] === 'string' &&
     typeof value['isRecurring'] === 'boolean' &&
+    (scheduledAt == null ||
+      (typeof scheduledAt === 'string' && Number.isFinite(Date.parse(scheduledAt)))) &&
     typeof value['url'] === 'string' &&
     (assignee === null ||
       (isRecord(assignee) &&

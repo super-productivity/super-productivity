@@ -25,6 +25,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 
 import { TaskService } from '../tasks/task.service';
+import { IssueProviderService } from '../issue/issue-provider.service';
 import { TaskArchiveOrchestratorService } from '../tasks/task-archive-orchestrator.service';
 import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.component';
 import { DialogPromptComponent } from '../../ui/dialog-prompt/dialog-prompt.component';
@@ -54,6 +55,7 @@ import { delay, filter, map, observeOn, switchMap } from 'rxjs/operators';
 import { of } from 'rxjs';
 import { fadeAnimation } from '../../ui/animations/fade.ani';
 import { T } from '../../t.const';
+import { INBOX_PROJECT } from '../project/project.const';
 import { workViewProjectChangeAnimation } from '../../ui/animations/work-view-project-change.ani';
 import { WorkContextService } from '../work-context/work-context.service';
 import { ProjectService } from '../project/project.service';
@@ -195,6 +197,11 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   taskService = inject(TaskService);
   private readonly _taskArchiveOrchestrator = inject(TaskArchiveOrchestratorService);
   takeABreakService = inject(TakeABreakService);
+  // A signal, not `| async`: it ticks every second, and markForCheck would
+  // re-render every ancestor up to the app root each time.
+  readonly timeWorkingWithoutABreak = toSignal(
+    this.takeABreakService.timeWorkingWithoutABreak$,
+  );
   layoutService = inject(LayoutService);
   sectionService = inject(SectionService);
   customizerService = inject(TaskViewCustomizerService);
@@ -207,6 +214,7 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   private _snackService = inject(SnackService);
   private _globalConfigService = inject(GlobalConfigService);
   private _matDialog = inject(MatDialog);
+  private _issueProviderService = inject(IssueProviderService);
   private _destroyRef = inject(DestroyRef);
   private readonly _injector = inject(Injector);
   private readonly _addSubtaskInputService = inject(AddSubtaskInputService);
@@ -225,6 +233,7 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   });
 
   private _activeWorkContext = toSignal(this.workContextService.activeWorkContext$);
+  isInbox = computed(() => this._activeWorkContext()?.id === INBOX_PROJECT.id);
 
   private _isTodayContext = computed(
     () => this._activeWorkContext()?.id === TODAY_TAG.id,
@@ -375,6 +384,7 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   isOverdueHidden = signal(!!localStorage.getItem(LS.OVERDUE_TASKS_HIDDEN));
   isRepeatCfgsHidden = signal(!!localStorage.getItem(LS.REPEAT_CFGS_HIDDEN));
 
+  readonly teamPool = viewChild(PlainspaceClaimPoolComponent);
   readonly teamOverview = input<PlainspaceTeamOverview | null>(null);
   readonly teamRows = input<PlainspaceSharedTask[]>([]);
   readonly localSubtaskParents = input<TaskWithSubTasks[]>([]);
@@ -826,6 +836,11 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
           this.sectionService.updateSection(id, { title: newTitle });
         }
       });
+  }
+
+  /** The bound Space was deleted or left (#12202): unbind it, keeping its tasks. */
+  removePlainspaceLink(issueProviderId: string): void {
+    void this._issueProviderService.confirmAndDelete(issueProviderId);
   }
 
   resetBreakTimer(): void {

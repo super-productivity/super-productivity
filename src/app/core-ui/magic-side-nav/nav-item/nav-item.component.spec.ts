@@ -8,7 +8,7 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { By } from '@angular/platform-browser';
 import { provideRouter, RouterLink, RouterModule } from '@angular/router';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
-import { TranslateModule, TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, provideTranslateService } from '@ngx-translate/core';
 
 import { NavItemComponent } from './nav-item.component';
 import { GlobalThemeService } from '../../../core/theme/global-theme.service';
@@ -63,8 +63,9 @@ describe('NavItemComponent group header', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [HostComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [HostComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           selectors: [{ selector: selectOpenTaskIds, value: new Set<string>() }],
         }),
@@ -127,8 +128,9 @@ describe('NavItemComponent row menu', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [FeatureRowHostComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [FeatureRowHostComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideRouter([]),
         provideMockStore({
           selectors: [{ selector: selectOpenTaskIds, value: new Set<string>() }],
@@ -199,12 +201,9 @@ describe('NavItemComponent task count badges', () => {
   beforeEach(async () => {
     hideNavTaskCount.set(false);
     await TestBed.configureTestingModule({
-      imports: [
-        WorkContextRowsHostComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [WorkContextRowsHostComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           selectors: [{ selector: selectOpenTaskIds, value: new Set(['open-task']) }],
         }),
@@ -303,8 +302,9 @@ describe('NavItemComponent open-task count', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      imports: [NavItemComponent, TranslateModule.forRoot()],
+      imports: [NavItemComponent],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           selectors: [
             {

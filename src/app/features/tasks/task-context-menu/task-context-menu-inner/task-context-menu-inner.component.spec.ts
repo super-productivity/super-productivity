@@ -1,6 +1,6 @@
 import { TaskContextMenuInnerComponent } from './task-context-menu-inner.component';
 import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { TaskService } from '../../task.service';
 import { TaskArchiveOrchestratorService } from '../../task-archive-orchestrator.service';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
@@ -11,7 +11,7 @@ import { SnackService } from '../../../../core/snack/snack.service';
 import { ProjectService } from '../../../project/project.service';
 import { GlobalConfigService } from '../../../config/global-config.service';
 import { TagService } from '../../../tag/tag.service';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { WorkContextService } from '../../../work-context/work-context.service';
 import { TaskFocusService } from '../../task-focus.service';
 import { LocaleDatePipe } from 'src/app/ui/pipes/locale-date.pipe';
@@ -20,6 +20,8 @@ import { of, throwError } from 'rxjs';
 import { selectTaskByIdWithSubTaskData } from '../../store/task.selectors';
 import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
 import { DateService } from '../../../../core/date/date.service';
+import { getDbDateStr } from '../../../../util/get-db-date-str';
+import { DateTimeFormatService } from '../../../../core/date-time-format/date-time-format.service';
 import { TaskSchedulingService } from '../../task-scheduling.service';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { AddSubtaskInputService } from '../../add-subtask-input/add-subtask-input.service';
@@ -54,6 +56,10 @@ const tagInTreeOrder = (id: string, title: string): Tag =>
     theme: { primary: '#999999' },
   }) as unknown as Tag;
 
+/** A quick-access option's caption, which is also its accessible name. */
+const caption = (btn: Element): string | undefined =>
+  btn.querySelector('.quick-option-caption')?.textContent?.trim();
+
 describe('TaskContextMenuInnerComponent', () => {
   let component: TaskContextMenuInnerComponent;
   let fixture: ComponentFixture<TaskContextMenuInnerComponent>;
@@ -78,6 +84,7 @@ describe('TaskContextMenuInnerComponent', () => {
       'setCurrentId',
       'moveToTop',
       'moveToBottom',
+      'updateTags',
     ]);
     taskArchiveOrchestrator = jasmine.createSpyObj('TaskArchiveOrchestratorService', [
       'getArchiveTasksForRepeatCfgId',
@@ -98,12 +105,9 @@ describe('TaskContextMenuInnerComponent', () => {
     closeActiveTaskContextMenu = signal<(() => void) | null>(null);
 
     await TestBed.configureTestingModule({
-      imports: [
-        TaskContextMenuInnerComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [TaskContextMenuInnerComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         { provide: TaskService, useValue: taskService },
         { provide: TaskArchiveOrchestratorService, useValue: taskArchiveOrchestrator },
@@ -162,6 +166,10 @@ describe('TaskContextMenuInnerComponent', () => {
           },
         },
         { provide: LocaleDatePipe, useValue: {} },
+        {
+          provide: DateTimeFormatService,
+          useValue: { currentLocale: () => 'en-US', textLocale: () => 'en-US' },
+        },
         {
           provide: DateAdapter,
           useValue: {
@@ -385,7 +393,6 @@ describe('TaskContextMenuInnerComponent', () => {
       T.F.TASK.CMP.ESTIMATE,
       T.F.TASK.CMP.TOGGLE_TAGS,
       T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
-      T.F.TASK.CMP.PRIORITY,
       T.F.TASK.CMP.REORDER,
       T.F.TASK.CMP.DUPLICATE,
       T.F.TASK.CMP.MARK_WONT_DO,
@@ -426,12 +433,12 @@ describe('TaskContextMenuInnerComponent', () => {
       openMenu();
 
       expect(itemKeys(overlayItems())).toEqual([
+        // the tag row's "all tags" item, among the quick rows at the top
+        T.F.TASK.CMP.TOGGLE_TAGS,
         T.F.TASK.CMP.FOCUS_SESSION,
         T.F.TASK.CMP.ADD_SUB_TASK,
         T.F.TASK.CMP.ESTIMATE,
-        T.F.TASK.CMP.TOGGLE_TAGS,
         T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
-        T.F.TASK.CMP.PRIORITY,
         T.F.TASK.CMP.REORDER,
         T.F.TASK.CMP.DUPLICATE,
         T.F.TASK.CMP.MARK_WONT_DO,
@@ -464,8 +471,10 @@ describe('TaskContextMenuInnerComponent', () => {
       const dividers = shownDividers();
       expect(dividers.length).toBeGreaterThan(0);
       dividers.forEach((divider) => {
+        // The first divider closes the quick rows, which end in the tag line.
+        const prev = shownSibling(divider, 'previousElementSibling');
         expect(
-          shownSibling(divider, 'previousElementSibling')?.hasAttribute('mat-menu-item'),
+          !!prev?.hasAttribute('mat-menu-item') || !!prev?.classList.contains('tag-line'),
         ).toBeTrue();
         expect(
           shownSibling(divider, 'nextElementSibling')?.hasAttribute('mat-menu-item'),
@@ -480,7 +489,8 @@ describe('TaskContextMenuInnerComponent', () => {
     it('shows one divider between groups when a group is empty', fakeAsync(() => {
       openMenu();
 
-      expect(shownDividers().length).toBe(3);
+      // the quick rows' divider and three between the groups
+      expect(shownDividers().length).toBe(4);
       expectDividersBetweenItems();
       expect(shownItemBefore(T.F.TASK.CMP.MARK_WONT_DO)?.classList).toContain(
         'mat-divider',
@@ -491,27 +501,248 @@ describe('TaskContextMenuInnerComponent', () => {
     it('shows a divider around the issue group when it is present', fakeAsync(() => {
       openMenu({ issueId: 'issue-1', issueType: 'GITHUB' } as Partial<Task>);
 
-      expect(shownDividers().length).toBe(4);
+      expect(shownDividers().length).toBe(5);
       expectDividersBetweenItems();
       closeMenus();
     }));
 
-    it('labels every date shortcut visibly', fakeAsync(() => {
+    it('captions every date option under its icon', fakeAsync(() => {
       openMenu();
 
-      const labels = Array.from(
-        document.querySelectorAll<HTMLElement>(
-          '.cdk-overlay-container .quick-access button',
-        ),
-      ).map((btn) => btn.querySelector('.quick-access-label')?.textContent?.trim());
-      expect(labels).toEqual([
+      const rows = Array.from(
+        document.querySelectorAll('.cdk-overlay-container .quick-access'),
+      );
+      expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual([
+        T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE,
+        T.F.TASK.CMP.PRIORITY,
+      ]);
+      // The first quick-access row holds the dates; the priority row follows.
+      const dateBtns = Array.from(rows[0].querySelectorAll('button'));
+      expect(dateBtns.map(caption)).toEqual([
         T.G.TODAY,
-        // weekday names keep every label on one line in the narrow row
-        ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][(new Date().getDay() + 1) % 7],
-        'Mon',
+        T.G.TOMORROW,
+        T.G.NEXT_WEEK,
         T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE,
       ]);
+      expect(
+        dateBtns.map((btn) => btn.querySelector('mat-icon')?.textContent?.trim()),
+      ).toEqual(['wb_sunny', 'wb_twilight', 'next_week', 'today']);
+      // The caption is the name: no aria-label hides it from voice control.
+      expect(dateBtns.filter((btn) => btn.hasAttribute('aria-label'))).toEqual([]);
       closeMenus();
+    }));
+
+    describe('date shortcuts', () => {
+      const dateBtns = (): HTMLButtonElement[] =>
+        Array.from(
+          document
+            .querySelector('.cdk-overlay-container .quick-access')!
+            .querySelectorAll('button'),
+        );
+      const dayStr = (offset: number): string => {
+        const d = TestBed.inject(DateService).getLogicalTodayDate();
+        d.setDate(d.getDate() + offset);
+        return getDbDateStr(d);
+      };
+
+      it("presses the shortcut for the task's due day", fakeAsync(() => {
+        openMenu({ dueDay: dayStr(1) });
+
+        expect(dateBtns().map((btn) => btn.getAttribute('aria-pressed'))).toEqual([
+          'false',
+          'true',
+          'false',
+          // opens the dialog and unschedules: actions, never toggles
+          null,
+          null,
+        ]);
+        expect(dateBtns().slice(3).map(caption)).toEqual([
+          T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE,
+          T.G.CLEAR,
+        ]);
+        closeMenus();
+      }));
+
+      it('offers no unschedule button for a task without a date', fakeAsync(() => {
+        openMenu();
+
+        expect(dateBtns().map(caption)).not.toContain(T.G.CLEAR);
+        closeMenus();
+      }));
+
+      it('presses Today for a task with a time today', fakeAsync(() => {
+        const noon = TestBed.inject(DateService).getLogicalTodayDate();
+        noon.setHours(12, 0, 0, 0);
+        openMenu({ dueWithTime: noon.getTime() });
+
+        expect(dateBtns()[0].getAttribute('aria-pressed')).toBe('true');
+        closeMenus();
+      }));
+
+      it('presses none for another day', fakeAsync(() => {
+        openMenu({ dueDay: dayStr(-3) });
+
+        expect(
+          dateBtns().filter((b) => b.getAttribute('aria-pressed') === 'true'),
+        ).toEqual([]);
+        closeMenus();
+      }));
+
+      it('unschedules an overdue task, which no shortcut presses', fakeAsync(() => {
+        const dispatch = spyOn(store, 'dispatch');
+        openMenu({ dueDay: dayStr(-3) });
+
+        const unscheduleBtn = dateBtns().at(-1)!;
+        expect(caption(unscheduleBtn)).toBe(T.G.CLEAR);
+        unscheduleBtn.click();
+        flush();
+        expect(dispatch).toHaveBeenCalledWith(
+          TaskSharedActions.unscheduleTask({ id: 'task-1' }),
+        );
+      }));
+
+      it('keeps the date when its pressed shortcut is clicked, as Enter on entry does', fakeAsync(() => {
+        const dispatch = spyOn(store, 'dispatch');
+        const snackOpen = jasmine.createSpy('open');
+        Object.assign(TestBed.inject(SnackService), { open: snackOpen });
+        openMenu({ dueDay: dayStr(0) });
+
+        dateBtns()[0].click();
+        flush();
+        expect(dispatch).not.toHaveBeenCalledWith(
+          TaskSharedActions.unscheduleTask({ id: 'task-1' }),
+        );
+        expect(snackOpen).toHaveBeenCalledWith(
+          jasmine.objectContaining({ msg: T.F.PLANNER.S.TASK_ALREADY_PLANNED }),
+        );
+      }));
+    });
+
+    it('enters the date row on Today from its zero-height anchor item', fakeAsync(() => {
+      openMenu();
+
+      const dateRow = document.querySelector('.cdk-overlay-container .quick-access');
+      (dateRow!.previousElementSibling as HTMLElement).focus();
+      expect(document.activeElement).toBe(dateRow!.querySelector('button'));
+      closeMenus();
+    }));
+
+    it("offers the task's own tags first as chips that toggle in an open menu", fakeAsync(() => {
+      openMenu({ tagIds: ['tag-a'] });
+
+      const chips = Array.from(
+        document.querySelectorAll<HTMLButtonElement>(
+          '.cdk-overlay-container .tag-chips button',
+        ),
+      );
+      expect(chips.map((chip) => chip.textContent?.trim())).toEqual(['Tag A', 'Tag B']);
+      expect(chips.map((chip) => chip.getAttribute('aria-pressed'))).toEqual([
+        'true',
+        'false',
+      ]);
+
+      chips[1].click();
+      fixture.detectChanges();
+      tick();
+      expect(taskService.updateTags).toHaveBeenCalledWith(component.task, [
+        'tag-a',
+        'tag-b',
+      ]);
+      expect(component.contextMenuTrigger()?.menuOpen).toBeTrue();
+      closeMenus();
+    }));
+
+    it('keeps the menu open when a click lands between the options', fakeAsync(() => {
+      openMenu({ tagIds: ['tag-a'] });
+
+      document
+        .querySelectorAll<HTMLElement>('.cdk-overlay-container .quick-access')
+        .forEach((row) => row.click());
+      fixture.detectChanges();
+      tick();
+      expect(component.contextMenuTrigger()?.menuOpen).toBeTrue();
+      closeMenus();
+    }));
+
+    it('enters the tag chips from their anchor and moves along them with arrow keys', fakeAsync(() => {
+      openMenu({ tagIds: ['tag-a'] });
+
+      const tagLine = document.querySelector('.cdk-overlay-container .tag-line')!;
+      const chips = Array.from(
+        tagLine.querySelectorAll<HTMLButtonElement>('.tag-chips button'),
+      );
+      const press = (key: string): void => {
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true }),
+        );
+      };
+
+      (tagLine.previousElementSibling as HTMLElement).focus();
+      expect(document.activeElement).toBe(chips[0]);
+      press('ArrowRight');
+      expect(document.activeElement).toBe(chips[1]);
+      press('ArrowLeft');
+      expect(document.activeElement).toBe(chips[0]);
+      closeMenus();
+    }));
+
+    it('hides a chip whose name does not fit and keeps arrow keys off it', fakeAsync(() => {
+      (
+        TestBed.inject(TagService).tagsNoMyDayAndNoListInTreeOrder as WritableSignal<
+          Tag[]
+        >
+      ).set([
+        tagInTreeOrder('tag-a', 'Tag A'),
+        // wider than any menu, so it can never share the line with Tag A
+        tagInTreeOrder('tag-long', 'Errands and appointments for the whole family'),
+      ]);
+      openMenu({ tagIds: ['tag-a'] });
+
+      const tagLine = document.querySelector('.cdk-overlay-container .tag-line')!;
+      const chips = Array.from(
+        tagLine.querySelectorAll<HTMLButtonElement>('.tag-chips button'),
+      );
+      expect(chips.length).toBe(2);
+      expect(chips[1].offsetTop).toBeGreaterThan(chips[0].offsetTop);
+
+      (tagLine.previousElementSibling as HTMLElement).focus();
+      expect(document.activeElement).toBe(chips[0]);
+      chips[0].dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+      );
+      expect(document.activeElement).toBe(chips[0]);
+      closeMenus();
+    }));
+
+    it('offers to add the first tag when there are no tags', fakeAsync(() => {
+      const tagService = TestBed.inject(TagService);
+      (tagService.tagsNoMyDayAndNoListInTreeOrder as WritableSignal<Tag[]>).set([]);
+      const addTag = jasmine.createSpy('addTag').and.returnValue('tag-new');
+      Object.assign(tagService, { addTag });
+      spyOn(TestBed.inject(MatDialog), 'open').and.returnValue({
+        afterClosed: () => of('Errands'),
+      } as unknown as ReturnType<MatDialog['open']>);
+      openMenu();
+
+      const chips = Array.from(
+        document.querySelectorAll<HTMLButtonElement>(
+          '.cdk-overlay-container .tag-chips button',
+        ),
+      );
+      expect(
+        chips.map((chip) => chip.querySelector('.tag-chip-title')?.textContent?.trim()),
+      ).toEqual([T.F.TAG.TTL.ADD_NEW_TAG]);
+      // the full list stays one step away, as with tags
+      expect(
+        document.querySelector('.cdk-overlay-container .tag-line .e2e-edit-tags-btn'),
+      ).not.toBeNull();
+
+      chips[0].click();
+      fixture.detectChanges();
+      flush();
+      expect(addTag).toHaveBeenCalledWith({ title: 'Errands' });
+      expect(taskService.updateTags).toHaveBeenCalledWith(component.task, ['tag-new']);
+      expect(component.contextMenuTrigger()?.menuOpen).toBeFalse();
     }));
 
     it('moves to top and bottom from the Reorder submenu', fakeAsync(() => {
@@ -542,66 +773,69 @@ describe('TaskContextMenuInnerComponent', () => {
     }));
   });
 
-  describe('priority submenu', () => {
-    const menuItems = (selector: string): HTMLElement[] =>
-      Array.from(
-        document.querySelectorAll<HTMLElement>(`.cdk-overlay-container ${selector}`),
-      );
-    const openPriorityMenu = (): HTMLElement[] => {
+  describe('priority row', () => {
+    const openRow = (priority: Task['priority']): HTMLButtonElement[] => {
+      component.taskSet = { ...DEFAULT_TASK, id: 'task-1', priority } as Task;
+      fixture.detectChanges();
       component.contextMenuTrigger()?.openMenu();
       fixture.detectChanges();
       tick();
-      const trigger = menuItems('[mat-menu-item]').find((el) =>
-        el.textContent?.trim().endsWith(T.F.TASK.CMP.PRIORITY),
+      const row = document.querySelector(
+        `.cdk-overlay-container .quick-access[aria-label="${T.F.TASK.CMP.PRIORITY}"]`,
       );
-      expect(trigger).toBeDefined();
-      trigger!.click();
-      fixture.detectChanges();
-      tick();
-      return menuItems('[role="menuitemradio"]');
+      expect(row).not.toBeNull();
+      return Array.from(row!.querySelectorAll('button'));
     };
     const closeMenus = (): void => {
       component.contextMenuTrigger()?.closeMenu();
       flush();
     };
+    // The zero-height menu item ArrowUp/Down lands on before entering the row.
+    const focusRowAnchor = (btns: HTMLButtonElement[]): void => {
+      (btns[0].parentElement!.previousElementSibling as HTMLElement).focus();
+    };
 
-    it('lists None, Low, Medium, High and checks only the current level', fakeAsync(() => {
-      component.taskSet = { ...DEFAULT_TASK, id: 'task-1', priority: 'medium' } as Task;
-      fixture.detectChanges();
+    it('shows None, Low, Medium, High, pressing only the current level', fakeAsync(() => {
+      const btns = openRow('medium');
 
-      const items = openPriorityMenu();
-
-      expect(items.map((el) => el.textContent)).toEqual([
-        jasmine.stringContaining(T.F.TASK.CMP.PRIORITY_NONE),
-        jasmine.stringContaining(T.F.TASK.CMP.PRIORITY_LOW),
-        jasmine.stringContaining(T.F.TASK.CMP.PRIORITY_MEDIUM),
-        jasmine.stringContaining(T.F.TASK.CMP.PRIORITY_HIGH),
+      expect(btns.map(caption)).toEqual([
+        T.F.TASK.CMP.PRIORITY_NONE,
+        T.F.TASK.CMP.PRIORITY_LOW,
+        T.F.TASK.CMP.PRIORITY_MEDIUM,
+        T.F.TASK.CMP.PRIORITY_HIGH,
       ]);
-      expect(items.map((el) => el.getAttribute('aria-checked'))).toEqual([
+      expect(btns.map((el) => el.getAttribute('aria-pressed'))).toEqual([
         'false',
         'false',
         'true',
         'false',
       ]);
-      expect(items[2].textContent).toContain('check');
-      // Opening focuses the current level, so Enter keeps it.
-      expect(document.activeElement).toBe(items[2]);
-      expect(items[1].querySelector('task-priority-indicator')).not.toBeNull();
-      items[2].click();
+      expect(btns[1].querySelector('task-priority-indicator')).not.toBeNull();
+      // Keyboard entry lands on the current level, so Enter keeps it.
+      focusRowAnchor(btns);
+      expect(document.activeElement).toBe(btns[2]);
+      btns[2].click();
       flush();
       expect(taskService.update).not.toHaveBeenCalled();
       closeMenus();
     }));
 
-    it('sets the numeric level, and clears with null', fakeAsync(() => {
-      component.taskSet = { ...DEFAULT_TASK, id: 'task-1', priority: 'medium' } as Task;
-      fixture.detectChanges();
+    it('presses None and enters on it when no priority is set', fakeAsync(() => {
+      const btns = openRow(undefined);
 
-      openPriorityMenu()[3].click();
+      expect(btns.length).toBe(4);
+      expect(btns[0].getAttribute('aria-pressed')).toBe('true');
+      focusRowAnchor(btns);
+      expect(document.activeElement).toBe(btns[0]);
+      closeMenus();
+    }));
+
+    it('sets the numeric level, and clears with null', fakeAsync(() => {
+      openRow('medium')[3].click();
       flush();
       expect(taskService.update).toHaveBeenCalledWith('task-1', { priority: 3 });
 
-      openPriorityMenu()[0].click();
+      openRow('medium')[0].click();
       flush();
       expect(taskService.update).toHaveBeenCalledWith('task-1', { priority: null });
       closeMenus();
@@ -668,21 +902,43 @@ describe('TaskContextMenuInnerComponent', () => {
       jasmine.clock().uninstall();
     });
 
-    it('labels the tomorrow pick with the day after the logical today', () => {
-      const fresh = TestBed.createComponent(TaskContextMenuInnerComponent);
-      fresh.componentInstance.task = component.task;
-      const label = (fresh.componentInstance as unknown as { tomorrowLabel: string })
-        .tomorrowLabel;
-      fresh.destroy();
-      // Mon 02:00 is still Sunday's logical day, so tomorrow is Monday
-      expect(label).toBe('Mon');
+    it('dates the tomorrow pick with the day after the logical today', () => {
+      component.ngOnInit();
+      // Mon 02:00 is still Sunday's logical day, so tomorrow is Monday the 17th
+      expect(component.quickDates[1].dayStr).toMatch(/^Mon .*17/);
     });
 
-    [
-      { item: 1, time: [1, 30], expected: new Date(2030, 5, 17, 1, 30) },
-      { item: 2, time: [1, 30], expected: new Date(2030, 5, 18, 1, 30) },
-      { item: 1, time: [10, 0], expected: new Date(2030, 5, 16, 10, 0) },
-    ].forEach(({ item, time, expected }) => {
+    it('names the weekday in the UI language under ISO 8601', () => {
+      // ISO 8601 resolves the date locale to the `sv` sentinel (#8987).
+      Object.assign(TestBed.inject(DateTimeFormatService), {
+        currentLocale: () => 'sv',
+        textLocale: () => 'en-US',
+      });
+      component.ngOnInit();
+      expect(component.quickDates[1].dayStr).toMatch(/^Mon /);
+    });
+
+    it('presses only Tomorrow when next week starts tomorrow', () => {
+      component.taskSet = { ...component.task, dueDay: '2030-06-17' };
+      expect(component.activeQuickDate).toBe(2);
+    });
+
+    it('presses Today for a task due at 01:30, still on the logical today', () => {
+      component.taskSet = {
+        ...component.task,
+        dueDay: undefined,
+        dueWithTime: new Date(2030, 5, 17, 1, 30).getTime(),
+      };
+      expect(component.activeQuickDate).toBe(1);
+    });
+
+    (
+      [
+        { item: 1, time: [1, 30], expected: new Date(2030, 5, 17, 1, 30) },
+        { item: 2, time: [1, 30], expected: new Date(2030, 5, 18, 1, 30) },
+        { item: 1, time: [10, 0], expected: new Date(2030, 5, 16, 10, 0) },
+      ] as const
+    ).forEach(({ item, time, expected }) => {
       it(`keeps ${time[0]}h${time[1]}m on the logical day of quick pick ${item}`, async () => {
         component.task = {
           ...component.task,
@@ -700,6 +956,21 @@ describe('TaskContextMenuInnerComponent', () => {
           false,
         );
       });
+    });
+  });
+
+  describe('next week shortcut', () => {
+    beforeEach(() => {
+      jasmine.clock().install();
+      // A Wednesday: next week starts on Monday the 24th.
+      jasmine.clock().mockDate(new Date(2030, 5, 19, 12));
+    });
+
+    afterEach(() => jasmine.clock().uninstall());
+
+    it('is pressed for a task due on the first day of next week', () => {
+      component.taskSet = { ...component.task, dueDay: '2030-06-24' };
+      expect(component.activeQuickDate).toBe(3);
     });
   });
 
@@ -938,38 +1209,6 @@ describe('TaskContextMenuInnerComponent', () => {
       component.focusFirstSubmenuItem(menu);
 
       expect(menu.focusFirstItem).toHaveBeenCalledWith('program');
-    });
-  });
-
-  describe('focusCheckedSubmenuItem()', () => {
-    const fakeItem = (
-      ariaChecked: string | null,
-    ): { focus: jasmine.Spy; _getHostElement: () => HTMLElement } => {
-      const el = document.createElement('button');
-      if (ariaChecked !== null) {
-        el.setAttribute('aria-checked', ariaChecked);
-      }
-      return { focus: jasmine.createSpy('focus'), _getHostElement: () => el };
-    };
-
-    it('focuses the checked item', () => {
-      const items = [fakeItem('false'), fakeItem('true'), fakeItem('false')];
-      const menu = { _allItems: items, focusFirstItem: jasmine.createSpy() };
-
-      component.focusCheckedSubmenuItem(menu as unknown as MatMenu);
-
-      expect(items[1].focus).toHaveBeenCalledWith('program');
-      expect(menu.focusFirstItem).not.toHaveBeenCalled();
-    });
-
-    it('falls back to the first item when nothing is checked', () => {
-      const items = [fakeItem(null), fakeItem('false')];
-      const menu = { _allItems: items, focusFirstItem: jasmine.createSpy() };
-
-      component.focusCheckedSubmenuItem(menu as unknown as MatMenu);
-
-      expect(menu.focusFirstItem).toHaveBeenCalledWith('program');
-      expect(items[0].focus).not.toHaveBeenCalled();
     });
   });
 

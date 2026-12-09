@@ -55,7 +55,7 @@ the relaunch after a package update, does not repeat the navigation.
 - Angular's `WidgetDataService` is the only writer of the `widget_data` JSON
   snapshot, including the projected task lists for selectable projects. The
   TypeScript contract is
-  `src/app/features/android/android-widget.model.ts`.
+  `src/app/features/widget/widget-data.model.ts`.
 - Kotlin parses the versioned `v: 1` shape in
   `android/app/src/main/java/com/superproductivity/superproductivity/widget/WidgetData.kt`.
   Unknown versions fail closed to an empty list.
@@ -65,8 +65,10 @@ the relaunch after a package update, does not repeat the navigation.
 - Per-widget project selections and pending project navigation live in
   `task_list_widget` SharedPreferences. This file must remain excluded from
   Android backup and device transfer unless widget-ID remapping is implemented.
-- Keep the explicit-component PendingIntent and exported-receiver restrictions;
-  external apps must not be able to complete tasks.
+- Keep the explicit-component PendingIntents and the receiver's
+  `BIND_APPWIDGET` permission; external apps must not be able to complete
+  tasks. Leaving the click actions out of the intent filter is not enough: a
+  filter does not stop an explicit intent.
 - The header's "+" opens `QuickAddActivity`, a dialog over the home screen
   that writes the typed title to `CaptureInbox` (like a share) and finishes.
   Angular imports it on its next start or resume as one `addTask` with short
@@ -79,7 +81,7 @@ the relaunch after a package update, does not repeat the navigation.
   This is a fact of the capture contract, not membership computed natively.
 
 The serializer and Kotlin parser are locked to the same golden shape by
-`android-widget.selectors.spec.ts` and `WidgetDataTest.kt`. Update both ends and
+`widget.selectors.spec.ts` and `WidgetDataTest.kt`. Update both ends and
 both tests when the contract changes.
 
 ## Day and freshness semantics

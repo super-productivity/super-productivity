@@ -1,10 +1,46 @@
 @for (task of tasks(); track task.id) {
-  @let isClaiming = claimingIds().has(task.id);
-  <div class="claim-task">
-    <mat-icon class="team-icon">{{ task.assignee ? 'person' : 'group' }}</mat-icon>
+  @let isAssigning = assigningIds().has(task.id);
+  @let unclaimed = !task.isMine && !task.assignee;
+  @let hasMenu =
+    unclaimed || (!task.isMine && (canEditTeamTasks() || canScheduleTeamTasks()));
+  <div
+    #row
+    class="claim-task"
+    [class.unassigned]="unclaimed"
+    [attr.tabindex]="hasMenu ? -1 : null"
+    [matContextMenuTriggerFor]="actions"
+    [matContextMenuTriggerData]="{ task, origin: row }"
+    [matContextMenuTriggerDisabled]="!hasMenu"
+  >
+    @if (task.assignee; as assignee) {
+      <span
+        class="team-avatar"
+        [style.--member-color]="assignee.color"
+        [title]="assignee.displayName"
+        aria-hidden="true"
+        >{{ memberInitial(assignee.displayName) }}</span
+      >
+    } @else {
+      <mat-icon class="team-icon">{{ unclaimed ? 'person_add' : 'person' }}</mat-icon>
+    }
     <div class="task-label">
       <div class="claim-title">
-        <span [id]="'claim-title-' + task.id">{{ task.title }}</span>
+        @if (hasMenu) {
+          <button
+            type="button"
+            #titleButton
+            class="task-menu-title focus-ring"
+            [attr.aria-label]="(T.G.MORE_ACTIONS | translate) + ' — ' + task.title"
+            [matTooltip]="T.G.MORE_ACTIONS | translate"
+            [matMenuTriggerFor]="actions"
+            [matMenuTriggerData]="{ task, origin: titleButton }"
+          >
+            <span [id]="'claim-title-' + task.id">{{ task.title }}</span>
+            <mat-icon class="menu-cue">more_horiz</mat-icon>
+          </button>
+        } @else {
+          <span [id]="'claim-title-' + task.id">{{ task.title }}</span>
+        }
         @if (task.isRecurring) {
           <mat-icon
             class="recurring-icon"
@@ -15,9 +51,18 @@
             >repeat</mat-icon
           >
         }
+        @if (task.scheduledAt; as scheduledAt) {
+          <time
+            class="team-schedule"
+            [attr.datetime]="scheduledAt"
+          >
+            <mat-icon>schedule</mat-icon>
+            {{ scheduledAt | localeDate: 'short' : undefined : locale() }}
+          </time>
+        }
       </div>
       <div class="claim-meta">
-        <span>{{
+        <span class="owner">{{
           (task.isMine ? (T.PLAINSPACE.YOU | translate) : task.assignee?.displayName) ??
             (T.PLAINSPACE.UNASSIGNED | translate)
         }}</span>
@@ -28,6 +73,7 @@
               [href]="task.url"
               target="_blank"
               rel="noopener"
+              (contextmenu)="$event.stopPropagation()"
               [attr.aria-label]="
                 (T.PLAINSPACE.OPEN_IN_PLAINSPACE | translate) + ' — ' + task.title
               "
@@ -52,20 +98,20 @@
         </div>
       </div>
     </div>
-    @if (!task.assignee && !task.isMine) {
+    @if (unclaimed) {
       <button
         #claimButton
         mat-stroked-button
         [attr.aria-labelledby]="'claim-action-' + task.id + ' claim-title-' + task.id"
         disabledInteractive
-        [disabled]="isClaiming"
-        [showProgress]="isClaiming"
-        [attr.aria-busy]="isClaiming || null"
-        (click)="claim(task)"
+        [disabled]="isAssigning"
+        [showProgress]="isAssigning"
+        [attr.aria-busy]="isAssigning || null"
+        (click)="assignTask(task)"
       >
         <span [id]="'claim-action-' + task.id">{{ T.PLAINSPACE.CLAIM | translate }}</span>
         <ng-container progressIndicator>
-          @if (isClaiming) {
+          @if (isAssigning) {
             <mat-progress-spinner
               mode="indeterminate"
               diameter="18"
@@ -77,3 +123,118 @@
     }
   </div>
 }
+
+<mat-menu #actions="matMenu">
+  <ng-template
+    matMenuContent
+    let-task="task"
+    let-origin="origin"
+  >
+    @if (task && !task.isMine && !task.assignee) {
+      <button
+        mat-menu-item
+        [disabled]="assigningIds().has(task.id)"
+        (click)="assignTask(task)"
+      >
+        <mat-icon>person</mat-icon>
+        {{ T.PLAINSPACE.CLAIM | translate }}
+      </button>
+      @if (canAssignUnclaimedTasks()) {
+        <button
+          #assignTrigger="matMenuTrigger"
+          mat-menu-item
+          [matMenuTriggerFor]="assignees"
+          [matMenuTriggerData]="{ task }"
+          [menuTouchFix]="assignTrigger"
+          [disabled]="assigningIds().has(task.id)"
+          (menuOpened)="loadMembers()"
+        >
+          <mat-icon>person_add</mat-icon>
+          {{ T.PLAINSPACE.HANDOFF.ASSIGN_TO | translate }}
+        </button>
+      }
+    }
+    @if (task && !task.isMine && canScheduleTeamTasks()) {
+      <button
+        mat-menu-item
+        [disabled]="saving()"
+        (click)="editSchedule(origin, task)"
+      >
+        <mat-icon>event</mat-icon>
+        {{
+          (task.scheduledAt ? T.F.TASK.CMP.EDIT_SCHEDULED : T.F.TASK.CMP.SCHEDULE)
+            | translate
+        }}
+      </button>
+      @if (task.scheduledAt && !task.isRecurring) {
+        <button
+          mat-menu-item
+          [disabled]="saving()"
+          (click)="editSchedule(origin, task, true)"
+        >
+          <mat-icon>event_busy</mat-icon>
+          {{ T.F.TASK.CMP.UNSCHEDULE_TASK | translate }}
+        </button>
+      }
+    }
+    @if (canEditTeamTasks()) {
+      @if (task) {
+        <button
+          mat-menu-item
+          [disabled]="saving()"
+          (click)="editTitle(origin, task)"
+        >
+          <mat-icon>edit</mat-icon>
+          {{ T.G.RENAME | translate }}
+        </button>
+      }
+      <button
+        mat-menu-item
+        [disabled]="saving()"
+        (click)="editTitle(origin)"
+      >
+        <mat-icon>add</mat-icon>
+        {{ T.PLAINSPACE.ADD_UNASSIGNED_TASK | translate }}
+      </button>
+    }
+  </ng-template>
+</mat-menu>
+
+<mat-menu #assignees="matMenu">
+  <ng-template
+    matMenuContent
+    let-task="task"
+  >
+    @if (memberPicker(); as picker) {
+      @let members = picker.members$ | async;
+      @if (members === 'unavailable') {
+        <button
+          mat-menu-item
+          disabled
+        >
+          {{ T.PLAINSPACE.TEAM_UNAVAILABLE | translate }}
+        </button>
+      } @else {
+        @for (member of members; track member.id) {
+          <button
+            mat-menu-item
+            menuTouchFix
+            (click)="assignTask(task, { provider: picker.provider, member })"
+          >
+            {{ member.displayName }}
+          </button>
+        } @empty {
+          <button
+            mat-menu-item
+            disabled
+          >
+            {{
+              (members ? T.PLAINSPACE.HANDOFF.NO_MEMBERS : T.PLAINSPACE.HANDOFF.LOADING)
+                | translate
+            }}
+          </button>
+        }
+      }
+    }
+  </ng-template>
+</mat-menu>
