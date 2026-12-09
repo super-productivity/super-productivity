@@ -7,9 +7,13 @@ import { PlainspaceApiService } from './plainspace-api.service';
 import { SnackService } from '../../../../core/snack/snack.service';
 import { T } from '../../../../t.const';
 import { PlainspaceAccountService } from '../../../plainspace/plainspace-account.service';
-import { PlainspaceConnectDialogComponent } from '../../../plainspace/connect-dialog/plainspace-connect-dialog.component';
+import {
+  PlainspaceConnectDialogComponent,
+  PlainspaceConnectDialogData,
+} from '../../../plainspace/connect-dialog/plainspace-connect-dialog.component';
 import { PlainspaceSpacePickerDialogComponent } from '../../../plainspace/space-picker-dialog/plainspace-space-picker-dialog.component';
 import { LS } from '../../../../core/persistence/storage-keys.const';
+import { selectAll as selectAllIssueProviders } from '../../store/issue-provider.selectors';
 
 describe('PlainspaceShareService', () => {
   let service: PlainspaceShareService;
@@ -23,9 +27,20 @@ describe('PlainspaceShareService', () => {
   // afterClosed() results, keyed by which dialog opened.
   let connectResult: unknown;
   let spaceResult: unknown;
+  // What selectAllIssueProviders emits; other selectors emit undefined.
+  let issueProviders: unknown[];
 
   const openedConnectDialog = (): boolean =>
     matDialog.open.calls.allArgs().some((a) => a[0] === PlainspaceConnectDialogComponent);
+
+  const connectDialogHost = (): string | null | undefined =>
+    (
+      matDialog.open.calls
+        .allArgs()
+        .find((a) => a[0] === PlainspaceConnectDialogComponent)?.[1]?.data as
+        | PlainspaceConnectDialogData
+        | undefined
+    )?.host;
 
   beforeEach(() => {
     localStorage.setItem(
@@ -51,7 +66,9 @@ describe('PlainspaceShareService', () => {
     api.getSpaceUrl$.and.returnValue(of(null));
     snack = jasmine.createSpyObj('SnackService', ['open']);
     store = jasmine.createSpyObj('Store', ['dispatch', 'select']);
-    store.select.and.returnValue(of(undefined));
+    issueProviders = [];
+    store.select.and.callFake(((selector: unknown) =>
+      of(selector === selectAllIssueProviders ? issueProviders : undefined)) as never);
 
     TestBed.configureTestingModule({
       providers: [
@@ -139,6 +156,38 @@ describe('PlainspaceShareService', () => {
         }),
       }),
     );
+  });
+
+  // A self-hosted instance set up as an issue provider first is where the
+  // account lives, not plainspace.org (#12183).
+  it('connects to the host of a self-hosted Plainspace provider', async () => {
+    account.logout();
+    connectResult = false;
+    issueProviders = [
+      { id: 'ip1', issueProviderKey: 'PLAINSPACE', host: 'https://plainspace.org/' },
+      { id: 'ip2', issueProviderKey: 'GITHUB' },
+      {
+        id: 'ip3',
+        issueProviderKey: 'PLAINSPACE',
+        host: ' https://ps.example.com:8443 ',
+      },
+    ];
+
+    await service.shareProjectOnPlainspace('p1', 'Proj');
+
+    expect(connectDialogHost()).toBe('https://ps.example.com:8443');
+  });
+
+  it('connects to plainspace.org when no provider is self-hosted', async () => {
+    account.logout();
+    connectResult = false;
+    issueProviders = [
+      { id: 'ip1', issueProviderKey: 'PLAINSPACE', host: 'https://plainspace.org' },
+    ];
+
+    await service.shareProjectOnPlainspace('p1', 'Proj');
+
+    expect(connectDialogHost()).toBe('https://plainspace.org');
   });
 
   it('prompts for connection again after disconnecting from the space picker', async () => {
