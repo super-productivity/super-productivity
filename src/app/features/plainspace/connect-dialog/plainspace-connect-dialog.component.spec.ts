@@ -70,7 +70,7 @@ describe('PlainspaceConnectDialogComponent', () => {
 
     it('starts on the email step with the host consent links', () => {
       expect(component.step()).toBe('email');
-      expect(component.legalParams).toEqual({
+      expect(component.legalParams()).toEqual({
         termsUrl: `${HOST}/terms`,
         privacyUrl: `${HOST}/privacy`,
       });
@@ -392,6 +392,41 @@ describe('PlainspaceConnectDialogComponent', () => {
       expect(dialogRef.close).not.toHaveBeenCalled();
     });
 
+    // #11070: a self-hosted instance without a provider yet can be entered here.
+    it('connects to the host entered on this step', async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const hostInput = fixture.nativeElement.querySelector(
+        '.e2e-plainspace-host',
+      ) as HTMLInputElement;
+      hostInput.value = ' http://plainspace.lan:8080/ ';
+      hostInput.dispatchEvent(new Event('input'));
+      accountService.connect.and.resolveTo('ok');
+      component.token = 'pat_abc';
+
+      await component.connect();
+
+      expect(component.connectUrl()).toMatch(
+        /^http:\/\/plainspace\.lan:8080\/connect\/super-productivity/,
+      );
+      expect(accountService.connect).toHaveBeenCalledWith(
+        'pat_abc',
+        'http://plainspace.lan:8080/',
+        undefined,
+      );
+    });
+
+    // Without a scheme the link and the request would resolve against the app.
+    it('does not connect to a host without http(s)', async () => {
+      component.token = 'pat_abc';
+      for (const host of ['', 'plainspace.lan:8080', 'ftp://plainspace.lan']) {
+        component.host.set(host);
+        expect(component.isHostValid()).withContext(host).toBe(false);
+        await component.connect();
+      }
+      expect(accountService.connect).not.toHaveBeenCalled();
+    });
+
     it('stays silent when the attempt was aborted by a disconnect', async () => {
       accountService.connect.and.resolveTo('aborted');
       component.token = 'pat_abc';
@@ -400,6 +435,13 @@ describe('PlainspaceConnectDialogComponent', () => {
       expect(component.isBusy()).toBe(false);
       expect(dialogRef.close).not.toHaveBeenCalled();
     });
+  });
+
+  it("keeps a reconnecting provider's host fixed on the browser step", async () => {
+    await setup({ host: HOST, replacedToken: 'pat_rejected' });
+    component.useBrowser();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.e2e-plainspace-host')).toBeNull();
   });
 
   it('cancel closes with false', async () => {

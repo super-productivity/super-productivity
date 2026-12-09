@@ -25,7 +25,7 @@
       </mat-form-field>
       <p
         class="legal"
-        [innerHTML]="T.PLAINSPACE.CONNECT.LEGAL | translate: legalParams"
+        [innerHTML]="T.PLAINSPACE.CONNECT.LEGAL | translate: legalParams()"
       ></p>
     }
     @case ('code') {
@@ -121,11 +121,27 @@
         }}
       </p>
 
+      @if (isHostEditable) {
+        <mat-form-field class="full-width">
+          <mat-label>{{ T.PLAINSPACE.FORM.HOST | translate }}</mat-label>
+          <input
+            matInput
+            type="url"
+            autocomplete="url"
+            class="e2e-plainspace-host"
+            pattern="https?://\S+"
+            [ngModel]="host()"
+            (ngModelChange)="host.set($event.trim())"
+          />
+        </mat-form-field>
+      }
+
       <a
         mat-stroked-button
         color="primary"
         class="open-link"
-        [href]="connectUrl"
+        [disabled]="!isHostValid()"
+        [href]="connectUrl()"
         target="_blank"
         rel="noopener noreferrer"
       >
@@ -270,7 +286,7 @@
       <button
         mat-flat-button
         color="primary"
-        [disabled]="!token.trim() || isBusy()"
+        [disabled]="!token.trim() || !isHostValid() || isBusy()"
         (click)="connect()"
       >
         {{

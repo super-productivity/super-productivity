@@ -124,9 +124,16 @@ export class PlainspaceConnectDialogComponent {
   });
 
   readonly T = T;
-  readonly host = this._data?.host || 'https://plainspace.org';
+  readonly host = signal(this._data?.host || 'https://plainspace.org');
+  /**
+   * The browser step lets a self-hosted instance be entered (#11070), unless
+   * this reconnects one provider: its token belongs to that provider's host.
+   */
+  readonly isHostEditable = !this._data?.replacedToken;
   // Trailing slash stripped so we never produce a double slash.
-  private readonly _origin = this.host.replace(/\/+$/, '');
+  private readonly _origin = computed(() => this.host().replace(/\/+$/, ''));
+  /** An absolute http(s) URL; anything else would resolve against the app. */
+  readonly isHostValid = computed(() => /^https?:\/\/[^/\s]+/i.test(this.host()));
   // Deep link to the dedicated "from Super Productivity" onboarding flow, which
   // guides token creation — instead of dropping the user on the bare marketing
   // host.
@@ -135,16 +142,18 @@ export class PlainspaceConnectDialogComponent {
   // the user back to the app. Only Electron registers the `superproductivity://`
   // scheme (mobile uses a different one, web none), so gate it on IS_ELECTRON —
   // otherwise the page would render dead "Open Super Productivity" buttons.
-  readonly connectUrl =
-    `${this._origin}/connect/super-productivity` +
-    (IS_ELECTRON
-      ? `?return=${encodeURIComponent('superproductivity://plainspace-connect')}`
-      : '');
+  readonly connectUrl = computed(
+    () =>
+      `${this._origin()}/connect/super-productivity` +
+      (IS_ELECTRON
+        ? `?return=${encodeURIComponent('superproductivity://plainspace-connect')}`
+        : ''),
+  );
   // The host's own terms apply (self-hosters' included); SP copies no legal text.
-  readonly legalParams = {
-    termsUrl: `${this._origin}/terms`,
-    privacyUrl: `${this._origin}/privacy`,
-  };
+  readonly legalParams = computed(() => ({
+    termsUrl: `${this._origin()}/terms`,
+    privacyUrl: `${this._origin()}/privacy`,
+  }));
   readonly maxDisplayNameLength = MAX_DISPLAY_NAME_LENGTH;
 
   readonly step = signal<Step>('email');
@@ -193,7 +202,7 @@ export class PlainspaceConnectDialogComponent {
     }
     this.isBusy.set(true);
     this.error.set(null);
-    const res = await firstValueFrom(this._authApi.requestCode$(this.host, email));
+    const res = await firstValueFrom(this._authApi.requestCode$(this.host(), email));
     this.isBusy.set(false);
     switch (res.status) {
       case 'sent':
@@ -230,10 +239,13 @@ export class PlainspaceConnectDialogComponent {
     let oldTokens: string[] = [];
     if (force) {
       // Before the replacement revokes it, while it still answers.
-      oldTokens = await this._accountService.findAccountTokens(this.host, this.sentTo());
+      oldTokens = await this._accountService.findAccountTokens(
+        this.host(),
+        this.sentTo(),
+      );
     }
     const res = await firstValueFrom(
-      this._authApi.connect$(this.host, this.sentTo(), this.code, force),
+      this._authApi.connect$(this.host(), this.sentTo(), this.code, force),
     );
     switch (res.status) {
       case 'connected':
@@ -243,7 +255,7 @@ export class PlainspaceConnectDialogComponent {
         // Using a key this device already holds keeps every other device and
         // app connected; replacing it is only offered next to that.
         const [existing] = await this._accountService.findAccountTokens(
-          this.host,
+          this.host(),
           this.sentTo(),
         );
         this.isBusy.set(false);
@@ -277,7 +289,7 @@ export class PlainspaceConnectDialogComponent {
     this.error.set(null);
     const res = await this._accountService.connect(
       token,
-      this.host,
+      this.host(),
       this._data?.replacedToken,
     );
     if (res === 'ok') {
@@ -308,7 +320,7 @@ export class PlainspaceConnectDialogComponent {
     this.isBusy.set(true);
     this.error.set(null);
     const res = await firstValueFrom(
-      this._authApi.createSpace$(this.host, {
+      this._authApi.createSpace$(this.host(), {
         name: this._spaceName(displayName),
         displayName,
         email: this.sentTo(),
@@ -321,7 +333,7 @@ export class PlainspaceConnectDialogComponent {
       return;
     }
     const token = await firstValueFrom(
-      this._authApi.createApiToken$(this.host, res.space),
+      this._authApi.createApiToken$(this.host(), res.space),
     );
     if (!token) {
       // The account and its Space exist now; the browser path finishes it.
@@ -336,14 +348,14 @@ export class PlainspaceConnectDialogComponent {
   /** The browser step: validates and stores a pasted token. */
   async connect(): Promise<void> {
     const token = this.token.trim();
-    if (!token || this.isBusy()) {
+    if (!token || !this.isHostValid() || this.isBusy()) {
       return;
     }
     this.isBusy.set(true);
     this.error.set(null);
     const res: PlainspaceConnectResult = await this._accountService.connect(
       token,
-      this.host,
+      this.host(),
       this._data?.replacedToken,
     );
     if (res === 'ok') {
@@ -386,7 +398,7 @@ export class PlainspaceConnectDialogComponent {
     const store = (): Promise<PlainspaceConnectResult> =>
       this._accountService.connect(
         token,
-        this.host,
+        this.host(),
         this._data?.replacedToken,
         oldTokens,
       );
