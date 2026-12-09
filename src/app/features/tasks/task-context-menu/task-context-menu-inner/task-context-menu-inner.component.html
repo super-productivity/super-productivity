@@ -214,157 +214,95 @@
       </button>
     </div>
   }
-  <!-- Actions without a list of their own: one tap, like the rows above, so
-       they don't each take a full menu row. The caption is a short form of
-       the full name, which is the tooltip and, where it contains the caption
-       (so voice control still finds it by what it shows), the accessible name. -->
-  @let isShowDone = !isTouchActive() && !isAdvancedControls();
-  @let isShowStart =
+  <mat-divider></mat-divider>
+
+  @if (!isTouchActive() && !isAdvancedControls()) {
+    <button
+      (click)="toggleTaskDone()"
+      mat-menu-item
+    >
+      <span class="menuItemLeft">
+        @if (task.isDone) {
+          <mat-icon>undo</mat-icon>
+        } @else {
+          <mat-icon>check</mat-icon>
+        }
+        {{
+          (task.isDone ? T.F.TASK.CMP.MARK_UNDONE : T.F.TASK.CMP.MARK_DONE) | translate
+        }}
+      </span>
+      <span class="key-i">{{ kb.taskToggleDone }}</span>
+    </button>
+  }
+
+  @if (
+    isFocusModeEnabled() &&
+    isAdvancedControls() &&
+    !task.isDone &&
+    !task.subTaskIds.length
+  ) {
+    <button
+      (click)="goToFocusMode()"
+      mat-menu-item
+    >
+      <span class="menuItemLeft">
+        <mat-icon>center_focus_strong</mat-icon>
+        {{ T.F.TASK.CMP.FOCUS_SESSION | translate }}
+      </span>
+    </button>
+  }
+  @if (
     isTimeTrackingEnabled() &&
     (isTouchActive() || !isAdvancedControls()) &&
     !task.isDone &&
     !isCurrent &&
-    !task.subTaskIds.length;
-  @let isShowPause =
+    !task.subTaskIds.length
+  ) {
+    <button
+      (click)="startTask()"
+      mat-menu-item
+    >
+      <span class="menuItemLeft">
+        <mat-icon class="play-icon">play_arrow</mat-icon>
+        {{ T.F.TASK.CMP.TRACK_TIME | translate }}
+      </span>
+      <span class="key-i">{{ kb.togglePlay }}</span>
+    </button>
+  }
+  @if (
     isAdvancedControls() &&
     isTouchActive() &&
     !task.isDone &&
     isCurrent &&
-    !task.subTaskIds.length;
-  @let isShowFocus =
-    isFocusModeEnabled() &&
-    isAdvancedControls() &&
-    !task.isDone &&
-    !task.subTaskIds.length;
-  <!-- The detail panel has its own Add subtask, estimate and tags (#11293). -->
-  @let isShowAddSubTask =
-    isAdvancedControls() && !task.parentId && !task.isDone && !isInDetailPanel;
-  @let isShowSelect = isTouchActive() && isInTaskRow;
-  @if (
-    isShowDone ||
-    isShowStart ||
-    isShowPause ||
-    isShowFocus ||
-    isShowAddSubTask ||
-    isShowSelect
+    !task.subTaskIds.length
   ) {
-    <div
+    <button
+      (click)="pauseTask()"
       mat-menu-item
-      class="quick-row-anchor"
-      (focus)="focusQuickAccessRow($event)"
-    ></div>
-    <div
-      class="quick-access"
-      role="group"
-      [attr.aria-label]="T.F.TASK.CMP.QA_ACTIONS | translate"
-      (click)="keepMenuOpenOnRowClick($event)"
-      (keydown)="quickAccessKeydown($event)"
     >
-      @if (isShowDone) {
-        <button
-          class="quick-option"
-          type="button"
-          matRipple
-          [matTooltip]="
-            ((task.isDone ? T.F.TASK.CMP.MARK_UNDONE : T.F.TASK.CMP.MARK_DONE)
-              | translate) + (kb.taskToggleDone ? ' [' + kb.taskToggleDone + ']' : '')
-          "
-          (click)="toggleTaskDone()"
-        >
-          <mat-icon aria-hidden="true">{{ task.isDone ? 'undo' : 'check' }}</mat-icon>
-          <span class="quick-option-caption">{{
-            (task.isDone ? T.F.TASK.CMP.QA_UNDONE : T.F.TASK.CMP.QA_DONE) | translate
-          }}</span>
-        </button>
-      }
-      @if (isShowStart) {
-        <button
-          class="quick-option"
-          type="button"
-          matRipple
-          [attr.aria-label]="T.F.TASK.CMP.TRACK_TIME | translate"
-          [matTooltip]="
-            (T.F.TASK.CMP.TRACK_TIME | translate) +
-            (kb.togglePlay ? ' [' + kb.togglePlay + ']' : '')
-          "
-          (click)="startTask()"
-        >
-          <mat-icon
-            aria-hidden="true"
-            class="play-icon"
-            >play_arrow</mat-icon
-          >
-          <span class="quick-option-caption">{{
-            T.F.TASK.CMP.QA_START | translate
-          }}</span>
-        </button>
-      }
-      @if (isShowPause) {
-        <button
-          class="quick-option"
-          type="button"
-          matRipple
-          [attr.aria-label]="T.F.TASK.CMP.TRACK_TIME_STOP | translate"
-          [matTooltip]="T.F.TASK.CMP.TRACK_TIME_STOP | translate"
-          (click)="pauseTask()"
-        >
-          <mat-icon aria-hidden="true">pause</mat-icon>
-          <span class="quick-option-caption">{{
-            T.F.TASK.CMP.QA_PAUSE | translate
-          }}</span>
-        </button>
-      }
-      @if (isShowFocus) {
-        <button
-          class="quick-option"
-          type="button"
-          matRipple
-          [attr.aria-label]="T.F.TASK.CMP.FOCUS_SESSION | translate"
-          [matTooltip]="T.F.TASK.CMP.FOCUS_SESSION | translate"
-          (click)="goToFocusMode()"
-        >
-          <mat-icon aria-hidden="true">center_focus_strong</mat-icon>
-          <span class="quick-option-caption">{{
-            T.F.TASK.CMP.QA_FOCUS | translate
-          }}</span>
-        </button>
-      }
-      @if (isShowAddSubTask) {
-        <button
-          class="quick-option"
-          type="button"
-          matRipple
-          [attr.aria-label]="T.F.TASK.CMP.ADD_SUB_TASK | translate"
-          [matTooltip]="
-            (T.F.TASK.CMP.ADD_SUB_TASK | translate) +
-            (kb.taskAddSubTask ? ' [' + kb.taskAddSubTask + ']' : '')
-          "
-          (click)="addSubTask()"
-        >
-          <mat-icon aria-hidden="true">playlist_add</mat-icon>
-          <span class="quick-option-caption">{{
-            T.F.TASK.CMP.QA_SUB_TASK | translate
-          }}</span>
-        </button>
-      }
-      @if (isShowSelect) {
-        <button
-          class="quick-option"
-          type="button"
-          matRipple
-          [attr.aria-label]="T.F.TASK.MULTI_SELECT.SELECT_ENTRY | translate"
-          [matTooltip]="T.F.TASK.MULTI_SELECT.SELECT_ENTRY | translate"
-          (click)="enterSelectionMode()"
-        >
-          <mat-icon aria-hidden="true">checklist_rtl</mat-icon>
-          <span class="quick-option-caption">{{
-            T.F.TASK.CMP.QA_SELECT | translate
-          }}</span>
-        </button>
-      }
-    </div>
+      <span class="menuItemLeft">
+        <mat-icon>pause</mat-icon>
+        {{ T.F.TASK.CMP.TRACK_TIME_STOP | translate }}
+      </span>
+      <span class="key-i">{{ kb.togglePlay }}</span>
+    </button>
   }
+
   <mat-divider></mat-divider>
+
+  <!-- The detail panel has its own Add subtask, estimate and tags (#11293). -->
+  @if (isAdvancedControls() && !task.parentId && !task.isDone && !isInDetailPanel) {
+    <button
+      (click)="addSubTask()"
+      mat-menu-item
+    >
+      <span class="menuItemLeft">
+        <mat-icon>playlist_add</mat-icon>
+        {{ T.F.TASK.CMP.ADD_SUB_TASK | translate }}
+      </span>
+      <span class="key-i">{{ kb.taskAddSubTask }}</span>
+    </button>
+  }
 
   @if (!task.subTaskIds.length && !isInDetailPanel) {
     <button
@@ -451,6 +389,18 @@
       <!-- No shortcut hint: taskScheduleToday (Shift+T) schedules for today and
       does NOT move between lists. Advertising it here is what made #8592's
       reporter expect the two to be equivalent. -->
+    </button>
+  }
+
+  @if (isTouchActive() && isInTaskRow) {
+    <button
+      (click)="enterSelectionMode()"
+      mat-menu-item
+    >
+      <span class="menuItemLeft">
+        <mat-icon>checklist_rtl</mat-icon>
+        {{ T.F.TASK.MULTI_SELECT.SELECT_ENTRY | translate }}
+      </span>
     </button>
   }
 

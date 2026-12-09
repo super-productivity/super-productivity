@@ -47,8 +47,7 @@ test.describe('Task multi-select (touch)', () => {
     await page.keyboard.press('q');
     await waitForMenuSettled(page);
     await page
-      .locator('.mat-mdc-menu-content')
-      .getByRole('button', { name: 'Select several tasks' })
+      .locator('.mat-mdc-menu-content button', { hasText: 'Select several tasks' })
       .tap();
 
     await expect(bar).toContainText('1 selected');
@@ -74,8 +73,7 @@ test.describe('Task multi-select (touch)', () => {
     await page.keyboard.press('q');
     await waitForMenuSettled(page);
     await page
-      .locator('.mat-mdc-menu-content')
-      .getByRole('button', { name: 'Select several tasks' })
+      .locator('.mat-mdc-menu-content button', { hasText: 'Select several tasks' })
       .tap();
     await b.tap();
     await expect(bar).toContainText('2 selected');
@@ -121,8 +119,7 @@ test.describe('Task multi-select (touch)', () => {
     await page.keyboard.press('q');
     await waitForMenuSettled(page);
     await page
-      .locator('.mat-mdc-menu-content')
-      .getByRole('button', { name: 'Select several tasks' })
+      .locator('.mat-mdc-menu-content button', { hasText: 'Select several tasks' })
       .tap();
     await b.tap();
     await expect(bar).toContainText('2 selected');
@@ -181,8 +178,7 @@ test.describe('Task multi-select (touch)', () => {
       await page.keyboard.press('q');
       await waitForMenuSettled(page);
       await page
-        .locator('.mat-mdc-menu-content')
-        .getByRole('button', { name: 'Select several tasks' })
+        .locator('.mat-mdc-menu-content button', { hasText: 'Select several tasks' })
         .tap();
       await taskPage.getTaskByText(second).tap();
       await expect(bar).toContainText('2 selected');
@@ -274,8 +270,7 @@ test.describe('Task multi-select (touch)', () => {
     await swipe(a, 'left');
     await waitForMenuSettled(page);
     await page
-      .locator('.mat-mdc-menu-content')
-      .getByRole('button', { name: 'Select several tasks' })
+      .locator('.mat-mdc-menu-content button', { hasText: 'Select several tasks' })
       .tap();
 
     const bar = page.locator(BAR);

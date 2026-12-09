@@ -9,14 +9,12 @@ test.describe('App Features - Focus Mode', () => {
     // elements on main page
     const workViewPage = new WorkViewPage(page, testPrefix);
     const firstTask = page.locator('task').first();
-    // The header's button, not the one in the task menu's action row.
     const mainFocusButton = page
-      .locator('focus-button')
       .getByRole('button')
       .filter({ hasText: 'center_focus_strong' });
-    const taskContextStartFocus = page
-      .locator('.mat-mdc-menu-panel')
-      .getByRole('button', { name: 'Start Focus Session' });
+    const taskContextStartFocus = page.getByRole('menuitem', {
+      name: 'Start Focus Session',
+    });
     const focusModeOverlay = page.locator('focus-mode-overlay');
 
     // elements on settings page

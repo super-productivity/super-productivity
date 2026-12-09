@@ -388,6 +388,8 @@ describe('TaskContextMenuInnerComponent', () => {
   // ones last, so Delete stays above the fold of a phone-sized menu.
   describe('menu layout', () => {
     const ITEM_KEYS = [
+      T.F.TASK.CMP.FOCUS_SESSION,
+      T.F.TASK.CMP.ADD_SUB_TASK,
       T.F.TASK.CMP.ESTIMATE,
       T.F.TASK.CMP.TOGGLE_TAGS,
       T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
@@ -435,6 +437,8 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(itemKeys(overlayItems())).toEqual([
         // the tag row's "all tags" item, among the quick rows at the top
         T.F.TASK.CMP.TOGGLE_TAGS,
+        T.F.TASK.CMP.FOCUS_SESSION,
+        T.F.TASK.CMP.ADD_SUB_TASK,
         T.F.TASK.CMP.ESTIMATE,
         T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
         T.F.TASK.CMP.MORE,
@@ -468,13 +472,10 @@ describe('TaskContextMenuInnerComponent', () => {
       const dividers = shownDividers();
       expect(dividers.length).toBeGreaterThan(0);
       dividers.forEach((divider) => {
-        // The first divider closes the quick rows, which end in the action
-        // row, or in the tag line when no action applies.
+        // The first divider closes the quick rows, which end in the tag line.
         const prev = shownSibling(divider, 'previousElementSibling');
         expect(
-          !!prev?.hasAttribute('mat-menu-item') ||
-            !!prev?.classList.contains('quick-access') ||
-            !!prev?.classList.contains('tag-line'),
+          !!prev?.hasAttribute('mat-menu-item') || !!prev?.classList.contains('tag-line'),
         ).toBeTrue();
         expect(
           shownSibling(divider, 'nextElementSibling')?.hasAttribute('mat-menu-item'),
@@ -489,8 +490,8 @@ describe('TaskContextMenuInnerComponent', () => {
     it('shows one divider between groups when a group is empty', fakeAsync(() => {
       openMenu();
 
-      // the quick rows' divider and two between the groups
-      expect(shownDividers().length).toBe(3);
+      // the quick rows' divider and three between the groups
+      expect(shownDividers().length).toBe(4);
       expectDividersBetweenItems();
       expect(shownItemBefore(T.F.TASK.CMP.MARK_WONT_DO)?.classList).toContain(
         'mat-divider',
@@ -503,6 +504,8 @@ describe('TaskContextMenuInnerComponent', () => {
 
       expect(itemKeys(overlayItems())).toEqual([
         T.F.TASK.CMP.TOGGLE_TAGS,
+        T.F.TASK.CMP.FOCUS_SESSION,
+        T.F.TASK.CMP.ADD_SUB_TASK,
         T.F.TASK.CMP.ESTIMATE,
         T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
         T.F.TASK.CMP.OPEN_ISSUE,
@@ -510,7 +513,7 @@ describe('TaskContextMenuInnerComponent', () => {
         T.F.TASK.CMP.MARK_WONT_DO,
         T.F.TASK.CMP.DELETE,
       ]);
-      expect(shownDividers().length).toBe(3);
+      expect(shownDividers().length).toBe(4);
       expectDividersBetweenItems();
 
       overlayItems()
@@ -522,47 +525,17 @@ describe('TaskContextMenuInnerComponent', () => {
       closeMenus();
     }));
 
-    it('offers the actions without a list of their own as one captioned row', fakeAsync(() => {
-      openMenu();
-
-      const row = document.querySelector(
-        `.cdk-overlay-container .quick-access[aria-label="${T.F.TASK.CMP.QA_ACTIONS}"]`,
-      )!;
-      const btns = Array.from(row.querySelectorAll('button'));
-      expect(btns.map(caption)).toEqual([
-        T.F.TASK.CMP.QA_FOCUS,
-        T.F.TASK.CMP.QA_SUB_TASK,
-      ]);
-      expect(btns.map((btn) => btn.getAttribute('aria-label'))).toEqual([
-        T.F.TASK.CMP.FOCUS_SESSION,
-        T.F.TASK.CMP.ADD_SUB_TASK,
-      ]);
-
-      spyOn(component, 'addSubTask');
-      btns[1].click();
-      flush();
-      expect(component.addSubTask).toHaveBeenCalled();
-      expect(component.contextMenuTrigger()?.menuOpen).toBeFalse();
-    }));
-
     it('leaves out what the detail panel already has when opened from it', fakeAsync(() => {
       fixture.detectChanges();
       component.isInDetailPanel = true;
       openMenu();
 
-      expect(itemKeys(overlayItems())).toEqual([
-        T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
-        T.F.TASK.CMP.MORE,
-        T.F.TASK.CMP.MARK_WONT_DO,
-        T.F.TASK.CMP.DELETE,
-      ]);
+      const keys = itemKeys(overlayItems());
+      expect(keys).not.toContain(T.F.TASK.CMP.ADD_SUB_TASK);
+      expect(keys).not.toContain(T.F.TASK.CMP.ESTIMATE);
+      expect(keys).not.toContain(T.F.TASK.CMP.TOGGLE_TAGS);
+      expect(keys).toContain(T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT);
       expect(document.querySelector('.cdk-overlay-container .tag-line')).toBeNull();
-      const actionCaptions = Array.from(
-        document.querySelectorAll(
-          `.cdk-overlay-container .quick-access[aria-label="${T.F.TASK.CMP.QA_ACTIONS}"] button`,
-        ),
-      ).map(caption);
-      expect(actionCaptions).not.toContain(T.F.TASK.CMP.QA_SUB_TASK);
       closeMenus();
     }));
 
@@ -575,7 +548,6 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual([
         T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE,
         T.F.TASK.CMP.PRIORITY,
-        T.F.TASK.CMP.QA_ACTIONS,
       ]);
       // The first quick-access row holds the dates; the priority row follows.
       const dateBtns = Array.from(rows[0].querySelectorAll('button'));
