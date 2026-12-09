@@ -189,6 +189,47 @@ describe('PlainspaceShareService', () => {
     );
   });
 
+  it('preselects the host of an enabled integration over a disabled one', async () => {
+    account.logout();
+    connectResult = false;
+    issueProviders = [
+      {
+        id: 'old',
+        issueProviderKey: 'PLAINSPACE',
+        host: 'https://old.lan',
+        isEnabled: false,
+      },
+      {
+        id: 'cur',
+        issueProviderKey: 'PLAINSPACE',
+        host: 'https://cur.lan',
+        isEnabled: true,
+      },
+    ];
+
+    await service.shareProjectOnPlainspace('p1', 'Proj');
+
+    expect(connectDialogData()?.hosts).toEqual([
+      'https://cur.lan',
+      'https://old.lan',
+      'https://plainspace.org',
+    ]);
+  });
+
+  it('offers only plainspace.org without any Plainspace integration', async () => {
+    account.logout();
+    connectResult = false;
+
+    await service.shareProjectOnPlainspace('p1', 'Proj');
+
+    expect(connectDialogData()).toEqual(
+      jasmine.objectContaining({
+        host: 'https://plainspace.org',
+        hosts: ['https://plainspace.org'],
+      }),
+    );
+  });
+
   it('connects to plainspace.org when no provider is self-hosted', async () => {
     account.logout();
     connectResult = false;

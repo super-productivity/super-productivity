@@ -35,6 +35,7 @@ import {
 } from '../plainspace-auth-api.service';
 import {
   PLAINSPACE_DEFAULT_HOST,
+  PLAINSPACE_HOST_PATTERN,
   isPlainspaceHostValid,
   plainspaceOrigin,
 } from '../../issue/providers/plainspace/plainspace-host.util';
@@ -139,15 +140,23 @@ export class PlainspaceConnectDialogComponent {
 
   readonly T = T;
   readonly host = signal(this._data?.host || PLAINSPACE_DEFAULT_HOST);
-  /**
-   * The browser step lets a self-hosted instance be entered (#11070), unless
-   * this reconnects one provider: its token belongs to that provider's host.
-   */
-  readonly isHostEditable = !this._data?.replacedToken;
   readonly hosts = this._data?.hosts ?? [];
+  /**
+   * Only a new connection (the share flow, which passes `hosts`) picks or
+   * enters its host (#11070); a reconnect stays on the provider's or the
+   * account's host, whose token and data notice belong to it.
+   */
+  readonly isHostEditable = !!this._data?.hosts;
+  readonly hostPattern = PLAINSPACE_HOST_PATTERN;
   // Trailing slash stripped so we never produce a double slash.
   private readonly _origin = computed(() => plainspaceOrigin(this.host()));
-  readonly isHostValid = computed(() => isPlainspaceHostValid(this.host()));
+  /**
+   * An entered host must be an http(s) URL; a fixed one (a reconnect) is
+   * tried as before and reports its own error.
+   */
+  readonly canUseHost = computed(
+    () => !this.isHostEditable || isPlainspaceHostValid(this.host()),
+  );
   // Deep link to the dedicated "from Super Productivity" onboarding flow, which
   // guides token creation — instead of dropping the user on the bare marketing
   // host.
@@ -362,7 +371,7 @@ export class PlainspaceConnectDialogComponent {
   /** The browser step: validates and stores a pasted token. */
   async connect(): Promise<void> {
     const token = this.token.trim();
-    if (!token || !this.isHostValid() || this.isBusy()) {
+    if (!token || !this.canUseHost() || this.isBusy()) {
       return;
     }
     this.isBusy.set(true);

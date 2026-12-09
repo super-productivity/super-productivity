@@ -253,14 +253,19 @@ export class PlainspaceShareService {
    * The hosts to connect to before any account exists: each instance an
    * existing Plainspace provider was set up with, e.g. a self-hosted one
    * (#12183), then plainspace.org. Self-hosted ones come first, so a
-   * self-hosted setup never silently connects to plainspace.org. A host that
-   * is no http(s) URL is skipped: it could not be connected to.
+   * self-hosted setup never silently connects to plainspace.org; enabled
+   * integrations come before disabled ones, so the preselected host is in
+   * use. A host that is no http(s) URL is skipped: it could not be connected
+   * to.
    */
   private async _configuredHosts(): Promise<string[]> {
     const providers = await firstValueFrom(this._store.select(selectAllIssueProviders));
+    const plainspace = providers
+      .filter((ip): ip is IssueProviderPlainspace => ip.issueProviderKey === 'PLAINSPACE')
+      .sort((a, b) => Number(!!b.isEnabled) - Number(!!a.isEnabled));
     const hosts = new Map<string, string>();
-    for (const ip of providers) {
-      const host = ip.issueProviderKey === 'PLAINSPACE' ? ip.host?.trim() : null;
+    for (const ip of plainspace) {
+      const host = ip.host?.trim();
       if (host && isPlainspaceHostValid(host) && !hosts.has(plainspaceHostKey(host))) {
         hosts.set(plainspaceHostKey(host), host);
       }
