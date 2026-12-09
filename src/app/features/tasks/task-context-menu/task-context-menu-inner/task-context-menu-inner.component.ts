@@ -398,15 +398,19 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
         if (!boundingBox) {
           return;
         }
-        // Layout only — CDK backdrop handles scrim + click-to-close
-        // pointer-events: none so taps pass through to the backdrop sibling
+        // A sheet along the bottom edge, within thumb reach; submenus stay
+        // flyouts. Layout only — CDK backdrop handles scrim + click-to-close;
+        // pointer-events: none so taps pass through to the backdrop sibling.
+        // The box is a column (CDK's own style), so justify-content is the
+        // vertical axis: `center` there left the menu floating mid-screen.
         boundingBox.style.position = 'fixed';
         boundingBox.style.inset = '0';
         boundingBox.style.width = '';
         boundingBox.style.height = '';
         boundingBox.style.display = 'flex';
-        boundingBox.style.justifyContent = 'center';
-        boundingBox.style.alignItems = 'flex-end';
+        boundingBox.style.flexDirection = 'column';
+        boundingBox.style.justifyContent = 'flex-end';
+        boundingBox.style.alignItems = 'center';
         boundingBox.style.pointerEvents = 'none';
 
         const pane = boundingBox.querySelector('.cdk-overlay-pane') as HTMLElement;
@@ -422,11 +426,14 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
         if (menuPanel) {
           // Re-enable pointer events on the menu panel itself
           menuPanel.style.pointerEvents = 'auto';
-          menuPanel.style.maxWidth = '300px';
+          // Full width on a phone; a tablet keeps a readable column.
+          menuPanel.style.maxWidth = '560px';
           menuPanel.style.width = '100%';
           menuPanel.style.borderRadius =
             'var(--card-border-radius) var(--card-border-radius) 0 0';
-          menuPanel.style.maxHeight = '80vh';
+          menuPanel.style.maxHeight = '85vh';
+          // Clear of the home indicator / gesture bar on edge-to-edge screens.
+          menuPanel.style.paddingBottom = 'var(--safe-area-bottom, 0px)';
           menuPanel.style.animation = 'none';
           menuPanel.style.transform = 'translateY(24px)';
           menuPanel.style.opacity = '0';
