@@ -468,7 +468,7 @@ export class DialogEditIssueProviderComponent {
   /**
    * @returns whether all fields loaded successfully and at least one field has options
    */
-  private async _loadDynamicOptions(): Promise<{
+  private async _loadDynamicOptions(isQuiet = false): Promise<{
     isSuccess: boolean;
     hasOptions: boolean;
   }> {
@@ -500,12 +500,16 @@ export class DialogEditIssueProviderComponent {
         if (options.length > 0) {
           hasOptions = true;
         }
-        const formlyField = this._findFormlyField(
-          this.fields as FormlyFieldConfig[],
-          'pluginConfig.' + field.key,
-        );
-        if (formlyField?.templateOptions) {
-          formlyField.templateOptions.options = options;
+        if (field.allowCustomValue) {
+          this._setCustomValueFieldOptions(field.key, options);
+        } else {
+          const formlyField = this._findFormlyField(
+            this.fields as FormlyFieldConfig[],
+            'pluginConfig.' + field.key,
+          );
+          if (formlyField?.templateOptions) {
+            formlyField.templateOptions.options = options;
+          }
         }
       } catch (e) {
         anyFailed = true;
@@ -514,11 +518,16 @@ export class DialogEditIssueProviderComponent {
           hasFieldKey: !!field.key,
           ...getSafeErrorLogMeta(e),
         });
-        this._snackService.open({
-          type: 'ERROR',
-          msg: T.F.ISSUE.S.LOAD_OPTIONS_FAILED,
-          translateParams: { fieldKey: field.key },
-        });
+        if (field.allowCustomValue) {
+          this._setCustomValueFieldOptions(field.key, []);
+        }
+        if (!isQuiet) {
+          this._snackService.open({
+            type: 'ERROR',
+            msg: T.F.ISSUE.S.LOAD_OPTIONS_FAILED,
+            translateParams: { fieldKey: field.key },
+          });
+        }
       }
     }
     // Trigger formly refresh — reassign both fields and model so mat-select
@@ -534,9 +543,64 @@ export class DialogEditIssueProviderComponent {
     return { isSuccess: !anyFailed, hasOptions };
   }
 
-  private async _loadAndSetDynamicOptionsState(): Promise<void> {
+  /**
+   * A field with `allowCustomValue` is a select while options exist, with the
+   * saved value kept as one of them, and a text input otherwise, so a value
+   * the source does not list can still be entered.
+   */
+  private _setCustomValueFieldOptions(
+    key: string,
+    options: { label: string; value: string }[],
+  ): void {
+    const saved = this._getPluginConfigForOAuth()[key];
+    const savedOption =
+      typeof saved === 'string' && saved && !options.some((o) => o.value === saved)
+        ? [{ label: saved, value: saved }]
+        : [];
+    this.fields = this._replaceFormlyField(
+      this.fields as FormlyFieldConfig[],
+      'pluginConfig.' + key,
+      (f) =>
+        options.length
+          ? {
+              ...f,
+              type: 'select',
+              templateOptions: {
+                ...f.templateOptions,
+                options: [...options, ...savedOption],
+              },
+            }
+          : {
+              ...f,
+              type: 'input',
+              templateOptions: {
+                ...f.templateOptions,
+                options: undefined,
+                placeholder: undefined,
+                disabled: false,
+              },
+            },
+    ) as typeof this.fields;
+  }
+
+  // A new field object: formly renders a changed type only for a new config.
+  private _replaceFormlyField(
+    fields: FormlyFieldConfig[],
+    key: string,
+    update: (field: FormlyFieldConfig) => FormlyFieldConfig,
+  ): FormlyFieldConfig[] {
+    return fields.map((f) =>
+      f.key === key
+        ? update(f)
+        : f.fieldGroup
+          ? { ...f, fieldGroup: this._replaceFormlyField(f.fieldGroup, key, update) }
+          : f,
+    );
+  }
+
+  private async _loadAndSetDynamicOptionsState(isQuiet = false): Promise<void> {
     this._setOptionsLoadState('loading');
-    const result = await this._loadDynamicOptions();
+    const result = await this._loadDynamicOptions(isQuiet);
     this._setOptionsLoadState(
       result.isSuccess ? (result.hasOptions ? 'loaded' : 'empty') : 'failed',
     );
@@ -562,7 +626,8 @@ export class DialogEditIssueProviderComponent {
         continue;
       }
       const templateOptions = formlyField.templateOptions;
-      if (!templateOptions) {
+      // A custom-value field that is a text input takes typed values.
+      if (!templateOptions || formlyField.type === 'input') {
         continue;
       }
       const options = templateOptions.options ?? [];
@@ -733,6 +798,7 @@ export class DialogEditIssueProviderComponent {
     options?: { value: string; label: string }[];
     showIf?: string;
     loadOptions?: unknown;
+    allowCustomValue?: boolean;
   }): unknown {
     if (f.type === 'link') {
       return {
@@ -927,7 +993,8 @@ export class DialogEditIssueProviderComponent {
       if (hasLoadOptions && hasNoOAuth) {
         this.showLoadOptionsButton = true;
         if (this.isEdit) {
-          await this.loadDynamicOptions();
+          // Not asked for by the user: a failure shows only the inline status.
+          await this._loadAndSetDynamicOptionsState(true);
         }
       }
     }
