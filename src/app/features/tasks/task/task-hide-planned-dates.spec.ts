@@ -20,7 +20,7 @@ import {
 import { MatTooltip } from '@angular/material/tooltip';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideMockStore } from '@ngrx/store/testing';
-import { TranslateModule, TranslatePipe } from '@ngx-translate/core';
+import { provideTranslateService, TranslatePipe } from '@ngx-translate/core';
 import { BehaviorSubject, of } from 'rxjs';
 import { DateService } from '../../../core/date/date.service';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
@@ -86,8 +86,9 @@ describe('TaskComponent hide planned dates setting', () => {
     timeConflictTaskIds = signal(new Set<string>());
 
     await TestBed.configureTestingModule({
-      imports: [TaskComponent, TranslateModule.forRoot()],
+      imports: [TaskComponent],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         provideNoopAnimations(),
         {
