@@ -353,5 +353,18 @@
       "downloadUrl": "https://github.com/nkte-X/sp-liquid-glass-ui/releases/download/v1.1.0/liquid-glass-ui-1.1.0.zip",
       "sha256": "54674668aab97b0ed328e9570610ac495e827c8f412ee07fc3422e74bf03c42d"
     }
+  },
+  {
+    "name": "Taskade",
+    "shortDescription": "Issue provider that imports the open tasks of one Taskade project, with a personal access token. Works in the desktop app: the Taskade API does not answer requests from the web app.",
+    "url": "https://github.com/taskade/integrations/tree/master/packages/super-productivity-plugin-taskade",
+    "author": "Taskade",
+    "authorUrl": "https://github.com/taskade",
+    "id": "taskade-issue-provider",
+    "release": {
+      "version": "1.0.0",
+      "downloadUrl": "https://github.com/taskade/integrations/releases/download/super-productivity-plugin-taskade-v1.0.0/taskade-issue-provider-1.0.0.zip",
+      "sha256": "1a6b7550690725f677546c7373e0b5ef2135f831947c8f6cc03b8b8900e5d6bb"
+    }
   }
 ]
