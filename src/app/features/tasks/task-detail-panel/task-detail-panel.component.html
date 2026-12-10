@@ -1,5 +1,16 @@
 <div class="wrapper">
   <header class="task-title-wrapper">
+    @if (backLabel(); as backLabel) {
+      <button
+        mat-icon-button
+        class="task-detail-back-btn"
+        (click)="back.emit()"
+        [matTooltip]="backLabel"
+        [attr.aria-label]="backLabel"
+      >
+        <mat-icon>arrow_back</mat-icon>
+      </button>
+    }
     <task-title
       [resetToLastExternalValueTrigger]="task()"
       (valueEdited)="updateTaskTitleIfChanged($event.wasChanged, $event.newVal)"
