@@ -253,6 +253,9 @@ export interface ElectronAPI {
   setOpenAtLogin(isOpenAtLogin: boolean): Promise<boolean>;
 
   updateTaskWidgetSettings(cfg: TaskWidgetConfig): void;
+  updateTaskListWidget(
+    content: import('./shared-with-frontend/task-list-widget.model').TaskListWidgetContent,
+  ): void;
 
   updateTitleBarDarkMode(isDarkMode: boolean): void;
 
