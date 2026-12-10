@@ -167,11 +167,11 @@ export class ScheduleEdgeAutoScrollService implements OnDestroy {
     }
     const depthIntoTopPx = area.top + EDGE_ZONE_PX - pointer.y;
     if (this._isTopZoneArmed && depthIntoTopPx > 0) {
-      return -MAX_SPEED_PX_PER_S * Math.min(1, depthIntoTopPx / EDGE_ZONE_PX);
+      return -getSpeedAtDepth(depthIntoTopPx);
     }
     const depthIntoBottomPx = pointer.y - (area.bottom - EDGE_ZONE_PX);
     if (this._isBottomZoneArmed && depthIntoBottomPx > 0) {
-      return MAX_SPEED_PX_PER_S * Math.min(1, depthIntoBottomPx / EDGE_ZONE_PX);
+      return getSpeedAtDepth(depthIntoBottomPx);
     }
     return 0;
   }
@@ -188,6 +188,13 @@ export class ScheduleEdgeAutoScrollService implements OnDestroy {
     };
   }
 }
+
+// Slow where the zone begins, for a time just past the visible ones; fast at
+// the edge, for hours away.
+const getSpeedAtDepth = (depthPx: number): number => {
+  const share = Math.min(1, depthPx / EDGE_ZONE_PX);
+  return MAX_SPEED_PX_PER_S * share * share;
+};
 
 const getScrollParent = (element: HTMLElement): HTMLElement | null => {
   for (let node = element.parentElement; node; node = node.parentElement) {
