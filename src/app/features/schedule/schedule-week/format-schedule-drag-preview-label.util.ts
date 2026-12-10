@@ -4,6 +4,8 @@ interface FormatScheduleDragPreviewLabelParams {
   formatTime: (timestamp: number) => string;
   startTimestamp: number;
   durationInHours?: number | null;
+  /** Adds the duration, for a resize, where the duration is what changes. */
+  isWithDuration?: boolean;
 }
 
 const MS_PER_HOUR = 60 * 60 * 1000;
@@ -11,6 +13,7 @@ const MS_PER_HOUR = 60 * 60 * 1000;
 export const formatScheduleDragPreviewLabel = ({
   durationInHours,
   formatTime,
+  isWithDuration = false,
   startTimestamp,
 }: FormatScheduleDragPreviewLabelParams): string => {
   const startLabel = formatTime(startTimestamp);
@@ -24,10 +27,7 @@ export const formatScheduleDragPreviewLabel = ({
     return startLabel;
   }
 
-  const endLabel = formatTime(startTimestamp + durationMs);
-  const durationLabel = msToString(durationMs, false, true);
-
-  return durationLabel
-    ? `${startLabel} - ${endLabel} (${durationLabel})`
-    : `${startLabel} - ${endLabel}`;
+  const rangeLabel = `${startLabel} – ${formatTime(startTimestamp + durationMs)}`;
+  const durationLabel = isWithDuration ? msToString(durationMs, false, true) : '';
+  return durationLabel ? `${rangeLabel} (${durationLabel})` : rangeLabel;
 };
