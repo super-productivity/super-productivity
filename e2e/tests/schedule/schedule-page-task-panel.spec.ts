@@ -1,4 +1,4 @@
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 
 test.use({ viewport: { width: 1400, height: 900 } });
@@ -23,6 +23,14 @@ const scrollToMinute = async (grid: Locator, minutes: number): Promise<number> =
     return el.getBoundingClientRect().top + offset;
   }, minutes);
 
+const openTaskPanel = async (page: Page): Promise<void> => {
+  const toggle = page.locator('.e2e-toggle-schedule-day-panel').first();
+  // The button switches to the task panel once the Schedule route is active.
+  await expect(toggle).toContainText('checklist');
+  await toggle.click();
+  await expect(page.locator('schedule-task-panel')).toBeVisible();
+};
+
 test.describe('Schedule page: task panel', () => {
   test('lists tasks without a time instead of a second schedule', async ({
     page,
@@ -31,7 +39,7 @@ test.describe('Schedule page: task panel', () => {
     await workViewPage.waitForTaskList();
     await workViewPage.addTask('Unscheduled panel task');
     await page.goto('/#/schedule');
-    await page.locator('.e2e-toggle-schedule-day-panel').first().click();
+    await openTaskPanel(page);
 
     const panel = page.locator('schedule-task-panel');
     await expect(panel.locator('planner-task')).toContainText(['Unscheduled panel task']);
@@ -49,12 +57,14 @@ test.describe('Schedule page: task panel', () => {
     await workViewPage.addTask('Drag me onto the week 1h');
     await page.goto('/#/schedule');
     await page.getByRole('button', { name: 'View Week' }).click();
-    await page.locator('.e2e-toggle-schedule-day-panel').first().click();
+    await openTaskPanel(page);
 
     const card = page
       .locator('schedule-task-panel planner-task')
       .filter({ hasText: 'Drag me onto the week' });
-    await expect(card).toBeVisible();
+    // Hovering waits for the card to stop moving: the panel slides in, and the
+    // week's columns narrow with it.
+    await card.hover();
 
     const week = page.locator('schedule schedule-week');
     const grid = week.locator('.grid-container');
@@ -66,16 +76,15 @@ test.describe('Schedule page: task panel', () => {
     // The preview is centered on the pointer: a 1h block whose top is at 14:00.
     const y = await scrollToMinute(grid, HALF_PAST_TWO_PM);
 
-    const cardBox = (await card.boundingBox())!;
-    const cardMiddle = cardBox.height / 2;
-    await page.mouse.move(cardBox.x + 20, cardBox.y + cardMiddle);
+    await card.hover();
     await page.mouse.down();
     await page.mouse.move(x, y, { steps: 25 });
     await expect(week.locator('schedule-event.custom-drag-preview')).toBeVisible();
     await page.mouse.up();
 
+    // The preview lingers for a moment after the release and matches too.
     const event = week
-      .locator('schedule-event')
+      .locator('schedule-event:not(.custom-drag-preview)')
       .filter({ hasText: 'Drag me onto the week' });
     await expect(event).toHaveCSS('grid-row-start', String(TWO_PM_ROW));
     await expect(event).toHaveCSS('grid-column-start', colStart);
