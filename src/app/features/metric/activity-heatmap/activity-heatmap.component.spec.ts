@@ -216,4 +216,105 @@ describe('ActivityHeatmapComponent', () => {
 
     flush();
   }));
+
+  it('ignores uncompleted tasks without tracked work time (1ms worklog placeholder)', fakeAsync(() => {
+    const undonePlaceholderTask = createTask('undone-repeat', {
+      isDone: false,
+      timeSpent: 0,
+      timeSpentOnDay: {},
+    });
+    const [worklogYear, worklogMonth, worklogDayOfMonth] = dayStr.split('-').map(Number);
+
+    fixture.detectChanges();
+
+    worklog$.next({
+      [worklogYear]: {
+        daysWorked: 1,
+        monthWorked: 1,
+        timeSpent: 1,
+        ent: {
+          [worklogMonth]: {
+            daysWorked: 1,
+            ent: {
+              [worklogDayOfMonth]: {
+                dateStr: dayStr,
+                dayStr: 'Wed 3.',
+                logEntries: [createWorklogEntry(undonePlaceholderTask, { timeSpent: 1 })],
+                timeSpent: 1,
+                workEnd: 0,
+                workStart: 0,
+              },
+            },
+            timeSpent: 1,
+            weeks: [],
+          },
+        },
+      },
+    });
+    flush();
+    fixture.detectChanges();
+
+    const dayData = fixture.componentInstance
+      .heatmapData()
+      ?.weeks.flatMap((week) => week.days)
+      .find((day) => day?.dateStr === dayStr);
+
+    expect(dayData?.taskCount).toBe(0);
+    expect(dayData?.timeSpent).toBe(0);
+    expect(dayData?.level).toBe(0);
+  }));
+
+  it('counts completed tasks even without tracked work time and excludes uncompleted placeholders', fakeAsync(() => {
+    const doneTask = createTask('done-no-time', {
+      isDone: true,
+      timeSpent: 0,
+      timeSpentOnDay: {},
+    });
+    const undonePlaceholderTask = createTask('undone-repeat', {
+      isDone: false,
+      timeSpent: 0,
+      timeSpentOnDay: {},
+    });
+    const [worklogYear, worklogMonth, worklogDayOfMonth] = dayStr.split('-').map(Number);
+
+    fixture.detectChanges();
+
+    worklog$.next({
+      [worklogYear]: {
+        daysWorked: 1,
+        monthWorked: 1,
+        timeSpent: 2,
+        ent: {
+          [worklogMonth]: {
+            daysWorked: 1,
+            ent: {
+              [worklogDayOfMonth]: {
+                dateStr: dayStr,
+                dayStr: 'Wed 3.',
+                logEntries: [
+                  createWorklogEntry(doneTask, { timeSpent: 1 }),
+                  createWorklogEntry(undonePlaceholderTask, { timeSpent: 1 }),
+                ],
+                timeSpent: 2,
+                workEnd: 0,
+                workStart: 0,
+              },
+            },
+            timeSpent: 2,
+            weeks: [],
+          },
+        },
+      },
+    });
+    flush();
+    fixture.detectChanges();
+
+    const dayData = fixture.componentInstance
+      .heatmapData()
+      ?.weeks.flatMap((week) => week.days)
+      .find((day) => day?.dateStr === dayStr);
+
+    expect(dayData?.taskCount).toBe(1);
+    expect(dayData?.level).toBeGreaterThan(0);
+  }));
 });
