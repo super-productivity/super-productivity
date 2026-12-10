@@ -8,6 +8,8 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { TranslatePipe } from '@ngx-translate/core';
+import { T } from '../../t.const';
 import { TaskDetailTargetPanel, TaskWithSubTasks } from '../tasks/task.model';
 import { filter, map, startWith } from 'rxjs/operators';
 import { TaskService } from '../tasks/task.service';
@@ -55,6 +57,7 @@ export type RightPanelContentPanelType = PanelContentType;
     PluginPanelContainerComponent,
     ScheduleDayPanelComponent,
     ScheduleTaskPanelComponent,
+    TranslatePipe,
   ],
 })
 export class RightPanelContentComponent implements OnDestroy {
@@ -152,6 +155,27 @@ export class RightPanelContentComponent implements OnDestroy {
   );
 
   readonly isSchedulePage = computed(() => isSchedulePageUrl(this._currentRoute()));
+
+  readonly T = T;
+
+  // A task opened from the Schedule page's task list replaces it in the panel,
+  // so its details offer a way back. Opening another task keeps that way back.
+  readonly isTaskOpenedFromScheduleTaskList = signal(false);
+  private _lastPanelContent: RightPanelContentPanelType | undefined;
+  private _taskOpenedFromScheduleTaskListEffect = effect(() => {
+    const type = this.panelContent();
+    const isSchedulePage = this.isSchedulePage();
+    untracked(() => {
+      const previousType = this._lastPanelContent;
+      this._lastPanelContent = type;
+      this.isTaskOpenedFromScheduleTaskList.set(
+        type === 'TASK' &&
+          isSchedulePage &&
+          (previousType === 'SCHEDULE_DAY_PANEL' ||
+            (previousType === 'TASK' && this.isTaskOpenedFromScheduleTaskList())),
+      );
+    });
+  });
 
   // Computed signal for panel open state
   readonly isOpen = computed<boolean>(() => {
@@ -267,6 +291,14 @@ export class RightPanelContentComponent implements OnDestroy {
 
   private _isWorkViewUrl(url: string): boolean {
     return url.includes('/active/') || url.includes('/tag/') || url.includes('/project/');
+  }
+
+  backToScheduleTaskList(): void {
+    // Opening the task hid the list (LayoutEffects.hideNotesWhenTaskIsSelected$).
+    if (!this._layoutFeatureState()?.isShowScheduleDayPanel) {
+      this.layoutService.toggleScheduleDayPanel();
+    }
+    this.taskService.setSelectedId(null);
   }
 
   close(): void {

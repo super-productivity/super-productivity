@@ -91,4 +91,56 @@ test.describe('Schedule page: task panel', () => {
     // Scheduled now, it leaves the list of tasks without a time.
     await expect(card).toHaveCount(0);
   });
+
+  test('a task opened from the panel leads back to the panel', async ({
+    page,
+    workViewPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    await workViewPage.addTask('Open me from the panel');
+    await page.goto('/#/schedule');
+    await openTaskPanel(page);
+
+    await page
+      .locator('schedule-task-panel planner-task')
+      .filter({ hasText: 'Open me from the panel' })
+      .click();
+    const details = page.locator('task-detail-panel');
+    await expect(details).toContainText('Open me from the panel');
+    await expect(page.locator('schedule-task-panel')).toHaveCount(0);
+
+    await details.getByRole('button', { name: 'Back to the task list' }).click();
+    await expect(page.locator('schedule-task-panel')).toBeVisible();
+    await expect(details).toHaveCount(0);
+  });
+
+  test('a task opened from the schedule itself has no way back to the panel', async ({
+    page,
+    workViewPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    await page.goto('/#/schedule');
+    await page.getByRole('button', { name: 'View Day' }).click();
+    const day = page.locator('schedule schedule-week');
+    const grid = day.locator('.grid-container');
+    const box = (await grid.boundingBox())!;
+    const intoGrid = box.width * 0.6;
+    const x = box.x + intoGrid;
+    const y = await scrollToMinute(grid, HALF_PAST_TWO_PM);
+    await page.mouse.move(x, y, { steps: 4 });
+    await page.mouse.click(x, y);
+    const input = day.locator('create-task-placeholder').getByRole('combobox');
+    await input.fill('Opened from the schedule');
+    await input.press('Enter');
+
+    await day
+      .locator('schedule-event')
+      .filter({ hasText: 'Opened from the schedule' })
+      .click();
+    const details = page.locator('task-detail-panel');
+    await expect(details).toContainText('Opened from the schedule');
+    await expect(details.getByRole('button', { name: 'Back to the task list' })).toHaveCount(
+      0,
+    );
+  });
 });
