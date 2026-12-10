@@ -68,9 +68,11 @@ const CREATE_DRAG_THRESHOLD_PX = 4;
 interface CreateDragState {
   readonly pointerId: number;
   readonly anchor: GridPointerPosition;
-  readonly startClientY: number;
+  // Where the press was on the grid, which the wheel can scroll under the pointer.
+  readonly startGridY: number;
   // The press closed a new task that was open: as a click, it creates nothing.
   readonly isClosingOpenTask: boolean;
+  clientY: number;
   // Once past the threshold, the press stays a drag even if it comes back.
   isDrag: boolean;
 }
@@ -428,6 +430,7 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
       this._resizeObserver = undefined;
     }
     this.isAnyEventResizing.set(false);
+    this._endCreateDrag();
     this._service.destroy();
   }
 
@@ -492,7 +495,7 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     if (this._createDrag) {
-      this._updateCreateDrag(ev);
+      this._updateCreateDrag(ev.clientY);
       return;
     }
 
@@ -541,10 +544,16 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     this._createDrag = {
       pointerId: ev.pointerId,
       anchor,
-      startClientY: ev.clientY,
+      startGridY: ev.clientY - gridElement.getBoundingClientRect().top,
       isClosingOpenTask,
+      clientY: ev.clientY,
       isDrag: false,
     };
+    // The schedule scrolls in a parent element; scroll events do not bubble.
+    document.addEventListener('scroll', this._onScrollDuringCreateDrag, {
+      capture: true,
+      passive: true,
+    });
     this.isCreateDragActive.set(true);
     this.newTaskPlaceholder.set(
       buildPlaceholder(anchor, getClickRange(anchor.minutes), false),
@@ -557,7 +566,7 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!this._createDrag || ev.pointerId !== this._createDrag.pointerId) {
       return;
     }
-    this._updateCreateDrag(ev);
+    this._updateCreateDrag(ev.clientY);
     const { isDrag, isClosingOpenTask } = this._createDrag;
     this._endCreateDrag();
     if (isClosingOpenTask && !isDrag) {
@@ -629,24 +638,31 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  private _updateCreateDrag(ev: MouseEvent): void {
+  // The wheel scrolls the grid under the held pointer: the block follows it.
+  private readonly _onScrollDuringCreateDrag = (): void => {
+    if (this._createDrag) {
+      this._updateCreateDrag(this._createDrag.clientY);
+    }
+  };
+
+  private _updateCreateDrag(clientY: number): void {
     const drag = this._createDrag;
     if (!drag) {
       return;
     }
+    drag.clientY = clientY;
     const { anchor } = drag;
+    const gridElement = this.gridContainer().nativeElement as HTMLElement;
     if (!drag.isDrag) {
-      if (Math.abs(ev.clientY - drag.startClientY) < CREATE_DRAG_THRESHOLD_PX) {
+      const gridY = clientY - gridElement.getBoundingClientRect().top;
+      if (Math.abs(gridY - drag.startGridY) < CREATE_DRAG_THRESHOLD_PX) {
         // Still a click: the block it opens was placed on press.
         return;
       }
       drag.isDrag = true;
       this.isDrawingNewTask.set(true);
     }
-    const minutes = getMinutesAtClientY(
-      ev.clientY,
-      this.gridContainer().nativeElement as HTMLElement,
-    );
+    const minutes = getMinutesAtClientY(clientY, gridElement);
     if (minutes === null) {
       return;
     }
@@ -656,6 +672,9 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private _endCreateDrag(): void {
+    document.removeEventListener('scroll', this._onScrollDuringCreateDrag, {
+      capture: true,
+    });
     this._createDrag = null;
     this.isCreateDragActive.set(false);
     this.isDrawingNewTask.set(false);
