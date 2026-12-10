@@ -1,0 +1,130 @@
+import { expect, Locator, Page, test } from '../../fixtures/test.fixture';
+
+test.use({ viewport: { width: 1280, height: 900 } });
+
+const ROWS_PER_HOUR = 12;
+// Grid row 1 is 0:00, and each row is 5 minutes.
+const rowOfHour = (hours: number): number => {
+  const rowsBefore = hours * ROWS_PER_HOUR;
+  return rowsBefore + 1;
+};
+
+const at = (hours: number, minutes = 0): number => {
+  const hourMinutes = hours * 60;
+  return hourMinutes + minutes;
+};
+
+/** Viewport y of a minute of the day on the grid; scrolls it to mid-screen. */
+const yForMinute = async (
+  grid: Locator,
+  minutes: number,
+  isScroll = true,
+): Promise<number> =>
+  grid.evaluate(
+    (el, [m, scroll]) => {
+      const rowHeight = Number.parseFloat(getComputedStyle(el).gridTemplateRows);
+      const offset = (Number(m) / 5) * rowHeight;
+      let scroller = el.parentElement;
+      while (scroller && scroller.scrollHeight <= scroller.clientHeight + 1) {
+        scroller = scroller.parentElement;
+      }
+      if (scroll && scroller) {
+        const center = window.innerHeight / 2;
+        const offsetFromCenter = el.getBoundingClientRect().top - center;
+        scroller.scrollTop += offsetFromCenter + offset;
+      }
+      return el.getBoundingClientRect().top + offset;
+    },
+    [minutes, isScroll] as const,
+  );
+
+/** An x in the day column; the first grid column holds the time labels. */
+const dayColumnX = async (grid: Locator): Promise<number> => {
+  const box = (await grid.boundingBox())!;
+  const intoGrid = box.width * 0.6;
+  return box.x + intoGrid;
+};
+
+const openTomorrow = async (page: Page): Promise<{ day: Locator; grid: Locator }> => {
+  await page.goto('/#/schedule');
+  await page.getByRole('button', { name: 'View Day' }).click();
+  const day = page.locator('schedule-week:not([inert] *)');
+  const col = day.locator('.col:not(.end-of-day)').first();
+  const today = await col.getAttribute('data-day');
+  // Tomorrow's column is not split at the current time.
+  await page.getByRole('button', { name: 'Next Day' }).click();
+  await expect(col).not.toHaveAttribute('data-day', today!);
+  return { day, grid: day.locator('.grid-container') };
+};
+
+const dragOnGrid = async (
+  page: Page,
+  grid: Locator,
+  fromMinutes: number,
+  toMinutes: number,
+): Promise<void> => {
+  const x = await dayColumnX(grid);
+  const fromY = await yForMinute(grid, fromMinutes);
+  await page.mouse.move(x, fromY);
+  await page.mouse.down();
+  const toY = await yForMinute(grid, toMinutes, false);
+  await page.mouse.move(x, toY, { steps: 8 });
+};
+
+test('dragging over the schedule sizes the new task in 15-minute steps', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+
+  // 14:05 to 15:25 covers the 15-minute slots from 14:00 to 15:30.
+  await dragOnGrid(page, grid, at(14, 5), at(15, 25));
+  const placeholder = day.locator('create-task-placeholder');
+  await expect(placeholder).toHaveCSS('grid-row-start', String(rowOfHour(14)));
+  await expect(placeholder).toHaveCSS('grid-row-end', 'span 18');
+  await page.mouse.up();
+
+  const input = placeholder.getByRole('combobox');
+  await expect(input).toBeFocused();
+  await input.fill('Drawn task');
+  await input.press('Enter');
+
+  const saved = day.locator('schedule-event').filter({ hasText: 'Drawn task' });
+  await expect(saved).toHaveCSS('grid-row-start', String(rowOfHour(14)));
+  await expect(saved).toHaveCSS('grid-row-end', 'span 18');
+});
+
+test('a dragged block sets the estimate of an existing task it schedules', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  await workViewPage.addTask('Existing task');
+  const { day, grid } = await openTomorrow(page);
+
+  await dragOnGrid(page, grid, at(10, 5), at(10, 55));
+  await page.mouse.up();
+
+  const placeholder = day.locator('create-task-placeholder');
+  const input = placeholder.getByRole('combobox');
+  await input.fill('Existing task');
+  await page.getByRole('option', { name: /Existing task/ }).click();
+
+  const saved = day.locator('schedule-event').filter({ hasText: 'Existing task' });
+  await expect(saved).toHaveCSS('grid-row-start', String(rowOfHour(10)));
+  await expect(saved).toHaveCSS('grid-row-end', 'span 12');
+});
+
+test('a plain click still opens a 30-minute block', async ({ page, workViewPage }) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+
+  const y = await yForMinute(grid, at(11, 20));
+  await page.mouse.click(await dayColumnX(grid), y);
+
+  const placeholder = day.locator('create-task-placeholder');
+  await expect(placeholder.getByRole('combobox')).toBeFocused();
+  await expect(placeholder).toHaveCSS('grid-row-start', String(rowOfHour(11) + 3));
+  await expect(placeholder).toHaveCSS('grid-row-end', 'span 6');
+});
