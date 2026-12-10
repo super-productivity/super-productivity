@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { DialogConfirmComponent } from './dialog-confirm.component';
 import { By } from '@angular/platform-browser';
 
@@ -14,13 +14,9 @@ describe('DialogConfirmComponent', () => {
     mockDialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogConfirmComponent,
-        NoopAnimationsModule,
-        MatDialogModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogConfirmComponent, NoopAnimationsModule, MatDialogModule],
       providers: [
+        provideTranslateService(),
         { provide: MatDialogRef, useValue: mockDialogRef },
         { provide: MAT_DIALOG_DATA, useValue: dialogData },
       ],

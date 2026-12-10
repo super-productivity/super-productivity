@@ -15,18 +15,25 @@ import {
  * Moving clock + cold reopen per day, as in repeat-after-completion-weeks-5388.
  */
 
-const openCopyDueDays = async (page: Page, title: string): Promise<string[]> =>
-  page.evaluate((taskTitle: string) => {
-    type TaskLike = {
-      isDone?: boolean;
-      parentId?: string | null;
-      repeatCfgId?: string | null;
-      dueDay?: string;
-    };
-    type CfgLike = { id?: string; title?: string | null };
+type TaskLike = {
+  isDone?: boolean;
+  parentId?: string | null;
+  repeatCfgId?: string | null;
+  dueDay?: string;
+};
+type CfgLike = {
+  id?: string;
+  title?: string | null;
+  isPaused?: boolean;
+  resumeOnDay?: string;
+};
+
+/** The tasks and repeat configs from the app's store. */
+const readStore = async (page: Page): Promise<{ tasks: TaskLike[]; cfgs: CfgLike[] }> =>
+  page.evaluate(() => {
     type StoreState = {
-      tasks?: { entities?: Record<string, TaskLike | undefined> };
-      taskRepeatCfg?: { entities?: Record<string, CfgLike | undefined> };
+      tasks?: { entities?: Record<string, unknown> };
+      taskRepeatCfg?: { entities?: Record<string, unknown> };
     };
     type StoreLike = {
       subscribe: (next: (s: StoreState) => void) => { unsubscribe: () => void };
@@ -42,17 +49,31 @@ const openCopyDueDays = async (page: Page, title: string): Promise<string[]> =>
         latest = s;
       })
       .unsubscribe();
-    const cfg = Object.values(latest?.taskRepeatCfg?.entities ?? {}).find((c) =>
-      c?.title?.includes(taskTitle),
-    );
-    return Object.values(latest?.tasks?.entities ?? {})
-      .filter(
-        (t): t is TaskLike =>
-          !!t && !t.parentId && !t.isDone && !!cfg?.id && t.repeatCfgId === cfg.id,
-      )
-      .map((t) => t.dueDay ?? '')
-      .sort();
-  }, title);
+    return {
+      tasks: Object.values(latest?.tasks?.entities ?? {}).filter(Boolean),
+      cfgs: Object.values(latest?.taskRepeatCfg?.entities ?? {}).filter(Boolean),
+    } as { tasks: TaskLike[]; cfgs: CfgLike[] };
+  });
+
+const findCfg = (cfgs: CfgLike[], title: string): CfgLike | undefined =>
+  cfgs.find((c) => c.title?.includes(title));
+
+const openCopyDueDays = async (page: Page, title: string): Promise<string[]> => {
+  const { tasks, cfgs } = await readStore(page);
+  const cfg = findCfg(cfgs, title);
+  return tasks
+    .filter((t) => !t.parentId && !t.isDone && !!cfg?.id && t.repeatCfgId === cfg.id)
+    .map((t) => t.dueDay ?? '')
+    .sort();
+};
+
+const pauseFields = async (
+  page: Page,
+  title: string,
+): Promise<{ isPaused?: boolean; resumeOnDay?: string } | undefined> => {
+  const cfg = findCfg((await readStore(page)).cfgs, title);
+  return cfg ? { isPaused: cfg.isPaused, resumeOnDay: cfg.resumeOnDay } : undefined;
+};
 
 const reopenOn = async (
   page: Page,
@@ -84,6 +105,33 @@ const setPaused = async (page: Page, title: string, isPaused: boolean): Promise<
   if ((await paused.isChecked()) !== isPaused) {
     await paused.click();
   }
+  await saveRecurDialog(page);
+};
+
+/** Pick a day of the month the datepicker opens on (the current one here). */
+const pickDayInDatepicker = async (
+  page: Page,
+  container: Locator,
+  day: number,
+): Promise<void> => {
+  await container.locator('mat-datepicker-toggle button').click();
+  const cell = page
+    .locator('mat-datepicker-content .mat-calendar-body-cell')
+    .filter({ hasText: new RegExp(`^\\s*${day}\\s*$`) })
+    .first();
+  await expect(cell).toBeVisible({ timeout: 5000 });
+  await cell.click();
+  await expect(page.locator('mat-datepicker-content')).toHaveCount(0);
+};
+
+/** Pause in the repeat dialog with "Resume on" set to a day of this month. */
+const pauseUntil = async (page: Page, title: string, day: number): Promise<void> => {
+  const dialog = await openRecurDialogFromInbox(page, title);
+  await dialog.locator('.collapsible-header', { hasText: 'Options' }).click();
+  await dialog.getByRole('checkbox', { name: 'Paused' }).click();
+  const resumeOn = dialog.locator('formly-date-picker', { hasText: 'Resume on' });
+  await expect(resumeOn).toBeVisible();
+  await pickDayInDatepicker(page, resumeOn, day);
   await saveRecurDialog(page);
 };
 
@@ -176,5 +224,88 @@ test.describe('Recurring task - pause and resume (#3589)', () => {
     await expect
       .poll(() => openCopyDueDays(page, title), { timeout: 15000 })
       .toEqual(['2026-06-29']);
+  });
+});
+
+test.describe('Recurring task - pause until a day (#4865)', () => {
+  test('adds no copies before the resume day and skips the dates in between', async ({
+    page,
+    workViewPage,
+    taskPage,
+    testPrefix,
+  }) => {
+    const title = `${testPrefix}-PauseUntil`;
+    const waitForTaskList = (): Promise<void> => workViewPage.waitForTaskList();
+    await createDoneWeeklyMondayTask(page, title, workViewPage, taskPage);
+
+    // Away until Wed 2026-06-24.
+    await pauseUntil(page, title, 24);
+    await expect
+      .poll(() => pauseFields(page, title))
+      .toEqual({ isPaused: true, resumeOnDay: '2026-06-24' });
+    await page.waitForTimeout(1500);
+
+    // Mon 2026-06-22: still paused, no copy.
+    await reopenOn(page, '2026-06-22T09:00:00', waitForTaskList);
+    await page.waitForTimeout(4000);
+    expect(await openCopyDueDays(page, title)).toEqual([]);
+
+    // Thu 2026-06-25: resumed by itself, but Monday's date is not added.
+    await reopenOn(page, '2026-06-25T09:00:00', waitForTaskList);
+    await page.waitForTimeout(4000);
+    expect(await openCopyDueDays(page, title)).toEqual([]);
+
+    // The series continues on the next Monday.
+    await reopenOn(page, '2026-06-29T09:00:00', waitForTaskList);
+    await expect
+      .poll(() => openCopyDueDays(page, title), { timeout: 60000 })
+      .toEqual(['2026-06-29']);
+  });
+
+  test('pause all pauses every series until the chosen day', async ({
+    page,
+    workViewPage,
+    taskPage,
+    testPrefix,
+  }) => {
+    const titleA = `${testPrefix}-PauseAllA`;
+    const titleB = `${testPrefix}-PauseAllB`;
+    const waitForTaskList = (): Promise<void> => workViewPage.waitForTaskList();
+    await createDoneWeeklyMondayTask(page, titleA, workViewPage, taskPage);
+    await createDoneWeeklyMondayTask(page, titleB, workViewPage, taskPage);
+
+    await page.locator('magic-side-nav').getByText('Inbox', { exact: true }).click();
+    await page.getByRole('button', { name: 'All recurring tasks', exact: true }).click();
+    const overview = page.locator('scheduled-list-page');
+    await overview.getByRole('button', { name: 'Pause all' }).click();
+
+    const dialog = page.locator('mat-dialog-container:has(dialog-pause-all-repeat-cfgs)');
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+    await pickDayInDatepicker(page, dialog, 29);
+    await dialog.getByRole('button', { name: 'Pause', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+
+    for (const title of [titleA, titleB]) {
+      await expect
+        .poll(() => pauseFields(page, title))
+        .toEqual({ isPaused: true, resumeOnDay: '2026-06-29' });
+    }
+    await page.waitForTimeout(1500);
+    // A reload keeps the route, and the overview has no task list.
+    await page.locator('magic-side-nav').getByText('Inbox', { exact: true }).click();
+
+    // Mon 2026-06-22: both paused.
+    await reopenOn(page, '2026-06-22T09:00:00', waitForTaskList);
+    await page.waitForTimeout(4000);
+    expect(await openCopyDueDays(page, titleA)).toEqual([]);
+    expect(await openCopyDueDays(page, titleB)).toEqual([]);
+
+    // Mon 2026-06-29, the resume day: both add that day's copy.
+    await reopenOn(page, '2026-06-29T09:00:00', waitForTaskList);
+    for (const title of [titleA, titleB]) {
+      await expect
+        .poll(() => openCopyDueDays(page, title), { timeout: 60000 })
+        .toEqual(['2026-06-29']);
+    }
   });
 });

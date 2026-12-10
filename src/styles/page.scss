@@ -20,6 +20,22 @@ app-root,
   letter-spacing: var(--letter-spacing-normal);
 }
 
+// `<body class="mat-typography">` re-declares Material's 0.25px body tracking
+// on top of the rule above. The app shell resets it on app-root, but overlays
+// hang off body, so without this every dialog, menu and snack bar is tracked
+// wider than the page behind it.
+body.mat-typography {
+  letter-spacing: var(--letter-spacing-normal);
+}
+
+// Browsers give <button> a system font of its own rather than the page's.
+// Material sets a family on labelled buttons, but not on icon buttons or on
+// the app's plain ones, so text inside those (the time badge on a task row,
+// the planner day strip, the focus mode switch) fell back to Arial.
+:where(button) {
+  font-family: inherit;
+}
+
 // Tabular figures — opt-in only (avoid applying to non-numeric <time> content)
 .tabular-nums {
   font-variant-numeric: tabular-nums;
@@ -85,8 +101,17 @@ html {
   // safe areas instead of painting Default-theme strips around custom themes.
   background: transparent;
 
-  button,
-  a {
+  // Reset inherited no-drag at the page boundary; the wrapper's region covers
+  // clipped route content, including buttons and links. Escaping overlays that
+  // overlap a drag area need their own no-drag region.
+  // This reduced post-layout region collection from ~100 ms to ~7 ms with
+  // 5,000 Today tasks (Linux, Electron 44.7.2, measured 2026-10).
+  // Use `initial`: in that Electron version, `none` preserves inherited no-drag.
+  .route-wrapper > * {
+    -webkit-app-region: initial;
+  }
+
+  :is(button, a):not(.route-wrapper *) {
     -webkit-app-region: no-drag !important;
   }
 

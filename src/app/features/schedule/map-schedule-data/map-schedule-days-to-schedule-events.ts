@@ -2,7 +2,6 @@ import { ScheduleDay, ScheduleEvent } from '../schedule.model';
 import { getTimeLeftForTask } from '../../../util/get-time-left-for-task';
 import { SVEType } from '../schedule.const';
 import { TaskWithPlannedForDayIndication } from '../../tasks/task.model';
-import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 
 export const mapScheduleDaysToScheduleEvents = (
   days: ScheduleDay[],
@@ -24,7 +23,6 @@ export const mapScheduleDaysToScheduleEvents = (
         day.dayDate;
       return {
         id: taskPlannedForDay.id,
-        dayOfMonth: getDayOfMonth(plannedForDay),
         data: taskPlannedForDay,
         type: SVEType.TaskPlannedForDay,
         style: '',
@@ -58,9 +56,6 @@ export const mapScheduleDaysToScheduleEvents = (
 
         const eventIndex = eventsFlat.length;
         eventsFlat.push({
-          dayOfMonth: getDayOfMonth(
-            (entry.data as TaskWithPlannedForDayIndication)?.plannedForDay,
-          ),
           id: entry.id,
           type: entry.type as SVEType,
           startHours: hoursToday,
@@ -130,6 +125,3 @@ export const mapScheduleDaysToScheduleEvents = (
 
   return { eventsFlat, beyondBudgetDays };
 };
-
-const getDayOfMonth = (dayDate: string | undefined): number | undefined =>
-  dayDate ? dateStrToUtcDate(dayDate).getDate() : undefined;

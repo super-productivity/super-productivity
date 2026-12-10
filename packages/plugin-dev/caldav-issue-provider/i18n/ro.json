@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "Numele resursei CalDAV (calendarul)",
+    "CALDAV_URL": "URL CalDAV (URL-ul de bază)",
+    "CALDAV_USER": "Numele tău de utilizator CalDAV",
+    "CALDAV_PASSWORD": "Parola ta CalDAV",
+    "CATEGORY_FILTER": "Categoria după care se filtrează problemele (lasă gol pentru niciuna)",
+    "IS_ADD_SUB_TASKS": "Importă de asemenea sub-sarcinile când este adăugată o sarcină",
+    "POLL_INTERVAL_MINUTES": "Interval de sondare (minute)",
+    "DELETE_ON_SERVER": "Șterge sarcina CalDAV când sarcina asociată este ștearsă",
+    "DELETE_ON_SERVER_DESC": "Doar sarcinile șterse în Super Productivity. O singură sarcină este ștearsă de pe server după ce trece perioada de anulare; mai multe sarcini selectate imediat după ce confirmi."
+  },
+  "DISPLAY": {
+    "SUMMARY": "Sumar",
+    "START": "Începe",
+    "DUE": "Data scadentă",
+    "DESCRIPTION": "Descriere",
+    "STATUS": "Stare",
+    "LOCATION": "Locație",
+    "LABELS": "Etichete"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDAV: Calendarul \"{{calendarName}}\" nu a fost găsit",
+    "CALENDAR_READ_ONLY": "CalDAV: Calendarul \"{{calendarName}}\" este doar pentru citire"
+  }
+}

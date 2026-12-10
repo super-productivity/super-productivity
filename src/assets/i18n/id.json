@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Tampilan \"{{title}}\" dibuat"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Kategori untuk memfilter masalah (biarkan kosong jika tidak ada)",
-        "CALDAV_PASSWORD": "Password Caldav Anda",
-        "CALDAV_RESOURCE": "Nama sumber daya CalDav (kalender)",
-        "CALDAV_URL": "URL CalDav (URL dasar)",
-        "CALDAV_USER": "Nama pengguna caldav Anda",
-        "IS_ADD_SUB_TASKS": "Impor juga subtugas saat tugas ditambahkan",
-        "POLL_INTERVAL_MINUTES": "Interval polling (menit)",
-        "TWO_WAY_SYNC_BOTH": "Keduanya (dua arah)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Buat tugas CalDAV untuk setiap tugas baru di proyek bawaan",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Memerlukan \"Proyek Super Productivity Bawaan\" (Konfigurasi Lanjutan). Hanya tugas tingkat atas yang Anda tambahkan di sana; subtugas, tugas berulang, dan tugas yang ditambahkan dari isu tetap lokal. Jika filter kategori diatur, tugas CalDAV baru mendapatkan kategori tersebut.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Hapus tugas CalDAV saat tugas yang ditautkan dihapus",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Hanya tugas yang dihapus di Super Productivity. Satu tugas dihapus di server setelah masa pembatalannya lewat; beberapa tugas yang dipilih langsung setelah Anda mengonfirmasi.",
-        "TWO_WAY_SYNC_NOTES": "Arah sinkronisasi catatan / deskripsi",
-        "TWO_WAY_SYNC_OFF": "Mati",
-        "TWO_WAY_SYNC_PULL_ONLY": "Hanya tarik (baca dari CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Hanya dorong (tulis ke CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Sinkronisasi Dua Arah (eksperimental)",
-        "TWO_WAY_SYNC_STATUS": "Arah sinkronisasi status",
-        "TWO_WAY_SYNC_TITLE": "Arah sinkronisasi judul"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Di sini Anda dapat mengonfigurasi SuperProductivity untuk membuat daftar tugas CalDav yang belum selesai untuk proyek tertentu di panel pembuatan tugas dalam tampilan perencanaan harian. Mereka akan terdaftar sebagai saran dan akan memberikan tautan ke todo serta informasi lebih lanjut tentangnya.</p> <p>Selain itu, Anda dapat secara otomatis menambahkan dan menyinkronkan semua tugas yang belum selesai ke backlog tugas Anda</p><p>Agar berfungsi untuk nextcloud di aplikasi web, Anda mungkin perlu memasukkannya ke daftar putih (whitelist) \"https://app.super-productivity.com\" melalui aplikasi Nextcloud <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Deskripsi",
-        "LABELS": "Label",
-        "MARK_AS_CHECKED": "Tandai sudah diperiksa",
-        "STATUS": "Status",
-        "SUMMARY": "Ringkasan"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: Kalender \"{{calendarName}}\" tidak ditemukan",
-        "CALENDAR_READ_ONLY": "CalDav: Kalender \"{{calendarName}}\" hanya bisa dibaca (readonly)",
-        "ISSUE_NOT_FOUND": "CalDav: Todo \"{{issueId}}\" tampaknya akan dihapus di server."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Tambahkan sebagai Tugas",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "Penanggung jawab",
         "AT": "di",
         "ATTACHMENTS": "Lampiran",
-        "AUTHOR": "Penulis",
         "CATEGORY": "Kategori",
         "COMPONENTS": "Komponen",
         "DESCRIPTION": "Deskripsi",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "Poin Cerita",
         "SUB_TASKS": "Subtugas",
         "SUMMARY": "Ringkasan",
-        "TIME_SPENT": "Waktu yang dihabiskan",
-        "TYPE": "Tipe",
         "VERSION": "Versi",
         "WORKLOG": "Catatan kerja"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Atur issue {{issueKey}} untuk <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Pembuatan isu otomatis gagal: {{errorMsg}}",
         "CONNECTION_FAILED": "Koneksi gagal",
         "CONNECTION_FAILED_WITH_ERROR": "Koneksi gagal: {{errorMsg}}",
@@ -611,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "Akan dikirim",
         "TITLE": "{{providerName}}: Kirim Waktu untuk Hari Ini",
         "TOTAL_MSG": "Total yang akan dikirim: <em>{{totalTime}}</em> (isu: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Pilih status untuk ditetapkan",
+        "CURRENT_ASSIGNEE": "Penerima Tugas saat ini:",
+        "CURRENT_STATUS": "Status terkini:",
+        "SUBMIT": "Perbarui Status",
+        "TASK_NAME": "Nama tugas:",
+        "TITLE": "{{providerName}}: Perbarui Status"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Aktivitas",
@@ -867,77 +835,6 @@
       },
       "S": {
         "NOTE_ADDED": "Catatan disimpan"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Selalu buka dialog",
-        "DO_NOT": "Jangan bertransisi",
-        "DONE": "Status untuk menyelesaikan tugas",
-        "ENABLE": "Aktifkan integrasi Openproject",
-        "ENABLE_TRANSITIONS": "Aktifkan Penanganan Transisi",
-        "IN_PROGRESS": "Status untuk memulai tugas",
-        "OPEN": "Status untuk menjeda tugas",
-        "PROGRESS_ON_SAVE": "Kemajuan default saat disimpan",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Pilih masalah untuk memuat transisi yang tersedia",
-        "TRANSITION": "Penanganan Transisi"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Aktifitas",
-        "CURRENTLY_LOGGED": "Waktu login saat ini: ",
-        "INVALID_DATE": "Nilai yang dimasukkan bukan tanggal!",
-        "POST_TIME": "Waktu Posting",
-        "STARTED": "Dimulai",
-        "SUBMIT_TIME_FOR": "Kirim waktu ke OpenProject untuk",
-        "TIME_SPENT": "Waktu yang Dihabiskan",
-        "TITLE": "OpenProject: Kirim Worklog"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Pilih status untuk ditetapkan",
-        "CURRENT_ASSIGNEE": "Penerima Tugas saat ini:",
-        "CURRENT_STATUS": "Status terkini:",
-        "PERCENTAGE_DONE": "Proses:",
-        "TASK_NAME": "Nama tugas:",
-        "TITLE": "OpenProject: Perbarui Status"
-      },
-      "FORM": {
-        "FILTER_USER": "Nama pengguna (misalnya untuk memfilter perubahan sendiri)",
-        "HOST": "Host (contoh.: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Tampilkan dialog pelacakan waktu untuk melapor ke OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Membutuhkan modul pelacakan waktu untuk diaktifkan untuk proyek OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Tampilkan dialog pelacakan waktu ketika sub tugas selesai",
-        "PROJECT_ID": "ID Proyek",
-        "PROJECT_ID_DESCRIPTION": "Dapat ditemukan sebagai bagian dari URL, saat melihat proyek di Browser.",
-        "SCOPE": "Cakupan",
-        "SCOPE_ALL": "Semua",
-        "SCOPE_ASSIGNED": "Ditugaskan kepada saya",
-        "SCOPE_CREATED": "Dibuat oleh saya",
-        "TOKEN": "Akses Token"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Di sini Anda dapat mengonfigurasi SuperProductivity untuk membuat daftar work packages OpenProject yang terbuka. Harap Perhatikan bahwa agar ini berfungsi di browser, Anda mungkin perlu mengonfigurasi CORS untuk server OpenProject Anda, untuk mengizinkan akses dari app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Penerima tugas",
-        "ATTACHMENTS": "Lampiran",
-        "DESCRIPTION": "Deskripsi",
-        "MARK_AS_CHECKED": "Tandai pembaruan sebagai dicentang",
-        "STATUS": "Status",
-        "SUMMARY": "Ringkasan",
-        "TYPE": "Tipe",
-        "UPLOAD_ATTACHMENT": "Unggah ke Tugas"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "work package",
-        "ISSUES_STR": "work packages"
-      },
-      "S": {
-        "ERR_NO_FILE": "Tidak ada file yang dipilih",
-        "ERR_UNKNOWN": "OpenProject: Error tidak diketahui {{statusCode}} {{errorMsg}}. Apakah CORS dikonfigurasi dengan benar untuk server?",
-        "POST_TIME_SUCCESS": "OpenProject: Berhasil membuat entri waktu untuk {{issueTitle}}",
-        "TRANSITION": "OpenProject: Atur issue \"{{issueKey}}\" untuk \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Atur issue {{issueKey}} untuk <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Transisi dimuat. Gunakan pilihan di bawah ini untuk menetapkannya"
       }
     },
     "PLANNER": {

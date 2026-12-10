@@ -6,6 +6,12 @@
 // "Repeat" prefix on the recurrence line (encapsulation-scoped, not global).
 @include cdk.a11y-visually-hidden();
 
+.plugin-task-detail-block {
+  display: block;
+  height: 360px;
+  max-height: 60vh;
+}
+
 :host {
   position: relative;
   z-index: 1;
@@ -174,4 +180,14 @@ progress-bar {
 
 .sub-tasks {
   --task-hover-underlay: var(--task-detail-bg);
+}
+
+// Inset like the rows (see task-detail-item.component.scss) so the chips line
+// up with their edges. The larger top margin sets the chips apart as their own
+// group; at the rows' 4px they read as a cramped extra row.
+.unset-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s);
+  margin: calc(var(--s) * 1.5) var(--s) var(--s-half);
 }

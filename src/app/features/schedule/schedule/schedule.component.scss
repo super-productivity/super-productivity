@@ -98,34 +98,29 @@
     align-items: center;
   }
 
+  // Tonal selection: the active view is marked without becoming the loudest
+  // thing on screen.
   .time-view-selector {
     display: flex;
+    gap: var(--s-quarter);
     margin-left: var(--s);
-    border-radius: var(--card-border-radius);
-    overflow: hidden;
-    border: 1px solid var(--extra-border-color);
-    background: var(--bg-lighter);
   }
 
   .time-view-btn {
     border: none;
-    border-radius: 0;
+    border-radius: var(--card-border-radius);
     transition: var(--transition-standard);
     background: transparent;
-    color: var(--text-color);
+    color: var(--text-color-muted);
     box-shadow: none;
 
     &:hover:not(.active) {
-      background: var(--separator-color);
+      background: var(--state-hover);
     }
 
     &.active {
-      background: var(--c-primary);
-      color: white;
-    }
-
-    &:not(:last-child) {
-      border-right: 1px solid var(--extra-border-color);
+      background: color-mix(in srgb, var(--c-primary) 18%, transparent);
+      color: var(--c-primary);
     }
   }
 }

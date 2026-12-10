@@ -169,7 +169,7 @@ test.describe('Schedule day panel on a touch phone: overdue tasks', () => {
     // Back to touch intent, as on a real phone (the seeding used the mouse).
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
-    await page.getByRole('button', { name: 'Side Panel Menu' }).tap();
+    await page.getByRole('button', { name: 'Panels', exact: true }).tap();
     await page.locator('.e2e-toggle-schedule-day-panel').tap();
     const dayPanel = page.locator('bottom-panel-container schedule-day-panel');
     await expect(dayPanel.locator(`${CURRENT_PAGE} schedule-week`)).toBeVisible();

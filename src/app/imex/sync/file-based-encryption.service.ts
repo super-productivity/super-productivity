@@ -1,9 +1,10 @@
 import { inject, Injectable } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { SyncLog } from '../../core/log';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
 import { isFileBasedProvider } from '../../op-log/sync/operation-sync.util';
 import { FileSyncProvider } from '../../op-log/sync-providers/provider.interface';
-import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
+import { SyncProviderId, SyncStatus } from '../../op-log/sync-providers/provider.const';
 import { StateSnapshotService } from '../../op-log/backup/state-snapshot.service';
 import { VectorClockService } from '../../op-log/sync/vector-clock.service';
 import {
@@ -15,8 +16,17 @@ import { CURRENT_SCHEMA_VERSION } from '../../op-log/persistence/schema-migratio
 import { uuidv7 } from '../../util/uuid-v7';
 import { GlobalConfigService } from '../../features/config/global-config.service';
 import { clearSessionKeyCache } from '@sp/sync-core';
+import { SyncWrapperService } from './sync-wrapper.service';
 
 const LOG_PREFIX = 'FileBasedEncryptionService';
+
+const COMPLETED_SYNC_STATUSES: ReadonlySet<SyncStatus | 'HANDLED_ERROR'> = new Set([
+  SyncStatus.InSync,
+  SyncStatus.UpdateLocal,
+  SyncStatus.UpdateLocalAll,
+  SyncStatus.UpdateRemote,
+  SyncStatus.UpdateRemoteAll,
+]);
 
 @Injectable({
   providedIn: 'root',
@@ -28,17 +38,74 @@ export class FileBasedEncryptionService {
   private _clientIdProvider: ClientIdProvider = inject(CLIENT_ID_PROVIDER);
   private _fileBasedAdapter = inject(FileBasedSyncAdapterService);
   private _globalConfigService = inject(GlobalConfigService);
+  private _syncWrapper = inject(SyncWrapperService);
 
   async enableEncryption(encryptKey: string): Promise<void> {
-    await this._applyEncryption(encryptKey, 'enable');
+    await this._syncThenApplyEncryption(encryptKey, 'enable');
   }
 
   async changePassword(newPassword: string): Promise<void> {
-    await this._applyEncryption(newPassword, 'change');
+    await this._syncThenApplyEncryption(newPassword, 'change');
   }
 
   async disableEncryption(): Promise<void> {
-    await this._applyEncryption(undefined, 'disable');
+    await this._syncThenApplyEncryption(undefined, 'disable');
+  }
+
+  /**
+   * #12189: the re-upload replaces the whole remote state with this device's.
+   * Syncing first, still under the old protection, makes edits that peers
+   * already synced part of it instead of overwriting them.
+   */
+  private async _syncThenApplyEncryption(
+    encryptKey: string | undefined,
+    action: 'enable' | 'change' | 'disable',
+  ): Promise<void> {
+    await firstValueFrom(this._syncWrapper.afterCurrentSyncDoneOrSyncDisabled$);
+    this._providerManager.isRemoteRejectedAsUnencrypted = false;
+    const status = await this._syncWrapper.sync(true);
+    if (
+      action === 'disable' &&
+      status === 'HANDLED_ERROR' &&
+      this._providerManager.isRemoteRejectedAsUnencrypted
+    ) {
+      await this._disableOverUnencryptedRemote();
+      return;
+    }
+    if (!COMPLETED_SYNC_STATUSES.has(status)) {
+      SyncLog.warn(`${LOG_PREFIX}: Sync before ${action} did not complete`, { status });
+      throw new Error(
+        'Sync did not complete, so encryption was not changed. Please sync, then try again.',
+      );
+    }
+    // shortcut: a peer upload between this sync and the re-upload is still
+    // overwritten — closing that needs a conditional write of primary and backup.
+    await this._syncWrapper.runWithSyncBlocked(() =>
+      this._applyEncryption(encryptKey, action),
+    );
+  }
+
+  /**
+   * The sync above stopped because the remote is already unencrypted (another
+   * device turned encryption off), and that stop advises disabling it here too.
+   * No re-upload: only switch this device to unencrypted. The next sync then
+   * downloads the other devices' changes and adds this device's (#12189). It
+   * is not awaited here: the dialog's success snack would hide that sync's
+   * error, and closing the settings would close its password prompt.
+   */
+  private async _disableOverUnencryptedRemote(): Promise<void> {
+    SyncLog.normal(`${LOG_PREFIX}: Remote is unencrypted; disabling without re-upload`);
+    await this._syncWrapper.runWithSyncBlocked(async () => {
+      const provider = this._providerManager.getActiveProvider();
+      if (!provider || !isFileBasedProvider(provider)) {
+        throw new Error('No active file-based sync provider.');
+      }
+      const fileProvider = provider as FileSyncProvider<SyncProviderId>;
+      await this._writeDisabledConfig(fileProvider, await fileProvider.privateCfg.load());
+      clearSessionKeyCache();
+      // The stop's error no longer applies; the next sync sets the real status.
+      this._providerManager.setSyncStatus('UNKNOWN_OR_CHANGED');
+    });
   }
 
   private async _applyEncryption(
@@ -106,22 +173,7 @@ export class FileBasedEncryptionService {
 
     try {
       if (isDisable) {
-        // Use providerManager.setProviderConfig() instead of direct setPrivateCfg()
-        // to ensure the currentProviderPrivateCfg$ observable is updated.
-        // GHSA-9544: write the intent flag ATOMICALLY with the key removal in the
-        // single privateCfg write, so a crash before the global updateSection
-        // below cannot leave the durable per-provider state at "encryption on,
-        // key gone" — which would then (correctly) block all uploads for a
-        // provider the user deliberately switched to plaintext.
-        await this._providerManager.setProviderConfig(provider.id, {
-          ...existingCfg,
-          encryptKey: undefined,
-          isEncryptionEnabled: false,
-        });
-        this._globalConfigService.updateSection('sync', {
-          isEncryptionEnabled: false,
-          encryptKey: '',
-        });
+        await this._writeDisabledConfig(fileProvider, existingCfg);
       } else {
         await this._providerManager.setProviderConfig(provider.id, {
           ...existingCfg,
@@ -151,5 +203,29 @@ export class FileBasedEncryptionService {
     SyncLog.normal(
       `${LOG_PREFIX}: Encryption ${action} for file-based provider complete.`,
     );
+  }
+
+  private async _writeDisabledConfig(
+    provider: FileSyncProvider<SyncProviderId>,
+    existingCfg: Awaited<
+      ReturnType<FileSyncProvider<SyncProviderId>['privateCfg']['load']>
+    >,
+  ): Promise<void> {
+    // Use providerManager.setProviderConfig() instead of direct setPrivateCfg()
+    // to ensure the currentProviderPrivateCfg$ observable is updated.
+    // GHSA-9544: write the intent flag ATOMICALLY with the key removal in the
+    // single privateCfg write, so a crash before the global updateSection
+    // below cannot leave the durable per-provider state at "encryption on,
+    // key gone" — which would then (correctly) block all uploads for a
+    // provider the user deliberately switched to plaintext.
+    await this._providerManager.setProviderConfig(provider.id, {
+      ...existingCfg,
+      encryptKey: undefined,
+      isEncryptionEnabled: false,
+    });
+    this._globalConfigService.updateSection('sync', {
+      isEncryptionEnabled: false,
+      encryptKey: '',
+    });
   }
 }

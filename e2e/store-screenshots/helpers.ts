@@ -121,7 +121,7 @@ export const applyTheme = async (
  * dev/stage builds — see src/main.ts). Throws if the helper isn't present so
  * the pipeline fails loudly instead of silently capturing the wrong locale.
  */
-const dispatchInPage = async (page: Page, action: unknown): Promise<void> => {
+export const dispatchInPage = async (page: Page, action: unknown): Promise<void> => {
   await page.evaluate((act) => {
     type Helpers = {
       store?: { dispatch: (a: unknown) => void };

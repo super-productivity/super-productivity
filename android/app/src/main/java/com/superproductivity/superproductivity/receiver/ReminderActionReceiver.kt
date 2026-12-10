@@ -5,14 +5,15 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
-import com.superproductivity.superproductivity.service.ReminderAlarmStore
 import com.superproductivity.superproductivity.service.ReminderNotificationHelper
+import com.superproductivity.superproductivity.service.cancelRemindersForTask
 import com.superproductivity.superproductivity.widget.ReminderDoneQueue
 import com.superproductivity.superproductivity.widget.ReminderSnoozeQueue
 
 /**
- * Handles reminder snooze action in the background by simply rescheduling the alarm.
- * No app involvement needed - just dismiss notification and schedule new alarm.
+ * Handles the reminder notification actions in the background. Snooze dismisses
+ * the notification and reschedules the alarm; Done dismisses it, cancels the
+ * task's alarms and queues the task for the app to mark done.
  */
 class ReminderActionReceiver : BroadcastReceiver() {
 
@@ -49,6 +50,7 @@ class ReminderActionReceiver : BroadcastReceiver() {
                 // Dismiss the notification
                 if (notificationId != -1) {
                     NotificationManagerCompat.from(context).cancel(notificationId)
+                    ReminderNotificationHelper.cancelSummaryIfOrphaned(context, notificationId)
                 }
 
                 // Reschedule alarm for 10 minutes from now
@@ -62,6 +64,7 @@ class ReminderActionReceiver : BroadcastReceiver() {
                 // Dismiss the notification
                 if (notificationId != -1) {
                     NotificationManagerCompat.from(context).cancel(notificationId)
+                    ReminderNotificationHelper.cancelSummaryIfOrphaned(context, notificationId)
                 }
 
                 // Reschedule alarm for 1 hour from now
@@ -72,15 +75,14 @@ class ReminderActionReceiver : BroadcastReceiver() {
             ACTION_DONE -> {
                 Log.d(TAG, "Done: notificationId=$notificationId, relatedId=$relatedId")
 
-                // Dismiss the notification
+                // Dismiss the notification, then cancel all of the task's alarms and
+                // drop them from the alarm store: BootReceiver must not re-schedule
+                // them, and a deadline or due-day reminder must not ring for the
+                // done task before the app next opens.
                 if (notificationId != -1) {
                     NotificationManagerCompat.from(context).cancel(notificationId)
                 }
-
-                // Remove from alarm store so BootReceiver won't re-schedule
-                if (notificationId != -1) {
-                    ReminderAlarmStore.remove(context, notificationId)
-                }
+                cancelRemindersForTask(context, relatedId)
 
                 // Queue task ID for the frontend to pick up
                 ReminderDoneQueue.addTaskId(context, relatedId)

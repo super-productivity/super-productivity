@@ -1,0 +1,3 @@
+New: Task Dependencies & Gantt plugin, paste images into new tasks, group by priority, set priority and toggle tags from the task menu, labeled bottom bar icons and a refreshed schedule. New devices sync faster the first time.
+
+Fixes: a splash-screen crash on Android 12-13 and other stability issues, notification Done for repeating tasks, sync keeping Done and Today changes, and planner and deadline fixes. Time tracking now does less work in the background.

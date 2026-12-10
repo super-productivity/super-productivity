@@ -25,6 +25,25 @@ const baseConfig: NativeHttpRequestConfig = {
 const noopLogger = createMockSyncLogger;
 
 describe('isTransientNetworkError', () => {
+  // A browser's fetch rejects with a bare TypeError when the request got no
+  // answer (offline, DNS, CORS). Since the PWA worker passes that through
+  // (#12000), Dropbox/OneDrive must treat it as a network failure.
+  describe('browser fetch failures', () => {
+    it.each([
+      ['Chromium', 'Failed to fetch'],
+      ['Safari', 'Load failed'],
+      ['Firefox', 'NetworkError when attempting to fetch resource.'],
+    ])('returns true for the %s fetch TypeError', (_browser, message) => {
+      expect(isTransientNetworkError(new TypeError(message))).toBe(true);
+    });
+
+    it('returns false for an unrelated TypeError', () => {
+      expect(
+        isTransientNetworkError(new TypeError('Cannot read properties of undefined')),
+      ).toBe(false);
+    });
+  });
+
   describe('iOS error.code detection (NSURLErrorDomain)', () => {
     it('returns true for NSURLErrorDomain code', () => {
       const error = Object.assign(new Error('Some localized message'), {

@@ -525,82 +525,128 @@ const isSyncTimeSpentDelta = (op: Operation): boolean =>
   op.actionType === ActionType.TIME_TRACKING_SYNC_TIME_SPENT;
 
 /**
- * The task fields `planTasksForToday` writes: `dueDay`, and clears of
- * `remindAt` and `dueWithTime`. Its other writes (the Today order, planner
- * days) follow from `dueDay`, which an `updateTask` without `dueDay` leaves
- * alone; its spec runs the reducer to prove the field set.
+ * How an op writes one task field, for the commute test below: two writes of
+ * one field commute only when both clear it or both add to it.
  */
-const PLAN_FOR_TODAY_TASK_FIELDS: readonly string[] = [
-  'dueDay',
-  'remindAt',
-  'dueWithTime',
-];
+type TaskFieldWrite = 'set' | 'clear' | 'add';
 
-const isSingleTaskPlanForToday = (op: Operation, entityId: string): boolean => {
-  const ids = getOpEntityIds(op);
-  return (
-    op.actionType === ActionType.TASK_SHARED_PLAN_FOR_TODAY &&
-    op.entityType === 'TASK' &&
-    op.opType === OpType.Update &&
-    !isLwwUpdatePayload(op.payload) &&
-    ids.length === 1 &&
-    ids[0] === entityId
-  );
+/**
+ * The task fields `planTasksForToday` writes: it sets `dueDay` and clears
+ * `remindAt` and, depending on its time, `dueWithTime`; it reads no other task
+ * field. Its other writes (the Today order, planner days) follow from `dueDay`;
+ * its spec runs the reducer to prove the field set.
+ */
+const PLAN_FOR_TODAY_WRITES: Readonly<Record<string, TaskFieldWrite>> = {
+  dueDay: 'set',
+  remindAt: 'clear',
+  dueWithTime: 'clear',
 };
 
-/** A readable single-task `updateTask` that writes no field of the auto-plan. */
-const isUpdateBesidePlanForToday = (
+/**
+ * Opaque single-task actions whose task writes are known (#11883, #12050). The
+ * reminder clears are those a done emits beside its `updateTask`.
+ */
+const OPAQUE_TASK_WRITES: Readonly<
+  Record<string, Readonly<Record<string, TaskFieldWrite>>>
+> = {
+  [ActionType.TASK_SHARED_PLAN_FOR_TODAY]: PLAN_FOR_TODAY_WRITES,
+  [ActionType.TASK_SHARED_DISMISS_REMINDER]: { remindAt: 'clear' },
+  [ActionType.TASK_SHARED_CLEAR_DEADLINE_REMINDER]: { deadlineRemindAt: 'clear' },
+  [ActionType.TIME_TRACKING_SYNC_TIME_SPENT]: { timeSpent: 'add', timeSpentOnDay: 'add' },
+};
+
+/**
+ * The fields `op` writes on task `entityId`, or undefined when they are not
+ * known: an op of another task, an LWW row, an opaque action outside
+ * `OPAQUE_TASK_WRITES`, or any action but `updateTask` read as fields.
+ */
+const knownTaskFieldWrites = (
   op: Operation,
   payloadKey: string,
   entityId: string,
-): boolean => {
+): Readonly<Record<string, TaskFieldWrite>> | undefined => {
   const ids = getOpEntityIds(op);
   if (
-    op.actionType !== ActionType.TASK_SHARED_UPDATE ||
     op.entityType !== 'TASK' ||
     op.opType !== OpType.Update ||
     isLwwUpdatePayload(op.payload) ||
     ids.length !== 1 ||
     ids[0] !== entityId
   ) {
-    return false;
+    return undefined;
   }
-  const changes = extractOpChanges(op, payloadKey, entityId);
-  return (
-    Object.keys(changes).length > 0 &&
-    !PLAN_FOR_TODAY_TASK_FIELDS.some((field) => field in changes)
-  );
+  const opaque = OPAQUE_TASK_WRITES[op.actionType];
+  if (opaque || op.actionType !== ActionType.TASK_SHARED_UPDATE) {
+    return opaque;
+  }
+  // An edit's clear counts as a set: only the table's clears are known to
+  // commute with the auto-plan's reads of the same field.
+  const fields = nonNoiseKeys(extractOpChanges(op, payloadKey, entityId));
+  return fields.length === 0
+    ? undefined
+    : Object.fromEntries(fields.map((field) => [field, 'set']));
 };
 
-// shortcut: plain sides only. A pending time delta beside the auto-plan
-// (tracking) is rejected on SuperSync and the delta rebase
-// (`rebaseCommutingTimeDeltaRejections`) admits only time-commuting rows, so
-// it would drop the time; admit deltas once that rebase reads this pair.
-// Detection passes remote ops one at a time, so a tracker's remote auto-plan
-// still commutes here; only the tracker's own side stays on whole-entity LWW.
-const isPlanSideBesideUpdates = (
-  planSide: Operation[],
-  updateSide: Operation[],
-  { payloadKey, entityId }: { payloadKey: string; entityId: string },
-): boolean =>
-  planSide.length > 0 &&
-  updateSide.length > 0 &&
-  planSide.every((op) => isSingleTaskPlanForToday(op, entityId)) &&
-  updateSide.every((op) => isUpdateBesidePlanForToday(op, payloadKey, entityId));
+/** The union of one side's field writes, or undefined when any op's is unknown. */
+const sideTaskFieldWrites = (
+  ops: Operation[],
+  payloadKey: string,
+  entityId: string,
+): Map<string, Set<TaskFieldWrite>> | undefined => {
+  const writes = new Map<string, Set<TaskFieldWrite>>();
+  for (const op of ops) {
+    const opWrites = knownTaskFieldWrites(op, payloadKey, entityId);
+    if (!opWrites) return undefined;
+    for (const [field, write] of Object.entries(opWrites)) {
+      writes.set(field, (writes.get(field) ?? new Set()).add(write));
+    }
+  }
+  return writes;
+};
+
+/** True when a field written both ways by the two sides is only cleared or only added. */
+const isSameWriteOnly = (a: Set<TaskFieldWrite>, b: Set<TaskFieldWrite>): boolean => {
+  const all = new Set([...a, ...b]);
+  return all.size === 1 && !all.has('set');
+};
 
 /**
- * True when one side is only single-task `planTasksForToday` ops and the other
- * only `updateTask` edits of fields the auto-plan never writes, e.g. a done
- * (#11883). Both apply as they are, in either order, to the same task. Whole-
- * entity LWW instead let the auto-plan's snapshot undo the done, or dropped the
- * auto-plan on every device but its own: the auto-plan is opaque, so neither
- * side could be re-sent as fields (#10393 decision 6, narrowed for this pair).
+ * True when a single-task `planTasksForToday` crosses edits of other fields of
+ * the same task, e.g. a done (#11883) with the reminder clears it emits, or a
+ * rename (#12050). Either side may mix the auto-plan, `updateTask` edits, those
+ * reminder clears and `syncTimeSpent` deltas (starting the timer plans an
+ * unscheduled task beside its delta, #12050), as long as every op's task
+ * writes are known and no field is written by both sides, except fields both
+ * only clear or only add to. Both sides then apply as they are, in either
+ * order. Whole-entity LWW instead let the auto-plan's snapshot undo the done,
+ * or dropped the auto-plan on every device but its own: the auto-plan is
+ * opaque, so neither side could be re-sent as fields (#10393 decision 6,
+ * narrowed for these crossings).
  */
 export const isPlanForTodayBesideDisjointUpdates = (params: {
   localOps: Operation[];
   remoteOps: Operation[];
   payloadKey: string;
   entityId: string;
-}): boolean =>
-  isPlanSideBesideUpdates(params.localOps, params.remoteOps, params) ||
-  isPlanSideBesideUpdates(params.remoteOps, params.localOps, params);
+}): boolean => {
+  const { localOps, remoteOps, payloadKey, entityId } = params;
+  if (
+    localOps.length === 0 ||
+    remoteOps.length === 0 ||
+    ![...localOps, ...remoteOps].some(
+      (op) => op.actionType === ActionType.TASK_SHARED_PLAN_FOR_TODAY,
+    )
+  ) {
+    return false;
+  }
+  const local = sideTaskFieldWrites(localOps, payloadKey, entityId);
+  const remote = sideTaskFieldWrites(remoteOps, payloadKey, entityId);
+  return (
+    !!local &&
+    !!remote &&
+    [...local].every(
+      ([field, writes]) =>
+        !remote.has(field) || isSameWriteOnly(writes, remote.get(field)!),
+    )
+  );
+};

@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Utworzono widok „{{title}}”"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Kategoria do filtrowania zadań (zostaw puste jeżeli brak)",
-        "CALDAV_PASSWORD": "Twoje hasło CalDAV",
-        "CALDAV_RESOURCE": "Nazwa zasobu CalDAV do synchronizacji (kalendarz)",
-        "CALDAV_URL": "CalDAV URL (podstawowy URL)",
-        "CALDAV_USER": "Twój użytkownik CalDAV",
-        "IS_ADD_SUB_TASKS": "Importuj także podzadania po dodaniu zadania",
-        "POLL_INTERVAL_MINUTES": "Interwał odpytywania (minuty)",
-        "TWO_WAY_SYNC_BOTH": "Oba kierunki (dwukierunkowa)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Twórz zadanie CalDAV dla każdego nowego zadania w domyślnym projekcie",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Wymaga ustawienia „Domyślny projekt Super Productivity” (Konfiguracja zaawansowana). Dotyczy tylko zadań najwyższego poziomu, które tam dodasz; podzadania, zadania cykliczne i zadania dodane ze zgłoszenia pozostają lokalne. Jeśli ustawiono filtr kategorii, nowe zadanie CalDAV otrzyma tę kategorię.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Usuwaj zadanie CalDAV po usunięciu powiązanego zadania",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Dotyczy tylko zadań usuniętych w Super Productivity. Pojedyncze zadanie jest usuwane z serwera po upływie czasu na cofnięcie; kilka zaznaczonych zadań – zaraz po potwierdzeniu.",
-        "TWO_WAY_SYNC_NOTES": "Kierunek synchronizacji notatek / opisu",
-        "TWO_WAY_SYNC_OFF": "Wyłącz",
-        "TWO_WAY_SYNC_PULL_ONLY": "Tylko pobieranie (odczyt z CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Tylko wysyłanie (zapis do CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Synchronizacja dwukierunkowa (eksperymentalna)",
-        "TWO_WAY_SYNC_STATUS": "Kierunek synchronizacji statusu",
-        "TWO_WAY_SYNC_TITLE": "Kierunek synchronizacji tytułu"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Tutaj możesz skonfigurować Super Productivity tak, aby w panelu tworzenia zadań w widoku planowania dziennego wyświetlał listę niewykonanych zadań CalDAV dla wybranego projektu. Będą one pokazywane jako sugestie i będą zawierały link do zadania oraz dodatkowe informacje.</p><p>Możesz też automatycznie dodać i synchronizować wszystkie niewykonane zadania do zaległości.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Opis",
-        "LABELS": "Kategorie",
-        "MARK_AS_CHECKED": "Zaznacz aktualizacje",
-        "STATUS": "Status",
-        "SUMMARY": "Podsumowanie"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDAV: nie znaleziono kalendarza „{{calendarName}}”",
-        "CALENDAR_READ_ONLY": "CalDAV: kalendarz „{{calendarName}}” jest tylko do odczytu",
-        "ISSUE_NOT_FOUND": "CalDAV: zadanie \"{{issueId}}\" wygląda na usunięte z serwera."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Dodaj jako zadanie",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "Osoba przypisana",
         "AT": "na",
         "ATTACHMENTS": "Załączniki",
-        "AUTHOR": "Autor",
         "CATEGORY": "Kategoria",
         "COMPONENTS": "Komponenty",
         "DESCRIPTION": "Opis",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "Punkty historii",
         "SUB_TASKS": "Podzadania",
         "SUMMARY": "Podsumowanie",
-        "TIME_SPENT": "Czas spędzony",
-        "TYPE": "Typ",
         "VERSION": "Wersja",
         "WORKLOG": "Dziennik pracy"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Ustaw zgłoszenie {{issueKey}} na <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Automatyczne tworzenie zgłoszenia nie powiodło się: {{errorMsg}}",
         "CONNECTION_FAILED": "Błąd połączenia",
         "CONNECTION_FAILED_WITH_ERROR": "Połączenie nie powiodło się: {{errorMsg}}",
@@ -611,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "Do wysłania",
         "TITLE": "{{providerName}}: Wyślij czas z dnia",
         "TOTAL_MSG": "Łącznie do wysłania: <em>{{totalTime}}</em> (zgłoszenia: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Wybierz status do przypisania",
+        "CURRENT_ASSIGNEE": "Obecnie przypisany:",
+        "CURRENT_STATUS": "Obecny status:",
+        "SUBMIT": "Zaktualizuj status",
+        "TASK_NAME": "Nazwa zadania:",
+        "TITLE": "{{providerName}}: Zaktualizuj status"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Aktywność",
@@ -867,77 +835,6 @@
       },
       "S": {
         "NOTE_ADDED": "Notatka zapisana"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Zawsze otwarte okno dialogowe",
-        "DO_NOT": "Nie zmieniaj statusu",
-        "DONE": "Status ukończenia zadania",
-        "ENABLE": "Włącz integrację z OpenProject",
-        "ENABLE_TRANSITIONS": "Włącz obsługę przejścia",
-        "IN_PROGRESS": "Status uruchamiania zadania",
-        "OPEN": "Status wstrzymania zadania",
-        "PROGRESS_ON_SAVE": "Domyślny postęp przy zapisie",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Wybierz zgłoszenie, aby załadować dostępne przejścia",
-        "TRANSITION": "Zarządzanie przejściami"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Aktywność",
-        "CURRENTLY_LOGGED": "Aktualnie zarejestrowany czas:",
-        "INVALID_DATE": "Wprowadzona wartość nie jest datą!",
-        "POST_TIME": "Wyślij czas",
-        "STARTED": "Rozpoczęty",
-        "SUBMIT_TIME_FOR": "Prześlij czas do OpenProject dla",
-        "TIME_SPENT": "Czas spędzony",
-        "TITLE": "OpenProject: Wyślij dziennik pracy"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Wybierz status do przypisania",
-        "CURRENT_ASSIGNEE": "Obecnie przypisany:",
-        "CURRENT_STATUS": "Obecny status:",
-        "PERCENTAGE_DONE": "Postęp:",
-        "TASK_NAME": "Nazwa zadania:",
-        "TITLE": "OpenProject: Zaktualizuj status"
-      },
-      "FORM": {
-        "FILTER_USER": "Nazwa użytkownika filtra",
-        "HOST": "Host (np.: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Wyświetlanie okna dialogowego śledzenia czasu w celu raportowania do OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Wymaga włączenia modułu śledzenia czasu dla projektu OpenProject.",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Wyświetlanie okna dialogowego śledzenia czasu po ukończeniu podzadań",
-        "PROJECT_ID": "Id projektu",
-        "PROJECT_ID_DESCRIPTION": "Można znaleźć jako część adresu URL podczas przeglądania projektu w przeglądarce.",
-        "SCOPE": "Zakres",
-        "SCOPE_ALL": "Wszystkie",
-        "SCOPE_ASSIGNED": "Przypisane do mnie",
-        "SCOPE_CREATED": "Utworzone przeze mnie",
-        "TOKEN": "Token dostępu"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Tutaj można skonfigurować Super Productivity do wyświetlania listy otwartych pakietów roboczych OpenProject. Należy pamiętać, że aby to działało w przeglądarce, należy prawdopodobnie skonfigurować CORS dla serwera OpenProject, aby umożliwić dostęp z app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Osoba przypisana",
-        "ATTACHMENTS": "Załączniki",
-        "DESCRIPTION": "Opis",
-        "MARK_AS_CHECKED": "Oznacz aktualizacje jako sprawdzone",
-        "STATUS": "Status",
-        "SUMMARY": "Podsumowanie",
-        "TYPE": "Typ",
-        "UPLOAD_ATTACHMENT": "Prześlij do zadania"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "zgłoszenie",
-        "ISSUES_STR": "zgłoszenia"
-      },
-      "S": {
-        "ERR_NO_FILE": "Nie wybrano pliku",
-        "ERR_UNKNOWN": "OpenProject: Nieznany błąd {{statusCode}} {{errorMsg}}. Czy CORS jest poprawnie skonfigurowany dla serwera?",
-        "POST_TIME_SUCCESS": "OpenProject: Pomyślnie utworzono wpis czasu dla {{issueTitle}}",
-        "TRANSITION": "OpenProject: Ustaw zgłoszenie \"{{issueKey}}\" na \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Ustaw zgłoszenie {{issueKey}} na <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Załadowane przejścia. Użyj poniższych opcji wyboru, aby je przypisać"
       }
     },
     "PLANNER": {

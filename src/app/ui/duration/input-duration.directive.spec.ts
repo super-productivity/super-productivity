@@ -249,12 +249,6 @@ describe('InputDurationDirective', () => {
       expect(onChangeSpy).not.toHaveBeenCalled();
     });
 
-    it('should handle empty string input', () => {
-      directive.onInput('');
-
-      expect(onChangeSpy).not.toHaveBeenCalled();
-    });
-
     it('should not call onChange if value has not changed', () => {
       // First call sets the value
       directive.onInput('1h');

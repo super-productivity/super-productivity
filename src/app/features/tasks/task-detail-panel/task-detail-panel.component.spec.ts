@@ -14,12 +14,17 @@ import { DateTimeFormatService } from '../../../core/date-time-format/date-time-
 import { Store } from '@ngrx/store';
 import { MentionConfigService } from '../mention-config.service';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { MarkdownModule } from 'ngx-markdown';
 import { DEFAULT_TASK, TaskDetailTargetPanel, TaskWithSubTasks } from '../task.model';
 import { TaskDetailItemComponent } from './task-additional-info-item/task-detail-item.component';
 import { TaskContextMenuComponent } from '../task-context-menu/task-context-menu.component';
 import { Navigation, Router } from '@angular/router';
+import { AddSubtaskInputComponent } from '../add-subtask-input/add-subtask-input.component';
+import { TaskAttachmentListComponent } from '../task-attachment/task-attachment-list/task-attachment-list.component';
+import { SnackService } from '../../../core/snack/snack.service';
+import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
+import { getDbDateStr } from '../../../util/get-db-date-str';
 
 const MOCK_TASK: TaskWithSubTasks = {
   ...(DEFAULT_TASK as TaskWithSubTasks),
@@ -38,10 +43,16 @@ describe('TaskDetailPanelComponent', () => {
   let mockTaskService: jasmine.SpyObj<TaskService>;
   let isXs: WritableSignal<boolean>;
   let currentNavigation: WritableSignal<Navigation | null>;
+  let todayDateStr: WritableSignal<string>;
+  let clockTimestamp: WritableSignal<number>;
+  let clockMinute: WritableSignal<number>;
 
   beforeEach(async () => {
     isXs = signal(true);
     currentNavigation = signal(null);
+    todayDateStr = signal(getDbDateStr());
+    clockTimestamp = signal(Date.now());
+    clockMinute = signal(Math.floor(Date.now() / 60000));
     mockClipboardImageService = jasmine.createSpyObj('ClipboardImageService', [
       'handlePasteWithProgress',
     ]);
@@ -100,14 +111,10 @@ describe('TaskDetailPanelComponent', () => {
     mockStore.pipe.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [
-        TaskDetailPanelComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-        MarkdownModule.forRoot(),
-      ],
+      imports: [TaskDetailPanelComponent, NoopAnimationsModule, MarkdownModule.forRoot()],
       schemas: [NO_ERRORS_SCHEMA],
       providers: [
+        provideTranslateService(),
         { provide: ClipboardImageService, useValue: mockClipboardImageService },
         { provide: TaskAttachmentService, useValue: mockAttachmentService },
         { provide: TaskService, useValue: mockTaskService },
@@ -120,9 +127,26 @@ describe('TaskDetailPanelComponent', () => {
         { provide: Store, useValue: mockStore },
         { provide: MentionConfigService, useValue: { mentionConfig$: EMPTY } },
         { provide: Router, useValue: { currentNavigation } },
+        {
+          provide: GlobalTrackingIntervalService,
+          useValue: jasmine.createSpyObj('GlobalTrackingIntervalService', [], {
+            todayDateStr,
+            clockTimestamp,
+            clockMinute,
+          }),
+        },
+        // Injected by the attachment list, which renders once a task has one.
+        {
+          provide: SnackService,
+          useValue: jasmine.createSpyObj('SnackService', ['open']),
+        },
       ],
     })
       .overrideComponent(TaskContextMenuComponent, {
+        set: { template: '', imports: [] },
+      })
+      // These specs only need to know whether the attachments panel renders.
+      .overrideComponent(TaskAttachmentListComponent, {
         set: { template: '', imports: [] },
       })
       .compileComponents();
@@ -332,6 +356,97 @@ describe('TaskDetailPanelComponent', () => {
     });
   });
 
+  // The panel often stays open on a task nobody tracks or edits, so the task
+  // input keeps its reference; clock-derived state must follow the clock. #9393
+  describe('clock-derived state while the panel stays open', () => {
+    const setClock = (d: Date): void => {
+      jasmine.clock().mockDate(d);
+      clockTimestamp.set(d.getTime());
+      clockMinute.set(Math.floor(d.getTime() / 60000));
+      todayDateStr.set(getDbDateStr(d));
+    };
+
+    beforeEach(() => jasmine.clock().install());
+    afterEach(() => jasmine.clock().uninstall());
+
+    it('flips once a timed task passes its due time', () => {
+      const noon = new Date(2026, 4, 5, 12, 0);
+      setClock(noon);
+      componentRef.setInput('task', {
+        ...MOCK_TASK,
+        dueWithTime: new Date(2026, 4, 5, 12, 30).getTime(),
+      });
+      expect(component.isOverdue()).toBe(false);
+
+      setClock(new Date(2026, 4, 5, 12, 31));
+      expect(component.isOverdue()).toBe(true);
+    });
+
+    it('flips when the day rolls past a task due today', () => {
+      setClock(new Date(2026, 4, 5, 23, 50));
+      componentRef.setInput('task', { ...MOCK_TASK, dueDay: '2026-05-05' });
+      expect(component.isOverdue()).toBe(false);
+
+      setClock(new Date(2026, 4, 6, 0, 10));
+      expect(component.isOverdue()).toBe(true);
+    });
+
+    it('does not mark done tasks as overdue', () => {
+      setClock(new Date(2026, 4, 6, 12, 0));
+      componentRef.setInput('task', { ...MOCK_TASK, dueDay: '2026-05-05', isDone: true });
+      expect(component.isOverdue()).toBe(false);
+    });
+
+    it('stops showing "Today" once the day rolls past the due day', () => {
+      setClock(new Date(2026, 4, 5, 23, 50));
+      componentRef.setInput('task', { ...MOCK_TASK, dueDay: '2026-05-05' });
+      expect(component.isPlannedForTodayDay()).toBe(true);
+
+      setClock(new Date(2026, 4, 6, 0, 10));
+      expect(component.isPlannedForTodayDay()).toBe(false);
+    });
+
+    it('starts showing "Today" once the day rolls onto the due day', () => {
+      setClock(new Date(2026, 4, 5, 23, 50));
+      componentRef.setInput('task', { ...MOCK_TASK, dueDay: '2026-05-06' });
+      expect(component.isPlannedForTodayDay()).toBe(false);
+
+      setClock(new Date(2026, 4, 6, 0, 10));
+      expect(component.isPlannedForTodayDay()).toBe(true);
+    });
+
+    it('marks a timed deadline overdue once it passes', () => {
+      setClock(new Date(2026, 4, 5, 12, 0));
+      componentRef.setInput('task', {
+        ...MOCK_TASK,
+        deadlineWithTime: new Date(2026, 4, 5, 12, 30).getTime(),
+      });
+      expect(component.isDeadlineOverdue()).toBe(false);
+
+      setClock(new Date(2026, 4, 5, 12, 31));
+      expect(component.isDeadlineOverdue()).toBe(true);
+    });
+
+    it('marks a day deadline overdue once the day rolls past it', () => {
+      setClock(new Date(2026, 4, 5, 23, 50));
+      componentRef.setInput('task', { ...MOCK_TASK, deadlineDay: '2026-05-05' });
+      expect(component.isDeadlineOverdue()).toBe(false);
+
+      setClock(new Date(2026, 4, 6, 0, 10));
+      expect(component.isDeadlineOverdue()).toBe(true);
+    });
+
+    it('does not mark the deadline of a done task as overdue', () => {
+      setClock(new Date(2026, 4, 6, 12, 0));
+      componentRef.setInput('task', {
+        ...MOCK_TASK,
+        deadlineWithTime: new Date(2026, 4, 5, 12, 30).getTime(),
+        isDone: true,
+      });
+      expect(component.isDeadlineOverdue()).toBe(false);
+    });
+  });
+
   describe('showScheduleIcon (merged schedule + recurrence item)', () => {
     it("returns 'today' when a due day is set", () => {
       componentRef.setInput('task', {
@@ -375,6 +490,104 @@ describe('TaskDetailPanelComponent', () => {
       });
       fixture.detectChanges();
       expect(component.showScheduleIcon()).toBe('today');
+    });
+  });
+
+  describe('unset fields as chips', () => {
+    // No translation loader is configured, so the translate pipe renders keys.
+    const ATTACHMENT_CHIP = 'F.TASK.ADDITIONAL_INFO.ADD_ATTACHMENT';
+    const SET_DEADLINE_ROW = 'F.TASK.CMP.SET_DEADLINE';
+    const TAG_CHIP = 'F.TAG.D_EDIT.LABEL';
+
+    const chipTexts = (): string[] =>
+      Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll(
+          '.unset-fields task-detail-item',
+        ),
+      ).map((el) => (el.textContent || '').replace(/\s+/g, ''));
+    const cardTexts = (): string[] =>
+      Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll(
+          '.wrapper > task-detail-item',
+        ),
+      ).map((el) => el.textContent || '');
+
+    it('shows unset attachments and tags as chips, not as cards', () => {
+      expect(chipTexts()).toEqual([`attachment${ATTACHMENT_CHIP}`, `label${TAG_CHIP}`]);
+      expect(cardTexts().some((t) => t.includes(ATTACHMENT_CHIP))).toBeFalse();
+      expect(fixture.nativeElement.querySelector('tag-edit')).toBeNull();
+    });
+
+    // The deadline keeps its row next to the schedule, where users look for it.
+    it('keeps an unset deadline as a row, not a chip', () => {
+      expect(cardTexts().some((t) => t.includes(SET_DEADLINE_ROW))).toBeTrue();
+      expect(chipTexts().some((t) => t.includes('flag'))).toBeFalse();
+    });
+
+    it('drops the attachment chip once the task has an attachment', () => {
+      componentRef.setInput('task', {
+        ...MOCK_TASK,
+        attachments: [{ id: 'a1', type: 'LINK', path: 'https://example.com' }],
+      });
+      fixture.detectChanges();
+
+      expect(chipTexts()).toEqual([`label${TAG_CHIP}`]);
+    });
+
+    it('hides the chip row when attachments and tags have a value', () => {
+      componentRef.setInput('task', {
+        ...MOCK_TASK,
+        attachments: [{ id: 'a1', type: 'LINK', path: 'https://example.com' }],
+        tagIds: ['tag-1'],
+      });
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.unset-fields')).toBeNull();
+    });
+
+    it('shows the tag row instead of its chip once the task has a tag', () => {
+      componentRef.setInput('task', { ...MOCK_TASK, tagIds: ['tag-1'] });
+      fixture.detectChanges();
+
+      expect(chipTexts()).not.toContain(`label${TAG_CHIP}`);
+      expect(fixture.nativeElement.querySelector('tag-edit')).not.toBeNull();
+    });
+
+    it('opens the tag row from its chip and focuses the tag input', fakeAsync(() => {
+      const host = fixture.nativeElement as HTMLElement;
+      document.body.appendChild(host);
+      const tagChip = Array.from(
+        host.querySelectorAll('.unset-fields task-detail-item section'),
+      ).find((el) => (el.textContent || '').includes(TAG_CHIP)) as HTMLElement;
+
+      tagChip.click();
+      fixture.detectChanges();
+      tick(0);
+
+      expect(chipTexts()).not.toContain(`label${TAG_CHIP}`);
+      expect(document.activeElement).toBe(host.querySelector('tag-edit input'));
+      host.remove();
+    }));
+
+    // Removing the last tag must not pull the input out from under the user.
+    it('keeps the tag row for the same task after its last tag is removed', () => {
+      componentRef.setInput('task', { ...MOCK_TASK, tagIds: ['tag-1'] });
+      fixture.detectChanges();
+      componentRef.setInput('task', { ...MOCK_TASK, tagIds: [] });
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('tag-edit')).not.toBeNull();
+      expect(chipTexts()).not.toContain(`label${TAG_CHIP}`);
+    });
+
+    it('shows the tag chip again for the next task without tags', () => {
+      component.isTagRowShown.set(true);
+      fixture.detectChanges();
+      componentRef.setInput('task', { ...MOCK_TASK, id: 'other-task-id' });
+      fixture.detectChanges();
+
+      expect(chipTexts()).toContain(`label${TAG_CHIP}`);
+      expect(fixture.nativeElement.querySelector('tag-edit')).toBeNull();
     });
   });
 
@@ -685,10 +898,13 @@ describe('TaskDetailPanelComponent stale-focus guard', () => {
   }));
 
   describe('onItemKeyPress', () => {
-    let items: { focusEl: jasmine.Spy }[];
+    let items: { focusEl: jasmine.Spy; elementRef: { nativeElement: HTMLElement } }[];
 
     beforeEach(() => {
-      items = [{ focusEl: jasmine.createSpy() }, { focusEl: jasmine.createSpy() }];
+      items = [0, 1, 2].map(() => ({
+        focusEl: jasmine.createSpy(),
+        elementRef: { nativeElement: document.createElement('div') },
+      }));
       (component as unknown as { itemEls: () => unknown[] }).itemEls = () => items;
     });
 
@@ -708,6 +924,18 @@ describe('TaskDetailPanelComponent stale-focus guard', () => {
 
       expect(component.panelState.selectedItemIndex()).toBe(0);
       expect(items[1].focusEl).not.toHaveBeenCalled();
+    });
+
+    // Rows come and go (the tag chip becomes a row), so the stored index can
+    // point at another item than the one the key was pressed on.
+    it('moves on from the item the key was pressed on, not a stale index', () => {
+      const fromEl = items[1].elementRef.nativeElement;
+      fromEl.addEventListener('keydown', (ev) => component.onItemKeyPress(ev));
+
+      fromEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+
+      expect(component.panelState.selectedItemIndex()).toBe(2);
+      expect(items[2].focusEl).toHaveBeenCalled();
     });
   });
 });
@@ -889,6 +1117,35 @@ describe('TaskDetailPanelComponent add sub-task', () => {
     expect(addSubTaskToSpy).not.toHaveBeenCalled();
   });
 
+  it('commits an open draft when the "Add subtask" button is clicked again', () => {
+    const draft = jasmine.createSpyObj<AddSubtaskInputComponent>('draft', [
+      'onSubmitClick',
+      'focus',
+    ]);
+    spyOn(component, 'addSubtaskInput').and.returnValue(draft);
+
+    component.onAddSubTaskBtnClick();
+    expect(draft.onSubmitClick).not.toHaveBeenCalled();
+
+    component.onAddSubTaskBtnClick();
+    expect(draft.onSubmitClick).toHaveBeenCalledTimes(1);
+    expect(component.isAddSubtaskInputVisible()).toBe(true);
+  });
+
+  it('leaves an open draft pending when the add-subtask shortcut is used', () => {
+    const draft = jasmine.createSpyObj<AddSubtaskInputComponent>('draft', [
+      'onSubmitClick',
+      'focus',
+    ]);
+    spyOn(component, 'addSubtaskInput').and.returnValue(draft);
+
+    component.addSubTask();
+    component.addSubTask();
+
+    expect(draft.onSubmitClick).not.toHaveBeenCalled();
+    expect(component.isAddSubtaskInputVisible()).toBe(true);
+  });
+
   it('creates a sibling directly when adding a subtask from a subtask panel', () => {
     const subFixture = TestBed.createComponent(TaskDetailPanelComponent);
     const subComponent = subFixture.componentInstance;
@@ -975,6 +1232,22 @@ describe('TaskDetailPanelComponent add sub-task', () => {
 
     expect(document.activeElement).toBe(panelSubtask);
     mainParentTask.remove();
+  }));
+
+  it('returns focus to the retained parent button when the parent has no native row', fakeAsync(() => {
+    const parentButton = document.createElement('button');
+    parentButton.id = 'task-focus-P';
+    document.body.append(parentButton);
+
+    try {
+      component.isAddSubtaskInputVisible.set(true);
+      component.onAddSubtaskInputClosed('prev');
+      tick();
+
+      expect(document.activeElement).toBe(parentButton);
+    } finally {
+      parentButton.remove();
+    }
   }));
 
   it('routes the add-subtask shortcut to addSubTask (with prevent/stopPropagation)', () => {

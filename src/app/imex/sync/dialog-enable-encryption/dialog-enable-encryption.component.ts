@@ -26,7 +26,6 @@ import { GlobalConfigService } from '../../../features/config/global-config.serv
 import { PasswordStrengthComponent } from '../../../ui/password-strength/password-strength.component';
 
 export interface EnableEncryptionDialogData {
-  encryptKey?: string;
   providerType?: 'supersync' | 'file-based';
   initialSetup?: boolean;
   /**
@@ -169,9 +168,8 @@ export class DialogEnableEncryptionComponent {
 
     try {
       if (this.providerType === 'file-based') {
-        await this._syncWrapperService.runWithSyncBlocked(() =>
-          this._fileBasedEncryptionService.enableEncryption(this.password),
-        );
+        // Syncs first, then blocks sync for the re-upload itself.
+        await this._fileBasedEncryptionService.enableEncryption(this.password);
       } else {
         await this._syncWrapperService.runWithSyncBlocked(() =>
           this._encryptionToggleService.enableEncryption(this.password),

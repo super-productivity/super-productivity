@@ -1,7 +1,8 @@
 import { expect, test } from '../../fixtures/test.fixture';
 
-// OpenProject and Jira refresh a provider's linked tasks one by one in the same
-// poll (BaseIssueProviderService). One failed refresh must not drop the others.
+// The OpenProject plugin has no batch getByIds, so the host refreshes a
+// provider's linked tasks one by one in the same poll. One failed refresh must
+// not drop the others.
 test('a missing OpenProject work package does not block other updates in the same poll', async ({
   page,
   workViewPage,
@@ -63,11 +64,15 @@ test('a missing OpenProject work package does not block other updates in the sam
   });
   await page.locator('.e2e-toggle-issue-provider-panel').click();
   await page.locator('issue-panel .mat-mdc-tab').last().click();
-  await page.getByRole('button', { name: 'Open Project', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'OpenProject Work Packages', exact: true })
+    .click();
   const dialog = page.locator('dialog-edit-issue-provider');
   await dialog.locator('input[id*="host"]').fill('https://openproject.e2e.test');
   await dialog.locator('input[id*="token"]').fill('synthetic-token');
   await dialog.locator('input[id*="projectId"]').fill('audit');
+  await dialog.locator('mat-select[id*="scope"]').click();
+  await page.getByRole('option', { name: 'All', exact: true }).click();
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toBeHidden();
   await page.locator('issue-panel .mat-mdc-tab').first().click();

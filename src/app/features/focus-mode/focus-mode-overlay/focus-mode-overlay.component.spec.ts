@@ -16,7 +16,7 @@ import {
   WritableSignal,
 } from '@angular/core';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { By } from '@angular/platform-browser';
 import { BannerComponent } from '../../../core/banner/banner/banner.component';
@@ -72,12 +72,9 @@ describe('FocusModeOverlayComponent', () => {
     mockStore.select.and.returnValue(of(0));
 
     TestBed.configureTestingModule({
-      imports: [
-        FocusModeOverlayComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [FocusModeOverlayComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: Store, useValue: mockStore },
         { provide: TaskService, useValue: mockTaskService },
         { provide: FocusModeService, useValue: mockFocusModeService },

@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "CalDAV 資源的名稱（行事曆）",
+    "CALDAV_URL": "CalDAV 網址（基礎網址）",
+    "CALDAV_USER": "您的 CalDAV 使用者名稱",
+    "CALDAV_PASSWORD": "您的 CalDAV 密碼",
+    "CATEGORY_FILTER": "篩選議題的類別（留空表示無）",
+    "IS_ADD_SUB_TASKS": "新增任務時也匯入子任務",
+    "POLL_INTERVAL_MINUTES": "輪詢間隔（分鐘）",
+    "DELETE_ON_SERVER": "刪除連結的任務時，一併刪除 CalDAV 任務",
+    "DELETE_ON_SERVER_DESC": "僅限在 Super Productivity 中刪除的任務。單一任務會在復原期限過後從伺服器刪除；多個選取的任務則會在您確認後立即刪除。"
+  },
+  "DISPLAY": {
+    "SUMMARY": "摘要",
+    "START": "開始",
+    "DUE": "截止日期",
+    "DESCRIPTION": "描述",
+    "STATUS": "狀態",
+    "LOCATION": "位置",
+    "LABELS": "標籤"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDAV：找不到行事曆「{{calendarName}}」",
+    "CALENDAR_READ_ONLY": "CalDAV：行事曆「{{calendarName}}」為唯讀"
+  }
+}
