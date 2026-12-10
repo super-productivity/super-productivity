@@ -2927,7 +2927,7 @@
       "NOTIFY_ON_DUE_DATE": "显示今天到期任务的通知",
       "TITLE": "提醒",
       "USE_ALARM_STYLE_REMINDERS": "使用闹钟风格通知（Android）",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "启用后，提醒将使用更响亮的闹钟声和更显眼的通知样式。建议用于关键提醒。"
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "启用后，提醒将使用更响亮的闹钟声和更显眼的通知样式。在桌面版上，铃声会一直响到你处理提醒为止（最多 10 分钟），并且窗口会移到最前面。在 Android 上，闹钟声只播放一次；可在应用的通知设置中的 \"Reminders (Alarm)\" 下更改。建议用于关键提醒。"
     },
     "SCHEDULE": {
       "HELP": "日程功能应为您快速概览计划任务如何随时间展开。您可以在左侧菜单 <a href='#/schedule'>'日程'</a> 下找到它。",

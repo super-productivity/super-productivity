@@ -2921,7 +2921,7 @@
       "NOTIFY_ON_DUE_DATE": "Afficher les notifications pour les tâches à échéance aujourd'hui",
       "TITLE": "Rappels",
       "USE_ALARM_STYLE_REMINDERS": "Utiliser des notifications de type alarme (Android uniquement)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Lorsqu'activé, les rappels utilisent des sons d'alarme plus forts et des notifications plus intrusives. Recommandé pour les rappels critiques."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Lorsque cette option est activée, les rappels utilisent des sons d'alarme plus forts et des notifications plus intrusives. Sur ordinateur, une cloche sonne jusqu'à ce que vous agissiez sur le rappel (10 minutes au maximum) et la fenêtre passe au premier plan. Sur Android, le son d'alarme est joué une fois ; vous pouvez le changer dans les paramètres de notification de l'application, sous \"Reminders (Alarm)\". Recommandé pour les rappels critiques."
     },
     "SCHEDULE": {
       "HELP": "La fonction de chronologie devrait vous fournir un aperçu rapide de la façon dont vos tâches planifiées se déroulent au fil du temps. Vous pouvez le trouver dans le menu de gauche sous <a href='#/schedule'>\"Chronologie\"</a>.",

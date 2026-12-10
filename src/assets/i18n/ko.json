@@ -2919,7 +2919,7 @@
       "NOTIFY_ON_DUE_DATE": "오늘 마감인 작업에 대한 알림 표시",
       "TITLE": "리마인더",
       "USE_ALARM_STYLE_REMINDERS": "알람 스타일 알림 사용 (Android 전용)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "활성화하면 알림이 더 큰 알람 소리와 더 눈에 띄는 알림을 사용합니다. 중요한 알림에 권장됩니다."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "활성화하면 알림이 더 큰 알람 소리와 더 눈에 띄는 알림을 사용합니다. 데스크톱에서는 알림에 응답할 때까지(최대 10분) 벨이 울리고 창이 앞으로 나옵니다. Android에서는 알람 소리가 한 번 재생되며, 앱 알림 설정의 \"Reminders (Alarm)\"에서 변경할 수 있습니다. 중요한 알림에 권장됩니다."
     },
     "SCHEDULE": {
       "HELP": "일정 기능은 계획한 작업이 시간에 따라 어떻게 진행되는지 빠르게 보여 줍니다. 왼쪽 메뉴의 <a href='#/schedule'>'일정'</a>에서 확인할 수 있습니다.",

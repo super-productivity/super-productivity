@@ -2922,7 +2922,7 @@
       "NOTIFY_ON_DUE_DATE": "Zobraziť upozornenia pre úlohy s termínom dnes",
       "TITLE": "Pripomienky",
       "USE_ALARM_STYLE_REMINDERS": "Použiť upozornenia typu alarm (len Android)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Keď je povolené, pripomienky používajú hlasnejšie zvuky alarmu a výraznejšie upozornenia. Odporúča sa pre kritické pripomienky."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Keď je zapnuté, pripomienky používajú hlasnejšie zvuky alarmu a výraznejšie upozornenia. Na počítači zvoní zvonček, kým na pripomienku nezareagujete (najviac 10 minút), a okno sa presunie do popredia. V Androide sa zvuk alarmu prehrá raz; zmeníte ho v nastaveniach upozornení aplikácie v kategórii \"Reminders (Alarm)\". Odporúča sa pre kritické pripomienky."
     },
     "SCHEDULE": {
       "HELP": "The schedule feature should provide you with a quick overview over how your planned tasks play out over time. You can find it in the left hand menu under <a href='#/schedule'>'Schedule'</a>. ",

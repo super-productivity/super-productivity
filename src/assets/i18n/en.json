@@ -2999,7 +2999,7 @@
       "NOTIFY_ON_DUE_DATE": "Show notifications for tasks planned for today",
       "TITLE": "Reminders",
       "USE_ALARM_STYLE_REMINDERS": "Use alarm-style reminders",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "When enabled, reminders use louder alarm sounds and more intrusive notifications. On desktop, a bell rings until you act on the reminder (at most 10 minutes) and the window comes to the front. Recommended for critical reminders."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "When enabled, reminders use louder alarm sounds and more intrusive notifications. On desktop, a bell rings until you act on the reminder (at most 10 minutes) and the window comes to the front. On Android, the alarm sound plays once; change it in the app's notification settings under \"Reminders (Alarm)\". Recommended for critical reminders."
     },
     "SCHEDULE": {
       "HELP": "Shows how your planned tasks play out over time. Open it from <a href='#/schedule'>Schedule</a> in the menu.",

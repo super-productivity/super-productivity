@@ -2923,7 +2923,7 @@
       "NOTIFY_ON_DUE_DATE": "Meldingen tonen voor taken die voor vandaag gepland staan",
       "TITLE": "Herinneringen",
       "USE_ALARM_STYLE_REMINDERS": "Alarm gebruiken bij herinneringen",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Indien ingeschakeld gebruiken herinneringen luidere alarmgeluiden en opdringerigere meldingen. Op desktop rinkelt een bel tot je op de herinnering reageert (maximaal 10 minuten) en komt het venster naar voren. Aanbevolen voor kritieke herinneringen."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Indien ingeschakeld, gebruiken herinneringen luidere alarmgeluiden en opvallendere meldingen. Op de desktop rinkelt een bel tot je op de herinnering reageert (maximaal 10 minuten) en komt het venster naar voren. Op Android speelt het alarmgeluid één keer; je kunt het wijzigen in de meldingsinstellingen van de app onder \"Reminders (Alarm)\". Aanbevolen voor kritieke herinneringen."
     },
     "SCHEDULE": {
       "HELP": "De agendafunctie geeft je een snel overzicht van hoe je geplande taken in de loop van de tijd verlopen. Je vindt hem in het menu aan de linkerkant onder <a href='#/schedule'>'Agenda'</a>.",

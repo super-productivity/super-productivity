@@ -2923,7 +2923,7 @@
       "NOTIFY_ON_DUE_DATE": "Pokaż powiadomienia o zadaniach zaplanowanych na dziś",
       "TITLE": "Przypomnienia",
       "USE_ALARM_STYLE_REMINDERS": "Używaj powiadomień w stylu alarmu (tylko Android)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Po włączeniu przypomnienia używają głośniejszych dźwięków alarmu i bardziej natrętnych powiadomień. Zalecane dla krytycznych przypomnień."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Po włączeniu przypomnienia używają głośniejszych dźwięków alarmu i bardziej natrętnych powiadomień. Na komputerze dzwonek dzwoni, dopóki nie zareagujesz na przypomnienie (maksymalnie 10 minut), a okno przechodzi na pierwszy plan. Na Androidzie dźwięk alarmu odtwarzany jest raz; możesz go zmienić w ustawieniach powiadomień aplikacji w kategorii \"Reminders (Alarm)\". Zalecane dla krytycznych przypomnień."
     },
     "SCHEDULE": {
       "HELP": "Funkcja harmonogramu ma dać Ci lepszy podgląd tego, jak zaplanowane zadania układają się w czasie. Ustawienia znajdziesz w sekcji „Harmonogram”.",
