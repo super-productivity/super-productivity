@@ -404,7 +404,7 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         // +25 min from 11:00 lands on 11:30
         document.dispatchEvent(new MouseEvent('mousemove', { clientY: 150 }));
         expect(component._resizeHeight()).toBe(`${heightAtStart + 60}px`);
-        expect(component.resizeLabel()).toContain('(1h 30m)');
+        expect(component.resizeLabel()).toContain('(1h\u00a030m)');
 
         // +20 min lands on 11:15
         document.dispatchEvent(new MouseEvent('mousemove', { clientY: 140 }));
