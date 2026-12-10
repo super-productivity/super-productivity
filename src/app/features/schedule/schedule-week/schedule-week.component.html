@@ -182,10 +182,7 @@
     }
   }
 
-  @if (
-    (!isTaskDragActive() || isCtrlPressed()) && newTaskPlaceholder();
-    as newTaskPlaceholder
-  ) {
+  @if (shownNewTaskPlaceholder(); as newTaskPlaceholder) {
     <create-task-placeholder
       [isEditMode]="isCreateTaskActive()"
       [time]="newTaskPlaceholder.time"
@@ -193,7 +190,6 @@
       [durationMs]="newTaskPlaceholder.durationMs"
       (editEnd)="isCreateTaskActive.set(false); this.newTaskPlaceholder.set(null)"
       [style]="newTaskPlaceholder.style"
-      [style.opacity]="isCtrlPressed() || isCreateDragActive() ? 1 : null"
     >
     </create-task-placeholder>
   }
