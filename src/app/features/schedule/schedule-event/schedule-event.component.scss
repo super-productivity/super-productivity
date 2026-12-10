@@ -628,14 +628,19 @@
 }
 
 // The new time of a block being moved or resized: a tab on its top edge in
-// the block's own border and fill, like the create placeholder's time.
+// the block's own border and fill, like the create placeholder's time. It is
+// never wider than the block: in a narrow one it wraps onto more lines.
 .time-tab {
   position: absolute;
   bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin-inline: auto;
+  box-sizing: border-box;
   z-index: 1;
-  padding: 1px 12px;
+  // Narrows with the block (the host is the size container).
+  padding: 1px clamp(4px, 6cqi, 12px);
   border: 2px solid;
   border-color: inherit;
   border-bottom: 0;
@@ -645,7 +650,10 @@
   color: inherit;
   font-size: 13px;
   font-weight: bold;
-  white-space: nowrap;
+  line-height: 1.2;
+  text-align: center;
+  // Breaks inside a word only if the block is narrower than it.
+  overflow-wrap: anywhere;
   pointer-events: none;
 }
 
