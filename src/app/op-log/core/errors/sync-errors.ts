@@ -1,4 +1,3 @@
-import { IValidation } from 'typia';
 import type {
   SyncFileHeadShape,
   SyncFilePrefixInvalidPrefixDetails,
@@ -39,32 +38,6 @@ export {
 
 export const extractErrorMessage = packageExtractErrorMessage;
 
-const getValidationErrors = (
-  validationResult?: IValidation<unknown>,
-): IValidation.IError[] | undefined => {
-  if (
-    validationResult &&
-    typeof validationResult === 'object' &&
-    'errors' in validationResult &&
-    Array.isArray(validationResult.errors)
-  ) {
-    return validationResult.errors as IValidation.IError[];
-  }
-  return undefined;
-};
-
-/**
- * Typia's IError carries the offending `value` — a task title, note body,
- * project name. `additionalLog` on the classes below renders into the global
- * error alert and the prefilled GitHub issue body, so keep only the
- * schema-derived parts (rule: never log user content). `path`/`expected` are
- * what a maintainer needs to locate the failing field anyway.
- */
-const stripValidationErrorValues = (
-  errors: IValidation.IError[],
-): { path: string; expected: string }[] =>
-  errors.map((e) => ({ path: e.path, expected: e.expected }));
-
 // AdditionalLogErrorBase is provided by @sp/sync-providers (without the
 // previous constructor-time logging side effect). The remaining app-only
 // errors below extend it; they MUST log at the catch site via
@@ -79,10 +52,6 @@ export class ImpossibleError extends Error {
 }
 
 // --------------OTHER SYNC ERRORS--------------
-export class NoSyncProviderSetError extends Error {
-  override name = 'NoSyncProviderSetError';
-}
-
 /**
  * Thrown when file-based sync detects local unsynced changes that would be
  * lost if remote snapshot is applied. Caught by SyncWrapperService to show
@@ -123,14 +92,6 @@ export class OwnUploadsMissingConflictError extends LocalDataConflictError {
   override readonly conflictReason = ConflictReason.OwnUploadsMissing;
 }
 
-export class SyncAlreadyInProgressError extends Error {
-  override name = 'SyncAlreadyInProgressError';
-
-  constructor() {
-    super('Sync already in progress');
-  }
-}
-
 export class LockAcquisitionTimeoutError extends Error {
   override name = 'LockAcquisitionTimeoutError';
 
@@ -158,10 +119,6 @@ export class OperationWriteCutoffError extends Error {
       `Operation write cutoff not reached after ${attempts} attempts — continuous dispatch activity. Try again.`,
     );
   }
-}
-
-export class UnknownSyncStateError extends Error {
-  override name = 'UnknownSyncStateError';
 }
 
 export class ForceUploadFailedError extends Error {
@@ -406,68 +363,6 @@ export class JsonParseError extends Error {
 }
 
 // --------------MODEL AND DB ERRORS--------------
-export class ClientIdNotFoundError extends Error {
-  override name = 'ClientIdNotFoundError';
-}
-
-export class DBNotInitializedError extends Error {
-  override name = 'DBNotInitializedError';
-}
-
-export class InvalidMetaError extends AdditionalLogErrorBase {
-  override name = 'InvalidMetaError';
-}
-
-export class ModelIdWithoutCtrlError extends AdditionalLogErrorBase {
-  override name = 'ModelIdWithoutCtrlError';
-}
-
-export class ModelMigrationError extends AdditionalLogErrorBase {
-  override name = 'ModelMigrationError';
-}
-
-export class CanNotMigrateMajorDownError extends AdditionalLogErrorBase {
-  override name = 'CanNotMigrateMajorDownError';
-}
-
-export class ModelRepairError extends AdditionalLogErrorBase {
-  override name = 'ModelRepairError';
-}
-
-export class InvalidModelCfgError extends AdditionalLogErrorBase {
-  override name = 'InvalidModelCfgError';
-}
-
-export class InvalidSyncProviderError extends Error {
-  override name = 'InvalidSyncProviderError';
-}
-
-export class ModelValidationError extends Error {
-  override name = 'ModelValidationError';
-  additionalLog?: string;
-
-  constructor(params: {
-    id: string;
-    data: unknown;
-    validationResult?: IValidation<unknown>;
-    e?: unknown;
-  }) {
-    super('ModelValidationError');
-
-    if (params.validationResult) {
-      try {
-        const errors = getValidationErrors(params.validationResult);
-        if (errors) {
-          const str = JSON.stringify(stripValidationErrorValues(errors));
-          this.additionalLog = `Model: ${params.id}, Errors: ${str.substring(0, 400)}`;
-        }
-      } catch {
-        // Ignore stringification errors
-      }
-    }
-  }
-}
-
 /**
  * A backup import refused because its data is invalid and repair cannot fix it,
  * so importing would persist and broadcast state every client rejects (#8279).
@@ -478,43 +373,6 @@ export class BackupRepairFailedError extends Error {
 
   constructor() {
     super('Data validation failed and repair not possible');
-  }
-}
-
-export class DataValidationFailedError extends Error {
-  override name = 'DataValidationFailedError';
-  additionalLog?: string;
-
-  constructor(validationResult: IValidation<unknown>) {
-    const errorSummary = DataValidationFailedError._buildErrorSummary(validationResult);
-    super(errorSummary);
-
-    try {
-      const errors = getValidationErrors(validationResult);
-      if (errors) {
-        const str = JSON.stringify(stripValidationErrorValues(errors));
-        this.additionalLog = str.substring(0, 400);
-      }
-    } catch {
-      // Ignore stringification errors
-    }
-  }
-
-  private static _buildErrorSummary(validationResult: IValidation<unknown>): string {
-    try {
-      const errors = getValidationErrors(validationResult);
-      if (errors) {
-        const paths = errors
-          .slice(0, 3)
-          .map((e) => e.path)
-          .join(', ');
-        const suffix = errors.length > 3 ? ` (+${errors.length - 3} more)` : '';
-        return `Validation failed at: ${paths}${suffix}`;
-      }
-    } catch {
-      // Fall through to default message
-    }
-    return 'Data validation failed';
   }
 }
 
@@ -542,22 +400,6 @@ export class InvalidFilePrefixError extends AdditionalLogErrorBase {
     });
     this.headShape = details.headShape;
   }
-}
-
-export class DataRepairNotPossibleError extends AdditionalLogErrorBase {
-  override name = 'DataRepairNotPossibleError';
-}
-
-export class NoRepairFunctionProvidedError extends Error {
-  override name = 'NoRepairFunctionProvidedError';
-}
-
-export class NoValidateFunctionProvidedError extends Error {
-  override name = 'NoValidateFunctionProvidedError';
-}
-
-export class BackupImportFailedError extends AdditionalLogErrorBase {
-  override name = 'BackupImportFailedError';
 }
 
 // Re-export from @sp/sync-core (the canonical definition). Must remain a

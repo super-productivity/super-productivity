@@ -72,7 +72,7 @@
         <div class="add-btn-wrapper">
           <button
             #addSubTaskBtn
-            (click)="addSubTask()"
+            (click)="onAddSubTaskBtnClick()"
             mat-button
           >
             <mat-icon>add</mat-icon>
@@ -320,43 +320,63 @@
       </ng-container>
     </task-detail-item>
   }
-  @if (!hasAttachments()) {
+  @if (isTagRowShown()) {
     <task-detail-item
+      #tagEditDetailItemElRef
       (collapseParent)="collapseParent()"
-      (editActionTriggered)="addAttachment()"
       (keyPress)="onItemKeyPress($event)"
-      [matTooltip]="pasteImageHintKey | translate"
-      [inputIcon]="'add'"
-      class="input-item"
-      matTooltipPosition="above"
+      (editActionTriggered)="tagEditElRef.focusInput()"
+      type="fullSizeInput"
+      class="input-item --estimate"
     >
       <ng-container input-title>
-        <mat-icon>attachment</mat-icon>
-        <span>{{ T.F.TASK.ADDITIONAL_INFO.ADD_ATTACHMENT | translate }}</span>
+        <mat-icon>label</mat-icon>
       </ng-container>
-      <ng-container input-value></ng-container>
+      <ng-container input-value>
+        <tag-edit
+          #tagEditElRef
+          [task]="task()"
+          [tagIds]="task().tagIds || []"
+          (escapePress)="tagEditDetailItemElRef.focusEl()"
+        ></tag-edit>
+      </ng-container>
     </task-detail-item>
   }
-  <task-detail-item
-    #tagEditDetailItemElRef
-    (collapseParent)="collapseParent()"
-    (keyPress)="onItemKeyPress($event)"
-    (editActionTriggered)="tagEditElRef.focusInput()"
-    type="fullSizeInput"
-    class="input-item --estimate"
-  >
-    <ng-container input-title>
-      <mat-icon>label</mat-icon>
-    </ng-container>
-    <ng-container input-value>
-      <tag-edit
-        #tagEditElRef
-        [task]="task()"
-        [tagIds]="task().tagIds || []"
-        (escapePress)="tagEditDetailItemElRef.focusEl()"
-      ></tag-edit>
-    </ng-container>
-  </task-detail-item>
+
+  <!-- Links and tags share one line of chips while empty; filling one shows
+       its full row above instead. -->
+  @if (!hasAttachments() || !isTagRowShown()) {
+    <div class="unset-fields">
+      @if (!hasAttachments()) {
+        <task-detail-item
+          type="chip"
+          (collapseParent)="collapseParent()"
+          (editActionTriggered)="addAttachment()"
+          (keyPress)="onItemKeyPress($event)"
+          [matTooltip]="pasteImageHintKey | translate"
+          matTooltipPosition="above"
+        >
+          <ng-container chip-label>
+            <mat-icon>attachment</mat-icon>
+            <span>{{ T.F.TASK.ADDITIONAL_INFO.ADD_ATTACHMENT | translate }}</span>
+          </ng-container>
+        </task-detail-item>
+      }
+      @if (!isTagRowShown()) {
+        <task-detail-item
+          type="chip"
+          (collapseParent)="collapseParent()"
+          (editActionTriggered)="openTagRow()"
+          (keyPress)="onItemKeyPress($event)"
+        >
+          <ng-container chip-label>
+            <mat-icon>label</mat-icon>
+            <span>{{ T.F.TAG.D_EDIT.LABEL | translate }}</span>
+          </ng-container>
+        </task-detail-item>
+      }
+    </div>
+  }
 
   <div class="date-info">
     <div
@@ -386,6 +406,30 @@
       </div>
     }
   </div>
+
+  @for (block of pluginTaskDetailBlocks(); track block.key) {
+    <task-detail-item
+      type="panel"
+      #blockItem
+      (collapseParent)="collapseParent()"
+      (keyPress)="onItemKeyPress($event)"
+    >
+      <ng-container panel-header>
+        <mat-icon class="panel-header-icon">extension</mat-icon>
+        <span>{{ block.label }}</span>
+      </ng-container>
+      <ng-container panel-content>
+        @if (blockItem.expanded) {
+          <plugin-index
+            class="plugin-task-detail-block"
+            [directPluginId]="block.pluginId"
+            [taskDetailContext]="{ taskId: block.taskId, blockId: block.id }"
+            [showFullUI]="false"
+          ></plugin-index>
+        }
+      </ng-container>
+    </task-detail-item>
+  }
 </div>
 
 @if (panelState.isDragOver()) {

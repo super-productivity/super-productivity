@@ -5,9 +5,9 @@ import { mapTo } from 'rxjs/operators';
 import { DroidLog } from '../../core/log';
 
 /**
- * A notification tap from native. Deadline taps arrive as an object (native
- * pushes it as a JS object literal, the pull queue as JSON); all other taps
- * stay a plain task id so older bundles keep handling them.
+ * A notification tap from native. Deadline and due-day taps arrive as an object
+ * (native pushes it as a JS object literal, the pull queue as JSON); task
+ * reminder taps stay a plain task id so older bundles keep handling them.
  */
 export type AndroidReminderTap = string | { taskId: string; reminderType?: string };
 
@@ -167,8 +167,13 @@ export interface AndroidInterface {
   // Delete one capture after its task is persisted. Returns false on failure.
   acknowledgeCapture?(id: string): boolean;
 
-  // Widget done queue - get pending done-state changes from the home screen
-  // widget as a JSON object string `{taskId: targetIsDone}` and clear the queue
+  // Widget done queue - pending done-state changes from the home screen widget
+  // as a JSON object string `{taskId: targetIsDone}`. Read with peek, then ack
+  // that read once its ops are written; native keeps the taps until then.
+  peekWidgetDoneQueue?(): string | null;
+  ackWidgetDoneQueue?(ackedJson: string): void;
+  // Get-and-clear read of the same queue, for a native shell without peek/ack
+  // (legacy online-mode installs load this web app into an older APK).
   getWidgetDoneQueue?(): string | null;
 
   // Project ID selected by the most recent project-widget tap (header or row)
@@ -210,7 +215,7 @@ export interface AndroidInterface {
   getReminderSnoozeQueue?(): string | null;
 
   // Contentless "drain now" signal after a widget done-checkbox tap while the app
-  // is alive; the queued IDs are always pulled via getWidgetDoneQueue() (startup
+  // is alive; the queued IDs are always pulled via peekWidgetDoneQueue() (startup
   // and resume drains are triggered by the effect itself and onResume$)
   onWidgetDoneDrainRequest$: Subject<void>;
 
@@ -349,6 +354,17 @@ if (IS_ANDROID_WEB_VIEW) {
 
   // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
   DroidLog.log('Android Web View interfaces initialized', androidInterface);
+
+  // Native stores each tap for a cold start and also pushes it to a running app.
+  // Drop the stored copy as soon as a tap arrives either way, so neither the
+  // resume drain nor the next cold start delivers the same tap again.
+  androidInterface.onReminderTap$.subscribe(() => {
+    try {
+      androidInterface.getReminderTapQueue?.();
+    } catch (e) {
+      DroidLog.err('Failed to clear reminder tap queue', e);
+    }
+  });
 
   // Pull-based: retrieve queued tap task ID from notification tap (cold start)
   try {

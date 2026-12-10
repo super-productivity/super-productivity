@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Vyn \"{{title}}\" skapades"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Kategori att filtrera frågor för (lämna tom för ingen)",
-        "CALDAV_PASSWORD": "Ditt CalDav-lösenord",
-        "CALDAV_RESOURCE": "Namnet på CalDav-resursen (kalendern)",
-        "CALDAV_URL": "CalDav-URL (grund-URL:en)",
-        "CALDAV_USER": "Ditt CalDav-användarnamn",
-        "IS_ADD_SUB_TASKS": "Importera även deluppgifter när en uppgift läggs till",
-        "POLL_INTERVAL_MINUTES": "Hämtningsintervall (minuter)",
-        "TWO_WAY_SYNC_BOTH": "Båda (dubbelriktad)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Skapa en CalDAV-uppgift för varje ny uppgift i standardprojektet",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Kräver ett \"Standardprojekt för Super Productivity\" (Avancerad konfiguration). Bara huvuduppgifter som du lägger till där; deluppgifter, upprepade uppgifter och uppgifter som lagts till från ett ärende förblir lokala. Om ett kategorifilter är inställt får den nya CalDAV-uppgiften den kategorin.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Radera CalDAV-uppgiften när den länkade uppgiften raderas",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Bara uppgifter som raderats i Super Productivity. En enskild uppgift raderas på servern när ångra-perioden har gått ut; flera markerade uppgifter direkt när du bekräftar.",
-        "TWO_WAY_SYNC_NOTES": "Synkroniseringsriktning för anteckningar/beskrivning",
-        "TWO_WAY_SYNC_OFF": "Av",
-        "TWO_WAY_SYNC_PULL_ONLY": "Endast hämta (läs från CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Endast skicka (skriv till CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Tvåvägssynkronisering (experimentell)",
-        "TWO_WAY_SYNC_STATUS": "Synkroniseringsriktning för status",
-        "TWO_WAY_SYNC_TITLE": "Synkroniseringsriktning för titel"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Här kan du konfigurera SuperProductivity till att lista icke slutförda CalDav-uppgifter för ett specifikt projekt på panelen för uppgiftsskapande i den dagliga planeringsvyn. De kommer att listas som förslag och kommer att länka till uppgiften samt mer information om den.</p> <p>Dessutom kan du automatiskt lägga till och synkronisera alla icke slutförda uppgifter med din lista med eftersläpande uppgifter.</p><p>För att det ska fungera med Nextcloud i webbappen kan du behöva vitlista \"https://app.super-productivity.com\" via Nextcloud-appen <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Beskrivning",
-        "LABELS": "Etiketter",
-        "MARK_AS_CHECKED": "Markera som kontrollerad",
-        "STATUS": "Status",
-        "SUMMARY": "Sammanfattning"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: Kunde inte hitta kalendern \"{{calendarName}}\"",
-        "CALENDAR_READ_ONLY": "CalDav: Kalendern \"{{calendarName}}\" är skrivskyddad",
-        "ISSUE_NOT_FOUND": "CalDav: Ärendet \"{{issueId}}\" verkar ha raderats på servern."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Lägg till som uppgift",
@@ -365,7 +327,6 @@
     "DROPBOX": {
       "S": {
         "OFFLINE": "Dropbox: Kan inte synkronisera, eftersom du är offline",
-        "SYNC_ERROR": "Dropbox: Fel vid synkronisering",
         "UNABLE_TO_GENERATE_PKCE_CHALLENGE": "Dropbox: Det går inte att generera PKCE-utmaning."
       }
     },
@@ -515,7 +476,6 @@
         "ASSIGNEE": "Mottagare",
         "AT": "vid",
         "ATTACHMENTS": "Bilagor",
-        "AUTHOR": "Författare",
         "CATEGORY": "Kategori",
         "COMPONENTS": "Komponenter",
         "DESCRIPTION": "Beskrivning",
@@ -532,12 +492,11 @@
         "STORY_POINTS": "Berättelsepoäng",
         "SUB_TASKS": "Deluppgifter",
         "SUMMARY": "Sammanfattning",
-        "TIME_SPENT": "Tid som spenderats",
-        "TYPE": "Typ",
         "VERSION": "Version",
         "WORKLOG": "Arbetslogg"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Ställ in fråga {{issueKey}} till <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Automatiskt skapande av ärende misslyckades: {{errorMsg}}",
         "CONNECTION_FAILED": "Anslutning misslyckades",
         "CONNECTION_FAILED_WITH_ERROR": "Anslutningen misslyckades: {{errorMsg}}",
@@ -612,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "Att skicka",
         "TITLE": "{{providerName}}: Skicka tid för dagen",
         "TOTAL_MSG": "Totalt att skicka: <em>{{totalTime}}</em> (ärenden: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Välj status som ska tilldelas",
+        "CURRENT_ASSIGNEE": "Nuvarande uppdragstagare:",
+        "CURRENT_STATUS": "Nuvarande status:",
+        "SUBMIT": "Uppdatera status",
+        "TASK_NAME": "Uppgiftsnamn:",
+        "TITLE": "{{providerName}}: Uppdatera status"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Aktivitet",
@@ -701,20 +668,7 @@
         "ALT_PUBLIC_LINK_HOST": "Alternativ värd för Jira-länkar (t.ex. publik URL när API-värden skiljer sig; sökvägsprefix tillåts)"
       },
       "FORM_SECTION": {
-        "ADV_CFG": "Avancerad konfiguration",
-        "HELP_ARR": {
-          "H1": "Grundläggande konfiguration",
-          "H2": "Inställningar för arbetslogg",
-          "H3": "Standardövergångar",
-          "P1_1": "Ange ett inloggningsnamn (finns på din profilsida) och en <a target=\"_blank\" href=\"https://confluence.atlassian.com/cloud/api-tokens-938839638.html\" target=\"_blank\">API-token</a> eller lösenord om du av någon anledning inte kan generera en. Observera att nyare versioner av Jira ibland endast fungerar med token. ",
-          "P1_2": "Du måste också ange en JQL-fråga som används för förslagen om att lägga till uppgifter från Jira. Om du behöver hjälp, kolla in den här länken <a target=\"_blank\" href=\"https://confluence.atlassian.com/jirasoftwarecloud/advanced-searching -764478330.html\" target=\"_blank\">https://confluence.atlassian.com/jirasoftwarecloud/advanced-searching-764478330.html</a>.",
-          "P1_3": "Du kan också konfigurera om du vill importera alla nya ärenden som anges av en anpassad JQL-fråga automatiskt (t.ex. varje gång du besöker planeringsvyn).",
-          "P1_4": "Ett annat alternativ är \"Kontrollera om aktuell biljett är tilldelad till aktuell användare\". Om detta alternativ är aktiverat och du startar, kommer en kontroll att göras om du för närvarande är tilldelad den biljetten på Jira. Om så inte är fallet visas en dialogruta där du kan välja att tilldela biljetten till dig själv.",
-          "P2_1": "Det finns flera alternativ för att bestämma när och hur du vill skicka in en arbetslogg. Om du aktiverar <em>'Öppna arbetsloggdialogrutan för att lägga till en arbetslogg i Jira när uppgiften är klar'</em> öppnas en dialogruta där du kan lägga till en arbetslogg varje gång du markerar en Jira-uppgift som klar. Tänk på att arbetsloggar läggs till ovanpå allt som hittills har spårats. Om du markerar en uppgift som klar för andra gången kanske du inte vill skicka in den totala arbetstiden för uppgiften igen.",
-          "P2_2": "<em>'Öppna arbetsloggdialogrutan när deluppgiften är klar, men inte för uppgifter med deluppgifter'</em> öppnar en arbetsloggdialogruta varje gång du markerar en deluppgift i ett Jira-ärende som klar. Eftersom du redan spårar din tid via deluppgifterna öppnas ingen dialogruta när du markerar själva Jira-uppgiften som klar.",
-          "P2_3": "<em>'Skicka uppdateringar till arbetsloggen automatiskt utan dialogruta'</em> gör precis vad det säger. Eftersom det inte rekommenderas att markera en uppgift som klar flera gånger, eftersom det leder till att hela arbetstiden spåras två gånger.",
-          "P3_1": "Här kan du konfigurera om dina standardövergångar. Jira möjliggör en bred konfiguration av övergångar som vanligtvis aktiveras som olika kolumner på din Jira agile-tavla. Vi kan inte göra antaganden om var och när dina uppgifter ska övergå, utan du måste ställa in det manuellt."
-        }
+        "ADV_CFG": "Avancerad konfiguration"
       },
       "ISSUE_CONTENT": {
         "ASSIGNEE": "Mottagare",
@@ -883,77 +837,6 @@
         "NOTE_ADDED": "Anteckning sparad"
       }
     },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Öppna alltid dialogruta",
-        "DO_NOT": "Gör ingen övergång",
-        "DONE": "Status för slutförande av uppgift",
-        "ENABLE": "Aktivera Openproject-integration",
-        "ENABLE_TRANSITIONS": "Aktivera övergångshantering",
-        "IN_PROGRESS": "Status för start av uppgift",
-        "OPEN": "Status för pausad uppgift",
-        "PROGRESS_ON_SAVE": "Standardförlopp vid sparande",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Välj ärende för att ladda tillgängliga övergångar",
-        "TRANSITION": "Hantering av övergångar"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Aktivitet",
-        "CURRENTLY_LOGGED": "För närvarande loggad tid: ",
-        "INVALID_DATE": "Det angivna värdet är inte ett datum!",
-        "POST_TIME": "Publiceringstid",
-        "STARTED": "Startad",
-        "SUBMIT_TIME_FOR": "Skicka in tid till OpenProject för",
-        "TIME_SPENT": "Använd tid",
-        "TITLE": "OpenProject: Skicka in arbetslogg"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Välj status som ska tilldelas",
-        "CURRENT_ASSIGNEE": "Nuvarande uppdragstagare:",
-        "CURRENT_STATUS": "Nuvarande status:",
-        "PERCENTAGE_DONE": "Framsteg:",
-        "TASK_NAME": "Uppgiftsnamn:",
-        "TITLE": "OpenProject: Uppdatera status"
-      },
-      "FORM": {
-        "FILTER_USER": "Filtrera användarnamn",
-        "HOST": "Värd (t.ex.: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Visa dialogrutan för tidrapportering för att rapportera till OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Kräver att tidsregistreringsmodulen är aktiverad för OpenProject-projektet.",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Visa dialogrutan för tidsspårning när deluppgifter är slutförda",
-        "PROJECT_ID": "Projekt ID",
-        "PROJECT_ID_DESCRIPTION": "Finns som en del av webbadressen när du visar projektet i webbläsaren.",
-        "SCOPE": "Omfattning",
-        "SCOPE_ALL": "Alla",
-        "SCOPE_ASSIGNED": "Tilldelad mig",
-        "SCOPE_CREATED": "Skapad av mig",
-        "TOKEN": "Åtkomsttoken"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Här kan du konfigurera SuperProductivity så att öppna OpenProject-arbetspaket listas. Observera att för att detta ska fungera i webbläsaren måste du troligen konfigurera CORS för din OpenProject-server, för att tillåta åtkomst från app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Mottagare",
-        "ATTACHMENTS": "Bilagor",
-        "DESCRIPTION": "Beskrivning",
-        "MARK_AS_CHECKED": "Markera uppdateringar som kontrollerade",
-        "STATUS": "Status",
-        "SUMMARY": "Sammanfattning",
-        "TYPE": "Typ",
-        "UPLOAD_ATTACHMENT": "Ladda upp till uppgift"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "arbetspaket",
-        "ISSUES_STR": "arbetspaket"
-      },
-      "S": {
-        "ERR_NO_FILE": "Ingen fil vald",
-        "ERR_UNKNOWN": "OpenProject: Okänt fel {{statusCode}} {{errorMsg}}. Är CORS korrekt konfigurerat för servern?",
-        "POST_TIME_SUCCESS": "OpenProject: Tidrapportering för {{issueTitle}} har skapats.",
-        "TRANSITION": "OpenProject: Ställ in fråga \"{{issueKey}}\" till \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Ställ in fråga {{issueKey}} till <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Övergångar laddade. Använd valen nedan för att tilldela dem"
-      }
-    },
     "PLANNER": {
       "D": {
         "ADD_PLANNED": {
@@ -1032,7 +915,6 @@
       "FORM_THEME": {
         "D_BACKGROUND_IMAGE_BLUR": "Justera det här värdet för att göra bakgrundsbilden oskarp. Standardvärdet är 0px.",
         "D_BACKGROUND_OVERLAY_OPACITY": "Justera detta värde för att göra bakgrunden mer eller mindre genomskinlig. Standard är 20 %.",
-        "HELP": "Temainställningar för ditt projekt.",
         "L_BACKGROUND_IMAGE_BLUR": "Oskärpa för bakgrundsbild",
         "L_BACKGROUND_IMAGE_DARK": "URL för bakgrundsbild (mörkt tema)",
         "L_BACKGROUND_IMAGE_LIGHT": "URL för bakgrundsbild (ljust tema)",
@@ -1764,7 +1646,6 @@
         "RESTORE_SUCCESS": "Data återställd",
         "SERVER_MIGRATION_VALIDATION_FAILED": "Kunde inte migrera data till servern – lokal datavalidering misslyckades. Försök importera en säkerhetskopia.",
         "SPLIT_FORMAT_ENABLE_SETTING": "Den här synkroniseringsmappen har uppgraderats till formatet med separata filer. Aktivera Kirurgisk synkronisering i synkroniseringsinställningarna för att fortsätta.",
-        "STORAGE_QUOTA_EXCEEDED": "Synkroniseringsserverns lagring är full. Dina ändringar synkroniseras INTE! Arkivera gamla uppgifter eller uppgradera din plan.",
         "STORAGE_RECOVERED_AFTER_COMPACTION": "Lagringsutrymmet var lågt. Gamla data rensade.",
         "SUCCESS_DOWNLOAD": "Synkroniserade data från fjärrplats",
         "SUCCESS_VIA_BUTTON": "Data synkroniserad",

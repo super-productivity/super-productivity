@@ -13,60 +13,66 @@
           [tooltip]="T.F.METRIC.CMP.SHARE_STATS | translate"
         />
       </div>
-      <!--  <h2>Basic Metrics</h2>-->
-      <p>
-        <i
-          >{{ sm.start | localeDate: 'shortDate' : undefined : locale() }} –
-          {{ sm.end | localeDate: 'shortDate' : undefined : locale() }}</i
-        >
-      </p>
-      <div class="material-table">
-        <table>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.TIME_SPENT | translate }}</th>
-            <td>{{ sm.timeSpent | msToString }}</td>
-          </tr>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.TIME_ESTIMATED | translate }}</th>
-            <td>{{ sm.timeEstimate | msToString }}</td>
-          </tr>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.TASKS_DONE_CREATED | translate }}</th>
-            <td>{{ sm.nrOfCompletedTasks }} / {{ sm.nrOfAllTasks }}</td>
-          </tr>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.DAYS_WORKED | translate }}</th>
-            <td>{{ sm.daysWorked }}</td>
-          </tr>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.AVG_TASKS_PER_DAY_WORKED | translate }}</th>
-            <td>{{ sm.avgTasksPerDay | number: '1.0-1' }}</td>
-          </tr>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.AVG_BREAKS_PER_DAY | translate }}</th>
-            <td>{{ sm.avgBreakNr | number: '1.0-1' }}</td>
-          </tr>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.AVG_TIME_SPENT_PER_DAY | translate }}</th>
-            <td>{{ sm.avgTimeSpentOnDay | msToString }}</td>
-          </tr>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.AVG_TIME_SPENT_PER_TASK | translate }}</th>
-            <td>{{ sm.avgTimeSpentOnTask | msToString }}</td>
-          </tr>
-          <tr>
-            <th>
-              {{ T.F.METRIC.CMP.AVG_TIME_SPENT_PER_TASK | translate }}
-              <br />{{ T.F.METRIC.CMP.COUNTING_SUBTASKS | translate }}
-            </th>
-            <td>{{ sm.avgTimeSpentOnTaskIncludingSubTasks | msToString }}</td>
-          </tr>
-          <tr>
-            <th>{{ T.F.METRIC.CMP.AVG_TIME_SPENT_ON_BREAKS | translate }}</th>
-            <td>{{ sm.avgBreakTime | msToString }}</td>
-          </tr>
-        </table>
-      </div>
+      @if (!sm.timeSpent) {
+        <p>{{ T.F.WORKLOG.CMP.NO_TIME_RECORDED | translate }}</p>
+      }
+      <!-- tasks without tracked time still give meaningful counts -->
+      @if (sm.timeSpent || sm.nrOfAllTasks) {
+        <!--  <h2>Basic Metrics</h2>-->
+        <p>
+          <i
+            >{{ sm.start | localeDate: 'shortDate' : undefined : locale() }} –
+            {{ sm.end | localeDate: 'shortDate' : undefined : locale() }}</i
+          >
+        </p>
+        <div class="material-table">
+          <table>
+            <tr>
+              <th>{{ T.F.METRIC.CMP.TIME_SPENT | translate }}</th>
+              <td>{{ sm.timeSpent | msToString }}</td>
+            </tr>
+            <tr>
+              <th>{{ T.F.METRIC.CMP.TIME_ESTIMATED | translate }}</th>
+              <td>{{ sm.timeEstimate | msToString }}</td>
+            </tr>
+            <tr>
+              <th>{{ T.F.METRIC.CMP.TASKS_DONE_CREATED | translate }}</th>
+              <td>{{ sm.nrOfCompletedTasks }} / {{ sm.nrOfAllTasks }}</td>
+            </tr>
+            <tr>
+              <th>{{ T.F.METRIC.CMP.DAYS_WORKED | translate }}</th>
+              <td>{{ sm.daysWorked }}</td>
+            </tr>
+            <tr>
+              <th>{{ T.F.METRIC.CMP.AVG_TASKS_PER_DAY_WORKED | translate }}</th>
+              <td>{{ sm.avgTasksPerDay | number: '1.0-1' }}</td>
+            </tr>
+            <tr>
+              <th>{{ T.F.METRIC.CMP.AVG_BREAKS_PER_DAY | translate }}</th>
+              <td>{{ sm.avgBreakNr | number: '1.0-1' }}</td>
+            </tr>
+            <tr>
+              <th>{{ T.F.METRIC.CMP.AVG_TIME_SPENT_PER_DAY | translate }}</th>
+              <td>{{ sm.avgTimeSpentOnDay | msToString }}</td>
+            </tr>
+            <tr>
+              <th>{{ T.F.METRIC.CMP.AVG_TIME_SPENT_PER_TASK | translate }}</th>
+              <td>{{ sm.avgTimeSpentOnTask | msToString }}</td>
+            </tr>
+            <tr>
+              <th>
+                {{ T.F.METRIC.CMP.AVG_TIME_SPENT_PER_TASK | translate }}
+                <br />{{ T.F.METRIC.CMP.COUNTING_SUBTASKS | translate }}
+              </th>
+              <td>{{ sm.avgTimeSpentOnTaskIncludingSubTasks | msToString }}</td>
+            </tr>
+            <tr>
+              <th>{{ T.F.METRIC.CMP.AVG_TIME_SPENT_ON_BREAKS | translate }}</th>
+              <td>{{ sm.avgBreakTime | msToString }}</td>
+            </tr>
+          </table>
+        </div>
+      }
     </section>
   }
 

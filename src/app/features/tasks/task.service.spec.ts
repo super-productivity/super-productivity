@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { ScannedActionsSubject } from '@ngrx/store';
 import { TaskService } from './task.service';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { WorkContextService } from '../work-context/work-context.service';
@@ -21,17 +22,19 @@ import {
   moveSubTaskToTop,
   moveSubTaskToBottom,
 } from './store/task.actions';
-import { TaskDetailTargetPanel, TaskReminderOptionId } from './task.model';
+import { TaskDetailTargetPanel } from './task.model';
 import { TODAY_TAG } from '../tag/tag.const';
 import { INBOX_PROJECT } from '../project/project.const';
 import { signal } from '@angular/core';
 import { DeletedTaskIssueSidecarService } from '../issue/two-way-sync/deleted-task-issue-sidecar.service';
 import { TaskTimeSyncService } from './task-time-sync.service';
 import { selectTaskEntities } from './store/task.selectors';
+import { RepeatSeriesOfferService } from '../task-repeat-cfg/repeat-series-offer.service';
 
 describe('TaskService', () => {
   let service: TaskService;
   let store: MockStore;
+  let repeatSeriesOfferSpy: jasmine.SpyObj<RepeatSeriesOfferService>;
   let deletedTaskIssueSidecar: DeletedTaskIssueSidecarService;
   let taskTimeSync: TaskTimeSyncService;
   let tickSubject: Subject<{ duration: number; date: string }>;
@@ -65,7 +68,6 @@ describe('TaskService', () => {
       undoneTaskIds$: of([]),
       undoneBacklogTaskIds$: of([]),
       startableTasksForActiveContext$: of([]),
-      startableTasksForActiveContext: signal([]),
       activeWorkContext$: of({
         id: 'test-project',
         type: WorkContextType.PROJECT,
@@ -122,9 +124,14 @@ describe('TaskService', () => {
       isDataImportInProgress$: of(false),
     });
 
+    repeatSeriesOfferSpy = jasmine.createSpyObj('RepeatSeriesOfferService', [
+      'offerTagChange',
+    ]);
+
     TestBed.configureTestingModule({
       providers: [
         TaskService,
+        ScannedActionsSubject,
         provideMockStore({
           initialState: {
             tasks: {
@@ -152,6 +159,7 @@ describe('TaskService', () => {
         { provide: GlobalConfigService, useValue: globalConfigServiceSpy },
         { provide: TaskFocusService, useValue: taskFocusServiceSpy },
         { provide: ImexViewService, useValue: imexViewServiceSpy },
+        { provide: RepeatSeriesOfferService, useValue: repeatSeriesOfferSpy },
       ],
     });
 
@@ -469,6 +477,41 @@ describe('TaskService', () => {
         }),
       );
     });
+
+    it('should offer the edit to the repeat series before dispatching', () => {
+      const task = createMockTask('task-1');
+      repeatSeriesOfferSpy.offerTagChange.and.callFake(() =>
+        expect(store.dispatch).not.toHaveBeenCalled(),
+      );
+
+      service.updateTags(task, ['tag-1']);
+
+      expect(repeatSeriesOfferSpy.offerTagChange).toHaveBeenCalledOnceWith(task, [
+        'tag-1',
+      ]);
+    });
+  });
+
+  describe('moveToCurrentWorkContext', () => {
+    // a move, not a tag edit of the occurrence
+    it('should retag without offering to the repeat series', () => {
+      const workContextService = TestBed.inject(WorkContextService);
+      const getter = (
+        prop: 'activeWorkContextType' | 'activeWorkContextId',
+      ): jasmine.Spy =>
+        Object.getOwnPropertyDescriptor(workContextService, prop)!.get as jasmine.Spy;
+      getter('activeWorkContextType').and.returnValue(WorkContextType.TAG);
+      getter('activeWorkContextId').and.returnValue('tag-x');
+
+      service.moveToCurrentWorkContext(createMockTask('task-1', { tagIds: ['a'] }));
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { tagIds: ['tag-x'] } },
+        }),
+      );
+      expect(repeatSeriesOfferSpy.offerTagChange).not.toHaveBeenCalled();
+    });
   });
 
   describe('removeTagsForAllTask', () => {
@@ -588,41 +631,6 @@ describe('TaskService', () => {
 
       expect(() => service.moveToProject(subtask, 'new-project')).toThrowError(
         'Wrong task model',
-      );
-    });
-  });
-
-  describe('scheduleTask', () => {
-    it('should dispatch scheduleTaskWithTime', () => {
-      const task = createMockTask('task-1');
-      const due = Date.now() + 3600000;
-
-      service.scheduleTask(task, due, TaskReminderOptionId.AtStart);
-
-      expect(store.dispatch).toHaveBeenCalledWith(
-        jasmine.objectContaining({
-          type: TaskSharedActions.scheduleTaskWithTime.type,
-        }),
-      );
-    });
-  });
-
-  describe('reScheduleTask', () => {
-    it('should dispatch reScheduleTaskWithTime', () => {
-      const task = createMockTask('task-1');
-      const due = Date.now() + 3600000;
-
-      service.reScheduleTask({
-        task,
-        due,
-        remindCfg: TaskReminderOptionId.AtStart,
-        isMoveToBacklog: false,
-      });
-
-      expect(store.dispatch).toHaveBeenCalledWith(
-        jasmine.objectContaining({
-          type: TaskSharedActions.reScheduleTaskWithTime.type,
-        }),
       );
     });
   });

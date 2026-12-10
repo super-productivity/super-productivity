@@ -68,6 +68,14 @@ other pending or active credentials for that account, and promotes only the
 credential bound to that link. This is the active architecture recorded in
 [ADR #6](../../../ARCHITECTURE-DECISIONS.md#6-passkeys-stay-pending-until-email-verification).
 
+The emailed link disambiguates what it authorizes (#9032): registration returns
+a short match code derived from the submitted credential, and `GET /verify-email`
+renders a confirmation page showing the account and that match code without
+consuming the token. Only the explicit POST confirm activates it, which also
+prevents email link prefetchers from verifying the account. Pending registrations
+stay independent (ADR #6): a later registration for the same address never
+invalidates an already-delivered link.
+
 ### Magic-Link Registration and Login
 
 Magic-link registration creates an unverified account with no password or

@@ -257,44 +257,6 @@
         "VIEW_CREATED": "已建立檢視「{{title}}」"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "篩選議題的類別（留空表示無）",
-        "CALDAV_PASSWORD": "您的 CalDAV 密碼",
-        "CALDAV_RESOURCE": "CalDAV 資源的名稱（行事曆）",
-        "CALDAV_URL": "CalDAV 網址（基礎網址）",
-        "CALDAV_USER": "您的 CalDAV 使用者名稱",
-        "IS_ADD_SUB_TASKS": "新增任務時也匯入子任務",
-        "POLL_INTERVAL_MINUTES": "輪詢間隔（分鐘）",
-        "TWO_WAY_SYNC_BOTH": "雙向（雙向同步）",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "為預設專案中的每個新任務建立 CalDAV 任務",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "需要設定「預設 Super Productivity 專案」（進階設定）。僅適用於您在其中新增的頂層任務；子任務、重複任務以及從議題新增的任務會留在本機。若已設定類別篩選，新的 CalDAV 任務會套用該類別。",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "刪除連結的任務時，一併刪除 CalDAV 任務",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "僅限在 Super Productivity 中刪除的任務。單一任務會在復原期限過後從伺服器刪除；多個選取的任務則會在您確認後立即刪除。",
-        "TWO_WAY_SYNC_NOTES": "備註 / 描述同步方向",
-        "TWO_WAY_SYNC_OFF": "關閉",
-        "TWO_WAY_SYNC_PULL_ONLY": "僅拉取（從 CalDAV 讀取）",
-        "TWO_WAY_SYNC_PUSH_ONLY": "僅推送（寫入 CalDAV）",
-        "TWO_WAY_SYNC_SECTION": "雙向同步（實驗性）",
-        "TWO_WAY_SYNC_STATUS": "狀態同步方向",
-        "TWO_WAY_SYNC_TITLE": "標題同步方向"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>在此您可以設定 Super Productivity 在每日規劃檢視的工作建立面板中列出特定專案的未完成 CalDAV 待辦事項。它們將作為建議列出，並提供待辦事項的連結以及更多相關資訊。</p> <p>此外，您可以自動新增並同步所有未完成的待辦事項到您的工作待辦事項。</p><p>要在網頁應用程式中讓 Nextcloud 運作，您可能需要透過 Nextcloud 應用程式 <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a> 將 \"https://app.super-productivity.com\" 加入白名單。</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "描述",
-        "LABELS": "標籤",
-        "MARK_AS_CHECKED": "標記為已檢查",
-        "STATUS": "狀態",
-        "SUMMARY": "摘要"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDAV：找不到行事曆「{{calendarName}}」",
-        "CALENDAR_READ_ONLY": "CalDAV：行事曆「{{calendarName}}」為唯讀",
-        "ISSUE_NOT_FOUND": "CalDAV：待辦事項「{{issueId}}」似乎已在伺服器上刪除。"
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "新增為工作",
@@ -365,7 +327,6 @@
     "DROPBOX": {
       "S": {
         "OFFLINE": "Dropbox：已離線，無法同步",
-        "SYNC_ERROR": "Dropbox：同步時發生錯誤",
         "UNABLE_TO_GENERATE_PKCE_CHALLENGE": "Dropbox 同步需要安全連線（HTTPS）。請確保您透過 HTTPS 使用應用程式，或嘗試使用穩定版本。"
       }
     },
@@ -515,7 +476,6 @@
         "ASSIGNEE": "指派人",
         "AT": "在",
         "ATTACHMENTS": "附件",
-        "AUTHOR": "作者",
         "CATEGORY": "類別",
         "COMPONENTS": "組件",
         "DESCRIPTION": "描述",
@@ -532,12 +492,11 @@
         "STORY_POINTS": "故事點數",
         "SUB_TASKS": "子工作",
         "SUMMARY": "摘要",
-        "TIME_SPENT": "花費時間",
-        "TYPE": "類型",
         "VERSION": "版本",
         "WORKLOG": "工作記錄"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}：將議題 {{issueKey}} 設定為 <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "自動建立議題失敗：{{errorMsg}}",
         "CONNECTION_FAILED": "連線失敗",
         "CONNECTION_FAILED_WITH_ERROR": "連線失敗：{{errorMsg}}",
@@ -612,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "待提交",
         "TITLE": "{{providerName}}：提交當日時間",
         "TOTAL_MSG": "提交總計：<em>{{totalTime}}</em>（議題：<em>{{nrOfIssues}}</em>）"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "選擇要指派的狀態",
+        "CURRENT_ASSIGNEE": "目前受託人：",
+        "CURRENT_STATUS": "目前狀態：",
+        "SUBMIT": "更新狀態",
+        "TASK_NAME": "工作名稱：",
+        "TITLE": "{{providerName}}：更新狀態"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "活動",
@@ -701,20 +668,7 @@
         "ALT_PUBLIC_LINK_HOST": "Jira 連結的替代主機（例如 API 主機與公用 URL 不同時使用；可包含路徑前綴）"
       },
       "FORM_SECTION": {
-        "ADV_CFG": "進階設定",
-        "HELP_ARR": {
-          "H1": "基本設定",
-          "H2": "工作記錄設定",
-          "H3": "預設轉換",
-          "P1_1": "請提供登入名稱（可在您的個人資料頁面找到）和 <a target=\"_blank\" href=\"https://confluence.atlassian.com/cloud/api-tokens-938839638.html\" target=\"_blank\">API 權杖</a>，或者如果您因某些原因無法產生權杖，可以使用密碼。請注意，較新版本的 Jira 有時只能使用權杖。",
-          "P1_2": "您還需要指定一個 JQL 查詢，用於從 Jira 新增工作的建議。如果需要協助，請查看此連結 <a target=\"_blank\" href=\"https://confluence.atlassian.com/jirasoftwarecloud/advanced-searching-764478330.html\" target=\"_blank\">https://confluence.atlassian.com/jirasoftwarecloud/advanced-searching-764478330.html</a>。",
-          "P1_3": "您也可以設定是否要自動（例如每次造訪規劃檢視時）匯入由自訂 JQL 查詢指定的所有新議題。",
-          "P1_4": "另一個選項是「檢查目前工作是否指派給目前使用者」。如果啟用此選項且您正在開始工作，系統會檢查該工作在 Jira 上是否指派給您，如果沒有，會出現一個對話方塊，您可以選擇將工作指派給自己。",
-          "P2_1": "有多個選項可決定何時以及如何提交工作記錄。啟用 <em>「工作完成時開啟對話方塊以向 Jira 新增工作記錄」</em> 會在您每次將 Jira 工作標記為完成時開啟一個對話方塊來新增工作記錄。因此請記住，工作記錄會加到目前為止已追蹤的所有內容上。所以如果您第二次將工作標記為完成，您可能不想再次提交工作的完整工作時間。",
-          "P2_2": "<em>「子工作完成時開啟工作記錄對話方塊，而非工作本身」</em> 會在您每次將 Jira 議題的子工作標記為完成時開啟工作記錄對話方塊。因為您已經透過子工作追蹤時間，所以當您將 Jira 工作本身標記為完成時，不會開啟對話方塊。",
-          "P2_3": "<em>「自動傳送工作記錄更新而不顯示對話方塊」</em> 會如其字面意思運作。因為多次將工作標記為完成會導致整個工作時間被追蹤兩次，所以不建議使用此選項。",
-          "P3_1": "在此您可以重新設定預設轉換。Jira 提供廣泛的轉換設定，通常在您的 Jira 敏捷看板上以不同欄位的形式出現，我們無法假設在何處以及何時轉換您的工作，您需要手動設定。"
-        }
+        "ADV_CFG": "進階設定"
       },
       "ISSUE_CONTENT": {
         "ASSIGNEE": "指派人",
@@ -883,77 +837,6 @@
         "NOTE_ADDED": "筆記已儲存"
       }
     },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "總是開啟對話方塊",
-        "DO_NOT": "不要轉換",
-        "DONE": "完成工作時的狀態",
-        "ENABLE": "啟用 OpenProject 整合",
-        "ENABLE_TRANSITIONS": "啟用轉換處理",
-        "IN_PROGRESS": "開始工作時的狀態",
-        "OPEN": "暫停工作時的狀態",
-        "PROGRESS_ON_SAVE": "儲存時的預設進度",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "選擇議題以載入可用的轉換",
-        "TRANSITION": "轉換處理"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "活動",
-        "CURRENTLY_LOGGED": "目前記錄的時間：",
-        "INVALID_DATE": "輸入的值不是日期！",
-        "POST_TIME": "發佈時間",
-        "STARTED": "已開始",
-        "SUBMIT_TIME_FOR": "提交時間到 OpenProject",
-        "TIME_SPENT": "已用時間",
-        "TITLE": "OpenProject：提交工作記錄"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "選擇要指派的狀態",
-        "CURRENT_ASSIGNEE": "目前受託人：",
-        "CURRENT_STATUS": "目前狀態：",
-        "PERCENTAGE_DONE": "進度：",
-        "TASK_NAME": "工作名稱：",
-        "TITLE": "OpenProject：更新狀態"
-      },
-      "FORM": {
-        "FILTER_USER": "使用者名稱（例如：用於篩選自己的變更）",
-        "HOST": "主機位址（例如：https://www.openproject.org/）",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "顯示時間追蹤對話方塊以回報至 OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "需要為 OpenProject 專案啟用時間追蹤模組",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "子工作完成時顯示時間追蹤對話方塊",
-        "PROJECT_ID": "專案 ID",
-        "PROJECT_ID_DESCRIPTION": "可在瀏覽器中檢視專案時，從網址中找到。",
-        "SCOPE": "範圍",
-        "SCOPE_ALL": "全部",
-        "SCOPE_ASSIGNED": "指派給我",
-        "SCOPE_CREATED": "由我建立",
-        "TOKEN": "存取權杖"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>在此您可以設定 Super Productivity 列出開放的 OpenProject 工作套件。請注意，要在瀏覽器中運作，您可能需要為 OpenProject 伺服器設定 CORS，以允許從 app.super-productivity.com 存取</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "受託人",
-        "ATTACHMENTS": "附件",
-        "DESCRIPTION": "描述",
-        "MARK_AS_CHECKED": "標記更新為已檢查",
-        "STATUS": "狀態",
-        "SUMMARY": "摘要",
-        "TYPE": "類型",
-        "UPLOAD_ATTACHMENT": "上傳到工作"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "工作套件",
-        "ISSUES_STR": "工作套件"
-      },
-      "S": {
-        "ERR_NO_FILE": "未選擇檔案",
-        "ERR_UNKNOWN": "OpenProject：未知錯誤 {{statusCode}} {{errorMsg}}。伺服器是否正確設定了 CORS？",
-        "POST_TIME_SUCCESS": "OpenProject：成功為 {{issueTitle}} 建立時間條目",
-        "TRANSITION": "OpenProject：將議題「{{issueKey}}」設定為「{{name}}」",
-        "TRANSITION_SUCCESS": "OpenProject：將議題 {{issueKey}} 設定為 <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "已載入轉換。請使用下方的選項進行指派"
-      }
-    },
     "PLANNER": {
       "D": {
         "ADD_PLANNED": {
@@ -1032,7 +915,6 @@
       "FORM_THEME": {
         "D_BACKGROUND_IMAGE_BLUR": "調整此值可模糊背景圖片。預設值為 0px。",
         "D_BACKGROUND_OVERLAY_OPACITY": "調整此值使背景更加透明或不透明。預設為 20%。",
-        "HELP": "專案主題設定。",
         "L_BACKGROUND_IMAGE_BLUR": "模糊背景圖片",
         "L_BACKGROUND_IMAGE_DARK": "背景圖片網址（深色主題）",
         "L_BACKGROUND_IMAGE_LIGHT": "背景圖片網址（淺色主題）",
@@ -1764,7 +1646,6 @@
         "RESTORE_SUCCESS": "資料還原成功",
         "SERVER_MIGRATION_VALIDATION_FAILED": "無法將資料遷移到伺服器——本地資料驗證失敗。請嘗試匯入備份。",
         "SPLIT_FORMAT_ENABLE_SETTING": "此同步資料夾已升級為分割檔案格式。請在同步設定中啟用 Surgical sync 以繼續。",
-        "STORAGE_QUOTA_EXCEEDED": "同步伺服器儲存空間已滿。您的變更未在同步！請封存舊任務或升級您的方案。",
         "STORAGE_RECOVERED_AFTER_COMPACTION": "儲存空間即將不足。舊資料已成功清理。",
         "SUCCESS_DOWNLOAD": "已從遠端同步資料",
         "SUCCESS_VIA_BUTTON": "資料同步成功",
@@ -2317,6 +2198,8 @@
         "C_YEAR": "年",
         "C_YEARS": "年",
         "DEFAULT_ESTIMATE": "預設預估用時",
+        "DEADLINE_OFFSET_DAYS": "截止日（每次重複後的天數）",
+        "DEADLINE_OFFSET_DAYS_DESCRIPTION": "留空表示無截止日。0 = 當天到期。",
         "DISABLE_AUTO_UPDATE_SUBTASKS": "停用自動更新子工作",
         "DISABLE_AUTO_UPDATE_SUBTASKS_DESCRIPTION": "當最新實例變更時不自動更新繼承的子工作",
         "FALL_BEHIND": "如果進度落後",
@@ -2605,6 +2488,7 @@
     "EXPORT_DATA": "匯出資料",
     "IMPORT_FROM_FILE": "從檔案匯入",
     "IMPORT_FROM_TICKTICK": "從 TickTick 匯入",
+    "IMPORT_FROM_MS_TODO": "從 Microsoft To Do 匯入",
     "IMPORT_FROM_TODOIST": "從 Todoist 匯入",
     "IMPORT_FROM_URL": "從網址匯入",
     "IMPORT_FROM_URL_DIALOG_DESCRIPTION": "請輸入要匯入的 Super Productivity 備份 JSON 檔案的完整網址。",
@@ -2619,6 +2503,7 @@
     "S_ERR_INVALID_URL": "匯入失敗：提供的網址無效",
     "S_ERR_NETWORK": "匯入失敗：從網址取得資料時發生網路錯誤",
     "S_ERR_TICKTICK_IMPORT_OPEN": "無法開啟 TickTick 匯入工具",
+    "S_ERR_MS_TODO_IMPORT_OPEN": "無法開啟 Microsoft To Do 匯入工具",
     "S_ERR_TODOIST_IMPORT_OPEN": "無法開啟 Todoist 匯入工具",
     "S_IMPORT_FROM_URL_ERR_DECODE": "錯誤：無法解碼匯入的網址參數。請確認格式正確。",
     "URL_PLACEHOLDER": "輸入要匯入的網址"
@@ -2807,6 +2692,7 @@
     },
     "FOCUS_MODE_LOCAL": {
       "HELP": "這些設定僅適用於此裝置，不會同步。",
+      "L_IS_FOCUS_WINDOW_ON_SESSION_END": "專注時段或休息結束時，將應用程式視窗移到最前面",
       "L_IS_LOOP_BREAK_END_ALARM": "循環播放休息結束提示音，直到我關閉休息（僅限此裝置）",
       "L_IS_NOTIFY_ON_SESSION_END": "番茄鐘時段或休息結束時顯示瀏覽器通知",
       "S_NOTIFICATION_PERMISSION_DENIED": "此網站不允許顯示通知。請在瀏覽器中允許通知以使用此選項。",
@@ -2971,6 +2857,7 @@
       "IS_DARK_MODE": "深色模式",
       "IS_DISABLE_ANIMATIONS": "停用所有動畫",
       "IS_DISABLE_CELEBRATION": "在每日總結中停用慶祝",
+      "IS_HIDE_NAV_TASK_COUNT": "隱藏側邊欄的任務數量徽章",
       "IS_LOCAL_REST_API_ENABLED": "啟用本機 REST API（僅桌面版）",
       "IS_LOCAL_REST_API_ENABLED_HINT": "允許本機指令碼透過 http://127.0.0.1:3876 控制執行中的應用程式。此電腦上執行的任何應用程式都能讀取和修改你的任務。",
       "LOCAL_REST_API_TOKEN": "存取權杖",

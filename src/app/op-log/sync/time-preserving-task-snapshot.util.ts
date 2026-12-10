@@ -319,7 +319,6 @@ export const supersededTaskSnapshotIds = (
         {
           entityType: 'TASK',
           entityId: op.entityId!,
-          suggestedResolution: 'manual',
           localOps: [op],
           remoteOps: [row.op],
         },

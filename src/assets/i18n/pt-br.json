@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Visualização \"{{title}}\" criada"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Categoria para filtrar issues (deixe vazio para nenhuma)",
-        "CALDAV_PASSWORD": "Sua senha do CalDAV",
-        "CALDAV_RESOURCE": "O nome do recurso CalDAV (o calendário)",
-        "CALDAV_URL": "URL do CalDAV (a URL base)",
-        "CALDAV_USER": "Seu nome de usuário do CalDAV",
-        "IS_ADD_SUB_TASKS": "Importar também subtarefas quando uma tarefa for adicionada",
-        "POLL_INTERVAL_MINUTES": "Intervalo de verificação (minutos)",
-        "TWO_WAY_SYNC_BOTH": "Ambos (bidirecional)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Criar uma tarefa CalDAV para cada nova tarefa no projeto padrão",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Requer um \"Projeto padrão do Super Productivity\" (Configuração avançada). Apenas tarefas de nível superior que você adicionar lá; subtarefas, tarefas recorrentes e tarefas adicionadas a partir de uma issue permanecem locais. Se um filtro de categoria estiver definido, a nova tarefa CalDAV recebe essa categoria.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Excluir a tarefa CalDAV quando a tarefa vinculada for excluída",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Apenas tarefas excluídas no Super Productivity. Uma única tarefa é excluída no servidor quando o período para desfazer termina; várias tarefas selecionadas logo após você confirmar.",
-        "TWO_WAY_SYNC_NOTES": "Direção da sincronização de Notas / Descrição",
-        "TWO_WAY_SYNC_OFF": "Desativado",
-        "TWO_WAY_SYNC_PULL_ONLY": "Apenas Pull (ler do CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Apenas Push (escrever no CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Sincronização de Duas Vias (experimental)",
-        "TWO_WAY_SYNC_STATUS": "Direção da sincronização de Status",
-        "TWO_WAY_SYNC_TITLE": "Direção da sincronização de Título"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Aqui você pode configurar o Super Productivity para listar tarefas CalDAV não concluídas de um projeto específico no painel de criação de tarefas na visualização de agendamento diário. Elas serão listadas como sugestões e fornecerão um link para a tarefa, bem como mais informações sobre ela.</p><p>Além disso, você pode adicionar e sincronizar automaticamente todas as tarefas não concluídas ao seu backlog de tarefas.</p><p>Para fazer funcionar com o Nextcloud no webapp, você pode precisar permitir \"https://app.super-productivity.com\" no app do Nextcloud <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Descrição",
-        "LABELS": "Etiquetas",
-        "MARK_AS_CHECKED": "Marcar como verificado",
-        "STATUS": "Status",
-        "SUMMARY": "Resumo"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDAV: Calendário \"{{calendarName}}\" não encontrado",
-        "CALENDAR_READ_ONLY": "CalDAV: O calendário \"{{calendarName}}\" é apenas leitura",
-        "ISSUE_NOT_FOUND": "CalDAV: A tarefa \"{{issueId}}\" parece ter sido excluída no servidor."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Adicionar como tarefa",
@@ -365,7 +327,6 @@
     "DROPBOX": {
       "S": {
         "OFFLINE": "Dropbox: Não foi possível sincronizar por estar offline",
-        "SYNC_ERROR": "Dropbox: Erro ao sincronizar",
         "UNABLE_TO_GENERATE_PKCE_CHALLENGE": "A sincronização do Dropbox requer uma conexão segura (HTTPS). Certifique-se de que está usando o aplicativo via HTTPS ou tente a versão estável."
       }
     },
@@ -515,7 +476,6 @@
         "ASSIGNEE": "Responsável",
         "AT": "em",
         "ATTACHMENTS": "Anexos",
-        "AUTHOR": "Autor",
         "CATEGORY": "Categoria",
         "COMPONENTS": "Componentes",
         "DESCRIPTION": "Descrição",
@@ -532,12 +492,11 @@
         "STORY_POINTS": "Story Points",
         "SUB_TASKS": "Subtarefas",
         "SUMMARY": "Resumo",
-        "TIME_SPENT": "Tempo trabalhado",
-        "TYPE": "Tipo",
         "VERSION": "Versão",
         "WORKLOG": "Registro de trabalho"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Issue {{issueKey}} definida como <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Falha na criação automática da issue: {{errorMsg}}",
         "CONNECTION_FAILED": "Falha na conexão",
         "CONNECTION_FAILED_WITH_ERROR": "Falha na conexão: {{errorMsg}}",
@@ -612,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "A enviar",
         "TITLE": "{{providerName}}: enviar o tempo do dia",
         "TOTAL_MSG": "Total a enviar: <em>{{totalTime}}</em> (issues: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Escolha o status para atribuir",
+        "CURRENT_ASSIGNEE": "Responsável Atual:",
+        "CURRENT_STATUS": "Status Atual:",
+        "SUBMIT": "Atualizar Status",
+        "TASK_NAME": "Nome da tarefa:",
+        "TITLE": "{{providerName}}: Atualizar Status"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Atividade",
@@ -701,20 +668,7 @@
         "ALT_PUBLIC_LINK_HOST": "Host alternativo para links do Jira (ex: URL pública quando o host da API for diferente; prefixo de caminho permitido)"
       },
       "FORM_SECTION": {
-        "ADV_CFG": "Configuração Avançada",
-        "HELP_ARR": {
-          "H1": "Configuração básica",
-          "H2": "Configurações de registro de trabalho",
-          "H3": "Transições padrão",
-          "P1_1": "Por favor, forneça um nome de login (pode ser encontrado na sua página de perfil) e um <a target=\"_blank\" href=\"https://confluence.atlassian.com/cloud/api-tokens-938839638.html\">token de API</a> ou senha, caso não consiga gerar um por algum motivo. Observe que versões mais recentes do Jira às vezes funcionam apenas com o token.",
-          "P1_2": "Você também precisa especificar uma consulta JQL que é usada para as sugestões de adição de tarefas do Jira. Se precisar de ajuda, consulte este link: <a target=\"_blank\" href=\"https://confluence.atlassian.com/jirasoftwarecloud/advanced-searching-764478330.html\">https://confluence.atlassian.com/jirasoftwarecloud/advanced-searching-764478330.html</a>.",
-          "P1_3": "Você também pode configurar se deseja importar automaticamente (ex: toda vez que visitar a visualização de planejador) todas as novas issues especificadas por uma consulta JQL personalizada.",
-          "P1_4": "Outra opção é \"Verificar se o ticket atual está atribuído ao usuário atual\". Se ativado e você iniciar a tarefa, será feita uma verificação para garantir que você é o responsável por esse ticket no Jira. Caso contrário, um diálogo aparecerá permitindo que você atribua o ticket a si mesmo.",
-          "P2_1": "Existem várias opções para determinar quando e como você deseja enviar um registro de trabalho. Ativar <em>'Abrir diálogo para adicionar registro ao Jira quando a tarefa for concluída'</em> abre uma janela toda vez que você marca uma Tarefa do Jira como concluída. Tenha em mente que os registros serão adicionados além de tudo o que foi registrado até agora. Se você marcar uma tarefa como concluída pela segunda vez, talvez não queira enviar todo o tempo trabalhado novamente.",
-          "P2_2": "<em>'Abrir diálogo de registro de trabalho quando a subtarefa for concluída e não para tarefas que possuem subtarefas'</em> abre o diálogo toda vez que você conclui uma subtarefa de uma issue do Jira. Como você já registra seu tempo via subtarefas, nenhum diálogo é aberto ao concluir a tarefa principal do Jira em si.",
-          "P2_3": "<em>'Enviar atualizações de registro de trabalho automaticamente sem diálogo'</em> faz exatamente o que diz. Como marcar uma tarefa como concluída várias vezes faria com que todo o tempo trabalhado fosse registrado em duplicidade, isso não é recomendado.",
-          "P3_1": "Aqui você pode reconfigurar suas transições padrão. O Jira permite uma ampla configuração de transições que geralmente agem como diferentes colunas no seu quadro agile. Não podemos prever para onde ou quando transicionar suas tarefas, por isso você precisa configurar isso manualmente."
-        }
+        "ADV_CFG": "Configuração Avançada"
       },
       "ISSUE_CONTENT": {
         "ASSIGNEE": "Responsável",
@@ -883,77 +837,6 @@
         "NOTE_ADDED": "Nota salva"
       }
     },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Sempre abrir diálogo",
-        "DO_NOT": "Não transicionar",
-        "DONE": "Status para conclusão da tarefa",
-        "ENABLE": "Ativar integração com OpenProject",
-        "ENABLE_TRANSITIONS": "Ativar Manipulação de Transição",
-        "IN_PROGRESS": "Status para iniciar tarefa",
-        "OPEN": "Status para pausar tarefa",
-        "PROGRESS_ON_SAVE": "Progresso padrão ao salvar",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Selecione uma issue para carregar as transições disponíveis",
-        "TRANSITION": "Manipulação de Transição"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Atividade",
-        "CURRENTLY_LOGGED": "Tempo registrado atualmente: ",
-        "INVALID_DATE": "O valor inserido não é uma data!",
-        "POST_TIME": "Lançar Tempo",
-        "STARTED": "Iniciado",
-        "SUBMIT_TIME_FOR": "Enviar tempo para o OpenProject para",
-        "TIME_SPENT": "Tempo Trabalhado",
-        "TITLE": "OpenProject: Enviar Registro de Trabalho"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Escolha o status para atribuir",
-        "CURRENT_ASSIGNEE": "Responsável Atual:",
-        "CURRENT_STATUS": "Status Atual:",
-        "PERCENTAGE_DONE": "Progresso:",
-        "TASK_NAME": "Nome da tarefa:",
-        "TITLE": "OpenProject: Atualizar Status"
-      },
-      "FORM": {
-        "FILTER_USER": "Filtrar nome de usuário",
-        "HOST": "Servidor (ex: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Mostrar diálogo de registro de trabalho para reportar ao OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Requer que o módulo de registro de trabalho esteja ativado no projeto do OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Mostrar diálogo de registro de trabalho quando as subtarefas forem concluídas",
-        "PROJECT_ID": "ID do Projeto",
-        "PROJECT_ID_DESCRIPTION": "Pode ser encontrado como parte da URL ao visualizar o projeto no navegador.",
-        "SCOPE": "Escopo",
-        "SCOPE_ALL": "Todos",
-        "SCOPE_ASSIGNED": "Atribuído a mim",
-        "SCOPE_CREATED": "Criado por mim",
-        "TOKEN": "Token de Acesso"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Aqui você pode configurar o Super Productivity para listar pacotes de trabalho (work packages) abertos do OpenProject. Por favor, note que para isto funcionar na versão de navegador, você provavelmente precisará configurar o CORS no seu servidor OpenProject para permitir o acesso de app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Responsável",
-        "ATTACHMENTS": "Anexos",
-        "DESCRIPTION": "Descrição",
-        "MARK_AS_CHECKED": "Marcar atualizações como verificadas",
-        "STATUS": "Status",
-        "SUMMARY": "Resumo",
-        "TYPE": "Tipo",
-        "UPLOAD_ATTACHMENT": "Enviar para a Tarefa"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "pacote de trabalho",
-        "ISSUES_STR": "pacotes de trabalho"
-      },
-      "S": {
-        "ERR_NO_FILE": "Nenhum arquivo selecionado",
-        "ERR_UNKNOWN": "OpenProject: Erro desconhecido {{statusCode}} {{errorMsg}}. O CORS está configurado corretamente no servidor?",
-        "POST_TIME_SUCCESS": "OpenProject: Entrada de tempo criada com sucesso para {{issueTitle}}",
-        "TRANSITION": "OpenProject: Definir issue \"{{issueKey}}\" como \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Issue {{issueKey}} definida como <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Transições carregadas. Use os seletores abaixo para atribuí-las"
-      }
-    },
     "PLANNER": {
       "D": {
         "ADD_PLANNED": {
@@ -1032,7 +915,6 @@
       "FORM_THEME": {
         "D_BACKGROUND_IMAGE_BLUR": "Ajuste este valor para desfocar a imagem de fundo. O padrão é 0px.",
         "D_BACKGROUND_OVERLAY_OPACITY": "Ajuste este valor para tornar o fundo mais ou menos transparente. O padrão é 20%.",
-        "HELP": "Configurações de tema para o seu projeto.",
         "L_BACKGROUND_IMAGE_BLUR": "Desfocar imagem de fundo",
         "L_BACKGROUND_IMAGE_DARK": "URL da Imagem de Fundo (Tema Escuro)",
         "L_BACKGROUND_IMAGE_LIGHT": "URL da Imagem de Fundo (Tema Claro)",
@@ -1764,7 +1646,6 @@
         "RESTORE_SUCCESS": "Dados restaurados com sucesso",
         "SERVER_MIGRATION_VALIDATION_FAILED": "Não foi possível migrar os dados - falha na validação dos dados locais. Tente importar um backup.",
         "SPLIT_FORMAT_ENABLE_SETTING": "Esta pasta de sincronização foi atualizada para o formato de arquivos divididos. Ative o Surgical sync nas configurações de Sincronização para continuar.",
-        "STORAGE_QUOTA_EXCEEDED": "O armazenamento do servidor está cheio. Suas alterações NÃO estão sincronizando! Arquive tarefas antigas ou mude seu plano.",
         "STORAGE_RECOVERED_AFTER_COMPACTION": "O espaço estava acabando. Limpeza de dados antigos concluída com sucesso.",
         "SUCCESS_DOWNLOAD": "Dados sincronizados do remoto",
         "SUCCESS_VIA_BUTTON": "Dados sincronizados com sucesso",
@@ -2317,6 +2198,8 @@
         "C_YEAR": "Ano",
         "C_YEARS": "Anos",
         "DEFAULT_ESTIMATE": "Estimativa Padrão",
+        "DEADLINE_OFFSET_DAYS": "Prazo (dias após cada ocorrência)",
+        "DEADLINE_OFFSET_DAYS_DESCRIPTION": "Deixe vazio para não ter prazo. 0 = vence no mesmo dia.",
         "DISABLE_AUTO_UPDATE_SUBTASKS": "Desativar atualização automática de subtarefas",
         "DISABLE_AUTO_UPDATE_SUBTASKS_DESCRIPTION": "Não atualizar subtarefas herdadas automaticamente quando a instância mais recente mudar",
         "FALL_BEHIND": "Se você ficar para trás",
@@ -2605,6 +2488,7 @@
     "EXPORT_DATA": "Exportar Dados",
     "IMPORT_FROM_FILE": "Importar de Arquivo",
     "IMPORT_FROM_TICKTICK": "Importar do TickTick",
+    "IMPORT_FROM_MS_TODO": "Importar do Microsoft To Do",
     "IMPORT_FROM_TODOIST": "Importar do Todoist",
     "IMPORT_FROM_URL": "Importar de URL",
     "IMPORT_FROM_URL_DIALOG_DESCRIPTION": "Por favor, insira a URL completa do arquivo JSON de backup do Super Productivity para importar.",
@@ -2619,6 +2503,7 @@
     "S_ERR_INVALID_URL": "Falha na importação: URL inválida",
     "S_ERR_NETWORK": "Falha na importação: Erro de rede ao buscar dados da URL",
     "S_ERR_TICKTICK_IMPORT_OPEN": "Não foi possível abrir o importador do TickTick",
+    "S_ERR_MS_TODO_IMPORT_OPEN": "Não foi possível abrir o importador do Microsoft To Do",
     "S_ERR_TODOIST_IMPORT_OPEN": "Não foi possível abrir o importador do Todoist",
     "S_IMPORT_FROM_URL_ERR_DECODE": "Erro: Não foi possível decodificar o parâmetro da URL para importação. Verifique se ele está formatado corretamente.",
     "URL_PLACEHOLDER": "Insira a URL para importar"
@@ -2807,6 +2692,7 @@
     },
     "FOCUS_MODE_LOCAL": {
       "HELP": "Estas configurações se aplicam apenas a este dispositivo e não são sincronizadas.",
+      "L_IS_FOCUS_WINDOW_ON_SESSION_END": "Trazer a janela do app para a frente quando uma sessão de foco ou pausa terminar",
       "L_IS_LOOP_BREAK_END_ALARM": "Repetir o som de fim da pausa até eu encerrar a pausa (apenas neste dispositivo)",
       "L_IS_NOTIFY_ON_SESSION_END": "Mostrar uma notificação do navegador quando uma sessão Pomodoro ou pausa terminar",
       "S_NOTIFICATION_PERMISSION_DENIED": "As notificações não são permitidas para este site. Permita-as no seu navegador para usar esta opção.",
@@ -2971,6 +2857,7 @@
       "IS_DARK_MODE": "Modo Escuro",
       "IS_DISABLE_ANIMATIONS": "Desativar todas as animações",
       "IS_DISABLE_CELEBRATION": "Desativar celebração no resumo diário",
+      "IS_HIDE_NAV_TASK_COUNT": "Ocultar os indicadores de quantidade de tarefas na barra lateral",
       "IS_LOCAL_REST_API_ENABLED": "Ativar API REST local (apenas desktop)",
       "IS_LOCAL_REST_API_ENABLED_HINT": "Permite que scripts locais controlem o app via https://127.0.0.1:3876. Qualquer aplicação neste computador poderá ler e modificar suas tarefas.",
       "LOCAL_REST_API_TOKEN": "Token de acesso",

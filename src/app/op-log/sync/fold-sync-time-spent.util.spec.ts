@@ -49,7 +49,6 @@ describe('incoming fields beside a source non-time snapshot', () => {
           entityId: 'task-1',
           localOps: [deltaOp({})],
           remoteOps: [deltaOp({})],
-          suggestedResolution: 'manual',
         },
       );
       const incoming: Operation = {

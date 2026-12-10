@@ -1,0 +1,270 @@
+@use '../../../../styles/_globals.scss' as *;
+
+// The dialog surface itself (colour, edge, radius, full screen on phones)
+// comes from the shared dialog tokens and `fullscreen-xs-dialog` in
+// src/styles/components/_overwrite-material.scss.
+:host {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: calc(100dvh - var(--s6) - var(--s8));
+
+  @include mq(xs, max) {
+    max-height: none;
+  }
+}
+
+.search-panel-header {
+  display: flex;
+  align-items: center;
+  gap: var(--s);
+  padding: var(--s) var(--s) var(--s) var(--s2);
+  border-bottom: 1px solid var(--divider-color);
+
+  @include mq(xs, max) {
+    padding-left: var(--s-half);
+  }
+}
+
+.search-icon {
+  color: var(--text-color-muted);
+}
+
+.search-panel-input {
+  flex: 1;
+  min-width: 0;
+  height: var(--s5);
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-color-most-intense);
+  font: inherit;
+  font-size: var(--font-size-lg);
+
+  &::placeholder {
+    color: var(--text-color-muted);
+  }
+}
+
+// Phones put the chip on its own row, under the input.
+.scope-row {
+  padding: var(--s) var(--s2) 0;
+}
+
+.scope-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-half);
+  max-width: 40%;
+  padding: var(--s-half) var(--s);
+  border: 1px solid var(--divider-color);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-color-muted);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+
+  .scope-label {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  &:hover {
+    background: var(--state-hover);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  &.is-scoped {
+    color: var(--text-color);
+  }
+
+  .scope-row & {
+    max-width: 100%;
+  }
+}
+
+.search-panel-hint {
+  margin: 0;
+  padding: var(--s2);
+  color: var(--text-color-muted);
+
+  .keys {
+    display: block;
+    margin-top: var(--s);
+    font-size: var(--font-size-sm);
+  }
+
+  kbd {
+    font-family: inherit;
+  }
+}
+
+.search-panel-results {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s-half) 0;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.row,
+.done-toggle {
+  display: flex;
+  cursor: pointer;
+  min-height: var(--s5);
+  padding: var(--s) var(--s2);
+  gap: var(--s);
+
+  @include mq(xs, max) {
+    min-height: var(--s6);
+  }
+
+  &:hover {
+    background: var(--state-hover);
+  }
+
+  &.is-active {
+    background: var(--state-selected);
+  }
+}
+
+.glyph {
+  flex-shrink: 0;
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--text-color-muted);
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-quarter);
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--s);
+  min-width: 0;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-color-most-intense);
+
+  b {
+    font-weight: var(--font-weight-semibold);
+  }
+}
+
+.meta {
+  color: var(--text-color-muted);
+  font-size: var(--font-size-sm);
+
+  b {
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-color);
+  }
+}
+
+.end {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.is-go-to .title {
+  flex: 0 1 auto;
+}
+
+.go-to-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.breadcrumb .path,
+.snippet {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.snippet {
+  display: block;
+}
+
+.dot {
+  flex-shrink: 0;
+  width: var(--s);
+  height: var(--s);
+  border-radius: var(--radius-pill);
+  background-color: var(--text-color-muted);
+}
+
+.issue-icon {
+  flex-shrink: 0;
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  color: var(--text-color-muted);
+}
+
+// Done work is dimmed, not struck through: it stays readable.
+.is-done,
+.is-deleted {
+  .title {
+    color: var(--text-color-muted);
+  }
+}
+
+// Secondary actions show on hover and on the active row. Touch has no hover,
+// so they stay visible there.
+.row-action {
+  flex-shrink: 0;
+  margin: calc(-1 * var(--s)) 0;
+
+  :host-context(.isMousePrimary) & {
+    opacity: 0;
+  }
+
+  :host-context(.isMousePrimary) .row:hover &,
+  :host-context(.isMousePrimary) .row.is-active & {
+    opacity: 1;
+  }
+}
+
+.done-toggle {
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--s-half);
+  border-top: 1px solid var(--divider-color);
+  color: var(--text-color-muted);
+  font-size: var(--font-size-sm);
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+}

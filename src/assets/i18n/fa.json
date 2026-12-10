@@ -257,44 +257,6 @@
         "VIEW_CREATED": "نمای «{{title}}» ایجاد شد"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "دسته ای برای فیلتر کردن مسائل برای (خالی گذاشتن برای هیچ کس)",
-        "CALDAV_PASSWORD": "رمز ورود CalDav شما",
-        "CALDAV_RESOURCE": "نام منبع CalDav (تقویم)",
-        "CALDAV_URL": "CalDav URL (URL پایه)",
-        "CALDAV_USER": "نام کاربری CalDav شما",
-        "IS_ADD_SUB_TASKS": "هنگام افزودن وظیفه، زیر‌وظیفه‌ها نیز وارد شوند",
-        "POLL_INTERVAL_MINUTES": "فاصله بررسی (دقیقه)",
-        "TWO_WAY_SYNC_BOTH": "هر دو (دوطرفه)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "برای هر وظیفهٔ جدید در پروژهٔ پیش‌فرض یک وظیفهٔ CalDAV ایجاد شود",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "به یک «پروژهٔ پیش‌فرض Super Productivity» (پیکربندی پیشرفته) نیاز دارد. فقط وظایف سطح بالایی که آنجا اضافه می‌کنید؛ وظایف فرعی، وظایف تکرارشونده و وظایفی که از یک مسئله اضافه شده‌اند محلی می‌مانند. اگر فیلتر دسته‌بندی تنظیم شده باشد، وظیفهٔ CalDAV جدید آن دسته‌بندی را می‌گیرد.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "با حذف وظیفهٔ پیوندشده، وظیفهٔ CalDAV هم حذف شود",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "فقط وظایفی که در Super Productivity حذف شده‌اند. یک وظیفهٔ تکی پس از پایان مهلت واگرد روی سرور حذف می‌شود؛ چند وظیفهٔ انتخاب‌شده بلافاصله پس از تأیید شما.",
-        "TWO_WAY_SYNC_NOTES": "جهت همگام‌سازی یادداشت‌ها / توضیحات",
-        "TWO_WAY_SYNC_OFF": "خاموش",
-        "TWO_WAY_SYNC_PULL_ONLY": "فقط دریافت (خواندن از CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "فقط ارسال (نوشتن به CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "همگام‌سازی دوطرفه (آزمایشی)",
-        "TWO_WAY_SYNC_STATUS": "جهت همگام‌سازی وضعیت",
-        "TWO_WAY_SYNC_TITLE": "جهت همگام‌سازی عنوان"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>در اینجا می توانید SuperProductivity را پیکربندی کنید تا لیست های انجام نشده CalDav را برای یک پروژه خاص در صفحه ایجاد کار در نمای برنامه ریزی روزانه لیست کنید. آنها به عنوان پیشنهادها لیست می شوند و پیوندی به این کار و همچنین اطلاعات بیشتر در مورد آن را ارائه می دهند.</p> <p>علاوه بر این شما می توانید به طور خودکار تمام موارد خاتمه یافته ناقص را به پرونده کار خود اضافه و همگام سازی کنید.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "توضیحات",
-        "LABELS": "برچسب‌ها",
-        "MARK_AS_CHECKED": "علامت‌گذاری به عنوان بررسی شده",
-        "STATUS": "وضعیت",
-        "SUMMARY": "خلاصه"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: تقویم \"{{calendarName}}\" یافت نشد",
-        "CALENDAR_READ_ONLY": "CalDav: تقویم \"{{calendarName}}\" فقط خواندنی است",
-        "ISSUE_NOT_FOUND": "CalDav: به نظر می رسد Todo \"{{issueId}}\" در سرور حذف شده است."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "به عنوان وظیفه اضافه کنید",
@@ -365,7 +327,6 @@
     "DROPBOX": {
       "S": {
         "OFFLINE": "Dropbox: همگام سازی امکان پذیر نیست ، زیرا آفلاین است",
-        "SYNC_ERROR": "Dropbox: خطا هنگام همگام سازی",
         "UNABLE_TO_GENERATE_PKCE_CHALLENGE": "Dropbox: قادر به ایجاد چالش PKCE نیست."
       }
     },
@@ -515,7 +476,6 @@
         "ASSIGNEE": "وکیل",
         "AT": "در",
         "ATTACHMENTS": "پیوست",
-        "AUTHOR": "نویسنده",
         "CATEGORY": "رده",
         "COMPONENTS": "قطعات",
         "DESCRIPTION": "توضیحات",
@@ -532,12 +492,11 @@
         "STORY_POINTS": "نکات داستانی",
         "SUB_TASKS": "وظایف فرعی",
         "SUMMARY": "خلاصه",
-        "TIME_SPENT": "زمان صرف شده",
-        "TYPE": "نوع",
         "VERSION": "نسخه",
         "WORKLOG": "گزارش کار"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: شماره {{issueKey}} را روی <strong>{{statusName}}</strong>تنظیم کنید ",
         "AUTO_CREATE_FAILED": "ایجاد خودکار مسئله ناموفق بود",
         "CONNECTION_FAILED": "اتصال ناموفق بود",
         "CONNECTION_FAILED_WITH_ERROR": "اتصال ناموفق بود: {{errorMsg}}",
@@ -612,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "برای ارسال",
         "TITLE": "{{providerName}}: ارسال زمان روز",
         "TOTAL_MSG": "مجموع برای ارسال: <em>{{totalTime}}</em> (مسائل: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "وضعیت را برای اختصاص انتخاب کنید",
+        "CURRENT_ASSIGNEE": "مامور فعلی:",
+        "CURRENT_STATUS": "وضعیت فعلی:",
+        "SUBMIT": "به روز رسانی وضعیت",
+        "TASK_NAME": "نام وظیفه:",
+        "TITLE": "{{providerName}}: به روز رسانی وضعیت"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "فعالیت",
@@ -701,20 +668,7 @@
         "ALT_PUBLIC_LINK_HOST": "میزبان جایگزین برای پیوندهای Jira (مثلاً نشانی عمومی وقتی میزبان API متفاوت است؛ پیشوند مسیر مجاز است)"
       },
       "FORM_SECTION": {
-        "ADV_CFG": "تنظیمات پیشرفته",
-        "HELP_ARR": {
-          "H1": "تنظیمات اولیه",
-          "H2": "تنظیمات کار (Worklog)",
-          "H3": "انتقال پیش فرض",
-          "P1_1": "Please provide a login name (can be found on your profile page) and an <a target=\"_blank\" href=\"https://confluence.atlassian.com/cloud/api-tokens-938839638.html\" target=\"_blank\">API token</a> or password if you can't generate one for some reason. Please not that newer versions of jira sometimes only work with the token. ",
-          "P1_2": "You also need to specify a JQL query which is used for the suggestions to add tasks from Jira. If you need help check out this link <a target=\"_blank\" href=\"https://confluence.atlassian.com/jirasoftwarecloud/advanced-searching-764478330.html\" target=\"_blank\">https://confluence.atlassian.com/jirasoftwarecloud/advanced-searching-764478330.html</a>.",
-          "P1_3": "You can also configure, if you want to automatically (e.g. every time you visit the planning view), to add all new tasks specified by a custom JQL query to the backlog.",
-          "P1_4": "Another option is \"Check if current ticket is assigned to current user\". If enabled and you're starting, a check will be made if you're currently assigned to that ticket on Jira, if not an Dialog appears in which you can chose to assign the ticket to yourself.",
-          "P2_1": "There are several options to determine when and how you want to submit a worklog. Enabling <em>'Open worklog dialog for adding a worklog to Jira when task is done'</em> opens a dialog to add an worklog every time you mark a Jira Task as done. So keep in mind that worklogs will be added on top of everything tracked so far. So if you mark a task as done for a second time, you might not want to submit the complete worked time for the task again.",
-          "P2_2": "<em>'Open worklog dialog when sub task is done and not for tasks with sub tasks themselves'</em> opens a worklog dialog every time when you mark a sub task of a Jira issue as done. Because you already track your time via the sub tasks, no dialog is opened once you mark the Jira task itself as done.",
-          "P2_3": "<em>'Send updates to worklog automatically without dialog'</em> does what it says. Because marking a task as done several times leads to the whole worked time being tracked twice, this is not recommended.",
-          "P3_1": "Here you can reconfigure your default transitions. Jira enables a wide configuration of transitions usually coming into action as different columns on your Jira agile board we can't make assumptions about where and when to transition your tasks and you need to set it manually."
-        }
+        "ADV_CFG": "تنظیمات پیشرفته"
       },
       "ISSUE_CONTENT": {
         "ASSIGNEE": "مسئول",
@@ -883,77 +837,6 @@
         "NOTE_ADDED": "یادداشت ذخیره شد"
       }
     },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "همیشه گفتگو را باز کنید",
-        "DO_NOT": "انتقال نکنید",
-        "DONE": "وضعیت برای تکمیل کار",
-        "ENABLE": "ادغام Openproject را فعال کنید",
-        "ENABLE_TRANSITIONS": "فعال کردن Transition Handling",
-        "IN_PROGRESS": "وضعیت شروع کار",
-        "OPEN": "وضعیت توقف کار",
-        "PROGRESS_ON_SAVE": "پیشرفت پیش‌فرض در ذخیره",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "برای بارگیری انتقال های موجود، مسئله را انتخاب کنید",
-        "TRANSITION": "انتقال"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "فعالیت",
-        "CURRENTLY_LOGGED": "زمان ثبت نام در حال حاضر:",
-        "INVALID_DATE": "مقدار وارد شده یک تاریخ نیست!",
-        "POST_TIME": "زمان ارسال",
-        "STARTED": "آغاز شده",
-        "SUBMIT_TIME_FOR": "ارسال زمان به OpenProject برای",
-        "TIME_SPENT": "زمان صرف شده",
-        "TITLE": "OpenProject: ارسال کارنامه"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "وضعیت را برای اختصاص انتخاب کنید",
-        "CURRENT_ASSIGNEE": "مامور فعلی:",
-        "CURRENT_STATUS": "وضعیت فعلی:",
-        "PERCENTAGE_DONE": "پیشرفت:",
-        "TASK_NAME": "نام وظیفه:",
-        "TITLE": "OpenProject: به روز رسانی وضعیت"
-      },
-      "FORM": {
-        "FILTER_USER": "نام کاربری (به عنوان مثال برای فیلتر کردن تغییرات توسط خودتان)",
-        "HOST": "میزبان (به عنوان مثال: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "نمایش گفتگوی ردیابی زمان برای گزارش به OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "برای پروژه OpenProject به ماژول ردیابی زمان نیاز دارد",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "نمایش گفتگوی ردیابی زمان پس از تکمیل وظایف فرعی",
-        "PROJECT_ID": "شناسه پروژه",
-        "PROJECT_ID_DESCRIPTION": "هنگام مشاهده پروژه در مرورگر ، می توانید آن را به عنوان بخشی از URL پیدا کنید.",
-        "SCOPE": "محدوده",
-        "SCOPE_ALL": "همه",
-        "SCOPE_ASSIGNED": "به من اختصاص داده شده است",
-        "SCOPE_CREATED": "ایجاد شده توسط من",
-        "TOKEN": "نشانه دسترسی"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>در اینجا می توانید SuperProductivity را برای لیست بسته های کاری OpenProject باز شده پیکربندی کنید. لطفاً توجه داشته باشید که برای کارکردن در مرورگر ، احتمالاً باید CORS را برای سرور OpenProject خود پیکربندی کنید ، تا از app.super-productivity.com اجازه دسترسی داشته باشید</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "اختصاص دهنده",
-        "ATTACHMENTS": "پیوست‌ها",
-        "DESCRIPTION": "شرح",
-        "MARK_AS_CHECKED": "به روزرسانی ها را به عنوان علامت گذاری شده علامت گذاری کنید",
-        "STATUS": "وضعیت",
-        "SUMMARY": "خلاصه",
-        "TYPE": "تایپ کنید",
-        "UPLOAD_ATTACHMENT": "بارگذاری در وظیفه"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "بسته کاری",
-        "ISSUES_STR": "بسته های کاری"
-      },
-      "S": {
-        "ERR_NO_FILE": "فایلی انتخاب نشده است",
-        "ERR_UNKNOWN": "OpenProject: خطای ناشناخته {{statusCode}} {{errorMsg}}. آیا CORS به درستی برای سرور پیکربندی شده است؟",
-        "POST_TIME_SUCCESS": "OpenProject: ورودی زمان برای {{issueTitle}}با موفقیت ایجاد شد",
-        "TRANSITION": "OpenProject: مسئله \"{{issueKey}}\" را روی \"{{name}}\" تنظیم کنید",
-        "TRANSITION_SUCCESS": "OpenProject: شماره {{issueKey}} را روی <strong>{{chosenTransition}}</strong>تنظیم کنید ",
-        "TRANSITIONS_LOADED": "انتقال بارگذاری شد. از انتخاب های زیر برای اختصاص دادن آنها استفاده کنید"
-      }
-    },
     "PLANNER": {
       "D": {
         "ADD_PLANNED": {
@@ -1032,7 +915,6 @@
       "FORM_THEME": {
         "D_BACKGROUND_IMAGE_BLUR": "با این مقدار تصویر پس‌زمینه را محو کنید. مقدار پیش‌فرض 0px است.",
         "D_BACKGROUND_OVERLAY_OPACITY": "شفافیت پوشش پس‌زمینه",
-        "HELP": "Theme settings for your project.",
         "L_BACKGROUND_IMAGE_BLUR": "محو کردن تصویر پس‌زمینه",
         "L_BACKGROUND_IMAGE_DARK": "URL تصویر پس زمینه (تم تاریک)",
         "L_BACKGROUND_IMAGE_LIGHT": "آدرس تصویر پس زمینه (تم سبک)",
@@ -1764,7 +1646,6 @@
         "RESTORE_SUCCESS": "بازیابی با موفقیت انجام شد",
         "SERVER_MIGRATION_VALIDATION_FAILED": "اعتبارسنجی مهاجرت سرور ناموفق بود",
         "SPLIT_FORMAT_ENABLE_SETTING": "این پوشهٔ همگام‌سازی به قالب چندفایلی ارتقا یافت. برای ادامه، Surgical sync را در تنظیمات همگام‌سازی روشن کنید.",
-        "STORAGE_QUOTA_EXCEEDED": "سهمیه ذخیره‌سازی تمام شده است",
         "STORAGE_RECOVERED_AFTER_COMPACTION": "فضای ذخیره‌سازی پس از فشرده‌سازی بازیابی شد",
         "SUCCESS_DOWNLOAD": "داده های همگام سازی شده از راه دور",
         "SUCCESS_VIA_BUTTON": "همگام سازی داده ها با موفقیت انجام شد",

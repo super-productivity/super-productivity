@@ -7,7 +7,6 @@ import {
 } from '@angular/core';
 import { VIEW_TASK_LIST, ViewTaskListHost } from '../view-task-list.token';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { Location } from '@angular/common';
 import { MatDialog, MatDialogState } from '@angular/material/dialog';
 import { Store } from '@ngrx/store';
 import { BehaviorSubject, of } from 'rxjs';
@@ -30,6 +29,7 @@ import {
   TaskWithSubTasks,
 } from '../task.model';
 import { TaskService } from '../task.service';
+import { TaskSchedulingService } from '../task-scheduling.service';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { TaskComponent } from './task.component';
 import { SnackService } from '../../../core/snack/snack.service';
@@ -44,6 +44,7 @@ describe('TaskComponent shortcut handling', () => {
   let fixture: import('@angular/core/testing').ComponentFixture<TaskComponent>;
   let component: TaskComponent;
   let taskServiceSpy: jasmine.SpyObj<TaskService>;
+  let taskSchedulingServiceSpy: jasmine.SpyObj<TaskSchedulingService>;
   let taskDuplicateServiceSpy: jasmine.SpyObj<TaskDuplicateService>;
   let addSubtaskInputServiceSpy: jasmine.SpyObj<AddSubtaskInputService>;
   let storeSpy: jasmine.SpyObj<Store>;
@@ -97,7 +98,6 @@ describe('TaskComponent shortcut handling', () => {
         'pauseCurrent',
         'getByIdWithSubTaskData$',
         'focusTaskById',
-        'scheduleTask',
         'markIssueUpdatesAsRead',
       ],
       {
@@ -107,6 +107,9 @@ describe('TaskComponent shortcut handling', () => {
         timeConflictTaskIds: signal<Set<string>>(new Set<string>()),
       },
     );
+    taskSchedulingServiceSpy = jasmine.createSpyObj('TaskSchedulingService', [
+      'scheduleTask',
+    ]);
     // Default: any parent lookup returns an empty-subTasks shell.
     // Individual specs may override via .and.returnValue(of({...})).
     taskServiceSpy.getByIdWithSubTaskData$.and.callFake((id: string) =>
@@ -157,6 +160,7 @@ describe('TaskComponent shortcut handling', () => {
         },
 
         { provide: TaskService, useValue: taskServiceSpy },
+        { provide: TaskSchedulingService, useValue: taskSchedulingServiceSpy },
         { provide: TaskDuplicateService, useValue: taskDuplicateServiceSpy },
         {
           provide: TaskRepeatCfgService,
@@ -415,13 +419,6 @@ describe('TaskComponent shortcut handling', () => {
   // reintroduce the resize/back data loss (#8434): the helper always disables
   // closeOnNavigation.
   it('opens the fullscreen notes editor through the nav-persisting helper', () => {
-    // The helper subscribes to the real Location to close-on-navigation; with
-    // the suite's `destroyAfterEach: false` an un-torn-down subscription would
-    // outlive this spec and fire on a later test's popstate (#8434). Stub
-    // `subscribe` so no global listener leaks past this spec.
-    spyOn(TestBed.inject(Location), 'subscribe').and.returnValue({
-      unsubscribe: () => {},
-    } as never);
     const matDialog = TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>;
     matDialog.open.and.returnValue({
       afterClosed: () => of(),
@@ -691,9 +688,9 @@ describe('TaskComponent shortcut handling', () => {
 
       await component.scheduleTaskTomorrow();
 
-      // Should call taskService.scheduleTask instead of dispatching planTaskForDay
+      // Should call taskSchedulingService.scheduleTask instead of dispatching planTaskForDay
       // June 2nd at 10:00:00
-      expect(taskServiceSpy.scheduleTask).toHaveBeenCalledWith(
+      expect(taskSchedulingServiceSpy.scheduleTask).toHaveBeenCalledWith(
         timedTask as any,
         new Date('2026-06-02T10:00:00').getTime(),
         jasmine.any(String),

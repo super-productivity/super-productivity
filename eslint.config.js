@@ -258,7 +258,6 @@ module.exports = tseslint.config(
     },
     rules: {
       'local-rules/require-hydration-guard': 'error',
-      'local-rules/require-entity-registry': 'error',
       'local-rules/no-actions-in-effects': 'error',
       'local-rules/no-multi-entity-effect': 'error',
     },
@@ -474,12 +473,11 @@ module.exports = tseslint.config(
   // cap may only ever go down. Delete an entry once its file is under 1200.
   ...Object.entries({
     'src/app/op-log/sync-providers/file-based/file-based-sync-adapter.service.ts': 3175,
-    'src/app/op-log/persistence/operation-log-store.service.ts': 3033,
-    'src/app/op-log/sync/operation-log-sync.service.ts': 1881,
+    'src/app/op-log/persistence/operation-log-store.service.ts': 2999,
+    'src/app/op-log/sync/operation-log-sync.service.ts': 1872,
     'src/app/plugins/plugin-bridge.service.ts': 2307,
-    'src/app/imex/sync/sync-wrapper.service.ts': 1801,
-    'src/app/plugins/plugin.service.ts': 1851,
-    'src/app/features/tasks/task.service.ts': 1313,
+    'src/app/imex/sync/sync-wrapper.service.ts': 1773,
+    'src/app/plugins/plugin.service.ts': 1848,
   }).map(([file, max]) => ({
     files: [file],
     rules: {

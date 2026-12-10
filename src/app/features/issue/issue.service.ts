@@ -15,17 +15,16 @@ import {
 import { TaskAttachment } from '../tasks/task-attachment/task-attachment.model';
 import { firstValueFrom, forkJoin, from, merge, Observable, of, Subject } from 'rxjs';
 import {
-  CALDAV_TYPE,
   ICAL_TYPE,
   ISSUE_PROVIDER_HUMANIZED,
   ISSUE_PROVIDER_ICON_MAP,
   ISSUE_STR_MAP,
   DEFAULT_ISSUE_STRS,
   JIRA_TYPE,
-  OPEN_PROJECT_TYPE,
   PLAINSPACE_TYPE,
 } from './issue.const';
 import { TaskService } from '../tasks/task.service';
+import { TaskSchedulingService } from '../tasks/task-scheduling.service';
 import { TaskArchiveOrchestratorService } from '../tasks/task-archive-orchestrator.service';
 import { IssueTask, Task, TaskCopy } from '../tasks/task.model';
 import { GlobalConfigService } from '../config/global-config.service';
@@ -38,14 +37,13 @@ import { JiraCommonInterfacesService } from './providers/jira/jira-common-interf
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { IssueLog } from '../../core/log';
 // GitLab is now a plugin — no built-in service needed
-import { CaldavCommonInterfacesService } from './providers/caldav/caldav-common-interfaces.service';
-import { OpenProjectCommonInterfacesService } from './providers/open-project/open-project-common-interfaces.service';
 // Gitea is now a plugin — no built-in service needed
 // Redmine is now a plugin — no built-in service needed
 // Linear is now a plugin — no built-in service needed
 // ClickUp is now a plugin — no built-in service needed
 // Azure DevOps is now a plugin — no built-in service needed
 // Nextcloud Deck is now a plugin — no built-in service needed
+// OpenProject is now a plugin — no built-in service needed
 import { PlainspaceCommonInterfacesService } from './providers/plainspace/plainspace-common-interfaces.service';
 import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
@@ -100,6 +98,11 @@ interface AddTaskFromIssueOptions {
   isAutoImport?: boolean;
 }
 
+// Bounds for a plugin's own poll interval: setInterval overflows above 2^31-1 ms
+// and then fires in a tight loop; one day is the most any provider asks for.
+const MIN_POLL_INTERVAL_MS = 60 * 1000;
+const MAX_POLL_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
 @Injectable({
   providedIn: 'root',
 })
@@ -109,11 +112,10 @@ export class IssueService {
     { promise: Promise<string | undefined>; hasForegroundRequest: boolean }
   >();
   private _taskService = inject(TaskService);
+  private _taskSchedulingService = inject(TaskSchedulingService);
   private _taskArchiveOrchestrator = inject(TaskArchiveOrchestratorService);
   private _pendingRemoteIssueDelete = inject(PendingRemoteIssueDeleteService);
   private _jiraCommonInterfacesService = inject(JiraCommonInterfacesService);
-  private _caldavCommonInterfaceService = inject(CaldavCommonInterfacesService);
-  private _openProjectInterfaceService = inject(OpenProjectCommonInterfacesService);
   private _plainspaceCommonInterfaceService = inject(PlainspaceCommonInterfacesService);
   private _calendarCommonInterfaceService = inject(CalendarCommonInterfacesService);
   private _issueProviderService = inject(IssueProviderService);
@@ -132,8 +134,6 @@ export class IssueService {
 
   ISSUE_SERVICE_MAP: { [key: string]: IssueServiceInterface } = {
     [JIRA_TYPE]: this._jiraCommonInterfacesService,
-    [CALDAV_TYPE]: this._caldavCommonInterfaceService,
-    [OPEN_PROJECT_TYPE]: this._openProjectInterfaceService,
     [ICAL_TYPE]: this._calendarCommonInterfaceService,
     [PLAINSPACE_TYPE]: this._plainspaceCommonInterfaceService,
   };
@@ -184,6 +184,15 @@ export class IssueService {
     return from(service.getById(id, issueProviderId)).pipe(
       switchMap((issue) => merge(of(issue), this.ISSUE_REFRESH_MAP[issueProviderId][id])),
     );
+  }
+
+  /** Shows a freshly fetched issue wherever `getById$` streams that issue. */
+  emitIssueRefresh(
+    issueProviderId: string,
+    issueId: string | number,
+    issue: IssueData,
+  ): void {
+    this.ISSUE_REFRESH_MAP[issueProviderId]?.[issueId]?.next(issue);
   }
 
   searchIssues(
@@ -313,7 +322,7 @@ export class IssueService {
     );
 
     // Compare as strings: task.issueId is stored as a string, but some providers
-    // (OpenProject) return numeric ids, which never matched and were re-imported
+    // (formerly the built-in OpenProject) return numeric ids, which never matched and were re-imported
     // on every poll (#11223).
     const existingIssueIds = new Set<string>(
       (allExistingIssueIds as (string | number)[]).map(String),
@@ -493,31 +502,10 @@ export class IssueService {
           this._updateTaskFromPoll(update.task, update.taskChanges);
         }
 
-        if (updates.length === 1) {
-          this._snackService.open({
-            svgIco: this._getProviderIcon(providerKey),
-            msg: T.F.ISSUE.S.ISSUE_UPDATE_SINGLE,
-            translateParams: {
-              issueProviderName: this._getProviderName(providerKey),
-              issueStr: this._translateService.instant(
-                this._getIssueStrings(providerKey).ISSUE_STR,
-              ),
-              issueTitle: updates[0].taskChanges.title || updates[0].task.title,
-            },
-          });
-        } else if (updates.length > 1) {
-          this._snackService.open({
-            svgIco: this._getProviderIcon(providerKey),
-            msg: T.F.ISSUE.S.ISSUE_UPDATE_MULTIPLE,
-            translateParams: {
-              issueProviderName: this._getProviderName(providerKey),
-              issuesStr: this._translateService.instant(
-                this._getIssueStrings(providerKey).ISSUES_STR,
-              ),
-              nr: updates.length,
-            },
-          });
-        }
+        // Automatic polling stays quiet: an informational update snack would
+        // swallow a pending HTTP error in SnackService's trailing debounce or
+        // replace an already displayed error (including another provider's).
+        // Successful updates still reach the tasks and their issue panels.
       }
     }
 
@@ -711,7 +699,7 @@ export class IssueService {
       // pushed to everyone in the Space. Other providers keep parsing.
       const isIgnoreShortSyntax = issueProviderKey === PLAINSPACE_TYPE;
       taskId = taskData.dueWithTime
-        ? await this._taskService.addAndSchedule(
+        ? await this._taskSchedulingService.addAndSchedule(
             title,
             taskData,
             taskData.dueWithTime,
@@ -737,7 +725,7 @@ export class IssueService {
     }
 
     // Handle subtasks if provider supports it
-    if (this._getService(issueProviderKey)?.getSubTasks && subTaskParentId) {
+    if (this._hasSubTasks(issueProviderKey) && subTaskParentId) {
       await this._addSubTasks(
         issueDataReduced,
         subTaskParentId,
@@ -747,6 +735,14 @@ export class IssueService {
     }
 
     return taskId;
+  }
+
+  // The plugin adapter serves every plugin, so ask the plugin itself.
+  private _hasSubTasks(key: IssueProviderKey): boolean {
+    if (this._pluginRegistry.hasProvider(key)) {
+      return !!this._pluginRegistry.getProvider(key)?.definition.getSubTasks;
+    }
+    return !!this._getService(key)?.getSubTasks;
   }
 
   private async _addSubTasks(
@@ -769,9 +765,13 @@ export class IssueService {
       if (!subtasks || subtasks.length === 0) {
         return;
       }
+      // plugin providers build field values and sync baselines from the config
+      const providerCfg = await firstValueFrom(
+        this._issueProviderService.getCfgOnce$(issueProviderId, issueProviderKey),
+      );
 
       for (const subtask of subtasks) {
-        const subTaskData = this._getAddTaskData(issueProviderKey, subtask);
+        const subTaskData = this._getAddTaskData(issueProviderKey, subtask, providerCfg);
         const { title: subTaskTitle, ...subTaskAdditional } = subTaskData;
 
         this._taskService.addSubTaskTo(parentTaskId, {
@@ -802,11 +802,12 @@ export class IssueService {
     issueProviderId: string;
     issueProviderKey: IssueProviderKey;
   }): Promise<{ taskId: string; parentTaskId: string } | undefined> {
-    const parentTask = await this._taskService.checkForTaskWithIssueEverywhere(
-      issueParentId,
-      issueProviderKey,
-      issueProviderId,
-    );
+    const parentTask =
+      await this._taskArchiveOrchestrator.checkForTaskWithIssueEverywhere(
+        issueParentId,
+        issueProviderKey,
+        issueProviderId,
+      );
 
     // Archived parents cannot receive new sub-tasks (the reducer no-ops silently).
     // Fall through so the child is added as a top-level task instead.
@@ -839,7 +840,7 @@ export class IssueService {
     isBackgroundPoll: boolean,
   ): Promise<void> {
     for (const issue of issues) {
-      const res = await this._taskService.checkForTaskWithIssueEverywhere(
+      const res = await this._taskArchiveOrchestrator.checkForTaskWithIssueEverywhere(
         issue.id.toString(),
         providerKey,
         issueProviderId,
@@ -897,10 +898,10 @@ export class IssueService {
     );
 
     let res: Awaited<
-      ReturnType<typeof this._taskService.checkForTaskWithIssueEverywhere>
+      ReturnType<typeof this._taskArchiveOrchestrator.checkForTaskWithIssueEverywhere>
     > | null = null;
     for (const candidateId of idsToCheck) {
-      res = await this._taskService.checkForTaskWithIssueEverywhere(
+      res = await this._taskArchiveOrchestrator.checkForTaskWithIssueEverywhere(
         candidateId,
         issueType,
         issueProviderId,
@@ -1057,6 +1058,20 @@ export class IssueService {
 
   private _getPollInterval(key: IssueProviderKey, provider?: IssueProvider): number {
     if (this._pluginRegistry.hasProvider(key)) {
+      const getPollIntervalMs =
+        this._pluginRegistry.getProvider(key)?.definition.getPollIntervalMs;
+      const pluginConfig = (provider as { pluginConfig?: Record<string, unknown> })
+        ?.pluginConfig;
+      if (getPollIntervalMs && pluginConfig) {
+        try {
+          const ms = getPollIntervalMs(pluginConfig);
+          if (Number.isFinite(ms) && ms > 0) {
+            return Math.min(Math.max(ms, MIN_POLL_INTERVAL_MS), MAX_POLL_INTERVAL_MS);
+          }
+        } catch (e) {
+          IssueLog.err('getPollIntervalMs failed for ' + key, e);
+        }
+      }
       return this._pluginRegistry.getPollIntervalMs(key);
     }
     const service = this.ISSUE_SERVICE_MAP[key];

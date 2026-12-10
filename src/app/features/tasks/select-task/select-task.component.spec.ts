@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BehaviorSubject } from 'rxjs';
 import { Store } from '@ngrx/store';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { SelectTaskComponent } from './select-task.component';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { Task } from '../task.model';
@@ -64,8 +64,9 @@ describe('SelectTaskComponent', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [SelectTaskComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [SelectTaskComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: Store, useValue: mockStore },
         { provide: WorkContextService, useValue: mockWorkContextService },
         {

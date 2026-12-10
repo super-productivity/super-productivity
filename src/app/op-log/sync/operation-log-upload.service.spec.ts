@@ -20,6 +20,7 @@ import { SnackService } from '../../core/snack/snack.service';
 import { provideMockStore } from '@ngrx/store/testing';
 import { StateSnapshotService } from '../backup/state-snapshot.service';
 import { RepairOperationService } from '../validation/repair-operation.service';
+import { LS } from '../../core/persistence/storage-keys.const';
 
 describe('OperationLogUploadService', () => {
   let service: OperationLogUploadService;
@@ -277,6 +278,40 @@ describe('OperationLogUploadService', () => {
             .allArgs()
             .flatMap(([ops]) => ops.map((op) => op.id));
           expect(uploaded).toEqual(['op-2']);
+        });
+
+        // #11139: a section delete can cross a pending cross-section move.
+        it('reissues first when a cross-section move is pending', async () => {
+          const moveEntry: OperationLogEntry = {
+            ...createMockEntry(1, 'move-1', 'client-1'),
+            op: {
+              ...createMockEntry(1, 'move-1', 'client-1').op,
+              actionType: ActionType.SECTION_ADD_TASK,
+              opType: OpType.Move,
+              entityType: 'SECTION',
+              entityId: 's1',
+              entityIds: ['s1', 's2'],
+              payload: {
+                actionPayload: {
+                  sectionId: 's2',
+                  taskId: 't1',
+                  afterTaskId: null,
+                  sourceSectionId: 's1',
+                },
+                entityChanges: [],
+              },
+            },
+          };
+          mockOpLogStore.getUnsynced.and.resolveTo([moveEntry]);
+          mockResolver.reissueCrossedPendingReorders.and.resolveTo({
+            created: 0,
+            deferredOpIds: ['move-1'],
+          });
+
+          await service.uploadPendingOps(mockApiProvider);
+
+          expect(mockResolver.reissueCrossedPendingReorders).toHaveBeenCalledTimes(1);
+          expect(mockApiProvider.uploadOps).not.toHaveBeenCalled();
         });
 
         it('does not look for crossings without a pending order', async () => {
@@ -1992,17 +2027,108 @@ describe('OperationLogUploadService', () => {
           );
         });
 
-        it('keeps the barrier on SuperSync, whose server can reject on the merits', async () => {
-          const dependentOp = stuckWith(
-            createFullStateEntry(1, 'rejected-repair', 'client-1', OpType.Repair),
-          );
+        describe('on SuperSync (#11671)', () => {
+          const HEALED_KEY = LS.SUPER_SYNC_HEALED_REJECTED_FULL_STATE_OP_ID;
+          beforeEach(() => localStorage.removeItem(HEALED_KEY));
+          afterEach(() => localStorage.removeItem(HEALED_KEY));
 
-          const result = await service.uploadPendingOps(mockApiProvider);
+          it('heals a rejection that may predate v20.1.0, once per device', async () => {
+            stuckWith(
+              createFullStateEntry(1, 'rejected-import', 'client-1', OpType.SyncImport),
+            );
 
-          expect(mockRepairOperationService.rebaseStaleRepair).not.toHaveBeenCalled();
-          expect(mockApiProvider.uploadOps).not.toHaveBeenCalled();
-          expect(mockOpLogStore.markSynced).not.toHaveBeenCalledWith([dependentOp.seq]);
-          expect(result.blockedByRejectedFullState).toBe(true);
+            const result = await service.uploadPendingOps(mockApiProvider);
+
+            expect(mockRepairOperationService.rebaseStaleRepair).toHaveBeenCalledOnceWith(
+              {
+                staleRepairOpId: 'rejected-import',
+                repairSummary: RepairOperationService.createEmptyRepairSummary(),
+                clientId: 'client-1',
+                repairBaseServerSeq: 7,
+              },
+            );
+            expect(localStorage.getItem(HEALED_KEY)).toBe('rejected-import');
+            expect(result.blockedByRejectedFullState).toBeUndefined();
+          });
+
+          it('keeps the barrier once this device healed past another rejection', async () => {
+            // A server that keeps rejecting (e.g. quota) must not get a new
+            // full-state op on every sync.
+            localStorage.setItem(HEALED_KEY, 'earlier-rejected-op');
+            const dependentOp = stuckWith(
+              createFullStateEntry(1, 'rejected-repair', 'client-1', OpType.Repair),
+            );
+
+            const result = await service.uploadPendingOps(mockApiProvider);
+
+            expect(mockRepairOperationService.rebaseStaleRepair).not.toHaveBeenCalled();
+            expect(mockApiProvider.uploadOps).not.toHaveBeenCalled();
+            expect(mockOpLogStore.markSynced).not.toHaveBeenCalledWith([dependentOp.seq]);
+            expect(result.blockedByRejectedFullState).toBe(true);
+          });
+
+          it('keeps the barrier and the heal on a server without causal REPAIR support', async () => {
+            (
+              mockApiProvider.supportsCausalRepairSnapshots as jasmine.Spy
+            ).and.returnValue(false);
+            stuckWith(
+              createFullStateEntry(1, 'rejected-repair', 'client-1', OpType.Repair),
+            );
+
+            const result = await service.uploadPendingOps(mockApiProvider);
+
+            expect(mockRepairOperationService.rebaseStaleRepair).not.toHaveBeenCalled();
+            expect(localStorage.getItem(HEALED_KEY)).toBeNull();
+            expect(result.blockedByRejectedFullState).toBe(true);
+          });
+
+          it('does not record the heal when the reseed fails', async () => {
+            stuckWith(
+              createFullStateEntry(1, 'rejected-repair', 'client-1', OpType.Repair),
+            );
+            mockRepairOperationService.rebaseStaleRepair.and.rejectWith(
+              new Error('reseed failed'),
+            );
+
+            await expectAsync(
+              service.uploadPendingOps(mockApiProvider),
+            ).toBeRejectedWithError('reseed failed');
+            expect(localStorage.getItem(HEALED_KEY)).toBeNull();
+          });
+
+          it('heals the same rejected op again when an earlier attempt did not finish', async () => {
+            // The server-migration path records the heal before its dialog;
+            // that must not block the upload path for the same op.
+            localStorage.setItem(HEALED_KEY, 'rejected-repair');
+            stuckWith(
+              createFullStateEntry(1, 'rejected-repair', 'client-1', OpType.Repair),
+            );
+
+            const result = await service.uploadPendingOps(mockApiProvider);
+
+            expect(mockRepairOperationService.rebaseStaleRepair).toHaveBeenCalledTimes(1);
+            expect(result.blockedByRejectedFullState).toBeUndefined();
+          });
+
+          it('writes no REPAIR and keeps the heal when the sync target changed meanwhile', async () => {
+            spyOn(
+              TestBed.inject(SyncProviderManager),
+              'assertSyncEpochUnchanged',
+            ).and.callFake((_epoch: number | undefined, context: string) => {
+              if (context === 'rejected full-state reseed') {
+                throw new Error('sync target changed');
+              }
+            });
+            stuckWith(
+              createFullStateEntry(1, 'rejected-repair', 'client-1', OpType.Repair),
+            );
+
+            await expectAsync(
+              service.uploadPendingOps(mockApiProvider),
+            ).toBeRejectedWithError('sync target changed');
+            expect(mockRepairOperationService.rebaseStaleRepair).not.toHaveBeenCalled();
+            expect(localStorage.getItem(HEALED_KEY)).toBeNull();
+          });
         });
       });
 
@@ -2450,6 +2576,9 @@ describe('OperationLogUploadService', () => {
                 errorCode: 'STORAGE_QUOTA_EXCEEDED',
               }),
             ]);
+            expect(TestBed.inject(SnackService).open).toHaveBeenCalledWith(
+              jasmine.objectContaining({ msg: 'F.SYNC.S.SERVER_STORAGE_FULL' }),
+            );
           });
         });
 

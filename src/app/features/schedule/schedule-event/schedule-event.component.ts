@@ -31,8 +31,10 @@ import { isDraggableSE } from '../map-schedule-data/is-schedule-types-type';
 import { MatDialog } from '@angular/material/dialog';
 import { DialogEditTaskRepeatCfgComponent } from '../../task-repeat-cfg/dialog-edit-task-repeat-cfg/dialog-edit-task-repeat-cfg.component';
 import { TaskRepeatCfg } from '../../task-repeat-cfg/task-repeat-cfg.model';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../../t.const';
+import { DateService } from '../../../core/date/date.service';
+import { isRepeatPreviewSeparable } from '../../task-repeat-cfg/is-repeat-preview-separable.util';
 import { TaskCopy } from '../../tasks/task.model';
 import { selectTaskByIdWithSubTaskData } from '../../tasks/store/task.selectors';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
@@ -47,11 +49,19 @@ import { isLinkTarget } from '../../../util/dom-element';
 
 const FIVE_MINUTES_IN_MS = 5 * 60 * 1000;
 
+const REPEAT_PROJECTION_TYPES: ReadonlySet<SVEType> = new Set([
+  SVEType.RepeatProjection,
+  SVEType.RepeatProjectionSplit,
+  SVEType.ScheduledRepeatProjection,
+  SVEType.RepeatProjectionSplitContinued,
+  SVEType.RepeatProjectionSplitContinuedLast,
+]);
+
 @Component({
   selector: 'schedule-event',
   imports: [
     MatIcon,
-    TranslateModule,
+    TranslatePipe,
     TaskContextMenuComponent,
     RenderLinksPipe,
     MatMenu,
@@ -73,6 +83,10 @@ const FIVE_MINUTES_IN_MS = 5 * 60 * 1000;
     '[style.height]': '_resizeHeight()',
     '(click)': 'clickHandler($event)',
     '(contextmenu)': 'onContextMenu($event)',
+    '(touchstart)': 'onTouchStart()',
+    '(touchend)': 'onTouchEnd($event)',
+    '(touchcancel)': 'onTouchCancel()',
+    '(cdkDragStarted)': 'onDragStarted()',
   },
   /* eslint-enable @typescript-eslint/naming-convention */
   hostDirectives: [
@@ -89,6 +103,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
   private _matDialog = inject(MatDialog);
   private _dateTimeFormatService = inject(DateTimeFormatService);
   private _translateService = inject(TranslateService);
+  private _dateService = inject(DateService);
   private _taskService = inject(TaskService);
   private _calEventActions = inject(CalendarEventActionsService);
   private _ngZone = inject(NgZone);
@@ -160,8 +175,28 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     );
   });
 
+  // Read from the event itself, not startHours: a block continued past
+  // midnight starts at the top of the day but the meeting began the day before.
+  // Locale format (AM/PM, separators) like the drag label and shortTime pipe:
+  // month chips have no grid to tell 7:00 AM from PM.
+  readonly calEventStartStr = computed<string | null>(() => {
+    const evt = this.se();
+    // The drag preview shows its own live time badge.
+    if (evt.type !== SVEType.CalendarEvent || this.isDragPreview()) {
+      return null;
+    }
+    const start = (evt.data as ScheduleFromCalendarEvent).start;
+    return typeof start === 'number'
+      ? this._dateTimeFormatService.formatTime(start)
+      : null;
+  });
+
   readonly beyondBudgetTooltip = this._translateService.instant(
     T.F.SCHEDULE.EXCESS_TASK_TOOLTIP,
+  );
+
+  readonly repeatPreviewHint = this._translateService.instant(
+    T.F.TASK_REPEAT.PREVIEW_HINT,
   );
 
   readonly hoverTitle = computed(() => {
@@ -188,6 +223,17 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     }
     if (evt.isBeyondBudget) {
       result += `  ${this.beyondBudgetTooltip}`;
+    }
+    // A preview can't be dragged, so point to the way out where there is one.
+    if (
+      REPEAT_PROJECTION_TYPES.has(evt.type) &&
+      isRepeatPreviewSeparable(
+        evt.data as TaskRepeatCfg,
+        evt.sourceOccurrenceDate ?? evt.plannedForDay,
+        this._dateService.todayStr(),
+      )
+    ) {
+      result += `  ${this.repeatPreviewHint}`;
     }
     return result;
   });
@@ -305,7 +351,9 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     const lineHeight = parseFloat(styles.lineHeight);
     const paddingTop = parseFloat(styles.paddingTop);
     const paddingBottom = parseFloat(styles.paddingBottom);
-    const availableTitleHeight = hostEl.clientHeight - paddingTop - paddingBottom;
+    // offsetTop: in a narrow event the title sits below the icon, not at the top
+    const availableTitleHeight =
+      hostEl.clientHeight - titleEl.offsetTop - paddingTop - paddingBottom;
     const lineClamp = Math.max(1, Math.floor(availableTitleHeight / lineHeight));
 
     if (Number.isFinite(lineClamp) && lineClamp !== this._titleLineClamp()) {
@@ -340,14 +388,11 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     return isDraggableSE(evt) ? T_ID_PREFIX + (evt.data as any).id : '';
   });
 
+  // Only exceptions get an icon: pinned to a time, repeating, external or a
+  // break. Auto-placed blocks stay bare; their column already says the day,
+  // and the icon cost title width in narrow columns.
   readonly icoType = computed<
-    | 'REPEAT'
-    | 'FLOW'
-    | 'SCHEDULED_TASK'
-    | 'PLANNED_FOR_DAY'
-    | 'CAL_PROJECTION'
-    | 'SPLIT_CONTINUE'
-    | 'LUNCH_BREAK'
+    'REPEAT' | 'SCHEDULED_TASK' | 'CAL_PROJECTION' | 'LUNCH_BREAK' | null
   >(() => {
     const evt = this.se();
     switch (evt.type) {
@@ -355,12 +400,6 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       case SVEType.RepeatProjection:
       case SVEType.RepeatProjectionSplit:
         return 'REPEAT';
-      case SVEType.TaskPlannedForDay:
-      case SVEType.SplitTaskPlannedForDay:
-        return 'PLANNED_FOR_DAY';
-      case SVEType.Task:
-      case SVEType.SplitTask:
-        return 'FLOW';
       case SVEType.CalendarEvent:
         return 'CAL_PROJECTION';
       case SVEType.ScheduledTask:
@@ -368,7 +407,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       case SVEType.LunchBreak:
         return 'LUNCH_BREAK';
     }
-    return 'SPLIT_CONTINUE';
+    return null;
   });
 
   async clickHandler(event: MouseEvent): Promise<void> {
@@ -386,13 +425,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     if (t) {
       // Use bottom panel on mobile, sidebar on desktop
       this._taskService.setSelectedId(t.id);
-    } else if (
-      evt.type === SVEType.RepeatProjection ||
-      evt.type === SVEType.RepeatProjectionSplit ||
-      evt.type === SVEType.ScheduledRepeatProjection ||
-      evt.type === SVEType.RepeatProjectionSplitContinued ||
-      evt.type === SVEType.RepeatProjectionSplitContinuedLast
-    ) {
+    } else if (REPEAT_PROJECTION_TYPES.has(evt.type)) {
       const repeatCfg: TaskRepeatCfg = evt.data as TaskRepeatCfg;
       this._matDialog.open(DialogEditTaskRepeatCfgComponent, {
         data: {
@@ -457,14 +490,50 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     this._calEventActions.hideForever(evt.data as ScheduleFromCalendarEvent);
   }
 
-  onContextMenu(ev: MouseEvent | TouchEvent): void {
-    const t = this.task();
-    if (t) {
-      this.openContextMenu(ev);
+  // A touch long-press fires contextmenu with the finger still down, before CDK knows
+  // whether the press becomes a drag. The menu waits for the release and is dropped
+  // once the press turns into a drag (#11977).
+  private _touchGesture: 'none' | 'held' | 'menuPending' | 'dragged' = 'none';
+
+  onTouchStart(): void {
+    this._touchGesture = 'held';
+  }
+
+  onDragStarted(): void {
+    if (this._touchGesture !== 'none') {
+      this._touchGesture = 'dragged';
     }
   }
 
-  openContextMenu(event: TouchEvent | MouseEvent): void {
+  onTouchEnd(ev: TouchEvent): void {
+    const isMenuPending = this._touchGesture === 'menuPending';
+    this._touchGesture = 'none';
+    if (isMenuPending) {
+      // a click from this release would land on the new menu's backdrop and close it
+      ev.preventDefault();
+      this.openContextMenu();
+    }
+  }
+
+  onTouchCancel(): void {
+    this._touchGesture = 'none';
+  }
+
+  onContextMenu(ev: MouseEvent | TouchEvent): void {
+    if (!this.task()) {
+      return;
+    }
+    if (this._touchGesture !== 'none') {
+      ev.preventDefault();
+      if (this._touchGesture === 'held') {
+        this._touchGesture = 'menuPending';
+      }
+      return;
+    }
+    this.openContextMenu(ev);
+  }
+
+  openContextMenu(event?: TouchEvent | MouseEvent): void {
     this.taskContextMenu()?.open(event);
   }
 

@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Tampilan \"{{title}}\" dibuat"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Kategori untuk memfilter masalah (biarkan kosong jika tidak ada)",
-        "CALDAV_PASSWORD": "Password Caldav Anda",
-        "CALDAV_RESOURCE": "Nama sumber daya CalDav (kalender)",
-        "CALDAV_URL": "URL CalDav (URL dasar)",
-        "CALDAV_USER": "Nama pengguna caldav Anda",
-        "IS_ADD_SUB_TASKS": "Impor juga subtugas saat tugas ditambahkan",
-        "POLL_INTERVAL_MINUTES": "Interval polling (menit)",
-        "TWO_WAY_SYNC_BOTH": "Keduanya (dua arah)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Buat tugas CalDAV untuk setiap tugas baru di proyek bawaan",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Memerlukan \"Proyek Super Productivity Bawaan\" (Konfigurasi Lanjutan). Hanya tugas tingkat atas yang Anda tambahkan di sana; subtugas, tugas berulang, dan tugas yang ditambahkan dari isu tetap lokal. Jika filter kategori diatur, tugas CalDAV baru mendapatkan kategori tersebut.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Hapus tugas CalDAV saat tugas yang ditautkan dihapus",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Hanya tugas yang dihapus di Super Productivity. Satu tugas dihapus di server setelah masa pembatalannya lewat; beberapa tugas yang dipilih langsung setelah Anda mengonfirmasi.",
-        "TWO_WAY_SYNC_NOTES": "Arah sinkronisasi catatan / deskripsi",
-        "TWO_WAY_SYNC_OFF": "Mati",
-        "TWO_WAY_SYNC_PULL_ONLY": "Hanya tarik (baca dari CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Hanya dorong (tulis ke CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Sinkronisasi Dua Arah (eksperimental)",
-        "TWO_WAY_SYNC_STATUS": "Arah sinkronisasi status",
-        "TWO_WAY_SYNC_TITLE": "Arah sinkronisasi judul"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Di sini Anda dapat mengonfigurasi SuperProductivity untuk membuat daftar tugas CalDav yang belum selesai untuk proyek tertentu di panel pembuatan tugas dalam tampilan perencanaan harian. Mereka akan terdaftar sebagai saran dan akan memberikan tautan ke todo serta informasi lebih lanjut tentangnya.</p> <p>Selain itu, Anda dapat secara otomatis menambahkan dan menyinkronkan semua tugas yang belum selesai ke backlog tugas Anda</p><p>Agar berfungsi untuk nextcloud di aplikasi web, Anda mungkin perlu memasukkannya ke daftar putih (whitelist) \"https://app.super-productivity.com\" melalui aplikasi Nextcloud <a href='https://apps.nextcloud.com/apps/webapppassword'>webapppassword</a>.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Deskripsi",
-        "LABELS": "Label",
-        "MARK_AS_CHECKED": "Tandai sudah diperiksa",
-        "STATUS": "Status",
-        "SUMMARY": "Ringkasan"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: Kalender \"{{calendarName}}\" tidak ditemukan",
-        "CALENDAR_READ_ONLY": "CalDav: Kalender \"{{calendarName}}\" hanya bisa dibaca (readonly)",
-        "ISSUE_NOT_FOUND": "CalDav: Todo \"{{issueId}}\" tampaknya akan dihapus di server."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Tambahkan sebagai Tugas",
@@ -365,7 +327,6 @@
     "DROPBOX": {
       "S": {
         "OFFLINE": "Dropbox: Tidak dapat menyinkron, karena offline",
-        "SYNC_ERROR": "Dropbox: Error saat menyinkronkan",
         "UNABLE_TO_GENERATE_PKCE_CHALLENGE": "Dropbox: Tidak dapat membuat tantangan PKCE."
       }
     },
@@ -515,7 +476,6 @@
         "ASSIGNEE": "Penanggung jawab",
         "AT": "di",
         "ATTACHMENTS": "Lampiran",
-        "AUTHOR": "Penulis",
         "CATEGORY": "Kategori",
         "COMPONENTS": "Komponen",
         "DESCRIPTION": "Deskripsi",
@@ -532,12 +492,11 @@
         "STORY_POINTS": "Poin Cerita",
         "SUB_TASKS": "Subtugas",
         "SUMMARY": "Ringkasan",
-        "TIME_SPENT": "Waktu yang dihabiskan",
-        "TYPE": "Tipe",
         "VERSION": "Versi",
         "WORKLOG": "Catatan kerja"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Atur issue {{issueKey}} untuk <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "Pembuatan isu otomatis gagal: {{errorMsg}}",
         "CONNECTION_FAILED": "Koneksi gagal",
         "CONNECTION_FAILED_WITH_ERROR": "Koneksi gagal: {{errorMsg}}",
@@ -612,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "Akan dikirim",
         "TITLE": "{{providerName}}: Kirim Waktu untuk Hari Ini",
         "TOTAL_MSG": "Total yang akan dikirim: <em>{{totalTime}}</em> (isu: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Pilih status untuk ditetapkan",
+        "CURRENT_ASSIGNEE": "Penerima Tugas saat ini:",
+        "CURRENT_STATUS": "Status terkini:",
+        "SUBMIT": "Perbarui Status",
+        "TASK_NAME": "Nama tugas:",
+        "TITLE": "{{providerName}}: Perbarui Status"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Aktivitas",
@@ -701,20 +668,7 @@
         "ALT_PUBLIC_LINK_HOST": "Host alternatif untuk tautan Jira (misalnya URL publik saat host API berbeda; awalan jalur diperbolehkan)"
       },
       "FORM_SECTION": {
-        "ADV_CFG": "Konfigurasi Lanjutan",
-        "HELP_ARR": {
-          "H1": "Konfigurasi dasar",
-          "H2": "Pengaturan worklog",
-          "H3": "Transisi default",
-          "P1_1": "Harap berikan nama login (dapat ditemukan di halaman profil Anda) dan sebuah <a target=\"_blank\" href=\"https://confluence.atlassian.com/cloud/api-tokens-938839638.html\" target=\"_blank\">token API</a> atau kata sandi jika Anda tidak dapat membuatnya karena alasan tertentu. Harap diperhatikan bahwa versi Jira yang lebih baru terkadang hanya berfungsi dengan token. ",
-          "P1_2": "Anda juga perlu menentukan kueri JQL yang digunakan untuk saran untuk menambahkan tugas dari Jira. Jika Anda memerlukan bantuan, lihat tautan berikut <a target=\"_blank\" href=\"https://confluence.atlassian.com/jirasoftwarecloud/advanced-searching-764478330.html\" target=\"_blank\">https://confluence.atlassian.com/jirasoftwarecloud/advanced-searching-764478330.html</a>.",
-          "P1_3": "Anda juga dapat mengonfigurasi, jika Anda ingin secara otomatis (contoh. setiap kali Anda mengunjungi tampilan perencanaan), untuk menambahkan semua tugas baru yang ditentukan oleh kueri JQL kustom ke backlog.",
-          "P1_4": "Pilihan lain adalah \"Periksa apakah tiket saat ini ditetapkan untuk pengguna saat ini\". Jika diaktifkan dan Anda memulai, pemeriksaan akan dilakukan jika Anda saat ini ditetapkan ke tiket itu di Jira, jika tidak muncul Dialog di mana Anda dapat memilih untuk menetapkan tiket itu kepada diri Anda sendiri.",
-          "P2_1": "Ada beberapa opsi untuk menentukan kapan dan bagaimana Anda ingin mengirimkan worklog. Mengaktifkan <em>'Buka dialog worklog untuk menambahkan worklog ke Jira saat tugas selesai'</em> membuka dialog untuk menambahkan worklog setiap kali Anda menandai Tugas Jira sebagai selesai. Jadi perlu diingat bahwa log kerja akan ditambahkan di atas semua yang dilacak sejauh ini. Jadi, jika Anda menandai tugas sebagai selesai untuk kedua kalinya, Anda mungkin tidak ingin mengirimkan lagi waktu kerja lengkap untuk tugas tersebut.",
-          "P2_2": "<em>'Buka dialog worklog saat sub tugas selesai dan bukan untuk tugas dengan sub tugas itu sendiri'</em> membuka dialog worklog setiap kali Anda menandai subtugas dari masalah Jira sebagai selesai. Karena Anda sudah melacak waktu Anda melalui sub tugas, tidak ada dialog yang dibuka setelah Anda menandai tugas Jira itu sendiri sebagai selesai.",
-          "P2_3": "<em>'Kirim pembaruan ke worklog secara otomatis tanpa dialog'</em> melakukan apa yang dikatakannya. Karena menandai tugas sebagai selesai beberapa kali menyebabkan seluruh waktu kerja dilacak dua kali, ini tidak disarankan.",
-          "P3_1": "Di sini Anda dapat mengkonfigurasi ulang transisi default Anda. Jira memungkinkan konfigurasi transisi yang luas yang biasanya mulai beraksi sebagai kolom yang berbeda di papan gesit Jira Anda, kami tidak dapat membuat asumsi tentang di mana dan kapan harus mentransisikan tugas Anda dan Anda perlu mengaturnya secara manual."
-        }
+        "ADV_CFG": "Konfigurasi Lanjutan"
       },
       "ISSUE_CONTENT": {
         "ASSIGNEE": "Penerima tugas",
@@ -883,77 +837,6 @@
         "NOTE_ADDED": "Catatan disimpan"
       }
     },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Selalu buka dialog",
-        "DO_NOT": "Jangan bertransisi",
-        "DONE": "Status untuk menyelesaikan tugas",
-        "ENABLE": "Aktifkan integrasi Openproject",
-        "ENABLE_TRANSITIONS": "Aktifkan Penanganan Transisi",
-        "IN_PROGRESS": "Status untuk memulai tugas",
-        "OPEN": "Status untuk menjeda tugas",
-        "PROGRESS_ON_SAVE": "Kemajuan default saat disimpan",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Pilih masalah untuk memuat transisi yang tersedia",
-        "TRANSITION": "Penanganan Transisi"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Aktifitas",
-        "CURRENTLY_LOGGED": "Waktu login saat ini: ",
-        "INVALID_DATE": "Nilai yang dimasukkan bukan tanggal!",
-        "POST_TIME": "Waktu Posting",
-        "STARTED": "Dimulai",
-        "SUBMIT_TIME_FOR": "Kirim waktu ke OpenProject untuk",
-        "TIME_SPENT": "Waktu yang Dihabiskan",
-        "TITLE": "OpenProject: Kirim Worklog"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Pilih status untuk ditetapkan",
-        "CURRENT_ASSIGNEE": "Penerima Tugas saat ini:",
-        "CURRENT_STATUS": "Status terkini:",
-        "PERCENTAGE_DONE": "Proses:",
-        "TASK_NAME": "Nama tugas:",
-        "TITLE": "OpenProject: Perbarui Status"
-      },
-      "FORM": {
-        "FILTER_USER": "Nama pengguna (misalnya untuk memfilter perubahan sendiri)",
-        "HOST": "Host (contoh.: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Tampilkan dialog pelacakan waktu untuk melapor ke OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Membutuhkan modul pelacakan waktu untuk diaktifkan untuk proyek OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Tampilkan dialog pelacakan waktu ketika sub tugas selesai",
-        "PROJECT_ID": "ID Proyek",
-        "PROJECT_ID_DESCRIPTION": "Dapat ditemukan sebagai bagian dari URL, saat melihat proyek di Browser.",
-        "SCOPE": "Cakupan",
-        "SCOPE_ALL": "Semua",
-        "SCOPE_ASSIGNED": "Ditugaskan kepada saya",
-        "SCOPE_CREATED": "Dibuat oleh saya",
-        "TOKEN": "Akses Token"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Di sini Anda dapat mengonfigurasi SuperProductivity untuk membuat daftar work packages OpenProject yang terbuka. Harap Perhatikan bahwa agar ini berfungsi di browser, Anda mungkin perlu mengonfigurasi CORS untuk server OpenProject Anda, untuk mengizinkan akses dari app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Penerima tugas",
-        "ATTACHMENTS": "Lampiran",
-        "DESCRIPTION": "Deskripsi",
-        "MARK_AS_CHECKED": "Tandai pembaruan sebagai dicentang",
-        "STATUS": "Status",
-        "SUMMARY": "Ringkasan",
-        "TYPE": "Tipe",
-        "UPLOAD_ATTACHMENT": "Unggah ke Tugas"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "work package",
-        "ISSUES_STR": "work packages"
-      },
-      "S": {
-        "ERR_NO_FILE": "Tidak ada file yang dipilih",
-        "ERR_UNKNOWN": "OpenProject: Error tidak diketahui {{statusCode}} {{errorMsg}}. Apakah CORS dikonfigurasi dengan benar untuk server?",
-        "POST_TIME_SUCCESS": "OpenProject: Berhasil membuat entri waktu untuk {{issueTitle}}",
-        "TRANSITION": "OpenProject: Atur issue \"{{issueKey}}\" untuk \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Atur issue {{issueKey}} untuk <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "Transisi dimuat. Gunakan pilihan di bawah ini untuk menetapkannya"
-      }
-    },
     "PLANNER": {
       "D": {
         "ADD_PLANNED": {
@@ -1032,7 +915,6 @@
       "FORM_THEME": {
         "D_BACKGROUND_IMAGE_BLUR": "Sesuaikan nilai ini untuk memburamkan gambar latar belakang. Nilai defaultnya 0px.",
         "D_BACKGROUND_OVERLAY_OPACITY": "Sesuaikan nilai ini untuk membuat latar belakang lebih atau kurang transparan. Standarnya 20%.",
-        "HELP": "Pengaturan tema untuk proyek Anda.",
         "L_BACKGROUND_IMAGE_BLUR": "Buramkan gambar latar belakang",
         "L_BACKGROUND_IMAGE_DARK": "URL Gambar Latar Belakang (Tema Terang)",
         "L_BACKGROUND_IMAGE_LIGHT": "URL Gambar Latar Belakang (Tema Gelap)",
@@ -1764,7 +1646,6 @@
         "RESTORE_SUCCESS": "Data berhasil dipulihkan",
         "SERVER_MIGRATION_VALIDATION_FAILED": "Tidak dapat memigrasikan data ke server - validasi data lokal gagal. Silakan coba impor cadangan.",
         "SPLIT_FORMAT_ENABLE_SETTING": "Folder sinkronisasi ini telah ditingkatkan ke format berkas terpisah. Aktifkan Surgical sync di pengaturan Sinkronisasi untuk melanjutkan.",
-        "STORAGE_QUOTA_EXCEEDED": "Penyimpanan server sinkronisasi penuh. Perubahan Anda TIDAK tersinkronkan! Harap arsipkan tugas lama atau tingkatkan paket Anda.",
         "STORAGE_RECOVERED_AFTER_COMPACTION": "Penyimpanan hampir penuh. Data lama berhasil dibersihkan.",
         "SUCCESS_DOWNLOAD": "Data yang disinkronkan dari jarak jauh",
         "SUCCESS_VIA_BUTTON": "Data berhasil disinkronkan",

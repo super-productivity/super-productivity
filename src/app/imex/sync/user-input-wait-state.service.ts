@@ -38,11 +38,4 @@ export class UserInputWaitStateService {
       this._waitingSources$.next(updated);
     };
   }
-
-  /**
-   * Synchronous check if any dialog is waiting for user input.
-   */
-  isWaitingSync(): boolean {
-    return this._waitingSources$.value.size > 0;
-  }
 }

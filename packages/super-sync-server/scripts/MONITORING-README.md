@@ -65,16 +65,22 @@ from the newest 100 operations. Full-state operations (an import or a repair)
 are the exception: one can outweigh every other operation in the window, so
 the newest 100 of them in the window are summed exactly and only the remaining
 operations are averaged; an account with more than 100 in the window is
-underestimated. That lookup is bounded only through the partial index
-`operations_user_id_full_state_server_seq_idx` (migration `20260512000000`): on
-a database without it, such as one created with `prisma db push`, it reads the
-whole window. It then projects the time to quota at that rate. The projection
+underestimated. It then projects the time to quota at that rate. The projection
 assumes no pruning, the routine case because incremental sync creates no
 full-state boundary; pruning makes real times longer, a one-off import counts
 as if it recurred every 30 days, and the averaged part can be off in either
 direction. Its `operations` work is `users x tail`, like the reports below;
 summing every operation in the window instead hit `statement_timeout` on the
 hosted instance with 1,000 accounts (2026-11-11).
+
+The lookups stay `users x tail` only through two indexes,
+`operations_user_id_received_at_server_seq_idx` and
+`operations_user_id_full_state_server_seq_idx`; without them they scan whole
+histories, longest first. The report checks both in the catalog before it
+touches `operations`. When one is missing or invalid, or the growth query
+times out anyway, it prints `Projection skipped: …` after the first table and
+exits normally (see
+[statement_timeout](#postgresql-canceled-this-query-because-it-exceeded-statement_timeout)).
 
 In production, run it through the container wrapper, which forwards
 `MONITOR_SCOPE_USERS` and `MONITOR_STATEMENT_TIMEOUT_MS` into the container:
@@ -614,6 +620,19 @@ themselves as `application_name = 'supersync-monitor'`, which is also how
 WHERE payload_bytes = 0)` answers it through a partial index in one probe.
   `npm run migrate-payload-bytes` fixes it; it is safe to run online (batched,
   primary-key updates, no table lock) but it is a long backfill, not a quick fix.
+- **`quota`: check its two indexes first.** Its growth query is `users x tail`
+  only while `operations_user_id_received_at_server_seq_idx` and
+  `operations_user_id_full_state_server_seq_idx` are valid. Without either it
+  scans whole histories. Measured with 1,000 scoped accounts, 8 of them with
+  1.5M operations each, on 2026-12-01: about 15k page reads with both indexes,
+  400k without the second and 1.9M without the first. The report checks the
+  indexes itself and names a missing or invalid one. To check by hand:
+  `SELECT indexrelid::regclass, indisvalid FROM pg_index WHERE indexrelid IN
+(to_regclass('operations_user_id_received_at_server_seq_idx'),
+to_regclass('operations_user_id_full_state_server_seq_idx'))` (a missing index
+  returns no row). Rebuild an invalid one with `REINDEX INDEX CONCURRENTLY
+<name>`; create a missing one with the `CREATE INDEX CONCURRENTLY` statement
+  from its migration (`20260828000001` and `20260512000000`).
 - **Raise `MONITOR_STATEMENT_TIMEOUT_MS` before shrinking the sample.** These
   scripts do not inherit the operator's request-path timeout: `monitoring-db.ts`
   appends its own (default 300000ms) to the connection string, because a budget

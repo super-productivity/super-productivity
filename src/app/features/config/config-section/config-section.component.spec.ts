@@ -8,7 +8,7 @@ import { EMPTY, of } from 'rxjs';
 import { ConfigSectionComponent } from './config-section.component';
 import { ConfigFormSection, ConfigSectionAction } from '../global-config.model';
 import { WorkContextService } from '../../work-context/work-context.service';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { ExactAlarmStatusService } from '../../reminder/exact-alarm-status.service';
 import { Log } from '../../../core/log';
 import { Component } from '@angular/core';
@@ -188,12 +188,9 @@ describe('ConfigSectionComponent exact-alarm hint', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [
-        ConfigSectionHostComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [ConfigSectionHostComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: WorkContextService, useValue: { onWorkContextChange$: EMPTY } },
         { provide: ExactAlarmStatusService, useValue: { isDenied$: of(true) } },
       ],

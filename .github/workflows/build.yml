@@ -796,7 +796,7 @@ jobs:
           overwrite: true
 
       - name: Sign Windows executables with SignPath
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3.0
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
         with:
           # v3 only changed this default to the new Pipeline Connector, and other
           # projects report v3-only auth failures there (SignPath action issue #18).

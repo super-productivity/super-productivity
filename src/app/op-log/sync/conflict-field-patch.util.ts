@@ -297,8 +297,9 @@ export const localWinningFieldGroups = (
 /**
  * The re-sends of a per-field resolution (`localWinningFieldGroups`), or
  * undefined for the whole-entity path: the conflict is not eligible, or no
- * local field won and no local time delta needs keeping (#10408). The plain
- * remote-win path then applies the same ops without a new one.
+ * local field won and no local time delta needs keeping (#10408). In the
+ * second case the entity resolves by the ONE plan of all its conflicts
+ * (#12367), whose remote win applies the same ops without a new one.
  */
 export const fieldPatchGroups = (
   sides: FieldPatchSides,

@@ -7,12 +7,10 @@
         let-icon
         let-labelKey="labelKey"
       >
-        <mat-icon
-          class="tab-icon"
-          [matTooltip]="labelKey | translate"
-          >{{ icon }}</mat-icon
-        >
-        <span class="tab-label">{{ labelKey | translate }}</span>
+        <span class="tab-label-content">
+          <mat-icon class="tab-icon">{{ icon }}</mat-icon>
+          <span class="tab-label-text">{{ labelKey | translate }}</span>
+        </span>
       </ng-template>
 
       <mat-form-field
@@ -313,7 +311,11 @@
             </section>
 
             @for (section of globalImexFormCfg; track section.key) {
-              <section class="config-section imex-section section-{{ section.key }}">
+              <!-- Import/Export is the only section linked to with a highlight (first-run tip) -->
+              <section
+                class="config-section imex-section section-{{ section.key }}"
+                [class.onboarding-pulse]="highlightedSection() === section.key"
+              >
                 <config-section
                   (save)="saveGlobalCfg($event)"
                   (isExpandedChange)="onSectionExpandedChange(section, $event)"
