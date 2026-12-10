@@ -1,0 +1,85 @@
+import type { Locator } from '@playwright/test';
+import { expect, test } from '../../fixtures/test.fixture';
+
+test.use({ viewport: { width: 1400, height: 900 } });
+
+// Grid row 1 is 0:00, and each row is 5 minutes.
+const TWO_PM_ROW = 169;
+const HALF_PAST_TWO_PM = 870;
+
+/** Viewport y of a minute of the day on the grid, after scrolling it into view. */
+const scrollToMinute = async (grid: Locator, minutes: number): Promise<number> =>
+  grid.evaluate((el, m) => {
+    const rowHeight = Number.parseFloat(getComputedStyle(el).gridTemplateRows);
+    const offset = (m / 5) * rowHeight;
+    let scroller = el.parentElement;
+    while (scroller && scroller.scrollHeight <= scroller.clientHeight + 1) {
+      scroller = scroller.parentElement;
+    }
+    if (scroller) {
+      const center = window.innerHeight / 2;
+      scroller.scrollTop += el.getBoundingClientRect().top - center + offset;
+    }
+    return el.getBoundingClientRect().top + offset;
+  }, minutes);
+
+test.describe('Schedule page: task panel', () => {
+  test('lists tasks without a time instead of a second schedule', async ({
+    page,
+    workViewPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    await workViewPage.addTask('Unscheduled panel task');
+    await page.goto('/#/schedule');
+    await page.locator('.e2e-toggle-schedule-day-panel').first().click();
+
+    const panel = page.locator('schedule-task-panel');
+    await expect(panel.locator('planner-task')).toContainText(['Unscheduled panel task']);
+    await expect(page.locator('schedule-day-panel')).toHaveCount(0);
+
+    await panel.getByRole('searchbox').fill('nothing like it');
+    await expect(panel.locator('planner-task')).toHaveCount(0);
+  });
+
+  test('a task dragged from the panel is scheduled where it is dropped', async ({
+    page,
+    workViewPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    await workViewPage.addTask('Drag me onto the week 1h');
+    await page.goto('/#/schedule');
+    await page.getByRole('button', { name: 'View Week' }).click();
+    await page.locator('.e2e-toggle-schedule-day-panel').first().click();
+
+    const card = page
+      .locator('schedule-task-panel planner-task')
+      .filter({ hasText: 'Drag me onto the week' });
+    await expect(card).toBeVisible();
+
+    const week = page.locator('schedule schedule-week');
+    const grid = week.locator('.grid-container');
+    const col = week.locator('.col:not(.end-of-day)').nth(1);
+    const colStart = await col.evaluate((el) => getComputedStyle(el).gridColumnStart);
+    const colBox = (await col.boundingBox())!;
+    const halfCol = colBox.width / 2;
+    const x = colBox.x + halfCol;
+    // The preview is centered on the pointer: a 1h block whose top is at 14:00.
+    const y = await scrollToMinute(grid, HALF_PAST_TWO_PM);
+
+    const cardBox = (await card.boundingBox())!;
+    const cardMiddle = cardBox.height / 2;
+    await page.mouse.move(cardBox.x + 20, cardBox.y + cardMiddle);
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 25 });
+    await expect(week.locator('schedule-event.custom-drag-preview')).toBeVisible();
+    await page.mouse.up();
+
+    const event = week
+      .locator('schedule-event')
+      .filter({ hasText: 'Drag me onto the week' });
+    await expect(event).toHaveCSS('grid-row-start', String(TWO_PM_ROW));
+    await expect(event).toHaveCSS('grid-column-start', colStart);
+    // Scheduled now, it leaves the list of tasks without a time.
+    await expect(card).toHaveCount(0);
+  });
+});

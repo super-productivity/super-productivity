@@ -20,6 +20,8 @@ import { TaskDetailPanelComponent } from '../tasks/task-detail-panel/task-detail
 import { PluginService } from '../../plugins/plugin.service';
 import { PluginPanelContainerComponent } from '../../plugins/ui/plugin-panel-container/plugin-panel-container.component';
 import { ScheduleDayPanelComponent } from '../schedule/schedule-day-panel/schedule-day-panel.component';
+import { ScheduleTaskPanelComponent } from '../schedule/schedule-task-panel/schedule-task-panel.component';
+import { isSchedulePageUrl } from '../schedule/is-schedule-page-url.util';
 import { Store } from '@ngrx/store';
 import {
   INITIAL_LAYOUT_STATE,
@@ -52,6 +54,7 @@ export type RightPanelContentPanelType = PanelContentType;
     TaskDetailPanelComponent,
     PluginPanelContainerComponent,
     ScheduleDayPanelComponent,
+    ScheduleTaskPanelComponent,
   ],
 })
 export class RightPanelContentComponent implements OnDestroy {
@@ -147,6 +150,8 @@ export class RightPanelContentComponent implements OnDestroy {
     ),
     { initialValue: this._router.url },
   );
+
+  readonly isSchedulePage = computed(() => isSchedulePageUrl(this._currentRoute()));
 
   // Computed signal for panel open state
   readonly isOpen = computed<boolean>(() => {
