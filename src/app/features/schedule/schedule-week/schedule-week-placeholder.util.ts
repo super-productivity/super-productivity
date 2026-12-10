@@ -1,4 +1,4 @@
-import { FH } from '../schedule.const';
+import { FH, SCHEDULE_SNAP_MINUTES } from '../schedule.const';
 
 export interface PlaceholderInfo {
   style: string;
@@ -12,8 +12,6 @@ export interface PlaceholderInfo {
   durationMs: number | null;
 }
 
-/** Placeholder starts and ends snap to this step. */
-export const PLACEHOLDER_SNAP_MINUTES = 15;
 /** Length of the block a hover or plain click shows. */
 export const DEFAULT_PLACEHOLDER_DURATION_MINUTES = 30;
 
@@ -89,7 +87,7 @@ export const getDragRange = (
   currentMinutes: number,
 ): { startMinutes: number; durationMinutes: number } => {
   const anchorStart = floorToSnap(anchorMinutes);
-  const anchorEnd = Math.min(anchorStart + PLACEHOLDER_SNAP_MINUTES, MINUTES_PER_DAY);
+  const anchorEnd = Math.min(anchorStart + SCHEDULE_SNAP_MINUTES, MINUTES_PER_DAY);
   const startMinutes = Math.min(anchorStart, floorToSnap(currentMinutes));
   const endMinutes = Math.max(anchorEnd, ceilToSnap(currentMinutes));
   return { startMinutes, durationMinutes: endMinutes - startMinutes };
@@ -123,11 +121,11 @@ export const calculatePlaceholderForGridMove = (
 };
 
 const floorToSnap = (minutes: number): number =>
-  Math.floor(minutes / PLACEHOLDER_SNAP_MINUTES) * PLACEHOLDER_SNAP_MINUTES;
+  Math.floor(minutes / SCHEDULE_SNAP_MINUTES) * SCHEDULE_SNAP_MINUTES;
 
 const ceilToSnap = (minutes: number): number =>
   Math.min(
-    Math.ceil(minutes / PLACEHOLDER_SNAP_MINUTES) * PLACEHOLDER_SNAP_MINUTES,
+    Math.ceil(minutes / SCHEDULE_SNAP_MINUTES) * SCHEDULE_SNAP_MINUTES,
     MINUTES_PER_DAY,
   );
 
