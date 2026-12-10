@@ -69,6 +69,8 @@ interface CreateDragState {
   readonly pointerId: number;
   readonly anchor: GridPointerPosition;
   readonly startClientY: number;
+  // The press closed a new task that was open: as a click, it creates nothing.
+  readonly isClosingOpenTask: boolean;
   // Once past the threshold, the press stays a drag even if it comes back.
   isDrag: boolean;
 }
@@ -288,19 +290,22 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   newTaskPlaceholder = signal<PlaceholderInfo | null>(null);
   // Mouse press on an empty slot: dragging sizes the new block (see onGridPointerDown).
   isCreateDragActive = signal(false);
+  // The press has moved past the threshold and is drawing the block.
+  isDrawingNewTask = signal(false);
   private _createDrag: CreateDragState | null = null;
   private _isClickAfterCreateDrag = false;
+  private _lastPointerType: string | null = null;
 
   isDragging = this._service.isDragging;
   dragOverTrayDay = this._service.dragOverTrayDay;
   isAnyEventResizing = signal(false);
   isCreateTaskActive = signal(false);
   // The new-task block follows the pointer, but shows only while a task is
-  // being created: pressed or dragged out, or open for typing. Holding Ctrl
-  // shows it on hover, to create a task over other blocks.
+  // being created: drawn by a drag, or open for typing. Holding Ctrl shows
+  // where a click would create one, also over other blocks.
   shownNewTaskPlaceholder = computed(() => {
     const isCtrlPressed = this.isCtrlPressed();
-    const isCreating = this.isCreateDragActive() || this.isCreateTaskActive();
+    const isCreating = this.isDrawingNewTask() || this.isCreateTaskActive();
     if (!isCtrlPressed && (!isCreating || this.isTaskDragActive())) {
       return null;
     }
@@ -451,8 +456,8 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.isAnyEventResizing()) {
       return;
     }
-    // A drag that ends over an event or outside its column still opens the
-    // editor for the block it drew.
+    // A mouse press placed the block (onGridPointerDown/Up), also when the drag
+    // ended over an event or outside its column; the click opens it for typing.
     if (this._isClickAfterCreateDrag) {
       this._isClickAfterCreateDrag = false;
       if (this.newTaskPlaceholder()) {
@@ -460,6 +465,10 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
       }
       return;
     }
+    if (this._lastPointerType === 'mouse') {
+      return;
+    }
+    // A tap: its compatibility mousemove placed the block (onMoveOverGrid).
     if (ev.target instanceof HTMLElement) {
       if (ev.target.classList.contains('col')) {
         this.isCreateTaskActive.set(true);
@@ -506,11 +515,11 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   // Mouse only: on touch, moving a finger over the grid scrolls it, and a tap
   // still opens the default-sized block through onGridClick.
   onGridPointerDown(ev: PointerEvent): void {
+    this._lastPointerType = ev.pointerType;
     this._isClickAfterCreateDrag = false;
     if (
       ev.pointerType !== 'mouse' ||
       ev.button !== 0 ||
-      this.isCreateTaskActive() ||
       this.isDragging() ||
       this.isAnyEventResizing()
     ) {
@@ -525,10 +534,15 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!anchor) {
       return;
     }
+    // A press beside an open new task closes it, as any click away does; if
+    // the press becomes a drag, it draws the next block right away.
+    const isClosingOpenTask = this.isCreateTaskActive();
+    this.isCreateTaskActive.set(false);
     this._createDrag = {
       pointerId: ev.pointerId,
       anchor,
       startClientY: ev.clientY,
+      isClosingOpenTask,
       isDrag: false,
     };
     this.isCreateDragActive.set(true);
@@ -544,10 +558,23 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     this._updateCreateDrag(ev);
+    const { isDrag, isClosingOpenTask } = this._createDrag;
     this._endCreateDrag();
+    if (isClosingOpenTask && !isDrag) {
+      this.newTaskPlaceholder.set(null);
+      return;
+    }
     // The click that follows opens the editor. Opening it here would let that
     // same click close it again (see CreateTaskPlaceholderComponent.onDocumentClick).
     this._isClickAfterCreateDrag = true;
+  }
+
+  onNewTaskEditEnd(): void {
+    this.isCreateTaskActive.set(false);
+    // A press that closed the open task may be drawing the next block.
+    if (!this._createDrag) {
+      this.newTaskPlaceholder.set(null);
+    }
   }
 
   onGridPointerCancel(): void {
@@ -583,6 +610,11 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     if (event.key === 'Control' || event.ctrlKey) {
       this.isCtrlPressed.set(true);
     }
+    // Escape drops a block that is being drawn.
+    if (event.key === 'Escape' && this._createDrag) {
+      this._endCreateDrag();
+      this.newTaskPlaceholder.set(null);
+    }
   }
 
   @HostListener('document:keyup', ['$event'])
@@ -603,12 +635,13 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     const { anchor } = drag;
-    drag.isDrag ||= Math.abs(ev.clientY - drag.startClientY) >= CREATE_DRAG_THRESHOLD_PX;
     if (!drag.isDrag) {
-      this.newTaskPlaceholder.set(
-        buildPlaceholder(anchor, getClickRange(anchor.minutes), false),
-      );
-      return;
+      if (Math.abs(ev.clientY - drag.startClientY) < CREATE_DRAG_THRESHOLD_PX) {
+        // Still a click: the block it opens was placed on press.
+        return;
+      }
+      drag.isDrag = true;
+      this.isDrawingNewTask.set(true);
     }
     const minutes = getMinutesAtClientY(
       ev.clientY,
@@ -625,6 +658,7 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   private _endCreateDrag(): void {
     this._createDrag = null;
     this.isCreateDragActive.set(false);
+    this.isDrawingNewTask.set(false);
   }
 
   private _setupResizeObserver(): void {

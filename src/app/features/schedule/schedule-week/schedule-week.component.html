@@ -188,7 +188,7 @@
       [time]="newTaskPlaceholder.time"
       [date]="newTaskPlaceholder.date"
       [durationMs]="newTaskPlaceholder.durationMs"
-      (editEnd)="isCreateTaskActive.set(false); this.newTaskPlaceholder.set(null)"
+      (editEnd)="onNewTaskEditEnd()"
       [style]="newTaskPlaceholder.style"
     >
     </create-task-placeholder>

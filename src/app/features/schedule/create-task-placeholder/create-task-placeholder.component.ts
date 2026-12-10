@@ -133,6 +133,12 @@ export class CreateTaskPlaceholderComponent implements OnDestroy {
     effect(() => {
       if (this.isEditMode()) {
         this._focusSelectTaskMinimal();
+      } else {
+        // A drag that closes this editor may reuse it for the next block: what
+        // was typed, and the close its blur scheduled, must not carry over.
+        this._clearTimeouts();
+        this._resetTaskState();
+        this._setState('Idle');
       }
     });
   }
