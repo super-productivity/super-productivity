@@ -2758,6 +2758,7 @@
       "L_MANUAL_BREAK_START": "Enable Pomodoro overtime (keep timer running until manually ended)",
       "L_PAUSE_TRACKING_DURING_BREAK": "Pause task tracking during breaks",
       "L_SHOW_PREPARATION_SCREEN": "Show preparation screen before each session (rocket countdown)",
+      "L_OPEN_OVERLAY_ON_SESSION_START": "Open focus mode overlay when starting focus sessions",
       "TITLE": "Focus Mode"
     },
     "FOCUS_MODE_LOCAL": {
