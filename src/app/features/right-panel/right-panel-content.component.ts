@@ -16,6 +16,7 @@ import { TaskService } from '../tasks/task.service';
 import { LayoutService } from '../../core-ui/layout/layout.service';
 import { slideInFromRightAni } from '../../ui/animations/slide-in-from-right.ani';
 import { taskDetailPanelTaskChangeAnimation } from '../tasks/task-detail-panel/task-detail-panel.ani';
+import { scheduleTaskPanelEnterAnimation } from '../schedule/schedule-task-panel/schedule-task-panel.ani';
 import { IssuePanelComponent } from '../issue-panel/issue-panel.component';
 import { NotesComponent } from '../note/notes/notes.component';
 import { TaskDetailPanelComponent } from '../tasks/task-detail-panel/task-detail-panel.component';
@@ -49,7 +50,11 @@ export type RightPanelContentPanelType = PanelContentType;
   templateUrl: './right-panel-content.component.html',
   styleUrls: ['./right-panel-content.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  animations: [taskDetailPanelTaskChangeAnimation, slideInFromRightAni],
+  animations: [
+    taskDetailPanelTaskChangeAnimation,
+    scheduleTaskPanelEnterAnimation,
+    slideInFromRightAni,
+  ],
   imports: [
     IssuePanelComponent,
     NotesComponent,
@@ -161,6 +166,11 @@ export class RightPanelContentComponent implements OnDestroy {
   // A task opened from the Schedule page's task list replaces it in the panel,
   // so its details offer a way back. Opening another task keeps that way back.
   readonly isTaskOpenedFromScheduleTaskList = signal(false);
+  // The list's search and scroll position, kept while the panel is open.
+  readonly scheduleTaskListFilter = signal('');
+  readonly scheduleTaskListScrollTop = signal(0);
+  // How the list enters: with the panel, or in place of a task's details.
+  readonly scheduleTaskListEnter = signal<'open' | 'swap'>('open');
   private _lastPanelContent: RightPanelContentPanelType | undefined;
   private _taskOpenedFromScheduleTaskListEffect = effect(() => {
     const type = this.panelContent();
@@ -174,6 +184,9 @@ export class RightPanelContentComponent implements OnDestroy {
           (previousType === 'SCHEDULE_DAY_PANEL' ||
             (previousType === 'TASK' && this.isTaskOpenedFromScheduleTaskList())),
       );
+      if (type === 'SCHEDULE_DAY_PANEL') {
+        this.scheduleTaskListEnter.set(previousType === 'TASK' ? 'swap' : 'open');
+      }
     });
   });
 

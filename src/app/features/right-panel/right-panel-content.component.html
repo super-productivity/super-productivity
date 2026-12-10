@@ -18,8 +18,14 @@
   <!-- Beside the Schedule page a second schedule would add nothing: the panel
        offers the tasks to drag onto it instead. -->
   @if (isSchedulePage()) {
-    @defer (prefetch on idle) {
-      <schedule-task-panel [@slideInFromRight]></schedule-task-panel>
+    <!-- Not `on idle`: going back from a task's details would show an empty
+         panel until the browser is idle. -->
+    @defer (on immediate; prefetch on idle) {
+      <schedule-task-panel
+        [@scheduleTaskPanelEnter]="scheduleTaskListEnter()"
+        [(filterText)]="scheduleTaskListFilter"
+        [(scrollTop)]="scheduleTaskListScrollTop"
+      ></schedule-task-panel>
     }
   } @else {
     @defer (prefetch on idle) {
