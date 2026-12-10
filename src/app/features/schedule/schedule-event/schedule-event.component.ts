@@ -47,6 +47,7 @@ import { FH } from '../schedule.const';
 import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
 import { isTouchActive } from '../../../util/input-intent';
 import { isLinkTarget } from '../../../util/dom-element';
+import { ScheduleEdgeAutoScrollService } from '../schedule-week/schedule-edge-auto-scroll.service';
 
 const FIVE_MINUTES_IN_MS = 5 * 60 * 1000;
 
@@ -109,6 +110,8 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
   private _taskService = inject(TaskService);
   private _calEventActions = inject(CalendarEventActionsService);
   private _ngZone = inject(NgZone);
+  // Absent outside the week, as in the month view, where nothing resizes.
+  private _edgeAutoScroll = inject(ScheduleEdgeAutoScrollService, { optional: true });
   readonly titleHasLinks = computed(() => {
     const t = this.title();
     return !!t && hasLinkHints(t);
@@ -617,7 +620,9 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
   private readonly _isResizing = signal(false);
   private readonly _justFinishedResizing = signal(false);
   readonly _resizeHeight = signal('');
-  private _startY = 0;
+  // Relative to the grid, which can scroll during the gesture.
+  private _startGridY = 0;
+  private _resizePointer: { x: number; y: number } | null = null;
   private _startHeight = 0;
   private _heightDelta = 0;
   private _endResizeGesture: (() => void) | null = null;
@@ -661,7 +666,8 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     event.preventDefault();
 
     this._endResizeGesture?.();
-    this._startY = event.clientY;
+    this._startGridY =
+      event.clientY - (this._getGridContainer()?.getBoundingClientRect().top ?? 0);
     this._startHeight = this._elRef.nativeElement.offsetHeight;
     this._heightDelta = 0;
 
@@ -672,6 +678,8 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     this._endResizeGesture = () => {
       document.removeEventListener('mousemove', moveHandler);
       document.removeEventListener('mouseup', endHandler);
+      this._edgeAutoScroll?.stop();
+      this._resizePointer = null;
       this._endResizeGesture = null;
       this._isResizing.set(false);
     };
@@ -683,14 +691,30 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     if (!this._isResizing()) return;
 
     event.preventDefault();
-    const deltaY = event.clientY - this._startY;
+    this._resizeToPointer({ x: event.clientX, y: event.clientY });
+  }
+
+  // The grid scrolls under the held handle, at the edge or by the wheel.
+  private readonly _resizeAfterScroll = (): void => {
+    if (this._isResizing() && this._resizePointer) {
+      this._resizeToPointer(this._resizePointer);
+    }
+  };
+
+  private _getGridContainer(): HTMLElement | null {
+    return this._elRef.nativeElement.closest('.grid-container') as HTMLElement | null;
+  }
+
+  private _resizeToPointer(pointer: { x: number; y: number }): void {
+    this._resizePointer = pointer;
+    this._edgeAutoScroll?.follow(pointer, this._resizeAfterScroll);
+    const gridContainer = this._getGridContainer();
+    const gridRect = gridContainer?.getBoundingClientRect();
+    const deltaY = pointer.y - (gridRect?.top ?? 0) - this._startGridY;
 
     // Calculate new height based on grid row height for snap-to-grid behavior
-    const gridContainer = this._elRef.nativeElement.closest(
-      '.grid-container',
-    ) as HTMLElement | null;
-    if (gridContainer) {
-      const gridHeight = gridContainer.getBoundingClientRect().height;
+    if (gridRect) {
+      const gridHeight = gridRect.height;
       const rowHeight = gridHeight / (24 * FH);
       const rowsChanged = Math.round(deltaY / rowHeight);
       const snappedDelta = rowsChanged * rowHeight;
