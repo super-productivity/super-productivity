@@ -28,8 +28,9 @@
   ></div>
 }
 
-<!-- On mobile the drawer is rendered on first open and then kept: rebuilding its
-     rows on every open is what made the menu button feel unresponsive (#10820). -->
+<!-- On mobile the drawer is rendered hidden once idle after boot (or on first
+     open, if sooner) and then kept: building its rows inside the tap is what
+     made the menu button feel unresponsive (#10820). -->
 @if (!isMobile() || isMobileNavRendered()) {
   <!-- Main Navigation Sidebar -->
   <nav

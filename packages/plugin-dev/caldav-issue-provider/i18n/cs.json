@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "Název zdroje CalDav (kalendář)",
+    "CALDAV_URL": "URL CalDav (základní URL)",
+    "CALDAV_USER": "Vaše uživatelské jméno CalDav",
+    "CALDAV_PASSWORD": "Vaše heslo CalDav",
+    "CATEGORY_FILTER": "Kategorie pro filtrování úkolů (nechte prázdné pro žádné)",
+    "IS_ADD_SUB_TASKS": "Při přidání úkolu importovat také podúkoly",
+    "POLL_INTERVAL_MINUTES": "Interval dotazování (v minutách)",
+    "DELETE_ON_SERVER": "Smazat úkol CalDAV při smazání propojeného úkolu",
+    "DELETE_ON_SERVER_DESC": "Jen úkoly smazané v Super Productivity. Jednotlivý úkol se na serveru smaže po uplynutí lhůty pro vrácení; více vybraných úkolů hned po potvrzení."
+  },
+  "DISPLAY": {
+    "SUMMARY": "Shrnutí",
+    "START": "Začátek",
+    "DUE": "Termín",
+    "DESCRIPTION": "Popis",
+    "STATUS": "Stav",
+    "LOCATION": "Umístění",
+    "LABELS": "Štítky"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDav: Kalendář „{{calendarName}}“ nebyl nalezen",
+    "CALENDAR_READ_ONLY": "CalDav: Kalendář „{{calendarName}}“ je pouze pro čtení"
+  }
+}

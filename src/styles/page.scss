@@ -20,6 +20,22 @@ app-root,
   letter-spacing: var(--letter-spacing-normal);
 }
 
+// `<body class="mat-typography">` re-declares Material's 0.25px body tracking
+// on top of the rule above. The app shell resets it on app-root, but overlays
+// hang off body, so without this every dialog, menu and snack bar is tracked
+// wider than the page behind it.
+body.mat-typography {
+  letter-spacing: var(--letter-spacing-normal);
+}
+
+// Browsers give <button> a system font of its own rather than the page's.
+// Material sets a family on labelled buttons, but not on icon buttons or on
+// the app's plain ones, so text inside those (the time badge on a task row,
+// the planner day strip, the focus mode switch) fell back to Arial.
+:where(button) {
+  font-family: inherit;
+}
+
 // Tabular figures — opt-in only (avoid applying to non-numeric <time> content)
 .tabular-nums {
   font-variant-numeric: tabular-nums;

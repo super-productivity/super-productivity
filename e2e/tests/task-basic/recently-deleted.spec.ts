@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { SEARCH, searchResult } from '../../utils/search-helpers';
 import { waitForStatePersistence } from '../../utils/waits';
 import {
   closeRecentlyDeleted,
@@ -78,11 +79,12 @@ test.describe('Recently deleted', () => {
     await expect(page.getByText('Search still finds it for 30 days')).toBeVisible();
     await expectRecentlyDeletedStoredCount(page, 1);
 
+    // The old search URL still works: it opens the panel over the start page.
     await page.goto('/#/search');
-    const searchInput = page.locator('search-page .search-field input');
+    const searchInput = page.locator(SEARCH.INPUT);
     await expect(searchInput).toBeFocused();
     await searchInput.fill(title);
-    const result = page.locator('search-page mat-list-item').filter({ hasText: title });
+    const result = searchResult(page, title);
     await expect(result).toHaveCount(1);
     await expect(result).toContainText('Deleted');
 

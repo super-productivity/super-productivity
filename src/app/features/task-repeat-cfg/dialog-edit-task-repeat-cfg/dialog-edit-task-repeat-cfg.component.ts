@@ -46,6 +46,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { getDbDateStr, isDBDateStr } from '../../../util/get-db-date-str';
 import { formatMonthDay } from '../../../util/format-month-day.util';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
+import { isRepeatCfgPaused } from '../is-repeat-cfg-paused.util';
 import {
   getDeadlineOffsetDays,
   getTaskDeadlineDay,
@@ -457,11 +458,20 @@ export class DialogEditTaskRepeatCfgComponent {
       : isNonDefaultPolicy
         ? FALL_BEHIND_SUMMARY[choice]
         : null;
+    const policyStr =
+      cfg.isPaused && cfg.resumeOnDay
+        ? translate.instant(T.F.TASK_REPEAT.D_EDIT.RULE_PAUSED_UNTIL, {
+            date: formatMonthDay(
+              dateStrToUtcDate(cfg.resumeOnDay),
+              this._dateTimeFormatService.currentLocale(),
+            ),
+          })
+        : policyKey && translate.instant(policyKey);
     const withPolicy = (str: string): string =>
-      policyKey
+      policyStr
         ? translate.instant(T.F.TASK_REPEAT.D_EDIT.RULE_WITH_POLICY, {
             ruleStr: str,
-            policyStr: translate.instant(policyKey),
+            policyStr,
           })
         : str;
     if (cfg.isPaused) {
@@ -670,8 +680,15 @@ export class DialogEditTaskRepeatCfgComponent {
 
   private _initializeRepeatCfg(): RepeatCfgModel {
     if (this._data.repeatCfg) {
+      // A pause whose resume day has passed is over (it ends without a write),
+      // so the series opens as running, and saving keeps it that way.
+      const repeatCfg =
+        this._data.repeatCfg.isPaused &&
+        !isRepeatCfgPaused(this._data.repeatCfg, this._dateService.todayStr())
+          ? { ...this._data.repeatCfg, isPaused: false, resumeOnDay: undefined }
+          : this._data.repeatCfg;
       // Process the repeat config to determine if quickSetting needs to be changed to CUSTOM
-      const processedCfg = this._processQuickSettingForDate({ ...this._data.repeatCfg });
+      const processedCfg = this._processQuickSettingForDate({ ...repeatCfg });
       processedCfg.priority = getTaskPriority(processedCfg.priority);
       if (processedCfg.startTime && processedCfg.remindAt === undefined) {
         processedCfg.remindAt =
@@ -682,8 +699,8 @@ export class DialogEditTaskRepeatCfgComponent {
 
       // Set initial value for comparison
       this.repeatCfgInitial.set({
-        ...this._data.repeatCfg,
-        priority: getTaskPriority(this._data.repeatCfg.priority),
+        ...repeatCfg,
+        priority: getTaskPriority(repeatCfg.priority),
       });
       return withFallBehind(toRepeatCfgFormModel(processedCfg));
     } else if (this._data.task) {
@@ -813,21 +830,33 @@ export class DialogEditTaskRepeatCfgComponent {
       ),
     );
 
+    // A resume day of today or earlier would be no pause at all.
+    const minResumeOnDay = getDbDateStr(
+      new Date(this._dateService.getLogicalTomorrowMs()),
+    );
     // The hint follows the picked "If you fall behind" option.
     this.behaviourFormFields.set(
       TASK_REPEAT_CFG_BEHAVIOUR_FORM_CFG.map((field) =>
-        field.key === 'fallBehind'
+        field.key === 'resumeOnDay'
           ? {
               ...field,
               expressionProperties: {
                 ...field.expressionProperties,
-                ['templateOptions.description']: (model: RepeatCfgModel) =>
-                  translateService.instant(
-                    FALL_BEHIND_HINTS[model.fallBehind ?? toFallBehindChoice(model)],
-                  ),
+                ['templateOptions.min']: () => minResumeOnDay,
               },
             }
-          : field,
+          : field.key === 'fallBehind'
+            ? {
+                ...field,
+                expressionProperties: {
+                  ...field.expressionProperties,
+                  ['templateOptions.description']: (model: RepeatCfgModel) =>
+                    translateService.instant(
+                      FALL_BEHIND_HINTS[model.fallBehind ?? toFallBehindChoice(model)],
+                    ),
+                },
+              }
+            : field,
       ),
     );
   }
@@ -881,7 +910,7 @@ export class DialogEditTaskRepeatCfgComponent {
       // when only the time was edited (issue #7373).
       const logicalYesterday = new Date(this._dateService.getLogicalTodayDate());
       logicalYesterday.setDate(logicalYesterday.getDate() - 1);
-      const changes = {
+      const changes: Partial<TaskRepeatCfgCopy> = {
         ...getTaskRepeatCfgChanges(initial, finalRepeatCfg),
         // Resuming must not add the dates missed while paused (same op).
         ...getResumeCursorChanges(
@@ -890,6 +919,12 @@ export class DialogEditTaskRepeatCfgComponent {
           getDbDateStr(logicalYesterday),
         ),
       };
+      // The pause and its resume day travel in one op, so a conflict
+      // field-patch can never apply one without the other.
+      if ('isPaused' in changes || 'resumeOnDay' in changes) {
+        changes.isPaused = finalRepeatCfg.isPaused;
+        changes.resumeOnDay = finalRepeatCfg.resumeOnDay;
+      }
       const isRelevantChangesForUpdateAllTasks = RELEVANT_KEYS_FOR_UPDATE_ALL_TASKS.some(
         (k) => k in changes,
       );
@@ -927,7 +962,11 @@ export class DialogEditTaskRepeatCfgComponent {
     const model = { ...this.repeatCfg() };
     delete model.fallBehind;
     const initial = this.repeatCfgInitial();
-    const stored = toStoredRepeatCfg(model) as StoredRepeatCfg;
+    const converted = toStoredRepeatCfg(model) as StoredRepeatCfg;
+    // No resume day without a pause.
+    const stored: StoredRepeatCfg = converted.isPaused
+      ? converted
+      : { ...converted, resumeOnDay: undefined };
     return this._normalizeMonthlyAnchor(
       initial
         ? keepUneditedAfterCompletionSchedule<StoredRepeatCfg>(

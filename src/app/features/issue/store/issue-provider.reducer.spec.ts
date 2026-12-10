@@ -4,7 +4,9 @@ import {
 } from './issue-provider.reducer';
 import { loadAllData } from '../../../root-store/meta/load-all-data.action';
 import { AppDataComplete } from '../../../op-log/model/model-config';
-import { IssueProviderState } from '../issue.model';
+import { IssueProvider, IssueProviderState } from '../issue.model';
+import { IssueProviderActions } from './issue-provider.actions';
+import frozen from '../../../op-log/validation/test-fixtures/frozen-state-v18.15.json';
 
 const loadWith = (entities: Record<string, unknown>): ReturnType<typeof loadAllData> =>
   loadAllData({
@@ -436,6 +438,270 @@ describe('issueProviderReducer loadAllData migration', () => {
     });
   });
 
+  describe('OPEN_PROJECT → open-project-issue-provider', () => {
+    const legacyOpenProject = {
+      id: 'op1',
+      issueProviderKey: 'OPEN_PROJECT',
+      isEnabled: true,
+      host: 'https://op.example.com',
+      projectId: 'demo',
+      token: 'tok',
+      filterUsername: null,
+      scope: 'assigned-to-me',
+      isShowTimeTrackingDialog: true,
+      isShowTimeTrackingDialogForEachSubTask: true,
+      timeTrackingDialogDefaultTime: 'AllTime',
+      isTransitionIssuesEnabled: true,
+      isSetProgressOnTaskDone: true,
+      progressOnDone: 100,
+      transitionConfig: {
+        IN_PROGRESS: { id: 7, name: 'In progress', _links: {} },
+        DONE: 'ALWAYS_ASK',
+      },
+      availableTransitions: [],
+      metadata: { attachments: { fileNamePrefix: 'sp' } },
+    };
+    const migrate = (provider: unknown): Record<string, unknown> =>
+      issueProviderReducer(issueProviderInitialState, loadWith({ op1: provider }))
+        .entities['op1'] as unknown as Record<string, unknown>;
+
+    it('moves fields into pluginConfig with status ids as transitions', () => {
+      const migrated = migrate(legacyOpenProject);
+      expect(migrated['pluginId']).toBe('open-project-issue-provider');
+      expect(migrated['pluginConfig']).toEqual({
+        projectId: 'demo',
+        host: 'https://op.example.com',
+        token: 'tok',
+        scope: 'assigned-to-me',
+        isShowTimeTrackingDialog: true,
+        isShowTimeTrackingDialogForEachSubTask: true,
+        timeTrackingDialogDefaultTime: 'AllTime',
+        transitionOnStart: '7',
+        transitionOnDone: 'ALWAYS_ASK',
+        isSetProgressOnTaskDone: true,
+        progressOnDone: '100',
+        fileNamePrefix: 'sp',
+      });
+      // legacy fields survive for clients that have not upgraded yet
+      expect(migrated['host']).toBe('https://op.example.com');
+      expect(migrated['transitionConfig']).toEqual(legacyOpenProject.transitionConfig);
+    });
+
+    it('turns transitions off when the legacy toggle was off', () => {
+      const migrated = migrate({
+        ...legacyOpenProject,
+        isTransitionIssuesEnabled: false,
+      });
+      expect(migrated['pluginConfig']).toEqual(
+        jasmine.objectContaining({
+          transitionOnStart: 'DO_NOT',
+          transitionOnDone: 'DO_NOT',
+        }),
+      );
+    });
+
+    it('asks for unset or invalid transitions, like the built-in did', () => {
+      const migrated = migrate({
+        ...legacyOpenProject,
+        transitionConfig: { IN_PROGRESS: { name: 'no id' }, DONE: 'DO_NOT' },
+      });
+      expect(migrated['pluginConfig']).toEqual(
+        jasmine.objectContaining({
+          transitionOnStart: 'ALWAYS_ASK',
+          transitionOnDone: 'DO_NOT',
+        }),
+      );
+      const noCfg = migrate({ ...legacyOpenProject, transitionConfig: undefined });
+      expect(noCfg['pluginConfig']).toEqual(
+        jasmine.objectContaining({
+          transitionOnStart: 'ALWAYS_ASK',
+          transitionOnDone: 'ALWAYS_ASK',
+        }),
+      );
+    });
+
+    it('keeps a numeric string progress and drops an invalid one', () => {
+      expect(
+        migrate({ ...legacyOpenProject, progressOnDone: '80' })['pluginConfig'],
+      ).toEqual(jasmine.objectContaining({ progressOnDone: '80' }));
+      expect(
+        (
+          migrate({ ...legacyOpenProject, progressOnDone: 'abc' })[
+            'pluginConfig'
+          ] as Record<string, unknown>
+        )['progressOnDone'],
+      ).toBeUndefined();
+    });
+
+    it('defaults missing optional fields', () => {
+      const migrated = migrate({
+        id: 'op1',
+        issueProviderKey: 'OPEN_PROJECT',
+        projectId: 'demo',
+        host: null,
+        token: null,
+        scope: null,
+        metadata: undefined,
+      });
+      expect(migrated['pluginConfig']).toEqual({
+        projectId: 'demo',
+        host: '',
+        token: '',
+        scope: 'all',
+        isShowTimeTrackingDialog: false,
+        isShowTimeTrackingDialogForEachSubTask: false,
+        transitionOnStart: 'DO_NOT',
+        transitionOnDone: 'DO_NOT',
+        isSetProgressOnTaskDone: false,
+      });
+    });
+
+    it('is idempotent — already-migrated providers are left untouched', () => {
+      const already = { ...legacyOpenProject, pluginId: 'x', pluginConfig: {} };
+      const state = issueProviderReducer(
+        issueProviderInitialState,
+        loadWith({ op1: already }),
+      );
+      expect(state.entities['op1'] as unknown).toBe(already);
+    });
+  });
+
+  describe('CALDAV → caldav-issue-provider', () => {
+    const legacyCaldav = {
+      id: 'cd1',
+      issueProviderKey: 'CALDAV',
+      isEnabled: true,
+      isAutoPoll: true,
+      isAutoAddToBacklog: true,
+      defaultProjectId: 'p1',
+      caldavUrl: 'https://dav.example.com/remote.php/dav',
+      resourceName: 'Tasks',
+      username: 'me',
+      password: 'pw',
+      categoryFilter: 'sp',
+      isAddSubTasks: true,
+      pollIntervalMinutes: 5,
+      twoWaySync: {
+        isDone: 'both',
+        title: 'pushOnly',
+        notes: 'pullOnly',
+        deleteOnServer: true,
+        createOnServer: true,
+      },
+    };
+    const migrate = (provider: unknown): Record<string, unknown> =>
+      issueProviderReducer(issueProviderInitialState, loadWith({ cd1: provider }))
+        .entities['cd1'] as unknown as Record<string, unknown>;
+
+    it('moves every option into pluginConfig', () => {
+      const migrated = migrate(legacyCaldav);
+      expect(migrated['pluginId']).toBe('caldav-issue-provider');
+      expect(migrated['pluginConfig']).toEqual({
+        resourceName: 'Tasks',
+        caldavUrl: 'https://dav.example.com/remote.php/dav',
+        username: 'me',
+        password: 'pw',
+        categoryFilter: 'sp',
+        isAddSubTasks: true,
+        pollIntervalMinutes: 5,
+        isDeleteOnServer: true,
+        isAutoCreateIssues: true,
+        twoWaySync: { isDone: 'both', title: 'pushOnly', notes: 'pullOnly' },
+      });
+      // resourceName stays the tooltip/initials source
+      expect(Object.keys(migrated['pluginConfig'] as object)[0]).toBe('resourceName');
+      // legacy and common fields survive for clients that have not upgraded yet
+      expect(migrated['caldavUrl']).toBe(legacyCaldav.caldavUrl);
+      expect(migrated['twoWaySync']).toEqual(legacyCaldav.twoWaySync);
+      expect(migrated['isAutoAddToBacklog']).toBe(true);
+      expect(migrated['defaultProjectId']).toBe('p1');
+    });
+
+    it('keeps the built-in defaults for a provider saved without options', () => {
+      const migrated = migrate({
+        id: 'cd1',
+        issueProviderKey: 'CALDAV',
+        isEnabled: true,
+        caldavUrl: 'https://dav.example.com',
+        resourceName: 'Tasks',
+        username: 'me',
+        password: 'pw',
+        categoryFilter: null,
+      });
+      expect(migrated['pluginConfig']).toEqual({
+        resourceName: 'Tasks',
+        caldavUrl: 'https://dav.example.com',
+        username: 'me',
+        password: 'pw',
+        categoryFilter: '',
+        isAddSubTasks: false,
+        isDeleteOnServer: false,
+        isAutoCreateIssues: false,
+        twoWaySync: { isDone: 'pullOnly', title: 'pullOnly', notes: 'off' },
+      });
+    });
+
+    it('drops invalid values instead of carrying them over', () => {
+      const migrated = migrate({
+        ...legacyCaldav,
+        caldavUrl: null,
+        username: 42,
+        pollIntervalMinutes: 'abc',
+        twoWaySync: {
+          isDone: 'sideways',
+          title: null,
+          deleteOnServer: 'yes',
+          createOnServer: 1,
+        },
+      });
+      expect(migrated['pluginConfig']).toEqual(
+        jasmine.objectContaining({
+          caldavUrl: '',
+          username: '',
+          isDeleteOnServer: false,
+          isAutoCreateIssues: false,
+          // an unknown direction acted as off; an unset one keeps the default
+          twoWaySync: { isDone: 'off', title: 'pullOnly', notes: 'off' },
+        }),
+      );
+      expect(
+        (migrated['pluginConfig'] as Record<string, unknown>)['pollIntervalMinutes'],
+      ).toBeUndefined();
+      expect(
+        (
+          migrate({ ...legacyCaldav, pollIntervalMinutes: 0 })['pluginConfig'] as Record<
+            string,
+            unknown
+          >
+        )['pollIntervalMinutes'],
+      ).toBeUndefined();
+      const pluginConfigOf = (minutes: unknown): Record<string, unknown> =>
+        migrate({ ...legacyCaldav, pollIntervalMinutes: minutes })[
+          'pluginConfig'
+        ] as Record<string, unknown>;
+      // the plugin's field takes whole minutes only
+      expect(pluginConfigOf(2.5)['pollIntervalMinutes']).toBe(3);
+      // at least a minute, as the built-in clamped it
+      expect(pluginConfigOf(0.2)['pollIntervalMinutes']).toBe(1);
+      expect(pluginConfigOf('15')['pollIntervalMinutes']).toBe(15);
+      expect(pluginConfigOf('')['pollIntervalMinutes']).toBeUndefined();
+      expect(pluginConfigOf(-3)['pollIntervalMinutes']).toBeUndefined();
+    });
+
+    it('is idempotent — already-migrated providers are left untouched', () => {
+      const already = { ...legacyCaldav, pluginId: 'x', pluginConfig: {} };
+      const state = issueProviderReducer(
+        issueProviderInitialState,
+        loadWith({ cd1: already }),
+      );
+      expect(state.entities['cd1'] as unknown).toBe(already);
+      const migratedOnce = migrate(legacyCaldav);
+      expect(migrate(migratedOnce)).toBe(
+        migratedOnce as unknown as Record<string, unknown>,
+      );
+    });
+  });
+
   it('returns state unchanged when no legacy providers need migration', () => {
     const action = loadWith({
       jp1: { id: 'jp1', issueProviderKey: 'JIRA', isEnabled: true },
@@ -447,5 +713,192 @@ describe('issueProviderReducer loadAllData migration', () => {
     expect(
       (state.entities['jp1'] as unknown as Record<string, unknown>)['pluginConfig'],
     ).toBeUndefined();
+  });
+});
+
+describe('issueProviderReducer migration on other write paths', () => {
+  // a provider as a released client creates it, arriving after loadAllData:
+  // replayed tail ops at boot, or an op synced from a released device
+  const legacy = {
+    id: 'op2',
+    issueProviderKey: 'OPEN_PROJECT',
+    isEnabled: true,
+    host: 'https://op.example.com',
+    projectId: 'demo',
+    token: 'tok',
+    scope: 'created-by-me',
+  } as unknown as IssueProvider;
+  const entity = (state: IssueProviderState, id = 'op2'): Record<string, unknown> =>
+    state.entities[id] as unknown as Record<string, unknown>;
+
+  it('migrates a provider added unmigrated', () => {
+    const state = issueProviderReducer(
+      issueProviderInitialState,
+      IssueProviderActions.addIssueProvider({ issueProvider: legacy }),
+    );
+    expect(entity(state)['pluginId']).toBe('open-project-issue-provider');
+    expect(entity(state)['pluginConfig']).toEqual(
+      jasmine.objectContaining({
+        host: 'https://op.example.com',
+        projectId: 'demo',
+        token: 'tok',
+        scope: 'created-by-me',
+      }),
+    );
+    // legacy fields stay for released clients
+    expect(entity(state)['host']).toBe('https://op.example.com');
+  });
+
+  it('migrates providers added or upserted in bulk, of every migrated key', () => {
+    const gitea = {
+      id: 'g1',
+      issueProviderKey: 'GITEA',
+      isEnabled: true,
+      host: 'https://gitea.example.com',
+      token: 't',
+      repoFullname: 'me/repo',
+    } as unknown as IssueProvider;
+    for (const action of [
+      IssueProviderActions.addIssueProviders({ issueProviders: [legacy, gitea] }),
+      IssueProviderActions.upsertIssueProviders({ issueProviders: [legacy, gitea] }),
+      IssueProviderActions.loadIssueProviders({ issueProviders: [legacy, gitea] }),
+    ]) {
+      const state = issueProviderReducer(issueProviderInitialState, action);
+      expect(entity(state)['pluginId'])
+        .withContext(action.type)
+        .toBe('open-project-issue-provider');
+      expect(entity(state, 'g1')['pluginId'])
+        .withContext(action.type)
+        .toBe('gitea-issue-provider');
+    }
+  });
+
+  it('keeps the pluginConfig of a migrated provider when a legacy payload is upserted onto it', () => {
+    const migrated = issueProviderReducer(
+      issueProviderInitialState,
+      IssueProviderActions.addIssueProvider({ issueProvider: legacy }),
+    );
+    const pluginConfig = {
+      ...(entity(migrated)['pluginConfig'] as Record<string, unknown>),
+      transitionOnDone: '12',
+    };
+    const configured = issueProviderReducer(
+      migrated,
+      IssueProviderActions.updateIssueProvider({
+        issueProvider: { id: 'op2', changes: { pluginConfig } as never },
+      }),
+    );
+
+    const upserted = issueProviderReducer(
+      configured,
+      IssueProviderActions.upsertIssueProvider({
+        issueProvider: { ...legacy, isEnabled: false } as IssueProvider,
+      }),
+    );
+    expect(entity(upserted)['isEnabled']).toBe(false);
+    expect(entity(upserted)['pluginConfig']).toEqual(pluginConfig);
+  });
+
+  it('migrates an unmigrated provider when it is updated', () => {
+    // as left by an add replayed before this migration existed
+    const unmigrated: IssueProviderState = {
+      ids: ['op2'],
+      entities: { op2: legacy },
+    };
+    const state = issueProviderReducer(
+      unmigrated,
+      IssueProviderActions.updateIssueProvider({
+        issueProvider: { id: 'op2', changes: { token: 'rotated' } as never },
+      }),
+    );
+    expect(entity(state)['pluginConfig']).toEqual(
+      jasmine.objectContaining({ token: 'rotated' }),
+    );
+  });
+
+  it('migrates a CalDAV provider synced from a released client', () => {
+    const state = issueProviderReducer(
+      issueProviderInitialState,
+      IssueProviderActions.addIssueProvider({
+        issueProvider: {
+          id: 'cd2',
+          issueProviderKey: 'CALDAV',
+          isEnabled: true,
+          caldavUrl: 'https://dav.example.com',
+          resourceName: 'Tasks',
+          username: 'me',
+          password: 'pw',
+          categoryFilter: null,
+          twoWaySync: { createOnServer: true },
+        } as unknown as IssueProvider,
+      }),
+    );
+    expect(entity(state, 'cd2')['pluginConfig']).toEqual(
+      jasmine.objectContaining({
+        resourceName: 'Tasks',
+        caldavUrl: 'https://dav.example.com',
+        isAutoCreateIssues: true,
+      }),
+    );
+  });
+
+  it('leaves other providers and plugin providers untouched', () => {
+    const plugin = {
+      id: 'p1',
+      issueProviderKey: 'plugin:x',
+      isEnabled: true,
+      pluginId: 'x',
+      pluginConfig: { a: 1 },
+    } as unknown as IssueProvider;
+    const jira = {
+      id: 'j1',
+      issueProviderKey: 'JIRA',
+      isEnabled: true,
+    } as unknown as IssueProvider;
+    const state = issueProviderReducer(
+      issueProviderInitialState,
+      IssueProviderActions.addIssueProviders({ issueProviders: [plugin, jira] }),
+    );
+    expect(state.entities['p1']).toBe(plugin);
+    expect(state.entities['j1']).toBe(jira);
+  });
+});
+
+describe('issueProviderReducer with the frozen v18.15 state', () => {
+  // real on-disk shapes written by a released client
+  it('gives every provider of a migrated key its plugin shape', () => {
+    const migratedKeys = [
+      'GITHUB',
+      'CLICKUP',
+      'GITEA',
+      'LINEAR',
+      'TRELLO',
+      'AZURE_DEVOPS',
+      'REDMINE',
+      'NEXTCLOUD_DECK',
+      'GITLAB',
+      'OPEN_PROJECT',
+      'CALDAV',
+    ];
+    const issueProvider = (frozen as unknown as { state: Record<string, unknown> }).state[
+      'issueProvider'
+    ] as IssueProviderState;
+    const state = issueProviderReducer(
+      issueProviderInitialState,
+      loadAllData({ appDataComplete: { issueProvider } as AppDataComplete }),
+    );
+
+    const migrated = Object.values(state.entities)
+      .map((p) => p as unknown as Record<string, unknown>)
+      .filter((p) => migratedKeys.includes(p['issueProviderKey'] as string));
+    expect(migrated.map((p) => p['issueProviderKey']).sort()).toEqual(
+      [...migratedKeys].sort(),
+    );
+    for (const p of migrated) {
+      expect(typeof p['pluginId'])
+        .withContext(String(p['id']))
+        .toBe('string');
+      expect(p['pluginConfig']).withContext(String(p['id'])).toEqual(jasmine.any(Object));
+    }
   });
 });

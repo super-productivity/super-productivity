@@ -56,7 +56,6 @@ describe('buildScopedBulkPlanReplacements', () => {
       entityId,
       localOps,
       remoteOps: [remoteOp(entityId)],
-      suggestedResolution: 'manual',
     },
   });
 

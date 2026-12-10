@@ -25,6 +25,8 @@ const SCHEDULE_AFFECTING_BY_FIELD: Record<keyof TaskRepeatCfgCopy, boolean> = {
   remindAt: false,
   deadlineOffsetDays: false,
   isPaused: true,
+  // Moves no occurrence: copies before it are simply not added.
+  resumeOnDay: false,
   quickSetting: false,
   repeatCycle: true,
   startDate: true,

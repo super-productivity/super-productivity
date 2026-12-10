@@ -548,7 +548,6 @@ describe('conflict-field-patch.util', () => {
         entityId: 'task-1',
         localOps: [local],
         remoteOps,
-        suggestedResolution: 'manual',
       });
       const joined = aggregateEntityConflict([conflict([r1]), conflict([r2])]);
       expect(joined.localOps).toEqual([local]);
@@ -565,7 +564,6 @@ describe('conflict-field-patch.util', () => {
         edit({ title: 'b' }, { id: 'r1', vectorClock: { B: 1 } }),
         edit({ notes: 'n' }, { id: 'r2', vectorClock: { B: 2, C: 1 } }),
       ],
-      suggestedResolution: 'manual',
     };
 
     it('keeps only the local deltas', () => {
@@ -592,7 +590,6 @@ describe('conflict-field-patch.util', () => {
       entityId: 'task-1',
       localOps,
       remoteOps,
-      suggestedResolution: 'manual',
     });
     const tick = [
       plan({ id: 'plan', vectorClock: { A: 1 } }),
@@ -808,7 +805,6 @@ describe('conflict-field-patch.util', () => {
       entityId: 'task-1',
       localOps,
       remoteOps,
-      suggestedResolution: 'manual',
     });
 
     it('re-emits only the local fields the winning row left in state', () => {

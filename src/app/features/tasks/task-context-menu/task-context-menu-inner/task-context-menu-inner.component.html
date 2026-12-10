@@ -20,114 +20,116 @@
        under its icon, and the captions name the rows. Every row follows a
        zero-height menu item, which ArrowUp/Down land on and which passes focus
        into the row. A click between a row's options stays in the menu, and
-       so do the tag line's chips. -->
-  <div class="quick-rows">
-    <div
-      mat-menu-item
-      class="quick-row-anchor"
-      (focus)="focusQuickAccessRow($event)"
-    ></div>
-    <div
-      class="quick-access"
-      role="group"
-      [attr.aria-label]="T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE | translate"
-      (click)="keepMenuOpenOnRowClick($event)"
-      (keydown)="quickAccessKeydown($event)"
+       so do the tag line's chips. The anchors stay direct children of the
+       menu: Material aligns submenus by the first one's offset, and skips
+       items nested in an element. -->
+  <div
+    mat-menu-item
+    class="quick-row-anchor"
+    (focus)="focusQuickAccessRow($event)"
+  ></div>
+  <div
+    class="quick-access"
+    role="group"
+    [attr.aria-label]="T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE | translate"
+    (click)="keepMenuOpenOnRowClick($event)"
+    (keydown)="quickAccessKeydown($event)"
+  >
+    <!-- The day the task is due on is pressed, like the current priority.
+         The tooltip names the day, which the caption doesn't. -->
+    @for (quickDate of quickDates; track quickDate.item) {
+      <button
+        class="quick-option"
+        type="button"
+        matRipple
+        [attr.aria-pressed]="activeQuickDate === quickDate.item"
+        [matTooltip]="quickDate.dayStr"
+        (click)="quickAccessBtnClick(quickDate.item)"
+      >
+        <mat-icon aria-hidden="true">{{ quickDate.icon }}</mat-icon>
+        <span class="quick-option-caption">{{ quickDate.labelKey | translate }}</span>
+      </button>
+    }
+    <button
+      class="quick-option"
+      type="button"
+      matRipple
+      [matTooltip]="
+        (task.dueWithTime || task.dueDay
+          ? (T.F.TASK.CMP.EDIT_SCHEDULED | translate)
+          : (T.F.TASK.CMP.SCHEDULE | translate)) +
+        (kb.taskSchedule ? ' [' + kb.taskSchedule + ']' : '')
+      "
+      (click)="scheduleTask()"
     >
-      <!-- The day the task is due on is pressed, like the current priority.
-           The tooltip names the day, which the caption doesn't. -->
-      @for (quickDate of quickDates; track quickDate.item) {
-        <button
-          class="quick-option"
-          type="button"
-          matRipple
-          [attr.aria-pressed]="activeQuickDate === quickDate.item"
-          [matTooltip]="quickDate.dayStr"
-          (click)="quickAccessBtnClick(quickDate.item)"
-        >
-          <mat-icon aria-hidden="true">{{ quickDate.icon }}</mat-icon>
-          <span class="quick-option-caption">{{ quickDate.labelKey | translate }}</span>
-        </button>
-      }
+      <mat-icon aria-hidden="true">today</mat-icon>
+      <span class="quick-option-caption">{{
+        T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE | translate
+      }}</span>
+    </button>
+    @if (task.dueWithTime || task.dueDay) {
       <button
         class="quick-option"
         type="button"
         matRipple
         [matTooltip]="
-          (task.dueWithTime || task.dueDay
-            ? (T.F.TASK.CMP.EDIT_SCHEDULED | translate)
-            : (T.F.TASK.CMP.SCHEDULE | translate)) +
-          (kb.taskSchedule ? ' [' + kb.taskSchedule + ']' : '')
+          (T.F.TASK.CMP.UNSCHEDULE_TASK | translate) +
+          (kb.taskUnschedule ? ' [' + kb.taskUnschedule + ']' : '')
         "
-        (click)="scheduleTask()"
+        (click)="unscheduleTask()"
       >
-        <mat-icon aria-hidden="true">today</mat-icon>
-        <span class="quick-option-caption">{{
-          T.F.TASK.D_SCHEDULE_TASK.QA_LABEL_PICK_DATE | translate
-        }}</span>
+        <mat-icon aria-hidden="true">event_busy</mat-icon>
+        <span class="quick-option-caption">{{ T.G.CLEAR | translate }}</span>
       </button>
-      @if (task.dueWithTime || task.dueDay) {
-        <button
-          class="quick-option"
-          type="button"
-          matRipple
-          [matTooltip]="
-            (T.F.TASK.CMP.UNSCHEDULE_TASK | translate) +
-            (kb.taskUnschedule ? ' [' + kb.taskUnschedule + ']' : '')
-          "
-          (click)="unscheduleTask()"
-        >
-          <mat-icon aria-hidden="true">event_busy</mat-icon>
-          <span class="quick-option-caption">{{ T.G.CLEAR | translate }}</span>
-        </button>
-      }
-    </div>
+    }
+  </div>
 
-    <div
-      mat-menu-item
-      class="quick-row-anchor"
-      (focus)="focusQuickAccessRow($event)"
-    ></div>
-    <div
-      class="quick-access"
-      role="group"
-      [attr.aria-label]="T.F.TASK.CMP.PRIORITY | translate"
-      (click)="keepMenuOpenOnRowClick($event)"
-      (keydown)="quickAccessKeydown($event)"
+  <div
+    mat-menu-item
+    class="quick-row-anchor"
+    (focus)="focusQuickAccessRow($event)"
+  ></div>
+  <div
+    class="quick-access"
+    role="group"
+    [attr.aria-label]="T.F.TASK.CMP.PRIORITY | translate"
+    (click)="keepMenuOpenOnRowClick($event)"
+    (keydown)="quickAccessKeydown($event)"
+  >
+    <!-- None is always shown, so the levels keep their place between tasks.
+         A dash, not ×: an × in a menu reads as "close". -->
+    <button
+      class="quick-option"
+      type="button"
+      matRipple
+      [attr.aria-pressed]="!priority"
+      (click)="setPriority(null)"
     >
-      <!-- None is always shown, so the levels keep their place between tasks.
-           A dash, not ×: an × in a menu reads as "close". -->
+      <mat-icon aria-hidden="true">remove</mat-icon>
+      <span class="quick-option-caption">{{
+        T.F.TASK.CMP.PRIORITY_NONE | translate
+      }}</span>
+    </button>
+    @for (level of PRIORITY_LEVELS; track level) {
       <button
         class="quick-option"
         type="button"
         matRipple
-        [attr.aria-pressed]="!priority"
-        (click)="setPriority(null)"
+        [attr.aria-pressed]="priority === level"
+        (click)="setPriority(level)"
       >
-        <mat-icon aria-hidden="true">remove</mat-icon>
+        <task-priority-indicator
+          [priority]="level"
+          aria-hidden="true"
+        ></task-priority-indicator>
         <span class="quick-option-caption">{{
-          T.F.TASK.CMP.PRIORITY_NONE | translate
+          PRIORITY_LABEL_KEY[level] | translate
         }}</span>
       </button>
-      @for (level of PRIORITY_LEVELS; track level) {
-        <button
-          class="quick-option"
-          type="button"
-          matRipple
-          [attr.aria-pressed]="priority === level"
-          (click)="setPriority(level)"
-        >
-          <task-priority-indicator
-            [priority]="level"
-            aria-hidden="true"
-          ></task-priority-indicator>
-          <span class="quick-option-caption">{{
-            PRIORITY_LABEL_KEY[level] | translate
-          }}</span>
-        </button>
-      }
-    </div>
+    }
+  </div>
 
+  @if (!isInDetailPanel) {
     <div
       mat-menu-item
       class="quick-row-anchor"
@@ -196,6 +198,25 @@
             </span>
           </button>
         }
+        @if (isEveryTagQuick) {
+          <!-- Every tag is a chip already: a new one is the next useful option. -->
+          <button
+            #addMoreTagBtn
+            type="button"
+            (click)="openAddNewTag()"
+          >
+            <span
+              class="tag-chip"
+              matRipple
+              [matRippleTrigger]="addMoreTagBtn"
+            >
+              <mat-icon aria-hidden="true">add</mat-icon>
+              <span class="tag-chip-title">{{
+                T.F.TAG.TTL.ADD_NEW_TAG | translate
+              }}</span>
+            </span>
+          </button>
+        }
       </div>
       <button
         #tagMenuTrigger="matMenuTrigger"
@@ -211,7 +232,8 @@
         <span class="key-i">{{ kb.taskEditTags }}</span>
       </button>
     </div>
-  </div>
+  }
+  <mat-divider></mat-divider>
 
   @if (!isTouchActive() && !isAdvancedControls()) {
     <button
@@ -246,12 +268,11 @@
         <mat-icon>center_focus_strong</mat-icon>
         {{ T.F.TASK.CMP.FOCUS_SESSION | translate }}
       </span>
-      <!--    <span class="key-i">{{ kb.goToFocusMode }}</span>-->
     </button>
   }
   @if (
     isTimeTrackingEnabled() &&
-    ((isAdvancedControls() && isTouchActive()) || !isAdvancedControls()) &&
+    (isTouchActive() || !isAdvancedControls()) &&
     !task.isDone &&
     !isCurrent &&
     !task.subTaskIds.length
@@ -286,9 +307,8 @@
     </button>
   }
 
-  <mat-divider></mat-divider>
-
-  @if (isAdvancedControls() && !task.parentId && !task.isDone) {
+  <!-- The detail panel has its own Add subtask, estimate and tags (#11293). -->
+  @if (isAdvancedControls() && !task.parentId && !task.isDone && !isInDetailPanel) {
     <button
       (click)="addSubTask()"
       mat-menu-item
@@ -301,7 +321,7 @@
     </button>
   }
 
-  @if (!task.subTaskIds.length) {
+  @if (!task.subTaskIds.length && !isInDetailPanel) {
     <button
       #estimateMenuTrigger="matMenuTrigger"
       [matMenuTriggerFor]="estimateMenu"
@@ -389,21 +409,6 @@
     </button>
   }
 
-  @if (isAdvancedControls() && !task.isDone && (!task.parentId || isInSubTaskList)) {
-    <button
-      #reorderMenuTrigger="matMenuTrigger"
-      [matMenuTriggerFor]="reorderMenu"
-      mat-menu-item
-      [menuTouchFix]="reorderMenuTrigger"
-      (menuOpened)="focusFirstSubmenuItem(reorderMenu)"
-    >
-      <span class="menuItemLeft">
-        <mat-icon>swap_vert</mat-icon>
-        {{ T.F.TASK.CMP.REORDER | translate }}
-      </span>
-    </button>
-  }
-
   @if (isTouchActive() && isInTaskRow) {
     <button
       (click)="enterSelectionMode()"
@@ -415,34 +420,6 @@
       </span>
     </button>
   }
-
-  <!-- Only show the duplicate command if it is a parent unfinished task -->
-  @if (isAdvancedControls() && !task.parentId && !task.isDone) {
-    <button
-      (click)="duplicate()"
-      mat-menu-item
-    >
-      <span class="menuItemLeft">
-        <mat-icon>file_copy</mat-icon>
-        {{ T.F.TASK.CMP.DUPLICATE | translate }}
-      </span>
-      <span class="key-i">{{ kb.taskDuplicate }}</span>
-    </button>
-  }
-
-  @if (isElectron) {
-    <button
-      (click)="copyTaskLink()"
-      mat-menu-item
-    >
-      <span class="menuItemLeft">
-        <mat-icon>link</mat-icon>
-        {{ T.F.TASK.CMP.COPY_TASK_LINK | translate }}
-      </span>
-    </button>
-  }
-
-  <mat-divider></mat-divider>
 
   <!--TODO maybe handle dynamically -->
   @if (task.issueId && task.issueType !== ICAL_TYPE) {
@@ -492,17 +469,32 @@
       </span>
     </button>
   }
-  @if (pluginTaskContextMenuEntries().length) {
+
+  <!-- Rarely used actions, so they don't push Delete off a phone screen. -->
+  @let isShowReorder =
+    isAdvancedControls() && !task.isDone && (!task.parentId || isInSubTaskList);
+  <!-- Only duplicate a parent unfinished task -->
+  @let isShowDuplicate = isAdvancedControls() && !task.parentId && !task.isDone;
+  @if (
+    isShowReorder ||
+    isShowDuplicate ||
+    isElectron ||
+    pluginTaskContextMenuEntries().length
+  ) {
     <button
-      #pluginTaskActionsMenuTrigger="matMenuTrigger"
-      [matMenuTriggerFor]="pluginTaskActionsMenu"
+      #moreMenuTrigger="matMenuTrigger"
+      [matMenuTriggerFor]="moreMenu"
+      [matMenuTriggerData]="{
+        isShowReorder: isShowReorder,
+        isShowDuplicate: isShowDuplicate,
+      }"
       mat-menu-item
-      [menuTouchFix]="pluginTaskActionsMenuTrigger"
-      (menuOpened)="focusFirstSubmenuItem(pluginTaskActionsMenu)"
+      [menuTouchFix]="moreMenuTrigger"
+      (menuOpened)="focusFirstSubmenuItem(moreMenu)"
     >
       <span class="menuItemLeft">
-        <mat-icon>extension</mat-icon>
-        {{ T.PLUGINS.TASK_CONTEXT_MENU_ACTIONS | translate }}
+        <mat-icon>more_horiz</mat-icon>
+        {{ T.F.TASK.CMP.MORE | translate }}
       </span>
     </button>
   }
@@ -537,31 +529,6 @@
   </button>
 </mat-menu>
 
-<mat-menu #reorderMenu="matMenu">
-  <button
-    (click)="moveToTop()"
-    mat-menu-item
-    menuTouchFix
-  >
-    <span class="menuItemLeft">
-      <mat-icon>arrow_upward</mat-icon>
-      {{ T.F.TASK.CMP.MOVE_TO_TOP | translate }}
-    </span>
-    <span class="key-i">{{ kb.moveTaskToTop }}</span>
-  </button>
-  <button
-    (click)="moveToBottom()"
-    mat-menu-item
-    menuTouchFix
-  >
-    <span class="menuItemLeft">
-      <mat-icon>arrow_downward</mat-icon>
-      {{ T.F.TASK.CMP.MOVE_TO_BOTTOM | translate }}
-    </span>
-    <span class="key-i">{{ kb.moveTaskToBottom }}</span>
-  </button>
-</mat-menu>
-
 <mat-menu #plainspaceAssignMenu="matMenu">
   <ng-template matMenuContent>
     @for (member of plainspaceMembers(); track member.id) {
@@ -588,22 +555,80 @@
   </ng-template>
 </mat-menu>
 
-<mat-menu #pluginTaskActionsMenu="matMenu">
-  <ng-template matMenuContent>
-    @for (
-      entry of pluginTaskContextMenuEntries();
-      track entry.pluginId + ':' + entry.entryId
-    ) {
+<mat-menu #moreMenu="matMenu">
+  <ng-template
+    matMenuContent
+    let-isShowReorder="isShowReorder"
+    let-isShowDuplicate="isShowDuplicate"
+  >
+    @if (isShowReorder) {
       <button
+        (click)="moveToTop()"
         mat-menu-item
         menuTouchFix
-        (click)="runPluginTaskContextMenuEntry(entry)"
       >
-        @if (entry.icon) {
-          <mat-icon>{{ entry.icon }}</mat-icon>
-        }
-        {{ entry.label }}
+        <span class="menuItemLeft">
+          <mat-icon>arrow_upward</mat-icon>
+          {{ T.F.TASK.CMP.MOVE_TO_TOP | translate }}
+        </span>
+        <span class="key-i">{{ kb.moveTaskToTop }}</span>
       </button>
+      <button
+        (click)="moveToBottom()"
+        mat-menu-item
+        menuTouchFix
+      >
+        <span class="menuItemLeft">
+          <mat-icon>arrow_downward</mat-icon>
+          {{ T.F.TASK.CMP.MOVE_TO_BOTTOM | translate }}
+        </span>
+        <span class="key-i">{{ kb.moveTaskToBottom }}</span>
+      </button>
+    }
+    @if (isShowDuplicate) {
+      <button
+        (click)="duplicate()"
+        mat-menu-item
+        menuTouchFix
+      >
+        <span class="menuItemLeft">
+          <mat-icon>file_copy</mat-icon>
+          {{ T.F.TASK.CMP.DUPLICATE | translate }}
+        </span>
+        <span class="key-i">{{ kb.taskDuplicate }}</span>
+      </button>
+    }
+    @if (isElectron) {
+      <button
+        (click)="copyTaskLink()"
+        mat-menu-item
+        menuTouchFix
+      >
+        <span class="menuItemLeft">
+          <mat-icon>link</mat-icon>
+          {{ T.F.TASK.CMP.COPY_TASK_LINK | translate }}
+        </span>
+      </button>
+    }
+    @if (pluginTaskContextMenuEntries().length) {
+      @if (isShowReorder || isShowDuplicate || isElectron) {
+        <mat-divider></mat-divider>
+      }
+      @for (
+        entry of pluginTaskContextMenuEntries();
+        track entry.pluginId + ':' + entry.entryId
+      ) {
+        <button
+          mat-menu-item
+          menuTouchFix
+          (click)="runPluginTaskContextMenuEntry(entry)"
+        >
+          <span class="menuItemLeft">
+            <mat-icon>{{ entry.icon || 'extension' }}</mat-icon>
+            {{ entry.label }}
+          </span>
+        </button>
+      }
     }
   </ng-template>
 </mat-menu>

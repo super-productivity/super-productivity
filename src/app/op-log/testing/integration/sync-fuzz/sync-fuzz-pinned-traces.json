@@ -892,9 +892,9 @@
     "rejections": []
   },
   {
-    "class": "note-order-stop",
-    "ref": "#11661: a pending note order meets the whole-note row of a conflict the device lost",
-    "name": "a note order made after losing a note conflict stops the reordering device",
+    "class": "whole-entity-lww-drops-fields",
+    "ref": "#10379 (notes stay whole-entity, decision 4); its #11661 stop is fixed (the order is reissued after the whole-note row)",
+    "name": "a note lock is lost to a whole-note row that meets a note order made after it",
     "steps": [
       {
         "d": "B",
@@ -921,11 +921,8 @@
         "a": ["reorderNotes", "P", 2, 7]
       }
     ],
-    "primary": "stop:SYNC_MULTI_ENTITY_UNSUPPORTED side=local actionType=[Note] Update Note Order",
-    "signatures": [
-      "field-reverted:note.isLock",
-      "stop:SYNC_MULTI_ENTITY_UNSUPPORTED side=local actionType=[Note] Update Note Order"
-    ],
+    "primary": "field-reverted:note.isLock",
+    "signatures": ["field-reverted:note.isLock"],
     "rejections": []
   },
   {

@@ -257,44 +257,6 @@
         "VIEW_CREATED": "Представление «{{title}}» создано"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "Категория, по которой нужно отфильтровать проблемы (оставьте поле пустым)",
-        "CALDAV_PASSWORD": "Ваш пароль CalDav",
-        "CALDAV_RESOURCE": "Имя ресурса CalDav (календарь)",
-        "CALDAV_URL": "CalDav URL (базовый URL)",
-        "CALDAV_USER": "Ваше имя пользователя CalDav",
-        "IS_ADD_SUB_TASKS": "Также импортировать подзадачи при добавлении задачи",
-        "POLL_INTERVAL_MINUTES": "Интервал опроса (в минутах)",
-        "TWO_WAY_SYNC_BOTH": "Оба направления (двунаправленная)",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "Создавать задачу CalDAV для каждой новой задачи в проекте по умолчанию",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "Нужен «Проект Super Productivity по умолчанию» (расширенная настройка). Только задачи верхнего уровня, добавленные туда; подзадачи, повторяющиеся задачи и задачи, добавленные из issue, остаются локальными. Если задан фильтр категорий, новая задача CalDAV получит эту категорию.",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "Удалять задачу CalDAV при удалении связанной задачи",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "Только задачи, удалённые в Super Productivity. Одна задача удаляется на сервере после окончания периода отмены; несколько выбранных задач — сразу после подтверждения.",
-        "TWO_WAY_SYNC_NOTES": "Направление синхронизации заметок / описания",
-        "TWO_WAY_SYNC_OFF": "Выкл.",
-        "TWO_WAY_SYNC_PULL_ONLY": "Только получение (чтение из CalDAV)",
-        "TWO_WAY_SYNC_PUSH_ONLY": "Только отправка (запись в CalDAV)",
-        "TWO_WAY_SYNC_SECTION": "Двусторонняя синхронизация (экспериментально)",
-        "TWO_WAY_SYNC_STATUS": "Направление синхронизации статуса",
-        "TWO_WAY_SYNC_TITLE": "Направление синхронизации заголовка"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Здесь вы можете настроить Super Productivity, чтобы отображать незавершенные задачи CalDav для конкретного проекта на панели создания задач в представлении ежедневного планирования. Они будут перечислены как предложения и предоставят ссылку на задачу, а также дополнительную информацию о ней.</p> <p>Кроме того, вы можете автоматически добавлять и синхронизировать все незавершенные задачи в журнал невыполненных задач.</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "Описание",
-        "LABELS": "Метки",
-        "MARK_AS_CHECKED": "Отметить как выполненное",
-        "STATUS": "Статус",
-        "SUMMARY": "Резюме"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: Календарь \"{{calendarName}}\" не найден",
-        "CALENDAR_READ_ONLY": "CalDav: Календарь \"{{calendarName}}\" доступен только для чтения",
-        "ISSUE_NOT_FOUND": "CalDav: Похоже, что Todo \"{{issueId}}\" удален на сервере."
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "Добавить как задачу",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "Исполнитель",
         "AT": "в",
         "ATTACHMENTS": "Вложения",
-        "AUTHOR": "Автор",
         "CATEGORY": "Категория",
         "COMPONENTS": "Компоненты",
         "DESCRIPTION": "Описание",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "История очков",
         "SUB_TASKS": "Подзадачи",
         "SUMMARY": "Резюме",
-        "TIME_SPENT": "Потраченное время",
-        "TYPE": "Тип",
         "VERSION": "Версия",
         "WORKLOG": "Журнал работы"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: Установить значение <strong>{{statusName}}</strong> для проблемы {{issueKey}}",
         "AUTO_CREATE_FAILED": "Ошибка автосоздания задачи: {{errorMsg}}",
         "CONNECTION_FAILED": "Ошибка подключения",
         "CONNECTION_FAILED_WITH_ERROR": "Не удалось подключиться: {{errorMsg}}",
@@ -611,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "К отправке",
         "TITLE": "{{providerName}}: отправка времени за день",
         "TOTAL_MSG": "Всего к отправке: <em>{{totalTime}}</em> (задач трекера: <em>{{nrOfIssues}}</em>)"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "Выберите статус для присвоения",
+        "CURRENT_ASSIGNEE": "Текущий назначенный:",
+        "CURRENT_STATUS": "Текущий статус:",
+        "SUBMIT": "Обновить статус",
+        "TASK_NAME": "Название задачи:",
+        "TITLE": "{{providerName}}: Обновить статус"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "Деятельность",
@@ -867,77 +835,6 @@
       },
       "S": {
         "NOTE_ADDED": "Примечание сохранено"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "Всегда открывать диалог",
-        "DO_NOT": "Не изменять",
-        "DONE": "Статус завершения задачи",
-        "ENABLE": "Включить интеграцию Openproject",
-        "ENABLE_TRANSITIONS": "Включить обработку переходов",
-        "IN_PROGRESS": "Статус при начале задачи",
-        "OPEN": "Статус при паузе задачи",
-        "PROGRESS_ON_SAVE": "Прогресс по умолчанию при сохранении",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "Выберите проблему, чтобы загрузить доступные переходы",
-        "TRANSITION": "Обработка переходов"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "Деятельность",
-        "CURRENTLY_LOGGED": "Текущее зарегистрированное время:",
-        "INVALID_DATE": "Введенное значение не является датой!",
-        "POST_TIME": "Время публикации",
-        "STARTED": "Началось",
-        "SUBMIT_TIME_FOR": "Отправить время в OpenProject для",
-        "TIME_SPENT": "Время потрачено",
-        "TITLE": "OpenProject: отправить рабочий журнал"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "Выберите статус для присвоения",
-        "CURRENT_ASSIGNEE": "Текущий назначенный:",
-        "CURRENT_STATUS": "Текущий статус:",
-        "PERCENTAGE_DONE": "Процесс:",
-        "TASK_NAME": "Название задачи:",
-        "TITLE": "OpenProject: Статус обновления"
-      },
-      "FORM": {
-        "FILTER_USER": "Имя пользователя (чтобы отфильтровать изменения самостоятельно)",
-        "HOST": "Хост (например: https://www.openproject.org/)",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "Показать диалоговое окно отслеживания времени для отчета в OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "Требуется включить модуль учета времени для проекта OpenProject",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Показывать диалоговое окно учета времени после завершения подзадач",
-        "PROJECT_ID": "Идентификатор проекта",
-        "PROJECT_ID_DESCRIPTION": "Можно найти как часть URL-адреса при просмотре проекта в браузере.",
-        "SCOPE": "Область",
-        "SCOPE_ALL": "Все",
-        "SCOPE_ASSIGNED": "Назначено мне",
-        "SCOPE_CREATED": "Создано мной",
-        "TOKEN": "Токен доступа"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>Здесь вы можете настроить Super Productivity для вывода списка открытых рабочих пакетов OpenProject. Обратите внимание, что для того, чтобы это работало в браузере, вам, вероятно, потребуется настроить CORS для вашего сервера OpenProject, чтобы разрешить доступ с app.super-productivity.com</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "Уполномоченный",
-        "ATTACHMENTS": "Вложения",
-        "DESCRIPTION": "Описание",
-        "MARK_AS_CHECKED": "Отметить обновления как отмеченные",
-        "STATUS": "Статус",
-        "SUMMARY": "Сводка",
-        "TYPE": "Тип",
-        "UPLOAD_ATTACHMENT": "Загрузить в задачу"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "комплекс работ",
-        "ISSUES_STR": "комплексы работ"
-      },
-      "S": {
-        "ERR_NO_FILE": "Файл не выбран",
-        "ERR_UNKNOWN": "OpenProject: неизвестная ошибка {{statusCode}} {{errorMsg}}. Правильно ли настроен CORS для сервера?",
-        "POST_TIME_SUCCESS": "OpenProject: Успешно создана запись времени для {{issueTitle}}",
-        "TRANSITION": "OpenProject: Установить значение {{name}} для проблемы \"{{issueKey}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: Установить значение <strong>{{chosenTransition}}</strong> для проблемы {{issueKey}}",
-        "TRANSITIONS_LOADED": "Переходы загружены. Используйте выбранные для назначения их"
       }
     },
     "PLANNER": {

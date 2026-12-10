@@ -60,8 +60,15 @@ describe('ReminderCountdownEffects._showBanner', () => {
           useValue: jasmine.createSpyObj('ProjectService', ['moveTaskToTodayList']),
         },
         { provide: Router, useValue: { navigate: () => Promise.resolve(true) } },
-        { provide: TranslateService, useValue: { instant: (k: string) => k } },
-        { provide: TranslateStore, useValue: new TranslateStore() },
+        {
+          provide: TranslateService,
+          useValue: {
+            instant: (k: string) => k,
+            getCurrentLang: () => null,
+            getFallbackLang: () => null,
+          },
+        },
+        TranslateStore,
         { provide: LOCAL_ACTIONS, useValue: of() },
       ],
     });

@@ -274,15 +274,44 @@ describe('createPluginSyncAdapter', () => {
       'test-plugin',
     );
 
-    const result = await adapter.createIssue!('new issue', MOCK_CFG);
+    const result = await adapter.createIssue!('new issue', MOCK_CFG, { taskId: 't1' });
 
     expect(definition.createIssue).toHaveBeenCalledWith(
       'new issue',
       MOCK_CFG.pluginConfig,
       jasmine.anything(),
+      { taskId: 't1' },
     );
     expect(result.issueId).toBe('42');
     expect(result.issueNumber).toBe(42);
+  });
+
+  it('never offers push for a pull-only mapping', () => {
+    const definition = createMockDefinition({
+      fieldMappings: [
+        {
+          taskField: 'deadlineDay',
+          issueField: 'due',
+          defaultDirection: 'both',
+          isPullOnly: true,
+          toIssueValue: (v: unknown) => v,
+          toTaskValue: (v: unknown) => v,
+        },
+      ],
+    });
+    const adapter = createPluginSyncAdapter(
+      definition,
+      () => mockHttpHelper,
+      mockTagService,
+      'test-plugin',
+    );
+    expect(adapter.getFieldMappings()[0].defaultDirection).toBe('pullOnly');
+    expect(
+      adapter.getSyncConfig({
+        ...MOCK_CFG,
+        pluginConfig: { twoWaySync: { deadlineDay: 'pushOnly' } },
+      }),
+    ).toEqual({ deadlineDay: 'pullOnly' } as never);
   });
 
   it('should throw when creating without createIssue', async () => {

@@ -3,21 +3,9 @@
 @use '../../shared-tag-project-styles';
 @use '../../menu-item-styles';
 
-// Date, priority and tags rows. The bottom border separates them from the
-// list like the menu's dividers, with their color and spacing
-// (`.mat-menu-grouped` sets the color, and hides a divider right after the
-// rows).
-.quick-rows {
-  position: relative;
-  padding-bottom: var(--s-half);
-  margin-bottom: var(--s-half);
-  border-bottom: 1px solid var(--mat-menu-divider-color);
-}
-
 // Zero-height menu items that ArrowUp/Down land on and that pass focus into
 // the row after them (`focusQuickAccessRow`).
 .quick-row-anchor {
-  position: absolute;
   height: 0;
   min-height: 0;
   padding: 0;
