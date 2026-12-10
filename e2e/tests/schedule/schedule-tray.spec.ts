@@ -136,8 +136,8 @@ test.describe('Schedule tray mode', () => {
       const previewTime = (await schedule
         .locator('.custom-drag-preview .time-tab')
         .textContent())!
-        .trim()
-        .split(' – ')[0];
+        .split('–')[0]
+        .trim();
       await expect(detachedPreview).toBeAttached();
       expect(
         await detachedPreview.evaluate((element) => !!element.closest('schedule-tray')),

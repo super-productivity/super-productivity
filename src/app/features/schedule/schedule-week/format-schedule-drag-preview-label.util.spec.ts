@@ -24,7 +24,7 @@ describe('formatScheduleDragPreviewLabel', () => {
         durationInHours: 1.5,
         formatTime,
       }),
-    ).toBe('09:00 – 10:30');
+    ).toBe('09:00\u00a0– 10:30');
   });
 
   it('should add the duration on request', () => {
@@ -37,7 +37,7 @@ describe('formatScheduleDragPreviewLabel', () => {
         formatTime,
         isWithDuration: true,
       }),
-    ).toBe('09:00 – 10:30 (1h 30m)');
+    ).toBe('09:00\u00a0– 10:30 (1h\u00a030m)');
   });
 
   it('should support short durations without adding an hours part', () => {
@@ -50,6 +50,6 @@ describe('formatScheduleDragPreviewLabel', () => {
         formatTime,
         isWithDuration: true,
       }),
-    ).toBe('09:15 – 10:00 (45m)');
+    ).toBe('09:15\u00a0– 10:00 (45m)');
   });
 });

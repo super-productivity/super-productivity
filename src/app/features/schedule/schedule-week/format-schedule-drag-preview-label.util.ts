@@ -9,6 +9,9 @@ interface FormatScheduleDragPreviewLabelParams {
 }
 
 const MS_PER_HOUR = 60 * 60 * 1000;
+// Where the label wraps in a narrow block: after the dash and before the
+// duration, never inside the duration or before the dash.
+const NBSP = '\u00a0';
 
 export const formatScheduleDragPreviewLabel = ({
   durationInHours,
@@ -27,7 +30,9 @@ export const formatScheduleDragPreviewLabel = ({
     return startLabel;
   }
 
-  const rangeLabel = `${startLabel} – ${formatTime(startTimestamp + durationMs)}`;
-  const durationLabel = isWithDuration ? msToString(durationMs, false, true) : '';
+  const rangeLabel = `${startLabel}${NBSP}– ${formatTime(startTimestamp + durationMs)}`;
+  const durationLabel = isWithDuration
+    ? msToString(durationMs, false, true).replaceAll(' ', NBSP)
+    : '';
   return durationLabel ? `${rangeLabel} (${durationLabel})` : rangeLabel;
 };
