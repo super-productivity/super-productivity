@@ -3,6 +3,7 @@
   [formControl]="taskSelectCtrl"
   [placeholder]="placeholder() || 'Enter task name...'"
   [matAutocomplete]="auto"
+  [mentionConfig]="(mentionCfg$ | async) ?? {}"
   (blur)="onBlur()"
   (keydown)="onKeyDown($event)"
   matInput
