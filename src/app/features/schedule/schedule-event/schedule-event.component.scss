@@ -627,6 +627,12 @@
   }
 }
 
+// Below the dragged bottom edge, so the pointer doesn't cover it
+.resize-time-badge {
+  top: 100%;
+  transform: translateY(var(--s));
+}
+
 .cal-menu-trigger {
   position: absolute;
   width: 0;

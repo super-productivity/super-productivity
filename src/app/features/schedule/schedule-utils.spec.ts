@@ -1,0 +1,52 @@
+import { getSnappedDragTopRow, getSnappedResizeEndMinutes } from './schedule-utils';
+
+const at = (hours: number, minutes = 0): number => {
+  const hourMinutes = hours * 60;
+  return hourMinutes + minutes;
+};
+
+describe('getSnappedDragTopRow', () => {
+  // 10px per 5-minute row; a 1h block spans 12 rows, so the pointer holds row 6
+  const ROW_HEIGHT = 10;
+  const rowsBefore = (hours: number, minutes: number): number => at(hours, minutes) / 5;
+  const rowAt = (hours: number, minutes = 0): number => rowsBefore(hours, minutes) + 1;
+  const pointerYForTopAt = (hours: number, minutes = 0): number =>
+    (rowsBefore(hours, minutes) + 6) * ROW_HEIGHT;
+
+  it('moves the top in quarter-hour steps', () => {
+    expect(getSnappedDragTopRow(pointerYForTopAt(14, 5), ROW_HEIGHT, 12)).toBe(rowAt(14));
+    expect(getSnappedDragTopRow(pointerYForTopAt(14, 10), ROW_HEIGHT, 12)).toBe(
+      rowAt(14, 15),
+    );
+    expect(getSnappedDragTopRow(pointerYForTopAt(14, 15), ROW_HEIGHT, 12)).toBe(
+      rowAt(14, 15),
+    );
+  });
+
+  it('stays within the day', () => {
+    expect(getSnappedDragTopRow(0, ROW_HEIGHT, 12)).toBe(rowAt(0));
+    expect(getSnappedDragTopRow(pointerYForTopAt(24, 30), ROW_HEIGHT, 12)).toBe(
+      rowAt(23, 45),
+    );
+  });
+});
+
+describe('getSnappedResizeEndMinutes', () => {
+  it('snaps the end to the nearest quarter hour', () => {
+    expect(getSnappedResizeEndMinutes(at(10), at(11, 7))).toBe(at(11));
+    expect(getSnappedResizeEndMinutes(at(10), at(11, 8))).toBe(at(11, 15));
+  });
+
+  it('keeps the end on a quarter-hour line for a block starting off the grid', () => {
+    expect(getSnappedResizeEndMinutes(at(10, 5), at(10, 50))).toBe(at(10, 45));
+  });
+
+  it('never ends before the first quarter hour after the start', () => {
+    expect(getSnappedResizeEndMinutes(at(10), at(9))).toBe(at(10, 15));
+    expect(getSnappedResizeEndMinutes(at(10, 5), at(10))).toBe(at(10, 15));
+  });
+
+  it('never ends after midnight', () => {
+    expect(getSnappedResizeEndMinutes(at(23), at(25))).toBe(at(24));
+  });
+});

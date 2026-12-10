@@ -157,6 +157,9 @@
   >
     <div class="resize-grip"></div>
   </div>
+  @if (resizeLabel(); as label) {
+    <div class="drag-preview-time-badge resize-time-badge">{{ label }}</div>
+  }
 }
 
 <ng-content></ng-content>

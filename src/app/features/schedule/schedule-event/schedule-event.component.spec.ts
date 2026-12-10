@@ -376,35 +376,8 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         expect(component.isResizable()).toBe(true);
       });
 
-      it('should follow the mouse while resizing', () => {
-        const handle = getHandle();
-        const heightAtStart = fixture.nativeElement.offsetHeight;
-        handle.dispatchEvent(
-          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
-        );
-
-        expect(component.cssClass()).toContain('is-resizing');
-
-        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 160 }));
-
-        // no .grid-container ancestor in the fixture, so the unsnapped fallback applies
-        expect(component._resizeHeight()).toBe(`${heightAtStart + 60}px`);
-
-        document.dispatchEvent(new MouseEvent('mouseup'));
-        expect(component.cssClass()).not.toContain('is-resizing');
-      });
-
-      it('should drop document listeners once the gesture ends', () => {
-        mouseDownOnHandle(100);
-        document.dispatchEvent(new MouseEvent('mouseup'));
-
-        component._resizeHeight.set('');
-        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 300 }));
-
-        expect(component._resizeHeight()).toBe('');
-      });
-
-      it('should save the dragged duration even before the new height is rendered', () => {
+      // 2px per minute, 10px per 5-minute row
+      const putInGrid = (): void => {
         const gridContainer = document.createElement('div');
         gridContainer.classList.add('grid-container');
         spyOn(gridContainer, 'getBoundingClientRect').and.returnValue({
@@ -415,7 +388,51 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
           fixture.nativeElement,
         );
         gridContainer.appendChild(fixture.nativeElement);
+      };
 
+      it('should snap the dragged end to quarter hours and show the new time', () => {
+        putInGrid();
+        const handle = getHandle();
+        const heightAtStart = fixture.nativeElement.offsetHeight;
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
+        );
+
+        expect(component.cssClass()).toContain('is-resizing');
+        expect(component.resizeLabel()).toContain('(1h)');
+
+        // +25 min from 11:00 lands on 11:30
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 150 }));
+        expect(component._resizeHeight()).toBe(`${heightAtStart + 60}px`);
+        expect(component.resizeLabel()).toContain('(1h 30m)');
+
+        // +20 min lands on 11:15
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 140 }));
+        expect(component._resizeHeight()).toBe(`${heightAtStart + 30}px`);
+
+        // dragged above the start, the block keeps its first quarter hour
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: -500 }));
+        expect(component.resizeLabel()).toContain('(15m)');
+
+        document.dispatchEvent(new MouseEvent('mouseup'));
+        expect(component.cssClass()).not.toContain('is-resizing');
+        expect(component.resizeLabel()).toBeNull();
+        expect(component._resizeHeight()).toBe('');
+      });
+
+      it('should drop document listeners once the gesture ends', () => {
+        putInGrid();
+        mouseDownOnHandle(100);
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        component._resizeHeight.set('');
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 300 }));
+
+        expect(component._resizeHeight()).toBe('');
+      });
+
+      it('should save the dragged duration even before the new height is rendered', () => {
+        putInGrid();
         const store = TestBed.inject(MockStore);
         spyOn(store, 'dispatch');
         const handle = getHandle();
