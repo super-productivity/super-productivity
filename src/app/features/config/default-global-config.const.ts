@@ -123,6 +123,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     focusModeSoundVolume: DEFAULT_FOCUS_MODE_SOUND_VOLUME,
     isPauseTrackingDuringBreak: true,
     autoStartFocusOnPlay: false,
+    isOpenOverlayOnSessionStart: false,
     isManualBreakStart: false,
   },
   flowtime: {
