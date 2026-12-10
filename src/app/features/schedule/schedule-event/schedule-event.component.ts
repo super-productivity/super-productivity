@@ -124,6 +124,8 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
 
   readonly T: typeof T = T;
   readonly isDragPreview = input<boolean>(false);
+  /** Shown on the top edge of a drag preview, such as the time it would drop at. */
+  readonly previewLabel = input<string | null>(null);
   readonly isMonthView = input<boolean>(false);
   readonly isResizeDisabled = input<boolean>(false);
   readonly event = input.required<ScheduleEvent>();
@@ -638,8 +640,12 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       startTimestamp,
       durationInHours: (endMinutes - startMinutes) / 60,
       formatTime: (timestamp) => this._dateTimeFormatService.formatTime(timestamp),
+      isWithDuration: true,
     });
   });
+
+  /** The tab on the block's top edge while it is moved or resized. */
+  readonly timeTabLabel = computed(() => this.resizeLabel() ?? this.previewLabel());
 
   isResizable(): boolean {
     if (this.isResizeDisabled() || this.isDragPreview() || this.isMonthView()) {

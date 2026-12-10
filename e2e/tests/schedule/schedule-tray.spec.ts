@@ -134,10 +134,10 @@ test.describe('Schedule tray mode', () => {
       await expect(gridPreview).toBeVisible();
       await expect(detachedPreview).toHaveCSS('opacity', '0');
       const previewTime = (await schedule
-        .locator('.drag-preview-time-badge')
+        .locator('.custom-drag-preview .time-tab')
         .textContent())!
         .trim()
-        .split(' - ')[0];
+        .split(' – ')[0];
       await expect(detachedPreview).toBeAttached();
       expect(
         await detachedPreview.evaluate((element) => !!element.closest('schedule-tray')),
