@@ -6,7 +6,7 @@ const at = (hours: number, minutes = 0): number => {
 };
 
 describe('getSnappedDragTopRow', () => {
-  // 10px per 5-minute row; a 1h block spans 12 rows, so the pointer holds row 6
+  // 10px per 5-minute row; the pointer is 6 rows below the block's top
   const ROW_HEIGHT = 10;
   const rowsBefore = (hours: number, minutes: number): number => at(hours, minutes) / 5;
   const rowAt = (hours: number, minutes = 0): number => rowsBefore(hours, minutes) + 1;
@@ -14,18 +14,18 @@ describe('getSnappedDragTopRow', () => {
     (rowsBefore(hours, minutes) + 6) * ROW_HEIGHT;
 
   it('moves the top in quarter-hour steps', () => {
-    expect(getSnappedDragTopRow(pointerYForTopAt(14, 5), ROW_HEIGHT, 12)).toBe(rowAt(14));
-    expect(getSnappedDragTopRow(pointerYForTopAt(14, 10), ROW_HEIGHT, 12)).toBe(
+    expect(getSnappedDragTopRow(pointerYForTopAt(14, 5), ROW_HEIGHT, 6)).toBe(rowAt(14));
+    expect(getSnappedDragTopRow(pointerYForTopAt(14, 10), ROW_HEIGHT, 6)).toBe(
       rowAt(14, 15),
     );
-    expect(getSnappedDragTopRow(pointerYForTopAt(14, 15), ROW_HEIGHT, 12)).toBe(
+    expect(getSnappedDragTopRow(pointerYForTopAt(14, 15), ROW_HEIGHT, 6)).toBe(
       rowAt(14, 15),
     );
   });
 
   it('stays within the day', () => {
-    expect(getSnappedDragTopRow(0, ROW_HEIGHT, 12)).toBe(rowAt(0));
-    expect(getSnappedDragTopRow(pointerYForTopAt(24, 30), ROW_HEIGHT, 12)).toBe(
+    expect(getSnappedDragTopRow(0, ROW_HEIGHT, 6)).toBe(rowAt(0));
+    expect(getSnappedDragTopRow(pointerYForTopAt(24, 30), ROW_HEIGHT, 6)).toBe(
       rowAt(23, 45),
     );
   });
