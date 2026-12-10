@@ -36,6 +36,11 @@ import {
   selectTrackableTasksActiveContextFirst,
 } from '../../../work-context/store/work-context.selectors';
 import { isImeKeyEvent } from '../../../../util/is-ime-key-event';
+import { MentionConfig, MentionModule } from '../../../../ui/mentions';
+import { MentionConfigService } from '../../mention-config.service';
+
+// Its caller, the schedule, sets the time, so only tags and projects are offered.
+const MENTION_TRIGGERS: ReadonlySet<string | undefined> = new Set(['#', '+']);
 
 @Component({
   selector: 'select-task-minimal',
@@ -47,6 +52,7 @@ import { isImeKeyEvent } from '../../../../util/is-ime-key-event';
     MatOption,
     AsyncPipe,
     ReactiveFormsModule,
+    MentionModule,
   ],
   providers: [
     {
@@ -90,6 +96,15 @@ export class SelectTaskMinimalComponent
   readonly autocompleteTrigger = viewChild(MatAutocompleteTrigger);
 
   private _isAutocompleteOpen = false;
+
+  readonly mentionCfg$: Observable<MentionConfig> = inject(
+    MentionConfigService,
+  ).mentionConfig$.pipe(
+    map((cfg) => ({
+      ...cfg,
+      mentions: cfg.mentions?.filter((m) => MENTION_TRIGGERS.has(m.triggerChar)),
+    })),
+  );
 
   ngOnInit(): void {
     // Use the same task selection logic as the original SelectTaskComponent
@@ -206,6 +221,15 @@ export class SelectTaskMinimalComponent
     // Not in the Android app: some keyboards there send the Enter that submits
     // while the last word is still underlined (#8791).
     if (!IS_ANDROID_WEB_VIEW && isImeKeyEvent(event)) return;
+
+    // MentionDirective's host listener runs first and stops the propagation of
+    // a key the suggestion list used (Enter picks, Escape closes the list); it
+    // must not also create the task or close the editor. defaultPrevented
+    // can't tell: the autocomplete prevents every Escape.
+    if (event.cancelBubble) {
+      return;
+    }
+
     if (event.key === 'Enter' && this._isAutocompleteOpen) {
       event.preventDefault();
       const trigger = this.autocompleteTrigger();
