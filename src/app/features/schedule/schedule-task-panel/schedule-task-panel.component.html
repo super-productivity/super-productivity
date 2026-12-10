@@ -15,7 +15,9 @@
 
 @if (shownTasks().length) {
   <div
+    #tasks
     class="tasks"
+    (scroll)="onTasksScroll()"
     cdkDropList
     [cdkDropListSortingDisabled]="true"
     [cdkDropListEnterPredicate]="rejectDrop"
@@ -37,6 +39,8 @@
       {{ T.F.SCHEDULE.TASK_PANEL_MORE | translate: { count: hiddenCount() } }}
     </p>
   }
+} @else if (filterText().trim()) {
+  <p class="hint">{{ T.F.SCHEDULE.TASK_PANEL_NO_MATCH | translate }}</p>
 } @else {
   <p class="hint">{{ T.F.SCHEDULE.TASK_PANEL_EMPTY | translate }}</p>
 }

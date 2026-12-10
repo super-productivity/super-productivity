@@ -1,9 +1,12 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
+  ElementRef,
   inject,
-  signal,
+  model,
+  viewChild,
 } from '@angular/core';
 import { CdkDrag, CdkDragStart, CdkDropList } from '@angular/cdk/drag-drop';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -52,7 +55,11 @@ export class ScheduleTaskPanelComponent {
 
   protected readonly T = T;
   protected readonly dragDelayForTouch = dragDelayForTouch;
-  protected readonly filterText = signal('');
+  // A task's details replace the list in the panel. The panel keeps the search
+  // and the scroll position, so that going back returns to where the user was.
+  readonly filterText = model('');
+  readonly scrollTop = model(0);
+  private readonly _tasksEl = viewChild<ElementRef<HTMLElement>>('tasks');
 
   private readonly _tasks = computed(() =>
     getTasksToSchedule(this._allTasks(), this.filterText()),
@@ -65,8 +72,21 @@ export class ScheduleTaskPanelComponent {
   // The list only hands cards out; nothing can be dropped into or sorted in it.
   protected readonly rejectDrop = (): boolean => false;
 
+  constructor() {
+    afterNextRender(() => {
+      const tasksEl = this._tasksEl()?.nativeElement;
+      if (tasksEl) {
+        tasksEl.scrollTop = this.scrollTop();
+      }
+    });
+  }
+
   onFilterInput(ev: Event): void {
     this.filterText.set((ev.target as HTMLInputElement).value);
+  }
+
+  onTasksScroll(): void {
+    this.scrollTop.set(this._tasksEl()?.nativeElement.scrollTop ?? 0);
   }
 
   onDragStarted(task: TaskCopy, ev: CdkDragStart): void {
