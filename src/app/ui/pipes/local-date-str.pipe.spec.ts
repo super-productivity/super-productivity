@@ -75,10 +75,10 @@ describe('LocalDateStrPipe', () => {
     expect(result).toContain('1');
   });
 
-  it('should show month/year for a date in another year, also when "Today" is suppressed', () => {
+  it('should show month/year for a date in another year, but keep the day when "Today" is suppressed', () => {
     mockDateService.todayStr.and.returnValue('2026-05-10');
     expect(pipe.transform('2027-10-05')).toBe('10/2027');
-    expect(pipe.transform('2027-10-05', '')).toBe('10/2027');
+    expect(pipe.transform('2027-10-05', '')).toBe('10/5');
   });
 
   // With a start-of-next-day offset, 01:00 still belongs to yesterday;
