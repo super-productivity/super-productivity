@@ -1043,6 +1043,7 @@
       "SHIFT_KEY_INFO": "Hold Shift to toggle day planning mode",
       "SHOW_ALL_TASKS": "Show all tasks",
       "START": "Work Start",
+      "TASK_PANEL_BACK": "Back to the task list",
       "TASK_PANEL_EMPTY": "No open tasks without a time",
       "TASK_PANEL_FILTER": "Filter tasks without a time",
       "TASK_PANEL_MORE": "{{count}} more: filter to find them",

@@ -11,6 +11,7 @@ import {
   linkedSignal,
   OnDestroy,
   OnInit,
+  output,
   signal,
   viewChild,
   viewChildren,
@@ -193,6 +194,9 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   task = input.required<TaskWithSubTasks>();
   isOver = input<boolean>(false);
   isDialogMode = input<boolean>(false);
+  // Set when the task was opened from a list beside it: a button goes back to it.
+  backLabel = input<string | null>(null);
+  back = output<void>();
 
   // View children
   itemEls = viewChildren(TaskDetailItemComponent);

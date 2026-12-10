@@ -58,6 +58,11 @@ progress-bar {
     flex: 0 0 auto;
     margin-inline-end: var(--s-half);
   }
+
+  .task-detail-back-btn {
+    flex: 0 0 auto;
+    margin-inline-start: var(--s-half);
+  }
 }
 
 // In the side panel, a window-controls band (see right-panel.component.scss)

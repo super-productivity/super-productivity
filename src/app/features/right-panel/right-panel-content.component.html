@@ -37,6 +37,12 @@
         [@taskDetailPanelTaskChange]="task.id"
         [@.disabled]="isDisableTaskPanelAni()"
         [task]="task"
+        [backLabel]="
+          isTaskOpenedFromScheduleTaskList()
+            ? (T.F.SCHEDULE.TASK_PANEL_BACK | translate)
+            : null
+        "
+        (back)="backToScheduleTaskList()"
       ></task-detail-panel>
     }
   }
