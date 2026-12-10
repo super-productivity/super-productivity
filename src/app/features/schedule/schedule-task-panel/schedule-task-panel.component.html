@@ -1,0 +1,42 @@
+<mat-form-field
+  class="filter"
+  subscriptSizing="dynamic"
+>
+  <input
+    matInput
+    type="search"
+    autocomplete="off"
+    [attr.aria-label]="T.F.SCHEDULE.TASK_PANEL_FILTER | translate"
+    [placeholder]="T.F.SCHEDULE.TASK_PANEL_FILTER | translate"
+    [value]="filterText()"
+    (input)="onFilterInput($event)"
+  />
+</mat-form-field>
+
+@if (shownTasks().length) {
+  <div
+    class="tasks"
+    cdkDropList
+    [cdkDropListSortingDisabled]="true"
+    [cdkDropListEnterPredicate]="rejectDrop"
+    (cdkDropListDropped)="onDropped()"
+  >
+    @for (task of shownTasks(); track task.id) {
+      <planner-task
+        cdkDrag
+        [cdkDragData]="task"
+        [cdkDragStartDelay]="dragDelayForTouch()"
+        (cdkDragStarted)="onDragStarted(task, $event)"
+        (cdkDragEnded)="onDragEnded()"
+        [task]="task"
+      ></planner-task>
+    }
+  </div>
+  @if (hiddenCount()) {
+    <p class="hint">
+      {{ T.F.SCHEDULE.TASK_PANEL_MORE | translate: { count: hiddenCount() } }}
+    </p>
+  }
+} @else {
+  <p class="hint">{{ T.F.SCHEDULE.TASK_PANEL_EMPTY | translate }}</p>
+}
