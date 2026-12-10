@@ -29,7 +29,7 @@ import { ScheduleEventComponent } from '../schedule-event/schedule-event.compone
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MatIcon } from '@angular/material/icon';
 import { T } from '../../../t.const';
-import { dragDelayForTouch, isTouchActive } from '../../../util/input-intent';
+import { dragDelayForTouch } from '../../../util/input-intent';
 import { MatTooltip } from '@angular/material/tooltip';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { parseDbDateStr } from '../../../util/parse-db-date-str';
@@ -39,7 +39,16 @@ import {
   getDraggedEventHours,
   ScheduleWeekDragService,
 } from './schedule-week-drag.service';
-import { calculatePlaceholderForGridMove } from './schedule-week-placeholder.util';
+import {
+  buildPlaceholder,
+  calculatePlaceholderForGridMove,
+  getClickRange,
+  getDragRange,
+  getGridPointerPosition,
+  getMinutesAtClientY,
+  GridPointerPosition,
+  PlaceholderInfo,
+} from './schedule-week-placeholder.util';
 import { formatScheduleDragPreviewLabel } from './format-schedule-drag-preview-label.util';
 import { truncate } from '../../../util/truncate';
 import { LS } from '../../../core/persistence/storage-keys.const';
@@ -53,6 +62,16 @@ const MIN_ROW_HEIGHT_PX = 5;
 const MAX_ROW_HEIGHT_PX = 24;
 const ROW_HEIGHT_STEP_PX = 1;
 const MOBILE_ROW_HEIGHT_FACTOR = DEFAULT_MOBILE_ROW_HEIGHT_PX / DEFAULT_ROW_HEIGHT_PX;
+// A press that moves less than this is a click, not a drag that sizes the block.
+const CREATE_DRAG_THRESHOLD_PX = 4;
+
+interface CreateDragState {
+  readonly pointerId: number;
+  readonly anchor: GridPointerPosition;
+  readonly startClientY: number;
+  // Once past the threshold, the press stays a drag even if it comes back.
+  isDrag: boolean;
+}
 
 interface ScheduleTaskDataLike {
   id?: string;
@@ -81,6 +100,7 @@ interface ScheduleTaskDataLike {
     '[class.is-dragging]': 'isDragging()',
     '[class.is-not-dragging]': '!isDragging()',
     '[class.is-resizing-event]': 'isAnyEventResizing()',
+    '[class.is-creating-task]': 'isCreateDragActive()',
     '[class]': 'dragEventTypeClass()',
     '[attr.data-horizontal-scroll]': 'isHorizontalScrollMode() || null',
     '[attr.data-hscrolled]': 'isHScrolled() || null',
@@ -265,11 +285,11 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     return false;
   }
 
-  newTaskPlaceholder = signal<{
-    style: string;
-    time: string;
-    date: string;
-  } | null>(null);
+  newTaskPlaceholder = signal<PlaceholderInfo | null>(null);
+  // Mouse press on an empty slot: dragging sizes the new block (see onGridPointerDown).
+  isCreateDragActive = signal(false);
+  private _createDrag: CreateDragState | null = null;
+  private _isClickAfterCreateDrag = false;
 
   isDragging = this._service.isDragging;
   dragOverTrayDay = this._service.dragOverTrayDay;
@@ -420,6 +440,15 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.isAnyEventResizing()) {
       return;
     }
+    // A drag that ends over an event or outside its column still opens the
+    // editor for the block it drew.
+    if (this._isClickAfterCreateDrag) {
+      this._isClickAfterCreateDrag = false;
+      if (this.newTaskPlaceholder()) {
+        this.isCreateTaskActive.set(true);
+      }
+      return;
+    }
     if (ev.target instanceof HTMLElement) {
       if (ev.target.classList.contains('col')) {
         this.isCreateTaskActive.set(true);
@@ -442,6 +471,10 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.isCreateTaskActive()) {
       return;
     }
+    if (this._createDrag) {
+      this._updateCreateDrag(ev);
+      return;
+    }
 
     const gridRef = this.gridContainer();
     const gridElement = gridRef?.nativeElement as HTMLElement | undefined;
@@ -454,10 +487,63 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
       event: ev,
       gridElement,
       days: this.daysToShow() || [],
-      isTouchPrimary: isTouchActive(),
     });
 
     this.newTaskPlaceholder.set(placeholder);
+  }
+
+  // Mouse only: on touch, moving a finger over the grid scrolls it, and a tap
+  // still opens the default-sized block through onGridClick.
+  onGridPointerDown(ev: PointerEvent): void {
+    this._isClickAfterCreateDrag = false;
+    if (
+      ev.pointerType !== 'mouse' ||
+      ev.button !== 0 ||
+      this.isCreateTaskActive() ||
+      this.isDragging() ||
+      this.isAnyEventResizing()
+    ) {
+      return;
+    }
+    const gridElement = this.gridContainer().nativeElement as HTMLElement;
+    const anchor = getGridPointerPosition({
+      event: ev,
+      gridElement,
+      days: this.daysToShow() || [],
+    });
+    if (!anchor) {
+      return;
+    }
+    this._createDrag = {
+      pointerId: ev.pointerId,
+      anchor,
+      startClientY: ev.clientY,
+      isDrag: false,
+    };
+    this.isCreateDragActive.set(true);
+    this.newTaskPlaceholder.set(
+      buildPlaceholder(anchor, getClickRange(anchor.minutes), false),
+    );
+    // Keeps move and up events coming while the pointer leaves the column.
+    gridElement.setPointerCapture(ev.pointerId);
+  }
+
+  onGridPointerUp(ev: PointerEvent): void {
+    if (!this._createDrag || ev.pointerId !== this._createDrag.pointerId) {
+      return;
+    }
+    this._updateCreateDrag(ev);
+    this._endCreateDrag();
+    // The click that follows opens the editor. Opening it here would let that
+    // same click close it again (see CreateTaskPlaceholderComponent.onDocumentClick).
+    this._isClickAfterCreateDrag = true;
+  }
+
+  onGridPointerCancel(): void {
+    if (this._createDrag) {
+      this._endCreateDrag();
+      this.newTaskPlaceholder.set(null);
+    }
   }
 
   // Throttle drag updates to avoid excessive re-renders and DOM queries.
@@ -498,6 +584,36 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     if (event.key === 'Control' || !event.ctrlKey) {
       this.isCtrlPressed.set(false);
     }
+  }
+
+  private _updateCreateDrag(ev: MouseEvent): void {
+    const drag = this._createDrag;
+    if (!drag) {
+      return;
+    }
+    const { anchor } = drag;
+    drag.isDrag ||= Math.abs(ev.clientY - drag.startClientY) >= CREATE_DRAG_THRESHOLD_PX;
+    if (!drag.isDrag) {
+      this.newTaskPlaceholder.set(
+        buildPlaceholder(anchor, getClickRange(anchor.minutes), false),
+      );
+      return;
+    }
+    const minutes = getMinutesAtClientY(
+      ev.clientY,
+      this.gridContainer().nativeElement as HTMLElement,
+    );
+    if (minutes === null) {
+      return;
+    }
+    this.newTaskPlaceholder.set(
+      buildPlaceholder(anchor, getDragRange(anchor.minutes, minutes), true),
+    );
+  }
+
+  private _endCreateDrag(): void {
+    this._createDrag = null;
+    this.isCreateDragActive.set(false);
   }
 
   private _setupResizeObserver(): void {
