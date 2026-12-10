@@ -80,7 +80,7 @@ test('resizing a task snaps its end to 15 minutes and shows the new time', async
   await page.mouse.down();
   await page.mouse.move(x, targetY, { steps: 10 });
 
-  const badge = event.locator('.resize-time-badge');
+  const badge = event.locator('.time-tab');
   await expect(badge).toContainText('11:15');
   await expect(badge).toContainText('(1h 15m)');
   await page.mouse.up();
