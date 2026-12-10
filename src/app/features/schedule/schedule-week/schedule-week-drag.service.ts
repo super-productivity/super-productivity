@@ -29,6 +29,7 @@ import { first } from 'rxjs/operators';
 import { getTimeLeftForTask } from '../../../util/get-time-left-for-task';
 import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
 import { DateService } from '../../../core/date/date.service';
+import { getPointerPosition } from '../../../util/get-pointer-position';
 
 interface PointerPosition {
   x: number;
@@ -96,6 +97,8 @@ export class ScheduleWeekDragService {
   private _lastDropScheduleEvent: HTMLElement | null = null;
   private _lastPointerPosition: PointerPosition | null = null;
   private _lastCalculatedTimestamp: number | null = null;
+  // Rows between the top of a dragged block and the point it was grabbed at.
+  private _grabOffsetRows: number | null = null;
   private _shiftInfoTimeoutId: number | undefined;
   // Use accessors instead of direct references to prevent holding stale DOM nodes
   // between Angular re-renders. This ensures we always query the current DOM state.
@@ -156,6 +159,7 @@ export class ScheduleWeekDragService {
     this._lastDropScheduleEvent = null;
     this._lastPointerPosition = null;
     this._lastCalculatedTimestamp = null;
+    this._grabOffsetRows = this._getGrabOffsetRows(ev);
 
     // Show shift key tooltip on non-touch devices to educate users about the feature,
     // then auto-hide after 3 seconds to avoid cluttering the interface.
@@ -458,6 +462,23 @@ export class ScheduleWeekDragService {
     this._dragCloneEl = null;
     this._dragOverTrayDay.set(null);
     this._isGridCovered = false;
+    this._grabOffsetRows = null;
+  }
+
+  /**
+   * How many rows below its top a block on the grid was grabbed, so that point
+   * stays under the pointer and a small drag doesn't make the block jump. Null
+   * for a tray chip, which has no time to keep and is centred on the pointer.
+   */
+  private _getGrabOffsetRows(ev: CdkDragStart<ScheduleEvent>): number | null {
+    const gridContainer = this._gridContainer();
+    const pointer = getPointerPosition(ev.event);
+    if (ev.source.data.isInTray || !gridContainer || !pointer) {
+      return null;
+    }
+    const rowHeight = gridContainer.getBoundingClientRect().height / (24 * FH);
+    const blockTop = ev.source.element.nativeElement.getBoundingClientRect().top;
+    return Math.round((pointer.y - blockTop) / rowHeight);
   }
 
   // Prevent treating drag preview elements as valid drop targets,
@@ -660,10 +681,9 @@ export class ScheduleWeekDragService {
     const rowHeight = gridRect.height / totalRows;
     const rowSpan = this._calculateRowSpan(this._currentDragEvent());
 
-    // Center the cursor on the preview by offsetting by half the rowSpan.
-    // This makes the cursor appear more centered on the preview element
-    // rather than at the very top edge.
-    const rowOffset = Math.floor(rowSpan / 2);
+    // A block keeps the point it was grabbed at under the cursor; anything
+    // else is centred on it rather than hanging from its top edge.
+    const rowOffset = this._grabOffsetRows ?? Math.floor(rowSpan / 2);
     const row = Math.max(1, Math.round(relativeY / rowHeight) + 1 - rowOffset);
 
     const dayIndex = this._daysToShow().findIndex((day) => day === targetDay);
@@ -777,7 +797,7 @@ export class ScheduleWeekDragService {
     const totalRows = 24 * FH;
     const rowHeight = gridRect.height / totalRows;
     const rowSpan = this._calculateRowSpan(this._currentDragEvent());
-    const rowOffset = Math.floor(rowSpan / 2);
+    const rowOffset = this._grabOffsetRows ?? Math.floor(rowSpan / 2);
     const row = Math.max(1, Math.round(relativeY / rowHeight) + 1 - rowOffset);
 
     const offsetRows = row - 1;
