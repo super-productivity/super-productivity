@@ -334,3 +334,22 @@ test('the opacity in effect at load time reaches the widget renderer once it fin
     'the opacity current at load time must reach the renderer exactly once, clamped',
   );
 });
+
+test('task widget shows the break time when no task is being tracked', async () => {
+  const mod = loadModule();
+  mod.updateTaskWidgetEnabled(true);
+  await flush();
+
+  const { webContents } = createdWindows[0];
+  mod.updateTaskWidgetTask(null, false, 0, true, 4 * 60_000);
+  assert.deepEqual(webContents.sent.at(-1), {
+    channel: 'update-content',
+    payload: { title: '', time: '04:00', mode: 'focus' },
+  });
+
+  mod.updateTaskWidgetTask(null, false, 0, false, 0);
+  assert.deepEqual(webContents.sent.at(-1), {
+    channel: 'update-content',
+    payload: { title: '', time: '', mode: 'idle' },
+  });
+});

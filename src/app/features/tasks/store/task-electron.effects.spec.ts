@@ -4,7 +4,13 @@ import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { TaskElectronEffects } from './task-electron.effects';
 import { TimeTrackingActions } from '../../time-tracking/store/time-tracking.actions';
-import { completeFocusSession, tick } from '../../focus-mode/store/focus-mode.actions';
+import {
+  adjustRemainingTime,
+  completeFocusSession,
+  selectFocusTask,
+  startBreak,
+  tick,
+} from '../../focus-mode/store/focus-mode.actions';
 import { FocusModeMode } from '../../focus-mode/focus-mode.model';
 import { initialState as initialFocusModeState } from '../../focus-mode/store/focus-mode.reducer';
 import {
@@ -32,6 +38,7 @@ import { HydrationStateService } from '../../../op-log/apply/hydration-state.ser
 import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
 import { MiscConfig } from '../../config/global-config.model';
 import { IS_ELECTRON_TOKEN } from '../../../app.constants';
+import { IPC } from '../../../../../electron/shared-with-frontend/ipc-events.const';
 
 /**
  * The OS progress bar (taskbar/dock) must only ever have one writer: a timed
@@ -48,6 +55,7 @@ describe('TaskElectronEffects', () => {
   let misc$: BehaviorSubject<Partial<MiscConfig>>;
   let inSyncWindow$: BehaviorSubject<boolean>;
   let initialSyncGateOpen$: BehaviorSubject<boolean>;
+  let requestCurrentTask: () => void;
   let displayedSessionTime$: BehaviorSubject<number>;
 
   const task: Task = {
@@ -78,7 +86,11 @@ describe('TaskElectronEffects', () => {
     initialSyncGateOpen$ = new BehaviorSubject(true);
     displayedSessionTime$ = new BehaviorSubject(0);
     (window as any).ea = {
-      on: () => {},
+      on: (channel: string, callback: () => void) => {
+        if (channel === IPC.REQUEST_CURRENT_TASK_FOR_TASK_WIDGET) {
+          requestCurrentTask = callback;
+        }
+      },
       onSwitchTask: () => {},
       updateCurrentTask: () => {},
       updateTodayTasks: () => {},
@@ -147,13 +159,127 @@ describe('TaskElectronEffects', () => {
   });
 
   describe('taskChangeElectron$', () => {
-    it('sends the displayed Pomodoro time with the overlay hidden', () => {
+    for (const [mode, purpose, isRunning] of [
+      [FocusModeMode.Pomodoro, 'work', true],
+      [FocusModeMode.Countdown, 'work', false],
+      [FocusModeMode.Pomodoro, 'break', true],
+    ] as const) {
+      it(`sends ${mode} ${purpose} time with the overlay hidden (running: ${isRunning})`, () => {
+        spyOn(TestBed.inject(FocusModeService), 'mode').and.returnValue(mode);
+        const update = spyOn(window.ea, 'updateCurrentTask');
+        const remaining = 4 * 60000;
+        const currentTask = purpose === 'break' ? null : task;
+        displayedSessionTime$.next(remaining);
+        store.overrideSelector(selectCurrentTask, currentTask);
+        store.overrideSelector(selectTimer, {
+          ...initialFocusModeState.timer,
+          purpose,
+          isRunning,
+          duration: 5 * 60000,
+          elapsed: 60000,
+        });
+        store.refreshState();
+
+        const sub = effects.taskChangeElectron$.subscribe();
+        actions$.next(purpose === 'break' ? startBreak({}) : tick());
+        sub.unsubscribe();
+
+        expect(update.calls.mostRecent()?.args).toEqual([
+          currentTask,
+          false,
+          0,
+          true,
+          remaining,
+          mode,
+          0.2,
+        ]);
+        update.calls.reset();
+
+        requestCurrentTask();
+
+        expect(update.calls.mostRecent()?.args).toEqual([
+          currentTask,
+          false,
+          0,
+          true,
+          remaining,
+          mode,
+          0.2,
+        ]);
+      });
+    }
+
+    it('returns to task time when a Pomodoro ends with the overlay still open', () => {
       spyOn(TestBed.inject(FocusModeService), 'mode').and.returnValue(
         FocusModeMode.Pomodoro,
       );
       const update = spyOn(window.ea, 'updateCurrentTask');
-      const remaining = 18 * 60000;
+      store.overrideSelector(selectIsOverlayShown, true);
+      store.refreshState();
+
+      const sub = effects.taskChangeElectron$.subscribe();
+      actions$.next(completeFocusSession({}));
+      sub.unsubscribe();
+
+      expect(update.calls.mostRecent()?.args).toEqual([
+        task,
+        false,
+        0,
+        false,
+        0,
+        FocusModeMode.Pomodoro,
+        undefined,
+      ]);
+    });
+    it('publishes the adjusted time of a paused Countdown without waiting for a tick', () => {
+      spyOn(TestBed.inject(FocusModeService), 'mode').and.returnValue(
+        FocusModeMode.Countdown,
+      );
+      const update = spyOn(window.ea, 'updateCurrentTask');
+      const remaining = 8 * 60000;
       displayedSessionTime$.next(remaining);
+      store.overrideSelector(selectTimer, {
+        ...initialFocusModeState.timer,
+        purpose: 'work',
+        duration: 10 * 60000,
+        elapsed: 2 * 60000,
+      });
+      store.refreshState();
+
+      const sub = effects.taskChangeElectron$.subscribe();
+      actions$.next(adjustRemainingTime({ amountMs: 60000 }));
+      sub.unsubscribe();
+
+      expect(update).toHaveBeenCalledWith(
+        task,
+        false,
+        0,
+        true,
+        remaining,
+        FocusModeMode.Countdown,
+        0.2,
+      );
+    });
+
+    it('updates desktop time when the focus timer is cleared for task selection', () => {
+      const update = spyOn(window.ea, 'updateCurrentTask');
+      const sub = effects.taskChangeElectron$.subscribe();
+      actions$.next(selectFocusTask());
+      sub.unsubscribe();
+
+      expect(update).toHaveBeenCalledWith(
+        task,
+        false,
+        0,
+        false,
+        0,
+        FocusModeMode.Flowtime,
+        undefined,
+      );
+    });
+
+    it('keeps task timing during open-ended Flowtime with the overlay hidden', () => {
+      const update = spyOn(window.ea, 'updateCurrentTask');
       store.overrideSelector(selectTimer, {
         ...initialFocusModeState.timer,
         purpose: 'work',
@@ -170,32 +296,9 @@ describe('TaskElectronEffects', () => {
         false,
         0,
         false,
-        remaining,
-        FocusModeMode.Pomodoro,
-        'work',
-      );
-    });
-
-    it('reports the end of a Pomodoro while the overlay is still open', () => {
-      spyOn(TestBed.inject(FocusModeService), 'mode').and.returnValue(
-        FocusModeMode.Pomodoro,
-      );
-      const update = spyOn(window.ea, 'updateCurrentTask');
-      store.overrideSelector(selectIsOverlayShown, true);
-      store.refreshState();
-
-      const sub = effects.taskChangeElectron$.subscribe();
-      actions$.next(completeFocusSession({}));
-      sub.unsubscribe();
-
-      expect(update).toHaveBeenCalledWith(
-        task,
-        false,
         0,
-        true,
-        0,
-        FocusModeMode.Pomodoro,
-        null,
+        FocusModeMode.Flowtime,
+        undefined,
       );
     });
   });

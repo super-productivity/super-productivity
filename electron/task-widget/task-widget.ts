@@ -461,23 +461,22 @@ const updateTaskWidgetContent = (): void => {
     return;
   }
 
-  let title = '';
+  let title = currentTask?.title || '';
+  if (title.length > 40) {
+    title = title.substring(0, 37) + '...';
+  }
+
   let timeStr = '';
   let mode: 'pomodoro' | 'focus' | 'task' | 'idle' = 'idle';
 
-  if (currentTask && currentTask.title) {
-    title = currentTask.title;
-    if (title.length > 40) {
-      title = title.substring(0, 37) + '...';
-    }
-
-    if (isPomodoroEnabled) {
-      mode = 'pomodoro';
-      timeStr = formatTime(currentPomodoroSessionTime);
-    } else if (isFocusModeEnabled) {
-      mode = 'focus';
-      timeStr = formatTime(currentFocusSessionTime);
-    } else if (currentTask.timeEstimate) {
+  if (isPomodoroEnabled && title) {
+    mode = 'pomodoro';
+    timeStr = formatTime(currentPomodoroSessionTime);
+  } else if (isFocusModeEnabled) {
+    mode = 'focus';
+    timeStr = formatTime(currentFocusSessionTime);
+  } else if (currentTask?.title) {
+    if (currentTask.timeEstimate) {
       mode = 'task';
       const remainingTime = Math.max(currentTask.timeEstimate - currentTask.timeSpent, 0);
       timeStr = formatTime(remainingTime);

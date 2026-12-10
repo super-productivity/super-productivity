@@ -232,7 +232,7 @@ const ea: ElectronAPI = {
     isFocusModeEnabled?,
     currentFocusSessionTime?,
     focusModeMode?,
-    focusTimerPurpose?,
+    focusTimerProgress?,
   ) =>
     _send(
       'CURRENT_TASK_UPDATED',
@@ -242,7 +242,7 @@ const ea: ElectronAPI = {
       isFocusModeEnabled,
       currentFocusSessionTime,
       focusModeMode,
-      focusTimerPurpose,
+      focusTimerProgress,
     ),
 
   updateTodayTasks: (tasks: any[]) => _send('TODAY_TASKS_UPDATED', tasks),
