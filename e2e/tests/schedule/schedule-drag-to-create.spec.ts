@@ -128,3 +128,26 @@ test('a plain click still opens a 30-minute block', async ({ page, workViewPage 
   await expect(placeholder).toHaveCSS('grid-row-start', String(rowOfHour(11) + 3));
   await expect(placeholder).toHaveCSS('grid-row-end', 'span 6');
 });
+
+test('hovering the schedule shows the new block only with Ctrl held', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+  const placeholder = day.locator('create-task-placeholder');
+
+  await page.mouse.move(await dayColumnX(grid), await yForMinute(grid, at(11, 20)), {
+    steps: 5,
+  });
+  // Ctrl shows where a click would create the task, so the hover was tracked.
+  await page.keyboard.down('Control');
+  await expect(placeholder).toHaveCSS('grid-row-start', String(rowOfHour(11) + 3));
+  await page.keyboard.up('Control');
+  await expect(placeholder).toHaveCount(0);
+
+  await page.mouse.down();
+  await expect(placeholder).toHaveCSS('grid-row-start', String(rowOfHour(11) + 3));
+  await page.mouse.up();
+  await expect(placeholder.getByRole('combobox')).toBeFocused();
+});

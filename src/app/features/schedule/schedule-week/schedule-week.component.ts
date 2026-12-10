@@ -295,6 +295,17 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   dragOverTrayDay = this._service.dragOverTrayDay;
   isAnyEventResizing = signal(false);
   isCreateTaskActive = signal(false);
+  // The new-task block follows the pointer, but shows only while a task is
+  // being created: pressed or dragged out, or open for typing. Holding Ctrl
+  // shows it on hover, to create a task over other blocks.
+  shownNewTaskPlaceholder = computed(() => {
+    const isCtrlPressed = this.isCtrlPressed();
+    const isCreating = this.isCreateDragActive() || this.isCreateTaskActive();
+    if (!isCtrlPressed && (!isCreating || this.isTaskDragActive())) {
+      return null;
+    }
+    return this.newTaskPlaceholder();
+  });
   currentDragEvent = this._service.currentDragEvent;
   dragPreviewStyle = this._service.dragPreviewStyle;
   // Show shift key info tooltip
