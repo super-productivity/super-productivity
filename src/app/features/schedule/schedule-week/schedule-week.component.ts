@@ -39,6 +39,7 @@ import {
   getDraggedEventHours,
   ScheduleWeekDragService,
 } from './schedule-week-drag.service';
+import { ScheduleEdgeAutoScrollService } from './schedule-edge-auto-scroll.service';
 import {
   buildPlaceholder,
   calculatePlaceholderForGridMove,
@@ -72,7 +73,7 @@ interface CreateDragState {
   readonly startGridY: number;
   // The press closed a new task that was open: as a click, it creates nothing.
   readonly isClosingOpenTask: boolean;
-  clientY: number;
+  pointer: { x: number; y: number };
   // Once past the threshold, the press stays a drag even if it comes back.
   isDrag: boolean;
 }
@@ -97,7 +98,7 @@ interface ScheduleTaskDataLike {
   styleUrl: './schedule-week.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
-  providers: [ScheduleWeekDragService],
+  providers: [ScheduleWeekDragService, ScheduleEdgeAutoScrollService],
   host: {
     '[class.isCtrlKeyPressed]': 'isCtrlPressed()',
     '[class.isShiftKeyPressed]': 'isShiftNoScheduleMode()',
@@ -112,6 +113,7 @@ interface ScheduleTaskDataLike {
 })
 export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly _service = inject(ScheduleWeekDragService);
+  private readonly _edgeAutoScroll = inject(ScheduleEdgeAutoScrollService);
   private _dateTimeFormatService = inject(DateTimeFormatService);
   private _translateService = inject(TranslateService);
   private _calendarEventActions = inject(CalendarEventActionsService);
@@ -331,6 +333,8 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   });
 
   readonly gridContainer = viewChild.required<ElementRef>('gridContainer');
+  private readonly _weekHeader =
+    viewChild.required<ElementRef<HTMLElement>>('weekHeader');
   private readonly _trayRef = viewChild(ScheduleTrayComponent, {
     read: ElementRef<HTMLElement>,
   });
@@ -424,6 +428,10 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
         return null;
       }
     });
+    this._edgeAutoScroll.setElements(() => ({
+      grid: this.gridContainer().nativeElement as HTMLElement,
+      header: this._weekHeader().nativeElement,
+    }));
     this._setupResizeObserver();
   }
 
@@ -500,7 +508,7 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
     if (this._createDrag) {
-      this._updateCreateDrag(ev.clientY);
+      this._updateCreateDrag({ x: ev.clientX, y: ev.clientY });
       return;
     }
 
@@ -553,14 +561,10 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
       anchor,
       startGridY: ev.clientY - gridElement.getBoundingClientRect().top,
       isClosingOpenTask,
-      clientY: ev.clientY,
+      pointer: { x: ev.clientX, y: ev.clientY },
       isDrag: false,
     };
-    // The schedule scrolls in a parent element; scroll events do not bubble.
-    document.addEventListener('scroll', this._onScrollDuringCreateDrag, {
-      capture: true,
-      passive: true,
-    });
+    this._edgeAutoScroll.follow(this._createDrag.pointer, this._onScrollDuringCreateDrag);
     this.isCreateDragActive.set(true);
     this.newTaskPlaceholder.set(
       buildPlaceholder(anchor, getClickRange(anchor.minutes), false),
@@ -573,7 +577,7 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!this._createDrag || ev.pointerId !== this._createDrag.pointerId) {
       return;
     }
-    this._updateCreateDrag(ev.clientY);
+    this._updateCreateDrag({ x: ev.clientX, y: ev.clientY });
     const { isDrag, isClosingOpenTask } = this._createDrag;
     this._endCreateDrag();
     if (isClosingOpenTask && !isDrag) {
@@ -647,19 +651,22 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  // The wheel scrolls the grid under the held pointer: the block follows it.
+  // The grid scrolls under the held pointer, at the edge or by the wheel: the
+  // block follows it.
   private readonly _onScrollDuringCreateDrag = (): void => {
     if (this._createDrag) {
-      this._updateCreateDrag(this._createDrag.clientY);
+      this._updateCreateDrag(this._createDrag.pointer);
     }
   };
 
-  private _updateCreateDrag(clientY: number): void {
+  private _updateCreateDrag(pointer: { x: number; y: number }): void {
     const drag = this._createDrag;
     if (!drag) {
       return;
     }
-    drag.clientY = clientY;
+    drag.pointer = pointer;
+    this._edgeAutoScroll.follow(pointer, this._onScrollDuringCreateDrag);
+    const clientY = pointer.y;
     const { anchor } = drag;
     const gridElement = this.gridContainer().nativeElement as HTMLElement;
     if (!drag.isDrag) {
@@ -681,9 +688,7 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private _endCreateDrag(): void {
-    document.removeEventListener('scroll', this._onScrollDuringCreateDrag, {
-      capture: true,
-    });
+    this._edgeAutoScroll.stop();
     this._createDrag = null;
     this.isCreateDragActive.set(false);
     this.isDrawingNewTask.set(false);
@@ -733,7 +738,13 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     this._service.updateExternalPreview(style, timestamp);
   }
 
+  // Scrolls the week while the drag holds the pointer near its top or bottom.
+  followExternalDrag(pointer: { x: number; y: number }, onScroll: () => void): void {
+    this._edgeAutoScroll.follow(pointer, onScroll);
+  }
+
   hideExternalPreview(): void {
+    this._edgeAutoScroll.stop();
     this._service.hideExternalPreview();
   }
 }

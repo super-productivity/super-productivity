@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { CdkDragMove, CdkDragRelease, CdkDragStart } from '@angular/cdk/drag-drop';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { ScheduleWeekDragService } from './schedule-week-drag.service';
+import { ScheduleEdgeAutoScrollService } from './schedule-edge-auto-scroll.service';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { TaskCopy, TaskReminderOptionId } from '../../tasks/task.model';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
@@ -49,6 +50,7 @@ describe('ScheduleWeekDragService', () => {
     TestBed.configureTestingModule({
       providers: [
         ScheduleWeekDragService,
+        ScheduleEdgeAutoScrollService,
         provideMockStore(),
         {
           provide: CalendarEventActionsService,

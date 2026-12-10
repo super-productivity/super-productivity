@@ -1,6 +1,11 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { touchPan } from '../../utils/touch-pan';
+import {
+  endMinuteOf,
+  minuteAtY,
+  visibleBottomY,
+} from '../../utils/schedule-grid-geometry';
 
 // The panel's own preview of a task dragged in from a list, at the time under
 // the pointer. CDK's preview is hidden over the panel, so if this one is not on
@@ -73,5 +78,34 @@ test.describe('Schedule day panel: dragging a task in from a list', () => {
 
     await expect(page.locator(PANEL_PREVIEW)).toBeInViewport();
     await page.mouse.up();
+  });
+
+  test('scrolls the day while a task is held at the bottom of the panel', async ({
+    page,
+    workViewPage,
+  }) => {
+    const { task, panel } = await openPanelWithTask(page, workViewPage);
+    const grid = page.locator('schedule-day-panel .grid-container');
+    const taskBox = (await task.boundingBox())!;
+    const x = centerOf((await panel.boundingBox())!).x;
+    await page.mouse.move(taskBox.x + 60, centerOf(taskBox).y);
+    await page.mouse.down();
+    await page.mouse.move(x, 400, { steps: 25 });
+    const preview = page.locator(PANEL_PREVIEW);
+    await expect(preview).toBeInViewport();
+    const bottomY = await visibleBottomY(grid);
+    const lastVisibleMinute = await minuteAtY(grid, bottomY);
+
+    await page.mouse.move(x, bottomY - 4, { steps: 10 });
+    await expect
+      .poll(() => endMinuteOf(grid, preview))
+      .toBeGreaterThan(lastVisibleMinute + 60);
+    await page.mouse.up();
+    const event = page
+      .locator('schedule-day-panel schedule-event')
+      .filter({ hasText: 'Drag into schedule' });
+    await expect
+      .poll(() => endMinuteOf(grid, event))
+      .toBeGreaterThan(lastVisibleMinute + 60);
   });
 });
