@@ -13,7 +13,7 @@ import { getRemindAtForDroppedTime } from '../../tasks/util/remind-option-to-mil
 import { TaskCopy, TaskReminderOptionId } from '../../tasks/task.model';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
-import { getScheduleGridPosition } from '../schedule-utils';
+import { getScheduleGridPosition, getSnappedDragTopRow } from '../schedule-utils';
 import { isTouchActive } from '../../../util/input-intent';
 import type { DragPreviewContext } from './schedule-week-drag.types';
 import {
@@ -691,13 +691,19 @@ export class ScheduleWeekDragService {
     gridRect: DOMRect,
   ): { row: number; rowSpan: number; timestamp: number } {
     const rowSpan = this._calculateRowSpan(this._currentDragEvent());
+    const rowHeight = gridRect.height / (24 * FH);
     // Keep a block at its grab point and centre other items on the pointer.
-    const offsetRows = this._grabOffsetRows ?? Math.floor(rowSpan / 2);
-    const { row, timestamp } = getScheduleGridPosition(
-      pointerY,
+    // The top snaps to quarter hours.
+    const row = getSnappedDragTopRow(
+      pointerY - gridRect.top,
+      rowHeight,
+      this._grabOffsetRows ?? Math.floor(rowSpan / 2),
+    );
+    const topOffset = (row - 1) * rowHeight;
+    const { timestamp } = getScheduleGridPosition(
+      gridRect.top + topOffset,
       gridRect,
       targetDay,
-      offsetRows,
     );
     return { row, rowSpan, timestamp };
   }

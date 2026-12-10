@@ -1,4 +1,9 @@
-import { FH } from './schedule.const';
+import { FH, SCHEDULE_SNAP_MINUTES } from './schedule.const';
+
+const MINUTES_PER_DAY = 24 * 60;
+const MINUTES_PER_ROW = 60 / FH;
+const SNAP_ROWS = SCHEDULE_SNAP_MINUTES / MINUTES_PER_ROW;
+const ROWS_PER_DAY = 24 * FH;
 
 /** Snap the top of a dragged block to a single grid slot for preview and drop. */
 export const getScheduleGridPosition = (
@@ -55,4 +60,42 @@ export const calculateDropTimeFromEvent = (
   const gridRect = gridElement.getBoundingClientRect();
 
   return calculateTimeFromYPosition(clientY, gridRect, targetDay);
+};
+
+/**
+ * The 1-based grid row the top of a block lands on while it is dragged: the
+ * pointer stays `rowOffset` rows below the block's top, and the top snaps to
+ * SCHEDULE_SNAP_MINUTES, so a block moves in quarter-hour steps.
+ * @param relativeY - Pointer Y relative to the grid's top edge, in px
+ * @param rowHeight - Height of one 5-minute grid row, in px
+ * @param rowOffset - Rows between the block's top and the pointer
+ */
+export const getSnappedDragTopRow = (
+  relativeY: number,
+  rowHeight: number,
+  rowOffset: number,
+): number => {
+  const pointerRow = relativeY / rowHeight;
+  const topRow = pointerRow - rowOffset;
+  const snappedTopRow = Math.round(topRow / SNAP_ROWS) * SNAP_ROWS;
+  return Math.min(Math.max(snappedTopRow, 0), ROWS_PER_DAY - SNAP_ROWS) + 1;
+};
+
+/**
+ * Where a block's end lands while its bottom edge is dragged: on a
+ * quarter-hour line, at least the first one after the block's start and at
+ * most midnight.
+ * @param startMinutes - Minute of the day the block starts at
+ * @param draggedEndMinutes - Minute of the day under the dragged edge
+ */
+export const getSnappedResizeEndMinutes = (
+  startMinutes: number,
+  draggedEndMinutes: number,
+): number => {
+  const snappedEnd =
+    Math.round(draggedEndMinutes / SCHEDULE_SNAP_MINUTES) * SCHEDULE_SNAP_MINUTES;
+  const startLine =
+    Math.floor(startMinutes / SCHEDULE_SNAP_MINUTES) * SCHEDULE_SNAP_MINUTES;
+  const firstLineAfterStart = startLine + SCHEDULE_SNAP_MINUTES;
+  return Math.min(Math.max(snappedEnd, firstLineAfterStart), MINUTES_PER_DAY);
 };

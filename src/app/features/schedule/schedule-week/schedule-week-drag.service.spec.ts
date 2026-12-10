@@ -537,7 +537,7 @@ describe('ScheduleWeekDragService', () => {
       );
     });
 
-    it('stays at 23:55 when dragged by the top edge to the bottom of the grid', () => {
+    it('stays at 23:45 when dragged by the top edge to the bottom of the grid', () => {
       const height = 24 * FH * 9;
       grid.style.height = `${height}px`;
       block.style.top = '1080px';
@@ -547,7 +547,7 @@ describe('ScheduleWeekDragService', () => {
       expect(dispatchSpy).toHaveBeenCalledWith(
         jasmine.objectContaining({
           type: TaskSharedActions.reScheduleTaskWithTime.type,
-          dueWithTime: new Date(2026, 0, 5, 23, 55).getTime(),
+          dueWithTime: new Date(2026, 0, 5, 23, 45).getTime(),
         }),
       );
     });
