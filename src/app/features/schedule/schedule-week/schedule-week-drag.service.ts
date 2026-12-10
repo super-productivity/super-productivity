@@ -30,7 +30,7 @@ import { getTimeLeftForTask } from '../../../util/get-time-left-for-task';
 import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
 import { DateService } from '../../../core/date/date.service';
 
-interface PointerPosition {
+export interface PointerPosition {
   x: number;
   y: number;
 }
@@ -96,6 +96,8 @@ export class ScheduleWeekDragService {
   private _lastDropScheduleEvent: HTMLElement | null = null;
   private _lastPointerPosition: PointerPosition | null = null;
   private _lastCalculatedTimestamp: number | null = null;
+  // The dragged task comes from a list outside the schedule, not a schedule event.
+  private _isExternalDrag = false;
   private _shiftInfoTimeoutId: number | undefined;
   // Use accessors instead of direct references to prevent holding stale DOM nodes
   // between Angular re-renders. This ensures we always query the current DOM state.
@@ -103,6 +105,7 @@ export class ScheduleWeekDragService {
   private _daysToShowAccessor: (() => readonly string[]) | null = null;
 
   destroy(): void {
+    this._isExternalDrag = false;
     this._clearShiftInfoTimeout();
     this._resetDragRelatedVars();
     this._gridContainerAccessor = null;
@@ -191,10 +194,81 @@ export class ScheduleWeekDragService {
     // Disable pointer events on the dragged element so elementFromPoint
     // can detect what's underneath it, not the drag preview itself.
     ev.source.element.nativeElement.style.pointerEvents = 'none';
-    const pointer: PointerPosition = {
+    this._handlePointerMove({
       x: ev.pointerPosition.x,
       y: ev.pointerPosition.y,
-    };
+    });
+  }
+
+  /**
+   * A task dragged in from a list beside the schedule (the Schedule page's task
+   * panel): the same preview and drop targets as a dragged schedule event, but
+   * a release outside the grid leaves the task as it was.
+   */
+  handleExternalDragMove(event: ScheduleEvent, pointer: PointerPosition): void {
+    if (!this._isExternalDrag) {
+      this._resetDragRelatedVars();
+      this._isExternalDrag = true;
+      this._isDragging.set(true);
+      this._currentDragEvent.set(event);
+      this._dragPreviewContext.set(null);
+      this._dragOverTaskId.set(null);
+    }
+    this._handlePointerMove(pointer);
+  }
+
+  /** Whether the pointer of an external drag is over a place it can drop on. */
+  isExternalDragOverTarget(): boolean {
+    return (
+      this._isExternalDrag &&
+      (!!this._dragOverTrayDay() || (!this._isGridCovered && !!this._lastDropCol))
+    );
+  }
+
+  /** Places the task where the external drag was released; true if it did. */
+  handleExternalDrop(): boolean {
+    if (!this._isExternalDrag) {
+      return false;
+    }
+    const task = this._pluckTaskFromEvent(this._currentDragEvent());
+    const trayDay = this._dragOverTrayDay();
+    const columnTarget = this._isGridCovered ? null : this._lastDropCol;
+    const scheduleEventTarget = this._isGridCovered ? null : this._lastDropScheduleEvent;
+    const targetTaskId = scheduleEventTarget?.id.startsWith(T_ID_PREFIX)
+      ? scheduleEventTarget.id.replace(T_ID_PREFIX, '')
+      : '';
+    let isHandled = false;
+    if (task && trayDay) {
+      this._handleTrayDrop(task, trayDay);
+      isHandled = true;
+    } else if (task && this.isShiftMode() && targetTaskId && targetTaskId !== task.id) {
+      this._store.dispatch(
+        PlannerActions.moveBeforeTask({ fromTask: task, toTaskId: targetTaskId }),
+      );
+      isHandled = true;
+    } else if (task && columnTarget) {
+      isHandled = this._handleColumnDrop({
+        task,
+        columnTarget,
+        dropPoint: this._lastPointerPosition,
+      });
+    }
+    this.cancelExternalDrag();
+    return isHandled;
+  }
+
+  cancelExternalDrag(): void {
+    if (!this._isExternalDrag) {
+      return;
+    }
+    this._isExternalDrag = false;
+    this._clearPreview();
+    this._isDragging.set(false);
+    this._currentDragEvent.set(null);
+    this._resetDragRelatedVars();
+  }
+
+  private _handlePointerMove(pointer: PointerPosition): void {
     const targetEl = this._updatePointerCaches(pointer);
     if (!targetEl) {
       return;
@@ -407,7 +481,10 @@ export class ScheduleWeekDragService {
   // Over the sticky header there is no time to preview, and a tray chip outside
   // the grid is simply on its way back: no "unschedule" label for it.
   private _isWithoutPreview(isWithinGrid: boolean): boolean {
-    return this._isGridCovered || (!isWithinGrid && !!this._currentDragEvent()?.isInTray);
+    return (
+      this._isGridCovered ||
+      (!isWithinGrid && (this._isExternalDrag || !!this._currentDragEvent()?.isInTray))
+    );
   }
 
   private _clearPreview(): void {

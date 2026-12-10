@@ -15,8 +15,16 @@
   }
   <!-- Task content comes last so we can avoid an extra effect to unset selected task -->
 } @else if (panelContent() === 'SCHEDULE_DAY_PANEL') {
-  @defer (prefetch on idle) {
-    <schedule-day-panel [@slideInFromRight]></schedule-day-panel>
+  <!-- Beside the Schedule page a second schedule would add nothing: the panel
+       offers the tasks to drag onto it instead. -->
+  @if (isSchedulePage()) {
+    @defer (prefetch on idle) {
+      <schedule-task-panel [@slideInFromRight]></schedule-task-panel>
+    }
+  } @else {
+    @defer (prefetch on idle) {
+      <schedule-day-panel [@slideInFromRight]></schedule-day-panel>
+    }
   }
 } @else {
   @if (selectedTaskWithDelayForNone(); as task) {
