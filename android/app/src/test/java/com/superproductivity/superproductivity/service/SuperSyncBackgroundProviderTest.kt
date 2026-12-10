@@ -6,6 +6,7 @@ import com.superproductivity.superproductivity.crypto.EncryptedOpFixtures.PASSWO
 import com.superproductivity.superproductivity.crypto.EncryptedOpFixtures.SCHEDULE_CIPHERTEXT
 import com.superproductivity.superproductivity.crypto.InMemoryKeyCache
 import com.superproductivity.superproductivity.crypto.OpPayloadDecryptor
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -181,7 +182,10 @@ class SuperSyncBackgroundProviderTest {
         )
 
     private fun parse(vararg ops: JSONObject): ReminderChangeResult =
-        SuperSyncBackgroundProvider(null).parseResponse(
+        parse(SuperSyncBackgroundProvider(null), *ops)
+
+    private fun parse(provider: SuperSyncBackgroundProvider, vararg ops: JSONObject): ReminderChangeResult =
+        provider.parseResponse(
             JSONObject()
                 .put("ops", JSONArray(ops.toList()))
                 .put("latestSeq", ops.size.toLong())
@@ -379,9 +383,13 @@ class SuperSyncBackgroundProviderTest {
         assertEquals(false, reminder.isDeadline)
         // Only the stale deadline and due-day alarms are cancelled; the task alarm is rescheduled
         assertEquals(setOf("task-tp-1_deadline", "task-tp-1_dueday"), result.reminderIdsToCancel)
-        // At fire time the task alarm at that time is current, a deadline alarm is stale
+        // At fire time the task alarm at that time is current, an earlier one is
+        // moved to it, and a deadline alarm is stale
         assertFalse(result.isAlarmStale("task-tp-1", 4102444200000L, "TASK"))
-        assertTrue(result.isAlarmStale("task-tp-1", 4102444100000L, "TASK"))
+        assertEquals(
+            FiredAlarmCheck.Rearm(4102444200000L),
+            result.checkFiredAlarm("task-tp-1", 4102444100000L, "TASK", nowMs = 4102444100000L),
+        )
         assertTrue(result.isAlarmStale("task-tp-1", 4102444300000L, "DEADLINE"))
     }
 
@@ -490,7 +498,7 @@ class SuperSyncBackgroundProviderTest {
     }
 
     @Test
-    fun `past reminder times are not scheduled`() {
+    fun `past reminder times are parsed but not armed`() {
         val result = parse(
             op(
                 1, "[Task Shared] updateTask", "UPD", "task-past-1",
@@ -498,11 +506,108 @@ class SuperSyncBackgroundProviderTest {
             )
         )
 
-        assertTrue(result.remindersToSchedule.isEmpty())
+        // Kept so it can supersede an earlier op's cancel; it already fired, so no alarm
+        assertEquals(listOf(1000L), result.remindersToSchedule.map { it.remindAt })
+        assertTrue(result.remindersToArm(System.currentTimeMillis()).isEmpty())
         assertTrue(result.taskIdsToCancel.isEmpty())
     }
 
+    // --- An alarm fires before the worker saw the change ----------------------
+    // Timestamps near now: a far-future time is never past when the ops are read,
+    // which hid both bugs below.
+
+    private fun reschedule(seq: Long, taskId: String, remindAt: Long) = op(
+        seq, "[Task Shared] reScheduleTaskWithTime", "UPD", taskId,
+        """{"actionPayload": {"task": {"id": "$taskId", "title": "Call Anna"},
+            "dueWithTime": $remindAt, "remindAt": $remindAt, "isMoveToBacklog": false}, "entityChanges": []}"""
+    )
+
+    @Test
+    fun `an alarm whose reminder moved later on another device is armed again for the new time`() {
+        // Armed for 10:00 with the app closed. At 9:58 the desktop moves it to
+        // 10:10 (or snoozes it at 10:00); the inexact alarm fires at 10:03. The
+        // worker that arms 10:10 runs every 15 minutes at best and drops a time
+        // that has passed, so dropping this alarm lost the reminder.
+        val now = System.currentTimeMillis()
+        val armedFor = now - 3 * MINUTE
+        val movedTo = armedFor + 10 * MINUTE
+        val moved = parse(reschedule(1, "task-mv-1", movedTo))
+        assertEquals(FiredAlarmCheck.Rearm(movedTo), moved.checkFiredAlarm("task-mv-1", armedFor, "TASK", now))
+
+        // A snoozed deadline reminder arrives as setDeadline
+        val snoozed = parse(
+            op(
+                1, "[Task Shared] setDeadline", "UPD", "task-mv-2",
+                """{"actionPayload": {"taskId": "task-mv-2", "deadlineRemindAt": $movedTo}, "entityChanges": []}"""
+            )
+        )
+        assertEquals(FiredAlarmCheck.Rearm(movedTo), snoozed.checkFiredAlarm("task-mv-2", armedFor, "DEADLINE", now))
+    }
+
+    @Test
+    fun `the re-armed alarm rings at the new time while the worker still has not run`() {
+        val movedTo = System.currentTimeMillis()
+        val result = parse(reschedule(1, "task-mv-1", movedTo))
+
+        assertEquals(FiredAlarmCheck.Ring, result.checkFiredAlarm("task-mv-1", movedTo, "TASK", System.currentTimeMillis()))
+    }
+
+    @Test
+    fun `an alarm whose reminder moved to a time already past rings now`() {
+        // Snoozed for one minute at 10:00 while the phone's alarm is delayed to
+        // 10:03: the reminder is due, so it rings late rather than not at all.
+        val now = System.currentTimeMillis()
+        val armedFor = now - 3 * MINUTE
+        val result = parse(reschedule(1, "task-mv-3", armedFor + MINUTE))
+
+        assertEquals(FiredAlarmCheck.Ring, result.checkFiredAlarm("task-mv-3", armedFor, "TASK", now))
+    }
+
+    @Test
+    fun `undoing an unschedule keeps the alarm that fires at the restored time`() {
+        // Reminder at 10:00. At 9:52 on desktop: Remove in the schedule dialog
+        // (unscheduleTask), then UNDO (reScheduleTaskWithTime, same remindAt).
+        // The phone's alarm fires at 10:00, never earlier, and reads both ops.
+        val remindAt = System.currentTimeMillis()
+        val result = parse(
+            op(
+                1, "[Task Shared] unscheduleTask", "UPD", "task-undo-1",
+                """{"actionPayload": {"id": "task-undo-1", "isSkipToast": true}, "entityChanges": []}"""
+            ),
+            reschedule(2, "task-undo-1", remindAt),
+        )
+
+        assertEquals(FiredAlarmCheck.Ring, result.checkFiredAlarm("task-undo-1", remindAt, "TASK", System.currentTimeMillis()))
+        // A later worker run must not cancel the slot either (that also clears its
+        // notification); only the due-day alarm the unschedule cleared goes
+        assertEquals(setOf("task-undo-1_dueday"), result.reminderIdsToCancel)
+    }
+
+    @Test
+    fun `a reschedule this phone cannot decrypt yet decides over the unschedule before it`() = runBlocking {
+        // Same UNDO, in a desktop session this phone has no key for yet: the
+        // unschedule cancels by its plaintext envelope, the schedule after it
+        // (the encrypted scheduleTaskWithTime fixture) is unreadable.
+        val schedule = JSONObject(ENCRYPTED_DOWNLOAD_RESPONSE).getJSONArray("ops").getJSONObject(1).put("serverSeq", 2)
+        val unschedule = op(
+            1, "[Task Shared] unscheduleTask", "UPD", "task-sched-1",
+            """{"actionPayload": {"id": "task-sched-1"}, "entityChanges": []}"""
+        )
+        val cache = InMemoryKeyCache()
+        val cold = parse(SuperSyncBackgroundProvider(OpPayloadDecryptor(PASSWORD, cache, deriveOnMiss = false)), unschedule, schedule)
+        val derived = parse(SuperSyncBackgroundProvider(OpPayloadDecryptor(PASSWORD, cache)), unschedule, schedule)
+        val remindAt = 4102444200000L // SCHEDULE_PLAINTEXT
+
+        assertEquals(setOf("task-sched-1"), cold.unreadableTaskIds)
+        assertEquals(FiredAlarmCheck.Drop, cold.checkFiredAlarm("task-sched-1", remindAt, "TASK", remindAt))
+        assertEquals(FiredAlarmCheck.Ring, resolveFiredAlarm(cold, "task-sched-1", remindAt, "TASK", remindAt) { derived })
+        // No derived key in time (or no password): the cancel it could read stands
+        assertEquals(FiredAlarmCheck.Drop, resolveFiredAlarm(cold, "task-sched-1", remindAt, "TASK", remindAt) { null })
+    }
+
     companion object {
+        private const val MINUTE = 60_000L
+
         private val ENCRYPTED_DOWNLOAD_RESPONSE = """
             {
               "ops": [

@@ -65,8 +65,27 @@ describe('WebdavXmlParser', () => {
     it('detects <html prefix', () => {
       expect(parser.isHtmlResponse('   <html><body>x</body></html>')).toBe(true);
     });
-    it('detects Nextcloud "There is nothing here" message', () => {
-      expect(parser.isHtmlResponse('Server: There is nothing here, sorry')).toBe(true);
+    it('detects the "There is nothing here" message in a markup body', () => {
+      expect(
+        parser.isHtmlResponse('<div class="body">There is nothing here, sorry</div>'),
+      ).toBe(true);
+    });
+    it('detects a body that is the bare "There is nothing here" message', () => {
+      // A server's plain-text "not found" answer, with no markup around it.
+      expect(parser.isHtmlResponse('There is nothing here, sorry.')).toBe(true);
+      expect(parser.isHtmlResponse('  There is nothing here, sorry.\n')).toBe(true);
+    });
+    it('does not flag sync file content that contains the sentence', () => {
+      // A task title or note may contain the sentence. Unencrypted,
+      // uncompressed sync files are prefixed JSON and never start with '<'.
+      expect(
+        parser.isHtmlResponse(
+          'pf_2__{"state":{"task":{"title":"There is nothing here, sorry"}}}',
+        ),
+      ).toBe(false);
+      expect(
+        parser.isHtmlResponse('{"title":"Server: There is nothing here, sorry"}'),
+      ).toBe(false);
     });
     it('returns false for XML content', () => {
       expect(parser.isHtmlResponse('<?xml version="1.0"?><a/>')).toBe(false);
@@ -389,7 +408,7 @@ describe('WebdavXmlParser', () => {
       expect(parser.isHtmlResponse('<note>this is content</note>')).toBe(false);
     });
 
-    it('detects the Nextcloud anti-pattern "There is nothing here, sorry"', () => {
+    it('detects "There is nothing here, sorry" after markup', () => {
       expect(
         parser.isHtmlResponse('<some>not html</some>There is nothing here, sorry'),
       ).toBe(true);

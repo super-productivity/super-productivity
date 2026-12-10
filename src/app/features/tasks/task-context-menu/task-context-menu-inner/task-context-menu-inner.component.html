@@ -129,85 +129,110 @@
     }
   </div>
 
-  <div
-    mat-menu-item
-    class="quick-row-anchor"
-    (focus)="focusQuickAccessRow($event)"
-  ></div>
-  <!-- One-click tags (the task's own first, then the most used). Chips
-       toggle and keep the menu open; only the trailing item opens the full
-       list, so hovering a chip doesn't. -->
-  <div
-    class="tag-line"
-    (click)="$event.stopPropagation()"
-  >
+  @if (!isInDetailPanel) {
     <div
-      class="tag-chips"
-      role="group"
-      [attr.aria-label]="T.F.TASK.CMP.TOGGLE_TAGS | translate"
-      (keydown)="quickAccessKeydown($event)"
-    >
-      @for (quickTag of quickTags; track quickTag.tag.id) {
-        <button
-          #chipBtn
-          type="button"
-          [attr.aria-pressed]="task.tagIds.includes(quickTag.tag.id)"
-          (click)="toggleTag(quickTag.tag.id)"
-        >
-          <!-- The pill sits inside a full-height button: a 48px tap target.
-               A press anywhere on the button ripples inside the pill. -->
-          <span
-            class="tag-chip"
-            matRipple
-            [matRippleTrigger]="chipBtn"
-          >
-            @if (!quickTag.tag.icon) {
-              <span
-                class="tag-chip-dot"
-                [style.background]="quickTag.tag.color || quickTag.tag.theme?.primary"
-              ></span>
-            } @else if (quickTag.isEmojiIcon) {
-              <span aria-hidden="true">{{ quickTag.tag.icon }}</span>
-            } @else {
-              <mat-icon
-                aria-hidden="true"
-                [fontIcon]="quickTag.tag.icon"
-                [style.color]="quickTag.tag.color || quickTag.tag.theme?.primary"
-              ></mat-icon>
-            }
-            <span class="tag-chip-title">{{ quickTag.tag.title }}</span>
-          </span>
-        </button>
-      } @empty {
-        <!-- No tags yet: create the first one right here. -->
-        <button
-          #addTagBtn
-          type="button"
-          (click)="openAddNewTag()"
-        >
-          <span
-            class="tag-chip"
-            matRipple
-            [matRippleTrigger]="addTagBtn"
-          >
-            <mat-icon aria-hidden="true">add</mat-icon>
-            <span class="tag-chip-title">{{ T.F.TAG.TTL.ADD_NEW_TAG | translate }}</span>
-          </span>
-        </button>
-      }
-    </div>
-    <button
-      #tagMenuTrigger="matMenuTrigger"
-      [matMenuTriggerFor]="tagMenu"
       mat-menu-item
-      [menuTouchFix]="tagMenuTrigger"
-      (menuOpened)="focusFirstSubmenuItem(tagMenu)"
-      class="e2e-edit-tags-btn tag-line-more"
+      class="quick-row-anchor"
+      (focus)="focusQuickAccessRow($event)"
+    ></div>
+    <!-- One-click tags (the task's own first, then the most used). Chips
+         toggle and keep the menu open; only the trailing item opens the full
+         list, so hovering a chip doesn't. -->
+    <div
+      class="tag-line"
+      (click)="$event.stopPropagation()"
     >
-      <span class="cdk-visually-hidden">{{ T.F.TASK.CMP.TOGGLE_TAGS | translate }}</span>
-      <span class="key-i">{{ kb.taskEditTags }}</span>
-    </button>
-  </div>
+      <div
+        class="tag-chips"
+        role="group"
+        [attr.aria-label]="T.F.TASK.CMP.TOGGLE_TAGS | translate"
+        (keydown)="quickAccessKeydown($event)"
+      >
+        @for (quickTag of quickTags; track quickTag.tag.id) {
+          <button
+            #chipBtn
+            type="button"
+            [attr.aria-pressed]="task.tagIds.includes(quickTag.tag.id)"
+            (click)="toggleTag(quickTag.tag.id)"
+          >
+            <!-- The pill sits inside a full-height button: a 48px tap target.
+                 A press anywhere on the button ripples inside the pill. -->
+            <span
+              class="tag-chip"
+              matRipple
+              [matRippleTrigger]="chipBtn"
+            >
+              @if (!quickTag.tag.icon) {
+                <span
+                  class="tag-chip-dot"
+                  [style.background]="quickTag.tag.color || quickTag.tag.theme?.primary"
+                ></span>
+              } @else if (quickTag.isEmojiIcon) {
+                <span aria-hidden="true">{{ quickTag.tag.icon }}</span>
+              } @else {
+                <mat-icon
+                  aria-hidden="true"
+                  [fontIcon]="quickTag.tag.icon"
+                  [style.color]="quickTag.tag.color || quickTag.tag.theme?.primary"
+                ></mat-icon>
+              }
+              <span class="tag-chip-title">{{ quickTag.tag.title }}</span>
+            </span>
+          </button>
+        } @empty {
+          <!-- No tags yet: create the first one right here. -->
+          <button
+            #addTagBtn
+            type="button"
+            (click)="openAddNewTag()"
+          >
+            <span
+              class="tag-chip"
+              matRipple
+              [matRippleTrigger]="addTagBtn"
+            >
+              <mat-icon aria-hidden="true">add</mat-icon>
+              <span class="tag-chip-title">{{
+                T.F.TAG.TTL.ADD_NEW_TAG | translate
+              }}</span>
+            </span>
+          </button>
+        }
+        @if (isEveryTagQuick) {
+          <!-- Every tag is a chip already: a new one is the next useful option. -->
+          <button
+            #addMoreTagBtn
+            type="button"
+            (click)="openAddNewTag()"
+          >
+            <span
+              class="tag-chip"
+              matRipple
+              [matRippleTrigger]="addMoreTagBtn"
+            >
+              <mat-icon aria-hidden="true">add</mat-icon>
+              <span class="tag-chip-title">{{
+                T.F.TAG.TTL.ADD_NEW_TAG | translate
+              }}</span>
+            </span>
+          </button>
+        }
+      </div>
+      <button
+        #tagMenuTrigger="matMenuTrigger"
+        [matMenuTriggerFor]="tagMenu"
+        mat-menu-item
+        [menuTouchFix]="tagMenuTrigger"
+        (menuOpened)="focusFirstSubmenuItem(tagMenu)"
+        class="e2e-edit-tags-btn tag-line-more"
+      >
+        <span class="cdk-visually-hidden">{{
+          T.F.TASK.CMP.TOGGLE_TAGS | translate
+        }}</span>
+        <span class="key-i">{{ kb.taskEditTags }}</span>
+      </button>
+    </div>
+  }
   <mat-divider></mat-divider>
 
   @if (!isTouchActive() && !isAdvancedControls()) {
@@ -243,12 +268,11 @@
         <mat-icon>center_focus_strong</mat-icon>
         {{ T.F.TASK.CMP.FOCUS_SESSION | translate }}
       </span>
-      <!--    <span class="key-i">{{ kb.goToFocusMode }}</span>-->
     </button>
   }
   @if (
     isTimeTrackingEnabled() &&
-    ((isAdvancedControls() && isTouchActive()) || !isAdvancedControls()) &&
+    (isTouchActive() || !isAdvancedControls()) &&
     !task.isDone &&
     !isCurrent &&
     !task.subTaskIds.length
@@ -283,9 +307,8 @@
     </button>
   }
 
-  <mat-divider></mat-divider>
-
-  @if (isAdvancedControls() && !task.parentId && !task.isDone) {
+  <!-- The detail panel has its own Add subtask, estimate and tags (#11293). -->
+  @if (isAdvancedControls() && !task.parentId && !task.isDone && !isInDetailPanel) {
     <button
       (click)="addSubTask()"
       mat-menu-item
@@ -298,7 +321,7 @@
     </button>
   }
 
-  @if (!task.subTaskIds.length) {
+  @if (!task.subTaskIds.length && !isInDetailPanel) {
     <button
       #estimateMenuTrigger="matMenuTrigger"
       [matMenuTriggerFor]="estimateMenu"
@@ -386,21 +409,6 @@
     </button>
   }
 
-  @if (isAdvancedControls() && !task.isDone && (!task.parentId || isInSubTaskList)) {
-    <button
-      #reorderMenuTrigger="matMenuTrigger"
-      [matMenuTriggerFor]="reorderMenu"
-      mat-menu-item
-      [menuTouchFix]="reorderMenuTrigger"
-      (menuOpened)="focusFirstSubmenuItem(reorderMenu)"
-    >
-      <span class="menuItemLeft">
-        <mat-icon>swap_vert</mat-icon>
-        {{ T.F.TASK.CMP.REORDER | translate }}
-      </span>
-    </button>
-  }
-
   @if (isTouchActive() && isInTaskRow) {
     <button
       (click)="enterSelectionMode()"
@@ -412,34 +420,6 @@
       </span>
     </button>
   }
-
-  <!-- Only show the duplicate command if it is a parent unfinished task -->
-  @if (isAdvancedControls() && !task.parentId && !task.isDone) {
-    <button
-      (click)="duplicate()"
-      mat-menu-item
-    >
-      <span class="menuItemLeft">
-        <mat-icon>file_copy</mat-icon>
-        {{ T.F.TASK.CMP.DUPLICATE | translate }}
-      </span>
-      <span class="key-i">{{ kb.taskDuplicate }}</span>
-    </button>
-  }
-
-  @if (isElectron) {
-    <button
-      (click)="copyTaskLink()"
-      mat-menu-item
-    >
-      <span class="menuItemLeft">
-        <mat-icon>link</mat-icon>
-        {{ T.F.TASK.CMP.COPY_TASK_LINK | translate }}
-      </span>
-    </button>
-  }
-
-  <mat-divider></mat-divider>
 
   <!--TODO maybe handle dynamically -->
   @if (task.issueId && task.issueType !== ICAL_TYPE) {
@@ -489,17 +469,32 @@
       </span>
     </button>
   }
-  @if (pluginTaskContextMenuEntries().length) {
+
+  <!-- Rarely used actions, so they don't push Delete off a phone screen. -->
+  @let isShowReorder =
+    isAdvancedControls() && !task.isDone && (!task.parentId || isInSubTaskList);
+  <!-- Only duplicate a parent unfinished task -->
+  @let isShowDuplicate = isAdvancedControls() && !task.parentId && !task.isDone;
+  @if (
+    isShowReorder ||
+    isShowDuplicate ||
+    isElectron ||
+    pluginTaskContextMenuEntries().length
+  ) {
     <button
-      #pluginTaskActionsMenuTrigger="matMenuTrigger"
-      [matMenuTriggerFor]="pluginTaskActionsMenu"
+      #moreMenuTrigger="matMenuTrigger"
+      [matMenuTriggerFor]="moreMenu"
+      [matMenuTriggerData]="{
+        isShowReorder: isShowReorder,
+        isShowDuplicate: isShowDuplicate,
+      }"
       mat-menu-item
-      [menuTouchFix]="pluginTaskActionsMenuTrigger"
-      (menuOpened)="focusFirstSubmenuItem(pluginTaskActionsMenu)"
+      [menuTouchFix]="moreMenuTrigger"
+      (menuOpened)="focusFirstSubmenuItem(moreMenu)"
     >
       <span class="menuItemLeft">
-        <mat-icon>extension</mat-icon>
-        {{ T.PLUGINS.TASK_CONTEXT_MENU_ACTIONS | translate }}
+        <mat-icon>more_horiz</mat-icon>
+        {{ T.F.TASK.CMP.MORE | translate }}
       </span>
     </button>
   }
@@ -534,31 +529,6 @@
   </button>
 </mat-menu>
 
-<mat-menu #reorderMenu="matMenu">
-  <button
-    (click)="moveToTop()"
-    mat-menu-item
-    menuTouchFix
-  >
-    <span class="menuItemLeft">
-      <mat-icon>arrow_upward</mat-icon>
-      {{ T.F.TASK.CMP.MOVE_TO_TOP | translate }}
-    </span>
-    <span class="key-i">{{ kb.moveTaskToTop }}</span>
-  </button>
-  <button
-    (click)="moveToBottom()"
-    mat-menu-item
-    menuTouchFix
-  >
-    <span class="menuItemLeft">
-      <mat-icon>arrow_downward</mat-icon>
-      {{ T.F.TASK.CMP.MOVE_TO_BOTTOM | translate }}
-    </span>
-    <span class="key-i">{{ kb.moveTaskToBottom }}</span>
-  </button>
-</mat-menu>
-
 <mat-menu #plainspaceAssignMenu="matMenu">
   <ng-template matMenuContent>
     @for (member of plainspaceMembers(); track member.id) {
@@ -585,22 +555,80 @@
   </ng-template>
 </mat-menu>
 
-<mat-menu #pluginTaskActionsMenu="matMenu">
-  <ng-template matMenuContent>
-    @for (
-      entry of pluginTaskContextMenuEntries();
-      track entry.pluginId + ':' + entry.entryId
-    ) {
+<mat-menu #moreMenu="matMenu">
+  <ng-template
+    matMenuContent
+    let-isShowReorder="isShowReorder"
+    let-isShowDuplicate="isShowDuplicate"
+  >
+    @if (isShowReorder) {
       <button
+        (click)="moveToTop()"
         mat-menu-item
         menuTouchFix
-        (click)="runPluginTaskContextMenuEntry(entry)"
       >
-        @if (entry.icon) {
-          <mat-icon>{{ entry.icon }}</mat-icon>
-        }
-        {{ entry.label }}
+        <span class="menuItemLeft">
+          <mat-icon>arrow_upward</mat-icon>
+          {{ T.F.TASK.CMP.MOVE_TO_TOP | translate }}
+        </span>
+        <span class="key-i">{{ kb.moveTaskToTop }}</span>
       </button>
+      <button
+        (click)="moveToBottom()"
+        mat-menu-item
+        menuTouchFix
+      >
+        <span class="menuItemLeft">
+          <mat-icon>arrow_downward</mat-icon>
+          {{ T.F.TASK.CMP.MOVE_TO_BOTTOM | translate }}
+        </span>
+        <span class="key-i">{{ kb.moveTaskToBottom }}</span>
+      </button>
+    }
+    @if (isShowDuplicate) {
+      <button
+        (click)="duplicate()"
+        mat-menu-item
+        menuTouchFix
+      >
+        <span class="menuItemLeft">
+          <mat-icon>file_copy</mat-icon>
+          {{ T.F.TASK.CMP.DUPLICATE | translate }}
+        </span>
+        <span class="key-i">{{ kb.taskDuplicate }}</span>
+      </button>
+    }
+    @if (isElectron) {
+      <button
+        (click)="copyTaskLink()"
+        mat-menu-item
+        menuTouchFix
+      >
+        <span class="menuItemLeft">
+          <mat-icon>link</mat-icon>
+          {{ T.F.TASK.CMP.COPY_TASK_LINK | translate }}
+        </span>
+      </button>
+    }
+    @if (pluginTaskContextMenuEntries().length) {
+      @if (isShowReorder || isShowDuplicate || isElectron) {
+        <mat-divider></mat-divider>
+      }
+      @for (
+        entry of pluginTaskContextMenuEntries();
+        track entry.pluginId + ':' + entry.entryId
+      ) {
+        <button
+          mat-menu-item
+          menuTouchFix
+          (click)="runPluginTaskContextMenuEntry(entry)"
+        >
+          <span class="menuItemLeft">
+            <mat-icon>{{ entry.icon || 'extension' }}</mat-icon>
+            {{ entry.label }}
+          </span>
+        </button>
+      }
     }
   </ng-template>
 </mat-menu>

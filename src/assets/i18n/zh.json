@@ -257,44 +257,6 @@
         "VIEW_CREATED": "已创建视图“{{title}}”"
       }
     },
-    "CALDAV": {
-      "FORM": {
-        "CALDAV_CATEGORY_FILTER": "要筛选的问题类别（没有则留空）",
-        "CALDAV_PASSWORD": "您的 CalDav 密码",
-        "CALDAV_RESOURCE": "CalDav 资源名称（日历）",
-        "CALDAV_URL": "CalDav URL（基本 URL）",
-        "CALDAV_USER": "您的 CalDav 用户名",
-        "IS_ADD_SUB_TASKS": "添加任务时也导入子任务",
-        "POLL_INTERVAL_MINUTES": "轮询间隔（分钟）",
-        "TWO_WAY_SYNC_BOTH": "双向（双向同步）",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER": "为默认项目中的每个新任务创建 CalDAV 任务",
-        "TWO_WAY_SYNC_CREATE_ON_SERVER_DESCRIPTION": "需要设置“默认 Super Productivity 项目”（高级配置）。只对您在其中添加的顶级任务生效；子任务、重复任务以及从问题添加的任务会留在本地。如果设置了类别筛选，新的 CalDAV 任务会使用该类别。",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER": "关联任务被删除时删除 CalDAV 任务",
-        "TWO_WAY_SYNC_DELETE_ON_SERVER_DESCRIPTION": "仅限在 Super Productivity 中删除的任务。单个任务会在撤销期结束后从服务器删除；批量选中的任务则在确认后立即删除。",
-        "TWO_WAY_SYNC_NOTES": "笔记/描述同步方向",
-        "TWO_WAY_SYNC_OFF": "关闭",
-        "TWO_WAY_SYNC_PULL_ONLY": "仅拉取（从 CalDAV 读取）",
-        "TWO_WAY_SYNC_PUSH_ONLY": "仅推送（写入 CalDAV）",
-        "TWO_WAY_SYNC_SECTION": "双向同步（实验性）",
-        "TWO_WAY_SYNC_STATUS": "状态同步方向",
-        "TWO_WAY_SYNC_TITLE": "标题同步方向"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>在这里，您可以将 SuperProductivity 配置为在每日规划视图的任务创建面板中列出特定项目的未完成 CalDav 待办事项。它们将列为建议，并提供指向待办事项的链接以及有关它的更多信息。</p> <p>此外，您还可以自动添加并同步所有未完成的待办事项到您的任务待办事项列表。</p><p>要在网页应用中为 nextcloud 启用此功能，您可能需要通过 nextcloud 应用 <a href='https://apps.nextcloud.com/apps/webapppassword '>webapppassword</a> 将 \"https://app.super-productivity.com \" 加入白名单。</p>"
-      },
-      "ISSUE_CONTENT": {
-        "DESCRIPTION": "描述",
-        "LABELS": "类别",
-        "MARK_AS_CHECKED": "将更新标记为已检查",
-        "STATUS": "状态",
-        "SUMMARY": "摘要"
-      },
-      "S": {
-        "CALENDAR_NOT_FOUND": "CalDav: 找不到日历 \"{{calendarName}}\"",
-        "CALENDAR_READ_ONLY": "CalDav: 日历 \"{{calendarName}}\" 是只读的",
-        "ISSUE_NOT_FOUND": "CalDav: 待办事项 \"{{issueId}}\" 似乎在服务器上已被删除。"
-      }
-    },
     "CALENDARS": {
       "BANNER": {
         "ADD_AS_TASK": "添加为任务",
@@ -514,7 +476,6 @@
         "ASSIGNEE": "负责人",
         "AT": "在",
         "ATTACHMENTS": "附件",
-        "AUTHOR": "作者",
         "CATEGORY": "类别",
         "COMPONENTS": "组件",
         "DESCRIPTION": "描述",
@@ -531,12 +492,11 @@
         "STORY_POINTS": "故事点",
         "SUB_TASKS": "子任务",
         "SUMMARY": "摘要",
-        "TIME_SPENT": "花费时间",
-        "TYPE": "类型",
         "VERSION": "版本",
         "WORKLOG": "工作日志"
       },
       "S": {
+        "TRANSITION_SUCCESS": "{{providerName}}: 将问题 {{issueKey}} 设置为 <strong>{{statusName}}</strong>",
         "AUTO_CREATE_FAILED": "自动创建问题失败：{{errorMsg}}",
         "CONNECTION_FAILED": "连接失败",
         "CONNECTION_FAILED_WITH_ERROR": "连接失败：{{errorMsg}}",
@@ -611,6 +571,14 @@
         "T_TO_BE_SUBMITTED": "待提交",
         "TITLE": "{{providerName}}：提交当天时间",
         "TOTAL_MSG": "提交总计：<em>{{totalTime}}</em>（问题：<em>{{nrOfIssues}}</em>）"
+      },
+      "DIALOG_TRANSITION": {
+        "CHOOSE_STATUS": "选择要分配的状态",
+        "CURRENT_ASSIGNEE": "当前负责人：",
+        "CURRENT_STATUS": "当前状态：",
+        "SUBMIT": "更新状态",
+        "TASK_NAME": "任务名称：",
+        "TITLE": "{{providerName}}: 更新状态"
       },
       "DIALOG_TRACK_TIME": {
         "ACTIVITY": "活动",
@@ -867,77 +835,6 @@
       },
       "S": {
         "NOTE_ADDED": "备注已保存"
-      }
-    },
-    "OPEN_PROJECT": {
-      "CFG_CMP": {
-        "ALWAYS_ASK": "始终打开对话框",
-        "DO_NOT": "不转换",
-        "DONE": "完成任务的状态",
-        "ENABLE": "启用 Openproject 集成",
-        "ENABLE_TRANSITIONS": "启用转换处理",
-        "IN_PROGRESS": "开始任务的状态",
-        "OPEN": "暂停任务的状态",
-        "PROGRESS_ON_SAVE": "保存时的默认进度",
-        "SELECT_ISSUE_FOR_TRANSITIONS": "选择问题以加载可用转换",
-        "TRANSITION": "转换处理"
-      },
-      "DIALOG_TRACK_TIME": {
-        "ACTIVITY": "活动",
-        "CURRENTLY_LOGGED": "当前记录的时间：",
-        "INVALID_DATE": "输入的值不是日期！",
-        "POST_TIME": "发布时间",
-        "STARTED": "开始",
-        "SUBMIT_TIME_FOR": "向 OpenProject 提交时间",
-        "TIME_SPENT": "花费时间",
-        "TITLE": "OpenProject: 提交工作日志"
-      },
-      "DIALOG_TRANSITION": {
-        "CHOOSE_STATUS": "选择要分配的状态",
-        "CURRENT_ASSIGNEE": "当前负责人：",
-        "CURRENT_STATUS": "当前状态：",
-        "PERCENTAGE_DONE": "进度：",
-        "TASK_NAME": "任务名称：",
-        "TITLE": "OpenProject: 更新状态"
-      },
-      "FORM": {
-        "FILTER_USER": "筛选用户名",
-        "HOST": "主机（例如：https://www.openproject.org/）",
-        "IS_SHOW_TIME_TRACKING_DIALOG": "显示时间跟踪对话框以向 OpenProject 报告",
-        "IS_SHOW_TIME_TRACKING_DIALOG_DESCRIPTION": "需要为 OpenProject 项目启用时间跟踪模块",
-        "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "在完成子任务时显示时间跟踪对话框",
-        "PROJECT_ID": "项目 ID",
-        "PROJECT_ID_DESCRIPTION": "在浏览器中查看项目时，可以找到作为 URL 的一部分。",
-        "SCOPE": "范围",
-        "SCOPE_ALL": "全部",
-        "SCOPE_ASSIGNED": "分配给我",
-        "SCOPE_CREATED": "由我创建",
-        "TOKEN": "访问令牌"
-      },
-      "FORM_SECTION": {
-        "HELP": "<p>在这里，您可以将 SuperProductivity 配置为列出未结的 OpenProject 工作包。请注意，为了使其在浏览器中工作，您可能需要为您的 OpenProject 服务器配置跨域资源共享，以允许从 app.super-productivity.com 访问</p>"
-      },
-      "ISSUE_CONTENT": {
-        "ASSIGNEE": "负责人",
-        "ATTACHMENTS": "附件",
-        "DESCRIPTION": "描述",
-        "MARK_AS_CHECKED": "将更新标记为已检查",
-        "STATUS": "状态",
-        "SUMMARY": "摘要",
-        "TYPE": "类型",
-        "UPLOAD_ATTACHMENT": "上传到任务"
-      },
-      "ISSUE_STRINGS": {
-        "ISSUE_STR": "工作包",
-        "ISSUES_STR": "工作包"
-      },
-      "S": {
-        "ERR_NO_FILE": "未选择文件",
-        "ERR_UNKNOWN": "OpenProject: 未知错误 {{statusCode}} {{errorMsg}}。是否为服务器正确配置了跨域资源共享？",
-        "POST_TIME_SUCCESS": "OpenProject: 为 {{issueTitle}} 成功创建时间条目",
-        "TRANSITION": "OpenProject: 将问题 \"{{issueKey}}\" 设置为 \"{{name}}\"",
-        "TRANSITION_SUCCESS": "OpenProject: 将问题 {{issueKey}} 设置为 <strong>{{chosenTransition}}</strong>",
-        "TRANSITIONS_LOADED": "转换已加载。使用下面的选择器分配它们"
       }
     },
     "PLANNER": {

@@ -6,7 +6,8 @@ public class ShareInboxPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "ShareInbox"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "getPending", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "acknowledge", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "acknowledge", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setStrings", returnType: CAPPluginReturnPromise)
     ]
 
     @objc func getPending(_ call: CAPPluginCall) {
@@ -17,6 +18,17 @@ public class ShareInboxPlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve(["shares": shares])
         } catch {
             call.reject("Could not read shared captures")
+        }
+    }
+
+    /// Hands the share extension its UI strings in the app's language.
+    @objc func setStrings(_ call: CAPPluginCall) {
+        let strings = (call.getObject("strings") ?? [:]).compactMapValues { $0 as? String }
+        do {
+            try ShareInbox.saveStrings(strings)
+            call.resolve()
+        } catch {
+            call.reject("Could not save share extension strings")
         }
     }
 

@@ -179,8 +179,8 @@ describe('TaskBulkActionService', () => {
         {
           provide: TranslateService,
           useValue: {
-            currentLang: 'en',
-            defaultLang: 'en',
+            getCurrentLang: () => 'en',
+            getFallbackLang: () => 'en',
             instant: (key: string) => key,
           },
         },

@@ -8,7 +8,7 @@ import {
 import { FormControl, FormGroup } from '@angular/forms';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { FormlyModule } from '@ngx-formly/core';
 import { of } from 'rxjs';
 import { DialogSyncCfgComponent } from './dialog-sync-cfg.component';
@@ -89,12 +89,9 @@ describe('DialogSyncCfgComponent', () => {
     } as any);
 
     TestBed.configureTestingModule({
-      imports: [
-        DialogSyncCfgComponent,
-        TranslateModule.forRoot(),
-        FormlyModule.forRoot(),
-      ],
+      imports: [DialogSyncCfgComponent, FormlyModule.forRoot()],
       providers: [
+        provideTranslateService(),
         provideNoopAnimations(),
         { provide: MatDialogRef, useValue: mockDialogRef },
         { provide: SyncConfigService, useValue: mockSyncConfigService },

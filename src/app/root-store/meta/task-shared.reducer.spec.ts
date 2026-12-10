@@ -602,6 +602,12 @@ describe('taskSharedMetaReducer', () => {
 
     it('should handle parentTaskMap filtering', () => {
       const testState = createStateWithExistingTasks([], [], [], ['parent-task']);
+      testState[TASK_FEATURE_NAME].entities['parent-task'] = createMockTask({
+        id: 'parent-task',
+        dueDay: getDbDateStr(),
+        tagIds: [],
+        projectId: undefined,
+      });
       // Add task entities for subtask1 and task2
       testState[TASK_FEATURE_NAME].entities['subtask1'] = createMockTask({
         id: 'subtask1',

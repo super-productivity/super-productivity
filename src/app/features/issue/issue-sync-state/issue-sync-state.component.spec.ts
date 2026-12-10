@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { IssueSyncStateComponent } from './issue-sync-state.component';
 import { IssueSyncStateService } from '../two-way-sync/issue-sync-state.service';
 
@@ -9,7 +9,8 @@ describe('IssueSyncStateComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [IssueSyncStateComponent, TranslateModule.forRoot()],
+      imports: [IssueSyncStateComponent],
+      providers: [provideTranslateService()],
     }).compileComponents();
     state = TestBed.inject(IssueSyncStateService);
     fixture = TestBed.createComponent(IssueSyncStateComponent);

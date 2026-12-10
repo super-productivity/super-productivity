@@ -5,6 +5,12 @@
   padding: 0 !important;
 }
 
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--s);
+}
+
 .repeat-task-cfg {
   margin-bottom: var(--s);
   padding: var(--s-half) var(--s2);

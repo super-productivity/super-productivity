@@ -192,12 +192,8 @@
                                   </td>
                                   <td class="work-range">
                                     @if (worklogForDay.value.workStart) {
-                                      {{
-                                        worklogForDay.value.workStart
-                                          | momentFormat: 'HH:mm'
-                                      }}-{{
-                                        worklogForDay.value.workEnd
-                                          | momentFormat: 'HH:mm'
+                                      {{ worklogForDay.value.workStart | shortTime }}-{{
+                                        worklogForDay.value.workEnd | shortTime
                                       }}
                                     }
                                   </td>

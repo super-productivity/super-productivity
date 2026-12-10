@@ -1,6 +1,5 @@
 import { inject, Injectable } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import type { ConflictUiDialogRequest, ConflictUiPort } from '@sp/sync-core';
 import { firstValueFrom } from 'rxjs';
 import { UserInputWaitStateService } from '../../imex/sync/user-input-wait-state.service';
 import {
@@ -17,7 +16,7 @@ import {
  * have been creating changes without knowledge of that import.
  */
 @Injectable({ providedIn: 'root' })
-export class SyncImportConflictDialogService implements ConflictUiPort<SyncImportConflictResolution> {
+export class SyncImportConflictDialogService {
   private _matDialog = inject(MatDialog);
   private _userInputWaitState = inject(UserInputWaitStateService);
 
@@ -28,16 +27,13 @@ export class SyncImportConflictDialogService implements ConflictUiPort<SyncImpor
    * @returns The user's chosen resolution: USE_LOCAL, USE_REMOTE, or CANCEL
    */
   async showConflictDialog(
-    data: SyncImportConflictData | ConflictUiDialogRequest,
+    data: SyncImportConflictData,
   ): Promise<SyncImportConflictResolution> {
-    const dialogData = isSyncImportConflictData(data)
-      ? data
-      : toSyncImportConflictData(data);
     const stopWaiting = this._userInputWaitState.startWaiting('sync-import-conflict');
 
     try {
       const dialogRef = this._matDialog.open(DialogSyncImportConflictComponent, {
-        data: dialogData,
+        data,
         disableClose: true,
         restoreFocus: true,
       });
@@ -49,38 +45,3 @@ export class SyncImportConflictDialogService implements ConflictUiPort<SyncImpor
     }
   }
 }
-
-const isSyncImportConflictData = (
-  data: SyncImportConflictData | ConflictUiDialogRequest,
-): data is SyncImportConflictData =>
-  'filteredOpCount' in data && 'localImportTimestamp' in data;
-
-const toSyncImportConflictData = (
-  request: ConflictUiDialogRequest,
-): SyncImportConflictData => {
-  if (request.conflictType !== 'sync-import') {
-    throw new Error(`Unsupported conflict dialog type: ${request.conflictType}`);
-  }
-
-  const scenario = request.scenario;
-  if (scenario !== 'INCOMING_IMPORT' && scenario !== 'LOCAL_IMPORT_FILTERS_REMOTE') {
-    throw new Error(`Unsupported sync import conflict scenario: ${String(scenario)}`);
-  }
-
-  const filteredOpCount = request.counts?.filteredOpCount;
-  if (typeof filteredOpCount !== 'number') {
-    throw new Error('Sync import conflict requires counts.filteredOpCount');
-  }
-
-  const localImportTimestamp = request.timestamps?.localImportTimestamp;
-  if (typeof localImportTimestamp !== 'number') {
-    throw new Error('Sync import conflict requires timestamps.localImportTimestamp');
-  }
-
-  return {
-    filteredOpCount,
-    localImportTimestamp,
-    syncImportReason: request.reason as SyncImportConflictData['syncImportReason'],
-    scenario,
-  };
-};

@@ -65,8 +65,10 @@ the relaunch after a package update, does not repeat the navigation.
 - Per-widget project selections and pending project navigation live in
   `task_list_widget` SharedPreferences. This file must remain excluded from
   Android backup and device transfer unless widget-ID remapping is implemented.
-- Keep the explicit-component PendingIntent and exported-receiver restrictions;
-  external apps must not be able to complete tasks.
+- Keep the explicit-component PendingIntents and the receiver's
+  `BIND_APPWIDGET` permission; external apps must not be able to complete
+  tasks. Leaving the click actions out of the intent filter is not enough: a
+  filter does not stop an explicit intent.
 - The header's "+" opens `QuickAddActivity`, a dialog over the home screen
   that writes the typed title to `CaptureInbox` (like a share) and finishes.
   Angular imports it on its next start or resume as one `addTask` with short

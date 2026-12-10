@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormlyModule } from '@ngx-formly/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { FormlyLocalRestApiSettingsComponent } from './formly-local-rest-api-settings.component';
 import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
@@ -35,12 +35,11 @@ describe('FormlyLocalRestApiSettingsComponent', () => {
     snackServiceSpy = jasmine.createSpyObj<SnackService>('SnackService', ['open']);
 
     await TestBed.configureTestingModule({
-      imports: [
-        FormlyLocalRestApiSettingsComponent,
-        FormlyModule.forRoot(),
-        TranslateModule.forRoot(),
+      imports: [FormlyLocalRestApiSettingsComponent, FormlyModule.forRoot()],
+      providers: [
+        provideTranslateService(),
+        { provide: SnackService, useValue: snackServiceSpy },
       ],
-      providers: [{ provide: SnackService, useValue: snackServiceSpy }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(FormlyLocalRestApiSettingsComponent);

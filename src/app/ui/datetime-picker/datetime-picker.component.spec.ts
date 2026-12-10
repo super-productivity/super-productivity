@@ -5,7 +5,11 @@ import { DateService } from '../../core/date/date.service';
 import { GlobalConfigService } from '../../features/config/global-config.service';
 import { DateAdapter, MatNativeDateModule } from '@angular/material/core';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule, TranslateService, TranslateStore } from '@ngx-translate/core';
+import {
+  TranslateService,
+  TranslateStore,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { signal } from '@angular/core';
 import { TaskReminderOptionId } from '../../features/tasks/task.model';
 import { IS_ELECTRON_TOKEN } from '../../app.constants';
@@ -30,13 +34,9 @@ describe('DateTimePickerComponent', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [
-        DateTimePickerComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-        MatNativeDateModule,
-      ],
+      imports: [DateTimePickerComponent, NoopAnimationsModule, MatNativeDateModule],
       providers: [
+        provideTranslateService(),
         { provide: GlobalConfigService, useValue: globalConfigServiceMock },
         { provide: IS_ELECTRON_TOKEN, useValue: true },
         { provide: IS_ANDROID_WEB_VIEW_TOKEN, useValue: false },
@@ -485,13 +485,9 @@ describe('DateTimePickerComponent time field clock format (#8565)', () => {
   const setup = async (uiLang: string, dateTimeLocale: string): Promise<void> => {
     TestBed.resetTestingModule();
     await TestBed.configureTestingModule({
-      imports: [
-        DateTimePickerComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-        MatNativeDateModule,
-      ],
+      imports: [DateTimePickerComponent, NoopAnimationsModule, MatNativeDateModule],
       providers: [
+        provideTranslateService(),
         {
           provide: DateService,
           useValue: jasmine.createSpyObj('DateService', ['isToday', 'todayStr']),
