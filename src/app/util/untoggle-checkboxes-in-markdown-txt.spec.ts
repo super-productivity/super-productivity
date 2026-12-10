@@ -33,6 +33,15 @@ describe('unToggleCheckboxesInMarkdownTxt', () => {
     expect(unToggleCheckboxesInMarkdownTxt(txt)).toBe(txt);
   });
 
+  it('keeps checklist examples inside backtick and quoted tilde fences', () => {
+    const examples = '```md\n- [x] Example\n```\n> ~~~\n> - [X] Quoted example\n> ~~~';
+    const txt = `- [x] Before\n\n${examples}\n\n- [x] After`;
+
+    expect(unToggleCheckboxesInMarkdownTxt(txt)).toBe(
+      `- [ ] Before\n\n${examples}\n\n- [ ] After`,
+    );
+  });
+
   it('keeps Windows line endings', () => {
     expect(unToggleCheckboxesInMarkdownTxt('* [x] A\r\n* [x] B\r\n')).toBe(
       '* [ ] A\r\n* [ ] B\r\n',
