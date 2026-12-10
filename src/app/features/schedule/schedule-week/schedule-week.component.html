@@ -83,6 +83,9 @@
   [style.--schedule-row-height-mobile]="scheduleRowHeightMobileCss()"
   (click)="onGridClick($event)"
   (mousemove)="onMoveOverGrid($event)"
+  (pointerdown)="onGridPointerDown($event)"
+  (pointerup)="onGridPointerUp($event)"
+  (pointercancel)="onGridPointerCancel()"
 >
   <!-- Sticky background strip behind the time column (only when horizontally scrolled) -->
   <div class="time-column-bg"></div>
@@ -187,9 +190,10 @@
       [isEditMode]="isCreateTaskActive()"
       [time]="newTaskPlaceholder.time"
       [date]="newTaskPlaceholder.date"
+      [durationMs]="newTaskPlaceholder.durationMs"
       (editEnd)="isCreateTaskActive.set(false); this.newTaskPlaceholder.set(null)"
       [style]="newTaskPlaceholder.style"
-      [style.opacity]="isCtrlPressed() ? 1 : null"
+      [style.opacity]="isCtrlPressed() || isCreateDragActive() ? 1 : null"
     >
     </create-task-placeholder>
   }
