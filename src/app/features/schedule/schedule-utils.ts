@@ -84,20 +84,20 @@ export const calculateDropTimeFromEvent = (
 
 /**
  * The 1-based grid row the top of a block lands on while it is dragged: the
- * pointer holds the block's middle and the top snaps to SCHEDULE_SNAP_MINUTES,
- * so a block moves in quarter-hour steps.
+ * pointer stays `rowOffset` rows below the block's top, and the top snaps to
+ * SCHEDULE_SNAP_MINUTES, so a block moves in quarter-hour steps.
  * @param relativeY - Pointer Y relative to the grid's top edge, in px
  * @param rowHeight - Height of one 5-minute grid row, in px
- * @param rowSpan - Number of rows the dragged block spans
+ * @param rowOffset - Rows between the block's top and the pointer
  */
 export const getSnappedDragTopRow = (
   relativeY: number,
   rowHeight: number,
-  rowSpan: number,
+  rowOffset: number,
 ): number => {
   const pointerRow = relativeY / rowHeight;
-  const centeredTopRow = pointerRow - Math.floor(rowSpan / 2);
-  const snappedTopRow = Math.round(centeredTopRow / SNAP_ROWS) * SNAP_ROWS;
+  const topRow = pointerRow - rowOffset;
+  const snappedTopRow = Math.round(topRow / SNAP_ROWS) * SNAP_ROWS;
   return Math.min(Math.max(snappedTopRow, 0), ROWS_PER_DAY - SNAP_ROWS) + 1;
 };
 

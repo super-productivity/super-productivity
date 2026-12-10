@@ -661,7 +661,7 @@ export class ScheduleWeekDragService {
     const rowSpan = this._calculateRowSpan(this._currentDragEvent());
 
     // The cursor holds the preview's middle; its top snaps to quarter hours.
-    const row = getSnappedDragTopRow(relativeY, rowHeight, rowSpan);
+    const row = getSnappedDragTopRow(relativeY, rowHeight, Math.floor(rowSpan / 2));
 
     const dayIndex = this._daysToShow().findIndex((day) => day === targetDay);
     const col = dayIndex + 2;
@@ -774,7 +774,7 @@ export class ScheduleWeekDragService {
     const totalRows = 24 * FH;
     const rowHeight = gridRect.height / totalRows;
     const rowSpan = this._calculateRowSpan(this._currentDragEvent());
-    const row = getSnappedDragTopRow(relativeY, rowHeight, rowSpan);
+    const row = getSnappedDragTopRow(relativeY, rowHeight, Math.floor(rowSpan / 2));
 
     const offsetRows = row - 1;
     const offsetY = offsetRows * rowHeight;
