@@ -23,6 +23,15 @@ const scrollToMinute = async (grid: Locator, minutes: number): Promise<number> =
     return el.getBoundingClientRect().top + offset;
   }, minutes);
 
+/** Waits until the app has rendered what the last input changed. */
+const afterNextRender = (page: Page): Promise<void> =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+
 const openTaskPanel = async (page: Page): Promise<void> => {
   const toggle = page.locator('.e2e-toggle-schedule-day-panel').first();
   // The button switches to the task panel once the Schedule route is active.
@@ -92,6 +101,38 @@ test.describe('Schedule page: task panel', () => {
     await expect(card).toHaveCount(0);
   });
 
+  test('a task dragged within the panel shows nowhere on the week', async ({
+    page,
+    workViewPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    await workViewPage.addTask('Stays in the panel 1h');
+    await page.goto('/#/schedule');
+    await page.getByRole('button', { name: 'View Week' }).click();
+    await openTaskPanel(page);
+
+    const card = page
+      .locator('schedule-task-panel planner-task')
+      .filter({ hasText: 'Stays in the panel' });
+    await card.hover();
+    // The week is wider than the room beside the panel: the rest of its grid
+    // lies under the panel, hidden.
+    const gridBox = (await page
+      .locator('schedule schedule-week .grid-container')
+      .boundingBox())!;
+    const cardBox = (await card.boundingBox())!;
+    expect(gridBox.x + gridBox.width).toBeGreaterThan(cardBox.x + 40);
+
+    await page.mouse.down();
+    await page.mouse.move(cardBox.x + 40, cardBox.y + 200, { steps: 10 });
+    await afterNextRender(page);
+    await expect(
+      page.locator('schedule schedule-week schedule-event.custom-drag-preview'),
+    ).toHaveCount(0);
+    await page.mouse.up();
+    await expect(card).toBeVisible();
+  });
+
   test('a task opened from the panel leads back to the panel', async ({
     page,
     workViewPage,
@@ -139,8 +180,8 @@ test.describe('Schedule page: task panel', () => {
       .click();
     const details = page.locator('task-detail-panel');
     await expect(details).toContainText('Opened from the schedule');
-    await expect(details.getByRole('button', { name: 'Back to the task list' })).toHaveCount(
-      0,
-    );
+    await expect(
+      details.getByRole('button', { name: 'Back to the task list' }),
+    ).toHaveCount(0);
   });
 });
