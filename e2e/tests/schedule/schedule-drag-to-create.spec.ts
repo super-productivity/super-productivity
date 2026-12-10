@@ -57,6 +57,15 @@ const openTomorrow = async (page: Page): Promise<{ day: Locator; grid: Locator }
   return { day, grid: day.locator('.grid-container') };
 };
 
+/** Waits until the app has rendered what the last input changed. */
+const afterNextRender = (page: Page): Promise<void> =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+
 const dragOnGrid = async (
   page: Page,
   grid: Locator,
@@ -146,8 +155,92 @@ test('hovering the schedule shows the new block only with Ctrl held', async ({
   await page.keyboard.up('Control');
   await expect(placeholder).toHaveCount(0);
 
+  // A click opens the block there.
   await page.mouse.down();
-  await expect(placeholder).toHaveCSS('grid-row-start', String(rowOfHour(11) + 3));
   await page.mouse.up();
   await expect(placeholder.getByRole('combobox')).toBeFocused();
+  await expect(placeholder).toHaveCSS('grid-row-start', String(rowOfHour(11) + 3));
+});
+
+test('pressing shows nothing until the pointer drags or lets go', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+  const placeholder = day.locator('create-task-placeholder');
+
+  const x = await dayColumnX(grid);
+  const y = await yForMinute(grid, at(11, 20));
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 2);
+  // The class shows the press was handled and rendered.
+  await expect(day).toHaveClass(/is-creating-task/);
+  await expect(placeholder).toHaveCount(0);
+
+  const toY = await yForMinute(grid, at(12, 25), false);
+  await page.mouse.move(x, toY, { steps: 4 });
+  await expect(placeholder).toHaveCSS('grid-row-end', 'span 15');
+  await expect(placeholder.locator('.msg')).toHaveCount(0);
+});
+
+test('a drag while a new block is open draws the next one', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+  const placeholder = day.locator('create-task-placeholder');
+
+  await dragOnGrid(page, grid, at(10, 5), at(10, 55));
+  await page.mouse.up();
+  await expect(placeholder.getByRole('combobox')).toBeFocused();
+
+  await dragOnGrid(page, grid, at(14, 5), at(15, 25));
+  await expect(placeholder).toHaveCSS('grid-row-start', String(rowOfHour(14)));
+  await expect(placeholder).toHaveCSS('grid-row-end', 'span 18');
+  await page.mouse.up();
+
+  const input = placeholder.getByRole('combobox');
+  await expect(input).toBeFocused();
+  await input.fill('Second block');
+  await input.press('Enter');
+  const saved = day.locator('schedule-event').filter({ hasText: 'Second block' });
+  await expect(saved).toHaveCSS('grid-row-start', String(rowOfHour(14)));
+  await expect(saved).toHaveCSS('grid-row-end', 'span 18');
+});
+
+test('a click beside an open new block only closes it', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+  const placeholder = day.locator('create-task-placeholder');
+  const x = await dayColumnX(grid);
+
+  await page.mouse.click(x, await yForMinute(grid, at(11, 20)));
+  await expect(placeholder.getByRole('combobox')).toBeFocused();
+
+  // Held like a person's click, so the app renders between press and release.
+  await page.mouse.click(x, await yForMinute(grid, at(14, 20)), { delay: 100 });
+  await expect(placeholder).toHaveCount(0);
+  await afterNextRender(page);
+  await expect(placeholder).toHaveCount(0);
+});
+
+test('Escape drops a block while it is drawn', async ({ page, workViewPage }) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+  const placeholder = day.locator('create-task-placeholder');
+
+  await dragOnGrid(page, grid, at(14, 5), at(15, 25));
+  await expect(placeholder).toHaveCSS('grid-row-end', 'span 18');
+  await page.keyboard.press('Escape');
+  await expect(placeholder).toHaveCount(0);
+
+  await page.mouse.up();
+  await afterNextRender(page);
+  await expect(placeholder).toHaveCount(0);
 });
