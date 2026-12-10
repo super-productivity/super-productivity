@@ -133,26 +133,30 @@ test.describe('Schedule page: task panel', () => {
     await expect(card).toBeVisible();
   });
 
-  test('a task opened from the panel leads back to the panel', async ({
+  test('a task opened from the panel leads back to the panel as it was', async ({
     page,
     workViewPage,
   }) => {
     await workViewPage.waitForTaskList();
     await workViewPage.addTask('Open me from the panel');
+    await workViewPage.addTask('Searched away');
     await page.goto('/#/schedule');
     await openTaskPanel(page);
+    const panel = page.locator('schedule-task-panel');
+    await panel.getByRole('searchbox').fill('open me');
+    await expect(panel.locator('planner-task')).toHaveCount(1);
 
-    await page
-      .locator('schedule-task-panel planner-task')
-      .filter({ hasText: 'Open me from the panel' })
-      .click();
+    await panel.locator('planner-task').click();
     const details = page.locator('task-detail-panel');
     await expect(details).toContainText('Open me from the panel');
-    await expect(page.locator('schedule-task-panel')).toHaveCount(0);
+    await expect(panel).toHaveCount(0);
 
     await details.getByRole('button', { name: 'Back to the task list' }).click();
-    await expect(page.locator('schedule-task-panel')).toBeVisible();
+    await expect(panel).toBeVisible();
     await expect(details).toHaveCount(0);
+    await expect(panel.getByRole('searchbox')).toHaveValue('open me');
+    await expect(panel.locator('planner-task')).toHaveCount(1);
+    await expect(panel.locator('planner-task')).toContainText('Open me from the panel');
   });
 
   test('a task opened from the schedule itself has no way back to the panel', async ({
