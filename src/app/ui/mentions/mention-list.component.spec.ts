@@ -401,6 +401,9 @@ describe('MentionListComponent', () => {
     it('should keep a list wider than the screen inside both edges', () => {
       const { left, width } = positionList(436);
 
+      // the stub assumes the stylesheet caps the width
+      expect(getComputedStyle(component.list.nativeElement).maxWidth).not.toBe('none');
+
       expect(left).toBeGreaterThanOrEqual(8);
       expect(left + width).toBeLessThanOrEqual(VIEWPORT_WIDTH - 8);
     });
