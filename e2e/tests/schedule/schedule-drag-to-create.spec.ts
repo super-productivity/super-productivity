@@ -244,3 +244,21 @@ test('Escape drops a block while it is drawn', async ({ page, workViewPage }) =>
   await afterNextRender(page);
   await expect(placeholder).toHaveCount(0);
 });
+
+test('the block being drawn follows the wheel', async ({ page, workViewPage }) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+  const placeholder = day.locator('create-task-placeholder');
+
+  await dragOnGrid(page, grid, at(10, 5), at(10, 55));
+  await expect(placeholder).toHaveCSS('grid-row-end', 'span 12');
+  // The grid scrolls up under the held pointer, which then points at a later time.
+  await page.mouse.wheel(0, 300);
+  await expect
+    .poll(async () =>
+      placeholder.evaluate((el) =>
+        Number.parseInt(getComputedStyle(el).gridRowEnd.replace('span ', ''), 10),
+      ),
+    )
+    .toBeGreaterThan(12);
+});
