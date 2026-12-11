@@ -145,9 +145,10 @@ Instead:
    only to its person: whoever opens it first gets the account.
 
 Accounts on such a server have a name (2–32 lowercase letters, digits, `.`, `_`,
-`-`) instead of an email address; the name is stored in the `email` column. The
+`-`, with at least one letter) instead of an email address; the name is stored in the `email` column. The
 owner is the oldest account; if it is deleted, the next-oldest account becomes the
-owner.
+owner and can create invites. The setup code and passkey challenges live in
+memory, so run a single server instance.
 
 **Lost passkey.** There is no email to send a recovery link to, so the operator
 creates one on the server and hands it over:
@@ -600,7 +601,7 @@ The server includes scripts for administrative tasks. These use the configured d
 npm run delete-user -- user@example.com
 
 # Print a one-time passkey recovery link (servers without SMTP)
-npm run passkey-recovery-link -- <name|email|id>
+npm run passkey-recovery-link -- <name|email>   # or: --id <id>
 
 # Clear sync data (preserves account)
 npm run clear-data -- user@example.com

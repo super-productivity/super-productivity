@@ -223,7 +223,16 @@ describe('server without SMTP: owner setup and invites (real routes and SQL)', (
     });
 
     it('rejects names that could be an email address', async () => {
-      for (const name of ['me@example.com', 'a', 'Has Space', '-dash', 'x'.repeat(33)]) {
+      // '1' would read as a user id in operator tools (the recovery script).
+      for (const name of [
+        'me@example.com',
+        'a',
+        'Has Space',
+        '-dash',
+        'x'.repeat(33),
+        '1',
+        '42',
+      ]) {
         const res = await post('/setup/passkey/options', { code, name });
         expect(res.statusCode).toBe(400);
       }
@@ -339,6 +348,25 @@ describe('server without SMTP: owner setup and invites (real routes and SQL)', (
     });
   });
 
+  describe('enrollment challenges', () => {
+    it('keeps owner setup and invite sign-up in separate challenge slots', async () => {
+      const passkey = await import('../src/passkey');
+      const owner = await setUp();
+      const invite = await newInvite(owner);
+      await post('/invites/passkey/options', { invite, name: 'friend' });
+      await redeem(invite, 'friend');
+      const flows = (calls: unknown[][]) => calls.map((call) => call[0]);
+      expect(flows(vi.mocked(passkey.generateEnrollmentOptions).mock.calls)).toEqual(
+        expect.arrayContaining(['owner-setup', 'invite']),
+      );
+      const verifyCalls = vi.mocked(passkey.verifyEnrollment).mock.calls;
+      expect(verifyCalls.slice(-2).map((call) => call.slice(0, 2))).toEqual([
+        ['owner-setup', 'owner'],
+        ['invite', 'friend'],
+      ]);
+    });
+  });
+
   describe('email flows', () => {
     it.each([
       ['/register/passkey/options', { email: 'a@b.test' }],
@@ -354,5 +382,26 @@ describe('server without SMTP: owner setup and invites (real routes and SQL)', (
       });
       expect((await db.query('SELECT id FROM users')).rows).toHaveLength(0);
     });
+  });
+
+  it('leaves email registration open and mounts no setup routes with SMTP', async () => {
+    const smtpApp = Fastify();
+    await smtpApp.register(rateLimit, { max: 500, timeWindow: '15 minutes' });
+    await smtpApp.register(apiRoutes, { prefix: '/api', requireTermsConsent: false });
+    await smtpApp.ready();
+    try {
+      const options = await smtpApp.inject({
+        method: 'POST',
+        url: '/api/register/passkey/options',
+        payload: { email: 'a@b.test' },
+      });
+      expect(options.statusCode).toBe(200);
+      expect((await smtpApp.inject('/api/setup/status')).statusCode).toBe(404);
+      expect(
+        (await smtpApp.inject({ method: 'POST', url: '/api/invites' })).statusCode,
+      ).toBe(404);
+    } finally {
+      await smtpApp.close();
+    }
   });
 });

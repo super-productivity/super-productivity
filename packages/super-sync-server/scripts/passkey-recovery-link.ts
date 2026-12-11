@@ -4,8 +4,9 @@
  * carry: it opens the normal /recover-passkey page, which replaces the
  * account's passkeys and signs out every device. Valid for 1 hour, once.
  *
- *   npm run passkey-recovery-link -- <name|email|id>             (source checkout)
- *   node dist/scripts/passkey-recovery-link.js <name|email|id>   (Docker image)
+ *   npm run passkey-recovery-link -- <name|email>             (source checkout)
+ *   node dist/scripts/passkey-recovery-link.js <name|email>   (Docker image)
+ *   ... --id <id> instead of a name looks the account up by id
  *
  * The link is a credential for the account: give it only to its owner, over a
  * channel you trust. It goes to stdout only, never to the server log.
@@ -17,32 +18,35 @@ import { loadConfigFromEnv } from '../src/config';
 
 const RECOVERY_LINK_TTL_MS = 60 * 60 * 1000;
 
-const findUser = async (arg: string): Promise<{ id: number } | null> => {
-  const asId = Number(arg);
-  if (Number.isInteger(asId) && asId > 0) {
-    const byId = await prisma.user.findUnique({
-      where: { id: asId },
-      select: { id: true },
-    });
-    if (byId) return byId;
+// By name or email; by id only with --id, so a name never resolves to another
+// account's id.
+const findUser = async (
+  args: string[],
+): Promise<{ id: number; email: string } | null> => {
+  const select = { id: true, email: true };
+  if (args[0] === '--id') {
+    const id = Number(args[1]);
+    if (!Number.isInteger(id) || id <= 0) return null;
+    return prisma.user.findUnique({ where: { id }, select });
   }
   return prisma.user.findUnique({
-    where: { email: arg.trim().toLowerCase() },
-    select: { id: true },
+    where: { email: args[0].trim().toLowerCase() },
+    select,
   });
 };
 
 const main = async (): Promise<void> => {
-  const arg = process.argv[2];
+  const args = process.argv.slice(2);
+  const arg = args[0];
   if (!arg || arg === '--help' || arg === '-h') {
-    console.error('Usage: npm run passkey-recovery-link -- <name|email|id>');
+    console.error('Usage: npm run passkey-recovery-link -- <name|email> | --id <id>');
     process.exit(arg ? 0 : 1);
   }
   const { publicUrl } = loadConfigFromEnv();
   try {
-    const user = await findUser(arg);
+    const user = await findUser(args);
     if (!user) {
-      console.error(`No account found for "${arg}".`);
+      console.error(`No account found for "${args.join(' ')}".`);
       process.exitCode = 1;
       return;
     }
@@ -59,7 +63,10 @@ const main = async (): Promise<void> => {
       process.exitCode = 1;
       return;
     }
-    console.log(`Passkey recovery link for account ${user.id} (valid 1 hour, once):`);
+    // The operator checks this is the person asking before handing it over.
+    console.log(
+      `Passkey recovery link for "${user.email}" (id ${user.id}), valid 1 hour, once:`,
+    );
     console.log(`${publicUrl}/recover-passkey?token=${token}`);
   } finally {
     await disconnectDb();

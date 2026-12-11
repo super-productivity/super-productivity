@@ -32,9 +32,11 @@ const CHALLENGE_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
 const RECOVERY_TOKEN_EXPIRY_MS = 60 * 60 * 1000; // 1 hour
 const REGISTRATION_SUCCESS_MESSAGE =
   'Registration successful. Please check your email to verify your account.';
-// 'enrollment': a passkey for an account created without email (owner setup,
-// invite), keyed by account name, which never contains '@'.
-type ChallengeCeremony = 'registration' | 'authentication' | 'recovery' | 'enrollment';
+// 'owner-setup' / 'invite': a passkey for an account created without email,
+// keyed by account name (never contains '@'). Separate slots, so a challenge
+// from one flow can never complete the other.
+export type EnrollmentFlow = 'owner-setup' | 'invite';
+type ChallengeCeremony = 'registration' | 'authentication' | 'recovery' | EnrollmentFlow;
 
 // WebAuthn configuration from environment
 const getWebAuthnConfig = (): { rpName: string; rpID: string; origin: string } => {
@@ -206,6 +208,7 @@ const verifyNewCredential = async (
  * email (owner setup, invite). The caller authorizes the request first.
  */
 export const generateEnrollmentOptions = async (
+  flow: EnrollmentFlow,
   accountName: string,
 ): Promise<PublicKeyCredentialCreationOptionsJSON> => {
   const { rpName, rpID } = getWebAuthnConfig();
@@ -221,16 +224,16 @@ export const generateEnrollmentOptions = async (
     },
     attestationType: 'none',
   });
-  storeChallenge('enrollment', accountName, options.challenge);
+  storeChallenge(flow, accountName, options.challenge);
   return options;
 };
 
 /** Verifies the passkey created for `generateEnrollmentOptions`; stores nothing. */
 export const verifyEnrollment = (
+  flow: EnrollmentFlow,
   accountName: string,
   credential: RegistrationResponseJSON,
-): Promise<VerifiedNewPasskey> =>
-  verifyNewCredential('enrollment', accountName, credential);
+): Promise<VerifiedNewPasskey> => verifyNewCredential(flow, accountName, credential);
 
 interface RegistrationExtras {
   termsAcceptedAt?: number;

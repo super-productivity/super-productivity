@@ -18,8 +18,11 @@ import { getDefaultStorageQuotaBytes } from '../sync/services/storage-quota.serv
 
 type Tx = Prisma.TransactionClient;
 
-/** Lowercase letters, digits, '.', '_' and '-'; 2 to 32 characters; never an '@'. */
-export const ACCOUNT_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]{1,31}$/;
+/**
+ * Lowercase letters, digits, '.', '_' and '-'; 2 to 32 characters; at least one
+ * letter, so a name is never read as a user id; never an '@'.
+ */
+export const ACCOUNT_NAME_PATTERN = /^(?=[^a-z]*[a-z])[a-z0-9][a-z0-9._-]{1,31}$/;
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const MAX_ACTIVE_INVITES = 20;

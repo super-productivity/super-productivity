@@ -37,7 +37,7 @@ import {
 
 const TERMS_REQUIRED_MESSAGE = 'You must accept the linked legal documents to register';
 const ERRORS = {
-  name: 'Use 2 to 32 lowercase letters, digits, dots, dashes or underscores.',
+  name: 'Use 2 to 32 lowercase letters, digits, dots, dashes or underscores, with a letter.',
   setupCode: 'The setup code is wrong or expired. Restart the server for a new one.',
   hasOwner: 'This server already has an owner. Log in instead.',
   invite: 'This invite link is invalid, expired or already used.',
@@ -78,6 +78,17 @@ const validationError = (issues: z.core.$ZodIssue[]) => {
         : 'Validation failed',
   };
 };
+
+// Only the passkey module's own messages reach the client.
+const ENROLLMENT_ERRORS = new Set([
+  'Challenge expired or not found. Please try again.',
+  'Passkey verification failed. Please try again.',
+  'Passkey verification failed',
+]);
+const enrollmentError = (err: unknown): string =>
+  err instanceof Error && ENROLLMENT_ERRORS.has(err.message)
+    ? err.message
+    : 'Passkey registration failed. Please try again.';
 
 const signedIn = (account: CreatedAccount) => ({
   token: signAccountToken(account.userId, account.name, account.tokenVersion),
@@ -140,7 +151,7 @@ export const privateInstallRoutes = async (
       Logger.warn('Owner setup refused: wrong or expired setup code');
       return reply.code(403).send({ error: ERRORS.setupCode });
     }
-    return reply.send(await generateEnrollmentOptions(body.data.name));
+    return reply.send(await generateEnrollmentOptions('owner-setup', body.data.name));
   });
 
   fastify.post('/setup/passkey/verify', { config: SETUP_LIMIT }, async (req, reply) => {
@@ -153,11 +164,12 @@ export const privateInstallRoutes = async (
     let passkey;
     try {
       passkey = await verifyEnrollment(
+        'owner-setup',
         body.data.name,
         body.data.credential as unknown as RegistrationResponseJSON,
       );
     } catch (err) {
-      return reply.code(400).send({ error: (err as Error).message });
+      return reply.code(400).send({ error: enrollmentError(err) });
     }
     const owner = await createOwnerAccount(body.data.name, passkey);
     if (!owner) return reply.code(409).send({ error: ERRORS.hasOwner });
@@ -179,7 +191,7 @@ export const privateInstallRoutes = async (
       if (await isAccountNameTaken(body.data.name)) {
         return reply.code(409).send({ error: new AccountNameTakenError().message });
       }
-      return reply.send(await generateEnrollmentOptions(body.data.name));
+      return reply.send(await generateEnrollmentOptions('invite', body.data.name));
     },
   );
 
@@ -192,11 +204,12 @@ export const privateInstallRoutes = async (
       let passkey;
       try {
         passkey = await verifyEnrollment(
+          'invite',
           body.data.name,
           body.data.credential as unknown as RegistrationResponseJSON,
         );
       } catch (err) {
-        return reply.code(400).send({ error: (err as Error).message });
+        return reply.code(400).send({ error: enrollmentError(err) });
       }
       try {
         const account = await redeemInvite(
