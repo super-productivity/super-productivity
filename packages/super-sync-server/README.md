@@ -332,7 +332,7 @@ SUPERSYNC_DOMAIN=sync.example.com docker compose up -d
 ```
 
 Without `SUPERSYNC_DOMAIN` it answers on `https://localhost` only. It needs Docker
-Compose v2 (`docker compose`). HTTPS is always on (see [HTTPS certificates](#https-certificates)).
+Compose v2 (tested with 5.7.1). HTTPS is always on (see [HTTPS certificates](#https-certificates)).
 Everything else has a default:
 
 - **Secrets are generated on first start.** A one-shot `secrets` service writes
@@ -373,12 +373,13 @@ The stack picks the certificate from `SUPERSYNC_DOMAIN` (the one-shot
   own certificate authority, created on first start. This applies
   to IP addresses, names without a dot (`nas`), and names ending in `.local`,
   `.lan`, `.home`, `.home.arpa`, `.internal`, `.intranet`, `.private`, `.corp`,
-  `.localhost`, `.test`, `.example` or `.invalid`, none of which can get a public
+  `.localdomain`, `.localhost`, `.test`, `.example` or `.invalid`, none of which can get a public
   certificate. Every device that syncs must trust the root certificate once.
 
 If a public-looking name is not reachable from the internet (split DNS, VPN-only
-hosts such as Tailscale's `*.ts.net`), Let's Encrypt cannot verify it. Set
-`SUPERSYNC_TLS=internal` to use the own certificate authority instead.
+hosts such as Tailscale's `*.ts.net`, router names such as `fritz.box`), Let's
+Encrypt cannot verify it. Set `SUPERSYNC_TLS=internal` to use the own
+certificate authority instead.
 
 **Trusting the root certificate.** Open `http://<SUPERSYNC_DOMAIN>/ca` on each
 device. The page offers `supersync-ca.crt` and shows its SHA-256 fingerprint. It is served
@@ -402,10 +403,10 @@ sign-in pages open in your browser and still need it.
 
 **Passkeys** need a trusted certificate: browsers do not offer them on a page
 with a certificate warning. They also need a name, because browsers never accept
-an IP address as a passkey domain. Prefer a hostname (your router's DNS name or
-the device's `.local` name) over an IP address: with an IP, only email sign-in
-is left, which needs SMTP. Passkeys are bound to `SUPERSYNC_DOMAIN`; changing it
-later makes existing ones unusable.
+an IP address as a passkey domain. Use a hostname from your router's DNS: with an
+IP address only email sign-in is left, which needs SMTP, and many Android versions
+do not resolve `.local` names in apps. Passkeys are bound to `SUPERSYNC_DOMAIN`;
+changing it later makes existing ones unusable.
 
 **The root is valid only for `SUPERSYNC_DOMAIN`.** It carries X.509 name
 constraints, so Chrome, Chromium, the desktop app and OpenSSL-based tools reject
@@ -422,7 +423,7 @@ keeps it, so trusted devices keep working.
 
 On ports other than 80/443, add the port to the page's address
 (`http://nas.lan:8080/ca`). After the first HTTPS visit, browsers switch that
-address to HTTPS on the same port, which fails; use `https://nas.lan:8443/ca`
+address to HTTPS on the same port (the server sends HSTS), which fails; use `https://nas.lan:8443/ca`
 then.
 
 ### Manual Setup (Development)

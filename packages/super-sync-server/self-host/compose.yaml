@@ -8,8 +8,8 @@
 # is enough to try it out. A public domain gets a Let's Encrypt certificate; a
 # home-network name or IP address (nas.lan, 192.168.1.20) gets one from this
 # server's own CA, whose root each device trusts once via http://<domain>/ca.
-# Settings can also go in a `.env` file next to this one. Requires Docker
-# Compose v2 (`docker compose`).
+# Settings can also go in a `.env` file next to this one. Requires a current
+# Docker Compose v2 (tested with 5.7.1).
 #
 # Secrets are generated on first start and kept in the stack's volumes:
 # - the Postgres password in `db-secrets` (written by the one-shot `secrets`
@@ -220,7 +220,7 @@ services:
         	*) return 0 ;;
         	esac
         	case "$${1##*.}" in
-        	localhost | local | lan | home | internal | intranet | private | corp | arpa | test | example | invalid) return 0 ;;
+        	localhost | localdomain | local | lan | home | internal | intranet | private | corp | arpa | test | example | invalid) return 0 ;;
         	esac
         	return 1
         }
@@ -324,14 +324,16 @@ services:
         domain=$$(printf '%s' "$$SUPERSYNC_DOMAIN" | tr 'A-Z' 'a-z')
         domain=$${domain%.}
         mode=$$(cat /data/supersync/tls-mode)
-        export SUPERSYNC_TLS_MODE="$$mode"
+
+        public_url=$${SUPERSYNC_PUBLIC_URL%/}
 
         # Same proxy, header and log-redaction rules as ../Caddyfile (the
         # WebSocket JWT travels in `?token=`, so logged query strings are
         # replaced). Written here rather than as a Compose config, because
         # Compose recreates a container when its command changes, but not when a
-        # config's content does.
-        cat > /etc/caddy/Caddyfile <<'CADDYFILE'
+        # config's content does. The @...@ markers are filled in below, so the
+        # file also works for `caddy reload` and `caddy adapt`.
+        cat > /etc/caddy/Caddyfile.new <<'CADDYFILE'
         {
         	log default {
         		format filter {
@@ -345,7 +347,7 @@ services:
         	skip_install_trust
         	# Clients send no SNI for an IP address, and behind Docker's port mapping
         	# Caddy sees its container address, so it would find no certificate.
-        	default_sni ${SUPERSYNC_DOMAIN:-localhost}
+        	default_sni @DOMAIN@
         }
 
         # public: Caddy's automatic HTTPS (Let's Encrypt, ZeroSSL), as hosted.
@@ -376,18 +378,24 @@ services:
         (http-public) {
         }
         (http-internal) {
-        	http://${SUPERSYNC_DOMAIN:-localhost} {
+        	http://@DOMAIN@ {
+        		header {
+        			X-Content-Type-Options nosniff
+        			X-Frame-Options DENY
+        			Referrer-Policy no-referrer
+        			-Server
+        		}
         		import ca-internal
         		handle {
-        			redir ${PUBLIC_URL:-https://${SUPERSYNC_DOMAIN:-localhost}}{uri} 308
+        			redir @PUBLIC_URL@{uri} 308
         		}
         	}
         }
-        import http-{$$SUPERSYNC_TLS_MODE}
+        import http-@MODE@
 
-        ${SUPERSYNC_DOMAIN:-localhost} {
-        	import tls-{$$SUPERSYNC_TLS_MODE}
-        	import ca-{$$SUPERSYNC_TLS_MODE}
+        @DOMAIN@ {
+        	import tls-@MODE@
+        	import ca-@MODE@
         	reverse_proxy supersync:1900 {
         		transport http {
         			dial_timeout 10s
@@ -411,6 +419,9 @@ services:
         	}
         }
         CADDYFILE
+        sed -e "s|@MODE@|$$mode|g" -e "s|@DOMAIN@|$$domain|g" -e "s|@PUBLIC_URL@|$$public_url|g" \
+        	/etc/caddy/Caddyfile.new > /etc/caddy/Caddyfile
+        rm /etc/caddy/Caddyfile.new
 
         case "$$domain" in
         *:*) is_ip=1 ;;
@@ -479,13 +490,14 @@ services:
 
         if [ "$$mode" = internal ]; then
         	echo "TLS: $$domain uses this server's own certificate authority."
-        	publish_ca &
+        	(publish_ca &)
         else
         	echo "TLS: $$domain gets a Let's Encrypt certificate; ports 80 and 443 must be reachable from the internet."
         fi
         exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     environment:
       - SUPERSYNC_DOMAIN=${SUPERSYNC_DOMAIN:-localhost}
+      - SUPERSYNC_PUBLIC_URL=${PUBLIC_URL:-https://${SUPERSYNC_DOMAIN:-localhost}}
       - SUPERSYNC_HTTP_PORT=${SUPERSYNC_HTTP_PORT:-80}
       # Unused by the script, but a change recreates Caddy, which then reads
       # the mode tls-setup chose anew.
@@ -508,7 +520,8 @@ services:
       - ALL
     cap_add:
       - NET_BIND_SERVICE
-    # Reaps the start script's background job that publishes the root certificate.
+    # Reaps the start script's background job that publishes the root certificate
+    # (started as `(publish_ca &)`, so it is not left to caddy).
     init: true
     mem_limit: ${CADDY_MEM_LIMIT:-128m}
     depends_on:
