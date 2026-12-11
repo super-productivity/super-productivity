@@ -540,6 +540,8 @@ test.describe('@supersync Archive Conflict Resolution', () => {
           .getByRole('button', { name: 'Restore task from archive' })
           .click();
         await clientA.page.getByRole('button', { name: 'Do it!' }).click();
+        await expect(clientA.page.locator('dialog-confirm')).toHaveCount(0);
+        await clientA.page.goto('/#/tag/TODAY/tasks');
         await waitForTask(clientA.page, names.T2);
 
         await clientA.page.evaluate(

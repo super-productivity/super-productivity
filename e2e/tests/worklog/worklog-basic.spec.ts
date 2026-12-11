@@ -133,6 +133,11 @@ test.describe('Worklog', () => {
       });
     await expect(worklogRow.locator('td.worked .value-wrapper')).toHaveText('0:30');
     await page.locator('dialog-confirm [e2e="confirmBtn"]').click();
+    await expect(page.locator('dialog-confirm')).toHaveCount(0);
+    await expect(worklogRow.locator('td.actions button')).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/tag\/TODAY\/history/);
+    await page.goto('/#/tag/TODAY/tasks');
+    await workViewPage.waitForTaskList();
     await expect(taskPage.getUndoneTasks().filter({ hasText: taskName })).toBeVisible();
     await expect(task.locator('.time-val').first()).toHaveText('30m');
   });

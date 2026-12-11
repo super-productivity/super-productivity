@@ -244,6 +244,8 @@ test('@supersync preserves mixed priority encodings through import, both sync di
         .getByRole('button', { name: 'Restore task from archive' })
         .click();
       await a.page.getByRole('button', { name: 'Do it!' }).click();
+      await expect(a.page.locator('dialog-confirm')).toHaveCount(0);
+      await a.page.goto('/#/tag/TODAY/tasks');
       await waitForTask(a.page, `Priority ${i}`);
     }
     await a.sync.syncAndWait();

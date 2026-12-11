@@ -111,6 +111,8 @@ test.describe('@webdav overlapping bulk archive recovery (#10102)', () => {
           const row = local.page.locator('.task-summary-table tr', { hasText: title });
           await row.getByRole('button', { name: 'Restore task from archive' }).click();
           await local.page.getByRole('button', { name: 'Do it!' }).click();
+          await expect(local.page.locator('dialog-confirm')).toHaveCount(0);
+          await local.page.goto('/#/tag/TODAY/tasks');
           await expect(local.page.locator('task', { hasText: title })).toBeVisible();
         }
         await archiveTasks(local.page, titles);
