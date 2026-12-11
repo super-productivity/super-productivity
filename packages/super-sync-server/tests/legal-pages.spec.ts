@@ -283,6 +283,27 @@ describe('legal pages', () => {
       expect(index).not.toContain('OPTIONAL:');
     });
 
+    it('links the web app only when the bundled image ships it', async () => {
+      const { createServer } = await importServer();
+      const appDir = path.join(PUBLIC_DIR, 'app');
+      // A leftover copy would make the first assertion pass for the wrong reason.
+      expect(fs.existsSync(appDir)).toBe(false);
+
+      createServer({ dataDir: makeDataDir() });
+      expect(fs.readFileSync(INDEX_OUTPUT, 'utf-8')).not.toContain('href="/app/"');
+
+      fs.mkdirSync(appDir);
+      try {
+        fs.writeFileSync(path.join(appDir, 'index.html'), '<!doctype html>');
+        createServer({ dataDir: makeDataDir() });
+        const index = fs.readFileSync(INDEX_OUTPUT, 'utf-8');
+        expect(index).toContain('href="/app/"');
+        expect(index).not.toContain('OPTIONAL:');
+      } finally {
+        fs.rmSync(appDir, { recursive: true, force: true });
+      }
+    });
+
     it('renders the controller and keeps the consent notice when configured', async () => {
       setFullPrivacyEnv();
       const { createServer } = await importServer();

@@ -1,0 +1,279 @@
+# SuperSync self-host stack: one file, no required settings.
+#
+#   mkdir supersync && cd supersync
+#   curl -fsSLO https://raw.githubusercontent.com/super-productivity/super-productivity/master/packages/super-sync-server/self-host/compose.yaml
+#   SUPERSYNC_DOMAIN=sync.example.com docker compose up -d
+#
+# Without SUPERSYNC_DOMAIN the server answers on https://localhost only, which
+# is enough to try it out. Settings can also go in a `.env` file next to this
+# one. Requires Docker Compose 2.23.1 or newer (for the inline Caddyfile) and a
+# 64-bit host (amd64 or arm64; 32-bit Raspberry Pi OS is not supported).
+#
+# Without SMTP_HOST the server is a private install: its log prints a one-time
+# owner setup code (`docker compose logs supersync`) and the owner invites
+# everyone else. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and SMTP_FROM for
+# email sign-up instead.
+#
+# Secrets are generated on first start and kept in the stack's volumes:
+# - the Postgres password in `db-secrets` (written by the one-shot `secrets`
+#   service, read via files; it never appears in an environment variable you set),
+# - the JWT signing key in `supersync-data` (file `jwt-secret`, mode 0600).
+# Set JWT_SECRET yourself only to share one key between several servers.
+# Back up all volumes together: a database without its `db-secrets` volume
+# cannot be opened by a fresh stack (the `secrets` service then stops with an
+# explanation instead of generating a password that would not match).
+#
+# This file is separate from ../docker-compose.yml, the hosted service's stack
+# driven by scripts/deploy.sh. Nothing here has a fixed container name, network
+# name or host port other than 80/443 (see SUPERSYNC_HTTP_PORT /
+# SUPERSYNC_HTTPS_PORT), so several stacks can run side by side in different
+# directories.
+
+x-logging: &default-logging
+  driver: 'json-file'
+  options:
+    max-size: '10m'
+    max-file: '3'
+
+services:
+  # Generates the Postgres password once and hands each consumer a copy only it
+  # can read (SuperSync runs as uid 1001). Runs on every `up` (idempotent) and exits. Uses the Postgres image
+  # so the stack pulls nothing extra.
+  secrets:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -eu
+        umask 077
+        master=/secrets/.db-password
+        if [ ! -s "$$master" ]; then
+          if [ -e /var/lib/postgresql/data/PG_VERSION ]; then
+            echo "ERROR: the database volume is already initialized, but the db-secrets volume holding its password is missing or empty." >&2
+            echo "Restore the db-secrets volume from your backup. A new password would not match the database." >&2
+            exit 1
+          fi
+          od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$$master.tmp"
+          [ -s "$$master.tmp" ] || { echo "ERROR: could not generate a password." >&2; exit 1; }
+          mv "$$master.tmp" "$$master"
+          echo "Generated a new database password."
+        fi
+        # The postgres user's uid differs between the Alpine (70) and Debian
+        # (999) images; this service runs the same image as the database.
+        pg_uid=$$(id -u postgres)
+        install -d -o "$$pg_uid" -g "$$pg_uid" -m 0700 /secrets/postgres
+        install -o "$$pg_uid" -g "$$pg_uid" -m 0400 "$$master" /secrets/postgres/db-password
+        install -d -o 1001 -g 1001 -m 0700 /secrets/supersync
+        install -o 1001 -g 1001 -m 0400 "$$master" /secrets/supersync/db-password
+    volumes:
+      - db-secrets:/secrets
+      - postgres-data:/var/lib/postgresql/data:ro
+    network_mode: none
+    restart: 'no'
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      # chown the copies to the postgres and supersync (1001) users, and
+      # read/replace them later although they no longer belong to root.
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+    logging: *default-logging
+
+  supersync:
+    image: ${SUPERSYNC_IMAGE:-ghcr.io/super-productivity/supersync:latest}
+    restart: unless-stopped
+    environment:
+      - PUBLIC_URL=${PUBLIC_URL:-https://${SUPERSYNC_DOMAIN:-localhost}}
+      # No password here: the server reads it from DATABASE_PASSWORD_FILE. For
+      # admin commands use: docker compose exec supersync sh scripts/with-db-password.sh <cmd>
+      - DATABASE_URL=postgresql://supersync@postgres:5432/supersync?connection_limit=10&pool_timeout=10
+      - DATABASE_PASSWORD_FILE=/run/supersync-secrets/supersync/db-password
+      - REQUIRE_DATABASE_POOL_LIMITS=true
+      # No deploy script here: the server applies pending migrations on start.
+      - RUN_MIGRATIONS_ON_STARTUP=true
+      - MIGRATE_RECOVERY_RUNTIME=compose
+      # Empty = use (or create) $DATA_DIR/jwt-secret.
+      - JWT_SECRET=${JWT_SECRET:-}
+      - JWT_SECRET_AUTOGENERATE=true
+      # Passkey RP ID and origin follow PUBLIC_URL unless set.
+      - WEBAUTHN_RP_ID=${WEBAUTHN_RP_ID:-}
+      - WEBAUTHN_ORIGIN=${WEBAUTHN_ORIGIN:-}
+      - WEBAUTHN_RP_NAME=${WEBAUTHN_RP_NAME:-}
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://app.super-productivity.com}
+      - TRUST_PROXY=${TRUST_PROXY:-}
+      - ALLOWED_EMAILS=${ALLOWED_EMAILS:-}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_SECURE=${SMTP_SECURE:-false}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASS=${SMTP_PASS:-}
+      - SMTP_FROM=${SMTP_FROM:-}
+      # Keep V8's heap well below mem_limit so GC runs before the cgroup OOM kill.
+      - NODE_OPTIONS=--max-old-space-size=${SUPERSYNC_MAX_OLD_SPACE_MB:-256}
+    volumes:
+      - supersync-data:/app/data
+      - db-secrets:/run/supersync-secrets:ro
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    # The image's HEALTHCHECK probes http://localhost:1900/health.
+    # See ../docker-compose.yml for why init and cap_drop matter. Unlike the
+    # hosted stack this sets no `nofile` ulimit: a few users stay far below the
+    # default, and hosts with a lower hard limit (LXC, rootless Docker) refuse to
+    # start a container that asks for 65535.
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # Measured idle: ~60–90 MiB (#10660). Fits a 2 GB Raspberry Pi / NAS with
+    # Postgres and Caddy; raise together with SUPERSYNC_MAX_OLD_SPACE_MB.
+    mem_limit: ${SUPERSYNC_MEM_LIMIT:-384m}
+    networks:
+      - internal
+    logging: *default-logging
+
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=supersync
+      - POSTGRES_DB=supersync
+      # Read once, when the database is first initialized.
+      - POSTGRES_PASSWORD_FILE=/run/supersync-secrets/postgres/db-password
+    # Sized for a small host (measured idle: ~70–80 MiB, #10660). The hosted
+    # stack's values in ../docker-compose.yml assume a 1.5g cap; these fit
+    # mem_limit below. max_connections leaves room above the app's
+    # connection_limit=10 for migrations, the cleanup job and psql.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - effective_cache_size=192MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - max_connections=30
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - idle_in_transaction_session_timeout=300000
+      - -c
+      - wal_compression=on
+      - -c
+      - huge_pages=off
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - db-secrets:/run/supersync-secrets:ro
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >
+          pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" &&
+          psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c "SELECT 1" > /dev/null 2>&1
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    # Reaps orphaned healthcheck processes so the postmaster never mistakes one
+    # for a crashed backend (#9695, see ../docker-compose.yml).
+    init: true
+    stop_grace_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${POSTGRES_MEM_LIMIT:-256m}
+    networks:
+      - internal
+    logging: *default-logging
+
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2.11-alpine}
+    restart: unless-stopped
+    ports:
+      - '${SUPERSYNC_HTTP_PORT:-80}:80'
+      - '${SUPERSYNC_HTTPS_PORT:-443}:443'
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      # 127.0.0.1, not localhost: busybox wget tries ::1 first (see ../Caddyfile).
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:2019/config/']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    mem_limit: ${CADDY_MEM_LIMIT:-128m}
+    depends_on:
+      - supersync
+    networks:
+      - internal
+    logging: *default-logging
+
+# Same proxy and log-redaction rules as ../Caddyfile (the WebSocket JWT travels
+# in `?token=`, so logged query strings are replaced). `$$` is a literal `$`.
+configs:
+  caddyfile:
+    content: |
+      {
+      	log default {
+      		format filter {
+      			wrap json
+      			request>uri regexp "[?].*$$" "?REDACTED"
+      			request>headers>Referer delete
+      		}
+      	}
+      }
+
+      ${SUPERSYNC_DOMAIN:-localhost} {
+      	reverse_proxy supersync:1900 {
+      		transport http {
+      			dial_timeout 10s
+      			response_header_timeout 85s
+      		}
+      	}
+      	header {
+      		X-Content-Type-Options nosniff
+      		X-Frame-Options DENY
+      		Referrer-Policy no-referrer
+      		-Server
+      	}
+      	encode gzip zstd
+      	log {
+      		output stdout
+      		format filter {
+      			wrap console
+      			request>uri regexp "[?].*$$" "?REDACTED"
+      			request>headers>Referer delete
+      		}
+      	}
+      }
+
+volumes:
+  supersync-data:
+  postgres-data:
+  db-secrets:
+  caddy-data:
+  caddy-config:
+
+networks:
+  internal:

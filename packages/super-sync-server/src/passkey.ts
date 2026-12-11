@@ -26,6 +26,7 @@ import {
 } from './auth';
 import { authCache } from './auth-cache';
 import { getDefaultStorageQuotaBytes } from './sync/services/storage-quota.service';
+import { resolveWebAuthnConfig, WebAuthnConfig } from './webauthn-config';
 
 // Constants
 const CHALLENGE_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
@@ -38,18 +39,11 @@ const REGISTRATION_SUCCESS_MESSAGE =
 export type EnrollmentFlow = 'owner-setup' | 'invite';
 type ChallengeCeremony = 'registration' | 'authentication' | 'recovery' | EnrollmentFlow;
 
-// WebAuthn configuration from environment
-const getWebAuthnConfig = (): { rpName: string; rpID: string; origin: string } => {
-  const rpID = process.env.WEBAUTHN_RP_ID || 'localhost';
-  // Falls back to the relying-party ID, not our brand: this string is what a self-hoster's
-  // users see in their OS passkey prompt and what their device stores against the
-  // credential. Defaulting it to our product name would record us as the relying party on
-  // instances we do not run.
-  const rpName = process.env.WEBAUTHN_RP_NAME || rpID;
-  const origin = process.env.WEBAUTHN_ORIGIN || 'http://localhost:1900';
-
-  Logger.info(`WebAuthn config: rpID=${rpID}, origin=${origin}`);
-  return { rpName, rpID, origin };
+// WebAuthn configuration from environment (see webauthn-config.ts)
+const getWebAuthnConfig = (): WebAuthnConfig => {
+  const config = resolveWebAuthnConfig(process.env);
+  Logger.info(`WebAuthn config: rpID=${config.rpID}, origin=${config.origin}`);
+  return config;
 };
 
 // In-memory challenge storage (short-lived, per ceremony and subject)

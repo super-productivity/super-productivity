@@ -45,8 +45,8 @@ self-hosted setup is the bundled Docker Compose stack
 (SuperSync + PostgreSQL + Caddy), with the desktop (Electron), Android or iOS
 app as clients. It needs:
 
-- **An AMD64 (x86-64) Linux host.** The published image is built for
-  `linux/amd64` only.
+- **An AMD64 (x86-64) Linux host.** The published image is also built for
+  `linux/arm64`, but that build is not yet tested on real hardware.
 - **A domain and ports 80/443.** A DNS record for your sync domain (e.g.
   `sync.example.com`) must point at the host, and ports 80 and 443 must be
   reachable from the internet and not used by another service: Caddy obtains
@@ -80,8 +80,11 @@ nano .env
 ```
 
 > **The default deploy tracks `master`.** `latest` and `master-<sha>` are built
-> from `master`. Releases also publish `vX.Y.Z`; older releases have one only if
-> it was backfilled, so check the tag exists before pinning. `deploy.sh` runs
+> from `master`. Releases from `v19.2.0` on also publish `vX.Y.Z`; older
+> releases have one only if it was backfilled, so check the tag exists before
+> pinning. `stable` follows the newest release (from the first release after
+> `v20.3.2` on) and is meant for installs that pull the image without this
+> checkout; `deploy.sh` needs the checkout to match, so pin `vX.Y.Z`. `deploy.sh` runs
 > `git pull --ff-only` on your checkout first and requires the image's revision
 > label to match the latest commit that touched the server's image inputs there.
 > To run a release, deploy from its tag:
@@ -91,6 +94,18 @@ nano .env
 > # in .env: SUPERSYNC_IMAGE=ghcr.io/super-productivity/supersync:vX.Y.Z
 > ./scripts/deploy.sh
 > ```
+>
+> Each release also publishes `supersync:vX.Y.Z-bundle`: the same server with the
+> web app of that release at `https://<your-domain>/app/`, linked from the landing
+> page. That app syncs with the server it is served from, so no server URL or CORS
+> setting is needed for it. Open it via the server's public URL: the address it
+> was opened from becomes the sync URL and is shared with your other devices. The
+> server must be at the root of its domain, not behind a path prefix. Pin it the
+> same way; there is no bundled `latest` or `stable`, so self-hosted clients only
+> ever run released app code. The bundled app shares its origin with the server's
+> sign-in pages, so an installed plugin can start a passkey sign-in for this server
+> (your device still asks you to confirm). To keep them apart, serve the regular
+> web image from another host.
 >
 > On a tag checkout `deploy.sh` warns that `git pull` failed; that is expected and
 > leaves the checkout untouched. A `master-<sha>` pin works the same way with
@@ -388,6 +403,57 @@ In a source checkout before `npm run build`, use:
 npm run migrate-payload-bytes:dev
 ```
 
+### Single-file Compose stack
+
+[`self-host/compose.yaml`](./self-host/compose.yaml) runs SuperSync, PostgreSQL
+and Caddy from one file, without a checkout, `.env` or `deploy.sh`:
+
+```bash
+mkdir supersync && cd supersync
+curl -fsSLO https://raw.githubusercontent.com/super-productivity/super-productivity/master/packages/super-sync-server/self-host/compose.yaml
+SUPERSYNC_DOMAIN=sync.example.com docker compose up -d
+```
+
+Without `SUPERSYNC_DOMAIN` it answers on `https://localhost` only. It needs Docker
+Compose 2.23.1 or newer and a 64-bit host (amd64 or arm64; 32-bit Raspberry Pi
+OS is not supported). Without `SMTP_*` it is a private install: the log prints a one-time
+owner setup code and the owner invites everyone else (see
+[Running without SMTP](#running-without-smtp)); set `SMTP_*` for email sign-up
+instead. Everything else has a default:
+
+- **Secrets are generated on first start.** A one-shot `secrets` service writes
+  the PostgreSQL password into the `db-secrets` volume (separate copies readable
+  only by PostgreSQL and by SuperSync); the server reads it via
+  `DATABASE_PASSWORD_FILE` and generates its JWT key into `supersync-data`
+  (`jwt-secret`, mode 0600) because the stack sets `JWT_SECRET_AUTOGENERATE=true`.
+  Both survive restarts and `docker compose down`/`up`; `down -v` deletes them
+  with the data. Back up all volumes together: if `db-secrets` is lost while the
+  database exists, the `secrets` service stops with an explanation instead of
+  generating a password that would not match.
+- **Passkeys follow the domain.** `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGIN` default
+  to the host and origin of `PUBLIC_URL` (`https://` + `SUPERSYNC_DOMAIN`).
+- **Migrations run on start** (`RUN_MIGRATIONS_ON_STARTUP=true`).
+- **No fixed names.** Containers, volumes and the network are prefixed with the
+  Compose project (the directory name), so stacks in different directories do
+  not collide. Change the published ports with `SUPERSYNC_HTTP_PORT` /
+  `SUPERSYNC_HTTPS_PORT`; on a port other than 443 also set `PUBLIC_URL`
+  (e.g. `https://sync.example.com:8443`).
+- **Sized for a 2 GB host.** Memory limits: SuperSync 384m
+  (`SUPERSYNC_MEM_LIMIT`, heap `SUPERSYNC_MAX_OLD_SPACE_MB`), PostgreSQL 256m
+  (`POSTGRES_MEM_LIMIT`), Caddy 128m (`CADDY_MEM_LIMIT`).
+
+`SMTP_*`, `ALLOWED_EMAILS`, `CORS_ORIGINS`, `TRUST_PROXY`, `JWT_SECRET` and the
+`WEBAUTHN_*` settings are passed through when set (in the shell or a `.env` next
+to the file). This stack is independent of `docker-compose.yml` above; it does
+not adopt an existing deployment's volumes.
+
+The database password is not in the container's environment, so wrap admin
+commands (see [Scripts](#scripts)) in `scripts/with-db-password.sh`:
+
+```bash
+docker compose exec supersync sh scripts/with-db-password.sh npx prisma migrate status
+```
+
 ### Manual Setup (Development)
 
 ```bash
@@ -418,25 +484,27 @@ npm start
 
 All configuration is done via environment variables.
 
-| Variable                                | Default                              | Description                                                                                                                                                                                                                  |
-| :-------------------------------------- | :----------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`                                  | `1900`                               | Server port                                                                                                                                                                                                                  |
-| `HOST`                                  | `0.0.0.0`                            | Server bind address. Use `::` for IPv6-only deployments.                                                                                                                                                                     |
-| `DATABASE_URL`                          | -                                    | PostgreSQL connection string (e.g. `postgresql://user:pass@localhost:5432/db`)                                                                                                                                               |
-| `JWT_SECRET`                            | -                                    | **Required.** Secret for signing JWTs (min 32 chars)                                                                                                                                                                         |
-| `PUBLIC_URL`                            | -                                    | **Required.** Public URL used for email links (e.g. `https://sync.example.com`). Must be `https://` in production.                                                                                                           |
-| `CORS_ORIGINS`                          | `https://app.super-productivity.com` | Allowed browser origins, comma-separated. The desktop and mobile apps need no entry. Add the exact origin (e.g. `https://sp.example.com`) only if you host the web app separately. `*` is rejected at startup in production. |
-| `TRUST_PROXY`                           | `loopback,uniquelocal`               | Peers whose `X-Forwarded-*` headers are trusted: proxy-addr keywords, IPs or CIDR ranges. Add e.g. `100.64.0.0/10` for a Tailscale proxy.                                                                                    |
-| `SMTP_HOST`                             | -                                    | SMTP server for verification, login and recovery emails. Unset: no email; owner setup code and invite links instead ([Running without SMTP](#running-without-smtp)).                                                         |
-| `WEBAUTHN_RP_ID`                        | `localhost`                          | **Required for passkeys.** Your domain, without protocol or port. Passkeys bind to this — changing it invalidates every registered credential.                                                                               |
-| `WEBAUTHN_ORIGIN`                       | `http://localhost:1900`              | **Required for passkeys.** Where users reach the auth UI, with protocol.                                                                                                                                                     |
-| `WEBAUTHN_RP_NAME`                      | value of `WEBAUTHN_RP_ID`            | Name shown in your users' OS passkey prompt.                                                                                                                                                                                 |
-| `ALLOWED_EMAILS`                        | - (anyone may register)              | With SMTP: comma-separated exact addresses and/or `*@domain` rules. **Set it for a private install**; empty means open public registration.                                                                                  |
-| `SUPERSYNC_DEFAULT_STORAGE_QUOTA_BYTES` | `104857600` (100 MB)                 | Quota for accounts created from now on. Existing accounts keep the value stored on their row.                                                                                                                                |
-| `CAPTURE_OAUTH_CLIENTS`                 | Claude and Claude Code               | JSON array of `{ "clientId": "https://…", "name": "…", "redirectUris": ["https://…"] }`; replaces the pinned OAuth client allowlist. No dynamic registration or URL fetching.                                                |
-| `CAPTURE_CONNECTOR_ENABLED`             | `false`                              | Agent task capture: the `/mcp` endpoint and `/api/capture`. Single instance only (in-process retry window and per-grant limit).                                                                                              |
-| `CAPTURE_REVIEW_EMAIL`                  | -                                    | With `CAPTURE_REVIEW_CODE`: the one verified account the reviewer code connects to. Set both or neither. See [Capture OAuth](#capture-oauth).                                                                                |
-| `CAPTURE_REVIEW_CODE`                   | -                                    | Reusable consent-page code for connector directory reviewers: 20–32 letters, digits or dashes. Only for `CAPTURE_REVIEW_EMAIL`, only while that account has capture switched on. Unset it after review.                      |
+| Variable                                | Default                                              | Description                                                                                                                                                                                                                  |
+| :-------------------------------------- | :--------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                                  | `1900`                                               | Server port                                                                                                                                                                                                                  |
+| `HOST`                                  | `0.0.0.0`                                            | Server bind address. Use `::` for IPv6-only deployments.                                                                                                                                                                     |
+| `DATABASE_URL`                          | -                                                    | PostgreSQL connection string (e.g. `postgresql://user:pass@localhost:5432/db`)                                                                                                                                               |
+| `JWT_SECRET`                            | -                                                    | **Required** unless `JWT_SECRET_AUTOGENERATE=true`. Secret for signing JWTs (min 32 chars)                                                                                                                                   |
+| `JWT_SECRET_AUTOGENERATE`               | `false`                                              | `true`: when `JWT_SECRET` is unset, use `$DATA_DIR/jwt-secret`, creating it (mode 0600) on first start. Needs a persistent `DATA_DIR`; single instance only (see [JWT secret](#jwt-secret)).                                 |
+| `DATABASE_PASSWORD_FILE`                | -                                                    | File holding the database password, inserted into a `DATABASE_URL` that has none. A password already in `DATABASE_URL` wins.                                                                                                 |
+| `PUBLIC_URL`                            | -                                                    | **Required.** Public URL used for email links (e.g. `https://sync.example.com`). Must be `https://` in production.                                                                                                           |
+| `CORS_ORIGINS`                          | `https://app.super-productivity.com`                 | Allowed browser origins, comma-separated. The desktop and mobile apps need no entry. Add the exact origin (e.g. `https://sp.example.com`) only if you host the web app separately. `*` is rejected at startup in production. |
+| `TRUST_PROXY`                           | `loopback,uniquelocal`                               | Peers whose `X-Forwarded-*` headers are trusted: proxy-addr keywords, IPs or CIDR ranges. Add e.g. `100.64.0.0/10` for a Tailscale proxy.                                                                                    |
+| `SMTP_HOST`                             | -                                                    | SMTP server for verification, login and recovery emails. Unset: no email; owner setup code and invite links instead ([Running without SMTP](#running-without-smtp)).                                                         |
+| `WEBAUTHN_RP_ID`                        | host of `PUBLIC_URL`, else `localhost`               | Your domain, without protocol or port. Passkeys bind to this — changing it invalidates every registered credential.                                                                                                          |
+| `WEBAUTHN_ORIGIN`                       | origin of `PUBLIC_URL`, else `http://localhost:1900` | Where users reach the auth UI, with protocol.                                                                                                                                                                                |
+| `WEBAUTHN_RP_NAME`                      | value of `WEBAUTHN_RP_ID`                            | Name shown in your users' OS passkey prompt.                                                                                                                                                                                 |
+| `ALLOWED_EMAILS`                        | - (anyone may register)                              | With SMTP: comma-separated exact addresses and/or `*@domain` rules. **Set it for a private install**; empty means open public registration.                                                                                  |
+| `SUPERSYNC_DEFAULT_STORAGE_QUOTA_BYTES` | `104857600` (100 MB)                                 | Quota for accounts created from now on. Existing accounts keep the value stored on their row.                                                                                                                                |
+| `CAPTURE_OAUTH_CLIENTS`                 | Claude and Claude Code                               | JSON array of `{ "clientId": "https://…", "name": "…", "redirectUris": ["https://…"] }`; replaces the pinned OAuth client allowlist. No dynamic registration or URL fetching.                                                |
+| `CAPTURE_CONNECTOR_ENABLED`             | `false`                                              | Agent task capture: the `/mcp` endpoint and `/api/capture`. Single instance only (in-process retry window and per-grant limit).                                                                                              |
+| `CAPTURE_REVIEW_EMAIL`                  | -                                                    | With `CAPTURE_REVIEW_CODE`: the one verified account the reviewer code connects to. Set both or neither. See [Capture OAuth](#capture-oauth).                                                                                |
+| `CAPTURE_REVIEW_CODE`                   | -                                                    | Reusable consent-page code for connector directory reviewers: 20–32 letters, digits or dashes. Only for `CAPTURE_REVIEW_EMAIL`, only while that account has capture switched on. Unset it after review.                      |
 
 ### Legal pages
 
@@ -718,6 +786,17 @@ durable operation-ID uniqueness still prevents the same operation from being
 inserted twice. A forced storage-counter reconcile signal does not survive a
 process restart or move to another instance, so later exact reconciliation must
 self-heal any drift.
+
+### JWT Secret
+
+**Issue**: With `JWT_SECRET_AUTOGENERATE=true` and no `JWT_SECRET`, each
+instance generates its own key into its own `DATA_DIR`.
+
+**Symptom**: A token issued by one instance is rejected by another, and an
+instance without a persistent `DATA_DIR` signs everyone out on every restart.
+
+**Solution for multi-instance**: Set the same `JWT_SECRET` on every instance
+(the Helm chart requires it). The single-file Compose stack is single-instance.
 
 ### Single-Instance Deployment
 

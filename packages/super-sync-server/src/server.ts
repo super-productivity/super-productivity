@@ -1,7 +1,12 @@
 import { getJwtSecret } from './auth';
 import { captureOAuthRoutes } from './capture/capture-oauth.routes';
 import * as fs from 'fs';
-import Fastify, { FastifyError, FastifyInstance } from 'fastify';
+import Fastify, {
+  FastifyError,
+  FastifyInstance,
+  FastifyReply,
+  FastifyRequest,
+} from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import helmet from '@fastify/helmet';
@@ -66,6 +71,74 @@ export const SERVER_HELMET_CONFIG = {
       baseUri: ["'self'"],
     },
   },
+};
+
+/**
+ * URL prefix of the web app in the bundled image (`--target bundle`, #9400), served
+ * as static files from `public/app/`.
+ */
+export const WEB_APP_PATH_PREFIX = '/app/';
+
+/** Whether a request targets the bundled web app's static files. */
+export const isWebAppRequest = (method: string, rawUrl: string): boolean =>
+  (method === 'GET' || method === 'HEAD') &&
+  rawUrl.split('?', 1)[0].startsWith(WEB_APP_PATH_PREFIX);
+
+/**
+ * Header CSP for the bundled web app. The server's own policy (`script-src 'self'`,
+ * `img-src 'self' data:`, `default-src 'self'`) cannot run the app: it blocks the
+ * inline bootstrap scripts in index.html (the main stylesheet then stays
+ * `media="print"`), and would also block every integration and non-SuperSync sync
+ * provider (cross-origin `connect-src`), remote images and plugins (`unsafe-eval`).
+ * The app ships its own policy as a `<meta>` tag in src/index.html — the one it runs
+ * under everywhere else — so this header only adds what a meta tag cannot express or
+ * the app does not set, and never narrows the app's policy.
+ */
+export const WEB_APP_CSP = "frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
+
+/**
+ * Replaces two helmet headers on responses for the bundled web app: the CSP (see
+ * WEB_APP_CSP), and COOP `same-origin`, which would cut the `window.opener` link a
+ * plugin's OAuth popup posts its result through once it returns from the provider.
+ */
+export const addWebAppCspHook = (fastify: FastifyInstance): void => {
+  fastify.addHook('onSend', async (req, reply, payload) => {
+    if (isWebAppRequest(req.method, req.url)) {
+      reply.header('content-security-policy', WEB_APP_CSP);
+      reply.header('cross-origin-opener-policy', 'same-origin-allow-popups');
+    }
+    return payload;
+  });
+};
+
+/**
+ * Sends `/app` to `/app/`. Without the slash, @fastify/static would serve the
+ * app's index.html at `/app` under the server's strict CSP (`isWebAppRequest`
+ * matches `/app/` only), and the app would render unstyled. Registered only
+ * when the image bundles the web app.
+ */
+export const addWebAppRedirect = (fastify: FastifyInstance, publicDir: string): void => {
+  if (!fs.existsSync(path.join(publicDir, 'app', 'index.html'))) {
+    return;
+  }
+  const redirect = async (
+    req: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<FastifyReply> => {
+    const queryIndex = req.url.indexOf('?');
+    const query = queryIndex === -1 ? '' : req.url.slice(queryIndex);
+    return reply.redirect(`${WEB_APP_PATH_PREFIX}${query}`, 301);
+  };
+  fastify.get(WEB_APP_PATH_PREFIX.slice(0, -1), redirect);
+};
+
+export const RATE_LIMIT_CONFIG = {
+  max: 500,
+  timeWindow: '15 minutes',
+  // One load of the bundled web app plus its service worker's prefetch is ~230
+  // static requests, so two reloads would lock the client out of the sync API for
+  // 15 minutes. The limit guards the API against brute force, not static files.
+  allowList: (req: FastifyRequest): boolean => isWebAppRequest(req.method, req.url),
 };
 
 /**
@@ -318,6 +391,10 @@ const generateIndexHtml = (options: {
   }
   // Without SMTP the page offers owner setup and invites instead of email sign-up.
   keep.add(options.privateInstall ? 'PRIVATE_INSTALL' : 'EMAIL_AUTH');
+  // Only the bundled image (`--target bundle`) ships the web app in public/app/ (#9400).
+  if (fs.existsSync(path.join(publicDir, 'app', 'index.html'))) {
+    keep.add('WEB_APP');
+  }
   const html = applyOptionalBlocks(fs.readFileSync(templatePath, 'utf-8'), keep);
   assertFullyRendered(html, 'index.html');
   fs.writeFileSync(outputPath, html);
@@ -444,12 +521,12 @@ export const createServer = (
       // Security Headers
       await fastifyServer.register(helmet, getServerHelmetConfig(fullConfig.publicUrl));
 
+      // The bundled web app runs under its own CSP (see WEB_APP_CSP).
+      addWebAppCspHook(fastifyServer);
+
       // Rate Limiting (prevent brute force)
       if (!fullConfig.testMode?.enabled) {
-        await fastifyServer.register(rateLimit, {
-          max: 500,
-          timeWindow: '15 minutes',
-        });
+        await fastifyServer.register(rateLimit, RATE_LIMIT_CONFIG);
       }
 
       // CORS Configuration
@@ -480,6 +557,7 @@ export const createServer = (
         root: resolvePublicDir(),
         prefix: '/',
       });
+      addWebAppRedirect(fastifyServer, resolvePublicDir());
 
       // WebSocket support for real-time sync notifications
       // maxPayload: clients send app-level pongs (~20 bytes) and presence

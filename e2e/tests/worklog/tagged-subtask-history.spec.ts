@@ -35,7 +35,9 @@ test('an independently tagged untracked subtask does not erase tag history', asy
   await flushPendingWrites(page);
   await page.goto(`/#/tag/${tagId}/history`);
   await expect(page.locator('history')).toBeVisible();
-  await expect(page.locator('history .total-time')).toContainText('10m');
+  await expect(page.locator('history .year > .level-header .level-meta')).toContainText(
+    '10m',
+  );
   const dayToggle = page.locator('history .week-row .day-toggle').first();
   await expect(dayToggle).toBeVisible();
   await dayToggle.click();
