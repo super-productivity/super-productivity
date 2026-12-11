@@ -44,7 +44,8 @@ export class TasksByTagComponent {
       // NOTE: the order is like the ones in the menu
       const mappedTags = allTags
         .filter((tag) => tagIds.includes(tag.id))
-        .map((tag) => this._mapToTagWithTasks(tag));
+        .map((tag) => this._mapToTagWithTasks(tag))
+        .filter((tagWithTime) => tagWithTime.timeSpentToday > 0);
       return mappedTags.sort((a, b) => b.timeSpentToday - a.timeSpentToday);
     }),
   );
