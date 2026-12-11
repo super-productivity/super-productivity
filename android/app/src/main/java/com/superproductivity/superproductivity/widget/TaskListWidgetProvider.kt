@@ -19,6 +19,13 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.superproductivity.superproductivity.App
 import com.superproductivity.superproductivity.CapacitorMainActivity
 import com.superproductivity.superproductivity.R
+import com.superproductivity.superproductivity.receiver.awaitWithin
+import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.launch
 
 /**
  * Home screen widget listing Today's tasks, or the open tasks of one project picked
@@ -35,7 +42,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        updateAll(context, appWidgetManager, appWidgetIds)
+        updateAsync { updateAll(context, appWidgetManager, appWidgetIds) }
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -50,7 +57,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_DONE_GRACE_REFRESH) {
-            refreshAll(context)
+            updateAsync { refreshAll(context) }
             return
         }
         if (intent.action != ACTION_CLICK) {
@@ -110,8 +117,43 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    /**
+     * Pushes widget updates from a background thread (#12437): the binder call to
+     * the widget service can stall in system_server, and on the main thread that
+     * was a broadcast ANR in Play vitals. goAsync() keeps the process alive while
+     * the update runs, but it does not extend the broadcast timeout, so the wait
+     * ends on budget; a stalled update keeps running and is simply late.
+     */
+    private fun updateAsync(update: () -> Unit) {
+        val pendingResult = goAsync()
+        // The wait runs off the update thread, or a stalled update would also
+        // hold back the timeout that ends it.
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                if (awaitWithin(UPDATE_BUDGET_MS, updateScope) { update() } == null) {
+                    Log.w(TAG, "Widget update over budget, finishing broadcast")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to update widget", e)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
     companion object {
         private const val TAG = "TaskListWidget"
+
+        // Below the ~10s foreground broadcast timeout, as for reminder alarms.
+        private const val UPDATE_BUDGET_MS = 8_000L
+
+        // One thread: these background updates run in order, so one reading an
+        // older snapshot cannot push it after a later one. Direct refreshAll
+        // callers (app push, row tap) are not queued here; a rare stale header
+        // from that race is redrawn by the next refresh.
+        private val updateScope = CoroutineScope(
+            Executors.newSingleThreadExecutor().asCoroutineDispatcher() + SupervisorJob()
+        )
         const val ACTION_CLICK = "com.superproductivity.superproductivity.WIDGET_CLICK"
         const val ACTION_WIDGET_DONE_DRAIN =
             "com.superproductivity.superproductivity.WIDGET_DONE_DRAIN"
