@@ -1,13 +1,17 @@
--- Servers without SMTP (#10591): the stored owner flag and invite links.
--- ADD COLUMN with a constant default is metadata-only (PostgreSQL >= 11), but it
--- and the foreign key still need a lock on "users": bound the wait so a busy
--- table fails the deploy fast instead of queueing every login behind it.
--- A timeout is not retried automatically (migrate-deploy.sh retries only the
--- ALTER INDEX shape): run `prisma migrate resolve --rolled-back
--- 20261211000000_invites` and deploy again at a quieter time.
+-- Servers without SMTP (#10591): the owner and invite links. Nothing here alters
+-- "users": both new tables only reference it, and a foreign key needs SHARE ROW
+-- EXCLUSIVE on "users", which never blocks reads. The timeout still bounds the
+-- wait behind open writers; a timeout is not retried automatically
+-- (migrate-deploy.sh retries only the ALTER INDEX shape): run `prisma migrate
+-- resolve --rolled-back 20261211000000_invites` and deploy again.
 SET LOCAL lock_timeout = '5s';
 
-ALTER TABLE "users" ADD COLUMN "is_owner" BOOLEAN NOT NULL DEFAULT false;
+-- At most one row: the primary key can only ever be true.
+CREATE TABLE "install_owner" (
+  "singleton" BOOLEAN PRIMARY KEY DEFAULT true CHECK ("singleton"),
+  "user_id" INTEGER NOT NULL REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+CREATE UNIQUE INDEX "install_owner_user_id_key" ON "install_owner"("user_id");
 
 -- Only the SHA-256 of an invite token is stored; redeeming or revoking deletes the row.
 CREATE TABLE "invites" (

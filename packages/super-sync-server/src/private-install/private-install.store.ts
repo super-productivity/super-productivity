@@ -11,7 +11,7 @@ import { getDefaultStorageQuotaBytes } from '../sync/services/storage-quota.serv
  * can never be mistaken for an address because it has no '@'. So email login
  * and recovery cannot reach these accounts, even if SMTP is configured later.
  *
- * The owner is stored (`users.is_owner`), set at owner setup. Deleting the
+ * The owner is stored (the one-row `install_owner` table), set at owner setup. Deleting the
  * owner promotes nobody: the server is then ownerless until the operator runs
  * scripts/set-owner.ts.
  */
@@ -32,15 +32,20 @@ export const INVITE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 /** 16 random bytes, base64url. */
 export const INVITE_ID_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 
-// pg_advisory_xact_lock key that serializes owner setups; any constant works.
-const OWNER_SETUP_LOCK_KEY = 10591;
+// pg_advisory_xact_lock key that serializes owner setup and owner changes.
+const OWNER_LOCK_KEY = 10591;
+
+const lockOwnerChanges = async (tx: Tx): Promise<void> => {
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(CAST(${OWNER_LOCK_KEY} AS bigint))`;
+};
 
 const sha256Hex = (value: string): string =>
   createHash('sha256').update(value, 'utf8').digest('hex');
 
 export const getOwnerId = async (): Promise<number | null> => {
   const rows = await prisma.$queryRaw<Array<{ id: number }>>`
-    SELECT id FROM users WHERE is_owner AND is_verified = 1 ORDER BY id LIMIT 1`;
+    SELECT o.user_id AS id FROM install_owner o
+    JOIN users u ON u.id = o.user_id WHERE u.is_verified = 1`;
   return rows[0]?.id ?? null;
 };
 
@@ -63,14 +68,21 @@ export const hasEmailAccounts = async (): Promise<boolean> =>
       SELECT 1 FROM users WHERE is_verified = 1 AND email LIKE '%@%' LIMIT 1`
   ).length > 0;
 
-/** Makes `userId` the only owner. False when it is not a verified account. */
+/**
+ * Makes `userId` the owner. False when it is not a verified account. Invites of
+ * an earlier owner die with the change: the new owner could not see or revoke
+ * them. Serialized with owner setup by the same advisory lock.
+ */
 export const setOwner = async (userId: number): Promise<boolean> =>
   prisma.$transaction(async (tx) => {
-    const target = await tx.$executeRaw`
-      UPDATE users SET is_owner = true WHERE id = ${userId} AND is_verified = 1`;
-    if (target !== 1) return false;
+    await lockOwnerChanges(tx);
+    const target = await tx.$queryRaw<unknown[]>`
+      SELECT 1 FROM users WHERE id = ${userId} AND is_verified = 1 FOR SHARE`;
+    if (target.length === 0) return false;
     await tx.$executeRaw`
-      UPDATE users SET is_owner = false WHERE is_owner AND id <> ${userId}`;
+      INSERT INTO install_owner (singleton, user_id) VALUES (true, ${userId})
+      ON CONFLICT (singleton) DO UPDATE SET user_id = EXCLUDED.user_id`;
+    await tx.$executeRaw`DELETE FROM invites WHERE created_by <> ${userId}`;
     return true;
   });
 
@@ -123,14 +135,13 @@ const insertAccount = async (
   name: string,
   passkey: VerifiedNewPasskey,
   termsAcceptedAt: number | null,
-  isOwner = false,
 ): Promise<CreatedAccount> => {
   const taken = await tx.$queryRaw<Array<{ id: number }>>`
     SELECT id FROM users WHERE email = ${name} FOR UPDATE`;
   if (taken.length > 0) throw new AccountNameTakenError();
   const users = await tx.$queryRaw<Array<{ id: number; token_version: number }>>`
-    INSERT INTO users (email, is_verified, is_owner, terms_accepted_at, storage_quota_bytes)
-    VALUES (${name}, 1, ${isOwner}, ${termsAcceptedAt === null ? null : BigInt(termsAcceptedAt)},
+    INSERT INTO users (email, is_verified, terms_accepted_at, storage_quota_bytes)
+    VALUES (${name}, 1, ${termsAcceptedAt === null ? null : BigInt(termsAcceptedAt)},
       ${BigInt(getDefaultStorageQuotaBytes())})
     RETURNING id, token_version`;
   const user = users[0];
@@ -149,10 +160,12 @@ export const createOwnerAccount = async (
   withNameConflictMapped(name, () =>
     prisma.$transaction(async (tx) => {
       // Two setups racing must not both see an empty server.
-      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(CAST(${OWNER_SETUP_LOCK_KEY} AS bigint))`;
+      await lockOwnerChanges(tx);
       if (await hasVerifiedAccount(tx)) return null;
       // The operator runs the server, so there is no policy for them to accept.
-      return insertAccount(tx, name, passkey, null, true);
+      const owner = await insertAccount(tx, name, passkey, null);
+      await tx.$executeRaw`INSERT INTO install_owner (user_id) VALUES (${owner.userId})`;
+      return owner;
     }),
   );
 
@@ -209,7 +222,8 @@ export const isInviteValid = async (
 ): Promise<boolean> => {
   const rows = await prisma.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM invites
-    WHERE token_hash = ${sha256Hex(token)} AND expires_at > ${BigInt(now)}`;
+    WHERE token_hash = ${sha256Hex(token)} AND expires_at > ${BigInt(now)}
+      AND created_by = (SELECT user_id FROM install_owner)`;
   return rows.length > 0;
 };
 
@@ -226,9 +240,12 @@ export const redeemInvite = async (
 ): Promise<CreatedAccount | null> =>
   withNameConflictMapped(name, () =>
     prisma.$transaction(async (tx) => {
+      // Only an invite of the current owner counts (setOwner also deletes the
+      // others; this holds even if one survived).
       const used = await tx.$executeRaw`
       DELETE FROM invites
-      WHERE token_hash = ${sha256Hex(token)} AND expires_at > ${BigInt(now)}`;
+      WHERE token_hash = ${sha256Hex(token)} AND expires_at > ${BigInt(now)}
+        AND created_by = (SELECT user_id FROM install_owner)`;
       if (used !== 1) return null;
       return insertAccount(tx, name, passkey, termsAcceptedAt);
     }),

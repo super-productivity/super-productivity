@@ -154,6 +154,9 @@ in the `email` column.
 stays in email mode even without `SMTP_HOST`, and logs a warning at start that
 emails fail until SMTP is configured again. So a lost SMTP setting never closes
 your users' sign-in or hands anyone invite rights.
+This is one-way: if a private install turns SMTP on for a while and someone
+verifies an email account meanwhile, removing SMTP again leaves it in email mode.
+Delete the email accounts (`npm run delete-user`) to return to a private install.
 
 **Owner.** The account created with the setup code is the owner; only it can
 create invites. Deleting it promotes nobody: the server then has no owner, logs
@@ -162,6 +165,8 @@ a warning at start, and the operator names a new one by account id:
 ```bash
 docker compose exec supersync node dist/scripts/set-owner.js --id <account id>
 ```
+
+Moving the owner ends the earlier owner's open invite links.
 
 **Lost passkey.** There is no email to send a recovery link to, so the operator
 creates one on the server and hands it over:

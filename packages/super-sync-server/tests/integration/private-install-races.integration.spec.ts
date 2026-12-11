@@ -27,6 +27,7 @@ import {
   createInvite,
   createOwnerAccount,
   redeemInvite,
+  setOwner,
 } from '../../src/private-install/private-install.store';
 
 // Skips only locally without a database; CI must run it.
@@ -50,7 +51,7 @@ describeWithDb('Private install races (PostgreSQL)', () => {
   beforeAll(async () => {
     admin = new PrismaClient({ datasources: { db: { url: env.baseUrl } } });
     await admin.$executeRawUnsafe(`CREATE SCHEMA "${env.schema}"`);
-    for (const table of ['users', 'passkeys', 'invites']) {
+    for (const table of ['users', 'passkeys', 'invites', 'install_owner']) {
       await admin.$executeRawUnsafe(
         `CREATE TABLE ${q(table)} (LIKE public."${table}" INCLUDING ALL)`,
       );
@@ -59,7 +60,7 @@ describeWithDb('Private install races (PostgreSQL)', () => {
 
   beforeEach(async () => {
     await admin.$executeRawUnsafe(
-      `TRUNCATE ${q('invites')}, ${q('passkeys')}, ${q('users')}`,
+      `TRUNCATE ${q('invites')}, ${q('install_owner')}, ${q('passkeys')}, ${q('users')}`,
     );
   });
 
@@ -75,12 +76,19 @@ describeWithDb('Private install races (PostgreSQL)', () => {
         await admin.$queryRawUnsafe<Array<{ n: bigint }>>(`SELECT count(*) AS n ${sql}`)
       )[0].n,
     );
-  const addInviter = async (): Promise<number> =>
+  const addUser = async (email: string): Promise<number> =>
     (
       await admin.$queryRawUnsafe<Array<{ id: number }>>(
-        `INSERT INTO ${q('users')} (email, is_verified, is_owner) VALUES ('inviter', 1, true) RETURNING id`,
+        `INSERT INTO ${q('users')} (email, is_verified) VALUES ('${email}', 1) RETURNING id`,
       )
     )[0].id;
+  const addInviter = async (): Promise<number> => {
+    const id = await addUser('inviter');
+    await admin.$executeRawUnsafe(
+      `INSERT INTO ${q('install_owner')} (user_id) VALUES (${id})`,
+    );
+    return id;
+  };
 
   it('creates one owner when setups race on an empty server', async () => {
     const results = await Promise.all(
@@ -89,7 +97,7 @@ describeWithDb('Private install races (PostgreSQL)', () => {
 
     expect(results.filter((r) => r !== null)).toHaveLength(1);
     expect(await count(`FROM ${q('users')} WHERE is_verified = 1`)).toBe(1);
-    expect(await count(`FROM ${q('users')} WHERE is_owner`)).toBe(1);
+    expect(await count(`FROM ${q('install_owner')}`)).toBe(1);
   });
 
   it('redeems one invite at most once when used concurrently', async () => {
@@ -107,7 +115,7 @@ describeWithDb('Private install races (PostgreSQL)', () => {
       results.filter((r) => r.status === 'fulfilled' && r.value !== null),
     ).toHaveLength(1);
     expect(await count(`FROM ${q('invites')}`)).toBe(0);
-    expect(await count(`FROM ${q('users')} WHERE is_owner`)).toBe(1);
+    expect(await count(`FROM ${q('install_owner')}`)).toBe(1);
   });
 
   it('gives a name to one of two invites racing for it, and keeps the other', async () => {
@@ -128,6 +136,31 @@ describeWithDb('Private install races (PostgreSQL)', () => {
     // The losing invite rolled back with its account, so it still works.
     expect(await count(`FROM ${q('invites')}`)).toBe(1);
     expect(await count(`FROM ${q('users')} WHERE email = 'same'`)).toBe(1);
+  });
+
+  it('keeps one owner when set-owner runs concurrently', async () => {
+    const ids = await Promise.all(['a', 'b', 'c', 'd'].map((n) => addUser(n)));
+    const results = await Promise.all(ids.map((id) => setOwner(id)));
+
+    expect(results.every(Boolean)).toBe(true);
+    expect(await count(`FROM ${q('install_owner')}`)).toBe(1);
+  });
+
+  it('never lets two owners exist, whatever writes the table', async () => {
+    const [a, b] = await Promise.all(['a', 'b'].map((n) => addUser(n)));
+    await admin.$executeRawUnsafe(
+      `INSERT INTO ${q('install_owner')} (user_id) VALUES (${a})`,
+    );
+    await expect(
+      admin.$executeRawUnsafe(
+        `INSERT INTO ${q('install_owner')} (singleton, user_id) VALUES (false, ${b})`,
+      ),
+    ).rejects.toThrow();
+    await expect(
+      admin.$executeRawUnsafe(
+        `INSERT INTO ${q('install_owner')} (user_id) VALUES (${b})`,
+      ),
+    ).rejects.toThrow();
   });
 
   it('reports only a name clash as a taken name', async () => {

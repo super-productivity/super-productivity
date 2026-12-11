@@ -132,8 +132,11 @@ mounted under `/api` on such servers only:
   never contains `@`, never parses as a number) stored in `users.email`, so it can
   never collide with or be reached by an email flow, nor be read as a user id by
   an operator script. Passkey login accepts a name only on such servers.
-- **Owner:** stored in `users.is_owner`, set at owner setup. Deleting the owner
-  promotes nobody; `scripts/set-owner.ts --id <n>` names a new one.
+- **Owner:** the one-row `install_owner` table (its primary key can only be
+  `true`), set at owner setup. Deleting the owner's account empties it and
+  promotes nobody; `scripts/set-owner.ts --id <n>` names a new one under the setup
+  advisory lock and deletes the invites of any earlier owner. Invites only work
+  while their creator is the owner. The migration leaves `users` unaltered.
 - **Recovery:** the operator prints a recovery link with
   `scripts/passkey-recovery-link.ts`, which feeds the existing recovery routes
   above.

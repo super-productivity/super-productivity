@@ -27,9 +27,6 @@ model User {
   failedLoginAttempts           Int      @default(0) @map("failed_login_attempts")
   lockedUntil                   BigInt?  @map("locked_until")
   tokenVersion                  Int      @default(0) @map("token_version")
-  /// Owner of a server without SMTP: set at owner setup or by
-  /// scripts/set-owner.ts, never inferred. Always false with SMTP.
-  isOwner                       Boolean  @default(false) @map("is_owner")
   termsAcceptedAt               BigInt?  @map("terms_accepted_at")
   createdAt                     DateTime @default(now()) @map("created_at")
   storageQuotaBytes             BigInt   @default(104857600) @map("storage_quota_bytes") // 100MB default
@@ -47,6 +44,7 @@ model User {
   captureAuthorizations       CaptureAuth[]
   connectRequests             ConnectRequest[]
   invites                     Invite[]
+  installOwner                InstallOwner?
 
   @@index([verificationToken])
   @@index([resetPasswordToken])
@@ -297,4 +295,15 @@ model Invite {
 
   @@index([createdBy])
   @@map("invites")
+}
+
+/// The owner of a server without SMTP: at most one row (the CHECK on
+/// `singleton` lives in the migration). Set at owner setup or by
+/// scripts/set-owner.ts; deleting the owner's account empties it.
+model InstallOwner {
+  singleton Boolean @id @default(true)
+  userId    Int     @unique @map("user_id")
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("install_owner")
 }

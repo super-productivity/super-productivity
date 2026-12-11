@@ -2,6 +2,7 @@
  * set-owner.ts — make an account the owner of a server without SMTP (#10591).
  * The owner creates invite links. Nobody is promoted when the owner account is
  * deleted; the server stays ownerless until the operator runs this.
+ * Open invite links of an earlier owner stop working.
  *
  *   npm run set-owner -- --id <account id>               (source checkout)
  *   node dist/scripts/set-owner.js --id <account id>     (Docker image)

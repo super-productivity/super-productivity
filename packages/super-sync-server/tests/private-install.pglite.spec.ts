@@ -114,7 +114,7 @@ describe('server without SMTP: owner setup and invites (real routes and SQL)', (
   beforeEach(async () => {
     authCache.clear();
     await db.exec(`
-      DROP TABLE IF EXISTS invites, passkeys, users;
+      DROP TABLE IF EXISTS install_owner, invites, passkeys, users;
       CREATE TABLE users (
         id serial PRIMARY KEY,
         email text NOT NULL UNIQUE,
@@ -320,7 +320,7 @@ describe('server without SMTP: owner setup and invites (real routes and SQL)', (
       const owner = await setUp();
       const friend = (await redeem(await newInvite(owner), 'friend')).json<Account>();
       const owners = await db.query<{ id: number }>(
-        'SELECT id FROM users WHERE is_owner',
+        'SELECT user_id AS id FROM install_owner',
       );
       expect(owners.rows).toEqual([{ id: owner.user.id }]);
 
@@ -339,13 +339,39 @@ describe('server without SMTP: owner setup and invites (real routes and SQL)', (
       expect((await asUser('POST', '/invites', friend.token)).statusCode).toBe(201);
     });
 
+    it("ends a demoted owner's invites when the owner moves", async () => {
+      const owner = await setUp();
+      const friend = (await redeem(await newInvite(owner), 'friend')).json<Account>();
+      const oldInvite = await newInvite(owner);
+      expect(await setOwner(friend.user.id)).toBe(true);
+      expect((await db.query('SELECT id FROM invites')).rows).toHaveLength(0);
+      expect(
+        (await post('/invites/passkey/options', { invite: oldInvite, name: 'late' }))
+          .statusCode,
+      ).toBe(404);
+      expect((await redeem(oldInvite, 'late')).statusCode).toBe(404);
+    });
+
+    it('refuses an invite whose creator is no longer the owner', async () => {
+      const owner = await setUp();
+      const friend = (await redeem(await newInvite(owner), 'friend')).json<Account>();
+      const invite = await newInvite(owner);
+      // An invite that survived an owner change some other way.
+      await db.query('UPDATE install_owner SET user_id = $1', [friend.user.id]);
+      expect(
+        (await post('/invites/passkey/options', { invite, name: 'late' })).statusCode,
+      ).toBe(404);
+      expect((await redeem(invite, 'late')).statusCode).toBe(404);
+      expect((await db.query('SELECT id FROM invites')).rows).toHaveLength(1);
+    });
+
     it('keeps exactly one owner when the operator moves it', async () => {
       const owner = await setUp();
       const friend = (await redeem(await newInvite(owner), 'friend')).json<Account>();
       expect(await setOwner(friend.user.id)).toBe(true);
       expect((await asUser('POST', '/invites', owner.token)).statusCode).toBe(403);
       const owners = await db.query<{ id: number }>(
-        'SELECT id FROM users WHERE is_owner',
+        'SELECT user_id AS id FROM install_owner',
       );
       expect(owners.rows).toEqual([{ id: friend.user.id }]);
       expect(await setOwner(9999)).toBe(false);
