@@ -56,6 +56,13 @@ describeWithDb('Private install races (PostgreSQL)', () => {
         `CREATE TABLE ${q(table)} (LIKE public."${table}" INCLUDING ALL)`,
       );
     }
+    // The CHECK lives only in the migration SQL: Prisma can't model it, so a
+    // database built with `prisma db push` (as CI builds it) lacks it and the
+    // copy above would too. Add it here so the singleton test checks the
+    // migration's table; on a migrated database it is a harmless duplicate.
+    await admin.$executeRawUnsafe(
+      `ALTER TABLE ${q('install_owner')} ADD CONSTRAINT install_owner_singleton_only CHECK (singleton)`,
+    );
   });
 
   beforeEach(async () => {
