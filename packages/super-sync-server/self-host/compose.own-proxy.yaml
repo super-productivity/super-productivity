@@ -14,8 +14,8 @@
 
 services:
   # Not started in this mode. The profile is never enabled by the stack, so
-  # `docker compose up -d` leaves the bundled Caddy out. Stop a Caddy that an
-  # earlier run started with `docker compose stop caddy`.
+  # `docker compose up -d` leaves the bundled Caddy out. Remove a Caddy that an
+  # earlier run started with `docker compose rm -sf caddy`.
   caddy:
     profiles: ['bundled-proxy']
 
@@ -23,8 +23,8 @@ services:
     environment:
       - PUBLIC_URL=${PUBLIC_URL:?Set PUBLIC_URL to the https:// address your reverse proxy serves SuperSync on}
     ports:
-      # Loopback only by default: plain HTTP must not reach the network, and a
-      # client that bypasses the proxy could otherwise set X-Forwarded-For itself.
+      # Loopback only by default: plain HTTP stays on this host, and a client
+      # that bypasses the proxy can't set X-Forwarded-For itself.
       # If your proxy runs on another machine, set SUPERSYNC_BIND to this host's
       # address on the link to it and TRUST_PROXY to the proxy's IP address.
       - '${SUPERSYNC_BIND:-127.0.0.1}:${SUPERSYNC_PORT:-1900}:1900'

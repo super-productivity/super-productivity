@@ -433,40 +433,57 @@ PUBLIC_URL=https://sync.example.com
 `PUBLIC_URL` is required: it is the address your proxy serves, and passkeys are
 bound to its host name. SuperSync then listens in plain HTTP on
 `127.0.0.1:1900` only (change the port with `SUPERSYNC_PORT`). Your proxy
-handles HTTPS. If you used the bundled Caddy before, run
-`docker compose stop caddy` once.
+handles HTTPS. If you used the bundled Caddy before, remove it once with
+`docker compose rm -sf caddy`.
 
-A proxy in a container can't reach `127.0.0.1:1900` unless it uses host
-networking. Otherwise attach SuperSync to the proxy's Docker network and use
-`supersync:1900` as the upstream, as the Traefik recipe below does.
+A proxy in a container reaches `127.0.0.1:1900` only with host networking.
+Otherwise add SuperSync to the proxy's Docker network with one more file, e.g.
+`proxy-network.yaml`, appended to `COMPOSE_FILE`:
+
+```yaml
+services:
+  supersync:
+    ports: !reset []
+    networks: [internal, proxy]
+networks:
+  proxy:
+    name: npm_default # your proxy's network (docker network ls)
+    external: true
+```
+
+The upstream is then `<directory>-supersync-1:1900`, the container's name.
+Don't use `supersync:1900`: on a shared network that name can belong to another
+stack. The [Traefik recipe](./self-host/proxies/traefik.compose.yaml) does the
+same and adds the labels.
 
 **Your proxy must keep query strings and the `Referer` header out of its
 logs.** Released apps open the live-update WebSocket as
 `/api/sync/ws?token=<JWT>`, and that token gives full sync access for 365 days.
-Newer apps send a 30-second, single-use ticket there instead, but older apps
-stay in use for a long time. Most proxies log the full URL by default (nginx's
+Until every app in use sends a short-lived ticket there instead (#12471), these
+tokens keep arriving in URLs. Most proxies log the full URL by default (nginx's
 `combined` format, Nginx Proxy Manager, HAProxy's `httplog`, Traefik's access
 log once turned on), so a default setup writes year-long tokens to disk. The
 bundled Caddy has always replaced the query string in its logs (#8343).
 
 Tested recipes, in [`self-host/proxies/`](./self-host/proxies/):
 
-| Proxy                                                        | Keeps tokens out of logs with                                                                                                                                                                                             |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [nginx](./self-host/proxies/nginx.conf)                      | A `log_format` with `$uri` (path without query) instead of `$request`, and no `$http_referer`. `error_log … crit` on `location = /api/sync/ws`: otherwise nginx's error log quotes the whole URL when the server is down. |
-| [Traefik](./self-host/proxies/traefik.compose.yaml) (labels) | `--accesslog.fields.names.RequestPath=drop` and `--accesslog.fields.headers.defaultmode=drop`. Traefik has no field for the path without the query, so the path is dropped too.                                           |
-| [Caddy](./self-host/proxies/Caddyfile)                       | `format filter` with `request>uri regexp "[?].*$" "?REDACTED"` and `request>headers>Referer delete`, in the site's `log` and in the global `log default` (proxy errors).                                                  |
-| [HAProxy](./self-host/proxies/haproxy.cfg)                   | A `log-format` with `%HM %HPO %HV` (path without query) instead of `%r`, and no captured headers.                                                                                                                         |
+| Proxy                                                             | Keeps tokens out of logs with                                                                                                                                                                                             |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [nginx](./self-host/proxies/nginx-supersync.conf) (1.18 or newer) | A `log_format` with `$uri` (path without query) instead of `$request`, and no `$http_referer`. `error_log … crit` on `location = /api/sync/ws`: otherwise nginx's error log quotes the whole URL when the server is down. |
+| [Traefik](./self-host/proxies/traefik.compose.yaml) (labels)      | `--accesslog.fields.names.RequestPath=drop` and `--accesslog.fields.headers.defaultmode=drop`. Traefik has no field for the path without the query, so the path is dropped too.                                           |
+| [Caddy](./self-host/proxies/Caddyfile)                            | `format filter` with `request>uri regexp "[?].*$" "?REDACTED"` and `request>headers>Referer delete`, in the site's `log` and in the global `log default` (proxy errors).                                                  |
+| [HAProxy](./self-host/proxies/haproxy.cfg)                        | A `log-format` with `%HM %HPO %HV` (path without query) instead of `%r`, and no captured headers.                                                                                                                         |
 
 Each recipe also:
 
 - **proxies WebSocket upgrades** on `/api/sync/ws` (nginx needs the
   `Upgrade`/`Connection` headers; the others do it by themselves);
-- **waits 85 seconds for a response**, longer than the server's own
-  80-second request limit (with nginx's default of 60 seconds, a slow snapshot
-  or import ends in a 504). Open WebSockets get a ping every 30 seconds;
+- **waits 85 seconds for a response**, as the bundled Caddy does: snapshots and
+  large imports can take over a minute, and nginx's default of 60 seconds ends
+  them in a 504. Open WebSockets get a ping every 30 seconds;
 - **lets 20 MB requests through**, the server's limit (nginx:
-  `client_max_body_size 20m`);
+  `client_max_body_size 20m`; Traefik stops reading a request after 60 seconds,
+  see its recipe for slow upload links);
 - **overwrites `X-Forwarded-For`** with the connecting address instead of
   appending to it. The server takes the client IP for its rate limits from this
   header.
@@ -478,8 +495,8 @@ The server sends its own security headers (Content-Security-Policy with
 **Nginx Proxy Manager** (tested with 2.17) logs every proxy host with the full
 URL and the `Referer`, and appends to `X-Forwarded-For`. Create the proxy host
 with _Websockets Support_ on, and put this in its _Advanced_ tab. It replaces
-the host's default `location /`; NPM's own 90-second read timeout and 2000 MB
-body limit already fit.
+the host's default `location /`, so an _Access List_ set on the host no longer
+applies. NPM's own 90-second read timeout and 2000 MB body limit already fit.
 
 ```nginx
 access_log off;
@@ -497,16 +514,37 @@ location = /api/sync/ws {
 }
 ```
 
+The `error_log` line keeps the WebSocket URL out of NPM's per-host error log,
+which would otherwise record it whenever SuperSync is down.
+
 **Client IP and `TRUST_PROXY`.** The server trusts `X-Forwarded-For` only
 from loopback and private addresses by default (`TRUST_PROXY`). That covers a
 proxy on the same host, which reaches SuperSync through Docker's bridge, and a
-proxy container on a shared Docker network, as in the Traefik recipe. If your
-proxy runs on another machine, set `SUPERSYNC_BIND` to this host's address on
-the link to it and `TRUST_PROXY` to the proxy's IP address. Otherwise any
-device on your network could reach SuperSync directly and choose its own IP
-for the rate limits. Plain HTTP, tokens included, then crosses that link, so
-keep it to a network you trust. A proxy on a Tailscale (CGNAT `100.64.0.0/10`)
-address is not trusted by default; set `TRUST_PROXY` to its address.
+proxy container on a shared Docker network. Things to check:
+
+- **Something in front of your proxy** (Cloudflare Tunnel, a CDN, a second
+  proxy): your proxy then sees that hop's address for every request, and all
+  users share one rate-limit budget, sign-in included. Tell your proxy to trust
+  that hop, and only that hop: nginx `set_real_ip_from <hop>` with
+  `real_ip_header X-Forwarded-For`, Caddy `trusted_proxies`, Traefik
+  `forwardedHeaders.trustedIPs`. Caddy and Traefik then pass the hop's address
+  on too, so add it to `TRUST_PROXY` if it isn't a private address. Trusting
+  all private ranges in your proxy lets any device on your network choose its
+  own address.
+- **A shared Docker network:** every container on it can reach SuperSync
+  directly and set `X-Forwarded-For`. If you run containers there that you
+  don't trust, give the proxy a fixed address and set `TRUST_PROXY` to it.
+- **A proxy on another machine:** set `SUPERSYNC_BIND` to this host's address
+  on the link to it and `TRUST_PROXY` to the proxy's address. Otherwise any
+  device on your network can reach SuperSync and choose its own IP. Plain HTTP,
+  tokens included, crosses that link, and Docker's published ports bypass host
+  firewalls such as ufw, so keep it to a network you trust. A proxy on a
+  Tailscale (CGNAT `100.64.0.0/10`) address needs `TRUST_PROXY` set to it.
+- **Docker Engine older than 28.0 on Linux:** a machine on the same network
+  segment can route to the container's own address and reach port 1900
+  directly, whatever `SUPERSYNC_BIND` says
+  ([Docker's 28.0 networking changes](https://www.docker.com/blog/docker-engine-28-hardening-container-networking-by-default/)).
+  Update Docker.
 
 ### Manual Setup (Development)
 

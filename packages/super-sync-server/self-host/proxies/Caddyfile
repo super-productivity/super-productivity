@@ -22,7 +22,7 @@ sync.example.com {
 	reverse_proxy 127.0.0.1:1900 {
 		transport http {
 			dial_timeout 10s
-			# The server ends a request after 80 s; wait a little longer.
+			# As the bundled Caddy: snapshots and large imports can take over a minute.
 			response_header_timeout 85s
 		}
 	}
