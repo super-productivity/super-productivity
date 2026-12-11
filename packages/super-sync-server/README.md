@@ -371,10 +371,11 @@ Caddy picks the certificate from `SUPERSYNC_DOMAIN` and logs its choice
   Nothing else to do on the clients.
 - **A home-network name or an IP address** gets a certificate from the server's
   own certificate authority, which Caddy creates on first start. This applies
-  to IP addresses, names without a dot (`nas`), and names ending in `.local`,
+  to IPv4 addresses, names without a dot (`nas`), and names ending in `.local`,
   `.lan`, `.home`, `.home.arpa`, `.internal`, `.intranet`, `.private`, `.corp`,
-  `.localdomain`, `.localhost`, `.test`, `.example` or `.invalid`, none of which can get a public
-  certificate. Every device that syncs must trust the root certificate once.
+  `.localdomain`, `.localhost`, `.alt`, `.test`, `.example` or `.invalid`, none
+  of which can get a public certificate. Every device that syncs must trust the
+  root certificate once. IPv6 addresses are not supported; use a name.
 
 If a public-looking name is not reachable from the internet (split DNS, VPN-only
 hosts such as Tailscale's `*.ts.net`, router names such as `fritz.box`), Let's

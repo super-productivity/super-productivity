@@ -206,15 +206,21 @@ services:
       - |
         set -eu
         domain=$$(printf '%s' "$$SUPERSYNC_DOMAIN" | tr 'A-Z' 'a-z')
-        domain=$${domain%.}
+        # PUBLIC_URL and the passkey domain use the value as given, so it must
+        # already be in its plain form.
+        case "$$domain" in
+        *:* | */* | *.)
+        	echo "ERROR: SUPERSYNC_DOMAIN must be a hostname or an IPv4 address, without scheme, port or trailing dot (got '$$SUPERSYNC_DOMAIN'). IPv6 addresses are not supported." >&2
+        	exit 1
+        	;;
+        esac
 
         # An IP address, a single label (nas, localhost) or a special-use or
-        # private-use top-level name (RFC 6761, RFC 6762 appendix G, RFC 8375).
+        # private-use top-level name (RFC 6761, RFC 6762 appendix G, RFC 8375, RFC 9476).
         # Caddy only covers some of these by itself (not .lan or single labels)
         # and would keep retrying Let's Encrypt for the rest.
         needs_internal_ca() {
         	case "$$1" in
-        	*:*) return 0 ;;
         	*[!0-9.]*) ;;
         	*) return 0 ;;
         	esac
@@ -223,7 +229,7 @@ services:
         	*) return 0 ;;
         	esac
         	case "$${1##*.}" in
-        	localhost | localdomain | local | lan | home | internal | intranet | private | corp | arpa | test | example | invalid) return 0 ;;
+        	localhost | localdomain | local | lan | home | internal | intranet | private | corp | arpa | alt | test | example | invalid) return 0 ;;
         	esac
         	return 1
         }
@@ -336,7 +342,6 @@ services:
         rm /etc/caddy/Caddyfile.new
 
         case "$$domain" in
-        *:*) is_ip=1 ;;
         *[!0-9.]*) is_ip= ;;
         *) is_ip=1 ;;
         esac
