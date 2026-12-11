@@ -35,6 +35,8 @@
 }
 
 .year {
+  // the space above each year's rule; months end without a bottom margin
+  margin-top: var(--s3);
   border-top: 1px solid var(--separator-color);
 
   // the first year's rule would float above the column
@@ -60,8 +62,9 @@
   border-top: 1px solid var(--separator-color);
   padding-top: var(--s2);
 
+  // no bottom margin: the opened weeks start with their own (see .weeks)
   .month-title {
-    margin-bottom: var(--s2);
+    margin-bottom: 0;
     font-size: var(--font-size-xl);
 
     .collapsible-expand-icon {
@@ -86,9 +89,15 @@
   }
 }
 
-.week {
-  margin-bottom: var(--s3);
+// The opening animation clips this box (overflow: hidden), which keeps the first
+// week's top margin inside it; as a normal box that margin would merge with the
+// month title's and the weeks would snap up when the animation ends. flow-root
+// keeps its children's margins inside it at all times.
+.weeks {
+  display: flow-root;
+}
 
+.week {
   > .week-header {
     margin: var(--s3) 0 var(--s-half);
   }
