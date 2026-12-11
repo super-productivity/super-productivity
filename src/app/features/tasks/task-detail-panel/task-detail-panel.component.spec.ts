@@ -25,6 +25,20 @@ import { TaskAttachmentListComponent } from '../task-attachment/task-attachment-
 import { SnackService } from '../../../core/snack/snack.service';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { getDbDateStr } from '../../../util/get-db-date-str';
+import { ProjectService } from '../../project/project.service';
+import { TaskMoveToProjectService } from '../task-move-to-project.service';
+
+// The project row's services pull in the whole store; no spec here moves a task.
+const PROJECT_ROW_PROVIDERS = [
+  {
+    provide: ProjectService,
+    useValue: { list: signal([]), listInTreeOrder: signal([]) },
+  },
+  {
+    provide: TaskMoveToProjectService,
+    useValue: { moveToProject: () => Promise.resolve() },
+  },
+];
 
 const MOCK_TASK: TaskWithSubTasks = {
   ...(DEFAULT_TASK as TaskWithSubTasks),
@@ -126,6 +140,7 @@ describe('TaskDetailPanelComponent', () => {
         { provide: DateTimeFormatService, useValue: mockDateTimeFormatService },
         { provide: Store, useValue: mockStore },
         { provide: MentionConfigService, useValue: { mentionConfig$: EMPTY } },
+        ...PROJECT_ROW_PROVIDERS,
         { provide: Router, useValue: { currentNavigation } },
         {
           provide: GlobalTrackingIntervalService,
@@ -305,9 +320,7 @@ describe('TaskDetailPanelComponent', () => {
     });
 
     it('uses the responsive layout signal for mobile panel defaults', () => {
-      expect(component.panelState.isExpandedAttachmentPanel()).toBeFalse();
       expect(component.isExpandedIssuePanel()).toBeFalse();
-      expect(component.isExpandedNotesPanel()).toBeFalse();
     });
   });
 
@@ -447,7 +460,7 @@ describe('TaskDetailPanelComponent', () => {
     });
   });
 
-  describe('showScheduleIcon (merged schedule + recurrence item)', () => {
+  describe('showScheduleIcon', () => {
     it("returns 'today' when a due day is set", () => {
       componentRef.setInput('task', {
         ...MOCK_TASK,
@@ -471,7 +484,8 @@ describe('TaskDetailPanelComponent', () => {
       expect(component.showScheduleIcon()).toBe('schedule');
     });
 
-    it("returns 'repeat' for a recurring task with no due date", () => {
+    // Recurrence has its own row now, so it no longer takes over this icon.
+    it("returns 'today' for a recurring task with no due date", () => {
       componentRef.setInput('task', {
         ...MOCK_TASK,
         dueDay: undefined,
@@ -479,115 +493,136 @@ describe('TaskDetailPanelComponent', () => {
         repeatCfgId: 'cfg-1',
       });
       fixture.detectChanges();
-      expect(component.showScheduleIcon()).toBe('repeat');
-    });
-
-    it('prefers the due-day icon over the repeat icon when a recurring task also has a due day', () => {
-      componentRef.setInput('task', {
-        ...MOCK_TASK,
-        dueDay: '2026-05-26',
-        repeatCfgId: 'cfg-1',
-      });
-      fixture.detectChanges();
       expect(component.showScheduleIcon()).toBe('today');
     });
   });
 
-  describe('unset fields as chips', () => {
+  describe('unset fields as placeholder rows', () => {
     // No translation loader is configured, so the translate pipe renders keys.
-    const ATTACHMENT_CHIP = 'F.TASK.ADDITIONAL_INFO.ADD_ATTACHMENT';
-    const SET_DEADLINE_ROW = 'F.TASK.CMP.SET_DEADLINE';
-    const TAG_CHIP = 'F.TAG.D_EDIT.LABEL';
+    const LINKS = 'F.TASK.ADDITIONAL_INFO.ADD_ATTACHMENT';
+    const DEADLINE = 'F.TASK.ADDITIONAL_INFO.DEADLINE';
+    const TAGS = 'F.TAG.D_EDIT.LABEL';
+    const PRIORITY = 'F.TASK.CMP.PRIORITY';
 
-    const chipTexts = (): string[] =>
-      Array.from(
-        (fixture.nativeElement as HTMLElement).querySelectorAll(
-          '.unset-fields task-detail-item',
-        ),
-      ).map((el) => (el.textContent || '').replace(/\s+/g, ''));
-    const cardTexts = (): string[] =>
-      Array.from(
-        (fixture.nativeElement as HTMLElement).querySelectorAll(
-          '.wrapper > task-detail-item',
-        ),
-      ).map((el) => el.textContent || '');
+    const host = (): HTMLElement => fixture.nativeElement as HTMLElement;
+    const placeholders = (): string[] =>
+      Array.from(host().querySelectorAll('task-detail-item .placeholder')).map((el) =>
+        (el.textContent || '').trim(),
+      );
+    const rowWithLabel = (label: string): HTMLElement =>
+      Array.from(host().querySelectorAll<HTMLElement>('task-detail-item')).find(
+        (el) => el.querySelector('.input-item__title')?.getAttribute('title') === label,
+      ) as HTMLElement;
 
-    it('shows unset attachments and tags as chips, not as cards', () => {
-      expect(chipTexts()).toEqual([`attachment${ATTACHMENT_CHIP}`, `label${TAG_CHIP}`]);
-      expect(cardTexts().some((t) => t.includes(ATTACHMENT_CHIP))).toBeFalse();
-      expect(fixture.nativeElement.querySelector('tag-edit')).toBeNull();
+    it('shows each unset field by its name, muted, in place of a value', () => {
+      expect(placeholders()).toEqual(
+        jasmine.arrayContaining([PRIORITY, TAGS, DEADLINE, LINKS]),
+      );
+      expect(host().querySelector('tag-edit')).toBeNull();
     });
 
-    // The deadline keeps its row next to the schedule, where users look for it.
-    it('keeps an unset deadline as a row, not a chip', () => {
-      expect(cardTexts().some((t) => t.includes(SET_DEADLINE_ROW))).toBeTrue();
-      expect(chipTexts().some((t) => t.includes('flag'))).toBeFalse();
+    // The row's hidden label already names the field; reading the placeholder
+    // too would announce "Priority Priority".
+    it('hides placeholders from screen readers', () => {
+      const els = Array.from(host().querySelectorAll('task-detail-item .placeholder'));
+      expect(els.length).toBeGreaterThan(0);
+      els.forEach((el) => expect(el.getAttribute('aria-hidden')).toBe('true'));
     });
 
-    it('drops the attachment chip once the task has an attachment', () => {
+    // Rows show icon and value only, so the name stays on the icon.
+    it('keeps the field name as tooltip and screen-reader text of a set field', () => {
+      componentRef.setInput('task', { ...MOCK_TASK, priority: 3 });
+      fixture.detectChanges();
+
+      const row = rowWithLabel(PRIORITY);
+      expect(row.querySelector('.cdk-visually-hidden')?.textContent).toBe(PRIORITY);
+      expect(row.querySelector('.input-item__value')?.textContent).toContain(
+        'F.TASK.CMP.PRIORITY_HIGH',
+      );
+      expect(placeholders()).not.toContain(PRIORITY);
+    });
+
+    it('replaces the links placeholder with the list once the task has a link', () => {
       componentRef.setInput('task', {
         ...MOCK_TASK,
         attachments: [{ id: 'a1', type: 'LINK', path: 'https://example.com' }],
       });
       fixture.detectChanges();
 
-      expect(chipTexts()).toEqual([`label${TAG_CHIP}`]);
+      expect(placeholders()).not.toContain(LINKS);
     });
 
-    it('hides the chip row when attachments and tags have a value', () => {
-      componentRef.setInput('task', {
-        ...MOCK_TASK,
-        attachments: [{ id: 'a1', type: 'LINK', path: 'https://example.com' }],
-        tagIds: ['tag-1'],
-      });
-      fixture.detectChanges();
-
-      expect(fixture.nativeElement.querySelector('.unset-fields')).toBeNull();
-    });
-
-    it('shows the tag row instead of its chip once the task has a tag', () => {
+    it('shows the tag editor instead of its placeholder once the task has a tag', () => {
       componentRef.setInput('task', { ...MOCK_TASK, tagIds: ['tag-1'] });
       fixture.detectChanges();
 
-      expect(chipTexts()).not.toContain(`label${TAG_CHIP}`);
-      expect(fixture.nativeElement.querySelector('tag-edit')).not.toBeNull();
+      expect(placeholders()).not.toContain(TAGS);
+      expect(host().querySelector('tag-edit')).not.toBeNull();
     });
 
-    it('opens the tag row from its chip and focuses the tag input', fakeAsync(() => {
-      const host = fixture.nativeElement as HTMLElement;
-      document.body.appendChild(host);
-      const tagChip = Array.from(
-        host.querySelectorAll('.unset-fields task-detail-item section'),
-      ).find((el) => (el.textContent || '').includes(TAG_CHIP)) as HTMLElement;
-
-      tagChip.click();
+    it('opens the tag editor from its placeholder and focuses the tag input', fakeAsync(() => {
+      document.body.appendChild(host());
+      rowWithLabel(TAGS).querySelector<HTMLElement>('section')!.click();
       fixture.detectChanges();
       tick(0);
 
-      expect(chipTexts()).not.toContain(`label${TAG_CHIP}`);
-      expect(document.activeElement).toBe(host.querySelector('tag-edit input'));
-      host.remove();
+      expect(placeholders()).not.toContain(TAGS);
+      expect(document.activeElement).toBe(host().querySelector('tag-edit input'));
+      host().remove();
     }));
 
     // Removing the last tag must not pull the input out from under the user.
-    it('keeps the tag row for the same task after its last tag is removed', () => {
+    it('keeps the tag editor for the same task after its last tag is removed', () => {
       componentRef.setInput('task', { ...MOCK_TASK, tagIds: ['tag-1'] });
       fixture.detectChanges();
       componentRef.setInput('task', { ...MOCK_TASK, tagIds: [] });
       fixture.detectChanges();
 
-      expect(fixture.nativeElement.querySelector('tag-edit')).not.toBeNull();
-      expect(chipTexts()).not.toContain(`label${TAG_CHIP}`);
+      expect(host().querySelector('tag-edit')).not.toBeNull();
+      expect(placeholders()).not.toContain(TAGS);
     });
 
-    it('shows the tag chip again for the next task without tags', () => {
+    it('shows the tag placeholder again for the next task without tags', () => {
       component.isTagRowShown.set(true);
       fixture.detectChanges();
       componentRef.setInput('task', { ...MOCK_TASK, id: 'other-task-id' });
       fixture.detectChanges();
 
-      expect(chipTexts()).toContain(`label${TAG_CHIP}`);
-      expect(fixture.nativeElement.querySelector('tag-edit')).toBeNull();
+      expect(placeholders()).toContain(TAGS);
+      expect(host().querySelector('tag-edit')).toBeNull();
+    });
+
+    // The notes template is markdown: rendered as a preview it showed as bold
+    // text, so empty notes show the placeholder until the user starts editing.
+    it('shows empty notes as a placeholder, not the rendered notes template', () => {
+      expect(placeholders()).toContain('F.TASK.ADDITIONAL_INFO.NOTES_OR_CHECKLIST');
+      expect(host().querySelector('inline-markdown')).toBeNull();
+
+      component.panelState.isFocusNotes.set(true);
+      fixture.detectChanges();
+
+      expect(host().querySelector('inline-markdown')).not.toBeNull();
+    });
+  });
+
+  describe('priority and repeat rows', () => {
+    it('sets the chosen priority and skips an unchanged one', () => {
+      component.setPriority(2);
+      expect(mockTaskService.update).toHaveBeenCalledWith(MOCK_TASK.id, { priority: 2 });
+
+      mockTaskService.update.calls.reset();
+      componentRef.setInput('task', { ...MOCK_TASK, priority: 2 });
+      component.setPriority(2);
+      expect(mockTaskService.update).not.toHaveBeenCalled();
+    });
+
+    // Same rule as the schedule dialog's repeat field.
+    it('offers repeat only for top-level tasks that are not issues', () => {
+      expect(component.canRepeat()).toBeTrue();
+      componentRef.setInput('task', { ...MOCK_TASK, parentId: 'P' });
+      expect(component.canRepeat()).toBeFalse();
+      componentRef.setInput('task', { ...MOCK_TASK, issueId: 'I-1' });
+      expect(component.canRepeat()).toBeFalse();
     });
   });
 
@@ -721,6 +756,7 @@ describe('TaskDetailPanelComponent stale-focus guard', () => {
         { provide: Store, useValue: { select: () => EMPTY, dispatch: () => undefined } },
         { provide: TranslateService, useValue: { instant: (k: string) => k } },
         { provide: MentionConfigService, useValue: { mentionConfig$: EMPTY } },
+        ...PROJECT_ROW_PROVIDERS,
       ],
     })
       // Drop the real template/child components — only the focus timing logic is under test.
@@ -926,7 +962,7 @@ describe('TaskDetailPanelComponent stale-focus guard', () => {
       expect(items[1].focusEl).not.toHaveBeenCalled();
     });
 
-    // Rows come and go (the tag chip becomes a row), so the stored index can
+    // Rows come and go (the tag placeholder becomes the editor), so the stored index can
     // point at another item than the one the key was pressed on.
     it('moves on from the item the key was pressed on, not a stale index', () => {
       const fromEl = items[1].elementRef.nativeElement;
@@ -991,6 +1027,7 @@ describe('TaskDetailPanelComponent notes target does not auto-edit', () => {
         { provide: Store, useValue: { select: () => EMPTY, dispatch: () => undefined } },
         { provide: TranslateService, useValue: { instant: (k: string) => k } },
         { provide: MentionConfigService, useValue: { mentionConfig$: EMPTY } },
+        ...PROJECT_ROW_PROVIDERS,
       ],
     })
       .overrideComponent(TaskDetailPanelComponent, {
@@ -1095,6 +1132,7 @@ describe('TaskDetailPanelComponent add sub-task', () => {
         { provide: Store, useValue: { select: () => EMPTY, dispatch: () => undefined } },
         { provide: TranslateService, useValue: { instant: (k: string) => k } },
         { provide: MentionConfigService, useValue: { mentionConfig$: EMPTY } },
+        ...PROJECT_ROW_PROVIDERS,
       ],
     })
       .overrideComponent(TaskDetailPanelComponent, {
@@ -1113,7 +1151,6 @@ describe('TaskDetailPanelComponent add sub-task', () => {
     // The input is hosted by the panel itself (not delegated to a <task> row),
     // so it works regardless of which view opened the panel (#8617).
     expect(component.isAddSubtaskInputVisible()).toBe(true);
-    expect(component.isSubTasksExpanded()).toBe(true);
     expect(addSubTaskToSpy).not.toHaveBeenCalled();
   });
 
@@ -1163,25 +1200,11 @@ describe('TaskDetailPanelComponent add sub-task', () => {
     expect(subComponent.isAddSubtaskInputVisible()).toBe(false);
   });
 
-  it('drops an open draft when the sub-task section is collapsed', () => {
-    // Collapsing only hides the section's content, so a kept-open draft would
-    // linger invisible and unreachable.
-    component.addSubTask();
-    expect(component.isAddSubtaskInputVisible()).toBe(true);
-
-    component.onSubTasksExpandedChange(false);
-
-    expect(component.isSubTasksExpanded()).toBe(false);
-    expect(component.isAddSubtaskInputVisible()).toBe(false);
-  });
-
   it('hides the input again when it is closed', () => {
     component.addSubTask();
     expect(component.isAddSubtaskInputVisible()).toBe(true);
     component.onAddSubtaskInputClosed('blur');
     expect(component.isAddSubtaskInputVisible()).toBe(false);
-    // The section stays expanded so the just-added subtasks remain visible.
-    expect(component.isSubTasksExpanded()).toBe(true);
   });
 
   it('focuses the last panel subtask on previous navigation', fakeAsync(() => {
