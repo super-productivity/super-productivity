@@ -1,7 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { getAppSemver } from '../../util/get-app-version-str';
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
-import { AuthFailSPError } from '../sync-exports';
+import {
+  AuthFailSPError,
+  ClientUpdateRequiredSPError,
+  MissingCredentialsSPError,
+} from '../core/errors/sync-errors';
 import { SuperSyncWebSocketService } from './super-sync-websocket.service';
 
 class MockWebSocket {
@@ -444,6 +448,29 @@ describe('SuperSyncWebSocketService', () => {
       expect(MockWebSocket.instances).toHaveSize(0);
       expect(fetchTicket).toHaveBeenCalledTimes(1);
     });
+
+    for (const [name, makeErr] of [
+      ['ClientUpdateRequiredSPError', () => new ClientUpdateRequiredSPError()],
+      ['MissingCredentialsSPError', () => new MissingCredentialsSPError()],
+    ] as const) {
+      it(`should not reconnect when the ticket request fails with ${name}`, async () => {
+        spyOn(Math, 'random').and.returnValue(0.5);
+        const fetchTicket = jasmine
+          .createSpy('fetchTicket')
+          .and.callFake(() => Promise.reject(makeErr()));
+
+        await service.connect('http://localhost:1901', 'token', {
+          getWebSocketTicket: fetchTicket,
+        });
+        for (let i = 0; i < 5; i++) {
+          jasmine.clock().tick(60001);
+          await flush();
+        }
+
+        expect(MockWebSocket.instances).toHaveSize(0);
+        expect(fetchTicket).toHaveBeenCalledTimes(1);
+      });
+    }
 
     it('should retry with backoff when the ticket request fails transiently', async () => {
       spyOn(Math, 'random').and.returnValue(0.5);

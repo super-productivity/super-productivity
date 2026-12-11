@@ -4,7 +4,11 @@ import { SyncLog } from '../../core/log';
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
 import { getAppSemver } from '../../util/get-app-version-str';
 import type { SuperSyncWebSocketAccess } from '@sp/sync-providers/super-sync';
-import { AuthFailSPError } from '../sync-exports';
+import {
+  AuthFailSPError,
+  ClientUpdateRequiredSPError,
+  MissingCredentialsSPError,
+} from '../core/errors/sync-errors';
 
 /** Provides `getWebSocketTicket`; providers without it get the token in the URL. */
 export type WsTicketSource = Pick<SuperSyncWebSocketAccess, 'getWebSocketTicket'>;
@@ -310,9 +314,16 @@ export class SuperSyncWebSocketService implements OnDestroy {
       if (this._currentParams !== params) {
         return null;
       }
-      if (err instanceof AuthFailSPError) {
+      // Terminal, like close code 4003: retrying cannot succeed until the user
+      // re-authenticates or updates the app (e.g. once a server enforces a
+      // client version floor). HTTP sync surfaces the same error to the user.
+      if (
+        err instanceof AuthFailSPError ||
+        err instanceof MissingCredentialsSPError ||
+        err instanceof ClientUpdateRequiredSPError
+      ) {
         SyncLog.warn(
-          'SuperSyncWebSocketService: Ticket refused (auth), not reconnecting. Waiting for re-auth.',
+          `SuperSyncWebSocketService: Ticket refused (${err.name}), not reconnecting.`,
         );
         return null;
       }
