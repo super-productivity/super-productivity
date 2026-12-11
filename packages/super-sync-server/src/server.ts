@@ -1,7 +1,12 @@
 import { getJwtSecret } from './auth';
 import { captureOAuthRoutes } from './capture/capture-oauth.routes';
 import * as fs from 'fs';
-import Fastify, { FastifyError, FastifyInstance, FastifyRequest } from 'fastify';
+import Fastify, {
+  FastifyError,
+  FastifyInstance,
+  FastifyReply,
+  FastifyRequest,
+} from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import helmet from '@fastify/helmet';
@@ -93,6 +98,27 @@ export const addWebAppCspHook = (fastify: FastifyInstance): void => {
     }
     return payload;
   });
+};
+
+/**
+ * Sends `/app` to `/app/`. Without the slash, @fastify/static would serve the
+ * app's index.html at `/app` under the server's strict CSP (`isWebAppRequest`
+ * matches `/app/` only), and the app would render unstyled. Registered only
+ * when the image bundles the web app.
+ */
+export const addWebAppRedirect = (fastify: FastifyInstance, publicDir: string): void => {
+  if (!fs.existsSync(path.join(publicDir, 'app', 'index.html'))) {
+    return;
+  }
+  const redirect = async (
+    req: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<FastifyReply> => {
+    const queryIndex = req.url.indexOf('?');
+    const query = queryIndex === -1 ? '' : req.url.slice(queryIndex);
+    return reply.redirect(`${WEB_APP_PATH_PREFIX}${query}`, 301);
+  };
+  fastify.get(WEB_APP_PATH_PREFIX.slice(0, -1), redirect);
 };
 
 export const RATE_LIMIT_CONFIG = {
@@ -510,6 +536,7 @@ export const createServer = (
         root: resolvePublicDir(),
         prefix: '/',
       });
+      addWebAppRedirect(fastifyServer, resolvePublicDir());
 
       // WebSocket support for real-time sync notifications
       // maxPayload: clients send app-level pongs (~20 bytes) and presence

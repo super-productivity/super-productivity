@@ -8,6 +8,7 @@ import * as os from 'os';
 import * as path from 'path';
 import {
   addWebAppCspHook,
+  addWebAppRedirect,
   getServerHelmetConfig,
   isWebAppRequest,
   RATE_LIMIT_CONFIG,
@@ -33,6 +34,7 @@ describe('bundled web app serving', () => {
     addWebAppCspHook(app);
     await app.register(rateLimit, { ...RATE_LIMIT_CONFIG, max: 3 });
     await app.register(fastifyStatic, { root: publicDir, prefix: '/' });
+    addWebAppRedirect(app, publicDir);
     app.post('/api/login', async () => ({ ok: true }));
     await app.ready();
   });
@@ -49,6 +51,24 @@ describe('bundled web app serving', () => {
     expect(res.headers['content-security-policy']).toBe(WEB_APP_CSP);
     // the other helmet headers stay
     expect(res.headers['x-content-type-options']).toBe('nosniff');
+  });
+
+  it('redirects /app to /app/ so the app never loads under the strict CSP', async () => {
+    const res = await app.inject({ method: 'GET', url: '/app?x=1' });
+    expect(res.statusCode).toBe(301);
+    expect(res.headers.location).toBe('/app/?x=1');
+    const head = await app.inject({ method: 'HEAD', url: '/app' });
+    expect(head.statusCode).toBe(301);
+  });
+
+  it('does not add the redirect when the image has no web app', async () => {
+    const bare = Fastify();
+    const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'supersync-noapp-'));
+    addWebAppRedirect(bare, emptyDir);
+    await bare.ready();
+    expect((await bare.inject({ method: 'GET', url: '/app' })).statusCode).toBe(404);
+    await bare.close();
+    fs.rmSync(emptyDir, { recursive: true, force: true });
   });
 
   it("keeps the server's CSP everywhere else", async () => {

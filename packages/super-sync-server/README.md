@@ -98,8 +98,11 @@ nano .env
 > Each release also publishes `supersync:vX.Y.Z-bundle`: the same server with the
 > web app of that release at `https://<your-domain>/app/`, linked from the landing
 > page. That app syncs with the server it is served from, so no server URL or CORS
-> setting is needed for it. Pin it the same way; there is no bundled `latest`, so
-> self-hosted clients only ever run released app code.
+> setting is needed for it. Pin it the same way; there is no bundled `latest` or
+> `stable`, so self-hosted clients only ever run released app code. The bundled
+> app shares its origin with the server's sign-in pages, so an installed plugin
+> can start a passkey sign-in for this server (your device still asks you to
+> confirm). To keep them apart, serve the regular web image from another host.
 >
 > On a tag checkout `deploy.sh` warns that `git pull` failed; that is expected and
 > leaves the checkout untouched. A `master-<sha>` pin works the same way with
