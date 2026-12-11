@@ -42,12 +42,16 @@ body.mat-typography {
   font-feature-settings: 'tnum' 1;
 }
 
-// Wrapped in :where() so the global rules specificity is (0,0,0) — any
-// component or Material typography override wins trivially.
-// Excludes Material dialog/card titles explicitly.
-:where(h1, h2, h3, h4, h5, h6):not([mat-dialog-title]):not(.mat-mdc-dialog-title):not(
-    .mat-mdc-card-title
-  ) {
+// `<body class="mat-typography">` gives every heading Material's scale via
+// `.mat-typography h1`–`h6`, specificity (0,1,1). These rules match that
+// specificity and load after the theme, so they replace it — and no more:
+// any component rule still wins (emulated encapsulation makes `h3` (0,1,1),
+// loaded later, and `.title` (0,2,0)), as do Material type classes such as
+// `.mat-h2`. Each :not() counts its argument's specificity, so the exclusions
+// sit inside :where(). Material dialog/card titles keep Material's own scale.
+$not-material-title: ':where(:not([mat-dialog-title], .mat-mdc-dialog-title, .mat-mdc-card-title))';
+
+.mat-typography :is(h1, h2, h3, h4, h5, h6)#{$not-material-title} {
   font-family: inherit;
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-snug);
@@ -55,30 +59,30 @@ body.mat-typography {
   color: var(--text-color-most-intense);
 }
 
-:where(h1):not([mat-dialog-title]):not(.mat-mdc-dialog-title):not(.mat-mdc-card-title) {
+.mat-typography h1#{$not-material-title} {
   font-size: var(--font-size-3xl);
   letter-spacing: var(--letter-spacing-tighter);
   line-height: var(--line-height-tight);
 }
 
-:where(h2):not([mat-dialog-title]):not(.mat-mdc-dialog-title):not(.mat-mdc-card-title) {
+.mat-typography h2#{$not-material-title} {
   font-size: var(--font-size-2xl);
   letter-spacing: var(--letter-spacing-tighter);
 }
 
-:where(h3):not([mat-dialog-title]):not(.mat-mdc-dialog-title):not(.mat-mdc-card-title) {
+.mat-typography h3#{$not-material-title} {
   font-size: var(--font-size-xl);
 }
 
-:where(h4):not([mat-dialog-title]):not(.mat-mdc-dialog-title):not(.mat-mdc-card-title) {
+.mat-typography h4#{$not-material-title} {
   font-size: var(--font-size-lg);
 }
 
-:where(h5):not([mat-dialog-title]):not(.mat-mdc-dialog-title):not(.mat-mdc-card-title) {
+.mat-typography h5#{$not-material-title} {
   font-size: var(--font-size-md);
 }
 
-:where(h6):not([mat-dialog-title]):not(.mat-mdc-dialog-title):not(.mat-mdc-card-title) {
+.mat-typography h6#{$not-material-title} {
   font-size: var(--font-size-sm);
   text-transform: uppercase;
   letter-spacing: var(--letter-spacing-wide);

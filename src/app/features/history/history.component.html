@@ -1,7 +1,7 @@
 @if (worklogData(); as wData) {
   <div [@fadeInSlow]>
     @if (hasTrackedTime()) {
-      <h1 class="mat-headline-5 total-time">
+      <h1 class="total-time">
         {{ T.F.WORKLOG.CMP.TOTAL_TIME | translate }} <br /><strong>{{
           wData.totalTimeSpent | msToString
         }}</strong>
@@ -25,7 +25,7 @@
         <div class="year">
           <h1
             [innerHtml]="year.key"
-            class="year-title mat-headline-5"
+            class="year-title"
           ></h1>
           @if (hasTrackedTime()) {
             <div class="year-time-spent">
@@ -42,7 +42,7 @@
           <div class="months">
             @for (month of year.value.ent | keyvalue: sortWorklogItems; track month.key) {
               <div class="month">
-                <h2 class="month-title mat-headline-5">
+                <h2 class="month-title">
                   <button
                     type="button"
                     class="month-toggle"
@@ -87,7 +87,7 @@
                       <div class="week">
                         <div class="week-header">
                           <div class="wrap">
-                            <h3 class="week-title mat-h4">
+                            <h3 class="week-title">
                               {{
                                 T.F.WORKLOG.CMP.WEEK_NR | translate: { nr: week.weekNr }
                               }}
