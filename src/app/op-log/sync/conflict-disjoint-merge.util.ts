@@ -555,6 +555,27 @@ const OPAQUE_TASK_WRITES: Readonly<
   [ActionType.TIME_TRACKING_SYNC_TIME_SPENT]: { timeSpent: 'add', timeSpentOnDay: 'add' },
 };
 
+/** The fields a row declares cleared (JSON drops undefined keys). */
+export const clearedFieldsOf = (op: Operation): string[] =>
+  isLwwUpdatePayload(op.payload) && Array.isArray(op.payload.clearedFields)
+    ? op.payload.clearedFields
+    : [];
+
+/**
+ * The top-level fields a row writes or clears: a `'patch'` row's keys, or
+ * undefined for a `'replace'` row, which `setOne` applies to every field.
+ */
+export const rowFields = (op: Operation): string[] | undefined => {
+  const payload = op.payload;
+  if (!isLwwUpdatePayload(payload) || payload.lwwUpdateMode !== 'patch') {
+    return undefined;
+  }
+  return [
+    ...Object.keys(payload.actionPayload).filter((key) => key !== 'id'),
+    ...clearedFieldsOf(op),
+  ];
+};
+
 /**
  * The fields `op` writes on task `entityId`, or undefined when they are not
  * known: an op of another task, a `'replace'` or recreation LWW row, an opaque
@@ -588,10 +609,7 @@ const knownTaskFieldWrites = (
     }
     // Decision 5a: read only which top-level keys a single-task `'patch'` row
     // writes or clears, never its values, and count every key as `'set'`.
-    const fields = [
-      ...Object.keys(actionPayload),
-      ...(Array.isArray(op.payload.clearedFields) ? op.payload.clearedFields : []),
-    ].filter(
+    const fields = (rowFields(op) ?? []).filter(
       (field) => typeof field === 'string' && field !== 'id' && !NOISE_FIELDS.has(field),
     );
     return fields.length === 0

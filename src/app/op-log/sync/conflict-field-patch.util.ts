@@ -30,12 +30,14 @@ import {
 } from '../../core/util/vector-clock';
 import { isMultiEntityOperation } from '../util/get-op-entity-ids.util';
 import {
+  clearedFieldsOf,
   isAdditiveTimeOp,
   isDisjointMergeEligible,
   projectMoveTarget,
   isOpaqueChangeOp,
   mergeChangedFields,
   NOISE_FIELDS,
+  rowFields,
   sideNonNoiseKeys,
   SYNC_TIME_SPENT_FIELDS,
   writesNoTaskTime,
@@ -108,27 +110,6 @@ const isEntityRow = (op: Operation, entityId: string): boolean =>
   op.entityId === entityId &&
   !isMultiEntityOperation(op) &&
   isLwwUpdatePayload(op.payload);
-
-/** The fields a row declares cleared (JSON drops undefined keys). */
-const clearedFieldsOf = (op: Operation): string[] =>
-  isLwwUpdatePayload(op.payload) && Array.isArray(op.payload.clearedFields)
-    ? op.payload.clearedFields
-    : [];
-
-/**
- * The top-level fields a row writes or clears: a `'patch'` row's keys, or
- * undefined for a `'replace'` row, which `setOne` applies to every field.
- */
-const rowFields = (op: Operation): string[] | undefined => {
-  const payload = op.payload;
-  if (!isLwwUpdatePayload(payload) || payload.lwwUpdateMode !== 'patch') {
-    return undefined;
-  }
-  return [
-    ...Object.keys(payload.actionPayload).filter((key) => key !== 'id'),
-    ...clearedFieldsOf(op),
-  ];
-};
 
 /**
  * True iff the conflict resolves per field. Unlike `isDisjointMergeEligible`,
