@@ -748,8 +748,37 @@ describe('SyncWrapperService', () => {
       expect(mockSuperSyncWsService.connect).toHaveBeenCalledWith(
         'https://sync.example.com',
         'token-123',
+        mockProvider as any,
       );
       expect(mockWsDownloadService.start).toHaveBeenCalled();
+    });
+
+    it('should hand the provider to the websocket as its ticket source (#10660)', async () => {
+      const mockProvider = {
+        getWebSocketParams: jasmine.createSpy().and.returnValue(
+          Promise.resolve({
+            baseUrl: 'https://sync.example.com',
+            accessToken: 'token-123',
+          }),
+        ),
+        getWebSocketTicket: jasmine
+          .createSpy('getWebSocketTicket')
+          .and.returnValue(Promise.resolve('tkt')),
+      };
+      mockProviderManager.getProviderById.and.returnValue(
+        Promise.resolve(mockProvider as any),
+      );
+
+      await service.sync();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      // The provider is the ticket source, so the WS never needs the token in its URL.
+      expect(mockSuperSyncWsService.connect).toHaveBeenCalledWith(
+        'https://sync.example.com',
+        'token-123',
+        mockProvider as any,
+      );
     });
 
     it('should no-op connectWebSocket when provider is not SuperSync', async () => {

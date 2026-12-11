@@ -149,12 +149,27 @@ database.
 ## WebSocket Token Transport
 
 Authenticated HTTP endpoints receive the JWT in the bearer authorization
-header. The WebSocket handshake uses the same full-access, 365-day JWT from the
-`token` query parameter; it is not a short-lived or WebSocket-scoped credential.
+header. Browsers can't set headers on a WebSocket handshake, so its credential
+goes in the URL, which reverse proxies log by default:
 
-Production deployments must use HTTPS and WSS. Because reverse-proxy access and
-request failure/error logs can record request URIs and headers, every such setup
-must omit sensitive query values and token-bearing `Referer` headers from both
+- **Current clients** call `POST /api/sync/ws-ticket?clientId=<id>` with the
+  bearer JWT and open the socket with `?ticket=<ticket>`. A ticket is an HMAC
+  (key derived from `JWT_SECRET`) over user, token version, client ID and an
+  expiry 30 seconds out. It is accepted once per process, only with the client
+  ID it was issued for, and only while the token version is still current, so a
+  ticket copied from an access log is worthless. It never verifies as a JWT.
+  An expired or reused ticket closes the socket with the retryable `4001`; a
+  revoked account closes it with `4003`.
+- **Released clients** still send the full-access, 365-day JWT as the `token`
+  query parameter. The server keeps accepting it so their live notifications
+  keep working. It can be retired once a client version floor excludes them
+  (see `src/sync/ws-ticket.ts`).
+
+Production deployments must use HTTPS and WSS. Until released clients are
+retired, and because login and recovery pages carry one-use credentials in their
+URL, reverse-proxy access and request failure/error logs can still record
+credentials in request URIs and headers. Every such setup must omit sensitive
+query values and token-bearing `Referer` headers from both
 log paths. Login and recovery pages must emit
 `Referrer-Policy: no-referrer`; otherwise their same-origin script and API
 requests can repeat the credential-bearing page URL in a logged header. The

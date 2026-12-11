@@ -3,6 +3,19 @@ import { Observable, Subject } from 'rxjs';
 import { SyncLog } from '../../core/log';
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
 import { getAppSemver } from '../../util/get-app-version-str';
+import type { SuperSyncWebSocketAccess } from '@sp/sync-providers/super-sync';
+import { AuthFailSPError } from '../sync-exports';
+
+/** Provides `getWebSocketTicket`; providers without it get the token in the URL. */
+export type WsTicketSource = Pick<SuperSyncWebSocketAccess, 'getWebSocketTicket'>;
+
+interface ConnectParams {
+  baseUrl: string;
+  accessToken: string;
+  ticketSource?: WsTicketSource;
+  /** Set once the server answered 404 to the ticket request. */
+  isTicketUnsupported?: boolean;
+}
 
 export interface NewOpsNotification {
   latestSeq: number;
@@ -81,12 +94,16 @@ export class SuperSyncWebSocketService implements OnDestroy {
   private _reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private _heartbeatTimer: ReturnType<typeof setTimeout> | null = null;
   private _isIntentionalClose = false;
-  private _currentParams: { baseUrl: string; accessToken: string } | null = null;
+  private _currentParams: ConnectParams | null = null;
   private _connectingPromise: Promise<void> | null = null;
   /** Bumped on every disconnect/_startConnect so an in-flight _connect can detect supersession. */
   private _connectGeneration = 0;
 
-  async connect(baseUrl: string, accessToken: string): Promise<void> {
+  async connect(
+    baseUrl: string,
+    accessToken: string,
+    ticketSource?: WsTicketSource,
+  ): Promise<void> {
     if (
       this._currentParams?.baseUrl === baseUrl &&
       this._currentParams.accessToken === accessToken
@@ -109,9 +126,9 @@ export class SuperSyncWebSocketService implements OnDestroy {
     this.disconnect();
     this._isIntentionalClose = false;
     this._reconnectAttempts = 0;
-    this._currentParams = { baseUrl, accessToken };
+    this._currentParams = { baseUrl, accessToken, ticketSource };
 
-    await this._startConnect(baseUrl, accessToken);
+    await this._startConnect(this._currentParams);
   }
 
   disconnect(): void {
@@ -139,9 +156,9 @@ export class SuperSyncWebSocketService implements OnDestroy {
     this._presenceMessage$.complete();
   }
 
-  private _startConnect(baseUrl: string, accessToken: string): Promise<void> {
+  private _startConnect(params: ConnectParams): Promise<void> {
     const generation = ++this._connectGeneration;
-    const connecting = this._connect(baseUrl, accessToken, generation).finally(() => {
+    const connecting = this._connect(params, generation).finally(() => {
       if (this._connectingPromise === connecting) {
         this._connectingPromise = null;
       }
@@ -150,11 +167,7 @@ export class SuperSyncWebSocketService implements OnDestroy {
     return connecting;
   }
 
-  private async _connect(
-    baseUrl: string,
-    accessToken: string,
-    generation: number,
-  ): Promise<void> {
+  private async _connect(params: ConnectParams, generation: number): Promise<void> {
     const clientId = await this._clientIdProvider.loadClientId();
     if (!clientId) {
       SyncLog.warn('SuperSyncWebSocketService: No clientId available, cannot connect');
@@ -168,13 +181,28 @@ export class SuperSyncWebSocketService implements OnDestroy {
       return;
     }
 
+    let authQuery = `token=${encodeURIComponent(params.accessToken)}`;
+    if (params.ticketSource?.getWebSocketTicket && !params.isTicketUnsupported) {
+      const ticketQuery = await this._getTicketQuery(
+        params,
+        params.ticketSource,
+        clientId,
+      );
+      if (ticketQuery === null || this._connectGeneration !== generation) {
+        return;
+      }
+      authQuery = ticketQuery ?? authQuery;
+    }
+
     // Convert http(s) to ws(s)
-    const wsUrl = baseUrl.replace(/^https:\/\//, 'wss://').replace(/^http:\/\//, 'ws://');
+    const wsUrl = params.baseUrl
+      .replace(/^https:\/\//, 'wss://')
+      .replace(/^http:\/\//, 'ws://');
     // The app version goes on the handshake too, like on every HTTP request
     // (client-version-floor.md): a server may gate this route as well.
     const appVersion = getAppSemver();
     const url =
-      `${wsUrl}/api/sync/ws?token=${encodeURIComponent(accessToken)}&clientId=${encodeURIComponent(clientId)}` +
+      `${wsUrl}/api/sync/ws?${authQuery}&clientId=${encodeURIComponent(clientId)}` +
       (appVersion ? `&appVersion=${encodeURIComponent(appVersion)}` : '');
 
     let ws: WebSocket;
@@ -261,6 +289,47 @@ export class SuperSyncWebSocketService implements OnDestroy {
     };
   }
 
+  /**
+   * Asks for a fresh single-use ticket for this attempt, so no long-lived
+   * credential lands in a reverse proxy's access log (#10660, #8343).
+   * Resolves the query part to use, `undefined` when the server has no ticket
+   * route (the caller then sends the token, as released clients do), or
+   * `null` when this attempt must not open a socket: an auth failure (no
+   * reconnect, like close code 4003) or a transient error (reconnect
+   * scheduled).
+   */
+  private async _getTicketQuery(
+    params: ConnectParams,
+    ticketSource: WsTicketSource,
+    clientId: string,
+  ): Promise<string | null | undefined> {
+    let ticket: string | null | undefined;
+    try {
+      ticket = await ticketSource.getWebSocketTicket?.(clientId);
+    } catch (err) {
+      if (this._currentParams !== params) {
+        return null;
+      }
+      if (err instanceof AuthFailSPError) {
+        SyncLog.warn(
+          'SuperSyncWebSocketService: Ticket refused (auth), not reconnecting. Waiting for re-auth.',
+        );
+        return null;
+      }
+      SyncLog.warn('SuperSyncWebSocketService: Failed to get a WebSocket ticket', err);
+      this._scheduleReconnect();
+      return null;
+    }
+    if (ticket == null) {
+      params.isTicketUnsupported = true;
+      SyncLog.log(
+        'SuperSyncWebSocketService: Server has no ticket route, using the token',
+      );
+      return undefined;
+    }
+    return `ticket=${encodeURIComponent(ticket)}`;
+  }
+
   private _handleMessage(msg: WsMessage): void {
     switch (msg.type) {
       case 'new_ops':
@@ -341,10 +410,7 @@ export class SuperSyncWebSocketService implements OnDestroy {
     this._reconnectTimer = setTimeout(() => {
       this._reconnectTimer = null;
       if (this._currentParams && !this._isIntentionalClose) {
-        this._startConnect(
-          this._currentParams.baseUrl,
-          this._currentParams.accessToken,
-        ).catch((err) => {
+        this._startConnect(this._currentParams).catch((err) => {
           SyncLog.warn('SuperSyncWebSocketService: Reconnect attempt failed', err);
           this._scheduleReconnect();
         });

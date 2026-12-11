@@ -11,6 +11,7 @@ import {
 import {
   AuthFailSPError,
   ClientUpdateRequiredSPError,
+  InvalidDataSPError,
   MissingCredentialsSPError,
   NetworkUnavailableSPError,
 } from '../../src/errors';
@@ -501,6 +502,54 @@ describe('SuperSyncProvider', () => {
         baseUrl: SUPER_SYNC_DEFAULT_BASE_URL,
         accessToken: 'test-access-token',
       });
+    });
+  });
+
+  describe('getWebSocketTicket', () => {
+    it('POSTs with the token in the header and returns the ticket', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(okResponse({ ticket: 'tkt.sig', expiresInMs: 30000 }));
+
+      expect(await provider.getWebSocketTicket('client/1')).toBe('tkt.sig');
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('https://sync.example.com/api/sync/ws-ticket?clientId=client%2F1');
+      expect(url).not.toContain('test-access-token');
+      expect(options.method).toBe('POST');
+      expect(options.body).toBe('{}');
+      expect((options.headers as Headers).get('Authorization')).toBe(
+        'Bearer test-access-token',
+      );
+    });
+
+    it('returns null on a server without tickets (404)', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(errorResponse(404, 'Not Found', ''));
+
+      expect(await provider.getWebSocketTicket('client-1')).toBeNull();
+    });
+
+    it('throws AuthFailSPError on 401', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(errorResponse(401, 'Unauthorized', ''));
+
+      await expect(provider.getWebSocketTicket('client-1')).rejects.toBeInstanceOf(
+        AuthFailSPError,
+      );
+    });
+
+    it('throws InvalidDataSPError when the response has no ticket', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(okResponse({}));
+
+      await expect(provider.getWebSocketTicket('client-1')).rejects.toBeInstanceOf(
+        InvalidDataSPError,
+      );
     });
   });
 

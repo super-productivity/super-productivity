@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { getAppSemver } from '../../util/get-app-version-str';
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
+import { AuthFailSPError } from '../sync-exports';
 import { SuperSyncWebSocketService } from './super-sync-websocket.service';
 
 class MockWebSocket {
@@ -364,5 +365,124 @@ describe('SuperSyncWebSocketService', () => {
     // Advance 5001ms more — now 45001ms since last message
     jasmine.clock().tick(5001);
     expect(ws.close).toHaveBeenCalledWith(4000, 'Heartbeat timeout');
+  });
+
+  describe('ticket auth (#10660)', () => {
+    const flush = async (): Promise<void> => {
+      for (let i = 0; i < 5; i++) {
+        await Promise.resolve();
+      }
+    };
+
+    it('should put a ticket, never the token, in the socket URL', async () => {
+      const fetchTicket = jasmine
+        .createSpy('fetchTicket')
+        .and.returnValue(Promise.resolve('tkt.sig'));
+
+      await service.connect('https://sync.example.com', 'secret-token', {
+        getWebSocketTicket: fetchTicket,
+      });
+
+      expect(fetchTicket).toHaveBeenCalledOnceWith('client_1');
+      const url = new URL(MockWebSocket.instances[0].url);
+      expect(url.searchParams.get('ticket')).toBe('tkt.sig');
+      expect(url.searchParams.has('token')).toBe(false);
+      expect(MockWebSocket.instances[0].url).not.toContain('secret-token');
+    });
+
+    it('should fetch a fresh ticket for every reconnect', async () => {
+      spyOn(Math, 'random').and.returnValue(0.5);
+      let n = 0;
+      const fetchTicket = jasmine
+        .createSpy('fetchTicket')
+        .and.callFake(() => Promise.resolve(`tkt-${++n}`));
+
+      await service.connect('http://localhost:1901', 'token', {
+        getWebSocketTicket: fetchTicket,
+      });
+      MockWebSocket.instances[0].emitClose(4001, 'Invalid ticket');
+      jasmine.clock().tick(1000);
+      await flush();
+
+      expect(MockWebSocket.instances).toHaveSize(2);
+      expect(new URL(MockWebSocket.instances[1].url).searchParams.get('ticket')).toBe(
+        'tkt-2',
+      );
+    });
+
+    it('should use the token on a server without tickets, asking only once', async () => {
+      spyOn(Math, 'random').and.returnValue(0.5);
+      const fetchTicket = jasmine
+        .createSpy('fetchTicket')
+        .and.returnValue(Promise.resolve(null));
+
+      await service.connect('http://localhost:1901', 'token', {
+        getWebSocketTicket: fetchTicket,
+      });
+      expect(MockWebSocket.instances[0].url).toContain('/api/sync/ws?token=token&');
+
+      MockWebSocket.instances[0].emitClose(1006, 'network error');
+      jasmine.clock().tick(1000);
+      await flush();
+
+      expect(MockWebSocket.instances).toHaveSize(2);
+      expect(MockWebSocket.instances[1].url).toContain('?token=token&');
+      expect(fetchTicket).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not open a socket or reconnect when the ticket is refused for auth', async () => {
+      const fetchTicket = jasmine
+        .createSpy('fetchTicket')
+        .and.returnValue(Promise.reject(new AuthFailSPError('revoked')));
+
+      await service.connect('http://localhost:1901', 'token', {
+        getWebSocketTicket: fetchTicket,
+      });
+      jasmine.clock().tick(60000);
+      await flush();
+
+      expect(MockWebSocket.instances).toHaveSize(0);
+      expect(fetchTicket).toHaveBeenCalledTimes(1);
+    });
+
+    it('should retry with backoff when the ticket request fails transiently', async () => {
+      spyOn(Math, 'random').and.returnValue(0.5);
+      const fetchTicket = jasmine
+        .createSpy('fetchTicket')
+        .and.returnValues(
+          Promise.reject(new Error('offline')),
+          Promise.resolve('tkt-after-retry'),
+        );
+
+      await service.connect('http://localhost:1901', 'token', {
+        getWebSocketTicket: fetchTicket,
+      });
+      expect(MockWebSocket.instances).toHaveSize(0);
+
+      jasmine.clock().tick(1000);
+      await flush();
+
+      expect(MockWebSocket.instances).toHaveSize(1);
+      expect(new URL(MockWebSocket.instances[0].url).searchParams.get('ticket')).toBe(
+        'tkt-after-retry',
+      );
+    });
+
+    it('should not open a socket when disconnected while the ticket is pending', async () => {
+      let resolveTicket!: (t: string) => void;
+      const fetchTicket = jasmine
+        .createSpy('fetchTicket')
+        .and.returnValue(new Promise<string>((r) => (resolveTicket = r)));
+
+      const connecting = service.connect('http://localhost:1901', 'token', {
+        getWebSocketTicket: fetchTicket,
+      });
+      await flush();
+      service.disconnect();
+      resolveTicket('late');
+      await connecting;
+
+      expect(MockWebSocket.instances).toHaveSize(0);
+    });
   });
 });
