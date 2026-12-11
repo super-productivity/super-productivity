@@ -461,12 +461,25 @@ export class SupersededOperationResolverService {
         // A replacement repairs membership outside its task. Compaction must
         // not hide an intervening write; the cache also detects a missing suffix.
         const cache =
-          snapshotGroup || retired.size > 0 || onlyDeltas
+          snapshotGroup || retired.size > 0
             ? await this.opLogStore.loadStateCache()
             : null;
-        const completeHistory =
-          (tail.at(-1)?.seq ?? pendingEntries[0].seq) >= (cache?.lastAppliedOpSeq ?? 0) &&
+        const isHistoryComplete = (lastAppliedOpSeq: number): boolean =>
+          (tail.at(-1)?.seq ?? pendingEntries[0].seq) >= lastAppliedOpSeq &&
           tail.every(({ seq }, index) => seq === pendingEntries[0].seq + index + 1);
+        const completeHistory = isHistoryComplete(cache?.lastAppliedOpSeq ?? 0);
+        // Only the covering-snapshot fallback of a delta-only group needs the
+        // cache, so the common delta rebase skips the full state read.
+        const coveringHistoryComplete =
+          onlyDeltas &&
+          items.some(
+            (item) =>
+              !retired.has(item.opId) &&
+              !this._findAppliedConflictRow(item, context, true),
+          ) &&
+          isHistoryComplete(
+            (cache ?? (await this.opLogStore.loadStateCache()))?.lastAppliedOpSeq ?? 0,
+          );
         const snapshotGroupCommutes =
           snapshotGroup &&
           completeHistory &&
@@ -583,7 +596,7 @@ export class SupersededOperationResolverService {
             .every((item) => {
               const row =
                 this._findAppliedConflictRow(item, context, onlyDeltas) ??
-                (onlyDeltas && completeHistory
+                (coveringHistoryComplete
                   ? this._findCoveringTimelessSnapshot(
                       item,
                       context,

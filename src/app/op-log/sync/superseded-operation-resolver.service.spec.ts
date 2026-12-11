@@ -662,6 +662,8 @@ describe('SupersededOperationResolverService', () => {
             shape === 'unrejected delta' ? [delta.id, 'uncertain'] : [delta.id],
             row.vectorClock,
           );
+          // A found conflict row needs no full state read.
+          expect(mockOpLogStore.loadStateCache).not.toHaveBeenCalled();
           expect(mockLockService.request.calls.allArgs().map(([name]) => name)).toEqual([
             'sp_op_log_upload',
             'sp_op_log',
