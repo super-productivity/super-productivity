@@ -39,8 +39,7 @@ test.describe('View editor', () => {
     workViewPage,
     testPrefix,
   }) => {
-    await page.goto('/#/project/INBOX_PROJECT/tasks');
-    await workViewPage.waitForTaskList();
+    await workViewPage.gotoInbox();
     const high = `${testPrefix}-Urgent thing`;
     await workViewPage.addTask(`${high} p1`);
     await workViewPage.addTask(`${testPrefix}-Other thing`);
