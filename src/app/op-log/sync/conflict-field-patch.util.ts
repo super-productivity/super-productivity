@@ -35,6 +35,7 @@ import {
   isDisjointMergeEligible,
   projectMoveTarget,
   isOpaqueChangeOp,
+  isPlanForTodayBesideDisjointUpdates,
   mergeChangedFields,
   NOISE_FIELDS,
   rowFields,
@@ -560,6 +561,10 @@ export const supersededPatchFields = (
  * of an earlier resolution that never uploaded (sync killed or failed before
  * the upload, #11184). Their fields are this device's edits, so they count as
  * readable here; a `'replace'` snapshot keeps the whole-entity path.
+ *
+ * A local auto-plan is opaque, so it would drop the group. When no remote op
+ * writes its fields (`isPlanForTodayBesideDisjointUpdates`), its `dueDay` is
+ * re-sent from state instead (#12280); its reminder clears are not.
  */
 export const survivingLocalFields = (
   conflict: EntityConflict,
@@ -567,7 +572,21 @@ export const survivingLocalFields = (
   payloadKey: string,
 ): Record<string, unknown> | undefined => {
   const { localOps, remoteOps, entityType, entityId } = conflict;
-  const readable = localOps.filter((op) => !isAdditiveTimeOp(op));
+  const plans = localOps.filter(
+    (op) => op.actionType === ActionType.TASK_SHARED_PLAN_FOR_TODAY,
+  );
+  if (
+    plans.length > 0 &&
+    !isPlanForTodayBesideDisjointUpdates({
+      localOps: plans,
+      remoteOps,
+      payloadKey,
+      entityId,
+    })
+  ) {
+    return undefined;
+  }
+  const readable = localOps.filter((op) => !isAdditiveTimeOp(op) && !plans.includes(op));
   const edits = readable.filter((op) => !isEntityRow(op, entityId));
   const written = writtenByLocalSide(readable, payloadKey, entityId);
   if (
@@ -581,6 +600,13 @@ export const survivingLocalFields = (
   const surviving = Object.keys(written).filter(
     (field) => !NOISE_FIELDS.has(field) && deepEqual(entityState[field], written[field]),
   );
+  if (
+    plans.length > 0 &&
+    entityState['dueDay'] !== undefined &&
+    !surviving.includes('dueDay')
+  ) {
+    surviving.push('dueDay');
+  }
   if (surviving.length === 0) return undefined;
   // A surviving done toggle carries its derived `doneOn` (`sideChanges`).
   const fields = surviving.includes('isDone') ? [...surviving, 'doneOn'] : surviving;

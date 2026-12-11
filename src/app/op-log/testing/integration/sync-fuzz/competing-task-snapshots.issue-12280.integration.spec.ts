@@ -11,7 +11,7 @@ import { FuzzDevice, SyncFuzzHarness } from './sync-fuzz-harness';
 const TASK_ID = 't3';
 
 /**
- * #12280: two 3-device shrunk traces where competing whole-task snapshots used
+ * #12280: three 3-device traces where competing whole-task snapshots used
  * to lose tracked time or revert a newer note edit.
  *
  * 1. Time loss: A edits notes, B tracks 4000ms, C edits notes and syncs, A
@@ -22,6 +22,9 @@ const TASK_ID = 't3';
  *    notes concurrently (producing B's patch row). C waived A's plain edit but
  *    rejected B's patch row as a conflict, converging every device to A's older
  *    note instead of B's newer note.
+ * 3. Due day lost: B edits notes, C tracks (auto-planning the task for today),
+ *    B renames, C edits notes, A edits notes. C's group lost to the remote side
+ *    and its opaque auto-plan was rejected with it, so only C kept the due day.
  *
  * Each trace also runs with the other timestamp winner and the other side
  * syncing first, so both conflict directions are covered (as in #12050).
@@ -150,6 +153,41 @@ describe('#12280 competing whole-task snapshots preserve time and note edits', (
         const task = await settleAndAssertConverged();
         expect(task['notes']).toBe('B15');
         expect(task['title']).toBe('C17');
+        expect(task['timeSpent']).toBe(4000);
+        expect(task['dueDay']).toBe(fuzzDay());
+      });
+    }
+
+    for (const [cIsNewer, cSyncsFirst] of [
+      [false, false],
+      [true, false],
+      [false, true],
+      [true, true],
+    ]) {
+      const order = `C's note is ${cIsNewer ? 'newer' : 'older'} than A's, ${cSyncsFirst ? 'C' : 'A'} syncs first`;
+
+      it(`keeps the auto-plan's due day when the tracking device's notes lose (${provider}, ${order})`, async () => {
+        const { harness, a, b, c, run, settleAndAssertConverged } =
+          await createCluster(providerId);
+        const cEditsNotes = async (): Promise<void> => {
+          harness.tick();
+          await run(c, ['editTaskNotes', TASK_ID, 'C3']);
+        };
+
+        await run(b, ['editTaskNotes', TASK_ID, 'B1']);
+        harness.tick();
+        await run(c, ['track', TASK_ID, 4000]);
+        harness.tick();
+        await run(b, ['renameTask', TASK_ID, 'B2']);
+        if (!cIsNewer) await cEditsNotes();
+        harness.tick();
+        await run(a, ['editTaskNotes', TASK_ID, 'A4']);
+        if (cIsNewer) await cEditsNotes();
+        if (cSyncsFirst) await harness.sync(c);
+
+        const task = await settleAndAssertConverged();
+        expect(task['notes']).toBe(cIsNewer ? 'C3' : 'A4');
+        expect(task['title']).toBe('B2');
         expect(task['timeSpent']).toBe(4000);
         expect(task['dueDay']).toBe(fuzzDay());
       });
