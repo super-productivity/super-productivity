@@ -12,7 +12,11 @@ import {
   updateTaskRepeatCfgs,
   upsertTaskRepeatCfg,
 } from './store/task-repeat-cfg.actions';
-import { DEFAULT_TASK_REPEAT_CFG, TaskRepeatCfg } from './task-repeat-cfg.model';
+import {
+  DEFAULT_TASK_REPEAT_CFG,
+  TASK_REPEAT_WEEKDAY_MAP,
+  TaskRepeatCfg,
+} from './task-repeat-cfg.model';
 import { of } from 'rxjs';
 import { WorkContextType } from '../work-context/work-context.model';
 import {
@@ -654,6 +658,62 @@ describe('TaskRepeatCfgService', () => {
 
       expect(actions).toEqual([]);
       expect(taskService.createNewTaskWithDefaults).not.toHaveBeenCalled();
+    });
+
+    describe('paused until a day (#4865)', () => {
+      const dayAt = (offset: number): Date => {
+        const d = new Date();
+        d.setHours(12, 0, 0, 0);
+        d.setDate(d.getDate() + offset);
+        return d;
+      };
+      // Weekly on the weekday of three days ago; the pause ended yesterday.
+      const weekly = (): TaskRepeatCfg => {
+        const due = dayAt(-3);
+        const weekday = TASK_REPEAT_WEEKDAY_MAP[due.getDay()];
+        return {
+          ...mockTaskRepeatCfg,
+          repeatCycle: 'WEEKLY',
+          startDate: getDbDateStr(dayAt(-30)),
+          lastTaskCreationDay: getDbDateStr(dayAt(-10)),
+          monday: false,
+          tuesday: false,
+          wednesday: false,
+          thursday: false,
+          friday: false,
+          saturday: false,
+          sunday: false,
+          [weekday]: true,
+          isPaused: true,
+          resumeOnDay: getDbDateStr(dayAt(-1)),
+        };
+      };
+
+      beforeEach(() => {
+        taskService.getTasksWithSubTasksByRepeatCfgId$.and.returnValue(of([]));
+      });
+
+      it('creates nothing while today is before the resume day', async () => {
+        const actions = await service._getActionsForTaskRepeatCfg(
+          { ...mockTaskRepeatCfg, isPaused: true, resumeOnDay: getDbDateStr(dayAt(1)) },
+          Date.now(),
+        );
+        expect(actions).toEqual([]);
+      });
+
+      it('does not create the date that fell into the pause afterwards', async () => {
+        const actions = await service._getActionsForTaskRepeatCfg(weekly(), Date.now());
+        expect(actions).toEqual([]);
+      });
+
+      it('creates the copy of a fixed schedule due on or after the resume day', async () => {
+        taskService.createNewTaskWithDefaults.and.returnValue(mockTask);
+        const actions = await service._getActionsForTaskRepeatCfg(
+          { ...mockTaskRepeatCfg, isPaused: true, resumeOnDay: getDbDateStr(dayAt(0)) },
+          Date.now(),
+        );
+        expect(actions.some((a) => a.type === TaskSharedActions.addTask.type)).toBe(true);
+      });
     });
 
     it('should return updateTaskRepeatCfg (not addTask) when task already exists for day (#7923)', async () => {

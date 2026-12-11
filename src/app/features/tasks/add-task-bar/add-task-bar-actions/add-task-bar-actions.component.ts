@@ -27,7 +27,7 @@ import { ESTIMATE_OPTIONS } from '../add-task-bar.const';
 import { stringToMs } from '../../../../ui/duration/string-to-ms.pipe';
 import { msToString } from '../../../../ui/duration/ms-to-string.pipe';
 import { T } from '../../../../t.const';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, TranslatePipe } from '@ngx-translate/core';
 import { dateStrToUtcDate } from '../../../../util/date-str-to-utc-date';
 import { getDateTimeFromClockString } from '../../../../util/get-date-time-from-clock-string';
 import { isValidSplitTime } from '../../../../util/is-valid-split-time';
@@ -74,7 +74,7 @@ const INTERVAL_LABEL_KEYS: Record<RepeatCycleOption, string> = {
     MatMenu,
     MatMenuTrigger,
     MatMenuItem,
-    TranslateModule,
+    TranslatePipe,
     SelectOptionRowComponent,
     TaskPriorityIndicatorComponent,
   ],

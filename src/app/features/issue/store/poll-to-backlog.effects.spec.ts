@@ -396,13 +396,15 @@ describe('PollToBacklogEffects', () => {
         defaultProjectId: 'project-2',
         isAutoAddToBacklog: true,
         pollingMode: 'always',
-        pollIntervalMinutes: 2,
+        pluginId: 'caldav-issue-provider',
+        pluginConfig: { pollIntervalMinutes: 2 },
       } as Partial<IssueProvider>);
-      // The real CalDAV service only knows the interval from the provider it is
+      // The CalDAV plugin only knows the interval from the provider it is
       // given; without one it falls back to 10 minutes.
       issueServiceSpy.getPollInterval.and.callFake((_key, p) => {
-        const minutes = (p as { pollIntervalMinutes?: number } | undefined)
-          ?.pollIntervalMinutes;
+        const minutes = (
+          p as { pluginConfig?: { pollIntervalMinutes?: number } } | undefined
+        )?.pluginConfig?.pollIntervalMinutes;
         return minutes ? minutes * 60 * 1000 : 10 * 60 * 1000;
       });
       store.overrideSelector(selectEnabledIssueProviders, [provider]);

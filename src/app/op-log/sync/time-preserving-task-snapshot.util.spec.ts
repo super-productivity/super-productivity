@@ -40,7 +40,6 @@ const conflict: EntityConflict = {
   entityId: 'task',
   localOps: [plan, op()],
   remoteOps: [op({ ...plan, id: 'remote-plan', clientId: 'B', vectorClock: { B: 2 } })],
-  suggestedResolution: 'manual',
 };
 const snapshot = op({
   id: 'snapshot',
@@ -358,7 +357,6 @@ describe('reclassifyDominatedTaskPatches (#12280)', () => {
       entityId: 'task',
       localOps: [plan, op()],
       remoteOps: [remoteSnap],
-      suggestedResolution: 'local',
     };
 
     const result = reclassifyDominatedTaskPatches(

@@ -19,6 +19,8 @@ import { TaskService } from '../../features/tasks/task.service';
 import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
 import { TagService } from '../../features/tag/tag.service';
+import { GlobalConfigService } from '../../features/config/global-config.service';
+import { selectTaskEntities } from '../../features/tasks/store/task.selectors';
 
 describe('PluginIssueProviderAdapterService', () => {
   let service: PluginIssueProviderAdapterService;
@@ -28,6 +30,7 @@ describe('PluginIssueProviderAdapterService', () => {
   let snackSpy: jasmine.SpyObj<SnackService>;
   let taskServiceSpy: jasmine.SpyObj<TaskService>;
   let tagServiceSpy: jasmine.SpyObj<TagService>;
+  let isSyncEnabled: boolean;
 
   const PLUGIN_KEY = 'plugin:test-plugin';
   const PROVIDER_ID = 'provider-123';
@@ -99,6 +102,7 @@ describe('PluginIssueProviderAdapterService', () => {
       'tagsNoMyDayAndNoList',
       'addTag',
     ]);
+    isSyncEnabled = false;
     pluginHttpSpy.createHttpHelper.and.returnValue(mockHttpHelper);
     storeSpy.select.and.returnValue(of(mockPluginCfg));
     storeSpy.pipe.and.returnValue(of([]));
@@ -115,6 +119,10 @@ describe('PluginIssueProviderAdapterService', () => {
         { provide: SnackService, useValue: snackSpy },
         { provide: TaskService, useValue: taskServiceSpy },
         { provide: TagService, useValue: tagServiceSpy },
+        {
+          provide: GlobalConfigService,
+          useValue: { sync: () => ({ isEnabled: isSyncEnabled }) },
+        },
       ],
     });
 
@@ -238,6 +246,31 @@ describe('PluginIssueProviderAdapterService', () => {
     });
   });
 
+  describe('uploadAttachment', () => {
+    it('hands the file to the plugin with the provider config', async () => {
+      const uploadAttachment = jasmine.createSpy('uploadAttachment').and.resolveTo();
+      registrySpy.getProvider.and.returnValue(createMockProvider({ uploadAttachment }));
+      const file = new File(['x'], 'a.txt');
+
+      await service.uploadAttachment(PROVIDER_ID, 'ISS-42', file);
+
+      expect(uploadAttachment).toHaveBeenCalledWith(
+        'ISS-42',
+        file,
+        mockPluginConfig,
+        mockHttpHelper,
+      );
+    });
+
+    it('rejects when the plugin cannot upload attachments', async () => {
+      registrySpy.getProvider.and.returnValue(createMockProvider());
+
+      await expectAsync(
+        service.uploadAttachment(PROVIDER_ID, 'ISS-42', new File(['x'], 'a.txt')),
+      ).toBeRejected();
+    });
+  });
+
   describe('getById', () => {
     it('should delegate to plugin definition getById', async () => {
       const issue: PluginIssue = {
@@ -325,6 +358,28 @@ describe('PluginIssueProviderAdapterService', () => {
       } as PluginSearchResult);
 
       expect(result.issuePoints).toBe(3);
+    });
+
+    it('takes timeEstimate from a positive timeEstimate field', () => {
+      const result = service.getAddTaskData({
+        id: 'ISS-10',
+        title: 'Estimated',
+        timeEstimate: 5400000,
+      } as PluginSearchResult);
+
+      expect(result.timeEstimate).toBe(5400000);
+    });
+
+    it('sets no timeEstimate for a zero or missing estimate', () => {
+      for (const timeEstimate of [0, undefined, '1h']) {
+        const result = service.getAddTaskData({
+          id: 'ISS-10',
+          title: 'Not estimated',
+          timeEstimate,
+        } as PluginSearchResult);
+
+        expect(Object.keys(result)).not.toContain('timeEstimate');
+      }
     });
 
     it('should derive dueDay from start timestamp when start is a number', () => {
@@ -564,6 +619,104 @@ describe('PluginIssueProviderAdapterService', () => {
       const result = await service.getFreshDataForIssueTask(task);
 
       expect(result!.taskChanges.issuePoints).toBe(5);
+    });
+
+    it('refreshes timeEstimate from the issue', async () => {
+      const provider = createMockProvider({
+        getById: jasmine.createSpy('getById').and.resolveTo({
+          id: 'ISS-5',
+          title: 'Issue',
+          lastUpdated: 2000,
+          timeEstimate: 7200000,
+        }),
+      });
+      registrySpy.getProvider.and.returnValue(provider);
+      const task = {
+        id: 'task-1',
+        issueId: 'ISS-5',
+        issueProviderId: PROVIDER_ID,
+        issueLastUpdated: 1000,
+        timeEstimate: 3600000,
+      } as unknown as Task;
+
+      const result = await service.getFreshDataForIssueTask(task);
+
+      expect(result!.taskChanges.timeEstimate).toBe(7200000);
+    });
+
+    describe('with a timeEstimate field mapping', () => {
+      const ESTIMATE_MAPPING: PluginFieldMapping = {
+        taskField: 'timeEstimate',
+        issueField: 'estimateHours',
+        defaultDirection: 'pullOnly',
+        toIssueValue: (v: unknown) => (v as number) / 3600000,
+        toTaskValue: (v: unknown) => (v as number) * 3600000,
+      };
+      const issue = {
+        id: 'ISS-5',
+        title: 'Issue',
+        lastUpdated: 2000,
+        timeEstimate: 7200000,
+        estimateHours: 3,
+      } as PluginIssue;
+
+      it('takes the estimate from the mapping on add', () => {
+        registrySpy.getProvider.and.returnValue(
+          createMockProvider({ fieldMappings: [ESTIMATE_MAPPING] }),
+        );
+
+        const result = service.getAddTaskDataForCfg(issue, mockPluginCfg);
+
+        expect(result.timeEstimate).toBe(3 * 3600000);
+      });
+
+      it('lets the mapping alone decide on refresh', async () => {
+        registrySpy.getProvider.and.returnValue(
+          createMockProvider({
+            getById: jasmine.createSpy('getById').and.resolveTo(issue),
+            fieldMappings: [ESTIMATE_MAPPING],
+          }),
+        );
+        storeSpy.select.and.returnValue(
+          of({
+            ...mockPluginCfg,
+            pluginConfig: { ...mockPluginConfig, twoWaySync: { timeEstimate: 'off' } },
+          } as IssueProviderPluginType),
+        );
+        const task = {
+          id: 'task-1',
+          issueId: 'ISS-5',
+          issueProviderId: PROVIDER_ID,
+          issueLastUpdated: 1000,
+          timeEstimate: 3600000,
+          issueLastSyncedValues: { estimateHours: 1 },
+        } as unknown as Task;
+
+        const result = await service.getFreshDataForIssueTask(task);
+
+        // direction off: neither the mapping nor the base timeEstimate writes it
+        expect(Object.keys(result!.taskChanges)).not.toContain('timeEstimate');
+      });
+    });
+
+    it('keeps the task estimate when the issue has none', async () => {
+      const provider = createMockProvider({
+        getById: jasmine
+          .createSpy('getById')
+          .and.resolveTo({ id: 'ISS-5', title: 'Issue', lastUpdated: 2000 }),
+      });
+      registrySpy.getProvider.and.returnValue(provider);
+      const task = {
+        id: 'task-1',
+        issueId: 'ISS-5',
+        issueProviderId: PROVIDER_ID,
+        issueLastUpdated: 1000,
+        timeEstimate: 3600000,
+      } as unknown as Task;
+
+      const result = await service.getFreshDataForIssueTask(task);
+
+      expect(Object.keys(result!.taskChanges)).not.toContain('timeEstimate');
     });
 
     it('should return fresh data with taskChanges when issue is updated', async () => {
@@ -1532,6 +1685,29 @@ describe('PluginIssueProviderAdapterService', () => {
         });
       }
 
+      // the native HTTP path and plugins that look an item up themselves
+      it('should warn for a 404 error that is not an HttpErrorResponse', async () => {
+        const provider = createMockProvider({
+          getById: jasmine
+            .createSpy('getById')
+            .and.rejectWith(Object.assign(new Error('gone'), { status: 404 })),
+        });
+        registrySpy.getProvider.and.returnValue(provider);
+        const task = {
+          id: 'task-1',
+          issueId: 'ISS-5',
+          issueProviderId: PROVIDER_ID,
+          timeSpent: 0,
+          title: 'Untracked task',
+        } as unknown as Task;
+        mockCurrentTask(task);
+
+        expect(await service.getFreshDataForIssueTask(task)).toBeNull();
+        expect(snackSpy.open).toHaveBeenCalledOnceWith(
+          jasmine.objectContaining({ msg: T.F.ISSUE.S.ISSUE_NOT_FOUND }),
+        );
+      });
+
       it('should warn only once per task across repeated polls', async () => {
         const provider = createMockProvider({
           getById: jasmine
@@ -1697,6 +1873,37 @@ describe('PluginIssueProviderAdapterService', () => {
         const result = await service.getFreshDataForIssueTask(task);
 
         expect(result).toBeNull();
+        expect(taskServiceSpy.removeMultipleTasks).not.toHaveBeenCalled();
+        // a background refresh stays quiet
+        expect(snackSpy.open).not.toHaveBeenCalled();
+      });
+
+      it('reports a failed refresh the user asked for instead of "no update"', async () => {
+        const provider = createMockProvider({
+          getById: jasmine
+            .createSpy('getById')
+            .and.rejectWith(new Error('Server unreachable')),
+        });
+        registrySpy.getProvider.and.returnValue(provider);
+        spyOn(console, 'error');
+
+        const task = {
+          id: 'task-1',
+          issueId: 'ISS-5',
+          issueProviderId: PROVIDER_ID,
+        } as Task;
+
+        await expectAsync(
+          service.getFreshDataForIssueTask(task, true, true),
+        ).toBeRejectedWith(jasmine.objectContaining({ message: 'Issue refresh failed' }));
+        expect(snackSpy.open).toHaveBeenCalledOnceWith({
+          type: 'ERROR',
+          msg: T.F.ISSUE.S.ERR_GENERIC,
+          translateParams: {
+            issueProviderName: 'Test Plugin',
+            errTxt: 'Server unreachable',
+          },
+        });
         expect(taskServiceSpy.removeMultipleTasks).not.toHaveBeenCalled();
       });
 
@@ -2028,6 +2235,38 @@ describe('PluginIssueProviderAdapterService', () => {
       );
     });
 
+    it("reads the issue's url when the link needs more than id and config", async () => {
+      const getById = jasmine
+        .createSpy('getById')
+        .and.resolveTo({ id: 'ISS-7', title: 'T', url: 'https://linear.app/x/ISS-7' });
+      registrySpy.getProvider.and.returnValue(
+        createMockProvider({
+          getIssueLink: jasmine.createSpy('getIssueLink').and.returnValue(''),
+          getById,
+          issueDisplay: [{ field: 'title', label: 'T', type: 'link', linkField: 'url' }],
+        }),
+      );
+
+      expect(await service.issueLink('ISS-7', PROVIDER_ID)).toBe(
+        'https://linear.app/x/ISS-7',
+      );
+      expect(getById).toHaveBeenCalled();
+    });
+
+    it('makes no request for a provider whose issues show no link', async () => {
+      const getById = jasmine.createSpy('getById');
+      registrySpy.getProvider.and.returnValue(
+        createMockProvider({
+          getIssueLink: jasmine.createSpy('getIssueLink').and.returnValue(''),
+          getById,
+          issueDisplay: [{ field: 'summary', label: 'S', type: 'text' }],
+        }),
+      );
+
+      expect(await service.issueLink('ISS-7', PROVIDER_ID)).toBe('');
+      expect(getById).not.toHaveBeenCalled();
+    });
+
     it('should return empty string when cfg is not found', async () => {
       storeSpy.select.and.returnValue(throwError(() => new Error('Not found')));
 
@@ -2088,6 +2327,238 @@ describe('PluginIssueProviderAdapterService', () => {
       const result = await service.getNewIssuesToAddToBacklog!(PROVIDER_ID, []);
 
       expect(result).toEqual([]);
+    });
+  });
+
+  describe('opaque lastUpdated (isLastUpdatedOpaque)', () => {
+    const refresh = async (
+      isLastUpdatedOpaque: boolean | undefined,
+      lastUpdated: number,
+      stored: number,
+    ): Promise<unknown> => {
+      registrySpy.getProvider.and.returnValue(
+        createMockProvider({
+          isLastUpdatedOpaque,
+          getById: jasmine
+            .createSpy('getById')
+            .and.resolveTo({ id: 'ISS-5', title: 'Issue', lastUpdated }),
+        }),
+      );
+      return service.getFreshDataForIssueTask({
+        id: 'task-1',
+        issueId: 'ISS-5',
+        issueProviderId: PROVIDER_ID,
+        issueLastUpdated: stored,
+      } as unknown as Task);
+    };
+
+    it('treats any different marker as an update, also a smaller one', async () => {
+      expect(await refresh(true, -5, 100)).not.toBeNull();
+      expect(await refresh(true, 100, 100)).toBeNull();
+    });
+
+    it('keeps the greater-than rule for timestamps', async () => {
+      expect(await refresh(undefined, -5, 100)).toBeNull();
+      expect(await refresh(undefined, 200, 100)).not.toBeNull();
+    });
+  });
+
+  describe('pull-only field mappings on add', () => {
+    const dayMapping: PluginFieldMapping = {
+      taskField: 'dueDay',
+      issueField: 'dtstart',
+      defaultDirection: 'pullOnly',
+      isPullOnly: true,
+      toIssueValue: () => undefined,
+      toTaskValue: (v: unknown) => (typeof v === 'string' ? v : null),
+    };
+
+    it('clears the task field for a missing issue value (no default schedule)', () => {
+      registrySpy.getProvider.and.returnValue(
+        createMockProvider({ fieldMappings: [dayMapping] }),
+      );
+      const undated = service.getAddTaskDataForCfg(
+        { id: 'a', title: 'A' } as PluginSearchResult,
+        mockPluginCfg,
+      );
+      expect('dueDay' in undated).toBe(true);
+      expect(undated.dueDay).toBeNull();
+      const dated = service.getAddTaskDataForCfg(
+        { id: 'a', title: 'A', dtstart: '2026-12-10' } as PluginSearchResult,
+        mockPluginCfg,
+      );
+      expect(dated.dueDay).toBe('2026-12-10');
+    });
+
+    it('keeps skipping missing values for other mappings', () => {
+      registrySpy.getProvider.and.returnValue(
+        createMockProvider({ fieldMappings: [{ ...dayMapping, isPullOnly: undefined }] }),
+      );
+      const undated = service.getAddTaskDataForCfg(
+        { id: 'a', title: 'A' } as PluginSearchResult,
+        mockPluginCfg,
+      );
+      expect('dueDay' in undated).toBe(false);
+    });
+  });
+
+  describe('pull-only date pairs on refresh', () => {
+    const dateMapping = (taskField: 'dueDay' | 'dueWithTime'): PluginFieldMapping => ({
+      taskField,
+      issueField: 'dtstart',
+      defaultDirection: 'pullOnly',
+      isPullOnly: true,
+      toIssueValue: () => undefined,
+      toTaskValue:
+        taskField === 'dueDay'
+          ? (v: unknown) => (typeof v === 'string' ? v : null)
+          : (v: unknown) => (typeof v === 'number' ? v : null),
+    });
+
+    const refresh = async (
+      dtstart: unknown,
+      lastDtstart: unknown,
+      twoWaySync: Record<string, string> = {},
+    ): Promise<Partial<Task>> => {
+      const issue = { id: 'ISS-1', title: 'T', lastUpdated: 2000, dtstart };
+      registrySpy.getProvider.and.returnValue(
+        createMockProvider({
+          getById: jasmine.createSpy('getById').and.resolveTo(issue),
+          fieldMappings: [dateMapping('dueWithTime'), dateMapping('dueDay')],
+          extractSyncValues: jasmine
+            .createSpy('extractSyncValues')
+            .and.returnValue({ dtstart }),
+        }),
+      );
+      storeSpy.select.and.returnValue(
+        of({
+          ...mockPluginCfg,
+          pluginConfig: { ...mockPluginConfig, twoWaySync },
+        } as IssueProviderPluginType),
+      );
+      const result = await service.getFreshDataForIssueTask({
+        id: 'task-1',
+        issueId: 'ISS-1',
+        issueProviderId: PROVIDER_ID,
+        issueLastUpdated: 1000,
+        dueWithTime: 1234,
+        issueLastSyncedValues: { dtstart: lastDtstart },
+      } as unknown as Task);
+      return result!.taskChanges;
+    };
+
+    it('clears a local time when the server moves an all-day date', async () => {
+      const changes = await refresh('2026-12-11', '2026-12-10');
+      expect(changes.dueDay).toBe('2026-12-11');
+      expect(changes.dueWithTime).toBeNull();
+    });
+
+    it('clears the day when the server sets a time', async () => {
+      const changes = await refresh(5000, '2026-12-10');
+      expect(changes.dueWithTime).toBe(5000);
+      expect(changes.dueDay).toBeNull();
+    });
+
+    it('leaves a local plan alone while the server date stays', async () => {
+      const changes = await refresh('2026-12-10', '2026-12-10');
+      expect('dueDay' in changes).toBe(false);
+      expect('dueWithTime' in changes).toBe(false);
+    });
+
+    it("follows the first mapping's direction for the whole pair", async () => {
+      const off = await refresh('2026-12-11', '2026-12-10', {
+        dueWithTime: 'off',
+        dueDay: 'pullOnly',
+      });
+      expect('dueDay' in off).toBe(false);
+      expect('dueWithTime' in off).toBe(false);
+      const on = await refresh('2026-12-11', '2026-12-10', {
+        dueWithTime: 'pullOnly',
+        dueDay: 'off',
+      });
+      expect(on.dueDay).toBe('2026-12-11');
+      expect(on.dueWithTime).toBeNull();
+    });
+  });
+
+  describe('subtasks', () => {
+    it('adds the parent issue as related_to', () => {
+      registrySpy.getProvider.and.returnValue(createMockProvider());
+      const data = service.getAddTaskDataForCfg(
+        { id: 'child', title: 'Child', parentId: 'parent' } as PluginSearchResult,
+        mockPluginCfg,
+      );
+      expect(data.related_to).toBe('parent');
+      const self = service.getAddTaskDataForCfg(
+        { id: 'child', title: 'Child', parentId: 'child' } as PluginSearchResult,
+        mockPluginCfg,
+      );
+      expect(self.related_to).toBeUndefined();
+    });
+
+    it("returns the plugin's subtasks without the parent itself", async () => {
+      const getSubTasks = jasmine.createSpy('getSubTasks').and.resolveTo([
+        { id: 'c1', title: 'C1' },
+        { id: 'p', title: 'Self' },
+      ]);
+      registrySpy.getProvider.and.returnValue(createMockProvider({ getSubTasks }));
+      const result = await service.getSubTasks('p', PROVIDER_ID);
+      expect(result.map((r) => (r as PluginSearchResult).id)).toEqual(['c1']);
+      expect(getSubTasks).toHaveBeenCalledWith('p', mockPluginConfig, mockHttpHelper);
+    });
+
+    it('returns no subtasks for a plugin without getSubTasks', async () => {
+      registrySpy.getProvider.and.returnValue(createMockProvider());
+      expect(await service.getSubTasks('p', PROVIDER_ID)).toEqual([]);
+    });
+  });
+
+  describe('backlog import of issues created for a task', () => {
+    const setupBacklog = (
+      taskEntities: Record<string, unknown>,
+    ): jasmine.Spy<
+      NonNullable<IssueProviderPluginDefinition['getNewIssuesForBacklog']>
+    > => {
+      const getNewIssuesForBacklog = jasmine
+        .createSpy('getNewIssuesForBacklog')
+        .and.resolveTo([
+          { id: 'foreign', title: 'Foreign' },
+          { id: 'mine', title: 'Mine', createdForTaskId: 'task-1' },
+        ]);
+      registrySpy.getProvider.and.returnValue(
+        createMockProvider({ getNewIssuesForBacklog }),
+      );
+      storeSpy.select.and.callFake(((selector: unknown) =>
+        selector === selectTaskEntities
+          ? of(taskEntities)
+          : of(mockPluginCfg)) as unknown as typeof storeSpy.select);
+      return getNewIssuesForBacklog;
+    };
+    const ids = (r: unknown[]): string[] => r.map((i) => (i as PluginSearchResult).id);
+
+    it('skips it while its task exists and passes the existing ids', async () => {
+      const spy = setupBacklog({ ['task-1']: { id: 'task-1' } });
+      const result = await service.getNewIssuesToAddToBacklog!(PROVIDER_ID, ['x']);
+      expect(ids(result)).toEqual(['foreign']);
+      expect(spy).toHaveBeenCalledWith(mockPluginConfig, mockHttpHelper, {
+        existingIssueIds: ['x'],
+      });
+    });
+
+    it('imports it when its task is gone and sync is off', async () => {
+      setupBacklog({});
+      expect(ids(await service.getNewIssuesToAddToBacklog!(PROVIDER_ID, []))).toEqual([
+        'foreign',
+        'mine',
+      ]);
+    });
+
+    it('always skips it with sync on, since sync delivers the linked task', async () => {
+      isSyncEnabled = true;
+      setupBacklog({});
+      expect(ids(await service.getNewIssuesToAddToBacklog!(PROVIDER_ID, []))).toEqual([
+        'foreign',
+      ]);
     });
   });
 });

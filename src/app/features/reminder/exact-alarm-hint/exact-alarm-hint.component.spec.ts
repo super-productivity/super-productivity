@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { BehaviorSubject } from 'rxjs';
 import { ExactAlarmStatusService } from '../exact-alarm-status.service';
 import { ExactAlarmHintComponent } from './exact-alarm-hint.component';
@@ -17,8 +17,11 @@ describe('ExactAlarmHintComponent', () => {
     statusSpy.openSettings.and.resolveTo();
 
     TestBed.configureTestingModule({
-      imports: [ExactAlarmHintComponent, TranslateModule.forRoot()],
-      providers: [{ provide: ExactAlarmStatusService, useValue: statusSpy }],
+      imports: [ExactAlarmHintComponent],
+      providers: [
+        provideTranslateService(),
+        { provide: ExactAlarmStatusService, useValue: statusSpy },
+      ],
     });
     fixture = TestBed.createComponent(ExactAlarmHintComponent);
     fixture.detectChanges();

@@ -1,8 +1,4 @@
-import {
-  deepEqual,
-  planLwwConflictResolutions,
-  suggestConflictResolution,
-} from '@sp/sync-core';
+import { deepEqual, planLwwConflictResolutions } from '@sp/sync-core';
 import { DEFAULT_TASK, TaskCopy } from '../../features/tasks/task.model';
 import {
   ActionType,
@@ -336,7 +332,6 @@ export const supersededTaskSnapshotIds = (
           {
             entityType: 'TASK',
             entityId: op.entityId!,
-            suggestedResolution: 'manual',
             localOps: [op],
             remoteOps: [row.op],
           },
@@ -475,7 +470,6 @@ export const reclassifyDominatedTaskPatches = (
         entityId: taskId,
         localOps,
         remoteOps: [op],
-        suggestedResolution: suggestConflictResolution(localOps, [op]),
       });
     } else {
       keptNonConflicting.push(op);

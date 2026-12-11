@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { NEVER, of } from 'rxjs';
 import { By } from '@angular/platform-browser';
 import { PlainspaceSpacePickerDialogComponent } from './plainspace-space-picker-dialog.component';
@@ -35,12 +35,9 @@ describe('PlainspaceSpacePickerDialogComponent', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [
-        PlainspaceSpacePickerDialogComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [PlainspaceSpacePickerDialogComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: MatDialogRef, useValue: dialogRef },
         { provide: PlainspaceAccountService, useValue: accountStub },
         { provide: PlainspaceApiService, useValue: apiStub },

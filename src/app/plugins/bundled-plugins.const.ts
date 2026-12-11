@@ -1,3 +1,6 @@
+import { InjectionToken } from '@angular/core';
+import { IS_NATIVE_PLATFORM } from '../util/is-native-platform';
+
 // Each plugin's `id` (from its manifest.json, distinct from the asset path
 // here) becomes the entityId prefix for all data it persists via
 // `persistDataSynced` — keyed entries land under `<pluginId>:<key>` in IDB,
@@ -19,6 +22,8 @@ export const BUNDLED_PLUGIN_PATHS = [
   'assets/bundled-plugins/redmine-issue-provider',
   'assets/bundled-plugins/nextcloud-deck-issue-provider',
   'assets/bundled-plugins/gitlab-issue-provider',
+  'assets/bundled-plugins/open-project-issue-provider',
+  'assets/bundled-plugins/caldav-issue-provider',
   'assets/bundled-plugins/brain-dump',
   'assets/bundled-plugins/voice-reminder',
   'assets/bundled-plugins/google-calendar-provider',
@@ -33,6 +38,33 @@ export const BUNDLED_PLUGIN_PATHS = [
   'assets/bundled-plugins/invoicing',
   'assets/bundled-plugins/task-dependencies',
 ] as const;
+
+type BundledPluginPath = (typeof BUNDLED_PLUGIN_PATHS)[number];
+
+// Bundled plugins that cannot work in the Android/iOS apps, so they are neither listed
+// nor loaded there; a copy enabled earlier (or via synced metadata) stays dormant.
+// ms-todo-import: Microsoft rejects its sign-in token requests from the native WebViews
+// (#9546), so its importer button is hidden there and the plugin has no entry point.
+const NATIVE_UNSUPPORTED_BUNDLED_PLUGIN_PATHS: ReadonlySet<BundledPluginPath> = new Set([
+  'assets/bundled-plugins/ms-todo-import',
+]);
+
+export const getBundledPluginPaths = (isNative: boolean): BundledPluginPath[] =>
+  BUNDLED_PLUGIN_PATHS.filter(
+    (path) => !isNative || !NATIVE_UNSUPPORTED_BUNDLED_PLUGIN_PATHS.has(path),
+  );
+
+/** The bundled plugin paths discovered on the current platform, incl. discover-only ones. */
+export const PLATFORM_PLUGIN_PATHS = new InjectionToken<readonly string[]>(
+  'PLATFORM_PLUGIN_PATHS',
+  {
+    providedIn: 'root',
+    factory: () => [
+      ...getBundledPluginPaths(IS_NATIVE_PLATFORM),
+      'assets/bundled-plugins/ai-productivity-prompts', // discover-only
+    ],
+  },
+);
 
 // Reserved ids: an uploaded plugin may not reuse a bundled plugin's manifest id (it would
 // let unverified code impersonate a built-in — and, with nodeExecution now openable to
@@ -50,6 +82,7 @@ export const BUNDLED_PLUGIN_IDS = new Set<string>([
   'azure-devops-issue-provider',
   'brain-dump',
   'caldav-calendar-provider',
+  'caldav-issue-provider',
   'clickup-issue-provider',
   'doc-mode',
   'gitea-issue-provider',
@@ -60,6 +93,7 @@ export const BUNDLED_PLUGIN_IDS = new Set<string>([
   'linear-issue-provider',
   'ms-todo-import',
   'nextcloud-deck-issue-provider',
+  'open-project-issue-provider',
   'parallel-code',
   'procrastination-buster',
   'redmine-issue-provider',

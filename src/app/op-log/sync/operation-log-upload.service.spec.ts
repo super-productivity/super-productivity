@@ -280,6 +280,40 @@ describe('OperationLogUploadService', () => {
           expect(uploaded).toEqual(['op-2']);
         });
 
+        // #11139: a section delete can cross a pending cross-section move.
+        it('reissues first when a cross-section move is pending', async () => {
+          const moveEntry: OperationLogEntry = {
+            ...createMockEntry(1, 'move-1', 'client-1'),
+            op: {
+              ...createMockEntry(1, 'move-1', 'client-1').op,
+              actionType: ActionType.SECTION_ADD_TASK,
+              opType: OpType.Move,
+              entityType: 'SECTION',
+              entityId: 's1',
+              entityIds: ['s1', 's2'],
+              payload: {
+                actionPayload: {
+                  sectionId: 's2',
+                  taskId: 't1',
+                  afterTaskId: null,
+                  sourceSectionId: 's1',
+                },
+                entityChanges: [],
+              },
+            },
+          };
+          mockOpLogStore.getUnsynced.and.resolveTo([moveEntry]);
+          mockResolver.reissueCrossedPendingReorders.and.resolveTo({
+            created: 0,
+            deferredOpIds: ['move-1'],
+          });
+
+          await service.uploadPendingOps(mockApiProvider);
+
+          expect(mockResolver.reissueCrossedPendingReorders).toHaveBeenCalledTimes(1);
+          expect(mockApiProvider.uploadOps).not.toHaveBeenCalled();
+        });
+
         it('does not look for crossings without a pending order', async () => {
           mockOpLogStore.getUnsynced.and.resolveTo([
             createMockEntry(1, 'op-1', 'client-1'),

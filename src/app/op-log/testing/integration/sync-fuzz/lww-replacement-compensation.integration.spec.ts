@@ -60,7 +60,6 @@ describe('losing TASK replacement and its local compensation', () => {
               entityId: 't3',
               localOps,
               remoteOps: [remoteOp],
-              suggestedResolution: 'local',
             },
           ],
           [],

@@ -12,7 +12,7 @@ npm run screenshots
 npm run screenshots:capture          # full web matrix → dist/screenshots/_master/
 npm run screenshots:capture:desktop  # desktopMaster only
 npm run screenshots:capture:mobile   # iPhone/iPad/Android viewports only
-npm run screenshots:capture:landing  # super-productivity.com homepage hero (see Files)
+npm run screenshots:capture:landing  # super-productivity.com homepage hero + chapters (see Files)
 npm run screenshots:capture:electron # Electron build → dist/screenshots/_master_electron/
 npm run screenshots:electron         # capture:electron + build (lands in dist/)
 npm run screenshots:build:flathub    # rebuild only dist/screenshots/flathub/
@@ -83,6 +83,8 @@ Specs are platform-grouped: `scenarios/desktop/all.spec.ts` and `scenarios/mobil
 | `scenarios/mobile/all.spec.ts`              | 7 mobile slots: hero + 6 scenes                                                                                                                                                          |
 | `scenarios/tablet/all.spec.ts`              | 6 tablet slots: hero + 5 scenes                                                                                                                                                          |
 | `scenarios/landing/hero.spec.ts`            | Website homepage hero (not a store asset): light + dark in `_master/landingHero/en/<theme>/landing-hero/`, named like the site's `public/images/screenshots/` files — copy them over     |
+| `scenarios/landing/chapters.spec.ts`        | Homepage chapters (Boards, History, Focus), light + dark, same demo day as the hero (`stageDay` in `landing-helpers.ts`); crop boxes are in the site's DESIGN.md                         |
+| `scenarios/landing/chapters-phone.spec.ts`  | Phone Boards shot for the homepage's phone close-up, light + dark                                                                                                                        |
 | `build-store-assets.ts`                     | Renames + copies masters into shared/per-store layouts; filters/frames Flathub; JPEG re-encode for `maxBytes`-capped stores (Snap); emits `_preview.html` contact sheet                  |
 | `../playwright.store-screenshots.config.ts` | Separate Playwright config; one project per viewport                                                                                                                                     |
 

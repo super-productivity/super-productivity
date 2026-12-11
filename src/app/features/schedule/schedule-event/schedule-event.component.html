@@ -68,10 +68,13 @@
       ...
       <!-- -->
     } @else {
+      @if (calEventStartStr(); as startStr) {
+        <span class="event-time">{{ startStr }}</span>
+      }
       @if (titleHasLinks()) {
         <span [innerHTML]="title() | renderLinks"></span>
       } @else {
-        {{ title() }}
+        <span>{{ title() }}</span>
       }
     }
   </span>

@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { DateTimeLocale } from '../../../core/locale.constants';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
@@ -37,8 +37,9 @@ describe('IssueContentComponent', () => {
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [IssueContentComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [IssueContentComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: TaskService, useValue: taskService },
         {
           provide: DateTimeFormatService,

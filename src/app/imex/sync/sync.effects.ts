@@ -143,28 +143,29 @@ export class SyncEffects {
             this._syncWrapperService.isEnabledAndReady$,
           );
           const syncCfg = await firstValueFrom(this._syncWrapperService.syncCfg$);
-          if (!isEnabled || syncCfg?.isManualSyncOnly) {
-            // Sync off or "Only sync manually": no sync on quit (#11831), but
-            // wait until the time flushed above is written, or the quit drops it.
-            await this._writeFlushService.flushPendingWrites().catch((e: unknown) => {
+          // Skipped when sync is off or "Only sync manually" (#11831).
+          if (isEnabled && !syncCfg?.isManualSyncOnly) {
+            try {
+              await this._syncWrapperService.sync();
+            } catch (e: unknown) {
               SyncLog.err(e);
-            });
-            return;
+              this._snackService.open({
+                msg: T.F.SYNC.S.SYNC_BEFORE_CLOSE_FAILED,
+                type: 'ERROR',
+              });
+              // Quit from the tray can leave the window hidden; the alert
+              // blocks until dismissed, so it must be visible.
+              this._uiHelperService.focusApp();
+              // Inform user but always allow close - sync already failed
+              alertDialog('Sync failed. The app will close.');
+            }
           }
-          try {
-            await this._syncWrapperService.sync();
-          } catch (e: unknown) {
+          // Whether or not a sync ran, wait until the time flushed above is
+          // written, or the quit drops it. sync() returns at once without
+          // waiting for anything when another cycle is already running.
+          await this._writeFlushService.flushPendingWrites().catch((e: unknown) => {
             SyncLog.err(e);
-            this._snackService.open({
-              msg: T.F.SYNC.S.SYNC_BEFORE_CLOSE_FAILED,
-              type: 'ERROR',
-            });
-            // Quit from the tray can leave the window hidden; the alert
-            // blocks until dismissed, so it must be visible.
-            this._uiHelperService.focusApp();
-            // Inform user but always allow close - sync already failed
-            alertDialog('Sync failed. The app will close.');
-          }
+          });
         } finally {
           this._isSyncBeforeQuitRunning = false;
           // Whatever happened, never leave the quit waiting on this id.
