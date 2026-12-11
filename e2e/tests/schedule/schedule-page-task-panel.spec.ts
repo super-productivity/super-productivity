@@ -6,6 +6,8 @@ test.use({ viewport: { width: 1400, height: 900 } });
 // Grid row 1 is 0:00, and each row is 5 minutes.
 const TWO_PM_ROW = 169;
 const HALF_PAST_TWO_PM = 870;
+const TEN_PM = 1320;
+const MIDNIGHT = 1440;
 
 /** Viewport y of a minute of the day on the grid, after scrolling it into view. */
 const scrollToMinute = async (grid: Locator, minutes: number): Promise<number> =>
@@ -148,7 +150,7 @@ test.describe('Schedule page: task panel', () => {
     const gridBox = (await grid.boundingBox())!;
     const intoGrid = gridBox.width * 0.3;
     const x = gridBox.x + intoGrid;
-    const y = await scrollToMinute(grid, HALF_PAST_TWO_PM);
+    const y = await scrollToMinute(grid, TEN_PM);
     await page.mouse.move(x, y, { steps: 4 });
     await page.mouse.click(x, y);
     const input = day.locator('create-task-placeholder').getByRole('combobox');
@@ -171,6 +173,10 @@ test.describe('Schedule page: task panel', () => {
       .click();
     const snack = page.locator('snack-custom').filter({ hasText: 'Task planned for' });
     await expect(snack).toBeVisible();
+    // Scrolled to the end of the day, the grid can't move on while the pointer
+    // is near the window's bottom edge.
+    await scrollToMinute(grid, MIDNIGHT);
+    await expect(block).toBeInViewport();
     const snackBox = (await snack.boundingBox())!;
     const halfSnackWidth = snackBox.width / 2;
     const halfSnackHeight = snackBox.height / 2;
