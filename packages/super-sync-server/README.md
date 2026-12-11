@@ -612,10 +612,10 @@ general replacement for shared invalidation.
 **Issue**: WebSocket tickets verify on any replica with the same `JWT_SECRET`,
 but the record of used tickets is per process.
 
-**Impact**: Within a ticket's 30-second lifetime, a copied ticket could be used
-once more on a different replica, by a caller that also presents the client ID
-it was issued for. The legitimate client spends its ticket within milliseconds
-of receiving it.
+**Impact**: Within a ticket's 30-second lifetime, a ticket copied from an access
+log could be used once more on a different replica (the client ID it is bound to
+is in the same logged URL). The legitimate client spends its ticket within
+milliseconds of receiving it.
 
 ### Passkey Challenge Storage
 

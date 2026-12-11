@@ -156,8 +156,9 @@ goes in the URL, which reverse proxies log by default:
   bearer JWT and open the socket with `?ticket=<ticket>`. A ticket is an HMAC
   (key derived from `JWT_SECRET`) over user, token version, client ID and an
   expiry 30 seconds out. It is accepted once per process, only with the client
-  ID it was issued for, and only while the token version is still current, so a
-  ticket copied from an access log is worthless. It never verifies as a JWT.
+  ID it was issued for, and only while the token version is still current, so on
+  a single instance a ticket copied from an access log is worthless (multiple
+  replicas: see the README's Multi-Instance section). It never verifies as a JWT.
   An expired or reused ticket closes the socket with the retryable `4001`; a
   revoked account closes it with `4003`.
 - **Released clients** still send the full-access, 365-day JWT as the `token`

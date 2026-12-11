@@ -9,9 +9,9 @@ import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
  * Caddy's log filter keeps out of access logs. Current clients instead ask
  * `POST /api/sync/ws-ticket` (bearer-authenticated, so the JWT stays in a
  * header) for a ticket and open the socket with `?ticket=`. A ticket found in
- * a proxy log afterwards is worthless: it expired seconds after issue, it was
- * consumed by the connection it was minted for, and it is bound to that
- * client's id.
+ * a proxy log afterwards is worthless: it expired seconds after issue and it
+ * was consumed by the connection it was minted for. (The clientId binding only
+ * stops one client's ticket opening another client's socket; a log has both.)
  *
  * Stateless on purpose: the ticket is an HMAC over its claims, so a ticket
  * minted by one replica verifies on any other with the same `JWT_SECRET` —
