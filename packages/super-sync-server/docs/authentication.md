@@ -118,7 +118,7 @@ mounted under `/api` on such servers only:
 - **Setup code:** issued at start while no verified account exists, printed to
   the server log once (the only secret the server logs), held in memory as a
   SHA-256 hash, compared in constant time, valid for 60 minutes, cleared when the
-  owner is created. About 59 bits; the routes allow 10 attempts per IP per 15
+  owner is created. About 59 bits; each setup route allows 10 attempts per IP per 15
   minutes. Owner creation takes a transaction-scoped advisory lock and re-checks
   that no verified account exists, so two setups cannot both succeed.
 - **Invites:** 32 random bytes, stored as SHA-256 only, carried in the URL

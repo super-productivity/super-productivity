@@ -146,7 +146,7 @@ Instead:
 
 Accounts on such a server have a name (2–32 lowercase letters, digits, `.`, `_`,
 `-`, with at least one letter) instead of an email address; the name is stored in the `email` column. The
-owner is the oldest account; if it is deleted, the next-oldest account becomes the
+owner is the oldest verified account; if it is deleted, the next-oldest becomes the
 owner and can create invites. The log names the owner's account id at every
 start. The setup code and passkey challenges live in
 memory, so run a single server instance.
