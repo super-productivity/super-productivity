@@ -107,19 +107,19 @@ const getAndClearChallenge = (
 };
 
 /**
- * Generate registration options for passkey creation (new user)
+ * Options for the passkey of a new account, with the challenge stored under
+ * `ceremony` and `subject` (the email or account name).
  */
-export const generateRegistrationOptions = async (
-  email: string,
+const newAccountRegistrationOptions = async (
+  ceremony: ChallengeCeremony,
+  subject: string,
 ): Promise<PublicKeyCredentialCreationOptionsJSON> => {
   const { rpName, rpID } = getWebAuthnConfig();
-
-  // Generate options
   const options = await webAuthnGenerateRegistration({
     rpName,
     rpID,
-    userName: email,
-    userDisplayName: email,
+    userName: subject,
+    userDisplayName: subject,
     // Registration options must not reveal whether this email or any of its
     // credentials already exist.
     excludeCredentials: [],
@@ -129,8 +129,17 @@ export const generateRegistrationOptions = async (
     },
     attestationType: 'none', // We don't need attestation
   });
+  storeChallenge(ceremony, subject, options.challenge);
+  return options;
+};
 
-  storeChallenge('registration', email, options.challenge);
+/**
+ * Generate registration options for passkey creation (new user)
+ */
+export const generateRegistrationOptions = async (
+  email: string,
+): Promise<PublicKeyCredentialCreationOptionsJSON> => {
+  const options = await newAccountRegistrationOptions('registration', email);
 
   Logger.info(
     `Registration options generated: ${JSON.stringify({
@@ -207,26 +216,11 @@ const verifyNewCredential = async (
  * Registration options for a passkey on an account that is created without
  * email (owner setup, invite). The caller authorizes the request first.
  */
-export const generateEnrollmentOptions = async (
+export const generateEnrollmentOptions = (
   flow: EnrollmentFlow,
   accountName: string,
-): Promise<PublicKeyCredentialCreationOptionsJSON> => {
-  const { rpName, rpID } = getWebAuthnConfig();
-  const options = await webAuthnGenerateRegistration({
-    rpName,
-    rpID,
-    userName: accountName,
-    userDisplayName: accountName,
-    excludeCredentials: [],
-    authenticatorSelection: {
-      residentKey: 'required',
-      userVerification: 'preferred',
-    },
-    attestationType: 'none',
-  });
-  storeChallenge(flow, accountName, options.challenge);
-  return options;
-};
+): Promise<PublicKeyCredentialCreationOptionsJSON> =>
+  newAccountRegistrationOptions(flow, accountName);
 
 /** Verifies the passkey created for `generateEnrollmentOptions`; stores nothing. */
 export const verifyEnrollment = (
