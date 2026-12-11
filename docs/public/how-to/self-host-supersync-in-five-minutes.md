@@ -17,10 +17,13 @@ It needs no email server.
 
 ## What you need
 
-- A 64-bit Linux host (amd64 or arm64) with Docker Compose v2.
-- One of:
+- A 64-bit Linux host with Docker Compose v2, with ports 80 and 443 free.
+  The amd64 image is tested; the arm64 image is not yet tested on real hardware.
+- A hostname for the server, one of:
   - a domain whose DNS points at the host, with ports 80 and 443 reachable from the internet, or
-  - a name on your home network, such as `nas.lan`, or the host's IP address.
+  - a name on your home network, such as `nas.lan`.
+
+Use a name, not an IP address: sign-in uses passkeys, and browsers never offer them on an IP address.
 
 ## Start the server
 
@@ -39,16 +42,37 @@ Run these commands on the host:
    curl -fsSLO "$base/packages/super-sync-server/self-host/compose.yaml"
    ```
 
-3. Start the stack with your domain or LAN name:
+3. Save your hostname in a `.env` file next to `compose.yaml`, so every later command uses it:
 
    ```bash
-   SUPERSYNC_DOMAIN=sync.example.com docker compose up -d
+   echo SUPERSYNC_DOMAIN=sync.example.com > .env
    ```
 
-   To keep the setting for later commands, put `SUPERSYNC_DOMAIN=sync.example.com` in a `.env` file next to `compose.yaml`.
+4. Start the stack:
 
-A public domain gets a Let's Encrypt certificate.
-A LAN name or IP address gets a certificate from the server's own certificate authority; see [Trust the server on a LAN name](#trust-the-server-on-a-lan-name).
+   ```bash
+   docker compose up -d
+   ```
+
+5. Check the certificate mode:
+
+   ```bash
+   docker compose logs caddy | grep TLS:
+   ```
+
+   A public domain shows `TLS: sync.example.com gets a Let's Encrypt certificate`.
+   A LAN name shows `TLS: nas.lan uses this server's own certificate authority`.
+
+## Trust the server on a LAN name
+
+Skip this section for a public domain.
+On a LAN name, do this once on each device, including the one you use to create the owner account:
+
+1. Open `http://<your LAN name>/ca`.
+2. Compare the fingerprint on the page with the one in `docker compose logs caddy`.
+3. Download the certificate and trust it, following the steps on the page for your system.
+
+For the per-system steps and other ports, see [HTTPS certificates](https://github.com/super-productivity/super-productivity/blob/master/packages/super-sync-server/README.md#https-certificates) in the server README.
 
 ## Create the owner account
 
@@ -59,82 +83,71 @@ A LAN name or IP address gets a certificate from the server's own certificate au
    ```
 
 2. Find the block headed `OWNER SETUP` and copy the setup code.
-   The code works once, and for 60 minutes; restart the server with `docker compose restart supersync` for a new one.
-3. Open `https://<your domain>` in a browser.
+   The code works once, and for 60 minutes; run `docker compose restart supersync` for a new one.
+3. Open `https://<your hostname>` in a browser.
 4. Enter the code and a name, and create a passkey.
 
 This account is the owner.
-Passkeys need a hostname: browsers never offer them on an IP address.
 
 ## Connect the app
 
 1. In Super Productivity, open **Settings → Sync & Backup** and click **Set up sync**.
-2. Click the server button, enter `https://<your domain>`, and click **Sign in with SuperSync**.
-3. In the browser that opens, sign in with your passkey, check that the code matches the one the app shows, and approve the device.
-4. Set an encryption password when the app asks for it, and keep it safe.
+2. Click the server icon (**Change server**) and enter `https://<your hostname>` as the **Server address**.
+3. Click **Sign in with SuperSync**.
+4. In the browser that opens, sign in with your passkey, check that the code matches the one the app shows, and approve the device.
+5. Set an encryption password when the app asks for it, and keep it safe.
    The server cannot recover it.
 
 To add another device, repeat these steps on it and enter the same encryption password.
 
 To invite another person, open **Account Settings** on the server page and create an invite link.
-Each link creates one account and expires after 7 days.
-Send it only to that person: whoever opens it first gets the account.
-
-## Trust the server on a LAN name
-
-Do this once on each device that syncs, before you connect it:
-
-1. Open `http://<your LAN name>/ca`.
-2. Compare the fingerprint on the page with the one in `docker compose logs caddy`.
-3. Download the certificate and trust it, following the steps on the page for your system.
-
-For the per-system steps and other ports, see [HTTPS certificates](https://github.com/super-productivity/super-productivity/blob/master/packages/super-sync-server/README.md#https-certificates) in the server README.
+For invite rules and lost passkeys, see [Running without SMTP](https://github.com/super-productivity/super-productivity/blob/master/packages/super-sync-server/README.md#running-without-smtp).
 
 ## Use your existing reverse proxy
 
 If another proxy already serves ports 80 and 443, leave out the bundled Caddy and let your proxy forward to SuperSync.
 Follow [Behind your own reverse proxy](https://github.com/super-productivity/super-productivity/blob/master/packages/super-sync-server/README.md#behind-your-own-reverse-proxy) in the server README.
-It adds a second Compose file and has tested settings for nginx, Nginx Proxy Manager, Traefik, Caddy, and HAProxy.
 
 ## Deploy on Coolify, Dokploy, or Portainer
 
-1. Create a Compose stack from `compose.yaml`.
-   Paste the file from its raw URL into the platform's Compose editor, or point the platform at the file in the repository.
-2. Set `SUPERSYNC_DOMAIN` in the stack's environment variables.
-
-The bundled Caddy publishes ports 80 and 443 and gets the certificate itself.
-Coolify and Dokploy run their own proxy on those ports, so the stack cannot start there as it is.
-On these platforms, run SuperSync behind the platform's proxy with the [own-proxy recipe](https://github.com/super-productivity/super-productivity/blob/master/packages/super-sync-server/README.md#behind-your-own-reverse-proxy).
-Portainer runs no proxy, so the file works unchanged when ports 80 and 443 are free on the host.
+- **Portainer:** add `compose.yaml` as a stack and set `SUPERSYNC_DOMAIN` in the stack's environment variables.
+  Ports 80 and 443 must be free on the host.
+  Read the setup code from the log of the `supersync` container in Portainer.
+- **Coolify and Dokploy:** these run their own proxy on ports 80 and 443, so the bundled Caddy cannot start there.
+  Use the [own-proxy recipe](https://github.com/super-productivity/super-productivity/blob/master/packages/super-sync-server/README.md#behind-your-own-reverse-proxy) instead.
+  It combines several Compose files and is not tested on these platforms.
 
 ## Pin a release
 
 The file runs `supersync:latest`, which follows the development branch.
-To run a release instead, set the image in `.env` and restart:
+To run releases instead, add the image to `.env`:
 
 ```bash
-SUPERSYNC_IMAGE=ghcr.io/super-productivity/supersync:vX.Y.Z
+SUPERSYNC_IMAGE=ghcr.io/super-productivity/supersync:stable
 ```
 
-To use Super Productivity in a browser served from your own server, pin `supersync:vX.Y.Z-bundle` instead.
-It serves the web app of that release at `https://<your domain>/app/`.
-
-## Update and back up
-
-To update, run in the stack's directory:
+`stable` follows the newest release.
+For one fixed release, use `supersync:vX.Y.Z`.
+For the web app of that release at `https://<your hostname>/app/`, use `supersync:vX.Y.Z-bundle`.
+Then apply it:
 
 ```bash
 docker compose pull && docker compose up -d
 ```
 
+## Update and back up
+
+To update, run `docker compose pull && docker compose up -d` in the stack's directory.
 The server applies database migrations when it starts.
 
-To back up, stop the stack and copy all its volumes together.
-The database cannot be opened without the generated password in the `db-secrets` volume.
+To back up, stop the stack with `docker compose stop` and copy all its volumes together; `docker volume ls` lists them under the directory's name.
+The database cannot be opened without the password in the `db-secrets` volume.
+Keep backups private: `caddy-data` holds the key of your own certificate authority.
+Never run `docker compose down -v`: it deletes the volumes.
 
 ## Related
 
-- [SuperSync server README](https://github.com/super-productivity/super-productivity/blob/master/packages/super-sync-server/README.md#single-file-compose-stack) — every setting of the Compose stack
+- [Single-file Compose stack](https://github.com/super-productivity/super-productivity/blob/master/packages/super-sync-server/README.md#single-file-compose-stack) — every setting of the stack
 - [Running without SMTP](https://github.com/super-productivity/super-productivity/blob/master/packages/super-sync-server/README.md#running-without-smtp) — owner, invites, lost passkeys
 - [Choose a sync backend](https://super-productivity.com/docs/how-to/choose-sync-backend/) — SuperSync, WebDAV, Dropbox, or a folder
 - [Run with Docker](https://super-productivity.com/docs/how-to/run-with-docker/) — the web app container and WebDAV
