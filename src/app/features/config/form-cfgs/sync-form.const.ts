@@ -20,6 +20,7 @@ export interface SyncCollapsibleProps extends FormlyFieldProps {
 }
 import { IS_NATIVE_PLATFORM } from '../../../util/is-native-platform';
 import { SUPER_SYNC_DEFAULT_BASE_URL } from '@sp/sync-providers/super-sync';
+import { BUNDLED_SYNC_SERVER_BASE_URL } from '../bundled-sync-server.util';
 import {
   MAX_DEVICE_LABEL_LENGTH,
   getDeviceLabel,
@@ -36,6 +37,9 @@ import {
   HAS_OFFICIAL_ONEDRIVE_CLIENT_ID,
   IS_ONEDRIVE_SUPPORTED,
 } from '../../../imex/sync/onedrive-auth-mode.const';
+
+const DEFAULT_SUPER_SYNC_BASE_URL =
+  BUNDLED_SYNC_SERVER_BASE_URL ?? SUPER_SYNC_DEFAULT_BASE_URL;
 
 /**
  * Creates form fields for WebDAV-based sync providers.
@@ -664,7 +668,7 @@ export const SYNC_FORM: ConfigFormSection<SyncConfig> = {
             btnType: 'primary',
             btnStyle: 'stroked',
             onClick: (field: any) => {
-              const baseUrl = field.model.baseUrl || SUPER_SYNC_DEFAULT_BASE_URL;
+              const baseUrl = field.model.baseUrl || DEFAULT_SUPER_SYNC_BASE_URL;
               window.open(baseUrl, '_blank');
             },
           },
@@ -776,7 +780,7 @@ export const SYNC_FORM: ConfigFormSection<SyncConfig> = {
               templateOptions: {
                 label: T.F.SYNC.FORM.SUPER_SYNC.L_SERVER_URL,
                 description: T.F.SYNC.FORM.SUPER_SYNC.SERVER_URL_DESCRIPTION,
-                placeholder: SUPER_SYNC_DEFAULT_BASE_URL,
+                placeholder: DEFAULT_SUPER_SYNC_BASE_URL,
               },
             },
             {

@@ -178,8 +178,11 @@ Center.
   pass. Re-run only the newest image run: an older one would move `latest` back to
   its commit. Dispatching `.github/workflows/supersync-docker.yml` from
   `master` without a `release_tag` builds the master image without the suites. The
-  prune keeps the 15 newest master images and excludes `v*`, so release tags stay
-  available.
+  prune keeps the 15 newest master images and excludes `v*` and `stable`, so
+  release tags stay available.
+- Publishing a non-prerelease release publishes `supersync:vX.Y.Z` and, if it is
+  the repository's Latest release, moves `supersync:stable` to it. A
+  `release_tag` dispatch of an older tag rebuilds only that tag.
 - Pre-release and manual Apple workflows upload builds without submitting them for
   App Review. Public TestFlight builds come only from the PR label workflow, see
   [Apple release automation](apple-release-automation.md#public-testflight-builds-label-triggered);

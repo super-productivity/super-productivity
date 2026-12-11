@@ -45,8 +45,8 @@ self-hosted setup is the bundled Docker Compose stack
 (SuperSync + PostgreSQL + Caddy), with the desktop (Electron), Android or iOS
 app as clients. It needs:
 
-- **An AMD64 (x86-64) Linux host.** The published image is built for
-  `linux/amd64` only.
+- **An AMD64 (x86-64) Linux host.** The published image is also built for
+  `linux/arm64`, but that build is not yet tested on real hardware.
 - **A domain and ports 80/443.** A DNS record for your sync domain (e.g.
   `sync.example.com`) must point at the host, and ports 80 and 443 must be
   reachable from the internet and not used by another service: Caddy obtains
@@ -80,8 +80,11 @@ nano .env
 ```
 
 > **The default deploy tracks `master`.** `latest` and `master-<sha>` are built
-> from `master`. Releases also publish `vX.Y.Z`; older releases have one only if
-> it was backfilled, so check the tag exists before pinning. `deploy.sh` runs
+> from `master`. Releases from `v19.2.0` on also publish `vX.Y.Z`; older
+> releases have one only if it was backfilled, so check the tag exists before
+> pinning. `stable` follows the newest release (from the first release after
+> `v20.3.2` on) and is meant for installs that pull the image without this
+> checkout; `deploy.sh` needs the checkout to match, so pin `vX.Y.Z`. `deploy.sh` runs
 > `git pull --ff-only` on your checkout first and requires the image's revision
 > label to match the latest commit that touched the server's image inputs there.
 > To run a release, deploy from its tag:
@@ -91,6 +94,18 @@ nano .env
 > # in .env: SUPERSYNC_IMAGE=ghcr.io/super-productivity/supersync:vX.Y.Z
 > ./scripts/deploy.sh
 > ```
+>
+> Each release also publishes `supersync:vX.Y.Z-bundle`: the same server with the
+> web app of that release at `https://<your-domain>/app/`, linked from the landing
+> page. That app syncs with the server it is served from, so no server URL or CORS
+> setting is needed for it. Open it via the server's public URL: the address it
+> was opened from becomes the sync URL and is shared with your other devices. The
+> server must be at the root of its domain, not behind a path prefix. Pin it the
+> same way; there is no bundled `latest` or `stable`, so self-hosted clients only
+> ever run released app code. The bundled app shares its origin with the server's
+> sign-in pages, so an installed plugin can start a passkey sign-in for this server
+> (your device still asks you to confirm). To keep them apart, serve the regular
+> web image from another host.
 >
 > On a tag checkout `deploy.sh` warns that `git pull` failed; that is expected and
 > leaves the checkout untouched. A `master-<sha>` pin works the same way with
