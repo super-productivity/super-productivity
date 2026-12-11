@@ -353,5 +353,18 @@
       "downloadUrl": "https://github.com/nkte-X/sp-liquid-glass-ui/releases/download/v1.1.0/liquid-glass-ui-1.1.0.zip",
       "sha256": "54674668aab97b0ed328e9570610ac495e827c8f412ee07fc3422e74bf03c42d"
     }
+  },
+  {
+    "name": "Personal Project Importer",
+    "shortDescription": "Create projects from a Markdown file or pasted text. Preview tasks, subtasks, scheduled dates, deadlines, estimates, tags, and notes before importing.",
+    "url": "https://github.com/Sibuprakash24680/super-productivity-personal-project-importer",
+    "author": "Sibuprakash24680",
+    "authorUrl": "https://github.com/Sibuprakash24680",
+    "id": "personal-project-importer",
+    "release": {
+      "version": "1.0.0",
+      "downloadUrl": "https://github.com/Sibuprakash24680/super-productivity-personal-project-importer/releases/download/v1.0.0/super-productivity-personal-project-importer-v1.0.0.zip",
+      "sha256": "11b72ec663f6c7ede193a30ae08b7adc4403a634edc4e1570c4227ea64b9cc2f"
+    }
   }
 ]
