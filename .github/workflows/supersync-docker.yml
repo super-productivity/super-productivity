@@ -176,7 +176,9 @@ jobs:
       # delete-untagged collects children orphaned when cancel-in-progress kills a
       # push between the per-arch manifests and the index; validate warns if any
       # kept index is missing a platform child.
-      # exclude-tags keeps every release image; only master builds count toward 15.
+      # exclude-tags keeps every release image and `stable` (which normally shares
+      # a `v*` digest, but would be the only tag left if a release tag were
+      # rebuilt); only master builds count toward 15.
       # Requires the package to grant this repo write access (it does — this same
       # workflow publishes it with GITHUB_TOKEN).
       - name: Prune old package versions
@@ -184,7 +186,7 @@ jobs:
         uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
         with:
           packages: supersync
-          exclude-tags: v*
+          exclude-tags: v*,stable
           keep-n-tagged: 15
           delete-untagged: true
           delete-ghost-images: true
@@ -193,8 +195,10 @@ jobs:
 
   # Publishes the image a released checkout expects: deploy.sh compares the image's
   # revision label with the image-input revision of the checked-out tag. The master
-  # job's prune excludes `v*` tags, so release images are kept. Re-running for a tag
-  # rebuilds and overwrites that tag.
+  # job's prune excludes `v*` and `stable`, so release images are kept. Re-running
+  # for a tag rebuilds and overwrites that tag. `stable` moves to the tag only if
+  # it is the repository's Latest release (never a prerelease, draft or older
+  # tag), so dispatching an older release_tag does not move it backwards.
   release-image:
     name: Build and Push release image to GHCR
     if: >-
@@ -285,3 +289,23 @@ jobs:
           no-cache: true
           platforms: linux/amd64,linux/arm64
           provenance: false
+
+      # Checked after the build, right before the retag, so a slower build of an
+      # older release finishing after a newer one does not move `stable` back.
+      # The retag copies the index, so `stable` has the exact digest of the tag.
+      - name: Move stable tag to the Latest release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          IMAGE: ghcr.io/super-productivity/supersync
+        run: |
+          if ! latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"; then
+            echo "::warning::Could not read the Latest release; stable not moved"
+            exit 0
+          fi
+          if [ "$latest" != "$TAG" ]; then
+            echo "Latest release is $latest, not $TAG; stable not moved"
+            exit 0
+          fi
+          docker buildx imagetools create --tag "$IMAGE:stable" "$IMAGE:$TAG"
