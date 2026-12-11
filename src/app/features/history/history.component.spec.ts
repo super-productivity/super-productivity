@@ -28,6 +28,7 @@ import { DialogWorklogExportComponent } from '../worklog/dialog-worklog-export/d
 import { selectLocalizationConfig } from '../config/store/global-config.reducer';
 import { LocalizationConfig } from '../config/global-config.model';
 import { DateTimeLocales } from '../../core/locale.constants';
+import { parseDbDateStr } from '../../util/parse-db-date-str';
 
 describe('HistoryComponent', () => {
   let fixture: ComponentFixture<HistoryComponent>;
@@ -50,7 +51,7 @@ describe('HistoryComponent', () => {
   ): Task =>
     ({
       attachments: [],
-      created: new Date(dateStr).getTime(),
+      created: parseDbDateStr(dateStr).getTime(),
       id: title,
       isDone,
       projectId: 'project',
