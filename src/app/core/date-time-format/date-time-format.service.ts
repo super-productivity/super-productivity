@@ -5,6 +5,7 @@ import {
   Injectable,
   InjectionToken,
   signal,
+  untracked,
 } from '@angular/core';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { GlobalConfigService } from '../../features/config/global-config.service';
@@ -97,12 +98,7 @@ export class DateTimeFormatService {
       return null;
     }
 
-    return (
-      this._uiLangSig() ||
-      this._translateService.currentLang ||
-      this._translateService.defaultLang ||
-      DEFAULT_LANGUAGE
-    );
+    return this._uiLangSig() || this._translateLang() || DEFAULT_LANGUAGE;
   });
 
   /**
@@ -185,9 +181,7 @@ export class DateTimeFormatService {
       } else {
         const fallbackLocale = resolveFallbackLocale(
           this._translateService.getBrowserCultureLang?.()?.toLowerCase(),
-          uiLang ||
-            this._translateService.currentLang ||
-            this._translateService.defaultLang,
+          uiLang || this._translateLang(),
         );
         this._setDateAdapterLocale(fallbackLocale as DateTimeLocale);
       }
@@ -202,6 +196,20 @@ export class DateTimeFormatService {
    */
   setUiLanguage(lng: string): void {
     this._uiLangSig.set(lng);
+  }
+
+  /**
+   * ngx-translate's current (else fallback) language, the pre-`setUiLanguage`
+   * fallback. Read untracked: its getters read signals, and `_uiLangSig` is
+   * the language trigger for the effect and `isoTextLocale`.
+   */
+  private _translateLang(): string | null {
+    return untracked(
+      () =>
+        this._translateService.getCurrentLang?.() ||
+        this._translateService.getFallbackLang?.() ||
+        null,
+    );
   }
 
   /**

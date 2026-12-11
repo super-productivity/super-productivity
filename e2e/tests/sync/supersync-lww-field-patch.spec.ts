@@ -9,7 +9,7 @@ import {
   recordTaskTimeDelta,
   type SimulatedE2EClient,
 } from '../../utils/supersync-helpers';
-import { waitForAppReady } from '../../utils/waits';
+import { flushPendingWrites, waitForAppReady } from '../../utils/waits';
 
 /**
  * #10379 / #10260: two devices edit one task offline and both rename it, so
@@ -24,6 +24,11 @@ import { waitForAppReady } from '../../utils/waits';
  * takes the LWW winner's value, and every field only one side wrote survives.
  * A tracked-time delta stays out of the patch and uploads once (checked after
  * a restart, since replay is status-blind).
+ *
+ * #12367: when the other device's rename falls between a device's done toggle
+ * and its later rename, the device that resolves meets two remote ops whose
+ * LWW winners differ. It resolves the task as one plan, so the done toggle
+ * survives.
  */
 
 /** Only explicit syncs run, so every crossing happens in the stated order. */
@@ -35,6 +40,15 @@ const blockBackgroundSync = async (client: SimulatedE2EClient): Promise<void> =>
     flags['__SP_E2E_BLOCK_IMMEDIATE_UPLOAD'] = true;
   });
 };
+
+/**
+ * Waits until every op the device dispatched is written. An op takes its
+ * timestamp when its queued write starts (`writeOperation`), not at dispatch:
+ * without this, a lagging write queue can stamp an op after the other
+ * device's next edit and run the crossing in another order (#12367).
+ */
+const flushWrites = (client: SimulatedE2EClient): Promise<void> =>
+  flushPendingWrites(client.page);
 
 /** Fail on the dataset conflict dialog or an error instead of resolving it. */
 const sync = async (client: SimulatedE2EClient): Promise<void> => {
@@ -135,6 +149,73 @@ const onTask = async (
     { name: prefix, title: newTitle },
   );
 
+interface Fixtures {
+  browser: Parameters<typeof createSimulatedClient>[0];
+  baseURL?: string;
+  testRunId: string;
+}
+
+/**
+ * Devices A and B, both holding the task `prefix` and syncing only when told
+ * to. They are pushed to `clients` as they open, so the caller can close them.
+ */
+const setUpBothDevices = async (
+  { browser, baseURL, testRunId }: Fixtures,
+  prefix: string,
+  clients: SimulatedE2EClient[],
+): Promise<[SimulatedE2EClient, SimulatedE2EClient]> => {
+  const syncConfig = getSuperSyncConfig(await createTestUser(testRunId));
+  const clientA = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
+  clients.push(clientA);
+  await clientA.sync.setupSuperSync(syncConfig);
+  await clientA.workView.addTask(prefix);
+  await waitForTask(clientA.page, prefix);
+  await clientA.sync.syncAndWait();
+
+  const clientB = await createSimulatedClient(browser, baseURL!, 'B', testRunId);
+  clients.push(clientB);
+  await clientB.sync.setupSuperSync(syncConfig);
+  await clientB.sync.syncAndWait();
+  await waitForTask(clientB.page, prefix);
+
+  for (const client of clients) {
+    await blockBackgroundSync(client);
+  }
+  return [clientA, clientB];
+};
+
+/**
+ * Both devices hold `expected`, and still do after a restart: replay is
+ * status-blind, so a rejected delta plus a re-sent copy would count tracked
+ * time twice, and a rejected op must not come back.
+ */
+const expectConverged = async (
+  clients: SimulatedE2EClient[],
+  prefix: string,
+  expected: TaskView,
+): Promise<void> => {
+  const [clientA, clientB] = clients;
+  const expectBoth = async (): Promise<void> => {
+    // Both devices in one assertion, so a failure shows the divergence.
+    await expect
+      .poll(
+        async () => ({
+          A: await onTask(clientA, prefix),
+          B: await onTask(clientB, prefix),
+        }),
+        { timeout: 30000 },
+      )
+      .toEqual({ A: expected, B: expected });
+  };
+  await expectBoth();
+  for (const client of clients) {
+    await client.page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+    await waitForAppReady(client.page);
+    await waitForTask(client.page, prefix);
+  }
+  await expectBoth();
+};
+
 test.describe('@supersync field patch for a task both devices renamed', () => {
   /**
    * Both devices rename the task; the device whose rename is earlier also
@@ -146,15 +227,7 @@ test.describe('@supersync field patch for a task both devices renamed', () => {
    *   (#10260).
    */
   const runCrossing = async (
-    {
-      browser,
-      baseURL,
-      testRunId,
-    }: {
-      browser: Parameters<typeof createSimulatedClient>[0];
-      baseURL?: string;
-      testRunId: string;
-    },
+    { browser, baseURL, testRunId }: Fixtures,
     field: 'done' | 'time',
     bWins: boolean,
   ): Promise<void> => {
@@ -163,34 +236,26 @@ test.describe('@supersync field patch for a task both devices renamed', () => {
     const clients: SimulatedE2EClient[] = [];
 
     try {
-      const syncConfig = getSuperSyncConfig(await createTestUser(testRunId));
-      const clientA = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
-      clients.push(clientA);
-      await clientA.sync.setupSuperSync(syncConfig);
-      await clientA.workView.addTask(prefix);
-      await waitForTask(clientA.page, prefix);
-      await clientA.sync.syncAndWait();
-
-      const clientB = await createSimulatedClient(browser, baseURL!, 'B', testRunId);
-      clients.push(clientB);
-      await clientB.sync.setupSuperSync(syncConfig);
-      await clientB.sync.syncAndWait();
-      await waitForTask(clientB.page, prefix);
-
-      for (const client of clients) {
-        await blockBackgroundSync(client);
-      }
+      const [clientA, clientB] = await setUpBothDevices(
+        { browser, baseURL, testRunId },
+        prefix,
+        clients,
+      );
 
       // The loser of the title edits the other field, then renames; the
-      // winner renames afterwards.
+      // winner renames afterwards. Each op is written before the next one is
+      // dispatched, so the timestamps follow that order.
       const [loser, winner] = bWins ? [clientA, clientB] : [clientB, clientA];
       if (field === 'done') {
         await markTaskDone(loser, prefix);
       } else {
         await recordTaskTimeDelta(loser, prefix, '2026-07-13', tracked);
       }
+      await flushWrites(loser);
       await onTask(loser, prefix, `${prefix} renamed on ${loser.clientName}`);
+      await flushWrites(loser);
       await onTask(winner, prefix, `${prefix} renamed on ${winner.clientName}`);
+      await flushWrites(winner);
       expect(await onTask(loser, prefix)).toEqual({
         title: `${prefix} renamed on ${loser.clientName}`,
         isDone: field === 'done',
@@ -202,33 +267,11 @@ test.describe('@supersync field patch for a task both devices renamed', () => {
       await sync(clientA);
       await sync(clientB);
 
-      const expected: TaskView = {
+      await expectConverged(clients, prefix, {
         title: `${prefix} renamed on ${winner.clientName}`,
         isDone: field === 'done',
         timeSpent: field === 'time' ? tracked : 0,
-      };
-      const expectConverged = async (): Promise<void> => {
-        // Both devices in one assertion, so a failure shows the divergence.
-        await expect
-          .poll(
-            async () => ({
-              A: await onTask(clientA, prefix),
-              B: await onTask(clientB, prefix),
-            }),
-            { timeout: 30000 },
-          )
-          .toEqual({ A: expected, B: expected });
-      };
-      await expectConverged();
-
-      // Replay is status-blind: a rejected delta plus a re-sent copy would
-      // count the tracked time twice after a restart.
-      for (const client of clients) {
-        await client.page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
-        await waitForAppReady(client.page);
-        await waitForTask(client.page, prefix);
-      }
-      await expectConverged();
+      });
     } finally {
       for (const client of clients) {
         await closeClient(client);
@@ -270,5 +313,85 @@ test.describe('@supersync field patch for a task both devices renamed', () => {
   }) => {
     test.setTimeout(240000);
     await runCrossing({ browser, baseURL, testRunId }, 'time', false);
+  });
+});
+
+test.describe('@supersync field patch when a rename falls between two edits (#12367)', () => {
+  /**
+   * A marks the task done, then B renames it, then A renames it again. A's
+   * rename is the latest, so it wins the title, and A is the only device that
+   * wrote `isDone`: both devices must end with A's title and the task done.
+   *
+   * The device that syncs second resolves the conflict:
+   * - B meets A's two ops, one conflict each. Its rename beats the older done
+   *   toggle but loses to A's rename, and it used to resolve each conflict
+   *   alone: the first re-sent B's whole task, still undone, which then
+   *   replaced A's done toggle on both devices (#12367).
+   * - A meets B's rename, which both of its ops beat on their fields.
+   */
+  const runInterleaved = async (
+    fixtures: Fixtures,
+    firstToSync: 'A' | 'B',
+  ): Promise<void> => {
+    const prefix = `FieldPatch-between-${firstToSync}-${Date.now()}`;
+    const clients: SimulatedE2EClient[] = [];
+
+    try {
+      const [clientA, clientB] = await setUpBothDevices(fixtures, prefix, clients);
+
+      // Each op is written before the next one is dispatched, so the
+      // timestamps follow this order.
+      await markTaskDone(clientA, prefix);
+      await flushWrites(clientA);
+      await onTask(clientB, prefix, `${prefix} renamed on B`);
+      await flushWrites(clientB);
+      await onTask(clientA, prefix, `${prefix} renamed on A`);
+      await flushWrites(clientA);
+      expect(await onTask(clientA, prefix)).toEqual({
+        title: `${prefix} renamed on A`,
+        isDone: true,
+        timeSpent: 0,
+      });
+      expect(await onTask(clientB, prefix)).toEqual({
+        title: `${prefix} renamed on B`,
+        isDone: false,
+        timeSpent: 0,
+      });
+
+      const [first, second] =
+        firstToSync === 'A' ? [clientA, clientB] : [clientB, clientA];
+      await sync(first);
+      await sync(second);
+      await sync(first);
+      await sync(second);
+
+      await expectConverged(clients, prefix, {
+        title: `${prefix} renamed on A`,
+        isDone: true,
+        timeSpent: 0,
+      });
+    } finally {
+      for (const client of clients) {
+        await closeClient(client);
+      }
+    }
+  };
+
+  test('a done toggle survives when the other device resolves the crossing', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    test.setTimeout(240000);
+    await runInterleaved({ browser, baseURL, testRunId }, 'A');
+  });
+
+  test('a done toggle survives when its own device resolves the crossing', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    test.setTimeout(240000);
+    await runInterleaved({ browser, baseURL, testRunId }, 'B');
   });
 });

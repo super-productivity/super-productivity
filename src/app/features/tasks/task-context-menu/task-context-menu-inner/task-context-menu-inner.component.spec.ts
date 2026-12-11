@@ -11,7 +11,7 @@ import { SnackService } from '../../../../core/snack/snack.service';
 import { ProjectService } from '../../../project/project.service';
 import { GlobalConfigService } from '../../../config/global-config.service';
 import { TagService } from '../../../tag/tag.service';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { WorkContextService } from '../../../work-context/work-context.service';
 import { TaskFocusService } from '../../task-focus.service';
 import { LocaleDatePipe } from 'src/app/ui/pipes/locale-date.pipe';
@@ -35,6 +35,7 @@ import { TaskMultiSelectService } from '../../task-multi-select.service';
 import { FocusModeService } from '../../../focus-mode/focus-mode.service';
 import { showFocusOverlay } from '../../../focus-mode/store/focus-mode.actions';
 import { T } from '../../../../t.const';
+import { ESTIMATE_OPTIONS } from '../../add-task-bar/add-task-bar.const';
 import { PluginTaskContextMenuRegistryService } from '../../../../plugins/plugin-task-context-menu-registry.service';
 import { IssueSyncStateService } from '../../../issue/two-way-sync/issue-sync-state.service';
 import { PlainspaceHandoffService } from '../../../issue/providers/plainspace/plainspace-handoff.service';
@@ -105,12 +106,9 @@ describe('TaskContextMenuInnerComponent', () => {
     closeActiveTaskContextMenu = signal<(() => void) | null>(null);
 
     await TestBed.configureTestingModule({
-      imports: [
-        TaskContextMenuInnerComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [TaskContextMenuInnerComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         { provide: TaskService, useValue: taskService },
         { provide: TaskArchiveOrchestratorService, useValue: taskArchiveOrchestrator },
@@ -327,7 +325,7 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(onClick).toHaveBeenCalledOnceWith({ taskId: 'task-1' });
     });
 
-    it('renders the plugin submenu and runs the selected entry on click', fakeAsync(() => {
+    it('lists plugin entries under More and runs the selected entry on click', fakeAsync(() => {
       const onClick = jasmine.createSpy('onClick');
       registry.register('plugin-a', {
         id: 'action',
@@ -350,7 +348,7 @@ describe('TaskContextMenuInnerComponent', () => {
       component.contextMenuTrigger()?.openMenu();
       fixture.detectChanges();
       tick();
-      const submenuTrigger = findMenuItem(T.PLUGINS.TASK_CONTEXT_MENU_ACTIONS);
+      const submenuTrigger = findMenuItem(T.F.TASK.CMP.MORE);
       expect(submenuTrigger).toBeDefined();
 
       submenuTrigger!.click();
@@ -396,8 +394,10 @@ describe('TaskContextMenuInnerComponent', () => {
       T.F.TASK.CMP.ESTIMATE,
       T.F.TASK.CMP.TOGGLE_TAGS,
       T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
-      T.F.TASK.CMP.REORDER,
+      T.F.TASK.CMP.OPEN_ISSUE,
+      T.F.TASK.CMP.MORE,
       T.F.TASK.CMP.DUPLICATE,
+      T.F.TASK.CMP.UPDATE_ISSUE_DATA,
       T.F.TASK.CMP.MARK_WONT_DO,
       T.F.TASK.CMP.DELETE,
       T.F.TASK.CMP.MOVE_TO_TOP,
@@ -411,11 +411,14 @@ describe('TaskContextMenuInnerComponent', () => {
       items
         .map((el) => ITEM_KEYS.find((key) => el.textContent?.includes(key)))
         .filter((key): key is string => !!key);
-    const openMenu = (taskOverrides: Partial<Task> = {}): void => {
+    const openMenu = (
+      taskOverrides: Partial<Task> = {},
+      isAdvancedControls = true,
+    ): void => {
       Object.assign(TestBed.inject(GlobalConfigService), {
         appFeatures: () => ({ isFocusModeEnabled: true, isTimeTrackingEnabled: true }),
       });
-      fixture.componentRef.setInput('isAdvancedControls', true);
+      fixture.componentRef.setInput('isAdvancedControls', isAdvancedControls);
       component.taskSet = {
         ...DEFAULT_TASK,
         id: 'task-1',
@@ -442,8 +445,7 @@ describe('TaskContextMenuInnerComponent', () => {
         T.F.TASK.CMP.ADD_SUB_TASK,
         T.F.TASK.CMP.ESTIMATE,
         T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
-        T.F.TASK.CMP.REORDER,
-        T.F.TASK.CMP.DUPLICATE,
+        T.F.TASK.CMP.MORE,
         T.F.TASK.CMP.MARK_WONT_DO,
         T.F.TASK.CMP.DELETE,
       ]);
@@ -474,10 +476,12 @@ describe('TaskContextMenuInnerComponent', () => {
       const dividers = shownDividers();
       expect(dividers.length).toBeGreaterThan(0);
       dividers.forEach((divider) => {
-        // The first divider closes the quick rows, which end in the tag line.
+        // Lines also separate the quick rows, the last of which is the tag line.
         const prev = shownSibling(divider, 'previousElementSibling');
         expect(
-          !!prev?.hasAttribute('mat-menu-item') || !!prev?.classList.contains('tag-line'),
+          !!prev?.hasAttribute('mat-menu-item') ||
+            !!prev?.classList.contains('quick-access') ||
+            !!prev?.classList.contains('tag-line'),
         ).toBeTrue();
         expect(
           shownSibling(divider, 'nextElementSibling')?.hasAttribute('mat-menu-item'),
@@ -492,8 +496,8 @@ describe('TaskContextMenuInnerComponent', () => {
     it('shows one divider between groups when a group is empty', fakeAsync(() => {
       openMenu();
 
-      // the quick rows' divider and three between the groups
-      expect(shownDividers().length).toBe(4);
+      // two between the three quick rows, one after them and two between the groups
+      expect(shownDividers().length).toBe(5);
       expectDividersBetweenItems();
       expect(shownItemBefore(T.F.TASK.CMP.MARK_WONT_DO)?.classList).toContain(
         'mat-divider',
@@ -501,11 +505,65 @@ describe('TaskContextMenuInnerComponent', () => {
       closeMenus();
     }));
 
-    it('shows a divider around the issue group when it is present', fakeAsync(() => {
+    it('keeps the issue actions in the list', fakeAsync(() => {
       openMenu({ issueId: 'issue-1', issueType: 'GITHUB' } as Partial<Task>);
 
+      expect(itemKeys(overlayItems())).toEqual([
+        T.F.TASK.CMP.TOGGLE_TAGS,
+        T.F.TASK.CMP.FOCUS_SESSION,
+        T.F.TASK.CMP.ADD_SUB_TASK,
+        T.F.TASK.CMP.ESTIMATE,
+        T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT,
+        T.F.TASK.CMP.OPEN_ISSUE,
+        T.F.TASK.CMP.UPDATE_ISSUE_DATA,
+        T.F.TASK.CMP.MORE,
+        T.F.TASK.CMP.MARK_WONT_DO,
+        T.F.TASK.CMP.DELETE,
+      ]);
       expect(shownDividers().length).toBe(5);
       expectDividersBetweenItems();
+      closeMenus();
+    }));
+
+    // The planner and the calendar open the menu without advanced controls:
+    // there it is the only place to start or stop tracking a task.
+    for (const [name, currentId, expectedKey] of [
+      [
+        'offers Track time for a task not being tracked',
+        'other-id',
+        T.F.TASK.CMP.TRACK_TIME,
+      ],
+      ['offers Pause for the task being tracked', 'task-1', T.F.TASK.CMP.TRACK_TIME_STOP],
+    ] as const) {
+      it(`${name} in the planner and calendar`, fakeAsync(() => {
+        taskService.currentTaskId.and.returnValue(currentId);
+        openMenu({}, false);
+
+        // TRACK_TIME is a prefix of TRACK_TIME_STOP, so test the longer key first
+        const trackingKeys = overlayItems()
+          .map((el) => el.textContent ?? '')
+          .filter((text) => text.includes(T.F.TASK.CMP.TRACK_TIME))
+          .map((text) =>
+            text.includes(T.F.TASK.CMP.TRACK_TIME_STOP)
+              ? T.F.TASK.CMP.TRACK_TIME_STOP
+              : T.F.TASK.CMP.TRACK_TIME,
+          );
+        expect(trackingKeys).toEqual([expectedKey]);
+        closeMenus();
+      }));
+    }
+
+    it('leaves out what the detail panel already has when opened from it', fakeAsync(() => {
+      fixture.detectChanges();
+      component.isInDetailPanel = true;
+      openMenu();
+
+      const keys = itemKeys(overlayItems());
+      expect(keys).not.toContain(T.F.TASK.CMP.ADD_SUB_TASK);
+      expect(keys).not.toContain(T.F.TASK.CMP.ESTIMATE);
+      expect(keys).not.toContain(T.F.TASK.CMP.TOGGLE_TAGS);
+      expect(keys).toContain(T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT);
+      expect(document.querySelector('.cdk-overlay-container .tag-line')).toBeNull();
       closeMenus();
     }));
 
@@ -633,9 +691,10 @@ describe('TaskContextMenuInnerComponent', () => {
     it("offers the task's own tags first as chips that toggle in an open menu", fakeAsync(() => {
       openMenu({ tagIds: ['tag-a'] });
 
+      // the toggles; an "add tag" chip follows when every tag is one
       const chips = Array.from(
         document.querySelectorAll<HTMLButtonElement>(
-          '.cdk-overlay-container .tag-chips button',
+          '.cdk-overlay-container .tag-chips button[aria-pressed]',
         ),
       );
       expect(chips.map((chip) => chip.textContent?.trim())).toEqual(['Tag A', 'Tag B']);
@@ -703,7 +762,7 @@ describe('TaskContextMenuInnerComponent', () => {
 
       const tagLine = document.querySelector('.cdk-overlay-container .tag-line')!;
       const chips = Array.from(
-        tagLine.querySelectorAll<HTMLButtonElement>('.tag-chips button'),
+        tagLine.querySelectorAll<HTMLButtonElement>('.tag-chips button[aria-pressed]'),
       );
       expect(chips.length).toBe(2);
       expect(chips[1].offsetTop).toBeGreaterThan(chips[0].offsetTop);
@@ -714,6 +773,16 @@ describe('TaskContextMenuInnerComponent', () => {
         new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
       );
       expect(document.activeElement).toBe(chips[0]);
+      closeMenus();
+    }));
+
+    it('offers to add a tag after the chips once every tag is one', fakeAsync(() => {
+      openMenu({ tagIds: ['tag-a'] });
+
+      const titles = Array.from(
+        document.querySelectorAll('.cdk-overlay-container .tag-chips .tag-chip-title'),
+      ).map((el) => el.textContent?.trim());
+      expect(titles).toEqual(['Tag A', 'Tag B', T.F.TAG.TTL.ADD_NEW_TAG]);
       closeMenus();
     }));
 
@@ -748,11 +817,11 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(component.contextMenuTrigger()?.menuOpen).toBeFalse();
     }));
 
-    it('moves to top and bottom from the Reorder submenu', fakeAsync(() => {
+    it('moves to top and bottom from the More submenu', fakeAsync(() => {
       const openReorder = (): HTMLElement[] => {
         openMenu();
         const trigger = overlayItems().find((el) =>
-          el.textContent?.includes(T.F.TASK.CMP.REORDER),
+          el.textContent?.includes(T.F.TASK.CMP.MORE),
         );
         expect(trigger).toBeDefined();
         trigger!.click();
@@ -772,6 +841,75 @@ describe('TaskContextMenuInnerComponent', () => {
         .click();
       flush();
       expect(taskService.moveToBottom).toHaveBeenCalledWith('task-1', undefined, false);
+      closeMenus();
+    }));
+
+    it('offers the Plainspace handoff as one Assign to… entry', fakeAsync(() => {
+      const handoff = TestBed.inject(PlainspaceHandoffService);
+      spyOn(handoff, 'getMembers').and.resolveTo([{ id: 'm-1', displayName: 'Anna' }]);
+      const handOffSpy = spyOn(handoff, 'handOff').and.resolveTo();
+      openMenu({
+        issueType: 'PLAINSPACE',
+        issueId: 'item-1',
+        issueProviderId: 'prov-1',
+      } as Partial<Task>);
+
+      const texts = (): string[] => overlayItems().map((el) => el.textContent ?? '');
+      expect(
+        texts().filter((t) => t.includes(T.PLAINSPACE.HANDOFF.ASSIGN_TO)).length,
+      ).toBe(1);
+      expect(texts().some((t) => t.includes(T.PLAINSPACE.HANDOFF.RELEASE))).toBeFalse();
+
+      overlayItems()
+        .find((el) => el.textContent?.includes(T.PLAINSPACE.HANDOFF.ASSIGN_TO))!
+        .click();
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      // the members first, then giving the task back to the Space
+      const assignKeys = texts()
+        .map((t) =>
+          t.includes('Anna')
+            ? 'Anna'
+            : t.includes(T.PLAINSPACE.HANDOFF.RELEASE)
+              ? 'release'
+              : '',
+        )
+        .filter(Boolean);
+      expect(assignKeys).toEqual(['Anna', 'release']);
+
+      overlayItems()
+        .find((el) => el.textContent?.includes(T.PLAINSPACE.HANDOFF.RELEASE))!
+        .click();
+      flush();
+      expect(handOffSpy).toHaveBeenCalledWith(component.task, null);
+    }));
+
+    it('keeps the estimate labels aligned around the checked one', fakeAsync(() => {
+      const thirtyMin = 30 * 60 * 1000;
+      openMenu({ timeEstimate: thirtyMin });
+      overlayItems()
+        .find((el) => el.textContent?.includes(T.F.TASK.CMP.ESTIMATE))!
+        .click();
+      fixture.detectChanges();
+      tick();
+
+      const options = overlayItems().filter((el) =>
+        ESTIMATE_OPTIONS.some((option) => el.textContent?.includes(option.label)),
+      );
+      expect(options.length).toBe(ESTIMATE_OPTIONS.length);
+      // every option has an icon slot; only the current estimate's is a check
+      const icons = options.map((el) =>
+        el.querySelector('mat-icon')?.textContent?.trim(),
+      );
+      expect(icons.filter((icon) => icon === undefined)).toEqual([]);
+      expect(icons.filter((icon) => icon === 'check').length).toBe(1);
+      expect(
+        options.find(
+          (el) => el.querySelector('mat-icon')?.textContent?.trim() === 'check',
+        )?.textContent,
+      ).toContain('30m');
       closeMenus();
     }));
   });

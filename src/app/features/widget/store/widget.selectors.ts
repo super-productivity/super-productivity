@@ -4,6 +4,7 @@ import { selectTodayTaskIds } from '../../work-context/store/work-context.select
 import {
   selectCurrentTaskId,
   selectLaterTodayStructure,
+  selectOverdueTasks,
   selectTaskEntities,
   SnapshotStructureEntry,
 } from '../../tasks/store/task.selectors';
@@ -40,6 +41,7 @@ import {
 } from '../../tracking-presence/tracking-presence.model';
 import { getRepeatableTaskId } from '../../task-repeat-cfg/get-repeatable-task-id.util';
 import { selectWidgetNextDayPlans } from './widget-next-days.selectors';
+import { selectAllTagsWithoutMyDay } from '../../tag/store/tag.reducer';
 
 /**
  * The instant the logical day `dayStr` stops being "today": local midnight after it,
@@ -196,8 +198,58 @@ const MAX_WIDGET_PROJECT_TASKS = 20;
 const MAX_WIDGET_PROJECT_DONE_TASKS = 5;
 
 /**
- * Projects today's tasks, plus the tasks of every project a widget can be
- * pointed at (#9518), into the exact `widget_data` blob shape, so downstream
+ * A project's or tag's widget list: up to 20 open tasks in stored order, plus
+ * the few most recently done in their place (see selectWidgetData).
+ */
+const toWidgetListTasks = (
+  tasks: readonly Task[],
+  toWidgetTask: (task: Task) => WidgetTask,
+): WidgetTask[] => {
+  const listed: Task[] = [];
+  const done: Task[] = [];
+  let openCount = 0;
+  for (const task of tasks) {
+    if (task.isDone) {
+      done.push(task);
+      listed.push(task);
+    } else if (openCount < MAX_WIDGET_PROJECT_TASKS) {
+      openCount++;
+      listed.push(task);
+    }
+  }
+  const recentlyDone = new Set(
+    sortDoneTasksByDoneDate(done).slice(0, MAX_WIDGET_PROJECT_DONE_TASKS),
+  );
+  return listed
+    .filter((task) => !task.isDone || recentlyDone.has(task))
+    .map(toWidgetTask);
+};
+
+const toTasks = (taskIds: readonly string[], taskEntities: Dictionary<Task>): Task[] =>
+  taskIds.flatMap((id) => {
+    const task = taskEntities[id];
+    return task ? [task] : [];
+  });
+
+/** When a task became due, for listing overdue tasks oldest first. */
+const getDueSortKey = (task: Task): number => {
+  if (task.dueWithTime) {
+    return task.dueWithTime;
+  }
+  if (!task.dueDay) {
+    return 0;
+  }
+  // Local midnight without dateStrToUtcDate: that one reports a calendar-invalid
+  // dueDay (2024-02-30 passes selectOverdueTasks' lexical check) as an error on
+  // every recompute of this frequently recomputed selector; the Date constructor
+  // rolls it over to a real day instead.
+  const [year, month, day] = task.dueDay.split('-').map(Number);
+  return new Date(year, month - 1, day).getTime() || 0;
+};
+
+/**
+ * Projects today's tasks, plus the tasks of every project (#9518) and tag a
+ * widget can be pointed at and the overdue tasks (#12368), into the exact `widget_data` blob shape, so downstream
  * consumers get referential stability from the selector memoization and cheap
  * change detection via JSON comparison in WidgetDataService.
  *
@@ -219,6 +271,8 @@ export const selectWidgetData = createSelector(
   selectLaterTodayStructure,
   selectSectionsByContextIdMap,
   selectWidgetNextDayPlans,
+  selectAllTagsWithoutMyDay,
+  selectOverdueTasks,
   (
     todayTaskIds,
     taskEntities,
@@ -230,6 +284,8 @@ export const selectWidgetData = createSelector(
     laterTodayStructure,
     sectionsByContextId,
     nextDayPlans,
+    tags,
+    overdueTasks,
   ): WidgetData => {
     const tasks: WidgetTask[] = [];
     const projectColors: { [projectId: string]: string } = {};
@@ -265,37 +321,28 @@ export const selectWidgetData = createSelector(
       inbox && !inbox.isArchived && !inbox.isHiddenFromMenu
         ? [inbox, ...visibleProjects]
         : visibleProjects;
-    const projects: WidgetProject[] = selectableProjects.map((project) => {
-      const listed: Task[] = [];
-      const done: Task[] = [];
-      let openCount = 0;
-      for (const taskId of [
-        ...(project.taskIds || []),
-        ...(project.backlogTaskIds || []),
-      ]) {
-        const task = taskEntities[taskId];
-        if (!task) {
-          continue;
-        }
-        if (task.isDone) {
-          done.push(task);
-          listed.push(task);
-        } else if (openCount < MAX_WIDGET_PROJECT_TASKS) {
-          openCount++;
-          listed.push(task);
-        }
-      }
-      const recentlyDone = new Set(
-        sortDoneTasksByDoneDate(done).slice(0, MAX_WIDGET_PROJECT_DONE_TASKS),
-      );
-      return {
-        id: project.id,
-        title: project.title,
-        tasks: listed
-          .filter((task) => !task.isDone || recentlyDone.has(task))
-          .map(toWidgetTask),
-      };
-    });
+    const projects: WidgetProject[] = selectableProjects.map((project) => ({
+      id: project.id,
+      title: project.title,
+      tasks: toWidgetListTasks(
+        toTasks(
+          [...(project.taskIds || []), ...(project.backlogTaskIds || [])],
+          taskEntities,
+        ),
+        toWidgetTask,
+      ),
+    }));
+    const widgetTags: WidgetProject[] = tags.map((tag) => ({
+      id: tag.id,
+      title: tag.title,
+      tasks: toWidgetListTasks(toTasks(tag.taskIds, taskEntities), toWidgetTask),
+    }));
+    // The app's own overdue rule (logical day incl. start-of-next-day offset);
+    // the sort is stable, so equal due keys keep the selector's order.
+    const overdue = toWidgetListTasks(
+      [...overdueTasks].sort((a, b) => getDueSortKey(a) - getDueSortKey(b)),
+      toWidgetTask,
+    );
 
     const nextDays: WidgetDay[] = nextDayPlans.map((plan) => {
       const dayTasks = plan.taskIds.flatMap((id) => {
@@ -340,6 +387,8 @@ export const selectWidgetData = createSelector(
       currentTask: buildLocalCurrentTask(currentTaskId, taskEntities),
       projects,
       nextDays,
+      tags: widgetTags,
+      overdue,
     };
   },
 );

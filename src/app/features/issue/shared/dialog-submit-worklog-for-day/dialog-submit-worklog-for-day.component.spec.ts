@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { SnackService } from '../../../../core/snack/snack.service';
 import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
 import { DEFAULT_TASK, Task } from '../../../tasks/task.model';
@@ -51,8 +51,9 @@ describe('DialogSubmitWorklogForDayComponent', () => {
       logTime: jasmine.createSpy('logTime').and.resolveTo(),
     };
     TestBed.configureTestingModule({
-      imports: [NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         { provide: MAT_DIALOG_DATA, useFactory: () => data },
         { provide: MatDialogRef, useValue: { close } },

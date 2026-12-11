@@ -477,6 +477,10 @@ describe('ReminderModule iOS notification actions', () => {
   });
 
   it('clears deadline reminder when tapping an iOS deadline notification', async () => {
+    taskServiceSpy.getByIdOnce$.and.returnValue(
+      of({ ...task, deadlineRemindAt: Date.now() - 60_000 }),
+    );
+
     await handleIOSNotificationAction({
       actionId: 'tap',
       notificationId: 1,
@@ -547,6 +551,10 @@ describe('ReminderModule iOS notification actions', () => {
   });
 
   it('clears the deadline reminder when tapping an Android deadline notification', async () => {
+    taskServiceSpy.getByIdOnce$.and.returnValue(
+      of({ ...task, deadlineRemindAt: Date.now() - 60_000 }),
+    );
+
     await (module as unknown as AndroidHandlers)._handleTapAction('task-1', 'DEADLINE');
 
     expect(storeSpy.dispatch).toHaveBeenCalledOnceWith(
@@ -557,7 +565,63 @@ describe('ReminderModule iOS notification actions', () => {
     );
   });
 
+  it('dismisses the due reminder when tapping an Android reminder notification', async () => {
+    taskServiceSpy.getByIdOnce$.and.returnValue(
+      of({ ...task, remindAt: Date.now() - 60_000 }),
+    );
+
+    await (module as unknown as AndroidHandlers)._handleTapAction('task-1');
+
+    expect(storeSpy.dispatch).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({
+        type: TaskSharedActions.dismissReminderOnly.type,
+        id: 'task-1',
+      }),
+    );
+    expect(taskServiceSpy.focusTask).toHaveBeenCalledOnceWith('task-1');
+  });
+
+  // A reminder still ahead was set after the notification fired: rescheduled
+  // meanwhile, or the tap is one Android replays when it recreates the app.
+  it('keeps a reminder that is still ahead when its notification is tapped', async () => {
+    taskServiceSpy.getByIdOnce$.and.returnValue(
+      of({ ...task, remindAt: Date.now() + 3_600_000 }),
+    );
+
+    await (module as unknown as AndroidHandlers)._handleTapAction('task-1');
+
+    expect(storeSpy.dispatch).not.toHaveBeenCalled();
+    expect(taskServiceSpy.focusTask).toHaveBeenCalledOnceWith('task-1');
+  });
+
+  it('keeps a deadline reminder that is still ahead when its notification is tapped', async () => {
+    taskServiceSpy.getByIdOnce$.and.returnValue(
+      of({ ...task, deadlineRemindAt: Date.now() + 3_600_000 }),
+    );
+
+    await (module as unknown as AndroidHandlers)._handleTapAction('task-1', 'DEADLINE');
+
+    expect(storeSpy.dispatch).not.toHaveBeenCalled();
+    expect(taskServiceSpy.focusTask).toHaveBeenCalledOnceWith('task-1');
+  });
+
+  it('does not touch the task reminder when tapping an Android due-day notification', async () => {
+    taskServiceSpy.getByIdOnce$.and.returnValue(
+      of({ ...task, remindAt: Date.now() - 60_000 }),
+    );
+
+    await (module as unknown as AndroidHandlers)._handleTapAction('task-1', 'DUE_DATE');
+
+    expect(storeSpy.dispatch).not.toHaveBeenCalled();
+    expect(taskServiceSpy.focusTask).toHaveBeenCalledOnceWith('task-1');
+  });
+
   it('does not dismiss regular reminders when tapping an iOS due-date notification', async () => {
+    // A due reminder: without one there would be nothing to dismiss anyway.
+    taskServiceSpy.getByIdOnce$.and.returnValue(
+      of({ ...task, remindAt: Date.now() - 60_000 }),
+    );
+
     await handleIOSNotificationAction({
       actionId: 'tap',
       notificationId: 1,

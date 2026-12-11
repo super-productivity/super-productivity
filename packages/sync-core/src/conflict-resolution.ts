@@ -10,7 +10,6 @@ import { NOOP_SYNC_LOGGER } from './sync-logger';
 import { compareVectorClocks, VectorClockComparison } from './vector-clock';
 import type { SyncLogger } from './sync-logger';
 
-export type ConflictResolutionSuggestion = 'local' | 'remote' | 'manual';
 export type LwwConflictResolutionWinner = 'local' | 'remote';
 export type LwwLocalWinOperationKind = 'archive-win' | 'delete-win' | 'update';
 export type LwwConflictResolutionReason =
@@ -25,7 +24,6 @@ export type LwwConflictResolutionReason =
   | 'remote-duplicate-create';
 
 const DEFAULT_MAX_DEEP_EQUAL_DEPTH = 50;
-const ONE_HOUR_MS = 60 * 60 * 1000;
 
 export interface DeepEqualOptions {
   logger?: SyncLogger;
@@ -118,8 +116,6 @@ export interface LwwResolutionPartitionOptions<
 export interface LwwResolutionPartitions<
   TOperation extends Operation<string> = Operation,
 > {
-  localWinsCount: number;
-  remoteWinsCount: number;
   remoteWinsOps: TOperation[];
   localWinsRemoteOps: TOperation[];
   localOpsToReject: string[];
@@ -387,39 +383,6 @@ export const isIdenticalConflict = (
   }
 
   return false;
-};
-
-/**
- * Suggests a conservative default conflict resolution for the UI/orchestrator.
- */
-export const suggestConflictResolution = <TOperation extends Operation<string>>(
-  localOps: TOperation[],
-  remoteOps: TOperation[],
-): ConflictResolutionSuggestion => {
-  if (localOps.length === 0) return 'remote';
-  if (remoteOps.length === 0) return 'local';
-
-  const latestLocal = Math.max(...localOps.map((op) => op.timestamp));
-  const latestRemote = Math.max(...remoteOps.map((op) => op.timestamp));
-  const timeDiffMs = Math.abs(latestLocal - latestRemote);
-
-  if (timeDiffMs > ONE_HOUR_MS) {
-    return latestLocal > latestRemote ? 'local' : 'remote';
-  }
-
-  const hasLocalDelete = localOps.some((op) => op.opType === OpType.Delete);
-  const hasRemoteDelete = remoteOps.some((op) => op.opType === OpType.Delete);
-
-  if (hasLocalDelete && hasRemoteDelete) return 'local';
-  if (hasLocalDelete && !hasRemoteDelete) return 'remote';
-  if (hasRemoteDelete && !hasLocalDelete) return 'local';
-
-  const hasLocalCreate = localOps.some((op) => op.opType === OpType.Create);
-  const hasRemoteCreate = remoteOps.some((op) => op.opType === OpType.Create);
-  if (hasLocalCreate && !hasRemoteCreate) return 'local';
-  if (hasRemoteCreate && !hasLocalCreate) return 'remote';
-
-  return 'manual';
 };
 
 /**
@@ -729,8 +692,6 @@ export const partitionLwwResolutions = <
     ((entityType: string, entityId: string) => `${entityType}:${entityId}`);
 
   const partitions: LwwResolutionPartitions<TOperation> = {
-    localWinsCount: 0,
-    remoteWinsCount: 0,
     remoteWinsOps: [],
     localWinsRemoteOps: [],
     localOpsToReject: [],
@@ -744,7 +705,6 @@ export const partitionLwwResolutions = <
     partitions.localOpsToReject.push(...conflict.localOps.map((op) => op.id));
 
     if (resolution.winner === 'remote') {
-      partitions.remoteWinsCount++;
       partitions.remoteWinsOps.push(...processRemoteWinnerOps(conflict));
 
       for (const op of conflict.remoteOps) {
@@ -761,7 +721,6 @@ export const partitionLwwResolutions = <
       continue;
     }
 
-    partitions.localWinsCount++;
     partitions.localWinsRemoteOps.push(...conflict.remoteOps);
     partitions.remoteOpsToReject.push(...conflict.remoteOps.map((op) => op.id));
 

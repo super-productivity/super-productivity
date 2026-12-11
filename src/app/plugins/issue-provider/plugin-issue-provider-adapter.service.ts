@@ -21,10 +21,15 @@ import { TaskService } from '../../features/tasks/task.service';
 import { TagService } from '../../features/tag/tag.service';
 import { sortTagLabels } from './plugin-tag-utils';
 import { extractPluginSyncValues } from './plugin-sync-values';
+import { getSyncDirectionMapping } from './plugin-sync-direction.util';
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { T } from '../../t.const';
+import { getErrorTxt } from '../../util/get-error-text';
+import { throwHandledError } from '../../util/throw-handled-error';
 import { PluginLog } from '../../core/log';
 import { withPluginOAuthTokenKey } from '../oauth/plugin-oauth-token-key.util';
+import { selectTaskEntities } from '../../features/tasks/store/task.selectors';
+import { GlobalConfigService } from '../../features/config/global-config.service';
 
 // Same shape as short-syntax-shared.reducer.ts: Task's fields are readonly,
 // so a partial that fields can be deleted from needs the modifier stripped.
@@ -33,6 +38,26 @@ type MutableTaskChanges = { -readonly [K in keyof Task]?: Task[K] };
 const DEFAULT_DONE_STATES = ['closed', 'done', 'completed', 'resolved'];
 
 const ISSUE_NOT_FOUND = 'ISSUE_NOT_FOUND';
+
+/** A refresh request that failed for another reason than a missing issue. */
+interface FetchFailed {
+  fetchError: unknown;
+  providerName: string;
+}
+
+const isFetchFailed = (v: unknown): v is FetchFailed =>
+  !!v && typeof v === 'object' && 'fetchError' in v;
+
+// HttpClient rejects with an HttpErrorResponse; the native HTTP path (WebDAV
+// verbs on mobile) and plugins that look an item up themselves reject with an
+// error carrying `status`.
+const getErrorStatus = (e: unknown): number | undefined => {
+  if (e instanceof HttpErrorResponse) {
+    return e.status;
+  }
+  const status = (e as { status?: unknown } | null)?.status;
+  return typeof status === 'number' ? status : undefined;
+};
 
 interface FreshIssueData {
   taskChanges: Partial<Task>;
@@ -54,6 +79,7 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
   private _snackService = inject(SnackService);
   private _taskService = inject(TaskService);
   private _tagService = inject(TagService);
+  private _globalConfigService = inject(GlobalConfigService);
 
   // Tasks already warned about a missing issue this session, so a poll every
   // few minutes does not repeat the warning.
@@ -115,7 +141,12 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
     }
     // Fallback for providers whose links can't be derived from id + config
     // (e.g. Linear, whose URL needs the workspace slug): the canonical URL is
-    // carried on the issue itself, so fetch it on demand.
+    // carried on the issue itself, so fetch it on demand. Only where issues
+    // show a link at all: CalDAV todos have none, and the request would run on
+    // every context menu.
+    if (!provider.definition.issueDisplay.some((field) => field.type === 'link')) {
+      return '';
+    }
     try {
       const issue = (await this.getById(issueId, issueProviderId)) as PluginIssue | null;
       return issue?.url ?? '';
@@ -152,6 +183,21 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
     }
   }
 
+  /** Uploads a file to the issue via the plugin's `uploadAttachment`; throws on failure. */
+  async uploadAttachment(
+    issueProviderId: string,
+    issueId: string,
+    file: File,
+  ): Promise<void> {
+    const cfg = await this._getCfg(issueProviderId);
+    const resolved = cfg && this._resolve(cfg);
+    const definition = resolved?.provider.definition;
+    if (!cfg || !resolved || !definition?.uploadAttachment) {
+      throw new Error('Attachment upload is not available for this issue provider');
+    }
+    await definition.uploadAttachment(issueId, file, cfg.pluginConfig, resolved.http);
+  }
+
   getAddTaskData(issueData: IssueDataReduced): IssueTask {
     return this._buildBaseIssueTask(issueData as PluginIssue);
   }
@@ -174,8 +220,29 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
     return {
       ...this._getAddTaskDataForProvider(issue, provider, syncValues),
       ...(tagIds ? { tagIds } : {}),
+      ...(typeof issue.parentId === 'string' &&
+      issue.parentId &&
+      issue.parentId !== issue.id
+        ? { related_to: issue.parentId }
+        : {}),
       issueLastSyncedValues: syncValues,
     };
+  }
+
+  async getSubTasks(
+    issueId: string | number,
+    issueProviderId: string,
+  ): Promise<IssueDataReduced[]> {
+    const cfg = await this._getCfg(issueProviderId);
+    const resolved = cfg && this._resolve(cfg);
+    const getSubTasks = resolved?.provider.definition.getSubTasks;
+    if (!cfg || !resolved || !getSubTasks) {
+      return [];
+    }
+    const parentId = String(issueId);
+    const results = await getSubTasks(parentId, cfg.pluginConfig, resolved.http);
+    // a self-referencing item would become its own subtask
+    return results.filter((r) => r.id !== parentId);
   }
 
   async searchIssues(
@@ -214,10 +281,31 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
     }
   }
 
-  async getFreshDataForIssueTask(task: Task): Promise<FreshIssueData | null> {
+  /** `isNotifyNoUpdateRequired`: the user asked for this refresh (`refreshIssueTask`). */
+  async getFreshDataForIssueTask(
+    task: Task,
+    _isNotifySuccess?: boolean,
+    isNotifyNoUpdateRequired?: boolean,
+  ): Promise<FreshIssueData | null> {
     const result = await this._fetchFreshData(task);
     if (result === ISSUE_NOT_FOUND) {
       this._warnIssuesNotFound([task]);
+      return null;
+    }
+    if (isFetchFailed(result)) {
+      // A background refresh stays quiet, the next poll retries. One the user
+      // asked for says it failed, not that no update was needed.
+      if (isNotifyNoUpdateRequired) {
+        const errTxt = getErrorTxt(result.fetchError);
+        this._snackService.open({
+          type: 'ERROR',
+          msg: T.F.ISSUE.S.ERR_GENERIC,
+          translateParams: { issueProviderName: result.providerName, errTxt },
+        });
+        // _fetchFreshData logged the error; a fixed text keeps the global
+        // handler from logging the server's answer a second time
+        throwHandledError('Issue refresh failed');
+      }
       return null;
     }
     return result;
@@ -225,7 +313,7 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
 
   private async _fetchFreshData(
     task: Task,
-  ): Promise<FreshIssueData | typeof ISSUE_NOT_FOUND | null> {
+  ): Promise<FreshIssueData | typeof ISSUE_NOT_FOUND | FetchFailed | null> {
     if (!task.issueProviderId || !task.issueId) {
       return null;
     }
@@ -247,14 +335,15 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
     } catch (e) {
       // Not proof of a deletion: GitLab also answers 404 when the token lost
       // access, and a wrong base URL or proxy 404s every issue. Never delete here.
-      if (e instanceof HttpErrorResponse && (e.status === 404 || e.status === 410)) {
+      const status = getErrorStatus(e);
+      if (status === 404 || status === 410) {
         return ISSUE_NOT_FOUND;
       }
       PluginLog.err(
         `[PluginIssueAdapter] getFreshDataForIssueTask failed for ${cfg.issueProviderKey}:`,
         e,
       );
-      return null;
+      return { fetchError: e, providerName: resolved.provider.name };
     }
   }
 
@@ -288,7 +377,7 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
         const result = await this._fetchFreshData(task);
         if (result === ISSUE_NOT_FOUND) {
           notFoundTasks.push(task);
-        } else if (result) {
+        } else if (result && !isFetchFailed(result)) {
           results.push({ task, taskChanges: result.taskChanges, issue: result.issue });
         }
       }
@@ -328,12 +417,15 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
       return [];
     }
     try {
+      const existingIssueIds = allExistingIssueIds.map(String);
       const results = await resolved.provider.definition.getNewIssuesForBacklog(
         cfg.pluginConfig,
         resolved.http,
+        { existingIssueIds },
       );
-      const existingIds = new Set(allExistingIssueIds.map(String));
-      return results.filter((r) => !existingIds.has(r.id));
+      const existingIds = new Set(existingIssueIds);
+      const isAwaitingLink = await this._getIsAwaitingLink();
+      return results.filter((r) => !existingIds.has(r.id) && !isAwaitingLink(r));
     } catch (e) {
       PluginLog.err(
         `[PluginIssueAdapter] getNewIssuesToAddToBacklog failed for ${cfg.issueProviderKey}:`,
@@ -348,6 +440,22 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
   }
 
   // --- Private helpers ---
+
+  /**
+   * An issue created for a task is linked by that task, but only once the create
+   * round-trip finishes, and on other devices once the link op syncs in.
+   * Importing it in between would add a second task for the same issue.
+   */
+  private async _getIsAwaitingLink(): Promise<
+    (r: { createdForTaskId?: unknown }) => boolean
+  > {
+    const isSyncEnabled = !!this._globalConfigService.sync()?.isEnabled;
+    const taskEntities = await firstValueFrom(this._store.select(selectTaskEntities));
+    return (r) =>
+      typeof r.createdForTaskId === 'string' &&
+      !!r.createdForTaskId &&
+      (isSyncEnabled || !!taskEntities[r.createdForTaskId]);
+  }
 
   private _asPluginCfg(cfg: unknown): IssueProviderPluginType | undefined {
     const candidate = cfg as unknown as Record<string, unknown>;
@@ -379,7 +487,10 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
     }
 
     const isUpdated =
-      issue.lastUpdated != null && issue.lastUpdated > (task.issueLastUpdated || 0);
+      issue.lastUpdated != null &&
+      (resolved.provider.definition.isLastUpdatedOpaque
+        ? issue.lastUpdated !== task.issueLastUpdated
+        : issue.lastUpdated > (task.issueLastUpdated || 0));
     if (isUpdated) {
       // Compute sync values once and pass through to avoid redundant calls
       const issueLastSyncedValues = extractPluginSyncValues(
@@ -512,10 +623,19 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
     for (const mapping of mappings) {
       const issueValue =
         syncValues[mapping.issueField] ?? issueRecord[mapping.issueField];
-      if (issueValue == null) {
+      if (mapping.taskField === 'tagIds') {
         continue;
       }
-      if (mapping.taskField === 'tagIds') {
+      // A pull-only mapping owns its task field: null clears it, e.g. a todo
+      // without a start date stays unscheduled instead of planned for today.
+      if (mapping.isPullOnly) {
+        const taskValue = mapping.toTaskValue(issueValue, ctx);
+        if (taskValue !== undefined) {
+          result[mapping.taskField] = taskValue;
+        }
+        continue;
+      }
+      if (issueValue == null) {
         continue;
       }
       const taskValue = mapping.toTaskValue(issueValue, ctx);
@@ -558,6 +678,10 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
       issuePoints: typeof data.points === 'number' ? data.points : undefined,
       issueTimeTracked: undefined,
       isDone,
+      // never cleared by the issue: an estimate the remote drops stays on the task
+      ...(typeof data.timeEstimate === 'number' && data.timeEstimate > 0
+        ? { timeEstimate: data.timeEstimate }
+        : {}),
       ...(dueWithTime != null
         ? { dueWithTime }
         : startMs != null
@@ -749,7 +873,9 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
     const changes: Record<string, unknown> = {};
 
     for (const mapping of fieldMappings) {
-      const dir = twoWaySync[mapping.taskField] ?? mapping.defaultDirection;
+      const directionMapping = getSyncDirectionMapping(mapping, fieldMappings);
+      const dir =
+        twoWaySync[directionMapping.taskField] ?? directionMapping.defaultDirection;
       if (dir !== 'pullOnly' && dir !== 'both') {
         continue;
       }
@@ -787,7 +913,13 @@ export class PluginIssueProviderAdapterService implements IssueServiceInterface 
       // Search results can already contain display formatting (e.g. #42),
       // while getById returns the raw title. Compare the mapped values too
       // so that representation-only differences do not undo local edits.
-      if (lastValue !== undefined && taskValue === mapping.toTaskValue(lastValue, ctx)) {
+      // A pull-only mapping owns its task field, as on import: a date moved
+      // from one all-day value to another must still clear a local time.
+      if (
+        !mapping.isPullOnly &&
+        lastValue !== undefined &&
+        taskValue === mapping.toTaskValue(lastValue, ctx)
+      ) {
         continue;
       }
       if (taskValue !== undefined) {

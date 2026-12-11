@@ -76,9 +76,12 @@ import { EffectsModule } from '@ngrx/effects';
 // StoreDevtoolsModule lazy-loaded only in dev mode below
 import { ReactiveFormsModule } from '@angular/forms';
 import { ServiceWorkerModule } from '@angular/service-worker';
-import { TranslateLoader, TranslateModule } from '@ngx-translate/core';
+import { provideTranslateLoader, provideTranslateService } from '@ngx-translate/core';
 import { TRANSLATE_HTTP_LOADER_CONFIG } from '@ngx-translate/http-loader';
-import { TranslateHttpLoaderWithFallback } from './app/core/http/translate-http-loader-with-fallback.class';
+import {
+  TRANSLATE_HTTP_LOADER_CFG,
+  TranslateHttpLoaderWithFallback,
+} from './app/core/http/translate-http-loader-with-fallback.class';
 import { CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { AppComponent } from './app/app.component';
 import { ShortTimeHtmlPipe } from './app/ui/pipes/short-time-html.pipe';
@@ -91,6 +94,7 @@ import { setLegacyKdfWarningHandler } from '@sp/sync-core';
 import { OperationWriteFlushService } from './app/op-log/sync/operation-write-flush.service';
 import { BackgroundExitSyncService } from './app/imex/sync/background-exit-sync.service';
 import { handleIosBackground } from './app/features/ios/handle-ios-background';
+import { scrollToTopOnStatusTap } from './app/features/ios/scroll-to-top-on-status-tap';
 import { TaskService } from './app/features/tasks/task.service';
 import { LOCAL_REST_API_FEATURE_ROUTES } from './app/core/electron/local-rest-api-feature-routes';
 import { LocalRestApiTaskRoutesService } from './app/features/tasks/local-rest-api-task-routes.service';
@@ -161,13 +165,11 @@ bootstrapApplication(AppComponent, {
     provideFormlyConfig(PRIORITY_ICON_PRESET_SELECT_FORMLY_CONFIG),
     provideFormlyConfig(AGENT_CAPTURE_SETTINGS_FORMLY_CONFIG),
     // Provide configuration for TranslateHttpLoader
-    {
-      provide: TRANSLATE_HTTP_LOADER_CONFIG,
-      useValue: {
-        prefix: './assets/i18n/',
-        suffix: '.json',
-      },
-    },
+    { provide: TRANSLATE_HTTP_LOADER_CONFIG, useValue: TRANSLATE_HTTP_LOADER_CFG },
+    provideTranslateService({
+      fallbackLang: DEFAULT_LANGUAGE,
+      loader: provideTranslateLoader(TranslateHttpLoaderWithFallback),
+    }),
     importProvidersFrom(
       FeatureStoresModule,
       MatNativeDateModule,
@@ -225,13 +227,6 @@ bootstrapApplication(AppComponent, {
         // checks may take that import from the HTTP cache. Keep in sync with
         // the register() call below, or each call flips the registration.
         updateViaCache: 'none',
-      }),
-      TranslateModule.forRoot({
-        fallbackLang: DEFAULT_LANGUAGE,
-        loader: {
-          provide: TranslateLoader,
-          useClass: TranslateHttpLoaderWithFallback,
-        },
       }),
       CdkDropListGroup,
     ),
@@ -657,6 +652,12 @@ if (IS_ANDROID_WEB_VIEW) {
       BackgroundTask.finish({ taskId });
     });
   });
+}
+
+// iOS: tapping the status bar scrolls the visible list back up, as in any
+// native app (WKWebView only does this for the document, which never scrolls).
+if (IS_IOS_NATIVE) {
+  scrollToTopOnStatusTap(window);
 }
 
 // iOS: persist and push pending ops when the app leaves the foreground.

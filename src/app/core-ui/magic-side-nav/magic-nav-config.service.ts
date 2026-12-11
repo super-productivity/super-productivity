@@ -240,7 +240,8 @@ export class MagicNavConfigService {
         ],
       },
 
-      // Separator
+      // Separator. On phones the items below it form the drawer's pinned footer,
+      // which renders route and menu items only.
       { type: 'separator', id: 'sep-3', mtAuto: true },
 
       // App Section

@@ -15,7 +15,12 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
-import { HideSubTasksMode, TaskDetailTargetPanel, TaskWithSubTasks } from '../task.model';
+import {
+  HideSubTasksMode,
+  TaskDetailTargetPanel,
+  TaskPriority,
+  TaskWithSubTasks,
+} from '../task.model';
 import { IssueService } from '../../issue/issue.service';
 import { TaskAttachmentService } from '../task-attachment/task-attachment.service';
 import { of } from 'rxjs';
@@ -31,7 +36,6 @@ import {
 import { T } from '../../../t.const';
 import { TaskService } from '../task.service';
 import {
-  expandAnimation,
   expandFadeAnimation,
   expandFadeInOnlyAnimation,
 } from '../../../ui/animations/expand.ani';
@@ -68,7 +72,6 @@ import { IssueLog } from '../../../core/log';
 import { TaskTitleComponent } from '../../../ui/task-title/task-title.component';
 import { MatIcon } from '@angular/material/icon';
 import { TaskListComponent } from '../task-list/task-list.component';
-import { MatButton } from '@angular/material/button';
 import { ProgressBarComponent } from '../../../ui/progress-bar/progress-bar.component';
 // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { IssueHeaderComponent } from '../../issue/issue-header/issue-header.component';
@@ -89,8 +92,13 @@ import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { IssueIconPipe } from '../../issue/issue-icon/issue-icon.pipe';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { getDbDateStr, isDBDateStr } from '../../../util/get-db-date-str';
 import { isDeadlineOverdue as isDeadlineOverdueFn } from '../util/is-deadline-overdue';
+import {
+  getScheduledDateColor,
+  readClockUntilDue,
+} from '../util/get-scheduled-date-color';
+import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
+import { DateService } from '../../../core/date/date.service';
 import { isMarkdownChecklist } from '../../markdown-checklist/is-markdown-checklist';
 import { Log } from '../../../core/log';
 import { isInputElement } from '../../../util/dom-element';
@@ -110,18 +118,31 @@ import { isWontDoTask } from '../util/is-wont-do-task';
 import { PluginTaskDetailBlockRegistryService } from '../../../plugins/plugin-task-detail-block-registry.service';
 import { PluginIndexComponent } from '../../../plugins/ui/plugin-index/plugin-index.component';
 import { hasModifierKey } from '@angular/cdk/keycodes';
+import {
+  MatMenu,
+  MatMenuContent,
+  MatMenuItem,
+  MatMenuTrigger,
+} from '@angular/material/menu';
+import { ProjectService } from '../../project/project.service';
+import { DEFAULT_PROJECT_ICON } from '../../project/project.const';
+import { MenuTreeService } from '../../menu-tree/menu-tree.service';
+import { TaskMoveToProjectService } from '../task-move-to-project.service';
+import { SelectOptionRowComponent } from '../../../ui/select-option-row/select-option-row.component';
+import { TaskPriorityIndicatorComponent } from '../task-priority-indicator/task-priority-indicator.component';
+import {
+  getTaskPriority,
+  TASK_PRIORITY_LABEL_KEY,
+  TASK_PRIORITY_LEVELS,
+} from '../task-priority.const';
+import { getDbDateStr } from '../../../util/get-db-date-str';
 
 @Component({
   selector: 'task-detail-panel',
   templateUrl: './task-detail-panel.component.html',
   styleUrls: ['./task-detail-panel.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  animations: [
-    expandAnimation,
-    expandFadeAnimation,
-    expandFadeInOnlyAnimation,
-    fadeAnimation,
-  ],
+  animations: [expandFadeAnimation, expandFadeInOnlyAnimation, fadeAnimation],
   imports: [
     PluginIndexComponent,
     TaskTitleComponent,
@@ -130,7 +151,6 @@ import { hasModifierKey } from '@angular/cdk/keycodes';
     MatIconButton,
     MatTooltip,
     TaskListComponent,
-    MatButton,
     ProgressBarComponent,
     IssueHeaderComponent,
     MatProgressBar,
@@ -146,6 +166,12 @@ import { hasModifierKey } from '@angular/cdk/keycodes';
     IssueIconPipe,
     AddSubtaskInputComponent,
     TaskContextMenuComponent,
+    MatMenu,
+    MatMenuContent,
+    MatMenuItem,
+    MatMenuTrigger,
+    SelectOptionRowComponent,
+    TaskPriorityIndicatorComponent,
   ],
 })
 export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestroy {
@@ -177,6 +203,11 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   private _destroyRef = inject(DestroyRef);
   private _dateTimeFormatService = inject(DateTimeFormatService);
   private _router = inject(Router);
+  private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
+  private _dateService = inject(DateService);
+  private _projectService = inject(ProjectService);
+  private _taskMoveToProjectService = inject(TaskMoveToProjectService);
+  readonly projectFolderMap = inject(MenuTreeService).projectFolderMap;
 
   // Exposed so the template can pass the reactive locale to the now-pure
   // `localeDate` pipe, preserving re-render on a locale change.
@@ -195,20 +226,23 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   addSubtaskInput = viewChild(AddSubtaskInputComponent);
   addSubTaskBtn = viewChild<ElementRef<HTMLButtonElement>>('addSubTaskBtn');
   taskContextMenu = viewChild(TaskContextMenuComponent);
+  projectMenuTrigger = viewChild<MatMenuTrigger>('projectMenuTrigger');
+  priorityMenuTrigger = viewChild<MatMenuTrigger>('priorityMenuTrigger');
 
   // The detail panel hosts its own inline subtask draft input rather than
   // delegating to the <task> row that renders the parent: in the Planner (and
   // other non-list views) that row does not exist, so the delegated request was
-  // silently dropped (#8617). isSubTasksExpanded controls the sub-task section
-  // so the input is visible even when triggered while the section is collapsed.
+  // silently dropped (#8617).
   readonly isAddSubtaskInputVisible = signal(false);
-  readonly isSubTasksExpanded = signal(false);
 
   // Constants
   IS_TOUCH_PRIMARY = IS_TOUCH_PRIMARY;
   ShowSubTasksMode = HideSubTasksMode;
   T = T;
   ICAL_TYPE = ICAL_TYPE;
+  DEFAULT_PROJECT_ICON = DEFAULT_PROJECT_ICON;
+  PRIORITY_LEVELS = TASK_PRIORITY_LEVELS;
+  PRIORITY_LABEL_KEY = TASK_PRIORITY_LABEL_KEY;
   pasteImageHintKey = IS_MAC
     ? T.F.TASK.ADDITIONAL_INFO.PASTE_IMAGE_HINT_MAC
     : T.F.TASK.ADDITIONAL_INFO.PASTE_IMAGE_HINT;
@@ -218,7 +252,6 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     selectedItemIndex: signal(0),
     isFocusNotes: signal(false),
     isDragOver: signal(false),
-    isExpandedAttachmentPanel: signal(!this.layoutService.isXs()),
   };
 
   // Observable conversions
@@ -373,26 +406,19 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     return !this.layoutService.isXs() && (!!this.issueData() || hasSyncNotice);
   });
 
-  isExpandedNotesPanel = computed(() => {
-    if (this._taskDetailTargetPanel() === TaskDetailTargetPanel.Notes) {
-      return true;
-    }
-
-    const task = this.task();
-    return this.layoutService.isXs()
-      ? this.isMarkdownChecklist()
-      : !!task.notes || (!task.issueId && !task.attachments?.length);
-  });
-
   // Task-based computed signals
   isMarkdownChecklist = computed(() => {
     const notes = this.task().notes;
     return isMarkdownChecklist(notes || '');
   });
 
+  // Logical day from the shared clock, so "Today" follows a day change while
+  // the panel stays open. #9393
   isPlannedForTodayDay = computed(() => {
     const task = this.task();
-    return !!task.dueDay && task.dueDay === getDbDateStr();
+    return (
+      !!task.dueDay && task.dueDay === this._globalTrackingIntervalService.todayDateStr()
+    );
   });
 
   progress = computed(() => {
@@ -400,15 +426,23 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     return (task && task.timeEstimate && (task.timeSpent / task.timeEstimate) * 100) || 0;
   });
 
+  // Reads the shared clock signals rather than Date.now(), so the colour flips
+  // while the panel stays open on an untouched task; same rule as the task row. #9393
   isOverdue = computed(() => {
     const t = this.task();
-    return !!(
-      !t.isDone &&
-      ((t.dueWithTime && t.dueWithTime < Date.now()) ||
-        (t.dueDay &&
-          isDBDateStr(t.dueDay) &&
-          t.dueDay !== getDbDateStr() &&
-          t.dueDay < getDbDateStr()))
+    return (
+      getScheduledDateColor(
+        t,
+        this._globalTrackingIntervalService.todayDateStr(),
+        this._dateService.getStartOfNextDayDiffMs(),
+        t.dueWithTime
+          ? readClockUntilDue(
+              this._globalTrackingIntervalService.clockTimestamp,
+              this._globalTrackingIntervalService.clockMinute,
+              t.dueWithTime,
+            )
+          : 0,
+      ) === 'overdue'
     );
   });
 
@@ -430,22 +464,48 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     return this.issueAttachments().length + this.localAttachments().length;
   });
 
+  // Recurrence has its own row, so an unplanned repeating task shows the
+  // plain planned icon here.
   showScheduleIcon = computed(() => {
     const task = this.task();
-    if (task.dueDay) return 'today';
-    if (task.dueWithTime && !task.remindAt) return 'schedule';
-    if (task.repeatCfgId) return 'repeat';
-    return 'alarm';
+    if (task.dueWithTime) return task.remindAt ? 'alarm' : 'schedule';
+    return 'today';
   });
 
-  scheduleLabelKey = computed(() => {
-    const task = this.task();
-    return task.dueWithTime || task.dueDay
-      ? this.T.F.TASK.ADDITIONAL_INFO.DUE
-      : this.T.F.TASK.ADDITIONAL_INFO.SCHEDULE_TASK;
+  priority = computed(() => getTaskPriority(this.task().priority));
+
+  project = computed(() => {
+    const projectId = this.task().projectId;
+    return projectId
+      ? (this._projectService.list().find((p) => p.id === projectId) ?? null)
+      : null;
   });
 
-  isDeadlineOverdue = computed(() => isDeadlineOverdueFn(this.task(), getDbDateStr()));
+  // Same list as the context menu's "Move to project": every other project.
+  moveToProjectList = computed(() => {
+    const projectId = this.task().projectId;
+    return this._projectService.listInTreeOrder().filter((p) => p.id !== projectId);
+  });
+
+  // Recurrence only applies to top-level, non-issue tasks (the schedule
+  // dialog's repeat field uses the same rule).
+  canRepeat = computed(() => !this.task().parentId && !this.task().issueId);
+
+  // Same rule as the board cards: timed deadlines read the minute clock until
+  // they pass, day deadlines the logical day, so the row turns warn-coloured
+  // while the panel stays open. #9393
+  isDeadlineOverdue = computed(() => {
+    const t = this.task();
+    if (t.isDone) return false;
+    return t.deadlineWithTime
+      ? t.deadlineWithTime <=
+          readClockUntilDue(
+            this._globalTrackingIntervalService.clockTimestamp,
+            this._globalTrackingIntervalService.clockMinute,
+            t.deadlineWithTime,
+          )
+      : isDeadlineOverdueFn(t, this._globalTrackingIntervalService.todayDateStr());
+  });
 
   // The tag row replaces its chip once the task has a tag or the user opens it
   // from the chip. It then stays for this task: removing the last tag must not
@@ -527,11 +587,9 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       takeUntilDestroyed(this._destroyRef),
     )
     .subscribe(() => {
-      // Don't carry a half-open subtask draft or the expanded sub-task section
-      // over to the next task (the panel component is reused across tasks,
-      // unlike per-row <task> components).
+      // Don't carry a half-open subtask draft over to the next task (the panel
+      // component is reused across tasks, unlike per-row <task> components).
       this.isAddSubtaskInputVisible.set(false);
-      this.isSubTasksExpanded.set(false);
       // Only auto-focus panel content when focus is already inside the panel,
       // to avoid stealing focus from the main task list during navigation (#6578)
       if (document.activeElement?.closest('task-detail-panel')) {
@@ -699,6 +757,41 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     });
   }
 
+  openProjectMenu(): void {
+    if (this.moveToProjectList().length) {
+      this.projectMenuTrigger()?.openMenu();
+    }
+  }
+
+  async moveToProject(projectId: string): Promise<void> {
+    await this._taskMoveToProjectService.moveToProject(this.task(), projectId);
+  }
+
+  openPriorityMenu(): void {
+    this.priorityMenuTrigger()?.openMenu();
+  }
+
+  setPriority(priority: TaskPriority | null): void {
+    if (priority !== this.priority()) {
+      this.taskService.update(this.task().id, { priority });
+    }
+  }
+
+  async editRepeatCfg(): Promise<void> {
+    // Lazy, like task.component and the schedule dialog: a static import would
+    // close a module cycle with the repeat dialog.
+    const { DialogEditTaskRepeatCfgComponent } =
+      // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
+      await import('../../task-repeat-cfg/dialog-edit-task-repeat-cfg/dialog-edit-task-repeat-cfg.component');
+    const task = this.task();
+    this._matDialog.open(DialogEditTaskRepeatCfgComponent, {
+      data: {
+        task,
+        targetDate: task.dueDay || getDbDateStr(task.dueWithTime || task.created),
+      },
+    });
+  }
+
   openTagRow(): void {
     this.isTagRowShown.set(true);
     // The input renders with the row, after this change detection pass.
@@ -753,34 +846,9 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     if (task._hideSubTasksMode === HideSubTasksMode.HideAll) {
       this.taskService.showSubTasks(task.id);
     }
-    const wasExpanded = this.isSubTasksExpanded();
-    this.isSubTasksExpanded.set(true);
     this.isAddSubtaskInputVisible.set(true);
-    // When already expanded the input is immediately focusable. When we just
-    // expanded it, the panel body is visibility:hidden until the expand
-    // animation finishes — onSubTasksAfterExpand() handles focus in that case.
-    if (wasExpanded) {
-      window.setTimeout(() => this.addSubtaskInput()?.focus());
-    }
-  }
-
-  onSubTasksExpandedChange(isExpanded: boolean): void {
-    this.isSubTasksExpanded.set(isExpanded);
-    // Collapsing the section only hides its content (it stays mounted), so an
-    // open draft would linger invisible: unreachable, un-dismissable, and still
-    // holding the section's focus guard. Drop it with the section instead.
-    if (!isExpanded) {
-      this.isAddSubtaskInputVisible.set(false);
-    }
-  }
-
-  onSubTasksAfterExpand(): void {
-    // Defer focus: with animations disabled Material fires afterExpand
-    // synchronously inside the same change-detection pass, before the
-    // addSubtaskInput viewChild is committed (it would be undefined here).
-    if (this.isAddSubtaskInputVisible()) {
-      window.setTimeout(() => this.addSubtaskInput()?.focus());
-    }
+    // Defer focus: the input renders with this change detection pass.
+    window.setTimeout(() => this.addSubtaskInput()?.focus());
   }
 
   onAddSubtaskInputClosed(reason: AddSubtaskInputCloseReason): void {

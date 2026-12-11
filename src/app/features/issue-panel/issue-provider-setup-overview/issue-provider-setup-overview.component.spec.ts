@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideMockStore } from '@ngrx/store/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { IssueProviderSetupOverviewComponent } from './issue-provider-setup-overview.component';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
 import { IssueProviderPluginDefinition } from '../../../plugins/issue-provider/plugin-issue-provider.model';
@@ -35,8 +35,9 @@ describe('IssueProviderSetupOverviewComponent', () => {
   beforeEach(() => {
     disabledPlugins = signal<DisabledPlugin[]>([]);
     TestBed.configureTestingModule({
-      imports: [IssueProviderSetupOverviewComponent, TranslateModule.forRoot()],
+      imports: [IssueProviderSetupOverviewComponent],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           selectors: [{ selector: selectEnabledIssueProviders, value: [] }],
         }),

@@ -1,6 +1,6 @@
 import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { T } from '../../../t.const';
 import { AppFeaturesConfig } from '../../config/global-config.model';
@@ -37,8 +37,9 @@ describe('QuickTourCardComponent', () => {
     appFeatures = signal({ ...ALL_ON });
     sync = signal({ isEnabled: false });
     TestBed.configureTestingModule({
-      imports: [QuickTourCardComponent, TranslateModule.forRoot()],
+      imports: [QuickTourCardComponent],
       providers: [
+        provideTranslateService(),
         { provide: GlobalConfigService, useValue: { appFeatures, sync } },
         { provide: LayoutService, useValue: { isShowMobileBottomNav: signal(false) } },
         {

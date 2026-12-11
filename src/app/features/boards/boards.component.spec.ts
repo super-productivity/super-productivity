@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, ParamMap, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { BehaviorSubject } from 'rxjs';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { BoardsComponent } from './boards.component';
 import { BoardsService } from './boards.service';
@@ -33,8 +33,9 @@ describe('BoardsComponent', () => {
     localStorage.removeItem(LS.SELECTED_BOARD);
 
     await TestBed.configureTestingModule({
-      imports: [BoardsComponent, TranslateModule.forRoot()],
+      imports: [BoardsComponent],
       providers: [
+        provideTranslateService(),
         provideNoopAnimations(),
         { provide: ActivatedRoute, useValue: { paramMap: params$ } },
         { provide: Router, useValue: { navigate } },

@@ -1,18 +1,63 @@
 import { expect, test } from '../../fixtures/test.fixture';
 
 const SUMMARY_TABLE_TASK_EL = '.task-title .value-wrapper';
+// Not a Friday: Fridays open the weekly review, which shows the week in place.
+const WEDNESDAY = new Date('2026-10-14T12:00:00');
 
 test.describe('Daily Summary', () => {
-  test('Daily summary message', async ({ page }) => {
-    // Navigate directly to daily summary page
+  test('names the day instead of celebrating when nothing is done', async ({ page }) => {
     await page.goto('/#/tag/TODAY/daily-summary');
 
-    // Wait for done headline to be visible
-    await page.waitForSelector('.done-headline', { state: 'visible' });
-
-    // Assert the text content
     const doneHeadline = page.locator('.done-headline');
-    await expect(doneHeadline).toContainText('Take a moment to celebrate');
+    await expect(doneHeadline).toContainText('Daily Summary for');
+    await expect(doneHeadline).not.toContainText('celebrate');
+  });
+
+  test('celebrates once a task is done', async ({ page, workViewPage, taskPage }) => {
+    await workViewPage.waitForTaskList();
+    await workViewPage.addTask('summary done task');
+    await taskPage.markTaskAsDone(taskPage.getTaskByText('summary done task'));
+
+    await page.goto('/#/tag/TODAY/daily-summary');
+
+    await expect(page.locator('.done-headline')).toContainText(
+      'Take a moment to celebrate',
+    );
+  });
+
+  test('hides time parts while nothing is tracked and links the week to History', async ({
+    page,
+    workViewPage,
+  }) => {
+    await page.clock.setSystemTime(WEDNESDAY);
+    await page.reload();
+    await workViewPage.waitForTaskList();
+    await workViewPage.addTask('untracked summary task');
+
+    await page.goto('/#/tag/TODAY/daily-summary');
+
+    await expect(page.locator(SUMMARY_TABLE_TASK_EL)).toContainText(
+      'untracked summary task',
+    );
+    await expect(page.getByText('Time Spent / Estimated')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Round Time Spent' })).toHaveCount(0);
+    await expect(page.getByText('Time Spent today by Tag')).toHaveCount(0);
+
+    await page.getByRole('link', { name: 'See this week in History' }).click();
+    await page.waitForURL(/tag\/TODAY\/history/);
+  });
+
+  test('shows time parts once time is tracked', async ({ page, workViewPage }) => {
+    await workViewPage.waitForTaskList();
+    await workViewPage.addTask('tracked summary task 10m/1h');
+
+    await page.goto('/#/tag/TODAY/daily-summary');
+
+    await expect(page.locator(SUMMARY_TABLE_TASK_EL)).toContainText(
+      'tracked summary task',
+    );
+    await expect(page.getByText('Time Spent / Estimated')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Round Time Spent' })).toBeVisible();
   });
 
   // Regression guard for #8449: the before-close "Finish Day" dialog navigates

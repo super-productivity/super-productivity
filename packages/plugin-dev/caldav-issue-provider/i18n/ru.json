@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "Имя ресурса CalDav (календарь)",
+    "CALDAV_URL": "CalDav URL (базовый URL)",
+    "CALDAV_USER": "Ваше имя пользователя CalDav",
+    "CALDAV_PASSWORD": "Ваш пароль CalDav",
+    "CATEGORY_FILTER": "Категория, по которой нужно отфильтровать проблемы (оставьте поле пустым)",
+    "IS_ADD_SUB_TASKS": "Также импортировать подзадачи при добавлении задачи",
+    "POLL_INTERVAL_MINUTES": "Интервал опроса (в минутах)",
+    "DELETE_ON_SERVER": "Удалять задачу CalDAV при удалении связанной задачи",
+    "DELETE_ON_SERVER_DESC": "Только задачи, удалённые в Super Productivity. Одна задача удаляется на сервере после окончания периода отмены; несколько выбранных задач — сразу после подтверждения."
+  },
+  "DISPLAY": {
+    "SUMMARY": "Резюме",
+    "START": "Начать",
+    "DUE": "Срок оплаты",
+    "DESCRIPTION": "Описание",
+    "STATUS": "Статус",
+    "LOCATION": "Местоположение",
+    "LABELS": "Метки"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDav: Календарь \"{{calendarName}}\" не найден",
+    "CALENDAR_READ_ONLY": "CalDav: Календарь \"{{calendarName}}\" доступен только для чтения"
+  }
+}

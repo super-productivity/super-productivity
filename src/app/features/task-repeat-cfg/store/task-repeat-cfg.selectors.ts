@@ -6,6 +6,7 @@ import { getNewestPossibleDueDate } from './get-newest-possible-due-date.util';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { getEffectiveLastTaskCreationDay } from './get-effective-last-task-creation-day.util';
 import { selectArchivedProjectIds } from '../../project/store/project.selectors';
+import { isRepeatCfgPaused } from '../is-repeat-cfg-paused.util';
 
 export const adapter: EntityAdapter<TaskRepeatCfg> = createEntityAdapter<TaskRepeatCfg>();
 export const TASK_REPEAT_CFG_FEATURE_NAME = 'taskRepeatCfg';
@@ -99,7 +100,7 @@ export const selectTaskRepeatCfgsForExactDay = createSelector(
       taskRepeatCfgs &&
       taskRepeatCfgs.filter((taskRepeatCfg: TaskRepeatCfg) => {
         // Skip paused repeat configs - they should not generate task instances
-        if (taskRepeatCfg.isPaused) {
+        if (isRepeatCfgPaused(taskRepeatCfg, dateStr)) {
           return false;
         }
 
@@ -139,7 +140,7 @@ export const selectAllUnprocessedTaskRepeatCfgs = createSelector(
       taskRepeatCfgs &&
       taskRepeatCfgs.filter((taskRepeatCfg: TaskRepeatCfg) => {
         // Skip paused repeat configs - they should not generate task instances
-        if (taskRepeatCfg.isPaused) {
+        if (isRepeatCfgPaused(taskRepeatCfg, dateStr)) {
           return false;
         }
 
@@ -158,7 +159,15 @@ export const selectAllUnprocessedTaskRepeatCfgs = createSelector(
         }
 
         const rd = getNewestPossibleDueDate(taskRepeatCfg, dateToCheckDate);
-        return !!rd;
+        // A date that passed while the series was paused until a day is not
+        // added once it runs again (no backfill, like a manual resume).
+        return (
+          !!rd &&
+          !(
+            taskRepeatCfg.isPaused &&
+            isRepeatCfgPaused(taskRepeatCfg, getDbDateStr(rd), dateStr)
+          )
+        );
       })
     );
   },

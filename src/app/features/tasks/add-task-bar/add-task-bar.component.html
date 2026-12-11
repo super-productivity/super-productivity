@@ -40,6 +40,7 @@
         <textarea
           #inputEl
           class="main-input"
+          autocomplete="on"
           [(ngModel)]="stateService.inputTxt"
           [tabindex]="tabindex()"
           [mention]="tagMentions$ | async"
