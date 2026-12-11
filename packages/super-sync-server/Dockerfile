@@ -92,4 +92,7 @@ ENV SUPERSYNC_REVISION=$VCS_REF
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://localhost:${PORT}/health || exit 1
 
-CMD ["sh", "-c", "if [ \"${RUN_MIGRATIONS_ON_STARTUP:-false}\" = \"true\" ]; then sh scripts/migrate-deploy.sh || exit 1; fi; exec node dist/src/index.js"]
+# DATABASE_PASSWORD_FILE (used by self-host/compose.yaml) is resolved into
+# DATABASE_URL first, because migrate-deploy.sh needs the complete URL. Without
+# it this is the plain migrate-then-start sequence.
+CMD ["sh", "-c", "if [ -n \"${DATABASE_PASSWORD_FILE:-}\" ]; then DATABASE_URL=$(node dist/src/print-database-url.js) || exit 1; export DATABASE_URL; fi; if [ \"${RUN_MIGRATIONS_ON_STARTUP:-false}\" = \"true\" ]; then sh scripts/migrate-deploy.sh || exit 1; fi; exec node dist/src/index.js"]
