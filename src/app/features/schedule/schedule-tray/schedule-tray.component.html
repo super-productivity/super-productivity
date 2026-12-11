@@ -15,11 +15,12 @@
           [class.is-over]="cell.over"
           (click)="openDay.emit(cell.day)"
         >
-          {{ cell.count }}
           @if (cell.over) {
-            · {{ T.F.SCHEDULE.TRAY_OVER | translate: { time: cell.over } }}
+            {{ T.F.SCHEDULE.TRAY_OVER | translate: { time: cell.over } }}
           } @else if (cell.free) {
-            · {{ T.F.SCHEDULE.TRAY_FREE | translate: { time: cell.free } }}
+            {{ T.F.SCHEDULE.TRAY_FREE | translate: { time: cell.free } }}
+          } @else {
+            {{ cell.count }}
           }
         </button>
       } @else if (cell.count) {

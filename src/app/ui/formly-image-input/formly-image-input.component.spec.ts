@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl } from '@angular/forms';
 import { FormlyModule } from '@ngx-formly/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { MatDialog } from '@angular/material/dialog';
 import { UnsplashService } from '../../core/unsplash/unsplash.service';
 import { SnackService } from '../../core/snack/snack.service';
@@ -23,12 +23,9 @@ describe('FormlyImageInputComponent', () => {
     unsplashServiceMock.isAvailable.and.returnValue(false);
 
     await TestBed.configureTestingModule({
-      imports: [
-        FormlyImageInputComponent,
-        FormlyModule.forRoot(),
-        TranslateModule.forRoot(),
-      ],
+      imports: [FormlyImageInputComponent, FormlyModule.forRoot()],
       providers: [
+        provideTranslateService(),
         { provide: SnackService, useValue: snackService },
         { provide: MatDialog, useValue: matDialogMock },
         { provide: UnsplashService, useValue: unsplashServiceMock },
@@ -55,70 +52,37 @@ describe('FormlyImageInputComponent', () => {
     } as unknown as Event;
   };
 
-  it('sets data url for successful file reads', () => {
-    const fileReaderMock: Partial<FileReader> = {
-      result: 'data:image/png;base64,ok',
-      readAsDataURL: jasmine.createSpy('readAsDataURL').and.callFake(function (
-        this: FileReader,
-      ) {
-        this.onload?.(new ProgressEvent('load') as ProgressEvent<FileReader>);
-      }),
-      onload: null,
-      onerror: null,
-    };
-    spyOn(window as any, 'FileReader').and.returnValue(fileReaderMock as FileReader);
-    const setValueSpy = spyOn(formControl, 'setValue').and.callThrough();
+  it('keeps an upload on this device and stores its image:<id> reference', async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 8;
+    canvas.height = 8;
+    const png = await new Promise<Blob>((r) => canvas.toBlob((b) => r(b!), 'image/png'));
+    const file = new File([png], 'photo.png', { type: 'image/png' });
 
-    const file = new File(['ok'], 'ok.png', { type: 'image/png' });
-    component.onFileSelected(createEvent(file));
+    await component.onFileSelected(createEvent(file));
 
-    expect(setValueSpy).toHaveBeenCalledWith('data:image/png;base64,ok');
+    expect(formControl.value).toMatch(/^image:.+/);
     expect(snackService.open).not.toHaveBeenCalled();
   });
 
-  it('handles cancel path without reading file', () => {
+  it('handles cancel path without reading file', async () => {
     const setValueSpy = spyOn(formControl, 'setValue').and.callThrough();
     const event = createEvent(undefined);
 
-    component.onFileSelected(event);
+    await component.onFileSelected(event);
 
     expect((event.target as HTMLInputElement).value).toBe('');
     expect(setValueSpy).not.toHaveBeenCalled();
     expect(snackService.open).not.toHaveBeenCalled();
   });
 
-  it('rejects oversized files with snack', () => {
-    const largeBytes = new Uint8Array(257 * 1024);
-    const file = new File([largeBytes], 'large.png', { type: 'image/png' });
-    const setValueSpy = spyOn(formControl, 'setValue').and.callThrough();
-
-    component.onFileSelected(createEvent(file));
-
-    expect(setValueSpy).not.toHaveBeenCalled();
-    expect(snackService.open).toHaveBeenCalledWith({
-      msg: T.F.PROJECT.FORM_THEME.S_BACKGROUND_IMAGE_TOO_LARGE,
-      type: 'ERROR',
-      translateParams: { maxSizeKb: 256 },
-    });
-  });
-
-  it('shows snack when file reading fails', () => {
-    const fileReaderMock: Partial<FileReader> = {
-      readAsDataURL: jasmine.createSpy('readAsDataURL').and.callFake(function (
-        this: FileReader,
-      ) {
-        this.onerror?.(new ProgressEvent('error') as ProgressEvent<FileReader>);
-      }),
-      onload: null,
-      onerror: null,
-    };
-    spyOn(window as any, 'FileReader').and.returnValue(fileReaderMock as FileReader);
-    const setValueSpy = spyOn(formControl, 'setValue').and.callThrough();
+  it('shows a snack and keeps the value when the file is not an image', async () => {
+    formControl.setValue('https://example.com/old.jpg');
     const file = new File(['bad'], 'bad.png', { type: 'image/png' });
 
-    component.onFileSelected(createEvent(file));
+    await component.onFileSelected(createEvent(file));
 
-    expect(setValueSpy).not.toHaveBeenCalled();
+    expect(formControl.value).toBe('https://example.com/old.jpg');
     expect(snackService.open).toHaveBeenCalledWith({
       msg: T.F.PROJECT.FORM_THEME.S_BACKGROUND_IMAGE_READ_ERROR,
       type: 'ERROR',

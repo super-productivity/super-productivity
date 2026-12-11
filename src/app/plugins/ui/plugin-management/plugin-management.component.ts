@@ -166,7 +166,7 @@ export class PluginManagementComponent {
 
   /** Current UI language; follows `TranslateService.use()` so a switch re-renders. */
   private readonly _uiLang = toSignal(
-    this._translateService.onLangChange.pipe(map((event) => event.lang)),
+    this._translateService.onLangChange.pipe(map((event): string | null => event.lang)),
     { initialValue: this._translateService.getCurrentLang() },
   );
 

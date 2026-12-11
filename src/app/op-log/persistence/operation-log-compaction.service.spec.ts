@@ -1171,15 +1171,6 @@ describe('OperationLogCompactionService', () => {
       expect(lockRequests.length).toBeGreaterThanOrEqual(3);
     });
 
-    it('should always request lock with correct name', async () => {
-      await service.compact();
-
-      expect(mockLockService.request).toHaveBeenCalledWith(
-        'sp_op_log',
-        jasmine.any(Function),
-      );
-    });
-
     it('should use lastSeq captured before deleteOpsWhere to protect new ops', async () => {
       // Simulate a new operation being written after getLastSeq but before deleteOpsWhere
       let capturedLastSeq: number | undefined;

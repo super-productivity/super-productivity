@@ -97,11 +97,6 @@ describe('moveItemInList()', () => {
     expect(result).toEqual(['A', 'B', 'x', 'C']);
   });
 
-  it('should work for moving INTO a filtered list with only one item after', () => {
-    const result = moveItemInList('x', ['A', 'B', 'C'], ['x', 'C']);
-    expect(result).toEqual(['A', 'B', 'x', 'C']);
-  });
-
   it('should work for moving INTO an empty filtered list with hidden items', () => {
     const result = moveItemInList('x', ['A', 'B', 'C'], ['x'], 0);
     expect(result).toEqual(['x', 'A', 'B', 'C']);

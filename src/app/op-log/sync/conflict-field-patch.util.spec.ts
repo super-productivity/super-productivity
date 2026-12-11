@@ -548,7 +548,6 @@ describe('conflict-field-patch.util', () => {
         entityId: 'task-1',
         localOps: [local],
         remoteOps,
-        suggestedResolution: 'manual',
       });
       const joined = aggregateEntityConflict([conflict([r1]), conflict([r2])]);
       expect(joined.localOps).toEqual([local]);
@@ -565,7 +564,6 @@ describe('conflict-field-patch.util', () => {
         edit({ title: 'b' }, { id: 'r1', vectorClock: { B: 1 } }),
         edit({ notes: 'n' }, { id: 'r2', vectorClock: { B: 2, C: 1 } }),
       ],
-      suggestedResolution: 'manual',
     };
 
     it('keeps only the local deltas', () => {
@@ -592,7 +590,6 @@ describe('conflict-field-patch.util', () => {
       entityId: 'task-1',
       localOps,
       remoteOps,
-      suggestedResolution: 'manual',
     });
     const tick = [
       plan({ id: 'plan', vectorClock: { A: 1 } }),
@@ -808,7 +805,6 @@ describe('conflict-field-patch.util', () => {
       entityId: 'task-1',
       localOps,
       remoteOps,
-      suggestedResolution: 'manual',
     });
 
     it('re-emits only the local fields the winning row left in state', () => {
@@ -845,6 +841,37 @@ describe('conflict-field-patch.util', () => {
       )
         .withContext('readable edit')
         .toEqual({ isDone: true, doneOn: 5 });
+    });
+
+    describe('a local auto-plan beside the losing edits (#12280)', () => {
+      const plan = op({
+        id: 'plan',
+        actionType: '[Task Shared] planTasksForToday' as ActionType,
+        entityIds: ['task-1'],
+        payload: { taskIds: ['task-1'], today: '2026-11-20' },
+      });
+      const notes = edit({ notes: 'mine' }, { id: 'l' });
+      const state = { id: 'task-1', notes: 'theirs', dueDay: '2026-11-20' };
+
+      it('re-sends the due day from state when no remote op writes it', () => {
+        expect(
+          survivingLocalFields(
+            conflictOf([plan, notes], [edit({ notes: 'theirs' }, { id: 'r' })]),
+            state,
+            'task',
+          ),
+        ).toEqual({ dueDay: '2026-11-20' });
+      });
+
+      it('re-sends nothing when a remote op writes the due day', () => {
+        expect(
+          survivingLocalFields(
+            conflictOf([plan, notes], [edit({ dueDay: '2026-11-21' }, { id: 'r' })]),
+            { ...state, dueDay: '2026-11-21' },
+            'task',
+          ),
+        ).toBeUndefined();
+      });
     });
 
     it('leaves a delete winner to the whole-entity path', () => {

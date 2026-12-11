@@ -26,18 +26,6 @@ export class SuperSyncRestoreService {
   private _localDraftService = inject(LocalDraftService);
 
   /**
-   * Check if Super Sync restore is available.
-   * Returns true if Super Sync is the active provider and is ready.
-   */
-  async isAvailable(): Promise<boolean> {
-    const provider = this._getProvider();
-    if (!provider) {
-      return false;
-    }
-    return provider.isReady();
-  }
-
-  /**
    * Get available restore points from the server.
    * Returns a list of points in time that can be restored to.
    */

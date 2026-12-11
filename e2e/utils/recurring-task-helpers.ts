@@ -13,6 +13,18 @@ import { expect, Locator, Page } from '@playwright/test';
 const DIALOG_CONTAINER = 'mat-dialog-container:has(dialog-edit-task-repeat-cfg)';
 const SCHEDULE_DIALOG = 'mat-dialog-container:has(dialog-schedule-task)';
 
+/**
+ * Material autofocuses a dialog only after its open animation (delayFocusTrap),
+ * and 'first-tabbable' moves focus even when it is already inside. A press sent
+ * earlier can lose its target between Playwright's focus and the key event:
+ * Enter on the "All recurring tasks" link opened the "Repeats" select instead.
+ */
+const waitForDialogAutoFocus = async (page: Page): Promise<void> => {
+  await page
+    .locator(`${DIALOG_CONTAINER}:focus-within`)
+    .waitFor({ state: 'attached', timeout: 10000 });
+};
+
 /** Open the recurring-config dialog via the task detail panel's schedule row. */
 export const openRecurDialog = async (page: Page): Promise<Locator> => {
   const scheduleItem = page
@@ -32,6 +44,7 @@ export const openRecurDialog = async (page: Page): Promise<Locator> => {
 
   const dialog = page.locator(DIALOG_CONTAINER);
   await dialog.waitFor({ state: 'visible', timeout: 10000 });
+  await waitForDialogAutoFocus(page);
   return dialog;
 };
 
@@ -52,6 +65,7 @@ export const openRecurDialogFromProjection = async (
   await projection.click();
   const dialog = page.locator(DIALOG_CONTAINER);
   await dialog.waitFor({ state: 'visible', timeout: 10000 });
+  await waitForDialogAutoFocus(page);
   return dialog;
 };
 

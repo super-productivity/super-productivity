@@ -597,6 +597,27 @@ describe('ScheduleWeekDragService', () => {
 
       expect((service as any)._calculateRowSpan(event)).toBe(1.5 * FH);
     });
+
+    it('should size a day part of an overnight calendar event by the whole event', () => {
+      // the 22:00-24:00 part of a 22:00-01:30 event: a drop moves all 3.5h
+      const event = {
+        id: 'cal-1_2026-10-23',
+        type: SVEType.CalendarEvent,
+        style: '',
+        startHours: 22,
+        timeLeftInHours: 2,
+        data: {
+          id: 'cal-1',
+          calProviderId: 'prov',
+          issueProviderKey: 'ICAL',
+          title: 'Overnight',
+          start: 0,
+          duration: 3.5 * 60 * 60 * 1000,
+        },
+      } as unknown as ScheduleEvent;
+
+      expect((service as any)._calculateRowSpan(event)).toBe(3.5 * FH);
+    });
   });
 
   describe('_scheduleTask reminder behavior (via scheduleTaskWithTime action)', () => {

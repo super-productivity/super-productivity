@@ -273,7 +273,11 @@ export class SnapshotGenerationService {
             // inserted concurrently, the unique-userId constraint throws
             // P2002 and we treat that as "newer snapshot won".
             try {
-              await tx.userSyncState.create({ data: { userId, ...cacheData } });
+              // `select`: not the blob just written back
+              await tx.userSyncState.create({
+                data: { userId, ...cacheData },
+                select: { userId: true },
+              });
               cacheDelta = compressed.length - previousCachedBytes;
             } catch (err) {
               if ((err as { code?: string }).code !== 'P2002') throw err;

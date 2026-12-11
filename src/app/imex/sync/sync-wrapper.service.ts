@@ -12,7 +12,6 @@ import {
 } from 'rxjs/operators';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import {
-  SyncAlreadyInProgressError,
   LockAcquisitionTimeoutError,
   LocalDataConflictError,
   WebCryptoNotAvailableError,
@@ -39,7 +38,6 @@ import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { SnackService } from '../../core/snack/snack.service';
 import {
   AuthFailSPError,
-  CanNotMigrateMajorDownError,
   ConflictData,
   ConflictReason,
   DecryptError,
@@ -60,7 +58,6 @@ import { showSetupHint } from './show-setup-hint';
 import { escapeHtml } from '../../util/escape-html';
 import { DialogConflictResolutionResult } from './sync.model';
 import { DialogSyncConflictComponent } from './dialog-sync-conflict/dialog-sync-conflict.component';
-import { ReminderService } from '../../features/reminder/reminder.service';
 
 import { DialogHandleDecryptErrorComponent } from './dialog-handle-decrypt-error/dialog-handle-decrypt-error.component';
 import { DialogEnterEncryptionPasswordComponent } from './dialog-enter-encryption-password/dialog-enter-encryption-password.component';
@@ -107,7 +104,6 @@ export class SyncWrapperService {
   private _snackService = inject(SnackService);
   private _matDialog = inject(MatDialog);
 
-  private _reminderService = inject(ReminderService);
   private _userInputWaitState = inject(UserInputWaitStateService);
   private _incompatibleVersionNotice = inject(SyncIncompatibleVersionNoticeService);
   private _uploadRejectionNotice = inject(SyncUploadRejectionNoticeService);
@@ -140,7 +136,7 @@ export class SyncWrapperService {
   private _destroyRef = inject(DestroyRef);
 
   // Disconnect WebSocket when sync provider changes away from SuperSync or sync is disabled
-  private _wsProviderCleanup = this.syncProviderId$
+  private _wsProviderCleanup = this._providerManager.activeProviderId$
     .pipe(distinctUntilChanged(), takeUntilDestroyed(this._destroyRef))
     .subscribe((providerId) => {
       if (providerId !== SyncProviderId.SuperSync) {
@@ -246,9 +242,6 @@ export class SyncWrapperService {
   clearEncryptionDialogSuppression(): void {
     this._suppressEncryptionDialogs = false;
   }
-
-  // Expose shared user input wait state for other services (e.g., SyncTriggerService)
-  isWaitingForUserInput$ = this._userInputWaitState.isWaitingForUserInput$;
 
   afterCurrentSyncDoneOrSyncDisabled$: Observable<unknown> = this.isEnabledAndReady$.pipe(
     switchMap((isEnabled) =>
@@ -445,7 +438,7 @@ export class SyncWrapperService {
    * Called after a successful SuperSync sync cycle.
    */
   async connectWebSocket(): Promise<void> {
-    const providerId = await firstValueFrom(this.syncProviderId$);
+    const providerId = await firstValueFrom(this._providerManager.activeProviderId$);
     if (providerId !== SyncProviderId.SuperSync) {
       return;
     }
@@ -1082,16 +1075,6 @@ export class SyncWrapperService {
       } else if (error instanceof DecryptError) {
         this._handleDecryptionError();
         return 'HANDLED_ERROR';
-      } else if (error instanceof CanNotMigrateMajorDownError) {
-        // Log warning instead of alert - user can't do anything about version mismatch during import
-        SyncLog.warn(
-          'Remote model version newer than local - app update may be required',
-        );
-        return 'HANDLED_ERROR';
-      } else if (error instanceof SyncAlreadyInProgressError) {
-        // Silently ignore concurrent sync attempts (using proper error class)
-        SyncLog.log('Sync already in progress, skipping concurrent sync attempt');
-        return 'HANDLED_ERROR';
       } else if (error instanceof LockAcquisitionTimeoutError) {
         SyncLog.err(
           `Lock acquisition timed out for "${error.lockName}" after ${error.timeoutMs}ms`,
@@ -1257,13 +1240,13 @@ export class SyncWrapperService {
         return 'HANDLED_ERROR';
       } else if (error instanceof PlaintextWhenEncryptionExpectedError) {
         // GHSA-vrc7-775g-ggqc: the remote is plaintext but encryption is enabled
-        // on this device, so we refused it (fail closed). This persists until the
-        // user acts (or an attacker stops tampering), so — like the transient
-        // branches above — only surface the snack on an explicit sync to avoid
-        // spamming every auto-sync cycle; the ERROR status keeps the sync
-        // indicator honest meanwhile. The message points to the only safe remedy
-        // (deliberately disabling encryption in Sync settings), never an
-        // auto-adopt action.
+        // on this device, so we refused it (fail closed) until the user acts (or
+        // an attacker stops tampering). Like the transient branches above, the
+        // snack shows only on an explicit sync; the ERROR status keeps the sync
+        // indicator honest meanwhile. The message points to the only safe remedy,
+        // deliberately disabling encryption in Sync settings (never auto-adopt),
+        // which reads this flag to tell the stop apart from other sync failures.
+        this._providerManager.isRemoteRejectedAsUnencrypted = true;
         this._providerManager.setSyncStatus('ERROR');
         if (isUserTriggered) {
           this._snackService.open({

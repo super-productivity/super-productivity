@@ -233,6 +233,25 @@ describe('PlainspaceClaimPoolService', () => {
     expect(overview?.assignedTaskIds).toBeUndefined();
   });
 
+  // #12202: the Space was deleted, or the caller is no longer a member.
+  it('reports a deleted Space without a legacy request', async () => {
+    apiSpy.getTeamTasks$.and.returnValue(
+      throwError(
+        () => new HttpErrorResponse({ status: 404, error: { error: 'Space not found' } }),
+      ),
+    );
+    const overview = await firstValueFrom(
+      service.teamOverviewForProject$('proj-1').pipe(skip(1)),
+    );
+
+    expect(overview).toEqual({
+      providerId: PLAINSPACE_PROVIDER.id,
+      status: 'spaceGone',
+      tasks: [],
+    });
+    expect(apiSpy.getUnclaimedTasks$).not.toHaveBeenCalled();
+  });
+
   it('reports a non-HTML parse failure without a legacy request', async () => {
     apiSpy.getTeamTasks$.and.returnValue(
       throwError(
@@ -497,7 +516,8 @@ describe('PlainspaceClaimPoolService', () => {
 
       expect(pool.calls.mostRecent().args[0]).toEqual({
         providerId: PLAINSPACE_PROVIDER.id,
-        status: 'unavailable',
+        // A deleted Space or lost membership offers to remove the link (#12202).
+        status: error.status === 404 ? 'spaceGone' : 'unavailable',
         tasks: [],
       });
       expect(apiSpy.getMyTasks$).not.toHaveBeenCalled();

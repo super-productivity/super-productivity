@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { Store } from '@ngrx/store';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { DateService } from '../../../../core/date/date.service';
 import { SnackService } from '../../../../core/snack/snack.service';
@@ -65,12 +65,9 @@ describe('DialogTrackTimeComponent', () => {
     );
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogTrackTimeComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogTrackTimeComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         {
           provide: MAT_DIALOG_DATA,
           useFactory: createDialogData,

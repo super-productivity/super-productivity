@@ -1,12 +1,12 @@
 import { TaskMultiDragService } from '../../features/tasks/task-multi-drag.service';
-import { signal } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { Router } from '@angular/router';
 import { DragDropRegistry } from '@angular/cdk/drag-drop';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { By } from '@angular/platform-browser';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { EMPTY, of } from 'rxjs';
 
 import { MagicSideNavComponent } from './magic-side-nav.component';
@@ -15,7 +15,9 @@ import { LayoutService } from '../layout/layout.service';
 import { TaskService } from '../../features/tasks/task.service';
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
 import { ScheduleExternalDragService } from '../../features/schedule/schedule-week/schedule-external-drag.service';
-import { NavActionItem, NavConfig, NavPluginItem } from './magic-side-nav.model';
+import { NavActionItem, NavConfig, NavItem, NavPluginItem } from './magic-side-nav.model';
+import { NavItemComponent } from './nav-item/nav-item.component';
+import { NavMatMenuComponent } from './nav-mat-menu/nav-mat-menu.component';
 import { HISTORY_STATE } from '../../app.constants';
 
 describe('MagicSideNavComponent', () => {
@@ -73,8 +75,9 @@ describe('MagicSideNavComponent', () => {
     );
 
     await TestBed.configureTestingModule({
-      imports: [MagicSideNavComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [MagicSideNavComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         {
           provide: TaskMultiDragService,
           useValue: {
@@ -202,31 +205,9 @@ describe('MagicSideNavComponent', () => {
     ).toBe(true);
   });
 
-  it('provides an initially focused close button inside the mobile focus trap', async () => {
-    isXs.set(true);
-    fixture = TestBed.createComponent(MagicSideNavComponent);
-    fixture.componentInstance.showMobileMenuOverlay.set(true);
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const closeButton = fixture.nativeElement.querySelector(
-      '.mobile-menu-close',
-    ) as HTMLButtonElement | null;
-
-    expect(closeButton).not.toBeNull();
-    expect(closeButton!.getAttribute('aria-label')).toBeTruthy();
-    expect(closeButton!.hasAttribute('cdkFocusInitial')).toBe(true);
-    expect(document.activeElement).toBe(closeButton);
-
-    closeButton!.click();
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.showMobileMenuOverlay()).toBe(false);
-  });
-
-  it('keeps the close button below the top safe area without doubling native spacing', () => {
+  it('shifts the native mobile drawer below the top safe area', () => {
     const wasNativeMobile = document.body.classList.contains('isNativeMobile');
-    document.body.classList.remove('isNativeMobile');
+    document.body.classList.add('isNativeMobile');
     isXs.set(true);
     fixture = TestBed.createComponent(MagicSideNavComponent);
     (fixture.nativeElement as HTMLElement).style.setProperty('--safe-area-top', '24px');
@@ -235,28 +216,50 @@ describe('MagicSideNavComponent', () => {
 
     try {
       const drawer = fixture.nativeElement.querySelector('.nav-sidenav') as HTMLElement;
-      const closeButton = fixture.nativeElement.querySelector(
-        '.mobile-menu-close',
-      ) as HTMLButtonElement;
-
-      expect(getComputedStyle(closeButton).marginTop).toBe('24px');
-
-      document.body.classList.add('isNativeMobile');
-
       expect(getComputedStyle(drawer).top).toBe('24px');
-      expect(getComputedStyle(closeButton).marginTop).toBe('0px');
     } finally {
       document.body.classList.toggle('isNativeMobile', wasNativeMobile);
     }
   });
 
-  it('does not render the mobile drawer before it is first opened', () => {
+  it('does not render the mobile drawer during boot', () => {
     isXs.set(true);
     fixture = TestBed.createComponent(MagicSideNavComponent);
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('.nav-sidenav')).toBeNull();
     expect(fixture.debugElement.query(By.directive(CdkTrapFocus))).toBeNull();
+  });
+
+  // Otherwise the first tap after each app start builds every row (#10820).
+  it('renders the closed mobile drawer once idle after the nav data loaded', () => {
+    let onIdle: (() => void) | undefined;
+    spyOn(window, 'requestIdleCallback').and.callFake((cb: IdleRequestCallback) => {
+      onIdle = () => cb({ didTimeout: false, timeRemaining: () => 50 });
+      return 1;
+    });
+    TestBed.overrideProvider(DataInitStateService, {
+      useValue: { isAllDataLoadedInitially$: of(true) },
+    });
+    navConfigServiceMock.areInitialTreesReady.set(true);
+    isXs.set(true);
+    fixture = TestBed.createComponent(MagicSideNavComponent);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.nav-sidenav')).toBeNull();
+    expect(onIdle).toBeDefined();
+
+    onIdle!();
+    fixture.detectChanges();
+
+    const drawer = fixture.nativeElement.querySelector('.nav-sidenav') as HTMLElement;
+    expect(drawer).not.toBeNull();
+    expect(drawer.getAttribute('aria-hidden')).toBe('true');
+    expect(fixture.componentInstance.showMobileMenuOverlay()).toBe(false);
+    expect(
+      fixture.debugElement.query(By.directive(CdkTrapFocus)).injector.get(CdkTrapFocus)
+        .enabled,
+    ).toBe(false);
   });
 
   // Kept after the first open so reopening skips rebuilding every row (#10820).
@@ -270,16 +273,16 @@ describe('MagicSideNavComponent', () => {
     // The hidden state style lands when the (noop) leave animation finishes.
     await fixture.whenStable();
 
-    const closeButton = fixture.nativeElement.querySelector(
-      '.mobile-menu-close',
-    ) as HTMLButtonElement;
     const drawer = fixture.nativeElement.querySelector('.nav-sidenav') as HTMLElement;
+    // Stands in for a nav row; the test bed loads no nav data.
+    const row = document.createElement('button');
+    drawer.appendChild(row);
     expect(drawer.contains(document.activeElement)).toBe(false);
     // content-visibility hides only the rows; the empty landmark must go too.
     expect(drawer.getAttribute('aria-hidden')).toBe('true');
-    closeButton.focus();
+    row.focus();
 
-    expect(document.activeElement).not.toBe(closeButton);
+    expect(document.activeElement).not.toBe(row);
     expect(
       fixture.debugElement.query(By.directive(CdkTrapFocus)).injector.get(CdkTrapFocus)
         .enabled,
@@ -297,7 +300,11 @@ describe('MagicSideNavComponent', () => {
       fixture.componentInstance.showMobileMenuOverlay.set(true);
       fixture.detectChanges();
       await fixture.whenStable();
-      expect(document.activeElement).not.toBe(opener);
+      // The test bed loads no nav rows to auto-focus; move focus in by hand.
+      const nav = fixture.nativeElement.querySelector('.nav-sidenav') as HTMLElement;
+      nav.tabIndex = -1;
+      nav.focus();
+      expect(document.activeElement).toBe(nav);
 
       fixture.componentInstance.showMobileMenuOverlay.set(false);
       fixture.detectChanges();
@@ -530,6 +537,111 @@ describe('MagicSideNavComponent', () => {
 
       expect(toggleModeSpy).toHaveBeenCalledTimes(1);
       expect(toggleFocusSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // Search, Help and Settings sat below the whole tag list, so on a phone with a
+  // few tags Settings was already scrolled off-screen.
+  describe('app items below the bottom separator', () => {
+    const items: NavItem[] = [
+      {
+        type: 'route',
+        id: 'planner',
+        label: 'Planner',
+        icon: 'edit_calendar',
+        route: '/planner',
+      },
+      { type: 'separator', id: 'sep-3', mtAuto: true },
+      { type: 'route', id: 'search', label: 'Search', icon: 'search', route: '/search' },
+      { type: 'menu', id: 'help', label: 'Help', icon: 'help_center', children: [] },
+      {
+        type: 'route',
+        id: 'settings',
+        label: 'Settings',
+        icon: 'settings',
+        route: '/config',
+        tourClass: 'tour-settingsMenuBtn',
+      },
+    ];
+
+    const renderNav = (isMobile: boolean): HTMLElement => {
+      // Rows are stubbed: this checks where each item lands, not how a row renders.
+      TestBed.overrideComponent(MagicSideNavComponent, {
+        remove: { imports: [NavItemComponent, NavMatMenuComponent] },
+        add: { schemas: [CUSTOM_ELEMENTS_SCHEMA] },
+      });
+      TestBed.overrideProvider(DataInitStateService, {
+        useValue: { isAllDataLoadedInitially$: of(true) },
+      });
+      navConfigServiceMock.areInitialTreesReady.set(true);
+      navConfigServiceMock.navConfig.set({ ...navConfig, items });
+      isXs.set(isMobile);
+      fixture = TestBed.createComponent(MagicSideNavComponent);
+      fixture.componentInstance.showMobileMenuOverlay.set(isMobile);
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    };
+
+    const routesIn = (root: Element | null): (string | undefined)[] =>
+      Array.from(root?.querySelectorAll('nav-item') ?? []).map(
+        (el) => (el as unknown as { navRoute?: string }).navRoute,
+      );
+
+    it('pins them in a footer of the mobile drawer, outside the scrolling list', () => {
+      const el = renderNav(true);
+      const footer = el.querySelector('.nav-footer');
+
+      expect(routesIn(el.querySelector('.nav-list'))).toEqual(['/planner']);
+      expect(routesIn(footer)).toEqual(['/search', '/config']);
+      expect(footer?.querySelectorAll('nav-mat-menu').length).toBe(1);
+      expect(el.querySelector('.nav-list nav-mat-menu')).toBeNull();
+    });
+
+    it('keeps them at the end of the list on desktop', () => {
+      const el = renderNav(false);
+
+      expect(el.querySelector('.nav-footer')).toBeNull();
+      expect(routesIn(el.querySelector('.nav-list'))).toEqual([
+        '/planner',
+        '/search',
+        '/config',
+      ]);
+      expect(el.querySelectorAll('.nav-list nav-mat-menu').length).toBe(1);
+    });
+
+    it('lets the arrow keys walk from the list into the footer on mobile', () => {
+      const el = renderNav(true);
+      // The rows are stubbed: give each the focusable link a real row renders.
+      const links = Array.from(el.querySelectorAll('nav-item, nav-mat-menu')).map(
+        (row) => {
+          const link = document.createElement('a');
+          link.className = 'nav-link';
+          link.tabIndex = 0;
+          row.appendChild(link);
+          return link;
+        },
+      );
+      const [planner, search] = links;
+
+      planner.focus();
+      fixture.componentInstance.onNavKeyDown(
+        new KeyboardEvent('keydown', { key: 'ArrowDown' }),
+      );
+
+      expect(document.activeElement).toBe(search);
+    });
+
+    it('moves them back into the list when the window grows past phone width', () => {
+      const el = renderNav(true);
+      isXs.set(false);
+      fixture.detectChanges();
+
+      expect(el.querySelector('.nav-footer')).toBeNull();
+      expect(routesIn(el.querySelector('.nav-list'))).toEqual([
+        '/planner',
+        '/search',
+        '/config',
+      ]);
     });
   });
 

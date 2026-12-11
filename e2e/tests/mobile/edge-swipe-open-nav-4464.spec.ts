@@ -63,14 +63,14 @@ test.describe('Mobile nav edge swipe #4464', () => {
 
     const drawer = page.locator('.nav-sidenav.mobile');
     await expect(page.locator('.nav-backdrop-mobile')).toHaveCount(1);
-    await expect(drawer.locator('.mobile-menu-close')).toBeVisible();
+    await expect(drawer).toBeVisible();
     // Asserting an absence: give a late task swipe menu time to appear.
     await page.waitForTimeout(500);
     await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(0);
     expect(page.url()).toBe(url);
 
     // A swipe starting away from the edge stays the task's own gesture.
-    await drawer.locator('.mobile-menu-close').click();
+    await page.locator('.nav-backdrop-mobile').click({ position: { x: 8, y: 200 } });
     await expect(page.locator('.nav-backdrop-mobile')).toHaveCount(0);
     await swipe(page, { x: PHONE.width * 0.8, y }, PHONE.width * 0.3);
     await expect(page.locator('.mat-mdc-menu-panel').first()).toBeVisible();

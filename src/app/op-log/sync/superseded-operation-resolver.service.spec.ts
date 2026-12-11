@@ -393,7 +393,6 @@ describe('SupersededOperationResolverService', () => {
             entityId: 'task-1',
             localOps: [delta],
             remoteOps: [delta],
-            suggestedResolution: 'manual',
           },
         );
         const rejectedSnapshot = { ...snapshot };
@@ -663,6 +662,8 @@ describe('SupersededOperationResolverService', () => {
             shape === 'unrejected delta' ? [delta.id, 'uncertain'] : [delta.id],
             row.vectorClock,
           );
+          // A found conflict row needs no full state read.
+          expect(mockOpLogStore.loadStateCache).not.toHaveBeenCalled();
           expect(mockLockService.request.calls.allArgs().map(([name]) => name)).toEqual([
             'sp_op_log_upload',
             'sp_op_log',
@@ -799,6 +800,282 @@ describe('SupersededOperationResolverService', () => {
         rename.vectorClock,
       );
     });
+  });
+
+  describe('rejected auto-plan beside its delta (#12050)', () => {
+    for (const variant of [
+      'done only',
+      'later remote rename',
+      'later remote due day',
+      'later planner op',
+      'later tag op declaring the task',
+      'later own due day',
+      'pending tag edit',
+      'later repair',
+      'history gap',
+    ] as const) {
+      it(`rebases in place only when every later op commutes (${variant})`, async () => {
+        const plan: Operation = {
+          ...createMockOperation('plan', 'TASK', 'task-1', { [TEST_CLIENT_ID]: 1 }),
+          clientId: TEST_CLIENT_ID,
+          entityIds: ['task-1'],
+          actionType: ActionType.TASK_SHARED_PLAN_FOR_TODAY,
+          payload: {
+            actionPayload: {
+              taskIds: ['task-1'],
+              today: '2026-10-03',
+              startOfNextDayDiffMs: 0,
+            },
+            entityChanges: [],
+          },
+        };
+        const delta: Operation = {
+          ...createMockOperation('delta', 'TASK', 'task-1', { [TEST_CLIENT_ID]: 2 }),
+          clientId: TEST_CLIENT_ID,
+          actionType: ActionType.TIME_TRACKING_SYNC_TIME_SPENT,
+          payload: { taskId: 'task-1', date: '2026-10-03', duration: 3000 },
+        };
+        const remoteUpdate = (
+          id: string,
+          changes: Record<string, unknown>,
+        ): Operation => ({
+          ...createMockOperation(id, 'TASK', 'task-1', { remote: id === 'done' ? 2 : 1 }),
+          actionType: ActionType.TASK_SHARED_UPDATE,
+          payload: { task: { id: 'task-1', changes } },
+        });
+        const done = remoteUpdate('done', { isDone: true });
+        const applied = (seq: number, op: Operation): OperationLogEntry => ({
+          seq,
+          op,
+          source: 'remote',
+          appliedAt: seq,
+          syncedAt: seq,
+          applicationStatus: 'applied',
+        });
+        const tagEdit: Operation = {
+          ...createMockOperation('tags', 'TASK', 'task-1', { [TEST_CLIENT_ID]: 3 }),
+          clientId: TEST_CLIENT_ID,
+          actionType: ActionType.TASK_SHARED_UPDATE,
+          payload: { task: { id: 'task-1', changes: { tagIds: ['tag-1'] } } },
+        };
+        const group =
+          variant === 'pending tag edit' ? [plan, delta, tagEdit] : [plan, delta];
+        const pending: OperationLogEntry[] = group.map((op, index) => ({
+          seq: index + 1,
+          op,
+          source: 'local',
+          appliedAt: index + 1,
+        }));
+        // Contiguous seqs: the conflict row right after the group, then any later op.
+        const later = group.length + 2;
+        const tail: OperationLogEntry[] = [
+          ...pending.slice(1),
+          // A compacted op in between could have been a planner move.
+          applied(group.length + (variant === 'history gap' ? 2 : 1), done),
+        ];
+        if (variant === 'later remote rename')
+          tail.push(applied(later, remoteUpdate('rename', { title: 'A' })));
+        if (variant === 'later remote due day')
+          tail.push(applied(later, remoteUpdate('due', { dueDay: '2026-10-09' })));
+        if (variant === 'later planner op')
+          // Writes the task's dueDay without declaring it.
+          tail.push(
+            applied(later, {
+              ...createMockOperation('planner', 'PLANNER', '2026-10-09', { remote: 3 }),
+              payload: { actionPayload: {}, entityChanges: [] },
+            }),
+          );
+        if (variant === 'later tag op declaring the task')
+          tail.push(
+            applied(later, {
+              ...createMockOperation('tag', 'TAG', 'tag-1', { remote: 3 }),
+              entityIds: ['tag-1', 'task-1'],
+              payload: { actionPayload: {}, entityChanges: [] },
+            }),
+          );
+        if (variant === 'later repair')
+          // May already hold the group's tracked time.
+          tail.push(
+            applied(later, {
+              ...createMockOperation('repair', 'ALL' as EntityType, undefined, {
+                remote: 3,
+              }),
+              opType: OpType.Repair,
+              payload: {},
+            }),
+          );
+        if (variant === 'later own due day')
+          tail.push({
+            seq: later,
+            op: {
+              ...remoteUpdate('own-due', { dueDay: '2026-10-09' }),
+              clientId: TEST_CLIENT_ID,
+              vectorClock: { [TEST_CLIENT_ID]: 4, remote: 2 },
+            },
+            source: 'local',
+            appliedAt: later,
+            syncedAt: later,
+          });
+        mockOpLogStore.getUnsynced.and.resolveTo(pending);
+        mockOpLogStore.getOpsAfterSeq.and.resolveTo(tail);
+        mockOpLogStore.rebasePendingLocalOps.and.resolveTo(group);
+
+        const result = await service.rebaseCommutingTimeDeltaRejections(
+          group.map((op) => ({
+            opId: op.id,
+            op,
+            existingClock: done.vectorClock,
+          })),
+        );
+
+        const shouldRebase = variant === 'done only' || variant === 'later remote rename';
+        expect([...result]).toEqual(shouldRebase ? [plan.id, delta.id] : []);
+        if (shouldRebase) {
+          expect(mockOpLogStore.rebasePendingLocalOps).toHaveBeenCalledOnceWith(
+            [plan.id, delta.id],
+            done.vectorClock,
+          );
+        } else {
+          expect(mockOpLogStore.rebasePendingLocalOps).not.toHaveBeenCalled();
+        }
+      });
+    }
+  });
+
+  describe('kept delta rejected against own timeless snapshot loser (#12280)', () => {
+    for (const variant of [
+      'accepted own timeless snapshot',
+      'two conflicts retiring earlier own snapshot',
+      'unaccepted snapshot',
+      'replace snapshot',
+      'history gap',
+      'intervening absolute time edit',
+      'non-remote loser',
+    ] as const) {
+      it(`handles ${variant}`, async () => {
+        const delta: Operation = {
+          ...createMockOperation('delta', 'TASK', 'task-1', { [TEST_CLIENT_ID]: 12 }),
+          clientId: TEST_CLIENT_ID,
+          actionType: ActionType.TIME_TRACKING_SYNC_TIME_SPENT,
+          payload: { taskId: 'task-1', date: '2026-10-03', duration: 1000 },
+        };
+        const loserOp: Operation = {
+          ...createMockOperation('remote-loser', 'TASK', 'task-1', {
+            [TEST_CLIENT_ID]: 9,
+            remote: 1,
+          }),
+          clientId: 'remote',
+          actionType: ActionType.TASK_SHARED_UPDATE,
+          payload: { task: { id: 'task-1', changes: { notes: 'C12' } } },
+        };
+        const makeTimelessSnap = (
+          id: string,
+          vectorClock: VectorClock,
+          asReplace = false,
+        ): Operation => {
+          const baseSnap: Operation = {
+            ...createMockOperation(id, 'TASK', 'task-1', vectorClock),
+            clientId: TEST_CLIENT_ID,
+            actionType: '[TASK] LWW Update' as ActionType,
+            payload: {
+              entityChanges: [],
+              actionPayload: { ...DEFAULT_TASK, id: 'task-1', projectId: '' },
+              lwwUpdateMode: 'replace',
+            },
+          };
+          if (asReplace) return baseSnap;
+          return preserveTaskSnapshotTime(baseSnap, {
+            entityType: 'TASK',
+            entityId: 'task-1',
+            localOps: [delta],
+            remoteOps: [loserOp],
+          });
+        };
+        const earlierSnap = makeTimelessSnap('own-snap-1', {
+          [TEST_CLIENT_ID]: 14,
+          other: 1,
+        });
+        const coveringClock: VectorClock =
+          variant === 'two conflicts retiring earlier own snapshot'
+            ? { [TEST_CLIENT_ID]: 16, other: 1, remote: 1 }
+            : { [TEST_CLIENT_ID]: 15, remote: 1 };
+        const coveringSnap = makeTimelessSnap(
+          'own-snap',
+          coveringClock,
+          variant === 'replace snapshot',
+        );
+        const pending: OperationLogEntry[] = [
+          { seq: 12, op: delta, source: 'local', appliedAt: 12 },
+          ...(variant === 'two conflicts retiring earlier own snapshot'
+            ? [{ seq: 14, op: earlierSnap, source: 'local' as const, appliedAt: 14 }]
+            : []),
+        ];
+        const loserEntry: OperationLogEntry = {
+          seq: variant === 'history gap' ? 14 : 13,
+          op: loserOp,
+          source: variant === 'non-remote loser' ? 'local' : 'remote',
+          appliedAt: 13,
+          syncedAt: 13,
+          rejectedAt: 13,
+        };
+        const tail: OperationLogEntry[] = [loserEntry];
+        if (variant === 'two conflicts retiring earlier own snapshot') {
+          tail.push(pending[1]);
+        }
+        const snapSeq = tail[tail.length - 1].seq + 1;
+        tail.push({
+          seq: snapSeq,
+          op: coveringSnap,
+          source: 'local',
+          appliedAt: snapSeq,
+          syncedAt: variant === 'unaccepted snapshot' ? undefined : snapSeq,
+        });
+        if (variant === 'intervening absolute time edit') {
+          tail.push({
+            seq: snapSeq + 1,
+            op: {
+              ...createMockOperation('abs-time', 'TASK', 'task-1', {
+                [TEST_CLIENT_ID]: 16,
+                remote: 1,
+              }),
+              actionType: ActionType.TASK_SHARED_UPDATE,
+              payload: { task: { id: 'task-1', changes: { timeSpentOnDay: {} } } },
+            },
+            source: 'remote',
+            appliedAt: snapSeq + 1,
+            syncedAt: snapSeq + 1,
+          });
+        }
+        mockOpLogStore.getUnsynced.and.resolveTo(pending);
+        mockOpLogStore.getOpsAfterSeq.and.resolveTo(tail);
+        mockOpLogStore.rebasePendingLocalOps.and.resolveTo([delta]);
+
+        const rejectedItems = pending.map(({ op }) => ({
+          opId: op.id,
+          op,
+          existingClock: loserOp.vectorClock,
+        }));
+        const result = await service.rebaseCommutingTimeDeltaRejections(rejectedItems);
+
+        const shouldRebase =
+          variant === 'accepted own timeless snapshot' ||
+          variant === 'two conflicts retiring earlier own snapshot';
+        expect([...result]).toEqual(shouldRebase ? [delta.id] : []);
+        if (shouldRebase) {
+          expect(mockOpLogStore.rebasePendingLocalOps).toHaveBeenCalledOnceWith(
+            [delta.id],
+            coveringClock,
+          );
+        } else {
+          expect(mockOpLogStore.rebasePendingLocalOps).not.toHaveBeenCalled();
+        }
+        if (variant === 'two conflicts retiring earlier own snapshot') {
+          expect(mockOpLogStore.markRejected).toHaveBeenCalledOnceWith([earlierSnap.id]);
+        } else {
+          expect(mockOpLogStore.markRejected).not.toHaveBeenCalled();
+        }
+      });
+    }
   });
 
   describe('resolveSupersededLocalOps', () => {
@@ -1805,6 +2082,30 @@ describe('SupersededOperationResolverService', () => {
             { remote: 4 },
             900,
           ),
+        },
+        // #11139: the move's reducer skips the deleted source; the reissue
+        // keeps placing the task in the surviving destination.
+        {
+          description: 'cross-section move rejected behind a delete of its source',
+          op: {
+            ...remoteMoveOp,
+            id: 'op-section-move-behind-source-delete',
+            clientId: 'original-client',
+            vectorClock: { original: 3 },
+            timestamp: 5000,
+          },
+          remoteOp: {
+            id: 'remote-source-delete',
+            actionType: ActionType.SECTION_DELETE,
+            opType: OpType.Delete,
+            entityType: 'SECTION',
+            entityId: 'section-left',
+            payload: { actionPayload: { id: 'section-left' }, entityChanges: [] },
+            clientId: 'remote-client',
+            vectorClock: { remote: 4 },
+            timestamp: 900,
+            schemaVersion: 1,
+          },
         },
         {
           description: 'source section rename rejected behind a cross-section move',

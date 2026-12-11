@@ -73,11 +73,15 @@ const createTagReliably = async (page: Page, tagName: string): Promise<void> => 
   await dialog.waitFor({ state: 'visible', timeout: 10000 });
 
   const input = dialog.locator('input[type="text"]').first();
-  await input.fill(tagName);
-
   const submitBtn = dialog
     .locator('button[type="submit"], button:has-text("Save")')
     .first();
+  // ngModel's initial '' can land after an early fill and clear it, leaving
+  // Save disabled (seen on CI, PR #12274); refill until the form took it
+  await expect(async () => {
+    await input.fill(tagName);
+    await expect(submitBtn).toBeEnabled({ timeout: 1000 });
+  }).toPass({ timeout: 10000 });
   await submitBtn.click();
 
   await dialog.waitFor({ state: 'hidden' });

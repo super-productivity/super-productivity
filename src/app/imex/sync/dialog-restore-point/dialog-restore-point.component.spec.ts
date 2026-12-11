@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testin
 import { DialogRestorePointComponent } from './dialog-restore-point.component';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { SuperSyncRestoreService } from '../super-sync-restore.service';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { RestorePoint } from '../../../op-log/sync-providers/provider.interface';
 import { T } from '../../../t.const';
 import { of } from 'rxjs';
@@ -52,8 +52,9 @@ describe('DialogRestorePointComponent', () => {
     mockMatDialog.open.and.returnValue({ afterClosed: () => of(true) } as any);
 
     await TestBed.configureTestingModule({
-      imports: [DialogRestorePointComponent, TranslateModule.forRoot()],
+      imports: [DialogRestorePointComponent],
       providers: [
+        provideTranslateService(),
         { provide: MatDialogRef, useValue: mockDialogRef },
         { provide: MatDialog, useValue: mockMatDialog },
         { provide: SuperSyncRestoreService, useValue: mockRestoreService },

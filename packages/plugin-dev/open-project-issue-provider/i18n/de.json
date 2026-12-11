@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Host (z. B. : https://www.openproject.org/)",
+    "TOKEN": "Zugangstoken",
+    "HOW_TO_GET_TOKEN": "Wie bekomme ich einen Token?",
+    "PROJECT_ID": "Projekt-ID",
+    "PROJECT_ID_DESC": "Kann als Teil der URL gefunden werden, wenn das Projekt im Browser angezeigt wird.",
+    "SCOPE": "Bereich",
+    "SCOPE_ALL": "Alles",
+    "SCOPE_CREATED": "Von mir erstellt",
+    "SCOPE_ASSIGNED": "Mir zugewiesen",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "Zeiterfassungsdialog anzeigen, um an OpenProject zu berichten",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "Erfordert die Aktivierung des Zeiterfassungsmoduls für das OpenProject-Projekt",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Zeiterfassungsdialog anzeigen, wenn Unteraufgaben abgeschlossen sind",
+    "DEFAULT_TIME": "Standardzeitwert für Dialog",
+    "DEFAULT_TIME_ALL_TIME": "Gib die gesamte Zeit ein, die für die Aufgabe aufgewendet wurde",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Gib die gesamte aufgewendete Zeit abzüglich der protokollierten Zeit ein",
+    "DEFAULT_TIME_TODAY": "Gib nur die heute verbrachte Zeit an",
+    "DEFAULT_TIME_YESTERDAY": "Gib nur die Zeit an, die du gestern verbracht hast",
+    "TRANSITION_ON_START": "Status für angefangene Aufgabe",
+    "TRANSITION_ON_DONE": "Status für den Abschluss der Aufgabe",
+    "TRANSITION_DO_NOT": "Kein Statusübergang",
+    "TRANSITION_ALWAYS_ASK": "Dialog immer öffnen"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Zusammenfassung",
+    "TYPE": "Typ",
+    "STATUS": "Status",
+    "PRIORITY": "Priorität",
+    "AUTHOR": "Autor",
+    "ASSIGNEE": "Zuständiger",
+    "TIME_SPENT": "Aufgewendete Zeit",
+    "DESCRIPTION": "Beschreibung",
+    "ATTACHMENTS": "Anhänge"
+  }
+}

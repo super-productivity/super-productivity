@@ -1,4 +1,10 @@
-import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { expandFadeAnimation } from '../../ui/animations/expand.ani';
 import { SimpleCounter } from '../simple-counter/simple-counter.model';
@@ -14,7 +20,7 @@ import { fadeInSlowAnimation } from '../../ui/animations/fade.ani';
 import { T } from '../../t.const';
 import { WorkContextService } from '../work-context/work-context.service';
 import { SimpleCounterService } from '../simple-counter/simple-counter.service';
-import { SearchQueryParams } from '../../pages/search-page/search-page.model';
+import { SearchQueryParams } from '../search/search.model';
 import { Store } from '@ngrx/store';
 import { selectAllProjectColorsAndTitles } from '../project/store/project.selectors';
 import { FullPageSpinnerComponent } from '../../ui/full-page-spinner/full-page-spinner.component';
@@ -24,7 +30,7 @@ import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MsToClockStringPipe } from '../../ui/duration/ms-to-clock-string.pipe';
 import { MsToStringPipe } from '../../ui/duration/ms-to-string.pipe';
-import { MomentFormatPipe } from '../../ui/pipes/moment-format.pipe';
+import { ShortTimePipe } from '../../ui/pipes/short-time.pipe';
 import { NumberToMonthPipe } from '../../ui/pipes/number-to-month.pipe';
 import { TranslatePipe } from '@ngx-translate/core';
 import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
@@ -57,7 +63,7 @@ import { DialogRecentlyDeletedComponent } from '../tasks/recently-deleted/dialog
     KeyValuePipe,
     MsToClockStringPipe,
     MsToStringPipe,
-    MomentFormatPipe,
+    ShortTimePipe,
     NumberToMonthPipe,
     TranslatePipe,
     WorklogTaskRowComponent,
@@ -83,6 +89,10 @@ export class HistoryComponent {
   T: typeof T = T;
   readonly textLocale = this._dateTimeFormatService.textLocale;
   readonly worklogData = toSignal(this._worklogService.worklogData$);
+  // Under a minute the total renders as "-"; untracked done tasks add 1ms placeholders.
+  readonly hasTrackedTime = computed(
+    () => (this.worklogData()?.totalTimeSpent ?? 0) >= 60 * 1000,
+  );
   readonly enabledSimpleCounters = toSignal(
     this._simpleCounterService.enabledSimpleCounters$,
     { initialValue: [] as SimpleCounter[] },

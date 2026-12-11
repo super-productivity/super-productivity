@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "O nome do recurso CalDav (o calendário)",
+    "CALDAV_URL": "URL CalDav (o URL base)",
+    "CALDAV_USER": "Seu nome de usuário CalDav",
+    "CALDAV_PASSWORD": "Sua senha CalDav",
+    "CATEGORY_FILTER": "Categoria para a qual filtrar problemas (não deixe em branco para nenhum)",
+    "IS_ADD_SUB_TASKS": "Importar também subtarefas quando uma tarefa for adicionada",
+    "POLL_INTERVAL_MINUTES": "Intervalo de verificação (minutos)",
+    "DELETE_ON_SERVER": "Eliminar a tarefa CalDAV quando a tarefa associada for eliminada",
+    "DELETE_ON_SERVER_DESC": "Apenas tarefas eliminadas no Super Productivity. Uma única tarefa é eliminada no servidor depois de terminar o período para anular; várias tarefas selecionadas logo após confirmar."
+  },
+  "DISPLAY": {
+    "SUMMARY": "Resumo",
+    "START": "Iniciar",
+    "DUE": "Data de vencimento",
+    "DESCRIPTION": "Descrição",
+    "STATUS": "Estado",
+    "LOCATION": "Localização",
+    "LABELS": "Etiquetas"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDav: Calendário \"{{calendarName}}\" não encontrado",
+    "CALENDAR_READ_ONLY": "CalDav: o calendário \"{{calendarName}}\" é somente leitura"
+  }
+}

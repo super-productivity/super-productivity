@@ -580,6 +580,7 @@ describe('AddTasksForTomorrowService', () => {
           deadlineWithTime: null,
           parentId: null,
           subTaskIds: [],
+          tagIds: [],
         },
       });
       const dispatchSpy = spyOn(store, 'dispatch');
