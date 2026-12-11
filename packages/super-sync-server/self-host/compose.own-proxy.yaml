@@ -1,0 +1,30 @@
+# Runs the self-host stack behind a reverse proxy you already operate (nginx,
+# Traefik, Caddy, HAProxy, ...) instead of the bundled Caddy. Use it on top of
+# compose.yaml, for example with these two lines in a `.env` next to both files:
+#
+#   COMPOSE_FILE=compose.yaml:compose.own-proxy.yaml
+#   PUBLIC_URL=https://sync.example.com
+#
+# PUBLIC_URL is the https:// address your proxy serves SuperSync on. Nothing else
+# is required. SuperSync then listens on 127.0.0.1:1900 (SUPERSYNC_PORT) in plain
+# HTTP, for your proxy only. Your proxy must keep query strings and the Referer
+# header out of its logs: released apps still put a 365-day sync token into the
+# WebSocket URL (`/api/sync/ws?token=...`). Recipes are in ./proxies and in the
+# server README ("Behind your own reverse proxy").
+
+services:
+  # Not started in this mode. The profile is never enabled by the stack, so
+  # `docker compose up -d` leaves the bundled Caddy out. Stop a Caddy that an
+  # earlier run started with `docker compose stop caddy`.
+  caddy:
+    profiles: ['bundled-proxy']
+
+  supersync:
+    environment:
+      - PUBLIC_URL=${PUBLIC_URL:?Set PUBLIC_URL to the https:// address your reverse proxy serves SuperSync on}
+    ports:
+      # Loopback only by default: plain HTTP must not reach the network, and a
+      # client that bypasses the proxy could otherwise set X-Forwarded-For itself.
+      # If your proxy runs on another machine, set SUPERSYNC_BIND to this host's
+      # address on the link to it and TRUST_PROXY to the proxy's IP address.
+      - '${SUPERSYNC_BIND:-127.0.0.1}:${SUPERSYNC_PORT:-1900}:1900'

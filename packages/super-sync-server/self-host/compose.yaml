@@ -9,6 +9,7 @@
 # home-network name or IP address (nas.lan, 192.168.1.20) gets one from this
 # server's own CA, whose root each device trusts once via http://<domain>/ca. Settings can also go in a `.env` file next to this
 # one. Requires Docker Compose 2.23.1 or newer (for the inline Caddyfile).
+# Already running a reverse proxy on 80/443? Use compose.own-proxy.yaml with it.
 #
 # Secrets are generated on first start and kept in the stack's volumes:
 # - the Postgres password in `db-secrets` (written by the one-shot `secrets`

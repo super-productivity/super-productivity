@@ -418,6 +418,85 @@ On ports other than 80/443, add the port to the page's address
 address to HTTPS on the same port, which fails; use `https://nas.lan:8443/ca`
 then.
 
+#### Behind your own reverse proxy
+
+If ports 80/443 already belong to a proxy you run (nginx, Nginx Proxy Manager,
+Traefik, Caddy, HAProxy), leave out the bundled Caddy with
+[`self-host/compose.own-proxy.yaml`](./self-host/compose.own-proxy.yaml). Put
+both files in one directory and add a `.env` next to them:
+
+```bash
+COMPOSE_FILE=compose.yaml:compose.own-proxy.yaml
+PUBLIC_URL=https://sync.example.com
+```
+
+`PUBLIC_URL` is required: it is the address your proxy serves, and passkeys are
+bound to its host name. SuperSync then listens in plain HTTP on
+`127.0.0.1:1900` only (change the port with `SUPERSYNC_PORT`). Your proxy
+handles HTTPS. If you used the bundled Caddy before, run
+`docker compose stop caddy` once.
+
+A proxy in a container can't reach `127.0.0.1:1900` unless it uses host
+networking. Otherwise attach SuperSync to the proxy's Docker network and use
+`supersync:1900` as the upstream, as the Traefik recipe below does.
+
+**Your proxy must keep query strings and the `Referer` header out of its
+logs.** Released apps open the live-update WebSocket as
+`/api/sync/ws?token=<JWT>`, and that token gives full sync access for 365 days.
+Newer apps send a 30-second, single-use ticket there instead, but older apps
+stay in use for a long time. Most proxies log the full URL by default (nginx's
+`combined` format, Nginx Proxy Manager, HAProxy's `httplog`, Traefik's access
+log once turned on), so a default setup writes year-long tokens to disk. The
+bundled Caddy has always replaced the query string in its logs (#8343).
+
+Tested recipes, in [`self-host/proxies/`](./self-host/proxies/):
+
+| Proxy                                                        | Keeps tokens out of logs with                                                                                                                                                                                             |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [nginx](./self-host/proxies/nginx.conf)                      | A `log_format` with `$uri` (path without query) instead of `$request`, and no `$http_referer`. `error_log … crit` on `location = /api/sync/ws`: otherwise nginx's error log quotes the whole URL when the server is down. |
+| [Traefik](./self-host/proxies/traefik.compose.yaml) (labels) | `--accesslog.fields.names.RequestPath=drop` and `--accesslog.fields.headers.defaultmode=drop`. Traefik has no field for the path without the query, so the path is dropped too.                                           |
+| [Caddy](./self-host/proxies/Caddyfile)                       | `format filter` with `request>uri regexp "[?].*$" "?REDACTED"` and `request>headers>Referer delete`, in the site's `log` and in the global `log default` (proxy errors).                                                  |
+| [HAProxy](./self-host/proxies/haproxy.cfg)                   | A `log-format` with `%HM %HPO %HV` (path without query) instead of `%r`, and no captured headers.                                                                                                                         |
+
+Each recipe also:
+
+- **proxies WebSocket upgrades** on `/api/sync/ws` (nginx needs the
+  `Upgrade`/`Connection` headers; the others do it by themselves);
+- **waits 85 seconds for a response**, longer than the server's own
+  80-second request limit (with nginx's default of 60 seconds, a slow snapshot
+  or import ends in a 504). Open WebSockets get a ping every 30 seconds;
+- **lets 20 MB requests through**, the server's limit (nginx:
+  `client_max_body_size 20m`);
+- **overwrites `X-Forwarded-For`** with the connecting address instead of
+  appending to it. The server takes the client IP for its rate limits from this
+  header.
+
+The server sends its own security headers (Content-Security-Policy with
+`frame-ancestors 'none'`, HSTS, `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: no-referrer`), so the proxy doesn't need to add any.
+
+**Nginx Proxy Manager** logs every proxy host in a fixed format with the full
+URL and the `Referer`. Turn on _Websockets Support_ for the host and put this in
+its _Advanced_ tab (not tested):
+
+```nginx
+access_log off;
+client_max_body_size 20m;
+proxy_read_timeout 85s;
+proxy_send_timeout 85s;
+```
+
+**Client IP and `TRUST_PROXY`.** The server trusts `X-Forwarded-For` only
+from loopback and private addresses by default (`TRUST_PROXY`). That covers a
+proxy on the same host, which reaches SuperSync through Docker's bridge, and a
+proxy container on a shared Docker network, as in the Traefik recipe. If your
+proxy runs on another machine, set `SUPERSYNC_BIND` to this host's address on
+the link to it and `TRUST_PROXY` to the proxy's IP address. Otherwise any
+device on your network could reach SuperSync directly and choose its own IP
+for the rate limits. Plain HTTP, tokens included, then crosses that link, so
+keep it to a network you trust. A proxy on a Tailscale (CGNAT `100.64.0.0/10`)
+address is not trusted by default; set `TRUST_PROXY` to its address.
+
 ### Manual Setup (Development)
 
 ```bash

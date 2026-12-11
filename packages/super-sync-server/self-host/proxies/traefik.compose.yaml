@@ -1,0 +1,41 @@
+# Traefik (Docker provider) in front of the SuperSync self-host stack. Use it on
+# top of compose.yaml and compose.own-proxy.yaml, e.g. in `.env`:
+#
+#   COMPOSE_FILE=compose.yaml:compose.own-proxy.yaml:traefik.compose.yaml
+#   PUBLIC_URL=https://sync.example.com
+#   SUPERSYNC_DOMAIN=sync.example.com
+#
+# It joins SuperSync to the Docker network your Traefik already uses
+# (TRAEFIK_NETWORK, default `traefik`) and routes SUPERSYNC_DOMAIN to it.
+# Adjust the entrypoint and certificate resolver names to your Traefik.
+#
+# Traefik writes no access log unless you turn it on. If you do, add these
+# to its static configuration, because released apps open the WebSocket as
+# /api/sync/ws?token=<JWT>, a token that gives full sync access for 365 days:
+#
+#   --accesslog.fields.names.RequestPath=drop       # path and query string
+#   --accesslog.fields.headers.defaultmode=drop     # Referer and all other headers
+#
+# Traefik has no field for the path without its query, so the path goes too.
+# The default `common` format then shows "-" for it; ServiceURL, RouterName,
+# status and timing stay. Don't send traces (--tracing) to a backend you
+# keep: their spans carry the full URL. WebSocket upgrades and timeouts need
+# no settings: Traefik waits for the server's 80 s request limit by default.
+
+services:
+  supersync:
+    networks:
+      - internal
+      - traefik
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
+      - traefik.http.routers.supersync.rule=Host(`${SUPERSYNC_DOMAIN:?Set SUPERSYNC_DOMAIN to the host name in PUBLIC_URL}`)
+      - traefik.http.routers.supersync.entrypoints=websecure
+      - traefik.http.routers.supersync.tls.certresolver=letsencrypt
+      - traefik.http.services.supersync.loadbalancer.server.port=1900
+
+networks:
+  traefik:
+    name: ${TRAEFIK_NETWORK:-traefik}
+    external: true
