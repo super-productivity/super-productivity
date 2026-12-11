@@ -28,8 +28,9 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 
 /**
- * Home screen widget listing Today's tasks, or the open tasks of one project picked
- * per widget instance (#9518; a task checked there stays listed for five seconds),
+ * Home screen widget listing Today's tasks, or the open tasks of one project (#9518),
+ * tag or the Overdue list picked per widget instance (a task checked there stays
+ * listed for five seconds),
  * from the `widget_data` KeyValStore snapshot pushed
  * by Angular. Checkbox taps enqueue the task ID in [WidgetDoneQueue]; Angular
  * drains the queue (instantly via the local drain broadcast when alive, otherwise
@@ -95,8 +96,8 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                     queueProjectToOpen(context, projectId)
                 }
                 try {
-                    // A project row is opened through the queued entry above; a
-                    // Today row opens Today, not whatever the start page is.
+                    // A project or tag row is opened through the queued entry above;
+                    // a Today or Overdue row opens Today, not whatever the start page is.
                     context.startActivity(
                         if (projectId != null) openAppIntent(context) else openTodayIntent(context)
                     )
@@ -162,6 +163,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         const val EXTRA_TASK_ID = "WIDGET_TASK_ID"
         const val EXTRA_SET_DONE = "WIDGET_SET_DONE"
         const val EXTRA_OPEN_APP = "WIDGET_OPEN_APP"
+        /** A project id or tag key ([WidgetSource.openKey]); the name predates tags. */
         const val EXTRA_OPEN_PROJECT_ID = "WIDGET_OPEN_PROJECT_ID"
         private const val ACTION_DONE_GRACE_REFRESH =
             "com.superproductivity.superproductivity.WIDGET_DONE_GRACE_REFRESH"
@@ -293,7 +295,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
          * Re-renders the widgets once a row checked on a project widget has had its
          * [WidgetData.PROJECT_DONE_TASK_GRACE_MS], so the row goes even if the app
          * never pushes again. One alarm per task keeps each tap's own deadline; an
-         * undo cancels it. Nothing is scheduled while no widget shows a project:
+         * undo cancels it. Nothing is scheduled while every widget shows Today:
          * Today keeps its done rows, so the refresh would change nothing.
          *
          * The non-waking alarm still reaches the provider after process death while
@@ -311,7 +313,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                 return
             }
             val ids = widgetIds(appContext, AppWidgetManager.getInstance(appContext))
-            if (ids.none { selectedProjectId(appContext, it) != null }) {
+            if (ids.none { selectedSource(appContext, it) != null }) {
                 return
             }
             val refreshAtMs = WidgetDoneQueue.peekDoneTapTimes(appContext)[taskId]
@@ -375,26 +377,17 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         ) {
             val snapshot = readSnapshot(context)
             for (appWidgetId in appWidgetIds) {
-                // A selection can outlive its project (deleted, archived or hidden,
-                // possibly on another device): header and list then both fall back
-                // to Today, and the selection is kept so un-hiding restores it.
-                val projectId = selectedProjectId(context, appWidgetId)
-                val projectTitle = projectId?.let { id ->
-                    snapshot.json?.let { json ->
-                        try {
-                            WidgetData.projectTitle(json, id)
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Failed to read selected project for widget header", e)
-                            null
-                        }
-                    }
-                }
+                // A selection can outlive its list (project deleted, archived or
+                // hidden, tag deleted, possibly on another device): header and list
+                // then both fall back to Today, and the selection is kept so
+                // un-hiding restores it.
+                val selected = selectedList(context, appWidgetId, snapshot.json)
                 updateWidget(
                     context,
                     appWidgetManager,
                     appWidgetId,
-                    header = projectTitle ?: snapshot.todayHeader,
-                    projectIdToOpen = projectId.takeIf { projectTitle != null },
+                    header = selected?.second ?: snapshot.todayHeader,
+                    source = selected?.first,
                     currentTask = snapshot.currentTask
                 )
             }
@@ -404,12 +397,41 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widget_task_list)
         }
 
+        /**
+         * The widget's selected list with its header, or null for Today — also when
+         * the snapshot no longer offers that list. Tags read "#title", like in the
+         * app, so a tag and a project of the same name stay apart.
+         */
+        private fun selectedList(
+            context: Context,
+            appWidgetId: Int,
+            json: String?
+        ): Pair<WidgetSource, CharSequence>? {
+            val source = selectedSource(context, appWidgetId) ?: return null
+            if (json == null) {
+                return null
+            }
+            return try {
+                when {
+                    !WidgetData.isAvailable(json, source) -> null
+                    source == WidgetSource.Overdue ->
+                        source to context.getString(R.string.widget_overdue_title)
+                    else -> WidgetData.listTitle(json, source)?.let { title ->
+                        source to if (source is WidgetSource.Tag) "#$title" else title
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to read selected list for widget header", e)
+                null
+            }
+        }
+
         private fun updateWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int,
             header: CharSequence,
-            projectIdToOpen: String?,
+            source: WidgetSource?,
             currentTask: WidgetCurrentTask?
         ) {
             val views = RemoteViews(context.packageName, R.layout.widget_task_list)
@@ -453,22 +475,23 @@ class TaskListWidgetProvider : AppWidgetProvider() {
                 context, 0, openAppIntent(context),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            // Header/empty tap on a Today widget → open Today. Its own identity
+            // Header/empty tap on a Today or Overdue widget → open Today, which
+            // also lists the overdue tasks. Its own identity
             // (action and data differ from the plain open-app intent above).
             val openTodayPendingIntent = PendingIntent.getActivity(
                 context, 0, openTodayIntent(context),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            // Header/empty tap on a project widget → open that project. Still a direct
-            // activity PendingIntent (background-activity-launch restrictions do not
-            // apply); the per-widget data Uri and request code keep one widget's
-            // project extra from overwriting another's under FLAG_UPDATE_CURRENT.
-            val openSourcePendingIntent = projectIdToOpen?.let { projectId ->
+            // Header/empty tap on a project or tag widget → open that list. Still a
+            // direct activity PendingIntent (background-activity-launch restrictions
+            // do not apply); the per-widget data Uri and request code keep one
+            // widget's extra from overwriting another's under FLAG_UPDATE_CURRENT.
+            val openSourcePendingIntent = WidgetSource.openKey(source)?.let { listKey ->
                 PendingIntent.getActivity(
                     context,
                     appWidgetId,
                     openAppIntent(context).apply {
-                        putExtra(EXTRA_OPEN_PROJECT_ID, projectId)
+                        putExtra(EXTRA_OPEN_PROJECT_ID, listKey)
                         data = Uri.parse("widget-open:$appWidgetId")
                     },
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -479,11 +502,14 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_tracking_row, openAppPendingIntent)
 
             // "+" → quick add dialog; the app itself stays closed. The capture goes
-            // to this widget's project, or to Today. One PendingIntent per widget
+            // to this widget's project, or to Today (also from a tag or Overdue
+            // widget: a capture carries no tag). One PendingIntent per widget
             // (request code), so each keeps its own project extra.
             val quickAddIntent = Intent(context, QuickAddActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                projectIdToOpen?.let { putExtra(QuickAddActivity.EXTRA_PROJECT_ID, it) }
+                (source as? WidgetSource.Project)?.let {
+                    putExtra(QuickAddActivity.EXTRA_PROJECT_ID, it.id)
+                }
             }
             val quickAddPendingIntent = PendingIntent.getActivity(
                 context, appWidgetId, quickAddIntent,
@@ -494,20 +520,22 @@ class TaskListWidgetProvider : AppWidgetProvider() {
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
 
-        fun selectedProjectId(context: Context, appWidgetId: Int): String? =
-            prefs(context).getString(selectionKey(appWidgetId), null)
+        /** The list this widget shows, or null for Today. */
+        fun selectedSource(context: Context, appWidgetId: Int): WidgetSource? =
+            WidgetSource.decode(prefs(context).getString(selectionKey(appWidgetId), null))
 
-        fun setSelectedProjectId(context: Context, appWidgetId: Int, projectId: String?) {
+        fun setSelectedSource(context: Context, appWidgetId: Int, source: WidgetSource?) {
             prefs(context).edit().apply {
-                if (projectId == null) {
+                if (source == null) {
                     remove(selectionKey(appWidgetId))
                 } else {
-                    putString(selectionKey(appWidgetId), projectId)
+                    putString(selectionKey(appWidgetId), WidgetSource.encode(source))
                 }
                 apply()
             }
         }
 
+        /** @param projectId a project id or tag key, see [WidgetSource.openKey]. */
         @Synchronized
         fun queueProjectToOpen(context: Context, projectId: String) {
             // commit (not apply): a row tap queues from a short-lived broadcast.
