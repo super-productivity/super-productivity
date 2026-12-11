@@ -19,6 +19,7 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.superproductivity.superproductivity.App
 import com.superproductivity.superproductivity.CapacitorMainActivity
 import com.superproductivity.superproductivity.R
+import java.util.concurrent.Executors
 
 /**
  * Home screen widget listing Today's tasks, or the open tasks of one project picked
@@ -35,7 +36,9 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        updateAll(context, appWidgetManager, appWidgetIds)
+        enqueueRefresh(context) {
+            updateAll(it, appWidgetManager, appWidgetIds)
+        }
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -233,18 +236,46 @@ class TaskListWidgetProvider : AppWidgetProvider() {
          * the system has dropped (an app upgrade clears them explicitly).
          */
         fun refreshAll(context: Context) {
-            val appWidgetManager = AppWidgetManager.getInstance(context)
-            val ids = widgetIds(context, appWidgetManager)
-            // Every push reaches here; without a widget there is nothing to read for.
-            if (ids.isEmpty()) {
-                return
+            enqueueRefresh(context) { appContext ->
+                val appWidgetManager = AppWidgetManager.getInstance(appContext)
+                val ids = widgetIds(appContext, appWidgetManager)
+                // Every push reaches here; without a widget there is nothing to read for.
+                if (ids.isNotEmpty()) {
+                    updateAll(appContext, appWidgetManager, ids)
+                }
             }
-            updateAll(context, appWidgetManager, ids)
         }
 
         /** Re-renders one widget, e.g. after its project was picked. */
         fun refresh(context: Context, appWidgetId: Int) {
-            updateAll(context, AppWidgetManager.getInstance(context), intArrayOf(appWidgetId))
+            enqueueRefresh(context) { appContext ->
+                updateAll(appContext, AppWidgetManager.getInstance(appContext), intArrayOf(appWidgetId))
+            }
+        }
+
+        /**
+         * One thread, so refreshes land in call order: an older snapshot still in
+         * flight never overwrites a newer one.
+         */
+        private val refreshExecutor = Executors.newSingleThreadExecutor()
+
+        /**
+         * Runs a render off the caller's thread. Each render reads the snapshot and
+         * makes binder calls to system_server, which Play vitals caught stalling the
+         * main thread inside the APPWIDGET_UPDATE broadcast (ANR). No goAsync(): it
+         * would not extend the broadcast timeout, so a stalled system_server would
+         * still ANR (see BootReceiver). Without it a process killed right after the
+         * broadcast can lose one redraw; the next push or update redraws.
+         */
+        private fun enqueueRefresh(context: Context, render: (Context) -> Unit) {
+            val appContext = context.applicationContext
+            refreshExecutor.execute {
+                try {
+                    render(appContext)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to refresh widget", e)
+                }
+            }
         }
 
         /**
