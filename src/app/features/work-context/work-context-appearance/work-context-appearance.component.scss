@@ -9,14 +9,16 @@
   gap: var(--s-half);
 }
 
-.title {
+// `:host h2/h3` outranks the global heading rules in page.scss, whose
+// :not() chain gives them (0,3,0) specificity despite the :where() wrapper.
+:host h2.title {
   flex: 1;
   margin: 0;
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
 }
 
-.label {
+:host h3.label {
   margin: var(--s2) 0 var(--s);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);

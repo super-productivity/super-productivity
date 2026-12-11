@@ -151,10 +151,7 @@ export class WorkContextAppearanceComponent {
   }));
 
   constructor() {
-    const { backgroundImageDark, backgroundImageLight } = this._snapshot.theme;
-    if ((backgroundImageDark || null) !== (backgroundImageLight || null)) {
-      this.imageTarget.set(this._globalThemeService.isDarkTheme() ? 'dark' : 'light');
-    }
+    this.imageTarget.set(this._openingTarget());
 
     effect((onCleanup) => {
       const img = this.image();
@@ -232,7 +229,10 @@ export class WorkContextAppearanceComponent {
     const t = this.theme();
     const img = this.image() || t.backgroundImageLight || t.backgroundImageDark || null;
     this.imageTarget.set('both');
-    this._writeImage(img);
+    // Without any photo there is nothing to merge; skip the no-op write.
+    if (this.hasAnyImage()) {
+      this._writeImage(img);
+    }
   }
 
   // Bound to the native change event (release or key press), not valueChange,
@@ -251,12 +251,22 @@ export class WorkContextAppearanceComponent {
 
   reset(): void {
     this._write(this._snapshot.theme, this._snapshot.tagColor ?? null);
+    this.imageTarget.set(this._openingTarget());
     this.hasEdited.set(false);
   }
 
   close(): void {
     this._dialogRef?.close();
     this._sheetRef?.dismiss();
+  }
+
+  /** Split per mode only when the stored photos differ, showing the current mode. */
+  private _openingTarget(): ImageTarget {
+    const { backgroundImageDark, backgroundImageLight } = this._snapshot.theme;
+    if ((backgroundImageDark || null) === (backgroundImageLight || null)) {
+      return 'both';
+    }
+    return this._globalThemeService.isDarkTheme() ? 'dark' : 'light';
   }
 
   /** Ignores a cancelled or failed pick (null). */

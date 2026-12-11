@@ -165,6 +165,28 @@ describe('WorkContextAppearanceComponent', () => {
     expect(component.imageTarget()).toBe('light');
   });
 
+  it('should restore one photo for both modes when Reset undoes a split', async () => {
+    setup(project(), true);
+    imageSource.pickFromUnsplash.and.resolveTo('https://example.com/a.jpg');
+    component.editImageFor('dark');
+    await component.pickFromUnsplash();
+
+    component.reset();
+
+    expect(component.imageTarget()).toBe('both');
+  });
+
+  it('should offer one photo for both modes after removing the split photos', () => {
+    setup(project(), true);
+    component.editImageFor('dark');
+    fixture.detectChanges();
+
+    const labels = Array.from(
+      fixture.nativeElement.querySelectorAll('button.mode-link') as NodeListOf<Element>,
+    ).map((b) => b.textContent?.trim());
+    expect(labels).toEqual(['F.PROJECT.FORM_THEME.BTN_SAME_IMAGE']);
+  });
+
   it('should leave the theme alone when a pick is cancelled', async () => {
     setup(project(), true);
     imageSource.pickFromUnsplash.and.resolveTo(null);

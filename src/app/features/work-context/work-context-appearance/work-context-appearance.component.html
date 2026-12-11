@@ -150,24 +150,25 @@
     </mat-slider>
     <span class="value">{{ blur() }}px</span>
   </label>
+}
 
-  @if (imageTarget() === 'both') {
-    <button
-      mat-button
-      type="button"
-      class="mode-link"
-      (click)="editImageFor('dark')"
-    >
-      {{ T.F.PROJECT.FORM_THEME.BTN_SEPARATE_DARK_IMAGE | translate }}
-    </button>
-  } @else {
-    <button
-      mat-button
-      type="button"
-      class="mode-link"
-      (click)="useSameImage()"
-    >
-      {{ T.F.PROJECT.FORM_THEME.BTN_SAME_IMAGE | translate }}
-    </button>
-  }
+<!-- Split mode keeps its way back even after both photos are removed. -->
+@if (imageTarget() !== 'both') {
+  <button
+    mat-button
+    type="button"
+    class="mode-link"
+    (click)="useSameImage()"
+  >
+    {{ T.F.PROJECT.FORM_THEME.BTN_SAME_IMAGE | translate }}
+  </button>
+} @else if (hasAnyImage()) {
+  <button
+    mat-button
+    type="button"
+    class="mode-link"
+    (click)="editImageFor('dark')"
+  >
+    {{ T.F.PROJECT.FORM_THEME.BTN_SEPARATE_DARK_IMAGE | translate }}
+  </button>
 }
