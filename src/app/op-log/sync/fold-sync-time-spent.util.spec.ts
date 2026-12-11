@@ -84,6 +84,55 @@ describe('incoming fields beside a source non-time snapshot', () => {
       expect(batches).toEqual([{ source: 'local', ops: [written] }]);
     });
   }
+
+  it('still overlays incoming plain fields when a non-conflicting time delta shares the task (#12280)', async () => {
+    const snapshot: Operation = preserveTaskSnapshotTime(
+      {
+        ...deltaOp({}),
+        id: 'source',
+        payload: {
+          entityChanges: [],
+          lwwUpdateMode: 'replace',
+          actionPayload: {
+            ...DEFAULT_TASK,
+            id: 'task-1',
+            projectId: '',
+            title: 'winner',
+            notes: undefined,
+          },
+        },
+      },
+      {
+        entityType: 'TASK',
+        entityId: 'task-1',
+        localOps: [deltaOp({})],
+        remoteOps: [deltaOp({})],
+      },
+    );
+    const incomingNotes: Operation = {
+      ...deltaOp({}),
+      id: 'notes',
+      actionType: ActionType.TASK_SHARED_UPDATE,
+      payload: { task: { id: 'task-1', changes: { notes: 'A1' } } },
+    };
+    const incomingDelta = deltaOp({ taskId: 'task-1', date: DAY, duration: 3000 });
+    const { batches } = await buildTimeAwareResolutionBatches({
+      unappliedRemoteLosers: [],
+      compensatedRemoteOps: [],
+      newLocalWinOps: [snapshot],
+      remoteWinsOps: [],
+      localMultiReconciliationOps: [],
+      nonConflictingOps: [incomingNotes, incomingDelta],
+      getTask: async () => undefined,
+    });
+    const [written] = batches.flatMap((batch) => batch.ops);
+    const payload = written.payload as {
+      actionPayload: Record<string, unknown>;
+      clearedFields: string[];
+    };
+    expect(payload.actionPayload['notes']).toBe('A1');
+    expect(payload.clearedFields).not.toContain('notes');
+  });
 });
 
 describe('foldSyncTimeSpentDeltas', () => {
@@ -570,6 +619,66 @@ describe('buildTimeAwareResolutionBatches: field-patch re-sends (#10422)', () =>
       { ids: ['resend'], source: 'local', pendingApply: false },
     ]);
     expect(precedingOps).toEqual([first, concurrent, later]);
+  });
+
+  it('keeps an unfolded op dominating a winner kept after localWins after that winner (#12280)', async () => {
+    const localWin: Operation = {
+      ...taskOp('local-win', { A: 2, C: 2 }, 'task-1', 'C'),
+      actionType: '[TASK] LWW Update' as ActionType,
+      payload: {
+        actionPayload: { id: 'task-1', title: 'C', timeSpent: 0, timeSpentOnDay: {} },
+        entityChanges: [],
+        lwwUpdateMode: 'replace',
+      },
+    };
+    const remoteWinner = taskOp('remote-winner', { A: 2, B: 2 }, 'task-1', 'B');
+    const dominatingPatch: Operation = {
+      ...taskOp('dominating-patch', { A: 3, B: 2 }, 'task-1', 'A'),
+      actionType: '[TASK] LWW Update' as ActionType,
+      payload: {
+        actionPayload: { id: 'task-1', title: 'A28' },
+        entityChanges: [],
+        lwwUpdateMode: 'patch',
+      },
+    };
+    // Another task's folded time op later in nonConflictingOps hoists dominatingPatch into ordered.
+    const otherLocalWin: Operation = {
+      ...taskOp('other-win', { C: 3 }, 'task-2', 'C'),
+      actionType: '[TASK] LWW Update' as ActionType,
+      payload: {
+        actionPayload: { id: 'task-2', title: 'T2', timeSpent: 0, timeSpentOnDay: {} },
+        entityChanges: [],
+        lwwUpdateMode: 'replace',
+      },
+    };
+    const otherDelta: Operation = {
+      ...deltaOp({ taskId: 'task-2', date: DAY, duration: 1000 }),
+      id: 'other-delta',
+      entityId: 'task-2',
+      vectorClock: { B: 3 },
+    };
+
+    const { batches, precedingOps } = await buildTimeAwareResolutionBatches({
+      unappliedRemoteLosers: [],
+      compensatedRemoteOps: [],
+      newLocalWinOps: [localWin, otherLocalWin],
+      remoteWinsOps: [remoteWinner],
+      localMultiReconciliationOps: [],
+      nonConflictingOps: [dominatingPatch, otherDelta],
+      getTask: async (id) =>
+        id === 'task-2'
+          ? { ...DEFAULT_TASK, id: 'task-2', timeSpent: 0, timeSpentOnDay: {} }
+          : { ...DEFAULT_TASK, id: 'task-1', timeSpent: 0, timeSpentOnDay: {} },
+    });
+
+    const flatIds = batches.flatMap(({ ops }) => ops.map(({ id }) => id));
+    expect(flatIds.indexOf('remote-winner')).toBeGreaterThan(
+      flatIds.indexOf('local-win'),
+    );
+    expect(flatIds.indexOf('dominating-patch')).toBeGreaterThan(
+      flatIds.indexOf('remote-winner'),
+    );
+    expect(precedingOps.map(({ id }) => id)).toEqual(['dominating-patch', 'other-delta']);
   });
 
   it('leaves the incoming batch alone without re-sends', async () => {
