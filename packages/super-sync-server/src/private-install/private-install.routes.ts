@@ -101,8 +101,12 @@ const signedIn = (account: CreatedAccount) => ({
  * runs the server.
  */
 export const announceOwnerSetup = async (publicUrl: string): Promise<void> => {
-  if (!(await isOwnerSetupOpen())) {
+  const ownerId = await getOwnerId();
+  if (ownerId !== null) {
     clearSetupCode();
+    // The owner is derived (oldest verified account): say which one, so an
+    // operator notices when deleting an account moved it.
+    Logger.info(`Owner account: ID ${ownerId} (the oldest account; it can invite)`);
     return;
   }
   const code = issueSetupCode();

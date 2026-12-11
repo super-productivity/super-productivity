@@ -854,6 +854,12 @@ describe('Passkey Authentication', () => {
       expect(result.email).toBe(testEmail);
       expect(result.options).toBeDefined();
       expect(result.options.challenge).toBe(testChallenge);
+      // Login only finds discoverable credentials, so recovery must create one.
+      expect(simplewebauthn.generateRegistrationOptions).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          authenticatorSelection: expect.objectContaining({ residentKey: 'required' }),
+        }),
+      );
     });
 
     it('should reject recovery options with invalid token', async () => {

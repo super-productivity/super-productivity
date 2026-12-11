@@ -256,6 +256,10 @@ describe('server without SMTP: owner setup and invites (real routes and SQL)', (
       warn.mockClear();
       await announceOwnerSetup(PUBLIC_URL);
       expect(warn).not.toHaveBeenCalled();
+      const info = vi.spyOn(Logger, 'info').mockImplementation(() => undefined);
+      await announceOwnerSetup(PUBLIC_URL);
+      expect(String(info.mock.calls.at(-1)?.[0])).toMatch(/^Owner account: ID \d+ /);
+      info.mockRestore();
       warn.mockRestore();
     });
   });

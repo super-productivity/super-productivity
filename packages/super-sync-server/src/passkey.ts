@@ -601,7 +601,9 @@ export const getRecoveryRegistrationOptions = async (
     // Don't exclude existing passkeys - we're replacing them
     excludeCredentials: [],
     authenticatorSelection: {
-      residentKey: 'preferred',
+      // Login finds the account by a discoverable credential only (no
+      // allowCredentials), so a non-resident replacement could never log in.
+      residentKey: 'required',
       userVerification: 'preferred',
     },
     attestationType: 'none',
