@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
-import { MatIconButton } from '@angular/material/button';
 import { TranslatePipe } from '@ngx-translate/core';
 import { InlineInputComponent } from '../../../ui/inline-input/inline-input.component';
 import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
@@ -25,22 +24,18 @@ import { T } from '../../../t.const';
     '[attr.tabindex]': 'rowAnchorId() ? 0 : null',
   },
   /* eslint-enable @typescript-eslint/naming-convention */
-  imports: [MatIcon, MatIconButton, TranslatePipe, InlineInputComponent, MsToStringPipe],
+  imports: [MatIcon, TranslatePipe, InlineInputComponent, MsToStringPipe],
 })
 export class WorklogTaskRowComponent {
   readonly entry = input.required<WorklogDataForDay>();
   readonly dateStr = input.required<string>();
   // optional project color dot (only shown for the combined "Today" list)
   readonly projectColor = input<{ title: string; color: string } | null>(null);
-  // whether to render the trailing actions column (and thus a restore button)
-  readonly hasActionsColumn = input<boolean>(false);
-  readonly canRestore = input<boolean>(false);
   readonly showRepeatIcon = input<boolean>(true);
   // when set, renders the `t-<taskId>` scroll anchor used by deep-links
   readonly rowAnchorId = input<string | null>(null);
 
   readonly taskClick = output<Task>();
-  readonly restore = output<Task>();
   readonly timeChange = output<number | string>();
 
   T: typeof T = T;

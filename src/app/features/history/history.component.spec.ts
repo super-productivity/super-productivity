@@ -1,11 +1,6 @@
 import { ChangeDetectorRef, signal } from '@angular/core';
-import {
-  ComponentFixture,
-  fakeAsync,
-  flushMicrotasks,
-  TestBed,
-} from '@angular/core/testing';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { By } from '@angular/platform-browser';
 import { MatDialog } from '@angular/material/dialog';
@@ -29,7 +24,6 @@ import { selectAllProjectColorsAndTitles } from '../project/store/project.select
 import { mapArchiveToWorklog } from '../worklog/util/map-archive-to-worklog';
 import { DateService } from '../../core/date/date.service';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
-import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { DialogWorklogExportComponent } from '../worklog/dialog-worklog-export/dialog-worklog-export.component';
 import { selectLocalizationConfig } from '../config/store/global-config.reducer';
 import { LocalizationConfig } from '../config/global-config.model';
@@ -38,7 +32,6 @@ import { DateTimeLocales } from '../../core/locale.constants';
 describe('HistoryComponent', () => {
   let fixture: ComponentFixture<HistoryComponent>;
   let matDialogSpy: jasmine.SpyObj<MatDialog>;
-  let routerSpy: jasmine.SpyObj<Router>;
   let taskArchiveServiceSpy: jasmine.SpyObj<TaskArchiveService>;
   let dateServiceSpy: jasmine.SpyObj<DateService>;
   let store: Store;
@@ -81,7 +74,6 @@ describe('HistoryComponent', () => {
       worklogData$,
     });
     matDialogSpy = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
-    routerSpy = jasmine.createSpyObj<Router>('Router', ['navigate']);
     taskArchiveServiceSpy = jasmine.createSpyObj<TaskArchiveService>(
       'TaskArchiveService',
       ['load'],
@@ -115,7 +107,6 @@ describe('HistoryComponent', () => {
         provideNoopAnimations(),
         { provide: ActivatedRoute, useValue: activatedRouteSpy },
         { provide: MatDialog, useValue: matDialogSpy },
-        { provide: Router, useValue: routerSpy },
         { provide: TaskArchiveService, useValue: taskArchiveServiceSpy },
         { provide: TaskService, useValue: {} },
         { provide: DateService, useValue: dateServiceSpy },
@@ -455,112 +446,6 @@ describe('HistoryComponent', () => {
 
     expect(matDialogSpy.open).not.toHaveBeenCalled();
   });
-
-  it('explicitly restores the archived hierarchy to Today once', fakeAsync(() => {
-    const subTask1 = {
-      ...createTaskForDate('2026-01-05', 60000, true, 'subtask1'),
-      parentId: 'parent',
-      dueDay: '2025-12-30',
-      dueWithTime: new Date('2025-12-30T10:00:00Z').getTime(),
-      remindAt: new Date('2025-12-30T09:55:00Z').getTime(),
-    };
-    const subTask2 = {
-      ...createTaskForDate('2026-01-05', 60000, true, 'subtask2'),
-      parentId: 'parent',
-    };
-    const parent = {
-      ...createTaskForDate('2026-01-05', 60000, true, 'parent'),
-      dueWithTime: new Date('2025-12-30T12:00:00Z').getTime(),
-      remindAt: new Date('2025-12-30T12:00:00Z').getTime(),
-      subTaskIds: [subTask1.id, subTask2.id],
-    };
-    matDialogSpy.open.and.returnValue({
-      afterClosed: () => of(true),
-    } as ReturnType<MatDialog['open']>);
-    taskArchiveServiceSpy.load.and.resolveTo({
-      ids: [parent.id, subTask1.id, subTask2.id],
-      entities: {
-        [parent.id]: parent,
-        [subTask1.id]: subTask1,
-        [subTask2.id]: subTask2,
-      },
-    });
-
-    fixture.componentInstance.restoreTask(parent);
-    flushMicrotasks();
-
-    expect(store.dispatch).toHaveBeenCalledTimes(1);
-    const action = (store.dispatch as jasmine.Spy).calls.mostRecent()
-      .args[0] as ReturnType<typeof TaskSharedActions.restoreTask>;
-    expect(action.task).toEqual({
-      ...parent,
-      dueDay: '2026-01-05',
-      dueWithTime: undefined,
-      remindAt: undefined,
-    });
-    expect(action.subTasks).toEqual([
-      {
-        ...subTask1,
-        dueDay: undefined,
-        dueWithTime: undefined,
-        remindAt: undefined,
-      },
-      {
-        ...subTask2,
-        dueDay: undefined,
-        dueWithTime: undefined,
-        remindAt: undefined,
-      },
-    ]);
-    expect(action.restoreToToday).toEqual({
-      today: '2026-01-05',
-      startOfNextDayDiffMs: 0,
-    });
-    expect(routerSpy.navigate).toHaveBeenCalledOnceWith(['/active/tasks']);
-  }));
-
-  it('captures the logical Today after the archive load finishes', fakeAsync(() => {
-    const subTask = {
-      ...createTaskForDate('2026-01-05', 60000, true, 'subtask'),
-      parentId: 'parent',
-    };
-    const parent = {
-      ...createTaskForDate('2026-01-05', 60000, true, 'parent'),
-      subTaskIds: [subTask.id],
-    };
-    let resolveArchiveLoad!: (
-      archive: Awaited<ReturnType<TaskArchiveService['load']>>,
-    ) => void;
-    taskArchiveServiceSpy.load.and.returnValue(
-      new Promise((resolve) => {
-        resolveArchiveLoad = resolve;
-      }),
-    );
-    matDialogSpy.open.and.returnValue({
-      afterClosed: () => of(true),
-    } as ReturnType<MatDialog['open']>);
-
-    fixture.componentInstance.restoreTask(parent);
-    flushMicrotasks();
-
-    dateServiceSpy.todayStr.and.returnValue('2026-01-06');
-    dateServiceSpy.getStartOfNextDayDiffMs.and.returnValue(60 * 60 * 1000);
-    resolveArchiveLoad({
-      ids: [parent.id, subTask.id],
-      entities: {
-        [parent.id]: parent,
-        [subTask.id]: subTask,
-      },
-    });
-    flushMicrotasks();
-
-    const action = (store.dispatch as jasmine.Spy).calls.mostRecent()
-      .args[0] as ReturnType<typeof TaskSharedActions.restoreTask>;
-    expect(action.restoreToToday).toEqual({
-      today: '2026-01-06',
-      startOfNextDayDiffMs: 60 * 60 * 1000,
-    });
-  }));
 
   describe('week crossing a month boundary (#9950)', () => {
     // Mon 2026-08-31 – Sun 2026-09-06 is listed under August and September

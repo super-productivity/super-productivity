@@ -142,8 +142,7 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 40px;
-  // the wider right inset puts the chevron over the opened day's restore buttons
-  padding: 0 var(--s4) 0 var(--s);
+  padding: 0 var(--s);
   border: 0;
   border-radius: var(--card-border-radius);
   background: transparent;
@@ -219,7 +218,8 @@
   border-radius: 0;
 
   > table {
-    width: 100%;
+    // the inset lines the task times up with the day's time above them
+    width: calc(100% - var(--s2));
     text-align: left;
     border-collapse: collapse;
 

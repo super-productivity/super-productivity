@@ -124,15 +124,15 @@ test.describe('Worklog', () => {
     await page.keyboard.press('Escape');
     await durationEditor.click();
     await durationInput.fill('30m');
-    // Moving focus to Restore saves the edit on blur. Open its confirmation
-    // in the same turn, while History still displays the old archive row.
-    await worklogRow
-      .locator('td.actions button')
-      .evaluate((button: HTMLButtonElement) => {
-        button.focus();
-        button.click();
-      });
+    // Moving focus to the title saves the edit on blur. Open the details in
+    // the same turn, while History still displays the old archive row, and
+    // restore from there.
+    await worklogRow.locator('td.title button').evaluate((button: HTMLButtonElement) => {
+      button.focus();
+      button.click();
+    });
     await expect(worklogRow.locator('td.worked .value-wrapper')).toHaveText('30m');
+    await page.locator('.e2e-restore-archived-task').click();
     await page.locator('dialog-confirm [e2e="confirmBtn"]').click();
     await expect(taskPage.getUndoneTasks().filter({ hasText: taskName })).toBeVisible();
     await expect(task.locator('.time-val').first()).toHaveText('30m');

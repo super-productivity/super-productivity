@@ -203,7 +203,6 @@
                                     track logEntry.task.id
                                   ) {
                                     <tr
-                                      (restore)="restoreTask($event)"
                                       (taskClick)="viewTaskDetails($event)"
                                       (timeChange)="
                                         updateTimeSpentTodayForTask(
@@ -212,12 +211,8 @@
                                           $event
                                         )
                                       "
-                                      [canRestore]="
-                                        !logEntry.task?.parentId && !logEntry.isNoRestore
-                                      "
                                       [dateStr]="day.dateStr"
                                       [entry]="logEntry"
-                                      [hasActionsColumn]="true"
                                       [projectColor]="projectColorFor(logEntry.task)"
                                       [rowAnchorId]="'t-' + logEntry.task.id"
                                       worklogTaskRow
