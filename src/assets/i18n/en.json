@@ -3337,14 +3337,14 @@
     "ROUND_UP_30M": "Round UP all tasks to 30 minutes",
     "SAVE_AND_GO_HOME": "Finish the day",
     "SAVE_AND_GO_HOME_TOOLTIP": "Move all completed tasks to the archive (you can find them again in History) and optionally sync all data and close the app.",
+    "SEE_WEEK_IN_HISTORY": "See this week in History",
     "START_END": "Start – End",
     "SUMMARY_FOR": "Daily Summary for {{dayStr}}",
     "TASKS_COMPLETED": "Tasks Completed",
     "THIS_WEEK": "This week",
     "TIME_SPENT_AND_ESTIMATE_LABEL": "Time Spent / Estimated",
     "TIME_SPENT_ESTIMATE_TITLE": "Time Spent: Total time spent today. Archived tasks not included. – Time Estimated: Time estimated for tasks worked on today minus the time already spent on them on other days.",
-    "TIME_SPENT_TODAY_BY_TAG": "Time Spent today by Tag",
-    "WEEK": "Week"
+    "TIME_SPENT_TODAY_BY_TAG": "Time Spent today by Tag"
   },
   "PLAINSPACE": {
     "ADD_UNASSIGNED_TASK": "Add unassigned task",
