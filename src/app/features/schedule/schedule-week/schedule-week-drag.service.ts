@@ -576,8 +576,13 @@ export class ScheduleWeekDragService {
     const interactiveElements = elementsAtPoint.filter(
       (el): el is HTMLElement => el instanceof HTMLElement && !this._isPreviewElement(el),
     );
-    const topEl = interactiveElements[0];
     const weekEl = this._gridContainer()?.parentElement;
+    // What shows at the pointer decides: a panel covering part of the grid
+    // hides it. A floating overlay, such as a snackbar, does not, but on a phone
+    // the schedule itself is in an overlay (the bottom sheet).
+    const topEl = interactiveElements.find(
+      (el) => !!weekEl?.contains(el) || !el.closest('.cdk-overlay-container'),
+    );
     this._isScheduleUnderPointer = !!topEl && !!weekEl?.contains(topEl);
     if (!this._isScheduleUnderPointer) {
       // Whatever lies under the pointer, hidden behind it, is no target.

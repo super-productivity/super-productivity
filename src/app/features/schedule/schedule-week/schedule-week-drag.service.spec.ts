@@ -378,6 +378,43 @@ describe('ScheduleWeekDragService', () => {
         }),
       );
     });
+
+    describe('released where something else shows over the grid', () => {
+      let other: HTMLElement;
+
+      afterEach(() => other.remove());
+
+      it('schedules a chip at the time under a snackbar', () => {
+        other = document.createElement('div');
+        other.classList.add('cdk-overlay-container');
+        const snackBar = document.createElement('div');
+        other.appendChild(snackBar);
+        document.body.appendChild(other);
+
+        dragTo(createTrayChipEvent({}), [snackBar, col], { x: 50, y: 126 })();
+
+        expect(dispatchSpy).toHaveBeenCalledOnceWith(
+          jasmine.objectContaining({
+            type: TaskSharedActions.scheduleTaskWithTime.type,
+            dueWithTime: new Date(2026, 0, 5, 10, 0).getTime(),
+          }),
+        );
+      });
+
+      it('leaves a chip in its tray when a panel covers the grid', () => {
+        // the week's hidden part lies under the panel beside it
+        other = document.createElement('div');
+        document.body.appendChild(other);
+
+        const release = dragTo(createTrayChipEvent({}), [other, col], { x: 50, y: 126 });
+
+        expect(service.dragPreviewStyle()).toBeNull();
+
+        release();
+
+        expect(dispatchSpy).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('calendar event drag release', () => {
