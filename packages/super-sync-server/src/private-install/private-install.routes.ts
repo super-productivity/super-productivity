@@ -101,12 +101,16 @@ const signedIn = (account: CreatedAccount) => ({
  * runs the server.
  */
 export const announceOwnerSetup = async (publicUrl: string): Promise<void> => {
-  const ownerId = await getOwnerId();
-  if (ownerId !== null) {
-    clearSetupCode();
-    // The owner is derived (oldest verified account): say which one, so an
-    // operator notices when deleting an account moved it.
-    Logger.info(`Owner account: ID ${ownerId} (the oldest account; it can invite)`);
+  if (!(await setupOpen())) {
+    const ownerId = await getOwnerId();
+    if (ownerId === null) {
+      Logger.warn(
+        'This server has accounts but no owner, so nobody can create invite links. ' +
+          'Make one the owner: node dist/scripts/set-owner.js --id <account id>',
+      );
+    } else {
+      Logger.info(`Owner account: ID ${ownerId}`);
+    }
     return;
   }
   const code = issueSetupCode();
@@ -127,6 +131,29 @@ export const announceOwnerSetup = async (publicUrl: string): Promise<void> => {
   );
 };
 
+/** Setup is open while no account exists; once closed, the code is dead. */
+const setupOpen = async (): Promise<boolean> => {
+  const open = await isOwnerSetupOpen();
+  if (!open) clearSetupCode();
+  return open;
+};
+
+// Wrong codes are logged at most once per window, as a count: one line per
+// attempt would let a guesser push the code out of a rotated `docker logs`.
+const FAILED_SETUP_LOG_WINDOW_MS = 10 * 60 * 1000;
+let failedSetupAttempts = 0;
+let failedSetupLoggedAt = 0;
+const noteFailedSetupAttempt = (now = Date.now()): void => {
+  failedSetupAttempts++;
+  if (now - failedSetupLoggedAt < FAILED_SETUP_LOG_WINDOW_MS) return;
+  Logger.warn(
+    `Owner setup refused: wrong or expired setup code ` +
+      `(${failedSetupAttempts} attempt(s) since the last report)`,
+  );
+  failedSetupAttempts = 0;
+  failedSetupLoggedAt = now;
+};
+
 export interface PrivateInstallRoutesOptions {
   publicUrl: string;
   requireTermsConsent: boolean;
@@ -143,16 +170,15 @@ export const privateInstallRoutes = async (
   });
 
   fastify.get('/setup/status', async () => ({
-    setupRequired: await isOwnerSetupOpen(),
+    setupRequired: await setupOpen(),
   }));
 
   fastify.post('/setup/passkey/options', { config: SETUP_LIMIT }, async (req, reply) => {
     const body = SetupOptionsSchema.safeParse(req.body);
     if (!body.success) return reply.code(400).send(validationError(body.error.issues));
-    if (!(await isOwnerSetupOpen()))
-      return reply.code(409).send({ error: ERRORS.hasOwner });
+    if (!(await setupOpen())) return reply.code(409).send({ error: ERRORS.hasOwner });
     if (!isSetupCodeValid(body.data.code)) {
-      Logger.warn('Owner setup refused: wrong or expired setup code');
+      noteFailedSetupAttempt();
       return reply.code(403).send({ error: ERRORS.setupCode });
     }
     return reply.send(await generateEnrollmentOptions('owner-setup', body.data.name));
@@ -161,8 +187,9 @@ export const privateInstallRoutes = async (
   fastify.post('/setup/passkey/verify', { config: SETUP_LIMIT }, async (req, reply) => {
     const body = SetupVerifySchema.safeParse(req.body);
     if (!body.success) return reply.code(400).send(validationError(body.error.issues));
+    if (!(await setupOpen())) return reply.code(409).send({ error: ERRORS.hasOwner });
     if (!isSetupCodeValid(body.data.code)) {
-      Logger.warn('Owner setup refused: wrong or expired setup code');
+      noteFailedSetupAttempt();
       return reply.code(403).send({ error: ERRORS.setupCode });
     }
     let passkey;
@@ -176,8 +203,8 @@ export const privateInstallRoutes = async (
       return reply.code(400).send({ error: enrollmentError(err) });
     }
     const owner = await createOwnerAccount(body.data.name, passkey);
-    if (!owner) return reply.code(409).send({ error: ERRORS.hasOwner });
     clearSetupCode();
+    if (!owner) return reply.code(409).send({ error: ERRORS.hasOwner });
     Logger.info(`Owner account created (ID: ${owner.userId})`);
     return reply.code(201).send(signedIn(owner));
   });

@@ -33,6 +33,7 @@ import {
   announceOwnerSetup,
   privateInstallRoutes,
 } from './private-install/private-install.routes';
+import { resolvePrivateInstall } from './private-install/private-install-mode';
 import { RETENTION_DAYS } from './sync/sync.types';
 import {
   getWsConnectionService,
@@ -386,19 +387,15 @@ export const createServer = (
     isCaptureEnabled: fullConfig.captureConnectorEnabled,
   });
   const hasOperatorTerms = installOperatorLegalPages(fullConfig.dataDir);
-  const privateInstall = isPrivateInstall(fullConfig);
-  if (privateInstall) {
-    Logger.info(
-      'No SMTP configured: private install. Accounts are created with the owner ' +
-        'setup code and invite links; open registration and email links are off.',
-    );
-  }
-  generateIndexHtml({
-    hasPrivacyPolicy,
-    hasOperatorTerms,
-    dataRegion: fullConfig.dataRegion,
-    privateInstall,
-  });
+  const renderIndex = (privateInstall: boolean): void =>
+    generateIndexHtml({
+      hasPrivacyPolicy,
+      hasOperatorTerms,
+      dataRegion: fullConfig.dataRegion,
+      privateInstall,
+    });
+  // From the config alone; start() re-renders if the database says otherwise.
+  renderIndex(isPrivateInstall(fullConfig));
 
   let fastifyServer: FastifyInstance | undefined;
 
@@ -407,6 +404,9 @@ export const createServer = (
       return fastifyServer;
     },
     start: async (): Promise<string> => {
+      const privateInstall = await resolvePrivateInstall(fullConfig);
+      if (!privateInstall && isPrivateInstall(fullConfig)) renderIndex(false);
+
       fastifyServer = Fastify({
         logger: false, // We use our own logger
         bodyLimit: 20 * 1024 * 1024, // 20MB - needed for large imports

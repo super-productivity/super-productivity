@@ -21,11 +21,19 @@ import {
   announceOwnerSetup,
   privateInstallRoutes,
 } from '../src/private-install/private-install.routes';
-import { clearSetupCode, issueSetupCode } from '../src/private-install/setup-code';
+import {
+  clearSetupCode,
+  isSetupCodeValid,
+  issueSetupCode,
+} from '../src/private-install/setup-code';
 import {
   INVITE_TTL_MS,
+  ACCOUNT_NAME_PATTERN,
   MAX_ACTIVE_INVITES,
+  setOwner,
 } from '../src/private-install/private-install.store';
+import { resolvePrivateInstall } from '../src/private-install/private-install-mode';
+import type { ServerConfig } from '../src/config';
 import { Logger } from '../src/logger';
 import { createCapturePrisma } from './capture-pglite.helper';
 
@@ -195,7 +203,7 @@ describe('server without SMTP: owner setup and invites (real routes and SQL)', (
         name: 'intruder',
         credential: CREDENTIAL,
       });
-      expect(again.statusCode).toBe(403);
+      expect(again.statusCode).toBe(409);
       const users = await db.query('SELECT id FROM users');
       expect(users.rows).toHaveLength(1);
     });
@@ -222,8 +230,9 @@ describe('server without SMTP: owner setup and invites (real routes and SQL)', (
       expect(await verifyToken(owner.token)).toMatchObject({ valid: true });
     });
 
-    it('rejects names that could be an email address', async () => {
-      // '1' would read as a user id in operator tools (the recovery script).
+    it('rejects names that could be an email address or a number', async () => {
+      // A number would read as a user id in operator tools (recover-user and
+      // friends parse with Number(): '1e0' and '0x1' are id 1, the owner).
       for (const name of [
         'me@example.com',
         'a',
@@ -232,10 +241,22 @@ describe('server without SMTP: owner setup and invites (real routes and SQL)', (
         'x'.repeat(33),
         '1',
         '42',
+        '1e0',
+        '2e1',
+        '0x1',
+        '0x1f',
+        '0b11',
+        '0o7',
+        '1abc',
       ]) {
+        expect(ACCOUNT_NAME_PATTERN.test(name)).toBe(false);
+      }
+      // And through the route (it allows 10 tries per IP).
+      for (const name of ['me@example.com', '1e0', '0x1f']) {
         const res = await post('/setup/passkey/options', { code, name });
         expect(res.statusCode).toBe(400);
       }
+      expect(ACCOUNT_NAME_PATTERN.test('a1')).toBe(true);
     });
 
     it('logs the code once at start only while setup is open', async () => {
@@ -258,9 +279,88 @@ describe('server without SMTP: owner setup and invites (real routes and SQL)', (
       expect(warn).not.toHaveBeenCalled();
       const info = vi.spyOn(Logger, 'info').mockImplementation(() => undefined);
       await announceOwnerSetup(PUBLIC_URL);
-      expect(String(info.mock.calls.at(-1)?.[0])).toMatch(/^Owner account: ID \d+ /);
+      expect(String(info.mock.calls.at(-1)?.[0])).toMatch(/^Owner account: ID \d+$/);
       info.mockRestore();
       warn.mockRestore();
+    });
+
+    it('kills a live code as soon as setup is found closed', async () => {
+      await db.query(`INSERT INTO users (email, is_verified) VALUES ('a@b.test', 1)`);
+      expect((await app.inject('/api/setup/status')).json()).toEqual({
+        setupRequired: false,
+      });
+      expect(isSetupCodeValid(code)).toBe(false);
+    });
+
+    it('logs wrong codes as one aggregated line, not one per attempt', async () => {
+      const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => undefined);
+      for (let i = 0; i < 5; i++) {
+        await post('/setup/passkey/options', { code: 'AAAA-AAAA-AAAA', name: 'owner' });
+      }
+      expect(warn.mock.calls.length).toBeLessThanOrEqual(1);
+      warn.mockRestore();
+    });
+  });
+
+  describe('stored owner', () => {
+    it('marks the setup account as owner and promotes nobody when it is deleted', async () => {
+      const owner = await setUp();
+      const friend = (await redeem(await newInvite(owner), 'friend')).json<Account>();
+      const owners = await db.query<{ id: number }>(
+        'SELECT id FROM users WHERE is_owner',
+      );
+      expect(owners.rows).toEqual([{ id: owner.user.id }]);
+
+      await db.query('DELETE FROM users WHERE id = $1', [owner.user.id]);
+      expect((await asUser('POST', '/invites', friend.token)).statusCode).toBe(403);
+      const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => undefined);
+      await announceOwnerSetup(PUBLIC_URL);
+      expect(String(warn.mock.calls[0][0])).toContain('no owner');
+      warn.mockRestore();
+      // Setup stays closed: accounts exist.
+      expect((await app.inject('/api/setup/status')).json()).toEqual({
+        setupRequired: false,
+      });
+
+      expect(await setOwner(friend.user.id)).toBe(true);
+      expect((await asUser('POST', '/invites', friend.token)).statusCode).toBe(201);
+    });
+
+    it('keeps exactly one owner when the operator moves it', async () => {
+      const owner = await setUp();
+      const friend = (await redeem(await newInvite(owner), 'friend')).json<Account>();
+      expect(await setOwner(friend.user.id)).toBe(true);
+      expect((await asUser('POST', '/invites', owner.token)).statusCode).toBe(403);
+      const owners = await db.query<{ id: number }>(
+        'SELECT id FROM users WHERE is_owner',
+      );
+      expect(owners.rows).toEqual([{ id: friend.user.id }]);
+      expect(await setOwner(9999)).toBe(false);
+    });
+  });
+
+  describe('mode', () => {
+    const config = (smtp: boolean) =>
+      ({ smtp: smtp ? { host: 'smtp.test' } : undefined }) as unknown as ServerConfig;
+
+    it('is private without SMTP while no account signs in by email', async () => {
+      expect(await resolvePrivateInstall(config(false))).toBe(true);
+      await db.query(`INSERT INTO users (email, is_verified) VALUES ('owner', 1)`);
+      // Unverified leftovers of failed email sign-ups don't count.
+      await db.query(`INSERT INTO users (email, is_verified) VALUES ('x@y.test', 0)`);
+      expect(await resolvePrivateInstall(config(false))).toBe(true);
+    });
+
+    it('stays in email mode when SMTP is missing but email accounts exist', async () => {
+      await db.query(`INSERT INTO users (email, is_verified) VALUES ('x@y.test', 1)`);
+      const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => undefined);
+      expect(await resolvePrivateInstall(config(false))).toBe(false);
+      expect(String(warn.mock.calls[0][0])).toContain('SMTP_HOST is not set');
+      warn.mockRestore();
+    });
+
+    it('is never private with SMTP', async () => {
+      expect(await resolvePrivateInstall(config(true))).toBe(false);
     });
   });
 
@@ -341,7 +441,19 @@ describe('server without SMTP: owner setup and invites (real routes and SQL)', (
       expect((await asUser('POST', '/invites', owner.token)).statusCode).toBe(409);
     });
 
-    it('accepts a signed-in account name at passkey login', async () => {
+    it('accepts an account name at passkey login here, an email only with SMTP', async () => {
+      const smtpApp = Fastify();
+      await smtpApp.register(apiRoutes, { prefix: '/api', requireTermsConsent: false });
+      await smtpApp.ready();
+      for (const url of ['/api/login/passkey/options', '/api/login/passkey/verify']) {
+        const res = await smtpApp.inject({
+          method: 'POST',
+          url,
+          payload: { email: 'friend', credential: CREDENTIAL },
+        });
+        expect(res.statusCode).toBe(400);
+      }
+      await smtpApp.close();
       const options = await post('/login/passkey/options', { email: 'friend' });
       expect(options.statusCode).toBe(200);
     });

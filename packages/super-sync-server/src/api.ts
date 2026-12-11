@@ -78,20 +78,24 @@ const PasskeyRegisterVerifySchema = z.object({
   r: ConnectRequestIdField,
 });
 
-// An email, or the account name of a server without SMTP (#10591). Passkey login
-// finds the account by credential; this only keys the challenge.
+const PasskeyLoginOptionsSchema = z.object({
+  email: z.string().email('Invalid email format'),
+});
+
+const PasskeyLoginVerifySchema = z.object({
+  email: z.string().email('Invalid email format'),
+  credential: z.object({}).passthrough(), // WebAuthn credential response
+});
+
+// Servers without SMTP (#10591) only: login also takes an account name. Passkey
+// login finds the account by credential; this only keys the challenge.
 const LoginIdentifierSchema = z.union([
   z.string().email('Invalid email format'),
   z.string().trim().toLowerCase().regex(ACCOUNT_NAME_PATTERN),
 ]);
-
-const PasskeyLoginOptionsSchema = z.object({
+const PrivateLoginOptionsSchema = z.object({ email: LoginIdentifierSchema });
+const PrivateLoginVerifySchema = PasskeyLoginVerifySchema.extend({
   email: LoginIdentifierSchema,
-});
-
-const PasskeyLoginVerifySchema = z.object({
-  email: LoginIdentifierSchema,
-  credential: z.object({}).passthrough(), // WebAuthn credential response
 });
 
 const PasskeyRecoveryRequestSchema = z.object({
@@ -406,7 +410,9 @@ export const apiRoutes = async (
     },
     async (req, reply) => {
       try {
-        const parseResult = PasskeyLoginOptionsSchema.safeParse(req.body);
+        const parseResult = (
+          opts.privateInstall ? PrivateLoginOptionsSchema : PasskeyLoginOptionsSchema
+        ).safeParse(req.body);
         if (!parseResult.success) {
           return reply.status(400).send({
             error: 'Validation failed',
@@ -440,7 +446,9 @@ export const apiRoutes = async (
     },
     async (req, reply) => {
       try {
-        const parseResult = PasskeyLoginVerifySchema.safeParse(req.body);
+        const parseResult = (
+          opts.privateInstall ? PrivateLoginVerifySchema : PasskeyLoginVerifySchema
+        ).safeParse(req.body);
         if (!parseResult.success) {
           return reply.status(400).send({
             error: 'Validation failed',

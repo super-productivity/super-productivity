@@ -89,8 +89,10 @@ export interface PrivacyConfig {
 export const isConsentRequired = (config: ServerConfig): boolean => !!config.privacy;
 
 /**
- * A server that sends no email: owner setup code, invite links and passkeys
- * replace email sign-up, magic links and email recovery (#10591).
+ * Whether the config allows a server that sends no email: owner setup code,
+ * invite links and passkeys instead of email sign-up, magic links and email
+ * recovery (#10591). Only the precondition: `resolvePrivateInstall` also keeps
+ * email mode while email accounts exist, so a lost SMTP_HOST fails closed.
  *
  * Derived like `isConsentRequired`: without SMTP no email flow can finish, so
  * there is nothing a separate setting could add. TEST_MODE keeps the email flows

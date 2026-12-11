@@ -15,6 +15,7 @@ import 'dotenv/config';
 import { randomBytes } from 'crypto';
 import { prisma, disconnectDb } from '../src/db';
 import { loadConfigFromEnv } from '../src/config';
+import { parseUserIdArg } from '../src/util/operator-scripts';
 
 const RECOVERY_LINK_TTL_MS = 60 * 60 * 1000;
 
@@ -25,8 +26,8 @@ const findUser = async (
 ): Promise<{ id: number; email: string } | null> => {
   const select = { id: true, email: true };
   if (args[0] === '--id') {
-    const id = Number(args[1]);
-    if (!Number.isInteger(id) || id <= 0) return null;
+    const id = parseUserIdArg(args[1]);
+    if (id === null) return null;
     return prisma.user.findUnique({ where: { id }, select });
   }
   return prisma.user.findUnique({

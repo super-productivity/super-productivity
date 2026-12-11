@@ -23,6 +23,7 @@
     "clear-data": "ts-node scripts/clear-data.ts",
     "recover-user": "ts-node --transpile-only scripts/recover-user.ts",
     "passkey-recovery-link": "ts-node --transpile-only scripts/passkey-recovery-link.ts",
+    "set-owner": "ts-node --transpile-only scripts/set-owner.ts",
     "monitor": "node dist/scripts/monitor.js",
     "monitor:dev": "tsx scripts/monitor.ts",
     "analyze-storage": "node dist/scripts/analyze-storage.js",

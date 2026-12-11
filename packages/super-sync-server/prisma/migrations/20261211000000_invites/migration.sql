@@ -1,5 +1,12 @@
--- Invite links on servers without SMTP (#10591). Only the SHA-256 of the
--- token is stored; redeeming or revoking deletes the row.
+-- Servers without SMTP (#10591): the stored owner flag and invite links.
+-- ADD COLUMN with a constant default is metadata-only (PostgreSQL >= 11), but it
+-- and the foreign key still need a lock on "users": bound the wait so a busy
+-- table fails the deploy fast instead of queueing every login behind it.
+SET LOCAL lock_timeout = '5s';
+
+ALTER TABLE "users" ADD COLUMN "is_owner" BOOLEAN NOT NULL DEFAULT false;
+
+-- Only the SHA-256 of an invite token is stored; redeeming or revoking deletes the row.
 CREATE TABLE "invites" (
   "id" TEXT PRIMARY KEY,
   "token_hash" TEXT NOT NULL,

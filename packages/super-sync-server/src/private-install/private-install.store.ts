@@ -11,18 +11,19 @@ import { getDefaultStorageQuotaBytes } from '../sync/services/storage-quota.serv
  * can never be mistaken for an address because it has no '@'. So email login
  * and recovery cannot reach these accounts, even if SMTP is configured later.
  *
- * The owner is the oldest verified account. Derived, not stored: an install that
- * already has accounts needs no migration, and deleting the owner hands invites
- * to the next account rather than leaving nobody able to create them.
+ * The owner is stored (`users.is_owner`), set at owner setup. Deleting the
+ * owner promotes nobody: the server is then ownerless until the operator runs
+ * scripts/set-owner.ts.
  */
 
 type Tx = Prisma.TransactionClient;
 
 /**
- * Lowercase letters, digits, '.', '_' and '-'; 2 to 32 characters; at least one
- * letter, so a name is never read as a user id; never an '@'.
+ * Starts with a letter, then lowercase letters, digits, '.', '_' and '-'; 2 to
+ * 32 characters; never an '@'. The leading letter keeps a name from ever
+ * parsing as a number (`1e0`, `0x1f`), so operator tools can't read it as an id.
  */
-export const ACCOUNT_NAME_PATTERN = /^(?=[^a-z]*[a-z])[a-z0-9][a-z0-9._-]{1,31}$/;
+export const ACCOUNT_NAME_PATTERN = /^[a-z][a-z0-9._-]{1,31}$/;
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const MAX_ACTIVE_INVITES = 20;
@@ -37,15 +38,41 @@ const OWNER_SETUP_LOCK_KEY = 10591;
 const sha256Hex = (value: string): string =>
   createHash('sha256').update(value, 'utf8').digest('hex');
 
-export const getOwnerId = async (tx: Tx = prisma): Promise<number | null> => {
-  const rows = await tx.$queryRaw<Array<{ id: number }>>`
-    SELECT id FROM users WHERE is_verified = 1 ORDER BY id LIMIT 1`;
+export const getOwnerId = async (): Promise<number | null> => {
+  const rows = await prisma.$queryRaw<Array<{ id: number }>>`
+    SELECT id FROM users WHERE is_owner AND is_verified = 1 LIMIT 1`;
   return rows[0]?.id ?? null;
 };
 
+const hasVerifiedAccount = async (tx: Tx = prisma): Promise<boolean> =>
+  (await tx.$queryRaw<unknown[]>`SELECT 1 FROM users WHERE is_verified = 1 LIMIT 1`)
+    .length > 0;
+
 /** Setup is open until the first account exists. */
 export const isOwnerSetupOpen = async (): Promise<boolean> =>
-  (await getOwnerId()) === null;
+  !(await hasVerifiedAccount());
+
+/**
+ * Whether any active account signs in by email. Such a server stays in email
+ * mode even without SMTP: a lost SMTP_HOST must not close its users' sign-in
+ * routes or hand anyone invite rights.
+ */
+export const hasEmailAccounts = async (): Promise<boolean> =>
+  (
+    await prisma.$queryRaw<unknown[]>`
+      SELECT 1 FROM users WHERE is_verified = 1 AND email LIKE '%@%' LIMIT 1`
+  ).length > 0;
+
+/** Makes `userId` the only owner. False when it is not a verified account. */
+export const setOwner = async (userId: number): Promise<boolean> =>
+  prisma.$transaction(async (tx) => {
+    const target = await tx.$executeRaw`
+      UPDATE users SET is_owner = true WHERE id = ${userId} AND is_verified = 1`;
+    if (target !== 1) return false;
+    await tx.$executeRaw`
+      UPDATE users SET is_owner = false WHERE is_owner AND id <> ${userId}`;
+    return true;
+  });
 
 export const isAccountNameTaken = async (name: string): Promise<boolean> => {
   const rows = await prisma.$queryRaw<Array<{ id: number }>>`
@@ -65,18 +92,28 @@ export class AccountNameTakenError extends Error {
   }
 }
 
-/** A concurrent sign-up took the name between the check and the insert. */
 const isUniqueViolation = (err: unknown): boolean =>
   err instanceof Prisma.PrismaClientKnownRequestError &&
   (err.code === 'P2002' ||
     (err.code === 'P2010' &&
       (err.meta as { code?: string } | undefined)?.code === '23505'));
 
-const withNameConflictMapped = async <T>(run: () => Promise<T>): Promise<T> => {
+/**
+ * A concurrent sign-up took the name between the check and the insert. Only a
+ * unique violation after which the name really exists counts: a clash on any
+ * other constraint (say, a credential id) stays an error.
+ */
+const withNameConflictMapped = async <T>(
+  name: string,
+  run: () => Promise<T>,
+): Promise<T> => {
   try {
     return await run();
   } catch (err) {
-    throw isUniqueViolation(err) ? new AccountNameTakenError() : err;
+    if (isUniqueViolation(err) && (await isAccountNameTaken(name))) {
+      throw new AccountNameTakenError();
+    }
+    throw err;
   }
 };
 
@@ -86,13 +123,14 @@ const insertAccount = async (
   name: string,
   passkey: VerifiedNewPasskey,
   termsAcceptedAt: number | null,
+  isOwner = false,
 ): Promise<CreatedAccount> => {
   const taken = await tx.$queryRaw<Array<{ id: number }>>`
     SELECT id FROM users WHERE email = ${name} FOR UPDATE`;
   if (taken.length > 0) throw new AccountNameTakenError();
   const users = await tx.$queryRaw<Array<{ id: number; token_version: number }>>`
-    INSERT INTO users (email, is_verified, terms_accepted_at, storage_quota_bytes)
-    VALUES (${name}, 1, ${termsAcceptedAt === null ? null : BigInt(termsAcceptedAt)},
+    INSERT INTO users (email, is_verified, is_owner, terms_accepted_at, storage_quota_bytes)
+    VALUES (${name}, 1, ${isOwner}, ${termsAcceptedAt === null ? null : BigInt(termsAcceptedAt)},
       ${BigInt(getDefaultStorageQuotaBytes())})
     RETURNING id, token_version`;
   const user = users[0];
@@ -108,13 +146,13 @@ export const createOwnerAccount = async (
   name: string,
   passkey: VerifiedNewPasskey,
 ): Promise<CreatedAccount | null> =>
-  withNameConflictMapped(() =>
+  withNameConflictMapped(name, () =>
     prisma.$transaction(async (tx) => {
       // Two setups racing must not both see an empty server.
       await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(CAST(${OWNER_SETUP_LOCK_KEY} AS bigint))`;
-      if ((await getOwnerId(tx)) !== null) return null;
+      if (await hasVerifiedAccount(tx)) return null;
       // The operator runs the server, so there is no policy for them to accept.
-      return insertAccount(tx, name, passkey, null);
+      return insertAccount(tx, name, passkey, null, true);
     }),
   );
 
@@ -186,7 +224,7 @@ export const redeemInvite = async (
   termsAcceptedAt: number | null,
   now = Date.now(),
 ): Promise<CreatedAccount | null> =>
-  withNameConflictMapped(() =>
+  withNameConflictMapped(name, () =>
     prisma.$transaction(async (tx) => {
       const used = await tx.$executeRaw`
       DELETE FROM invites
