@@ -57,7 +57,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_DONE_GRACE_REFRESH) {
-            updateAsync { renderAll(context) }
+            updateAsync { refreshAll(context) }
             return
         }
         if (intent.action != ACTION_CLICK) {
@@ -147,12 +147,12 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         // Below the ~10s foreground broadcast timeout, as for reminder alarms.
         private const val UPDATE_BUDGET_MS = 8_000L
 
-        // One thread for every render, broadcast updates and direct refreshAll
-        // callers (app push, row tap) alike: they land in call order, so one
-        // reading an older snapshot cannot push it after a later one.
-        private val refreshExecutor = Executors.newSingleThreadExecutor()
+        // One thread: these background updates run in order, so one reading an
+        // older snapshot cannot push it after a later one. Direct refreshAll
+        // callers (app push, row tap) are not queued here; a rare stale header
+        // from that race is redrawn by the next refresh.
         private val updateScope = CoroutineScope(
-            refreshExecutor.asCoroutineDispatcher() + SupervisorJob()
+            Executors.newSingleThreadExecutor().asCoroutineDispatcher() + SupervisorJob()
         )
         const val ACTION_CLICK = "com.superproductivity.superproductivity.WIDGET_CLICK"
         const val ACTION_WIDGET_DONE_DRAIN =
@@ -275,10 +275,6 @@ class TaskListWidgetProvider : AppWidgetProvider() {
          * the system has dropped (an app upgrade clears them explicitly).
          */
         fun refreshAll(context: Context) {
-            enqueueRefresh(context) { renderAll(it) }
-        }
-
-        private fun renderAll(context: Context) {
             val appWidgetManager = AppWidgetManager.getInstance(context)
             val ids = widgetIds(context, appWidgetManager)
             // Every push reaches here; without a widget there is nothing to read for.
@@ -290,26 +286,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
 
         /** Re-renders one widget, e.g. after its project was picked. */
         fun refresh(context: Context, appWidgetId: Int) {
-            enqueueRefresh(context) { appContext ->
-                updateAll(appContext, AppWidgetManager.getInstance(appContext), intArrayOf(appWidgetId))
-            }
-        }
-
-        /**
-         * Runs a render off the caller's thread, for callers outside a broadcast
-         * (app push, quick add, configure screen): each render makes binder calls
-         * to system_server, which can stall (#12437). Broadcasts use [updateAsync]
-         * instead, which also keeps the process alive until the render is done.
-         */
-        private fun enqueueRefresh(context: Context, render: (Context) -> Unit) {
-            val appContext = context.applicationContext
-            refreshExecutor.execute {
-                try {
-                    render(appContext)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to refresh widget", e)
-                }
-            }
+            updateAll(context, AppWidgetManager.getInstance(context), intArrayOf(appWidgetId))
         }
 
         /**
