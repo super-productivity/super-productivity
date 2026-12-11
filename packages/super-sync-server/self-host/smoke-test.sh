@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Smoke test for compose.yaml: start the stack from an otherwise empty
+# environment, check health through Caddy, and check that the generated secrets
+# survive `restart` and `down`/`up`. Run by .github/workflows/supersync-server-tests.yml.
+#
+#   SUPERSYNC_IMAGE=supersync:local packages/super-sync-server/self-host/smoke-test.sh
+#
+# Only image overrides and the host ports are passed to Compose; everything else
+# must work from the file's defaults. The stack runs from a copy of compose.yaml
+# in a temp directory (proving the file needs nothing next to it) and is removed
+# with its volumes on exit.
+set -euo pipefail
+
+: "${SUPERSYNC_IMAGE:?set SUPERSYNC_IMAGE to the image under test}"
+HTTPS_PORT="${SMOKE_HTTPS_PORT:-18443}"
+HTTP_PORT="${SMOKE_HTTP_PORT:-18080}"
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+work_dir="$(mktemp -d)"
+project="supersync-smoke-$$"
+cp "$script_dir/compose.yaml" "$work_dir/compose.yaml"
+
+compose() {
+  (cd "$work_dir" && env -i PATH="$PATH" HOME="$HOME" \
+    SUPERSYNC_IMAGE="$SUPERSYNC_IMAGE" \
+    ${POSTGRES_IMAGE:+POSTGRES_IMAGE="$POSTGRES_IMAGE"} \
+    ${CADDY_IMAGE:+CADDY_IMAGE="$CADDY_IMAGE"} \
+    SUPERSYNC_HTTP_PORT="$HTTP_PORT" SUPERSYNC_HTTPS_PORT="$HTTPS_PORT" \
+    docker compose -p "$project" "$@")
+}
+
+cleanup() {
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "::group::compose logs" >&2
+    compose ps -a >&2 || true
+    compose logs --no-color >&2 || true
+    echo "::endgroup::" >&2
+  fi
+  compose down -v --remove-orphans >/dev/null 2>&1 || true
+  rm -rf "$work_dir"
+  exit "$status"
+}
+trap cleanup EXIT
+
+fail() {
+  echo "FAIL: $*" >&2
+  exit 1
+}
+
+wait_healthy() {
+  local id
+  id="$(compose ps -q supersync)"
+  for _ in $(seq 1 60); do
+    [ "$(docker inspect -f '{{.State.Health.Status}}' "$id" 2>/dev/null)" = healthy ] && return 0
+    sleep 3
+  done
+  fail "supersync did not become healthy"
+}
+
+check_health() {
+  # Through Caddy, so the proxy, its internal-CA certificate for localhost and
+  # the server are all exercised. -k: the internal CA is not trusted here.
+  local body
+  body="$(curl -fsSk --noproxy '*' "https://localhost:$HTTPS_PORT/health")" ||
+    fail "health check through Caddy failed"
+  case "$body" in
+    *'"db":"connected"'*) ;;
+    *) fail "unexpected health response: $body" ;;
+  esac
+}
+
+# Hashes only: the secrets themselves are never printed.
+fingerprint() {
+  local jwt db
+  jwt="$(compose exec -T supersync sha256sum /app/data/jwt-secret | cut -d' ' -f1)"
+  db="$(compose run --rm --no-deps -T --entrypoint sha256sum secrets /secrets/.db-password 2>/dev/null |
+    cut -d' ' -f1)"
+  [ -n "$jwt" ] && [ -n "$db" ] || fail "a generated secret is missing"
+  echo "$jwt $db"
+}
+
+echo "==> First start"
+compose up -d --quiet-pull
+wait_healthy
+check_health
+first="$(fingerprint)"
+
+mode="$(compose exec -T supersync stat -c '%a' /app/data/jwt-secret)"
+[ "$mode" = 600 ] || fail "jwt-secret has mode $mode, expected 600"
+compose exec -T supersync sh -c 'test -z "$JWT_SECRET"' ||
+  fail "JWT_SECRET must not be in the container environment"
+compose exec -T supersync sh -c 'test ! -r /run/supersync-secrets/postgres/db-password' ||
+  fail "supersync can read the postgres copy of the password"
+
+echo "==> Restart"
+compose restart >/dev/null
+wait_healthy
+check_health
+[ "$(fingerprint)" = "$first" ] || fail "secrets changed across restart"
+
+echo "==> down / up"
+compose down >/dev/null
+compose up -d --quiet-pull
+wait_healthy
+check_health
+[ "$(fingerprint)" = "$first" ] || fail "secrets changed across down/up"
+
+echo "==> Lost db-secrets volume with an initialized database"
+compose down >/dev/null
+docker volume rm "${project}_db-secrets" >/dev/null
+if compose up -d --quiet-pull >/dev/null 2>&1; then
+  fail "stack started although its database password was lost"
+fi
+compose logs secrets 2>&1 | grep -q 'Restore the db-secrets volume' ||
+  fail "secrets service did not explain the lost password"
+
+echo "PASS: self-host stack smoke test"
