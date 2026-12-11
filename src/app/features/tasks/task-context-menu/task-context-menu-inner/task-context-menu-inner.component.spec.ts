@@ -844,6 +844,48 @@ describe('TaskContextMenuInnerComponent', () => {
       closeMenus();
     }));
 
+    it('offers the Plainspace handoff as one Assign to… entry', fakeAsync(() => {
+      const handoff = TestBed.inject(PlainspaceHandoffService);
+      spyOn(handoff, 'getMembers').and.resolveTo([{ id: 'm-1', displayName: 'Anna' }]);
+      const handOffSpy = spyOn(handoff, 'handOff').and.resolveTo();
+      openMenu({
+        issueType: 'PLAINSPACE',
+        issueId: 'item-1',
+        issueProviderId: 'prov-1',
+      } as Partial<Task>);
+
+      const texts = (): string[] => overlayItems().map((el) => el.textContent ?? '');
+      expect(
+        texts().filter((t) => t.includes(T.PLAINSPACE.HANDOFF.ASSIGN_TO)).length,
+      ).toBe(1);
+      expect(texts().some((t) => t.includes(T.PLAINSPACE.HANDOFF.RELEASE))).toBeFalse();
+
+      overlayItems()
+        .find((el) => el.textContent?.includes(T.PLAINSPACE.HANDOFF.ASSIGN_TO))!
+        .click();
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      // the members first, then giving the task back to the Space
+      const assignKeys = texts()
+        .map((t) =>
+          t.includes('Anna')
+            ? 'Anna'
+            : t.includes(T.PLAINSPACE.HANDOFF.RELEASE)
+              ? 'release'
+              : '',
+        )
+        .filter(Boolean);
+      expect(assignKeys).toEqual(['Anna', 'release']);
+
+      overlayItems()
+        .find((el) => el.textContent?.includes(T.PLAINSPACE.HANDOFF.RELEASE))!
+        .click();
+      flush();
+      expect(handOffSpy).toHaveBeenCalledWith(component.task, null);
+    }));
+
     it('keeps the estimate labels aligned around the checked one', fakeAsync(() => {
       const thirtyMin = 30 * 60 * 1000;
       openMenu({ timeEstimate: thirtyMin });

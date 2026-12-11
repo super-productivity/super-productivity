@@ -3415,8 +3415,8 @@
       "MEMBER_LEFT": "That person is no longer in the Space. Pick someone else.",
       "NO_MEMBERS": "No one else is in this Space yet.",
       "NOT_YOURS": "This task is no longer assigned to you in Plainspace.",
-      "RELEASE": "Release to Space",
-      "RELEASED": "Released to the Space in Plainspace.",
+      "RELEASE": "Make available to claim",
+      "RELEASED": "Task is now available to claim in Plainspace.",
       "SERVER_TOO_OLD": "Plainspace server too old to assign.",
       "UNSYNCED_EDITS": "Not handed off: your latest changes to this task haven't reached Plainspace. See the task's Plainspace section."
     },

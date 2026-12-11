@@ -460,15 +460,6 @@
         {{ T.PLAINSPACE.HANDOFF.ASSIGN_TO | translate }}
       </span>
     </button>
-    <button
-      (click)="handOffPlainspaceTask(null)"
-      mat-menu-item
-    >
-      <span class="menuItemLeft">
-        <mat-icon>group</mat-icon>
-        {{ T.PLAINSPACE.HANDOFF.RELEASE | translate }}
-      </span>
-    </button>
   }
 
   <!-- Rarely used actions, so they don't push Delete off a phone screen. -->
@@ -553,6 +544,16 @@
         }}
       </button>
     }
+    <!-- Unassigning is handing the task to no one: it goes back to the
+         Space's tasks anyone can claim. -->
+    <mat-divider></mat-divider>
+    <button
+      (click)="handOffPlainspaceTask(null)"
+      mat-menu-item
+      menuTouchFix
+    >
+      {{ T.PLAINSPACE.HANDOFF.RELEASE | translate }}
+    </button>
   </ng-template>
 </mat-menu>
 
