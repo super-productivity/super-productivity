@@ -98,6 +98,10 @@ test.describe('@webdav Concurrent recurring task warning (#11871)', () => {
         await expect(schedule).toBeHidden();
         await saveRecurDialog(first.page);
         await first.page.keyboard.press('Escape');
+        // Escape closes the task panel; its slide-out animation moves the
+        // header buttons, so a sync click mid-animation can land on the old
+        // position and start no sync. The panel leaves the DOM once it ends.
+        await expect(first.page.locator('.right-panel')).toHaveCount(0);
         await syncClient(first);
 
         const second = await join();

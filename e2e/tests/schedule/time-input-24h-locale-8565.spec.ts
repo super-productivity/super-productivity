@@ -4,6 +4,7 @@ import type { SettingsPage } from '../../pages/settings.page';
 import type { WorkViewPage } from '../../pages/work-view.page';
 import { cssSelectors } from '../../constants/selectors';
 import { waitForStatePersistence } from '../../utils/waits';
+import { expectCalendarDaySelected } from '../../utils/element-helpers';
 
 /**
  * #8565: with a 24h "Datetime format locale" on a 12h browser, time entry
@@ -56,6 +57,7 @@ const pickTomorrow = async (dialog: Locator): Promise<void> => {
     .filter({ hasText: new RegExp(`^\\s*${tomorrow.getDate()}\\s*$`) })
     .first()
     .click();
+  await expectCalendarDaySelected(dialog, tomorrow.getDate());
 };
 
 // Escape on a closed list would close the dialog, so open it by clicking first

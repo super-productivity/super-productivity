@@ -26,7 +26,6 @@ import { GlobalConfigService } from '../../../features/config/global-config.serv
 import { PasswordStrengthComponent } from '../../../ui/password-strength/password-strength.component';
 
 export interface EnableEncryptionDialogData {
-  encryptKey?: string;
   providerType?: 'supersync' | 'file-based';
   initialSetup?: boolean;
   /**

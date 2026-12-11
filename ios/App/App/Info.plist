@@ -26,8 +26,28 @@
 	<true/>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
-	<key>UIMainStoryboardFile</key>
-	<string>Main</string>
+	<!-- Required: an app built with the iOS 27 SDK that does not adopt the
+	     UIScene life cycle is terminated at launch on iOS 27 (Apple TN3187).
+	     The scene loads Main.storyboard, whose root is CustomViewController. -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>armv7</string>
@@ -56,7 +76,7 @@
 		<string>fetch</string>
 	</array>
 	<!-- Home Screen quick actions (long-press the app icon). Each item carries
-	     its target URL in UIApplicationShortcutItemUserInfo; AppDelegate just
+	     its target URL in UIApplicationShortcutItemUserInfo; SceneDelegate just
 	     opens it, so the whole mapping lives in the shared URL-scheme parser
 	     (src/app/core/app-uri-actions/parse-app-uri-quick-action.ts) and is
 	     checked against this file by tools/verify-ios-quick-actions.test.js.

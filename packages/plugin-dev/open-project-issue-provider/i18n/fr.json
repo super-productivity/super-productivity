@@ -1,0 +1,36 @@
+{
+  "CFG": {
+    "HOST": "Hébergeur (ex : https://www.openproject.org/)",
+    "TOKEN": "Jeton d'accès",
+    "HOW_TO_GET_TOKEN": "Comment obtenir un jeton ?",
+    "PROJECT_ID": "identifiant du projet",
+    "PROJECT_ID_DESC": "Peut être trouvé dans l'URL, lors de la visualisation du projet dans le navigateur.",
+    "SCOPE": "Portée",
+    "SCOPE_ALL": "Tout",
+    "SCOPE_CREATED": "Créé par moi",
+    "SCOPE_ASSIGNED": "Assigné à moi",
+    "IS_SHOW_TIME_TRACKING_DIALOG": "Afficher la boîte de dialogue de suivi du temps à signaler à OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_DESC": "Nécessite l'activation du module de suivi du temps pour le projet OpenProject",
+    "IS_SHOW_TIME_TRACKING_DIALOG_FOR_EACH_SUB_TASK": "Afficher la boîte de dialogue de suivi du temps lorsque les sous-tâches sont terminées",
+    "DEFAULT_TIME": "Valeur de temps par défaut pour le dialogue",
+    "DEFAULT_TIME_ALL_TIME": "Remplissez tout le temps passé sur la tâche",
+    "DEFAULT_TIME_ALL_TIME_MINUS_LOGGED": "Remplissez tout le temps passé moins le temps enregistré",
+    "DEFAULT_TIME_TODAY": "Ne remplissez que le temps passé aujourd'hui",
+    "DEFAULT_TIME_YESTERDAY": "Remplir uniquement le temps passé hier",
+    "TRANSITION_ON_START": "Statut pour le démarrage de la tâche",
+    "TRANSITION_ON_DONE": "Statut d'achèvement de la tâche",
+    "TRANSITION_DO_NOT": "Ne pas transitionner",
+    "TRANSITION_ALWAYS_ASK": "Toujours ouvrir la boîte de dialogue"
+  },
+  "DISPLAY": {
+    "SUMMARY": "Résumé",
+    "TYPE": "Type",
+    "STATUS": "Statut",
+    "PRIORITY": "Priorité",
+    "AUTHOR": "Auteur",
+    "ASSIGNEE": "Bénéficiaire",
+    "TIME_SPENT": "Temps passé",
+    "DESCRIPTION": "Description",
+    "ATTACHMENTS": "Pièces jointes"
+  }
+}

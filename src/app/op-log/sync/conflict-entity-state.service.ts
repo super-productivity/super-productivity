@@ -150,13 +150,13 @@ export class ConflictEntityStateService {
         // A multi-entity row must never be rewritten into a single-entity LWW
         // replace: it would drop the row's effect on every other entity, and
         // the converted copy shares the original's op id across several
-        // conflicts. Today that mangling is MASKED downstream by accident (the
-        // recreate path re-routes the original op and the same-id copy dies in
-        // the append duplicate check) — this guard makes the invariant
-        // explicit instead. Consequence for multi-entity delete-vs-update:
-        // recreation finds no converted op, so the locally deleted entity
-        // stays deleted (the same logged degrade as the legacy bulk-delete
-        // case) while the bulk row still applies to its other entities.
+        // conflicts. Before this guard that mangling was masked downstream by
+        // accident (the same-id copy died in the append duplicate check) —
+        // this guard makes the invariant explicit instead. Consequence for
+        // multi-entity delete-vs-update: no recreate snapshot is built, so the
+        // entity stays deleted on this client while other clients keep it
+        // (ConflictResolutionService logs the degrade); the bulk row still
+        // applies to its other entities.
         getOpEntityIds(op).length <= 1,
     );
     if (convertibleRemoteOps.length === 0) {

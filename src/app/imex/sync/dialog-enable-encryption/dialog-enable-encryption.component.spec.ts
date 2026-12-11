@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import {
   DialogEnableEncryptionComponent,
   EnableEncryptionDialogData,
@@ -66,12 +66,9 @@ describe('DialogEnableEncryptionComponent', () => {
     ]);
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogEnableEncryptionComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogEnableEncryptionComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: MatDialogRef, useValue: mockDialogRef },
         {
           provide: SuperSyncEncryptionToggleService,

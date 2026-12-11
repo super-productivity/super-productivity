@@ -8,6 +8,7 @@ import { Task, TaskWithSubTasks } from './task.model';
 import { TaskArchiveService } from '../archive/task-archive.service';
 import { ArchiveOperationHandler } from '../../op-log/apply/archive-operation-handler.service';
 import { ProjectService } from '../project/project.service';
+import { Project } from '../project/project.model';
 import { TODAY_TAG } from '../tag/tag.const';
 import { DateService } from '../../core/date/date.service';
 import { isTodayWithOffset } from '../../util/is-today.util';
@@ -15,6 +16,7 @@ import { isValidDBDateStr } from '../../util/get-db-date-str';
 import { IssueLog } from '../../core/log';
 import { LocalRestApiFeatureBridgeService } from './local-rest-api-feature-bridge.service';
 import { TrackingPresenceService } from '../tracking-presence/tracking-presence.service';
+import { getTrackingOnOtherDevice } from '../tracking-presence/get-tracking-on-other-device.util';
 import { LocalRestApiFeatureRoutes } from '../../core/electron/local-rest-api-feature-routes';
 import {
   createErrorResponse,
@@ -28,6 +30,7 @@ import { mapLegacyPlannedAt } from './local-rest-api-legacy-fields';
 
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { getDeadlineAutoPlanFields } from './util/get-deadline-auto-plan-fields';
+import { getTaskPriority } from './task-priority.const';
 import {
   LocalRestApiRequestPayload,
   LocalRestApiResponsePayload,
@@ -51,6 +54,7 @@ const ALLOWED_TASK_FIELDS = new Set<string>([
   'deadlineDay',
   'deadlineWithTime',
   'deadlineRemindAt',
+  'priority',
 ]);
 
 /**
@@ -108,6 +112,11 @@ interface WritableTaskFields {
   deadlineDay?: string | null;
   deadlineWithTime?: number | null;
   deadlineRemindAt?: number | null;
+  /**
+   * Accepts both encodings a GET can return (1/2/3 and 'low'/'medium'/'high'),
+   * so GET→PATCH round trips keep working; `normalizePriority` stores numbers.
+   */
+  priority?: Task['priority'];
 }
 
 type FieldTypeError = { path: string; expected: string };
@@ -147,6 +156,16 @@ type DeadlineChange =
 
 const hasOwn = (value: object, key: string): boolean =>
   Object.prototype.hasOwnProperty.call(value, key);
+
+/**
+ * Writes an explicit priority change as a number, the encoding the app's own
+ * priority menu writes. `null` clears the priority.
+ */
+const normalizePriority = (fields: Partial<WritableTaskFields>): void => {
+  if (hasOwn(fields, 'priority')) {
+    fields.priority = getTaskPriority(fields.priority);
+  }
+};
 
 const validateDateFields = (fields: Partial<WritableTaskFields>): string | undefined => {
   // A stored dueDay that is no date shows as "planned for -/-" (#6908) and
@@ -454,28 +473,10 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
       // The logical day (start-of-next-day setting), so clients writing
       // `dueDay` mean the same day as Today.
       todayStr: this._dateService.todayStr(),
-      trackingOnOtherDevice: this._getTrackingOnOtherDevice(),
+      trackingOnOtherDevice: getTrackingOnOtherDevice(
+        this._trackingPresence.remoteSessionView(),
+      ),
     });
-  }
-
-  /**
-   * The session another device is live-tracking (SuperSync presence), so
-   * clients that start tracking on their own (e.g. Parallel Code) can leave
-   * it alone instead of taking it over. Null while this device tracks, when
-   * the other device stopped or paused, or once its session went stale — a
-   * stale session must not block tracking here forever.
-   */
-  private _getTrackingOnOtherDevice(): {
-    taskId: string | null;
-    deviceLabel: string;
-    sinceTs: number;
-  } | null {
-    const view = this._trackingPresence.remoteSessionView();
-    const p = view?.session.payload;
-    if (!view || view.isStale || p?.state !== 'tracking') {
-      return null;
-    }
-    return { taskId: p.taskId, deviceLabel: p.deviceLabel, sinceTs: p.sinceTs };
   }
 
   private async _handleGetCurrentTask(
@@ -632,6 +633,7 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
         validation.errors,
       );
     }
+    normalizePriority(writableFields);
 
     const dateValidationError = validateDateFields(writableFields);
     if (dateValidationError) {
@@ -657,6 +659,9 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
       delete writableFields[field];
     }
     const additionalFields = mapLegacyPlannedAt(writableFields);
+
+    const backlog = this._resolveBacklogPlacement(requestId, body);
+    if ('status' in backlog) return backlog;
 
     if ('parentId' in body) {
       if (typeof body.parentId !== 'string' || !body.parentId) {
@@ -713,15 +718,74 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
       return createSuccessResponse(requestId, 201, createdSubTask);
     }
 
+    if (
+      backlog.isBacklog &&
+      !hasOwn(additionalFields, 'dueDay') &&
+      !additionalFields.dueWithTime
+    ) {
+      // An explicit unset day keeps TaskService.add from inheriting Today.
+      additionalFields.dueDay = undefined;
+    }
     const taskId = isIgnoreShortSyntax
-      ? this._taskService.add(title, false, additionalFields, false, true)
-      : this._taskService.add(title, false, additionalFields);
+      ? this._taskService.add(title, backlog.isBacklog, additionalFields, false, true)
+      : this._taskService.add(title, backlog.isBacklog, additionalFields);
     if (deadlineResolution.change?.type === 'set') {
       this._dispatchDeadlineChange(taskId, deadlineResolution.change);
     }
     const createdTask = await this._getTaskById(taskId);
 
     return createSuccessResponse(requestId, 201, createdTask);
+  }
+
+  private _resolveBacklogPlacement(
+    requestId: string,
+    body: Record<string, unknown>,
+    task?: Task,
+  ): { isBacklog: boolean; project?: Project } | LocalRestApiResponsePayload {
+    const isBacklog = body['isBacklog'];
+    if (isBacklog === undefined) return { isBacklog: false };
+    const error = (
+      status: number,
+      code: string,
+      message: string,
+    ): LocalRestApiResponsePayload =>
+      createErrorResponse(requestId, status, code, message);
+    if (typeof isBacklog !== 'boolean') {
+      return error(400, 'INVALID_INPUT', 'isBacklog must be a boolean');
+    }
+    if (task?.parentId || 'parentId' in body) {
+      return error(
+        400,
+        'UNSUPPORTED_FIELD',
+        'Only top-level tasks can be placed in a project list',
+      );
+    }
+    if (!task && !isBacklog) return { isBacklog };
+    const projectId = body['projectId'] ?? task?.projectId;
+    if (typeof projectId !== 'string' || !projectId.trim()) {
+      return error(
+        400,
+        'INVALID_INPUT',
+        'Provide a projectId to select a project backlog',
+      );
+    }
+    const project = this._projectService
+      .list()
+      .find((p) => p.id === projectId && !p.isArchived);
+    if (!project) {
+      return error(404, 'PROJECT_NOT_FOUND', 'Destination project not found or archived');
+    }
+    if (isBacklog && !project.isEnableBacklog) {
+      return error(400, 'INVALID_INPUT', 'The project backlog is disabled');
+    }
+    if (isBacklog && task && project.id !== task.projectId) {
+      return error(
+        400,
+        'UNSUPPORTED_FIELD',
+        'Move the task to the destination project before requesting its backlog',
+      );
+    }
+    return { isBacklog, project };
   }
 
   private async _handleTaskRoutes(
@@ -799,6 +863,7 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
             validation.errors,
           );
         }
+        normalizePriority(writableFields);
 
         const dateValidationError = validateDateFields(writableFields);
         if (dateValidationError) {
@@ -820,6 +885,12 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
         if (writableFields.isDone === true && task.isDone) {
           delete writableFields.isDone;
         }
+        if (
+          hasOwn(writableFields, 'priority') &&
+          writableFields.priority === getTaskPriority(task.priority)
+        ) {
+          delete writableFields.priority;
+        }
 
         const deadlineFields = Object.fromEntries(
           DEADLINE_FIELDS.filter((field) => hasOwn(writableFields, field)).map(
@@ -839,6 +910,9 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
           delete writableFields[field];
         }
         const changes = mapLegacyPlannedAt(writableFields);
+
+        const backlog = this._resolveBacklogPlacement(requestId, body, task);
+        if ('status' in backlog) return backlog;
 
         let isMoveOnly = false;
         if (hasOwn(changes, 'projectId')) {
@@ -883,6 +957,15 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
             // now unchanged, so its change set and short syntax stay as sent.
             await this._featureBridge.moveTaskToProject(taskId, targetProjectId);
             isMoveOnly = Object.keys(changes).length === 1;
+          }
+        }
+
+        if (backlog.project && backlog.project.id === task.projectId) {
+          const wasInBacklog = backlog.project.backlogTaskIds.includes(taskId);
+          if (backlog.isBacklog && !wasInBacklog) {
+            this._projectService.moveTaskToBacklog(taskId, backlog.project.id);
+          } else if (!backlog.isBacklog && wasInBacklog) {
+            this._projectService.moveTaskToTodayList(taskId, backlog.project.id);
           }
         }
 

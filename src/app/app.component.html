@@ -1,6 +1,6 @@
-@if (resolvedBgImage(); as bgImage) {
+@if (bgImageCss(); as bgCss) {
   <div
-    [style.background]="'url(' + bgImage + ')'"
+    [style.background]="bgCss"
     [style.filter]="bgImageBlurFilter()"
     [class.is-blurred]="bgImageBlur() > 0"
     class="bg-image"

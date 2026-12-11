@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "CalDAV 리소스의 이름 (캘린더)",
+    "CALDAV_URL": "CalDAV URL (기본 URL)",
+    "CALDAV_USER": "CalDAV 사용자명",
+    "CALDAV_PASSWORD": "CalDAV 비밀번호",
+    "CATEGORY_FILTER": "할 일을 필터링할 카테고리(없으면 비워 두세요)",
+    "IS_ADD_SUB_TASKS": "작업이 추가될 때 하위 작업도 가져오기",
+    "POLL_INTERVAL_MINUTES": "확인 간격(분)",
+    "DELETE_ON_SERVER": "연결된 작업이 삭제되면 CalDAV 작업 삭제",
+    "DELETE_ON_SERVER_DESC": "Super Productivity에서 삭제한 작업만 해당됩니다. 단일 작업은 실행 취소 기간이 지난 후 서버에서 삭제되고, 여러 개를 선택한 작업은 확인 직후 삭제됩니다."
+  },
+  "DISPLAY": {
+    "SUMMARY": "요약",
+    "START": "시작",
+    "DUE": "마감일",
+    "DESCRIPTION": "설명",
+    "STATUS": "상태",
+    "LOCATION": "위치",
+    "LABELS": "레이블"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDAV: 캘린더 \"{{calendarName}}\"을(를) 찾을 수 없습니다.",
+    "CALENDAR_READ_ONLY": "CalDAV: 캘린더 \"{{calendarName}}\"은(는) 읽기 전용입니다."
+  }
+}

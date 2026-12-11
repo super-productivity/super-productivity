@@ -200,7 +200,7 @@ Relevant files:
   - Jira: `password`
   - GitLab: `token`
   - CalDAV: `password`
-  - OpenProject: `token`
+  - OpenProject: `token` (since its plugin migration also `pluginConfig.token`)
   - Redmine: `api_key`
   - Nextcloud Deck: `password`
   - Plainspace: `token`

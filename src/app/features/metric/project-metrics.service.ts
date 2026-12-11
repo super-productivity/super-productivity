@@ -10,9 +10,11 @@ import { ProjectService } from '../project/project.service';
 import { WorklogService } from '../worklog/worklog.service';
 import { WorkContextService } from '../work-context/work-context.service';
 
-@Injectable({
-  providedIn: 'root',
-})
+/**
+ * Provided by MetricComponent: its subscription, and the archive reads it
+ * starts on context switches, end when the page closes.
+ */
+@Injectable()
 export class ProjectMetricsService {
   private readonly _taskArchiveOrchestrator = inject(TaskArchiveOrchestratorService);
   private _projectService = inject(ProjectService);

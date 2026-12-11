@@ -1,12 +1,25 @@
 import { Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateLoader, TranslationObject } from '@ngx-translate/core';
-import { TranslateHttpLoader } from '@ngx-translate/http-loader';
+import {
+  TranslateHttpLoader,
+  TranslateMultiHttpLoaderConfig,
+} from '@ngx-translate/http-loader';
 import { Observable, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { Log } from '../log';
 import { DEFAULT_LANGUAGE } from '../locale.constants';
 import EN_TRANSLATIONS from '../../../assets/i18n/en.json';
+
+/**
+ * Config for `TRANSLATE_HTTP_LOADER_CONFIG`. `failOnError` must stay on: the
+ * stock loader otherwise swallows every request error into `{}`, so the
+ * status-0 fallback below never runs and the app shows raw keys offline.
+ */
+export const TRANSLATE_HTTP_LOADER_CFG: Partial<TranslateMultiHttpLoaderConfig> = {
+  resources: [{ prefix: './assets/i18n/', suffix: '.json' }],
+  failOnError: true,
+};
 
 /**
  * TranslateLoader that degrades gracefully when the translation JSON cannot be
@@ -16,20 +29,21 @@ import EN_TRANSLATIONS from '../../../assets/i18n/en.json';
  * This is the offline / Safari-Reading-List case from issue #7854: the HTML is
  * served from a cache that bypasses the service worker, so the relative
  * `GET ./assets/i18n/<lang>.json` never completes and Angular surfaces it as a
- * status-0 error. The stock {@link TranslateHttpLoader} has no fallback, so the
- * rejection reaches the GlobalErrorHandler and the app shows a crash card
- * instead of booting.
+ * status-0 error. The stock {@link TranslateHttpLoader} has no fallback: with
+ * `failOnError` it fails the language load (the app keeps raw keys), and
+ * without it every failure silently becomes an empty translation map.
  *
  * On a status-0 failure we fall back to the English translations bundled at
  * build time so the app boots with readable text rather than a crash card or
  * raw translation keys, and self-heals once a cached or online copy is
  * available. Any other failure (e.g. a 404 or a JSON parse error, which
  * indicate a genuine deployment problem rather than being offline) is rethrown
- * so it stays visible.
+ * so it stays visible (TranslateService logs it and keeps the previous
+ * language).
  *
  * The inner {@link TranslateHttpLoader} is created in this provider's injection
  * context, so its constructor `inject(TRANSLATE_HTTP_LOADER_CONFIG)` resolves
- * the same prefix/suffix config the app already provides.
+ * {@link TRANSLATE_HTTP_LOADER_CFG}, which the app provides for that token.
  */
 @Injectable({ providedIn: 'root' })
 export class TranslateHttpLoaderWithFallback implements TranslateLoader {

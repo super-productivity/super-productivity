@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "De naam van de CalDAV-resource (de kalender)",
+    "CALDAV_URL": "CalDAV-URL (de basis-URL)",
+    "CALDAV_USER": "Je CalDAV-gebruikersnaam",
+    "CALDAV_PASSWORD": "Je CalDAV-wachtwoord",
+    "CATEGORY_FILTER": "Categorie om issues op te filteren (leeg laten voor geen filter)",
+    "IS_ADD_SUB_TASKS": "Ook subtaken importeren wanneer een taak wordt toegevoegd",
+    "POLL_INTERVAL_MINUTES": "Poll-interval (minuten)",
+    "DELETE_ON_SERVER": "De CalDAV-taak verwijderen wanneer de gekoppelde taak wordt verwijderd",
+    "DELETE_ON_SERVER_DESC": "Alleen taken die in Super Productivity zijn verwijderd. Een enkele taak wordt op de server verwijderd zodra de ongedaan-maakperiode voorbij is; meerdere geselecteerde taken direct nadat je bevestigt."
+  },
+  "DISPLAY": {
+    "SUMMARY": "Samenvatting",
+    "START": "Start",
+    "DUE": "Vervaldatum",
+    "DESCRIPTION": "Beschrijving",
+    "STATUS": "Status",
+    "LOCATION": "Locatie",
+    "LABELS": "Labels"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDAV: agenda \"{{calendarName}}\" niet gevonden",
+    "CALENDAR_READ_ONLY": "CalDAV: agenda \"{{calendarName}}\" is alleen-lezen"
+  }
+}

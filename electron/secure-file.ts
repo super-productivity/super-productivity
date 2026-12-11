@@ -3,6 +3,7 @@ import { randomBytes } from 'crypto';
 import {
   chmodSync,
   closeSync,
+  copyFileSync,
   existsSync,
   fchmodSync,
   fstatSync,
@@ -128,6 +129,28 @@ export const fsyncDirectory = (dirPath: string): void => {
   }
 };
 
+const moveIntoPlace = (tmpFilePath: string, filePath: string): void => {
+  try {
+    renameSync(tmpFilePath, filePath);
+  } catch (error) {
+    // The Microsoft Store (MSIX) build virtualizes AppData, where renaming within
+    // the same directory can fail with EXDEV (#12377). Copy instead (not atomic).
+    // Windows only: elsewhere the copy would not be a safe substitute.
+    if (
+      process.platform !== 'win32' ||
+      (error as NodeJS.ErrnoException).code !== 'EXDEV'
+    ) {
+      throw error;
+    }
+    copyFileSync(tmpFilePath, filePath);
+    try {
+      unlinkSync(tmpFilePath);
+    } catch {
+      // Best effort: the token is already in place.
+    }
+  }
+};
+
 /**
  * Writes the token or throws. Everything up to and including the rename is
  * deliberately not swallowed: the caller must never activate a token that did
@@ -190,7 +213,7 @@ export const writeSecretFile = (filePath: string, token: string, label: string):
     fsyncSync(fd);
     closeSync(fd);
     fd = undefined;
-    renameSync(tmpFilePath, filePath);
+    moveIntoPlace(tmpFilePath, filePath);
     fsyncDirectory(dirname(filePath));
   } catch (error) {
     if (fd !== undefined) {

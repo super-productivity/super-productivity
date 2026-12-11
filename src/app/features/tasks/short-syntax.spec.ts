@@ -2823,6 +2823,16 @@ describe('parseTimeSpentChanges', () => {
     expect(result.title).toBe('Subtask');
   });
 
+  it('should set total time spent matching the parsed day entry (#12206)', () => {
+    const result = parseTimeSpentChanges({ title: 'Subtask 10m/1h' });
+    expect(result.timeSpent).toBe(600000);
+  });
+
+  it('should not set total time spent when only an estimate is parsed', () => {
+    const result = parseTimeSpentChanges({ title: 'Subtask 30m' });
+    expect('timeSpent' in result).toBe(false);
+  });
+
   it('should return empty object for title without time syntax', () => {
     const result = parseTimeSpentChanges({ title: 'Just a regular subtask' });
     expect(result).toEqual({});
@@ -4793,4 +4803,30 @@ describe('shortSyntax localized dates', () => {
       expect(dueOf(um15).getHours()).toBe(15);
     });
   });
+});
+
+// A bare time marks itself so a caller with its own day (the Planner's add bar)
+// can put it on that day instead of the next occurrence from now
+describe('shortSyntax isDueTimeOnly', () => {
+  const NOW = new Date(2026, 5, 10, 16, 0, 0, 0);
+  const parse = (title: string): ReturnType<typeof shortSyntax> =>
+    shortSyntax({ ...TASK, title }, CONFIG, [], [], NOW);
+
+  ['Call @3pm', 'Call @15:00', 'Call @15', 'Call @18h'].forEach((title) => {
+    it(`should mark "${title}" as time only`, async () => {
+      const r = await parse(title);
+      expect(r?.taskChanges.dueWithTime).toBeDefined();
+      expect(r?.taskChanges.isDueTimeOnly).toBeTrue();
+    });
+  });
+
+  ['Call @tomorrow 3pm', 'Call @fri 3pm', 'Call @18h tomorrow', 'Call @tomorrow'].forEach(
+    (title) => {
+      it(`should not mark "${title}" as time only`, async () => {
+        const r = await parse(title);
+        expect(r?.taskChanges.dueWithTime).toBeDefined();
+        expect(r?.taskChanges.isDueTimeOnly).toBeFalse();
+      });
+    },
+  );
 });

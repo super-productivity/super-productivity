@@ -2,7 +2,7 @@ import { Component, EventEmitter, Input, Output, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { registerLocaleData } from '@angular/common';
 import localeSv from '@angular/common/locales/sv';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { provideMockStore } from '@ngrx/store/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ScheduleWeekComponent } from './schedule-week.component';
@@ -21,8 +21,9 @@ describe('ScheduleWeekComponent', () => {
     registerLocaleData(localeSv, 'sv');
 
     await TestBed.configureTestingModule({
-      imports: [NoopAnimationsModule, ScheduleWeekComponent, TranslateModule.forRoot()],
+      imports: [NoopAnimationsModule, ScheduleWeekComponent],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         {
           provide: DateTimeFormatService,

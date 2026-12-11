@@ -18,7 +18,7 @@ import {
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
 import { OperationCaptureService } from '../../../op-log/capture/operation-capture.service';
 import { OperationWriteFlushService } from '../../../op-log/sync/operation-write-flush.service';
-import { selectTaskEntitiesInActiveProjects } from '../store/task.selectors';
+import { selectMapOfAllTasksInActiveProjects } from '../store/task.selectors';
 import { Task } from '../task.model';
 import { TaskService } from '../task.service';
 import { getWontDoChanges, isWontDoTask } from '../util/is-wont-do-task';
@@ -40,7 +40,7 @@ const statusChanges = (task: Task, status?: AssistantTaskStatus): Partial<Task> 
 @Injectable({ providedIn: 'root' })
 export class LocalRestApiAssistantUpdateRoutesService implements LocalRestApiFeatureRoutes {
   private readonly _tasks = inject(Store).selectSignal(
-    selectTaskEntitiesInActiveProjects,
+    selectMapOfAllTasksInActiveProjects,
   );
   private readonly _taskService = inject(TaskService);
   private readonly _hydration = inject(HydrationStateService);
@@ -68,7 +68,7 @@ export class LocalRestApiAssistantUpdateRoutesService implements LocalRestApiFea
       createSuccessResponse(request.requestId, 200, { status });
     if (this._hydration.isApplyingRemoteOps()) return reply('APP_BUSY');
     if (this._capture.hasUnrecoveredPersistFailure()) return reply('PERSIST_DEGRADED');
-    const task = this._tasks()[input.id];
+    const task = this._tasks().get(input.id);
     if (task?.id !== input.id)
       return createErrorResponse(
         request.requestId,
@@ -90,7 +90,7 @@ export class LocalRestApiAssistantUpdateRoutesService implements LocalRestApiFea
     } catch {
       return reply('OUTCOME_UNKNOWN');
     }
-    const saved = this._tasks()[input.id];
+    const saved = this._tasks().get(input.id);
     if (saved?.id !== input.id || this._capture.hasUnrecoveredPersistFailure())
       return reply('OUTCOME_UNKNOWN');
     return createSuccessResponse(request.requestId, 200, {

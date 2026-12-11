@@ -45,8 +45,8 @@ self-hosted setup is the bundled Docker Compose stack
 (SuperSync + PostgreSQL + Caddy), with the desktop (Electron), Android or iOS
 app as clients. It needs:
 
-- **An AMD64 (x86-64) Linux host.** The published image is built for
-  `linux/amd64` only.
+- **An AMD64 (x86-64) Linux host.** The published image is also built for
+  `linux/arm64`, but that build is not yet tested on real hardware.
 - **A domain and ports 80/443.** A DNS record for your sync domain (e.g.
   `sync.example.com`) must point at the host, and ports 80 and 443 must be
   reachable from the internet and not used by another service: Caddy obtains
@@ -80,8 +80,11 @@ nano .env
 ```
 
 > **The default deploy tracks `master`.** `latest` and `master-<sha>` are built
-> from `master`. Releases also publish `vX.Y.Z`; older releases have one only if
-> it was backfilled, so check the tag exists before pinning. `deploy.sh` runs
+> from `master`. Releases from `v19.2.0` on also publish `vX.Y.Z`; older
+> releases have one only if it was backfilled, so check the tag exists before
+> pinning. `stable` follows the newest release (from the first release after
+> `v20.3.2` on) and is meant for installs that pull the image without this
+> checkout; `deploy.sh` needs the checkout to match, so pin `vX.Y.Z`. `deploy.sh` runs
 > `git pull --ff-only` on your checkout first and requires the image's revision
 > label to match the latest commit that touched the server's image inputs there.
 > To run a release, deploy from its tag:

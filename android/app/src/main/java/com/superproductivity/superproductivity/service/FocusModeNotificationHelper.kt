@@ -192,21 +192,10 @@ object FocusModeNotificationHelper {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
 
-        if (isBreak) {
-            val skipPendingIntent = NotificationActionReceiver.pendingIntent(
-                context,
-                FocusModeForegroundService.ACTION_SKIP,
-                21
-            )
-            builder.addAction(0, "Skip Break", skipPendingIntent)
-        } else {
-            val completePendingIntent = NotificationActionReceiver.pendingIntent(
-                context,
-                FocusModeForegroundService.ACTION_COMPLETE,
-                22
-            )
-            builder.addAction(0, "Complete", completePendingIntent)
-        }
+        // No Skip/Complete actions: the native timer already reported this
+        // completion, and the notification now stays up into the next session
+        // (#10794), where either action would freeze that session natively
+        // (NotificationActionReceiver pauses it) while the app ignores it.
 
         try {
             NotificationManagerCompat.from(context).notify(COMPLETION_NOTIFICATION_ID, builder.build())

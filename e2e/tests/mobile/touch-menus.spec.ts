@@ -145,16 +145,17 @@ test.describe('Phone menus (touch)', () => {
     await waitForMenuSettled(page);
     const menu = page.locator('.mat-mdc-menu-panel').first();
 
-    // The date shortcuts carry visible labels: tooltips never show on touch.
-    await expect(menu.locator('.quick-access-label')).toHaveText([
-      'Today',
-      // Short weekday names for tomorrow and the first day of next week.
-      /^\w{2,4}$/,
-      /^\w{2,4}$/,
-      'Date',
-      // Added to Today, so it is scheduled and can be cleared.
-      'Clear',
-    ]);
+    // Date options, each named by the caption under its icon: touch has no
+    // tooltips.
+    const dateRow = menu.getByRole('group', { name: 'Date' });
+    await expect(dateRow.getByRole('button')).toHaveCount(5);
+    // Added to Today, so Today is pressed and the row ends with Clear.
+    await expect(
+      dateRow.getByRole('button', { name: 'Today', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    for (const name of ['Tomorrow', 'Next week', 'Date', 'Clear']) {
+      await expect(dateRow.getByRole('button', { name, exact: true })).toBeVisible();
+    }
     await expect(menu.getByRole('menuitem', { name: /Delete task/ })).toBeInViewport({
       ratio: 1,
     });

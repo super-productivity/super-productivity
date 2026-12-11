@@ -1,4 +1,4 @@
-import { Locator, Page } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
 import { BasePage } from './base.page';
 import { waitForAngularStability } from '../utils/waits';
 
@@ -45,6 +45,19 @@ export class WorkViewPage extends BasePage {
 
     // Wait for Angular to stabilize using shared helper
     await waitForAngularStability(this.page);
+  }
+
+  /**
+   * Opens the Inbox and waits until it is the active context. A hash-only
+   * `goto` returns at once and the Today list still satisfies
+   * `waitForTaskList()`, so an add bar opened then keeps Today's date chip
+   * and the "Inbox" task comes out due today. The title follows the active
+   * context, as the add bar's defaults do.
+   */
+  async gotoInbox(): Promise<void> {
+    await this.page.goto('/#/project/INBOX_PROJECT/tasks');
+    await expect(this.page.locator('page-title .page-title-text')).toHaveText('Inbox');
+    await this.waitForTaskList();
   }
 
   async addSubTask(task: Locator, subTaskName: string): Promise<void> {

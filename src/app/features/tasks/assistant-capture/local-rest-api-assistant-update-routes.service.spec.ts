@@ -8,7 +8,7 @@ import { HydrationStateService } from '../../../op-log/apply/hydration-state.ser
 import { OperationCaptureService } from '../../../op-log/capture/operation-capture.service';
 import { OperationWriteFlushService } from '../../../op-log/sync/operation-write-flush.service';
 import { LocalRestApiRequestPayload } from '../../../../../electron/shared-with-frontend/local-rest-api.model';
-import { selectTaskEntitiesInActiveProjects } from '../store/task.selectors';
+import { selectMapOfAllTasksInActiveProjects } from '../store/task.selectors';
 
 describe('assistant task updates', () => {
   const initial = {
@@ -55,8 +55,8 @@ describe('assistant task updates', () => {
           provide: Store,
           useValue: {
             selectSignal: (selector: unknown) => {
-              expect(selector).toBe(selectTaskEntitiesInActiveProjects);
-              return entities;
+              expect(selector).toBe(selectMapOfAllTasksInActiveProjects);
+              return () => new Map(Object.entries(entities()));
             },
           },
         },

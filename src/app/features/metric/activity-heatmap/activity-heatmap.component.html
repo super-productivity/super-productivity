@@ -1,6 +1,33 @@
 <section class="activity-heatmap">
   <div class="heatmap-header">
-    <h1 class="heatmap-title">{{ T.F.METRIC.CMP.ACTIVITY_HEATMAP | translate }}</h1>
+    <h3 class="heatmap-title">{{ T.F.METRIC.CMP.ACTIVITY | translate }}</h3>
+    @if (availableYears().length > 0) {
+      <div class="year-stepper">
+        <button
+          mat-icon-button
+          [disabled]="olderYear() === null"
+          (click)="onYearChange(olderYear())"
+          [matTooltip]="T.DATETIME_SCHEDULE.PREVIOUS_YEAR | translate"
+          [attr.aria-label]="T.DATETIME_SCHEDULE.PREVIOUS_YEAR | translate"
+        >
+          <mat-icon>chevron_left</mat-icon>
+        </button>
+        <span
+          class="year-label tabular-nums"
+          aria-live="polite"
+          >{{ selectedYear() }}</span
+        >
+        <button
+          mat-icon-button
+          [disabled]="newerYear() === null"
+          (click)="onYearChange(newerYear())"
+          [matTooltip]="T.DATETIME_SCHEDULE.NEXT_YEAR | translate"
+          [attr.aria-label]="T.DATETIME_SCHEDULE.NEXT_YEAR | translate"
+        >
+          <mat-icon>chevron_right</mat-icon>
+        </button>
+      </div>
+    }
     <div class="heatmap-header__actions">
       @if (heatmapData()) {
         <button
@@ -20,25 +47,6 @@
   </div>
 
   @if (heatmapData(); as data) {
-    @if (availableYears().length > 0) {
-      <div class="select-menu">
-        <mat-form-field
-          appearance="outline"
-          subscriptSizing="dynamic"
-        >
-          <mat-label>{{ T.F.METRIC.CMP.YEAR | translate }}</mat-label>
-          <mat-select
-            [value]="selectedYear()"
-            (selectionChange)="onYearChange($event.value)"
-          >
-            @for (year of availableYears(); track year) {
-              <mat-option [value]="year">{{ year }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-      </div>
-    }
-
     <heatmap [data]="data" />
   } @else {
     <p>{{ T.F.METRIC.CMP.NO_ADDITIONAL_DATA_YET | translate }}</p>
