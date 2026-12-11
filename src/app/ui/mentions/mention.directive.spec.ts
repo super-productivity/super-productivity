@@ -36,6 +36,14 @@ describe('MentionDirective', () => {
     fixture.detectChanges();
   });
 
+  // Chromium on Android turns autocomplete="off" into TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+  // which keyboards read as "no predictions, no autocorrect" (#12392).
+  it('should not switch off the keyboard suggestions of its host field', () => {
+    const input = fixture.nativeElement.querySelector('input');
+
+    expect(input.getAttribute('autocomplete')).toBeNull();
+  });
+
   describe('DEFAULT_CONFIG mentionSelect', () => {
     let mentionSelect: (item: any, triggerChar?: string) => string;
     let logWarnSpy: jasmine.Spy;
