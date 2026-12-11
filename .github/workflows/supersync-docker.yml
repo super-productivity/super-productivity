@@ -285,3 +285,21 @@ jobs:
           no-cache: true
           platforms: linux/amd64,linux/arm64
           provenance: false
+
+      # Server plus the web app at /app/ (#9400). Release-only on purpose: `latest`
+      # tracks master, and bundling there would hand self-hosters unreleased client
+      # code. Same revision label as the server image, so deploy.sh accepts it on a
+      # checkout of the tag.
+      - name: Build and push bundled image (server + web app)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./packages/super-sync-server/Dockerfile
+          target: bundle
+          push: true
+          tags: ghcr.io/super-productivity/supersync:${{ steps.tag.outputs.tag }}-bundle
+          build-args: |
+            VCS_REF=${{ steps.source-ref.outputs.revision }}
+          no-cache: true
+          platforms: linux/amd64,linux/arm64
+          provenance: false

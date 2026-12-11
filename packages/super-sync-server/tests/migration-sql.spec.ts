@@ -476,9 +476,17 @@ describe('performance migrations', () => {
     expect(dockerWorkflow).toContain(
       'tags: ghcr.io/super-productivity/supersync:${{ steps.tag.outputs.tag }}',
     );
+    // master `latest`, release `vX.Y.Z` and release `vX.Y.Z-bundle`
     expect(
       dockerWorkflow.match(/VCS_REF=\$\{\{ steps\.source-ref\.outputs\.revision \}\}/g),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
+    // The bundled image (server + web app, #9400) is built by the release job only.
+    expect(dockerWorkflow.match(/target: bundle/g)).toHaveLength(1);
+    const releaseJob = dockerWorkflow.slice(dockerWorkflow.indexOf('\n  release-image:'));
+    expect(releaseJob).toContain('target: bundle');
+    expect(releaseJob).toContain(
+      'tags: ghcr.io/super-productivity/supersync:${{ steps.tag.outputs.tag }}-bundle',
+    );
     expect(dockerWorkflow).toContain('exclude-tags: v*');
     expect(helmDeployment).toContain('sh scripts/migrate-deploy.sh');
     expect(
