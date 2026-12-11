@@ -1,4 +1,4 @@
-import { ChangeDetectorRef } from '@angular/core';
+import { ChangeDetectorRef, signal } from '@angular/core';
 import {
   ComponentFixture,
   fakeAsync,
@@ -28,6 +28,7 @@ import { selectTaskEntities } from '../tasks/store/task.selectors';
 import { selectAllProjectColorsAndTitles } from '../project/store/project.selectors';
 import { mapArchiveToWorklog } from '../worklog/util/map-archive-to-worklog';
 import { DateService } from '../../core/date/date.service';
+import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { DialogWorklogExportComponent } from '../worklog/dialog-worklog-export/dialog-worklog-export.component';
 import { selectLocalizationConfig } from '../config/store/global-config.reducer';
@@ -118,6 +119,10 @@ describe('HistoryComponent', () => {
         { provide: TaskArchiveService, useValue: taskArchiveServiceSpy },
         { provide: TaskService, useValue: {} },
         { provide: DateService, useValue: dateServiceSpy },
+        {
+          provide: GlobalTrackingIntervalService,
+          useValue: { todayDateStr: signal('2026-01-05') },
+        },
         { provide: WorkContextService, useValue: {} },
         { provide: SimpleCounterService, useValue: { enabledSimpleCounters$: of([]) } },
         { provide: WorklogService, useValue: worklogServiceSpy },
@@ -171,7 +176,7 @@ describe('HistoryComponent', () => {
     ]);
   });
 
-  it('arranges day data in chronological order from top to bottom', () => {
+  it('lists the days of a week newest first, each labelled with its date', () => {
     const tasks = [
       createTaskForDate('2025-01-01'),
       createTaskForDate('2025-01-02'),
@@ -201,10 +206,10 @@ describe('HistoryComponent', () => {
     fixture.detectChanges();
 
     const dayLabels = fixture.debugElement
-      .queryAll(By.css('.week-row td:first-child'))
+      .queryAll(By.css('.week-row .day-date'))
       .map((de) => de.nativeElement.textContent.trim());
 
-    expect(dayLabels).toEqual(['Wed 1.', 'Thu 2.', 'Fri 3.']);
+    expect(dayLabels).toEqual(['Fri, Jan 3', 'Thu, Jan 2', 'Wed, Jan 1']);
   });
 
   it('shows work start and end in the 12/24-hour format of the dateTimeLocale setting (#5803)', () => {
@@ -239,10 +244,10 @@ describe('HistoryComponent', () => {
     fixture.detectChanges();
 
     const workRange = fixture.debugElement
-      .query(By.css('td.work-range'))
+      .query(By.css('.day-toggle .work-range'))
       .nativeElement.textContent.replace(/\s+/g, ' ')
       .trim();
-    expect(workRange).toBe('1:05 PM-5:30 PM');
+    expect(workRange).toBe('1:05 PM – 5:30 PM');
   });
 
   it('exports the complete worklog date range', () => {
@@ -319,7 +324,15 @@ describe('HistoryComponent', () => {
     expect(el.querySelector('.year-title')?.textContent?.trim()).toBe('2026');
     expect(el.querySelector('.week-header')).not.toBeNull();
     expect(el.querySelector('.total-time')).toBeNull();
-    expect(el.querySelector('.level-meta')).toBeNull();
+    expect(el.querySelector('.year > .level-header .level-meta')).toBeNull();
+    expect(el.querySelector('.month-title .level-meta')).toBeNull();
+    // the week keeps its date range, just without a time
+    expect(
+      el
+        .querySelector('.week-header .level-meta')
+        ?.textContent?.replace(/\s+/g, ' ')
+        .trim(),
+    ).toBe('Jan 5 – 11');
     // exports hold only tracked time, so they would open an empty table
     expect(el.textContent).not.toContain('F.WORKLOG.CMP.EXPORT_DATA');
   });
@@ -371,6 +384,41 @@ describe('HistoryComponent', () => {
         },
       }),
     );
+  });
+
+  it('lists the weeks of a month newest first, each with its date range', () => {
+    showTasks([createTaskForDate('2026-01-02'), createTaskForDate('2026-01-05')]);
+
+    const ranges = fixture.debugElement
+      .queryAll(By.css('.week-header .level-meta'))
+      .map((de) =>
+        de.nativeElement.textContent
+          .replace(/[\u2009\u202f\u00a0]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim(),
+      );
+    // a week crossing New Year names both years
+    expect(ranges).toEqual(['Jan 5 – 11 · 1m', 'Dec 29, 2025 – Jan 4, 2026 · 1m']);
+  });
+
+  it('marks today and counts the tasks of each day', () => {
+    showTasks([
+      createTaskForDate('2026-01-02'),
+      createTaskForDate('2026-01-05', 60000, false, 'a'),
+      createTaskForDate('2026-01-05', 60000, false, 'b'),
+    ]);
+
+    const rows = fixture.debugElement.queryAll(By.css('.week-row')).map((de) => ({
+      date: de
+        .query(By.css('.day-date'))
+        .nativeElement.textContent.replace(/\s+/g, ' ')
+        .trim(),
+      tasks: de.query(By.css('.day-tasks')).nativeElement.textContent.trim(),
+    }));
+    expect(rows).toEqual([
+      { date: 'Mon, Jan 5 G.TODAY', tasks: 'F.WORKLOG.CMP.TASKS_NR' },
+      { date: 'Fri, Jan 2', tasks: 'F.WORKLOG.CMP.TASKS_ONE' },
+    ]);
   });
 
   it('does not open an export for an empty worklog', () => {
@@ -509,29 +557,31 @@ describe('HistoryComponent', () => {
       fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck();
       fixture.detectChanges();
       return fixture.debugElement
-        .queryAll(By.css('.week-row td:first-child'))
+        .queryAll(By.css('.week-row .day-date'))
         .map((de) => de.nativeElement.textContent.replace(/\s+/g, ' ').trim());
     };
+    const otherMonthDayLabels = (): string[] =>
+      fixture.debugElement
+        .queryAll(By.css('.week-row.isOtherMonth .day-date'))
+        .map((de) => de.nativeElement.textContent.replace(/\s+/g, ' ').trim());
 
     it('lists the whole week under both months, marking days of the other month', () => {
       setCrossMonthWorklog();
       fixture.componentInstance.toggleMonth('2026', '9');
 
-      expect(renderedDayLabels()).toEqual(['Mon 31. August', 'Tue 1.']);
-      expect(
-        fixture.debugElement
-          .queryAll(By.css('.week-row.isOtherMonth td:first-child'))
-          .map((de) => de.nativeElement.textContent.replace(/\s+/g, ' ').trim()),
-      ).toEqual(['Mon 31. August']);
+      expect(renderedDayLabels()).toEqual(['Tue, Sep 1', 'Mon, Aug 31']);
+      expect(otherMonthDayLabels()).toEqual(['Mon, Aug 31']);
 
       fixture.componentInstance.toggleMonth('2026', '8');
 
       expect(renderedDayLabels()).toEqual([
-        'Mon 31. August',
-        'Tue 1.',
-        'Mon 31.',
-        'Tue 1. September',
+        'Tue, Sep 1',
+        'Mon, Aug 31',
+        'Tue, Sep 1',
+        'Mon, Aug 31',
       ]);
+      // September lists August 31 as the other month's day, August lists September 1
+      expect(otherMonthDayLabels()).toEqual(['Mon, Aug 31', 'Tue, Sep 1']);
     });
 
     it('keeps element ids unique when a day is expanded under both months', () => {
@@ -553,7 +603,7 @@ describe('HistoryComponent', () => {
       fixture = TestBed.createComponent(HistoryComponent);
       setCrossMonthWorklog();
 
-      expect(renderedDayLabels()).toEqual(['Mon 31. August', 'Tue 1.']);
+      expect(renderedDayLabels()).toEqual(['Tue, Sep 1', 'Mon, Aug 31']);
     });
   });
 });

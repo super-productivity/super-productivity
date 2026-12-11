@@ -94,7 +94,7 @@ test.describe('Worklog', () => {
     await page
       .locator('history .month-title')
       .first()
-      .getByRole('button', { name: 'Export data' })
+      .getByRole('button', { name: 'Export' })
       .click();
     const exportDialog = page.locator('dialog-worklog-export');
     const previewRow = exportDialog.locator('table tr').filter({ hasText: taskName });

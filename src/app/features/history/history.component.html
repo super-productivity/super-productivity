@@ -1,5 +1,8 @@
 @if (worklogData(); as wData) {
-  <div [@fadeInSlow]>
+  <div
+    [@fadeInSlow]
+    class="history-column"
+  >
     @if (!hasTrackedTime()) {
       <p class="no-time-recorded">{{ T.F.WORKLOG.CMP.NO_TIME_RECORDED | translate }}</p>
     } @else if (hasSeveralYears()) {
@@ -14,7 +17,7 @@
           type="button"
           (click)="exportAllData()"
         >
-          <mat-icon>call_made</mat-icon>
+          <mat-icon>file_download</mat-icon>
           {{ T.F.WORKLOG.CMP.EXPORT_DATA | translate }}
         </button>
       </div>
@@ -40,7 +43,7 @@
                 type="button"
                 (click)="exportYear(year.key)"
               >
-                <mat-icon>call_made</mat-icon>
+                <mat-icon>file_download</mat-icon>
                 {{ T.F.WORKLOG.CMP.EXPORT_DATA | translate }}
               </button>
             }
@@ -79,7 +82,7 @@
                       type="button"
                       (click)="exportData(year.key, month.key)"
                     >
-                      <mat-icon>call_made</mat-icon>
+                      <mat-icon>file_download</mat-icon>
                       {{ T.F.WORKLOG.CMP.EXPORT_DATA | translate }}
                     </button>
                   }
@@ -90,192 +93,123 @@
                     [@expandFade]
                     class="weeks"
                   >
-                    @for (week of month.value.weeks; track week.weekNr) {
-                      <div class="week">
-                        <div class="week-header">
-                          <div class="wrap">
-                            <h3 class="week-title mat-h4">
-                              {{
-                                T.F.WORKLOG.CMP.WEEK_NR | translate: { nr: week.weekNr }
-                              }}
-                            </h3>
+                    <!-- newest first, like years and months -->
+                    @for (
+                      week of month.value.weeks | sort: 'startDateStr' : true;
+                      track week.weekNr
+                    ) {
+                      <section class="week">
+                        <div class="week-header level-header">
+                          <h3 class="week-title mat-h4">
+                            {{ T.F.WORKLOG.CMP.WEEK_NR | translate: { nr: week.weekNr } }}
+                          </h3>
+                          <span class="level-meta"
+                            >{{ week | historyWeekRange: textLocale() }}
                             @if (hasTrackedTime()) {
-                              <div class="level-meta">
-                                {{ week.timeSpent | msToString }}
-                              </div>
+                              · {{ week.timeSpent | msToString }}
                             }
-                          </div>
+                          </span>
                           @if (hasTrackedTime()) {
                             <button
                               mat-button
                               type="button"
                               (click)="exportWeek(week)"
-                              [matTooltip]="
-                                T.F.WORKLOG.CMP.WEEK_RANGE_TOOLTIP
-                                  | translate
-                                    : {
-                                        start: week.start,
-                                        end: week.end,
-                                        days: week.daysWorked,
-                                        time: week.timeSpent | msToString,
-                                      }
-                              "
                             >
-                              <mat-icon>call_made</mat-icon>
+                              <mat-icon>file_download</mat-icon>
                               {{ T.F.WORKLOG.CMP.EXPORT_DATA | translate }}
                             </button>
                           }
                         </div>
-                        <div class="week-table-wrapper">
-                          <table class="week-table">
-                            <thead>
-                              <tr>
-                                <th scope="col"></th>
-                                <th
-                                  scope="col"
-                                  class="work-range"
-                                  [attr.aria-label]="
-                                    T.F.WORKLOG.CMP.WORK_TIMES | translate
-                                  "
-                                >
-                                  <mat-icon
-                                    [matTooltip]="T.F.WORKLOG.CMP.WORK_TIMES | translate"
-                                    >schedule</mat-icon
-                                  >
-                                </th>
-                                <th scope="col">
-                                  {{ T.F.WORKLOG.CMP.TASKS | translate }}
-                                </th>
-                                <th scope="col">
-                                  {{ T.F.WORKLOG.CMP.WORKED | translate }}
-                                </th>
-                                <th scope="col"></th>
-                              </tr>
-                            </thead>
-                            @for (
-                              worklogForDay of week.ent | keyvalue: sortWeekDays;
-                              track worklogForDay.key
-                            ) {
-                              <ng-container class="day">
-                                <tr
-                                  (click)="toggleDay(worklogForDay.value.dateStr)"
-                                  [class.isExpanded]="
-                                    isDayExpanded(worklogForDay.value.dateStr)
-                                  "
-                                  [class.isOtherMonth]="
-                                    isOtherMonth(worklogForDay.value.dateStr, month.key)
-                                  "
-                                  class="week-row"
-                                >
-                                  <td>
-                                    <button
-                                      type="button"
-                                      class="day-toggle"
-                                      (click)="
-                                        $event.stopPropagation();
-                                        toggleDay(worklogForDay.value.dateStr)
-                                      "
-                                      [attr.aria-controls]="
-                                        'history-day-' +
-                                        month.key +
-                                        '-' +
-                                        worklogForDay.value.dateStr
-                                      "
-                                      [attr.aria-expanded]="
-                                        isDayExpanded(worklogForDay.value.dateStr)
-                                      "
-                                    >
-                                      {{ worklogForDay.value.dayStr }}
-                                      {{ worklogForDay.key }}.
-                                      @if (
-                                        isOtherMonth(
-                                          worklogForDay.value.dateStr,
-                                          month.key
+                        @for (
+                          worklogForDay of week.ent | keyvalue: sortWeekDays;
+                          track worklogForDay.key
+                        ) {
+                          @let day = worklogForDay.value;
+                          @let isExpanded = isDayExpanded(day.dateStr);
+                          <div
+                            class="week-row"
+                            [class.isExpanded]="isExpanded"
+                            [class.isOtherMonth]="isOtherMonth(day.dateStr, month.key)"
+                          >
+                            <!-- the whole row opens the day; each value names itself, so no column headers -->
+                            <button
+                              type="button"
+                              class="day-toggle"
+                              (click)="toggleDay(day.dateStr)"
+                              [attr.aria-controls]="
+                                'history-day-' + month.key + '-' + day.dateStr
+                              "
+                              [attr.aria-expanded]="isExpanded"
+                            >
+                              <span class="day-date"
+                                >{{ day.dateStr | historyDayLabel: textLocale() }}
+                                @if (day.dateStr === todayStr()) {
+                                  <strong class="day-today">{{
+                                    T.G.TODAY | translate
+                                  }}</strong>
+                                }
+                              </span>
+                              <span class="work-range">
+                                @if (day.workStart) {
+                                  {{ day.workStart | shortTime }} –
+                                  {{ day.workEnd | shortTime }}
+                                }
+                              </span>
+                              <span class="day-tasks">{{
+                                (day.logEntries.length === 1
+                                  ? T.F.WORKLOG.CMP.TASKS_ONE
+                                  : T.F.WORKLOG.CMP.TASKS_NR
+                                ) | translate: { nr: day.logEntries.length }
+                              }}</span>
+                              <span class="day-worked">{{
+                                day.timeSpent | msToString
+                              }}</span>
+                              <mat-icon>{{
+                                isExpanded ? 'expand_less' : 'expand_more'
+                              }}</mat-icon>
+                            </button>
+                            @if (isExpanded) {
+                              <div
+                                [id]="'history-day-' + month.key + '-' + day.dateStr"
+                                [@expandFade]
+                                class="summary-table-wrapper material-table _no-elevation"
+                              >
+                                <history-day-meta
+                                  [counters]="enabledSimpleCounters()"
+                                  [dateStr]="day.dateStr"
+                                ></history-day-meta>
+                                <table class="task-summary-table">
+                                  @for (
+                                    logEntry of day.logEntries;
+                                    track logEntry.task.id
+                                  ) {
+                                    <tr
+                                      (restore)="restoreTask($event)"
+                                      (taskClick)="viewTaskDetails($event)"
+                                      (timeChange)="
+                                        updateTimeSpentTodayForTask(
+                                          logEntry.task,
+                                          day.dateStr,
+                                          $event
                                         )
-                                      ) {
-                                        {{
-                                          worklogForDay.value.dateStr.slice(5, 7)
-                                            | numberToMonth: textLocale()
-                                        }}
-                                      }
-                                    </button>
-                                  </td>
-                                  <td class="work-range">
-                                    @if (worklogForDay.value.workStart) {
-                                      {{ worklogForDay.value.workStart | shortTime }}-{{
-                                        worklogForDay.value.workEnd | shortTime
-                                      }}
-                                    }
-                                  </td>
-                                  <td>{{ worklogForDay.value.logEntries.length }}</td>
-                                  <td>
-                                    {{ worklogForDay.value.timeSpent | msToClockString }}
-                                  </td>
-                                  <td>
-                                    @if (!isDayExpanded(worklogForDay.value.dateStr)) {
-                                      <mat-icon>list </mat-icon>
-                                    }
-                                    @if (isDayExpanded(worklogForDay.value.dateStr)) {
-                                      <mat-icon>close </mat-icon>
-                                    }
-                                  </td>
-                                </tr>
-                                <tr>
-                                  <td colspan="5">
-                                    @if (isDayExpanded(worklogForDay.value.dateStr)) {
-                                      <div
-                                        [id]="
-                                          'history-day-' +
-                                          month.key +
-                                          '-' +
-                                          worklogForDay.value.dateStr
-                                        "
-                                        [@expandFade]
-                                        class="summary-table-wrapper material-table"
-                                      >
-                                        <history-day-meta
-                                          [counters]="enabledSimpleCounters()"
-                                          [dateStr]="worklogForDay.value.dateStr"
-                                        ></history-day-meta>
-                                        <table class="task-summary-table">
-                                          @for (
-                                            logEntry of worklogForDay.value.logEntries;
-                                            track logEntry.task.id
-                                          ) {
-                                            <tr
-                                              (restore)="restoreTask($event)"
-                                              (taskClick)="viewTaskDetails($event)"
-                                              (timeChange)="
-                                                updateTimeSpentTodayForTask(
-                                                  logEntry.task,
-                                                  worklogForDay.value.dateStr,
-                                                  $event
-                                                )
-                                              "
-                                              [canRestore]="
-                                                !logEntry.task?.parentId &&
-                                                !logEntry.isNoRestore
-                                              "
-                                              [dateStr]="worklogForDay.value.dateStr"
-                                              [entry]="logEntry"
-                                              [hasActionsColumn]="true"
-                                              [projectColor]="
-                                                projectColorFor(logEntry.task)
-                                              "
-                                              [rowAnchorId]="'t-' + logEntry.task.id"
-                                              worklogTaskRow
-                                            ></tr>
-                                          }
-                                        </table>
-                                      </div>
-                                    }
-                                  </td>
-                                </tr>
-                              </ng-container>
+                                      "
+                                      [canRestore]="
+                                        !logEntry.task?.parentId && !logEntry.isNoRestore
+                                      "
+                                      [dateStr]="day.dateStr"
+                                      [entry]="logEntry"
+                                      [hasActionsColumn]="true"
+                                      [projectColor]="projectColorFor(logEntry.task)"
+                                      [rowAnchorId]="'t-' + logEntry.task.id"
+                                      worklogTaskRow
+                                    ></tr>
+                                  }
+                                </table>
+                              </div>
                             }
-                          </table>
-                        </div>
-                      </div>
+                          </div>
+                        }
+                      </section>
                     }
                   </div>
                 }

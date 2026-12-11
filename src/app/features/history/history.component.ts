@@ -27,17 +27,18 @@ import { FullPageSpinnerComponent } from '../../ui/full-page-spinner/full-page-s
 import { KeyValue, KeyValuePipe } from '@angular/common';
 import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
-import { MatTooltip } from '@angular/material/tooltip';
-import { MsToClockStringPipe } from '../../ui/duration/ms-to-clock-string.pipe';
 import { MsToStringPipe } from '../../ui/duration/ms-to-string.pipe';
 import { ShortTimePipe } from '../../ui/pipes/short-time.pipe';
 import { NumberToMonthPipe } from '../../ui/pipes/number-to-month.pipe';
+import { SortPipe } from '../../ui/pipes/sort.pipe';
 import { TranslatePipe } from '@ngx-translate/core';
 import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
 import { DialogViewArchivedTaskComponent } from '../tasks/dialog-view-archived-task/dialog-view-archived-task.component';
 import { WorklogTaskRowComponent } from '../worklog/worklog-task-row/worklog-task-row.component';
 import { HistoryDayMetaComponent } from './history-day-meta/history-day-meta.component';
+import { HistoryDayLabelPipe, HistoryWeekRangePipe } from './history-date.pipes';
 import { DateService } from '../../core/date/date.service';
+import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 import { parseDbDateStr } from '../../util/parse-db-date-str';
 import {
   WorklogDay,
@@ -58,12 +59,13 @@ import { DialogRecentlyDeletedComponent } from '../tasks/recently-deleted/dialog
     FullPageSpinnerComponent,
     MatButton,
     MatIcon,
-    MatTooltip,
     KeyValuePipe,
-    MsToClockStringPipe,
     MsToStringPipe,
     ShortTimePipe,
     NumberToMonthPipe,
+    SortPipe,
+    HistoryDayLabelPipe,
+    HistoryWeekRangePipe,
     TranslatePipe,
     WorklogTaskRowComponent,
     HistoryDayMetaComponent,
@@ -81,12 +83,15 @@ export class HistoryComponent {
   private readonly _store = inject(Store);
   private readonly _dateService = inject(DateService);
   private readonly _dateTimeFormatService = inject(DateTimeFormatService);
+  private readonly _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
   private readonly _queryParams = toSignal(this._route.queryParams, {
     initialValue: this._route.snapshot.queryParams,
   });
 
   T: typeof T = T;
   readonly textLocale = this._dateTimeFormatService.textLocale;
+  // logical today, updated when the day changes while History stays open
+  readonly todayStr = this._globalTrackingIntervalService.todayDateStr;
   readonly worklogData = toSignal(this._worklogService.worklogData$);
   // Under a minute the total renders as "-"; untracked done tasks add 1ms placeholders.
   readonly hasTrackedTime = computed(
@@ -225,8 +230,11 @@ export class HistoryComponent {
   sortWorklogItems = <T extends KeyValue<string, unknown>>(a: T, b: T): number =>
     +b.key - +a.key;
 
-  // by date, as a week's day-of-month keys can cross a month boundary (#9950)
-  sortWeekDays = sortWorklogDays;
+  // newest first by date, as a week's day-of-month keys can cross a month boundary (#9950)
+  sortWeekDays = (
+    a: KeyValue<string, WorklogDay>,
+    b: KeyValue<string, WorklogDay>,
+  ): number => sortWorklogDays(b, a);
 
   async updateTimeSpentTodayForTask(
     task: Task,

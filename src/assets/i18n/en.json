@@ -2480,18 +2480,16 @@
       "CMP": {
         "DAYS_WORKED_NR": "{{nr}} days worked",
         "DAYS_WORKED_ONE": "1 day worked",
-        "EXPORT_DATA": "Export data",
+        "EXPORT_DATA": "Export",
         "NO_TIME_RECORDED": "No time recorded yet. Start the timer on a task, or add time to a task manually.",
         "REPEATING_TASK": "Recurring task",
         "RESTORE_TASK_FROM_ARCHIVE": "Restore task from archive",
-        "TASKS": "Tasks",
+        "TASKS_NR": "{{nr}} tasks",
+        "TASKS_ONE": "1 task",
         "TOTAL_TIME": "Time spent total:",
         "VIEW_TASK_DETAILS": "View task details",
         "WEEK_NR": "Week {{nr}}",
-        "WEEK_NR_SHORT": "W{{nr}}",
-        "WEEK_RANGE_TOOLTIP": "{{start}}.–{{end}}., days: {{days}}, time: {{time}}",
-        "WORKED": "Worked",
-        "WORK_TIMES": "Working times"
+        "WEEK_NR_SHORT": "W{{nr}}"
       },
       "D_CONFIRM_RESTORE": "Are you sure you want to move the task <strong>\"{{title}}\"</strong> into your Today task list?",
       "D_EXPORT_TITLE": "Worklog Export {{start}}–{{end}}",
