@@ -332,8 +332,11 @@ SUPERSYNC_DOMAIN=sync.example.com docker compose up -d
 ```
 
 Without `SUPERSYNC_DOMAIN` it answers on `https://localhost` only. It needs Docker
-Compose v2 (tested with 5.7.1). HTTPS is always on (see [HTTPS certificates](#https-certificates)).
-Everything else has a default:
+Compose v2 (tested with 5.7.1) and a 64-bit host (amd64 or arm64; 32-bit
+Raspberry Pi OS is not supported). HTTPS is always on (see
+[HTTPS certificates](#https-certificates)). **Set `SMTP_*` before anyone
+registers:** sign-up is confirmed by email, so without SMTP the stack runs but
+no account can be verified. Everything else has a default:
 
 - **Secrets are generated on first start.** A one-shot `secrets` service writes
   the PostgreSQL password into the `db-secrets` volume (separate copies readable
@@ -360,6 +363,13 @@ Everything else has a default:
 `WEBAUTHN_*` settings are passed through when set (in the shell or a `.env` next
 to the file). This stack is independent of `docker-compose.yml` above; it does
 not adopt an existing deployment's volumes.
+
+The database password is not in the container's environment, so wrap admin
+commands (see [Scripts](#scripts)) in `scripts/with-db-password.sh`:
+
+```bash
+docker compose exec supersync sh scripts/with-db-password.sh npx prisma migrate status
+```
 
 #### HTTPS certificates
 
