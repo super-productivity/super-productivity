@@ -11,6 +11,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
+import { LanguageService } from '../../core/language/language.service';
+import { SwipeDirective } from '../../ui/swipe-gesture/swipe.directive';
 import { GlobalConfigService } from '../../features/config/global-config.service';
 import { getChangedConfigFields } from '../../features/config/get-changed-config-fields.util';
 import { NEW_INSTALL_CONFIG_SECTION_KEYS } from '../../features/config/new-install-config.const';
@@ -108,6 +110,7 @@ const LINKED_SECTION_HIGHLIGHT_MS = 4000;
   styleUrls: ['./config-page.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    SwipeDirective,
     ThemeSelectorComponent,
     ConfigSectionComponent,
     ConfigFormComponent,
@@ -137,6 +140,7 @@ export class ConfigPageComponent implements OnInit {
   private readonly _cd = inject(ChangeDetectorRef);
   private readonly _elRef = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly _route = inject(ActivatedRoute);
+  private readonly _languageService = inject(LanguageService);
   private readonly _providerManager = inject(SyncProviderManager);
   private readonly _syncWrapperService = inject(SyncWrapperService);
   private readonly _pluginBridgeService = inject(PluginBridgeService);
@@ -475,6 +479,15 @@ export class ConfigPageComponent implements OnInit {
       this.searchQuery,
       (key) => this._translateService.instant(key),
     );
+  }
+
+  /** Touch: 1 is a leftward swipe. Right-to-left layouts mirror the tab order. */
+  swipeTab(step: 1 | -1): void {
+    const index =
+      this.selectedTabIndex + (this._languageService.isLangRTL() ? -step : step);
+    if (index >= 0 && index <= SETTINGS_SYNC_BACKUP_TAB_INDEX) {
+      this.selectedTabIndex = index;
+    }
   }
 
   /**

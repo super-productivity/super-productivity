@@ -1,379 +1,387 @@
-<div class="page-settings page-wrapper">
-  @if (globalCfg) {
-    <div class="settings-container">
-      <!-- Shared by every tab's `mat-tab-label`: an icon + translated title. -->
-      <ng-template
-        #tabLabel
-        let-icon
-        let-labelKey="labelKey"
-      >
-        <span class="tab-label-content">
-          <mat-icon class="tab-icon">{{ icon }}</mat-icon>
-          <span class="tab-label-text">{{ labelKey | translate }}</span>
-        </span>
-      </ng-template>
+<div
+  class="swipe-area"
+  swipeGesture
+  [swipeYieldsToContent]="true"
+  (swipeleft)="swipeTab(1)"
+  (swiperight)="swipeTab(-1)"
+>
+  <div class="page-settings page-wrapper">
+    @if (globalCfg) {
+      <div class="settings-container">
+        <!-- Shared by every tab's `mat-tab-label`: an icon + translated title. -->
+        <ng-template
+          #tabLabel
+          let-icon
+          let-labelKey="labelKey"
+        >
+          <span class="tab-label-content">
+            <mat-icon class="tab-icon">{{ icon }}</mat-icon>
+            <span class="tab-label-text">{{ labelKey | translate }}</span>
+          </span>
+        </ng-template>
 
-      <mat-form-field
-        class="settings-search"
-        appearance="outline"
-        subscriptSizing="dynamic"
-      >
-        <mat-icon matPrefix>search</mat-icon>
-        <input
-          matInput
-          [attr.aria-label]="T.PS.SEARCH_PLACEHOLDER | translate"
-          [placeholder]="T.PS.SEARCH_PLACEHOLDER | translate"
-          [matAutocomplete]="settingsSearchAutoEl"
-          [ngModel]="searchQuery"
-          (ngModelChange)="onSearchChange($event)"
-        />
-        @if (searchQuery) {
-          <button
-            (click)="onSearchChange('')"
-            [attr.aria-label]="T.G.CLEAR | translate"
-            mat-icon-button
-            matSuffix
-            type="button"
-          >
-            <mat-icon>clear</mat-icon>
-          </button>
-        }
-      </mat-form-field>
-
-      <mat-autocomplete
-        #settingsSearchAutoEl="matAutocomplete"
-        class="settings-search-panel"
-        (optionSelected)="goToSearchResult($event.option.value)"
-        [autoActiveFirstOption]="true"
-      >
-        <!-- Guarded so an empty panel (and "no results") can't pop open on focus. -->
-        @if (searchQuery) {
-          @for (result of searchResults; track $index) {
-            <mat-option [value]="result">
-              <span>{{ result.labelKey | translate }}</span>
-              <span class="search-result__path">
-                {{ result.tabLabelKey | translate }}
-                @if (result.matchedLabelKey) {
-                  › {{ result.matchedLabelKey | translate }}
-                }
-              </span>
-            </mat-option>
-          } @empty {
-            <mat-option [disabled]="true">{{
-              T.PS.SEARCH_NO_RESULTS | translate
-            }}</mat-option>
+        <mat-form-field
+          class="settings-search"
+          appearance="outline"
+          subscriptSizing="dynamic"
+        >
+          <mat-icon matPrefix>search</mat-icon>
+          <input
+            matInput
+            [attr.aria-label]="T.PS.SEARCH_PLACEHOLDER | translate"
+            [placeholder]="T.PS.SEARCH_PLACEHOLDER | translate"
+            [matAutocomplete]="settingsSearchAutoEl"
+            [ngModel]="searchQuery"
+            (ngModelChange)="onSearchChange($event)"
+          />
+          @if (searchQuery) {
+            <button
+              (click)="onSearchChange('')"
+              [attr.aria-label]="T.G.CLEAR | translate"
+              mat-icon-button
+              matSuffix
+              type="button"
+            >
+              <mat-icon>clear</mat-icon>
+            </button>
           }
-        }
-      </mat-autocomplete>
+        </mat-form-field>
 
-      <mat-tab-group
-        class="settings-tabs"
-        tabHeaderWheelScroll
-        mat-align-tabs="center"
-        [mat-stretch-tabs]="false"
-        [(selectedIndex)]="selectedTabIndex"
-        animationDuration="200ms"
-      >
-        <!-- Tab: General -->
-        <mat-tab>
-          <ng-template mat-tab-label>
-            <ng-container
-              *ngTemplateOutlet="
-                tabLabel;
-                context: { $implicit: 'settings', labelKey: 'PS.TABS.GENERAL' }
-              "
-            ></ng-container>
-          </ng-template>
-          <div class="tab-content">
-            <h2 class="mat-h2 section-title">
-              {{ 'PS.TABS.GENERAL' | translate }}
-            </h2>
-            <section class="config-section appearance-section">
-              <theme-selector></theme-selector>
-            </section>
-            @for (section of generalFormCfg; track section.key) {
-              <section class="config-section section-{{ section.key }}">
-                <config-section
-                  (save)="saveGlobalCfg($event)"
-                  (isExpandedChange)="onSectionExpandedChange(section, $event)"
-                  [cfg]="getGlobalCfgSection(section.key)"
-                  [isExpanded]="isSectionExpanded(section)"
-                  [section]="section"
-                ></config-section>
-              </section>
+        <mat-autocomplete
+          #settingsSearchAutoEl="matAutocomplete"
+          class="settings-search-panel"
+          (optionSelected)="goToSearchResult($event.option.value)"
+          [autoActiveFirstOption]="true"
+        >
+          <!-- Guarded so an empty panel (and "no results") can't pop open on focus. -->
+          @if (searchQuery) {
+            @for (result of searchResults; track $index) {
+              <mat-option [value]="result">
+                <span>{{ result.labelKey | translate }}</span>
+                <span class="search-result__path">
+                  {{ result.tabLabelKey | translate }}
+                  @if (result.matchedLabelKey) {
+                    › {{ result.matchedLabelKey | translate }}
+                  }
+                </span>
+              </mat-option>
+            } @empty {
+              <mat-option [disabled]="true">{{
+                T.PS.SEARCH_NO_RESULTS | translate
+              }}</mat-option>
             }
-          </div>
-        </mat-tab>
+          }
+        </mat-autocomplete>
 
-        <!-- Tab: Tasks -->
-        <mat-tab>
-          <ng-template mat-tab-label>
-            <ng-container
-              *ngTemplateOutlet="
-                tabLabel;
-                context: { $implicit: 'task', labelKey: 'PS.TABS.TASKS' }
-              "
-            ></ng-container>
-          </ng-template>
-          <div class="tab-content">
-            <h2 class="mat-h2 section-title">
-              {{ 'PS.TABS.TASKS' | translate }}
-            </h2>
-            @for (section of globalTasksFormCfg; track section.key) {
-              <section class="config-section section-{{ section.key }}">
-                <config-section
-                  (save)="saveGlobalCfg($event)"
-                  (isExpandedChange)="onSectionExpandedChange(section, $event)"
-                  [cfg]="getGlobalCfgSection(section.key)"
-                  [isExpanded]="isSectionExpanded(section)"
-                  [section]="section"
-                ></config-section>
+        <mat-tab-group
+          class="settings-tabs"
+          tabHeaderWheelScroll
+          mat-align-tabs="center"
+          [mat-stretch-tabs]="false"
+          [(selectedIndex)]="selectedTabIndex"
+          animationDuration="200ms"
+        >
+          <!-- Tab: General -->
+          <mat-tab>
+            <ng-template mat-tab-label>
+              <ng-container
+                *ngTemplateOutlet="
+                  tabLabel;
+                  context: { $implicit: 'settings', labelKey: 'PS.TABS.GENERAL' }
+                "
+              ></ng-container>
+            </ng-template>
+            <div class="tab-content">
+              <h2 class="mat-h2 section-title">
+                {{ 'PS.TABS.GENERAL' | translate }}
+              </h2>
+              <section class="config-section appearance-section">
+                <theme-selector></theme-selector>
               </section>
-            }
+              @for (section of generalFormCfg; track section.key) {
+                <section class="config-section section-{{ section.key }}">
+                  <config-section
+                    (save)="saveGlobalCfg($event)"
+                    (isExpandedChange)="onSectionExpandedChange(section, $event)"
+                    [cfg]="getGlobalCfgSection(section.key)"
+                    [isExpanded]="isSectionExpanded(section)"
+                    [section]="section"
+                  ></config-section>
+                </section>
+              }
+            </div>
+          </mat-tab>
 
-            <!-- @todo: Create a single style for forming all the settings elements.
+          <!-- Tab: Tasks -->
+          <mat-tab>
+            <ng-template mat-tab-label>
+              <ng-container
+                *ngTemplateOutlet="
+                  tabLabel;
+                  context: { $implicit: 'task', labelKey: 'PS.TABS.TASKS' }
+                "
+              ></ng-container>
+            </ng-template>
+            <div class="tab-content">
+              <h2 class="mat-h2 section-title">
+                {{ 'PS.TABS.TASKS' | translate }}
+              </h2>
+              @for (section of globalTasksFormCfg; track section.key) {
+                <section class="config-section section-{{ section.key }}">
+                  <config-section
+                    (save)="saveGlobalCfg($event)"
+                    (isExpandedChange)="onSectionExpandedChange(section, $event)"
+                    [cfg]="getGlobalCfgSection(section.key)"
+                    [isExpanded]="isSectionExpanded(section)"
+                    [section]="section"
+                  ></config-section>
+                </section>
+              }
+
+              <!-- @todo: Create a single style for forming all the settings elements.
                         Make all as "sections" or as "forms" consistently.
             -->
-            <section class="config-section sound-section">
-              <config-sound-form
-                [cfg]="getGlobalCfgSection('sound')"
-                (save)="saveGlobalCfg($event)"
-              ></config-sound-form>
-            </section>
-          </div>
-        </mat-tab>
-
-        <!-- Tab: Time & Tracking -->
-        <mat-tab>
-          <ng-template mat-tab-label>
-            <ng-container
-              *ngTemplateOutlet="
-                tabLabel;
-                context: { $implicit: 'timer', labelKey: 'PS.TABS.TIME_TRACKING' }
-              "
-            ></ng-container>
-          </ng-template>
-          <div class="tab-content">
-            <h2 class="mat-h2 section-title">
-              {{ 'PS.TABS.TIME_TRACKING' | translate }}
-            </h2>
-            <!-- Same switch as in General › App Features: people look for it here. -->
-            <section class="config-section time-tracking-switch">
-              <config-form
-                (save)="saveTimeTrackingSwitch($event)"
-                [cfg]="globalCfg.appFeatures"
-                [formCfg]="timeTrackingSwitchFormCfg"
-                sectionKey="appFeatures"
-              ></config-form>
-            </section>
-            @for (section of timeTrackingFormCfg; track section.key) {
-              <section class="config-section section-{{ section.key }}">
-                <config-section
+              <section class="config-section sound-section">
+                <config-sound-form
+                  [cfg]="getGlobalCfgSection('sound')"
                   (save)="saveGlobalCfg($event)"
-                  (isExpandedChange)="onSectionExpandedChange(section, $event)"
-                  [cfg]="getGlobalCfgSection(section.key)"
-                  [isExpanded]="isSectionExpanded(section)"
-                  [section]="section"
-                ></config-section>
+                ></config-sound-form>
               </section>
-            }
-          </div>
-        </mat-tab>
+            </div>
+          </mat-tab>
 
-        <!-- Tab: Productivity -->
-        <mat-tab>
-          <ng-template mat-tab-label>
-            <ng-container
-              *ngTemplateOutlet="
-                tabLabel;
-                context: { $implicit: 'trending_up', labelKey: 'PS.TABS.PRODUCTIVITY' }
-              "
-            ></ng-container>
-          </ng-template>
-          <div class="tab-content tour-productivityHelper">
-            <h2 class="mat-h2 section-title">
-              {{ 'PS.TABS.PRODUCTIVITY' | translate }}
-            </h2>
-            @for (section of globalProductivityConfigFormCfg; track section.key) {
-              <section class="config-section section-{{ section.key }}">
-                <config-section
-                  (save)="saveGlobalCfg($event)"
-                  (isExpandedChange)="onSectionExpandedChange(section, $event)"
-                  [cfg]="getGlobalCfgSection(section.key)"
-                  [isExpanded]="isSectionExpanded(section)"
-                  [section]="section"
-                ></config-section>
+          <!-- Tab: Time & Tracking -->
+          <mat-tab>
+            <ng-template mat-tab-label>
+              <ng-container
+                *ngTemplateOutlet="
+                  tabLabel;
+                  context: { $implicit: 'timer', labelKey: 'PS.TABS.TIME_TRACKING' }
+                "
+              ></ng-container>
+            </ng-template>
+            <div class="tab-content">
+              <h2 class="mat-h2 section-title">
+                {{ 'PS.TABS.TIME_TRACKING' | translate }}
+              </h2>
+              <!-- Same switch as in General › App Features: people look for it here. -->
+              <section class="config-section time-tracking-switch">
+                <config-form
+                  (save)="saveTimeTrackingSwitch($event)"
+                  [cfg]="globalCfg.appFeatures"
+                  [formCfg]="timeTrackingSwitchFormCfg"
+                  sectionKey="appFeatures"
+                ></config-form>
               </section>
-            }
-          </div>
-        </mat-tab>
-
-        <!-- Tab: Plugins -->
-        <mat-tab>
-          <ng-template mat-tab-label>
-            <ng-container
-              *ngTemplateOutlet="
-                tabLabel;
-                context: { $implicit: 'extension', labelKey: 'PS.TABS.PLUGINS' }
-              "
-            ></ng-container>
-          </ng-template>
-          <div class="tab-content">
-            <h2 class="mat-h2 section-title">
-              {{ 'PS.TABS.PLUGINS' | translate }}
-            </h2>
-            <section class="config-section plugin-section">
-              <plugin-management></plugin-management>
-            </section>
-            @for (section of pluginsShortcutsFormCfg; track section.key) {
-              <section class="config-section section-{{ section.key }}">
-                <config-section
-                  (save)="saveGlobalCfg($event)"
-                  (isExpandedChange)="onSectionExpandedChange(section, $event)"
-                  [cfg]="getGlobalCfgSection(section.key)"
-                  [isExpanded]="isSectionExpanded(section)"
-                  [section]="section"
-                ></config-section>
-              </section>
-            }
-          </div>
-        </mat-tab>
-
-        <!-- Tab: Sync & Backup -->
-        <mat-tab>
-          <ng-template mat-tab-label>
-            <ng-container
-              *ngTemplateOutlet="
-                tabLabel;
-                context: { $implicit: 'cloud_sync', labelKey: 'PS.TABS.SYNC_BACKUP' }
-              "
-            ></ng-container>
-          </ng-template>
-          <div class="tab-content">
-            <h2 class="mat-h2 section-title">
-              {{ 'PS.TABS.SYNC_BACKUP' | translate }}
-            </h2>
-            <section class="config-section sync-summary">
-              @let status = syncStatus();
-              @if (!status.providerId) {
-                <p class="sync-summary__intro">
-                  {{ 'PS.SYNC.EMPTY_STATE_HINT' | translate }}
-                </p>
-                <div class="sync-summary__actions">
-                  <button
-                    (click)="openSyncCfgDialog()"
-                    color="primary"
-                    mat-flat-button
-                    type="button"
-                  >
-                    <mat-icon>cloud_sync</mat-icon>
-                    {{ 'PS.SYNC.SET_UP_SYNC' | translate }}
-                  </button>
-                </div>
-              } @else {
-                <div class="sync-summary__status">
-                  <span class="sync-summary__provider">
-                    <mat-icon>cloud_sync</mat-icon>
-                    {{ status.providerId }}
-                  </span>
-                  @if (status.needsAuth) {
-                    <span class="sync-summary__pill sync-summary__pill--warn">
-                      {{ 'PS.SYNC.NEEDS_AUTH' | translate }}
-                    </span>
-                  }
-                  @if (status.isEncrypted) {
-                    <span class="sync-summary__pill">
-                      <mat-icon>lock</mat-icon>
-                      {{ 'PS.SYNC.ENCRYPTED' | translate }}
-                    </span>
-                  }
-                </div>
-                <div class="sync-summary__actions">
-                  <button
-                    (click)="triggerSync()"
-                    color="primary"
-                    mat-flat-button
-                    type="button"
-                  >
-                    <mat-icon>sync</mat-icon>
-                    {{ 'F.SYNC.BTN_SYNC_NOW' | translate }}
-                  </button>
-                  <button
-                    (click)="openSyncCfgDialog()"
-                    mat-stroked-button
-                    type="button"
-                  >
-                    <mat-icon>tune</mat-icon>
-                    {{ 'PS.SYNC.CONFIGURE' | translate }}
-                  </button>
-                </div>
+              @for (section of timeTrackingFormCfg; track section.key) {
+                <section class="config-section section-{{ section.key }}">
+                  <config-section
+                    (save)="saveGlobalCfg($event)"
+                    (isExpandedChange)="onSectionExpandedChange(section, $event)"
+                    [cfg]="getGlobalCfgSection(section.key)"
+                    [isExpanded]="isSectionExpanded(section)"
+                    [section]="section"
+                  ></config-section>
+                </section>
               }
-            </section>
+            </div>
+          </mat-tab>
 
-            @for (section of globalImexFormCfg; track section.key) {
-              <!-- Import/Export is the only section linked to with a highlight (first-run tip) -->
-              <section
-                class="config-section imex-section section-{{ section.key }}"
-                [class.onboarding-pulse]="highlightedSection() === section.key"
-              >
-                <config-section
-                  (save)="saveGlobalCfg($event)"
-                  (isExpandedChange)="onSectionExpandedChange(section, $event)"
-                  [cfg]="getGlobalCfgSection(section.key)"
-                  [isExpanded]="isSectionExpanded(section)"
-                  [section]="section"
-                ></config-section>
+          <!-- Tab: Productivity -->
+          <mat-tab>
+            <ng-template mat-tab-label>
+              <ng-container
+                *ngTemplateOutlet="
+                  tabLabel;
+                  context: { $implicit: 'trending_up', labelKey: 'PS.TABS.PRODUCTIVITY' }
+                "
+              ></ng-container>
+            </ng-template>
+            <div class="tab-content tour-productivityHelper">
+              <h2 class="mat-h2 section-title">
+                {{ 'PS.TABS.PRODUCTIVITY' | translate }}
+              </h2>
+              @for (section of globalProductivityConfigFormCfg; track section.key) {
+                <section class="config-section section-{{ section.key }}">
+                  <config-section
+                    (save)="saveGlobalCfg($event)"
+                    (isExpandedChange)="onSectionExpandedChange(section, $event)"
+                    [cfg]="getGlobalCfgSection(section.key)"
+                    [isExpanded]="isSectionExpanded(section)"
+                    [section]="section"
+                  ></config-section>
+                </section>
+              }
+            </div>
+          </mat-tab>
+
+          <!-- Tab: Plugins -->
+          <mat-tab>
+            <ng-template mat-tab-label>
+              <ng-container
+                *ngTemplateOutlet="
+                  tabLabel;
+                  context: { $implicit: 'extension', labelKey: 'PS.TABS.PLUGINS' }
+                "
+              ></ng-container>
+            </ng-template>
+            <div class="tab-content">
+              <h2 class="mat-h2 section-title">
+                {{ 'PS.TABS.PLUGINS' | translate }}
+              </h2>
+              <section class="config-section plugin-section">
+                <plugin-management></plugin-management>
               </section>
-            }
-          </div>
-        </mat-tab>
-      </mat-tab-group>
-    </div>
-  }
-</div>
+              @for (section of pluginsShortcutsFormCfg; track section.key) {
+                <section class="config-section section-{{ section.key }}">
+                  <config-section
+                    (save)="saveGlobalCfg($event)"
+                    (isExpandedChange)="onSectionExpandedChange(section, $event)"
+                    [cfg]="getGlobalCfgSection(section.key)"
+                    [isExpanded]="isSectionExpanded(section)"
+                    [section]="section"
+                  ></config-section>
+                </section>
+              }
+            </div>
+          </mat-tab>
 
-<footer
-  class="version-footer"
-  title="Rev {{ versions?.revision }} {{ versions?.branch }} {{ versions?.version }}"
->
-  Super Productivity
-  <a
-    class="version"
-    [matTooltip]="T.PS.CLICK_TO_COPY_VERSION | translate"
-    (click)="copyVersionToClipboard(appVersion); $event?.preventDefault()"
-    href="#"
-    >{{ appVersion }}<mat-icon>content_copy</mat-icon></a
+          <!-- Tab: Sync & Backup -->
+          <mat-tab>
+            <ng-template mat-tab-label>
+              <ng-container
+                *ngTemplateOutlet="
+                  tabLabel;
+                  context: { $implicit: 'cloud_sync', labelKey: 'PS.TABS.SYNC_BACKUP' }
+                "
+              ></ng-container>
+            </ng-template>
+            <div class="tab-content">
+              <h2 class="mat-h2 section-title">
+                {{ 'PS.TABS.SYNC_BACKUP' | translate }}
+              </h2>
+              <section class="config-section sync-summary">
+                @let status = syncStatus();
+                @if (!status.providerId) {
+                  <p class="sync-summary__intro">
+                    {{ 'PS.SYNC.EMPTY_STATE_HINT' | translate }}
+                  </p>
+                  <div class="sync-summary__actions">
+                    <button
+                      (click)="openSyncCfgDialog()"
+                      color="primary"
+                      mat-flat-button
+                      type="button"
+                    >
+                      <mat-icon>cloud_sync</mat-icon>
+                      {{ 'PS.SYNC.SET_UP_SYNC' | translate }}
+                    </button>
+                  </div>
+                } @else {
+                  <div class="sync-summary__status">
+                    <span class="sync-summary__provider">
+                      <mat-icon>cloud_sync</mat-icon>
+                      {{ status.providerId }}
+                    </span>
+                    @if (status.needsAuth) {
+                      <span class="sync-summary__pill sync-summary__pill--warn">
+                        {{ 'PS.SYNC.NEEDS_AUTH' | translate }}
+                      </span>
+                    }
+                    @if (status.isEncrypted) {
+                      <span class="sync-summary__pill">
+                        <mat-icon>lock</mat-icon>
+                        {{ 'PS.SYNC.ENCRYPTED' | translate }}
+                      </span>
+                    }
+                  </div>
+                  <div class="sync-summary__actions">
+                    <button
+                      (click)="triggerSync()"
+                      color="primary"
+                      mat-flat-button
+                      type="button"
+                    >
+                      <mat-icon>sync</mat-icon>
+                      {{ 'F.SYNC.BTN_SYNC_NOW' | translate }}
+                    </button>
+                    <button
+                      (click)="openSyncCfgDialog()"
+                      mat-stroked-button
+                      type="button"
+                    >
+                      <mat-icon>tune</mat-icon>
+                      {{ 'PS.SYNC.CONFIGURE' | translate }}
+                    </button>
+                  </div>
+                }
+              </section>
+
+              @for (section of globalImexFormCfg; track section.key) {
+                <!-- Import/Export is the only section linked to with a highlight (first-run tip) -->
+                <section
+                  class="config-section imex-section section-{{ section.key }}"
+                  [class.onboarding-pulse]="highlightedSection() === section.key"
+                >
+                  <config-section
+                    (save)="saveGlobalCfg($event)"
+                    (isExpandedChange)="onSectionExpandedChange(section, $event)"
+                    [cfg]="getGlobalCfgSection(section.key)"
+                    [isExpanded]="isSectionExpanded(section)"
+                    [section]="section"
+                  ></config-section>
+                </section>
+              }
+            </div>
+          </mat-tab>
+        </mat-tab-group>
+      </div>
+    }
+  </div>
+
+  <footer
+    class="version-footer"
+    title="Rev {{ versions?.revision }} {{ versions?.branch }} {{ versions?.version }}"
   >
-  –
-  <a
-    href="https://github.com/super-productivity/super-productivity/releases/latest"
-    target="_blank"
-    >Changelog</a
-  >
-  @if (isUpdateCheckPossible) {
+    Super Productivity
+    <a
+      class="version"
+      [matTooltip]="T.PS.CLICK_TO_COPY_VERSION | translate"
+      (click)="copyVersionToClipboard(appVersion); $event?.preventDefault()"
+      href="#"
+      >{{ appVersion }}<mat-icon>content_copy</mat-icon></a
+    >
     –
     <a
-      (click)="checkForUpdates(); $event?.preventDefault()"
-      href="#"
-      >{{ T.PS.CHECK_FOR_UPDATES | translate }}</a
+      href="https://github.com/super-productivity/super-productivity/releases/latest"
+      target="_blank"
+      >Changelog</a
     >
-  }
-  –
-  <a
-    (click)="showLogs(); $event?.preventDefault()"
-    href="#"
-    >Logs</a
-  >
-  –
-  <a
-    href="https://super-productivity.com/privacy/"
-    target="_blank"
-    >{{ T.PS.PRIVACY_POLICY | translate }}</a
-  >
-  –
-  <a
-    href="https://github.com/super-productivity/super-productivity/discussions/new"
-    target="_blank"
-    >{{ T.PS.PROVIDE_FEEDBACK | translate }}</a
-  >
-</footer>
+    @if (isUpdateCheckPossible) {
+      –
+      <a
+        (click)="checkForUpdates(); $event?.preventDefault()"
+        href="#"
+        >{{ T.PS.CHECK_FOR_UPDATES | translate }}</a
+      >
+    }
+    –
+    <a
+      (click)="showLogs(); $event?.preventDefault()"
+      href="#"
+      >Logs</a
+    >
+    –
+    <a
+      href="https://super-productivity.com/privacy/"
+      target="_blank"
+      >{{ T.PS.PRIVACY_POLICY | translate }}</a
+    >
+    –
+    <a
+      href="https://github.com/super-productivity/super-productivity/discussions/new"
+      target="_blank"
+      >{{ T.PS.PROVIDE_FEEDBACK | translate }}</a
+    >
+  </footer>
+</div>
