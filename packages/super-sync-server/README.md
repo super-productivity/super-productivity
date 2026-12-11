@@ -415,11 +415,12 @@ SUPERSYNC_DOMAIN=sync.example.com docker compose up -d
 ```
 
 Without `SUPERSYNC_DOMAIN` it answers on `https://localhost` only. It needs Docker
-Compose 2.23.1 or newer and a 64-bit host (amd64 or arm64; 32-bit Raspberry Pi
-OS is not supported). Without `SMTP_*` it is a private install: the log prints a one-time
-owner setup code and the owner invites everyone else (see
-[Running without SMTP](#running-without-smtp)); set `SMTP_*` for email sign-up
-instead. Everything else has a default:
+Compose v2 (tested with 5.7.1) and a 64-bit host (amd64 or arm64; 32-bit
+Raspberry Pi OS is not supported). HTTPS is always on (see
+[HTTPS certificates](#https-certificates)). Without `SMTP_*` it is a private
+install: the log prints a one-time owner setup code and the owner invites
+everyone else (see [Running without SMTP](#running-without-smtp)); set `SMTP_*`
+for email sign-up instead. Everything else has a default:
 
 - **Secrets are generated on first start.** A one-shot `secrets` service writes
   the PostgreSQL password into the `db-secrets` volume (separate copies readable
@@ -453,6 +454,65 @@ commands (see [Scripts](#scripts)) in `scripts/with-db-password.sh`:
 ```bash
 docker compose exec supersync sh scripts/with-db-password.sh npx prisma migrate status
 ```
+
+#### HTTPS certificates
+
+Caddy picks the certificate from `SUPERSYNC_DOMAIN` and logs its choice
+(`docker compose logs caddy`):
+
+- **A public domain** (`sync.example.com`) gets a Let's Encrypt certificate. Point
+  its DNS at the server and make ports 80 and 443 reachable from the internet.
+  Nothing else to do on the clients.
+- **A home-network name or an IP address** gets a certificate from the server's
+  own certificate authority, which Caddy creates on first start. This applies
+  to IPv4 addresses, names without a dot (`nas`), and names ending in `.local`,
+  `.lan`, `.home`, `.home.arpa`, `.internal`, `.intranet`, `.private`, `.corp`,
+  `.localdomain`, `.localhost`, `.alt`, `.test`, `.example` or `.invalid`, none
+  of which can get a public certificate. Every device that syncs must trust the
+  root certificate once. IPv6 addresses are not supported; use a name.
+
+If a public-looking name is not reachable from the internet (split DNS, VPN-only
+hosts such as Tailscale's `*.ts.net`, router names such as `fritz.box`), Let's
+Encrypt cannot verify it. Set `SUPERSYNC_TLS=internal` to use the own
+certificate authority instead.
+
+**Trusting the root certificate.** Open `http://<SUPERSYNC_DOMAIN>/ca` on each
+device. The page offers `supersync-ca.crt` and shows its SHA-256 fingerprint. It is served
+over plain HTTP on purpose: until the root is trusted, HTTPS authenticates
+nothing either, and HTTP lets a phone fetch the file without a certificate
+warning. Because the page is unprotected, compare the fingerprint your device
+shows with the one in `docker compose logs caddy` before you trust it. Then:
+
+| Platform                         | Steps                                                                                                                                                                                                                             |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Android                          | Settings → Security → Encryption & credentials → Install a certificate → CA certificate, pick the file (names vary by vendor). The app trusts user-installed CAs (#2855).                                                         |
+| iPhone, iPad                     | Open the page in Safari and allow the download → Settings → Profile Downloaded → Install → Settings → General → About → Certificate Trust Settings → turn it on.                                                                  |
+| macOS                            | Open the file (Keychain Access adds it), double-click it, Trust → "When using this certificate" → Always Trust.                                                                                                                   |
+| Windows                          | Open the file → Install Certificate → Current User → Place all certificates in "Trusted Root Certification Authorities".                                                                                                          |
+| Linux: Chrome, Chromium, the app | `certutil -d sql:$HOME/.pki/nssdb -A -t C,, -n SuperSync -i supersync-ca.crt` (from `libnss3-tools`). These ignore the system store.                                                                                              |
+| Linux: other programs            | Debian/Ubuntu: copy to `/usr/local/share/ca-certificates/supersync-ca.crt`, run `sudo update-ca-certificates`. Fedora: `/etc/pki/ca-trust/source/anchors/` and `sudo update-ca-trust`. Firefox: Settings → Certificates → Import. |
+
+The desktop app also accepts a certificate error for the SuperSync URL saved in
+its sync settings (#11097), so it syncs without this step, but the server's
+sign-in pages open in your browser and still need it.
+
+**Passkeys** need a trusted certificate: browsers do not offer them on a page
+with a certificate warning. They also need a name, because browsers never accept
+an IP address as a passkey domain. Use a hostname from your router's DNS: with an
+IP address only email sign-in is left, which needs SMTP, and many Android versions
+do not resolve `.local` names in apps. Passkeys are bound to `SUPERSYNC_DOMAIN`;
+changing it later makes existing ones unusable.
+
+**The root stays the same** across restarts and `docker compose down`/`up`: it
+lives in the `caddy-data` volume (valid 10 years; Caddy renews the server
+certificates by itself). `down -v` deletes it, and every device must trust the
+new one. Keep that volume and its backups private: its root key can issue
+certificates that your devices accept for any website.
+
+On ports other than 80/443, add the port to the page's address
+(`http://nas.lan:8080/ca`). After the first HTTPS visit, browsers switch that
+address to HTTPS on the same port (the server sends HSTS), which fails; use `https://nas.lan:8443/ca`
+then.
 
 ### Manual Setup (Development)
 

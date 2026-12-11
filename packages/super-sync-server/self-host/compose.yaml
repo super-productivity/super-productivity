@@ -5,9 +5,12 @@
 #   SUPERSYNC_DOMAIN=sync.example.com docker compose up -d
 #
 # Without SUPERSYNC_DOMAIN the server answers on https://localhost only, which
-# is enough to try it out. Settings can also go in a `.env` file next to this
-# one. Requires Docker Compose 2.23.1 or newer (for the inline Caddyfile) and a
-# 64-bit host (amd64 or arm64; 32-bit Raspberry Pi OS is not supported).
+# is enough to try it out. A public domain gets a Let's Encrypt certificate; a
+# home-network name or IP address (nas.lan, 192.168.1.20) gets one from this
+# server's own CA, whose root each device trusts once via http://<domain>/ca.
+# Settings can also go in a `.env` file next to this one. Requires a current
+# Docker Compose v2 (tested with 5.7.1) and a 64-bit host (amd64 or arm64;
+# 32-bit Raspberry Pi OS is not supported).
 #
 # Without SMTP_HOST the server is a private install: its log prints a one-time
 # owner setup code (`docker compose logs supersync`) and the owner invites
@@ -203,10 +206,227 @@ services:
     ports:
       - '${SUPERSYNC_HTTP_PORT:-80}:80'
       - '${SUPERSYNC_HTTPS_PORT:-443}:443'
-    configs:
-      - source: caddyfile
-        target: /etc/caddy/Caddyfile
+    # Picks the TLS mode: `public` (Let's Encrypt) unless SUPERSYNC_DOMAIN can never
+    # get a publicly trusted certificate, then `internal` (this server's own CA).
+    # SUPERSYNC_TLS=internal forces the own CA for a public name that the internet
+    # cannot reach (split DNS, VPN-only); nothing here can detect that case.
+    # Then writes the Caddyfile, publishes the own CA's root certificate if there
+    # is one, and runs Caddy.
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -eu
+        domain=$$(printf '%s' "$$SUPERSYNC_DOMAIN" | tr 'A-Z' 'a-z')
+        # PUBLIC_URL and the passkey domain use the value as given, so it must
+        # already be in its plain form.
+        case "$$domain" in
+        *:* | */* | *.)
+        	echo "ERROR: SUPERSYNC_DOMAIN must be a hostname or an IPv4 address, without scheme, port or trailing dot (got '$$SUPERSYNC_DOMAIN'). IPv6 addresses are not supported." >&2
+        	exit 1
+        	;;
+        esac
+
+        # An IP address, a single label (nas, localhost) or a special-use or
+        # private-use top-level name (RFC 6761, RFC 6762 appendix G, RFC 8375, RFC 9476).
+        # Caddy only covers some of these by itself (not .lan or single labels)
+        # and would keep retrying Let's Encrypt for the rest.
+        needs_internal_ca() {
+        	case "$$1" in
+        	*[!0-9.]*) ;;
+        	*) return 0 ;;
+        	esac
+        	case "$$1" in
+        	*.*) ;;
+        	*) return 0 ;;
+        	esac
+        	case "$${1##*.}" in
+        	localhost | localdomain | local | lan | home | internal | intranet | private | corp | arpa | alt | test | example | invalid) return 0 ;;
+        	esac
+        	return 1
+        }
+
+        case "$${SUPERSYNC_TLS:-auto}" in
+        auto) if needs_internal_ca "$$domain"; then mode=internal; else mode=public; fi ;;
+        internal) mode=internal ;;
+        *)
+        	echo "ERROR: SUPERSYNC_TLS must be 'auto' or 'internal', not '$$SUPERSYNC_TLS'." >&2
+        	exit 1
+        	;;
+        esac
+
+        public_url=$${SUPERSYNC_PUBLIC_URL%/}
+
+        # Same proxy, header and log-redaction rules as ../Caddyfile (the
+        # WebSocket JWT travels in `?token=`, so logged query strings are
+        # replaced). Written here rather than as a Compose config, because
+        # Compose recreates a container when its command changes, but not when a
+        # config's content does. The @...@ markers are filled in below, so the
+        # file also works for `caddy reload` and `caddy adapt`.
+        cat > /etc/caddy/Caddyfile.new <<'CADDYFILE'
+        {
+        	log default {
+        		format filter {
+        			wrap json
+        			request>uri regexp "[?].*$$" "?REDACTED"
+        			request>headers>Referer delete
+        		}
+        	}
+        	# The internal CA's root stays in the caddy-data volume; adding it to the
+        	# container's own trust store would serve no purpose.
+        	skip_install_trust
+        	# Clients send no SNI for an IP address, and behind Docker's port mapping
+        	# Caddy sees its container address, so it would find no certificate.
+        	default_sni @DOMAIN@
+        }
+
+        # public: Caddy's automatic HTTPS (Let's Encrypt, ZeroSSL), as hosted.
+        # internal: this server's own CA, plus its root certificate for clients.
+        (tls-public) {
+        }
+        (tls-internal) {
+        	tls internal
+        }
+        (ca-public) {
+        }
+        (ca-internal) {
+        	handle /ca.crt {
+        		root * /srv/supersync-ca
+        		header Content-Type application/x-x509-ca-cert
+        		header Content-Disposition "attachment; filename=supersync-ca.crt"
+        		file_server
+        	}
+        	handle /ca {
+        		root * /srv/supersync-ca
+        		rewrite * /index.html
+        		file_server
+        	}
+        }
+        # Plain HTTP serves only the root certificate and its page, so a device can
+        # fetch it before it trusts this server; everything else is redirected.
+        # No access log: nothing here is worth keeping.
+        (http-public) {
+        }
+        (http-internal) {
+        	http://@DOMAIN@ {
+        		header {
+        			X-Content-Type-Options nosniff
+        			X-Frame-Options DENY
+        			Referrer-Policy no-referrer
+        			-Server
+        		}
+        		import ca-internal
+        		handle {
+        			redir @PUBLIC_URL@{uri} 308
+        		}
+        	}
+        }
+        import http-@MODE@
+
+        @DOMAIN@ {
+        	import tls-@MODE@
+        	import ca-@MODE@
+        	reverse_proxy supersync:1900 {
+        		transport http {
+        			dial_timeout 10s
+        			response_header_timeout 85s
+        		}
+        	}
+        	header {
+        		X-Content-Type-Options nosniff
+        		X-Frame-Options DENY
+        		Referrer-Policy no-referrer
+        		-Server
+        	}
+        	encode gzip zstd
+        	log {
+        		output stdout
+        		format filter {
+        			wrap console
+        			request>uri regexp "[?].*$$" "?REDACTED"
+        			request>headers>Referer delete
+        		}
+        	}
+        }
+        CADDYFILE
+        sed -e "s|@MODE@|$$mode|g" -e "s|@DOMAIN@|$$domain|g" -e "s|@PUBLIC_URL@|$$public_url|g" \
+        	/etc/caddy/Caddyfile.new > /etc/caddy/Caddyfile
+        rm /etc/caddy/Caddyfile.new
+
+        case "$$domain" in
+        *[!0-9.]*) is_ip= ;;
+        *) is_ip=1 ;;
+        esac
+        if [ -n "$$is_ip" ]; then
+        	echo "WARNING: browsers never offer passkeys on an IP address. Set SUPERSYNC_DOMAIN to a hostname to sign in with a passkey." >&2
+        fi
+
+        http_base="http://$$domain"
+        [ "$$SUPERSYNC_HTTP_PORT" = 80 ] || http_base="$$http_base:$$SUPERSYNC_HTTP_PORT"
+
+        # Copies the root certificate (never its key) to a directory of its own and
+        # writes /ca, the page that explains how to trust it.
+        publish_ca() {
+        	root=/data/caddy/pki/authorities/local/root.crt
+        	out=/srv/supersync-ca
+        	i=0
+        	until [ -s "$$root" ]; do
+        		i=$$((i + 1))
+        		if [ "$$i" -gt 120 ]; then
+        			echo "WARNING: Caddy created no root certificate within 2 minutes; $$http_base/ca stays empty." >&2
+        			return 0
+        		fi
+        		sleep 1
+        	done
+        	fp=$$(sed '/-----/d' "$$root" | base64 -d | sha256sum | cut -c1-64 | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$$//')
+        	mkdir -p "$$out"
+        	cp "$$root" "$$out/ca.crt"
+        	cat > "$$out/index.html" <<EOF
+        <!doctype html>
+        <html lang="en">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Trust this SuperSync server</title>
+        </head>
+        <body style="font-family: system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5">
+        <h1>Trust this SuperSync server</h1>
+        <p>$$domain has no public certificate, so this server signs its own. Install its root certificate once on each device that syncs. Until then, browsers show a warning, the mobile apps cannot connect and passkeys do not work.</p>
+        <p><a href="/ca.crt">Download the root certificate</a> (supersync-ca.crt)</p>
+        <p>SHA-256 fingerprint:<br><code style="word-break: break-all">$$fp</code></p>
+        <p>This page is not protected. Before you trust the certificate, check that your device shows the same fingerprint as the server's log: <code>docker compose logs caddy</code>.</p>
+        <h2>Android</h2>
+        <p>Settings, Security, Encryption &amp; credentials, Install a certificate, CA certificate, then pick the downloaded file. Menu names vary by vendor.</p>
+        <h2>iPhone and iPad</h2>
+        <p>Open this page in Safari and allow the download. Install it in Settings, Profile Downloaded. Then turn it on in Settings, General, About, Certificate Trust Settings.</p>
+        <h2>macOS</h2>
+        <p>Open the file to add it to Keychain Access. Double-click it there, open Trust and set "When using this certificate" to Always Trust.</p>
+        <h2>Windows</h2>
+        <p>Open the file, choose Install Certificate, Current User, and place it in Trusted Root Certification Authorities.</p>
+        <h2>Linux</h2>
+        <p>Chrome, Chromium and the Super Productivity desktop app read the NSS database:<br><code>certutil -d sql:\$$HOME/.pki/nssdb -A -t C,, -n SuperSync -i supersync-ca.crt</code></p>
+        <p>Firefox has its own list: Settings, Certificates, View Certificates, Authorities, Import. Most other programs read the system store, for example on Debian and Ubuntu: copy the file to /usr/local/share/ca-certificates/supersync-ca.crt and run <code>sudo update-ca-certificates</code>.</p>
+        </body>
+        </html>
+        EOF
+        	echo "Root certificate SHA-256 fingerprint: $$fp"
+        	echo "Each device must trust it once: open $$http_base/ca"
+        }
+
+        if [ "$$mode" = internal ]; then
+        	echo "TLS: $$domain uses this server's own certificate authority."
+        	(publish_ca &)
+        else
+        	echo "TLS: $$domain gets a Let's Encrypt certificate; ports 80 and 443 must be reachable from the internet."
+        fi
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    environment:
+      - SUPERSYNC_DOMAIN=${SUPERSYNC_DOMAIN:-localhost}
+      - SUPERSYNC_PUBLIC_URL=${PUBLIC_URL:-https://${SUPERSYNC_DOMAIN:-localhost}}
+      - SUPERSYNC_HTTP_PORT=${SUPERSYNC_HTTP_PORT:-80}
+      - SUPERSYNC_TLS=${SUPERSYNC_TLS:-auto}
     volumes:
+      # Also holds the own CA's root key: whoever has this volume can issue
+      # certificates that devices trusting the root accept for any site.
       - caddy-data:/data
       - caddy-config:/config
     healthcheck:
@@ -222,51 +442,15 @@ services:
       - ALL
     cap_add:
       - NET_BIND_SERVICE
+    # Reaps the start script's background job that publishes the root certificate
+    # (started as `(publish_ca &)`, so it is not left to caddy).
+    init: true
     mem_limit: ${CADDY_MEM_LIMIT:-128m}
     depends_on:
       - supersync
     networks:
       - internal
     logging: *default-logging
-
-# Same proxy and log-redaction rules as ../Caddyfile (the WebSocket JWT travels
-# in `?token=`, so logged query strings are replaced). `$$` is a literal `$`.
-configs:
-  caddyfile:
-    content: |
-      {
-      	log default {
-      		format filter {
-      			wrap json
-      			request>uri regexp "[?].*$$" "?REDACTED"
-      			request>headers>Referer delete
-      		}
-      	}
-      }
-
-      ${SUPERSYNC_DOMAIN:-localhost} {
-      	reverse_proxy supersync:1900 {
-      		transport http {
-      			dial_timeout 10s
-      			response_header_timeout 85s
-      		}
-      	}
-      	header {
-      		X-Content-Type-Options nosniff
-      		X-Frame-Options DENY
-      		Referrer-Policy no-referrer
-      		-Server
-      	}
-      	encode gzip zstd
-      	log {
-      		output stdout
-      		format filter {
-      			wrap console
-      			request>uri regexp "[?].*$$" "?REDACTED"
-      			request>headers>Referer delete
-      		}
-      	}
-      }
 
 volumes:
   supersync-data:
