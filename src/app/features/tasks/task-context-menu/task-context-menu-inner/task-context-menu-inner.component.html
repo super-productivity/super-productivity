@@ -571,7 +571,7 @@
           <mat-icon>arrow_upward</mat-icon>
           {{ T.F.TASK.CMP.MOVE_TO_TOP | translate }}
         </span>
-        <span class="key-i">{{ kb.moveTaskToTop }}</span>
+        <span class="key-i">{{ kb.moveTaskToTop | shortcutHint }}</span>
       </button>
       <button
         (click)="moveToBottom()"
@@ -582,7 +582,7 @@
           <mat-icon>arrow_downward</mat-icon>
           {{ T.F.TASK.CMP.MOVE_TO_BOTTOM | translate }}
         </span>
-        <span class="key-i">{{ kb.moveTaskToBottom }}</span>
+        <span class="key-i">{{ kb.moveTaskToBottom | shortcutHint }}</span>
       </button>
     }
     @if (isShowDuplicate) {

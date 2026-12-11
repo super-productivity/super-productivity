@@ -68,6 +68,7 @@ import {
   isTaskDeleteConfirmRequired,
 } from '../../util/get-task-delete-confirm';
 import { isTouchActive } from 'src/app/util/input-intent';
+import { ShortcutHintPipe } from '../../../../ui/pipes/shortcut-hint.pipe';
 import { T } from 'src/app/t.const';
 import { TranslateService, TranslatePipe } from '@ngx-translate/core';
 import { Store } from '@ngrx/store';
@@ -161,6 +162,7 @@ const getShownButtons = (row: Element | null | undefined): HTMLButtonElement[] =
     MenuTouchFixDirective,
     SelectOptionRowComponent,
     TaskPriorityIndicatorComponent,
+    ShortcutHintPipe,
   ],
   templateUrl: './task-context-menu-inner.component.html',
   styleUrl: './task-context-menu-inner.component.scss',
