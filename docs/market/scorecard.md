@@ -17,6 +17,10 @@ How this snapshot was gathered:
   help-center changelog of TickTick (truncated). GitHub was reachable.
 - Each **Sources** line gives the month checked; prices and ratings are as of
   that month. Check store ratings and prices directly before quoting them.
+- **OpenTodo** was added on 2026-12-11, between refreshes. Its facts were read
+  from its repository at `c41d493` (v1.18.0) and its website's source, and it is
+  scored against SP v20.3.2, the latest release then. The rest of this snapshot
+  stays on v19.3.1 until the next refresh.
 
 ## Summary
 
@@ -33,6 +37,11 @@ How this snapshot was gathered:
   is. SP loses to TickTick and Todoist on all eight of these dimensions.
 - **To Do List:** SP wins on capability. It loses on the phone: first run, capture
   and polish.
+- **OpenTodo** (added 2026-12): it competes on SP's own loop and imports SP
+  backups. SP is better by far on developer integrations, and better on time
+  tracking tied to tasks and on the desktop. OpenTodo is better on capture,
+  organization, calendar, reminders and time entries, and far easier to
+  self-host. [Its section](#privacy-first-opentodo) has the reasons.
 
 | Competitor | Better for the typical user?  | SP better by far                                                     | SP worse where it must not lose badly                |
 | ---------- | ----------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------- |
@@ -376,7 +385,8 @@ v19.3.1 (2026-10-25) and is now in the baseline. Merged after v19.3.1, up to
 
 Time tracking is split in two, because the specialists beat SP on one half and
 lose on the other. "—" means not scored; [README.md](README.md#competitor-set)
-says which dimensions each group is scored on.
+says which dimensions each group is scored on. OpenTodo is scored on every
+dimension, in [its own section](#privacy-first-opentodo).
 
 | #   | Dimension                               | Toggl Track    | Clockify       | Sunsama        | Akiflow        | Motion         | Tasks.org | Vikunja | Things 3       |
 | --- | --------------------------------------- | -------------- | -------------- | -------------- | -------------- | -------------- | --------- | ------- | -------------- |
@@ -568,35 +578,168 @@ says which dimensions each group is scored on.
   [Vikunja pricing](https://github.com/go-vikunja/website/blob/main/src/pages/pricing.astro) ·
   [Things Cloud](https://culturedcode.com/things/support/articles/2803586/)
 
+### Privacy-first: OpenTodo
+
+OpenTodo (AGPL-3.0) is a Go server with one SQLite file, a React PWA and iOS and
+Android apps that open your server. First commit 2026-10-10, v1.0.0 on
+2026-11-07, v1.18.0 on 2026-12-10. One maintainer; 3,257 of its 4,398
+commits are authored or co-authored by an AI agent. Its tasks live on every
+device and sync through a server you run, or rent on PikaPods or InstaPods. 1,433 GitHub stars on
+2026-12-11 (read; SP: 24,545). Verdicts are from SP's side, against SP v20.3.2.
+
+| #   | Dimension                               | Group         | OpenTodo          |
+| --- | --------------------------------------- | ------------- | ----------------- |
+| 1   | Quick capture                           | Must not lose | Worse             |
+| 2   | Organization                            | Must not lose | Worse             |
+| 3   | Recurrence                              | Tracked       | Slightly worse    |
+| 4   | Calendar                                | Must not lose | Worse             |
+| 5   | Daily planning and time-blocking        | Must be best  | Slightly worse    |
+| 6   | Reminders                               | Must not lose | Worse             |
+| 7   | Time tracking: tracking tied to tasks   | Must be best  | Better            |
+| 7   | Time tracking: time entries and editing | Must be best  | Worse             |
+| 8   | Focus and breaks                        | Must be best  | Mixed             |
+| 9   | Views                                   | Tracked       | Tie               |
+| 10  | Habits                                  | Won't compete | Worse, by far     |
+| 11  | Notes                                   | Tracked       | Worse, by far     |
+| 12  | Collaboration                           | Won't compete | Worse, by far     |
+| 13  | Developer integrations                  | Must be best  | Better, by far    |
+| 14  | Consumer integrations                   | Tracked       | Worse             |
+| 15  | Extensibility                           | Tracked       | Mixed             |
+| 16  | Platforms and widgets                   | Must not lose | Better on desktop |
+| 17  | Mobile polish                           | Must not lose | —                 |
+| 18  | Sync reliability                        | Must not lose | Mixed             |
+| 19  | Offline, privacy, ownership             | Must be best  | Mixed             |
+| 20  | Price                                   | Must be best  | Slightly better   |
+| 21  | AI                                      | Open decision | Worse             |
+| 22  | Customization                           | Tracked       | Slightly better   |
+| 23  | First run                               | Must not lose | Mixed             |
+
+- **Must be best, not yet met against OpenTodo:**
+  - **Time entries** (7): every entry has a start, an end and a note, and is
+    edited in the task's list of entries. SP keeps a duration per day (#7888,
+    #7890).
+  - **Daily planning** (5): re-plan the rest of the day in one step with a
+    preview, recurring "frames" for kinds of work (deep work 9–11), "slots" that
+    hold several small tasks in one block, a Today limit, and a seven-step
+    guided weekly review with a review interval per project. SP has the planner
+    with capacity, the schedule, Finish day and the Friday wrap-up (v20.0.0).
+  - **Focus** (8): one session across devices (start on the phone, pause on the
+    laptop), shown on a Home Assistant card or in a terminal. SP is better on the
+    desktop: enforced full-screen breaks, the floating widget and the tray
+    countdown (v20.3.0).
+  - **Self-hosting** (19): `docker run` with one volume, no configuration, one
+    SQLite file, amd64 and arm64, about 20 MB of memory idle, and install pages
+    for 21 platforms (Unraid, TrueNAS, Synology, Umbrel, CasaOS, Home Assistant
+    add-on, Helm, Coolify, PikaPods and more). Self-hosted SuperSync needs a
+    clone of the repository, PostgreSQL and Caddy, a public domain with ports 80
+    and 443, and SMTP; its README calls support for it limited.
+- **SP better:**
+  - Developer integrations: OpenTodo only imports open GitHub and GitLab issues
+    assigned to you, read-only, and writes nothing back. No Jira, Linear,
+    Redmine or OpenProject, no worklogs.
+  - Tracking tied to tasks: idle detection, reminders to track and worklog
+    upload. Neither OpenTodo's docs nor its web source mention idle detection.
+  - Desktop: native apps on Windows, macOS and Linux with tray and floating
+    widget. OpenTodo installs as a web app; its desktop shell is planned, not
+    started.
+  - No server and no account for one person; sync through storage you already
+    have, or SuperSync for free. OpenTodo's phone apps first ask for a server
+    address.
+  - Plugin API with UI entry points and a community catalog; MIT licence.
+  - 28 languages (OpenTodo: ten, plus four community translations), custom CSS
+    and 56 configurable shortcuts. OpenTodo has a theme editor, VS Code theme
+    import and optional Vim keys, and no custom CSS.
+  - F-Droid today; OpenTodo's F-Droid build is still waiting.
+- **OpenTodo better:**
+  - **Capture:** quick add parses dates, times, projects, labels, priorities and
+    estimates in ten languages; voice capture; share sheet; Chrome and Firefox
+    extensions; email to task over IMAP; the assistant turns a brain dump or
+    photos of notes into proposed tasks.
+  - **Organization:** nested projects and subtasks, "Blocked by", a filter
+    language with saved views and dashboards, custom fields, workspaces.
+  - **Calendar:** two-way sync with iCloud, Fastmail, Nextcloud, Google,
+    Outlook, Microsoft 365 or any CalDAV calendar; a CalDAV server for its own
+    tasks; quarter and year views; tasks that span days.
+  - **Reminders:** several per task (relative, deadline and absolute), a
+    default reminder, location reminders on Android, and ntfy, Pushover and
+    Gotify as channels.
+  - **Sync conflicts:** every edit sets one field; the later edit of a field
+    wins and notes merge character by character, so there is never a merge
+    dialog. Unproven at scale: no public data-loss reports were found, and its
+    user base is small and two months old.
+  - **Integrations:** Home Assistant (HACS), n8n nodes, an Obsidian plugin and a
+    two-way Markdown vault, webhooks, a REST API with an OpenAPI 3.1 file frozen
+    for 1.x, the `ot` CLI in package managers, and MCP with OAuth for ChatGPT and
+    Claude.
+  - **Switching in:** 15 named importers with a switch guide each, SP's backup
+    among them (tasks, repeats and tracked time; not boards, metrics, focus
+    history or plugins).
+  - **First try:** a public demo gives each visitor a private copy with sample
+    data.
+  - **AI:** a built-in assistant with the server's key, your own key or a local
+    model, off by default; changes are proposed for review unless you let small
+    ones skip it. SP has the bundled
+    AI Command plugin, off by default (v20.0.0), and desktop MCP.
+  - Habits with streaks and goals, linked notes with a graph, shared projects
+    with roles and comments: outside SP's target ("won't compete" or tracked).
+- **Ideas worth checking against the principles:**
+  - One-container self-hosted SuperSync with the web app, no SMTP for a private
+    install, and a LAN recipe without a public domain (#9400, #10591, #10660).
+  - Self-hosting listings (Unraid, Umbrel, CasaOS, the Home Assistant add-on
+    store, PikaPods) once that container exists.
+  - Per-field merges for the conflicts that still reach the whole-dataset dialog
+    (#10393).
+  - A demo with sample data for the web app.
+- **Sources** (2026-12, read unless marked; OpenTodo's repository at `c41d493`
+  and its website's source, SP release notes v20.0.0–v20.3.2):
+  [OpenTodo README](https://github.com/OpenTodoApp/OpenTodo/blob/main/README.md) ·
+  [self-hosting handbook](https://github.com/OpenTodoApp/OpenTodo/blob/main/docs/self-hosting/README.md) ·
+  [sync protocol](https://github.com/OpenTodoApp/OpenTodo/blob/main/docs/sync.md) ·
+  [time tracking](https://github.com/OpenTodoApp/OpenTodo/blob/main/docs/time-tracking.md) ·
+  [focus across devices](https://github.com/OpenTodoApp/OpenTodo/blob/main/docs/focus-devices.md) ·
+  [issue import](https://github.com/OpenTodoApp/OpenTodo/blob/main/docs/issue-import.md) ·
+  [calendar sync](https://github.com/OpenTodoApp/OpenTodo/blob/main/docs/calendar-sync.md) ·
+  [task reminders](https://github.com/OpenTodoApp/OpenTodo/blob/main/docs/task-reminders.md) ·
+  [switch from SP](https://github.com/OpenTodoApp/OpenTodo/blob/main/docs/switch/super-productivity.md) ·
+  [roadmap](https://github.com/OpenTodoApp/OpenTodo/blob/main/ROADMAP.md) ·
+  [website source](https://github.com/OpenTodoApp/OpenTodoWebsite) ·
+  [SP releases](https://github.com/super-productivity/super-productivity/releases) ·
+  [XDA review](https://www.xda-developers.com/vibe-coded-task-manager-made-me-question-why-i-was-still-using-clickup/)
+  (snippet; reviewers call it early and unevenly polished). Mobile polish is not
+  scored: neither app was compared by hand. open-todo.app, reddit.com and
+  news.ycombinator.com were blocked.
+
 ## Gaps
 
 Gaps where SP misses its group's bar, in the order the 2026-10 comparison ranked
-them; the last three rows were added in review, unranked. Rows whose gap a release
-closed (Android app-icon shortcuts, priority in the add-task syntax, dates in the
+them. The three rows before the last were added in review, unranked; the last
+(self-hosting) was added with OpenTodo in 2026-12, also unranked. Rows whose
+gap a release closed (Android app-icon shortcuts, priority in the add-task syntax, dates in the
 user's language, all in v19.3.0) are removed; the Capture and Platforms verdicts
 stand for the remaining gaps. A row is a prompt, not a
 plan: it still has to pass
 [Does it earn its place?](../feature-review-guide.md#does-it-earn-its-place).
 Status values are defined in [README.md](README.md#monthly-refresh) (step 4).
 
-| Gap                                                          | #     | Who has it                                            | Issue                                                             | Status (2026-11)                                                          |
-| ------------------------------------------------------------ | ----- | ----------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Sync trust: data-loss reports, whole-dataset conflict dialog | 18    | TickTick, Todoist                                     | #10393 (#7892, #9256 closed); open reports #11049, #11184, #11344 | Partly released v19.3.0 (#10847, #10855); more on master (#11330, #11171) |
-| Add a task from the Android widget                           | 1, 16 | TickTick, Todoist, To Do List                         | #5139 (closed)                                                    | On master (#11317); draft PR #10612 is superseded                         |
-| Multiple reminders per task                                  | 6     | TickTick, Todoist                                     | #4331                                                             | —                                                                         |
-| Two-way Outlook sync; creating CalDAV tasks                  | 4     | Todoist, planners (Outlook); Tasks.org (CalDAV tasks) | #3938, #2719 (#5001 closed as covered by the calendar plugins)    | Partly released v19.3.0 (#10991, #10989: CalDAV tasks)                    |
-| Mobile UI refresh                                            | 17    | TickTick, Todoist                                     | #9225, #4864, #7637                                               | Partly released v19.3.0 (#10975, #10990, #10992)                          |
-| Start and end times per entry, timesheet editing             | 7     | Toggl Track, Clockify                                 | #7888, #7890 (#6378 closed)                                       | Partly on master (#11181: opt-in CalDAV event log)                        |
-| Weekly planning and review                                   | 5     | Sunsama, Akiflow                                      | none                                                              | On master (#11259, "Finish the week")                                     |
-| Nested subtasks                                              | 2     | TickTick, Todoist, Tasks.org                          | #2657                                                             | —                                                                         |
-| iOS home-screen widget                                       | 16    | TickTick, Todoist                                     | #6373                                                             | —                                                                         |
-| Quick add from a notification                                | 1     | To Do List                                            | none                                                              | —                                                                         |
-| Voice capture                                                | 1     | TickTick, Todoist, To Do List                         | none                                                              | —                                                                         |
-| Location reminders                                           | 6     | TickTick, Todoist, Tasks.org                          | #5336                                                             | Proposal ([plan](../long-term-plans/location-based-reminders.md))         |
-| Watch apps                                                   | 16    | TickTick, Todoist, Tasks.org                          | none                                                              | —                                                                         |
-| First run: time to first task, learning curve                | 23    | TickTick, Todoist, To Do List                         | #8824                                                             | Partly released v19.3.0 (#10913); more on master (#11315)                 |
-| Saved filters                                                | 2     | TickTick, Todoist                                     | #10347                                                            | PR open (#11349)                                                          |
-| Focus: strict mode, focus across devices                     | 8     | TickTick                                              | none                                                              | —                                                                         |
+| Gap                                                          | #     | Who has it                                                                | Issue                                                             | Status (2026-11)                                                                                         |
+| ------------------------------------------------------------ | ----- | ------------------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Sync trust: data-loss reports, whole-dataset conflict dialog | 18    | TickTick, Todoist, OpenTodo (no merge dialog)                             | #10393 (#7892, #9256 closed); open reports #11049, #11184, #11344 | Partly released v19.3.0 (#10847, #10855); more on master (#11330, #11171)                                |
+| Add a task from the Android widget                           | 1, 16 | TickTick, Todoist, To Do List                                             | #5139 (closed)                                                    | On master (#11317); draft PR #10612 is superseded                                                        |
+| Multiple reminders per task                                  | 6     | TickTick, Todoist, OpenTodo                                               | #4331                                                             | —                                                                                                        |
+| Two-way Outlook sync; creating CalDAV tasks                  | 4     | Todoist, planners, OpenTodo (Outlook); Tasks.org, OpenTodo (CalDAV tasks) | #3938, #2719 (#5001 closed as covered by the calendar plugins)    | Partly released v19.3.0 (#10991, #10989: CalDAV tasks)                                                   |
+| Mobile UI refresh                                            | 17    | TickTick, Todoist                                                         | #9225, #4864, #7637                                               | Partly released v19.3.0 (#10975, #10990, #10992)                                                         |
+| Start and end times per entry, timesheet editing             | 7     | Toggl Track, Clockify, OpenTodo                                           | #7888, #7890 (#6378 closed)                                       | Partly on master (#11181: opt-in CalDAV event log)                                                       |
+| Weekly planning and review                                   | 5     | Sunsama, Akiflow, OpenTodo                                                | none                                                              | On master (#11259, "Finish the week")                                                                    |
+| Nested subtasks                                              | 2     | TickTick, Todoist, Tasks.org, OpenTodo                                    | #2657                                                             | —                                                                                                        |
+| iOS home-screen widget                                       | 16    | TickTick, Todoist                                                         | #6373                                                             | —                                                                                                        |
+| Quick add from a notification                                | 1     | To Do List                                                                | none                                                              | —                                                                                                        |
+| Voice capture                                                | 1     | TickTick, Todoist, To Do List, OpenTodo                                   | none                                                              | —                                                                                                        |
+| Location reminders                                           | 6     | TickTick, Todoist, Tasks.org, OpenTodo (Android)                          | #5336                                                             | Proposal ([plan](../long-term-plans/location-based-reminders.md))                                        |
+| Watch apps                                                   | 16    | TickTick, Todoist, Tasks.org                                              | none                                                              | —                                                                                                        |
+| First run: time to first task, learning curve                | 23    | TickTick, Todoist, To Do List                                             | #8824                                                             | Partly released v19.3.0 (#10913); more on master (#11315)                                                |
+| Saved filters                                                | 2     | TickTick, Todoist, OpenTodo                                               | #10347                                                            | PR open (#11349)                                                                                         |
+| Focus: strict mode, focus across devices                     | 8     | TickTick; OpenTodo (across devices)                                       | none                                                              | —                                                                                                        |
+| Self-hosted sync in one container: no SMTP, no public domain | 19    | OpenTodo                                                                  | #9400, #10591, #10660                                             | Partly released v19.2.0 (#10218: arm64 image, not yet tested on hardware; #10634: release-pinned images) |
 
 ## Speed benchmark
 

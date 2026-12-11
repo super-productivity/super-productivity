@@ -45,7 +45,10 @@ section each:
   - Time trackers: Toggl Track, Clockify
   - Daily planners (planning, time-blocking, developer integrations): Sunsama,
     Akiflow, Motion
-  - Privacy-first (offline, privacy, ownership): Tasks.org, Vikunja, Things 3
+  - Privacy-first (offline, privacy, ownership): Tasks.org, Vikunja, Things 3,
+    OpenTodo. OpenTodo is scored on every dimension, like the general todo apps:
+    it is built on SP's own loop (capture, plan, focus with tracked time), and its
+    planning names SP users as people it wants to win.
 
 ## Dimensions
 
