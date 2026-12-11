@@ -124,17 +124,19 @@ Leave `CORS_ORIGINS` at its default unless you also host the web app yourself
 
 #### Running without SMTP
 
-Leave `SMTP_HOST` unset and the server sends no email: open registration, the
-emailed verification, login and recovery links, and `ALLOWED_EMAILS` are off.
-Instead:
+Leave `SMTP_HOST` unset on a new server and it sends no email: open
+registration, the emailed verification, login and recovery links, and
+`ALLOWED_EMAILS` are off. Instead:
 
 1. **Owner setup.** While the server has no account, it prints a one-time setup
-   code to its log at start (`docker logs supersync-server`), in a block headed
+   code to its log at start (`docker compose logs supersync`, in the stack's
+   directory), in a block headed
    `OWNER SETUP`. Open `PUBLIC_URL`, enter the code and a name, and create a
    passkey: that is the owner account. The code works once, expires after 60
    minutes and only while no account exists; restart the server for a new one.
    It is the one secret the server logs, so anyone who can read the log can
-   claim an empty server.
+   claim an empty server. Wrong codes are logged as one summary line every 10
+   minutes at most, so guessing cannot push the code out of a rotated log.
 2. **Your devices.** In the app, choose **Sign in with SuperSync** with your server
    address: the server page opens in the browser, you log in with your passkey (or
    set up the owner, on the first visit) and approve the device after comparing the
@@ -144,25 +146,41 @@ Instead:
    is used. The invited person picks a name and creates a passkey. Send each link
    only to its person: whoever opens it first gets the account.
 
-Accounts on such a server have a name (2–32 lowercase letters, digits, `.`, `_`,
-`-`, with at least one letter) instead of an email address; the name is stored in the `email` column. The
-owner is the oldest verified account; if it is deleted, the next-oldest becomes the
-owner and can create invites. The log names the owner's account id at every
-start. The setup code and passkey challenges live in
-memory, so run a single server instance.
+Accounts on such a server have a name instead of an email address: 2–32
+lowercase letters, digits, `.`, `_` or `-`, starting with a letter. It is stored
+in the `email` column.
+
+**Email accounts keep email mode.** A server with any verified email account
+stays in email mode even without `SMTP_HOST`, and logs a warning at start that
+emails fail until SMTP is configured again. So a lost SMTP setting never closes
+your users' sign-in or hands anyone invite rights.
+
+**Owner.** The account created with the setup code is the owner; only it can
+create invites. Deleting it promotes nobody: the server then has no owner, logs
+a warning at start, and the operator names a new one by account id:
+
+```bash
+docker compose exec supersync node dist/scripts/set-owner.js --id <account id>
+```
 
 **Lost passkey.** There is no email to send a recovery link to, so the operator
 creates one on the server and hands it over:
 
 ```bash
-docker exec supersync-server node dist/scripts/passkey-recovery-link.js <name>
+docker compose exec supersync node dist/scripts/passkey-recovery-link.js <name>
 ```
 
+The script prints the account it matched. Check that it is the person asking.
 The link opens the normal passkey recovery page, works once for 1 hour, replaces
 the account's passkeys and signs out its devices. It goes to the terminal only,
 never to the server log. If an account's data is lost as well, see
 `scripts/recover-user.ts` in [Backup & Disaster Recovery](./docs/backup-and-recovery.md):
 it rebuilds an account's data from the operation log; it does not restore access.
+
+**Limits.** The setup code, the rate limits and passkey challenges live in one
+process's memory, so run a single server instance. Rate limits count per client
+IP: behind a reverse proxy other than the bundled Caddy, set `TRUST_PROXY` to
+that proxy's address, or every client shares one bucket.
 
 Adding `SMTP_HOST` later switches the server to email sign-up. Name accounts keep
 working with their passkeys, but email login and recovery cannot reach them.
@@ -603,6 +621,9 @@ npm run delete-user -- user@example.com
 
 # Print a one-time passkey recovery link (servers without SMTP)
 npm run passkey-recovery-link -- <name|email>   # or: --id <id>
+
+# Make an account the owner of a server without SMTP
+npm run set-owner -- --id <account id>
 
 # Clear sync data (preserves account)
 npm run clear-data -- user@example.com

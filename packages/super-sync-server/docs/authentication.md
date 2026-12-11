@@ -97,9 +97,12 @@ need shared challenge storage or sticky routing for each complete ceremony.
 
 ### Servers Without SMTP
 
-When `SMTP_HOST` is unset and `TEST_MODE` is off (`isPrivateInstall` in
-[`config.ts`](../src/config.ts)), no email flow can finish, so the server closes
-them: the registration, magic-link and recovery-request routes answer 403 and
+When `SMTP_HOST` is unset, `TEST_MODE` is off and no verified account has an
+email address (`resolvePrivateInstall` in
+[`private-install-mode.ts`](../src/private-install/private-install-mode.ts),
+decided at start), no email flow can finish, so the server closes them. A
+server that lost `SMTP_HOST` but has email accounts fails closed: it stays in
+email mode and logs a warning. In private mode, the registration, magic-link and recovery-request routes answer 403 and
 the page offers owner setup and invite sign-up instead. Routes live in
 [`private-install.routes.ts`](../src/private-install/private-install.routes.ts),
 mounted under `/api` on such servers only:
@@ -118,15 +121,19 @@ mounted under `/api` on such servers only:
 - **Setup code:** issued at start while no verified account exists, printed to
   the server log once (the only secret the server logs), held in memory as a
   SHA-256 hash, compared in constant time, valid for 60 minutes, cleared when the
-  owner is created. About 59 bits; each setup route allows 10 attempts per IP per 15
-  minutes. Owner creation takes a transaction-scoped advisory lock and re-checks
+  owner is created or setup is found closed. About 59 bits; each setup route
+  allows 10 attempts per IP per 15 minutes, and wrong codes are logged as one
+  aggregated line per 10 minutes. Owner creation takes a transaction-scoped advisory lock and re-checks
   that no verified account exists, so two setups cannot both succeed.
 - **Invites:** 32 random bytes, stored as SHA-256 only, carried in the URL
   fragment so they never reach a request log or a `Referer` header. Redeeming
   deletes the row in the same transaction that creates the account.
-- **Identity:** an account name (`ACCOUNT_NAME_PATTERN`, never containing `@`)
-  stored in `users.email`, so it can never collide with or be reached by an email
-  flow. The owner is derived: the oldest verified account.
+- **Identity:** an account name (`ACCOUNT_NAME_PATTERN`: starts with a letter,
+  never contains `@`, never parses as a number) stored in `users.email`, so it can
+  never collide with or be reached by an email flow, nor be read as a user id by
+  an operator script. Passkey login accepts a name only on such servers.
+- **Owner:** stored in `users.is_owner`, set at owner setup. Deleting the owner
+  promotes nobody; `scripts/set-owner.ts --id <n>` names a new one.
 - **Recovery:** the operator prints a recovery link with
   `scripts/passkey-recovery-link.ts`, which feeds the existing recovery routes
   above.
