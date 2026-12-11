@@ -29,6 +29,10 @@ import {
   redeemInvite,
 } from '../../src/private-install/private-install.store';
 
+// Skips only locally without a database; CI must run it.
+if (!env.baseUrl && process.env.CI) {
+  throw new Error('DATABASE_URL is required for this integration test in CI');
+}
 const describeWithDb = env.baseUrl ? describe : describe.skip;
 let credentialSeq = 0;
 

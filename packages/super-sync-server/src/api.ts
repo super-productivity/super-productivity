@@ -180,7 +180,11 @@ export const apiRoutes = async (
 ): Promise<void> => {
   const PasskeyRegisterOptionsSchema = buildRegisterBodySchema(opts.requireTermsConsent);
   const MagicLinkRegisterSchema = PasskeyRegisterOptionsSchema;
-  // Open sign-up and the emailed login and recovery links need SMTP.
+  // Open sign-up and the emailed login and recovery links need SMTP. The
+  // token-consuming steps are closed too: an old emailed link must not verify
+  // an email account on a private install (that would flip it back to email
+  // mode at the next start). Recovery completion stays open for the
+  // operator's passkey-recovery-link script.
   const emailFlowGuard = {
     preHandler: async (_req: FastifyRequest, reply: FastifyReply) => {
       if (opts.privateInstall) return reply.code(403).send(EMAIL_FLOWS_CLOSED);
@@ -191,6 +195,7 @@ export const apiRoutes = async (
   fastify.post<{ Body: VerifyEmailBody }>(
     '/verify-email',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 20,
@@ -681,6 +686,7 @@ export const apiRoutes = async (
   fastify.post<{ Body: MagicLinkVerifyBody }>(
     '/login/magic-link/verify',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,

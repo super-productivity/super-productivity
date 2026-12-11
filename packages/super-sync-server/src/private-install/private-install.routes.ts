@@ -140,18 +140,21 @@ const setupOpen = async (): Promise<boolean> => {
 
 // Wrong codes are logged at most once per window, as a count: one line per
 // attempt would let a guesser push the code out of a rotated `docker logs`.
-const FAILED_SETUP_LOG_WINDOW_MS = 10 * 60 * 1000;
-let failedSetupAttempts = 0;
-let failedSetupLoggedAt = 0;
-const noteFailedSetupAttempt = (now = Date.now()): void => {
-  failedSetupAttempts++;
-  if (now - failedSetupLoggedAt < FAILED_SETUP_LOG_WINDOW_MS) return;
-  Logger.warn(
-    `Owner setup refused: wrong or expired setup code ` +
-      `(${failedSetupAttempts} attempt(s) since the last report)`,
-  );
-  failedSetupAttempts = 0;
-  failedSetupLoggedAt = now;
+export const FAILED_SETUP_LOG_WINDOW_MS = 10 * 60 * 1000;
+const createFailedSetupLog = (): (() => void) => {
+  let attempts = 0;
+  let loggedAt: number | null = null;
+  return () => {
+    const now = Date.now();
+    attempts++;
+    if (loggedAt !== null && now - loggedAt < FAILED_SETUP_LOG_WINDOW_MS) return;
+    Logger.warn(
+      `Owner setup refused: wrong or expired setup code ` +
+        `(${attempts} attempt(s) since the last report)`,
+    );
+    attempts = 0;
+    loggedAt = now;
+  };
 };
 
 export interface PrivateInstallRoutesOptions {
@@ -164,6 +167,7 @@ export const privateInstallRoutes = async (
   opts: PrivateInstallRoutesOptions,
 ): Promise<void> => {
   const InviteSchemas = buildInviteSchemas(opts.requireTermsConsent);
+  const noteFailedSetupAttempt = createFailedSetupLog();
 
   fastify.addHook('onRequest', async (_req, reply) => {
     reply.header('Cache-Control', 'no-store').header('Referrer-Policy', 'no-referrer');

@@ -40,7 +40,7 @@ const sha256Hex = (value: string): string =>
 
 export const getOwnerId = async (): Promise<number | null> => {
   const rows = await prisma.$queryRaw<Array<{ id: number }>>`
-    SELECT id FROM users WHERE is_owner AND is_verified = 1 LIMIT 1`;
+    SELECT id FROM users WHERE is_owner AND is_verified = 1 ORDER BY id LIMIT 1`;
   return rows[0]?.id ?? null;
 };
 

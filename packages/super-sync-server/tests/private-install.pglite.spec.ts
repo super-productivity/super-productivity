@@ -19,6 +19,7 @@ import { authCache } from '../src/auth-cache';
 import { apiRoutes } from '../src/api';
 import {
   announceOwnerSetup,
+  FAILED_SETUP_LOG_WINDOW_MS,
   privateInstallRoutes,
 } from '../src/private-install/private-install.routes';
 import {
@@ -292,13 +293,25 @@ describe('server without SMTP: owner setup and invites (real routes and SQL)', (
       expect(isSetupCodeValid(code)).toBe(false);
     });
 
-    it('logs wrong codes as one aggregated line, not one per attempt', async () => {
+    it('logs wrong codes as one aggregated line per window, with the count', async () => {
       const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => undefined);
-      for (let i = 0; i < 5; i++) {
-        await post('/setup/passkey/options', { code: 'AAAA-AAAA-AAAA', name: 'owner' });
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const wrong = () =>
+          post('/setup/passkey/options', { code: 'AAAA-AAAA-AAAA', name: 'owner' });
+        for (let i = 0; i < 5; i++) await wrong();
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(String(warn.mock.calls[0][0])).toContain('(1 attempt(s)');
+
+        vi.setSystemTime(Date.now() + FAILED_SETUP_LOG_WINDOW_MS);
+        await wrong();
+        expect(warn).toHaveBeenCalledTimes(2);
+        // The 4 held back plus this one.
+        expect(String(warn.mock.calls[1][0])).toContain('(5 attempt(s)');
+      } finally {
+        vi.useRealTimers();
+        warn.mockRestore();
       }
-      expect(warn.mock.calls.length).toBeLessThanOrEqual(1);
-      warn.mockRestore();
     });
   });
 
@@ -523,6 +536,9 @@ describe('server without SMTP: owner setup and invites (real routes and SQL)', (
       ['/register/magic-link', { email: 'a@b.test' }],
       ['/login/magic-link', { email: 'a@b.test' }],
       ['/recover/passkey', { email: 'a@b.test' }],
+      // Old emailed links must not verify an email account here.
+      ['/verify-email', { token: 'old-token' }],
+      ['/login/magic-link/verify', { token: 'old-token' }],
     ])('closes %s', async (url, payload) => {
       const res = await post(url, payload);
       expect(res.statusCode).toBe(403);
