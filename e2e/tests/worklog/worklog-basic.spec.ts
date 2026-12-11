@@ -92,8 +92,9 @@ test.describe('Worklog', () => {
 
     // The persisted correction is also the value exported to CSV
     await page
-      .locator('history .month-title button[aria-label="Export data"]')
+      .locator('history .month-title')
       .first()
+      .getByRole('button', { name: 'Export data' })
       .click();
     const exportDialog = page.locator('dialog-worklog-export');
     const previewRow = exportDialog.locator('table tr').filter({ hasText: taskName });

@@ -277,58 +277,100 @@ describe('HistoryComponent', () => {
     );
   });
 
+  const showTasks = (tasks: Task[]): void => {
+    worklogData$.next(
+      mapArchiveToWorklog(
+        {
+          ids: tasks.map((task) => task.id),
+          entities: tasks.reduce(
+            (entities, task) => ({ ...entities, [task.id]: task }),
+            {},
+          ),
+        },
+        [],
+        { workStart: {}, workEnd: {} },
+        1,
+        'en-US',
+      ),
+    );
+    fixture.detectChanges();
+  };
+
   it('explains how time gets recorded instead of empty totals', () => {
     const el: HTMLElement = fixture.nativeElement;
 
     expect(el.textContent).toContain('F.WORKLOG.CMP.NO_TIME_RECORDED');
-    expect(el.querySelector('h1.total-time')).toBeNull();
-    expect(el.querySelector('.year-time-spent')).toBeNull();
-    expect(el.querySelector('.month-time-spent')).toBeNull();
-    expect(el.querySelector<HTMLButtonElement>('.export-all')?.disabled).toBeTrue();
+    expect(el.querySelector('.total-time')).toBeNull();
+    expect(el.querySelector('.level-meta')).toBeNull();
   });
 
-  it('treats done tasks without tracked time as no tracked time', () => {
-    const task = {
-      ...createTaskForDate('2026-01-05'),
-      isDone: true,
-      timeSpent: 0,
-      timeSpentOnDay: {},
-    } as Task;
-    worklogData$.next(
-      mapArchiveToWorklog(
-        { ids: [task.id], entities: { [task.id]: task } },
-        [],
-        { workStart: {}, workEnd: {} },
-        1,
-        'en-US',
-      ),
-    );
-    fixture.detectChanges();
+  it('keeps listing days without tracked time but hides empty totals and exports', () => {
+    showTasks([
+      {
+        ...createTaskForDate('2026-01-05'),
+        isDone: true,
+        timeSpent: 0,
+        timeSpentOnDay: {},
+      } as Task,
+    ]);
     const el: HTMLElement = fixture.nativeElement;
 
     expect(el.textContent).toContain('F.WORKLOG.CMP.NO_TIME_RECORDED');
-    expect(el.querySelector('h1.total-time')).toBeNull();
-    expect(el.querySelector('.year-time-spent')).toBeNull();
-    expect(el.querySelector('.month-time-spent')).toBeNull();
-    expect(el.querySelector<HTMLButtonElement>('.export-all')?.disabled).toBeTrue();
+    expect(el.querySelector('.year-title')?.textContent?.trim()).toBe('2026');
+    expect(el.querySelector('.week-header')).not.toBeNull();
+    expect(el.querySelector('.total-time')).toBeNull();
+    expect(el.querySelector('.level-meta')).toBeNull();
+    // exports hold only tracked time, so they would open an empty table
+    expect(el.textContent).not.toContain('F.WORKLOG.CMP.EXPORT_DATA');
   });
 
-  it('shows the total time once time is tracked', () => {
-    const task = createTaskForDate('2026-01-05');
-    worklogData$.next(
-      mapArchiveToWorklog(
-        { ids: [task.id], entities: { [task.id]: task } },
-        [],
-        { workStart: {}, workEnd: {} },
-        1,
-        'en-US',
-      ),
-    );
-    fixture.detectChanges();
+  it('shows days worked and time on year and month rows once time is tracked', () => {
+    showTasks([createTaskForDate('2026-01-05')]);
     const el: HTMLElement = fixture.nativeElement;
 
-    expect(el.querySelector('h1.total-time')).not.toBeNull();
+    const yearMeta = el.querySelector('.year > .level-header .level-meta');
+    expect(yearMeta?.textContent).toContain('F.WORKLOG.CMP.DAYS_WORKED_ONE');
+    expect(yearMeta?.textContent).toContain('1m');
+    const monthMeta = el.querySelector('.month-title .level-meta');
+    expect(monthMeta?.textContent).toContain('F.WORKLOG.CMP.DAYS_WORKED_ONE');
+    expect(monthMeta?.textContent).toContain('1m');
     expect(el.textContent).not.toContain('F.WORKLOG.CMP.NO_TIME_RECORDED');
+  });
+
+  it('uses the plural days-worked label for more than one day', () => {
+    showTasks([createTaskForDate('2026-01-02'), createTaskForDate('2026-01-05')]);
+    const el: HTMLElement = fixture.nativeElement;
+
+    expect(el.querySelector('.year > .level-header .level-meta')?.textContent).toContain(
+      'F.WORKLOG.CMP.DAYS_WORKED_NR',
+    );
+  });
+
+  it('shows the all-time total only when there are several years', () => {
+    showTasks([createTaskForDate('2026-01-05')]);
+    expect(fixture.nativeElement.querySelector('.total-time')).toBeNull();
+
+    showTasks([createTaskForDate('2025-03-02'), createTaskForDate('2026-01-05')]);
+    expect(fixture.nativeElement.querySelector('.total-time')?.textContent).toContain(
+      '2m',
+    );
+  });
+
+  it('exports a whole year from its year row', () => {
+    showTasks([createTaskForDate('2025-03-02')]);
+
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('.year > .level-header button')?.click();
+
+    expect(matDialogSpy.open).toHaveBeenCalledWith(
+      DialogWorklogExportComponent,
+      jasmine.objectContaining({
+        data: {
+          rangeStart: new Date(2025, 0, 1),
+          rangeEnd: new Date(2025, 11, 31, 23, 59, 59),
+        },
+      }),
+    );
   });
 
   it('does not open an export for an empty worklog', () => {

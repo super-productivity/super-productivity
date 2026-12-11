@@ -1,48 +1,54 @@
 @if (worklogData(); as wData) {
   <div [@fadeInSlow]>
-    @if (hasTrackedTime()) {
-      <h1 class="mat-headline-5 total-time">
-        {{ T.F.WORKLOG.CMP.TOTAL_TIME | translate }} <br /><strong>{{
-          wData.totalTimeSpent | msToString
-        }}</strong>
-      </h1>
-    } @else {
-      <p class="total-time">{{ T.F.WORKLOG.CMP.NO_TIME_RECORDED | translate }}</p>
+    @if (!hasTrackedTime()) {
+      <p class="no-time-recorded">{{ T.F.WORKLOG.CMP.NO_TIME_RECORDED | translate }}</p>
+    } @else if (hasSeveralYears()) {
+      <!-- with one year the year row below already shows this total and exports it -->
+      <div class="level-header total-time">
+        <span
+          >{{ T.F.WORKLOG.CMP.TOTAL_TIME | translate }}
+          <strong>{{ wData.totalTimeSpent | msToString }}</strong></span
+        >
+        <button
+          mat-button
+          type="button"
+          (click)="exportAllData()"
+        >
+          <mat-icon>call_made</mat-icon>
+          {{ T.F.WORKLOG.CMP.EXPORT_DATA | translate }}
+        </button>
+      </div>
     }
-    <button
-      (click)="exportAllData()"
-      [attr.aria-label]="T.F.WORKLOG.CMP.EXPORT_DATA | translate"
-      [disabled]="!hasTrackedTime()"
-      [matTooltip]="T.F.WORKLOG.CMP.EXPORT_DATA | translate"
-      class="mat-elevation-z1 export-all"
-      color="primary"
-      mat-mini-fab
-    >
-      <mat-icon>call_made</mat-icon>
-    </button>
     <div class="years">
       @for (year of wData.worklog | keyvalue: sortWorklogItems; track year.key) {
         <div class="year">
-          <h1
-            [innerHtml]="year.key"
-            class="year-title mat-headline-5"
-          ></h1>
-          @if (hasTrackedTime()) {
-            <div class="year-time-spent">
-              {{ T.F.WORKLOG.CMP.MONTH_WORKED | translate }}
-              <strong>{{ year.value.monthWorked }}</strong
-              ><br />
-              {{ T.F.WORKLOG.CMP.DAYS_WORKED | translate }}
-              <strong>{{ year.value.daysWorked }}</strong
-              ><br />
-              {{ T.F.WORKLOG.CMP.TOTAL_TIME | translate }}
-              <strong [innerHtml]="year.value.timeSpent | msToString"></strong>
-            </div>
-          }
+          <div class="level-header">
+            <h1 class="year-title">{{ year.key }}</h1>
+            @if (hasTrackedTime()) {
+              <span class="level-meta"
+                >{{
+                  (year.value.daysWorked === 1
+                    ? T.F.WORKLOG.CMP.DAYS_WORKED_ONE
+                    : T.F.WORKLOG.CMP.DAYS_WORKED_NR
+                  ) | translate: { nr: year.value.daysWorked }
+                }}
+                · {{ year.value.timeSpent | msToString }}</span
+              >
+              <!-- exports hold only tracked time; without any they would open an empty table -->
+              <button
+                mat-button
+                type="button"
+                (click)="exportYear(year.key)"
+              >
+                <mat-icon>call_made</mat-icon>
+                {{ T.F.WORKLOG.CMP.EXPORT_DATA | translate }}
+              </button>
+            }
+          </div>
           <div class="months">
             @for (month of year.value.ent | keyvalue: sortWorklogItems; track month.key) {
               <div class="month">
-                <h2 class="month-title mat-headline-5">
+                <h2 class="month-title level-header">
                   <button
                     type="button"
                     class="month-toggle"
@@ -58,25 +64,26 @@
                       isMonthExpanded(year.key, month.key) ? 'expand_less' : 'expand_more'
                     }}</mat-icon>
                   </button>
-                  <button
-                    (click)="exportData(year.key, month.key)"
-                    [attr.aria-label]="T.F.WORKLOG.CMP.EXPORT_DATA | translate"
-                    class="mat-elevation-z1"
-                    color="primary"
-                    mat-mini-fab
-                  >
-                    <mat-icon>call_made</mat-icon>
-                  </button>
+                  @if (hasTrackedTime()) {
+                    <span class="level-meta"
+                      >{{
+                        (month.value.daysWorked === 1
+                          ? T.F.WORKLOG.CMP.DAYS_WORKED_ONE
+                          : T.F.WORKLOG.CMP.DAYS_WORKED_NR
+                        ) | translate: { nr: month.value.daysWorked }
+                      }}
+                      · {{ month.value.timeSpent | msToString }}</span
+                    >
+                    <button
+                      mat-button
+                      type="button"
+                      (click)="exportData(year.key, month.key)"
+                    >
+                      <mat-icon>call_made</mat-icon>
+                      {{ T.F.WORKLOG.CMP.EXPORT_DATA | translate }}
+                    </button>
+                  }
                 </h2>
-                @if (hasTrackedTime()) {
-                  <div class="month-time-spent">
-                    {{ T.F.WORKLOG.CMP.DAYS_WORKED | translate }}
-                    <strong>{{ month.value.daysWorked }}</strong
-                    ><br />
-                    {{ T.F.WORKLOG.CMP.TOTAL_TIME | translate }}
-                    <strong [innerHtml]="month.value.timeSpent | msToString"></strong>
-                  </div>
-                }
                 @if (isMonthExpanded(year.key, month.key)) {
                   <div
                     [id]="'history-month-' + year.key + '-' + month.key"
@@ -93,28 +100,31 @@
                               }}
                             </h3>
                             @if (hasTrackedTime()) {
-                              <div>{{ week.timeSpent | msToString }}</div>
+                              <div class="level-meta">
+                                {{ week.timeSpent | msToString }}
+                              </div>
                             }
                           </div>
-                          <button
-                            (click)="exportWeek(week)"
-                            [matTooltip]="
-                              T.F.WORKLOG.CMP.WEEK_RANGE_TOOLTIP
-                                | translate
-                                  : {
-                                      start: week.start,
-                                      end: week.end,
-                                      days: week.daysWorked,
-                                      time: week.timeSpent | msToString,
-                                    }
-                            "
-                            [attr.aria-label]="T.F.WORKLOG.CMP.EXPORT_DATA | translate"
-                            class="mat-elevation-z1"
-                            color=""
-                            mat-mini-fab
-                          >
-                            <mat-icon>call_made</mat-icon>
-                          </button>
+                          @if (hasTrackedTime()) {
+                            <button
+                              mat-button
+                              type="button"
+                              (click)="exportWeek(week)"
+                              [matTooltip]="
+                                T.F.WORKLOG.CMP.WEEK_RANGE_TOOLTIP
+                                  | translate
+                                    : {
+                                        start: week.start,
+                                        end: week.end,
+                                        days: week.daysWorked,
+                                        time: week.timeSpent | msToString,
+                                      }
+                              "
+                            >
+                              <mat-icon>call_made</mat-icon>
+                              {{ T.F.WORKLOG.CMP.EXPORT_DATA | translate }}
+                            </button>
+                          }
                         </div>
                         <div class="week-table-wrapper">
                           <table class="week-table">

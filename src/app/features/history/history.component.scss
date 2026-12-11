@@ -4,26 +4,42 @@
   text-align: center;
 }
 
-.total-time {
+.no-time-recorded {
   margin-top: var(--s4);
-  margin-bottom: var(--s);
+  margin-bottom: var(--s3);
 }
 
-.export-all {
-  margin-bottom: var(--s3);
+// year, month and (all-time) total share one row shape: title · muted summary · export
+.level-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s);
+}
+
+.level-meta {
+  color: var(--text-color-muted);
+  font-size: var(--font-size-md);
+  font-weight: normal;
+}
+
+.total-time {
+  margin: var(--s3) 0;
 }
 
 .year {
   border-top: 1px solid var(--separator-color);
 
-  &-title {
-    margin-top: var(--s3);
+  > .level-header {
+    margin: var(--s3) 0 var(--s2);
   }
 
-  &-time-spent {
-    font-size: 20px;
-    line-height: 26px;
-    margin-bottom: var(--s4);
+  // nested (not &-title): the global h1–h6 rule in page.scss weighs (0,3,0) through its :not()
+  // chain, so a single-class heading override here would lose to it
+  .year-title {
+    margin: 0;
+    font-size: var(--font-size-xl);
   }
 }
 
@@ -33,12 +49,9 @@
   border-top: 1px solid var(--separator-color);
   padding-top: var(--s2);
 
-  &-title {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--s);
-    margin-bottom: var(--s);
+  .month-title {
+    margin-bottom: var(--s2);
+    font-size: var(--font-size-xl);
 
     .collapsible-expand-icon {
       vertical-align: middle;
@@ -59,12 +72,6 @@
   .month-toggle:focus-visible {
     outline: var(--focus-ring-width) solid var(--focus-ring-color);
     outline-offset: var(--focus-ring-offset);
-  }
-
-  &-time-spent {
-    font-size: 18px;
-    line-height: 22px;
-    margin-bottom: var(--s3);
   }
 }
 
@@ -87,17 +94,22 @@
 
   &-header {
     display: flex;
+    align-items: center;
+    gap: var(--s);
     margin-bottom: var(--s2);
     align-self: center;
 
-    button {
-      margin-left: var(--s);
+    .wrap {
+      display: flex;
+      align-items: baseline;
+      gap: var(--s);
     }
   }
 
-  &-title {
+  .week-title {
     white-space: nowrap;
     margin-bottom: 0;
+    font-size: var(--font-size-md);
   }
 
   // day-row disclosure control — renders as plain text, keyboard-accessible

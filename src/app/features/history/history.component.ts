@@ -25,7 +25,7 @@ import { Store } from '@ngrx/store';
 import { selectAllProjectColorsAndTitles } from '../project/store/project.selectors';
 import { FullPageSpinnerComponent } from '../../ui/full-page-spinner/full-page-spinner.component';
 import { KeyValue, KeyValuePipe } from '@angular/common';
-import { MatButton, MatMiniFabButton } from '@angular/material/button';
+import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MsToClockStringPipe } from '../../ui/duration/ms-to-clock-string.pipe';
@@ -57,7 +57,6 @@ import { DialogRecentlyDeletedComponent } from '../tasks/recently-deleted/dialog
   imports: [
     FullPageSpinnerComponent,
     MatButton,
-    MatMiniFabButton,
     MatIcon,
     MatTooltip,
     KeyValuePipe,
@@ -92,6 +91,9 @@ export class HistoryComponent {
   // Under a minute the total renders as "-"; untracked done tasks add 1ms placeholders.
   readonly hasTrackedTime = computed(
     () => (this.worklogData()?.totalTimeSpent ?? 0) >= 60 * 1000,
+  );
+  readonly hasSeveralYears = computed(
+    () => Object.keys(this.worklogData()?.worklog ?? {}).length > 1,
   );
   readonly enabledSimpleCounters = toSignal(
     this._simpleCounterService.enabledSimpleCounters$,
@@ -131,6 +133,10 @@ export class HistoryComponent {
   exportData(year: string | number, month: string | number): void {
     const { rangeStart, rangeEnd } = getDateRangeForMonth(+year, +month);
     this._openExportDialog(rangeStart, rangeEnd);
+  }
+
+  exportYear(year: string | number): void {
+    this._openExportDialog(new Date(+year, 0, 1), new Date(+year, 11, 31, 23, 59, 59));
   }
 
   // the full week, which can reach into the neighbouring month (#9950)

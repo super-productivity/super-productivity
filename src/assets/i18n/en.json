@@ -2478,9 +2478,9 @@
     },
     "WORKLOG": {
       "CMP": {
-        "DAYS_WORKED": "Days, worked:",
+        "DAYS_WORKED_NR": "{{nr}} days worked",
+        "DAYS_WORKED_ONE": "1 day worked",
         "EXPORT_DATA": "Export data",
-        "MONTH_WORKED": "Month worked:",
         "NO_TIME_RECORDED": "No time recorded yet. Start the timer on a task, or add time to a task manually.",
         "REPEATING_TASK": "Recurring task",
         "RESTORE_TASK_FROM_ARCHIVE": "Restore task from archive",
