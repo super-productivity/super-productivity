@@ -57,11 +57,27 @@ wait_healthy() {
   fail "supersync did not become healthy"
 }
 
+ca_file="$work_dir/ca.crt"
+
+# localhost takes the internal-CA path: Caddy serves that CA's root over plain
+# HTTP once it has created it.
+fetch_ca() {
+  for _ in $(seq 1 30); do
+    if curl -fsS --noproxy '*' -o "$ca_file" "http://localhost:$HTTP_PORT/ca.crt" 2>/dev/null &&
+      [ -s "$ca_file" ]; then
+      return 0
+    fi
+    sleep 1
+  done
+  fail "Caddy did not serve its root certificate at /ca.crt"
+}
+
 check_health() {
   # Through Caddy, so the proxy, its internal-CA certificate for localhost and
-  # the server are all exercised. -k: the internal CA is not trusted here.
+  # the server are all exercised. Verified against the root from /ca.crt, which
+  # must therefore stay the same across restarts.
   local body
-  body="$(curl -fsSk --noproxy '*' "https://localhost:$HTTPS_PORT/health")" ||
+  body="$(curl -fsS --cacert "$ca_file" --noproxy '*' "https://localhost:$HTTPS_PORT/health")" ||
     fail "health check through Caddy failed"
   case "$body" in
     *'"db":"connected"'*) ;;
@@ -82,8 +98,18 @@ fingerprint() {
 echo "==> First start"
 compose up -d --quiet-pull
 wait_healthy
+fetch_ca
 check_health
 first="$(fingerprint)"
+
+echo "==> localhost uses the internal CA"
+# Logs are read into a variable first: with pipefail, `compose logs | grep -q`
+# fails when grep exits on an early match, which would hide a match.
+caddy_logs="$(compose logs caddy 2>&1)"
+grep -q "localhost uses this server's own certificate authority" <<<"$caddy_logs" ||
+  fail "Caddy did not choose the internal CA for localhost"
+code="$(curl -sS --noproxy '*' -o /dev/null -w '%{http_code}' "http://localhost:$HTTP_PORT/x")"
+[ "$code" = 308 ] || fail "plain HTTP answered $code, expected a 308 redirect"
 
 mode="$(compose exec -T supersync stat -c '%a' /app/data/jwt-secret)"
 [ "$mode" = 600 ] || fail "jwt-secret has mode $mode, expected 600"
@@ -109,7 +135,8 @@ echo "==> Caddy redacts query strings in its logs"
 curl -sSk --noproxy '*' -o /dev/null "https://localhost:$HTTPS_PORT/health?token=smoke-redaction-probe" ||
   fail "request through Caddy failed"
 sleep 1
-if compose logs caddy 2>&1 | grep -q 'smoke-redaction-probe'; then
+caddy_logs="$(compose logs caddy 2>&1)"
+if grep -q 'smoke-redaction-probe' <<<"$caddy_logs"; then
   fail "Caddy logged a query string"
 fi
 
@@ -132,7 +159,8 @@ docker volume rm "${project}_db-secrets" >/dev/null
 if compose up -d --quiet-pull >/dev/null 2>&1; then
   fail "stack started although its database password was lost"
 fi
-compose logs secrets 2>&1 | grep -q 'Restore the db-secrets volume' ||
+secrets_logs="$(compose logs secrets 2>&1)"
+grep -q 'Restore the db-secrets volume' <<<"$secrets_logs" ||
   fail "secrets service did not explain the lost password"
 
 echo "PASS: self-host stack smoke test"
