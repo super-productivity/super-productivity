@@ -96,9 +96,22 @@ compose exec -T supersync sh -c 'test ! -r /run/supersync-secrets/postgres/db-pa
 echo "==> Admin commands reach the database"
 compose exec -T supersync sh scripts/with-db-password.sh npx prisma migrate status >/dev/null ||
   fail "admin command via with-db-password.sh could not reach the database"
+# A plain exec, without the wrapper: the scripts' Prisma clients resolve the
+# password file themselves (src/db.ts, scripts/monitoring-db.ts).
+compose exec -T supersync node dist/scripts/monitor.js stats >/dev/null ||
+  fail "monitor.js could not reach the database without the wrapper"
 # The recovery command form migrate-deploy.sh prints for this stack.
 compose run --rm --no-deps -T supersync sh scripts/migrate-deploy.sh --prisma migrate status >/dev/null ||
   fail "migrate-deploy.sh --prisma could not reach the database"
+
+echo "==> Caddy redacts query strings in its logs"
+# The inline Caddyfile duplicates ../Caddyfile's filters and could drift from it.
+curl -sSk --noproxy '*' -o /dev/null "https://localhost:$HTTPS_PORT/health?token=smoke-redaction-probe" ||
+  fail "request through Caddy failed"
+sleep 1
+if compose logs caddy 2>&1 | grep -q 'smoke-redaction-probe'; then
+  fail "Caddy logged a query string"
+fi
 
 echo "==> Restart"
 compose restart >/dev/null
