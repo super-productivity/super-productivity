@@ -12,7 +12,11 @@
         >
           <mat-icon>chevron_left</mat-icon>
         </button>
-        <span class="year-label tabular-nums">{{ selectedYear() }}</span>
+        <span
+          class="year-label tabular-nums"
+          aria-live="polite"
+          >{{ selectedYear() }}</span
+        >
         <button
           mat-icon-button
           [disabled]="newerYear() === null"
