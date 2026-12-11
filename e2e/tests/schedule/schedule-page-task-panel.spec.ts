@@ -133,6 +133,79 @@ test.describe('Schedule page: task panel', () => {
     await expect(card).toBeVisible();
   });
 
+  test('a block released over a snackbar moves to the time under it', async ({
+    page,
+    workViewPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    await workViewPage.addTask('Planned for tomorrow');
+    await page.goto('/#/schedule');
+    await page.getByRole('button', { name: 'View Day' }).click();
+    const day = page.locator('schedule schedule-week');
+    const grid = day.locator('.grid-container');
+    // The day view replaces the week's grid as it renders.
+    await expect(grid).toBeVisible();
+    const gridBox = (await grid.boundingBox())!;
+    const intoGrid = gridBox.width * 0.3;
+    const x = gridBox.x + intoGrid;
+    const y = await scrollToMinute(grid, HALF_PAST_TWO_PM);
+    await page.mouse.move(x, y, { steps: 4 });
+    await page.mouse.click(x, y);
+    const input = day.locator('create-task-placeholder').getByRole('combobox');
+    await input.fill('Moved under the snackbar');
+    await input.press('Enter');
+    const block = day
+      .locator('schedule-event:not(.custom-drag-preview)')
+      .filter({ hasText: 'Moved under the snackbar' });
+    await expect(block).toBeVisible();
+
+    // Planning a task for tomorrow from the panel shows "Task planned for …".
+    await openTaskPanel(page);
+    await page
+      .locator('schedule-task-panel planner-task')
+      .filter({ hasText: 'Planned for tomorrow' })
+      .click({ button: 'right' });
+    await page
+      .locator('.mat-mdc-menu-content .quick-access button')
+      .filter({ hasText: 'Tomorrow' })
+      .click();
+    const snack = page.locator('snack-custom').filter({ hasText: 'Task planned for' });
+    await expect(snack).toBeVisible();
+    const snackBox = (await snack.boundingBox())!;
+    const halfSnackWidth = snackBox.width / 2;
+    const halfSnackHeight = snackBox.height / 2;
+    const drop = { x: snackBox.x + halfSnackWidth, y: snackBox.y + halfSnackHeight };
+    // The snackbar shows over the grid, which goes on underneath it.
+    expect(
+      await page.evaluate(({ x: px, y: py }) => {
+        const [top, ...below] = document.elementsFromPoint(px, py);
+        return (
+          !!top?.closest('snack-custom') &&
+          below.some((el) => el.matches('schedule schedule-week .col'))
+        );
+      }, drop),
+    ).toBe(true);
+
+    const coversDrop = async (target: Locator): Promise<boolean> => {
+      const box = await target.boundingBox();
+      return !!box && box.y < drop.y && box.y + box.height > drop.y;
+    };
+
+    // The snackbar closes 3 s after it opens, so the drag follows right away.
+    await block.hover();
+    await page.mouse.down();
+    await page.mouse.move(drop.x, drop.y, { steps: 10 });
+    // The preview follows the last step with a throttled update: wait for it.
+    await expect
+      .poll(() => coversDrop(day.locator('schedule-event.custom-drag-preview')))
+      .toBe(true);
+    await expect(snack).toBeVisible();
+    await page.mouse.up();
+
+    await expect(block).toHaveCount(1);
+    await expect.poll(() => coversDrop(block)).toBe(true);
+  });
+
   test('a task opened from the panel leads back to the panel as it was', async ({
     page,
     workViewPage,
@@ -168,6 +241,8 @@ test.describe('Schedule page: task panel', () => {
     await page.getByRole('button', { name: 'View Day' }).click();
     const day = page.locator('schedule schedule-week');
     const grid = day.locator('.grid-container');
+    // The day view replaces the week's grid as it renders.
+    await expect(grid).toBeVisible();
     const box = (await grid.boundingBox())!;
     const intoGrid = box.width * 0.6;
     const x = box.x + intoGrid;
