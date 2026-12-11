@@ -99,25 +99,29 @@ export const wsRoutes = async (fastify: FastifyInstance): Promise<void> => {
   // Test-mode servers deliberately do not register the rate-limit plugin.
   // createRateLimit is independent of the plugin's once-per-request hook flag,
   // so the aggregate check and the route's per-client check both run.
-  const checkIpLimit = fastify.hasDecorator('createRateLimit')
-    ? fastify.createRateLimit({
-        max: WS_IP_CONNECTION_RATE_LIMIT_MAX,
-        timeWindow: '15 minutes',
-        keyGenerator: (req) => req.ip,
-      })
-    : undefined;
-  const ipLimitHook = checkIpLimit
-    ? async (req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | void> => {
-        const limit = await checkIpLimit(req);
-        if (!limit.isAllowed && limit.isExceeded) {
-          return reply.header('Retry-After', limit.ttlInSeconds).code(429).send({
-            statusCode: 429,
-            error: 'Too Many Requests',
-            message: 'WebSocket connection rate limit exceeded',
-          });
-        }
+  // One limiter (own store) per route: a current client spends one ticket
+  // request and one upgrade per connection attempt, and a shared counter would
+  // halve the per-NAT budget for exactly those clients.
+  const createIpLimitHook = ():
+    | ((req: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply | void>)
+    | undefined => {
+    if (!fastify.hasDecorator('createRateLimit')) return undefined;
+    const checkIpLimit = fastify.createRateLimit({
+      max: WS_IP_CONNECTION_RATE_LIMIT_MAX,
+      timeWindow: '15 minutes',
+      keyGenerator: (req) => req.ip,
+    });
+    return async (req, reply) => {
+      const limit = await checkIpLimit(req);
+      if (!limit.isAllowed && limit.isExceeded) {
+        return reply.header('Retry-After', limit.ttlInSeconds).code(429).send({
+          statusCode: 429,
+          error: 'Too Many Requests',
+          message: 'WebSocket connection rate limit exceeded',
+        });
       }
-    : undefined;
+    };
+  };
 
   // POST /api/sync/ws-ticket?clientId=… — trades the bearer JWT (header, never
   // logged) for a short-lived, single-use ticket the client puts in the WS URL
@@ -126,7 +130,7 @@ export const wsRoutes = async (fastify: FastifyInstance): Promise<void> => {
   fastify.post<{ Querystring: { clientId?: string } }>(
     '/ws-ticket',
     {
-      onRequest: ipLimitHook,
+      onRequest: createIpLimitHook(),
       preHandler: authenticate,
       config: {
         rateLimit: {
@@ -153,7 +157,7 @@ export const wsRoutes = async (fastify: FastifyInstance): Promise<void> => {
     '/ws',
     {
       websocket: true,
-      onRequest: ipLimitHook,
+      onRequest: createIpLimitHook(),
       config: {
         rateLimit: {
           max: WS_CONNECTION_RATE_LIMIT_MAX,
