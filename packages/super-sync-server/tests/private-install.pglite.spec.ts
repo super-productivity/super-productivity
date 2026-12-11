@@ -39,7 +39,7 @@ vi.mock('../src/auth', async (original) => original());
 // No real WebAuthn ceremony here: every verified passkey gets a fresh credential id.
 vi.mock('../src/passkey', async (original) => ({
   ...(await original<typeof import('../src/passkey')>()),
-  generateEnrollmentOptions: vi.fn(async (name: string) => ({
+  generateEnrollmentOptions: vi.fn(async (_flow: string, name: string) => ({
     challenge: 'challenge',
     user: { name },
   })),
@@ -349,6 +349,39 @@ describe('server without SMTP: owner setup and invites (real routes and SQL)', (
     it('needs a valid token to manage invites', async () => {
       const forged = signAccountToken(999, 'nobody', 0);
       expect((await asUser('POST', '/invites', forged)).statusCode).toBe(401);
+    });
+
+    it('requires and records consent where legal pages exist', async () => {
+      const owner = await setUp();
+      const invite = await newInvite(owner);
+      const consentApp = Fastify();
+      await consentApp.register(rateLimit, { max: 500, timeWindow: '15 minutes' });
+      await consentApp.register(privateInstallRoutes, {
+        prefix: '/api',
+        publicUrl: PUBLIC_URL,
+        requireTermsConsent: true,
+      });
+      await consentApp.ready();
+      const join = (payload: object) =>
+        consentApp.inject({
+          method: 'POST',
+          url: '/api/invites/passkey/verify',
+          payload: { invite, name: 'friend', credential: CREDENTIAL, ...payload },
+        });
+      try {
+        const refused = await join({});
+        expect(refused.statusCode).toBe(400);
+        expect(refused.json()).toEqual({
+          error: 'You must accept the linked legal documents to register',
+        });
+        expect((await join({ termsAccepted: true })).statusCode).toBe(201);
+        const rows = await db.query<{ terms_accepted_at: string | null }>(
+          `SELECT terms_accepted_at FROM users WHERE email = 'friend'`,
+        );
+        expect(rows.rows[0].terms_accepted_at).not.toBeNull();
+      } finally {
+        await consentApp.close();
+      }
     });
   });
 
