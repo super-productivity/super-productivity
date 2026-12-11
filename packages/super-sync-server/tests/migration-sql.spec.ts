@@ -466,7 +466,7 @@ describe('performance migrations', () => {
     );
     // The dispatch that skips those suites publishes `latest` from master only.
     expect(dockerWorkflow).toContain(
-      "github.event_name == 'workflow_dispatch' && inputs.release_tag == '' && github.ref == 'refs/heads/master'",
+      "github.event_name == 'workflow_dispatch' && inputs.release_tag == '' && !inputs.bundle_check && github.ref == 'refs/heads/master'",
     );
     // Release images: a vX.Y.Z tag built from the tag's tree, never `latest`, never pruned.
     expect(dockerWorkflow).toContain('types: [published]');
@@ -481,8 +481,18 @@ describe('performance migrations', () => {
       dockerWorkflow.match(/VCS_REF=\$\{\{ steps\.source-ref\.outputs\.revision \}\}/g),
     ).toHaveLength(3);
     // The bundled image (server + web app, #9400) is built by the release job only.
-    expect(dockerWorkflow.match(/target: bundle/g)).toHaveLength(1);
-    const releaseJob = dockerWorkflow.slice(dockerWorkflow.indexOf('\n  release-image:'));
+    // ...plus a dispatch-only check that builds it without pushing.
+    expect(dockerWorkflow.match(/target: bundle/g)).toHaveLength(2);
+    const bundleCheckJob = dockerWorkflow.slice(
+      dockerWorkflow.indexOf('\n  bundle-check:'),
+    );
+    expect(bundleCheckJob).toContain('target: bundle');
+    expect(bundleCheckJob).toContain('push: false');
+    expect(bundleCheckJob).not.toContain('packages: write');
+    const releaseJob = dockerWorkflow.slice(
+      dockerWorkflow.indexOf('\n  release-image:'),
+      dockerWorkflow.indexOf('\n  bundle-check:'),
+    );
     expect(releaseJob).toContain('target: bundle');
     expect(releaseJob).toContain(
       'tags: ghcr.io/super-productivity/supersync:${{ steps.tag.outputs.tag }}-bundle',
