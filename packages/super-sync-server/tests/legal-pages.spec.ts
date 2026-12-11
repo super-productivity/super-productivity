@@ -465,4 +465,49 @@ describe('legal pages', () => {
       expect(fs.existsSync(PRIVACY_OUTPUT)).toBe(false);
     });
   });
+
+  // Here, not in its own file: every test of index.html writes the same file.
+  describe('index.html without SMTP (#10591)', () => {
+    const importServer = async () => await import('../src/server');
+    const PRIVATE_PARTS = [
+      'setup-form',
+      'invite-form',
+      'invites-section',
+      'private-install.js',
+    ];
+    const EMAIL_PARTS = ['register-form', 'login-magic-link-btn', 'lost-passkey-form'];
+
+    it('offers owner setup and invites instead of email sign-up', async () => {
+      delete process.env.SMTP_HOST;
+      const { createServer } = await importServer();
+      createServer({ dataDir: makeDataDir() });
+
+      const index = fs.readFileSync(INDEX_OUTPUT, 'utf-8');
+      for (const part of PRIVATE_PARTS) expect(index).toContain(part);
+      for (const part of EMAIL_PARTS) expect(index).not.toContain(part);
+      expect(index).not.toContain('OPTIONAL:');
+    });
+
+    it('keeps the email page unchanged when SMTP is configured', async () => {
+      process.env.SMTP_HOST = 'smtp.example.test';
+      const { createServer } = await importServer();
+      createServer({ dataDir: makeDataDir() });
+
+      const index = fs.readFileSync(INDEX_OUTPUT, 'utf-8');
+      for (const part of EMAIL_PARTS) expect(index).toContain(part);
+      for (const part of PRIVATE_PARTS) expect(index).not.toContain(part);
+      expect(index).not.toContain('OPTIONAL:');
+    });
+
+    it('asks invited people for consent where legal pages exist', async () => {
+      delete process.env.SMTP_HOST;
+      setFullPrivacyEnv();
+      const { createServer } = await importServer();
+      createServer({ dataDir: makeDataDir() });
+
+      const index = fs.readFileSync(INDEX_OUTPUT, 'utf-8');
+      const inviteForm = index.slice(index.indexOf('id="invite-form"'));
+      expect(inviteForm).toContain('register-terms');
+    });
+  });
 });

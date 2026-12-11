@@ -12,6 +12,7 @@ import {
   ServerConfig,
   PrivacyConfig,
   isConsentRequired,
+  isPrivateInstall,
   SERVER_TRUST_PROXY,
 } from './config';
 import { Logger } from './logger';
@@ -28,6 +29,10 @@ import {
 } from './sync';
 import { wsRoutes } from './sync/websocket.routes';
 import { connectRoutes } from './connect/connect.routes';
+import {
+  announceOwnerSetup,
+  privateInstallRoutes,
+} from './private-install/private-install.routes';
 import { RETENTION_DAYS } from './sync/sync.types';
 import {
   getWsConnectionService,
@@ -287,6 +292,7 @@ const generateIndexHtml = (options: {
   hasPrivacyPolicy: boolean;
   hasOperatorTerms: boolean;
   dataRegion?: string;
+  privateInstall?: boolean;
 }): void => {
   const publicDir = resolvePublicDir();
   const templatePath = path.join(resolveTemplateDir(), 'index.template.html');
@@ -309,6 +315,8 @@ const generateIndexHtml = (options: {
   if (EU_DATA_REGIONS.has(options.dataRegion?.trim().toUpperCase() ?? '')) {
     keep.add('EU_BADGE');
   }
+  // Without SMTP the page offers owner setup and invites instead of email sign-up.
+  keep.add(options.privateInstall ? 'PRIVATE_INSTALL' : 'EMAIL_AUTH');
   const html = applyOptionalBlocks(fs.readFileSync(templatePath, 'utf-8'), keep);
   assertFullyRendered(html, 'index.html');
   fs.writeFileSync(outputPath, html);
@@ -378,10 +386,18 @@ export const createServer = (
     isCaptureEnabled: fullConfig.captureConnectorEnabled,
   });
   const hasOperatorTerms = installOperatorLegalPages(fullConfig.dataDir);
+  const privateInstall = isPrivateInstall(fullConfig);
+  if (privateInstall) {
+    Logger.info(
+      'No SMTP configured: private install. Accounts are created with the owner ' +
+        'setup code and invite links; open registration and email links are off.',
+    );
+  }
   generateIndexHtml({
     hasPrivacyPolicy,
     hasOperatorTerms,
     dataRegion: fullConfig.dataRegion,
+    privateInstall,
   });
 
   let fastifyServer: FastifyInstance | undefined;
@@ -508,7 +524,17 @@ export const createServer = (
       await fastifyServer.register(apiRoutes, {
         prefix: '/api',
         requireTermsConsent: isConsentRequired(fullConfig),
+        privateInstall,
       });
+
+      // No SMTP: owner setup code and invite links instead of email sign-up (#10591)
+      if (privateInstall) {
+        await fastifyServer.register(privateInstallRoutes, {
+          prefix: '/api',
+          publicUrl: fullConfig.publicUrl,
+          requireTermsConsent: isConsentRequired(fullConfig),
+        });
+      }
 
       // Sync Routes (operation-based sync)
       await fastifyServer.register(syncRoutes, { prefix: '/api/sync' });
@@ -563,6 +589,8 @@ export const createServer = (
         Logger.info(
           `Server started on ${address} (revision ${process.env.SUPERSYNC_REVISION || 'unknown'})`,
         );
+        // After the start line, so the setup code is not buried above it.
+        if (privateInstall) await announceOwnerSetup(fullConfig.publicUrl);
         return address;
       } catch (err) {
         Logger.error('Failed to start server:', err);

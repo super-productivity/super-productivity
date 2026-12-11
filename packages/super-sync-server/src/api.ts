@@ -1,4 +1,4 @@
-import { FastifyInstance } from 'fastify';
+import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { isEmailAllowed } from './email-allowlist';
 import * as jwt from 'jsonwebtoken';
@@ -29,6 +29,7 @@ import {
   CONNECT_REQUEST_ID_PATTERN,
   pendingConnectRequestId,
 } from './connect/connect-request.store';
+import { ACCOUNT_NAME_PATTERN } from './private-install/private-install.store';
 
 // Zod Schemas
 const VerifyEmailSchema = z.object({
@@ -77,12 +78,19 @@ const PasskeyRegisterVerifySchema = z.object({
   r: ConnectRequestIdField,
 });
 
+// An email, or the account name of a server without SMTP (#10591). Passkey login
+// finds the account by credential; this only keys the challenge.
+const LoginIdentifierSchema = z.union([
+  z.string().email('Invalid email format'),
+  z.string().trim().toLowerCase().regex(ACCOUNT_NAME_PATTERN),
+]);
+
 const PasskeyLoginOptionsSchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: LoginIdentifierSchema,
 });
 
 const PasskeyLoginVerifySchema = z.object({
-  email: z.string().email('Invalid email format'),
+  email: LoginIdentifierSchema,
   credential: z.object({}).passthrough(), // WebAuthn credential response
 });
 
@@ -151,7 +159,16 @@ const getSafeErrorMessage = (err: unknown, fallback: string): string => {
 export interface ApiRoutesOptions {
   /** True when this instance publishes a privacy policy, so consent can be demanded. */
   requireTermsConsent: boolean;
+  /**
+   * No SMTP (#10591): open sign-up and the emailed links are closed; accounts come
+   * from owner setup and invites (src/private-install/).
+   */
+  privateInstall?: boolean;
 }
+
+const EMAIL_FLOWS_CLOSED = {
+  error: 'This server sends no email. Ask its owner for an invite link.',
+};
 
 export const apiRoutes = async (
   fastify: FastifyInstance,
@@ -159,6 +176,12 @@ export const apiRoutes = async (
 ): Promise<void> => {
   const PasskeyRegisterOptionsSchema = buildRegisterBodySchema(opts.requireTermsConsent);
   const MagicLinkRegisterSchema = PasskeyRegisterOptionsSchema;
+  // Open sign-up and the emailed login and recovery links need SMTP.
+  const emailFlowGuard = {
+    preHandler: async (_req: FastifyRequest, reply: FastifyReply) => {
+      if (opts.privateInstall) return reply.code(403).send(EMAIL_FLOWS_CLOSED);
+    },
+  };
 
   // Moderate rate limiting for email verification (20 attempts per 15 minutes)
   fastify.post<{ Body: VerifyEmailBody }>(
@@ -286,6 +309,7 @@ export const apiRoutes = async (
   fastify.post<{ Body: PasskeyRegisterOptionsBody }>(
     '/register/passkey/options',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,
@@ -326,6 +350,7 @@ export const apiRoutes = async (
   fastify.post<{ Body: PasskeyRegisterVerifyBody }>(
     '/register/passkey/verify',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,
@@ -458,6 +483,7 @@ export const apiRoutes = async (
   fastify.post<{ Body: PasskeyRecoveryRequestBody }>(
     '/recover/passkey',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,
@@ -564,6 +590,7 @@ export const apiRoutes = async (
   fastify.post<{ Body: MagicLinkRegisterBody }>(
     '/register/magic-link',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,
@@ -608,6 +635,7 @@ export const apiRoutes = async (
   fastify.post<{ Body: MagicLinkRequestBody }>(
     '/login/magic-link',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,

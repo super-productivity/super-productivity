@@ -1,0 +1,358 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import Fastify, { FastifyInstance } from 'fastify';
+import rateLimit from '@fastify/rate-limit';
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { signAccountToken, verifyToken } from '../src/auth';
+import { authCache } from '../src/auth-cache';
+import { apiRoutes } from '../src/api';
+import {
+  announceOwnerSetup,
+  privateInstallRoutes,
+} from '../src/private-install/private-install.routes';
+import { clearSetupCode, issueSetupCode } from '../src/private-install/setup-code';
+import {
+  INVITE_TTL_MS,
+  MAX_ACTIVE_INVITES,
+} from '../src/private-install/private-install.store';
+import { Logger } from '../src/logger';
+import { createCapturePrisma } from './capture-pglite.helper';
+
+const mocked = vi.hoisted(() => {
+  process.env.JWT_SECRET = 'private-install-test-secret-longer-than-32-chars';
+  return { prisma: {} as Record<string, unknown>, credentialSeq: 0 };
+});
+vi.mock('../src/db', () => ({ prisma: mocked.prisma }));
+// The shared test setup mocks auth; these tests need the real signing and checks.
+vi.mock('../src/auth', async (original) => original());
+// No real WebAuthn ceremony here: every verified passkey gets a fresh credential id.
+vi.mock('../src/passkey', async (original) => ({
+  ...(await original<typeof import('../src/passkey')>()),
+  generateEnrollmentOptions: vi.fn(async (name: string) => ({
+    challenge: 'challenge',
+    user: { name },
+  })),
+  verifyEnrollment: vi.fn(async () => ({
+    credentialId: Buffer.from(`credential-${++mocked.credentialSeq}`),
+    publicKey: Buffer.from('public-key'),
+    counter: BigInt(0),
+    transports: '["internal"]',
+  })),
+}));
+
+const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '../prisma/migrations');
+const PUBLIC_URL = 'https://sync.example.test';
+const CREDENTIAL = { id: 'x', response: {} };
+
+interface Account {
+  token: string;
+  user: { id: number; email: string };
+}
+
+describe('server without SMTP: owner setup and invites (real routes and SQL)', () => {
+  let db: PGlite;
+  let app: FastifyInstance;
+  let code: string;
+
+  const post = (url: string, payload: object, token?: string) =>
+    app.inject({
+      method: 'POST',
+      url: `/api${url}`,
+      payload,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+    });
+  const asUser = (method: 'GET' | 'POST' | 'DELETE', url: string, token: string) =>
+    app.inject({
+      method,
+      url: `/api${url}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+  const setUp = async (name = 'owner'): Promise<Account> => {
+    expect((await post('/setup/passkey/options', { code, name })).statusCode).toBe(200);
+    const res = await post('/setup/passkey/verify', {
+      code,
+      name,
+      credential: CREDENTIAL,
+    });
+    expect(res.statusCode).toBe(201);
+    return res.json<Account>();
+  };
+  const newInvite = async (owner: Account): Promise<string> => {
+    const res = await asUser('POST', '/invites', owner.token);
+    expect(res.statusCode).toBe(201);
+    return new URL(res.json<{ url: string }>().url).hash.slice('#invite='.length);
+  };
+  const redeem = (invite: string, name: string) =>
+    post('/invites/passkey/verify', { invite, name, credential: CREDENTIAL });
+
+  beforeAll(async () => {
+    db = new PGlite();
+    await db.waitReady;
+    Object.assign(mocked.prisma, createCapturePrisma(db));
+  });
+
+  beforeEach(async () => {
+    authCache.clear();
+    await db.exec(`
+      DROP TABLE IF EXISTS invites, passkeys, users;
+      CREATE TABLE users (
+        id serial PRIMARY KEY,
+        email text NOT NULL UNIQUE,
+        is_verified integer NOT NULL DEFAULT 0,
+        token_version integer NOT NULL DEFAULT 0,
+        terms_accepted_at bigint,
+        storage_quota_bytes bigint NOT NULL DEFAULT 104857600,
+        created_at timestamp NOT NULL DEFAULT now()
+      );
+      CREATE TABLE passkeys (
+        id text PRIMARY KEY,
+        credential_id bytea NOT NULL UNIQUE,
+        public_key bytea NOT NULL,
+        counter bigint NOT NULL DEFAULT 0,
+        transports text,
+        created_at timestamp NOT NULL DEFAULT now(),
+        user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE
+      );`);
+    await db.exec(
+      readFileSync(join(MIGRATIONS, '20261211000000_invites/migration.sql'), 'utf8'),
+    );
+    code = issueSetupCode();
+    // Fresh app per test: rate-limit counters must not carry over.
+    app = Fastify();
+    await app.register(rateLimit, { max: 500, timeWindow: '15 minutes' });
+    await app.register(apiRoutes, {
+      prefix: '/api',
+      requireTermsConsent: false,
+      privateInstall: true,
+    });
+    await app.register(privateInstallRoutes, {
+      prefix: '/api',
+      publicUrl: PUBLIC_URL,
+      requireTermsConsent: false,
+    });
+    await app.ready();
+  });
+
+  afterEach(async () => {
+    clearSetupCode();
+    await app.close();
+  });
+
+  afterAll(async () => {
+    await db.close();
+  });
+
+  describe('owner setup', () => {
+    it('creates the owner with the setup code and signs them in', async () => {
+      expect((await app.inject('/api/setup/status')).json()).toEqual({
+        setupRequired: true,
+      });
+
+      const owner = await setUp('Owner');
+
+      expect(owner.user.email).toBe('owner');
+      expect(await verifyToken(owner.token)).toMatchObject({
+        valid: true,
+        userId: owner.user.id,
+      });
+      const rows = await db.query<{ is_verified: number; passkeys: number }>(
+        `SELECT is_verified, (SELECT count(*)::int FROM passkeys) AS passkeys FROM users`,
+      );
+      expect(rows.rows).toEqual([{ is_verified: 1, passkeys: 1 }]);
+      expect((await app.inject('/api/setup/status')).json()).toEqual({
+        setupRequired: false,
+      });
+    });
+
+    it('refuses a wrong code and accepts the code in any case and spacing', async () => {
+      const wrong = await post('/setup/passkey/options', {
+        code: 'AAAA-AAAA-AAAA',
+        name: 'owner',
+      });
+      expect(wrong.statusCode).toBe(403);
+      const sloppy = code.toLowerCase().replace(/-/g, ' ');
+      expect(
+        (await post('/setup/passkey/options', { code: sloppy, name: 'owner' }))
+          .statusCode,
+      ).toBe(200);
+    });
+
+    it('works once: the code is gone after setup', async () => {
+      await setUp();
+      const again = await post('/setup/passkey/verify', {
+        code,
+        name: 'intruder',
+        credential: CREDENTIAL,
+      });
+      expect(again.statusCode).toBe(403);
+      const users = await db.query('SELECT id FROM users');
+      expect(users.rows).toHaveLength(1);
+    });
+
+    it('is closed once any verified account exists, even with a valid code', async () => {
+      await db.query(`INSERT INTO users (email, is_verified) VALUES ('a@b.test', 1)`);
+      expect(
+        (await post('/setup/passkey/options', { code, name: 'owner' })).statusCode,
+      ).toBe(409);
+      expect(
+        (
+          await post('/setup/passkey/verify', {
+            code,
+            name: 'owner',
+            credential: CREDENTIAL,
+          })
+        ).statusCode,
+      ).toBe(409);
+    });
+
+    it('ignores unverified leftovers of failed email sign-ups', async () => {
+      await db.query(`INSERT INTO users (email, is_verified) VALUES ('a@b.test', 0)`);
+      const owner = await setUp();
+      expect(await verifyToken(owner.token)).toMatchObject({ valid: true });
+    });
+
+    it('rejects names that could be an email address', async () => {
+      for (const name of ['me@example.com', 'a', 'Has Space', '-dash', 'x'.repeat(33)]) {
+        const res = await post('/setup/passkey/options', { code, name });
+        expect(res.statusCode).toBe(400);
+      }
+    });
+
+    it('logs the code once at start only while setup is open', async () => {
+      const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => undefined);
+      await announceOwnerSetup(PUBLIC_URL);
+      expect(warn).toHaveBeenCalledTimes(1);
+      const logged =
+        /\b([2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4})\b/.exec(
+          String(warn.mock.calls[0][0]),
+        )![1];
+      // A new code replaces the one from before the restart.
+      expect(
+        (await post('/setup/passkey/options', { code, name: 'owner' })).statusCode,
+      ).toBe(403);
+      code = logged;
+      await setUp();
+
+      warn.mockClear();
+      await announceOwnerSetup(PUBLIC_URL);
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+  });
+
+  describe('invites', () => {
+    it('lets an invited person create an account, once', async () => {
+      const owner = await setUp();
+      const invite = await newInvite(owner);
+
+      const options = await post('/invites/passkey/options', { invite, name: 'friend' });
+      expect(options.statusCode).toBe(200);
+      const joined = await redeem(invite, 'friend');
+      expect(joined.statusCode).toBe(201);
+      const friend = joined.json<Account>();
+      expect(await verifyToken(friend.token)).toMatchObject({ valid: true });
+
+      expect((await redeem(invite, 'second')).statusCode).toBe(404);
+      expect(
+        (await post('/invites/passkey/options', { invite, name: 'second' })).statusCode,
+      ).toBe(404);
+    });
+
+    it('stores only a hash of the invite token and puts it in the URL fragment', async () => {
+      const owner = await setUp();
+      const res = await asUser('POST', '/invites', owner.token);
+      const { url } = res.json<{ url: string }>();
+      expect(url.startsWith(`${PUBLIC_URL}/#invite=`)).toBe(true);
+      const token = new URL(url).hash.slice('#invite='.length);
+      const stored = await db.query<{ token_hash: string }>(
+        'SELECT token_hash FROM invites',
+      );
+      expect(stored.rows[0].token_hash).not.toContain(token);
+      expect(stored.rows[0].token_hash).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it('lets only the owner create, list and revoke invites', async () => {
+      const owner = await setUp();
+      const friend = (await redeem(await newInvite(owner), 'friend')).json<Account>();
+
+      expect((await asUser('POST', '/invites', friend.token)).statusCode).toBe(403);
+      expect((await asUser('GET', '/invites', friend.token)).statusCode).toBe(403);
+
+      const invite = await newInvite(owner);
+      const list = (await asUser('GET', '/invites', owner.token)).json<{
+        invites: Array<{ id: string }>;
+      }>().invites;
+      expect(list).toHaveLength(1);
+      expect(Object.keys(list[0]).sort()).toEqual(['createdAt', 'expiresAt', 'id']);
+      expect(
+        (await asUser('DELETE', `/invites/${list[0].id}`, friend.token)).statusCode,
+      ).toBe(403);
+      expect(
+        (await asUser('DELETE', `/invites/${list[0].id}`, owner.token)).statusCode,
+      ).toBe(200);
+      expect((await redeem(invite, 'late')).statusCode).toBe(404);
+    });
+
+    it('refuses an expired invite', async () => {
+      const owner = await setUp();
+      const invite = await newInvite(owner);
+      await db.query('UPDATE invites SET expires_at = $1', [Date.now() - 1]);
+      expect((await redeem(invite, 'late')).statusCode).toBe(404);
+      expect(INVITE_TTL_MS).toBe(7 * 24 * 60 * 60 * 1000);
+    });
+
+    it('keeps the invite usable when the chosen name is taken', async () => {
+      const owner = await setUp('owner');
+      const invite = await newInvite(owner);
+      expect(
+        (await post('/invites/passkey/options', { invite, name: 'owner' })).statusCode,
+      ).toBe(409);
+      expect((await redeem(invite, 'owner')).statusCode).toBe(409);
+      expect((await redeem(invite, 'friend')).statusCode).toBe(201);
+    });
+
+    it('caps the open invites per owner', async () => {
+      const owner = await setUp();
+      for (let i = 0; i < MAX_ACTIVE_INVITES; i++) await newInvite(owner);
+      expect((await asUser('POST', '/invites', owner.token)).statusCode).toBe(409);
+    });
+
+    it('accepts a signed-in account name at passkey login', async () => {
+      const options = await post('/login/passkey/options', { email: 'friend' });
+      expect(options.statusCode).toBe(200);
+    });
+
+    it('needs a valid token to manage invites', async () => {
+      const forged = signAccountToken(999, 'nobody', 0);
+      expect((await asUser('POST', '/invites', forged)).statusCode).toBe(401);
+    });
+  });
+
+  describe('email flows', () => {
+    it.each([
+      ['/register/passkey/options', { email: 'a@b.test' }],
+      ['/register/passkey/verify', { email: 'a@b.test', credential: CREDENTIAL }],
+      ['/register/magic-link', { email: 'a@b.test' }],
+      ['/login/magic-link', { email: 'a@b.test' }],
+      ['/recover/passkey', { email: 'a@b.test' }],
+    ])('closes %s', async (url, payload) => {
+      const res = await post(url, payload);
+      expect(res.statusCode).toBe(403);
+      expect(res.json()).toEqual({
+        error: 'This server sends no email. Ask its owner for an invite link.',
+      });
+      expect((await db.query('SELECT id FROM users')).rows).toHaveLength(0);
+    });
+  });
+});

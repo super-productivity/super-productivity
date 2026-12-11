@@ -47,6 +47,7 @@
           >
             Log in or register to connect your new device.
           </p>
+          <!-- OPTIONAL:EMAIL_AUTH -->
           <div class="tabs">
             <button
               class="tab-btn active"
@@ -202,6 +203,140 @@
               Register with Email
             </button>
           </form>
+          <!-- /OPTIONAL:EMAIL_AUTH -->
+          <!-- OPTIONAL:PRIVATE_INSTALL -->
+          <!-- No SMTP (#10591): accounts have a name and a passkey, no email. -->
+          <form
+            id="login-form"
+            class="auth-form active"
+          >
+            <div class="form-group">
+              <!-- Same id as the email field, so app.js logs in either way. -->
+              <label for="login-email">Name</label>
+              <input
+                type="text"
+                id="login-email"
+                required
+                autocomplete="username webauthn"
+                autocapitalize="none"
+                spellcheck="false"
+              />
+            </div>
+
+            <button
+              type="button"
+              class="btn primary"
+              id="login-passkey-btn"
+            >
+              Login with Passkey
+            </button>
+
+            <p class="form-hint">
+              No account yet? Ask the owner of this server for an invite link. Lost your
+              passkey? The server operator can create a recovery link.
+            </p>
+          </form>
+
+          <!-- First visit: create the owner account with the code from the server log. -->
+          <form
+            id="setup-form"
+            class="auth-form"
+          >
+            <h2>Set up this server</h2>
+            <p class="form-hint">
+              This server has no account yet. Enter the one-time setup code from the
+              server log to create the owner account with a passkey.
+            </p>
+            <div class="form-group">
+              <label for="setup-code">Setup code</label>
+              <input
+                type="text"
+                id="setup-code"
+                required
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                placeholder="XXXX-XXXX-XXXX"
+              />
+            </div>
+            <div class="form-group">
+              <label for="setup-name">Your name</label>
+              <input
+                type="text"
+                id="setup-name"
+                required
+                autocomplete="username"
+                autocapitalize="none"
+                spellcheck="false"
+              />
+            </div>
+            <button
+              type="button"
+              class="btn primary"
+              id="setup-btn"
+            >
+              Create Owner Account with Passkey
+            </button>
+          </form>
+
+          <!-- Opened from an invite link (/#invite=…). -->
+          <form
+            id="invite-form"
+            class="auth-form"
+          >
+            <h2>You're invited</h2>
+            <div class="form-group">
+              <label for="invite-name">Choose a name</label>
+              <input
+                type="text"
+                id="invite-name"
+                required
+                autocomplete="username"
+                autocapitalize="none"
+                spellcheck="false"
+              />
+            </div>
+            <!-- OPTIONAL:LEGAL_CONSENT -->
+            <div
+              class="form-group checkbox-group"
+              style="display: flex; gap: 0.5rem; align-items: flex-start"
+            >
+              <input
+                type="checkbox"
+                id="register-terms"
+                required
+                style="width: auto; margin-top: 0.25rem"
+              />
+              <label
+                for="register-terms"
+                style="display: inline; font-weight: normal; font-size: 0.9rem"
+              >
+                I agree to the
+                <!-- OPTIONAL:LEGAL_TERMS -->
+                <a
+                  href="/terms.html"
+                  target="_blank"
+                  >Terms of Service</a
+                >
+                and
+                <!-- /OPTIONAL:LEGAL_TERMS -->
+                <a
+                  href="/privacy.html"
+                  target="_blank"
+                  >Privacy Policy</a
+                >
+              </label>
+            </div>
+            <!-- /OPTIONAL:LEGAL_CONSENT -->
+            <button
+              type="button"
+              class="btn primary"
+              id="invite-btn"
+            >
+              Create Account with Passkey
+            </button>
+          </form>
+          <!-- /OPTIONAL:PRIVATE_INSTALL -->
         </div>
 
         <!-- Success / Token Display -->
@@ -331,6 +466,37 @@
 
           <hr />
 
+          <!-- OPTIONAL:PRIVATE_INSTALL -->
+          <!-- Shown to the owner only; private-install.js reveals it when /api/invites answers. -->
+          <section
+            id="invites-section"
+            class="settings-section hidden"
+          >
+            <h3>Invite Someone</h3>
+            <p>
+              An invite link creates one account on this server. It works once and expires
+              after 7 days. Send it only to the person it is for.
+            </p>
+            <button
+              id="create-invite-btn"
+              class="btn secondary"
+            >
+              Create Invite Link
+            </button>
+            <div
+              id="invite-link-box"
+              class="token-box hidden"
+            >
+              <textarea
+                id="invite-link"
+                readonly
+              ></textarea>
+            </div>
+            <ul id="invite-list"></ul>
+            <hr />
+          </section>
+          <!-- /OPTIONAL:PRIVATE_INSTALL -->
+
           <section class="settings-section danger-zone">
             <h3>Danger Zone</h3>
             <p>
@@ -369,5 +535,8 @@
 
     <script src="connect.js"></script>
     <script src="app.js"></script>
+    <!-- OPTIONAL:PRIVATE_INSTALL -->
+    <script src="private-install.js"></script>
+    <!-- /OPTIONAL:PRIVATE_INSTALL -->
   </body>
 </html>

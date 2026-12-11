@@ -52,12 +52,12 @@ app as clients. It needs:
   reachable from the internet and not used by another service: Caddy obtains
   and renews the TLS certificate for `DOMAIN` automatically. Running without a
   public domain, or behind an existing reverse proxy, is not a tested recipe.
-- **A working SMTP account.** Every sign-up is confirmed by an emailed
-  verification link, and login and recovery links are emailed too. The server
-  starts without `SMTP_HOST`, but with `NODE_ENV=production` (the Docker
-  default) every email then fails and nobody can finish signing up. Never
-  enable `TEST_MODE` to skip email: it exposes test routes and is rejected in
-  production.
+- **An SMTP account, or none.** With `SMTP_HOST` set, sign-up is confirmed
+  by an emailed verification link, and login and recovery links are emailed
+  too. Without it the server is a private install: no email at all, accounts
+  come from a one-time setup code and invite links (see
+  [Running without SMTP](#running-without-smtp)). Never enable `TEST_MODE` to
+  skip email: it exposes test routes and is rejected in production.
 - Docker with the Compose plugin, `curl`, `git`, and `jq` on the deploy host.
   The image revision check requires Docker Compose support for
   `docker compose config --format json`.
@@ -116,11 +116,54 @@ and uses `sync.your-domain.com` as the placeholder domain):
 | `WEBAUTHN_RP_ID`                  | Your domain without protocol or port. Passkeys bind to it — changing it later invalidates every registered passkey.                                                                                                                                             |
 | `WEBAUTHN_ORIGIN`                 | Normally the same as `PUBLIC_URL`.                                                                                                                                                                                                                              |
 | `JWT_SECRET`, `POSTGRES_PASSWORD` | `openssl rand -base64 32` for `JWT_SECRET`, `openssl rand -hex 24` for `POSTGRES_PASSWORD` (it is embedded in `DATABASE_URL`, where a base64 `/` breaks parsing); both ship empty and the stack will not start without them. Keep `.env` private (`chmod 600`). |
-| `SMTP_*`                          | Host, port, TLS mode, user, password and sender address of your mail provider. Without them, sign-up emails fail.                                                                                                                                               |
-| `ALLOWED_EMAILS`                  | **Set this for a private install**, e.g. `you@example.com` or `*@example.com`. Left empty, anyone who can reach the server may register.                                                                                                                        |
+| `SMTP_*`                          | Optional. Host, port, TLS mode, user, password and sender address of your mail provider. Leave `SMTP_HOST` unset to [run without SMTP](#running-without-smtp).                                                                                                  |
+| `ALLOWED_EMAILS`                  | Only with SMTP: **set it to keep the server private**, e.g. `you@example.com` or `*@example.com`. Left empty, anyone who can reach the server may register. Without SMTP, registration is by invite only.                                                       |
 
 Leave `CORS_ORIGINS` at its default unless you also host the web app yourself
 (see [Configuration](#configuration)).
+
+#### Running without SMTP
+
+Leave `SMTP_HOST` unset and the server sends no email: open registration, the
+emailed verification, login and recovery links, and `ALLOWED_EMAILS` are off.
+Instead:
+
+1. **Owner setup.** While the server has no account, it prints a one-time setup
+   code to its log at start (`docker logs supersync-server`), in a block headed
+   `OWNER SETUP`. Open `PUBLIC_URL`, enter the code and a name, and create a
+   passkey: that is the owner account. The code works once, expires after 60
+   minutes and only while no account exists; restart the server for a new one.
+   It is the one secret the server logs, so anyone who can read the log can
+   claim an empty server.
+2. **Your devices.** In the app, choose **Sign in with SuperSync** with your server
+   address: the server page opens in the browser, you log in with your passkey (or
+   set up the owner, on the first visit) and approve the device after comparing the
+   code. A token copied from the server page works as well.
+3. **Other people.** In **Account Settings**, the owner creates invite links.
+   Each one creates one account, expires after 7 days and can be revoked before it
+   is used. The invited person picks a name and creates a passkey. Send each link
+   only to its person: whoever opens it first gets the account.
+
+Accounts on such a server have a name (2–32 lowercase letters, digits, `.`, `_`,
+`-`) instead of an email address; the name is stored in the `email` column. The
+owner is the oldest account; if it is deleted, the next-oldest account becomes the
+owner.
+
+**Lost passkey.** There is no email to send a recovery link to, so the operator
+creates one on the server and hands it over:
+
+```bash
+docker exec supersync-server node dist/scripts/passkey-recovery-link.js <name>
+```
+
+The link opens the normal passkey recovery page, works once for 1 hour, replaces
+the account's passkeys and signs out its devices. It goes to the terminal only,
+never to the server log. If an account's data is lost as well, see
+`scripts/recover-user.ts` in [Backup & Disaster Recovery](./docs/backup-and-recovery.md):
+it rebuilds an account's data from the operation log; it does not restore access.
+
+Adding `SMTP_HOST` later switches the server to email sign-up. Name accounts keep
+working with their passkeys, but email login and recovery cannot reach them.
 
 #### Deploying and upgrading
 
@@ -359,11 +402,11 @@ All configuration is done via environment variables.
 | `PUBLIC_URL`                            | -                                    | **Required.** Public URL used for email links (e.g. `https://sync.example.com`). Must be `https://` in production.                                                                                                           |
 | `CORS_ORIGINS`                          | `https://app.super-productivity.com` | Allowed browser origins, comma-separated. The desktop and mobile apps need no entry. Add the exact origin (e.g. `https://sp.example.com`) only if you host the web app separately. `*` is rejected at startup in production. |
 | `TRUST_PROXY`                           | `loopback,uniquelocal`               | Peers whose `X-Forwarded-*` headers are trusted: proxy-addr keywords, IPs or CIDR ranges. Add e.g. `100.64.0.0/10` for a Tailscale proxy.                                                                                    |
-| `SMTP_HOST`                             | -                                    | SMTP server for verification, login and recovery emails. **Required in production** — without it the server starts, but every email fails.                                                                                   |
+| `SMTP_HOST`                             | -                                    | SMTP server for verification, login and recovery emails. Unset: no email; owner setup code and invite links instead ([Running without SMTP](#running-without-smtp)).                                                         |
 | `WEBAUTHN_RP_ID`                        | `localhost`                          | **Required for passkeys.** Your domain, without protocol or port. Passkeys bind to this — changing it invalidates every registered credential.                                                                               |
 | `WEBAUTHN_ORIGIN`                       | `http://localhost:1900`              | **Required for passkeys.** Where users reach the auth UI, with protocol.                                                                                                                                                     |
 | `WEBAUTHN_RP_NAME`                      | value of `WEBAUTHN_RP_ID`            | Name shown in your users' OS passkey prompt.                                                                                                                                                                                 |
-| `ALLOWED_EMAILS`                        | - (anyone may register)              | Comma-separated exact addresses and/or `*@domain` rules. **Set it for a private install**; empty means open public registration.                                                                                             |
+| `ALLOWED_EMAILS`                        | - (anyone may register)              | With SMTP: comma-separated exact addresses and/or `*@domain` rules. **Set it for a private install**; empty means open public registration.                                                                                  |
 | `SUPERSYNC_DEFAULT_STORAGE_QUOTA_BYTES` | `104857600` (100 MB)                 | Quota for accounts created from now on. Existing accounts keep the value stored on their row.                                                                                                                                |
 | `CAPTURE_OAUTH_CLIENTS`                 | Claude and Claude Code               | JSON array of `{ "clientId": "https://…", "name": "…", "redirectUris": ["https://…"] }`; replaces the pinned OAuth client allowlist. No dynamic registration or URL fetching.                                                |
 | `CAPTURE_CONNECTOR_ENABLED`             | `false`                              | Agent task capture: the `/mcp` endpoint and `/api/capture`. Single instance only (in-process retry window and per-grant limit).                                                                                              |
@@ -412,7 +455,9 @@ every section against how you actually operate before publishing it.
 ### Authentication
 
 Production account creation and login use passkeys or emailed magic links; there
-is no production password-based `/api/register` or `/api/login` endpoint.
+is no production password-based `/api/register` or `/api/login` endpoint. Without
+SMTP, the registration, magic-link and recovery-request endpoints answer 403 and
+accounts come from `/api/setup/*` and `/api/invites*`.
 
 | Endpoint group             | Purpose                                                           |
 | -------------------------- | ----------------------------------------------------------------- |
@@ -424,6 +469,8 @@ is no production password-based `/api/register` or `/api/login` endpoint.
 | `/api/recover/passkey*`    | Replace a passkey after email-token recovery                      |
 | `/api/replace-token`       | Revoke all earlier JWTs and return a replacement                  |
 | `/api/connect/requests*`   | Sign in a new device through the browser                          |
+| `/api/setup/*`             | Without SMTP: create the owner account with the setup code        |
+| `/api/invites*`            | Without SMTP: owner's invite links, and sign-up with one          |
 
 See [Authentication Architecture](./docs/authentication.md) for lifecycle and
 security boundaries. Executable routes and schemas live in
@@ -551,6 +598,9 @@ The server includes scripts for administrative tasks. These use the configured d
 ```bash
 # Delete a user account
 npm run delete-user -- user@example.com
+
+# Print a one-time passkey recovery link (servers without SMTP)
+npm run passkey-recovery-link -- <name|email|id>
 
 # Clear sync data (preserves account)
 npm run clear-data -- user@example.com

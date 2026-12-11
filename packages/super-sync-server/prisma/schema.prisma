@@ -43,6 +43,7 @@ model User {
   captureConnectCode          CaptureConnectCode?
   captureAuthorizations       CaptureAuth[]
   connectRequests             ConnectRequest[]
+  invites                     Invite[]
 
   @@index([verificationToken])
   @@index([resetPasswordToken])
@@ -279,4 +280,18 @@ model ConnectRequest {
   @@index([userId])
   @@index([expiresAt])
   @@map("connect_requests")
+}
+
+/// Sign-up link the owner of a server without SMTP creates; see
+/// src/private-install/invite.store.ts. Redeeming deletes the row.
+model Invite {
+  id        String @id
+  tokenHash String @unique @map("token_hash")
+  createdBy Int    @map("created_by")
+  createdAt BigInt @map("created_at")
+  expiresAt BigInt @map("expires_at")
+  user      User   @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+
+  @@index([createdBy])
+  @@map("invites")
 }

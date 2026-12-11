@@ -89,6 +89,17 @@ export interface PrivacyConfig {
 export const isConsentRequired = (config: ServerConfig): boolean => !!config.privacy;
 
 /**
+ * A server that sends no email: owner setup code, invite links and passkeys
+ * replace email sign-up, magic links and email recovery (#10591).
+ *
+ * Derived like `isConsentRequired`: without SMTP no email flow can finish, so
+ * there is nothing a separate setting could add. TEST_MODE keeps the email flows
+ * because it verifies accounts without sending mail.
+ */
+export const isPrivateInstall = (config: ServerConfig): boolean =>
+  !config.smtp && !config.testMode?.enabled;
+
+/**
  * Which peers may set X-Forwarded-* so req.ip resolves to the real client IP
  * instead of the proxy's. Two proxy-addr ranges, one per place the reverse
  * proxy can sit: 'loopback' (127.0.0.1/8, ::1/128) for host networking or a
