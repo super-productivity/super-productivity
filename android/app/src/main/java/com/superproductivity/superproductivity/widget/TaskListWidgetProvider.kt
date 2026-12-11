@@ -19,7 +19,13 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.superproductivity.superproductivity.App
 import com.superproductivity.superproductivity.CapacitorMainActivity
 import com.superproductivity.superproductivity.R
+import com.superproductivity.superproductivity.receiver.awaitWithin
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.launch
 
 /**
  * Home screen widget listing Today's tasks, or the open tasks of one project picked
@@ -36,9 +42,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        enqueueRefresh(context) {
-            updateAll(it, appWidgetManager, appWidgetIds)
-        }
+        updateAsync { updateAll(context, appWidgetManager, appWidgetIds) }
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -53,7 +57,7 @@ class TaskListWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_DONE_GRACE_REFRESH) {
-            refreshAll(context)
+            updateAsync { renderAll(context) }
             return
         }
         if (intent.action != ACTION_CLICK) {
@@ -113,8 +117,43 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    /**
+     * Pushes widget updates from a background thread (#12437): the binder call to
+     * the widget service can stall in system_server, and on the main thread that
+     * was a broadcast ANR in Play vitals. goAsync() keeps the process alive while
+     * the update runs, but it does not extend the broadcast timeout, so the wait
+     * ends on budget; a stalled update keeps running and is simply late.
+     */
+    private fun updateAsync(update: () -> Unit) {
+        val pendingResult = goAsync()
+        // The wait runs off the update thread, or a stalled update would also
+        // hold back the timeout that ends it.
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                if (awaitWithin(UPDATE_BUDGET_MS, updateScope) { update() } == null) {
+                    Log.w(TAG, "Widget update over budget, finishing broadcast")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to update widget", e)
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
     companion object {
         private const val TAG = "TaskListWidget"
+
+        // Below the ~10s foreground broadcast timeout, as for reminder alarms.
+        private const val UPDATE_BUDGET_MS = 8_000L
+
+        // One thread for every render, broadcast updates and direct refreshAll
+        // callers (app push, row tap) alike: they land in call order, so one
+        // reading an older snapshot cannot push it after a later one.
+        private val refreshExecutor = Executors.newSingleThreadExecutor()
+        private val updateScope = CoroutineScope(
+            refreshExecutor.asCoroutineDispatcher() + SupervisorJob()
+        )
         const val ACTION_CLICK = "com.superproductivity.superproductivity.WIDGET_CLICK"
         const val ACTION_WIDGET_DONE_DRAIN =
             "com.superproductivity.superproductivity.WIDGET_DONE_DRAIN"
@@ -236,14 +275,17 @@ class TaskListWidgetProvider : AppWidgetProvider() {
          * the system has dropped (an app upgrade clears them explicitly).
          */
         fun refreshAll(context: Context) {
-            enqueueRefresh(context) { appContext ->
-                val appWidgetManager = AppWidgetManager.getInstance(appContext)
-                val ids = widgetIds(appContext, appWidgetManager)
-                // Every push reaches here; without a widget there is nothing to read for.
-                if (ids.isNotEmpty()) {
-                    updateAll(appContext, appWidgetManager, ids)
-                }
+            enqueueRefresh(context) { renderAll(it) }
+        }
+
+        private fun renderAll(context: Context) {
+            val appWidgetManager = AppWidgetManager.getInstance(context)
+            val ids = widgetIds(context, appWidgetManager)
+            // Every push reaches here; without a widget there is nothing to read for.
+            if (ids.isEmpty()) {
+                return
             }
+            updateAll(context, appWidgetManager, ids)
         }
 
         /** Re-renders one widget, e.g. after its project was picked. */
@@ -254,18 +296,10 @@ class TaskListWidgetProvider : AppWidgetProvider() {
         }
 
         /**
-         * One thread, so refreshes land in call order: an older snapshot still in
-         * flight never overwrites a newer one.
-         */
-        private val refreshExecutor = Executors.newSingleThreadExecutor()
-
-        /**
-         * Runs a render off the caller's thread. Each render reads the snapshot and
-         * makes binder calls to system_server, which Play vitals caught stalling the
-         * main thread inside the APPWIDGET_UPDATE broadcast (ANR). No goAsync(): it
-         * would not extend the broadcast timeout, so a stalled system_server would
-         * still ANR (see BootReceiver). Without it a process killed right after the
-         * broadcast can lose one redraw; the next push or update redraws.
+         * Runs a render off the caller's thread, for callers outside a broadcast
+         * (app push, quick add, configure screen): each render makes binder calls
+         * to system_server, which can stall (#12437). Broadcasts use [updateAsync]
+         * instead, which also keeps the process alive until the render is done.
          */
         private fun enqueueRefresh(context: Context, render: (Context) -> Unit) {
             val appContext = context.applicationContext
