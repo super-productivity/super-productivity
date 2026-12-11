@@ -4,20 +4,36 @@
  * See docs/plans/2026-12-08-search-concept.md § 5.2 and § 5.3.
  */
 
-const COMBINING_MARKS = /\p{M}/gu;
+const COMBINING_MARK = /\p{M}/u;
+const LATIN_LETTER = /[a-z]/;
 const NON_ASCII = /[\u0080-\uffff]/;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
 /**
  * Lowercase, without accents: `Réunion` → `reunion` (#11649). Recomposed
  * after the marks are gone, so scripts whose letters decompose into other
- * letters (Hangul) match themselves again.
+ * letters (Hangul) match themselves again. Only marks on a Latin letter are
+ * accents; elsewhere the mark is part of the letter (`かぎ` is not `かき`,
+ * `й` is not `и`), so it stays (#12444).
  */
 export const normalizeSearchText = (text: string): string => {
   const lower = text.toLowerCase();
-  return NON_ASCII.test(lower)
-    ? lower.normalize('NFD').replace(COMBINING_MARKS, '').normalize('NFC')
-    : lower;
+  if (!NON_ASCII.test(lower)) {
+    return lower;
+  }
+  let unaccented = '';
+  let base = '';
+  for (const char of lower.normalize('NFD')) {
+    if (COMBINING_MARK.test(char)) {
+      if (!LATIN_LETTER.test(base)) {
+        unaccented += char;
+      }
+      continue;
+    }
+    base = char;
+    unaccented += char;
+  }
+  return unaccented.normalize('NFC');
 };
 
 export interface SearchQuery {
