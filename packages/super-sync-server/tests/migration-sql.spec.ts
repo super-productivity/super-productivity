@@ -481,6 +481,11 @@ describe('performance migrations', () => {
       dockerWorkflow.match(/VCS_REF=\$\{\{ steps\.source-ref\.outputs\.revision \}\}/g),
     ).toHaveLength(3);
     // The bundled image (server + web app, #9400) is built by the release job only.
+    // A build without --target (latest, vX.Y.Z, build-and-push.sh, compose) must stay
+    // server-only: the last stage is `production`, and it adds nothing to `runtime`.
+    const stages = [...dockerfile.matchAll(/^FROM .* AS (\S+)$/gm)].map((m) => m[1]);
+    expect(stages.at(-1)).toBe('production');
+    expect(dockerfile.trimEnd().endsWith('FROM runtime AS production')).toBe(true);
     // ...plus a dispatch-only check that builds it without pushing.
     expect(dockerWorkflow.match(/target: bundle/g)).toHaveLength(2);
     const bundleCheckJob = dockerWorkflow.slice(

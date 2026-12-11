@@ -49,6 +49,8 @@ describe('bundled web app serving', () => {
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain('app');
     expect(res.headers['content-security-policy']).toBe(WEB_APP_CSP);
+    // plugin OAuth popups report back through window.opener
+    expect(res.headers['cross-origin-opener-policy']).toBe('same-origin-allow-popups');
     // the other helmet headers stay
     expect(res.headers['x-content-type-options']).toBe('nosniff');
   });
@@ -74,6 +76,7 @@ describe('bundled web app serving', () => {
   it("keeps the server's CSP everywhere else", async () => {
     const res = await app.inject({ method: 'GET', url: '/' });
     expect(res.headers['content-security-policy']).toContain("script-src 'self'");
+    expect(res.headers['cross-origin-opener-policy']).toBe('same-origin');
     const notFound = await app.inject({ method: 'GET', url: '/apple' });
     expect(notFound.headers['content-security-policy']).toContain("script-src 'self'");
   });

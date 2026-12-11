@@ -320,8 +320,20 @@ jobs:
       # Server plus the web app at /app/ (#9400). Release-only on purpose: `latest`
       # tracks master, and bundling there would hand self-hosters unreleased client
       # code. Same revision label as the server image, so deploy.sh accepts it on a
-      # checkout of the tag.
+      # checkout of the tag. A release_tag dispatch for a tag cut before the `bundle`
+      # target existed publishes only the server image.
+      - name: Check for bundle target
+        id: bundle
+        shell: bash
+        run: |
+          if grep -qE '^FROM .* AS bundle$' packages/super-sync-server/Dockerfile; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No bundle target at ${{ steps.tag.outputs.tag }}; skipping the bundled image"
+          fi
+
       - name: Build and push bundled image (server + web app)
+        if: steps.bundle.outputs.present == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .

@@ -90,11 +90,16 @@ export const isWebAppRequest = (method: string, rawUrl: string): boolean =>
  */
 export const WEB_APP_CSP = "frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
 
-/** Replaces the CSP header helmet set on responses for the bundled web app. */
+/**
+ * Replaces two helmet headers on responses for the bundled web app: the CSP (see
+ * WEB_APP_CSP), and COOP `same-origin`, which would cut the `window.opener` link a
+ * plugin's OAuth popup posts its result through once it returns from the provider.
+ */
 export const addWebAppCspHook = (fastify: FastifyInstance): void => {
   fastify.addHook('onSend', async (req, reply, payload) => {
     if (isWebAppRequest(req.method, req.url)) {
       reply.header('content-security-policy', WEB_APP_CSP);
+      reply.header('cross-origin-opener-policy', 'same-origin-allow-popups');
     }
     return payload;
   });
