@@ -130,12 +130,17 @@ jobs:
           # The sync fuzz harness runs client sync code only, not the E2E helpers.
           FUZZ_PATTERN="^(src/app/imex/sync/|src/app/op-log/|src/app/pfapi/|src/app/root-store/|src/app/features/[^/]+/store/|${PERSISTENT_ACTION_PATHS}|${SYNC_UTILITY_PATHS}|packages/sync-providers/|packages/sync-core/|packages/shared-schema/|tools/sync-fuzz-compare\.js\$|\.github/workflows/e2e-sync-pr\.yml\$)"
 
+          # Markdown under these paths is documentation only (READMEs, server
+          # docs); nothing loads it at build or run time, so it never triggers a
+          # suite. `|| true`: a markdown-only PR leaves grep with no match.
+          CODE_FILES="$(grep -Ev '\.md$' <<< "${CHANGED_FILES}" || true)"
+
           # here-string (not echo|grep) so a first-line match can't SIGPIPE the
           # upstream under `set -o pipefail`; if-condition so a no-match (grep
           # exit 1) does not trip `set -e`.
-          if grep -Eq "${SUPERSYNC_PATTERN}" <<< "${CHANGED_FILES}"; then supersync=true; fi
-          if grep -Eq "${WEBDAV_PATTERN}" <<< "${CHANGED_FILES}"; then webdav=true; fi
-          if grep -Eq "${FUZZ_PATTERN}" <<< "${CHANGED_FILES}"; then fuzz=true; fi
+          if grep -Eq "${SUPERSYNC_PATTERN}" <<< "${CODE_FILES}"; then supersync=true; fi
+          if grep -Eq "${WEBDAV_PATTERN}" <<< "${CODE_FILES}"; then webdav=true; fi
+          if grep -Eq "${FUZZ_PATTERN}" <<< "${CODE_FILES}"; then fuzz=true; fi
 
           # Spec-only PR: every changed file is a top-level sync spec (or docs).
           # The app, the harness and all other specs are unchanged, so only the
