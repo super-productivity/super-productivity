@@ -48,8 +48,6 @@
     margin: var(--s3) 0 var(--s2);
   }
 
-  // nested (not &-title): the global h1–h6 rule in page.scss weighs (0,3,0) through its :not()
-  // chain, so a single-class heading override here would lose to it
   .year-title {
     margin: 0;
     font-size: var(--font-size-xl);

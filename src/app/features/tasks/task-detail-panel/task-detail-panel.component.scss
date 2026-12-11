@@ -1,10 +1,5 @@
-@use '@angular/cdk' as cdk;
 @use '../../../../styles/_globals.scss' as *;
 @use '../task/task.component.mixins' as *;
-
-// Provides the .cdk-visually-hidden helper used for the screen-reader-only
-// "Repeat" prefix on the recurrence line (encapsulation-scoped, not global).
-@include cdk.a11y-visually-hidden();
 
 .plugin-task-detail-block {
   display: block;
@@ -126,68 +121,66 @@ progress-bar {
   z-index: 2;
 }
 
-.add-btn-wrapper {
-  text-align: center;
-}
-
-.quick-chip {
-  margin-left: var(--s-quarter);
-}
-
-// Merged schedule item: the due date is the primary value, the recurrence a
-// secondary line stacked beneath it (instead of competing side by side).
-.schedule-value {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--s-quarter);
-  min-width: 0;
-}
-
-.schedule-value__date,
-.schedule-value__repeat {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-quarter);
-  max-width: 100%;
-  overflow: hidden;
-
-  mat-icon {
-    flex: 0 0 auto;
-    font-size: 18px;
-    width: 18px;
-    height: 18px;
-  }
-
-  // Let a long recurrence label (e.g. "Monthly on the first Thursday") shrink and
-  // ellipsis within the flex row (nowrap/ellipsis come from .input-item__value span).
-  > span {
-    min-width: 0;
-  }
-}
-
-.schedule-value__repeat {
-  color: var(--text-color-muted);
-}
-
-.attachment-list-panel-content-wrapper {
-  padding-bottom: var(--s);
-}
-
 .local-attachments-heading {
   margin-bottom: 0;
 }
 
+// Subtasks read as a compact checklist in the value column: no hairlines or
+// extra row padding, and the checkbox glyph (not its 40px hit area) lines up
+// with the other rows' values.
 .sub-tasks {
   --task-hover-underlay: var(--task-detail-bg);
+  --task-separator: none;
+  --task-inner-padding-top-bottom: 0px;
+
+  display: block;
+  // shortcut: mirrors done-toggle's margin + half its padding
+  // (_task-controls.scss) — a task-row inset variable if that ever changes
+  margin-inline-start: calc(-1 * (var(--s) + (40px - var(--done-toggle-glyph-size)) / 2));
 }
 
-// Inset like the rows (see task-detail-item.component.scss) so the chips line
-// up with their edges. The larger top margin sets the chips apart as their own
-// group; at the rows' 4px they read as a cramped extra row.
-.unset-fields {
+// Fields grouped by single dividers instead of cards.
+.group {
+  margin: 0 var(--s);
+  padding: var(--s-half) 0;
+
+  & + & {
+    border-top: 1px solid var(--separator-color);
+  }
+}
+
+// An unset field shows its name in place of the value.
+.placeholder {
+  color: var(--text-color-muted);
+}
+
+// Covers the row, so its menu opens below the whole row.
+.menu-anchor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+// Text action under a list, muted like the placeholders.
+.add-btn {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--s);
-  margin: calc(var(--s) * 1.5) var(--s) var(--s-half);
+  align-items: center;
+  gap: var(--s-half);
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-color-muted);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--text-color);
+  }
+
+  mat-icon {
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+  }
 }

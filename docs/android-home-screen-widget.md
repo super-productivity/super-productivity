@@ -2,24 +2,29 @@
 
 > **Status:** Maintained
 >
-> **Last verified:** 2026-11-27
+> **Last verified:** 2026-12-11
 
 The widget displays up to 20 tasks from the app's last snapshot of Today,
-Inbox, or one selected active project and lets the user toggle completion.
+Overdue, Inbox, one selected active project, or one tag and lets the user
+toggle completion.
 It is a native projection of Angular state, not an independent task or calendar
 engine.
 
 Android's configuration screen opens when adding a widget. It can select Today
-(the default), Inbox, or an unarchived, visible project for each widget. On
+(the default), Overdue, Inbox, an unarchived, visible project, or a tag
+(shown as `#title`) for each widget. On
 launchers that support reconfiguration, the selection can be changed later
 from the launcher's widget settings. These selections do not change the app's
-default start page. Inbox and project choices come from the most recent Angular
+default start page. The other choices come from the most recent Angular
 snapshot, so the picker can show only Today until the app has been opened once.
+A selection is one string per widget (`WidgetSource`): a bare id is a project,
+as stored before tags existed, `tag:<id>` a tag, `view:overdue` Overdue.
 
 Selections are device-local and excluded from Android backup and device
 transfer because launcher widget IDs are not stable across restoration. A
 widget whose selected project is deleted, archived, or hidden falls back to
-Today. The stored selection is retained, so making an archived or hidden
+Today; so does a deleted tag, or a tag or Overdue selection on a snapshot
+pushed before those lists existed. The stored selection is retained, so making an archived or hidden
 project available again restores it.
 
 A screen reader announces each row's checkbox with the task title and what a
@@ -27,14 +32,20 @@ tap does (mark done, mark not done, or, for a pending quick add, open the app),
 decided by `WidgetData.checkboxActionFor`, which also picks the tap's intent.
 The checkbox and the header's "+" are 48dp wide; rows keep their compact height.
 
-Tapping a widget's header or a row opens its list in the app: the project, or
-Today. A Today widget opens Today through the `com.super-productivity.app://today`
+Tapping a widget's header or a row opens its list in the app: the project or
+tag, or Today. An Overdue widget opens Today, whose overdue panel lists the same
+tasks (plus missed deadlines). A Today widget opens Today through the `com.super-productivity.app://today`
 URL, like the launcher shortcut, so it does not depend on the configured start
 page. A pending quick add's checkbox opens the same list, where the app imports
 the task.
 
 Project widgets list open tasks: the project list followed by the backlog, up
-to the 20-row limit. A task checked on the widget stays listed, checked, for
+to the 20-row limit. Tag widgets list the tag's open tasks in its order. Overdue
+widgets list open tasks whose `dueDay`/`dueWithTime` is before the logical today
+(`selectOverdueTasks`, start-of-next-day offset included), oldest first. Like
+everything else in the snapshot it is computed at push time: a task that becomes
+overdue while the app does not run is listed after its next push. Tag and
+Overdue widgets follow the project rules below. A task checked on the widget stays listed, checked, for
 five seconds, so the tap is confirmed and a second tap undoes it; then the row
 goes, whether or not the app is running. The five seconds count from the local
 tap time in `WidgetDoneQueue`, never from a synced `doneOn`, which carries
@@ -44,7 +55,7 @@ not count against the open rows; an alarm (or, without exact-alarm access, an
 in-process timer backed by an inexact alarm) re-renders the widget when the
 five seconds end. Today widgets keep listing completed tasks.
 
-A project tap is handed to Angular through a pending entry in
+A project or tag tap (a tag as `tag:<id>`) is handed to Angular through a pending entry in
 `task_list_widget`. It expires after a minute, because Android can block a row
 tap's background activity launch without reporting it; the entry must not make
 a much later app start jump into the project. Reopening the app from recents, or
@@ -73,7 +84,9 @@ the relaunch after a package update, does not repeat the navigation.
   that writes the typed title to `CaptureInbox` (like a share) and finishes.
   Angular imports it on its next start or resume as one `addTask` with short
   syntax applied: into the widget's project when the "+" belongs to a project
-  widget (the capture carries `projectId`), otherwise into Today. A project
+  widget (the capture carries `projectId`), otherwise into Today, also from
+  a tag or Overdue widget (a capture carries no tag; those widgets list no
+  pending captures). A project
   deleted or archived before the import falls back to Today. Like checkbox
   taps, it never touches the snapshot: the renderer lists not-yet-imported
   title captures above the snapshot rows (`WidgetData.withPendingCaptures`,
@@ -103,7 +116,9 @@ opens the app, which creates it. Once the snapshot's `validUntil` has passed,
 rows come from it; the header says "Today". Native still only compares `now`
 with boundaries Angular wrote. Past the last entry the widget shows the
 snapshot's own list again, labelled outdated. Project and Inbox widgets do not
-depend on the day and ignore `nextDays`.
+depend on the day and ignore `nextDays`; neither do tag widgets. An Overdue
+widget keeps its pushed list across a day change: a task due on the day that
+ended joins it only after the app's next push.
 
 The next days are a forecast of each day's first run, not a replay of it:
 recurring tasks set to wait for completion are left out, a recurring task missed

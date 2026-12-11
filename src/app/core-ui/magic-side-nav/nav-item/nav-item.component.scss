@@ -111,6 +111,53 @@
   }
 }
 
+// Pinned footer of the phone drawer (Search, Help, Settings): equal tabs with
+// the icon over the label, like the bottom bar.
+:host-context(.nav-footer) {
+  // Tab height as in the bottom bar. Set through the variable because
+  // `.g-multi-btn-wrapper` pins the row's height and line-height with !important.
+  --nav-row-height: var(--bottom-nav-height);
+
+  .nav-link {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 0 var(--s-half);
+    border-radius: var(--radius-xl);
+    container-type: inline-size;
+  }
+
+  .nav-link .nav-icon {
+    margin: 0;
+    width: 24px;
+    height: 24px;
+    font-size: 24px;
+  }
+
+  // The bottom bar's label. Own line-height: the inherited one is the row height.
+  // A long translation ellipsizes; `100cqi` rather than `100%` because Material's
+  // text wrapper sizes to its content, so a percentage would never bind.
+  .nav-link .nav-label {
+    @include truncateText();
+    display: block;
+    max-width: 100cqi;
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-tight);
+  }
+
+  // A tab has no room for the kebab: as on touch, its menu opens on long-press
+  // or right-click, and the button shows, over the tab, only while keyboard-focused.
+  .additional-btn {
+    position: absolute;
+    inset-inline-end: 0;
+
+    &:not(:focus) {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+}
+
 // Active state visuals - ensure they override Angular Material styles
 //button[mat-menu-item].nav-link[routerlinkactive="active"],
 button[mat-menu-item].nav-link.active {

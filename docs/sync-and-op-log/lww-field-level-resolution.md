@@ -330,6 +330,21 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
    which a later concurrent edit can overwrite together with the tracked time.
    Before, a done that synced first was undone by the auto-plan's winning
    snapshot, or the losing auto-plan stayed on its own device.
+   #12280 (2026-12-06) extends this (the `'patch'` row keys it reads are
+   decision 5a for the auto-plan crossing, below):
+   - `buildTimeAwareResolutionBatches` keeps any unfolded op that causally
+     dominates an unmoved remote winner after that winner, and ignores
+     `syncTimeSpent` deltas when overlaying plain fields onto a timeless task
+     snapshot.
+   - SuperSync's delta rebase (`acceptedTimelessSnapshotCoveringLoser`) also
+     rebases a kept `syncTimeSpent` delta (and retires an earlier rejected own
+     timeless snapshot) when its `existingClock` matches the rejected remote
+     loser of this client's own accepted timeless task snapshot, with complete,
+     commuting history after the oldest pending op.
+   - On a remote win over a group holding a single-task auto-plan, the losing
+     device re-sends the plan's `dueDay` from state when no remote op writes it
+     (`survivingLocalFields`). Before, the opaque plan dropped the whole group,
+     so only the planning device kept the due day.
 7. **Time on a remote win:** ~~local-win direction only, for now.~~ Replaced
    on 2026-10-01 ([#10393](https://github.com/super-productivity/super-productivity/issues/10393#issuecomment-5936659621)):
    a pending time delta survives a remote win whose winner writes no time
@@ -422,6 +437,34 @@ values, never merge rows, never build an op from a row. Scope: every entity
 type the rule handles (TASK, PROJECT, TAG, SIMPLE_COUNTER), on condition that
 `sync-fuzz:compare` shows no newly failing non-task entry other than the
 known habit trade (`noReorder:20725006`); otherwise TASK only.
+
+**Decision 5a for the auto-plan crossing (2026-12-11,
+[#12309](https://github.com/super-productivity/super-productivity/pull/12309#issuecomment-7622810834)).**
+@johannesjo:
+the auto-plan crossing (`isPlanForTodayBesideDisjointUpdates`, decision 6) may
+read which top-level keys a single-task, non-recreation `'patch'` row writes or
+clears (`knownTaskFieldWrites`), counting every key as `'set'`. Never values,
+never merge rows, never build an op from a row. A waived row that a conflicting
+whole-task resolution snapshot in the same download batch already causally
+dominates stays a conflict (`reclassifyDominatedTaskPatches`). The read reaches
+every caller of the check, not only conflict detection: the superseded-op
+rebase checks (`rebaseCommutingTimeDeltaRejections`, for the ops after a
+rejected auto-plan group and the row it crossed) and the remote-win re-send of
+the plan's `dueDay` (`survivingLocalFields`). `'replace'`, recreation,
+multi-entity and multi-task rows keep whole-entity LWW.
+
+Known residual gaps:
+
+- The re-send carries only the plan's `dueDay`. Its clears of `remindAt` and
+  `dueWithTime` are not re-sent, so another device may keep a reminder the
+  planning device cleared.
+- `reclassifyDominatedTaskPatches` reads only this device's pending ops, so the
+  no-pending crossing (#9073) is unchanged.
+- Released clients without these checks still resolve these crossings by
+  whole-entity LWW in a mixed fleet.
+- A device whose own timeless task snapshot wins whole-entity LWW still carries
+  its older note over a newer concurrent note edit (the #12280 time-loss trace
+  with A's track newer and C syncing first; master does the same).
 
 ## Implementation (PR 1)
 

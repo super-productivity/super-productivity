@@ -284,7 +284,10 @@ describe('MobileBottomNavComponent', () => {
       return cmp;
     };
 
-    afterEach(() => localStorage.removeItem(LS.BOTTOM_NAV_SLOT));
+    afterEach(() => {
+      localStorage.removeItem(LS.BOTTOM_NAV_SLOT);
+      localStorage.removeItem(LS.BOTTOM_NAV_PANELS_SLOT);
+    });
 
     it('shows Planner by default and navigates there on tap', async () => {
       await renderSlot();
@@ -349,7 +352,7 @@ describe('MobileBottomNavComponent', () => {
     it('returns focus to the slot button when the menu closes', async () => {
       const cmp = await renderSlot();
 
-      cmp.openSlotMenu();
+      cmp.openSlotMenu('primary');
       fixture.detectChanges();
       document
         .querySelector<HTMLElement>('.mobile-bottom-nav-slot-menu [role="menuitemradio"]')
@@ -364,7 +367,7 @@ describe('MobileBottomNavComponent', () => {
     it('stores a picked destination and navigates to it', async () => {
       const cmp = await renderSlot();
 
-      cmp.openSlotMenu();
+      cmp.openSlotMenu('primary');
       fixture.detectChanges();
       const items = [
         ...document.querySelectorAll<HTMLElement>(
@@ -396,7 +399,7 @@ describe('MobileBottomNavComponent', () => {
         { pluginId: 'p1', label: 'Doc Mode', icon: 'description', onClick },
       ]);
 
-      cmp.openSlotMenu();
+      cmp.openSlotMenu('primary');
       fixture.detectChanges();
       [
         ...document.querySelectorAll<HTMLElement>(
@@ -411,6 +414,144 @@ describe('MobileBottomNavComponent', () => {
       expect(cmp.slot()?.id).toBe('plugin:p1:Doc Mode');
       expect(onClick).toHaveBeenCalledTimes(1);
       expect(navigateByUrl).not.toHaveBeenCalled();
+    });
+
+    describe('panels button', () => {
+      const panelsBtn = (): HTMLElement | null =>
+        nav().querySelector<HTMLElement>('.panels-slot button');
+      const pickerItems = (): HTMLElement[] => [
+        ...document.querySelectorAll<HTMLElement>(
+          '.mobile-bottom-nav-slot-menu [role="menuitemradio"]',
+        ),
+      ];
+      const openPicker = (): HTMLElement[] => {
+        panelsBtn()?.dispatchEvent(
+          new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+        );
+        fixture.detectChanges();
+        return pickerItems();
+      };
+      const pick = async (label: string): Promise<void> => {
+        pickerItems()
+          .find((el) => el.textContent?.includes(label))
+          ?.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+      };
+
+      it('lists its default first, then what the other slot does not show', async () => {
+        await renderSlot();
+
+        const items = openPicker();
+        const labels = [
+          T.BN.PANELS,
+          T.G.INBOX_PROJECT_TITLE,
+          'Week focus',
+          T.MH.SCHEDULE,
+          T.MH.SEARCH,
+        ];
+        expect(items.length).toBe(labels.length);
+        labels.forEach((label, i) => expect(items[i].textContent).toContain(label));
+        expect(items.map((el) => el.getAttribute('aria-checked'))).toEqual([
+          'true',
+          'false',
+          'false',
+          'false',
+          'false',
+        ]);
+        // The long-press opened the picker, not the panels menu.
+        expect(document.querySelector('.mobile-bottom-nav-panels-menu')).toBeFalsy();
+      });
+
+      PANEL_ITEMS.forEach(([flag, sel]) => {
+        it(`lists the one panel it shows directly as its default — ${flag}`, async () => {
+          await renderSlot({ ...ALL_OFF, [flag]: true });
+
+          const label = nav().querySelector(`${sel} .nav-label`)?.textContent?.trim();
+          expect(label).toBeTruthy();
+          expect(openPicker()[0].textContent).toContain(label as string);
+        });
+      });
+
+      it('is swapped for a picked destination, which it opens', async () => {
+        const cmp = await renderSlot();
+
+        openPicker();
+        await pick(T.MH.SEARCH);
+
+        expect(localStorage.getItem(LS.BOTTOM_NAV_PANELS_SLOT)).toBe('search');
+        expect(localStorage.getItem(LS.BOTTOM_NAV_SLOT)).toBeNull();
+        expect(navigateByUrl).toHaveBeenCalledOnceWith('/search');
+        expect(cmp.panelsSlot()?.id).toBe('search');
+        expect(panelsBtn()?.getAttribute('aria-label')).toBe(T.MH.SEARCH);
+        expect(menuTrigger()).toBeFalsy();
+        // The first slot no longer offers what this button shows.
+        expect(cmp.slotPickers().primary.options.map((o) => o.id)).not.toContain(
+          'search',
+        );
+      });
+
+      it('opens a stored destination on tap', async () => {
+        localStorage.setItem(LS.BOTTOM_NAV_PANELS_SLOT, 'inbox');
+        await renderSlot();
+
+        panelsBtn()?.click();
+        expect(navigateByUrl).toHaveBeenCalledOnceWith(
+          `/project/${INBOX_PROJECT.id}/tasks`,
+        );
+      });
+
+      it('gets its panels back from the first entry', async () => {
+        localStorage.setItem(LS.BOTTOM_NAV_PANELS_SLOT, 'inbox');
+        const cmp = await renderSlot();
+
+        expect(openPicker()[1].getAttribute('aria-checked')).toBe('true');
+        await pick(T.BN.PANELS);
+
+        expect(localStorage.getItem(LS.BOTTOM_NAV_PANELS_SLOT)).toBeNull();
+        expect(cmp.panelsSlot()).toBeNull();
+        expect(menuTrigger()?.textContent).toContain(T.BN.PANELS);
+        expect(navigateByUrl).not.toHaveBeenCalled();
+      });
+
+      it('shows its panels while the stored destination is gone', async () => {
+        localStorage.setItem(LS.BOTTOM_NAV_PANELS_SLOT, 'plugin:gone:Removed');
+        const cmp = await renderSlot();
+
+        expect(cmp.panelsSlot()).toBeNull();
+        expect(menuTrigger()?.textContent).toContain(T.BN.PANELS);
+      });
+
+      it('stays hidden without panels unless swapped', async () => {
+        await renderSlot(ALL_OFF);
+        expect(nav().querySelector('.panels-slot')).toBeFalsy();
+
+        localStorage.setItem(LS.BOTTOM_NAV_PANELS_SLOT, 'search');
+        await renderSlot(ALL_OFF);
+        expect(panelsBtn()?.getAttribute('aria-label')).toBe(T.MH.SEARCH);
+        // No panels to go back to: the picker offers destinations only.
+        expect(openPicker()[0].textContent).toContain(T.G.INBOX_PROJECT_TITLE);
+      });
+
+      it('returns focus to the button when the picker closes', async () => {
+        await renderSlot();
+
+        openPicker()[0].click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(document.activeElement).toBe(panelsBtn());
+      });
+
+      it('keeps focus on the slot when a pick swaps its button', async () => {
+        await renderSlot();
+
+        openPicker();
+        await pick(T.G.INBOX_PROJECT_TITLE);
+
+        expect(panelsBtn()?.getAttribute('aria-label')).toBe(T.G.INBOX_PROJECT_TITLE);
+        expect(document.activeElement).toBe(panelsBtn());
+      });
     });
   });
 });

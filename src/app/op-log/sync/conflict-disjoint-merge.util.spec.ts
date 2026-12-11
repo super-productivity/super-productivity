@@ -743,16 +743,81 @@ describe('conflict-disjoint-merge.util', () => {
       expect(commutes([planOp({ entityIds: ['task-2'] })], [done])).toBe(false);
     });
 
-    it('is false beside anything but plain updates', () => {
-      const replaceRow = op({
+    it('is true beside a disjoint single-task LWW patch row in both directions (#12280)', () => {
+      const notesPatch = op({
+        id: 'notes-patch',
         actionType: '[TASK] LWW Update' as ActionType,
         payload: {
-          actionPayload: { id: 'task-1', isDone: true },
+          actionPayload: { id: 'task-1', notes: 'B15' },
           entityChanges: [],
           lwwUpdateMode: 'patch',
         },
       });
-      expect(commutes([planOp()], [replaceRow])).toBe(false);
+      const clearedNotesPatch = op({
+        id: 'cleared-notes-patch',
+        actionType: '[TASK] LWW Update' as ActionType,
+        payload: {
+          actionPayload: { id: 'task-1' },
+          clearedFields: ['notes'],
+          entityChanges: [],
+          lwwUpdateMode: 'patch',
+        },
+      });
+      expect(commutes([planOp()], [notesPatch])).toBe(true);
+      expect(commutes([notesPatch], [planOp()])).toBe(true);
+      expect(
+        commutes([planOp(), syncTimeSpentOp(), update({ title: 'C17' })], [notesPatch]),
+      ).toBe(true);
+      expect(commutes([planOp()], [clearedNotesPatch])).toBe(true);
+    });
+
+    it('is false for replace, recreate, overlapping, or malformed LWW rows (#12280)', () => {
+      const lww = (
+        actionPayload: unknown,
+        extra: Record<string, unknown> = {},
+      ): Operation =>
+        op({
+          actionType: '[TASK] LWW Update' as ActionType,
+          payload: {
+            actionPayload,
+            entityChanges: [],
+            lwwUpdateMode: 'patch',
+            ...extra,
+          },
+        });
+      expect(
+        commutes(
+          [planOp()],
+          [lww({ id: 'task-1', isDone: true }, { lwwUpdateMode: 'replace' })],
+        ),
+      ).toBe(false);
+      expect(
+        commutes(
+          [planOp()],
+          [lww({ id: 'task-1', notes: 'B15' }, { recreatesEntityAfterDelete: true })],
+        ),
+      ).toBe(false);
+      expect(
+        commutes([planOp()], [lww({ id: 'task-1' }, { clearedFields: ['dueDay'] })]),
+      ).toBe(false);
+      expect(
+        commutes([planOp()], [lww({ id: 'task-1' }, { clearedFields: ['remindAt'] })]),
+      ).toBe(false);
+      expect(
+        commutes([planOp(), syncTimeSpentOp()], [lww({ id: 'task-1', timeSpent: 1000 })]),
+      ).toBe(false);
+      expect(
+        commutes(
+          [planOp(), update({ title: 'C17' })],
+          [lww({ id: 'task-1', title: 'B' })],
+        ),
+      ).toBe(false);
+      expect(commutes([planOp()], [lww({ id: 'task-1', modified: 1 })])).toBe(false);
+      expect(commutes([planOp()], [lww(null)])).toBe(false);
+      expect(commutes([planOp()], [lww(['bad'])])).toBe(false);
+    });
+
+    it('is false beside deletes, opaque moves, or another add to Today', () => {
       expect(commutes([planOp()], [op({ opType: OpType.Delete })])).toBe(false);
       expect(commutes([planOp()], [convertToSubTaskOp()])).toBe(false);
       expect(commutes([planOp()], [planOp({ id: 'other-plan' })])).toBe(false);

@@ -25,270 +25,293 @@
     }
   </header>
 
-  @if (isShowSubTasksPanel()) {
+  <!-- Rows show icon and value only; an unset field shows its name, muted, as
+       the value. The name stays on the icon as tooltip and screen-reader text. -->
+  <div class="group">
+    @if (task().parentId) {
+      <task-detail-item
+        [label]="T.F.TASK.ADDITIONAL_INFO.PARENT | translate"
+        (collapseParent)="collapseParent()"
+        (editActionTriggered)="
+          taskService.setSelectedIdToParentAndSwitchContextIfNecessary(task())
+        "
+        (keyPress)="onItemKeyPress($event)"
+      >
+        <mat-icon input-title>subdirectory_arrow_right</mat-icon>
+        <ng-container input-value>
+          @if (parentTaskData()?.issueType; as issueType) {
+            <mat-icon [svgIcon]="issueType | issueIcon"></mat-icon>
+          }
+          <span>{{ parentTaskData()?.title }}</span>
+        </ng-container>
+      </task-detail-item>
+    } @else {
+      <task-detail-item
+        #projectRow
+        [type]="moveToProjectList().length ? 'input' : 'fullSizeInput'"
+        [label]="T.F.TASK.ADDITIONAL_INFO.PROJECT | translate"
+        (collapseParent)="collapseParent()"
+        (editActionTriggered)="openProjectMenu()"
+        (keyPress)="onItemKeyPress($event)"
+      >
+        <mat-icon input-title>folder_open</mat-icon>
+        <ng-container input-value>
+          <span
+            class="menu-anchor"
+            #projectMenuTrigger="matMenuTrigger"
+            [matMenuTriggerFor]="projectMenu"
+            [matMenuTriggerRestoreFocus]="false"
+            (menuClosed)="projectRow.focusEl()"
+          ></span>
+          @if (project(); as project) {
+            <span>{{ project.title }}</span>
+          } @else {
+            <span
+              class="placeholder"
+              aria-hidden="true"
+              >{{ T.F.TASK.ADDITIONAL_INFO.PROJECT | translate }}</span
+            >
+          }
+        </ng-container>
+      </task-detail-item>
+    }
     <task-detail-item
+      #priorityRow
+      [label]="T.F.TASK.CMP.PRIORITY | translate"
       (collapseParent)="collapseParent()"
+      (editActionTriggered)="openPriorityMenu()"
       (keyPress)="onItemKeyPress($event)"
-      [expanded]="isSubTasksExpanded()"
-      (expandedChange)="onSubTasksExpandedChange($event)"
-      (afterExpand)="onSubTasksAfterExpand()"
-      [type]="'panel'"
     >
-      <ng-container panel-header>
-        <mat-icon class="panel-header-icon">list</mat-icon>
-        @if (task().subTasks?.length) {
-          <span>{{
-            T.F.TASK.ADDITIONAL_INFO.SUB_TASKS
-              | translate: { nr: $safeNavigationMigration(task().subTasks?.length) }
-          }}</span>
+      <mat-icon input-title>keyboard_double_arrow_up</mat-icon>
+      <ng-container input-value>
+        <span
+          class="menu-anchor"
+          #priorityMenuTrigger="matMenuTrigger"
+          [matMenuTriggerFor]="priorityMenu"
+          [matMenuTriggerRestoreFocus]="false"
+          (menuClosed)="priorityRow.focusEl()"
+        ></span>
+        @if (priority(); as priority) {
+          <task-priority-indicator
+            [priority]="priority"
+            aria-hidden="true"
+          ></task-priority-indicator>
+          <span>{{ PRIORITY_LABEL_KEY[priority] | translate }}</span>
         } @else {
-          <span>{{ T.F.TASK.ADDITIONAL_INFO.SUB_TASKS_EMPTY | translate }}</span>
+          <span
+            class="placeholder"
+            aria-hidden="true"
+            >{{ T.F.TASK.CMP.PRIORITY | translate }}</span
+          >
         }
       </ng-container>
-      <ng-container panel-content>
-        @if (task().subTasks && task().subTasks.length) {
-          <div class="sub-tasks">
-            @if (task().subTasks?.length) {
-              <task-list
-                [@expand]
-                [isHideAll]="!!task()._hideSubTasksMode"
-                [isHideDone]="task()._hideSubTasksMode === ShowSubTasksMode.HideDone"
-                [isSubTaskList]="true"
-                [listModelId]="task().id || ''"
-                [parentId]="task().id || ''"
-                [tasks]="task().subTasks || []"
-                listId="SUB"
-              ></task-list>
-            }
-          </div>
+    </task-detail-item>
+    @if (isTagRowShown()) {
+      <task-detail-item
+        #tagEditDetailItemElRef
+        [label]="T.F.TAG.D_EDIT.LABEL | translate"
+        (collapseParent)="collapseParent()"
+        (keyPress)="onItemKeyPress($event)"
+        (editActionTriggered)="tagEditElRef.focusInput()"
+        type="fullSizeInput"
+      >
+        <mat-icon input-title>label_outline</mat-icon>
+        <tag-edit
+          input-value
+          #tagEditElRef
+          [task]="task()"
+          [tagIds]="task().tagIds || []"
+          (escapePress)="tagEditDetailItemElRef.focusEl()"
+        ></tag-edit>
+      </task-detail-item>
+    } @else {
+      <task-detail-item
+        [label]="T.F.TAG.D_EDIT.LABEL | translate"
+        (collapseParent)="collapseParent()"
+        (editActionTriggered)="openTagRow()"
+        (keyPress)="onItemKeyPress($event)"
+      >
+        <mat-icon input-title>label_outline</mat-icon>
+        <span
+          input-value
+          class="placeholder"
+          aria-hidden="true"
+          >{{ T.F.TAG.D_EDIT.LABEL | translate }}</span
+        >
+      </task-detail-item>
+    }
+  </div>
+
+  <div class="group">
+    <task-detail-item
+      [label]="T.F.TASK.ADDITIONAL_INFO.DUE | translate"
+      (collapseParent)="collapseParent()"
+      (editActionTriggered)="scheduleTask()"
+      (keyPress)="onItemKeyPress($event)"
+      [class.color-warn]="isOverdue()"
+    >
+      <mat-icon input-title>{{ showScheduleIcon() }}</mat-icon>
+      <ng-container input-value>
+        @if (task().dueWithTime) {
+          <span>{{
+            task().dueWithTime | localeDate: 'short' : undefined : locale()
+          }}</span>
+        } @else if (task().dueDay) {
+          @if (isPlannedForTodayDay()) {
+            <mat-icon>wb_sunny</mat-icon>
+            <span>{{ T.G.TODAY_TAG_TITLE | translate }}</span>
+          } @else {
+            <span>{{
+              task().dueDay | localeDate: 'shortDate' : undefined : locale()
+            }}</span>
+          }
+        } @else {
+          <span
+            class="placeholder"
+            aria-hidden="true"
+            >{{ T.F.TASK.ADDITIONAL_INFO.DUE | translate }}</span
+          >
         }
-        @if (isAddSubtaskInputVisible()) {
-          <add-subtask-input
-            [@expandFade]
-            [parentId]="task().id"
-            (closed)="onAddSubtaskInputClosed($event)"
-          ></add-subtask-input>
+      </ng-container>
+    </task-detail-item>
+    @if (canRepeat()) {
+      <task-detail-item
+        [label]="T.F.TASK.ADDITIONAL_INFO.REPEAT | translate"
+        (collapseParent)="collapseParent()"
+        (editActionTriggered)="editRepeatCfg()"
+        (keyPress)="onItemKeyPress($event)"
+      >
+        <mat-icon input-title>repeat</mat-icon>
+        @if (task().repeatCfgId && repeatCfgLabel()) {
+          <span input-value>{{ repeatCfgLabel() }}</span>
+        } @else {
+          <span
+            input-value
+            class="placeholder"
+            aria-hidden="true"
+            >{{ T.F.TASK.ADDITIONAL_INFO.REPEAT | translate }}</span
+          >
         }
-        <div class="add-btn-wrapper">
+      </task-detail-item>
+    }
+    <task-detail-item
+      [label]="deadlineLabelKey() | translate"
+      (collapseParent)="collapseParent()"
+      (editActionTriggered)="openDeadlineDialog()"
+      (keyPress)="onItemKeyPress($event)"
+      [class.color-warn]="isDeadlineOverdue()"
+    >
+      <mat-icon input-title>flag</mat-icon>
+      <ng-container input-value>
+        @if (task().deadlineWithTime || task().deadlineDay) {
+          <span>{{
+            task().deadlineWithTime
+              ? (task().deadlineWithTime | localeDate: 'short' : undefined : locale())
+              : (task().deadlineDay | localDateStr: '')
+          }}</span>
+          <button
+            mat-icon-button
+            class="remove-btn"
+            (click)="removeDeadline($event)"
+            [matTooltip]="T.F.TASK.CMP.REMOVE_DEADLINE | translate"
+            [attr.aria-label]="T.F.TASK.CMP.REMOVE_DEADLINE | translate"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        } @else {
+          <span
+            class="placeholder"
+            aria-hidden="true"
+            >{{ T.F.TASK.ADDITIONAL_INFO.DEADLINE | translate }}</span
+          >
+        }
+      </ng-container>
+    </task-detail-item>
+    @if (showTimeEstimate()) {
+      <task-detail-item
+        [label]="T.F.TASK.ADDITIONAL_INFO.TIME | translate"
+        (collapseParent)="collapseParent()"
+        (editActionTriggered)="estimateTime()"
+        (keyPress)="onItemKeyPress($event)"
+      >
+        <mat-icon input-title>hourglass_empty</mat-icon>
+        <ng-container input-value>
+          @if (hasTimeData()) {
+            <span
+              >{{ task().timeSpent || 0 | msToString }} /
+              {{ task().timeEstimate || 0 | msToString }}</span
+            >
+          } @else {
+            <span
+              class="placeholder"
+              aria-hidden="true"
+              >{{ T.F.TASK.ADDITIONAL_INFO.TIME | translate }}</span
+            >
+          }
+        </ng-container>
+        @if (task().timeEstimate) {
+          <progress-bar
+            input-additional
+            [progress]="progress()"
+          ></progress-bar>
+        }
+      </task-detail-item>
+    }
+  </div>
+
+  <div class="group">
+    @if (isShowSubTasksPanel()) {
+      <task-detail-item
+        type="fullSizeInput"
+        [label]="T.F.TASK.ADDITIONAL_INFO.SUB_TASKS_EMPTY | translate"
+        (collapseParent)="collapseParent()"
+        (editActionTriggered)="addSubTask()"
+        (keyPress)="onItemKeyPress($event)"
+      >
+        <mat-icon input-title>list</mat-icon>
+        <div input-value>
+          @if (task().subTasks?.length) {
+            <task-list
+              class="sub-tasks"
+              [isHideAll]="!!task()._hideSubTasksMode"
+              [isHideDone]="task()._hideSubTasksMode === ShowSubTasksMode.HideDone"
+              [isSubTaskList]="true"
+              [listModelId]="task().id || ''"
+              [parentId]="task().id || ''"
+              [tasks]="task().subTasks || []"
+              listId="SUB"
+            ></task-list>
+          }
+          @if (isAddSubtaskInputVisible()) {
+            <add-subtask-input
+              [@expandFade]
+              [parentId]="task().id"
+              (closed)="onAddSubtaskInputClosed($event)"
+            ></add-subtask-input>
+          }
           <button
             #addSubTaskBtn
+            class="add-btn focus-ring"
+            type="button"
             (click)="onAddSubTaskBtnClick()"
-            mat-button
           >
             <mat-icon>add</mat-icon>
             <span>{{ T.F.TASK.ADDITIONAL_INFO.ADD_SUB_TASK | translate }}</span>
           </button>
         </div>
-      </ng-container>
-    </task-detail-item>
-  }
-  @if (task().parentId) {
-    <task-detail-item
-      (collapseParent)="collapseParent()"
-      (editActionTriggered)="
-        taskService.setSelectedIdToParentAndSwitchContextIfNecessary(task())
-      "
-      (keyPress)="onItemKeyPress($event)"
-      [inputIcon]="'arrow_forward'"
-      class="input-item --estimate"
-    >
-      <ng-container input-title>
-        <mat-icon>subdirectory_arrow_right</mat-icon>
-        <span>{{ T.F.TASK.ADDITIONAL_INFO.PARENT | translate }}</span>
-      </ng-container>
-      <ng-container input-value>
-        @if (parentTaskData()?.issueType; as issueType) {
-          <mat-icon [svgIcon]="issueType | issueIcon"></mat-icon>
-        }
-        <span>{{ parentTaskData()?.title }}</span>
-      </ng-container>
-    </task-detail-item>
-  }
-  @if (showTimeEstimate()) {
-    <task-detail-item
-      (collapseParent)="collapseParent()"
-      (editActionTriggered)="estimateTime()"
-      (keyPress)="onItemKeyPress($event)"
-      [inputIcon]="hasTimeData() ? 'edit' : 'add'"
-      class="input-item --estimate"
-    >
-      <ng-container input-title>
-        <mat-icon>hourglass_empty</mat-icon>
-        <span>{{ T.F.TASK.ADDITIONAL_INFO.TIME | translate }}</span>
-      </ng-container>
-      <ng-container input-value>
-        <span class="time-val">
-          <span>{{ task().timeSpent || 0 | msToString }}</span>
-        </span>
-        <span class="separator">/</span>
-        <span class="time-val">{{ task().timeEstimate || 0 | msToString }}</span>
-      </ng-container>
-      <ng-container input-additional>
-        <progress-bar [progress]="progress()"></progress-bar>
-      </ng-container>
-    </task-detail-item>
-  }
-  <task-detail-item
-    (collapseParent)="collapseParent()"
-    (editActionTriggered)="scheduleTask()"
-    (keyPress)="onItemKeyPress($event)"
-    [inputIcon]="
-      task().dueWithTime || task().dueDay || task().repeatCfgId ? 'edit' : 'add'
-    "
-    class="input-item"
-    [class.color-warn]="isOverdue()"
-  >
-    <ng-container input-title>
-      <mat-icon>{{ showScheduleIcon() }}</mat-icon>
-      <span>{{ scheduleLabelKey() | translate }}</span>
-    </ng-container>
-    <ng-container input-value>
-      <div class="schedule-value">
-        @if (task().dueWithTime) {
-          <div class="schedule-value__date">
-            {{ task().dueWithTime | localeDate: 'short' : undefined : locale() }}
-          </div>
-        }
-        @if (task().dueDay) {
-          <div class="schedule-value__date">
-            @if (isPlannedForTodayDay()) {
-              <mat-icon>wb_sunny</mat-icon>
-              {{ T.G.TODAY_TAG_TITLE | translate }}
-            } @else {
-              {{ task().dueDay | localeDate: 'shortDate' : undefined : locale() }}
-            }
-          </div>
-        }
-        @if (task().repeatCfgId && repeatCfgLabel()) {
-          <div class="schedule-value__repeat">
-            <mat-icon>repeat</mat-icon>
-            <span class="cdk-visually-hidden"
-              >{{ T.F.TASK.ADDITIONAL_INFO.REPEAT | translate }}:
-            </span>
-            <span>{{ repeatCfgLabel() }}</span>
-          </div>
-        }
-      </div>
-    </ng-container>
-  </task-detail-item>
-  <task-detail-item
-    (collapseParent)="collapseParent()"
-    (editActionTriggered)="openDeadlineDialog()"
-    (keyPress)="onItemKeyPress($event)"
-    [inputIcon]="task().deadlineWithTime || task().deadlineDay ? 'edit' : 'add'"
-    class="input-item"
-    [class.color-warn]="isDeadlineOverdue()"
-  >
-    <ng-container input-title>
-      <mat-icon>flag</mat-icon>
-      <span>{{ deadlineLabelKey() | translate }}</span>
-    </ng-container>
-    <ng-container input-value>
-      @if (task().deadlineWithTime) {
-        <div class="reminder-value">
-          {{ task().deadlineWithTime | localeDate: 'short' : undefined : locale() }}
-        </div>
-      } @else if (task().deadlineDay) {
-        <div class="reminder-value">
-          {{ task().deadlineDay | localDateStr: '' }}
-        </div>
-      }
-      @if (task().deadlineWithTime || task().deadlineDay) {
-        <button
-          mat-icon-button
-          class="quick-chip"
-          (click)="removeDeadline($event)"
-          [matTooltip]="T.F.TASK.CMP.REMOVE_DEADLINE | translate"
-        >
-          <mat-icon>close</mat-icon>
-        </button>
-      }
-    </ng-container>
-  </task-detail-item>
-
-  @if (task().issueId && task().issueType !== ICAL_TYPE) {
-    <task-detail-item
-      (collapseParent)="collapseParent()"
-      (keyPress)="onItemKeyPress($event)"
-      [expanded]="isExpandedIssuePanel() && !isDialogMode()"
-      [type]="'panel'"
-    >
-      <ng-container panel-header>
-        <issue-header [task]="task()"></issue-header>
-      </ng-container>
-      <ng-container panel-content>
-        <issue-sync-state [task]="task()"></issue-sync-state>
-        @if (!isIssueDataLoadedForCurrentType()) {
-          <mat-progress-bar [mode]="'indeterminate'"></mat-progress-bar>
-        }
-        @if (issueData() && isIssueDataLoadedForCurrentType()) {
-          <issue-content
-            [@expandFadeInOnly]
-            [issueData]="issueData()"
-            [task]="task()"
-            class="panel-content-wrapper issue-content-wrapper"
-          ></issue-content>
-        }
-      </ng-container>
-    </task-detail-item>
-  }
-
-  <task-detail-item
-    #noteWrapperElRef
-    (collapseParent)="collapseParent()"
-    (editActionTriggered)="panelState.isFocusNotes.set(true)"
-    (keyPress)="onItemKeyPress($event)"
-    [expanded]="isExpandedNotesPanel() && !isDialogMode()"
-    [type]="'panel'"
-  >
-    <ng-container panel-header>
-      @if (isMarkdownChecklist()) {
-        <mat-icon>checklist</mat-icon>
-        <span>{{ T.F.TASK.ADDITIONAL_INFO.CHECKLIST | translate }}</span>
-        <!-- -->
-      } @else if (task().notes) {
-        <mat-icon>chat</mat-icon>
-        <span>{{ T.F.TASK.ADDITIONAL_INFO.NOTES | translate }}</span>
-      } @else {
-        <!-- No content yet: hint that this section can hold a note or a checklist -->
-        <mat-icon>chat_bubble_outline</mat-icon>
-        <span>{{ T.F.TASK.ADDITIONAL_INFO.NOTES_OR_CHECKLIST | translate }}</span>
-      }
-    </ng-container>
-
-    <ng-container panel-content>
-      <inline-markdown
-        (blur)="panelState.isFocusNotes.set(false)"
-        (blurred)="panelState.isFocusNotes.set(false)"
-        (changed)="changeTaskNotes($event); panelState.isFocusNotes.set(false)"
-        (keyboardUnToggle)="focusItem(noteWrapperElRef)"
-        [isFocus]="panelState.isFocusNotes()"
-        [isShowControls]="true"
-        [isShowChecklistToggle]="true"
-        [isDefaultText]="!task().notes"
-        [defaultText]="isStockNotesTemplate() ? defaultTaskNotes() : ''"
-        [model]="task().notes || defaultTaskNotes()"
-        [taskId]="task().id"
-      ></inline-markdown>
-    </ng-container>
-  </task-detail-item>
-
-  @if (hasAttachments()) {
-    <task-detail-item
-      #attachmentPanelElRef
-      (collapseParent)="collapseParent()"
-      (keyPress)="onItemKeyPress($event)"
-      [expanded]="panelState.isExpandedAttachmentPanel() && !isDialogMode()"
-      [type]="'panel'"
-    >
-      <ng-container panel-header>
-        <mat-icon>attachment</mat-icon>
-        <span>{{
-          T.F.TASK.ADDITIONAL_INFO.ATTACHMENTS | translate: { nr: totalAttachments() }
-        }}</span>
-      </ng-container>
-      <ng-container panel-content>
-        <div class="panel-content-wrapper attachment-list-panel-content-wrapper">
+      </task-detail-item>
+    }
+    @if (hasAttachments()) {
+      <task-detail-item
+        #attachmentPanelElRef
+        type="fullSizeInput"
+        [label]="T.F.TASK.ADDITIONAL_INFO.ADD_ATTACHMENT | translate"
+        (collapseParent)="collapseParent()"
+        (editActionTriggered)="addAttachment()"
+        (keyPress)="onItemKeyPress($event)"
+      >
+        <mat-icon input-title>attachment</mat-icon>
+        <div input-value>
           @if (task().issueType) {
             <task-attachment-list
               [attachments]="issueAttachments()"
@@ -297,7 +320,7 @@
             ></task-attachment-list>
           }
           @if (issueAttachments().length && localAttachments().length) {
-            <h3 class="mat-h3 local-attachments-heading">
+            <h3 class="local-attachments-heading">
               {{ T.F.TASK.ADDITIONAL_INFO.LOCAL_ATTACHMENTS | translate }}
             </h3>
           }
@@ -305,78 +328,113 @@
             [attachments]="localAttachments()"
             [taskId]="task().id || ''"
           ></task-attachment-list>
-          <div class="add-btn-wrapper">
-            <button
-              (click)="addAttachment()"
-              [matTooltip]="pasteImageHintKey | translate"
-              matTooltipPosition="above"
-              mat-button
-            >
-              <mat-icon>add</mat-icon>
-              <span>{{ T.F.TASK.ADDITIONAL_INFO.ADD_ATTACHMENT | translate }}</span>
-            </button>
-          </div>
-        </div>
-      </ng-container>
-    </task-detail-item>
-  }
-  @if (isTagRowShown()) {
-    <task-detail-item
-      #tagEditDetailItemElRef
-      (collapseParent)="collapseParent()"
-      (keyPress)="onItemKeyPress($event)"
-      (editActionTriggered)="tagEditElRef.focusInput()"
-      type="fullSizeInput"
-      class="input-item --estimate"
-    >
-      <ng-container input-title>
-        <mat-icon>label</mat-icon>
-      </ng-container>
-      <ng-container input-value>
-        <tag-edit
-          #tagEditElRef
-          [task]="task()"
-          [tagIds]="task().tagIds || []"
-          (escapePress)="tagEditDetailItemElRef.focusEl()"
-        ></tag-edit>
-      </ng-container>
-    </task-detail-item>
-  }
-
-  <!-- Links and tags share one line of chips while empty; filling one shows
-       its full row above instead. -->
-  @if (!hasAttachments() || !isTagRowShown()) {
-    <div class="unset-fields">
-      @if (!hasAttachments()) {
-        <task-detail-item
-          type="chip"
-          (collapseParent)="collapseParent()"
-          (editActionTriggered)="addAttachment()"
-          (keyPress)="onItemKeyPress($event)"
-          [matTooltip]="pasteImageHintKey | translate"
-          matTooltipPosition="above"
-        >
-          <ng-container chip-label>
-            <mat-icon>attachment</mat-icon>
+          <button
+            class="add-btn focus-ring"
+            type="button"
+            (click)="addAttachment()"
+            [matTooltip]="pasteImageHintKey | translate"
+            matTooltipPosition="above"
+          >
+            <mat-icon>add</mat-icon>
             <span>{{ T.F.TASK.ADDITIONAL_INFO.ADD_ATTACHMENT | translate }}</span>
-          </ng-container>
-        </task-detail-item>
-      }
-      @if (!isTagRowShown()) {
-        <task-detail-item
-          type="chip"
-          (collapseParent)="collapseParent()"
-          (editActionTriggered)="openTagRow()"
-          (keyPress)="onItemKeyPress($event)"
+          </button>
+        </div>
+      </task-detail-item>
+    } @else {
+      <task-detail-item
+        #attachmentPanelElRef
+        [label]="T.F.TASK.ADDITIONAL_INFO.ADD_ATTACHMENT | translate"
+        (collapseParent)="collapseParent()"
+        (editActionTriggered)="addAttachment()"
+        (keyPress)="onItemKeyPress($event)"
+        [matTooltip]="pasteImageHintKey | translate"
+        matTooltipPosition="above"
+      >
+        <mat-icon input-title>attachment</mat-icon>
+        <span
+          input-value
+          class="placeholder"
+          aria-hidden="true"
+          >{{ T.F.TASK.ADDITIONAL_INFO.ADD_ATTACHMENT | translate }}</span
         >
-          <ng-container chip-label>
-            <mat-icon>label</mat-icon>
-            <span>{{ T.F.TAG.D_EDIT.LABEL | translate }}</span>
-          </ng-container>
-        </task-detail-item>
-      }
+      </task-detail-item>
+    }
+  </div>
+
+  @if (task().issueId && task().issueType !== ICAL_TYPE) {
+    <div class="group">
+      <task-detail-item
+        (collapseParent)="collapseParent()"
+        (keyPress)="onItemKeyPress($event)"
+        [expanded]="isExpandedIssuePanel() && !isDialogMode()"
+        [type]="'panel'"
+      >
+        <ng-container panel-header>
+          <issue-header [task]="task()"></issue-header>
+        </ng-container>
+        <ng-container panel-content>
+          <issue-sync-state [task]="task()"></issue-sync-state>
+          @if (!isIssueDataLoadedForCurrentType()) {
+            <mat-progress-bar [mode]="'indeterminate'"></mat-progress-bar>
+          }
+          @if (issueData() && isIssueDataLoadedForCurrentType()) {
+            <issue-content
+              [@expandFadeInOnly]
+              [issueData]="issueData()"
+              [task]="task()"
+              class="panel-content-wrapper issue-content-wrapper"
+            ></issue-content>
+          }
+        </ng-container>
+      </task-detail-item>
     </div>
   }
+
+  <div class="group">
+    <task-detail-item
+      #noteWrapperElRef
+      [type]="task().notes || panelState.isFocusNotes() ? 'fullSizeInput' : 'input'"
+      [label]="
+        (isMarkdownChecklist()
+          ? T.F.TASK.ADDITIONAL_INFO.CHECKLIST
+          : T.F.TASK.ADDITIONAL_INFO.NOTES
+        ) | translate
+      "
+      (collapseParent)="collapseParent()"
+      (editActionTriggered)="panelState.isFocusNotes.set(true)"
+      (keyPress)="onItemKeyPress($event)"
+    >
+      <mat-icon input-title>{{
+        isMarkdownChecklist() ? 'checklist' : 'chat_bubble_outline'
+      }}</mat-icon>
+      <!-- Empty notes show a placeholder rather than the notes template, which
+           is markdown and rendered as bold text; the editor (and the template)
+           only opens on demand. -->
+      @if (task().notes || panelState.isFocusNotes()) {
+        <inline-markdown
+          input-value
+          (blur)="panelState.isFocusNotes.set(false)"
+          (blurred)="panelState.isFocusNotes.set(false)"
+          (changed)="changeTaskNotes($event); panelState.isFocusNotes.set(false)"
+          (keyboardUnToggle)="focusItem(noteWrapperElRef)"
+          [isFocus]="panelState.isFocusNotes()"
+          [isShowControls]="true"
+          [isShowChecklistToggle]="true"
+          [isDefaultText]="!task().notes"
+          [defaultText]="isStockNotesTemplate() ? defaultTaskNotes() : ''"
+          [model]="task().notes || defaultTaskNotes()"
+          [taskId]="task().id"
+        ></inline-markdown>
+      } @else {
+        <span
+          input-value
+          class="placeholder"
+          aria-hidden="true"
+          >{{ T.F.TASK.ADDITIONAL_INFO.NOTES_OR_CHECKLIST | translate }}</span
+        >
+      }
+    </task-detail-item>
+  </div>
 
   <div class="date-info">
     <div
@@ -438,3 +496,49 @@
     {{ T.F.TASK.CMP.DROP_ATTACHMENT | translate: { title: task().title } }}
   </div>
 }
+
+<mat-menu #projectMenu="matMenu">
+  <ng-template matMenuContent>
+    @for (project of moveToProjectList(); track project.id) {
+      <button
+        mat-menu-item
+        (click)="moveToProject(project.id)"
+      >
+        <select-option-row
+          [title]="project.title"
+          [icon]="project.icon"
+          [defaultIcon]="DEFAULT_PROJECT_ICON"
+          [color]="project.theme?.primary"
+          [folderPath]="projectFolderMap().get(project.id)"
+        ></select-option-row>
+      </button>
+    }
+  </ng-template>
+</mat-menu>
+
+<mat-menu #priorityMenu="matMenu">
+  <ng-template matMenuContent>
+    <button
+      mat-menu-item
+      [attr.aria-pressed]="!priority()"
+      (click)="setPriority(null)"
+    >
+      <mat-icon>remove</mat-icon>
+      <span>{{ T.F.TASK.CMP.PRIORITY_NONE | translate }}</span>
+    </button>
+    @for (level of PRIORITY_LEVELS; track level) {
+      <button
+        mat-menu-item
+        [attr.aria-pressed]="priority() === level"
+        (click)="setPriority(level)"
+      >
+        <task-priority-indicator
+          matMenuItemIcon
+          [priority]="level"
+          aria-hidden="true"
+        ></task-priority-indicator>
+        <span>{{ PRIORITY_LABEL_KEY[level] | translate }}</span>
+      </button>
+    }
+  </ng-template>
+</mat-menu>

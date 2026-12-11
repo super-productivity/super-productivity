@@ -35,6 +35,7 @@ import {
 import { SectionService } from '../../features/section/section.service';
 import { DialogPromptComponent } from '../../ui/dialog-prompt/dialog-prompt.component';
 import { MatMenu, MatMenuContent, MatMenuItem } from '@angular/material/menu';
+import { MatDivider } from '@angular/material/divider';
 import { TranslatePipe } from '@ngx-translate/core';
 import { MatIcon } from '@angular/material/icon';
 import { INBOX_PROJECT } from '../../features/project/project.const';
@@ -52,6 +53,7 @@ import { Log } from '../../core/log';
 import { PlainspaceShareService } from '../../features/issue/providers/plainspace/plainspace-share.service';
 import { selectIsProjectSharedOnPlainspace } from '../../features/issue/store/issue-provider.selectors';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
+import { WorkContextAppearanceService } from '../../features/work-context/work-context-appearance/work-context-appearance.service';
 
 @Component({
   selector: 'work-context-menu',
@@ -63,6 +65,7 @@ import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
     MatMenu,
     MatMenuContent,
     MatMenuItem,
+    MatDivider,
     TranslatePipe,
     MatIcon,
     AsyncPipe,
@@ -86,6 +89,7 @@ export class WorkContextMenuComponent implements OnInit, OnChanges {
   private _store = inject(Store);
   private _dateService = inject(DateService);
   private _plainspaceShareService = inject(PlainspaceShareService);
+  private _appearanceService = inject(WorkContextAppearanceService);
 
   /** For a trigger: `[matMenuTriggerFor]="workContextMenu.menu()"`. */
   readonly menu = viewChild.required(MatMenu);
@@ -541,6 +545,13 @@ export class WorkContextMenuComponent implements OnInit, OnChanges {
     }
 
     this._snackService.open(T.GLOBAL_SNACK.UNPLANNED_TODAY_TASKS);
+  }
+
+  async openAppearance(): Promise<void> {
+    await this._appearanceService.open({
+      contextId: this.contextId,
+      isProject: this.isForProject,
+    });
   }
 
   async openSettings(): Promise<void> {

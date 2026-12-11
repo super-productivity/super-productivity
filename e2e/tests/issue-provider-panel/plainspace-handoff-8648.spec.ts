@@ -118,7 +118,7 @@ const expectNoLongerMineThenBack = async (
   await expect(notInList(page)).toBeVisible();
 
   await openContextMenu(page, 'Buy tent');
-  await expect(menuItem(page, 'Release to Space')).toHaveCount(0);
+  await expect(menuItem(page, 'Assign to…')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   const patchesBefore = server.patches.length;
@@ -165,7 +165,7 @@ test.describe('Plainspace handoff (#8648)', () => {
     await expectNoLongerMineThenBack(page, server);
   });
 
-  test('release to the Space: the task is no longer mine, then syncs again when given back', async ({
+  test('make it available to claim: the task is no longer mine, then syncs again when given back', async ({
     page,
     workViewPage,
     projectPage,
@@ -175,9 +175,12 @@ test.describe('Plainspace handoff (#8648)', () => {
     await planForToday(page);
 
     await openContextMenu(page, 'Buy tent');
-    await menuItem(page, 'Release to Space').click();
+    await menuItem(page, 'Assign to…').click();
+    await menuItem(page, 'Make available to claim').click();
 
-    await expect(snack(page, 'Released to the Space in Plainspace.')).toBeVisible();
+    await expect(
+      snack(page, 'Task is now available to claim in Plainspace.'),
+    ).toBeVisible();
     expect(server.patches).toEqual([
       { id: TASK_ID, body: { assigneeId: null }, status: 200 },
     ]);
@@ -226,7 +229,8 @@ test.describe('Plainspace handoff (#8648)', () => {
     server.isPatchServerError = true;
 
     await openContextMenu(page, 'Buy a bigger tent');
-    await menuItem(page, 'Release to Space').click();
+    await menuItem(page, 'Assign to…').click();
+    await menuItem(page, 'Make available to claim').click();
 
     await expect(
       snack(page, 'Not handed off: your latest changes to this task'),
@@ -249,25 +253,14 @@ test.describe('Plainspace handoff (#8648)', () => {
     const server = await setUp(page, projectPage);
     server.isOldServer = true;
 
-    // No members endpoint: 404.
+    // No members endpoint: 404. Making the task available to claim sits in
+    // the same submenu, so it is never reached and nothing is PATCHed (the
+    // PATCH's own 422 is covered in plainspace-handoff.service.spec.ts).
     await openContextMenu(page, 'Buy tent');
     await menuItem(page, 'Assign to…').click();
-    const membersSnack = snack(page, 'Plainspace server too old to assign.');
-    await expect(membersSnack).toBeVisible();
-    expect(server.patches).toEqual([]);
-    // Error snacks stay 10s. Close this one, so only the 422's own snack can
-    // pass the check below (and two containers never match during the swap).
-    await membersSnack.locator('button.close').click();
-    await expect(membersSnack).toHaveCount(0);
-
-    // A PATCH with only assigneeId: 422.
-    await page.keyboard.press('Escape');
-    await openContextMenu(page, 'Buy tent');
-    await menuItem(page, 'Release to Space').click();
-    await expect
-      .poll(() => server.patches.map((p) => p.status), { timeout: 15000 })
-      .toEqual([422]);
     await expect(snack(page, 'Plainspace server too old to assign.')).toBeVisible();
+    await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(0);
+    expect(server.patches).toEqual([]);
 
     await openDetail(page, 'Buy tent');
     await expect(page.locator('issue-header')).toBeVisible();
