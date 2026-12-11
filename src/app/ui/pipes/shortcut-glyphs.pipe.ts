@@ -1,24 +1,12 @@
 import { Pipe, PipeTransform } from '@angular/core';
+import { toShortcutGlyphs } from '../../util/shortcut-glyphs';
 
-const ARROW_GLYPHS: Record<string, string> = {
-  ArrowUp: '↑',
-  ArrowDown: '↓',
-  ArrowLeft: '←',
-  ArrowRight: '→',
-};
-
-/**
- * Shows a shortcut's arrow keys as arrows ("Ctrl+Alt+ArrowUp" → "Ctrl+Alt+↑"),
- * so it fits a menu's shortcut hint, which truncates long text.
- */
+/** A shortcut with its arrow keys as arrows; see `toShortcutGlyphs`. */
 @Pipe({
   name: 'shortcutGlyphs',
 })
 export class ShortcutGlyphsPipe implements PipeTransform {
   transform(shortcut: string | null | undefined): string {
-    return (shortcut ?? '').replace(
-      /Arrow(?:Up|Down|Left|Right)/g,
-      (key) => ARROW_GLYPHS[key],
-    );
+    return toShortcutGlyphs(shortcut);
   }
 }

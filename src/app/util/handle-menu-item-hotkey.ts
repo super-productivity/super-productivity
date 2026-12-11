@@ -1,5 +1,6 @@
 import { checkKeyCombo } from './check-key-combo';
 import { isInputElement } from './dom-element';
+import { fromShortcutGlyphs } from './shortcut-glyphs';
 
 // Keys the menu itself uses to move and choose; a shortcut overrides them only
 // with Ctrl, Alt or Meta held.
@@ -49,7 +50,7 @@ export const handleMenuItemHotkey = (ev: KeyboardEvent): boolean => {
     const item = keyLabel.closest<HTMLElement>('.mat-mdc-menu-item')!;
     if (
       item.getAttribute('aria-disabled') !== 'true' &&
-      checkKeyCombo(ev, keyLabel.textContent?.trim())
+      checkKeyCombo(ev, fromShortcutGlyphs(keyLabel.textContent?.trim() ?? ''))
     ) {
       ev.preventDefault();
       ev.stopPropagation();

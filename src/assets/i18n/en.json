@@ -3695,7 +3695,7 @@
     "LAST": "Last:",
     "NEXT": "Next",
     "NO_DEADLINES": "There are currently no tasks with deadlines. You can set a deadline via the task's context menu or detail panel.",
-    "NO_REPEATABLE_TASKS": "No recurring tasks yet. To create one, open a task's side panel and choose \"Recur\".",
+    "NO_REPEATABLE_TASKS": "No recurring tasks yet. To create one, open a task's side panel, click its \"Schedule Task\" or \"Planned for\" row and set \"Repeat\".",
     "NO_SCHEDULED": "There are currently no scheduled tasks of this type. You can schedule a task by choosing \"Schedule Task\" in the task's context menu. To open it, right-click (long press on mobile) on a task.",
     "SCHEDULED_TASKS": "Scheduled Tasks",
     "START_TASK": "Start task and remove reminder"
