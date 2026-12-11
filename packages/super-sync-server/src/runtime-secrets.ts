@@ -4,7 +4,7 @@ import * as path from 'path';
 
 /**
  * Secrets a self-hosted server can provide for itself, so the self-host Compose
- * stack (docker-compose.selfhost.yml) starts with no settings at all.
+ * stack (self-host/compose.yaml) starts with no settings at all.
  *
  * Both mechanisms are opt-in and only fill gaps: an explicitly set JWT_SECRET or a
  * DATABASE_URL that already carries a password always wins. The hosted stack and
@@ -56,8 +56,12 @@ const readJwtSecretFile = (filePath: string): string | undefined => {
  * Written to a private temp file first and then hard-linked into place, so a crash
  * never leaves a partial secret behind, and two processes starting at once on the
  * same volume agree on whichever secret was linked first (the loser reads it back).
+ * Returns which secret is now in effect and whether it is the one passed in.
  */
-const publishJwtSecretFile = (filePath: string, secret: string): string => {
+export const publishJwtSecretFile = (
+  filePath: string,
+  secret: string,
+): { secret: string; source: 'generated' | 'file' } => {
   const tmpPath = `${filePath}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
   const fd = fs.openSync(tmpPath, 'wx', 0o600);
   try {
@@ -68,12 +72,12 @@ const publishJwtSecretFile = (filePath: string, secret: string): string => {
   }
   try {
     fs.linkSync(tmpPath, filePath);
-    return secret;
+    return { secret, source: 'generated' };
   } catch (err) {
     if (isErrnoException(err, 'EEXIST')) {
       const existing = readJwtSecretFile(filePath);
       if (existing) {
-        return existing;
+        return { secret: existing, source: 'file' };
       }
     }
     throw err;
@@ -109,8 +113,9 @@ export const ensureJwtSecret = (
   }
 
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  env.JWT_SECRET = publishJwtSecretFile(filePath, randomBytes(32).toString('hex'));
-  return { source: 'generated', filePath };
+  const published = publishJwtSecretFile(filePath, randomBytes(32).toString('hex'));
+  env.JWT_SECRET = published.secret;
+  return { source: published.source, filePath };
 };
 
 export type DatabasePasswordSource = 'url' | 'file' | 'not-configured';
@@ -149,7 +154,9 @@ export const ensureDatabasePassword = (env: Env): { source: DatabasePasswordSour
     );
   }
 
-  const password = fs.readFileSync(passwordFile, 'utf8').trim();
+  // Only trailing line breaks are dropped, like the Postgres image's *_FILE handling:
+  // other whitespace may be part of a password set by hand.
+  const password = fs.readFileSync(passwordFile, 'utf8').replace(/[\r\n]+$/, '');
   if (!password) {
     throw new Error(`DATABASE_PASSWORD_FILE ${passwordFile} is empty.`);
   }
