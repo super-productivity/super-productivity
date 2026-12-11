@@ -1,4 +1,5 @@
 import { resolveBgImageToDataUrl } from './resolve-bg-image-to-data-url.util';
+import { saveDeviceImage } from './device-image-store';
 
 describe('resolveBgImageToDataUrl', () => {
   afterEach(() => {
@@ -43,6 +44,22 @@ describe('resolveBgImageToDataUrl', () => {
     (window as { ea?: unknown }).ea = {
       imageCacheGetDataUrl: jasmine.createSpy('imageCacheGetDataUrl').and.resolveTo(null),
     };
+    expect(await resolveBgImageToDataUrl(`image:${'a'.repeat(32)}`)).toBeNull();
+  });
+
+  it('resolves image:<id> from this device on web (no Electron bridge)', async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 4;
+    canvas.height = 4;
+    const png = await new Promise<Blob>((r) => canvas.toBlob((b) => r(b!), 'image/png'));
+    const ref = await saveDeviceImage(png);
+
+    const result = await resolveBgImageToDataUrl(ref);
+
+    expect(result?.startsWith('data:image/jpeg')).toBe(true);
+  });
+
+  it('returns null on web for an image uploaded on another device', async () => {
     expect(await resolveBgImageToDataUrl(`image:${'a'.repeat(32)}`)).toBeNull();
   });
 });
