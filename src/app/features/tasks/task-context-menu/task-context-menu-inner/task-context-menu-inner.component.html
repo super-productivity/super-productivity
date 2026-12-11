@@ -84,6 +84,7 @@
     }
   </div>
 
+  <mat-divider></mat-divider>
   <div
     mat-menu-item
     class="quick-row-anchor"
@@ -130,6 +131,7 @@
   </div>
 
   @if (!isInDetailPanel) {
+    <mat-divider></mat-divider>
     <div
       mat-menu-item
       class="quick-row-anchor"
@@ -289,8 +291,7 @@
     </button>
   }
   @if (
-    isAdvancedControls() &&
-    isTouchActive() &&
+    (isTouchActive() || !isAdvancedControls()) &&
     !task.isDone &&
     isCurrent &&
     !task.subTaskIds.length
@@ -441,7 +442,7 @@
       mat-menu-item
     >
       <span class="menuItemLeft">
-        <mat-icon [svgIcon]="task.issueType | issueIcon"></mat-icon>
+        <mat-icon>refresh</mat-icon>
         {{ T.F.TASK.CMP.UPDATE_ISSUE_DATA | translate }}
       </span>
     </button>
@@ -555,7 +556,10 @@
   </ng-template>
 </mat-menu>
 
-<mat-menu #moreMenu="matMenu">
+<mat-menu
+  #moreMenu="matMenu"
+  class="mat-menu-wide"
+>
   <ng-template
     matMenuContent
     let-isShowReorder="isShowReorder"
@@ -571,7 +575,7 @@
           <mat-icon>arrow_upward</mat-icon>
           {{ T.F.TASK.CMP.MOVE_TO_TOP | translate }}
         </span>
-        <span class="key-i">{{ kb.moveTaskToTop }}</span>
+        <span class="key-i">{{ kb.moveTaskToTop | shortcutGlyphs }}</span>
       </button>
       <button
         (click)="moveToBottom()"
@@ -582,7 +586,7 @@
           <mat-icon>arrow_downward</mat-icon>
           {{ T.F.TASK.CMP.MOVE_TO_BOTTOM | translate }}
         </span>
-        <span class="key-i">{{ kb.moveTaskToBottom }}</span>
+        <span class="key-i">{{ kb.moveTaskToBottom | shortcutGlyphs }}</span>
       </button>
     }
     @if (isShowDuplicate) {
@@ -641,9 +645,8 @@
         menuTouchFix
         (click)="setEstimate(option.ms)"
       >
-        @if (option.ms === task.timeEstimate) {
-          <mat-icon>check</mat-icon>
-        }
+        <!-- An empty icon slot when unselected keeps the labels aligned. -->
+        <mat-icon>{{ option.ms === task.timeEstimate ? 'check' : '' }}</mat-icon>
         {{ option.label }}
       </button>
     }
