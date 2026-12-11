@@ -12,13 +12,15 @@
           >{{ T.F.WORKLOG.CMP.TOTAL_TIME | translate }}
           <strong>{{ wData.totalTimeSpent | msToString }}</strong></span
         >
+        @let exportAllLabel = T.F.WORKLOG.CMP.EXPORT_DATA | translate;
         <button
-          mat-button
+          mat-icon-button
           type="button"
           (click)="exportAllData()"
+          [attr.aria-label]="exportAllLabel"
+          [matTooltip]="exportAllLabel"
         >
           <mat-icon>file_download</mat-icon>
-          {{ T.F.WORKLOG.CMP.EXPORT_DATA | translate }}
         </button>
       </div>
     }
@@ -38,13 +40,17 @@
                 · {{ year.value.timeSpent | msToString }}</span
               >
               <!-- exports hold only tracked time; without any they would open an empty table -->
+              <!-- icon only: a labelled button on every level repeats "Export" down the page -->
+              @let exportYearLabel =
+                (T.F.WORKLOG.CMP.EXPORT_DATA | translate) + ': ' + year.key;
               <button
-                mat-button
+                mat-icon-button
                 type="button"
                 (click)="exportYear(year.key)"
+                [attr.aria-label]="exportYearLabel"
+                [matTooltip]="exportYearLabel"
               >
                 <mat-icon>file_download</mat-icon>
-                {{ T.F.WORKLOG.CMP.EXPORT_DATA | translate }}
               </button>
             }
           </div>
@@ -77,13 +83,20 @@
                       }}
                       · {{ month.value.timeSpent | msToString }}</span
                     >
+                    @let exportMonthLabel =
+                      (T.F.WORKLOG.CMP.EXPORT_DATA | translate) +
+                      ': ' +
+                      (month.key | numberToMonth: textLocale()) +
+                      ' ' +
+                      year.key;
                     <button
-                      mat-button
+                      mat-icon-button
                       type="button"
                       (click)="exportData(year.key, month.key)"
+                      [attr.aria-label]="exportMonthLabel"
+                      [matTooltip]="exportMonthLabel"
                     >
                       <mat-icon>file_download</mat-icon>
-                      {{ T.F.WORKLOG.CMP.EXPORT_DATA | translate }}
                     </button>
                   }
                 </h2>
@@ -110,13 +123,18 @@
                             }
                           </span>
                           @if (hasTrackedTime()) {
+                            @let exportWeekLabel =
+                              (T.F.WORKLOG.CMP.EXPORT_DATA | translate) +
+                              ': ' +
+                              (T.F.WORKLOG.CMP.WEEK_NR | translate: { nr: week.weekNr });
                             <button
-                              mat-button
+                              mat-icon-button
                               type="button"
                               (click)="exportWeek(week)"
+                              [attr.aria-label]="exportWeekLabel"
+                              [matTooltip]="exportWeekLabel"
                             >
                               <mat-icon>file_download</mat-icon>
-                              {{ T.F.WORKLOG.CMP.EXPORT_DATA | translate }}
                             </button>
                           }
                         </div>
@@ -161,8 +179,9 @@
                                   : T.F.WORKLOG.CMP.TASKS_NR
                                 ) | translate: { nr: day.logEntries.length }
                               }}</span>
+                              <!-- a day without tracked time stays blank rather than showing a lone "-" -->
                               <span class="day-worked">{{
-                                day.timeSpent | msToString
+                                day.timeSpent | msToString: false : true
                               }}</span>
                               <mat-icon>{{
                                 isExpanded ? 'expand_less' : 'expand_more'

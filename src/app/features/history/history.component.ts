@@ -25,7 +25,8 @@ import { Store } from '@ngrx/store';
 import { selectAllProjectColorsAndTitles } from '../project/store/project.selectors';
 import { FullPageSpinnerComponent } from '../../ui/full-page-spinner/full-page-spinner.component';
 import { KeyValue, KeyValuePipe } from '@angular/common';
-import { MatButton } from '@angular/material/button';
+import { MatButton, MatIconButton } from '@angular/material/button';
+import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
 import { MsToStringPipe } from '../../ui/duration/ms-to-string.pipe';
 import { ShortTimePipe } from '../../ui/pipes/short-time.pipe';
@@ -58,6 +59,8 @@ import { DialogRecentlyDeletedComponent } from '../tasks/recently-deleted/dialog
   imports: [
     FullPageSpinnerComponent,
     MatButton,
+    MatIconButton,
+    MatTooltip,
     MatIcon,
     KeyValuePipe,
     MsToStringPipe,

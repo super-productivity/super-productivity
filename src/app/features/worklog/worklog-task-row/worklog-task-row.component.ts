@@ -3,7 +3,7 @@ import { MatIcon } from '@angular/material/icon';
 import { MatIconButton } from '@angular/material/button';
 import { TranslatePipe } from '@ngx-translate/core';
 import { InlineInputComponent } from '../../../ui/inline-input/inline-input.component';
-import { MsToClockStringPipe } from '../../../ui/duration/ms-to-clock-string.pipe';
+import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 import { WorklogDataForDay } from '../worklog.model';
 import { Task } from '../../tasks/task.model';
 import { T } from '../../../t.const';
@@ -25,13 +25,7 @@ import { T } from '../../../t.const';
     '[attr.tabindex]': 'rowAnchorId() ? 0 : null',
   },
   /* eslint-enable @typescript-eslint/naming-convention */
-  imports: [
-    MatIcon,
-    MatIconButton,
-    TranslatePipe,
-    InlineInputComponent,
-    MsToClockStringPipe,
-  ],
+  imports: [MatIcon, MatIconButton, TranslatePipe, InlineInputComponent, MsToStringPipe],
 })
 export class WorklogTaskRowComponent {
   readonly entry = input.required<WorklogDataForDay>();

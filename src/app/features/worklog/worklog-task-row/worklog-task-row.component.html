@@ -29,11 +29,11 @@
 </td>
 <td class="worked">
   @if (entry().task.subTaskIds && entry().task.subTaskIds.length > 0) {
-    <span>∑ {{ entry().task.timeSpentOnDay[dateStr()] | msToClockString }}</span>
+    <span>∑ {{ entry().task.timeSpentOnDay[dateStr()] | msToString }}</span>
   } @else {
     <inline-input
       (changed)="timeChange.emit($event)"
-      [displayValue]="entry().task.timeSpentOnDay[dateStr()] | msToClockString"
+      [displayValue]="entry().task.timeSpentOnDay[dateStr()] | msToString"
       [type]="'duration'"
       [value]="entry().task.timeSpentOnDay[dateStr()]"
     >

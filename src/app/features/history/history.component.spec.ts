@@ -334,7 +334,9 @@ describe('HistoryComponent', () => {
         .trim(),
     ).toBe('Jan 5 – 11');
     // exports hold only tracked time, so they would open an empty table
-    expect(el.textContent).not.toContain('F.WORKLOG.CMP.EXPORT_DATA');
+    expect(el.querySelector('[aria-label^="F.WORKLOG.CMP.EXPORT_DATA"]')).toBeNull();
+    // no lone "-" where the day's time would be
+    expect(el.querySelector('.day-worked')?.textContent?.trim()).toBe('');
   });
 
   it('shows days worked and time on year and month rows once time is tracked', () => {
@@ -419,6 +421,33 @@ describe('HistoryComponent', () => {
       { date: 'Mon, Jan 5 G.TODAY', tasks: 'F.WORKLOG.CMP.TASKS_NR' },
       { date: 'Fri, Jan 2', tasks: 'F.WORKLOG.CMP.TASKS_ONE' },
     ]);
+  });
+
+  it('names the period on each icon-only export button', () => {
+    showTasks([createTaskForDate('2026-01-05')]);
+
+    const labels = fixture.debugElement
+      .queryAll(By.css('[aria-label^="F.WORKLOG.CMP.EXPORT_DATA"]'))
+      .map((de) => de.nativeElement.getAttribute('aria-label'));
+    expect(labels).toEqual([
+      'F.WORKLOG.CMP.EXPORT_DATA: 2026',
+      'F.WORKLOG.CMP.EXPORT_DATA: January 2026',
+      'F.WORKLOG.CMP.EXPORT_DATA: F.WORKLOG.CMP.WEEK_NR',
+    ]);
+  });
+
+  it('shows the time of a day and of its tasks in hours and minutes', () => {
+    showTasks([createTaskForDate('2026-01-05', 5_400_000)]);
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('.day-toggle')?.click();
+    fixture.detectChanges();
+
+    expect(el.querySelector('.day-worked')?.textContent?.trim()).toBe('1h 30m');
+    expect(
+      el
+        .querySelector('.task-summary-table td.worked .value-wrapper')
+        ?.textContent?.trim(),
+    ).toBe('1h 30m');
   });
 
   it('does not open an export for an empty worklog', () => {
