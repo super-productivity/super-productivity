@@ -133,8 +133,12 @@ test.describe('@webdav WebDAV Sync Advanced Features', () => {
     await attachmentBtn.click({ force: true });
 
     // Verify attachment added on A
-    await expect(pageA.locator('.attachment-link')).toBeVisible();
-    await expect(pageA.locator('.attachment-link')).toContainText('Google');
+    await expect(
+      pageA.locator('task-detail-panel task-attachment-list li'),
+    ).toBeVisible();
+    await expect(
+      pageA.locator('task-detail-panel task-attachment-list li'),
+    ).toContainText('Google');
 
     // Sync A
     await syncPageA.triggerSync();
@@ -165,7 +169,9 @@ test.describe('@webdav WebDAV Sync Advanced Features', () => {
     await expect(attachmentBtnB).toBeVisible();
     await attachmentBtnB.click();
 
-    await expect(pageB.locator('.attachment-link')).toContainText('Google');
+    await expect(
+      pageB.locator('task-detail-panel task-attachment-list li'),
+    ).toContainText('Google');
 
     await contextA.close();
     await contextB.close();

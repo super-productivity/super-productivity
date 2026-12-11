@@ -50,24 +50,37 @@
   }
 }
 
-:host-context(.isMousePrimary task-detail-item) {
+:host-context(task-detail-item) {
+  // Plain `icon name` values, flat like the task detail panel's other rows.
+  // `* … !important` to beat the global chip tokens (_overwrite-material.scss).
   ::ng-deep * {
-    //--mat-chip-outline-color: transparent !important;
+    --mat-chip-outline-width: 0 !important;
   }
-  ::ng-deep .mdc-evolution-chip__cell--trailing {
-    opacity: 0.05;
-    margin-left: -4px;
-    transition: opacity var(--transition-duration-m);
+
+  mat-chip-row {
+    --mat-chip-container-height: 24px;
+  }
+
+  // Pulls the first tag over its chip's start padding onto the panel's value
+  // column; the input keeps its own text there when it wraps to a new line.
+  mat-chip-grid {
+    margin-left: calc(var(--s) * -1);
+  }
+
+  tag {
+    --tag-title-font-size: var(--font-size-md);
+    --tag-title-color: var(--text-color);
+  }
+
+  // Shares the tags' line while a short tag name still fits.
+  input {
+    flex-basis: 96px;
+    padding-left: calc(var(--s) + var(--s-quarter));
   }
 }
 
-:host-context(.isMousePrimary task-detail-item:hover) {
-  ::ng-deep * {
-    --mat-chip-outline-color: rgba(125, 125, 125, 0.4) !important;
-  }
-
-  ::ng-deep .mdc-evolution-chip__cell--trailing {
-    opacity: 1;
-    width: auto;
-  }
+// Mouse users get the remove icon on the hovered or focused tag; touch keeps it.
+:host-context(.isMousePrimary task-detail-item)
+  mat-chip-row:not(:hover):not(:focus-within) {
+  --mat-chip-trailing-action-opacity: 0;
 }

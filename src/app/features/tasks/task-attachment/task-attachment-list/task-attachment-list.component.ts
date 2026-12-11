@@ -17,7 +17,8 @@ import { SnackService } from 'src/app/core/snack/snack.service';
 import { TaskAttachmentLinkDirective } from '../task-attachment-link/task-attachment-link.directive';
 import { MatIcon } from '@angular/material/icon';
 import { EnlargeImgDirective } from '../../../../ui/enlarge-img/enlarge-img.directive';
-import { MatAnchor, MatButton } from '@angular/material/button';
+import { MatAnchor, MatButton, MatIconButton } from '@angular/material/button';
+import { TranslatePipe } from '@ngx-translate/core';
 import { ClipboardImageService } from '../../../../core/clipboard-image/clipboard-image.service';
 import { isPathSafeToOpen } from '../../../../../../electron/shared-with-frontend/is-external-url-allowed';
 import { Log } from '../../../../core/log';
@@ -40,6 +41,8 @@ interface ResolvedAttachment extends TaskAttachment {
     EnlargeImgDirective,
     MatAnchor,
     MatButton,
+    MatIconButton,
+    TranslatePipe,
   ],
 })
 export class TaskAttachmentListComponent {
@@ -51,6 +54,8 @@ export class TaskAttachmentListComponent {
   readonly taskId = input<string>();
   readonly attachments = input<TaskAttachment[]>();
   readonly isDisableControls = input<boolean>(false);
+  /** `rows`: one `icon · title` line per attachment, for list-style panels. */
+  readonly layout = input<'tiles' | 'rows'>('tiles');
 
   private readonly _resolvedUrlsMap = signal<Map<string, string>>(new Map());
   private readonly _loadingUrls = signal<Set<string>>(new Set());

@@ -237,3 +237,59 @@
     opacity: 0.8;
   }
 }
+
+// ROWS — one `icon · title` line per attachment, flat like the task detail
+// panel's other rows; actions trail the title.
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-half);
+  min-height: 40px;
+}
+
+.row-link {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--s);
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+
+  &:hover .row-title {
+    text-decoration: underline;
+  }
+
+  // preview like the tiles' image, without their card
+  img {
+    min-width: 0;
+    max-width: 100%;
+    height: var(--this-height);
+    width: auto;
+    object-fit: contain;
+    border-radius: var(--s-quarter);
+    cursor: zoom-in;
+  }
+}
+
+.row-title {
+  @include truncateText();
+}
+
+.row-actions {
+  display: flex;
+  flex: none;
+  color: var(--text-color-muted);
+}
+
+// Mouse users get the actions on the hovered or focused row, so titles keep the
+// full width at rest; touch keeps them visible.
+:host-context(.isMousePrimary) .row:not(:hover):not(:focus-within) .row-actions {
+  display: none;
+}

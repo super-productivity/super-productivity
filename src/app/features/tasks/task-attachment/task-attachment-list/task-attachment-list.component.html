@@ -1,93 +1,165 @@
-<ul
-  [@standardList]="$safeNavigationMigration(attachments()?.length)"
-  class="attachments"
->
-  @for (
-    attachment of resolvedAttachments();
-    track trackByFn($index, attachment);
-    let i = $index
-  ) {
-    <li
-      class="attachment"
-      draggable="false"
-    >
-      <!-- NOTE: view link exists twice, both for mobile and for clicks before animation is done -->
-      <a
-        [class.isImage]="attachment.type === 'IMG' && !isError[i]"
-        [href]="attachment.resolvedPath"
-        [type]="isError[i] ? 'LINK' : attachment.type"
-        class="attachment-link mat-elevation-z3"
-        draggable="false"
-        target="_blank"
-        taskAttachmentLink
-      >
-        @if (attachment.type !== 'IMG' || isError[i]) {
-          @if (attachment.icon) {
-            <mat-icon>{{ attachment.icon }} </mat-icon>
-          }
-          <div class="title">{{ attachment.title || attachment.path }}</div>
-        }
-        @if (attachment.type === 'IMG' && !isError[i]) {
-          @if (attachment.isLoading) {
-            <div class="image-loading">
-              <mat-icon>image</mat-icon>
-              <span>Loading image...</span>
-            </div>
-          } @else {
+@if (layout() === 'rows') {
+  <ul
+    [@standardList]="attachments()?.length"
+    class="rows"
+  >
+    @for (
+      attachment of resolvedAttachments();
+      track trackByFn($index, attachment);
+      let i = $index
+    ) {
+      @let isImage =
+        attachment.type === 'IMG' &&
+        !isError[i] &&
+        !attachment.isLoading &&
+        !!attachment.resolvedOriginalPath;
+      <li class="row">
+        <a
+          class="row-link focus-ring"
+          [href]="attachment.resolvedPath"
+          [type]="isError[i] ? 'LINK' : attachment.type"
+          draggable="false"
+          target="_blank"
+          taskAttachmentLink
+        >
+          @if (isImage) {
             <img
+              [alt]="attachment.title || attachment.path"
               (error)="isError[i] = true"
               [enlargeImg]="attachment.resolvedOriginalPath"
               [src]="attachment.resolvedOriginalPath"
             />
+          } @else {
+            <span class="row-title">{{ attachment.title || attachment.path }}</span>
           }
-        }
-      </a>
-      @if (!isDisableControls()) {
-        <div class="controls border-color-primary">
-          <a
-            class="view-btn"
-            mat-flat-button
-            [class.isImage]="attachment.type === 'IMG' && !isError[i]"
-            [href]="attachment.resolvedPath"
-            [type]="isError[i] ? 'LINK' : attachment.type"
-            draggable="false"
-            target="_blank"
-            taskAttachmentLink
-          >
-            @if (attachment.type === 'IMG') {
-              <mat-icon>search</mat-icon>
-            }
+        </a>
+        @if (!isDisableControls()) {
+          <span class="row-actions">
             @if (attachment.type !== 'IMG') {
-              <mat-icon>open_in_new</mat-icon>
+              <button
+                mat-icon-button
+                type="button"
+                [title]="T.G.COPY | translate"
+                (click)="copy(attachment)"
+              >
+                <mat-icon>content_copy</mat-icon>
+              </button>
             }
-          </a>
-          @if (attachment.type !== 'IMG') {
             <button
-              (click)="copy(attachment)"
-              class="copy-btn"
+              mat-icon-button
+              type="button"
+              [title]="T.G.EDIT | translate"
+              (click)="openEditDialog(attachment)"
+            >
+              <mat-icon>edit</mat-icon>
+            </button>
+            @if (attachment.id) {
+              <button
+                mat-icon-button
+                type="button"
+                [title]="T.G.DELETE | translate"
+                (click)="remove(attachment.id)"
+              >
+                <mat-icon>delete_forever</mat-icon>
+              </button>
+            }
+          </span>
+        }
+      </li>
+    }
+  </ul>
+} @else {
+  <ul
+    [@standardList]="$safeNavigationMigration(attachments()?.length)"
+    class="attachments"
+  >
+    @for (
+      attachment of resolvedAttachments();
+      track trackByFn($index, attachment);
+      let i = $index
+    ) {
+      <li
+        class="attachment"
+        draggable="false"
+      >
+        <!-- NOTE: view link exists twice, both for mobile and for clicks before animation is done -->
+        <a
+          [class.isImage]="attachment.type === 'IMG' && !isError[i]"
+          [href]="attachment.resolvedPath"
+          [type]="isError[i] ? 'LINK' : attachment.type"
+          class="attachment-link mat-elevation-z3"
+          draggable="false"
+          target="_blank"
+          taskAttachmentLink
+        >
+          @if (attachment.type !== 'IMG' || isError[i]) {
+            @if (attachment.icon) {
+              <mat-icon>{{ attachment.icon }} </mat-icon>
+            }
+            <div class="title">{{ attachment.title || attachment.path }}</div>
+          }
+          @if (attachment.type === 'IMG' && !isError[i]) {
+            @if (attachment.isLoading) {
+              <div class="image-loading">
+                <mat-icon>image</mat-icon>
+                <span>Loading image...</span>
+              </div>
+            } @else {
+              <img
+                (error)="isError[i] = true"
+                [enlargeImg]="attachment.resolvedOriginalPath"
+                [src]="attachment.resolvedOriginalPath"
+              />
+            }
+          }
+        </a>
+        @if (!isDisableControls()) {
+          <div class="controls border-color-primary">
+            <a
+              class="view-btn"
+              mat-flat-button
+              [class.isImage]="attachment.type === 'IMG' && !isError[i]"
+              [href]="attachment.resolvedPath"
+              [type]="isError[i] ? 'LINK' : attachment.type"
+              draggable="false"
+              target="_blank"
+              taskAttachmentLink
+            >
+              @if (attachment.type === 'IMG') {
+                <mat-icon>search</mat-icon>
+              }
+              @if (attachment.type !== 'IMG') {
+                <mat-icon>open_in_new</mat-icon>
+              }
+            </a>
+            @if (attachment.type !== 'IMG') {
+              <button
+                (click)="copy(attachment)"
+                class="copy-btn"
+                mat-flat-button
+              >
+                <mat-icon>content_copy</mat-icon>
+              </button>
+            }
+            <button
+              (click)="openEditDialog(attachment)"
+              class="edit-btn"
               mat-flat-button
             >
-              <mat-icon>content_copy</mat-icon>
+              <mat-icon>edit</mat-icon>
             </button>
-          }
-          <button
-            (click)="openEditDialog(attachment)"
-            class="edit-btn"
-            mat-flat-button
-          >
-            <mat-icon>edit</mat-icon>
-          </button>
-          @if (attachment.id) {
-            <button
-              (click)="remove(attachment.id)"
-              class="trash-btn"
-              mat-flat-button
-            >
-              <mat-icon color="warn">delete_forever</mat-icon>
-            </button>
-          }
-        </div>
-      }
-    </li>
-  }
-</ul>
+            @if (attachment.id) {
+              <button
+                (click)="remove(attachment.id)"
+                class="trash-btn"
+                mat-flat-button
+              >
+                <mat-icon color="warn">delete_forever</mat-icon>
+              </button>
+            }
+          </div>
+        }
+      </li>
+    }
+  </ul>
+}

@@ -316,6 +316,7 @@
             <task-attachment-list
               [attachments]="issueAttachments()"
               [isDisableControls]="true"
+              layout="rows"
               [taskId]="task().id || ''"
             ></task-attachment-list>
           }
@@ -327,6 +328,7 @@
           <task-attachment-list
             [attachments]="localAttachments()"
             [taskId]="task().id || ''"
+            layout="rows"
           ></task-attachment-list>
           <button
             class="add-btn focus-ring"
