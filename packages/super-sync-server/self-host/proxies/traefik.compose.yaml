@@ -5,9 +5,12 @@
 #   PUBLIC_URL=https://sync.example.com
 #   SUPERSYNC_DOMAIN=sync.example.com
 #
-# It joins SuperSync to the Docker network your Traefik already uses
-# (TRAEFIK_NETWORK, default `traefik`) and routes SUPERSYNC_DOMAIN to it.
-# Adjust the entrypoint and certificate resolver names to your Traefik.
+# It joins SuperSync to the Docker network your Traefik already uses and routes
+# SUPERSYNC_DOMAIN to it. Match these to your Traefik if its names differ:
+# TRAEFIK_NETWORK (default `traefik`), TRAEFIK_ENTRYPOINT (`websecure`) and
+# TRAEFIK_CERTRESOLVER (`letsencrypt`). Router and service are named after the
+# Compose project (the directory), so several stacks can share one Traefik; give
+# each its own SUPERSYNC_PORT, since compose.own-proxy.yaml also publishes one.
 #
 # Traefik writes no access log unless you turn it on. If you do, add these
 # to its static configuration, because released apps open the WebSocket as
@@ -21,6 +24,8 @@
 # status and timing stay. Don't send traces (--tracing) to a backend you
 # keep: their spans carry the full URL. WebSocket upgrades and timeouts need
 # no settings: Traefik waits for the server's 80 s request limit by default.
+# Traefik routes to SuperSync only once its health check passes, up to a minute
+# after start; until then it answers 404.
 
 services:
   supersync:
@@ -30,10 +35,11 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
-      - traefik.http.routers.supersync.rule=Host(`${SUPERSYNC_DOMAIN:?Set SUPERSYNC_DOMAIN to the host name in PUBLIC_URL}`)
-      - traefik.http.routers.supersync.entrypoints=websecure
-      - traefik.http.routers.supersync.tls.certresolver=letsencrypt
-      - traefik.http.services.supersync.loadbalancer.server.port=1900
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}-supersync.rule=Host(`${SUPERSYNC_DOMAIN:?Set SUPERSYNC_DOMAIN to the host name in PUBLIC_URL}`)
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}-supersync.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}-supersync.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}-supersync.service=${COMPOSE_PROJECT_NAME}-supersync
+      - traefik.http.services.${COMPOSE_PROJECT_NAME}-supersync.loadbalancer.server.port=1900
 
 networks:
   traefik:

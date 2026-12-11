@@ -475,15 +475,26 @@ The server sends its own security headers (Content-Security-Policy with
 `frame-ancestors 'none'`, HSTS, `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: no-referrer`), so the proxy doesn't need to add any.
 
-**Nginx Proxy Manager** logs every proxy host in a fixed format with the full
-URL and the `Referer`. Turn on _Websockets Support_ for the host and put this in
-its _Advanced_ tab (not tested):
+**Nginx Proxy Manager** (tested with 2.17) logs every proxy host with the full
+URL and the `Referer`, and appends to `X-Forwarded-For`. Create the proxy host
+with _Websockets Support_ on, and put this in its _Advanced_ tab. It replaces
+the host's default `location /`; NPM's own 90-second read timeout and 2000 MB
+body limit already fit.
 
 ```nginx
 access_log off;
-client_max_body_size 20m;
-proxy_read_timeout 85s;
-proxy_send_timeout 85s;
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-For $remote_addr;
+proxy_set_header X-Forwarded-Proto $scheme;
+
+location / {
+    proxy_pass $forward_scheme://$server:$port;
+}
+
+location = /api/sync/ws {
+    proxy_pass $forward_scheme://$server:$port;
+    error_log /data/logs/supersync-ws_error.log crit;
+}
 ```
 
 **Client IP and `TRUST_PROXY`.** The server trusts `X-Forwarded-For` only
