@@ -117,6 +117,9 @@ jobs:
   # generated secrets reused across restart and down/up, lost-password guard.
   selfhost-compose-smoke:
     name: Self-host Compose Smoke Test
+    # PRs and manual runs only: when supersync-docker.yml calls this workflow as the
+    # `latest` gate (event: push), a cold image build would only slow the release.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

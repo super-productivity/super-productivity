@@ -4,7 +4,7 @@ import * as path from 'path';
 
 /**
  * Secrets a self-hosted server can provide for itself, so the self-host Compose
- * stack (docker-compose.selfhost.yml) starts with no settings at all.
+ * stack (self-host/compose.yaml) starts with no settings at all.
  *
  * Both mechanisms are opt-in and only fill gaps: an explicitly set JWT_SECRET or a
  * DATABASE_URL that already carries a password always wins. The hosted stack and
@@ -149,7 +149,9 @@ export const ensureDatabasePassword = (env: Env): { source: DatabasePasswordSour
     );
   }
 
-  const password = fs.readFileSync(passwordFile, 'utf8').trim();
+  // Only trailing line breaks are dropped, like the Postgres image's *_FILE handling:
+  // other whitespace may be part of a password set by hand.
+  const password = fs.readFileSync(passwordFile, 'utf8').replace(/[\r\n]+$/, '');
   if (!password) {
     throw new Error(`DATABASE_PASSWORD_FILE ${passwordFile} is empty.`);
   }

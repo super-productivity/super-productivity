@@ -135,6 +135,15 @@ describe('runtime secrets', () => {
       expect(url.pathname).toBe('/supersync');
     });
 
+    it('keeps spaces that are part of the password, dropping only line breaks', () => {
+      const env = {
+        DATABASE_URL: 'postgresql://supersync@postgres:5432/supersync',
+        DATABASE_PASSWORD_FILE: writePassword(' pw \r\n'),
+      };
+      ensureDatabasePassword(env);
+      expect(decodeURIComponent(new URL(env.DATABASE_URL).password)).toBe(' pw ');
+    });
+
     it('leaves a URL that already carries a password alone', () => {
       const env = {
         DATABASE_URL: 'postgresql://u:explicit@db:5432/x',
@@ -158,7 +167,7 @@ describe('runtime secrets', () => {
       expect(() =>
         ensureDatabasePassword({
           DATABASE_URL: 'postgresql://u@db:5432/x',
-          DATABASE_PASSWORD_FILE: writePassword('  \n'),
+          DATABASE_PASSWORD_FILE: writePassword('\n'),
         }),
       ).toThrow(/is empty/);
     });

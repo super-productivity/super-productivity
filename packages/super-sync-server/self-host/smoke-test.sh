@@ -87,10 +87,18 @@ first="$(fingerprint)"
 
 mode="$(compose exec -T supersync stat -c '%a' /app/data/jwt-secret)"
 [ "$mode" = 600 ] || fail "jwt-secret has mode $mode, expected 600"
+# Only the configured container environment: the server process sets it in memory.
 compose exec -T supersync sh -c 'test -z "$JWT_SECRET"' ||
-  fail "JWT_SECRET must not be in the container environment"
+  fail "JWT_SECRET must not be in the container's configured environment"
 compose exec -T supersync sh -c 'test ! -r /run/supersync-secrets/postgres/db-password' ||
   fail "supersync can read the postgres copy of the password"
+
+echo "==> Admin commands reach the database"
+compose exec -T supersync sh scripts/with-db-password.sh npx prisma migrate status >/dev/null ||
+  fail "admin command via with-db-password.sh could not reach the database"
+# The recovery command form migrate-deploy.sh prints for this stack.
+compose run --rm --no-deps -T supersync sh scripts/migrate-deploy.sh --prisma migrate status >/dev/null ||
+  fail "migrate-deploy.sh --prisma could not reach the database"
 
 echo "==> Restart"
 compose restart >/dev/null
