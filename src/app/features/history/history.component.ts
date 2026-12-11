@@ -133,6 +133,13 @@ export class HistoryComponent {
     this._openExportDialog(rangeStart, rangeEnd);
   }
 
+  exportYear(year: string | number): void {
+    this._openExportDialog(
+      getDateRangeForMonth(+year, 1).rangeStart,
+      getDateRangeForMonth(+year, 12).rangeEnd,
+    );
+  }
+
   // the full week, which can reach into the neighbouring month (#9950)
   exportWeek(week: WorklogWeek): void {
     this._openExportDialog(
