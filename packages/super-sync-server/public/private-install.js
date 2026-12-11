@@ -37,14 +37,21 @@ async function requestJson(method, path, body, token) {
   return { ok: res.ok, status: res.status, data };
 }
 
-/** Creates the account and its passkey; `prefix` is /setup or /invites. */
-async function createPasskeyAccount(prefix, body) {
+/**
+ * Creates the account and its passkey; `prefix` is /setup or /invites. An answer
+ * with `goneStatus` (setup done, invite used up) leads back to the login form.
+ */
+async function createPasskeyAccount(prefix, body, goneStatus) {
   setLoading(true);
   hideMessage();
+  const failed = (res, fallback) => {
+    if (res.status === goneStatus) showAuthForm('login-form');
+    return new Error(res.data.error || fallback);
+  };
   try {
     const options = await requestJson('POST', `${prefix}/passkey/options`, body);
     if (!options.ok) {
-      throw new Error(options.data.error || 'Could not start the passkey registration');
+      throw failed(options, 'Could not start the passkey registration');
     }
     showMessage(
       'Please follow your browser/device prompt to create a passkey...',
@@ -57,7 +64,7 @@ async function createPasskeyAccount(prefix, body) {
       ...body,
       credential,
     });
-    if (!created.ok) throw new Error(created.data.error || 'Registration failed');
+    if (!created.ok) throw failed(created, 'Registration failed');
     showAuthForm('login-form');
     showToken(created.data.token);
   } catch (err) {
@@ -80,7 +87,8 @@ privateEl('setup-btn').addEventListener('click', () => {
     showMessage('Please enter the setup code and your name', 'error');
     return;
   }
-  createPasskeyAccount('/setup', { code, name });
+  // 409: the server has an owner already.
+  createPasskeyAccount('/setup', { code, name }, 409);
 });
 
 privateEl('invite-btn').addEventListener('click', () => {
@@ -94,7 +102,21 @@ privateEl('invite-btn').addEventListener('click', () => {
     showMessage('You must accept the linked legal documents to register', 'error');
     return;
   }
-  createPasskeyAccount('/invites', { invite: INVITE_TOKEN, name, termsAccepted });
+  // 404: the invite is used up, expired or revoked (409 is a taken name).
+  createPasskeyAccount('/invites', { invite: INVITE_TOKEN, name, termsAccepted }, 404);
+});
+
+// Enter in a field submits the form, which would reload the page and drop the
+// invite or sign-in request; click the form's button instead.
+[
+  ['login-form', 'login-passkey-btn'],
+  ['setup-form', 'setup-btn'],
+  ['invite-form', 'invite-btn'],
+].forEach(([formId, buttonId]) => {
+  privateEl(formId).addEventListener('submit', (e) => {
+    e.preventDefault();
+    privateEl(buttonId).click();
+  });
 });
 
 (async function choosePrivateInstallForm() {
