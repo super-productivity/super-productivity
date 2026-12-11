@@ -318,6 +318,43 @@
   -webkit-app-region: no-drag;
 }
 
+// Phone drawer: the list scrolls on its own above the footer (`footerItems`),
+// rather than the whole drawer. No row ever passes under the footer, so it
+// needs no background of its own, whatever the theme paints the drawer with.
+.nav-sidenav.mobile {
+  display: flex;
+  flex-direction: column;
+  overflow-y: hidden;
+
+  .nav-list {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    // The footer owns the drawer's bottom edge now, safe area included.
+    padding-bottom: 0;
+  }
+}
+
+.nav-footer {
+  flex: none;
+  padding-bottom: var(--safe-area-bottom);
+
+  .nav-separator {
+    margin-top: 0;
+  }
+
+  > ul {
+    // Equal tabs. Grid rather than flex: the Help row is rendered inside
+    // `nav-mat-menu` (`display: contents`), which flex sizing here can't reach.
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    margin: 0;
+    padding: 0 var(--s) var(--s);
+    list-style: none;
+  }
+}
+
 // Resize handle (now positioned relative to host component)
 .resize-handle {
   position: absolute;
