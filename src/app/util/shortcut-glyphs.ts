@@ -10,16 +10,15 @@ const ARROW_KEYS: Record<string, string> = Object.fromEntries(
 );
 
 /**
- * A configured shortcut as a menu hint, with arrow keys as glyphs
- * ("Ctrl+Alt+↑"): spelled out, "Ctrl+Alt+ArrowDown" doesn't fit a menu's
- * hint column and gets cut off.
+ * Shows a shortcut's arrow keys as arrows ("Ctrl+Alt+ArrowUp" → "Ctrl+Alt+↑"),
+ * so it fits a menu's shortcut hint, which truncates long text.
  */
-export const toShortcutHint = (shortcut: string | null | undefined): string =>
+export const toShortcutGlyphs = (shortcut: string | null | undefined): string =>
   (shortcut ?? '').replace(/Arrow(?:Up|Down|Left|Right)/g, (key) => ARROW_GLYPHS[key]);
 
 /**
- * The shortcut behind a hint from `toShortcutHint`: open menus run an item by
+ * The shortcut behind a hint from `toShortcutGlyphs`: open menus run an item by
  * the shortcut its hint lists (`handleMenuItemHotkey`).
  */
-export const fromShortcutHint = (hint: string): string =>
+export const fromShortcutGlyphs = (hint: string): string =>
   hint.replace(/[↑↓←→]/g, (glyph) => ARROW_KEYS[glyph]);

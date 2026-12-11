@@ -45,6 +45,9 @@ class FocusCompletionAlarmInstrumentedTest {
             )
         }
         FocusModeNotificationHelper.cancelCompletionNotification(context)
+        // cancel() reaches the system asynchronously: without this wait, the alarm
+        // the previous test deliberately kept still reads as this test's alarm.
+        waitUntil { activeCompletionNotification() == null }
     }
 
     @After

@@ -941,9 +941,25 @@
         "BTN_SELECT_IMAGE": "Select",
         "S_BACKGROUND_IMAGE_READ_ERROR": "Could not read selected image file.",
         "S_BACKGROUND_IMAGE_RESELECT_REQUIRED": "Local background image files need to be selected again after a security update.",
-        "S_BACKGROUND_IMAGE_TOO_LARGE": "Selected image is too large. Please choose a file smaller than {{maxSizeKb}} KB.",
         "L_THEME_COLOR": "Theme Color",
-        "TITLE": "Theme"
+        "TITLE": "Theme",
+        "ADVANCED_COLORS": "Advanced colors",
+        "BTN_LINK_IMAGE": "Link",
+        "BTN_REMOVE_IMAGE": "Remove photo",
+        "BTN_RESET": "Reset",
+        "BTN_SAME_IMAGE": "Use one photo for both modes",
+        "BTN_SEPARATE_DARK_IMAGE": "Use a different photo in dark mode",
+        "BTN_UPLOAD_IMAGE": "Upload",
+        "D_APPEARANCE": "Color and background",
+        "IMAGE_NOT_ON_DEVICE": "This photo is on another device",
+        "L_BACKGROUND": "Background",
+        "L_BLUR": "Blur",
+        "L_COLOR": "Color",
+        "L_CUSTOM_COLOR": "Custom color",
+        "L_DARK_MODE": "Dark mode",
+        "L_DIM": "Dim",
+        "L_IMAGE_LINK": "Image link",
+        "L_LIGHT_MODE": "Light mode"
       },
       "S": {
         "ARCHIVED": "Archived Project",
@@ -1743,7 +1759,6 @@
         "PLACEHOLDER": "+ Add Tag"
       },
       "FORM_BASIC": {
-        "D_COLOR": "If not set, defaults to the Tag Color.",
         "L_COLOR": "Tag Color",
         "L_ICON": "Icon",
         "L_TITLE": "Tag Name",
@@ -1754,7 +1769,7 @@
         "UPDATED": "Tag settings were updated"
       },
       "TTL": {
-        "ADD_NEW_TAG": "Add new Tag"
+        "ADD_NEW_TAG": "Add new tag"
       }
     },
     "TAG_FOLDER": {
@@ -3221,7 +3236,8 @@
     "TOGGLE_TRACK_TIME": "Start/stop tracking time",
     "TRIGGER_SYNC": "Sync!",
     "UNPLAN_ALL_TASKS": "Unplan all tasks",
-    "ARCHIVED_PROJECTS": "Archived Projects"
+    "ARCHIVED_PROJECTS": "Archived Projects",
+    "APPEARANCE": "Appearance"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Do you want to download a backup of your legacy data (can be used with older versions of Super Productivity)?",
@@ -3399,8 +3415,8 @@
       "MEMBER_LEFT": "That person is no longer in the Space. Pick someone else.",
       "NO_MEMBERS": "No one else is in this Space yet.",
       "NOT_YOURS": "This task is no longer assigned to you in Plainspace.",
-      "RELEASE": "Release to Space",
-      "RELEASED": "Released to the Space in Plainspace.",
+      "RELEASE": "Make available to claim",
+      "RELEASED": "Task is now available to claim in Plainspace.",
       "SERVER_TOO_OLD": "Plainspace server too old to assign.",
       "UNSYNCED_EDITS": "Not handed off: your latest changes to this task haven't reached Plainspace. See the task's Plainspace section."
     },

@@ -157,12 +157,14 @@ for (const isRestartedAfterImport of [true, false]) {
     const task = taskPage.getTaskByText('#5 Legacy work package');
     await expect(task).toBeVisible();
     const updateItem = page.getByRole('menuitem', { name: 'Update issue data' });
-    // The plugin registers shortly after startup; until then the item has no
-    // provider icon and refreshing throws. Reopen the menu until it is there.
+    const openItem = page.getByRole('menuitem', { name: 'Open in browser' });
+    // The plugin registers shortly after startup; until then the issue items
+    // have no provider icon (Open in browser shows it) and refreshing throws.
+    // Reopen the menu until it is there.
     await expect(async () => {
       await page.keyboard.press('Escape');
       await task.click({ button: 'right' });
-      await expect(updateItem.locator('mat-icon[data-mat-icon-name]')).toBeAttached({
+      await expect(openItem.locator('mat-icon[data-mat-icon-name]')).toBeAttached({
         timeout: 1000,
       });
     }).toPass({ timeout: 20000 });

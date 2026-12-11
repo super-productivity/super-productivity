@@ -26,6 +26,17 @@
       <mat-icon>folder_open</mat-icon>
       {{ T.F.PROJECT.FORM_THEME.BTN_SELECT_IMAGE | translate }}
     </button>
+  } @else {
+    <button
+      mat-stroked-button
+      type="button"
+      (click)="fileInput.click()"
+      [disabled]="props.readonly || isPickerBusy()"
+      class="select-button"
+    >
+      <mat-icon>upload</mat-icon>
+      {{ T.F.PROJECT.FORM_THEME.BTN_UPLOAD_IMAGE | translate }}
+    </button>
   }
   @if (isUnsplashAvailable) {
     <button
