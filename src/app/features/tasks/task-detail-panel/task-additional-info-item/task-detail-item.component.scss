@@ -1,4 +1,8 @@
+@use '@angular/cdk' as cdk;
 @use '../../../../../styles/_globals.scss' as *;
+
+// The screen-reader-only field name (encapsulation-scoped, not global).
+@include cdk.a11y-visually-hidden();
 
 :host {
   display: block;
@@ -15,31 +19,17 @@
 
 // Flatten deep nesting
 :host::ng-deep task {
-  margin: var(--s-quarter);
-
   .parent-title,
   tag-list,
   .drag-handle {
     display: none;
   }
-
-  // TODO check
-  .box {
-    @include lightTheme {
-      border-color: var(--extra-border-color);
-      bottom: 0;
-      top: -1px;
-    }
-    @include darkTheme {
-      box-shadow: var(--whiteframe-shadow-1dp);
-      background: var(--dark16) !important;
-    }
-  }
 }
 
-// SHARED — flat rounded cards matching the task list; no resting shadow, and no
-// shape/elevation jump between collapsed and expanded (the chevron + revealed
-// content already signal the open state).
+// SHARED — flat rows on the panel background: no card, border or resting
+// shadow, and no shape/elevation jump between collapsed and expanded (the
+// chevron + revealed content already signal the open state). The panel groups
+// rows with dividers instead.
 .input-item,
 .mat-expansion-panel,
 :host::ng-deep .mat-expansion-panel:not([class*='mat-elevation-z']) {
@@ -47,30 +37,25 @@
 }
 
 .input-item,
-.mat-expansion-panel,
-.chip {
-  border: 1px solid var(--divider-color);
-  // Tighter vertical rhythm to match the main task list (#9266), but the
-  // horizontal inset stays at --s: the panel header keeps it, so halving all
-  // four sides would leave these rows overhanging it by 4px per side.
-  margin: var(--s-half) var(--s);
+.mat-expansion-panel {
   border-radius: var(--card-border-radius);
-  background: var(--task-detail-bg);
-  font-size: 14px;
+  background: transparent;
+  font-size: var(--font-size-md);
 
   // Marks the row the user is on for the panel's arrow-key navigation.
   // Mouse intent, not `.isNoTouchOnly`: that class only excludes pure touch
   // devices, so on an iPad or a touchscreen laptop (both `hybrid` for detect-it)
-  // a tap — which focuses the host via `focusEl()` — left the border stuck.
+  // a tap — which focuses the host via `focusEl()` — left the outline stuck.
   // See docs/styling-guide.md.
   :host-context(.isMousePrimary):focus &,
   :host:focus-visible & {
-    border-color: var(--palette-primary-400) !important;
+    outline: 1px solid var(--palette-primary-400);
+    outline-offset: -1px;
   }
 }
 
 .mat-expansion-panel::ng-deep .mat-expansion-panel-header {
-  font-size: 14px;
+  font-size: var(--font-size-md);
 
   &-title mat-icon:first-of-type {
     margin-right: var(--s);
@@ -80,8 +65,7 @@
 // Consolidate hover states
 :host-context(.isNoTouchOnly.isLightTheme) {
   mat-expansion-panel::ng-deep .mat-expansion-panel-header:not(.mat-expanded),
-  .input-item.standard-size,
-  .chip {
+  .input-item.standard-size {
     &:hover,
     &:focus {
       background: var(--task-detail-bg-hover);
@@ -91,8 +75,7 @@
 
 :host-context(.isNoTouchOnly.isDarkTheme) {
   mat-expansion-panel::ng-deep .mat-expansion-panel-header:not(.mat-expanded),
-  .input-item.standard-size,
-  .chip {
+  .input-item.standard-size {
     &:hover,
     &:focus {
       background: var(--task-detail-bg-hover);
@@ -135,30 +118,24 @@
   color: var(--text-color-less-intense);
 }
 
-.panel-content-wrapper::ng-deep inline-markdown {
-  &.isFocused {
-    border-color: transparent;
-  }
-
+// Notes: flat like the other rows at rest; lifted onto a surface while editing
+// so the edit state stays visible.
+.input-item__value::ng-deep inline-markdown {
   .markdown-wrapper {
-    min-height: 60px;
     border-radius: var(--card-border-radius);
+    // the lifted shadow would be clipped otherwise
     overflow: visible !important;
     transition: var(--transition-standard);
   }
 
   &.isFocused .markdown-wrapper {
+    background: var(--bg-lightest);
     box-shadow: var(--whiteframe-shadow-3dp) !important;
   }
 
   .markdown-unparsed,
   .markdown-parsed {
-    background: var(--bg-lightest);
     color: inherit;
-
-    @include lightTheme() {
-      @include extraBorder();
-    }
   }
 }
 
@@ -174,108 +151,57 @@
   inset: 0;
 }
 
-// Input-Item
+// Input-Item: icon · value. The name shows only as the icon's tooltip, or
+// as the muted placeholder the panel puts in place of an unset value.
 .input-item {
   position: relative;
   display: flex;
   align-items: center;
-  height: 48px;
+  gap: calc(var(--s) * 1.5);
+  min-height: 44px;
+  padding: 0 var(--s);
   cursor: pointer;
   color: var(--text-color);
 
+  // Rows holding their own controls (tags, subtasks, notes): the icon stays
+  // on the first line and the value takes the remaining width.
   &.full-size {
-    height: auto;
-    min-height: 48px;
     align-items: flex-start;
     cursor: default;
-  }
-
-  &.--estimate {
-    progress-bar {
-      background: var(--extra-border-color);
-    }
-
-    &:hover progress-bar {
-      background: var(--c-accent) !important;
-    }
   }
 }
 
 .input-item__title {
   display: flex;
+  flex: none;
   align-items: center;
-  margin: 0 var(--s3);
-  @include truncateText();
-  min-width: 90px;
-  flex: 1;
+  // One row's height, so the icon centers on the first line of a tall row.
+  min-height: 44px;
+  color: var(--text-color-muted);
 
-  ::ng-deep mat-icon:first-of-type {
-    margin-right: var(--s);
-  }
-
-  .full-size & {
-    min-width: 40px;
-    min-height: 48px;
-    flex-grow: 0;
-    margin-right: 0;
+  ::ng-deep mat-icon {
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
   }
 }
 
 .input-item__value {
-  text-align: right;
-  display: flex;
-  align-items: center;
-  margin-right: var(--s3);
-  color: var(--task-detail-value-color);
+  flex: 1;
+  min-width: 0;
 
-  &,
-  ::ng-deep span {
-    @include truncateText();
-  }
+  .standard-size & {
+    display: flex;
+    align-items: center;
+    gap: var(--s-half);
 
-  > * {
-    flex: 1;
-    margin-left: auto;
-    text-align: right;
-    display: inline-block;
+    &,
+    ::ng-deep span {
+      @include truncateText();
+    }
   }
 
   .full-size & {
-    min-width: 40px;
-    flex: 1;
-    padding: var(--s-half) 0;
-    min-height: 48px;
-
-    > * {
-      display: block;
-    }
+    min-height: 44px;
   }
-}
-
-.input-item__edit-btn {
-  margin-left: calc(-1 * var(--s3));
-  margin-right: var(--s);
-  display: none !important;
-
-  .input-item:hover & {
-    display: block !important;
-  }
-}
-
-// Chip: an unset field shrunk to icon + label, so empty fields share one row.
-// The panel swaps it for a full row once the field has a value.
-.chip {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--s-half);
-  // The task list's touch hit box; still compact next to the 48px rows.
-  height: var(--s5);
-  margin: 0;
-  // Same horizontal inset as the rows; long translations wrap to a second line.
-  padding: 0 var(--s);
-  // Clips the ripple to the rounded border.
-  overflow: hidden;
-  cursor: pointer;
-  white-space: nowrap;
 }

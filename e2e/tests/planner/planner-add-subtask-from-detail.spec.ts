@@ -45,12 +45,6 @@ test.describe('Planner: add subtask from detail panel', () => {
       )
       .toBe(true);
 
-    // The sub-task section starts collapsed; expand it to reveal the button.
-    await panel
-      .locator('mat-expansion-panel-header')
-      .filter({ hasText: 'Subtasks' })
-      .click();
-
     await panel.getByRole('button', { name: 'Add subtask' }).click();
 
     // The inline draft input must open inside the panel (the bug: it never did)
