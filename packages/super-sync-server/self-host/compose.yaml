@@ -189,18 +189,15 @@ services:
       - internal
     logging: *default-logging
 
-  caddy:
-    image: ${CADDY_IMAGE:-caddy:2.11-alpine}
-    restart: unless-stopped
-    ports:
-      - '${SUPERSYNC_HTTP_PORT:-80}:80'
-      - '${SUPERSYNC_HTTPS_PORT:-443}:443'
-    # Picks the TLS mode: `public` (Let's Encrypt) unless SUPERSYNC_DOMAIN can never
-    # get a publicly trusted certificate, then `internal` (this server's own CA).
-    # SUPERSYNC_TLS=internal forces the own CA for a public name that the internet
-    # cannot reach (split DNS, VPN-only); nothing here can detect that case.
-    # Then writes the Caddyfile, publishes the own CA's root certificate if there
-    # is one, and runs Caddy.
+  # Picks the TLS mode: `public` (Let's Encrypt) unless SUPERSYNC_DOMAIN can never
+  # get a publicly trusted certificate, then `internal` (this server's own CA,
+  # whose root it creates). SUPERSYNC_TLS=internal forces the own CA for a public
+  # name that the internet cannot reach (split DNS, VPN-only); nothing here can
+  # detect that case. Runs on every `up` and exits. Uses the SuperSync image for
+  # its `openssl`.
+  tls-setup:
+    image: ${SUPERSYNC_IMAGE:-ghcr.io/super-productivity/supersync:latest}
+    user: '0:0'
     entrypoint: ['/bin/sh', '-c']
     command:
       - |
@@ -236,6 +233,97 @@ services:
         	exit 1
         	;;
         esac
+        state=/data/supersync
+        mkdir -p "$$state"
+        printf '%s\n' "$$mode" > "$$state/tls-mode"
+        [ "$$mode" = internal ] || exit 0
+
+        # The own CA's root may sign only for SUPERSYNC_DOMAIN (X.509 name
+        # constraints), so its key cannot vouch for other sites on devices that
+        # trust it. Caddy uses a root it finds at this path. Caddy creates an
+        # unconstrained root of its own even when it never uses it; that one is
+        # kept only if it already issued site certificates, so devices that trust
+        # it keep working.
+        ca=/data/caddy/pki/authorities/local
+        if [ -s "$$ca/root.crt" ]; then
+        	if [ -s "$$state/ca-domain" ]; then
+        		[ "$$(cat "$$state/ca-domain")" != "$$domain" ] || exit 0
+        		rotated=1
+        	elif [ -d /data/caddy/certificates/local ]; then
+        		echo "Keeping the existing root certificate (created by Caddy, without name constraints)."
+        		exit 0
+        	fi
+        fi
+
+        # An IP address also permits only DNS names under .invalid, that is none.
+        case "$$domain" in
+        *:*) nc="permitted;IP:$$domain/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff, permitted;DNS:invalid" ;;
+        *[!0-9.]*) nc="permitted;DNS:$$domain, excluded;IP:0.0.0.0/0.0.0.0, excluded;IP:0:0:0:0:0:0:0:0/0:0:0:0:0:0:0:0" ;;
+        *) nc="permitted;IP:$$domain/255.255.255.255, permitted;DNS:invalid" ;;
+        esac
+
+        umask 077
+        new="$$state/new-ca"
+        rm -rf "$$new"
+        mkdir -p "$$new" "$$ca"
+        cat > "$$new/openssl.cnf" <<EOF
+        [req]
+        distinguished_name = dn
+        x509_extensions = v3
+        prompt = no
+        [dn]
+        CN = SuperSync root for $$domain
+        [v3]
+        basicConstraints = critical, CA:TRUE
+        keyUsage = critical, keyCertSign, cRLSign
+        subjectKeyIdentifier = hash
+        nameConstraints = critical, $$nc
+        EOF
+        if ! openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
+        	-config "$$new/openssl.cnf" -keyout "$$new/root.key" -out "$$new/root.crt" 2> "$$new/err"; then
+        	cat "$$new/err" >&2
+        	exit 1
+        fi
+        mv "$$new/root.key" "$$ca/root.key"
+        mv "$$new/root.crt" "$$ca/root.crt"
+        # Caddy makes a new intermediate and site certificates from the new root.
+        rm -rf "$$ca/intermediate.crt" "$$ca/intermediate.key" /data/caddy/certificates/local "$$new"
+        printf '%s\n' "$$domain" > "$$state/ca-domain"
+        if [ -n "$${rotated:-}" ]; then
+        	echo "WARNING: SUPERSYNC_DOMAIN changed, so the server has a new root certificate. Every device must trust it again." >&2
+        else
+        	echo "Created a root certificate that is valid only for $$domain."
+        fi
+    environment:
+      - SUPERSYNC_DOMAIN=${SUPERSYNC_DOMAIN:-localhost}
+      - SUPERSYNC_TLS=${SUPERSYNC_TLS:-auto}
+    volumes:
+      - caddy-data:/data
+    network_mode: none
+    restart: 'no'
+    healthcheck:
+      disable: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default-logging
+
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2.11-alpine}
+    restart: unless-stopped
+    ports:
+      - '${SUPERSYNC_HTTP_PORT:-80}:80'
+      - '${SUPERSYNC_HTTPS_PORT:-443}:443'
+    # Writes the Caddyfile for the mode tls-setup chose, publishes the own CA's
+    # root certificate if there is one, then runs Caddy.
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -eu
+        domain=$$(printf '%s' "$$SUPERSYNC_DOMAIN" | tr 'A-Z' 'a-z')
+        domain=$${domain%.}
+        mode=$$(cat /data/supersync/tls-mode)
         export SUPERSYNC_TLS_MODE="$$mode"
 
         # Same proxy, header and log-redaction rules as ../Caddyfile (the
@@ -351,6 +439,10 @@ services:
         		sleep 1
         	done
         	fp=$$(sed '/-----/d' "$$root" | base64 -d | sha256sum | cut -c1-64 | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$$//')
+        	scope=
+        	if [ "$$(cat /data/supersync/ca-domain 2> /dev/null)" = "$$domain" ]; then
+        		scope=" It is valid only for $$domain: browsers reject anything else it signs."
+        	fi
         	mkdir -p "$$out"
         	cp "$$root" "$$out/ca.crt"
         	cat > "$$out/index.html" <<EOF
@@ -363,7 +455,7 @@ services:
         </head>
         <body style="font-family: system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5">
         <h1>Trust this SuperSync server</h1>
-        <p>$$domain has no public certificate, so this server signs its own. Install its root certificate once on each device that syncs. Until then, browsers show a warning, the mobile apps cannot connect and passkeys do not work.</p>
+        <p>$$domain has no public certificate, so this server signs its own. Install its root certificate once on each device that syncs. Until then, browsers show a warning, the mobile apps cannot connect and passkeys do not work.$$scope</p>
         <p><a href="/ca.crt">Download the root certificate</a> (supersync-ca.crt)</p>
         <p>SHA-256 fingerprint:<br><code style="word-break: break-all">$$fp</code></p>
         <p>This page is not protected. Before you trust the certificate, check that your device shows the same fingerprint as the server's log: <code>docker compose logs caddy</code>.</p>
@@ -395,10 +487,12 @@ services:
     environment:
       - SUPERSYNC_DOMAIN=${SUPERSYNC_DOMAIN:-localhost}
       - SUPERSYNC_HTTP_PORT=${SUPERSYNC_HTTP_PORT:-80}
+      # Unused by the script, but a change recreates Caddy, which then reads
+      # the mode tls-setup chose anew.
       - SUPERSYNC_TLS=${SUPERSYNC_TLS:-auto}
     volumes:
-      # Also holds the own CA's root key: whoever has this volume can issue
-      # certificates that devices trusting the root accept for any site.
+      # Also holds the own CA's root key. It can only sign for SUPERSYNC_DOMAIN,
+      # but keep this volume and its backups private all the same.
       - caddy-data:/data
       - caddy-config:/config
     healthcheck:
@@ -418,7 +512,10 @@ services:
     init: true
     mem_limit: ${CADDY_MEM_LIMIT:-128m}
     depends_on:
-      - supersync
+      tls-setup:
+        condition: service_completed_successfully
+      supersync:
+        condition: service_started
     networks:
       - internal
     logging: *default-logging
