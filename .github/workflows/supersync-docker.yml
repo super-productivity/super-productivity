@@ -30,13 +30,20 @@ on:
         required: false
         type: string
         default: ''
+      bundle_check:
+        description: 'Only build the bundled image (server + web app) for both platforms, without pushing. Any branch.'
+        required: false
+        type: boolean
+        default: false
 
 # Master runs publish the same mutable `latest` tag, so only the newest may push:
 # a newer image push cancels the older run, including its gate suites.
 # Release runs get their own group per tag and are never canceled by master pushes.
+# A bundle check publishes nothing, so it gets its own group per ref and never
+# cancels a publish.
 concurrency:
-  group: ${{ (github.event.release.tag_name || inputs.release_tag) && format('supersync-release-{0}', github.event.release.tag_name || inputs.release_tag) || 'supersync-docker-publish' }}
-  cancel-in-progress: ${{ !(github.event.release.tag_name || inputs.release_tag) }}
+  group: ${{ inputs.bundle_check && format('supersync-bundle-check-{0}', github.ref) || (github.event.release.tag_name || inputs.release_tag) && format('supersync-release-{0}', github.event.release.tag_name || inputs.release_tag) || 'supersync-docker-publish' }}
+  cancel-in-progress: ${{ inputs.bundle_check || !(github.event.release.tag_name || inputs.release_tag) }}
 
 jobs:
   # Gate for the master image. `latest` is the default self-hosted image
@@ -78,7 +85,7 @@ jobs:
     if: >-
       github.repository == 'super-productivity/super-productivity' && !cancelled() && (
         (github.event_name == 'push' && needs.server-tests.result == 'success' && needs.sync-e2e.result == 'success') ||
-        (github.event_name == 'workflow_dispatch' && inputs.release_tag == '' && github.ref == 'refs/heads/master')
+        (github.event_name == 'workflow_dispatch' && inputs.release_tag == '' && !inputs.bundle_check && github.ref == 'refs/heads/master')
       )
     runs-on: ubuntu-latest
     permissions:
@@ -204,7 +211,7 @@ jobs:
     if: >-
       github.repository == 'super-productivity/super-productivity' && (
         (github.event_name == 'release' && !github.event.release.prerelease) ||
-        (github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && github.ref == 'refs/heads/master')
+        (github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && !inputs.bundle_check && github.ref == 'refs/heads/master')
       )
     runs-on: ubuntu-latest
     permissions:
@@ -309,3 +316,71 @@ jobs:
             exit 0
           fi
           docker buildx imagetools create --tag "$IMAGE:stable" "$IMAGE:$TAG"
+
+      # Server plus the web app at /app/ (#9400). Release-only on purpose: `latest`
+      # tracks master, and bundling there would hand self-hosters unreleased client
+      # code. Same revision label as the server image, so deploy.sh accepts it on a
+      # checkout of the tag. A release_tag dispatch for a tag cut before the `bundle`
+      # target existed publishes only the server image.
+      - name: Check for bundle target
+        id: bundle
+        shell: bash
+        run: |
+          if grep -qE '^FROM .* AS bundle$' packages/super-sync-server/Dockerfile; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No bundle target at ${{ steps.tag.outputs.tag }}; skipping the bundled image"
+          fi
+
+      - name: Build and push bundled image (server + web app)
+        if: steps.bundle.outputs.present == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./packages/super-sync-server/Dockerfile
+          target: bundle
+          push: true
+          tags: ghcr.io/super-productivity/supersync:${{ steps.tag.outputs.tag }}-bundle
+          build-args: |
+            VCS_REF=${{ steps.source-ref.outputs.revision }}
+          no-cache: true
+          platforms: linux/amd64,linux/arm64
+          provenance: false
+
+  # Builds the release-only bundled image without pushing it, so a change to the
+  # `bundle` target can be checked on a branch before a release depends on it.
+  bundle-check:
+    name: Build bundled image (no push)
+    if: github.event_name == 'workflow_dispatch' && inputs.bundle_check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+            registry.npmjs.org:443
+            objects.githubusercontent.com:443
+
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build bundled image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./packages/super-sync-server/Dockerfile
+          target: bundle
+          push: false
+          platforms: linux/amd64,linux/arm64
+          provenance: false
