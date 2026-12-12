@@ -1,11 +1,13 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { skip, first } from 'rxjs/operators';
 import { Store } from '@ngrx/store';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { SelectTaskMinimalComponent } from './select-task-minimal.component';
 import { WorkContextService } from '../../../work-context/work-context.service';
 import { Task } from '../../task.model';
+import { MentionConfigService } from '../../mention-config.service';
+import { MentionConfig } from '../../../../ui/mentions';
 
 describe('SelectTaskMinimalComponent', () => {
   let component: SelectTaskMinimalComponent;
@@ -56,6 +58,19 @@ describe('SelectTaskMinimalComponent', () => {
       providers: [
         { provide: Store, useValue: mockStore },
         { provide: WorkContextService, useValue: mockWorkContextService },
+        {
+          provide: MentionConfigService,
+          useValue: {
+            mentionConfig$: of({
+              mentions: [
+                { triggerChar: '#', items: [] },
+                { triggerChar: '@', items: [] },
+                { triggerChar: '!', items: [] },
+                { triggerChar: '+', items: [] },
+              ],
+            } as MentionConfig),
+          },
+        },
       ],
     }).compileComponents();
 
@@ -92,6 +107,36 @@ describe('SelectTaskMinimalComponent', () => {
         done();
       });
       component.taskSelectCtrl.setValue('valid');
+    });
+  });
+
+  describe('short-syntax suggestions', () => {
+    it('should offer tags and projects but no dates, which the schedule sets', (done) => {
+      component.mentionCfg$.pipe(first()).subscribe((cfg) => {
+        expect(cfg.mentions?.map((m) => m.triggerChar)).toEqual(['#', '+']);
+        done();
+      });
+    });
+
+    it('should leave a key the suggestion list used to the list', () => {
+      const emitted: string[] = [];
+      component.keyPressed.subscribe((ev) => emitted.push(ev.key));
+      const keydown = (key: string, isUsedByList: boolean): KeyboardEvent => {
+        const ev = new KeyboardEvent('keydown', { key, cancelable: true });
+        // the autocomplete prevents the default of every Escape
+        ev.preventDefault();
+        if (isUsedByList) {
+          ev.stopImmediatePropagation();
+        }
+        return ev;
+      };
+
+      component.onKeyDown(keydown('Enter', true));
+      component.onKeyDown(keydown('Escape', true));
+      expect(emitted).toEqual([]);
+
+      component.onKeyDown(keydown('Escape', false));
+      expect(emitted).toEqual(['Escape']);
     });
   });
 });
