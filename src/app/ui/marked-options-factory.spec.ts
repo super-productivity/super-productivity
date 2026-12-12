@@ -857,6 +857,26 @@ describe('preprocessMarkdown', () => {
     );
   });
 
+  it('should not treat a newline before =WxH as sizing syntax (#10160)', () => {
+    // the live editor matches a single line, so a multi-line image stays raw
+    const input = '![alt](url.png\n=10x20)';
+    const result = preprocessMarkdown(input);
+    expect(result).toBe(input);
+  });
+
+  it('should not treat a CR or CRLF before =WxH as sizing syntax', () => {
+    expect(preprocessMarkdown('![alt](url.png\r=10x20)')).toBe('![alt](url.png\n=10x20)');
+    expect(preprocessMarkdown('![alt](url.png\r\n=10x20)')).toBe(
+      '![alt](url.png\n=10x20)',
+    );
+  });
+
+  it('should still allow several spaces before =WxH', () => {
+    const input = '![alt](url.png   =10x20)';
+    const result = preprocessMarkdown(input);
+    expect(result).toBe('![alt](url.png "10|20")');
+  });
+
   it('should preserve other markdown content', () => {
     const input = '# Header\n\n![img](url.png =50x50)\n\nParagraph';
     const result = preprocessMarkdown(input);
