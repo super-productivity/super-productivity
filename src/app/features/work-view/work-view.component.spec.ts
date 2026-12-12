@@ -57,6 +57,7 @@ import {
 } from '../../root-store/app-state/app-state.selectors';
 import { CalendarIntegrationService } from '../calendar-integration/calendar-integration.service';
 import { TODAY_TAG } from '../tag/tag.const';
+import { INBOX_PROJECT } from '../project/project.const';
 import { LS } from '../../core/persistence/storage-keys.const';
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { getEndOfTodayTime } from '../tasks/util/later-today-window';
@@ -119,6 +120,8 @@ const configureWorkViewTestBed = (
     queryParams$?: Observable<Record<string, string>>;
     /** Drives `isOnTodayList()`, which gates the Overdue/Later Today panels. */
     isTodayList?: boolean;
+    /** Overrides the active list; defaults to TODAY or a plain project via `isTodayList`. */
+    activeWorkContext?: { id: string; type: string };
     hasTasksToWorkOn?: boolean;
     /** Plugin id embedded in the work-view body; replaces the whole task list. */
     embedPluginId?: string | null;
@@ -142,9 +145,10 @@ const configureWorkViewTestBed = (
     activeWorkContextId$: of('ctx'),
     activeWorkContextTypeAndId$: of({ activeType: 'PROJECT', activeId: 'ctx' }),
     activeWorkContext$: of(
-      overrides.isTodayList
-        ? { id: TODAY_TAG.id, type: 'TAG' }
-        : { id: 'ctx', type: 'PROJECT' },
+      overrides.activeWorkContext ??
+        (overrides.isTodayList
+          ? { id: TODAY_TAG.id, type: 'TAG' }
+          : { id: 'ctx', type: 'PROJECT' }),
     ),
     isActiveWorkContextProject$: of(true),
     isContextChanging$: of(false),
@@ -1738,6 +1742,65 @@ describe('WorkViewComponent', () => {
       expect(view.textContent).toContain(T.WW.NO_PLANNED_TASK_ALL_DONE);
       expect(view.textContent).toContain(T.WW.ADD_MORE);
       expect(view.textContent).not.toContain(T.WW.EMPTY_TODAY_TITLE);
+    });
+
+    const renderEmptyList = async (
+      activeWorkContext: { id: string; type: string },
+      tasks: { done?: TaskWithSubTasks[]; undone?: TaskWithSubTasks[] } = {},
+    ): Promise<string> => {
+      configureWorkViewTestBed({
+        activeWorkContext,
+        hasTasksToWorkOn: false,
+        isTemplateRendered: true,
+      });
+      store = TestBed.inject(MockStore);
+      overrideDefaultSelectors(store);
+      await TestBed.compileComponents();
+      const fixture = TestBed.createComponent(WorkViewComponent);
+      fixture.componentRef.setInput('undoneTasks', tasks.undone ?? []);
+      fixture.componentRef.setInput('doneTasks', tasks.done ?? []);
+      fixture.componentRef.setInput('backlogTasks', []);
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).textContent ?? '';
+    };
+
+    it('welcomes an empty project with its own heading', async () => {
+      const text = await renderEmptyList({ id: 'p1', type: 'PROJECT' });
+      expect(text).toContain(T.WW.EMPTY_PROJECT_TITLE);
+      expect(text).toContain(T.WW.EMPTY_HINT_PROJECT);
+      expect(text).not.toContain(T.WW.NO_PLANNED_TASKS);
+    });
+
+    it('keeps the all-done state for a project whose tasks are done', async () => {
+      const text = await renderEmptyList(
+        { id: 'p1', type: 'PROJECT' },
+        { done: [buildTask('d1')] },
+      );
+      expect(text).toContain(T.WW.NO_PLANNED_TASK_ALL_DONE);
+      expect(text).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
+    });
+
+    it('skips the project welcome while an open parent is still listed', async () => {
+      // hasTasksToWorkOn() excludes a parent whose subtasks are all done, but it stays on screen
+      const parent = buildTask('parent', [{ ...buildTask('child'), isDone: true }]);
+      const text = await renderEmptyList(
+        { id: 'p1', type: 'PROJECT' },
+        { undone: [parent] },
+      );
+      expect(text).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
+      expect(text).toContain(T.WW.NO_PLANNED_TASKS);
+    });
+
+    it('keeps the plain empty state for the Inbox', async () => {
+      const text = await renderEmptyList({ id: INBOX_PROJECT.id, type: 'PROJECT' });
+      expect(text).toContain(T.WW.NO_INBOX_TASKS);
+      expect(text).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
+    });
+
+    it('keeps the plain empty state for tags', async () => {
+      const text = await renderEmptyList({ id: 't1', type: 'TAG' });
+      expect(text).toContain(T.WW.NO_PLANNED_TASKS);
+      expect(text).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
     });
 
     const setup = async (

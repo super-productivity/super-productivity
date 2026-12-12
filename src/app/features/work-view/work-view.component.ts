@@ -362,6 +362,19 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
     return getEmptyStateHint(ctx);
   });
 
+  /** Which illustrated welcome an empty list gets; the Inbox and tags keep the plain hint. */
+  emptyWelcome = computed((): 'today' | 'project' | null => {
+    // projects reach the empty state with an open parent whose subtasks are all done still listed
+    if (this.undoneTasks().length) {
+      return null;
+    }
+    if (this._isTodayContext()) {
+      return 'today';
+    }
+    const isProject = this._activeWorkContext()?.type === WorkContextType.PROJECT;
+    return isProject && !this.isInbox() ? 'project' : null;
+  });
+
   todayRemainingInProject = toSignal(this.workContextService.todayRemainingInProject$, {
     initialValue: 0,
   });

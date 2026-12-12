@@ -303,11 +303,11 @@ finish-day-btn,
   }
 }
 
-.empty-today {
+.empty-welcome {
   padding-top: var(--s7);
   text-wrap: balance;
 
-  > .sunrise {
+  > .welcome-illu {
     display: block;
     width: 200px;
     height: auto;
@@ -316,6 +316,7 @@ finish-day-btn,
     fill: none;
     stroke-width: 2.5;
     stroke-linecap: round;
+    stroke-linejoin: round;
 
     @media (width < $layout-xs) {
       width: 168px;
@@ -343,6 +344,26 @@ finish-day-btn,
     stroke: color-mix(in srgb, var(--c-primary) 60%, transparent);
   }
 
+  .hill {
+    fill: color-mix(in srgb, var(--c-primary) 10%, transparent);
+  }
+
+  .hill,
+  .pole {
+    stroke: var(--c-primary);
+  }
+
+  // round caps turn zero-length dashes into dots: the steps up the hill
+  .trail {
+    stroke: color-mix(in srgb, var(--c-primary) 80%, transparent);
+    stroke-dasharray: 0 5;
+  }
+
+  .flag {
+    fill: color-mix(in srgb, var(--color-warning) 22%, transparent);
+    stroke: var(--color-warning);
+  }
+
   h2 {
     margin: var(--s2) 0 var(--s);
     font-size: var(--font-size-2xl);
@@ -356,7 +377,7 @@ finish-day-btn,
   }
 
   @media (max-height: 520px) {
-    > .sunrise {
+    > .welcome-illu {
       display: none;
     }
   }
@@ -364,17 +385,17 @@ finish-day-btn,
 
 // Keep the action clear of the onboarding tip above the phone navigation.
 @media (width < $layout-xs) and (height < $layout-xs) {
-  .work-view-header:empty:has(+ .task-list-wrapper .empty-today) {
+  .work-view-header:empty:has(+ .task-list-wrapper .empty-welcome) {
     min-height: 0;
   }
 
-  .empty-today {
+  .empty-welcome {
     padding-top: 0;
   }
 }
 
 @media (width < $layout-xs) and (height <= $layout-xxs) {
-  .no-tasks-illu-wrapper.empty-today {
+  .no-tasks-illu-wrapper.empty-welcome {
     margin-bottom: var(--s);
 
     h2 {
