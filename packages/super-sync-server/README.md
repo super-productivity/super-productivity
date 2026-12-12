@@ -461,8 +461,7 @@ not adopt an existing deployment's volumes.
 `SUPERSYNC_IMAGE` pins a release, set before the first start (never move an
 existing install from `latest` to an older release). This file needs the first
 release after `v20.3.2` or later: older `vX.Y.Z` images lack
-`DATABASE_PASSWORD_FILE` and `JWT_SECRET_AUTOGENERATE` and stop with "JWT_SECRET
-environment variable is required".
+`DATABASE_PASSWORD_FILE` and `JWT_SECRET_AUTOGENERATE` support and fail to start.
 
 The database password is not in the container's environment, so wrap admin
 commands (see [Scripts](#scripts)) in `scripts/with-db-password.sh`:

@@ -140,7 +140,7 @@ SUPERSYNC_IMAGE=ghcr.io/super-productivity/supersync:stable
 For one fixed release, use `supersync:vX.Y.Z`.
 For the web app of that release at `https://<your hostname>/app/`, use `supersync:vX.Y.Z-bundle`.
 Both need the first release after v20.3.2 or later, and `-bundle` images do not exist before it.
-Older images cannot run this Compose file and stop with `JWT_SECRET environment variable is required`.
+Older images cannot read the database password or generate the JWT secret this Compose file relies on, so they fail to start.
 
 Never switch an existing install from `latest` to an older release.
 `latest` has already applied the development branch's database migrations, which older server code does not expect.
