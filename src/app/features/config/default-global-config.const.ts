@@ -57,6 +57,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     isMinimizeToTray: false,
     isHideNavTaskCount: false,
     isShowDueTaskBadge: false,
+    isHidePlannedDates: false,
     isCheckForUpdates: true,
     isTrayShowCurrentCountdown: true,
     startOfNextDay: 0,

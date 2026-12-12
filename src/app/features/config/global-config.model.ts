@@ -32,6 +32,7 @@ export type MiscConfig = Readonly<{
   isHideNavTaskCount?: boolean;
   /** Desktop only; absent in older persisted settings, defaults to off. */
   isShowDueTaskBadge?: boolean;
+  isHidePlannedDates?: boolean;
   // Legacy: the local REST API switch is device-local now (Electron main's
   // simple store), because a synced switch started the listener on every
   // desktop. Nothing reads or writes this anymore; kept optional so synced data
