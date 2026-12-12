@@ -90,6 +90,7 @@ export class OnboardingHintService {
   });
 
   readonly firstTaskId = signal<string | null>(null);
+  readonly isAwaitingFirstTask = computed(() => this._phase() === 'await-first-task');
 
   /** Row the swipe hints point at: the first task while undone, else any undone task. */
   readonly swipeTargetTaskId = computed(() => {
