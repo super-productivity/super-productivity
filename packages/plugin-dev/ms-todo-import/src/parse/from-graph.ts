@@ -12,6 +12,8 @@ interface RawChecklistItem {
   id?: string;
   displayName?: string;
   isChecked?: boolean;
+  createdDateTime?: string; // in UTC
+  checkedDateTime?: string | null; // in UTC
 }
 
 /** Microsoft Graph `todoTask` (fields used). */
@@ -21,8 +23,12 @@ export interface RawTask {
   status?: string;
   importance?: string;
   body?: { content?: string; contentType?: string } | null;
+  createdDateTime?: string; // in UTC
+  lastModifiedDateTime?: String; // in UTC
+  completedDateTime?: { dateTime: String; timeZone: String } | null;
   dueDateTime?: { dateTime?: string; timeZone?: string } | null;
   recurrence?: RawRecurrence | null;
+  reminderDateTime?: { dateTime?: string; timeZone?: string } | null;
   categories?: string[];
   checklistItems?: RawChecklistItem[];
   isReminderOn?: boolean;
@@ -126,12 +132,16 @@ const parseRepeat = (
   dueDay: string | null,
   description: string,
   strings: ParseStrings,
-): { repeat: MsTodoTask['repeat']; ruleNote: string | null } => {
+  isDone: boolean,
+): {
+  repeat: MsTodoTask['repeat'];
+  ruleNote: string | null;
+} => {
   if (!raw.recurrence) {
     return { repeat: null, ruleNote: null };
   }
   const ruleNote = strings.repeats(describeRecurrence(raw.recurrence));
-  const schedule = dueDay ? mapRecurrence(raw.recurrence, dueDay) : null;
+  const schedule = !isDone && dueDay ? mapRecurrence(raw.recurrence, dueDay) : null;
   if (!schedule) {
     return { repeat: null, ruleNote };
   }
@@ -146,7 +156,8 @@ const parseTask = (raw: RawTask, listId: string, strings: ParseStrings): MsTodoT
   const title = clamp(asStr(raw.title).trim() || strings.untitledTask, MAX_TITLE_LEN);
   const dueDay = parseDueDay(raw.dueDateTime);
   const description = bodyToText(raw.body);
-  const { repeat, ruleNote } = parseRepeat(raw, dueDay, description, strings);
+  const isDone = raw.status === 'completed';
+  const { repeat, ruleNote } = parseRepeat(raw, dueDay, description, strings, isDone);
   const notes = clamp(
     [description, ruleNote].filter(Boolean).join('\n\n'),
     MAX_NOTES_LEN,
@@ -163,7 +174,7 @@ const parseTask = (raw: RawTask, listId: string, strings: ParseStrings): MsTodoT
     parentExtId: null,
     title: title.value,
     notes: notes.value,
-    isDone: false,
+    isDone,
     categories: categories.map((c) => c.value),
     isImportant: raw.importance === 'high',
     dueDay,
@@ -205,7 +216,7 @@ const parseStep = (
 /**
  * Graph payload → normalized model. Pure; safe to unit-test with fixtures.
  *
- * - completed tasks are skipped (the request filters them too),
+ * - completed tasks are marked done; the import plan can omit them by default,
  * - steps become sub-tasks right after their task; checked steps stay done,
  * - lists without open tasks are kept, so the preview can show them as empty.
  */
@@ -217,7 +228,7 @@ export const parseGraphData = (
   const tasks: MsTodoTask[] = [];
   for (const project of projects) {
     for (const rawTask of raw.tasksByListId[project.extId] ?? []) {
-      if (!asStr(rawTask.id) || rawTask.status === 'completed') {
+      if (!asStr(rawTask.id)) {
         continue;
       }
       const task = parseTask(rawTask, project.extId, strings);

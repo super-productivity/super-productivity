@@ -24,7 +24,7 @@ export interface MsTodoTask {
   parentExtId: string | null;
   title: string;
   notes: string;
-  /** steps only: checked steps are imported as done */
+  /** checked steps are imported as done */
   isDone: boolean;
   categories: string[];
   /** importance `high` (the star) */
@@ -52,3 +52,20 @@ export interface MsTodoImportModel {
    */
   tasks: MsTodoTask[];
 }
+
+export const getTasksToImport = (
+  tasks: MsTodoTask[],
+  includeCompletedTasks: boolean,
+): MsTodoTask[] => {
+  if (includeCompletedTasks) {
+    return tasks;
+  }
+  const completedTaskIds = new Set(
+    tasks.filter((task) => !task.parentExtId && task.isDone).map((task) => task.extId),
+  );
+  return tasks.filter(
+    (task) =>
+      !completedTaskIds.has(task.extId) &&
+      !(task.parentExtId && completedTaskIds.has(task.parentExtId)),
+  );
+};

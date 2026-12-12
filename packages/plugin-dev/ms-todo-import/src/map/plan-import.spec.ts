@@ -55,6 +55,31 @@ describe('planImport', () => {
     ]);
   });
 
+  it('omits completed tasks and their steps unless explicitly included', () => {
+    const tasks = [
+      task({ extId: 'done', isDone: true }),
+      task({ extId: 'done-step', parentExtId: 'done', isDone: true }),
+      task({ extId: 'open' }),
+      task({ extId: 'open-step', parentExtId: 'open', isDone: true }),
+    ];
+    const defaultPlan = planImport(model({ tasks }), NO_TAG);
+    expect(
+      (defaultPlan.projects[0].batchChunks.flat() as BatchTaskCreate[]).map(
+        (operation) => operation.tempId,
+      ),
+    ).toEqual(['temp-open', 'temp-open-step']);
+
+    const includedPlan = planImport(model({ tasks }), {
+      ...NO_TAG,
+      includeCompletedTasks: true,
+    });
+    expect(
+      (includedPlan.projects[0].batchChunks.flat() as BatchTaskCreate[]).map(
+        (operation) => operation.tempId,
+      ),
+    ).toEqual(['temp-done', 'temp-done-step', 'temp-open', 'temp-open-step']);
+  });
+
   it('chunks operations at the batch limit, keeping parents before children', () => {
     const tasks: MsTodoTask[] = [];
     for (let i = 0; i < 60; i++) {
@@ -94,6 +119,36 @@ describe('planImport', () => {
     expect(plan.projects[0].followUps).toEqual([
       { tempId: 'temp-due', dueDay: '2026-12-01' },
       { tempId: 'temp-rep', dueDay: '2026-12-02', repeat },
+    ]);
+  });
+
+  it('does not set up a repeat for an included completed task', () => {
+    const repeat = {
+      schedule: { quickSetting: 'DAILY' as const },
+      notesWithRule: 'Repeats: every day',
+    };
+    const plan = planImport(
+      model({
+        tasks: [
+          task({
+            extId: 'done',
+            dueDay: '2026-12-02',
+            isDone: true,
+            repeat,
+          }),
+        ],
+      }),
+      {
+        ...NO_TAG,
+        includeCompletedTasks: true,
+      },
+    );
+    expect(plan.projects[0].batchChunks[0][0]).toMatchObject({
+      type: 'create',
+      data: { isDone: true },
+    });
+    expect(plan.projects[0].followUps).toEqual([
+      { tempId: 'temp-done', dueDay: '2026-12-02' },
     ]);
   });
 
