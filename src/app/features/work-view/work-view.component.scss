@@ -307,14 +307,40 @@ finish-day-btn,
   padding-top: var(--s7);
   text-wrap: balance;
 
-  > mat-icon {
-    width: var(--s8);
-    height: var(--s8);
-    line-height: var(--s8);
-    font-size: var(--s4);
-    color: var(--color-warning);
-    background: color-mix(in srgb, currentColor 12%, transparent);
-    border-radius: var(--radius-pill);
+  > .sunrise {
+    display: block;
+    width: 200px;
+    height: auto;
+    // bottom margin collapses with the heading's, and vanishes with the drawing on short screens
+    margin: 0 auto var(--s3);
+    fill: none;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+
+    @media (width < $layout-xs) {
+      width: 168px;
+    }
+  }
+
+  .glow {
+    fill: color-mix(in srgb, var(--color-warning) 10%, transparent);
+  }
+
+  .sun {
+    fill: color-mix(in srgb, var(--color-warning) 22%, transparent);
+  }
+
+  .sun,
+  .rays {
+    stroke: var(--color-warning);
+  }
+
+  .horizon {
+    stroke: var(--c-primary);
+  }
+
+  .reflection {
+    stroke: color-mix(in srgb, var(--c-primary) 60%, transparent);
   }
 
   h2 {
@@ -330,7 +356,7 @@ finish-day-btn,
   }
 
   @media (max-height: 520px) {
-    > mat-icon {
+    > .sunrise {
       display: none;
     }
   }

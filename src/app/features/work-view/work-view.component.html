@@ -222,7 +222,36 @@
                 @let hint = isAllDone ? null : emptyStateHint();
                 @if (isOnTodayList() && hint) {
                   <div class="no-tasks-illu-wrapper empty-today">
-                    <mat-icon>wb_sunny</mat-icon>
+                    <!-- inline so it follows the theme's colours (an <img> can't read CSS variables) -->
+                    <svg
+                      class="sunrise"
+                      viewBox="0 26 200 68"
+                      width="200"
+                      height="68"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <path
+                        class="glow"
+                        d="M60 72a40 40 0 0 1 80 0z"
+                      />
+                      <path
+                        class="sun"
+                        d="M74 72a26 26 0 0 1 52 0z"
+                      />
+                      <path
+                        class="rays"
+                        d="M70.6 55l-7.8-4.5M83 42.6l-4.5-7.8M100 38v-9M117 42.6l4.5-7.8M129.4 55l7.8-4.5"
+                      />
+                      <path
+                        class="horizon"
+                        d="M24 72h152"
+                      />
+                      <path
+                        class="reflection"
+                        d="M58 82h30m24 0h30M78 90h44"
+                      />
+                    </svg>
                     <h2>{{ T.WW.EMPTY_TODAY_TITLE | translate }}</h2>
                     <p>{{ hint | translate }}</p>
                   </div>
