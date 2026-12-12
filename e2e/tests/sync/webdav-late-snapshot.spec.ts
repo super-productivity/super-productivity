@@ -44,6 +44,13 @@ const keepSyncManual = (page: Page): Promise<void> =>
       type: '[Global Config] Update Global Config Section',
       sectionKey: 'sync',
       sectionCfg: { isManualSyncOnly: true },
+      // Persistent, so the setting survives the reloads below.
+      meta: {
+        isPersistent: true,
+        entityType: 'GLOBAL_CONFIG',
+        entityId: 'sync',
+        opType: 'UPDATE',
+      },
     });
   });
 
@@ -151,8 +158,8 @@ test.describe('@webdav a late snapshot-only v2 file is loaded before uploading',
       await work.waitForTaskList();
       const localTitle = `Pending joiner task ${folder}`;
       await work.addTask(localTitle);
-      await waitForStatePersistence(joining.page);
       await keepSyncManual(joining.page);
+      await waitForStatePersistence(joining.page);
       let legacyReads = 0;
       let appWrites = 0;
       // Every write into the folder, not only to the routed file: a v3 file or
@@ -194,12 +201,13 @@ test.describe('@webdav a late snapshot-only v2 file is loaded before uploading',
         joining.page.locator('task').filter({ hasText: localTitle }),
       ).toBeVisible();
 
-      // A restart drops the staged download and the cycle cache. The startup
-      // sync must still load the seed and ask before anything is uploaded,
+      // A restart drops the staged download and the cycle cache. The saved
+      // manual-only setting skips the startup sync, so the first sync after the
+      // restart must still load the seed and ask before anything is uploaded,
       // because this client never applied the seed's revision.
       await joining.page.reload();
       await work.waitForTaskList();
-      await cancelSyncConflict(joining.page, sync);
+      await expectNextSyncToAskFirst(joining.page, sync);
       await expect(
         joining.page.locator('task').filter({ hasText: localTitle }),
       ).toBeVisible();
