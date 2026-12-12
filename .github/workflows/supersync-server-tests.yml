@@ -111,3 +111,29 @@ jobs:
         env:
           DATABASE_URL: postgresql://supersync:superpassword@localhost:5432/supersync_db
         run: npm run test:integration:postgres
+
+  # Starts packages/super-sync-server/self-host/compose.yaml from an empty
+  # environment with an image built from this checkout: health through Caddy,
+  # generated secrets reused across restart and down/up, lost-password guard.
+  selfhost-compose-smoke:
+    name: Self-host Compose Smoke Test
+    # PRs and manual runs only: when supersync-docker.yml calls this workflow as the
+    # `latest` gate (event: push), a cold image build would only slow the release.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          persist-credentials: false
+      - name: Build SuperSync image
+        run: docker build -f packages/super-sync-server/Dockerfile -t supersync:smoke --build-arg VCS_REF=smoke .
+      - name: Run self-host stack smoke test
+        env:
+          SUPERSYNC_IMAGE: supersync:smoke
+          # AWS's mirrors of the Docker Official Images: Docker Hub's anonymous
+          # pull limit on shared runner IPs (see the postgres service above).
+          POSTGRES_IMAGE: public.ecr.aws/docker/library/postgres:16-alpine
+          CADDY_IMAGE: public.ecr.aws/docker/library/caddy:2.11-alpine
+        run: packages/super-sync-server/self-host/smoke-test.sh

@@ -1,5 +1,6 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { computeOpStorageBytes } from '../src/sync/sync.const';
+import { ensureDatabasePassword } from '../src/runtime-secrets';
 
 // One backfill iteration is 2 round trips (findMany + UPDATE ... FROM (VALUES ...))
 // per BATCH_SIZE rows. The UPDATE is N primary-key lookups joined to a small VALUES
@@ -13,6 +14,8 @@ const DEFAULT_BATCH_SIZE = 500;
 const MAX_BATCH_SIZE = 1000;
 const USER_PAGE_SIZE = 1000;
 
+// DATABASE_PASSWORD_FILE (self-host stack); a no-op without it.
+ensureDatabasePassword(process.env);
 const prisma = new PrismaClient();
 
 const parseBatchSize = (): number => {
