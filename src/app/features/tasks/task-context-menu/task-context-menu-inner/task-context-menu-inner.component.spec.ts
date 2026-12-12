@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core
 import { signal, WritableSignal } from '@angular/core';
 import { TaskService } from '../../task.service';
 import { TaskArchiveOrchestratorService } from '../../task-archive-orchestrator.service';
+import { TaskOrderingService } from '../../task-ordering.service';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { TaskRepeatCfgService } from '../../../task-repeat-cfg/task-repeat-cfg.service';
 import { MatDialog } from '@angular/material/dialog';
@@ -66,6 +67,7 @@ describe('TaskContextMenuInnerComponent', () => {
   let fixture: ComponentFixture<TaskContextMenuInnerComponent>;
   let taskService: jasmine.SpyObj<TaskService>;
   let taskArchiveOrchestrator: jasmine.SpyObj<TaskArchiveOrchestratorService>;
+  let taskOrderingService: jasmine.SpyObj<TaskOrderingService>;
   let taskDuplicateService: jasmine.SpyObj<TaskDuplicateService>;
   let addSubtaskInputService: jasmine.SpyObj<AddSubtaskInputService>;
   let store: MockStore;
@@ -83,6 +85,8 @@ describe('TaskContextMenuInnerComponent', () => {
       'getTasksWithSubTasksByRepeatCfgId$',
       'update',
       'setCurrentId',
+    ]);
+    taskOrderingService = jasmine.createSpyObj('TaskOrderingService', [
       'moveToTop',
       'moveToBottom',
       'updateTags',
@@ -112,6 +116,7 @@ describe('TaskContextMenuInnerComponent', () => {
         provideMockStore(),
         { provide: TaskService, useValue: taskService },
         { provide: TaskArchiveOrchestratorService, useValue: taskArchiveOrchestrator },
+        { provide: TaskOrderingService, useValue: taskOrderingService },
         { provide: TaskDuplicateService, useValue: taskDuplicateService },
         { provide: AddSubtaskInputService, useValue: addSubtaskInputService },
         { provide: FocusModeService, useValue: focusModeService },
@@ -834,13 +839,21 @@ describe('TaskContextMenuInnerComponent', () => {
         .find((el) => el.textContent?.includes(T.F.TASK.CMP.MOVE_TO_TOP))!
         .click();
       flush();
-      expect(taskService.moveToTop).toHaveBeenCalledWith('task-1', undefined, false);
+      expect(taskOrderingService.moveToTop).toHaveBeenCalledWith(
+        'task-1',
+        undefined,
+        false,
+      );
 
       openReorder()
         .find((el) => el.textContent?.includes(T.F.TASK.CMP.MOVE_TO_BOTTOM))!
         .click();
       flush();
-      expect(taskService.moveToBottom).toHaveBeenCalledWith('task-1', undefined, false);
+      expect(taskOrderingService.moveToBottom).toHaveBeenCalledWith(
+        'task-1',
+        undefined,
+        false,
+      );
       closeMenus();
     }));
 
