@@ -23,6 +23,9 @@ It needs no email server.
   - a domain whose DNS points at the host, with ports 80 and 443 reachable from the internet, or
   - a name on your home network, such as `nas.lan`.
 
+A name that looks public but has no public DNS record, such as `fritz.box` or a `*.ts.net` name, never gets a Let's Encrypt certificate.
+For such a name, also add `SUPERSYNC_TLS=internal` to `.env` in step 3, so the server uses its own certificate authority.
+
 Use a name, not an IP address: sign-in uses passkeys, and browsers never offer them on an IP address.
 
 ## Start the server
@@ -48,6 +51,10 @@ Run these commands on the host:
    echo SUPERSYNC_DOMAIN=sync.example.com > .env
    ```
 
+   Choose the name for good: changing `SUPERSYNC_DOMAIN` later makes existing passkeys unusable.
+   On a LAN name, it also creates a new root certificate that every device must trust again.
+   To run releases instead of the development branch, also add `SUPERSYNC_IMAGE` now, as described in [Pin a release](#pin-a-release).
+
 4. Start the stack:
 
    ```bash
@@ -68,9 +75,10 @@ Run these commands on the host:
 Skip this section for a public domain.
 On a LAN name, do this once on each device, including the one you use to create the owner account:
 
-1. Open `http://<your LAN name>/ca`.
-2. Compare the fingerprint on the page with the one in `docker compose logs caddy`.
-3. Download the certificate and trust it, following the steps on the page for your system.
+1. Open `http://<your LAN name>/ca` and download the certificate.
+2. Compare the fingerprint your device shows for the downloaded file with the one in `docker compose logs caddy`.
+   The page itself is not protected, so a fingerprint on the page proves nothing.
+3. Trust the certificate, following the steps on the page for your system.
 
 For the per-system steps and other ports, see [HTTPS certificates](https://github.com/super-productivity/super-productivity/blob/master/packages/super-sync-server/README.md#https-certificates) in the server README.
 
@@ -122,7 +130,7 @@ Use one of its proxy recipes: your proxy must keep query strings out of its logs
 ## Pin a release
 
 The file runs `supersync:latest`, which follows the development branch.
-To run releases instead, add the image to `.env`:
+To run releases instead, decide before the first `docker compose up` and add the image to `.env` in step 3:
 
 ```bash
 SUPERSYNC_IMAGE=ghcr.io/super-productivity/supersync:stable
@@ -131,11 +139,11 @@ SUPERSYNC_IMAGE=ghcr.io/super-productivity/supersync:stable
 `stable` follows the newest release.
 For one fixed release, use `supersync:vX.Y.Z`.
 For the web app of that release at `https://<your hostname>/app/`, use `supersync:vX.Y.Z-bundle`.
-Then apply it:
+Both need the first release after v20.3.2 or later, and `-bundle` images do not exist before it.
+Older images cannot run this Compose file and stop with `JWT_SECRET environment variable is required`.
 
-```bash
-docker compose pull && docker compose up -d
-```
+Never switch an existing install from `latest` to an older release.
+`latest` has already applied the development branch's database migrations, which older server code does not expect.
 
 ## Update and back up
 

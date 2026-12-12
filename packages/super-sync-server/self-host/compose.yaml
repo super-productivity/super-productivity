@@ -6,8 +6,10 @@
 #
 # Without SUPERSYNC_DOMAIN the server answers on https://localhost only, which
 # is enough to try it out. A public domain gets a Let's Encrypt certificate; a
-# home-network name or IP address (nas.lan, 192.168.1.20) gets one from this
+# private name or IP address (nas.lan, 192.168.1.20) gets one from this
 # server's own CA, whose root each device trusts once via http://<domain>/ca.
+# For a public-looking name without a public DNS record (fritz.box, *.ts.net),
+# set SUPERSYNC_TLS=internal to use the own CA too.
 # Settings can also go in a `.env` file next to this one. Requires a current
 # Docker Compose v2 (tested with 5.7.1) and a 64-bit host (amd64 or arm64;
 # 32-bit Raspberry Pi OS is not supported). Already running a reverse proxy on
@@ -16,7 +18,7 @@
 # Without SMTP_HOST the server is a private install: its log prints a one-time
 # owner setup code (`docker compose logs supersync`) and the owner invites
 # everyone else. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and SMTP_FROM for
-# email sign-up instead.
+# email sign-up instead, and ALLOWED_EMAILS, or anyone may register.
 #
 # Secrets are generated on first start and kept in the stack's volumes:
 # - the Postgres password in `db-secrets` (written by the one-shot `secrets`
@@ -343,9 +345,9 @@ services:
 
         public_url=$${SUPERSYNC_PUBLIC_URL%/}
 
-        # Same proxy, header and log-redaction rules as ../Caddyfile (the
-        # WebSocket JWT travels in `?token=`, so logged query strings are
-        # replaced). Written here rather than as a Compose config, because
+        # Same proxy, header and log-redaction rules as ../Caddyfile (released
+        # clients send the WebSocket JWT in `?token=`, current ones a 30-second
+        # single-use `?ticket=`, so logged query strings are replaced). Written here rather than as a Compose config, because
         # Compose recreates a container when its command changes, but not when a
         # config's content does. The @...@ markers are filled in below, so the
         # file also works for `caddy reload` and `caddy adapt`.

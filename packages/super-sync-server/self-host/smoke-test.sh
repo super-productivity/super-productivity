@@ -116,6 +116,10 @@ mode="$(compose exec -T supersync stat -c '%a' /app/data/jwt-secret)"
 # Only the configured container environment: the server process sets it in memory.
 compose exec -T supersync sh -c 'test -z "$JWT_SECRET"' ||
   fail "JWT_SECRET must not be in the container's configured environment"
+# Its directory is 0700 for the postgres user, so existence is checked as that
+# user; `test ! -r` alone would also pass for a missing file.
+compose exec -T -u postgres postgres test -r /run/supersync-secrets/postgres/db-password ||
+  fail "the postgres copy of the password is missing"
 compose exec -T supersync sh -c 'test ! -r /run/supersync-secrets/postgres/db-password' ||
   fail "supersync can read the postgres copy of the password"
 
@@ -134,8 +138,18 @@ echo "==> Caddy redacts query strings in its logs"
 # The inline Caddyfile duplicates ../Caddyfile's filters and could drift from it.
 curl -sSk --noproxy '*' -o /dev/null "https://localhost:$HTTPS_PORT/health?token=smoke-redaction-probe" ||
   fail "request through Caddy failed"
-sleep 1
-caddy_logs="$(compose logs caddy 2>&1)"
+# The redacted entry must appear: absence of the token alone would also pass
+# if Caddy stopped logging requests.
+redacted=
+for _ in $(seq 1 10); do
+  caddy_logs="$(compose logs caddy 2>&1)"
+  if grep -qF '/health?REDACTED' <<<"$caddy_logs"; then
+    redacted=1
+    break
+  fi
+  sleep 1
+done
+[ -n "$redacted" ] || fail "Caddy did not log the probe request as /health?REDACTED"
 if grep -q 'smoke-redaction-probe' <<<"$caddy_logs"; then
   fail "Caddy logged a query string"
 fi
