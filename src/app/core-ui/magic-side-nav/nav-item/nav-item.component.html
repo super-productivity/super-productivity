@@ -59,6 +59,9 @@
   <button
     #folderBtn
     class="nav-link"
+    [class.has-tasks]="
+      !expanded() && nrOfOpenTasksInFolder() > 0 && !isHideNavTaskCount()
+    "
     mat-menu-item
     [attr.aria-expanded]="expanded()"
     [attr.aria-controls]="ariaControls()"
@@ -77,6 +80,10 @@
       </span>
     }
   </button>
+
+  @if (!expanded() && nrOfOpenTasksInFolder() > 0 && !isHideNavTaskCount()) {
+    <div class="task-count">{{ nrOfOpenTasksInFolder() }}</div>
+  }
 
   <button
     #folderSettingsBtn
