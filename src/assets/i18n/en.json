@@ -2864,6 +2864,7 @@
       "TITLE": "Keyboard Shortcuts",
       "TOGGLE_BACKLOG": "Show/hide project backlog",
       "TOGGLE_ISSUE_PANEL": "Show/hide issue provider panel",
+      "TOGGLE_SCHEDULE_DAY_PANEL": "Show/hide schedule panel",
       "TOGGLE_PLAY": "Start/stop time tracking for task",
       "TOGGLE_SIDE_NAV": "Focus sidenav",
       "TOGGLE_SIDE_NAV_MODE": "Toggle sidebar compact/full mode",
