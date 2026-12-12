@@ -9,9 +9,9 @@ import * as path from 'path';
 import {
   addWebAppCspHook,
   addWebAppRedirect,
+  getRateLimitConfig,
   getServerHelmetConfig,
   isWebAppRequest,
-  RATE_LIMIT_CONFIG,
   WEB_APP_CSP,
 } from '../src/server';
 
@@ -31,8 +31,8 @@ describe('bundled web app serving', () => {
 
     app = Fastify();
     await app.register(helmet, getServerHelmetConfig('https://sync.example.com'));
-    addWebAppCspHook(app);
-    await app.register(rateLimit, { ...RATE_LIMIT_CONFIG, max: 3 });
+    addWebAppCspHook(app, publicDir);
+    await app.register(rateLimit, { ...getRateLimitConfig(publicDir), max: 3 });
     await app.register(fastifyStatic, { root: publicDir, prefix: '/' });
     addWebAppRedirect(app, publicDir);
     app.post('/api/login', async () => ({ ok: true }));
@@ -69,6 +69,29 @@ describe('bundled web app serving', () => {
     addWebAppRedirect(bare, emptyDir);
     await bare.ready();
     expect((await bare.inject({ method: 'GET', url: '/app' })).statusCode).toBe(404);
+    await bare.close();
+    fs.rmSync(emptyDir, { recursive: true, force: true });
+  });
+
+  it('exempts and relaxes nothing under /app/ when the image has no web app', async () => {
+    // The hosted image: /app/ is an ordinary (404) path, rate-limited and strict.
+    const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'supersync-noapp-'));
+    const bare = Fastify();
+    await bare.register(helmet, getServerHelmetConfig('https://sync.example.com'));
+    addWebAppCspHook(bare, emptyDir);
+    await bare.register(rateLimit, { ...getRateLimitConfig(emptyDir), max: 3 });
+    await bare.register(fastifyStatic, { root: emptyDir, prefix: '/' });
+    await bare.ready();
+    const codes: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      const res = await bare.inject({ method: 'GET', url: '/app/main.js' });
+      codes.push(res.statusCode);
+      if (res.statusCode === 404) {
+        expect(res.headers['content-security-policy']).toContain("script-src 'self'");
+        expect(res.headers['cross-origin-opener-policy']).toBe('same-origin');
+      }
+    }
+    expect(codes).toContain(429);
     await bare.close();
     fs.rmSync(emptyDir, { recursive: true, force: true });
   });
