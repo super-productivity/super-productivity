@@ -15,28 +15,31 @@ import { WorkStartEnd } from '../../work-context/work-context.model';
 import { formatDayStr } from '../../../util/format-day-str';
 import { sortWorklogEntriesAlphabetically } from './sort-worklog-entries';
 
-// Provides defaults to display tasks without time spent on them. Such a task is
-// placed on its done/created day; a day after `todayStr` is skipped, because a
-// recurring task whose first occurrence lies ahead gets that day as `created`
-// and would otherwise show up as worked in the future.
+// Provides defaults to display tasks without time spent on them: a subtask goes
+// on its parent's first tracked day, any other task on its done or created day.
+// That last fallback is skipped after `todayStr`, because a recurring task whose
+// first occurrence lies ahead gets that day as `created`, which would otherwise
+// show up as a worked day in the future.
 const _getTimeSpentOnDay = (
   entities: Dictionary<Task>,
   task: Task,
-  todayStr?: string,
+  todayStr: string,
 ): { [key: string]: number } => {
-  // Tag-specific worklogs can include a subtask without its differently tagged parent.
-  const parent = task.parentId ? entities[task.parentId] : undefined;
   const isTimeSpentTracked =
     task.timeSpentOnDay && !!Object.keys(task.timeSpentOnDay).length;
   if (isTimeSpentTracked) {
     return task.timeSpentOnDay;
   }
-  const fallbackDate = parent
-    ? parent.timeSpentOnDay &&
-      (Object.keys(parent.timeSpentOnDay)[0] ||
-        getDbDateStr(parent.doneOn || parent.created))
-    : getDbDateStr(task.doneOn || task.created);
-  return todayStr && fallbackDate > todayStr ? {} : { [fallbackDate]: 1 };
+  // Tag-specific worklogs can include a subtask without its differently tagged parent.
+  const parent = task.parentId ? entities[task.parentId] : undefined;
+  const parentTrackedDay =
+    parent?.timeSpentOnDay && Object.keys(parent.timeSpentOnDay)[0];
+  if (parentTrackedDay) {
+    return { [parentTrackedDay]: 1 };
+  }
+  const dated = parent || task;
+  const fallbackDay = getDbDateStr(dated.doneOn || dated.created);
+  return fallbackDay > todayStr ? {} : { [fallbackDay]: 1 };
 };
 
 export const mapArchiveToWorklog = (
@@ -45,7 +48,8 @@ export const mapArchiveToWorklog = (
   startEnd: { workStart: WorkStartEnd; workEnd: WorkStartEnd },
   firstDayOfWeek: number = 1,
   locale: string,
-  todayStr?: string,
+  // Calendar today (YYYY-MM-DD): untracked tasks are not placed after it.
+  todayStr: string,
 ): { worklog: Worklog; totalTimeSpent: number } => {
   const entities = taskState.entities;
   const noRestoreIdSet = new Set(noRestoreIds);

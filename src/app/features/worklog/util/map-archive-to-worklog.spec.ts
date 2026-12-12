@@ -47,6 +47,7 @@ describe('mapArchiveToWorklog', () => {
       { workStart: {}, workEnd: {} },
       1,
       'en-US',
+      '9999-12-31',
     );
     expect(
       worklog[2026].ent[10].ent[21].logEntries.map((entry) => entry.task.id),
@@ -82,6 +83,20 @@ describe('mapArchiveToWorklog', () => {
         projectId: 'INBOX_PROJECT',
         timeSpentOnDay: { '2026-12-11': 600000 },
       },
+      {
+        ...DEFAULT_TASK,
+        id: 'trackedAhead',
+        projectId: 'INBOX_PROJECT',
+        subTaskIds: ['trackedAheadSub'],
+        timeSpentOnDay: { '2026-12-14': 60000 },
+      },
+      {
+        ...DEFAULT_TASK,
+        id: 'trackedAheadSub',
+        projectId: 'INBOX_PROJECT',
+        parentId: 'trackedAhead',
+        created: new Date(2026, 11, 1, 12).getTime(),
+      },
     ]);
     const { worklog, totalTimeSpent } = mapArchiveToWorklog(
       state,
@@ -99,28 +114,12 @@ describe('mapArchiveToWorklog', () => {
     expect(worklog[2026].ent[12].ent[12].logEntries.map((e) => e.task.id)).toEqual([
       'createdToday',
     ]);
-    expect(totalTimeSpent).toBe(600001);
-  });
-
-  it('places untracked future tasks when no today cutoff is given', () => {
-    const state = fakeTaskStateFromArray([
-      {
-        ...DEFAULT_TASK,
-        id: 'futureRepeat',
-        projectId: 'INBOX_PROJECT',
-        created: new Date(2027, 0, 4, 12).getTime(),
-      },
+    // Tracked time is never cut off, so the parent's subtask stays with it.
+    expect(worklog[2026].ent[12].ent[14].logEntries.map((e) => e.task.id)).toEqual([
+      'trackedAhead',
+      'trackedAheadSub',
     ]);
-    const { worklog } = mapArchiveToWorklog(
-      state,
-      [],
-      { workStart: {}, workEnd: {} },
-      1,
-      'en-US',
-    );
-    expect(worklog[2027].ent[1].ent[4].logEntries.map((e) => e.task.id)).toEqual([
-      'futureRepeat',
-    ]);
+    expect(totalTimeSpent).toBe(600002);
   });
 
   it('should preserve restore flags for every day of active and archived tasks', () => {
@@ -142,6 +141,7 @@ describe('mapArchiveToWorklog', () => {
       { workStart: {}, workEnd: {} },
       1,
       'en-US',
+      '9999-12-31',
     );
 
     expect(totalTimeSpent).toBe(6000);
@@ -173,7 +173,7 @@ describe('mapArchiveToWorklog', () => {
       },
     ]);
 
-    const r = mapArchiveToWorklog(ts, [], START_END_ALL, 1, 'en-US');
+    const r = mapArchiveToWorklog(ts, [], START_END_ALL, 1, 'en-US', '9999-12-31');
     const w: Worklog = r.worklog;
 
     expect(r.totalTimeSpent).toBe(13332);
@@ -231,7 +231,7 @@ describe('mapArchiveToWorklog', () => {
       },
     ]);
 
-    const r = mapArchiveToWorklog(ts, [], START_END_ALL, 1, 'en-US');
+    const r = mapArchiveToWorklog(ts, [], START_END_ALL, 1, 'en-US', '9999-12-31');
     const w: Worklog = r.worklog;
 
     expect(r.totalTimeSpent).toBe(13332);
@@ -303,7 +303,7 @@ describe('mapArchiveToWorklog', () => {
       },
     ]);
 
-    const r = mapArchiveToWorklog(ts, [], START_END_ALL, 1, 'en-US');
+    const r = mapArchiveToWorklog(ts, [], START_END_ALL, 1, 'en-US', '9999-12-31');
     const w: Worklog = r.worklog;
 
     expect(r.totalTimeSpent).toBe(13333);
@@ -382,7 +382,7 @@ describe('mapArchiveToWorklog', () => {
       },
     ]);
 
-    const r = mapArchiveToWorklog(ts, [], START_END_ALL, 1, 'en-US');
+    const r = mapArchiveToWorklog(ts, [], START_END_ALL, 1, 'en-US', '9999-12-31');
     const w: Worklog = r.worklog;
 
     expect(r.totalTimeSpent).toBe(21366);
@@ -473,7 +473,7 @@ describe('mapArchiveToWorklog', () => {
       },
     ]);
 
-    const r = mapArchiveToWorklog(ts, [], START_END_ALL, 1, 'en-US');
+    const r = mapArchiveToWorklog(ts, [], START_END_ALL, 1, 'en-US', '9999-12-31');
     const w: Worklog = r.worklog;
 
     expect(r.totalTimeSpent).toBe(21366);
@@ -518,6 +518,7 @@ describe('mapArchiveToWorklog weeks crossing a month boundary (#9950)', () => {
       { workStart: {}, workEnd: {} },
       firstDayOfWeek,
       'en-US',
+      '9999-12-31',
     ).worklog;
 
   it('should show the whole week in every month it has worked days in', () => {
@@ -597,7 +598,14 @@ describe('mapArchiveToWorklog weeks with malformed day keys', () => {
       },
     ]);
 
-    const w = mapArchiveToWorklog(ts, [], START_END_ALL, 1, 'en-US').worklog;
+    const w = mapArchiveToWorklog(
+      ts,
+      [],
+      START_END_ALL,
+      1,
+      'en-US',
+      '9999-12-31',
+    ).worklog;
 
     expect(w[2026].ent[9].weeks.map((wk) => wk.weekNr)).toEqual([36]);
     expect(w[2026].ent[9].weeks[0].timeSpent).toBe(2000);
