@@ -254,8 +254,8 @@
   min-width: 0;
   align-items: center;
   gap: var(--s-half);
-  // the panel's row height, so the first link centers on the row icon
-  min-height: 44px;
+  // hook for hosts whose row icon sits on a taller line (task detail panel)
+  min-height: var(--task-attachment-row-min-height, 40px);
 }
 
 .row:has(img) {

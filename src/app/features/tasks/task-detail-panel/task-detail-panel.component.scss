@@ -161,6 +161,11 @@ issue-sync-state {
   margin-bottom: 0;
 }
 
+// the panel's row height, so the first link centers on the row icon
+task-attachment-list {
+  --task-attachment-row-min-height: 44px;
+}
+
 // Subtasks read as a compact checklist in the value column: no hairlines or
 // extra row padding, and the checkbox glyph (not its 40px hit area) lines up
 // with the other rows' values.
