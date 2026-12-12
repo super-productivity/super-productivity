@@ -195,6 +195,55 @@ body.isDarkTheme {
   }
 }
 
+// Opt-in via `<mat-tab-group class="mat-tabs-page">` for a page's own tab
+// strip (Settings, Daily Summary), so every page's tabs look the same: one
+// divider under the strip and a tinted, top-rounded selected tab. Pair it with
+// `mat-align-tabs="center" [mat-stretch-tabs]="false"` on the group.
+.mat-mdc-tab-group.mat-tabs-page {
+  --mat-tab-header-inactive-label-text-color: var(--text-color-less-intense);
+
+  > .mat-mdc-tab-header {
+    border-bottom: 1px solid var(--divider-color);
+    margin-bottom: var(--s2);
+  }
+
+  > .mat-mdc-tab-header .mat-mdc-tab {
+    min-width: 0;
+    padding: 0 calc(var(--s) * 1.5);
+    border-radius: var(--card-border-radius) var(--card-border-radius) 0 0;
+    transition: background-color var(--transition-fast);
+    user-select: none;
+
+    &.mdc-tab--active {
+      background-color: var(--state-selected);
+    }
+  }
+
+  // Multi-line wrapped tab labels (e.g. Settings below 640px): auto height lets
+  // a 3-line translation grow the strip instead of clipping, and top alignment
+  // keeps icons on one row when only some labels grow.
+  &.mat-tabs-wrap-sm > .mat-mdc-tab-header .mat-mdc-tab {
+    @container main-content (max-width: 639px) {
+      --mat-tab-container-height: auto;
+      padding: var(--s-half);
+      align-items: flex-start;
+    }
+  }
+}
+
+// Opt-in via `<mat-tab-group class="mat-tabs-overflow-visible">` for tabs whose
+// content holds form controls inside a scrolling page. Material's tab body
+// containers default to overflow: auto/hidden, which makes the browser's
+// focus-scrolling treat them as scroll boundaries and reset the page's scroll
+// position when a control receives focus.
+.mat-mdc-tab-group.mat-tabs-overflow-visible {
+  .mat-mdc-tab-body-wrapper,
+  .mat-mdc-tab-body-active,
+  .mat-mdc-tab-body-content {
+    overflow: visible !important;
+  }
+}
+
 * {
   --mat-chip-container-shape-radius: 4px !important;
   --mat-chip-elevated-container-color: transparent !important;
