@@ -227,7 +227,13 @@ mac:
   publish:
     - github
   target:
-    #    - zip
+    # Squirrel.Mac requires ZIP payloads as well as the manual-install DMGs.
+    # Match every DMG arch: ARM64 files can filter out universal-only ZIPs.
+    - target: zip
+      arch:
+        - arm64
+        - x64
+        - universal
     - target: dmg
       arch:
         - arm64
