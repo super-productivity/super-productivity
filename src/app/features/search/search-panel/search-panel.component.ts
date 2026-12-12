@@ -1,5 +1,6 @@
 import {
   afterNextRender,
+  AfterRenderRef,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -25,13 +26,17 @@ import { Log } from '../../../core/log';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { NavigateToTaskService } from '../../../core-ui/navigate-to-task/navigate-to-task.service';
 import { isTouchActive } from '../../../util/input-intent';
+import { checkKeyCombo } from '../../../util/check-key-combo';
+import { LongPressDirective } from '../../../ui/longpress/longpress.directive';
+import { GlobalConfigService } from '../../config/global-config.service';
+import { TaskContextMenuComponent } from '../../tasks/task-context-menu/task-context-menu.component';
 import { ShortPlannedAtPipe } from '../../../ui/pipes/short-planned-at.pipe';
 import { LocalDateStrPipe } from '../../../ui/pipes/local-date-str.pipe';
 import { ShortDate2Pipe } from '../../../ui/pipes/short-date2.pipe';
 import { IssueIconPipe } from '../../issue/issue-icon/issue-icon.pipe';
 import { TaskService } from '../../tasks/task.service';
 import { TaskArchiveOrchestratorService } from '../../tasks/task-archive-orchestrator.service';
-import { Task } from '../../tasks/task.model';
+import { Task, TaskWithSubTasks } from '../../tasks/task.model';
 import { DialogViewArchivedTaskComponent } from '../../tasks/dialog-view-archived-task/dialog-view-archived-task.component';
 import { RecentlyDeletedService } from '../../tasks/recently-deleted/recently-deleted.service';
 import { NoteService } from '../../note/note.service';
@@ -67,6 +72,7 @@ export interface SearchItemRow {
   key: string;
   section: SearchSection;
   item: SearchItem;
+  isLiveTask: boolean;
   icon: string;
   title: HighlightSegment[];
   /** The notes around the first match, when the title alone does not match. */
@@ -124,6 +130,13 @@ const toItemRow = (
   key: `${section}:${item.isArchiveTask ? 'a:' : ''}${item.deletedEntry ? 'd:' : ''}${item.id}`,
   section,
   item,
+  isLiveTask: !(
+    item.isArchiveTask ||
+    item.deletedEntry ||
+    item.isNote ||
+    item.isProject ||
+    item.isTag
+  ),
   icon: getItemIcon(item),
   title: highlightMatches(item.title, terms),
   snippet: tier === SEARCH_TIER_ELSEWHERE ? getMatchSnippet(item.body, terms) : null,
@@ -151,6 +164,8 @@ const toItemRow = (
     LocalDateStrPipe,
     ShortDate2Pipe,
     NgTemplateOutlet,
+    LongPressDirective,
+    TaskContextMenuComponent,
   ],
 })
 export class SearchPanelComponent {
@@ -168,6 +183,7 @@ export class SearchPanelComponent {
   private _projectService = inject(ProjectService);
   private _tagService = inject(TagService);
   private _menuTreeService = inject(MenuTreeService);
+  private _globalConfigService = inject(GlobalConfigService);
 
   readonly T = T;
   readonly isXs = this._layoutService.isXs;
@@ -198,6 +214,9 @@ export class SearchPanelComponent {
 
   private readonly _inputEl = viewChild<ElementRef<HTMLInputElement>>('inputEl');
   private readonly _rowEls = viewChildren<ElementRef<HTMLElement>>('rowEl');
+  private readonly _taskContextMenu = viewChild(TaskContextMenuComponent);
+  private _contextMenuOpenRequest?: AfterRenderRef;
+  readonly contextMenuTask = signal<TaskWithSubTasks | null>(null);
   private _isOpeningDetails = false;
 
   private _projectFolderMap$ = toObservable(this._menuTreeService.projectFolderMap);
@@ -346,6 +365,13 @@ export class SearchPanelComponent {
     if (ev.isComposing || ev.keyCode === 229) {
       return;
     }
+    if (this._isContextMenuShortcut(ev)) {
+      const row = this.rows()[this.activeIndex()];
+      if (row?.type === 'item') {
+        this._openTaskContextMenu(row, ev);
+      }
+      return;
+    }
     const input = ev.target as HTMLInputElement;
     if (
       ev.key === 'Backspace' &&
@@ -369,6 +395,75 @@ export class SearchPanelComponent {
         void this.selectRow(row);
       }
     }
+  }
+
+  onResultContextMenu(row: SearchItemRow, ev: MouseEvent): void {
+    if (!row.isLiveTask) return;
+    // Touch opens the menu through the long-press directive.
+    ev.preventDefault();
+    if (!this.isTouch()) {
+      this._openTaskContextMenu(row, ev);
+    }
+  }
+
+  onResultLongPress(row: SearchItemRow, ev: MouseEvent | TouchEvent): void {
+    if ('touches' in ev) {
+      this._openTaskContextMenu(row, ev);
+    }
+  }
+
+  onResultTouchEnd(row: SearchItemRow, ev: TouchEvent): void {
+    // Releasing a long press can synthesize a click on the row or menu backdrop.
+    if (
+      this.contextMenuTask()?.id === row.item.id &&
+      (this._contextMenuOpenRequest || this._taskContextMenu()?.isOpen())
+    ) {
+      ev.preventDefault();
+    }
+  }
+
+  private _isContextMenuShortcut(ev: KeyboardEvent): boolean {
+    const isNativeShortcut =
+      !ev.altKey &&
+      !ev.ctrlKey &&
+      !ev.metaKey &&
+      (ev.shiftKey
+        ? ev.key === 'F10'
+        : ev.key === 'ContextMenu' || ev.key === 'Menu' || ev.code === 'ContextMenu');
+    // Keep ordinary typing (including a plain Q) in the search input.
+    const isPlainTyping = ev.key.length === 1 && !ev.altKey && !ev.ctrlKey && !ev.metaKey;
+    return (
+      isNativeShortcut ||
+      (!isPlainTyping &&
+        !ev.getModifierState('AltGraph') &&
+        checkKeyCombo(ev, this._globalConfigService.cfg()?.keyboard?.taskOpenContextMenu))
+    );
+  }
+
+  private _openTaskContextMenu(
+    row: SearchItemRow,
+    ev: KeyboardEvent | MouseEvent | TouchEvent,
+  ): void {
+    if (!row.isLiveTask) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    this._taskService.getByIdWithSubTaskData$(row.item.id).subscribe((task) => {
+      if (!task || this._dialogRef.getState() !== MatDialogState.OPEN) return;
+
+      this.contextMenuTask.set(task);
+      this._contextMenuOpenRequest?.destroy();
+      this._contextMenuOpenRequest = afterNextRender(
+        () => {
+          this._contextMenuOpenRequest = undefined;
+          this._taskContextMenu()?.open(
+            ev,
+            ev instanceof KeyboardEvent,
+            this._inputEl()?.nativeElement,
+          );
+        },
+        { injector: this._injector },
+      );
+    });
   }
 
   toggleScope(): void {
