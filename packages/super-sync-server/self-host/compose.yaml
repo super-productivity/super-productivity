@@ -10,7 +10,8 @@
 # server's own CA, whose root each device trusts once via http://<domain>/ca.
 # Settings can also go in a `.env` file next to this one. Requires a current
 # Docker Compose v2 (tested with 5.7.1) and a 64-bit host (amd64 or arm64;
-# 32-bit Raspberry Pi OS is not supported).
+# 32-bit Raspberry Pi OS is not supported). Already running a reverse proxy on
+# 80/443? Add compose.own-proxy.yaml (see its header).
 #
 # Without SMTP_HOST the server is a private install: its log prints a one-time
 # owner setup code (`docker compose logs supersync`) and the owner invites
