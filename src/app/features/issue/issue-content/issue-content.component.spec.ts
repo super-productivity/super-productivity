@@ -71,6 +71,7 @@ describe('IssueContentComponent', () => {
             type: 'link',
             linkField: 'links.html',
           },
+          { field: 'labels', label: 'Labels', type: 'list', hideEmpty: true },
         ],
         commentsConfig: {
           authorField: 'user.login',
@@ -125,6 +126,22 @@ describe('IssueContentComponent', () => {
     ).toBe(false);
     expect(titleField.getLink?.(populatedIssue)).toBe('https://example.com/issues/1');
     expect(titleField.getLink?.(emptyIssue)).toBe('');
+  });
+
+  it('renders list values as comma-separated text that survives copying', () => {
+    fixture.componentRef.setInput('issueData', {
+      id: '1',
+      title: 'Labelled',
+      labels: ['bug', { name: 'sync', description: 'Sync area' }],
+    } as unknown as IssueData);
+    fixture.detectChanges();
+
+    const cells: HTMLElement[] = Array.from(
+      fixture.nativeElement.querySelectorAll('.issue-table td'),
+    );
+    const labelsCell = cells[cells.length - 1];
+    expect(labelsCell.textContent?.trim()).toBe('bug, sync');
+    expect(labelsCell.querySelector('[title="Sync area"]')?.textContent).toBe('sync');
   });
 
   it('reads comment author, body, created, and avatar via dotted paths', () => {

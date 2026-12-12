@@ -18,7 +18,6 @@ import { ISSUE_CONTENT_CONFIGS } from './issue-content-configs.const';
 import { TranslatePipe } from '@ngx-translate/core';
 import { MatTableModule } from '@angular/material/table';
 import { MatButtonModule } from '@angular/material/button';
-import { MatChipsModule } from '@angular/material/chips';
 import { MatIconModule } from '@angular/material/icon';
 import { MarkdownModule } from 'ngx-markdown';
 import { AsyncPipe } from '@angular/common';
@@ -45,7 +44,6 @@ import { getByPath, getIssueFieldValue } from './get-by-path.util';
     TranslatePipe,
     MatTableModule,
     MatButtonModule,
-    MatChipsModule,
     MatIconModule,
     MarkdownModule,
     AsyncPipe,

@@ -31,6 +31,7 @@ import {
   map,
   shareReplay,
   skip,
+  startWith,
   switchMap,
 } from 'rxjs/operators';
 import { T } from '../../../t.const';
@@ -47,7 +48,7 @@ import { TaskRepeatCfgService } from '../../task-repeat-cfg/task-repeat-cfg.serv
 import { DialogEditTaskAttachmentComponent } from '../task-attachment/dialog-edit-attachment/dialog-edit-task-attachment.component';
 import { TaskDetailItemComponent } from './task-additional-info-item/task-detail-item.component';
 import { IssueData, IssueProviderJira } from '../../issue/issue.model';
-import { ICAL_TYPE, JIRA_TYPE } from '../../issue/issue.const';
+import { GITHUB_TYPE, ICAL_TYPE, JIRA_TYPE } from '../../issue/issue.const';
 import { HISTORY_STATE, IS_ELECTRON } from '../../../app.constants';
 import {
   findTaskFocusTarget,
@@ -80,7 +81,6 @@ import { MatProgressBar } from '@angular/material/progress-bar';
 import { IssueContentComponent } from '../../issue/issue-content/issue-content.component';
 // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { IssueSyncStateComponent } from '../../issue/issue-sync-state/issue-sync-state.component';
-import { IssueSyncStateService } from '../../issue/two-way-sync/issue-sync-state.service';
 import { InlineMarkdownComponent } from '../../../ui/inline-markdown/inline-markdown.component';
 import { TaskAttachmentListComponent } from '../task-attachment/task-attachment-list/task-attachment-list.component';
 // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
@@ -126,6 +126,7 @@ import {
 } from '@angular/material/menu';
 import { ProjectService } from '../../project/project.service';
 import { DEFAULT_PROJECT_ICON } from '../../project/project.const';
+import { isSingleEmoji } from '../../../util/extract-first-emoji';
 import { MenuTreeService } from '../../menu-tree/menu-tree.service';
 import { TaskMoveToProjectService } from '../task-move-to-project.service';
 import { SelectOptionRowComponent } from '../../../ui/select-option-row/select-option-row.component';
@@ -198,7 +199,6 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   private _taskRepeatCfgService = inject(TaskRepeatCfgService);
   private _matDialog = inject(MatDialog);
   private _store = inject(Store);
-  private readonly _issueSyncState = inject(IssueSyncStateService);
   private _translateService = inject(TranslateService);
   private _destroyRef = inject(DestroyRef);
   private _dateTimeFormatService = inject(DateTimeFormatService);
@@ -337,7 +337,12 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       issueType: task.issueType,
       issueProviderId: task.issueProviderId,
     })),
-    distinctUntilChanged((prev, curr) => prev.issueId === curr.issueId),
+    distinctUntilChanged(
+      (prev, curr) =>
+        prev.issueId === curr.issueId &&
+        prev.issueType === curr.issueType &&
+        prev.issueProviderId === curr.issueProviderId,
+    ),
     switchMap(({ issueId, issueType, issueProviderId }) => {
       if (!issueId || !issueType || !issueProviderId) {
         return of(null);
@@ -348,6 +353,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       }
 
       return this._issueService.getById$(issueType, issueId, issueProviderId).pipe(
+        startWith(null),
         takeUntilDestroyed(this._destroyRef),
         catchError((err) => {
           Log.warn(`Failed to load issue data for ${issueType}#${issueId}`, err);
@@ -360,11 +366,6 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
 
   issueData = toSignal(this._issueData$, {
     initialValue: null as IssueData | null,
-  });
-
-  isIssueDataLoadedForCurrentType = computed(() => {
-    const data = this.issueData();
-    return data !== null;
   });
 
   // Issue attachments
@@ -395,16 +396,28 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     return this.task().attachments || [];
   });
 
-  // Panel expansion computed signals
-  // Open on a sync notice too: a task Plainspace no longer lists has no issue
-  // data to load, and the notice is the reason to look.
-  isExpandedIssuePanel = computed(() => {
-    const taskId = this.task().id;
-    const hasSyncNotice =
-      this._issueSyncState.missingTaskIds().has(taskId) ||
-      this._issueSyncState.failures().has(taskId);
-    return !this.layoutService.isXs() && (!!this.issueData() || hasSyncNotice);
+  readonly issueKey = computed(() => {
+    const { issueType, issueId } = this.task();
+    if (issueType === GITHUB_TYPE && issueId) return '#' + issueId;
+    const issue = this.issueData();
+    return issueType === JIRA_TYPE &&
+      issue &&
+      'key' in issue &&
+      typeof issue.key === 'string'
+      ? issue.key
+      : '';
   });
+
+  readonly displayTitle = computed(() => {
+    const { title } = this.task();
+    const key = this.issueKey();
+    return key && title.startsWith(key + ' ') ? title.slice(key.length + 1) : undefined;
+  });
+
+  readonly subtasksExpanded = signal(false);
+  readonly isSubtaskListCollapsed = computed(
+    () => !!this.task().subTasks?.length && !this.subtasksExpanded(),
+  );
 
   // Task-based computed signals
   isMarkdownChecklist = computed(() => {
@@ -480,6 +493,10 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       ? (this._projectService.list().find((p) => p.id === projectId) ?? null)
       : null;
   });
+
+  // The icon the side nav and the "Move to project" menu show for it.
+  projectIcon = computed(() => this.project()?.icon || DEFAULT_PROJECT_ICON);
+  isProjectEmojiIcon = computed(() => isSingleEmoji(this.projectIcon()));
 
   // Same list as the context menu's "Move to project": every other project.
   moveToProjectList = computed(() => {
@@ -590,6 +607,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       // Don't carry a half-open subtask draft over to the next task (the panel
       // component is reused across tasks, unlike per-row <task> components).
       this.isAddSubtaskInputVisible.set(false);
+      this.subtasksExpanded.set(false);
       // Only auto-focus panel content when focus is already inside the panel,
       // to avoid stealing focus from the main task list during navigation (#6578)
       if (document.activeElement?.closest('task-detail-panel')) {
@@ -832,6 +850,10 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     this.addSubTask();
   }
 
+  toggleSubtasks(): void {
+    this.subtasksExpanded.update((expanded) => !expanded);
+  }
+
   addSubTask(): void {
     const task = this.task();
     // The sub-task section (and thus the inline input) only renders for a
@@ -843,6 +865,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       return;
     }
 
+    this.subtasksExpanded.set(true);
     if (task._hideSubTasksMode === HideSubTasksMode.HideAll) {
       this.taskService.showSubTasks(task.id);
     }

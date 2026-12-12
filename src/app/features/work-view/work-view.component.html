@@ -351,7 +351,13 @@
                         mat-stroked-button
                       >
                         <mat-icon>playlist_add</mat-icon>
-                        {{ T.WW.ADD_MORE | translate }}
+                        <!-- "more" only reads right next to finished tasks. -->
+                        {{
+                          (isAllDone
+                            ? T.WW.ADD_MORE
+                            : T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK
+                          ) | translate
+                        }}
                       </button>
                     </div>
                   }

@@ -222,6 +222,42 @@ body.isDarkTheme {
   }
 }
 
+// Chips that read as inline values rather than outlined chips (the tags row in
+// the task detail panel): no outline and a compact 28px line. Material has no
+// tokens for chip spacing, so the variant lives here. Opt in with the class on
+// the chip set or an ancestor.
+.chip-set-inline {
+  // beats the `*` rule above
+  &,
+  & * {
+    --mat-chip-outline-width: 0 !important;
+  }
+
+  .mat-mdc-chip-set.mdc-evolution-chip-set .mdc-evolution-chip-set__chips {
+    margin-inline: 0;
+  }
+
+  .mat-mdc-chip-set .mat-mdc-standard-chip.mdc-evolution-chip {
+    --mat-chip-container-height: 24px;
+    margin: var(--s-quarter) 0;
+  }
+
+  .mat-mdc-chip-set
+    .mat-mdc-standard-chip.mdc-evolution-chip--with-trailing-action
+    .mdc-evolution-chip__action--primary {
+    padding-inline-start: var(--s-half);
+  }
+}
+
+// Mouse users only see the remove icon on hover, so its reserved slot is what
+// separates the chips; trim it. Touch keeps Material's wider tap target.
+.isMousePrimary
+  .chip-set-inline
+  .mat-mdc-standard-chip.mdc-evolution-chip--with-trailing-action
+  .mat-mdc-chip-remove {
+  padding-inline: var(--s-half);
+}
+
 .mat-drawer.mat-drawer-side {
   // should be below notes panel
   z-index: 1 !important;

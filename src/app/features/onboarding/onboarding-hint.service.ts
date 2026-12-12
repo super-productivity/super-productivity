@@ -243,13 +243,16 @@ export class OnboardingHintService {
   }
 
   /**
-   * On phones the composer covers the task list; close it after the first real
-   * task so the swipe tips next to it become visible. Later tasks keep it open.
+   * The composer and its backdrop cover the task list; close it after the first
+   * real task so the user sees it land, next to its tip. Only when a tip follows
+   * (a first task created elsewhere ends guidance); later tasks keep it open
+   * for rapid adding.
    */
   shouldAutoCloseFirstTaskComposer(taskId: string): boolean {
+    const phase = this._phase();
     if (
       this._isFirstTaskComposerAutoCloseUsed ||
-      this._phase() !== 'task-swipe-left' ||
+      (phase !== 'task-swipe-left' && phase !== 'today-and-inbox') ||
       this.firstTaskId() !== taskId
     ) {
       return false;
