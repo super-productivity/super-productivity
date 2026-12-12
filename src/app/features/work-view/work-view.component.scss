@@ -303,6 +303,64 @@ finish-day-btn,
   }
 }
 
+.empty-today {
+  padding-top: var(--s7);
+  text-wrap: balance;
+
+  > mat-icon {
+    width: var(--s8);
+    height: var(--s8);
+    line-height: var(--s8);
+    font-size: var(--s4);
+    color: var(--color-warning);
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    border-radius: var(--radius-pill);
+  }
+
+  h2 {
+    margin: var(--s2) 0 var(--s);
+    font-size: var(--font-size-2xl);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--line-height-snug);
+  }
+
+  p {
+    margin: 0;
+    color: var(--text-color);
+  }
+
+  @media (max-height: 520px) {
+    > mat-icon {
+      display: none;
+    }
+  }
+}
+
+// Keep the action clear of the onboarding tip above the phone navigation.
+@media (width < $layout-xs) and (height < $layout-xs) {
+  .work-view-header:empty:has(+ .task-list-wrapper .empty-today) {
+    min-height: 0;
+  }
+
+  .empty-today {
+    padding-top: 0;
+  }
+}
+
+@media (width < $layout-xs) and (height <= $layout-xxs) {
+  .no-tasks-illu-wrapper.empty-today {
+    margin-bottom: var(--s);
+
+    h2 {
+      margin-top: 0;
+    }
+
+    p {
+      display: none;
+    }
+  }
+}
+
 .no-tasks-illu-wrapper {
   position: relative;
   margin-bottom: var(--s4);

@@ -117,6 +117,7 @@ import { Store } from '@ngrx/store';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { TODAY_TAG } from '../tag/tag.const';
 import { getEmptyStateHint } from './get-empty-state-hint';
+import { OnboardingHintService } from '../onboarding/onboarding-hint.service';
 import { LS } from '../../core/persistence/storage-keys.const';
 import { FinishDayBtnComponent } from './finish-day-btn/finish-day-btn.component';
 import { ScheduledDateGroupPipe } from '../../ui/pipes/scheduled-date-group.pipe';
@@ -203,6 +204,7 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
     this.takeABreakService.timeWorkingWithoutABreak$,
   );
   layoutService = inject(LayoutService);
+  readonly isAwaitingFirstTask = inject(OnboardingHintService).isAwaitingFirstTask;
   sectionService = inject(SectionService);
   customizerService = inject(TaskViewCustomizerService);
   workContextService = inject(WorkContextService);

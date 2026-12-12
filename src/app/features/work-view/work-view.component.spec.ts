@@ -21,6 +21,7 @@ import { TranslatePipe, provideTranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, Observable, of, Subject } from 'rxjs';
 
 import { WorkViewComponent } from './work-view.component';
+import { OnboardingHintService } from '../onboarding/onboarding-hint.service';
 import type { TaskAddEvent } from '../tasks/add-task-bar/add-task-bar.component';
 import { TaskService } from '../tasks/task.service';
 import { TaskArchiveOrchestratorService } from '../tasks/task-archive-orchestrator.service';
@@ -110,6 +111,7 @@ const activeContext = { id: 'ctx' };
 const configureWorkViewTestBed = (
   overrides: {
     taskService?: ServiceStub;
+    onboardingHintService?: ServiceStub;
     taskArchiveOrchestrator?: ServiceStub;
     customizerService?: ServiceStub;
     sectionService?: ServiceStub;
@@ -117,6 +119,7 @@ const configureWorkViewTestBed = (
     queryParams$?: Observable<Record<string, string>>;
     /** Drives `isOnTodayList()`, which gates the Overdue/Later Today panels. */
     isTodayList?: boolean;
+    hasTasksToWorkOn?: boolean;
     /** Plugin id embedded in the work-view body; replaces the whole task list. */
     embedPluginId?: string | null;
     /** What "move done to archive" sweeps; may exceed the rendered Done list. */
@@ -138,11 +141,15 @@ const configureWorkViewTestBed = (
     isTodayList$: of(overrides.isTodayList ?? false),
     activeWorkContextId$: of('ctx'),
     activeWorkContextTypeAndId$: of({ activeType: 'PROJECT', activeId: 'ctx' }),
-    activeWorkContext$: of({ id: 'ctx', type: 'PROJECT' }),
+    activeWorkContext$: of(
+      overrides.isTodayList
+        ? { id: TODAY_TAG.id, type: 'TAG' }
+        : { id: 'ctx', type: 'PROJECT' },
+    ),
     isActiveWorkContextProject$: of(true),
     isContextChanging$: of(false),
     isContextChangingWithDelay$: of(false),
-    isHasTasksToWorkOn$: of(true),
+    isHasTasksToWorkOn$: of(overrides.hasTasksToWorkOn ?? true),
     doneTodayArchived$: of(0),
     workingTodayArchived$: of(0),
   };
@@ -158,6 +165,13 @@ const configureWorkViewTestBed = (
       provideTranslateService(),
       provideNoopAnimations(),
       provideMockStore({ initialState: {} }),
+      {
+        provide: OnboardingHintService,
+        useValue: {
+          isAwaitingFirstTask: signal(false),
+          ...overrides.onboardingHintService,
+        },
+      },
       {
         provide: TaskService,
         useValue: {
@@ -1685,6 +1699,47 @@ describe('WorkViewComponent', () => {
   });
 
   describe('emptyStateHint', () => {
+    it('invites a first task only during onboarding and keeps the completed state', async () => {
+      const isAwaitingFirstTask = signal(true);
+      configureWorkViewTestBed({
+        isTodayList: true,
+        hasTasksToWorkOn: false,
+        isTemplateRendered: true,
+        onboardingHintService: { isAwaitingFirstTask },
+      });
+      store = TestBed.inject(MockStore);
+      overrideDefaultSelectors(store);
+      await TestBed.compileComponents();
+      const fixture = TestBed.createComponent(WorkViewComponent);
+      fixture.componentRef.setInput('undoneTasks', []);
+      fixture.componentRef.setInput('doneTasks', []);
+      fixture.componentRef.setInput('backlogTasks', []);
+      fixture.detectChanges();
+      const view: HTMLElement = fixture.nativeElement;
+      expect(view.textContent).toContain(T.WW.EMPTY_TODAY_TITLE);
+      expect(view.textContent).toContain(T.WW.EMPTY_TODAY_HINT);
+      expect(view.textContent).toContain(T.WW.ADD_FIRST_TASK);
+
+      isAwaitingFirstTask.set(false);
+      fixture.detectChanges();
+      expect(view.textContent).not.toContain(T.WW.ADD_FIRST_TASK);
+      expect(view.textContent).toContain(T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK);
+
+      // The parent stays open even though hasTasksToWorkOn() excludes it.
+      const parent = buildTask('parent', [{ ...buildTask('child'), isDone: true }]);
+      fixture.componentRef.setInput('undoneTasks', [parent]);
+      fixture.detectChanges();
+      await fixture.whenRenderingDone();
+      expect(view.textContent).not.toContain(T.WW.EMPTY_TODAY_TITLE);
+
+      fixture.componentRef.setInput('undoneTasks', []);
+      fixture.componentRef.setInput('doneTasks', [buildTask('d1')]);
+      fixture.detectChanges();
+      expect(view.textContent).toContain(T.WW.NO_PLANNED_TASK_ALL_DONE);
+      expect(view.textContent).toContain(T.WW.ADD_MORE);
+      expect(view.textContent).not.toContain(T.WW.EMPTY_TODAY_TITLE);
+    });
+
     const setup = async (
       opts: {
         backlog?: TaskWithSubTasks[];

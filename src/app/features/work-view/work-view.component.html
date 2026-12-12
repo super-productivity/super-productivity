@@ -204,7 +204,11 @@
                 }}
               </p>
             }
-          } @else if (!(workContextService.isHasTasksToWorkOn$ | async)) {
+          } @else if (
+            isOnTodayList()
+              ? !undoneTasks().length
+              : !(workContextService.isHasTasksToWorkOn$ | async)
+          ) {
             <!-- The archived count loads asynchronously (null until then). Wait
                  for it, so headline and hint render once in their final form
                  instead of flashing the "nothing planned" variant first. -->
@@ -215,45 +219,69 @@
                 class="add-more-or-finish"
               >
                 @let isAllDone = hasDoneTasks() || !!doneTodayArchived;
-                <div class="no-tasks-illu-wrapper">
-                  <div class="inline-block-container">
-                    <img
-                      class="show-light-only"
-                      src="assets/illu/horizon.svg"
-                      alt=""
-                    />
-                    <img
-                      class="show-dark-only"
-                      src="assets/illu/horizon-dark.svg"
-                      alt=""
-                    />
+                @let hint = isAllDone ? null : emptyStateHint();
+                @if (isOnTodayList() && hint) {
+                  <div class="no-tasks-illu-wrapper empty-today">
+                    <mat-icon>wb_sunny</mat-icon>
+                    <h2>{{ T.WW.EMPTY_TODAY_TITLE | translate }}</h2>
+                    <p>{{ hint | translate }}</p>
                   </div>
-                  <h2 class="no-tasks-label">
-                    @if (isAllDone) {
-                      {{ T.WW.NO_PLANNED_TASK_ALL_DONE | translate }}
-                    } @else if (isInbox()) {
-                      {{ T.WW.NO_INBOX_TASKS | translate }}
-                    } @else {
-                      {{ T.WW.NO_PLANNED_TASKS | translate }}
-                    }
-                  </h2>
-                </div>
-
-                @if (!isAllDone && emptyStateHint(); as hint) {
-                  <p class="empty-state-hint">{{ hint | translate }}</p>
-                }
-
-                @if (!overdueTasks().length) {
                   <div class="btn-wrapper">
                     <button
+                      mat-flat-button
+                      color="primary"
                       (click)="layoutService.showAddTaskBar()"
-                      color=""
-                      mat-stroked-button
                     >
-                      <mat-icon>playlist_add</mat-icon>
-                      {{ T.WW.ADD_MORE | translate }}
+                      <mat-icon>add</mat-icon>
+                      {{
+                        (isAwaitingFirstTask()
+                          ? T.WW.ADD_FIRST_TASK
+                          : T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK
+                        ) | translate
+                      }}
                     </button>
                   </div>
+                } @else {
+                  <div class="no-tasks-illu-wrapper">
+                    <div class="inline-block-container">
+                      <img
+                        class="show-light-only"
+                        src="assets/illu/horizon.svg"
+                        alt=""
+                      />
+                      <img
+                        class="show-dark-only"
+                        src="assets/illu/horizon-dark.svg"
+                        alt=""
+                      />
+                    </div>
+                    <h2 class="no-tasks-label">
+                      @if (isAllDone) {
+                        {{ T.WW.NO_PLANNED_TASK_ALL_DONE | translate }}
+                      } @else if (isInbox()) {
+                        {{ T.WW.NO_INBOX_TASKS | translate }}
+                      } @else {
+                        {{ T.WW.NO_PLANNED_TASKS | translate }}
+                      }
+                    </h2>
+                  </div>
+
+                  @if (hint) {
+                    <p class="empty-state-hint">{{ hint | translate }}</p>
+                  }
+
+                  @if (!overdueTasks().length) {
+                    <div class="btn-wrapper">
+                      <button
+                        (click)="layoutService.showAddTaskBar()"
+                        color=""
+                        mat-stroked-button
+                      >
+                        <mat-icon>playlist_add</mat-icon>
+                        {{ T.WW.ADD_MORE | translate }}
+                      </button>
+                    </div>
+                  }
                 }
               </div>
             }

@@ -3726,6 +3726,7 @@
     "E_REQUIRED": "This field is required"
   },
   "WW": {
+    "ADD_FIRST_TASK": "Add your first task",
     "ADD_MORE": "Add more",
     "ADD_SCHEDULED_FOR_TOMORROW": "Add tasks planned for tomorrow ({{nr}})",
     "ADD_SECTION_TITLE": "Add Section",
@@ -3735,7 +3736,8 @@
     "EMPTY_HINT_INBOX": "Note anything on your mind here and sort it into projects later. Tasks added without a project land here too.",
     "EMPTY_HINT_PROJECT": "Tasks you add here belong to this project.",
     "EMPTY_HINT_TAG": "Tasks with this tag appear here. Tasks you add here get this tag automatically.",
-    "EMPTY_HINT_TODAY": "Today shows what you plan to do today. Add a task here, or plan one from your Inbox or the Planner.",
+    "EMPTY_TODAY_HINT": "Start with one thing. You can always add more later.",
+    "EMPTY_TODAY_TITLE": "What would you like to get done today?",
     "ESTIMATE_REMAINING": "Estimate remaining:",
     "FINISH_DAY": "Finish Day",
     "FINISH_DAY_TOOLTIP": "Evaluate your day, move all completed tasks to the archive (optionally) and/or plan your next day.",

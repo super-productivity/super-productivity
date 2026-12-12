@@ -5,9 +5,9 @@ import { WorkContextType } from '../work-context/work-context.model';
 import { getEmptyStateHint } from './get-empty-state-hint';
 
 describe('getEmptyStateHint', () => {
-  it('explains Today for the Today tag', () => {
+  it('invites planning a task for the Today tag', () => {
     expect(getEmptyStateHint({ id: TODAY_TAG.id, type: WorkContextType.TAG })).toBe(
-      T.WW.EMPTY_HINT_TODAY,
+      T.WW.EMPTY_TODAY_HINT,
     );
   });
 
