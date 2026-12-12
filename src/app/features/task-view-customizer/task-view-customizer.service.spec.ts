@@ -1154,6 +1154,38 @@ describe('TaskViewCustomizerService', () => {
       ]);
     });
 
+    // #12310: dropping a task into a priority group sets that group's priority.
+    it('emits priority groups with their priority as drop target', async () => {
+      service.setGroup({ type: GROUP_OPTION_TYPE.priority, label: 'Priority' });
+      const sink = collect([
+        { ...mockTasks[0], id: 'low', priority: 'low' },
+        { ...mockTasks[1], id: 'none', priority: null },
+        { ...mockTasks[2], id: 'high', priority: 3 },
+      ] as TaskWithSubTasks[]);
+      TestBed.tick();
+      await nextFrame();
+
+      const result = sink.emissions[sink.emissions.length - 1];
+      expect(
+        result.groups!.map(({ key, tagId, priority }) => [key, tagId, priority]),
+      ).toEqual([
+        [T.F.TASK.CMP.PRIORITY_HIGH, null, 3],
+        [T.F.TASK.CMP.PRIORITY_LOW, null, 1],
+        [T.F.TASK_VIEW.CUSTOMIZER.GROUP_PRIORITY_NONE, null, null],
+      ]);
+    });
+
+    it('gives groups of other kinds no priority drop target', async () => {
+      service.setGroup({ type: GROUP_OPTION_TYPE.tag, label: 'Tag' });
+      const sink = collect();
+      TestBed.tick();
+      await nextFrame();
+
+      const groups = sink.emissions[sink.emissions.length - 1].groups!;
+      expect(groups.length).toBeGreaterThan(0);
+      expect(groups.every((group) => group.priority === undefined)).toBeTrue();
+    });
+
     const newTaskFieldsByKey = (result: CustomizedUndoneTasks): [string, unknown][] =>
       (result.groups ?? []).map((group) => [
         group.key,
