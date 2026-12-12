@@ -557,9 +557,17 @@ describe('OnboardingHintService', () => {
     });
   });
 
-  it('never auto-closes the composer on desktop layouts', () => {
+  // The composer's backdrop hides the new task and holds back its tip.
+  it('auto-closes the composer once after the first desktop task', () => {
     const service = createService();
     addFirstTask();
+    expect(service.shouldAutoCloseFirstTaskComposer('task-1')).toBeTrue();
+    expect(service.shouldAutoCloseFirstTaskComposer('task-1')).toBeFalse();
+  });
+
+  it('keeps the composer open when the first desktop task has no tip', () => {
+    const service = createService();
+    addFirstTask([], 'task-1', { projectId: 'work' });
     expect(service.shouldAutoCloseFirstTaskComposer('task-1')).toBeFalse();
   });
 });
