@@ -391,6 +391,16 @@ describe('calendar lookup and reads', () => {
     expect(results.map((r) => r.id)).toEqual(['a']);
   });
 
+  it('adds the trailing slash a server URL without one needs', async () => {
+    server.todos.push(todo('a'));
+    const results = await definition.searchIssues(
+      '',
+      cfg({ caldavUrl: ROOT.replace(/\/$/, '') }),
+      http,
+    );
+    expect(results.map((r) => r.id)).toEqual(['a']);
+  });
+
   it('reports a missing calendar', async () => {
     await expect(
       definition.searchIssues('', cfg({ resourceName: 'Nope' }), http),

@@ -130,9 +130,11 @@ const ensureTrailingSlash = (url: string): string =>
 
 const normalizePath = (url: string): string => url.replace(/\/+$/, '');
 
+// A collection URL ends in a slash. Some servers refuse the URL without one
+// (Synology answers 405 for `/caldav.php`); the former client added it too.
 const getBaseUrl = (cfg: CaldavConfig): string => {
   const url = (cfg.caldavUrl || '').trim();
-  return /^https?:\/\//i.test(url) ? url : `https://${url}`;
+  return ensureTrailingSlash(/^https?:\/\//i.test(url) ? url : `https://${url}`);
 };
 
 /**
