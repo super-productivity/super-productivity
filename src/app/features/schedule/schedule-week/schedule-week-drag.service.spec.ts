@@ -172,6 +172,8 @@ describe('ScheduleWeekDragService', () => {
     const OTHER_DAY = '2026-01-06';
     // 288 rows of 1px: 12px per hour
     const GRID_HEIGHT_PX = 24 * FH;
+    // The schedule-week element: the grid with its columns, and the header.
+    let week: HTMLElement;
     let grid: HTMLElement;
     let col: HTMLElement;
     let tray: HTMLElement;
@@ -224,19 +226,22 @@ describe('ScheduleWeekDragService', () => {
       setupTestBed();
       grid = document.createElement('div');
       grid.style.cssText = `position: fixed; top: 0; left: 0; width: 200px; height: ${GRID_HEIGHT_PX}px`;
-      document.body.appendChild(grid);
       col = document.createElement('div');
       col.classList.add('col');
       col.setAttribute('data-day', DAY);
+      grid.appendChild(col);
       tray = document.createElement('div');
       tray.setAttribute('data-tray-day', OTHER_DAY);
+      week = document.createElement('div');
+      week.append(tray, grid);
+      document.body.appendChild(week);
       service.setGridContainer(() => grid);
       service.setDaysToShowAccessor(() => [DAY, OTHER_DAY]);
     });
 
     afterEach(() => {
       service.destroy();
-      grid.remove();
+      week.remove();
     });
 
     it('plans a timed task for the day of the tray it is dropped on', () => {
@@ -320,6 +325,7 @@ describe('ScheduleWeekDragService', () => {
       beforeEach(() => {
         below = document.createElement('div');
         below.setAttribute('weekHeaderBelow', '');
+        week.appendChild(below);
       });
 
       it('leaves a chip in its tray', () => {
@@ -372,6 +378,43 @@ describe('ScheduleWeekDragService', () => {
         }),
       );
     });
+
+    describe('released where something else shows over the grid', () => {
+      let other: HTMLElement;
+
+      afterEach(() => other.remove());
+
+      it('schedules a chip at the time under a snackbar', () => {
+        other = document.createElement('div');
+        other.classList.add('cdk-overlay-container');
+        const snackBar = document.createElement('div');
+        other.appendChild(snackBar);
+        document.body.appendChild(other);
+
+        dragTo(createTrayChipEvent({}), [snackBar, col], { x: 50, y: 126 })();
+
+        expect(dispatchSpy).toHaveBeenCalledOnceWith(
+          jasmine.objectContaining({
+            type: TaskSharedActions.scheduleTaskWithTime.type,
+            dueWithTime: new Date(2026, 0, 5, 10, 0).getTime(),
+          }),
+        );
+      });
+
+      it('leaves a chip in its tray when a panel covers the grid', () => {
+        // the week's hidden part lies under the panel beside it
+        other = document.createElement('div');
+        document.body.appendChild(other);
+
+        const release = dragTo(createTrayChipEvent({}), [other, col], { x: 50, y: 126 });
+
+        expect(service.dragPreviewStyle()).toBeNull();
+
+        release();
+
+        expect(dispatchSpy).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('calendar event drag release', () => {
@@ -418,21 +461,22 @@ describe('ScheduleWeekDragService', () => {
       columnEl.setAttribute('data-day', '2026-03-20');
       spyOn(document, 'elementsFromPoint').and.returnValue([columnEl]);
 
-      service.setGridContainer(() => {
-        const gridEl = document.createElement('div');
-        spyOn(gridEl, 'getBoundingClientRect').and.returnValue({
-          top: 0,
-          bottom: 24 * FH,
-          left: 0,
-          right: 200,
-          width: 200,
-          height: 24 * FH,
-          x: 0,
-          y: 0,
-          toJSON: () => ({}),
-        } as DOMRect);
-        return gridEl;
-      });
+      const gridEl = document.createElement('div');
+      spyOn(gridEl, 'getBoundingClientRect').and.returnValue({
+        top: 0,
+        bottom: 24 * FH,
+        left: 0,
+        right: 200,
+        width: 200,
+        height: 24 * FH,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      } as DOMRect);
+      gridEl.appendChild(columnEl);
+      // The schedule-week element around the grid.
+      document.createElement('div').appendChild(gridEl);
+      service.setGridContainer(() => gridEl);
       service.setDaysToShowAccessor(() => ['2026-03-20']);
     };
 
@@ -542,21 +586,22 @@ describe('ScheduleWeekDragService', () => {
       columnEl.setAttribute('data-day', '2026-03-20');
       spyOn(document, 'elementsFromPoint').and.returnValue([columnEl]);
 
-      service.setGridContainer(() => {
-        const gridEl = document.createElement('div');
-        spyOn(gridEl, 'getBoundingClientRect').and.returnValue({
-          top: 0,
-          bottom: 24 * FH,
-          left: 0,
-          right: 200,
-          width: 200,
-          height: 24 * FH,
-          x: 0,
-          y: 0,
-          toJSON: () => ({}),
-        } as DOMRect);
-        return gridEl;
-      });
+      const gridEl = document.createElement('div');
+      spyOn(gridEl, 'getBoundingClientRect').and.returnValue({
+        top: 0,
+        bottom: 24 * FH,
+        left: 0,
+        right: 200,
+        width: 200,
+        height: 24 * FH,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      } as DOMRect);
+      gridEl.appendChild(columnEl);
+      // The schedule-week element around the grid.
+      document.createElement('div').appendChild(gridEl);
+      service.setGridContainer(() => gridEl);
       service.setDaysToShowAccessor(() => ['2026-03-20']);
 
       const event = createCalendarEvent();

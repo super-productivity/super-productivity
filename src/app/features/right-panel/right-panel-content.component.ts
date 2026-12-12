@@ -8,18 +8,23 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { TranslatePipe } from '@ngx-translate/core';
+import { T } from '../../t.const';
 import { TaskDetailTargetPanel, TaskWithSubTasks } from '../tasks/task.model';
 import { filter, map, startWith } from 'rxjs/operators';
 import { TaskService } from '../tasks/task.service';
 import { LayoutService } from '../../core-ui/layout/layout.service';
 import { slideInFromRightAni } from '../../ui/animations/slide-in-from-right.ani';
 import { taskDetailPanelTaskChangeAnimation } from '../tasks/task-detail-panel/task-detail-panel.ani';
+import { scheduleTaskPanelEnterAnimation } from '../schedule/schedule-task-panel/schedule-task-panel.ani';
 import { IssuePanelComponent } from '../issue-panel/issue-panel.component';
 import { NotesComponent } from '../note/notes/notes.component';
 import { TaskDetailPanelComponent } from '../tasks/task-detail-panel/task-detail-panel.component';
 import { PluginService } from '../../plugins/plugin.service';
 import { PluginPanelContainerComponent } from '../../plugins/ui/plugin-panel-container/plugin-panel-container.component';
 import { ScheduleDayPanelComponent } from '../schedule/schedule-day-panel/schedule-day-panel.component';
+import { ScheduleTaskPanelComponent } from '../schedule/schedule-task-panel/schedule-task-panel.component';
+import { isSchedulePageUrl } from '../schedule/is-schedule-page-url.util';
 import { Store } from '@ngrx/store';
 import {
   INITIAL_LAYOUT_STATE,
@@ -45,13 +50,19 @@ export type RightPanelContentPanelType = PanelContentType;
   templateUrl: './right-panel-content.component.html',
   styleUrls: ['./right-panel-content.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  animations: [taskDetailPanelTaskChangeAnimation, slideInFromRightAni],
+  animations: [
+    taskDetailPanelTaskChangeAnimation,
+    scheduleTaskPanelEnterAnimation,
+    slideInFromRightAni,
+  ],
   imports: [
     IssuePanelComponent,
     NotesComponent,
     TaskDetailPanelComponent,
     PluginPanelContainerComponent,
     ScheduleDayPanelComponent,
+    ScheduleTaskPanelComponent,
+    TranslatePipe,
   ],
 })
 export class RightPanelContentComponent implements OnDestroy {
@@ -147,6 +158,37 @@ export class RightPanelContentComponent implements OnDestroy {
     ),
     { initialValue: this._router.url },
   );
+
+  readonly isSchedulePage = computed(() => isSchedulePageUrl(this._currentRoute()));
+
+  readonly T = T;
+
+  // A task opened from the Schedule page's task list replaces it in the panel,
+  // so its details offer a way back. Opening another task keeps that way back.
+  readonly isTaskOpenedFromScheduleTaskList = signal(false);
+  // The list's search and scroll position, kept while the panel is open.
+  readonly scheduleTaskListFilter = signal('');
+  readonly scheduleTaskListScrollTop = signal(0);
+  // How the list enters: with the panel, or in place of a task's details.
+  readonly scheduleTaskListEnter = signal<'open' | 'swap'>('open');
+  private _lastPanelContent: RightPanelContentPanelType | undefined;
+  private _taskOpenedFromScheduleTaskListEffect = effect(() => {
+    const type = this.panelContent();
+    const isSchedulePage = this.isSchedulePage();
+    untracked(() => {
+      const previousType = this._lastPanelContent;
+      this._lastPanelContent = type;
+      this.isTaskOpenedFromScheduleTaskList.set(
+        type === 'TASK' &&
+          isSchedulePage &&
+          (previousType === 'SCHEDULE_DAY_PANEL' ||
+            (previousType === 'TASK' && this.isTaskOpenedFromScheduleTaskList())),
+      );
+      if (type === 'SCHEDULE_DAY_PANEL') {
+        this.scheduleTaskListEnter.set(previousType === 'TASK' ? 'swap' : 'open');
+      }
+    });
+  });
 
   // Computed signal for panel open state
   readonly isOpen = computed<boolean>(() => {
@@ -262,6 +304,14 @@ export class RightPanelContentComponent implements OnDestroy {
 
   private _isWorkViewUrl(url: string): boolean {
     return url.includes('/active/') || url.includes('/tag/') || url.includes('/project/');
+  }
+
+  backToScheduleTaskList(): void {
+    // Opening the task hid the list (LayoutEffects.hideNotesWhenTaskIsSelected$).
+    if (!this._layoutFeatureState()?.isShowScheduleDayPanel) {
+      this.layoutService.toggleScheduleDayPanel();
+    }
+    this.taskService.setSelectedId(null);
   }
 
   close(): void {

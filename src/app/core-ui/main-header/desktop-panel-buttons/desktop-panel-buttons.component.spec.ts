@@ -1,6 +1,7 @@
 import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
+import { provideRouter } from '@angular/router';
 
 import { DesktopPanelButtonsComponent } from './desktop-panel-buttons.component';
 import { GlobalConfigService } from '../../../features/config/global-config.service';
@@ -27,6 +28,7 @@ describe('DesktopPanelButtonsComponent', () => {
       imports: [DesktopPanelButtonsComponent],
       providers: [
         provideTranslateService(),
+        provideRouter([]),
         { provide: GlobalConfigService, useValue: { appFeatures } },
         { provide: LayoutService, useValue: {} },
       ],
