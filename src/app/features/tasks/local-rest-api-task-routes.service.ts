@@ -23,8 +23,11 @@ import {
   createSuccessResponse,
 } from '../../core/electron/local-rest-api-response';
 import {
-  MAX_TIME_SPENT_PER_DAY_MS,
+  exceedsTimeSpentPerDay,
+  isTimeSpentChange,
   parseTimeSpentBody,
+  rejectTimeSpentField,
+  replaceTimeSpentOnDay,
 } from './local-rest-api-task-time';
 import { mapLegacyPlannedAt } from './local-rest-api-legacy-fields';
 
@@ -45,7 +48,6 @@ const ALLOWED_TASK_FIELDS = new Set<string>([
   'notes',
   'isDone',
   'timeEstimate',
-  'timeSpent',
   'projectId',
   'tagIds',
   'dueDay',
@@ -103,7 +105,6 @@ interface WritableTaskFields {
   notes?: string;
   isDone?: boolean;
   timeEstimate?: number;
-  timeSpent?: number;
   projectId?: string;
   tagIds?: string[];
   dueDay?: string | null;
@@ -609,6 +610,10 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
       );
     }
 
+    if (isTimeSpentChange(body)) {
+      return rejectTimeSpentField(requestId);
+    }
+
     const shortSyntaxFlag = readIsIgnoreShortSyntax(body);
     if (!shortSyntaxFlag.ok) {
       return createErrorResponse(
@@ -879,6 +884,9 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
         if (!task) {
           return createErrorResponse(requestId, 404, 'TASK_NOT_FOUND', 'Task not found');
         }
+        if (isTimeSpentChange(body, task, this._taskService.currentTaskId())) {
+          return rejectTimeSpentField(requestId);
+        }
         // An echoed `isDone: true` (GET→PATCH round trip) would only stamp a
         // new `doneOn`: it moves the completion date and turns a won't-do task
         // into a completed one.
@@ -1034,22 +1042,14 @@ export class LocalRestApiTaskRoutesService implements LocalRestApiFeatureRoutes 
         return createErrorResponse(requestId, 400, 'INVALID_INPUT', msg);
       }
       if (method === 'PUT') {
-        const { date, duration } = parsed;
-        const previous = task.timeSpentOnDay?.[date];
-        if (duration !== (previous ?? 0) || (duration === 0 && previous !== undefined)) {
-          const timeSpentOnDay = { ...task.timeSpentOnDay };
-          if (duration === 0) {
-            delete timeSpentOnDay[date];
-          } else {
-            timeSpentOnDay[date] = duration;
-          }
+        const timeSpentOnDay = replaceTimeSpentOnDay(task.timeSpentOnDay, parsed);
+        if (timeSpentOnDay) {
           // Same path as the time dialog: flush tracked time, then update totals.
           this._taskService.update(taskId, { timeSpentOnDay });
         }
         return createSuccessResponse(requestId, 200, await this._getTaskById(taskId));
       }
-      const dayTotal = (task.timeSpentOnDay?.[parsed.date] || 0) + parsed.duration;
-      if (dayTotal > MAX_TIME_SPENT_PER_DAY_MS) {
+      if (exceedsTimeSpentPerDay(task.timeSpentOnDay, parsed)) {
         const msg = 'Time spent on one day cannot exceed 24h';
         return createErrorResponse(requestId, 400, 'INVALID_INPUT', msg);
       }
