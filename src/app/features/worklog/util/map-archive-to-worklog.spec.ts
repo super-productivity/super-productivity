@@ -54,6 +54,75 @@ describe('mapArchiveToWorklog', () => {
     expect(state.entities.subtask?.timeSpentOnDay).toEqual({});
   });
 
+  it('skips untracked tasks dated after today but keeps tracked time and past days', () => {
+    const state = fakeTaskStateFromArray([
+      {
+        ...DEFAULT_TASK,
+        id: 'futureRepeat',
+        projectId: 'INBOX_PROJECT',
+        repeatCfgId: 'cfg',
+        created: new Date(2027, 0, 4, 12).getTime(),
+      },
+      {
+        ...DEFAULT_TASK,
+        id: 'futureRepeatSub',
+        projectId: 'INBOX_PROJECT',
+        parentId: 'futureRepeat',
+        created: new Date(2027, 0, 4, 12).getTime(),
+      },
+      {
+        ...DEFAULT_TASK,
+        id: 'createdToday',
+        projectId: 'INBOX_PROJECT',
+        created: new Date(2026, 11, 12, 9).getTime(),
+      },
+      {
+        ...DEFAULT_TASK,
+        id: 'tracked',
+        projectId: 'INBOX_PROJECT',
+        timeSpentOnDay: { '2026-12-11': 600000 },
+      },
+    ]);
+    const { worklog, totalTimeSpent } = mapArchiveToWorklog(
+      state,
+      [],
+      { workStart: {}, workEnd: {} },
+      1,
+      'en-US',
+      '2026-12-12',
+    );
+
+    expect(Object.keys(worklog)).toEqual(['2026']);
+    expect(worklog[2026].ent[12].ent[11].logEntries.map((e) => e.task.id)).toEqual([
+      'tracked',
+    ]);
+    expect(worklog[2026].ent[12].ent[12].logEntries.map((e) => e.task.id)).toEqual([
+      'createdToday',
+    ]);
+    expect(totalTimeSpent).toBe(600001);
+  });
+
+  it('places untracked future tasks when no today cutoff is given', () => {
+    const state = fakeTaskStateFromArray([
+      {
+        ...DEFAULT_TASK,
+        id: 'futureRepeat',
+        projectId: 'INBOX_PROJECT',
+        created: new Date(2027, 0, 4, 12).getTime(),
+      },
+    ]);
+    const { worklog } = mapArchiveToWorklog(
+      state,
+      [],
+      { workStart: {}, workEnd: {} },
+      1,
+      'en-US',
+    );
+    expect(worklog[2027].ent[1].ent[4].logEntries.map((e) => e.task.id)).toEqual([
+      'futureRepeat',
+    ]);
+  });
+
   it('should preserve restore flags for every day of active and archived tasks', () => {
     const taskState = fakeTaskStateFromArray(
       ['active', 'archived'].map((id) => ({

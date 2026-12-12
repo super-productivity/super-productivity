@@ -262,6 +262,10 @@ export class WorklogService {
       await this._timeTrackingService.getLegacyWorkStartEndForWorkContext(workContext);
 
     if (completeStateForWorkContext) {
+      // Untracked tasks are placed on their calendar day, so cut off at the later
+      // of calendar and logical today: neither hides a task done after midnight.
+      const calendarToday = this._dateService.todayStr(Date.now());
+      const logicalToday = this._dateService.todayStr();
       const { worklog, totalTimeSpent } = mapArchiveToWorklog(
         completeStateForWorkContext,
         nonArchiveTaskIds,
@@ -271,6 +275,7 @@ export class WorklogService {
         // language under the ISO 8601 option (the `sv` sentinel would otherwise
         // leak Swedish weekday names in worklog day headers). #8987 follow-up.
         this._dateTimeFormatService.textLocale(),
+        calendarToday > logicalToday ? calendarToday : logicalToday,
       );
       return {
         worklog,

@@ -15,10 +15,14 @@ import { WorkStartEnd } from '../../work-context/work-context.model';
 import { formatDayStr } from '../../../util/format-day-str';
 import { sortWorklogEntriesAlphabetically } from './sort-worklog-entries';
 
-// Provides defaults to display tasks without time spent on them
+// Provides defaults to display tasks without time spent on them. Such a task is
+// placed on its done/created day; a day after `todayStr` is skipped, because a
+// recurring task whose first occurrence lies ahead gets that day as `created`
+// and would otherwise show up as worked in the future.
 const _getTimeSpentOnDay = (
   entities: Dictionary<Task>,
   task: Task,
+  todayStr?: string,
 ): { [key: string]: number } => {
   // Tag-specific worklogs can include a subtask without its differently tagged parent.
   const parent = task.parentId ? entities[task.parentId] : undefined;
@@ -26,15 +30,13 @@ const _getTimeSpentOnDay = (
     task.timeSpentOnDay && !!Object.keys(task.timeSpentOnDay).length;
   if (isTimeSpentTracked) {
     return task.timeSpentOnDay;
-  } else if (parent) {
-    const parentSpentOnDay = parent.timeSpentOnDay;
-    const parentLogEntryDate =
-      parentSpentOnDay &&
-      (Object.keys(parentSpentOnDay)[0] || getDbDateStr(parent.doneOn || parent.created));
-    return { [parentLogEntryDate]: 1 };
-  } else {
-    return { [getDbDateStr(task.doneOn || task.created)]: 1 };
   }
+  const fallbackDate = parent
+    ? parent.timeSpentOnDay &&
+      (Object.keys(parent.timeSpentOnDay)[0] ||
+        getDbDateStr(parent.doneOn || parent.created))
+    : getDbDateStr(task.doneOn || task.created);
+  return todayStr && fallbackDate > todayStr ? {} : { [fallbackDate]: 1 };
 };
 
 export const mapArchiveToWorklog = (
@@ -43,6 +45,7 @@ export const mapArchiveToWorklog = (
   startEnd: { workStart: WorkStartEnd; workEnd: WorkStartEnd },
   firstDayOfWeek: number = 1,
   locale: string,
+  todayStr?: string,
 ): { worklog: Worklog; totalTimeSpent: number } => {
   const entities = taskState.entities;
   const noRestoreIdSet = new Set(noRestoreIds);
@@ -50,7 +53,7 @@ export const mapArchiveToWorklog = (
   let totalTimeSpent = 0;
   Object.keys(entities).forEach((id) => {
     const task = entities[id] as Task;
-    const timeSpentOnDay = _getTimeSpentOnDay(entities, task);
+    const timeSpentOnDay = _getTimeSpentOnDay(entities, task, todayStr);
 
     Object.keys(timeSpentOnDay).forEach((dateStr) => {
       const split = dateStr.split('-');
