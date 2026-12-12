@@ -30,6 +30,8 @@ describe('TaskListComponent', () => {
     unregisterDropList: jasmine.Spy;
     activeDragPointer: jasmine.Spy;
     setActiveDragPointer: jasmine.Spy;
+    emptySubTaskTargetId: jasmine.Spy;
+    setEmptySubTaskTargetId: jasmine.Spy;
     isSubTaskDragStarting: jasmine.Spy;
     markSubTaskDragStarting: jasmine.Spy;
     hitTestPointerSubTaskList: jasmine.Spy;
@@ -68,6 +70,10 @@ describe('TaskListComponent', () => {
       unregisterDropList: jasmine.createSpy('unregisterDropList'),
       activeDragPointer: jasmine.createSpy('activeDragPointer').and.returnValue(null),
       setActiveDragPointer: jasmine.createSpy('setActiveDragPointer'),
+      emptySubTaskTargetId: jasmine
+        .createSpy('emptySubTaskTargetId')
+        .and.returnValue(null),
+      setEmptySubTaskTargetId: jasmine.createSpy('setEmptySubTaskTargetId'),
       isSubTaskDragStarting: jasmine
         .createSpy('isSubTaskDragStarting')
         .and.returnValue(false),
@@ -95,6 +101,7 @@ describe('TaskListComponent', () => {
           useValue: {
             ids: () => [],
             selectedIds: () => new Set(),
+            activeTask: () => null,
             draggedIds: () => new Set(),
             previewTasks: () => [],
             selectionSize: () => 0,
@@ -1114,6 +1121,7 @@ describe('TaskListComponent', () => {
       target: ListData;
       dragged: MockDragTask;
       currentIndex: number;
+      dropPoint?: { x: number; y: number };
     }): Parameters<TaskListComponent['drop']>[0] =>
       ({
         previousContainer: { data: opts.previous },
@@ -1121,6 +1129,7 @@ describe('TaskListComponent', () => {
         item: { data: opts.dragged },
         previousIndex: 0,
         currentIndex: opts.currentIndex,
+        ...(opts.dropPoint ? { dropPoint: opts.dropPoint } : {}),
       }) as unknown as Parameters<TaskListComponent['drop']>[0];
 
     it('dispatches convertToSubTask when a top-level task is dropped into a subtask list', async () => {
@@ -1146,6 +1155,42 @@ describe('TaskListComponent', () => {
           taskId: 't1',
           targetParentId: 'p1',
           afterTaskId: 's1',
+        }),
+      );
+    });
+
+    it('converts when a top-level task is dropped directly on a childless row', async () => {
+      const rowEl = document.createElement('task');
+      rowEl.dataset['taskId'] = 'p1';
+      const listEl = document.createElement('div');
+      listEl.className = 'task-list-inner';
+      listEl.dataset['listId'] = 'PARENT';
+      listEl.append(rowEl);
+      spyOn(document, 'elementFromPoint').and.returnValue(rowEl);
+
+      await component.drop(
+        dropEvent({
+          previous: {
+            listId: 'PARENT',
+            listModelId: 'UNDONE',
+            filteredTasks: [{ id: 't1' }],
+          },
+          target: {
+            listId: 'PARENT',
+            listModelId: 'UNDONE',
+            filteredTasks: [{ id: 'p1' }],
+          },
+          dragged: { id: 't1', parentId: null },
+          currentIndex: 0,
+          dropPoint: { x: 100, y: 200 },
+        }),
+      );
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.convertToSubTask({
+          taskId: 't1',
+          targetParentId: 'p1',
+          afterTaskId: null,
         }),
       );
     });

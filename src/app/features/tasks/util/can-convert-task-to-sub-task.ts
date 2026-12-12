@@ -36,6 +36,16 @@ export const canDropTaskIntoSubTaskList = (task: ConvertibleTaskFields): boolean
   canConvertTaskToSubTask({ ...task, dueWithTime: undefined, remindAt: undefined });
 
 /**
+ * Whether a childless top-level task's existing row can act as a direct drop
+ * target. The same conversion guards as a regular subtask drop apply.
+ */
+export const canDropIntoEmptySubTaskList = (
+  target: Pick<Task, 'id' | 'parentId'>,
+  task: (ConvertibleTaskFields & Pick<Task, 'id'>) | null | undefined,
+): boolean =>
+  !!task && task.id !== target.id && !target.parentId && canDropTaskIntoSubTaskList(task);
+
+/**
  * Whether a `convertToSubTask` op may be applied to the given (already
  * looked-up) task and target parent. Used by BOTH the section and crud
  * meta-reducers so their guards stay in lock-step — if they diverge, one

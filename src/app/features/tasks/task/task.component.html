@@ -353,6 +353,8 @@
               </mat-icon>
             }
           </button>
+        }
+        @if (t.subTasks?.length) {
           <task-list
             [@expandInOnly]
             [isHideAll]="!!t._hideSubTasksMode"

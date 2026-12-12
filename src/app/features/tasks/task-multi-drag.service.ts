@@ -49,6 +49,7 @@ export class TaskMultiDragService {
     () => new Set(this._activeContext().taskIds),
   );
   private readonly _ids = signal<readonly string[]>([]);
+  private readonly _activeTask = signal<Task | null>(null);
   private readonly _origin = signal<TaskGroupDragOrigin>('LIST');
   private readonly _cancelled = signal(false);
   /**
@@ -61,6 +62,7 @@ export class TaskMultiDragService {
   private _stopListening?: () => void;
   readonly isCancelled = this._cancelled.asReadonly();
   readonly ids = this._ids.asReadonly();
+  readonly activeTask = this._activeTask.asReadonly();
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.clear());
@@ -100,6 +102,7 @@ export class TaskMultiDragService {
 
   start(task: Task, origin: TaskGroupDragOrigin = 'LIST'): void {
     this.clear();
+    this._activeTask.set(task);
     // Cancellation also belongs to a single row or a subtask drag.
     const cancel = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') this._cancelled.set(true);
@@ -138,6 +141,7 @@ export class TaskMultiDragService {
   }
 
   clear(): void {
+    this._activeTask.set(null);
     this._stopListening?.();
     this._stopListening = undefined;
     this._undoneSub?.unsubscribe();
