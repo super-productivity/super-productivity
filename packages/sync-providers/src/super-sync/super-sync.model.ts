@@ -146,6 +146,16 @@ export interface SuperSyncWebSocketAccess {
     baseUrl: string;
     accessToken: string;
   } | null>;
+  /**
+   * Trades the account token (sent as a header) for a short-lived, single-use
+   * ticket to put in the WebSocket URL instead of the token, so no long-lived
+   * credential lands in proxy access logs (#10660, #8343). Resolves `null` when
+   * the server predates tickets (404); the caller then uses the token as
+   * before. Optional so providers without it keep satisfying the interface.
+   *
+   * @invariant Callers MUST NOT log the returned ticket.
+   */
+  getWebSocketTicket?(clientId: string): Promise<string | null>;
 }
 
 /**

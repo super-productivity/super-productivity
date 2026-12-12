@@ -35,6 +35,7 @@ import { TaskMultiSelectService } from '../../task-multi-select.service';
 import { FocusModeService } from '../../../focus-mode/focus-mode.service';
 import { showFocusOverlay } from '../../../focus-mode/store/focus-mode.actions';
 import { T } from '../../../../t.const';
+import { ESTIMATE_OPTIONS } from '../../add-task-bar/add-task-bar.const';
 import { PluginTaskContextMenuRegistryService } from '../../../../plugins/plugin-task-context-menu-registry.service';
 import { IssueSyncStateService } from '../../../issue/two-way-sync/issue-sync-state.service';
 import { PlainspaceHandoffService } from '../../../issue/providers/plainspace/plainspace-handoff.service';
@@ -410,11 +411,14 @@ describe('TaskContextMenuInnerComponent', () => {
       items
         .map((el) => ITEM_KEYS.find((key) => el.textContent?.includes(key)))
         .filter((key): key is string => !!key);
-    const openMenu = (taskOverrides: Partial<Task> = {}): void => {
+    const openMenu = (
+      taskOverrides: Partial<Task> = {},
+      isAdvancedControls = true,
+    ): void => {
       Object.assign(TestBed.inject(GlobalConfigService), {
         appFeatures: () => ({ isFocusModeEnabled: true, isTimeTrackingEnabled: true }),
       });
-      fixture.componentRef.setInput('isAdvancedControls', true);
+      fixture.componentRef.setInput('isAdvancedControls', isAdvancedControls);
       component.taskSet = {
         ...DEFAULT_TASK,
         id: 'task-1',
@@ -472,10 +476,12 @@ describe('TaskContextMenuInnerComponent', () => {
       const dividers = shownDividers();
       expect(dividers.length).toBeGreaterThan(0);
       dividers.forEach((divider) => {
-        // The first divider closes the quick rows, which end in the tag line.
+        // Lines also separate the quick rows, the last of which is the tag line.
         const prev = shownSibling(divider, 'previousElementSibling');
         expect(
-          !!prev?.hasAttribute('mat-menu-item') || !!prev?.classList.contains('tag-line'),
+          !!prev?.hasAttribute('mat-menu-item') ||
+            !!prev?.classList.contains('quick-access') ||
+            !!prev?.classList.contains('tag-line'),
         ).toBeTrue();
         expect(
           shownSibling(divider, 'nextElementSibling')?.hasAttribute('mat-menu-item'),
@@ -490,8 +496,8 @@ describe('TaskContextMenuInnerComponent', () => {
     it('shows one divider between groups when a group is empty', fakeAsync(() => {
       openMenu();
 
-      // the quick rows' divider and two between the groups
-      expect(shownDividers().length).toBe(3);
+      // two between the three quick rows, one after them and two between the groups
+      expect(shownDividers().length).toBe(5);
       expectDividersBetweenItems();
       expect(shownItemBefore(T.F.TASK.CMP.MARK_WONT_DO)?.classList).toContain(
         'mat-divider',
@@ -514,10 +520,38 @@ describe('TaskContextMenuInnerComponent', () => {
         T.F.TASK.CMP.MARK_WONT_DO,
         T.F.TASK.CMP.DELETE,
       ]);
-      expect(shownDividers().length).toBe(3);
+      expect(shownDividers().length).toBe(5);
       expectDividersBetweenItems();
       closeMenus();
     }));
+
+    // The planner and the calendar open the menu without advanced controls:
+    // there it is the only place to start or stop tracking a task.
+    for (const [name, currentId, expectedKey] of [
+      [
+        'offers Track time for a task not being tracked',
+        'other-id',
+        T.F.TASK.CMP.TRACK_TIME,
+      ],
+      ['offers Pause for the task being tracked', 'task-1', T.F.TASK.CMP.TRACK_TIME_STOP],
+    ] as const) {
+      it(`${name} in the planner and calendar`, fakeAsync(() => {
+        taskService.currentTaskId.and.returnValue(currentId);
+        openMenu({}, false);
+
+        // TRACK_TIME is a prefix of TRACK_TIME_STOP, so test the longer key first
+        const trackingKeys = overlayItems()
+          .map((el) => el.textContent ?? '')
+          .filter((text) => text.includes(T.F.TASK.CMP.TRACK_TIME))
+          .map((text) =>
+            text.includes(T.F.TASK.CMP.TRACK_TIME_STOP)
+              ? T.F.TASK.CMP.TRACK_TIME_STOP
+              : T.F.TASK.CMP.TRACK_TIME,
+          );
+        expect(trackingKeys).toEqual([expectedKey]);
+        closeMenus();
+      }));
+    }
 
     it('leaves out what the detail panel already has when opened from it', fakeAsync(() => {
       fixture.detectChanges();
@@ -807,6 +841,75 @@ describe('TaskContextMenuInnerComponent', () => {
         .click();
       flush();
       expect(taskService.moveToBottom).toHaveBeenCalledWith('task-1', undefined, false);
+      closeMenus();
+    }));
+
+    it('offers the Plainspace handoff as one Assign to… entry', fakeAsync(() => {
+      const handoff = TestBed.inject(PlainspaceHandoffService);
+      spyOn(handoff, 'getMembers').and.resolveTo([{ id: 'm-1', displayName: 'Anna' }]);
+      const handOffSpy = spyOn(handoff, 'handOff').and.resolveTo();
+      openMenu({
+        issueType: 'PLAINSPACE',
+        issueId: 'item-1',
+        issueProviderId: 'prov-1',
+      } as Partial<Task>);
+
+      const texts = (): string[] => overlayItems().map((el) => el.textContent ?? '');
+      expect(
+        texts().filter((t) => t.includes(T.PLAINSPACE.HANDOFF.ASSIGN_TO)).length,
+      ).toBe(1);
+      expect(texts().some((t) => t.includes(T.PLAINSPACE.HANDOFF.RELEASE))).toBeFalse();
+
+      overlayItems()
+        .find((el) => el.textContent?.includes(T.PLAINSPACE.HANDOFF.ASSIGN_TO))!
+        .click();
+      fixture.detectChanges();
+      tick();
+      fixture.detectChanges();
+
+      // the members first, then giving the task back to the Space
+      const assignKeys = texts()
+        .map((t) =>
+          t.includes('Anna')
+            ? 'Anna'
+            : t.includes(T.PLAINSPACE.HANDOFF.RELEASE)
+              ? 'release'
+              : '',
+        )
+        .filter(Boolean);
+      expect(assignKeys).toEqual(['Anna', 'release']);
+
+      overlayItems()
+        .find((el) => el.textContent?.includes(T.PLAINSPACE.HANDOFF.RELEASE))!
+        .click();
+      flush();
+      expect(handOffSpy).toHaveBeenCalledWith(component.task, null);
+    }));
+
+    it('keeps the estimate labels aligned around the checked one', fakeAsync(() => {
+      const thirtyMin = 30 * 60 * 1000;
+      openMenu({ timeEstimate: thirtyMin });
+      overlayItems()
+        .find((el) => el.textContent?.includes(T.F.TASK.CMP.ESTIMATE))!
+        .click();
+      fixture.detectChanges();
+      tick();
+
+      const options = overlayItems().filter((el) =>
+        ESTIMATE_OPTIONS.some((option) => el.textContent?.includes(option.label)),
+      );
+      expect(options.length).toBe(ESTIMATE_OPTIONS.length);
+      // every option has an icon slot; only the current estimate's is a check
+      const icons = options.map((el) =>
+        el.querySelector('mat-icon')?.textContent?.trim(),
+      );
+      expect(icons.filter((icon) => icon === undefined)).toEqual([]);
+      expect(icons.filter((icon) => icon === 'check').length).toBe(1);
+      expect(
+        options.find(
+          (el) => el.querySelector('mat-icon')?.textContent?.trim() === 'check',
+        )?.textContent,
+      ).toContain('30m');
       closeMenus();
     }));
   });

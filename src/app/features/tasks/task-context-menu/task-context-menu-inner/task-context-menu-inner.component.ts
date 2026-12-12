@@ -82,6 +82,7 @@ import { getNextWeekDayOffset } from '../../../../util/get-next-week-day-offset'
 import { ICAL_TYPE, PLAINSPACE_TYPE } from '../../../issue/issue.const';
 // eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { IssueIconPipe } from '../../../issue/issue-icon/issue-icon.pipe';
+import { ShortcutGlyphsPipe } from '../../../../ui/pipes/shortcut-glyphs.pipe';
 import { showFocusOverlay } from '../../../focus-mode/store/focus-mode.actions';
 import { FocusModeService } from '../../../focus-mode/focus-mode.service';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -161,6 +162,7 @@ const getShownButtons = (row: Element | null | undefined): HTMLButtonElement[] =
     MenuTouchFixDirective,
     SelectOptionRowComponent,
     TaskPriorityIndicatorComponent,
+    ShortcutGlyphsPipe,
   ],
   templateUrl: './task-context-menu-inner.component.html',
   styleUrl: './task-context-menu-inner.component.scss',

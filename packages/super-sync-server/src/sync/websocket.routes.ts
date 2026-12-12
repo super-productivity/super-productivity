@@ -1,9 +1,28 @@
-import { FastifyInstance, FastifyRequest } from 'fastify';
+import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import WebSocket from 'ws';
-import { verifyToken } from '../auth';
+import { getJwtSecret, verifyAccountTokenVersion, verifyToken } from '../auth';
+import { authenticate, getAuthUser } from '../middleware';
 import { getWsConnectionService } from './services/websocket-connection.service';
 import { Logger } from '../logger';
 import { isValidClientId } from './sync.const';
+import { createWsTicketService, WS_TICKET_TTL_MS, WsTicketService } from './ws-ticket';
+
+let wsTicketService: WsTicketService | null = null;
+const getWsTicketService = (): WsTicketService =>
+  (wsTicketService ??= createWsTicketService(getJwtSecret()));
+
+/** Test hook: drops remembered nonces and re-reads the secret. */
+export const resetWsTicketService = (): void => {
+  wsTicketService = null;
+};
+
+interface WsQuery {
+  /** Legacy: the 365-day account JWT. Released clients only. */
+  token?: string;
+  /** Short-lived, single-use ticket from POST /ws-ticket. */
+  ticket?: string;
+  clientId?: string;
+}
 
 export const WS_CONNECTION_RATE_LIMIT_MAX = 120;
 export const WS_CONNECTION_RATE_LIMIT_WINDOW = '1 minute';
@@ -80,29 +99,65 @@ export const wsRoutes = async (fastify: FastifyInstance): Promise<void> => {
   // Test-mode servers deliberately do not register the rate-limit plugin.
   // createRateLimit is independent of the plugin's once-per-request hook flag,
   // so the aggregate check and the route's per-client check both run.
-  const checkIpLimit = fastify.hasDecorator('createRateLimit')
-    ? fastify.createRateLimit({
-        max: WS_IP_CONNECTION_RATE_LIMIT_MAX,
-        timeWindow: '15 minutes',
-        keyGenerator: (req) => req.ip,
-      })
-    : undefined;
-  fastify.get<{ Querystring: { token?: string; clientId?: string } }>(
+  // One limiter (own store) per route: a current client spends one ticket
+  // request and one upgrade per connection attempt, and a shared counter would
+  // halve the per-NAT budget for exactly those clients.
+  const createIpLimitHook = ():
+    | ((req: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply | void>)
+    | undefined => {
+    if (!fastify.hasDecorator('createRateLimit')) return undefined;
+    const checkIpLimit = fastify.createRateLimit({
+      max: WS_IP_CONNECTION_RATE_LIMIT_MAX,
+      timeWindow: '15 minutes',
+      keyGenerator: (req) => req.ip,
+    });
+    return async (req, reply) => {
+      const limit = await checkIpLimit(req);
+      if (!limit.isAllowed && limit.isExceeded) {
+        return reply.header('Retry-After', limit.ttlInSeconds).code(429).send({
+          statusCode: 429,
+          error: 'Too Many Requests',
+          message: 'WebSocket connection rate limit exceeded',
+        });
+      }
+    };
+  };
+
+  // POST /api/sync/ws-ticket?clientId=… — trades the bearer JWT (header, never
+  // logged) for a short-lived, single-use ticket the client puts in the WS URL
+  // instead of the JWT. See ws-ticket.ts. Same limits as the upgrade itself:
+  // one ticket per connection attempt.
+  fastify.post<{ Querystring: { clientId?: string } }>(
+    '/ws-ticket',
+    {
+      onRequest: createIpLimitHook(),
+      preHandler: authenticate,
+      config: {
+        rateLimit: {
+          max: WS_CONNECTION_RATE_LIMIT_MAX,
+          timeWindow: WS_CONNECTION_RATE_LIMIT_WINDOW,
+          keyGenerator: wsRateLimitKeyGenerator,
+        },
+      },
+    },
+    async (req, reply) => {
+      const { clientId } = req.query;
+      if (!isValidClientId(clientId)) {
+        return reply.code(400).send({ error: 'Invalid clientId' });
+      }
+      const user = getAuthUser(req);
+      const ticket = getWsTicketService().issue(user.userId, user.tokenVersion, clientId);
+      return reply
+        .header('Cache-Control', 'no-store')
+        .send({ ticket, expiresInMs: WS_TICKET_TTL_MS });
+    },
+  );
+
+  fastify.get<{ Querystring: WsQuery }>(
     '/ws',
     {
       websocket: true,
-      onRequest: checkIpLimit
-        ? async (req, reply) => {
-            const limit = await checkIpLimit(req);
-            if (!limit.isAllowed && limit.isExceeded) {
-              return reply.header('Retry-After', limit.ttlInSeconds).code(429).send({
-                statusCode: 429,
-                error: 'Too Many Requests',
-                message: 'WebSocket connection rate limit exceeded',
-              });
-            }
-          }
-        : undefined,
+      onRequest: createIpLimitHook(),
       config: {
         rateLimit: {
           max: WS_CONNECTION_RATE_LIMIT_MAX,
@@ -114,17 +169,15 @@ export const wsRoutes = async (fastify: FastifyInstance): Promise<void> => {
     async (
       socket,
       req: FastifyRequest<{
-        Querystring: { token?: string; clientId?: string };
+        Querystring: WsQuery;
       }>,
     ) => {
       try {
-        const { token, clientId } = req.query as {
-          token?: string;
-          clientId?: string;
-        };
+        const { token, ticket, clientId } = req.query as WsQuery;
 
-        // Validate token
-        if (!token) {
+        // Current clients send `ticket`; released ones send the 365-day JWT as
+        // `token` and keep working (see ws-ticket.ts for retiring it).
+        if (!token && !ticket) {
           Logger.warn('[ws] Connection rejected: missing token');
           closeRejectedSocket(socket, 4001, 'Missing token');
           return;
@@ -137,18 +190,43 @@ export const wsRoutes = async (fastify: FastifyInstance): Promise<void> => {
           return;
         }
 
-        const result = await verifyToken(token);
-        if (!result.valid) {
-          Logger.warn(`[ws] Connection rejected: ${result.reason}`);
-          // 4003 = auth-failure wire contract; see TOKEN_REVOKED_CLOSE_CODE
-          // (websocket-connection.service.ts) and the client's
-          // AUTH_FAILURE_CLOSE_CODE (super-sync-websocket.service.ts).
-          closeRejectedSocket(socket, 4003, 'Invalid token');
-          return;
+        let userId: number;
+        if (ticket) {
+          const claims = getWsTicketService().consume(ticket, clientId);
+          if (!claims.valid) {
+            // 4001, not 4003: an expired or reused ticket is not an auth
+            // failure. The client retries with backoff and a fresh ticket;
+            // the ticket request itself answers 401 if the JWT is revoked.
+            Logger.warn(`[ws] Connection rejected: ${claims.reason}`);
+            closeRejectedSocket(socket, 4001, 'Invalid ticket');
+            return;
+          }
+          // A token replacement between issue and use revokes the ticket too.
+          const account = await verifyAccountTokenVersion(
+            claims.userId,
+            claims.tokenVersion,
+          );
+          if (!account.valid) {
+            Logger.warn(`[ws] Connection rejected: ${account.reason}`);
+            closeRejectedSocket(socket, 4003, 'Invalid token');
+            return;
+          }
+          userId = claims.userId;
+        } else {
+          const result = await verifyToken(token as string);
+          if (!result.valid) {
+            Logger.warn(`[ws] Connection rejected: ${result.reason}`);
+            // 4003 = auth-failure wire contract; see TOKEN_REVOKED_CLOSE_CODE
+            // (websocket-connection.service.ts) and the client's
+            // AUTH_FAILURE_CLOSE_CODE (super-sync-websocket.service.ts).
+            closeRejectedSocket(socket, 4003, 'Invalid token');
+            return;
+          }
+          userId = result.userId;
         }
 
         const wsService = getWsConnectionService();
-        wsService.addConnection(result.userId, clientId, socket);
+        wsService.addConnection(userId, clientId, socket);
       } catch (err) {
         Logger.error('[ws] Unexpected error in WebSocket handler:', err);
         try {

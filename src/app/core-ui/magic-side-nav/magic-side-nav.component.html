@@ -85,7 +85,7 @@
         class="nav-list"
         role="list"
       >
-        @for (item of config().items; track item.id) {
+        @for (item of listItems(); track item.id) {
           @switch (item.type) {
             @case ('separator') {
               <hr
@@ -207,6 +207,41 @@
           }
         }
       </ul>
+
+      @if (footerItems().length) {
+        <div class="nav-footer">
+          <hr class="nav-separator" />
+          <ul role="list">
+            @for (item of footerItems(); track item.id) {
+              @switch (item.type) {
+                @case ('menu') {
+                  <nav-mat-menu
+                    [item]="item"
+                    (itemClick)="onItemClick($event)"
+                  ></nav-mat-menu>
+                }
+                @case ('route') {
+                  <li
+                    class="nav-item"
+                    role="listitem"
+                  >
+                    <nav-item
+                      [container]="'route'"
+                      [navRoute]="item.route"
+                      [icon]="item.icon"
+                      [svgIcon]="item.svgIcon"
+                      [label]="item.label"
+                      [tourClass]="item.tourClass"
+                      [featureConfigKey]="item.featureConfigKey"
+                      (clicked)="onItemClick(item)"
+                    ></nav-item>
+                  </li>
+                }
+              }
+            }
+          </ul>
+        </div>
+      }
     }
   </nav>
 }

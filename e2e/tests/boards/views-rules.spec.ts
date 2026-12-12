@@ -30,8 +30,7 @@ test.describe('View rules', () => {
     workViewPage,
     testPrefix,
   }) => {
-    await page.goto('/#/project/INBOX_PROJECT/tasks');
-    await workViewPage.waitForTaskList();
+    await workViewPage.gotoInbox();
     const taskTitle = `${testPrefix}-Prioritize me`;
     await workViewPage.addTask(taskTitle);
 
@@ -59,8 +58,7 @@ test.describe('View rules', () => {
     workViewPage,
     testPrefix,
   }) => {
-    await page.goto('/#/project/INBOX_PROJECT/tasks');
-    await workViewPage.waitForTaskList();
+    await workViewPage.gotoInbox();
     const taskTitle = `${testPrefix}-Due by tonight`;
     await workViewPage.addTask(taskTitle);
 
@@ -89,8 +87,7 @@ test.describe('View rules', () => {
     workViewPage,
     testPrefix,
   }) => {
-    await page.goto('/#/project/INBOX_PROJECT/tasks');
-    await workViewPage.waitForTaskList();
+    await workViewPage.gotoInbox();
     const unplanned = `${testPrefix}-Unplanned`;
     const planned = `${testPrefix}-Planned`;
     await workViewPage.addTask(unplanned);
@@ -133,8 +130,7 @@ test.describe('View rules', () => {
     workViewPage,
     testPrefix,
   }) => {
-    await page.goto('/#/project/INBOX_PROJECT/tasks');
-    await workViewPage.waitForTaskList();
+    await workViewPage.gotoInbox();
     const title = `${testPrefix}-Finish me`;
     await workViewPage.addTask(title);
 
@@ -179,8 +175,7 @@ test.describe('View rules', () => {
     await page.getByRole('menuitem', { name: 'Disable feature' }).click();
     await expect(page.locator('nav-view-group')).toHaveCount(0);
 
-    await page.goto('/#/project/INBOX_PROJECT/tasks');
-    await workViewPage.waitForTaskList();
+    await workViewPage.gotoInbox();
     const later = `${testPrefix}-Later`;
     await workViewPage.addTask(later);
     await page.goto('/#/tag/TODAY/tasks');
@@ -221,8 +216,7 @@ test.describe('View rules', () => {
     workViewPage,
     testPrefix,
   }) => {
-    await page.goto('/#/project/INBOX_PROJECT/tasks');
-    await workViewPage.waitForTaskList();
+    await workViewPage.gotoInbox();
     const first = `${testPrefix}-First`;
     const second = `${testPrefix}-Second`;
     await workViewPage.addTask(first);
@@ -345,8 +339,7 @@ test.describe('View rules', () => {
     tagPage,
     testPrefix,
   }) => {
-    await page.goto('/#/project/INBOX_PROJECT/tasks');
-    await workViewPage.waitForTaskList();
+    await workViewPage.gotoInbox();
     // Pre-created, so the short syntax attaches them without a confirm dialog.
     await tagPage.createTag('alpha');
     await tagPage.createTag('beta');

@@ -3,9 +3,19 @@
 <!-- The class lands on the overlay panel, where tests find the menu. -->
 <mat-menu
   #menu="matMenu"
-  class="work-context-menu-panel"
+  class="work-context-menu-panel mat-menu-grouped"
 >
   <ng-template matMenuContent>
+    @if (isForProject || contextId === TODAY_TAG_ID) {
+      <button
+        (click)="addSection()"
+        mat-menu-item
+      >
+        <mat-icon>list</mat-icon>
+        <span class="text">{{ T.MH.ADD_SECTION | translate }}</span>
+      </button>
+    }
+
     @if (isForProject ? contextId !== INBOX_PROJECT.id : contextId !== TODAY_TAG_ID) {
       <button
         (click)="rename()"
@@ -15,6 +25,24 @@
         <span class="text">{{ T.G.RENAME | translate }}</span>
       </button>
     }
+
+    <button
+      (click)="openAppearance()"
+      mat-menu-item
+    >
+      <mat-icon>palette</mat-icon>
+      <span class="text">{{ T.MH.APPEARANCE | translate }}</span>
+    </button>
+
+    <button
+      (click)="openSettings()"
+      mat-menu-item
+    >
+      <mat-icon>settings</mat-icon>
+      <span class="text">{{ T.MH.SETTINGS | translate }}</span>
+    </button>
+
+    <mat-divider></mat-divider>
 
     <button
       [routerLink]="[base, contextId, 'history']"
@@ -43,6 +71,8 @@
         <span class="text">{{ T.MH.UNPLAN_ALL_TASKS | translate }}</span>
       </button>
     }
+
+    <mat-divider></mat-divider>
 
     <button
       (click)="shareTasksAsMarkdown()"
@@ -84,25 +114,10 @@
       </button>
     }
 
-    @if (isForProject || contextId === TODAY_TAG_ID) {
-      <button
-        (click)="addSection()"
-        mat-menu-item
-      >
-        <mat-icon>list</mat-icon>
-        <span class="text">{{ T.MH.ADD_SECTION | translate }}</span>
-      </button>
-    }
-
-    <button
-      (click)="openSettings()"
-      mat-menu-item
-    >
-      <mat-icon>settings</mat-icon>
-      <span class="text">{{ T.MH.SETTINGS | translate }}</span>
-    </button>
-
+    <!-- The last group is empty for Today and the Inbox, so its divider
+         renders inside it: no trailing divider is left behind. -->
     @if (!isForProject && contextId !== TODAY_TAG_ID) {
+      <mat-divider></mat-divider>
       <button
         (click)="deleteTag()"
         mat-menu-item
@@ -112,6 +127,14 @@
       </button>
     }
     @if (isForProject && contextId !== INBOX_PROJECT.id) {
+      <mat-divider></mat-divider>
+      <button
+        (click)="duplicateProject()"
+        mat-menu-item
+      >
+        <mat-icon>file_copy</mat-icon>
+        <span class="text">{{ T.MH.DUPLICATE_PROJECT | translate }}</span>
+      </button>
       @if (isArchived$ | async) {
         <button
           (click)="restoreProject()"
@@ -136,13 +159,6 @@
           <span class="text">{{ T.MH.COMPLETE_PROJECT | translate }}</span>
         </button>
       }
-      <button
-        (click)="duplicateProject()"
-        mat-menu-item
-      >
-        <mat-icon>file_copy</mat-icon>
-        <span class="text">{{ T.MH.DUPLICATE_PROJECT | translate }}</span>
-      </button>
       <button
         (click)="deleteProject()"
         mat-menu-item

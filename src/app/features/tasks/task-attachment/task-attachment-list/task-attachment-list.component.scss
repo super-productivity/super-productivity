@@ -237,3 +237,83 @@
     opacity: 0.8;
   }
 }
+
+// Full-width links and files, with consecutive image previews sharing a line.
+.rows {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--s);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: var(--s-half);
+  // hook for hosts whose row icon sits on a taller line (task detail panel)
+  min-height: var(--task-attachment-row-min-height, 40px);
+}
+
+.row:has(img) {
+  position: relative;
+  width: auto;
+  max-width: 100%;
+  margin-block: var(--s-half);
+}
+
+// Don't reflow a whole strip when the pointer reveals the image actions.
+:host-context(.isMousePrimary) .row:has(img) {
+  min-width: var(--this-height);
+
+  .row-actions {
+    position: absolute;
+    inset-inline-end: 0;
+    flex-direction: column;
+    background: var(--surface-floating);
+    border-radius: var(--card-border-radius);
+  }
+}
+
+.row-link {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--s);
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+
+  &:hover .row-title {
+    text-decoration: underline;
+  }
+
+  img {
+    min-width: 0;
+    max-width: 100%;
+    height: calc(var(--s) * 9);
+    width: auto;
+    object-fit: contain;
+    border-radius: var(--s-quarter);
+    cursor: zoom-in;
+  }
+}
+
+.row-title {
+  @include truncateText();
+}
+
+.row-actions {
+  display: flex;
+  flex: none;
+  color: var(--text-color-muted);
+}
+
+// Mouse users get the actions on the hovered or focused row, so titles keep the
+// full width at rest; touch keeps them visible.
+:host-context(.isMousePrimary) .row:not(:hover):not(:focus-within) .row-actions {
+  display: none;
+}

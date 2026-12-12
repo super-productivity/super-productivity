@@ -17,6 +17,7 @@ import { Section } from '../../section/section.model';
 import { TODAY_TAG } from '../../tag/tag.const';
 import { WorkContextType } from '../../work-context/work-context.model';
 import { INBOX_PROJECT } from '../../project/project.const';
+import { Tag } from '../../tag/tag.model';
 import {
   DEFAULT_TASK_REPEAT_CFG,
   TaskRepeatCfg,
@@ -128,6 +129,8 @@ describe('selectWidgetData', () => {
       [],
       new Map(),
       [],
+      [],
+      [],
     );
     expect(result).toEqual({
       v: 1,
@@ -141,6 +144,8 @@ describe('selectWidgetData', () => {
       currentTask: null,
       projects: [],
       nextDays: [],
+      tags: [],
+      overdue: [],
     });
   });
 
@@ -155,6 +160,8 @@ describe('selectWidgetData', () => {
       null,
       [],
       new Map(),
+      [],
+      [],
       [],
     );
     expect(result.tasks.length).toBe(1);
@@ -173,6 +180,8 @@ describe('selectWidgetData', () => {
       [],
       new Map(),
       [],
+      [],
+      [],
     );
     expect('projectId' in result.tasks[0]).toBe(false);
   });
@@ -188,6 +197,8 @@ describe('selectWidgetData', () => {
       null,
       [],
       new Map(),
+      [],
+      [],
       [],
     );
     expect(result.projectColors).toEqual({});
@@ -209,6 +220,8 @@ describe('selectWidgetData', () => {
       [],
       new Map(),
       [],
+      [],
+      [],
     );
     expect(result.dayStr).toBe('2026-07-16');
     expect(result.validUntil).toBe(new Date(2026, 6, 17).getTime() + fourAmOffset);
@@ -225,6 +238,8 @@ describe('selectWidgetData', () => {
       't1',
       [],
       new Map(),
+      [],
+      [],
       [],
     );
     expect(result.currentTask).toEqual({
@@ -258,6 +273,8 @@ describe('selectWidgetData', () => {
           repeatCfgs: [repeatCfg('r1', { title: 'Daily review' })],
         },
       ],
+      [{ id: 'tg1', title: 'Errands', taskIds: ['t3'] } as Tag],
+      [task('t4', { title: 'Task four', dueDay: '2026-07-16' })],
     );
     expect(JSON.stringify(result)).toBe(
       `{"v":1,"dayStr":"${DAY}","validUntil":${VALID_UNTIL},"tasks":[` +
@@ -267,7 +284,9 @@ describe('selectWidgetData', () => {
         '"projectColors":{"p1":"#ff0000"},"currentTask":null,"projects":[],' +
         `"nextDays":[{"dayStr":"2026-07-18","validUntil":${new Date(2026, 6, 19).getTime()},` +
         '"tasks":[{"id":"rpt_r1_2026-07-18","title":"Daily review","isDone":false,"isPending":true},' +
-        '{"id":"t2","title":"Task two","isDone":true}]}]}',
+        '{"id":"t2","title":"Task two","isDone":true}]}],' +
+        '"tags":[{"id":"tg1","title":"Errands","tasks":[{"id":"t3","title":"Task three","isDone":false}]}],' +
+        '"overdue":[{"id":"t4","title":"Task four","isDone":false}]}',
     );
   });
 
@@ -292,6 +311,8 @@ describe('selectWidgetData', () => {
         },
         { dayStr: '2026-07-19', taskIds: [], repeatCfgs: [] },
       ],
+      [],
+      [],
     );
     expect(result.nextDays).toEqual([
       {
@@ -337,6 +358,8 @@ describe('selectWidgetData', () => {
           ],
         },
       ],
+      [],
+      [],
     );
     expect(result.nextDays[0].tasks.map((t) => t.id)).toEqual([
       't3',
@@ -358,6 +381,8 @@ describe('selectWidgetData', () => {
       [],
       new Map(),
       [{ dayStr: '2026-07-18', taskIds: ids, repeatCfgs: [repeatCfg('r1', {})] }],
+      [],
+      [],
     );
     expect(result.nextDays[0].tasks.length).toBe(20);
     expect(result.nextDays[0].tasks[19].id).toBe('t19');
@@ -387,6 +412,8 @@ describe('selectWidgetData', () => {
           repeatCfgs: [repeatCfg('r1', {})],
         },
       ],
+      [],
+      [],
     );
     expect(result.nextDays[0].tasks.map((t) => t.id)).toEqual([
       'open',
@@ -412,6 +439,8 @@ describe('selectWidgetData', () => {
         [],
         new Map(),
         [],
+        [],
+        [],
       ).projects;
 
     it('exports Inbox independently of Today and before ordinary projects', () => {
@@ -430,6 +459,8 @@ describe('selectWidgetData', () => {
         null,
         [],
         new Map(),
+        [],
+        [],
         [],
       );
 
@@ -532,8 +563,133 @@ describe('selectWidgetData', () => {
         [],
         new Map(),
         [],
+        [],
+        [],
       );
       expect(result.projectColors).toEqual({ work: '#00ff00' });
+    });
+  });
+
+  describe('tags (#10348)', () => {
+    const tagsFor = (
+      tags: Tag[],
+      tasks: Task[],
+    ): ReturnType<typeof selectWidgetData.projector>['tags'] =>
+      selectWidgetData.projector(
+        [],
+        Object.fromEntries(tasks.map((t) => [t.id, t])),
+        projectState([project('work', '#00ff00')]),
+        [],
+        DAY,
+        0,
+        null,
+        [],
+        new Map(),
+        [],
+        tags,
+        [],
+      ).tags;
+    const tag = (id: string, taskIds: string[]): Tag =>
+      ({ id, title: `Tag ${id}`, taskIds }) as Tag;
+
+    it('should list each tag with its open tasks in stored order, skipping missing ids', () => {
+      expect(
+        tagsFor(
+          [tag('a', ['t2', 'missing', 't1']), tag('b', [])],
+          [task('t1', { projectId: 'work' }), task('t2')],
+        ),
+      ).toEqual([
+        {
+          id: 'a',
+          title: 'Tag a',
+          tasks: [
+            { id: 't2', title: 'Task t2', isDone: false },
+            { id: 't1', title: 'Task t1', isDone: false, projectId: 'work' },
+          ],
+        },
+        { id: 'b', title: 'Tag b', tasks: [] },
+      ]);
+    });
+
+    it('should keep only the 5 most recently done tasks of a tag', () => {
+      const done = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6'].map((id, i) =>
+        task(id, { isDone: true, doneOn: (i + 1) * 10 }),
+      );
+      const ids = tagsFor(
+        [tag('a', ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'open'])],
+        [...done, task('open')],
+      )[0].tasks.map((entry) => entry.id);
+      // d1 has the oldest doneOn
+      expect(ids).toEqual(['d2', 'd3', 'd4', 'd5', 'd6', 'open']);
+    });
+
+    it('should add the colors of tagged tasks to projectColors', () => {
+      const result = selectWidgetData.projector(
+        [],
+        { t1: task('t1', { projectId: 'work' }) },
+        projectState([project('work', '#00ff00')]),
+        [],
+        DAY,
+        0,
+        null,
+        [],
+        new Map(),
+        [],
+        [tag('a', ['t1'])],
+        [],
+      );
+      expect(result.projectColors).toEqual({ work: '#00ff00' });
+    });
+  });
+
+  describe('overdue (#12368)', () => {
+    const overdueFor = (
+      overdueTasks: Task[],
+    ): ReturnType<typeof selectWidgetData.projector>['overdue'] =>
+      selectWidgetData.projector(
+        [],
+        {},
+        projectState([]),
+        [],
+        DAY,
+        0,
+        null,
+        [],
+        new Map(),
+        [],
+        [],
+        overdueTasks,
+      ).overdue;
+
+    it('should list overdue tasks oldest first, a timed one by its time', () => {
+      expect(
+        overdueFor([
+          task('day15', { dueDay: '2026-07-15' }),
+          task('timed16', { dueWithTime: new Date(2026, 6, 16, 9, 30).getTime() }),
+          task('day10', { dueDay: '2026-07-10' }),
+          task('day16', { dueDay: '2026-07-16' }),
+        ]).map((entry) => entry.id),
+      ).toEqual(['day10', 'day15', 'day16', 'timed16']);
+    });
+
+    it('should list a calendar-invalid dueDay first without breaking the order', () => {
+      expect(
+        overdueFor([
+          task('day15', { dueDay: '2026-07-15' }),
+          task('invalid', { dueDay: '2024-02-30' }),
+          task('day10', { dueDay: '2026-07-10' }),
+        ]).map((entry) => entry.id),
+      ).toEqual(['invalid', 'day10', 'day15']);
+    });
+
+    it('should keep only the 5 most recently done overdue tasks', () => {
+      const ids = overdueFor([
+        task('open', { dueDay: '2026-07-01' }),
+        ...[1, 2, 3, 4, 5, 6].map((n) =>
+          task(`d${n}`, { dueDay: `2026-07-0${n + 1}`, isDone: true, doneOn: n * 10 }),
+        ),
+      ]).map((entry) => entry.id);
+      expect(ids).toEqual(['open', 'd2', 'd3', 'd4', 'd5', 'd6']);
     });
   });
 
@@ -589,6 +745,8 @@ describe('selectWidgetData', () => {
           currentTaskId,
           laterTodayStructureFor(tasks, currentTaskId),
           new Map([[TODAY_TAG.id, todaySections]]),
+          [],
+          [],
           [],
         )
         .tasks.map((t) => t.id);
@@ -698,6 +856,8 @@ describe('selectWidgetData', () => {
         null,
         staleStructure,
         new Map(),
+        [],
+        [],
         [],
       );
       expect(staleStructure.map((e) => e.id)).toEqual(['B']);

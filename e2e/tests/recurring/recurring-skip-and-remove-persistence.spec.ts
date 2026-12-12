@@ -141,7 +141,11 @@ test.describe('Recurring task occurrence and series removal persistence', () => 
     await gotoHashRoute(page, '/#/tag/TODAY/tasks', task);
     await taskPage.openTaskDetail(task);
 
-    const repeatValue = page.locator('task-detail-item .schedule-value__repeat');
+    // The repeat row shows its label as the value; unset it shows a placeholder.
+    const repeatValue = page
+      .locator('task-detail-item')
+      .filter({ has: page.locator('mat-icon', { hasText: /^repeat$/ }) })
+      .locator('span[input-value]:not(.placeholder)');
     await expect(repeatValue).toContainText('Every day');
 
     const repeatDialog = await openRecurDialog(page);

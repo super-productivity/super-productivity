@@ -308,6 +308,7 @@
   // Same slot and margin as the done-toggle it replaces (_task-controls.scss)
   // so the title does not shift when the mode toggles.
   margin-left: var(--s);
+  margin-right: var(--task-done-toggle-margin-end, 0);
   display: flex;
   align-items: center;
   justify-content: center;

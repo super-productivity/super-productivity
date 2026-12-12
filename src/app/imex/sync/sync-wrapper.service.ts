@@ -459,15 +459,15 @@ export class SyncWrapperService {
       );
       return;
     }
-    const wsParams = await provider.getWebSocketParams();
-    if (!wsParams) {
+    const ws = await provider.getWebSocketParams();
+    if (!ws) {
       SyncLog.warn(
         'SyncWrapperService: No WebSocket params available from SuperSync provider',
       );
       return;
     }
 
-    await this._superSyncWsService.connect(wsParams.baseUrl, wsParams.accessToken);
+    await this._superSyncWsService.connect(ws.baseUrl, ws.accessToken, provider);
     this._wsDownloadService.start();
   }
 
