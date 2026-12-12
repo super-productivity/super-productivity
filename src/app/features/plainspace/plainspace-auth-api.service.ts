@@ -3,6 +3,7 @@ import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http
 import { Observable, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { Log } from '../../core/log';
+import { plainspaceOrigin } from '../issue/providers/plainspace/plainspace-host.util';
 
 /**
  * Plainspace's email-code sign-in (`{host}/api/auth/…`, `/api/projects`), the
@@ -187,7 +188,7 @@ export type PlainspaceCreateSpaceResult =
   | { status: 'invalid-code' }
   | PlainspaceAuthFailure;
 
-const apiBase = (host: string): string => `${host.replace(/\/+$/, '')}/api`;
+const apiBase = (host: string): string => `${plainspaceOrigin(host)}/api`;
 
 const toStatus = (err: unknown, what: string): number => {
   const status = err instanceof HttpErrorResponse ? err.status : 0;

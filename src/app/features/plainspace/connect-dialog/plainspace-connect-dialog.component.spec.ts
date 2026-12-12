@@ -1,6 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { By } from '@angular/platform-browser';
+import { MatSelect } from '@angular/material/select';
 import { provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 import {
@@ -70,7 +72,7 @@ describe('PlainspaceConnectDialogComponent', () => {
 
     it('starts on the email step with the host consent links', () => {
       expect(component.step()).toBe('email');
-      expect(component.legalParams).toEqual({
+      expect(component.legalParams()).toEqual({
         termsUrl: `${HOST}/terms`,
         privacyUrl: `${HOST}/privacy`,
       });
@@ -146,6 +148,29 @@ describe('PlainspaceConnectDialogComponent', () => {
         key: T.PLAINSPACE.CONNECT.RATE_LIMITED,
         params: { minutes: 15 },
       });
+    });
+  });
+
+  // Several configured instances (the share flow): pick one before the code.
+  describe('host choice', () => {
+    const SELF_HOSTED = 'https://ps.example.com:8443';
+
+    it('requests the code from the chosen instance', async () => {
+      await setup({ host: SELF_HOSTED, hosts: [SELF_HOSTED, HOST] });
+      const select = fixture.debugElement.query(By.directive(MatSelect))
+        .componentInstance as MatSelect;
+      expect(select.value).toBe(SELF_HOSTED);
+
+      select.valueChange.emit(HOST);
+      expect(component.legalParams().termsUrl).toBe(`${HOST}/terms`);
+      await toCodeStep();
+
+      expect(authApi.requestCode$).toHaveBeenCalledWith(HOST, 'me@example.com');
+    });
+
+    it('offers no choice with a single instance', async () => {
+      await setup({ host: HOST, hosts: [HOST] });
+      expect(fixture.debugElement.query(By.directive(MatSelect))).toBeNull();
     });
   });
 
@@ -399,6 +424,70 @@ describe('PlainspaceConnectDialogComponent', () => {
       expect(component.errorMsg()).toBeNull();
       expect(component.isBusy()).toBe(false);
       expect(dialogRef.close).not.toHaveBeenCalled();
+    });
+  });
+
+  // #11070: the share flow can connect a server no integration uses yet.
+  describe('entering a host on the browser step', () => {
+    const hostInput = (): HTMLInputElement | null =>
+      fixture.nativeElement.querySelector('.e2e-plainspace-host');
+    const connectButton = (): HTMLButtonElement =>
+      fixture.nativeElement.querySelector('mat-dialog-actions button[mat-flat-button]');
+
+    beforeEach(async () => {
+      await setup({ host: HOST, hosts: [HOST] });
+      component.useBrowser();
+      fixture.detectChanges();
+      await fixture.whenStable();
+    });
+
+    it('connects to the host entered there', async () => {
+      hostInput()!.value = ' http://plainspace.lan:8080/ ';
+      hostInput()!.dispatchEvent(new Event('input'));
+      accountService.connect.and.resolveTo('ok');
+      component.token = 'pat_abc';
+
+      await component.connect();
+
+      expect(component.connectUrl()).toMatch(
+        /^http:\/\/plainspace\.lan:8080\/connect\/super-productivity/,
+      );
+      expect(accountService.connect).toHaveBeenCalledWith(
+        'pat_abc',
+        'http://plainspace.lan:8080/',
+        undefined,
+      );
+    });
+
+    // Without a scheme the link and the request would resolve against the app.
+    it('does not connect to a host that is no http(s) URL', async () => {
+      component.token = 'pat_abc';
+      for (const host of ['', 'plainspace.lan:8080', 'ftp://plainspace.lan']) {
+        component.host.set(host);
+        fixture.detectChanges();
+        expect(component.canUseHost()).withContext(host).toBe(false);
+        expect(connectButton().disabled).withContext(host).toBe(true);
+        await component.connect();
+      }
+      expect(accountService.connect).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a reconnect keeps its host', () => {
+    it('for one provider, whose token belongs to it', async () => {
+      await setup({ host: HOST, replacedToken: 'pat_rejected' });
+      component.useBrowser();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.e2e-plainspace-host')).toBeNull();
+    });
+
+    // The space picker names this host in its data notice.
+    it('for the connected account, from the space picker', async () => {
+      await setup({ host: 'https://ps.example.com' });
+      component.useBrowser();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.e2e-plainspace-host')).toBeNull();
+      expect(component.canUseHost()).toBe(true);
     });
   });
 

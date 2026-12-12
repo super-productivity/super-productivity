@@ -9,6 +9,7 @@ import { PlainspaceIssue } from './plainspace-issue.model';
 import { mapPlainspaceIssueToSearchResult } from './plainspace-issue-map.util';
 import { Log } from '../../../../core/log';
 import { IS_ANDROID_NATIVE } from '../../../../util/is-native-platform';
+import { plainspaceOrigin } from './plainspace-host.util';
 
 export type PlainspaceNativeHttp = (opts: HttpOptions) => Promise<HttpResponse>;
 
@@ -113,6 +114,7 @@ export class PlainspaceApiService {
     if (!cfg.host || !cfg.spaceId) {
       return of(null);
     }
+    const origin = plainspaceOrigin(cfg.host);
     return this.getMe$(cfg).pipe(
       map((me) => {
         // Guard the body shape defensively: a 200 with a malformed payload
@@ -125,7 +127,7 @@ export class PlainspaceApiService {
         );
         // Require a non-empty slug: `space` with a blank slug would build the
         // host root ({host}/) — send OPEN_FAILED instead of the wrong page.
-        return space?.slug ? `${cfg.host}/${space.slug}` : null;
+        return space?.slug ? `${origin}/${space.slug}` : null;
       }),
     );
   }
@@ -357,7 +359,7 @@ export class PlainspaceApiService {
   }
 
   private _base(cfg: PlainspaceCfg): string {
-    return `${cfg.host}/api/integration`;
+    return `${plainspaceOrigin(cfg.host ?? '')}/api/integration`;
   }
 
   private _headers(cfg: PlainspaceCfg): HttpHeaders {

@@ -22,6 +22,10 @@ import {
   PlainspaceSpace,
 } from '../../issue/providers/plainspace/plainspace-api.service';
 import { DEFAULT_PLAINSPACE_CFG } from '../../issue/providers/plainspace/plainspace-cfg-form.const';
+import {
+  PLAINSPACE_DEFAULT_HOST,
+  plainspaceOrigin,
+} from '../../issue/providers/plainspace/plainspace-host.util';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../../util/dialog-auto-focus';
 
 /** What the user chose: link one of their existing spaces, or create a new one. */
@@ -70,9 +74,9 @@ export class PlainspaceSpacePickerDialogComponent {
 
   readonly T = T;
   // Where shared task data is stored, named in the data notice.
-  readonly hostLabel = (this._accountService.host() ?? DEFAULT_PLAINSPACE_CFG.host ?? '')
-    .replace(/^https?:\/\//, '')
-    .replace(/\/+$/, '');
+  readonly hostLabel = plainspaceOrigin(
+    this._accountService.host() ?? PLAINSPACE_DEFAULT_HOST,
+  ).replace(/^https?:\/\//, '');
   readonly spaces = signal<PlainspaceSpace[]>([]);
   readonly isLoading = signal(true);
   readonly hasError = signal(false);
