@@ -1071,6 +1071,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   private async _confirmNewTags(): Promise<boolean> {
     const dialogRef = this._matDialog.open(DialogConfirmComponent, {
       data: {
+        isFocusConfirm: true,
         message: `${this._translateService.instant(T.F.TASK.ADD_TASK_BAR.CREATE_NEW_TAGS)}: ${this.stateService.state().newTagTitles.join(', ')}?`,
       },
     });
