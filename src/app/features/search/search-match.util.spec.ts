@@ -30,6 +30,14 @@ describe('search-match.util', () => {
       expect(normalizeSearchText('회의')).toBe('회의');
       expect(normalizeSearchText('Встреча')).toBe('встреча');
     });
+
+    it('keeps marks that are part of the letter (#12444)', () => {
+      expect(normalizeSearchText('かぎ')).toBe('かぎ');
+      expect(normalizeSearchText('カギ')).toBe('カギ');
+      expect(normalizeSearchText('й')).toBe('й');
+      expect(tier('かき', 'かぎ')).toBe(0);
+      expect(tier('маи', 'май')).toBe(0);
+    });
   });
 
   describe('parseSearchQuery', () => {
