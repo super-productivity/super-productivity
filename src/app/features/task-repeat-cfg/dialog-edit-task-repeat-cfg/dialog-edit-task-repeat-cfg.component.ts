@@ -73,7 +73,10 @@ import { RepeatTaskHeatmapComponent } from '../repeat-task-heatmap/repeat-task-h
 import { CollapsibleComponent } from '../../../ui/collapsible/collapsible.component';
 import { DialogScheduleTaskComponent } from '../../planner/dialog-schedule-task/dialog-schedule-task.component';
 import { TASK_REMINDER_OPTIONS_WITHOUT_LONG_LEAD } from '../../planner/dialog-schedule-task/task-reminder-options.const';
-import { getRepeatDueWithTime } from '../store/get-repeat-due-with-time.util';
+import {
+  getLogicalDayOfTimestamp,
+  getRepeatDueWithTime,
+} from '../store/get-repeat-due-with-time.util';
 import { remindOptionToMilliseconds } from '../../tasks/util/remind-option-to-milliseconds';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { DateService } from '../../../core/date/date.service';
@@ -713,7 +716,7 @@ export class DialogEditTaskRepeatCfgComponent {
         this._data.task.dueDay ??
         // the logical day, so a late-night time keeps its night (#3378)
         (this._data.task.dueWithTime
-          ? getDbDateStr(this._data.task.dueWithTime - startOfNextDayDiffMs)
+          ? getLogicalDayOfTimestamp(this._data.task.dueWithTime, startOfNextDayDiffMs)
           : this._dateService.todayStr());
       const deadlineDay = getTaskDeadlineDay(this._data.task, startOfNextDayDiffMs);
       return withFallBehind({
