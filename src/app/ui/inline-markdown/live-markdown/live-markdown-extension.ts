@@ -261,11 +261,15 @@ class ImageWidget extends WidgetType {
   }
 }
 
-const markFor = (cls: string): Decoration => {
-  let dec = markCache.get(cls);
+const markFor = (cls: string, title?: string): Decoration => {
+  const cacheKey = title ? `${cls}:${title}` : cls;
+  let dec = markCache.get(cacheKey);
   if (!dec) {
-    dec = Decoration.mark({ class: cls });
-    markCache.set(cls, dec);
+    dec = Decoration.mark({
+      class: cls,
+      ...(title ? { attributes: { title } } : {}),
+    });
+    markCache.set(cacheKey, dec);
   }
   return dec;
 };
@@ -321,7 +325,12 @@ const buildDecorations = (
               : CHECKBOX_UNCHECKED
             : type === 'line'
               ? lineFor(cls!)
-              : markFor(cls!);
+              : markFor(
+                  cls!,
+                  cls === LINK_CLASS && view.hasFocus
+                    ? `${IS_MAC ? 'Cmd' : 'Ctrl'}+click to open link`
+                    : undefined,
+                );
       return [dec.range(from, to)];
     }),
     true,
