@@ -271,6 +271,10 @@ export class WorklogService {
         // language under the ISO 8601 option (the `sv` sentinel would otherwise
         // leak Swedish weekday names in worklog day headers). #8987 follow-up.
         this._dateTimeFormatService.textLocale(),
+        // Calendar, not logical, today: untracked tasks are placed on calendar days.
+        // Between midnight and a later start of the next day, this lets a recurring
+        // task due on the new calendar day show up a few hours early.
+        getDbDateStr(),
       );
       return {
         worklog,

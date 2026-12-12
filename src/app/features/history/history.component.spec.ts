@@ -150,6 +150,7 @@ describe('HistoryComponent', () => {
         { workStart: {}, workEnd: {} },
         1,
         'en-US',
+        '9999-12-31',
       ),
     );
     fixture.detectChanges();
@@ -188,6 +189,7 @@ describe('HistoryComponent', () => {
         { workStart: {}, workEnd: {} },
         1,
         'en-US',
+        '9999-12-31',
       ),
     );
     fixture.detectChanges();
@@ -229,6 +231,7 @@ describe('HistoryComponent', () => {
         },
         1,
         'en-US',
+        '9999-12-31',
       ),
     );
     fixture.componentInstance.toggleMonth('2025', '1');
@@ -257,6 +260,7 @@ describe('HistoryComponent', () => {
         { workStart: {}, workEnd: {} },
         1,
         'en-US',
+        '9999-12-31',
       ),
     );
     fixture.detectChanges();
@@ -288,6 +292,7 @@ describe('HistoryComponent', () => {
         { workStart: {}, workEnd: {} },
         1,
         'en-US',
+        '9999-12-31',
       ),
     );
     fixture.detectChanges();
@@ -465,6 +470,7 @@ describe('HistoryComponent', () => {
           { workStart: {}, workEnd: {} },
           1,
           'en-US',
+          '9999-12-31',
         ),
       );
     };
