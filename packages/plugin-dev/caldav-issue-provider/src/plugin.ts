@@ -200,6 +200,8 @@ export interface CalendarRef {
 
 interface CalendarListEntry extends CalendarRef {
   displayName: string;
+  /** Component types the calendar accepts (e.g. VTODO); undefined when not reported. */
+  components?: string[];
 }
 
 /** Calendars of a calendar home (`Depth: 1`), without the home itself. */
@@ -211,7 +213,8 @@ const listCalendars = async (
     await propfind(
       http,
       homeUrl,
-      '<d:displayname/><d:resourcetype/><d:current-user-privilege-set/>',
+      '<d:displayname/><d:resourcetype/><d:current-user-privilege-set/>' +
+        '<c:supported-calendar-component-set/>',
       '1',
     ),
   );
@@ -244,10 +247,17 @@ const listCalendars = async (
       !Array.from(privileges.getElementsByTagName('*')).some((el) =>
         ['write', 'write-content', 'all'].includes(el.localName),
       );
+    const componentSet = getChildByLocalName(resp, 'supported-calendar-component-set');
+    const components = componentSet
+      ? Array.from(componentSet.getElementsByTagName('*'))
+          .filter((el) => el.localName === 'comp')
+          .map((el) => (el.getAttribute('name') ?? '').toUpperCase())
+      : [];
     calendars.push({
       url: ensureTrailingSlash(url),
       readOnly,
       displayName: getXmlText(resp, 'displayname'),
+      ...(components.length ? { components } : {}),
     });
   }
   return calendars;
@@ -301,6 +311,55 @@ export const findCalendar = (
 ): CalendarListEntry | undefined =>
   calendars.find((c) => c.displayName === resourceName) ??
   calendars.find((c) => lastPathSegments(c.url).includes(resourceName));
+
+/**
+ * Options for the calendar field: every calendar of the account that can hold
+ * todos. `findCalendar` resolves a display name to the first calendar with
+ * it, so a name that several calendars share is offered by its URI instead.
+ */
+export const loadCalendarOptions = async (
+  config: Record<string, unknown>,
+  http: PluginHttp,
+): Promise<{ label: string; value: string }[]> => {
+  const cfg = asConfig<CaldavConfig>(config);
+  if (!cfg.caldavUrl || !cfg.username || !cfg.password) {
+    throw new Error(t('ERR.NOT_CONFIGURED'));
+  }
+  const homes = await resolveCalendarHomes(http, getBaseUrl(cfg));
+  const byUrl = new Map<string, CalendarListEntry>();
+  let lastError: unknown;
+  let isAnyHomeListed = false;
+  for (const home of homes) {
+    try {
+      for (const calendar of await listCalendars(http, home)) {
+        byUrl.set(calendar.url, calendar);
+      }
+      isAnyHomeListed = true;
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  if (!isAnyHomeListed && lastError) {
+    throw lastError;
+  }
+  const calendars = [...byUrl.values()].filter(
+    (c) => !c.components || c.components.includes('VTODO'),
+  );
+  const nameCounts = new Map<string, number>();
+  for (const { displayName } of calendars) {
+    nameCounts.set(displayName, (nameCounts.get(displayName) ?? 0) + 1);
+  }
+  return calendars.map((c) => {
+    const segments = lastPathSegments(c.url);
+    const uri = segments[segments.length - 1];
+    if (!c.displayName) {
+      return { label: uri, value: uri };
+    }
+    return nameCounts.get(c.displayName)! > 1
+      ? { label: `${c.displayName} (${uri})`, value: uri }
+      : { label: c.displayName, value: c.displayName };
+  });
+};
 
 // Successful lookups only; keyed by everything that changes the answer.
 const calendarCache = new Map<string, Promise<CalendarRef>>();
@@ -961,12 +1020,6 @@ export const FIELD_MAPPINGS: PluginFieldMapping[] = [
 const definition: IssueProviderPluginDefinition = {
   configFields: [
     {
-      key: 'resourceName',
-      type: 'input',
-      label: t('CFG.CALDAV_RESOURCE'),
-      required: true,
-    },
-    {
       key: 'caldavUrl',
       type: 'input',
       label: t('CFG.CALDAV_URL'),
@@ -981,6 +1034,15 @@ const definition: IssueProviderPluginDefinition = {
       type: 'password',
       label: t('CFG.CALDAV_PASSWORD'),
       required: true,
+    },
+    {
+      key: 'resourceName',
+      type: 'select',
+      label: t('CFG.CALDAV_RESOURCE'),
+      required: true,
+      options: [],
+      loadOptions: loadCalendarOptions,
+      allowCustomValue: true,
     },
     {
       key: 'setupHelp',
