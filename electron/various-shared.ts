@@ -34,16 +34,19 @@ export function showOrFocus(passedWin: BrowserWindow): void {
   // leave-full-screen events can clear them.
   const wasMaximized = getWasMaximizedBeforeHide();
   const wasFullScreen = getWasFullScreen();
+  const isHiddenOrMinimized = !win.isVisible() || win.isMinimized();
   // Always show the window even if isVisible() is stale (#8448), but avoid
   // restoring an already-visible maximized or full-screen window just to bring
   // it to the front: restore() un-maximizes it and leaves full screen.
   const isMaximizedOrFullScreen = win.isMaximized() || win.isFullScreen();
-  if (!win.isVisible() || !isMaximizedOrFullScreen || win.isMinimized()) {
+  if (isHiddenOrMinimized || !isMaximizedOrFullScreen) {
     win.restore();
   }
   win.show();
+  // macOS 手动缩放不一定触发 unmaximize；已显示的窗口应保留当前尺寸。
+  // 仅在重新显示隐藏或最小化的窗口时应用保存的最大化状态。
   // maximize() on a full-screen window leaves full screen on X11.
-  if (wasMaximized && !win.isFullScreen()) win.maximize();
+  if (isHiddenOrMinimized && wasMaximized && !win.isFullScreen()) win.maximize();
   // After maximize(), so leaving full screen lands on the maximized window.
   // Also covers a --start-minimized window, which skipped it at creation.
   if (wasFullScreen && !win.isFullScreen()) win.setFullScreen(true);
