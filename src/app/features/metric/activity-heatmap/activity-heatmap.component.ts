@@ -174,8 +174,13 @@ export class ActivityHeatmapComponent {
               const dateStr = dayData.dateStr;
               const existing = dayMap.get(dateStr);
               if (existing) {
-                const taskCount = dayData.logEntries.length;
-                const timeSpent = dayData.timeSpent;
+                // mapArchiveToWorklog assigns a 1ms placeholder to tasks without tracked time;
+                // only count entries that are marked done or have real logged work time.
+                const activeEntries = dayData.logEntries.filter(
+                  (entry) => entry.task.isDone || entry.timeSpent > 1,
+                );
+                const taskCount = activeEntries.length;
+                const timeSpent = taskCount > 0 ? dayData.timeSpent : 0;
                 existing.taskCount = taskCount;
                 existing.timeSpent = timeSpent;
                 maxTasks = Math.max(maxTasks, taskCount);
