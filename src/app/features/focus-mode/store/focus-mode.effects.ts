@@ -85,6 +85,22 @@ export class FocusModeEffects {
   private _uiHelperService = inject(UiHelperService);
   private _breakEndAlarm: Promise<number> | null = null;
 
+  openOverlayOnSessionStart$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(actions.startFocusSession),
+      skipWhileApplyingRemoteOps(),
+      withLatestFrom(
+        this.store.select(selectFocusModeConfig),
+        this.store.select(selectors.selectIsOverlayShown),
+      ),
+      filter(
+        ([_, config, isOverlayShown]) =>
+          !!config?.isOpenOverlayOnSessionStart && !isOverlayShown,
+      ),
+      map(() => actions.showFocusOverlay()),
+    ),
+  );
+
   // Sync: When tracking starts → resume/skip-break or auto-spawn a new session.
   //
   // Sync (always): if a session/break is in progress, keep it in lockstep with
