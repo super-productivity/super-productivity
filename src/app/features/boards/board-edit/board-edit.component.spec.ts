@@ -491,6 +491,32 @@ describe('BoardEditComponent with the view editor', () => {
     ).toEqual(['A (copy)', 'A']);
   });
 
+  it('duplicates a hidden section as a shown one, keeping the source hidden', async () => {
+    await open({
+      id: 'v',
+      title: 'V',
+      cols: 2,
+      panels: [
+        { ...DEFAULT_PANEL_CFG, id: 'a', title: 'A', isHidden: true },
+        { ...DEFAULT_PANEL_CFG, id: 'b', title: 'B' },
+      ],
+    });
+    // 'B' is the only one shown: it can't be hidden.
+    expect(sections().map((section) => section.isOnlyVisible())).toEqual([false, true]);
+
+    editor().duplicatePanel(0);
+    fixture.detectChanges();
+
+    const [source, copy] = editor().model().panels;
+    expect(source.isHidden).toBeTrue();
+    expect('isHidden' in copy).toBeFalse();
+    expect(sections().map((section) => section.isOnlyVisible())).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+
   it('adds and removes a rule through a section', async () => {
     await open({
       id: 'v',

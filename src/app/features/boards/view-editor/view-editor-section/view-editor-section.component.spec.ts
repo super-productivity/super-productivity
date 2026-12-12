@@ -490,4 +490,55 @@ describe('ViewEditorSectionComponent', () => {
     }
     expect(emitted).toEqual([]);
   });
+
+  describe('hiding', () => {
+    const openMenu = (el: HTMLElement): void => {
+      (el.querySelector('.section-menu-btn') as HTMLButtonElement).click();
+      fixture.detectChanges();
+    };
+    const menuItem = (label: string): HTMLButtonElement =>
+      menuItems().find((item) => text(item).includes(label))!;
+
+    it('hides and shows from its menu, dropping the field when shown', async () => {
+      const el = await render({ includedTagIds: ['urgent'], taskIds: ['t1'] });
+      openMenu(el);
+      menuItem(T.F.BOARDS.EDITOR.HIDE_SECTION).click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(emitted.at(-1)?.isHidden).toBeTrue();
+      expect(emitted.at(-1)?.includedTagIds).toEqual(['urgent']);
+      expect(emitted.at(-1)?.taskIds).toEqual(['t1']);
+
+      openMenu(el);
+      menuItem(T.F.BOARDS.EDITOR.SHOW_SECTION).click();
+      fixture.detectChanges();
+      expect(emitted.length).toBe(2);
+      expect('isHidden' in emitted[1]).toBeFalse();
+    });
+
+    it("can't hide the only one still shown", async () => {
+      const el = await render();
+      fixture.componentRef.setInput('isOnlyVisible', true);
+      openMenu(el);
+
+      expect(menuItem(T.F.BOARDS.EDITOR.HIDE_SECTION).disabled).toBeTrue();
+    });
+
+    it('has a show button on a hidden card, closed too', async () => {
+      const el = await render({ isHidden: true });
+      fixture.componentRef.setInput('isCollapsible', true);
+      fixture.componentRef.setInput('isOpen', false);
+      fixture.detectChanges();
+      const show = el.querySelector(
+        `.section-header [aria-label="${T.F.BOARDS.EDITOR.SHOW_SECTION}"]`,
+      ) as HTMLButtonElement;
+      show.click();
+      fixture.detectChanges();
+
+      expect('isHidden' in emitted.at(-1)!).toBeFalse();
+      expect(
+        el.querySelector(`[aria-label="${T.F.BOARDS.EDITOR.SHOW_SECTION}"]`),
+      ).toBeNull();
+    });
+  });
 });

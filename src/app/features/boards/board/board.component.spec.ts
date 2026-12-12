@@ -130,4 +130,57 @@ describe('BoardComponent', () => {
     // Still the board's columns: not the list width of a one-column view.
     expect(el.classList).not.toContain('isSingleColumn');
   });
+
+  describe('hidden columns', () => {
+    const tags = [IMPORTANT_TAG.id, URGENT_TAG.id];
+    const hide = (board: BoardCfg, ...ids: number[]): BoardCfg => ({
+      ...board,
+      panels: board.panels.map((panel, i) =>
+        ids.includes(i) ? { ...panel, isHidden: true } : panel,
+      ),
+    });
+    const row: BoardCfg = {
+      id: 'b',
+      title: 'B',
+      cols: 3,
+      panels: ['a', 'b', 'c'].map((id) => ({ ...DEFAULT_PANEL_CFG, id })),
+    };
+
+    it("doesn't draw a hidden column", async () => {
+      const el = await render(hide(eisenhower, 1), tags);
+
+      expect(el.querySelectorAll('board-panel').length).toBe(3);
+      expect(el.style.getPropertyValue('--cols')).toBe('2');
+    });
+
+    it('leaves no gap in a one-row board', async () => {
+      const el = await render(hide(row, 1), []);
+
+      expect(el.querySelectorAll('board-panel').length).toBe(2);
+      expect(el.style.getPropertyValue('--cols')).toBe('2');
+    });
+
+    it('draws every column if all are hidden', async () => {
+      const el = await render(hide(row, 0, 1, 2), []);
+
+      expect(el.querySelectorAll('board-panel').length).toBe(3);
+      expect(el.style.getPropertyValue('--cols')).toBe('3');
+      expect(el.querySelector('.empty-board-msg')).toBeNull();
+    });
+
+    it("doesn't warn about the missing tags of a hidden column", async () => {
+      const el = await render(
+        {
+          ...row,
+          panels: [
+            { ...DEFAULT_PANEL_CFG, id: 'a' },
+            { ...DEFAULT_PANEL_CFG, id: 'b', includedTagIds: ['gone'], isHidden: true },
+          ],
+        },
+        [],
+      );
+
+      expect(el.querySelector('.callout')).toBeNull();
+    });
+  });
 });

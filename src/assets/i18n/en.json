@@ -186,6 +186,7 @@
         "GROUP_TAGS": "Tags",
         "GROUP_WHEN": "When",
         "GROUP_WHERE": "Where",
+        "HIDE_SECTION": "Hide",
         "LAYOUT": "Layout",
         "LAYOUT_BOARD": "Board",
         "LAYOUT_LIST": "List",
@@ -206,6 +207,7 @@
         "SECTION_ACTIONS": "More actions for {{title}}",
         "SECTION_NR": "Section {{nr}}",
         "SECTION_TITLE": "Section title",
+        "SHOW_SECTION": "Show",
         "SECTIONS": "Sections"
       },
       "FORM": {
