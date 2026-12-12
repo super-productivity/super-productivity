@@ -4,6 +4,7 @@ import { TaskGroupDragPreviewComponent } from '../task-group-drag-preview/task-g
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   computed,
   forwardRef,
@@ -25,6 +26,7 @@ import {
   CdkDrag,
   CdkDragDrop,
   CdkDragStart,
+  CdkDragRelease,
   CdkDragPreview,
   CdkDropList,
 } from '@angular/cdk/drag-drop';
@@ -124,6 +126,7 @@ export interface DropModelDataForList {
   ],
 })
 export class TaskListComponent implements OnDestroy, AfterViewInit {
+  private readonly _changeDetector = inject(ChangeDetectorRef);
   private readonly _projectRows = inject(PLAINSPACE_PROJECT_ROWS, { optional: true });
   readonly multiDrag = inject(TaskMultiDragService);
   private _taskService = inject(TaskService);
@@ -206,16 +209,33 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
   });
   allTasksLength = computed(() => this._tasksInScope().length);
 
+  readonly acceptsFirstSubtaskTarget = computed(
+    () => this.listId() === 'PARENT' && this._supportsFirstSubtaskDrop(),
+  );
+  private _firstSubtaskSession: { sourceId: string } | null = null;
+
+  private _supportsFirstSubtaskDrop(): boolean {
+    return !this.isInView && !['OVERDUE', 'LATER_TODAY'].includes(this.listModelId());
+  }
+
   readonly dropList = viewChild(CdkDropList);
   private _clearDragPointerTracking: (() => void) | undefined;
 
   T: typeof T = T;
 
   ngAfterViewInit(): void {
-    this.dropListService.registerDropList(this.dropList()!, this.listId() === 'SUB');
+    this.dropListService.registerDropList(
+      this.dropList()!,
+      this.listId() === 'SUB',
+      this.acceptsFirstSubtaskTarget()
+        ? () => this._changeDetector.detectChanges()
+        : undefined,
+    );
   }
 
   ngOnDestroy(): void {
+    this._finishFirstSubtaskDrag();
+    this._clearFirstSubtaskHit();
     this._clearDragPointerTracking?.();
     this.dropListService.unregisterDropList(this.dropList()!);
     this._scheduleExternalDragService.setActiveTask(null);
@@ -244,6 +264,18 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
       performHapticFeedback('longPress');
     }
     this.multiDrag.start(task);
+    this.dropListService.firstSubtaskHit = null;
+    this._firstSubtaskSession =
+      this._supportsFirstSubtaskDrop() &&
+      this.multiDrag.ids().length <= 1 &&
+      (task.parentId ? this.listId() === 'SUB' : canDropTaskIntoSubTaskList(task))
+        ? { sourceId: task.id }
+        : null;
+    this.dropListService.firstSubtaskDrag.set(this._firstSubtaskSession);
+    if (this._firstSubtaskSession) {
+      // CDK measures its rows and connected lists immediately after dragStarted.
+      this.dropListService.renderFirstSubtaskTargets();
+    }
     // External schedule/tag drops remain single-task paths.
     this._scheduleExternalDragService.setActiveTask(
       this.multiDrag.ids().length > 1 ? null : task,
@@ -254,11 +286,72 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
       // top-level lists get their geometry cached even though the pointer is
       // still over the source subtask list (see markSubTaskDragStarting).
       this.dropListService.markSubTaskDragStarting();
+    }
+    if (task.parentId || this._firstSubtaskSession) {
       this._startDragPointerTracking();
     }
   }
 
+  onDragReleased({ event }: CdkDragRelease): void {
+    const session = this._firstSubtaskSession;
+    if (!session || event.type === 'touchcancel' || this.multiDrag.isCancelled()) {
+      return;
+    }
+    const point = 'changedTouches' in event ? event.changedTouches[0] : event;
+    if (!point) return;
+
+    const parentId = this._firstSubtaskTargetAt(point.clientX, point.clientY);
+    if (parentId && parentId !== session.sourceId) {
+      this.dropListService.firstSubtaskHit = { session, event, parentId };
+    }
+  }
+
+  // Keep the target under the pointer from shifting to a different sorting slot.
+  sortPredicate = (): boolean => {
+    if (!this.acceptsFirstSubtaskTarget() || !this.dropListService.firstSubtaskDrag()) {
+      return true;
+    }
+    const pointer = this.dropListService.activeDragPointer();
+    return !pointer || !this._firstSubtaskTargetAt(pointer.x, pointer.y);
+  };
+
+  private _firstSubtaskTargetAt(x: number, y: number): string | undefined {
+    let element = document.elementFromPoint(x, y);
+    if (element?.closest('.cdk-drag-preview, .cdk-drag-placeholder')) {
+      element =
+        document
+          .elementsFromPoint(x, y)
+          .find(
+            (candidate) => !candidate.closest('.cdk-drag-preview, .cdk-drag-placeholder'),
+          ) ?? null;
+    }
+    return element?.closest<HTMLElement>('[data-first-subtask-drop-target]')?.dataset[
+      'firstSubtaskDropTarget'
+    ];
+  }
+
+  private _finishFirstSubtaskDrag(): void {
+    if (this.dropListService.firstSubtaskDrag() === this._firstSubtaskSession) {
+      this.dropListService.firstSubtaskDrag.set(null);
+    }
+  }
+
+  private _clearFirstSubtaskHit(): void {
+    if (this.dropListService.firstSubtaskHit?.session === this._firstSubtaskSession) {
+      this.dropListService.firstSubtaskHit = null;
+    }
+  }
+
   onDragEnded(): void {
+    this._finishFirstSubtaskDrag();
+    // CDK emits ended before dropped in the same stack. Keep the release hit until then.
+    const session = this._firstSubtaskSession;
+    queueMicrotask(() => {
+      if (this._firstSubtaskSession === session) {
+        this._clearFirstSubtaskHit();
+        this._firstSubtaskSession = null;
+      }
+    });
     this.multiDrag.finish();
     this._clearDragPointerTracking?.();
     this._scheduleExternalDragService.setActiveTask(null);
@@ -496,6 +589,20 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
       return;
     }
 
+    const hit = this.dropListService.firstSubtaskHit;
+    if (
+      hit &&
+      hit.event === ev.event &&
+      'id' in draggedTask &&
+      hit.session.sourceId === draggedTask.id
+    ) {
+      this.dropListService.firstSubtaskHit = null;
+      if (typeof srcListData !== 'string') {
+        this._dropFirstSubtask(srcListData, hit.session.sourceId, hit.parentId);
+      }
+      return;
+    }
+
     const isGroupLeaderAtSamePosition =
       this._isListGroupDrag() &&
       ev.previousContainer === ev.container &&
@@ -725,6 +832,46 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
     const next = [...ids];
     next.splice(index, 0, anchorId);
     return next;
+  }
+
+  private _dropFirstSubtask(
+    source: DropModelDataForList,
+    sourceId: string,
+    parentId: string,
+  ): void {
+    const task = source.filteredTasks.find((row) => row.id === sourceId);
+    const parent = this.dropListService.dropLists.value
+      .map((list) => list.data as DropModelDataForList | undefined)
+      .filter((data) => data?.listId === 'PARENT' && data.filteredTasks)
+      .flatMap((data) => data?.filteredTasks ?? [])
+      .find((row) => row.id === parentId);
+    if (
+      !task ||
+      !parent ||
+      parent.parentId ||
+      parent.subTaskIds?.length ||
+      task.id === parent.id
+    ) {
+      return;
+    }
+    if (
+      source.listId === 'SUB'
+        ? task.parentId !== source.listModelId
+        : !canDropTaskIntoSubTaskList(task)
+    ) {
+      return;
+    }
+    this.dropListService.blockAniTrigger$.next();
+    this._move(
+      task.id,
+      source.listModelId,
+      parent.id,
+      source.listId,
+      'SUB',
+      [task.id],
+      task,
+    );
+    this._taskViewCustomizerService.setSort(DEFAULT_OPTIONS.sort);
   }
 
   // Dispatches a drag-drop to the right list-type action (regular/backlog/

@@ -12,7 +12,8 @@ import { NO_TAG_GROUP_ID } from '../../task-view-customizer/types';
 import { ScheduleExternalDragService } from '../../schedule/schedule-week/schedule-external-drag.service';
 import { DropListService } from '../../../core-ui/drop-list/drop-list.service';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
+import { signal } from '@angular/core';
 import { SectionService } from '../../section/section.service';
 import { moveSubTask } from '../store/task.actions';
 import { moveTaskInTodayList } from '../../work-context/store/work-context-meta.actions';
@@ -25,8 +26,13 @@ describe('TaskListComponent', () => {
   let component: TaskListComponent;
   let fixture: ComponentFixture<TaskListComponent>;
   let sectionServiceMock: jasmine.SpyObj<SectionService>;
-  let dropListServiceMock: {
+  let dropListServiceMock: Pick<
+    DropListService,
+    'firstSubtaskDrag' | 'firstSubtaskHit'
+  > & {
+    dropLists: BehaviorSubject<CdkDropList[]>;
     registerDropList: jasmine.Spy;
+    renderFirstSubtaskTargets: jasmine.Spy;
     unregisterDropList: jasmine.Spy;
     activeDragPointer: jasmine.Spy;
     setActiveDragPointer: jasmine.Spy;
@@ -64,7 +70,11 @@ describe('TaskListComponent', () => {
       'removeTaskFromSection',
     ]);
     dropListServiceMock = {
+      firstSubtaskDrag: signal<{ sourceId: string } | null>(null),
+      firstSubtaskHit: null,
+      dropLists: new BehaviorSubject<CdkDropList[]>([]),
       registerDropList: jasmine.createSpy('registerDropList'),
+      renderFirstSubtaskTargets: jasmine.createSpy('renderFirstSubtaskTargets'),
       unregisterDropList: jasmine.createSpy('unregisterDropList'),
       activeDragPointer: jasmine.createSpy('activeDragPointer').and.returnValue(null),
       setActiveDragPointer: jasmine.createSpy('setActiveDragPointer'),
@@ -710,7 +720,7 @@ describe('TaskListComponent', () => {
     });
 
     afterEach(() => {
-      // Tear down the window pointermove listener registered for subtask drags.
+      // Tear down the pointer listener registered for an eligible drag.
       component.onDragEnded();
     });
 
@@ -729,6 +739,19 @@ describe('TaskListComponent', () => {
       );
       expect(dropListServiceMock.markSubTaskDragStarting).not.toHaveBeenCalled();
     });
+  });
+
+  it('pauses sorting over the first-subtask strip and resumes outside it', () => {
+    const target = document.createElement('span');
+    target.dataset['firstSubtaskDropTarget'] = 'parent';
+    dropListServiceMock.firstSubtaskDrag.set({ sourceId: 'source' });
+    dropListServiceMock.activeDragPointer.and.returnValue({ x: 100, y: 50 });
+    const hitTest = spyOn(document, 'elementFromPoint').and.returnValue(target);
+
+    expect(component.sortPredicate()).toBe(false);
+
+    hitTest.and.returnValue(null);
+    expect(component.sortPredicate()).toBe(true);
   });
 
   // _move() routes drag drops to the correct dispatch path. The crux of the
@@ -1122,6 +1145,39 @@ describe('TaskListComponent', () => {
         previousIndex: 0,
         currentIndex: opts.currentIndex,
       }) as unknown as Parameters<TaskListComponent['drop']>[0];
+
+    it('consumes an explicit first-child hit before same-position sorting', async () => {
+      const source = {
+        listId: 'PARENT' as const,
+        listModelId: 'UNDONE',
+        filteredTasks: [{ id: 't1' }, { id: 'p1' }],
+      };
+      dropListServiceMock.dropLists.next([{ data: source } as CdkDropList]);
+      const event = new MouseEvent('mouseup');
+      const drop = dropEvent({
+        previous: source,
+        target: source,
+        dragged: { id: 't1' },
+        currentIndex: 0,
+      });
+      drop.event = event;
+      dropListServiceMock.firstSubtaskHit = {
+        event,
+        session: { sourceId: 't1' },
+        parentId: 'p1',
+      };
+
+      await component.drop(drop);
+      await component.drop(drop);
+
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        TaskSharedActions.convertToSubTask({
+          taskId: 't1',
+          targetParentId: 'p1',
+          afterTaskId: null,
+        }),
+      );
+    });
 
     it('dispatches convertToSubTask when a top-level task is dropped into a subtask list', async () => {
       await component.drop(
