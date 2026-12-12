@@ -327,6 +327,62 @@ describe('shortSyntax', () => {
       expect(isTimeSetCorrectly).toBeTrue();
     });
 
+    it('should keep the typed time for a relative date across a DST change', async () => {
+      const gap = findSpringForwardSunday(2026);
+      if (!gap) {
+        // Timezone without a spring-forward transition (UTC, Tokyo).
+        return;
+      }
+      const monday = new Date(gap.sunday);
+      monday.setDate(monday.getDate() - 6);
+      monday.setHours(10, 0, 0, 0);
+      const t = { ...TASK, title: 'Call Anna @in 1 week 3pm' };
+      const r = await shortSyntax(t, CONFIG, undefined, undefined, monday);
+      const due = new Date(r?.taskChanges.dueWithTime as number);
+      const expected = new Date(monday);
+      expected.setDate(expected.getDate() + 7);
+      checkSameDay(due, expected);
+      expect(checkIfDateHasCorrectTime(due, 15, 0)).toBeTrue();
+      expect(r?.taskChanges.title).toBe('Call Anna');
+    });
+
+    it('should keep the day for a relative date typed late across a DST change', async () => {
+      const gap = findSpringForwardSunday(2026);
+      if (!gap) {
+        // Timezone without a spring-forward transition (UTC, Tokyo).
+        return;
+      }
+      const saturday = new Date(gap.sunday);
+      saturday.setDate(saturday.getDate() - 1);
+      saturday.setHours(23, 30, 0, 0);
+      const expected = new Date(saturday);
+      expected.setDate(expected.getDate() + 7);
+      for (const title of ['Test @next week', 'Test @in 7 days']) {
+        const r = await shortSyntax(
+          { ...TASK, title },
+          CONFIG,
+          undefined,
+          undefined,
+          saturday,
+        );
+        checkSameDay(new Date(r?.taskChanges.dueWithTime as number), expected);
+      }
+    });
+
+    it('should keep the exact span of a relative time across a DST change', async () => {
+      const gap = findSpringForwardSunday(2026);
+      if (!gap) {
+        // Timezone without a spring-forward transition (UTC, Tokyo).
+        return;
+      }
+      const saturday = new Date(gap.sunday);
+      saturday.setDate(saturday.getDate() - 1);
+      saturday.setHours(23, 0, 0, 0);
+      const t = { ...TASK, title: 'Test @in 5 hours' };
+      const r = await shortSyntax(t, CONFIG, undefined, undefined, saturday);
+      expect(r?.taskChanges.dueWithTime).toBe(saturday.getTime() + 5 * 60 * 60 * 1000);
+    });
+
     it('should ignore schedule syntax with time only when disabled', async () => {
       const t = {
         ...TASK,
