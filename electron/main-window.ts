@@ -282,7 +282,7 @@ export const createWindow = async ({
     removeKeyInAnyCase(requestHeaders, 'sec-fetch-dest');
     removeKeyInAnyCase(requestHeaders, 'sec-fetch-mode');
     removeKeyInAnyCase(requestHeaders, 'sec-fetch-site');
-    removeKeyInAnyCase(requestHeaders, 'accept-encoding');
+    // 保留 Chromium 的压缩协商头；响应由 Chromium 自动解压（#12337）。
     removeKeyInAnyCase(requestHeaders, 'accept-language');
     removeKeyInAnyCase(requestHeaders, 'priority');
     removeKeyInAnyCase(requestHeaders, 'accept');
