@@ -254,7 +254,8 @@
   min-width: 0;
   align-items: center;
   gap: var(--s-half);
-  min-height: 40px;
+  // the panel's row height, so the first link centers on the row icon
+  min-height: 44px;
 }
 
 .row:has(img) {

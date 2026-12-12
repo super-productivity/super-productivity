@@ -26,7 +26,8 @@ export const liveMarkdownTheme = EditorView.theme({
   // Matches .markdown-unparsed/.markdown-parsed so the text does not shift when
   // the note flips between the rendered view and the editor.
   '.cm-content': {
-    padding: 'var(--s) var(--inline-markdown-padding-inline, var(--s2))',
+    padding:
+      'var(--inline-markdown-padding-block, var(--s)) var(--inline-markdown-padding-inline, var(--s2))',
     fontFamily: 'inherit',
     caretColor: 'currentColor',
   },

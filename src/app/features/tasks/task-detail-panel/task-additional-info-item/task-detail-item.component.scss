@@ -155,7 +155,16 @@
   // the text lines up with the other rows' values. 8px, not the default 16px:
   // the 12px gap to the icon column has to hold the surface's edge.
   --inline-markdown-padding-inline: var(--s);
+  // Centers the first line (line-height 1.5) on the 44px icon line; em resolves
+  // where the editor uses it, so the larger touch font stays centered too.
+  --inline-markdown-padding-block: calc((44px - 1.5em) / 2);
   margin-inline-start: calc(var(--s) * -1);
+
+  // the plain-text note (formatting off) gets .mat-body-2's 20px line; match the
+  // 1.5 the padding above assumes
+  .markdown-unparsed {
+    line-height: var(--line-height-normal);
+  }
 
   .markdown-wrapper {
     border-radius: var(--card-border-radius);
