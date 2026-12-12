@@ -218,7 +218,7 @@
   --color-success: #4caf50;
   --color-warning: #ff9800;
   --color-danger: #f44336;
-  --success-green: #4fa758;
+  --success-green: var(--color-success);
   --sun-yellow: #fff400;
 
   // -----------------------------
