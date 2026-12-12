@@ -586,6 +586,24 @@ describe('WorkViewComponent', () => {
   });
 
   describe('moveDoneToArchive', () => {
+    it('hides the archive action when only a standalone subtask is listed on Today', async () => {
+      configureWorkViewTestBed({ isTodayList: true, isTemplateRendered: true });
+      store = TestBed.inject(MockStore);
+      overrideDefaultSelectors(store);
+
+      await TestBed.compileComponents();
+      const fixture = TestBed.createComponent(WorkViewComponent);
+      fixture.componentRef.setInput('undoneTasks', []);
+      fixture.componentRef.setInput('doneTasks', [
+        { ...buildTask('subtask'), parentId: 'open-parent', isDone: true },
+      ]);
+      fixture.componentRef.setInput('backlogTasks', []);
+      fixture.detectChanges();
+
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('.e2e-move-done-to-archive')).toBeNull();
+    });
+
     it('archives every done task, not only the ones listed on Today', async () => {
       const moveToArchive = jasmine
         .createSpy('moveToArchive')

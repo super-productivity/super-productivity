@@ -341,6 +341,10 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   isShowBacklog = input<boolean>(false);
 
   hasDoneTasks = computed(() => this.doneTasks().length > 0);
+  hasArchivableDoneTasks = toSignal(
+    this.workContextService.doneTasksToArchive$.pipe(map((tasks) => tasks.length > 0)),
+    { initialValue: false },
+  );
 
   // Only when the list is truly empty: overdue, later-today or backlog tasks
   // on screen would contradict a sentence telling the user to add tasks.
