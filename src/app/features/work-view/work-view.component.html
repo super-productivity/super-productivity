@@ -204,7 +204,11 @@
                 }}
               </p>
             }
-          } @else if (!(workContextService.isHasTasksToWorkOn$ | async)) {
+          } @else if (
+            isOnTodayList()
+              ? !undoneTasks().length
+              : !(workContextService.isHasTasksToWorkOn$ | async)
+          ) {
             <!-- The archived count loads asynchronously (null until then). Wait
                  for it, so headline and hint render once in their final form
                  instead of flashing the "nothing planned" variant first. -->
@@ -215,51 +219,148 @@
                 class="add-more-or-finish"
               >
                 @let isAllDone = hasDoneTasks() || !!doneTodayArchived;
-                <div class="no-tasks-illu-wrapper">
-                  <div class="inline-block-container">
-                    <img
-                      class="show-light-only"
-                      src="assets/illu/horizon.svg"
-                      alt=""
-                    />
-                    <img
-                      class="show-dark-only"
-                      src="assets/illu/horizon-dark.svg"
-                      alt=""
-                    />
-                  </div>
-                  <h2 class="no-tasks-label">
-                    @if (isAllDone) {
-                      {{ T.WW.NO_PLANNED_TASK_ALL_DONE | translate }}
-                    } @else if (isInbox()) {
-                      {{ T.WW.NO_INBOX_TASKS | translate }}
+                @let hint = isAllDone ? null : emptyStateHint();
+                @let welcome = emptyWelcome();
+                @if (hint && welcome) {
+                  <div class="no-tasks-illu-wrapper empty-welcome">
+                    <!-- inline so they follow the theme's colours (an <img> can't read CSS variables) -->
+                    @if (welcome === 'today') {
+                      <svg
+                        class="welcome-illu"
+                        viewBox="0 26 200 68"
+                        width="200"
+                        height="68"
+                        aria-hidden="true"
+                        focusable="false"
+                      >
+                        <path
+                          class="glow"
+                          d="M60 72a40 40 0 0 1 80 0z"
+                        />
+                        <path
+                          class="sun"
+                          d="M74 72a26 26 0 0 1 52 0z"
+                        />
+                        <path
+                          class="rays"
+                          d="M70.6 55l-7.8-4.5M83 42.6l-4.5-7.8M100 38v-9M117 42.6l4.5-7.8M129.4 55l7.8-4.5"
+                        />
+                        <path
+                          class="horizon"
+                          d="M24 72h152"
+                        />
+                        <path
+                          class="reflection"
+                          d="M58 82h30m24 0h30M78 90h44"
+                        />
+                      </svg>
                     } @else {
-                      {{ T.WW.NO_PLANNED_TASKS | translate }}
+                      <svg
+                        class="welcome-illu"
+                        viewBox="0 0 200 68"
+                        width="200"
+                        height="68"
+                        aria-hidden="true"
+                        focusable="false"
+                      >
+                        <path
+                          class="hill"
+                          d="M44 60C62 44 80 30 100 30s38 14 56 30z"
+                        />
+                        <path
+                          class="trail"
+                          d="M74 60c6-6 20-8 22-16s2-10 4-14"
+                        />
+                        <path
+                          class="pole"
+                          d="M100 30V6"
+                        />
+                        <path
+                          class="flag"
+                          d="M100 7h22l-6 6.5 6 6.5h-22"
+                        />
+                        <path
+                          class="horizon"
+                          d="M24 60h152"
+                        />
+                        <path
+                          class="reflection"
+                          d="M58 66h30m24 0h30"
+                        />
+                      </svg>
                     }
-                  </h2>
-                </div>
-
-                @if (!isAllDone && emptyStateHint(); as hint) {
-                  <p class="empty-state-hint">{{ hint | translate }}</p>
-                }
-
-                @if (!overdueTasks().length) {
+                    <h2>
+                      {{
+                        (welcome === 'today'
+                          ? T.WW.EMPTY_TODAY_TITLE
+                          : T.WW.EMPTY_PROJECT_TITLE
+                        ) | translate
+                      }}
+                    </h2>
+                    <p>{{ hint | translate }}</p>
+                  </div>
                   <div class="btn-wrapper">
                     <button
+                      mat-flat-button
+                      color="primary"
                       (click)="layoutService.showAddTaskBar()"
-                      color=""
-                      mat-stroked-button
                     >
-                      <mat-icon>playlist_add</mat-icon>
-                      <!-- "more" only reads right next to finished tasks. -->
+                      <mat-icon>add</mat-icon>
                       {{
-                        (isAllDone
-                          ? T.WW.ADD_MORE
+                        (isAwaitingFirstTask()
+                          ? T.WW.ADD_FIRST_TASK
                           : T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK
                         ) | translate
                       }}
                     </button>
                   </div>
+                } @else {
+                  <div class="no-tasks-illu-wrapper">
+                    <div class="inline-block-container">
+                      <img
+                        class="show-light-only"
+                        src="assets/illu/horizon.svg"
+                        alt=""
+                      />
+                      <img
+                        class="show-dark-only"
+                        src="assets/illu/horizon-dark.svg"
+                        alt=""
+                      />
+                    </div>
+                    <h2 class="no-tasks-label">
+                      @if (isAllDone) {
+                        {{ T.WW.NO_PLANNED_TASK_ALL_DONE | translate }}
+                      } @else if (isInbox()) {
+                        {{ T.WW.NO_INBOX_TASKS | translate }}
+                      } @else {
+                        {{ T.WW.NO_PLANNED_TASKS | translate }}
+                      }
+                    </h2>
+                  </div>
+
+                  @if (hint) {
+                    <p class="empty-state-hint">{{ hint | translate }}</p>
+                  }
+
+                  @if (!overdueTasks().length) {
+                    <div class="btn-wrapper">
+                      <button
+                        (click)="layoutService.showAddTaskBar()"
+                        color=""
+                        mat-stroked-button
+                      >
+                        <mat-icon>playlist_add</mat-icon>
+                        <!-- "more" only reads right next to finished tasks. -->
+                        {{
+                          (isAllDone
+                            ? T.WW.ADD_MORE
+                            : T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK
+                          ) | translate
+                        }}
+                      </button>
+                    </div>
+                  }
                 }
               </div>
             }
