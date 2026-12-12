@@ -1,7 +1,8 @@
 import { inject, Pipe, PipeTransform } from '@angular/core';
 import { DateService } from '../../core/date/date.service';
 import { ShortTimeHtmlPipe } from './short-time-html.pipe';
-import { formatMonthDay } from '../../util/format-month-day.util';
+import { formatMonthDayOrYear } from '../../util/format-month-day.util';
+import { dateStrToUtcDate } from '../../util/date-str-to-utc-date';
 import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
 
 @Pipe({ name: 'shortPlannedAt', standalone: true })
@@ -19,7 +20,8 @@ export class ShortPlannedAtPipe implements PipeTransform {
       return this._shortTimeHtmlPipe.transform(value);
     } else {
       const locale = this._dateTimeFormatService.currentLocale();
-      return formatMonthDay(new Date(value), locale);
+      const today = dateStrToUtcDate(this._dateService.todayStr());
+      return formatMonthDayOrYear(new Date(value), locale, today);
     }
   }
 }

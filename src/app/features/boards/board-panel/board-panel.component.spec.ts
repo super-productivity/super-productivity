@@ -287,6 +287,23 @@ describe('BoardPanelComponent - Backlog Feature', () => {
     expect(cards().deadlineColor({ ...mockTasks[0], isDone: true })).toBe('');
   });
 
+  it('shows the year in the deadline badge only for a far date in another year', () => {
+    const interval = TestBed.inject(GlobalTrackingIntervalService) as unknown as {
+      todayDateStr: WritableSignal<string>;
+    };
+    const badgeText = (): string =>
+      deadlineBtn().querySelector('.time-badge')!.textContent!.trim();
+    tasks$.next([{ ...mockTasks[0], deadlineDay: '2027-01-05' }, mockTasks[1]]);
+
+    interval.todayDateStr.set('2026-12-10');
+    fixture.detectChanges();
+    expect(badgeText()).not.toContain('2027');
+
+    interval.todayDateStr.set('2026-06-10');
+    fixture.detectChanges();
+    expect(badgeText()).toContain('2027');
+  });
+
   it('recolors a timed deadline at expiry without other changes', () => {
     const interval = TestBed.inject(GlobalTrackingIntervalService) as unknown as {
       clockTimestamp: WritableSignal<number>;
