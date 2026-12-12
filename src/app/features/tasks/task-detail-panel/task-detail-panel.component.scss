@@ -168,6 +168,18 @@ issue-sync-state {
   --task-hover-underlay: var(--task-detail-bg);
   --task-separator: none;
   --task-inner-padding-top-bottom: 0px;
+  // The row icons' and note checkboxes' size, so both checklists match.
+  --done-toggle-glyph-size: 20px;
+  // shortcut: puts the title text on the label line of "Add subtask" and of
+  // note checklists, 24px after the glyph (toggle box ends 30px after it, the
+  // title text sits 7px into the title) — derive it if the task row changes
+  --task-done-toggle-margin-end: -13px;
+
+  // The row's toggle margins are physical (_task-controls.scss), so in RTL the
+  // pull would land on the toggle's outer edge instead of toward the title.
+  :host-context([dir='rtl']) & {
+    --task-done-toggle-margin-end: 0;
+  }
 
   display: block;
   // shortcut: mirrors done-toggle's margin + half its padding
@@ -188,6 +200,11 @@ issue-sync-state {
 // An unset field shows its name in place of the value.
 .placeholder {
   color: var(--text-color-muted);
+}
+
+// The set priority's icon fills the row icon slot like the other row icons.
+task-priority-indicator[input-title] {
+  --task-priority-icon-size: 20px;
 }
 
 // Emoji project icons render in the emoji font, like in the side nav.

@@ -708,6 +708,38 @@ describe('TaskDetailPanelComponent', () => {
     });
   });
 
+  describe('priority row icon', () => {
+    const title = (): HTMLElement =>
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '.input-item__title[title="F.TASK.CMP.PRIORITY"]',
+      ) as HTMLElement;
+
+    it('shows the coloured priority icon instead of a generic one', () => {
+      componentRef.setInput('task', { ...MOCK_TASK, priority: 3 });
+      fixture.detectChanges();
+
+      expect(
+        title().querySelector('task-priority-indicator')?.getAttribute('data-priority'),
+      ).toBe('3');
+      expect(
+        fixture.nativeElement.querySelector(
+          '.input-item__title[title="F.TASK.CMP.PRIORITY"] + .input-item__value task-priority-indicator',
+        ),
+      ).toBeNull();
+    });
+
+    // The chevrons preset's "High" glyph would read as a set priority.
+    it('shows the generic priority icon while none is set', () => {
+      componentRef.setInput('task', { ...MOCK_TASK, priority: undefined });
+      fixture.detectChanges();
+
+      expect(title().querySelector('task-priority-indicator')).toBeNull();
+      expect(title().querySelector('mat-icon')?.textContent?.trim()).toBe(
+        'priority_high',
+      );
+    });
+  });
+
   describe('priority and repeat rows', () => {
     it('sets the chosen priority and skips an unchanged one', () => {
       component.setPriority(2);

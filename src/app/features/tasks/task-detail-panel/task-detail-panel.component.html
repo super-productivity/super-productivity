@@ -172,7 +172,16 @@
       (editActionTriggered)="openPriorityMenu()"
       (keyPress)="onItemKeyPress($event)"
     >
-      <mat-icon input-title>keyboard_double_arrow_up</mat-icon>
+      <!-- Like the project row: the set level's own icon replaces the generic one. -->
+      @if (priority(); as priority) {
+        <task-priority-indicator
+          input-title
+          [priority]="priority"
+          aria-hidden="true"
+        ></task-priority-indicator>
+      } @else {
+        <mat-icon input-title>priority_high</mat-icon>
+      }
       <ng-container input-value>
         <span
           class="menu-anchor"
@@ -182,10 +191,6 @@
           (menuClosed)="priorityRow.focusEl()"
         ></span>
         @if (priority(); as priority) {
-          <task-priority-indicator
-            [priority]="priority"
-            aria-hidden="true"
-          ></task-priority-indicator>
           <span>{{ PRIORITY_LABEL_KEY[priority] | translate }}</span>
         } @else {
           <span
