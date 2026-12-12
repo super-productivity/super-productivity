@@ -95,6 +95,52 @@ WebAuthn challenges live in a five-minute, process-local map and are consumed by
 the corresponding completion request. Multi-instance deployments consequently
 need shared challenge storage or sticky routing for each complete ceremony.
 
+### Servers Without SMTP
+
+When `SMTP_HOST` is unset, `TEST_MODE` is off and no verified account has an
+email address (`resolvePrivateInstall` in
+[`private-install-mode.ts`](../src/private-install/private-install-mode.ts),
+decided at start), no email flow can finish, so the server closes them. A
+server that lost `SMTP_HOST` but has email accounts fails closed: it stays in
+email mode and logs a warning. In private mode, the registration, magic-link and recovery-request routes answer 403 and
+the page offers owner setup and invite sign-up instead. Routes live in
+[`private-install.routes.ts`](../src/private-install/private-install.routes.ts),
+mounted under `/api` on such servers only:
+
+| Method and path                 | Stable purpose                                                               |
+| ------------------------------- | ---------------------------------------------------------------------------- |
+| `GET /setup/status`             | Whether the server still has no verified account                             |
+| `POST /setup/passkey/options`   | Check the setup code and start passkey registration for the owner            |
+| `POST /setup/passkey/verify`    | Check the code again, create the owner with its passkey and issue a JWT      |
+| `POST /invites`                 | Owner: create a single-use invite link (7 days)                              |
+| `GET /invites`                  | Owner: list open invites (id and dates, never the token)                     |
+| `DELETE /invites/:id`           | Owner: revoke an invite                                                      |
+| `POST /invites/passkey/options` | Check the invite and the name, start passkey registration                    |
+| `POST /invites/passkey/verify`  | Use up the invite and create the account with its passkey in one transaction |
+
+- **Setup code:** issued at start while no verified account exists, printed to
+  the server log once (the only secret the server logs), held in memory as a
+  SHA-256 hash, compared in constant time, valid for 60 minutes, cleared when the
+  owner is created or setup is found closed. About 59 bits; each setup route
+  allows 10 attempts per IP per 15 minutes, and wrong codes are logged as one
+  aggregated line per 10 minutes. Owner creation takes a transaction-scoped advisory lock and re-checks
+  that no verified account exists, so two setups cannot both succeed.
+- **Invites:** 32 random bytes, stored as SHA-256 only, carried in the URL
+  fragment so they never reach a request log or a `Referer` header. Redeeming
+  deletes the row in the same transaction that creates the account.
+- **Identity:** an account name (`ACCOUNT_NAME_PATTERN`: starts with a letter,
+  never contains `@`, never parses as a number) stored in `users.email`, so it can
+  never collide with or be reached by an email flow, nor be read as a user id by
+  an operator script. Passkey login accepts a name only on such servers.
+- **Owner:** the one-row `install_owner` table (its primary key can only be
+  `true`), set at owner setup. Deleting the owner's account empties it and
+  promotes nobody; `scripts/set-owner.ts --id <n>` names a new one under the setup
+  advisory lock and deletes the invites of any earlier owner. Invites only work
+  while their creator is the owner. The migration leaves `users` unaltered.
+- **Recovery:** the operator prints a recovery link with
+  `scripts/passkey-recovery-link.ts`, which feeds the existing recovery routes
+  above.
+
 ## JWT Lifecycle, Verification, and Revocation
 
 JWTs are signed but are not stored as sessions. Every JWT carries `userId`,
