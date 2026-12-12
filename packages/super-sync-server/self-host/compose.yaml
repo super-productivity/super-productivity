@@ -1,0 +1,562 @@
+# SuperSync self-host stack: one file, no required settings.
+#
+#   mkdir supersync && cd supersync
+#   curl -fsSLO https://raw.githubusercontent.com/super-productivity/super-productivity/master/packages/super-sync-server/self-host/compose.yaml
+#   SUPERSYNC_DOMAIN=sync.example.com docker compose up -d
+#
+# Without SUPERSYNC_DOMAIN the server answers on https://localhost only, which
+# is enough to try it out. A public domain gets a Let's Encrypt certificate; a
+# private name or IP address (nas.lan, 192.168.1.20) gets one from this
+# server's own CA, whose root each device trusts once via http://<domain>/ca.
+# For a public-looking name without a public DNS record (fritz.box, *.ts.net),
+# set SUPERSYNC_TLS=internal to use the own CA too.
+# Settings can also go in a `.env` file next to this one. Requires a current
+# Docker Compose v2 (tested with 5.7.1) and a 64-bit host (amd64 or arm64;
+# 32-bit Raspberry Pi OS is not supported). Already running a reverse proxy on
+# 80/443? Add compose.own-proxy.yaml (see its header).
+#
+# Without SMTP_HOST the server is a private install: its log prints a one-time
+# owner setup code (`docker compose logs supersync`) and the owner invites
+# everyone else. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and SMTP_FROM for
+# email sign-up instead, and ALLOWED_EMAILS, or anyone may register.
+#
+# Secrets are generated on first start and kept in the stack's volumes:
+# - the Postgres password in `db-secrets` (written by the one-shot `secrets`
+#   service, read via files; it never appears in an environment variable you set),
+# - the JWT signing key in `supersync-data` (file `jwt-secret`, mode 0600).
+# Set JWT_SECRET yourself only to share one key between several servers.
+# Back up all volumes together: a database without its `db-secrets` volume
+# cannot be opened by a fresh stack (the `secrets` service then stops with an
+# explanation instead of generating a password that would not match).
+#
+# This file is separate from ../docker-compose.yml, the hosted service's stack
+# driven by scripts/deploy.sh. Nothing here has a fixed container name, network
+# name or host port other than 80/443 (see SUPERSYNC_HTTP_PORT /
+# SUPERSYNC_HTTPS_PORT), so several stacks can run side by side in different
+# directories.
+
+x-logging: &default-logging
+  driver: 'json-file'
+  options:
+    max-size: '10m'
+    max-file: '3'
+
+services:
+  # Generates the Postgres password once and hands each consumer a copy only it
+  # can read (SuperSync runs as uid 1001). Runs on every `up` (idempotent) and exits. Uses the Postgres image
+  # so the stack pulls nothing extra.
+  secrets:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -eu
+        umask 077
+        master=/secrets/.db-password
+        if [ ! -s "$$master" ]; then
+          if [ -e /var/lib/postgresql/data/PG_VERSION ]; then
+            echo "ERROR: the database volume is already initialized, but the db-secrets volume holding its password is missing or empty." >&2
+            echo "Restore the db-secrets volume from your backup. A new password would not match the database." >&2
+            exit 1
+          fi
+          od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$$master.tmp"
+          [ -s "$$master.tmp" ] || { echo "ERROR: could not generate a password." >&2; exit 1; }
+          mv "$$master.tmp" "$$master"
+          echo "Generated a new database password."
+        fi
+        # The postgres user's uid differs between the Alpine (70) and Debian
+        # (999) images; this service runs the same image as the database.
+        pg_uid=$$(id -u postgres)
+        install -d -o "$$pg_uid" -g "$$pg_uid" -m 0700 /secrets/postgres
+        install -o "$$pg_uid" -g "$$pg_uid" -m 0400 "$$master" /secrets/postgres/db-password
+        install -d -o 1001 -g 1001 -m 0700 /secrets/supersync
+        install -o 1001 -g 1001 -m 0400 "$$master" /secrets/supersync/db-password
+    volumes:
+      - db-secrets:/secrets
+      - postgres-data:/var/lib/postgresql/data:ro
+    network_mode: none
+    restart: 'no'
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      # chown the copies to the postgres and supersync (1001) users, and
+      # read/replace them later although they no longer belong to root.
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+    logging: *default-logging
+
+  supersync:
+    image: ${SUPERSYNC_IMAGE:-ghcr.io/super-productivity/supersync:latest}
+    restart: unless-stopped
+    environment:
+      - PUBLIC_URL=${PUBLIC_URL:-https://${SUPERSYNC_DOMAIN:-localhost}}
+      # No password here: the server reads it from DATABASE_PASSWORD_FILE. For
+      # admin commands use: docker compose exec supersync sh scripts/with-db-password.sh <cmd>
+      - DATABASE_URL=postgresql://supersync@postgres:5432/supersync?connection_limit=10&pool_timeout=10
+      - DATABASE_PASSWORD_FILE=/run/supersync-secrets/supersync/db-password
+      - REQUIRE_DATABASE_POOL_LIMITS=true
+      # No deploy script here: the server applies pending migrations on start.
+      - RUN_MIGRATIONS_ON_STARTUP=true
+      - MIGRATE_RECOVERY_RUNTIME=compose
+      # Empty = use (or create) $DATA_DIR/jwt-secret.
+      - JWT_SECRET=${JWT_SECRET:-}
+      - JWT_SECRET_AUTOGENERATE=true
+      # Passkey RP ID and origin follow PUBLIC_URL unless set.
+      - WEBAUTHN_RP_ID=${WEBAUTHN_RP_ID:-}
+      - WEBAUTHN_ORIGIN=${WEBAUTHN_ORIGIN:-}
+      - WEBAUTHN_RP_NAME=${WEBAUTHN_RP_NAME:-}
+      - CORS_ORIGINS=${CORS_ORIGINS:-https://app.super-productivity.com}
+      - TRUST_PROXY=${TRUST_PROXY:-}
+      - ALLOWED_EMAILS=${ALLOWED_EMAILS:-}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_SECURE=${SMTP_SECURE:-false}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASS=${SMTP_PASS:-}
+      - SMTP_FROM=${SMTP_FROM:-}
+      # Keep V8's heap well below mem_limit so GC runs before the cgroup OOM kill.
+      - NODE_OPTIONS=--max-old-space-size=${SUPERSYNC_MAX_OLD_SPACE_MB:-256}
+    volumes:
+      - supersync-data:/app/data
+      - db-secrets:/run/supersync-secrets:ro
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    # The image's HEALTHCHECK probes http://localhost:1900/health.
+    # See ../docker-compose.yml for why init and cap_drop matter. Unlike the
+    # hosted stack this sets no `nofile` ulimit: a few users stay far below the
+    # default, and hosts with a lower hard limit (LXC, rootless Docker) refuse to
+    # start a container that asks for 65535.
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # Measured idle: ~60–90 MiB (#10660). Fits a 2 GB Raspberry Pi / NAS with
+    # Postgres and Caddy; raise together with SUPERSYNC_MAX_OLD_SPACE_MB.
+    mem_limit: ${SUPERSYNC_MEM_LIMIT:-384m}
+    networks:
+      - internal
+    logging: *default-logging
+
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=supersync
+      - POSTGRES_DB=supersync
+      # Read once, when the database is first initialized.
+      - POSTGRES_PASSWORD_FILE=/run/supersync-secrets/postgres/db-password
+    # Sized for a small host (measured idle: ~70–80 MiB, #10660). The hosted
+    # stack's values in ../docker-compose.yml assume a 1.5g cap; these fit
+    # mem_limit below. max_connections leaves room above the app's
+    # connection_limit=10 for migrations, the cleanup job and psql.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - effective_cache_size=192MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - max_connections=30
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - idle_in_transaction_session_timeout=300000
+      - -c
+      - wal_compression=on
+      - -c
+      - huge_pages=off
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - db-secrets:/run/supersync-secrets:ro
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >
+          pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" &&
+          psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c "SELECT 1" > /dev/null 2>&1
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    # Reaps orphaned healthcheck processes so the postmaster never mistakes one
+    # for a crashed backend (#9695, see ../docker-compose.yml).
+    init: true
+    stop_grace_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${POSTGRES_MEM_LIMIT:-256m}
+    networks:
+      - internal
+    logging: *default-logging
+
+  # Picks the TLS mode: `public` (Let's Encrypt) unless SUPERSYNC_DOMAIN can never
+  # get a publicly trusted certificate, then `internal` (this server's own CA,
+  # whose root it creates). SUPERSYNC_TLS=internal forces the own CA for a public
+  # name that the internet cannot reach (split DNS, VPN-only); nothing here can
+  # detect that case. Runs on every `up` and exits. Uses the SuperSync image for
+  # its `openssl`.
+  tls-setup:
+    image: ${SUPERSYNC_IMAGE:-ghcr.io/super-productivity/supersync:latest}
+    user: '0:0'
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -eu
+        domain=$$(printf '%s' "$$SUPERSYNC_DOMAIN" | tr 'A-Z' 'a-z')
+        # PUBLIC_URL and the passkey domain use the value as given, so it must
+        # already be in its plain form.
+        case "$$domain" in
+        *:* | */* | *.)
+        	echo "ERROR: SUPERSYNC_DOMAIN must be a hostname or an IPv4 address, without scheme, port or trailing dot (got '$$SUPERSYNC_DOMAIN'). IPv6 addresses are not supported." >&2
+        	exit 1
+        	;;
+        esac
+
+        # An IP address, a single label (nas, localhost) or a special-use or
+        # private-use top-level name (RFC 6761, RFC 6762 appendix G, RFC 8375, RFC 9476).
+        # Caddy only covers some of these by itself (not .lan or single labels)
+        # and would keep retrying Let's Encrypt for the rest.
+        needs_internal_ca() {
+        	case "$$1" in
+        	*[!0-9.]*) ;;
+        	*) return 0 ;;
+        	esac
+        	case "$$1" in
+        	*.*) ;;
+        	*) return 0 ;;
+        	esac
+        	case "$${1##*.}" in
+        	localhost | localdomain | local | lan | home | internal | intranet | private | corp | arpa | alt | test | example | invalid) return 0 ;;
+        	esac
+        	return 1
+        }
+
+        case "$${SUPERSYNC_TLS:-auto}" in
+        auto) if needs_internal_ca "$$domain"; then mode=internal; else mode=public; fi ;;
+        internal) mode=internal ;;
+        *)
+        	echo "ERROR: SUPERSYNC_TLS must be 'auto' or 'internal', not '$$SUPERSYNC_TLS'." >&2
+        	exit 1
+        	;;
+        esac
+        state=/data/supersync
+        mkdir -p "$$state"
+        printf '%s\n' "$$mode" > "$$state/tls-mode"
+        [ "$$mode" = internal ] || exit 0
+
+        # The own CA's root may sign only for SUPERSYNC_DOMAIN (X.509 name
+        # constraints), so its key cannot vouch for other sites on devices that
+        # trust it. Caddy uses a root it finds at this path. Caddy creates an
+        # unconstrained root of its own even when it never uses it; that one is
+        # kept only if it already issued site certificates, so devices that trust
+        # it keep working.
+        ca=/data/caddy/pki/authorities/local
+        if [ -s "$$ca/root.crt" ]; then
+        	if [ -s "$$state/ca-domain" ]; then
+        		[ "$$(cat "$$state/ca-domain")" != "$$domain" ] || exit 0
+        		rotated=1
+        	elif [ -d /data/caddy/certificates/local ]; then
+        		echo "Keeping the existing root certificate (created by Caddy, without name constraints)."
+        		exit 0
+        	fi
+        fi
+
+        # An IP address also permits only DNS names under .invalid, that is none.
+        case "$$domain" in
+        *[!0-9.]*) nc="permitted;DNS:$$domain, excluded;IP:0.0.0.0/0.0.0.0, excluded;IP:0:0:0:0:0:0:0:0/0:0:0:0:0:0:0:0" ;;
+        *) nc="permitted;IP:$$domain/255.255.255.255, permitted;DNS:invalid" ;;
+        esac
+
+        umask 077
+        new="$$state/new-ca"
+        rm -rf "$$new"
+        mkdir -p "$$new" "$$ca"
+        cat > "$$new/openssl.cnf" <<EOF
+        [req]
+        distinguished_name = dn
+        x509_extensions = v3
+        prompt = no
+        [dn]
+        CN = SuperSync root for $$domain
+        [v3]
+        basicConstraints = critical, CA:TRUE
+        keyUsage = critical, keyCertSign, cRLSign
+        subjectKeyIdentifier = hash
+        nameConstraints = critical, $$nc
+        EOF
+        if ! openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
+        	-config "$$new/openssl.cnf" -keyout "$$new/root.key" -out "$$new/root.crt" 2> "$$new/err"; then
+        	cat "$$new/err" >&2
+        	exit 1
+        fi
+        mv "$$new/root.key" "$$ca/root.key"
+        mv "$$new/root.crt" "$$ca/root.crt"
+        # Caddy makes a new intermediate and site certificates from the new root.
+        rm -rf "$$ca/intermediate.crt" "$$ca/intermediate.key" /data/caddy/certificates/local "$$new"
+        printf '%s\n' "$$domain" > "$$state/ca-domain"
+        if [ -n "$${rotated:-}" ]; then
+        	echo "WARNING: SUPERSYNC_DOMAIN changed, so the server has a new root certificate. Every device must trust it again." >&2
+        else
+        	echo "Created a root certificate that is valid only for $$domain."
+        fi
+    environment:
+      - SUPERSYNC_DOMAIN=${SUPERSYNC_DOMAIN:-localhost}
+      - SUPERSYNC_TLS=${SUPERSYNC_TLS:-auto}
+    volumes:
+      - caddy-data:/data
+    network_mode: none
+    restart: 'no'
+    healthcheck:
+      disable: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default-logging
+
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2.11-alpine}
+    restart: unless-stopped
+    ports:
+      - '${SUPERSYNC_HTTP_PORT:-80}:80'
+      - '${SUPERSYNC_HTTPS_PORT:-443}:443'
+    # Writes the Caddyfile for the mode tls-setup chose, publishes the own CA's
+    # root certificate if there is one, then runs Caddy.
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        set -eu
+        domain=$$(printf '%s' "$$SUPERSYNC_DOMAIN" | tr 'A-Z' 'a-z')
+        mode=$$(cat /data/supersync/tls-mode)
+
+        public_url=$${SUPERSYNC_PUBLIC_URL%/}
+
+        # Same proxy, header and log-redaction rules as ../Caddyfile (released
+        # clients send the WebSocket JWT in `?token=`, current ones a
+        # 30-second single-use `?ticket=`, so logged query strings are
+        # replaced). Written here rather than as a Compose config, because
+        # Compose recreates a container when its command changes, but not when a
+        # config's content does. The @...@ markers are filled in below, so the
+        # file also works for `caddy reload` and `caddy adapt`.
+        cat > /etc/caddy/Caddyfile.new <<'CADDYFILE'
+        {
+        	log default {
+        		format filter {
+        			wrap json
+        			request>uri regexp "[?].*$$" "?REDACTED"
+        			request>headers>Referer delete
+        		}
+        	}
+        	# The internal CA's root stays in the caddy-data volume; adding it to the
+        	# container's own trust store would serve no purpose.
+        	skip_install_trust
+        	# Clients send no SNI for an IP address, and behind Docker's port mapping
+        	# Caddy sees its container address, so it would find no certificate.
+        	default_sni @DOMAIN@
+        }
+
+        # public: Caddy's automatic HTTPS (Let's Encrypt, ZeroSSL), as hosted.
+        # internal: this server's own CA, plus its root certificate for clients.
+        (tls-public) {
+        }
+        (tls-internal) {
+        	tls internal
+        }
+        (ca-public) {
+        }
+        (ca-internal) {
+        	handle /ca.crt {
+        		root * /srv/supersync-ca
+        		header Content-Type application/x-x509-ca-cert
+        		header Content-Disposition "attachment; filename=supersync-ca.crt"
+        		file_server
+        	}
+        	handle /ca {
+        		root * /srv/supersync-ca
+        		rewrite * /index.html
+        		file_server
+        	}
+        }
+        # Plain HTTP serves only the root certificate and its page, so a device can
+        # fetch it before it trusts this server; everything else is redirected.
+        # No access log: nothing here is worth keeping.
+        (http-public) {
+        }
+        (http-internal) {
+        	http://@DOMAIN@ {
+        		header {
+        			X-Content-Type-Options nosniff
+        			X-Frame-Options DENY
+        			Referrer-Policy no-referrer
+        			-Server
+        		}
+        		import ca-internal
+        		handle {
+        			redir @PUBLIC_URL@{uri} 308
+        		}
+        	}
+        }
+        import http-@MODE@
+
+        @DOMAIN@ {
+        	import tls-@MODE@
+        	import ca-@MODE@
+        	reverse_proxy supersync:1900 {
+        		transport http {
+        			dial_timeout 10s
+        			response_header_timeout 85s
+        		}
+        	}
+        	header {
+        		X-Content-Type-Options nosniff
+        		X-Frame-Options DENY
+        		Referrer-Policy no-referrer
+        		-Server
+        	}
+        	encode gzip zstd
+        	log {
+        		output stdout
+        		format filter {
+        			wrap console
+        			request>uri regexp "[?].*$$" "?REDACTED"
+        			request>headers>Referer delete
+        		}
+        	}
+        }
+        CADDYFILE
+        sed -e "s|@MODE@|$$mode|g" -e "s|@DOMAIN@|$$domain|g" -e "s|@PUBLIC_URL@|$$public_url|g" \
+        	/etc/caddy/Caddyfile.new > /etc/caddy/Caddyfile
+        rm /etc/caddy/Caddyfile.new
+
+        case "$$domain" in
+        *[!0-9.]*) is_ip= ;;
+        *) is_ip=1 ;;
+        esac
+        if [ -n "$$is_ip" ]; then
+        	echo "WARNING: browsers never offer passkeys on an IP address. Set SUPERSYNC_DOMAIN to a hostname to sign in with a passkey." >&2
+        fi
+
+        http_base="http://$$domain"
+        [ "$$SUPERSYNC_HTTP_PORT" = 80 ] || http_base="$$http_base:$$SUPERSYNC_HTTP_PORT"
+
+        # Copies the root certificate (never its key) to a directory of its own and
+        # writes /ca, the page that explains how to trust it.
+        publish_ca() {
+        	root=/data/caddy/pki/authorities/local/root.crt
+        	out=/srv/supersync-ca
+        	i=0
+        	until [ -s "$$root" ]; do
+        		i=$$((i + 1))
+        		if [ "$$i" -gt 120 ]; then
+        			echo "WARNING: Caddy created no root certificate within 2 minutes; $$http_base/ca stays empty." >&2
+        			return 0
+        		fi
+        		sleep 1
+        	done
+        	fp=$$(sed '/-----/d' "$$root" | base64 -d | sha256sum | cut -c1-64 | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$$//')
+        	scope=
+        	if [ "$$(cat /data/supersync/ca-domain 2> /dev/null)" = "$$domain" ]; then
+        		scope=" It is valid only for $$domain: browsers reject anything else it signs."
+        	fi
+        	mkdir -p "$$out"
+        	cp "$$root" "$$out/ca.crt"
+        	cat > "$$out/index.html" <<EOF
+        <!doctype html>
+        <html lang="en">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Trust this SuperSync server</title>
+        </head>
+        <body style="font-family: system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5">
+        <h1>Trust this SuperSync server</h1>
+        <p>$$domain has no public certificate, so this server signs its own. Install its root certificate once on each device that syncs. Until then, browsers show a warning, the mobile apps cannot connect and passkeys do not work.$$scope</p>
+        <p><a href="/ca.crt">Download the root certificate</a> (supersync-ca.crt)</p>
+        <p>SHA-256 fingerprint:<br><code style="word-break: break-all">$$fp</code></p>
+        <p>This page is not protected. Before you trust the certificate, check that your device shows the same fingerprint as the server's log: <code>docker compose logs caddy</code>.</p>
+        <h2>Android</h2>
+        <p>Settings, Security, Encryption &amp; credentials, Install a certificate, CA certificate, then pick the downloaded file. Menu names vary by vendor.</p>
+        <h2>iPhone and iPad</h2>
+        <p>Open this page in Safari and allow the download. Install it in Settings, Profile Downloaded. Then turn it on in Settings, General, About, Certificate Trust Settings.</p>
+        <h2>macOS</h2>
+        <p>Open the file to add it to Keychain Access. Double-click it there, open Trust and set "When using this certificate" to Always Trust.</p>
+        <h2>Windows</h2>
+        <p>Open the file, choose Install Certificate, Current User, and place it in Trusted Root Certification Authorities.</p>
+        <h2>Linux</h2>
+        <p>Chrome, Chromium and the Super Productivity desktop app read the NSS database:<br><code>certutil -d sql:\$$HOME/.pki/nssdb -A -t C,, -n SuperSync -i supersync-ca.crt</code></p>
+        <p>Firefox has its own list: Settings, Certificates, View Certificates, Authorities, Import. Most other programs read the system store, for example on Debian and Ubuntu: copy the file to /usr/local/share/ca-certificates/supersync-ca.crt and run <code>sudo update-ca-certificates</code>.</p>
+        </body>
+        </html>
+        EOF
+        	echo "Root certificate SHA-256 fingerprint: $$fp"
+        	echo "Each device must trust it once: open $$http_base/ca"
+        }
+
+        if [ "$$mode" = internal ]; then
+        	echo "TLS: $$domain uses this server's own certificate authority."
+        	(publish_ca &)
+        else
+        	echo "TLS: $$domain gets a Let's Encrypt certificate; ports 80 and 443 must be reachable from the internet."
+        fi
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    environment:
+      - SUPERSYNC_DOMAIN=${SUPERSYNC_DOMAIN:-localhost}
+      - SUPERSYNC_PUBLIC_URL=${PUBLIC_URL:-https://${SUPERSYNC_DOMAIN:-localhost}}
+      - SUPERSYNC_HTTP_PORT=${SUPERSYNC_HTTP_PORT:-80}
+      # Unused by the script, but a change recreates Caddy, which then reads
+      # the mode tls-setup chose anew.
+      - SUPERSYNC_TLS=${SUPERSYNC_TLS:-auto}
+    volumes:
+      # Also holds the own CA's root key. It can only sign for SUPERSYNC_DOMAIN,
+      # but keep this volume and its backups private all the same.
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      # 127.0.0.1, not localhost: busybox wget tries ::1 first (see ../Caddyfile).
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:2019/config/']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    # Reaps the start script's background job that publishes the root certificate
+    # (started as `(publish_ca &)`, so it is not left to caddy).
+    init: true
+    mem_limit: ${CADDY_MEM_LIMIT:-128m}
+    depends_on:
+      tls-setup:
+        condition: service_completed_successfully
+      supersync:
+        condition: service_started
+    networks:
+      - internal
+    logging: *default-logging
+
+volumes:
+  supersync-data:
+  postgres-data:
+  db-secrets:
+  caddy-data:
+  caddy-config:
+
+networks:
+  internal:

@@ -163,7 +163,11 @@ const runRace = async (
         'precondition: A archived T1 without the deleted tag (#11466 fix)',
       ).toEqual([]);
       await renameTag(clientB.page, tagName, renamedTag);
-      expect(await getStoreTagIdByTitle(clientB.page, renamedTag)).toBe(tagId);
+      // The prompt hides before the rename is dispatched (afterClosed), so
+      // wait for B's store rather than reading it once.
+      await expect
+        .poll(() => getStoreTagIdByTitle(clientB!.page, renamedTag), { timeout: 5000 })
+        .toBe(tagId);
       await clientB.sync.syncAndWait();
     } else {
       // A deletes X first (not synced yet), then B renames X, so the rename
@@ -172,7 +176,11 @@ const runRace = async (
       // here; the marked delete must win instead.
       await tagPageA.deleteTag(tagName);
       await renameTag(clientB.page, tagName, renamedTag);
-      expect(await getStoreTagIdByTitle(clientB.page, renamedTag)).toBe(tagId);
+      // The prompt hides before the rename is dispatched (afterClosed), so
+      // wait for B's store rather than reading it once.
+      await expect
+        .poll(() => getStoreTagIdByTitle(clientB!.page, renamedTag), { timeout: 5000 })
+        .toBe(tagId);
       await clientB.sync.syncAndWait();
       await clientA.sync.syncAndWait();
     }
