@@ -294,6 +294,37 @@ describe('ShortSyntaxEffects', () => {
       expect(emittedAction.taskChanges.title).toBe('Buy milk');
     }));
 
+    it('should resolve due, deadline, and priority on addSubTask without reassigning project (#12165)', async () => {
+      globalConfigServiceMock.cfg.and.returnValue({
+        ...DEFAULT_GLOBAL_CONFIG,
+        shortSyntax: {
+          ...DEFAULT_GLOBAL_CONFIG.shortSyntax,
+          isEnableDeadline: true,
+        },
+      });
+      const task = createTask('sub-1', {
+        title: 'sub1 @today !tomorrow p2 +Project One',
+        parentId: 'parent-1',
+        projectId: 'parent-project',
+      });
+      taskServiceMock.getByIdOnce$.and.returnValue(of(task));
+      const emitted = firstValueFrom(effects.shortSyntax$);
+
+      actions$.next(
+        addSubTask({ task, parentId: 'parent-1', isIgnoreShortSyntax: false }),
+      );
+
+      const action = (await emitted) as ReturnType<
+        typeof TaskSharedActions.applyShortSyntax
+      >;
+      expect(action.type).toBe(TaskSharedActions.applyShortSyntax.type);
+      expect(action.taskChanges.title).toBe('sub1');
+      expect(action.taskChanges.priority).toBe(2);
+      expect(action.schedulingInfo?.day).toBeDefined();
+      expect(action.taskChanges.deadlineDay).toBeDefined();
+      expect(action.targetProjectId).toBeUndefined();
+    });
+
     it('should NOT parse short syntax for addSubTask when isIgnoreShortSyntax is true', fakeAsync(() => {
       const task = createTask('sub-1', {
         title: 'Buy milk 15m',
