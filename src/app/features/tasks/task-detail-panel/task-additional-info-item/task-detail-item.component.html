@@ -27,14 +27,21 @@
   </section>
 }
 @if (type === 'panel') {
+  <!-- Own chevron: Material's indicator centers on the whole header, so on a
+       tall header (the issue summary) it floated below the first line. -->
   <mat-expansion-panel
-    [expanded]="expanded"
-    (expandedChange)="expanded = $event"
+    [(expanded)]="expanded"
+    hideToggle
   >
     <mat-expansion-panel-header (click)="focusEl()">
       <mat-panel-title>
         <ng-content select="[panel-header]"></ng-content>
       </mat-panel-title>
+      <mat-icon
+        class="chevron"
+        [class.is-expanded]="expanded()"
+        >expand_more</mat-icon
+      >
     </mat-expansion-panel-header>
     <div class="panel-content-wrapper">
       <ng-content select="[panel-content]"></ng-content>

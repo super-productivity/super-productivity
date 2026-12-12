@@ -16,10 +16,11 @@
 
 .tag-title {
   display: block;
-  font-size: 12px;
+  // hooks for hosts that show tags as values rather than metadata
+  font-size: var(--tag-title-font-size, 12px);
   line-height: 1.15;
 
-  color: var(--text-color-muted);
+  color: var(--tag-title-color, var(--text-color-muted));
 
   //// hide inside add task bar for smaller screens
   ///* TODO(mdc-migration): The following rule targets internal classes of autocomplete that may no longer apply for the MDC version.*/
