@@ -12,9 +12,10 @@
 # Docker Compose v2 (tested with 5.7.1) and a 64-bit host (amd64 or arm64;
 # 32-bit Raspberry Pi OS is not supported).
 #
-# Sign-up confirms each account by email, so set SMTP_HOST, SMTP_PORT,
-# SMTP_USER, SMTP_PASS and SMTP_FROM before anyone registers; without them the
-# stack runs, but no account can be verified.
+# Without SMTP_HOST the server is a private install: its log prints a one-time
+# owner setup code (`docker compose logs supersync`) and the owner invites
+# everyone else. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and SMTP_FROM for
+# email sign-up instead.
 #
 # Secrets are generated on first start and kept in the stack's volumes:
 # - the Postgres password in `db-secrets` (written by the one-shot `secrets`
