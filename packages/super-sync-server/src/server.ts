@@ -79,6 +79,10 @@ export const SERVER_HELMET_CONFIG = {
  */
 export const WEB_APP_PATH_PREFIX = '/app/';
 
+/** Whether this image bundles the web app (`--target bundle`): `public/app/index.html`. */
+export const hasBundledWebApp = (publicDir: string): boolean =>
+  fs.existsSync(path.join(publicDir, 'app', 'index.html'));
+
 /** Whether a request targets the bundled web app's static files. */
 export const isWebAppRequest = (method: string, rawUrl: string): boolean =>
   (method === 'GET' || method === 'HEAD') &&
@@ -101,7 +105,10 @@ export const WEB_APP_CSP = "frame-ancestors 'none'; base-uri 'self'; object-src 
  * WEB_APP_CSP), and COOP `same-origin`, which would cut the `window.opener` link a
  * plugin's OAuth popup posts its result through once it returns from the provider.
  */
-export const addWebAppCspHook = (fastify: FastifyInstance): void => {
+export const addWebAppCspHook = (fastify: FastifyInstance, publicDir: string): void => {
+  if (!hasBundledWebApp(publicDir)) {
+    return;
+  }
   fastify.addHook('onSend', async (req, reply, payload) => {
     if (isWebAppRequest(req.method, req.url)) {
       reply.header('content-security-policy', WEB_APP_CSP);
@@ -118,7 +125,7 @@ export const addWebAppCspHook = (fastify: FastifyInstance): void => {
  * when the image bundles the web app.
  */
 export const addWebAppRedirect = (fastify: FastifyInstance, publicDir: string): void => {
-  if (!fs.existsSync(path.join(publicDir, 'app', 'index.html'))) {
+  if (!hasBundledWebApp(publicDir)) {
     return;
   }
   const redirect = async (
@@ -135,11 +142,23 @@ export const addWebAppRedirect = (fastify: FastifyInstance, publicDir: string): 
 export const RATE_LIMIT_CONFIG = {
   max: 500,
   timeWindow: '15 minutes',
-  // One load of the bundled web app plus its service worker's prefetch is ~230
-  // static requests, so two reloads would lock the client out of the sync API for
-  // 15 minutes. The limit guards the API against brute force, not static files.
-  allowList: (req: FastifyRequest): boolean => isWebAppRequest(req.method, req.url),
 };
+
+/**
+ * Rate limit for this image. With the bundled web app, its static files are
+ * exempt: one app load plus its service worker's prefetch is ~230 requests, so
+ * two reloads would lock the client out of the sync API for 15 minutes. Without
+ * it (the hosted image), nothing is exempt and `/app/` counts like any path.
+ */
+export const getRateLimitConfig = (
+  publicDir: string,
+): typeof RATE_LIMIT_CONFIG & { allowList?: (req: FastifyRequest) => boolean } =>
+  hasBundledWebApp(publicDir)
+    ? {
+        ...RATE_LIMIT_CONFIG,
+        allowList: (req: FastifyRequest): boolean => isWebAppRequest(req.method, req.url),
+      }
+    : RATE_LIMIT_CONFIG;
 
 /**
  * Helmet config for the deployment's public URL.
@@ -392,7 +411,7 @@ const generateIndexHtml = (options: {
   // Without SMTP the page offers owner setup and invites instead of email sign-up.
   keep.add(options.privateInstall ? 'PRIVATE_INSTALL' : 'EMAIL_AUTH');
   // Only the bundled image (`--target bundle`) ships the web app in public/app/ (#9400).
-  if (fs.existsSync(path.join(publicDir, 'app', 'index.html'))) {
+  if (hasBundledWebApp(publicDir)) {
     keep.add('WEB_APP');
   }
   const html = applyOptionalBlocks(fs.readFileSync(templatePath, 'utf-8'), keep);
@@ -522,11 +541,11 @@ export const createServer = (
       await fastifyServer.register(helmet, getServerHelmetConfig(fullConfig.publicUrl));
 
       // The bundled web app runs under its own CSP (see WEB_APP_CSP).
-      addWebAppCspHook(fastifyServer);
+      addWebAppCspHook(fastifyServer, resolvePublicDir());
 
       // Rate Limiting (prevent brute force)
       if (!fullConfig.testMode?.enabled) {
-        await fastifyServer.register(rateLimit, RATE_LIMIT_CONFIG);
+        await fastifyServer.register(rateLimit, getRateLimitConfig(resolvePublicDir()));
       }
 
       // CORS Configuration
