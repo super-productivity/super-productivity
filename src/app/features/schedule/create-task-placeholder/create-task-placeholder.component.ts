@@ -151,6 +151,17 @@ export class CreateTaskPlaceholderComponent implements OnDestroy {
     this.selectedTask.set(null);
   }
 
+  async onCreateRequested(title: string): Promise<void> {
+    this._setState('Selecting');
+    this.onTextChanged(title);
+    if (this.due()) {
+      await this.addTask();
+      this._closeAndReset();
+    } else {
+      this._setState('Idle');
+    }
+  }
+
   onSimpleTaskInputBlur(): void {
     this._clearTimeouts();
     // A reminder takes focus temporarily and restores it when dismissed.
