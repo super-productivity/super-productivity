@@ -54,11 +54,24 @@
   }
 }
 
+// Panel headers (issue, plugin blocks) line up with the input rows below:
+// same height, inset, icon size and icon-to-value gap.
 .mat-expansion-panel::ng-deep .mat-expansion-panel-header {
+  --mat-expansion-header-collapsed-state-height: 44px;
+  --mat-expansion-header-expanded-state-height: 44px;
+  padding: 0 var(--s);
   font-size: var(--font-size-md);
 
   &-title mat-icon:first-of-type {
-    margin-right: var(--s);
+    margin-inline-end: calc(var(--s) * 1.5);
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+
+    // muted like row icons, except a signal the user should notice
+    &:not(.is-signal) {
+      color: var(--text-color-muted);
+    }
   }
 }
 

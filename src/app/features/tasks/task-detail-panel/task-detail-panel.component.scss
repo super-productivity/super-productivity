@@ -121,6 +121,16 @@ progress-bar {
   z-index: 2;
 }
 
+// Issue content sits in the rows' value column: the row icon's width plus the
+// icon-to-value gap (task-detail-item.component.scss).
+issue-sync-state,
+.issue-loading,
+.issue-content-wrapper {
+  display: block;
+  width: auto;
+  margin-inline-start: calc(20px + var(--s) * 1.5);
+}
+
 .local-attachments-heading {
   margin-bottom: 0;
 }

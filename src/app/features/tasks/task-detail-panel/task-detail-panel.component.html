@@ -377,7 +377,10 @@
         <ng-container panel-content>
           <issue-sync-state [task]="task()"></issue-sync-state>
           @if (!isIssueDataLoadedForCurrentType()) {
-            <mat-progress-bar [mode]="'indeterminate'"></mat-progress-bar>
+            <mat-progress-bar
+              class="issue-loading"
+              [mode]="'indeterminate'"
+            ></mat-progress-bar>
           }
           @if (issueData() && isIssueDataLoadedForCurrentType()) {
             <issue-content
