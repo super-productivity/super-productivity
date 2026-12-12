@@ -11,29 +11,25 @@
         mat-ripple
       ></div>
     }
-    <div class="input-item__title">
+    <div
+      class="input-item__title"
+      [attr.title]="label() || null"
+    >
       <ng-content select="[input-title]"></ng-content>
+      @if (label()) {
+        <span class="cdk-visually-hidden">{{ label() }}</span>
+      }
     </div>
     <div class="input-item__value">
       <ng-content select="[input-value]"></ng-content>
     </div>
-    @if (inputIcon) {
-      <button
-        class="input-item__edit-btn"
-        color="accent"
-        mat-icon-button
-      >
-        <mat-icon>{{ inputIcon }}</mat-icon>
-      </button>
-    }
     <ng-content select="[input-additional]"></ng-content>
   </section>
 }
 @if (type === 'panel') {
   <mat-expansion-panel
     [expanded]="expanded"
-    (expandedChange)="expanded = $event; expandedChange.emit($event)"
-    (afterExpand)="afterExpand.emit()"
+    (expandedChange)="expanded = $event"
   >
     <mat-expansion-panel-header (click)="focusEl()">
       <mat-panel-title>
@@ -44,16 +40,4 @@
       <ng-content select="[panel-content]"></ng-content>
     </div>
   </mat-expansion-panel>
-}
-@if (type === 'chip') {
-  <section
-    (click)="onInputItemClick()"
-    class="chip"
-  >
-    <div
-      class="ripple"
-      mat-ripple
-    ></div>
-    <ng-content select="[chip-label]"></ng-content>
-  </section>
 }

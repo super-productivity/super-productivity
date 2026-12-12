@@ -7,6 +7,8 @@ data
 # Generated from the *.template.html files at server startup
 public/privacy.html
 public/index.html
+# Web app of the bundled image (#9400), copied in by the Dockerfile's `bundle` target
+public/app/
 # Installed at startup from <DATA_DIR>/legal/terms.html when the operator supplies one.
 # The image deliberately ships no Terms of Service; ours live in legal/terms.html.
 public/terms.html

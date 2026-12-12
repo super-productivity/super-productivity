@@ -1,12 +1,20 @@
 <div class="page-wrapper">
-  <h1 class="done-headline">
+  <!-- hidden, not removed, until archived tasks are in, so the done count is final
+  and the headline doesn't flip while the layout keeps its place -->
+  <h1
+    class="done-headline"
+    [style.visibility]="isArchiveLoaded() ? null : 'hidden'"
+  >
     <!-- `isDisableCelebration` gates the confetti only (see ngAfterViewInit). The
     headline is static text, not an attention-grabbing loop, so it stays for
-    today's summary regardless of that opt-out. -->
-    @if (isForToday) {
+    today's summary regardless of that opt-out. Nothing done means nothing to
+    celebrate, so the day is named instead. -->
+    @if (isForToday && (nrOfDoneTasks$ | async)) {
       <span [innerHTML]="T.PDS.CELEBRATE | translate"></span>
     } @else {
-      <span>{{ T.PDS.SUMMARY_FOR | translate: { dayStr: dayStr } }}</span>
+      <span>{{
+        T.PDS.SUMMARY_FOR | translate: { dayStr: dayStr | localeDate: 'fullDate' }
+      }}</span>
     }
   </h1>
   <div
@@ -46,19 +54,25 @@
         </div>
       </div>
     </div>
-    <div
-      [title]="T.PDS.TIME_SPENT_ESTIMATE_TITLE | translate"
-      class="summary-point"
-    >
-      <mat-icon>timer</mat-icon>
-      <div class="summary-text">
-        {{ T.PDS.TIME_SPENT_AND_ESTIMATE_LABEL | translate }}
-        <div class="summary-val">
-          <span [innerHtml]="timeWorked$ | async | msToClockString"></span> /
-          <span [innerHtml]="estimatedOnTasksWorkedOn$ | async | msToClockString"></span>
+    <!-- 0 / 0 tells nothing; the summary tables still take manual time entries -->
+    @let timeWorked = timeWorked$ | async;
+    @if (timeWorked) {
+      <div
+        [title]="T.PDS.TIME_SPENT_ESTIMATE_TITLE | translate"
+        class="summary-point"
+      >
+        <mat-icon>timer</mat-icon>
+        <div class="summary-text">
+          {{ T.PDS.TIME_SPENT_AND_ESTIMATE_LABEL | translate }}
+          <div class="summary-val">
+            <span [innerHtml]="timeWorked | msToClockString"></span> /
+            <span
+              [innerHtml]="estimatedOnTasksWorkedOn$ | async | msToClockString"
+            ></span>
+          </div>
         </div>
       </div>
-    </div>
+    }
 
     @if (isBreakTrackingSupport$ | async) {
       <div class="summary-point">
@@ -189,15 +203,17 @@
           } @else {
             <p>{{ T.PDS.NO_TASKS | translate }}</p>
           }
-          @if (!(isForToday && isFinishWeek)) {
-            <section style="margin-top: 48px">
-              <h3 style="font-weight: bold; margin-bottom: 4px">
-                {{ T.PDS.WEEK | translate }}
-              </h3>
-              @if (isForToday) {
-                <worklog-week></worklog-week>
-              }
-            </section>
+          <!-- the full week lives in History; the weekly review shows it above -->
+          @if (isForToday && !isFinishWeek) {
+            <p class="week-link">
+              <a
+                mat-button
+                routerLink="../history"
+              >
+                <mat-icon>history</mat-icon>
+                {{ T.PDS.SEE_WEEK_IN_HISTORY | translate }}
+              </a>
+            </p>
           }
         } @else {
           <mat-spinner style="margin: auto"></mat-spinner>

@@ -573,15 +573,6 @@ export class GlobalThemeService {
       }
     });
 
-    // Add/remove hasBgImage class to body when background image changes
-    effect(() => {
-      if (this.backgroundImg()) {
-        this.document.body.classList.add(BodyClass.hasBgImage);
-      } else {
-        this.document.body.classList.remove(BodyClass.hasBgImage);
-      }
-    });
-
     // Add/remove has-mobile-bottom-nav class to body for snack bar positioning
     effect(() => {
       if (this._layoutService.isShowMobileBottomNav()) {

@@ -2927,7 +2927,7 @@
       "NOTIFY_ON_DUE_DATE": "Mostrar notificações para tarefas com prazo hoje",
       "TITLE": "Lembretes",
       "USE_ALARM_STYLE_REMINDERS": "Usar notificações estilo alarme (apenas Android)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Quando ativado, os lembretes usam sons de alarme mais altos e notificações mais intrusivas. Recomendado para lembretes críticos."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Quando ativado, os lembretes usam sons de alarme mais altos e notificações mais intrusivas. No computador, um sino toca até agir sobre o lembrete (no máximo 10 minutos) e a janela passa para a frente. No Android, o som de alarme toca uma vez; altere-o nas definições de notificação da aplicação, em \"Reminders (Alarm)\". Recomendado para lembretes críticos."
     },
     "SCHEDULE": {
       "HELP": "O recurso de linha do tempo deve fornecer uma visão geral rápida sobre como suas tarefas planejadas se desenrolam ao longo do tempo. Você pode encontrá-lo no menu à esquerda em <a href='#/schedule'>'Linha do tempo'</a>.",

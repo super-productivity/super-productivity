@@ -2921,7 +2921,7 @@
       "NOTIFY_ON_DUE_DATE": "Vis varslinger for oppgaver som forfaller i dag",
       "TITLE": "Påminnelser",
       "USE_ALARM_STYLE_REMINDERS": "Bruk alarmstil-varslinger (kun Android)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Når aktivert, bruker påminnelser høyere alarmlyder og mer påtrengende varslinger. Anbefalt for kritiske påminnelser."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Når aktivert, bruker påminnelser høyere alarmlyder og mer påtrengende varslinger. På datamaskinen ringer en bjelle til du handler på påminnelsen (maks 10 minutter), og vinduet kommer til forgrunnen. På Android spilles alarmlyden én gang; du kan endre den i appens varslingsinnstillinger under \"Reminders (Alarm)\". Anbefalt for kritiske påminnelser."
     },
     "SCHEDULE": {
       "HELP": "Planleggingsfunksjonen skal gi deg en rask oversikt over hvordan de planlagte oppgavene dine utvikler seg over tid. Du finner den i menyen til venstre under <a href='#/schedule'>\"Planlegg\"</a>.",

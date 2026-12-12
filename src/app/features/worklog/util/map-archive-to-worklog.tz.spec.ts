@@ -33,6 +33,7 @@ describe('mapArchiveToWorklog timezone test', () => {
         { workStart: {}, workEnd: {} },
         1,
         'en-US',
+        '9999-12-31',
       );
 
       console.log('mapArchiveToWorklog doneOn test:', {
@@ -91,6 +92,7 @@ describe('mapArchiveToWorklog timezone test', () => {
         { workStart: {}, workEnd: {} },
         1,
         'en-US',
+        '9999-12-31',
       );
 
       console.log('mapArchiveToWorklog created fallback test:', {
@@ -150,6 +152,7 @@ describe('mapArchiveToWorklog timezone test', () => {
         { workStart: {}, workEnd: {} },
         1,
         'en-US',
+        '9999-12-31',
       );
 
       console.log('mapArchiveToWorklog parent doneOn test:', {

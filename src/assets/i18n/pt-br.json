@@ -2927,7 +2927,7 @@
       "NOTIFY_ON_DUE_DATE": "Mostrar notificações para tarefas que terminam hoje",
       "TITLE": "Lembretes",
       "USE_ALARM_STYLE_REMINDERS": "Usar notificações estilo alarme (apenas Android)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Quando ativado, os lembretes usam sons de alarme mais altos e notificações intrusivas. Recomendado para lembretes críticos."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Quando ativado, os lembretes usam sons de alarme mais altos e notificações mais intrusivas. No desktop, um sino toca até você agir sobre o lembrete (no máximo 10 minutos) e a janela vem para a frente. No Android, o som de alarme toca uma vez; altere-o nas configurações de notificação do app, em \"Reminders (Alarm)\". Recomendado para lembretes críticos."
     },
     "SCHEDULE": {
       "HELP": "A agenda fornece uma visão rápida de como suas tarefas agendadas se distribuem no tempo. Você pode encontrá-la no menu à esquerda em <a href='#/schedule'>'Agenda'</a>.",

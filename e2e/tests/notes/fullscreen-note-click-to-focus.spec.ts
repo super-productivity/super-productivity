@@ -1,6 +1,7 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import type { Locator, Page } from '@playwright/test';
 import { cssSelectors } from '../../constants/selectors';
+import { openNotesEditor } from '../../utils/markdown-editor';
 
 /**
  * The fullscreen note editor fills the dialog, so a click in the empty area
@@ -12,10 +13,7 @@ import { cssSelectors } from '../../constants/selectors';
  */
 
 const openFullscreenNote = async (page: Page): Promise<Locator> => {
-  const noteMarkdown = page
-    .locator(cssSelectors.DETAIL_PANEL)
-    .locator('inline-markdown')
-    .first();
+  const noteMarkdown = await openNotesEditor(page.locator(cssSelectors.DETAIL_PANEL));
   await noteMarkdown.hover();
   await noteMarkdown
     .locator('button')

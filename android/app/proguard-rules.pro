@@ -1,17 +1,14 @@
 # R8 rules for the release build.
 #
-# Release builds still run with minifyEnabled false (see build.gradle for why —
-# enabling it shipped a startup crash to the Play internal track), so these rules
-# do not affect anything that ships today. They are NOT inert, though:
-# android/run-android-checks.sh minifies the r8Test build type on every Android
-# PR and then checks it two ways — it launches the APK, so the rules the smoke
-# page actually uses are proven on a running app, and it reads the mapping, so
-# the rules nothing at startup exercises are proven to have survived R8. Each
-# rule below names which one covers it.
+# Release builds are minified (see build.gradle; the first attempt shipped a
+# startup crash to the Play internal track, #9785), so these rules ship.
+# android/run-android-checks.sh minifies the r8Test build type of both flavors
+# on every Android PR and then checks it two ways — it launches the APK, so the
+# rules the smoke page actually uses are proven on a running app, and it reads
+# the mapping, so the rules nothing at startup exercises are proven to have
+# survived R8. Each rule below names which one covers it.
 #
-# That is also the only validation they have. Treat them as a starting point for
-# the re-land ahead of Google Play's February 2027 DEX shrinking/obfuscation
-# requirement.
+# That is also the only validation they have before a build reaches testers.
 #
 # Everything R8 cannot see statically has to be kept here — reflection and the
 # WebView bridge both look like dead code to it.

@@ -2921,7 +2921,7 @@
       "NOTIFY_ON_DUE_DATE": "Prikaži obavijesti za zadatke s rokom za danas",
       "TITLE": "Podsjetnici",
       "USE_ALARM_STYLE_REMINDERS": "Koristi stil alarma za obavijesti (samo Android)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Kada je uključeno, podsjetnici koriste glasnije alarm zvukove i intruzivnije obavijesti. Preporučeno za kritične podsjetnike."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Kada je uključeno, podsjetnici koriste glasnije zvukove alarma i nametljivije obavijesti. Na računalu zvono zvoni dok ne reagirate na podsjetnik (najviše 10 minuta), a prozor dolazi u prvi plan. Na Androidu se zvuk alarma reproducira jednom; promijenite ga u postavkama obavijesti aplikacije pod \"Reminders (Alarm)\". Preporučeno za kritične podsjetnike."
     },
     "SCHEDULE": {
       "HELP": "Funkcija rasporeda pruža brz pregled kako se tvoji planirani zadaci odvijaju tijekom vremena. Može se pronaći u lijevom izborniku pod <a href='#/schedule‘>„Raspored”</a>.",

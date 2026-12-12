@@ -216,4 +216,31 @@ describe('ActivityHeatmapComponent', () => {
 
     flush();
   }));
+
+  it('steps between years that have worklog entries', fakeAsync(() => {
+    const cmp = fixture.componentInstance;
+    fixture.detectChanges();
+
+    // 2024 and 2025 have no entries, so stepping back from 2026 lands on 2023
+    worklog$.next({
+      ...createWorklogWithParentAndSubtask('2023-06-07'),
+      ...createWorklogWithParentAndSubtask('2026-06-03'),
+    });
+
+    expect(cmp.selectedYear()).toBe(2026);
+    expect(cmp.newerYear()).toBeNull();
+    expect(cmp.olderYear()).toBe(2023);
+
+    cmp.onYearChange(cmp.olderYear());
+
+    expect(cmp.selectedYear()).toBe(2023);
+    expect(cmp.olderYear()).toBeNull();
+    expect(cmp.newerYear()).toBe(2026);
+
+    cmp.onYearChange(cmp.newerYear());
+
+    expect(cmp.selectedYear()).toBe(2026);
+
+    flush();
+  }));
 });

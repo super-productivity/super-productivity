@@ -2,7 +2,7 @@ import { inject, Injectable, Injector } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { createEffect } from '@ngrx/effects';
 import { Store } from '@ngrx/store';
-import { defer, firstValueFrom, merge, of } from 'rxjs';
+import { combineLatest, defer, firstValueFrom, merge, of } from 'rxjs';
 import {
   concatMap,
   debounceTime,
@@ -31,7 +31,9 @@ import { Dictionary } from '@ngrx/entity';
 import { Task } from '../../tasks/task.model';
 import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
 import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
-import { selectProjectById } from '../../project/store/project.selectors';
+import { selectProjectFeatureState } from '../../project/store/project.selectors';
+import { selectTagFeatureState } from '../../tag/store/tag.reducer';
+import { Tag } from '../../tag/tag.model';
 import { Project } from '../../project/project.model';
 import { Router } from '@angular/router';
 import { OperationWriteFlushService } from '../../../op-log/sync/operation-write-flush.service';
@@ -203,10 +205,25 @@ export const ackWidgetDoneQueueOnceWritten = async (
   deps.ack(queueJson);
 };
 
-export const getWidgetProjectRoute = (
-  projectId: string,
-  project: Project | undefined,
-): string | null => (project ? `project/${projectId}/tasks` : null);
+/** Marks a queued widget open request as a tag; a bare id is a project. */
+const WIDGET_TAG_KEY_PREFIX = 'tag:';
+
+/**
+ * The route a project or tag widget tap opens, from the key native queued
+ * (`TaskListWidgetProvider` / `WidgetSource` in Kotlin), or null when the list
+ * is gone so the current route stays.
+ */
+export const getWidgetListRoute = (
+  key: string,
+  projects: Dictionary<Project>,
+  tags: Dictionary<Tag>,
+): string | null => {
+  if (key.startsWith(WIDGET_TAG_KEY_PREFIX)) {
+    const tagId = key.slice(WIDGET_TAG_KEY_PREFIX.length);
+    return tags[tagId] ? `tag/${tagId}/tasks` : null;
+  }
+  return projects[key] ? `project/${key}/tasks` : null;
+};
 
 @Injectable()
 export class WidgetEffects {
@@ -353,13 +370,18 @@ export class WidgetEffects {
     createEffect(
       () =>
         androidInterface.onWidgetProjectOpen$.pipe(
-          concatMap((projectId) =>
+          concatMap((key) =>
             this._dataInitState.isAllDataLoadedInitially$.pipe(
               first(),
               switchMap(() =>
-                this._store.select(selectProjectById, { id: projectId }).pipe(
+                combineLatest([
+                  this._store.select(selectProjectFeatureState),
+                  this._store.select(selectTagFeatureState),
+                ]).pipe(
                   first(),
-                  map((project) => getWidgetProjectRoute(projectId, project)),
+                  map(([projectState, tagState]) =>
+                    getWidgetListRoute(key, projectState.entities, tagState.entities),
+                  ),
                 ),
               ),
             ),
