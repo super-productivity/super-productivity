@@ -272,7 +272,9 @@ export class WorklogService {
         // leak Swedish weekday names in worklog day headers). #8987 follow-up.
         this._dateTimeFormatService.textLocale(),
         // Calendar, not logical, today: untracked tasks are placed on calendar days.
-        this._dateService.todayStr(Date.now()),
+        // Between midnight and a later start of the next day, this lets a recurring
+        // task due on the new calendar day show up a few hours early.
+        getDbDateStr(),
       );
       return {
         worklog,

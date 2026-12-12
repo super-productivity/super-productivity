@@ -122,6 +122,64 @@ describe('mapArchiveToWorklog', () => {
     expect(totalTimeSpent).toBe(600002);
   });
 
+  it('keeps a task done today on today even if it was created ahead', () => {
+    const state = fakeTaskStateFromArray([
+      {
+        ...DEFAULT_TASK,
+        id: 'doneEarly',
+        projectId: 'INBOX_PROJECT',
+        isDone: true,
+        created: new Date(2027, 0, 4, 12).getTime(),
+        doneOn: new Date(2026, 11, 12, 9).getTime(),
+      },
+    ]);
+    const { worklog } = mapArchiveToWorklog(
+      state,
+      [],
+      { workStart: {}, workEnd: {} },
+      1,
+      'en-US',
+      '2026-12-12',
+    );
+    expect(Object.keys(worklog)).toEqual(['2026']);
+    expect(worklog[2026].ent[12].ent[12].logEntries.map((e) => e.task.id)).toEqual([
+      'doneEarly',
+    ]);
+  });
+
+  it('places a subtask on its parent done/created day when the parent has no timeSpentOnDay', () => {
+    const state = fakeTaskStateFromArray([
+      {
+        ...DEFAULT_TASK,
+        id: 'parent',
+        projectId: 'INBOX_PROJECT',
+        subTaskIds: ['sub'],
+        created: new Date(2026, 11, 10, 12).getTime(),
+        timeSpentOnDay: undefined as unknown as TaskCopy['timeSpentOnDay'],
+      },
+      {
+        ...DEFAULT_TASK,
+        id: 'sub',
+        projectId: 'INBOX_PROJECT',
+        parentId: 'parent',
+        created: new Date(2026, 11, 11, 12).getTime(),
+      },
+    ]);
+    const { worklog } = mapArchiveToWorklog(
+      state,
+      [],
+      { workStart: {}, workEnd: {} },
+      1,
+      'en-US',
+      '2026-12-12',
+    );
+    expect(Object.keys(worklog)).toEqual(['2026']);
+    expect(worklog[2026].ent[12].ent[10].logEntries.map((e) => e.task.id)).toEqual([
+      'parent',
+      'sub',
+    ]);
+  });
+
   it('should preserve restore flags for every day of active and archived tasks', () => {
     const taskState = fakeTaskStateFromArray(
       ['active', 'archived'].map((id) => ({

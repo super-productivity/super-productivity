@@ -16,7 +16,7 @@ import { formatDayStr } from '../../../util/format-day-str';
 import { sortWorklogEntriesAlphabetically } from './sort-worklog-entries';
 
 // Provides defaults to display tasks without time spent on them: a subtask goes
-// on its parent's first tracked day, any other task on its done or created day.
+// on a day its parent tracked time on, any other task on its done or created day.
 // That last fallback is skipped after `todayStr`, because a recurring task whose
 // first occurrence lies ahead gets that day as `created`, which would otherwise
 // show up as a worked day in the future.
