@@ -1,16 +1,17 @@
-<h3>{{ T.PDS.TIME_SPENT_TODAY_BY_TAG | translate }}</h3>
-<table>
-  <tbody>
-    @for (tagWithTimeSpent of tagsWithTimeSpent$ | async; track tagWithTimeSpent.id) {
-      <tr>
-        <td>
+@let tagsWithTimeSpent = tagsWithTimeSpent$ | async;
+@if (tagsWithTimeSpent?.length) {
+  <div class="by-tag">
+    <p class="caption">{{ T.PDS.TIME_SPENT_TODAY_BY_TAG | translate }}</p>
+    <div class="tags">
+      @for (tagWithTimeSpent of tagsWithTimeSpent; track tagWithTimeSpent.id) {
+        <span class="tag-time">
           <tag
             style="pointer-events: none"
             [tag]="tagWithTimeSpent.tag"
           ></tag>
-        </td>
-        <td>{{ tagWithTimeSpent.timeSpentToday | msToString }}</td>
-      </tr>
-    }
-  </tbody>
-</table>
+          {{ tagWithTimeSpent.timeSpentToday | msToString }}
+        </span>
+      }
+    </div>
+  </div>
+}

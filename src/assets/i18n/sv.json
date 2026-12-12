@@ -2921,7 +2921,7 @@
       "NOTIFY_ON_DUE_DATE": "Visa aviseringar för uppgifter som förfaller idag",
       "TITLE": "Påminnelser",
       "USE_ALARM_STYLE_REMINDERS": "Använd larmliknande aviseringar (endast Android)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "När aktiverat använder påminnelser högre larmljud och mer påträngande aviseringar. Rekommenderas för kritiska påminnelser."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "När det är aktiverat använder påminnelser högre larmljud och mer påträngande aviseringar. På datorn ringer en klocka tills du agerar på påminnelsen (högst 10 minuter) och fönstret hamnar i förgrunden. På Android spelas larmljudet en gång; du kan ändra det i appens aviseringsinställningar under \"Reminders (Alarm)\". Rekommenderas för kritiska påminnelser."
     },
     "SCHEDULE": {
       "HELP": "Schemafunktionen ger dig en snabb överblick över hur dina planerade uppgifter fördelar sig över tiden. Du hittar den i menyn till vänster under <a href='#/schedule'>'Schema'</a>. ",

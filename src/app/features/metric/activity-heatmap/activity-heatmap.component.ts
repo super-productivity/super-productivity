@@ -11,9 +11,7 @@ import { WorkContextService } from '../../work-context/work-context.service';
 import { combineLatestWith, map, tap } from 'rxjs/operators';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { T } from '../../../t.const';
-import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconButton } from '@angular/material/button';
-import { MatSelectModule } from '@angular/material/select';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
 import { SnackService } from '../../../core/snack/snack.service';
@@ -39,15 +37,7 @@ interface YearlyActivityData {
   templateUrl: './activity-heatmap.component.html',
   styleUrls: ['./activity-heatmap.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    HeatmapComponent,
-    TranslatePipe,
-    MatFormFieldModule,
-    MatIconButton,
-    MatSelectModule,
-    MatTooltip,
-    MatIcon,
-  ],
+  imports: [HeatmapComponent, TranslatePipe, MatIconButton, MatTooltip, MatIcon],
 })
 export class ActivityHeatmapComponent {
   private readonly _worklogService = inject(WorklogService);
@@ -68,6 +58,9 @@ export class ActivityHeatmapComponent {
     // Otherwise, default to most recent year with data or the current year
     return availableYears.length > 0 ? availableYears[0] : new Date().getFullYear();
   });
+  // The stepper skips years without worklog entries, which would show an empty grid.
+  olderYear = computed(() => this._adjacentYear(1));
+  newerYear = computed(() => this._adjacentYear(-1));
   T: typeof T = T;
   weeks: WeekData[] = [];
   isSharing = signal(false);
@@ -76,8 +69,17 @@ export class ActivityHeatmapComponent {
     { initialValue: '' },
   );
 
-  onYearChange(year: number): void {
-    this._userSelectedYear.set(year); // Only update user selection
+  onYearChange(year: number | null): void {
+    if (year !== null) {
+      this._userSelectedYear.set(year); // Only update user selection
+    }
+  }
+
+  /** `offset` 1 is the next older year: `availableYears` is sorted newest first. */
+  private _adjacentYear(offset: 1 | -1): number | null {
+    const years = this.availableYears();
+    const i = years.indexOf(this.selectedYear());
+    return i === -1 ? null : (years[i + offset] ?? null);
   }
 
   /** Emits whenever the date locale changes so locale-derived labels re-compute. */

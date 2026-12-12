@@ -127,6 +127,23 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
   readonly WorkContextType = WorkContextType;
   readonly T = T;
   readonly isMobile = this._layoutService.isXs;
+  // On phones everything below the bottom-pinned separator (Search, Help,
+  // Settings…) moves into a footer that stays put while the list scrolls;
+  // below the tag list it was easily off-screen. Desktop keeps one list.
+  private readonly _footerStart = computed(() =>
+    this.isMobile()
+      ? this.config().items.findIndex((item) => item.type === 'separator' && item.mtAuto)
+      : -1,
+  );
+  readonly listItems = computed(() => {
+    const start = this._footerStart();
+    const items = this.config().items;
+    return start < 0 ? items : items.slice(0, start);
+  });
+  readonly footerItems = computed(() => {
+    const start = this._footerStart();
+    return start < 0 ? [] : this.config().items.slice(start + 1);
+  });
   private readonly _initialState = this._getInitialState();
 
   activeWorkContextId = input<string | null>(null);
@@ -676,8 +693,8 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
     }
 
     const navListElements = allElements.filter((el) => {
-      // Make sure the element is inside nav-list
-      const isInNavList = navList.contains(el);
+      // Make sure the element is inside nav-list, or the phone drawer's footer
+      const isInNavList = !!el.closest('.nav-list, .nav-footer');
 
       // Check if it's actually interactive (button or link)
       const tagName = el.tagName.toLowerCase();

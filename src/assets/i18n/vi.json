@@ -2921,7 +2921,7 @@
       "NOTIFY_ON_DUE_DATE": "Hiển thị thông báo cho công việc đến hạn hôm nay",
       "TITLE": "Nhắc nhở",
       "USE_ALARM_STYLE_REMINDERS": "Sử dụng thông báo kiểu báo thức (chỉ Android)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Khi bật, nhắc nhở sử dụng âm thanh báo thức to hơn và thông báo gây chú ý hơn. Khuyến nghị cho nhắc nhở quan trọng."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Khi bật, nhắc nhở sẽ dùng âm thanh báo thức to hơn và thông báo gây chú ý hơn. Trên máy tính, chuông sẽ reo cho đến khi bạn xử lý nhắc nhở (tối đa 10 phút) và cửa sổ được đưa lên trước. Trên Android, âm thanh báo thức phát một lần; bạn có thể đổi nó trong cài đặt thông báo của ứng dụng, mục \"Reminders (Alarm)\". Khuyến nghị cho nhắc nhở quan trọng."
     },
     "SCHEDULE": {
       "HELP": "Tính năng lịch trình cung cấp cho bạn tổng quan nhanh về cách các công việc đã lên kế hoạch diễn ra theo thời gian. Bạn có thể tìm thấy nó trong menu bên trái dưới <a href='#/schedule'>'Lịch trình'</a>.",

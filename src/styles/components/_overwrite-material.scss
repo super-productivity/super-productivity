@@ -745,7 +745,8 @@ body .mat-mdc-button-base .mat-icon {
 
 // Opt-in via `<mat-menu class="mat-menu-wide">`: Material caps panels at 280px,
 // which leaves the task menu's captioned options ~50px each ("Next week"
-// wraps). Fixed width so the rows' columns don't depend on the items.
+// wraps) and wraps its More submenu's labels next to their shortcut hints.
+// Fixed width so the rows' columns don't depend on the items.
 .mat-mdc-menu-panel.mat-menu-wide {
   width: min(320px, calc(100vw - var(--s2)));
   max-width: none;

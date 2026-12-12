@@ -20,14 +20,9 @@
         actions
         class="project-time"
       >
-        @if (!isShowYesterday()) {
-          {{ project.timeSpentToday | msToString }}
-        } @else {
-          {{ project.timeSpentToday > 0 ? (project.timeSpentToday | msToString) : '' }}
-          @if (project.timeSpentYesterday && project.timeSpentYesterday > 0) {
-            ({{ project.timeSpentYesterday | msToString }}
-            {{ T.G.YESTERDAY | translate }})
-          }
+        {{ project.timeSpentToday > 0 ? (project.timeSpentToday | msToString) : '' }}
+        @if (project.timeSpentYesterday && project.timeSpentYesterday > 0) {
+          ({{ project.timeSpentYesterday | msToString }} {{ T.G.YESTERDAY | translate }})
         }
       </div>
       <ng-container
@@ -53,14 +48,17 @@
     [flatTasks]="project.tasks"
   ></task-summary-table>
   <div style="text-align: center; margin-top: 8px; margin-bottom: 16px">
-    <button
-      [matMenuTriggerFor]="roundTimeActions"
-      [title]="T.PDS.ROUND_TIME_SPENT_TITLE | translate"
-      mat-button
-    >
-      <mat-icon>restore</mat-icon>
-      {{ T.PDS.ROUND_TIME_SPENT | translate }}
-    </button>
+    <!-- rounding only changes the shown day's time, so without any there is nothing to round -->
+    @if (project.timeSpentToday > 0) {
+      <button
+        [matMenuTriggerFor]="roundTimeActions"
+        [title]="T.PDS.ROUND_TIME_SPENT_TITLE | translate"
+        mat-button
+      >
+        <mat-icon>restore</mat-icon>
+        {{ T.PDS.ROUND_TIME_SPENT | translate }}
+      </button>
+    }
     @if (isForToday()) {
       <button
         (click)="showExportModal(project.id)"

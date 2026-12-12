@@ -33,6 +33,10 @@
   display: none;
   float: left;
   min-width: 11em;
+  // The host has no width of its own, so size to the longest label explicitly
+  // and wrap what does not fit on screen (#12403). 16px: VIEWPORT_MARGIN twice.
+  width: max-content;
+  max-width: calc(100vw - 16px);
   padding: 0.5em 0;
   margin: 0.125em 0 0;
   font-size: 1em;
@@ -52,7 +56,7 @@
   font-weight: 400;
   color: var(--text-color);
   text-align: inherit;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   background-color: transparent;
   border: 0;
 }

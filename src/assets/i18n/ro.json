@@ -2922,7 +2922,7 @@
       "NOTIFY_ON_DUE_DATE": "Afișează notificări pentru sarcinile cu termen azi",
       "TITLE": "Mementouri",
       "USE_ALARM_STYLE_REMINDERS": "Folosește notificări de tip alarmă (numai pe Android)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Când este activat, mementourile folosesc sunete de alarmă mai puternice și notificări mai intruzive. Recomandat pentru mementourile critice."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Când este activat, mementourile folosesc sunete de alarmă mai puternice și notificări mai intruzive. Pe desktop, un clopoțel sună până când reacționați la memento (cel mult 10 minute), iar fereastra trece în prim-plan. Pe Android, sunetul de alarmă se redă o singură dată; îl puteți schimba din setările de notificare ale aplicației, la \"Reminders (Alarm)\". Recomandat pentru mementourile critice."
     },
     "SCHEDULE": {
       "HELP": "Funcția de planificare îți oferă o privire de ansamblu asupra modului în care sarcinile planificate se desfășoară în timp. O poți găsi în meniul din stânga sub <a href='#/schedule'>'Programare'</a>. ",

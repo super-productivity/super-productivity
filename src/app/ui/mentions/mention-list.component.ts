@@ -236,6 +236,13 @@ export class MentionListComponent implements AfterContentChecked {
     if (bounds.left + bounds.width > window.innerWidth) {
       left -= bounds.left + bounds.width - window.innerWidth + 10;
     }
+    // That shift is as large as the overflow, so a wide list would leave the
+    // screen on the left instead (#12403). `left` is relative to the container
+    // while `bounds` are relative to the viewport, hence the delta.
+    const viewportLeft = bounds.left + left - this.coords.left;
+    if (viewportLeft < VIEWPORT_MARGIN) {
+      left += VIEWPORT_MARGIN - viewportLeft;
+    }
     // Not `innerHeight`: Android's WebView does not always apply adjustResize,
     // so the layout viewport can stay at the full screen while the IME covers
     // the bottom of it — see GlobalThemeService's visualViewport keyboard

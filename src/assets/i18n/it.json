@@ -2921,7 +2921,7 @@
       "NOTIFY_ON_DUE_DATE": "Mostra notifiche per le attività in scadenza oggi",
       "TITLE": "Promemoria",
       "USE_ALARM_STYLE_REMINDERS": "Usa notifiche stile sveglia (solo Android)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Quando attivato, i promemoria usano suoni di allarme più forti e notifiche più invasive. Consigliato per promemoria critici."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Se attivato, i promemoria usano suoni di allarme più forti e notifiche più invasive. Sul desktop, una campanella suona finché non agisci sul promemoria (al massimo 10 minuti) e la finestra passa in primo piano. Su Android, il suono di allarme viene riprodotto una volta; puoi cambiarlo nelle impostazioni di notifica dell'app, alla voce \"Reminders (Alarm)\". Consigliato per promemoria critici."
     },
     "SCHEDULE": {
       "HELP": "La funzione cronologia dovrebbe fornirti una rapida panoramica su come le attività pianificate si svolgono nel tempo. Puoi trovarlo nel menu a sinistra sotto <a href='#/schedule'>\"Cronologia\"</a>.",

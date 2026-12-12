@@ -56,13 +56,13 @@ export interface WidgetCurrentTask {
   expiresAt?: number;
 }
 
-/** A project that can be selected by an individual home-screen widget. */
+/** A project or tag that can be selected by an individual home-screen widget. */
 export interface WidgetProject {
   id: string;
   title: string;
   /**
-   * Up to 20 open tasks (the project list, then its backlog) plus the 5 most
-   * recently done, all in stored order. The done ones serve only the native
+   * Up to 20 open tasks (a project's list, then its backlog; a tag's list) plus
+   * the 5 most recently done, all in stored order. The done ones serve only the native
    * five-second grace after a widget checkbox tap.
    */
   tasks: WidgetTask[];
@@ -127,4 +127,17 @@ export interface WidgetData {
    * before. An old persisted v:1 snapshot may lack this additive field.
    */
   nextDays: WidgetDay[];
+  /**
+   * Tags a widget instance can be pointed at, same list rules as `projects`. An old
+   * persisted v:1 snapshot may lack this additive field; native then treats a tag
+   * selection like an unavailable project.
+   */
+  tags: WidgetProject[];
+  /**
+   * Tasks due before the logical today (the app's overdue rule, start-of-next-day
+   * offset included), oldest first, with `projects`' open/done rules. Computed at
+   * push time like everything else: tasks that become overdue while the app does
+   * not run appear after its next push. May be missing like `tags`.
+   */
+  overdue: WidgetTask[];
 }

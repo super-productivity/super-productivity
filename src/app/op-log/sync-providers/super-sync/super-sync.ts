@@ -13,6 +13,7 @@ import { APP_WEB_FETCH } from '../platform/app-web-fetch';
 import { APP_NATIVE_HTTP_EXECUTOR } from '../platform/capacitor-http-options';
 import { SyncProviderId } from '../provider.const';
 import { getAppSemver } from '../../../util/get-app-version-str';
+import { BUNDLED_SYNC_SERVER_BASE_URL } from '../../../features/config/bundled-sync-server.util';
 import {
   validateCaptureClaimResponse,
   validateCaptureGrantsResponse,
@@ -103,8 +104,9 @@ export const createSuperSyncProvider = (): PackageSuperSyncProvider => {
     responseValidators,
     // Host owns the SP-specific fallback. The package itself is
     // framework-agnostic and never implicitly assumes the SP-hosted
-    // server URL.
-    defaultBaseUrl: SUPER_SYNC_DEFAULT_BASE_URL,
+    // server URL. The web app bundled into a SuperSync server falls back to
+    // that server instead (#9400).
+    defaultBaseUrl: BUNDLED_SYNC_SERVER_BASE_URL ?? SUPER_SYNC_DEFAULT_BASE_URL,
     appVersion: getAppSemver(),
   };
   return new PackageSuperSyncProvider(deps);

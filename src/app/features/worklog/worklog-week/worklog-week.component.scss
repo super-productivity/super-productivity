@@ -71,11 +71,12 @@ $this-border-radius: 8px;
     text-align: center;
     flex-basis: 60%;
     font-weight: normal;
-    text-transform: uppercase;
 
+    // only the day name: uppercasing the summary bar would print "2H 16M"
     h3 {
       font-weight: normal;
       margin-bottom: 0;
+      text-transform: uppercase;
     }
   }
 

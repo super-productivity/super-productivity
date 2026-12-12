@@ -731,37 +731,35 @@
     },
     "METRIC": {
       "CMP": {
+        "ACTIVITY": "Activity",
         "ACTIVITY_HEATMAP": "Activity Heatmap",
-        "AVG_BREAKS_PER_DAY": "Avg. breaks per day",
-        "AVG_TASKS_PER_DAY_WORKED": "Avg. tasks per day worked",
-        "AVG_TIME_SPENT_ON_BREAKS": "Avg. time spent on breaks",
-        "AVG_TIME_SPENT_PER_DAY": "Avg. time spent per day",
-        "AVG_TIME_SPENT_PER_TASK": "Avg. time spent per task",
-        "COUNTING_SUBTASKS": "(counting subtasks)",
-        "DAYS_WORKED": "Days worked",
         "ENABLE_DAILY_SUMMARY": "Turn on daily summary",
         "EVALUATION_OVER_TIME": "Impact & energy over time",
         "FOCUS_SESSION_TRENDS": "Focus sessions over time",
-        "GLOBAL_METRICS": "Global Metrics",
         "HEATMAP_SHARE_FAILED": "Failed to share heatmap",
         "HEATMAP_SHARE_TAGLINE": "{{title}} – With the Super Productivity App",
         "HEATMAP_SHARED_TO_DEVICE": "Heatmap saved to device storage",
         "HEATMAP_SHARED_TO_PATH": "Heatmap saved to {{path}}",
         "NO_ADDITIONAL_DATA_YET": "No additional data collected yet. Use the form on the daily summary \"Evaluation\" panel to do so.",
+        "NO_EVALUATION_DATA_YET": "Rate how your day went in the daily summary to see impact and energy over time here.",
         "OPEN_DAILY_SUMMARY": "Open daily summary",
         "SHARE_HEATMAP": "Share heatmap",
         "SHARE_STATS": "Share your productivity stats",
-        "SIMPLE_CLICK_COUNTERS_OVER_TIME": "Click Counters over time",
+        "SIMPLE_CLICK_COUNTERS_OVER_TIME": "Click counters over time",
         "SIMPLE_COUNTERS": "Simple Counters & Habit Tracking",
-        "SIMPLE_STOPWATCH_COUNTERS_OVER_TIME": "Stopwatch Counters over time",
-        "TASKS_DONE_CREATED": "Tasks (completed/created)",
-        "TIME_ESTIMATED": "Time Estimated",
+        "SIMPLE_STOPWATCH_COUNTERS_OVER_TIME": "Stopwatch counters over time",
+        "SUMMARY_BREAKS_PER_DAY": "{{time}} of breaks per day",
+        "SUMMARY_LEAD": "<strong>{{timePerDay}}</strong> per day worked · <strong>{{done}} of {{total}}</strong> tasks done",
+        "SUMMARY_PER_TASK": "{{time}} per task",
+        "SUMMARY_TASKS_DONE": "{{done}} of {{total}} tasks done",
+        "SUMMARY_TRACKED": {
+          "ONE": "{{time}} on {{count}} day since {{date}}",
+          "OTHER": "{{time}} on {{count}} days since {{date}}"
+        },
         "TIME_FRAME_1_MONTH": "1 month",
         "TIME_FRAME_2_WEEKS": "2 weeks",
         "TIME_FRAME_LABEL": "Time frame",
-        "TIME_FRAME_MAX": "Max",
-        "TIME_SPENT": "Time Spent",
-        "YEAR": "Year"
+        "TIME_FRAME_MAX": "Max"
       },
       "EVAL_FORM": {
         "ENERGY_LEVEL": "How's your energy?",
@@ -941,9 +939,25 @@
         "BTN_SELECT_IMAGE": "Select",
         "S_BACKGROUND_IMAGE_READ_ERROR": "Could not read selected image file.",
         "S_BACKGROUND_IMAGE_RESELECT_REQUIRED": "Local background image files need to be selected again after a security update.",
-        "S_BACKGROUND_IMAGE_TOO_LARGE": "Selected image is too large. Please choose a file smaller than {{maxSizeKb}} KB.",
         "L_THEME_COLOR": "Theme Color",
-        "TITLE": "Theme"
+        "TITLE": "Theme",
+        "ADVANCED_COLORS": "Advanced colors",
+        "BTN_LINK_IMAGE": "Link",
+        "BTN_REMOVE_IMAGE": "Remove photo",
+        "BTN_RESET": "Reset",
+        "BTN_SAME_IMAGE": "Use one photo for both modes",
+        "BTN_SEPARATE_DARK_IMAGE": "Use a different photo in dark mode",
+        "BTN_UPLOAD_IMAGE": "Upload",
+        "D_APPEARANCE": "Color and background",
+        "IMAGE_NOT_ON_DEVICE": "This photo is on another device",
+        "L_BACKGROUND": "Background",
+        "L_BLUR": "Blur",
+        "L_COLOR": "Color",
+        "L_CUSTOM_COLOR": "Custom color",
+        "L_DARK_MODE": "Dark mode",
+        "L_DIM": "Dim",
+        "L_IMAGE_LINK": "Image link",
+        "L_LIGHT_MODE": "Light mode"
       },
       "S": {
         "ARCHIVED": "Archived Project",
@@ -1088,10 +1102,15 @@
         "HELP": "Buttons at the top right that count clicks or run a timer. Turn on 'Track Streaks' to use one for a habit.",
         "L_COUNTDOWN_DURATION": "Countdown duration",
         "L_DAILY_GOAL": "Daily goal for successful streak",
+        "L_DAILY_LIMIT": "Limit",
+        "L_DAILY_LIMIT_DESCRIPTION": "A day is clean while its count stays below the limit (1 = any occurrence breaks the streak). Days without entries count as clean.",
         "L_ICON": "Icon",
         "L_ICON_ON": "Icon when toggled on",
         "L_IS_ENABLED": "Enabled",
         "L_IS_HIDE_BUTTON": "Hide toolbar button",
+        "L_STREAK_DIRECTION": "Direction",
+        "L_STREAK_DIRECTION_AVOID": "Avoid (e.g. not smoking)",
+        "L_STREAK_DIRECTION_BUILD": "Build (do it)",
         "L_STREAK_MODE": "Streak tracking mode",
         "L_STREAK_MODE_SPECIFIC_DAYS": "Specific weekdays",
         "L_STREAK_MODE_WEEKLY_FREQUENCY": "Weekly frequency (e.g. 3 times per week)",
@@ -1743,7 +1762,6 @@
         "PLACEHOLDER": "+ Add Tag"
       },
       "FORM_BASIC": {
-        "D_COLOR": "If not set, defaults to the Tag Color.",
         "L_COLOR": "Tag Color",
         "L_ICON": "Icon",
         "L_TITLE": "Tag Name",
@@ -1754,7 +1772,7 @@
         "UPDATED": "Tag settings were updated"
       },
       "TTL": {
-        "ADD_NEW_TAG": "Add new Tag"
+        "ADD_NEW_TAG": "Add new tag"
       }
     },
     "TAG_FOLDER": {
@@ -1836,6 +1854,7 @@
         "LOCAL_ATTACHMENTS": "Local attachments",
         "NOTES": "Note",
         "PARENT": "Parent",
+        "PROJECT": "Project",
         "REMINDER": "Reminder",
         "REPEAT": "Repeat",
         "SCHEDULE_TASK": "Schedule Task",
@@ -2478,20 +2497,18 @@
     },
     "WORKLOG": {
       "CMP": {
-        "DAYS_WORKED": "Days, worked:",
+        "DAYS_WORKED_NR": "{{nr}} days worked",
+        "DAYS_WORKED_ONE": "1 day worked",
         "EXPORT_DATA": "Export data",
-        "MONTH_WORKED": "Month worked:",
         "NO_TIME_RECORDED": "No time recorded yet. Start the timer on a task, or add time to a task manually.",
         "REPEATING_TASK": "Recurring task",
         "RESTORE_TASK_FROM_ARCHIVE": "Restore task from archive",
-        "TASKS": "Tasks",
+        "TASKS_NR": "{{nr}} tasks",
+        "TASKS_ONE": "1 task",
         "TOTAL_TIME": "Time spent total:",
         "VIEW_TASK_DETAILS": "View task details",
         "WEEK_NR": "Week {{nr}}",
-        "WEEK_NR_SHORT": "W{{nr}}",
-        "WEEK_RANGE_TOOLTIP": "{{start}}.–{{end}}., days: {{days}}, time: {{time}}",
-        "WORKED": "Worked",
-        "WORK_TIMES": "Working times"
+        "WEEK_NR_SHORT": "W{{nr}}"
       },
       "D_CONFIRM_RESTORE": "Are you sure you want to move the task <strong>\"{{title}}\"</strong> into your Today task list?",
       "D_EXPORT_TITLE": "Worklog Export {{start}}–{{end}}",
@@ -2999,7 +3016,7 @@
       "NOTIFY_ON_DUE_DATE": "Show notifications for tasks planned for today",
       "TITLE": "Reminders",
       "USE_ALARM_STYLE_REMINDERS": "Use alarm-style reminders",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "When enabled, reminders use louder alarm sounds and more intrusive notifications. On desktop, a bell rings until you act on the reminder (at most 10 minutes) and the window comes to the front. Recommended for critical reminders."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "When enabled, reminders use louder alarm sounds and more intrusive notifications. On desktop, a bell rings until you act on the reminder (at most 10 minutes) and the window comes to the front. On Android, the alarm sound plays once; change it in the app's notification settings under \"Reminders (Alarm)\". Recommended for critical reminders."
     },
     "SCHEDULE": {
       "HELP": "Shows how your planned tasks play out over time. Open it from <a href='#/schedule'>Schedule</a> in the menu.",
@@ -3221,7 +3238,8 @@
     "TOGGLE_TRACK_TIME": "Start/stop tracking time",
     "TRIGGER_SYNC": "Sync!",
     "UNPLAN_ALL_TASKS": "Unplan all tasks",
-    "ARCHIVED_PROJECTS": "Archived Projects"
+    "ARCHIVED_PROJECTS": "Archived Projects",
+    "APPEARANCE": "Appearance"
   },
   "MIGRATE": {
     "C_DOWNLOAD_BACKUP": "Do you want to download a backup of your legacy data (can be used with older versions of Super Productivity)?",
@@ -3316,14 +3334,14 @@
     "ROUND_UP_30M": "Round UP all tasks to 30 minutes",
     "SAVE_AND_GO_HOME": "Finish the day",
     "SAVE_AND_GO_HOME_TOOLTIP": "Move all completed tasks to the archive (you can find them again in History) and optionally sync all data and close the app.",
+    "SEE_WEEK_IN_HISTORY": "See this week in History",
     "START_END": "Start – End",
     "SUMMARY_FOR": "Daily Summary for {{dayStr}}",
     "TASKS_COMPLETED": "Tasks Completed",
     "THIS_WEEK": "This week",
     "TIME_SPENT_AND_ESTIMATE_LABEL": "Time Spent / Estimated",
     "TIME_SPENT_ESTIMATE_TITLE": "Time Spent: Total time spent today. Archived tasks not included. – Time Estimated: Time estimated for tasks worked on today minus the time already spent on them on other days.",
-    "TIME_SPENT_TODAY_BY_TAG": "Time Spent today by Tag",
-    "WEEK": "Week"
+    "TIME_SPENT_TODAY_BY_TAG": "Time Spent today by Tag"
   },
   "PLAINSPACE": {
     "ADD_UNASSIGNED_TASK": "Add unassigned task",
@@ -3399,8 +3417,8 @@
       "MEMBER_LEFT": "That person is no longer in the Space. Pick someone else.",
       "NO_MEMBERS": "No one else is in this Space yet.",
       "NOT_YOURS": "This task is no longer assigned to you in Plainspace.",
-      "RELEASE": "Release to Space",
-      "RELEASED": "Released to the Space in Plainspace.",
+      "RELEASE": "Make available to claim",
+      "RELEASED": "Task is now available to claim in Plainspace.",
       "SERVER_TOO_OLD": "Plainspace server too old to assign.",
       "UNSYNCED_EDITS": "Not handed off: your latest changes to this task haven't reached Plainspace. See the task's Plainspace section."
     },
@@ -3674,7 +3692,7 @@
     "LAST": "Last:",
     "NEXT": "Next",
     "NO_DEADLINES": "There are currently no tasks with deadlines. You can set a deadline via the task's context menu or detail panel.",
-    "NO_REPEATABLE_TASKS": "No recurring tasks yet. To create one, open a task's side panel and choose \"Recur\".",
+    "NO_REPEATABLE_TASKS": "No recurring tasks yet. To create one, open a task's side panel, click its \"Schedule Task\" or \"Planned for\" row and set \"Repeat\".",
     "NO_SCHEDULED": "There are currently no scheduled tasks of this type. You can schedule a task by choosing \"Schedule Task\" in the task's context menu. To open it, right-click (long press on mobile) on a task.",
     "SCHEDULED_TASKS": "Scheduled Tasks",
     "START_TASK": "Start task and remove reminder"

@@ -2922,7 +2922,7 @@
       "NOTIFY_ON_DUE_DATE": "Zobrazit oznámení pro úkoly s termínem dnes",
       "TITLE": "Připomenutí",
       "USE_ALARM_STYLE_REMINDERS": "Používat oznámení ve stylu budíku (pouze Android)",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Pokud je povoleno, připomínky používají hlasitější zvuky budíku a výraznější oznámení. Doporučeno pro důležité připomínky."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "Když je zapnuto, připomínky používají hlasitější zvuky budíku a výraznější oznámení. Na počítači zvoní zvonek, dokud na připomínku nezareagujete (nejvýše 10 minut), a okno se přesune do popředí. Na Androidu se zvuk budíku přehraje jednou; změníte ho v nastavení oznámení aplikace v kategorii \"Reminders (Alarm)\". Doporučeno pro důležité připomínky."
     },
     "SCHEDULE": {
       "HELP": "Funkce časové osy by vám měla poskytnout rychlý přehled o tom, jak se plánované úkoly vyvíjejí v čase. Najdete ji v levém bočním menu pod <a href='#/schedule'>‘Časová osa’</a>.",
