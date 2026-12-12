@@ -17,7 +17,9 @@ import {
 import { androidInterface, AndroidInterface } from '../android-interface';
 import {
   selectIsBreakActive,
+  selectIsInOvertime,
   selectIsLongBreak,
+  selectIsOvertimeEnabled,
   selectMode,
   selectPausedTaskId,
   selectTimeRemaining,
@@ -30,11 +32,7 @@ import {
   selectTaskEntities,
 } from '../../tasks/store/task.selectors';
 import { combineLatest, firstValueFrom } from 'rxjs';
-import {
-  FocusModeMode,
-  getTimerRemainingMs,
-  TimerState,
-} from '../../focus-mode/focus-mode.model';
+import { FocusModeMode, TimerState } from '../../focus-mode/focus-mode.model';
 import { DroidLog } from '../../../core/log';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
 import { SnackService } from '../../../core/snack/snack.service';
@@ -50,6 +48,7 @@ import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
 import { waitForSyncWindow } from '../../../util/wait-for-sync-window.operator';
 import { bulkApplyOperations } from '../../../op-log/apply/bulk-hydration.action';
 import { AndroidNotificationActionService } from '../android-notification-action.service';
+import { getFocusAutoCompleteCapMs } from '../../focus-mode/resume-gap-credit';
 
 type FocusNotificationTask = Pick<Task, 'id' | 'title'> | null | undefined;
 
@@ -105,6 +104,7 @@ export const getFocusServiceCall = ({
   isStateChanged,
   isResumed,
   isInBackground,
+  isOvertimeChanged = false,
   timer,
   isNativeServiceRunning,
 }: {
@@ -112,14 +112,23 @@ export const getFocusServiceCall = ({
   isStateChanged: boolean;
   isResumed: boolean;
   isInBackground: boolean;
+  /**
+   * Pomodoro overtime started or ended. The native service counts down while
+   * the session has time left and up in overtime; ACTION_UPDATE cannot switch
+   * between the two, and a countdown service stops itself at 0 anyway.
+   */
+  isOvertimeChanged?: boolean;
   timer: TimerState;
   isNativeServiceRunning: () => boolean;
 }): 'start' | 'update' | null => {
   if (!wasFocusModeActive) return 'start';
-  if (!isStateChanged && !isResumed) return null;
   // Background restarts are refused and surface a misleading settings warning,
   // so a lost service waits for the resume (or a foreground change) instead.
   const canRestart = isResumed || !isInBackground;
+  // An update would make a countdown service count down from the overtime
+  // elapsed time; without a restart the resume check restarts it later.
+  if (isOvertimeChanged) return canRestart ? 'start' : null;
+  if (!isStateChanged && !isResumed) return null;
   if (timer.isRunning && canRestart && !isNativeServiceRunning()) return 'start';
   return isStateChanged ? 'update' : null;
 };
@@ -157,15 +166,24 @@ const NATIVE_COMPLETE_TOLERANCE_MS = 2000;
  * Date.now() - startedAt`), so a genuine over-run completion on resume (#7856)
  * still passes even though its last in-app tick is far behind.
  *
+ * With overtime enabled (Pomodoro + "Manual Break Start") a work session never
+ * auto-completes: it keeps running past its duration until the user ends it,
+ * like the tick reducer and `detectSessionCompletion$` do on other platforms.
+ * The native countdown still reaches 0 and reports it, so that report is void.
+ *
  * `now` is injectable so the guard stays deterministically unit-testable.
  */
 export const shouldHandleNativeTimerComplete = (
   isBreak: boolean,
   timer: TimerState,
+  isOvertimeEnabled: boolean,
   now: number = Date.now(),
 ): boolean => {
   // Must match the kind of session the event was fired for.
   if (isBreak ? timer.purpose !== 'break' : timer.purpose !== 'work') {
+    return false;
+  }
+  if (!isBreak && isOvertimeEnabled) {
     return false;
   }
   // A work completion is void once the in-app tick already stopped the session
@@ -354,6 +372,7 @@ export class AndroidFocusModeEffects {
               createSelector(selectPausedTaskId, selectTaskEntities, (id, entities) =>
                 id ? entities[id] : undefined,
               ),
+              selectIsInOvertime,
               (
                 timer,
                 mode,
@@ -362,6 +381,7 @@ export class AndroidFocusModeEffects {
                 isLongBreak,
                 timeRemaining,
                 pausedTask,
+                isInOvertime,
               ) => ({
                 timer,
                 mode,
@@ -370,6 +390,7 @@ export class AndroidFocusModeEffects {
                 isBreakActive,
                 isLongBreak,
                 timeRemaining,
+                isInOvertime,
               }),
             ),
           )
@@ -390,6 +411,7 @@ export class AndroidFocusModeEffects {
                 isLongBreak,
                 timeRemaining,
                 recoveryTask,
+                isInOvertime,
               } = curr;
               const taskTitle = currentTask?.title || null;
 
@@ -403,7 +425,9 @@ export class AndroidFocusModeEffects {
                   isBreakActive,
                   isLongBreak,
                 );
-                const remainingMs = timer.duration > 0 ? timeRemaining : timer.elapsed; // Flowtime shows elapsed
+                // Flowtime and Pomodoro overtime count up from the elapsed time.
+                const isCountdown = timer.duration > 0 && !isInOvertime;
+                const remainingMs = isCountdown ? timeRemaining : timer.elapsed;
 
                 const isStateChanged = hasFocusNotificationStateChanged(
                   prev?.timer,
@@ -419,6 +443,7 @@ export class AndroidFocusModeEffects {
                   isStateChanged,
                   isResumed,
                   isInBackground: this._isInBackground,
+                  isOvertimeChanged: !!prev && prev.isInOvertime !== isInOvertime,
                   timer,
                   // The native bridge reports a stopped service as 'null'.
                   isNativeServiceRunning: () =>
@@ -456,7 +481,7 @@ export class AndroidFocusModeEffects {
                     () =>
                       this._androidInterface.startFocusModeService?.(
                         title,
-                        timer.duration,
+                        isCountdown ? timer.duration : 0,
                         remainingMs,
                         isBreakActive,
                         !timer.isRunning,
@@ -570,11 +595,13 @@ export class AndroidFocusModeEffects {
         withLatestFrom(
           this._store.select(selectTimer),
           this._store.select(selectCurrentTaskId),
+          this._store.select(selectIsOvertimeEnabled),
         ),
-        tap(([, timer]) => {
+        tap(([, timer, , isOvertimeEnabled]) => {
           if (timer.purpose === 'work' && timer.isRunning) {
-            const cap = timer.duration > 0 ? getTimerRemainingMs(timer) : undefined;
-            this._globalTrackingInterval.triggerWakeUpTick(cap);
+            this._globalTrackingInterval.triggerWakeUpTick(
+              getFocusAutoCompleteCapMs(timer, isOvertimeEnabled) ?? undefined,
+            );
           }
         }),
         map(([, , currentTaskId]) =>
@@ -724,12 +751,15 @@ export class AndroidFocusModeEffects {
     createEffect(() =>
       androidInterface.onFocusComplete$.pipe(
         tap(() => DroidLog.log('AndroidFocusModeEffects: Complete action received')),
-        withLatestFrom(this._store.select(selectTimer)),
+        withLatestFrom(
+          this._store.select(selectTimer),
+          this._store.select(selectIsOvertimeEnabled),
+        ),
         filter(([, timer]) => timer.purpose === 'work' && timer.isRunning),
-        map(([, timer]) =>
+        map(([, timer, isOvertimeEnabled]) =>
           focusModeActions.completeFocusSession({
             isManual: true,
-            completedDuration: this._completionDuration(timer),
+            completedDuration: this._completionDuration(timer, isOvertimeEnabled),
           }),
         ),
       ),
@@ -744,23 +774,27 @@ export class AndroidFocusModeEffects {
             'AndroidFocusModeEffects: Native timer complete received, isBreak=' + isBreak,
           ),
         ),
-        withLatestFrom(this._store.select(selectTimer)),
-        filter(([isBreak, timer]) => shouldHandleNativeTimerComplete(isBreak, timer)),
-        map(([isBreak, timer]) =>
-          getNativeTimerCompleteAction(isBreak, () => this._completionDuration(timer)),
+        withLatestFrom(
+          this._store.select(selectTimer),
+          this._store.select(selectIsOvertimeEnabled),
+        ),
+        filter(([isBreak, timer, isOvertimeEnabled]) =>
+          shouldHandleNativeTimerComplete(isBreak, timer, isOvertimeEnabled),
+        ),
+        map(([isBreak, timer, isOvertimeEnabled]) =>
+          getNativeTimerCompleteAction(isBreak, () =>
+            this._completionDuration(timer, isOvertimeEnabled),
+          ),
         ),
       ),
     );
 
-  private _completionDuration(timer: TimerState): number {
-    if (timer.duration > 0) {
-      const tick = this._globalTrackingInterval.triggerWakeUpTick(
-        getTimerRemainingMs(timer),
-      );
-      return Math.min(timer.duration, timer.elapsed + tick.duration);
-    }
-    const tick = this._globalTrackingInterval.triggerWakeUpTick();
-    return timer.elapsed + tick.duration;
+  // For a running work session. Flowtime and overtime have no end to cap at.
+  private _completionDuration(timer: TimerState, isOvertimeEnabled: boolean): number {
+    const cap = getFocusAutoCompleteCapMs(timer, isOvertimeEnabled);
+    const tick = this._globalTrackingInterval.triggerWakeUpTick(cap ?? undefined);
+    const elapsed = timer.elapsed + tick.duration;
+    return cap === null ? elapsed : Math.min(timer.duration, elapsed);
   }
 
   /**
