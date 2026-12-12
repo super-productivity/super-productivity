@@ -1,0 +1,61 @@
+# Traefik (Docker provider) in front of the SuperSync self-host stack. Use it on
+# top of compose.yaml and compose.own-proxy.yaml, e.g. in `.env`:
+#
+#   COMPOSE_FILE=compose.yaml:compose.own-proxy.yaml:traefik.compose.yaml
+#   PUBLIC_URL=https://sync.example.com
+#   SUPERSYNC_DOMAIN=sync.example.com
+#
+# Needs Docker Compose 2.24.3 or newer (`!reset`). It joins SuperSync to the
+# Docker network your Traefik already uses and routes SUPERSYNC_DOMAIN to it.
+# Match these to your Traefik if its names differ: TRAEFIK_NETWORK (default
+# `traefik`), TRAEFIK_ENTRYPOINT (`websecure`) and TRAEFIK_CERTRESOLVER
+# (`letsencrypt`). Router and service are named after the Compose project (the
+# directory), so several stacks can share one Traefik.
+#
+# Every container on that network can reach SuperSync directly and, because the
+# server trusts X-Forwarded-For from private addresses, choose the client IP its
+# rate limits see. If you run containers there that you don't trust, give
+# Traefik a fixed address on the network and set TRUST_PROXY to it.
+#
+# Traefik writes no access log unless you turn it on. If you do, add these
+# to its static configuration, because released apps open the WebSocket as
+# /api/sync/ws?token=<JWT>, a token that gives full sync access for 365 days:
+#
+#   --accesslog.fields.names.RequestPath=drop       # path and query string
+#   --accesslog.fields.headers.defaultmode=drop     # Referer and all other headers
+#
+# Traefik has no field for the path without its query, so the path goes too.
+# The default `common` format then shows "-" for it; ServiceURL, RouterName,
+# status and timing stay. Don't send traces (--tracing) to a backend you
+# keep: their spans carry the full URL.
+#
+# WebSocket upgrades need no settings, and Traefik waits for a response without
+# a limit by default. Its entrypoints do stop reading a request body after 60 s,
+# which cuts off a large import over a slow upload link. To allow more:
+#
+#   --entrypoints.websecure.transport.respondingTimeouts.readTimeout=90s
+#
+# Traefik routes to SuperSync only once its health check passes, up to a minute
+# after start; until then it answers 404.
+
+services:
+  supersync:
+    # Traefik reaches SuperSync over the network; drop the loopback port that
+    # compose.own-proxy.yaml publishes.
+    ports: !reset []
+    networks:
+      - internal
+      - traefik
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}-supersync.rule=Host(`${SUPERSYNC_DOMAIN:?Set SUPERSYNC_DOMAIN to the host name in PUBLIC_URL}`)
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}-supersync.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}-supersync.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}-supersync.service=${COMPOSE_PROJECT_NAME}-supersync
+      - traefik.http.services.${COMPOSE_PROJECT_NAME}-supersync.loadbalancer.server.port=1900
+
+networks:
+  traefik:
+    name: ${TRAEFIK_NETWORK:-traefik}
+    external: true

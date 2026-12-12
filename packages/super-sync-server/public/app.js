@@ -35,18 +35,20 @@ const loginMagicLinkBtn = document.getElementById('login-magic-link-btn');
 const registerPasskeyBtn = document.getElementById('register-passkey-btn');
 const registerMagicLinkBtn = document.getElementById('register-magic-link-btn');
 
-// Email inputs (synced across forms)
+// Email inputs (synced across forms). A server without SMTP renders only the
+// login field (as a name) and none of the tabs, email links or register form, so
+// every element below that only exists for email sign-up is wired with `?.`.
 const emailInputs = [
   document.getElementById('login-email'),
   document.getElementById('register-email'),
   document.getElementById('lost-passkey-email'),
-];
+].filter(Boolean);
 
 // --- Event Listeners ---
 
 // Tab switching
-tabLoginBtn.addEventListener('click', () => switchTab('login'));
-tabRegisterBtn.addEventListener('click', () => switchTab('register'));
+tabLoginBtn?.addEventListener('click', () => switchTab('login'));
+tabRegisterBtn?.addEventListener('click', () => switchTab('register'));
 
 // Token area - select all on click
 tokenArea.addEventListener('click', () => tokenArea.select());
@@ -71,14 +73,14 @@ accountSettingsBtn.addEventListener('click', showAccountSettings);
 backToTokenBtn.addEventListener('click', showTokenDisplay);
 
 // Show lost passkey form
-showLostPasskeyBtn.addEventListener('click', () => {
+showLostPasskeyBtn?.addEventListener('click', () => {
   loginForm.classList.remove('active');
   lostPasskeyForm.classList.add('active');
   hideMessage();
 });
 
 // Back to login from lost passkey
-backToLoginFromPasskeyBtn.addEventListener('click', () => {
+backToLoginFromPasskeyBtn?.addEventListener('click', () => {
   lostPasskeyForm.classList.remove('active');
   loginForm.classList.add('active');
   hideMessage();
@@ -88,13 +90,13 @@ backToLoginFromPasskeyBtn.addEventListener('click', () => {
 loginPasskeyBtn.addEventListener('click', loginWithPasskey);
 
 // Magic link login button
-loginMagicLinkBtn.addEventListener('click', requestMagicLink);
+loginMagicLinkBtn?.addEventListener('click', requestMagicLink);
 
 // Passkey register button
-registerPasskeyBtn.addEventListener('click', registerWithPasskey);
+registerPasskeyBtn?.addEventListener('click', registerWithPasskey);
 
 // Magic link register button
-registerMagicLinkBtn.addEventListener('click', registerWithMagicLink);
+registerMagicLinkBtn?.addEventListener('click', registerWithMagicLink);
 
 // Email input sync - when any email input changes, update all others
 emailInputs.forEach((input) => {
@@ -111,7 +113,7 @@ emailInputs.forEach((input) => {
 });
 
 // Lost passkey form submit
-lostPasskeyForm.addEventListener('submit', async (e) => {
+lostPasskeyForm?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const email = document.getElementById('lost-passkey-email').value;
 
@@ -412,10 +414,16 @@ function setLoading(isLoading) {
 // --- Passkey Functions ---
 
 async function loginWithPasskey() {
-  const email = document.getElementById('login-email').value;
+  const loginInput = document.getElementById('login-email');
+  const email = loginInput.value;
 
   if (!email) {
-    showMessage('Please enter your email address', 'error');
+    showMessage(
+      loginInput.type === 'email'
+        ? 'Please enter your email address'
+        : 'Please enter your name',
+      'error',
+    );
     return;
   }
 
