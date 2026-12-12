@@ -769,9 +769,11 @@ security boundaries. Executable routes and schemas live in
 ### Synchronization
 
 All HTTP sync endpoints require bearer authentication:
-`Authorization: Bearer <jwt-token>`. The WebSocket endpoint uses the same
-full-access, 365-day JWT from the `token` query parameter; it is not a narrower
-WebSocket-only credential.
+`Authorization: Bearer <jwt-token>`. The WebSocket endpoint takes a 30-second,
+single-use ticket from `POST /api/sync/ws-ticket` as its `ticket` query
+parameter, so current clients never put the JWT in a URL. Released clients send
+the JWT itself as `token`, which is still accepted; keep query strings out of
+your proxy's logs for them ([details](./docs/authentication.md#websocket-token-transport)).
 
 #### 1. Upload Operations
 
@@ -945,6 +947,16 @@ fails.
 **Solution for multi-instance**: Use shared invalidation or centralized
 verification. Consistent per-account routing can reduce exposure, but is not a
 general replacement for shared invalidation.
+
+### WebSocket Ticket Reuse
+
+**Issue**: WebSocket tickets verify on any replica with the same `JWT_SECRET`,
+but the record of used tickets is per process.
+
+**Impact**: Within a ticket's 30-second lifetime, a ticket copied from an access
+log could be used once more on a different replica (the client ID it is bound to
+is in the same logged URL). The legitimate client spends its ticket within
+milliseconds of receiving it.
 
 ### Passkey Challenge Storage
 

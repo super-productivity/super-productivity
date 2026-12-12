@@ -748,6 +748,7 @@ describe('SyncWrapperService', () => {
       expect(mockSuperSyncWsService.connect).toHaveBeenCalledWith(
         'https://sync.example.com',
         'token-123',
+        mockProvider as any,
       );
       expect(mockWsDownloadService.start).toHaveBeenCalled();
     });
