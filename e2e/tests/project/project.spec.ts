@@ -41,6 +41,28 @@ test.describe('Project', () => {
     await expect(projectPage.globalErrorAlert).not.toBeVisible();
   });
 
+  test('move done tasks to archive keeps the running timer', async ({
+    page,
+    taskPage,
+  }) => {
+    await page.locator('magic-side-nav button:has-text("Inbox")').click();
+
+    await workViewPage.addTask('Done task', true);
+    await workViewPage.addTask('Tracked task');
+
+    const trackedTask = taskPage.getTaskByText('Tracked task');
+    await trackedTask.hover();
+    await trackedTask.locator('.start-task-btn').click();
+    await expect(trackedTask).toHaveClass(/isCurrent/);
+
+    await taskPage.markTaskAsDone(taskPage.getTaskByText('Done task'));
+    await projectPage.moveToArchiveBtn.click();
+
+    // the archive has landed once only the tracked task is left
+    await expect(page.locator('task')).toHaveCount(1);
+    await expect(trackedTask).toHaveClass(/isCurrent/);
+  });
+
   test('navigate to project settings', async ({ page }) => {
     // Navigate to Inbox project
     const inboxMenuItem = page.locator('magic-side-nav button:has-text("Inbox")');
