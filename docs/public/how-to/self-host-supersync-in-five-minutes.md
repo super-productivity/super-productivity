@@ -107,12 +107,14 @@ For invite rules and lost passkeys, see [Running without SMTP](https://github.co
 
 If another proxy already serves ports 80 and 443, leave out the bundled Caddy and let your proxy forward to SuperSync.
 Follow [Behind your own reverse proxy](https://github.com/super-productivity/super-productivity/blob/master/packages/super-sync-server/README.md#behind-your-own-reverse-proxy) in the server README.
+Use one of its proxy recipes: your proxy must keep query strings out of its logs, because released apps still send a long-lived sync token in the WebSocket URL.
 
 ## Deploy on Coolify, Dokploy, or Portainer
 
 - **Portainer:** add `compose.yaml` as a stack and set `SUPERSYNC_DOMAIN` in the stack's environment variables.
   Ports 80 and 443 must be free on the host.
   Read the setup code from the log of the `supersync` container in Portainer.
+  This is not tested on Portainer yet.
 - **Coolify and Dokploy:** these run their own proxy on ports 80 and 443, so the bundled Caddy cannot start there.
   Use the [own-proxy recipe](https://github.com/super-productivity/super-productivity/blob/master/packages/super-sync-server/README.md#behind-your-own-reverse-proxy) instead.
   It combines several Compose files and is not tested on these platforms.
