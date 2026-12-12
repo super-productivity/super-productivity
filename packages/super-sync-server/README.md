@@ -40,18 +40,21 @@ but is experimental (the app lists it as "not recommended / no support").
 
 ### Prerequisites
 
-Self-hosting is possible, but support for it is limited. The tested
-self-hosted setup is the bundled Docker Compose stack
-(SuperSync + PostgreSQL + Caddy), with the desktop (Electron), Android or iOS
-app as clients. It needs:
+Self-hosting is possible, but support for it is limited. There are two tested
+Docker Compose stacks, each running SuperSync, PostgreSQL and Caddy: the
+[single-file stack](#single-file-compose-stack) `self-host/compose.yaml`, and
+`docker-compose.yml` with `deploy.sh` (below). The tested clients are the
+desktop (Electron), Android and iOS apps. The `deploy.sh` stack needs:
 
 - **An AMD64 (x86-64) Linux host.** The published image is also built for
   `linux/arm64`, but that build is not yet tested on real hardware.
 - **A domain and ports 80/443.** A DNS record for your sync domain (e.g.
   `sync.example.com`) must point at the host, and ports 80 and 443 must be
   reachable from the internet and not used by another service: Caddy obtains
-  and renews the TLS certificate for `DOMAIN` automatically. Running without a
-  public domain, or behind an existing reverse proxy, is not a tested recipe.
+  and renews the TLS certificate for `DOMAIN` automatically. For a name on your
+  home network or a proxy you already run, use the single-file stack: see
+  [HTTPS certificates](#https-certificates) and
+  [Behind your own reverse proxy](#behind-your-own-reverse-proxy).
 - **An SMTP account, or none.** With `SMTP_HOST` set, sign-up is confirmed
   by an emailed verification link, and login and recovery links are emailed
   too. Without it the server is a private install: no email at all, accounts
@@ -95,7 +98,8 @@ nano .env
 > ./scripts/deploy.sh
 > ```
 >
-> Each release also publishes `supersync:vX.Y.Z-bundle`: the same server with the
+> Each release from the first one after `v20.3.2` on also publishes
+> `supersync:vX.Y.Z-bundle` (older tags have none): the same server with the
 > web app of that release at `https://<your-domain>/app/`, linked from the landing
 > page. That app syncs with the server it is served from, so no server URL or CORS
 > setting is needed for it. Open it via the server's public URL: the address it
@@ -171,7 +175,8 @@ emails fail until SMTP is configured again. So a lost SMTP setting never closes
 your users' sign-in or hands anyone invite rights.
 This is one-way: if a private install turns SMTP on for a while and someone
 verifies an email account meanwhile, removing SMTP again leaves it in email mode.
-Delete the email accounts (`npm run delete-user`) to return to a private install.
+Delete the email accounts (`node dist/scripts/delete-user.js <email>` in the
+container) to return to a private install.
 
 **Owner.** The account created with the setup code is the owner; only it can
 create invites. Deleting it promotes nobody: the server then has no owner, logs
@@ -199,11 +204,15 @@ it rebuilds an account's data from the operation log; it does not restore access
 
 **Limits.** The setup code, the rate limits and passkey challenges live in one
 process's memory, so run a single server instance. Rate limits count per client
-IP: behind a reverse proxy other than the bundled Caddy, set `TRUST_PROXY` to
-that proxy's address, or every client shares one bucket.
+IP: behind a reverse proxy other than the bundled Caddy, see **Client IP and
+`TRUST_PROXY`** in [Behind your own reverse proxy](#behind-your-own-reverse-proxy).
 
-Adding `SMTP_HOST` later switches the server to email sign-up. Name accounts keep
-working with their passkeys, but email login and recovery cannot reach them.
+Adding `SMTP_HOST` later switches the server to email sign-up. Set
+`ALLOWED_EMAILS` too, or anyone who can reach the server may register. Name
+accounts keep syncing on devices that are already signed in, but they cannot
+sign in on a new device: in email mode, passkey login only accepts an email
+address, and email login and recovery cannot reach them either. If people use
+name accounts, stay without SMTP.
 
 #### Deploying and upgrading
 
@@ -420,7 +429,8 @@ Raspberry Pi OS is not supported). HTTPS is always on (see
 [HTTPS certificates](#https-certificates)). Without `SMTP_*` it is a private
 install: the log prints a one-time owner setup code and the owner invites
 everyone else (see [Running without SMTP](#running-without-smtp)); set `SMTP_*`
-for email sign-up instead. Everything else has a default:
+for email sign-up instead, together with `ALLOWED_EMAILS`, or anyone who can
+reach the server may register. Everything else has a default:
 
 - **Secrets are generated on first start.** A one-shot `secrets` service writes
   the PostgreSQL password into the `db-secrets` volume (separate copies readable
@@ -447,6 +457,11 @@ for email sign-up instead. Everything else has a default:
 `WEBAUTHN_*` settings are passed through when set (in the shell or a `.env` next
 to the file). This stack is independent of `docker-compose.yml` above; it does
 not adopt an existing deployment's volumes.
+
+`SUPERSYNC_IMAGE` pins a release, set before the first start (never move an
+existing install from `latest` to an older release). This file needs the first
+release after `v20.3.2` or later: older `vX.Y.Z` images lack
+`DATABASE_PASSWORD_FILE` and `JWT_SECRET_AUTOGENERATE` support and fail to start.
 
 The database password is not in the container's environment, so wrap admin
 commands (see [Scripts](#scripts)) in `scripts/with-db-password.sh`:
@@ -884,6 +899,10 @@ it when a device is lost or a token has leaked.
 ### Scripts
 
 The server includes scripts for administrative tasks. These use the configured database.
+The `npm run` forms below need a source checkout (they use `ts-node`, which the
+Docker image does not contain). In the container, run the compiled script with
+the same arguments, e.g.
+`docker compose exec supersync node dist/scripts/delete-user.js user@example.com`.
 
 ```bash
 # Delete a user account
