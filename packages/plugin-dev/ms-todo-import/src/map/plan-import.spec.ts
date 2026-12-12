@@ -15,6 +15,7 @@ const task = (overrides: Partial<MsTodoTask>): MsTodoTask => ({
   isRecurring: false,
   repeat: null,
   hasReminder: false,
+  remindAt: null,
   hasAttachments: false,
   ...overrides,
 });
@@ -76,7 +77,7 @@ describe('planImport', () => {
     }
   });
 
-  it('emits follow-ups only for tasks with a due day, tags or a repeat', () => {
+  it('emits follow-ups only for tasks with a due day, reminder, tags or a repeat', () => {
     const repeat = {
       schedule: { quickSetting: 'DAILY' as const },
       notesWithRule: 'Repeats: every day',
@@ -87,6 +88,8 @@ describe('planImport', () => {
           task({ extId: 'plain' }),
           task({ extId: 'due', dueDay: '2026-12-01' }),
           task({ extId: 'rep', dueDay: '2026-12-02', repeat }),
+          task({ extId: 'rem', dueDay: '2026-12-03', remindAt: 1764750600000 }),
+          task({ extId: 'rem-only', remindAt: 1764750600000 }),
         ],
       }),
       NO_TAG,
@@ -94,6 +97,9 @@ describe('planImport', () => {
     expect(plan.projects[0].followUps).toEqual([
       { tempId: 'temp-due', dueDay: '2026-12-01' },
       { tempId: 'temp-rep', dueDay: '2026-12-02', repeat },
+      // the reminder lies on the due day, so it replaces it
+      { tempId: 'temp-rem', remindAt: 1764750600000 },
+      { tempId: 'temp-rem-only', remindAt: 1764750600000 },
     ]);
   });
 

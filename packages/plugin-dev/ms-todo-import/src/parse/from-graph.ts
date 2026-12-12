@@ -26,6 +26,7 @@ export interface RawTask {
   categories?: string[];
   checklistItems?: RawChecklistItem[];
   isReminderOn?: boolean;
+  reminderDateTime?: { dateTime?: string; timeZone?: string } | null;
   hasAttachments?: boolean;
 }
 
@@ -67,6 +68,11 @@ const clamp = (s: string, maxLen: number): Clamped =>
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
+const localDayStr = (ts: number): string => {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
 /** Shape AND calendar validity (rejects e.g. 2026-99-99). */
 const isValidDayStr = (s: string): boolean => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) {
@@ -92,8 +98,47 @@ export const parseDueDay = (due: RawTask['dueDateTime']): string | null => {
   if (isMidnight || asStr(due?.timeZone).toUpperCase() !== 'UTC') {
     return match[1];
   }
-  const local = new Date(`${match[1]}T${match[2]}:${match[3]}:00Z`);
-  return `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}`;
+  return localDayStr(Date.parse(`${match[1]}T${match[2]}:${match[3]}:00Z`));
+};
+
+/**
+ * The reminder as a timestamp, or null when Super Productivity cannot carry
+ * it. A task reminder there is a scheduled time on one day, so:
+ * - a reminder on another day than the due date would move the task off its
+ *   due day — it is left out (and reported) instead;
+ * - repeating tasks are left out: a repeat config created from the plugin API
+ *   carries no time, so only the first copy would remind;
+ * - past reminders are left out: To Do already showed them, and importing
+ *   them would pop up a burst of overdue reminders at once.
+ * Graph returns reminder times in UTC unless asked otherwise; any other zone
+ * is not converted (Windows zone names would need a lookup table).
+ */
+export const parseReminder = (
+  raw: RawTask,
+  dueDay: string | null,
+  now: number,
+): number | null => {
+  if (!raw.isReminderOn || raw.recurrence) {
+    return null;
+  }
+  const reminder = raw.reminderDateTime;
+  if (asStr(reminder?.timeZone).toUpperCase() !== 'UTC') {
+    return null;
+  }
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(
+    asStr(reminder?.dateTime),
+  );
+  if (!match || !isValidDayStr(match[1]) || +match[2] > 23 || +match[3] > 59) {
+    return null;
+  }
+  const ts = Date.parse(`${match[1]}T${match[2]}:${match[3]}:${match[4] ?? '00'}Z`);
+  if (Number.isNaN(ts) || ts <= now) {
+    return null;
+  }
+  if (dueDay && localDayStr(ts) !== dueDay) {
+    return null;
+  }
+  return ts;
 };
 
 /** To Do notes are usually plain text; HTML bodies are reduced to their text. */
@@ -142,7 +187,12 @@ const parseRepeat = (
   return { repeat: { schedule, notesWithRule }, ruleNote: null };
 };
 
-const parseTask = (raw: RawTask, listId: string, strings: ParseStrings): MsTodoTask => {
+const parseTask = (
+  raw: RawTask,
+  listId: string,
+  strings: ParseStrings,
+  now: number,
+): MsTodoTask => {
   const title = clamp(asStr(raw.title).trim() || strings.untitledTask, MAX_TITLE_LEN);
   const dueDay = parseDueDay(raw.dueDateTime);
   const description = bodyToText(raw.body);
@@ -170,6 +220,7 @@ const parseTask = (raw: RawTask, listId: string, strings: ParseStrings): MsTodoT
     isRecurring: !!raw.recurrence,
     repeat,
     hasReminder: !!raw.isReminderOn,
+    remindAt: parseReminder(raw, dueDay, now),
     hasAttachments: !!raw.hasAttachments,
     ...(truncated ? { truncatedFieldCount: truncated } : {}),
   };
@@ -197,6 +248,7 @@ const parseStep = (
     isRecurring: false,
     repeat: null,
     hasReminder: false,
+    remindAt: null,
     hasAttachments: false,
     ...(title.truncated ? { truncatedFieldCount: title.truncated } : {}),
   };
@@ -207,11 +259,13 @@ const parseStep = (
  *
  * - completed tasks are skipped (the request filters them too),
  * - steps become sub-tasks right after their task; checked steps stay done,
- * - lists without open tasks are kept, so the preview can show them as empty.
+ * - lists without open tasks are kept, so the preview can show them as empty,
+ * - reminders count as future relative to `now`.
  */
 export const parseGraphData = (
   raw: RawGraphData,
   strings: ParseStrings = DEFAULT_PARSE_STRINGS,
+  now: number = Date.now(),
 ): MsTodoImportModel => {
   const projects = raw.lists.filter((l) => asStr(l.id)).map((l) => parseList(l, strings));
   const tasks: MsTodoTask[] = [];
@@ -220,7 +274,7 @@ export const parseGraphData = (
       if (!asStr(rawTask.id) || rawTask.status === 'completed') {
         continue;
       }
-      const task = parseTask(rawTask, project.extId, strings);
+      const task = parseTask(rawTask, project.extId, strings, now);
       tasks.push(task);
       for (const item of rawTask.checklistItems ?? []) {
         if (asStr(item.id)) {

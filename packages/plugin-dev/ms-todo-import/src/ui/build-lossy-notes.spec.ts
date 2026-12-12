@@ -14,6 +14,7 @@ const task = (overrides: Partial<MsTodoTask>): MsTodoTask => ({
   isRecurring: false,
   repeat: null,
   hasReminder: false,
+  remindAt: null,
   hasAttachments: false,
   ...overrides,
 });
@@ -38,11 +39,12 @@ const model: MsTodoImportModel = {
       repeat: { schedule: { quickSetting: 'DAILY' }, notesWithRule: '' },
     }),
     task({ extId: 'd', projectExtId: 'p2', hasReminder: true }),
+    task({ extId: 'e', projectExtId: 'p2', hasReminder: true, remindAt: 1 }),
   ],
 };
 
 describe('buildLossyNotes', () => {
-  it('counts losses of selected lists only, leaving out repeats that carry over', () => {
+  it('counts losses of selected lists only, leaving out repeats and reminders that carry over', () => {
     expect(buildLossyNotes(model, new Set(['p1']))).toEqual([
       { key: 'LOSS.RECURRING', params: { count: 1 } },
       { key: 'LOSS.REMINDERS', params: { count: 1 } },
