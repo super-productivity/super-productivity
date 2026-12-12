@@ -18,6 +18,7 @@ import { TaskAttachmentLinkDirective } from '../task-attachment-link/task-attach
 import { MatIcon } from '@angular/material/icon';
 import { EnlargeImgDirective } from '../../../../ui/enlarge-img/enlarge-img.directive';
 import { MatAnchor, MatButton } from '@angular/material/button';
+import { MatTooltip } from '@angular/material/tooltip';
 import { ClipboardImageService } from '../../../../core/clipboard-image/clipboard-image.service';
 import { isPathSafeToOpen } from '../../../../../../electron/shared-with-frontend/is-external-url-allowed';
 import { Log } from '../../../../core/log';
@@ -40,6 +41,7 @@ interface ResolvedAttachment extends TaskAttachment {
     EnlargeImgDirective,
     MatAnchor,
     MatButton,
+    MatTooltip,
   ],
 })
 export class TaskAttachmentListComponent {
