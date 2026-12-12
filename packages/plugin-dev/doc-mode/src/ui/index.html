@@ -376,6 +376,103 @@
         margin: var(--s4) auto;
       }
 
+      /* Math equations (block + inline, rendered offline via MathJax SVG) */
+      .math-block {
+        margin: var(--s) 0;
+        border-radius: var(--radius-xs);
+        transition: background 80ms ease;
+      }
+      .math-block-editor {
+        display: none;
+        padding: var(--s);
+        background: var(--card-bg);
+        border: 1px solid var(--divider-color);
+        border-radius: var(--radius-xs);
+        margin-bottom: var(--s-half);
+      }
+      .math-block.is-editing .math-block-editor {
+        display: block;
+      }
+      .math-block-input {
+        width: 100%;
+        box-sizing: border-box;
+        border: none;
+        outline: none;
+        resize: none;
+        background: transparent;
+        color: var(--text-color);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: var(--font-size-md);
+        line-height: var(--line-height-normal);
+      }
+      .math-block-hint {
+        margin-top: var(--s-half);
+        color: var(--text-color-muted);
+        font-size: var(--font-size-sm);
+        text-align: right;
+      }
+      .math-block-preview {
+        padding: var(--s) var(--s2);
+        border-radius: var(--radius-xs);
+        cursor: pointer;
+        overflow-x: auto;
+        text-align: center;
+      }
+      .math-block-preview:hover {
+        background: var(--state-hover);
+      }
+      .math-block-preview:focus-visible {
+        outline: 2px solid var(--c-primary);
+        outline-offset: -1px;
+      }
+      .math-block-placeholder {
+        color: var(--text-color-muted);
+        font-style: italic;
+        font-size: var(--font-size-md);
+      }
+      .math-block-preview.is-error,
+      .math-inline-preview.is-error {
+        color: var(--c-warn);
+      }
+      .ProseMirror-selectednode.math-block {
+        box-shadow: inset 0 0 0 1px var(--c-primary);
+      }
+      .math-inline {
+        display: inline-flex;
+        align-items: center;
+        vertical-align: middle;
+        border-radius: var(--radius-xs);
+        cursor: pointer;
+      }
+      .math-inline-preview {
+        padding: 0 2px;
+        border-radius: var(--radius-xs);
+      }
+      .math-inline-preview:hover {
+        background: var(--state-hover);
+      }
+      .math-inline.is-editing .math-inline-preview {
+        display: none;
+      }
+      .math-inline-input {
+        display: none;
+        min-width: 4ch;
+        padding: 1px 4px;
+        border: 1px solid var(--c-primary);
+        border-radius: var(--radius-xs);
+        outline: none;
+        background: var(--card-bg);
+        color: var(--text-color);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: var(--font-size-md);
+      }
+      .math-inline.is-editing .math-inline-input {
+        display: inline-block;
+      }
+      .ProseMirror-selectednode.math-inline {
+        box-shadow: 0 0 0 1px var(--c-primary);
+      }
+
       @media (prefers-reduced-motion: reduce) {
         *,
         ::before,
