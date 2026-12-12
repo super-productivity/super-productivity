@@ -540,7 +540,7 @@
         "AUTO_CREATE_ISSUES": "Auto-create issues for new tasks",
         "AUTO_CREATE_ISSUES_DESCRIPTION": "Automatically creates an issue when you add a new top-level task to the default project. Requires a default project to be set.",
         "AUTO_CREATE_TAGS": "Auto-create tags for synced labels",
-        "AUTO_CREATE_TAGS_DESCRIPTION": "Automatically creates local tags when unknown labels are pulled from the remote provider.",
+        "AUTO_CREATE_TAGS_DESCRIPTION": "Automatically creates local tags when unknown labels are pulled from the remote provider. Enabling Pull does not backfill already-linked tasks; labels are pulled on the next remote label change. Tasks linked before their integration supported label import can pull labels after any remote issue update. Pulling labels replaces the task's tags, including manually added tags.",
         "BOTH": "Both (bidirectional)",
         "DEADLINE_DAY": "Deadline Day",
         "DEADLINE_WITH_TIME": "Deadline Date/Time",
