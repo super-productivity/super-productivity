@@ -18,6 +18,9 @@ services:
   # earlier run started with `docker compose rm -sf caddy`.
   caddy:
     profiles: ['bundled-proxy']
+  # Creates the bundled Caddy's own CA; not needed without it.
+  tls-setup:
+    profiles: ['bundled-proxy']
 
   supersync:
     environment:

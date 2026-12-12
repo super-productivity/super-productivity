@@ -457,14 +457,14 @@ docker compose exec supersync sh scripts/with-db-password.sh npx prisma migrate 
 
 #### HTTPS certificates
 
-Caddy picks the certificate from `SUPERSYNC_DOMAIN` and logs its choice
-(`docker compose logs caddy`):
+The stack picks the certificate from `SUPERSYNC_DOMAIN` (the one-shot
+`tls-setup` service) and Caddy logs the choice (`docker compose logs caddy`):
 
 - **A public domain** (`sync.example.com`) gets a Let's Encrypt certificate. Point
   its DNS at the server and make ports 80 and 443 reachable from the internet.
   Nothing else to do on the clients.
 - **A home-network name or an IP address** gets a certificate from the server's
-  own certificate authority, which Caddy creates on first start. This applies
+  own certificate authority, created on first start. This applies
   to IPv4 addresses, names without a dot (`nas`), and names ending in `.local`,
   `.lan`, `.home`, `.home.arpa`, `.internal`, `.intranet`, `.private`, `.corp`,
   `.localdomain`, `.localhost`, `.alt`, `.test`, `.example` or `.invalid`, none
@@ -503,11 +503,18 @@ IP address only email sign-in is left, which needs SMTP, and many Android versio
 do not resolve `.local` names in apps. Passkeys are bound to `SUPERSYNC_DOMAIN`;
 changing it later makes existing ones unusable.
 
+**The root is valid only for `SUPERSYNC_DOMAIN`.** It carries X.509 name
+constraints, so Chrome, Chromium, the desktop app and OpenSSL-based tools reject
+any certificate it signs for another name. Some clients ignore such limits
+(Java-based TLS does, and Android's is related), so still keep the `caddy-data`
+volume and its backups private: they hold the root's key.
+
 **The root stays the same** across restarts and `docker compose down`/`up`: it
 lives in the `caddy-data` volume (valid 10 years; Caddy renews the server
-certificates by itself). `down -v` deletes it, and every device must trust the
-new one. Keep that volume and its backups private: its root key can issue
-certificates that your devices accept for any website.
+certificates by itself). Changing `SUPERSYNC_DOMAIN` creates a new root, and
+`down -v` deletes it; either way every device must trust the new one. A stack
+that already uses a root Caddy created on its own (without name constraints)
+keeps it, so trusted devices keep working.
 
 On ports other than 80/443, add the port to the page's address
 (`http://nas.lan:8080/ca`). After the first HTTPS visit, browsers switch that
