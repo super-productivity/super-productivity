@@ -14,3 +14,22 @@
     box-shadow: none;
   }
 }
+
+.first-subtask-drop-target {
+  min-height: var(--s3);
+  display: flex;
+  align-items: center;
+  padding-inline: var(--s);
+  color: var(--c-primary);
+
+  &:hover {
+    background: color-mix(in srgb, var(--c-primary) 12%, var(--sub-task-c-bg));
+    box-shadow: var(--whiteframe-shadow-3dp);
+  }
+
+  mat-icon {
+    width: var(--s2);
+    height: var(--s2);
+    font-size: var(--s2);
+  }
+}
