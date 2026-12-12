@@ -121,9 +121,35 @@ progress-bar {
   z-index: 2;
 }
 
+.issue-row {
+  --detail-header-height: auto;
+}
+
+.subtasks-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  mat-icon {
+    color: var(--text-color-muted);
+  }
+}
+
 // Issue content sits in the rows' value column: the row icon's width plus the
 // icon-to-value gap (task-detail-item.component.scss).
-issue-sync-state,
+issue-sync-state {
+  display: block;
+  margin-inline: var(--s);
+}
+
 .issue-loading,
 .issue-content-wrapper {
   display: block;
@@ -162,6 +188,16 @@ issue-sync-state,
 // An unset field shows its name in place of the value.
 .placeholder {
   color: var(--text-color-muted);
+}
+
+// Emoji project icons render in the emoji font, like in the side nav.
+.project-icon-emoji {
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+  font-feature-settings: normal;
+  font-variation-settings: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 // Covers the row, so its menu opens below the whole row.

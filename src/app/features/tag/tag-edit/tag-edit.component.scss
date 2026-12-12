@@ -50,21 +50,16 @@
   }
 }
 
+// Plain `icon name` values, flat like the task detail panel's other rows. The
+// panel opts into `.chip-set-inline` (_overwrite-material.scss) for the chips.
 :host-context(task-detail-item) {
-  // Plain `icon name` values, flat like the task detail panel's other rows.
-  // `* … !important` to beat the global chip tokens (_overwrite-material.scss).
-  ::ng-deep * {
-    --mat-chip-outline-width: 0 !important;
-  }
-
-  mat-chip-row {
-    --mat-chip-container-height: 24px;
-  }
+  // Centers a single 28px line on the row's 44px icon line.
+  padding-block: var(--s);
 
   // Pulls the first tag over its chip's start padding onto the panel's value
   // column; the input keeps its own text there when it wraps to a new line.
   mat-chip-grid {
-    margin-left: calc(var(--s) * -1);
+    margin-inline-start: calc(var(--s-half) * -1);
   }
 
   tag {
@@ -72,10 +67,12 @@
     --tag-title-color: var(--text-color);
   }
 
-  // Shares the tags' line while a short tag name still fits.
+  // Shares the tags' line while a short tag name still fits, at their height.
   input {
     flex-basis: 96px;
-    padding-left: calc(var(--s) + var(--s-quarter));
+    height: 28px;
+    margin-inline-start: 0;
+    padding-inline-start: calc(var(--s-half) + var(--s-quarter));
   }
 }
 

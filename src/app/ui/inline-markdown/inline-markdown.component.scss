@@ -39,7 +39,8 @@
   @include noIosFocusZoomOnTouch();
   //transition: height 1.3s;
   border: 0;
-  padding: var(--s) var(--s2);
+  // hook for hosts with little room beside the note (task detail panel)
+  padding: var(--s) var(--inline-markdown-padding-inline, var(--s2));
   margin: 0;
   width: 100%;
   box-sizing: border-box;

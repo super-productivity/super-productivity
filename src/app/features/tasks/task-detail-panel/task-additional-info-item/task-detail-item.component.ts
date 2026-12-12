@@ -7,6 +7,7 @@ import {
   inject,
   input,
   Input,
+  linkedSignal,
   output,
 } from '@angular/core';
 import { MatRipple } from '@angular/material/core';
@@ -15,6 +16,7 @@ import {
   MatExpansionPanelHeader,
   MatExpansionPanelTitle,
 } from '@angular/material/expansion';
+import { MatIcon } from '@angular/material/icon';
 import { isInputElement } from '../../../../util/dom-element';
 
 @Component({
@@ -27,6 +29,7 @@ import { isInputElement } from '../../../../util/dom-element';
     MatExpansionPanel,
     MatExpansionPanelHeader,
     MatExpansionPanelTitle,
+    MatIcon,
   ],
 })
 export class TaskDetailItemComponent {
@@ -36,9 +39,8 @@ export class TaskDetailItemComponent {
   //  This input is used in a control flow expression (e.g. `@if` or `*ngIf`)
   //  and migrating would break narrowing currently.
   @Input() type: 'input' | 'fullSizeInput' | 'panel' = 'input';
-  // TODO: Skipped for migration because:
-  //  Your application code writes to the input. This prevents migration.
-  @Input() expanded: boolean = false;
+  readonly taskId = input<string>();
+  readonly expanded = linkedSignal({ source: this.taskId, computation: () => false });
   /**
    * The field's name. Rows show only icon and value, so the name is the icon's
    * tooltip and is read out before the value.
@@ -68,17 +70,17 @@ export class TaskDetailItemComponent {
 
     if (ev.key === 'ArrowRight' || ev.key === 'Enter') {
       if (this.type === 'panel') {
-        if (this.expanded) {
+        if (this.expanded()) {
           this.editActionTriggered.emit();
         } else {
-          this.expanded = true;
+          this.expanded.set(true);
         }
       } else {
         this.editActionTriggered.emit();
       }
     } else if (ev.key === 'ArrowLeft') {
-      if (this.expanded) {
-        this.expanded = false;
+      if (this.expanded()) {
+        this.expanded.set(false);
       } else {
         this.collapseParent.emit();
       }

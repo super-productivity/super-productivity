@@ -238,9 +238,11 @@
   }
 }
 
-// ROWS — one `icon · title` line per attachment, flat like the task detail
-// panel's other rows; actions trail the title.
+// Full-width links and files, with consecutive image previews sharing a line.
 .rows {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--s);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -248,9 +250,31 @@
 
 .row {
   display: flex;
+  width: 100%;
+  min-width: 0;
   align-items: center;
   gap: var(--s-half);
   min-height: 40px;
+}
+
+.row:has(img) {
+  position: relative;
+  width: auto;
+  max-width: 100%;
+  margin-block: var(--s-half);
+}
+
+// Don't reflow a whole strip when the pointer reveals the image actions.
+:host-context(.isMousePrimary) .row:has(img) {
+  min-width: var(--this-height);
+
+  .row-actions {
+    position: absolute;
+    inset-inline-end: 0;
+    flex-direction: column;
+    background: var(--surface-floating);
+    border-radius: var(--card-border-radius);
+  }
 }
 
 .row-link {
@@ -266,11 +290,10 @@
     text-decoration: underline;
   }
 
-  // preview like the tiles' image, without their card
   img {
     min-width: 0;
     max-width: 100%;
-    height: var(--this-height);
+    height: calc(var(--s) * 9);
     width: auto;
     object-fit: contain;
     border-radius: var(--s-quarter);

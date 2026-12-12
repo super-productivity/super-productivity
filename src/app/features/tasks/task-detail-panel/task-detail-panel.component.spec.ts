@@ -1,6 +1,6 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { ComponentRef, NO_ERRORS_SCHEMA, signal, WritableSignal } from '@angular/core';
-import { EMPTY, of } from 'rxjs';
+import { EMPTY, NEVER, of } from 'rxjs';
 import { TaskDetailPanelComponent } from './task-detail-panel.component';
 import { ClipboardImageService } from '../../../core/clipboard-image/clipboard-image.service';
 import { TaskAttachmentService } from '../task-attachment/task-attachment.service';
@@ -319,9 +319,80 @@ describe('TaskDetailPanelComponent', () => {
       expect(fixture.nativeElement.querySelector('.task-detail-more-btn')).toBeNull();
     });
 
-    it('uses the responsive layout signal for mobile panel defaults', () => {
-      expect(component.isExpandedIssuePanel()).toBeFalse();
+    it('opens linked tasks with a collapsed issue before notes on mobile and desktop', () => {
+      componentRef.setInput('task', {
+        ...MOCK_TASK,
+        issueType: 'GITHUB',
+        issueId: '42',
+        title: '#42 Fix sync',
+      });
+      for (const mobile of [true, false]) {
+        isXs.set(mobile);
+        fixture.detectChanges();
+        const host = fixture.nativeElement as HTMLElement;
+        expect(host.querySelector('task-detail-item issue-header')).not.toBeNull();
+        expect(
+          host.querySelector('mat-expansion-panel-header')?.getAttribute('aria-expanded'),
+        ).toBe('false');
+        expect(host.querySelector('task-title')?.textContent?.trim()).toBe('Fix sync');
+        expect(host.querySelector('issue-header')?.textContent).toContain('#42');
+        expect(component.noteWrapperElRef()).toBe(component.itemEls()[1]);
+      }
     });
+  });
+
+  it('clears the previous preview and closes the issue when switching providers with the same issue number', () => {
+    const service = TestBed.inject(IssueService) as jasmine.SpyObj<IssueService>;
+    service.getById$.and.returnValues(
+      of({ id: '42', title: 'First issue', body: 'First description' }),
+      NEVER,
+    );
+    const task = {
+      ...MOCK_TASK,
+      issueType: 'GITHUB',
+      issueId: '42',
+      issueProviderId: 'a',
+    };
+    componentRef.setInput('task', task);
+    fixture.detectChanges();
+    const header = fixture.nativeElement.querySelector(
+      'mat-expansion-panel-header',
+    ) as HTMLElement;
+    expect(header.textContent).toContain('First description');
+    header.click();
+    fixture.detectChanges();
+    expect(header.getAttribute('aria-expanded')).toBe('true');
+
+    componentRef.setInput('task', { ...task, id: 'next', issueProviderId: 'b' });
+    fixture.detectChanges();
+    expect(component.issueData()).toBeNull();
+    expect(header.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('keeps subtasks open through updates and folds them on task change', () => {
+    component.subtasksExpanded.set(true);
+    componentRef.setInput('task', { ...MOCK_TASK, title: 'Edited' });
+    fixture.detectChanges();
+    expect(component.subtasksExpanded()).toBeTrue();
+
+    componentRef.setInput('task', { ...MOCK_TASK, id: 'next' });
+    fixture.detectChanges();
+    expect(component.subtasksExpanded()).toBeFalse();
+  });
+
+  it('unfolds the subtask list when adding a subtask', () => {
+    // No change detection: rendering the subtask list needs the store.
+    const subTask = { ...MOCK_TASK, id: 'sub', parentId: MOCK_TASK.id };
+    componentRef.setInput('task', {
+      ...MOCK_TASK,
+      subTaskIds: ['sub'],
+      subTasks: [subTask],
+    });
+    expect(component.isSubtaskListCollapsed()).toBeTrue();
+
+    component.addSubTask();
+
+    expect(component.isSubtaskListCollapsed()).toBeFalse();
   });
 
   describe('addAttachment()', () => {
@@ -602,6 +673,38 @@ describe('TaskDetailPanelComponent', () => {
       fixture.detectChanges();
 
       expect(host().querySelector('inline-markdown')).not.toBeNull();
+    });
+  });
+
+  describe('project row', () => {
+    const projects = (): WritableSignal<unknown[]> =>
+      (TestBed.inject(ProjectService) as unknown as { list: WritableSignal<unknown[]> })
+        .list;
+    const icon = (): HTMLElement =>
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '.input-item__title[title="F.TASK.ADDITIONAL_INFO.PROJECT"] mat-icon',
+      ) as HTMLElement;
+    const showProject = (project: object): void => {
+      projects().set([{ id: 'p1', title: 'Desk App', ...project }]);
+      componentRef.setInput('task', { ...MOCK_TASK, projectId: 'p1' });
+      fixture.detectChanges();
+    };
+
+    afterEach(() => projects().set([]));
+
+    it("shows the project's emoji icon in the emoji font", () => {
+      showProject({ icon: '🚀', theme: { primary: '#e0603a' } });
+
+      expect(icon().textContent?.trim()).toBe('🚀');
+      expect(icon().classList).toContain('project-icon-emoji');
+    });
+
+    it('shows the default project icon in the project color when none is set', () => {
+      showProject({ icon: null, theme: { primary: 'rgb(224, 96, 58)' } });
+
+      expect(icon().textContent?.trim()).toBe('list_alt');
+      expect(icon().style.color).toBe('rgb(224, 96, 58)');
+      expect(icon().classList).not.toContain('project-icon-emoji');
     });
   });
 
