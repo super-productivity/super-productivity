@@ -240,6 +240,10 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
       projectId: state.projectId ?? undefined,
       tagIds: this._newTaskTagIds(state),
       dueDay: state.date ?? undefined,
+      // Only an explicit choice (typed token or picked button) counts: with
+      // none, the task takes the view's priority from additionalFields,
+      // which the prefill's base already carries (#11976).
+      ...(state.priority ? { priority: state.priority } : {}),
     });
   });
 
@@ -413,7 +417,7 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
     this._setProjectInitially();
     this._setTagInitially();
     this._setupDefaultDate();
-    this.applyViewPrefill();
+    this.applyViewPrefill(true);
     this._setupTextParsing();
     this._setupSuggestions();
 
@@ -463,8 +467,15 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
       });
   }
 
-  /** Fills in the view's chips again (also the "Add back" of a hidden task). */
-  applyViewPrefill(): void {
+  /**
+   * Fills in the view's chips again (also the "Add back" of a hidden task).
+   * The initialization call only sets the chips: a restored draft's own
+   * syntax (a typed priority token) must win over the view's default, so it
+   * is parsed after this instead of being stripped here. An explicit
+   * "Add back" click goes through the parser pick further down, which
+   * replaces the conflicting token.
+   */
+  applyViewPrefill(isInitialization = false): void {
     const fields = this.viewPrefill()?.fields;
     if (!fields) {
       return;
@@ -483,6 +494,15 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
     }
     if (fields.deadlineDay) {
       this.stateService.updateDeadline(fields.deadlineDay);
+    }
+    if (fields.priority !== undefined) {
+      if (isInitialization) {
+        this.stateService.updatePriority(fields.priority);
+      } else {
+        // Through the parser pick, so a typed token this replaces is stripped
+        // from the input and the queued re-parse cannot undo the restore.
+        this._parserService.applyUserPriorityPick(fields.priority);
+      }
     }
   }
 

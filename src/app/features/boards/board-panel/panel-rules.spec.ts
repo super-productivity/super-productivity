@@ -137,13 +137,14 @@ describe('panel rules', () => {
   });
 
   describe('add-task bar choices', () => {
-    it('leaves project, tags and planned day to the bar', () => {
+    it('leaves project, tags, planned day and priority to the bar', () => {
       expect(
         withoutBarChoices({
           projectId: 'p',
           tagIds: ['a'],
           scheduleDay: '2026-09-12',
           isUnschedule: true,
+          priority: 2,
           isDone: true,
           deadlineDay: '2026-09-13',
         }),
@@ -155,6 +156,8 @@ describe('panel rules', () => {
       expect(isHiddenByBarChoices({ isDone: true })).toBeFalse();
       expect(isHiddenByBarChoices({ tagIds: ['a'] })).toBeTrue();
       expect(isHiddenByBarChoices({ isUnschedule: true })).toBeTrue();
+      expect(isHiddenByBarChoices({ priority: 2 })).toBeTrue();
+      expect(isHiddenByBarChoices({ priority: null })).toBeTrue();
       expect(isHiddenByBarChoices(null)).toBeTrue();
     });
   });
