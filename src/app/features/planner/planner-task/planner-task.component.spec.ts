@@ -321,6 +321,73 @@ describe('PlannerTaskComponent', () => {
       expect(event.defaultPrevented).toBeFalse();
     });
 
+    describe('edit title shortcut', () => {
+      beforeEach(() => {
+        config = {
+          ...DEFAULT_GLOBAL_CONFIG,
+          keyboard: { ...DEFAULT_GLOBAL_CONFIG.keyboard, taskEditTitle: 'R' },
+        };
+      });
+
+      it('opens the title editor and consumes the key', () => {
+        const { component } = create(makeTask());
+        const event = shortcutEvent('r');
+
+        component.onTaskShortcut(event);
+
+        expect(component.isEditingTitle()).toBeTrue();
+        expect(event.defaultPrevented).toBeTrue();
+      });
+
+      it('saves a changed title through the task update', () => {
+        const { component } = create(makeTask(), true);
+        component.onTaskShortcut(shortcutEvent('r'));
+
+        component.onTitleEdited({
+          newVal: 'Renamed #tag',
+          wasChanged: true,
+          submitTrigger: 'enter',
+        });
+
+        expect(taskServiceMock['update']).toHaveBeenCalledWith('t1', {
+          title: 'Renamed #tag',
+        });
+        expect(component.isEditingTitle()).toBeFalse();
+      });
+
+      it('returns focus to the card when Enter leaves the title unchanged', () => {
+        const { component, fixture } = create(makeTask(), true);
+        const host = fixture.nativeElement as HTMLElement;
+        spyOn(host, 'focus');
+        component.onTaskShortcut(shortcutEvent('r'));
+
+        component.onTitleEdited({
+          newVal: makeTask().title,
+          wasChanged: false,
+          submitTrigger: 'enter',
+        });
+
+        expect(host.focus).toHaveBeenCalled();
+      });
+
+      it('does not update an unchanged title and leaves focus alone after a blur', () => {
+        const { component, fixture } = create(makeTask(), true);
+        const host = fixture.nativeElement as HTMLElement;
+        spyOn(host, 'focus');
+        component.onTaskShortcut(shortcutEvent('r'));
+
+        component.onTitleEdited({
+          newVal: makeTask().title,
+          wasChanged: false,
+          submitTrigger: 'blur',
+        });
+
+        expect(taskServiceMock['update']).not.toHaveBeenCalled();
+        expect(component.isEditingTitle()).toBeFalse();
+        expect(host.focus).not.toHaveBeenCalled();
+      });
+    });
+
     it('plans an all-day task for tomorrow with the existing Planner action', () => {
       config = {
         ...DEFAULT_GLOBAL_CONFIG,

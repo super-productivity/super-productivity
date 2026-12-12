@@ -15,7 +15,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TaskCopy } from '../../tasks/task.model';
+import { SubmitTrigger, TaskCopy } from '../../tasks/task.model';
 import { TaskService } from '../../tasks/task.service';
 import { TaskSchedulingService } from '../../tasks/task-scheduling.service';
 import { isTouchActive } from '../../../util/input-intent';
@@ -27,6 +27,7 @@ import { TaskPriorityIndicatorComponent } from '../../tasks/task-priority-indica
 import { MatIcon } from '@angular/material/icon';
 import { TagListComponent } from '../../tag/tag-list/tag-list.component';
 import { InlineInputComponent } from '../../../ui/inline-input/inline-input.component';
+import { TaskTitleComponent } from '../../../ui/task-title/task-title.component';
 import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 import { hasLinkHints, RenderLinksPipe } from '../../../ui/pipes/render-links.pipe';
 import { DoneToggleComponent } from '../../../ui/done-toggle/done-toggle.component';
@@ -82,6 +83,7 @@ import { IssueSyncStateService } from '../../issue/two-way-sync/issue-sync-state
     MatIcon,
     TagListComponent,
     InlineInputComponent,
+    TaskTitleComponent,
     TaskContextMenuComponent,
     TaskPriorityIndicatorComponent,
     MsToStringPipe,
@@ -152,6 +154,8 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
   showDoneAnimation = signal(false);
   showUndoneAnimation = signal(false);
   isDragReady = signal(false);
+  readonly isEditingTitle = signal(false);
+  readonly titleEditEl = viewChild<TaskTitleComponent>('titleEditEl');
   private _doneAnimationTimeout?: number;
   private _dragReadyTimeout?: number;
   private _touchListenerCleanups: (() => void)[] = [];
@@ -513,6 +517,8 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
       this._runMutationWithFocus(() =>
         this._store.dispatch(TaskSharedActions.unscheduleTask({ id: this.task().id })),
       );
+    } else if (checkKeyCombo(keyboardEvent, keys.taskEditTitle)) {
+      this._startTitleEdit();
     } else if (checkKeyCombo(keyboardEvent, keys.taskDelete)) {
       this._deleteTask();
     } else if (checkKeyCombo(keyboardEvent, keys.taskSchedule)) {
@@ -538,6 +544,41 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
       return;
     }
     event.preventDefault();
+  }
+
+  onTitleEdited({
+    newVal,
+    wasChanged,
+    submitTrigger,
+  }: {
+    newVal: string;
+    wasChanged: boolean;
+    submitTrigger: SubmitTrigger;
+  }): void {
+    this.isEditingTitle.set(false);
+    // The title goes through the normal task update, so short syntax is parsed
+    // exactly as when a title is edited in a project list.
+    const update = (): void => {
+      if (wasChanged) {
+        this._taskService.update(this.task().id, { title: newVal });
+      }
+    };
+    // A blur means focus already went elsewhere (a click). Enter/Escape return it to
+    // the card; short syntax can move the card to another day, so use the same
+    // focus handover as the other mutations.
+    if (submitTrigger === 'blur') {
+      update();
+    } else if (wasChanged) {
+      this._runMutationWithFocus(update);
+    } else {
+      (this._elementRef.nativeElement as HTMLElement).focus();
+    }
+  }
+
+  private _startTitleEdit(): void {
+    this.isEditingTitle.set(true);
+    // The editor is only rendered once the flag is set.
+    window.setTimeout(() => this.titleEditEl()?.focusInput());
   }
 
   private _scheduleForOffset(offset: 'tomorrow' | 'nextWeek' | 'nextMonth'): void {
