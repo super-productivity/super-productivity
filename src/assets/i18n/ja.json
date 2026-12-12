@@ -190,6 +190,7 @@
         "MISSING_TAGS": "存在しないタグ {{nr}} 件",
         "MOVE_DOWN": "下へ移動",
         "MOVE_UP": "上へ移動",
+        "NO_RULES_HINT": "ルールがない場合、すべてのプロジェクトのすべてのタスクが表示されます。",
         "OTHER_KEPT": "その他（保持）",
         "PLANNED_HAS_DATE": "日付あり",
         "PLANNED_NO_DATE": "日付なし",
@@ -232,6 +233,7 @@
       "V": {
         "ADD_NEW_BOARD": "ビューを作成",
         "ADD_TASK_TO": "{{title}} にタスクを追加",
+        "ALL_TASKS_TITLE": "すべてのタスク",
         "CONFIRM_DELETE": "このビューを削除してもよろしいですか?",
         "CREATE_NEW_TAG_BTN": "タグを作成",
         "CREATE_NEW_TAGS_BTN": "タグの作成",
@@ -295,6 +297,7 @@
       }
     },
     "CLIPBOARD_IMAGE": {
+      "PASTE_ERROR": "貼り付けた画像を保存またはプレビューできませんでした。もう一度お試しください。",
       "PASTE_SUCCESS": "画像の貼り付けに成功しました",
       "SIZE_EXCEEDED": "画像サイズ ({{actualSize}}) が最大許容サイズ ({{maxSize}}) を超えています",
       "STORAGE_QUOTA_EXCEEDED": "ストレージ容量を超過しました。空き容量を確保するか、画像サイズを小さくしてください。"
@@ -649,6 +652,7 @@
         "AUTO_ADD_BACKLOG_JQL_QUERY": "バックログにタスクを自動的に追加するために使用されるJQL",
         "IS_ADD_WORKLOG_ON_SUB_TASK_DONE": "サブタスクが完了したときに作業ログをJiraに送信するためのダイアログを開く",
         "IS_CHECK_TO_RE_ASSIGN_TICKET_ON_TASK_START": "現在作業中の課題が現在のユーザーに割り当てられているかどうかを確認してください",
+        "IS_SYNC_DEADLINE_TO_JIRA": "タスクの期限からJiraの期日を設定する",
         "IS_WORKLOG_ENABLED": "タスクが完了したら作業ログをJiraに送信するためのダイアログを開く",
         "SEARCH_JQL_QUERY": "検索者のタスクを制限するためのJQLクエリ",
         "WORKLOG_DEFAULT_ALL_TIME": "タスクに費やしたすべての時間を記入してください",
@@ -668,7 +672,8 @@
         "ALT_PUBLIC_LINK_HOST": "Jira リンク用の代替ホスト（API ホストと異なる場合の公開 URL など。パスのプレフィックスも指定可能）"
       },
       "FORM_SECTION": {
-        "ADV_CFG": "詳細設定"
+        "ADV_CFG": "詳細設定",
+        "HELP": "<p>Jiraのユーザー名と<a target=\"_blank\" href=\"https://confluence.atlassian.com/cloud/api-tokens-938839638.html\">APIトークン</a>でログインしてください。新しいバージョンのJiraではトークンのみを受け付ける場合があります。どの課題を候補として表示するかはJQLクエリで決まります。</p><p>作業ログはタスクの記録時間全体を送信するため、タスクを2回完了すると時間が二重に記録されることがあります。そのため、自動送信は推奨されません。</p>"
       },
       "ISSUE_CONTENT": {
         "ASSIGNEE": "担当者",
@@ -1030,6 +1035,7 @@
       "PLAN_START_DAY": "一日の始まりに計画を立てる",
       "SCHEDULE_TASK_PLACEHOLDER": "タスクをスケジュール…",
       "SHIFT_KEY_INFO": "Shiftキーを押し続けると日の計画モードを切り替えます",
+      "SHOW_ALL_TASKS": "すべてのタスクを表示",
       "START": "作業開始",
       "TOGGLE_DAY_PLANNING_HINT": "Ctrl+1 で日単位の計画に切り替え",
       "TOGGLE_TIME_SCHEDULING_HINT": "Ctrl+1 で時間指定のスケジュールに切り替え",
@@ -1045,6 +1051,7 @@
       "INCLUDE_COMPLETED": "完了済み・アーカイブ済みのタスクを含める",
       "INFO": "リストアイコンをクリックして、アーカイブされたタスクを検索します",
       "NO_RESULTS": "検索に一致するタスクが見つかりませんでした",
+      "NO_RESULTS_COMPLETED_HIDDEN": "検索に一致するのは完了済みまたはアーカイブ済みのタスクのみです。それらを含めるには上記のオプションにチェックを入れてください。",
       "PLACEHOLDER": "タスクまたはタスクの説明を検索する"
     },
     "SIMPLE_COUNTER": {
@@ -1105,7 +1112,8 @@
       "BTN_SHOW_DEVICES": "接続中のデバイスを表示",
       "BTN_SYNC_NOW": "今すぐ同期",
       "C": {
-        "FORCE_UPLOAD": "とにかくローカルデータをアップロードしますか？"
+        "FORCE_UPLOAD": "とにかくローカルデータをアップロードしますか？",
+        "FREE_UP_STORAGE": "同期ストレージを解放しますか？サーバー上および他のデバイス上のデータはこのデバイスのデータで置き換えられ、同期を再開できます。他のデバイスで行った変更のうち、このデバイスに届いていないものは失われます。別のデバイスに新しいデータがある場合は、そちらでこの操作を行ってください。"
       },
       "D_AUTH_CODE": {
         "FOLLOW_LINK": "次のリンクを開き、そこに提供されている認証コードを下の入力フィールドにコピーしてください。",
@@ -1115,6 +1123,10 @@
         "MANUAL_URL_HINT": "ブラウザーが開きませんでしたか？このURLを手動でコピーしてください:",
         "TITLE": "ログイン： {{provider}}",
         "WAITING_FOR_AUTH": "認証を待っています..."
+      },
+      "D_CATCH_UP": {
+        "TEXT": "{{count}}件の変更をこのデバイスに取り込んでいます。1分ほどかかる場合があります。",
+        "TITLE": "同期履歴を読み込んでいます"
       },
       "D_CONFLICT": {
         "ADDITIONAL_INFO": "追加情報",
@@ -1273,6 +1285,7 @@
         "SERVER": "サーバー: {{host}}",
         "SIGN_IN": "SuperSync でサインイン",
         "START_FAILED": "{{host}} に接続できませんでした。接続を確認して、もう一度お試しください。",
+        "START_FAILED_HTTP": "{{host}}は応答しましたが、サインインを開始できませんでした（HTTP {{status}}）。サーバーのアドレスを確認するか、しばらくしてからもう一度お試しください。",
         "TIMED_OUT_TEXT": "サインインは 10 分以内に完了する必要があります。または、ブラウザでキャンセルされました。",
         "TIMED_OUT_TITLE": "サインインがタイムアウトしました",
         "TITLE": "タスクを同期",
@@ -1580,6 +1593,7 @@
         "AUTH_TOKEN_REJECTED": "同期トークンがサーバーに拒否されました: {{reason}}。新しいトークンを取得してください。",
         "BTN_CONFIGURE": "構成",
         "BTN_FORCE_OVERWRITE": "強制上書き",
+        "BTN_FREE_UP_SPACE": "空き容量を確保",
         "BTN_RESOLVE_CONFLICT": "解決…",
         "CHANGE_PASSWORD_FAILED": "パスワードの変更に失敗しました: {{message}}",
         "CLOCK_DRIFT_WARNING": "デバイスの時計が{{minutes}}分ずれているようです。同期に問題が発生する可能性があります。",
@@ -1591,6 +1605,7 @@
         "DEFERRED_ACTION_FAILED": "同期中に行われた一部の変更を保存できませんでした。復旧するには再読み込みしてください。",
         "DEFERRED_ACTION_PERMANENT_FAILED": "変更を保存できなかったため、同期を一時停止しました。最後に保存された状態を復元するには再読み込みしてください。",
         "DEFERRED_ACTIONS_STUCK": "同期が停止しているようです。最近の変更は待機中で、まだ保存されていません。アプリを再読み込みすると同期は回復しますが、これらの変更は破棄されます。",
+        "DEVICE_STORAGE_FULL": "このデバイスのアプリ用ストレージ容量が不足しているため、最新の変更は保存されませんでした。ディスク容量またはブラウザのストレージを解放してから、再読み込みしてください。",
         "DISABLE_ENCRYPTION_FAILED": "暗号化の無効化に失敗しました: {{message}}",
         "ENABLE_ENCRYPTION_FAILED": "暗号化の有効化に失敗しました: {{message}}",
         "ENCRYPTION_PASSWORD_REQUIRED": "暗号化されたデータを受信しましたが、暗号化パスワードが設定されていません。同期設定で暗号化パスワードを設定してください。",
@@ -1638,6 +1653,7 @@
         "OVERWRITE_SERVER_FAILED": "サーバーデータの上書きに失敗しました: {{message}}",
         "PARTIAL_APPLY_FAILURE": "一部の同期操作の適用に失敗しました。データは検証済みです。",
         "PERSIST_FAILED": "変更の保存に失敗しました。状態が不整合になっている可能性があります。再読み込みしてください。",
+        "PERSIST_STORAGE_OFF": "デバイスのストレージが無効になっている間は変更を保存できません。現在入力した内容はアプリを閉じると失われます。",
         "REMOTE_DATA_TOO_OLD": "リモートデータが古すぎて処理できません。リモートアプリをアップデートしてください。",
         "REMOTE_NOT_ENCRYPTED": "同期されたデータが暗号化されていませんが、このデバイスでは暗号化が有効なため拒否されました。他のデバイスで暗号化をオフにした場合は、続行するにはここでも同期設定で無効にしてください。",
         "REPLAY_LOCAL_OPS_FAILED": "インポート後のローカル操作の再生に失敗しました。最近の変更の一部が失われた可能性があります。データは検証済みです。",
@@ -1645,10 +1661,12 @@
         "RESTORE_ERROR": "データの復元に失敗しました",
         "RESTORE_SUCCESS": "データが正常に復元されました",
         "SERVER_MIGRATION_VALIDATION_FAILED": "サーバーへのデータ移行ができませんでした - ローカルデータの検証に失敗しました。バックアップのインポートをお試しください。",
+        "SERVER_STORAGE_FULL": "同期ストレージが満杯です。このデバイス上の変更は保存されますが、同期されなくなります。容量を解放すると、このデバイス上の内容はすべて保持され、サーバー上の古い同期履歴が消去されます。",
         "SPLIT_FORMAT_ENABLE_SETTING": "この同期フォルダーは分割ファイル形式にアップグレードされました。続行するには、同期設定で Surgical sync を有効にしてください。",
         "STORAGE_RECOVERED_AFTER_COMPACTION": "ストレージが不足していました。古いデータのクリーンアップに成功しました。",
         "SUCCESS_DOWNLOAD": "リモートからの同期データ",
         "SUCCESS_VIA_BUTTON": "データが正常に同期されました",
+        "SYNC_BEFORE_CLOSE_FAILED": "終了前の同期に失敗しました。変更はこのデバイスに保存されており、次回アプリを開いたときに同期が再試行されます。",
         "SYNC_DATA_RECOVERED_FROM_BACKUP": "メインファイルを読み取れなかったため、バックアップから同期データを復元しました。",
         "SYNC_VALIDATION_FAILED": "同期後の状態検証に失敗しました。一部のデータに不整合がある可能性があります。",
         "TIMEOUT_ERROR": "同期操作がタイムアウトしました。{{suggestion}}",
@@ -1823,6 +1841,7 @@
         "CHECKLIST_PROGRESS": "チェックリスト: {{total}} 件中 {{done}} 件完了",
         "CLEAR_ESTIMATE": "見積もりをクリア",
         "CONVERT_TO_PARENT_TASK": "親タスクに変換",
+        "COPY_TASK_LINK": "タスクのリンクをコピー",
         "CUSTOM_ESTIMATE": "カスタム…",
         "DELETE": "タスクを削除",
         "DELETE_REPEAT_INSTANCE": "繰り返されるタスクインスタンスの削除",
@@ -1871,6 +1890,7 @@
       "D_CONFIRM_DELETE": {
         "MSG": "タスク「{{title}}」を削除してもよろしいですか？",
         "MSG_PLAINSPACE": "タスク「{{title}}」を削除しますか？ Plainspace でもスペースの全員に対して削除されます。",
+        "MSG_REPEAT_INSTANCE": "繰り返しタスク「{{title}}」のこの回分だけを削除しますか？繰り返しタスク自体は保持されます。一時停止または停止するには、タスクのスケジュールを開いて「繰り返し」を選択してください。",
         "OK": "削除"
       },
       "D_CONFIRM_SHORT_SYNTAX_NEW_TAG": {
@@ -1926,7 +1946,9 @@
         "DEADLINE_REMINDER": "期限リマインダー",
         "DEADLINE_SECTION": "期限",
         "DELETE": "タスクを削除",
+        "DISMISS_ALL_REMINDERS": "すべてのリマインダーを閉じる",
         "DISMISS_ALL_REMINDERS_KEEP_TODAY": "すべてのリマインダーを無効にする(今日はそのままにしておきましょう)",
+        "DISMISS_REMINDER": "リマインダーを閉じる",
         "DISMISS_REMINDER_KEEP_TODAY": "解散リマインダー(今日も忘れておけ)",
         "KEEP_IN_TODAY": "今日に残す",
         "DUE_SECTION": "予定",
@@ -1953,6 +1975,7 @@
         "QA_TODAY": "今日のスケジュール",
         "QA_TOMORROW": "明日のスケジュール",
         "REMIND_AT": "で思い出させる",
+        "REMINDER_FOR_THIS_OCCURRENCE": "この回分のリマインダー",
         "REPEAT": "繰り返し",
         "RO_1D": "開始の 1 日前",
         "RO_1H": "開始の1時間前",
@@ -1962,7 +1985,7 @@
         "RO_10M": "開始の10分前",
         "RO_15M": "開始の15分前",
         "RO_30M": "開始の30分前",
-        "RO_NEVER": "Never",
+        "RO_NEVER": "なし",
         "RO_START": "それが始まるとき",
         "SCHEDULE": "スケジュール",
         "UNSCHEDULE": "予定外"
@@ -2198,6 +2221,8 @@
         "C_YEAR": "年",
         "C_YEARS": "年",
         "DEFAULT_ESTIMATE": "デフォルトの見積もり",
+        "DEADLINE_OFFSET_DAYS": "期限（各回の何日後か）",
+        "DEADLINE_OFFSET_DAYS_DESCRIPTION": "期限なしの場合は空欄にしてください。0 = 同日が期限です。",
         "DISABLE_AUTO_UPDATE_SUBTASKS": "自動更新サブタスクを無効にする",
         "DISABLE_AUTO_UPDATE_SUBTASKS_DESCRIPTION": "最新のインスタンスが変更された際に継承されたサブタスクを自動で更新しないでください",
         "FALL_BEHIND": "遅れが出た場合",
@@ -2271,6 +2296,7 @@
         "WEEKDAY": "曜日",
         "WEEKDAY_REQUIRED": "曜日を1つ以上選択してください"
       },
+      "PREVIEW_HINT": "繰り返しタスクのプレビューです。移動はできません。この日だけを移動するには、クリックして「別のタスクとして分離」を選択してください。",
       "SNACK_REPEAT_DIALOG_FAIL": "繰り返し設定ダイアログを開けませんでした。タスクメニューから設定できます。"
     },
     "TASK_VIEW": {
@@ -2484,8 +2510,11 @@
       "WARNING_TITLE": "警告"
     },
     "EXPORT_DATA": "データのエクスポート",
+    "GROUP_BACKUP_RESTORE": "バックアップと復元",
+    "GROUP_FROM_OTHER_APP": "他のアプリから移行する場合",
     "IMPORT_FROM_FILE": "ファイルからインポート",
     "IMPORT_FROM_TICKTICK": "TickTick からインポート",
+    "IMPORT_FROM_MS_TODO": "Microsoft To Doからインポート",
     "IMPORT_FROM_TODOIST": "Todoist からインポート",
     "IMPORT_FROM_URL": "URLからインポート",
     "IMPORT_FROM_URL_DIALOG_DESCRIPTION": "インポートしたいSuper ProductivityのバックアップJSONファイルの完全なURLを入力してください。",
@@ -2500,6 +2529,7 @@
     "S_ERR_INVALID_URL": "インポートに失敗しました：無効なURLが指定されました",
     "S_ERR_NETWORK": "インポートに失敗しました：URLからデータを取得中にネットワークエラーが発生しました",
     "S_ERR_TICKTICK_IMPORT_OPEN": "TickTick インポーターを開けませんでした",
+    "S_ERR_MS_TODO_IMPORT_OPEN": "Microsoft To Doインポーターを開けませんでした",
     "S_ERR_TODOIST_IMPORT_OPEN": "Todoist インポーターを開けませんでした",
     "S_IMPORT_FROM_URL_ERR_DECODE": "エラー：インポート用のURLパラメータをデコードできませんでした。正しくフォーマットされていることを確認してください。",
     "URL_PLACEHOLDER": "インポートするURLを入力してください"
@@ -2526,6 +2556,8 @@
     "ENABLED": "有効",
     "EXAMPLE_VAL": "クリックして編集する",
     "EXTENSION_INFO": "Jira ApiおよびIdle Time Handlingとの通信を可能にするために、<a target=\"_blank\" href=\"https://chrome.google.com/webstore/detail/super-productivity/ljkbjodfmekklcoibdnhahlaalhihmlb\">Chrome拡張機能をダウンロード</a>してください。これはモバイルでは機能しないことに注意してください。",
+    "HELP": "ヘルプ",
+    "HELP_READ_GUIDE": "ガイド全文を読む",
     "HIDE": "隠す",
     "ICON_INP_DESCRIPTION": "すべてのutf-8の絵文字もサポートしています！",
     "INBOX_PROJECT_TITLE": "受信トレイ",
@@ -2628,6 +2660,7 @@
       "BROWSER_WARNING": "クロスオリジン制限 <b>のため、これは Super Productivity のブラウザ バージョンでは動作しない可能性があります。<br /> この機能を使用するには、 <a href=\"https://super-productivity.com/download/\">デスクトップ バージョン</a> をダウンロードしてください。</b>",
       "CAL_COLOR": "カレンダーの色",
       "CAL_PATH": "ICalソースのURL",
+      "CAL_NAME": "表示名（任意）",
       "CHECK_UPDATES": "リモートのアップデートを毎X回チェックする",
       "DISABLE_FOR_WEB_APP": "Webアプリ使用時は無効にする",
       "FILTER_EXCLUDE_REGEX": "正規表現に一致するイベントを除外（任意）",
@@ -2688,6 +2721,7 @@
     },
     "FOCUS_MODE_LOCAL": {
       "HELP": "これらの設定はこのデバイスにのみ適用され、同期されません。",
+      "L_IS_FOCUS_WINDOW_ON_SESSION_END": "集中セッションまたは休憩が終了したときにアプリのウィンドウを前面に表示する",
       "L_IS_LOOP_BREAK_END_ALARM": "休憩を終了するまで、休憩終了音を繰り返す（このデバイスのみ）",
       "L_IS_NOTIFY_ON_SESSION_END": "ポモドーロセッションまたは休憩の終了時にブラウザ通知を表示する",
       "S_NOTIFICATION_PERMISSION_DENIED": "このサイトでは通知が許可されていません。このオプションを使用するには、ブラウザで通知を許可してください。",
@@ -2845,6 +2879,7 @@
       "DEFAULT_START_PAGE": "デフォルトのスタートページ",
       "FIRST_DAY_OF_WEEK": "週の最初の日",
       "HELP": "<p><strong>デスクトップ通知が表示されませんか？</strong> Windowsの場合は、[システム]> [通知とアクション]を確認し、必要な通知が有効になっているかどうかを確認します。</p>",
+      "IS_AUTO_START_ON_SYSTEM_STARTUP": "システム起動時に起動する",
       "IS_CHECK_FOR_UPDATES": "新しいバージョンを自動的に確認する（デスクトップのみ）",
       "IS_CHECK_FOR_UPDATES_HINT": "1日に1回、GitHub 上の最新リリースを確認し、より新しいバージョンがある場合に通知を表示します。標準的なWebリクエストが送信されるだけで、個人データは送信されません。",
       "IS_CONFIRM_BEFORE_EXIT": "アプリを終了する前に確認する",
@@ -2852,6 +2887,7 @@
       "IS_DARK_MODE": "ダークモード",
       "IS_DISABLE_ANIMATIONS": "すべてのアニメーションを無効にする",
       "IS_DISABLE_CELEBRATION": "日次サマリーの祝賀を無効にする",
+      "IS_HIDE_NAV_TASK_COUNT": "サイドバーのタスク数バッジを非表示にする",
       "IS_LOCAL_REST_API_ENABLED": "ローカルREST APIを有効にする（デスクトップのみ）",
       "IS_LOCAL_REST_API_ENABLED_HINT": "ローカルスクリプトが http://127.0.0.1:3876 経由で実行中のアプリを操作できるようにします。このコンピューターで実行中の任意のアプリケーションが、タスクを読み取ったり変更したりできるようになります。",
       "LOCAL_REST_API_TOKEN": "アクセストークン",
@@ -2869,6 +2905,7 @@
       "ASSISTANT_ACCESS_SCOPE_READ": "タスクの読み取り: タイトル、ステータス、日付、プロジェクト、タグ",
       "ASSISTANT_ACCESS_SCOPE_READ_NOTES": "タスクのメモも読み取る",
       "ASSISTANT_ACCESS_SCOPE_CAPTURE": "受信トレイに新しいタスクを追加",
+      "ASSISTANT_ACCESS_SCOPE_TRACK": "時間計測の開始・切り替え・停止",
       "ASSISTANT_ACCESS_KEY": "アクセスキー",
       "ASSISTANT_ACCESS_KEY_GENERATE": "アクセスキーを生成",
       "ASSISTANT_ACCESS_KEY_REPLACE": "アクセスキーを置き換える",
@@ -3178,6 +3215,7 @@
       "NO_THANKS": "結構です",
       "SHOW_ME_MORE": "もっと見る ›",
       "TASK_SWIPE_LEFT_TOUCH": "タスクを左にスワイプして他の操作を表示",
+      "OR_IMPORT": "または他のアプリからインポート",
       "OR_PRESS": "または",
       "SKIP_ARIA": "ヒントを閉じる"
     },
@@ -3248,10 +3286,15 @@
     "WEEK": "週間"
   },
   "PLAINSPACE": {
+    "ADD_UNASSIGNED_TASK": "担当者なしのタスクを追加",
     "CLAIM": "引き受ける",
     "CLAIM_FAILED": "このタスクを引き受けられませんでした。直前に他のユーザーが引き受けたか、オフラインの可能性があります。",
+    "CLAIM_ALREADY_TAKEN": "このタスクはすでに他の人が担当しています。",
+    "CLAIM_IMPORT_FAILED": "タスクはPlainspaceで担当になりましたが、Super Productivityがあなたのリストに追加できませんでした。",
     "CLAIM_POOL_TITLE": "引き受け可能なタスク",
+    "CLAIM_REQUEST_FAILED": "このタスクを担当できませんでした。接続を確認してもう一度お試しください。",
     "CLAIM_SUCCESS": "タスクを引き受け、リストに追加しました。",
+    "CLAIM_UNAVAILABLE": "このタスクはもう担当できません。",
     "CONNECT": {
       "ALREADY_CONNECTED": "{{email}} には、別のアプリまたはデバイスで有効な Plainspace キーがすでにあります。",
       "BACK": "戻る",
@@ -3359,7 +3402,23 @@
       "ERR_TITLE_TOO_LONG": "Plainspace のタイトルは最大 500 文字です。",
       "NOT_IN_LIST": "Plainspace のリストにはもうありません。再割り当てまたは削除されたか、スペースへのアクセス権を失いました。ここには残りますが、同期されなくなります。",
       "SERVER_TOO_OLD": "この Plainspace サーバーは古いため、タイトルと時刻を同期できません。完了状態の同期は続きます。タイトルと時刻は、サーバーが更新されると同期されます。"
-    }
+    },
+    "EVERYONE": "全員",
+    "LOCAL_COPY": "ローカルコピー",
+    "YOU": "あなた",
+    "NO_OPEN_TASKS": "このプロジェクトに未完了のタスクはありません。",
+    "NO_OPEN_TASKS_MINE": "このプロジェクトにあなたの未完了タスクはありません。",
+    "ONLY_MINE": "自分のみ",
+    "SPACE_GONE": {
+      "ACTION": "リンクを削除",
+      "MSG": "PlainspaceでこのSpaceが見つからなくなりました。削除されたか、アクセス権がなくなった可能性があります。リンクを削除すると、そのタスクを自分のタスクとして保持できます。"
+    },
+    "TEAM_LOADING": "チームのタスクを読み込んでいます…",
+    "TEAM_OVERVIEW": "チームの概要",
+    "TEAM_SAVE_FAILED": "このタスクをPlainspaceに保存できませんでした。再試行する前に共有リストを確認してください。",
+    "TEAM_TASKS": "Plainspaceのタスク",
+    "TEAM_UNAVAILABLE": "現在、チームへの割り当ては利用できません。",
+    "UNASSIGNED": "担当者なし"
   },
   "PLUGINS": {
     "ACTION_TYPE_NOT_ALLOWED": "アクションタイプ「{{type}}」は許可されていません",
@@ -3396,6 +3455,7 @@
     "ICON_TOO_LARGE": "プラグインアイコンが大きすぎます（最大 {{maxSize}}KB）",
     "INDEX_HTML_NOT_LOADED": "プラグインindex.htmlが読み込まれませんでした",
     "INDEX_HTML_TOO_LARGE": "プラグインのindex.htmlが大きすぎます（最大 {{maxSize}}KB）",
+    "INSTALL_FROM_FILE": "ファイルからインストール",
     "INSTALL_PLUGIN": "プラグインのインストール",
     "INSTALLING": "装着。。。",
     "LANGUAGES": "言語:",
@@ -3430,6 +3490,7 @@
     "PLUGIN_INSTALLED": "プラグイン「{{name}}」をインストールしました",
     "PLUGIN_JS_NOT_FOUND": "プラグインJavaScriptファイル(plugin.js)がZIPファイルに見つからない",
     "PROJECT_DOES_NOT_EXIST": "プロジェクトは存在しません",
+    "PROJECT_NAVIGATION_BLOCKED": "現在このプロジェクトを開けませんでした",
     "PROJECT_NOT_FOUND": "プロジェクト「{{contextId}}」見つかりません",
     "RECOMMENDATION": "信頼できるソースからプラグインのみをインストールし、可能であればコードを確認してください。新しいプラグインをインストールする前に必ずデータのバックアップを取ってください。",
     "REMOVE": "取り去る",
@@ -3504,6 +3565,8 @@
     "COMMUNITY_DOWNLOAD_TOO_LARGE": "「{{name}}」のダウンロードは {{maxSize}} MB を超えているため、インストールされませんでした。",
     "COMMUNITY_HASH_MISMATCH": "「{{name}}」のダウンロードが掲載バージョンと一致しないため、インストールされませんでした。",
     "COMMUNITY_MANIFEST_MISMATCH": "「{{name}}」のダウンロードは掲載されているプラグインのバージョンではないため、インストールされませんでした。",
+    "TAB_FEATURES": "機能",
+    "TAB_COMMUNITY": "コミュニティ",
     "GROUP_UPLOADED": "アップロードしたプラグイン",
     "GROUP_INTEGRATIONS": "連携",
     "GROUP_OTHER": "その他のプラグイン",
