@@ -278,6 +278,8 @@ body {
 
   --hover-controls-border: 1px solid;
   --hover-controls-border-opacity: 0.25;
+  /* --bg is transparent here, so the controls would not cover the title. */
+  --task-hover-underlay: rgb(255, 255, 255);
 
   --state-hover-alpha: 0.05;
   --state-focus-alpha: 0.08;
@@ -470,6 +472,7 @@ body.isDarkTheme {
 
   --hover-controls-border: none;
   --hover-controls-border-opacity: 0;
+  --task-hover-underlay: rgb(44, 46, 54);
 
   /* White-on-dark overlays read perceptually weaker than the
    * black-on-light equivalents, so dark mode roughly 1.5–1.6×s
