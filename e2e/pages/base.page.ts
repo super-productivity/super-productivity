@@ -227,7 +227,14 @@ export abstract class BasePage {
       // Use force: true to bypass element coverage checks (overlays may cover backdrop)
       const backdropVisible = await safeIsVisible(this.backdrop);
       if (backdropVisible) {
-        await this.backdrop.click({ force: true });
+        // The composer can close by itself between the check and the click
+        // (onboarding closes it after a new user's first task, #12488); a
+        // vanished backdrop means the bar is already closed.
+        await this.backdrop.click({ force: true, timeout: 3000 }).catch(async (e) => {
+          if (await safeIsVisible(this.backdrop)) {
+            throw e;
+          }
+        });
         await this.backdrop.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {
           // Non-fatal: backdrop might auto-hide
         });
