@@ -264,10 +264,10 @@ export class LocalRestApiTagRoutesService implements LocalRestApiFeatureRoutes {
     ]);
     const isOrphanedByDelete = (item: {
       projectId?: string | null;
-      tagIds: string[];
+      tagIds?: string[];
     }): boolean =>
       !item.projectId &&
-      item.tagIds.includes(tagId) &&
+      !!item.tagIds?.includes(tagId) &&
       item.tagIds.every((id) => id === tagId);
 
     return {
