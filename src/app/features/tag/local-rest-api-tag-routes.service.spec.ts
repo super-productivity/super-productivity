@@ -4,7 +4,13 @@ import { BehaviorSubject } from 'rxjs';
 import { LocalRestApiTagRoutesService } from './local-rest-api-tag-routes.service';
 import { TagService } from './tag.service';
 import { Tag } from './tag.model';
-import { Task } from '../tasks/task.model';
+import { TaskArchiveService } from '../archive/task-archive.service';
+import { selectAllTaskRepeatCfgs } from '../task-repeat-cfg/store/task-repeat-cfg.selectors';
+import {
+  DEFAULT_TASK_REPEAT_CFG,
+  TaskRepeatCfg,
+} from '../task-repeat-cfg/task-repeat-cfg.model';
+import { DEFAULT_TASK, Task, TaskArchive } from '../tasks/task.model';
 import { selectAllTasks } from '../tasks/store/task.selectors';
 import {
   DEFAULT_TAG,
@@ -21,6 +27,7 @@ import {
 describe('LocalRestApiTagRoutesService', () => {
   let service: LocalRestApiTagRoutesService;
   let tagServiceMock: jasmine.SpyObj<TagService>;
+  let taskArchiveMock: jasmine.SpyObj<TaskArchiveService>;
   let tags$: BehaviorSubject<Tag[]>;
   let store: MockStore;
 
@@ -33,6 +40,21 @@ describe('LocalRestApiTagRoutesService', () => {
 
   const createTask = (id: string, tagIds: string[], parentId?: string): Task =>
     ({ id, tagIds, parentId, projectId: '' }) as Partial<Task> as Task;
+
+  const archiveWith = (
+    ...tasks: (Pick<Task, 'id' | 'tagIds'> & Partial<Task>)[]
+  ): TaskArchive => ({
+    ids: tasks.map((t) => t.id),
+    entities: Object.fromEntries(
+      tasks.map((t) => [t.id, { ...DEFAULT_TASK, projectId: '', title: t.id, ...t }]),
+    ),
+  });
+
+  const repeatCfg = (
+    id: string,
+    tagIds: string[],
+    projectId: string | null = null,
+  ): TaskRepeatCfg => ({ ...DEFAULT_TASK_REPEAT_CFG, id, tagIds, projectId });
 
   const request = (
     method: string,
@@ -95,11 +117,22 @@ describe('LocalRestApiTagRoutesService', () => {
       tags$.next(tags$.value.map((t) => (t.id === id ? { ...t, ...changes } : t)));
     });
 
+    taskArchiveMock = jasmine.createSpyObj<TaskArchiveService>('TaskArchiveService', [
+      'load',
+    ]);
+    taskArchiveMock.load.and.resolveTo(archiveWith());
+
     TestBed.configureTestingModule({
       providers: [
         LocalRestApiTagRoutesService,
         { provide: TagService, useValue: tagServiceMock },
-        provideMockStore({ selectors: [{ selector: selectAllTasks, value: [] }] }),
+        { provide: TaskArchiveService, useValue: taskArchiveMock },
+        provideMockStore({
+          selectors: [
+            { selector: selectAllTasks, value: [] },
+            { selector: selectAllTaskRepeatCfgs, value: [] },
+          ],
+        }),
       ],
     });
     service = TestBed.inject(LocalRestApiTagRoutesService);
@@ -428,6 +461,8 @@ describe('LocalRestApiTagRoutesService', () => {
       expect(errorCode(response)).toBe('TAG_NOT_EMPTY');
       expect(response.body.ok ? undefined : response.body.error.details).toEqual({
         taskCount: 2,
+        archivedTaskCount: 0,
+        repeatCfgCount: 0,
       });
       expectNoWrite();
     });
@@ -443,6 +478,8 @@ describe('LocalRestApiTagRoutesService', () => {
       expect(response.status).toBe(409);
       expect(response.body.ok ? undefined : response.body.error.details).toEqual({
         taskCount: 1,
+        archivedTaskCount: 0,
+        repeatCfgCount: 0,
       });
       expectNoWrite();
     });
@@ -451,6 +488,90 @@ describe('LocalRestApiTagRoutesService', () => {
       tags$.next(
         tags$.value.map((t) => (t.id === 't1' ? { ...t, taskIds: ['gone'] } : t)),
       );
+
+      const response = await handle(request('DELETE', '/tags/t1'));
+
+      expect(response.status).toBe(200);
+      expect(tagServiceMock.deleteTag).toHaveBeenCalledOnceWith('t1');
+    });
+
+    it('refuses a tag whose delete would orphan archived tasks', async () => {
+      taskArchiveMock.load.and.resolveTo(
+        archiveWith(
+          { id: 'a1', tagIds: ['t1'], subTaskIds: ['a1sub'] },
+          { id: 'a1sub', tagIds: ['t1'], parentId: 'a1' },
+          { id: 'a2', tagIds: ['t1'] },
+          { id: 'a3', tagIds: ['t1'], projectId: 'p1' },
+        ),
+      );
+
+      const response = await handle(request('DELETE', '/tags/t1'));
+
+      expect(response.status).toBe(409);
+      expect(errorCode(response)).toBe('TAG_NOT_EMPTY');
+      expect(response.body.ok ? undefined : response.body.error.details).toEqual({
+        taskCount: 0,
+        archivedTaskCount: 2,
+        repeatCfgCount: 0,
+      });
+      expectNoWrite();
+    });
+
+    it('refuses a tag whose delete would orphan repeat configs', async () => {
+      store.overrideSelector(selectAllTaskRepeatCfgs, [
+        repeatCfg('r1', ['t1']),
+        repeatCfg('r2', ['t1'], 'p1'),
+      ]);
+      store.refreshState();
+
+      const response = await handle(request('DELETE', '/tags/t1'));
+
+      expect(response.status).toBe(409);
+      expect(errorCode(response)).toBe('TAG_NOT_EMPTY');
+      expect(response.body.ok ? undefined : response.body.error.details).toEqual({
+        taskCount: 0,
+        archivedTaskCount: 0,
+        repeatCfgCount: 1,
+      });
+      expectNoWrite();
+    });
+
+    it('names everything that is in the way', async () => {
+      store.overrideSelector(selectAllTasks, [createTask('a', ['t1'])]);
+      store.overrideSelector(selectAllTaskRepeatCfgs, [repeatCfg('r1', ['t1'])]);
+      store.refreshState();
+      taskArchiveMock.load.and.resolveTo(archiveWith({ id: 'a1', tagIds: ['t1'] }));
+
+      const response = await handle(request('DELETE', '/tags/t1'));
+
+      const error = response.body.ok ? undefined : response.body.error;
+      expect(error?.details).toEqual({
+        taskCount: 1,
+        archivedTaskCount: 1,
+        repeatCfgCount: 1,
+      });
+      expect(error?.message).toContain('tasks, archived tasks');
+      expect(error?.message).toContain('repeat configs');
+      expectNoWrite();
+    });
+
+    it('ignores archived tasks and repeat configs that keep a project or a tag', async () => {
+      taskArchiveMock.load.and.resolveTo(
+        archiveWith(
+          { id: 'a1', tagIds: ['t1'], projectId: 'p1' },
+          { id: 'a2', tagIds: ['t1', URGENT_TAG.id] },
+          // Orphaned already, or by another tag: not this delete's doing.
+          { id: 'a3', tagIds: [] },
+          { id: 'a4', tagIds: ['other'] },
+        ),
+      );
+      store.overrideSelector(selectAllTaskRepeatCfgs, [
+        repeatCfg('r1', ['t1'], 'p1'),
+        repeatCfg('r2', ['t1', URGENT_TAG.id]),
+        repeatCfg('r3', []),
+        repeatCfg('r4', ['other']),
+      ]);
+      store.refreshState();
 
       const response = await handle(request('DELETE', '/tags/t1'));
 

@@ -15,6 +15,8 @@ import {
   createErrorResponse,
   createSuccessResponse,
 } from '../../core/electron/local-rest-api-response';
+import { TaskArchiveService } from '../archive/task-archive.service';
+import { selectAllTaskRepeatCfgs } from '../task-repeat-cfg/store/task-repeat-cfg.selectors';
 import { selectAllTasks } from '../tasks/store/task.selectors';
 import { TODAY_TAG } from './tag.const';
 import { Tag } from './tag.model';
@@ -30,6 +32,22 @@ interface CreateTagFields extends UpdateTagFields {
 }
 
 const WRITABLE_KEYS: ReadonlySet<string> = new Set(['title', 'icon']);
+
+/** What blocks `DELETE /tags/:id`; any non-zero count does. */
+interface TagDeleteBlockers {
+  /** Tasks and subtasks that carry the tag. */
+  taskCount: number;
+  /** Archived top-level tasks the delete would leave with no project and no tag. */
+  archivedTaskCount: number;
+  /** Repeat configs the delete would leave with no project and no tag. */
+  repeatCfgCount: number;
+}
+
+const BLOCKER_LABELS: Record<keyof TagDeleteBlockers, string> = {
+  taskCount: 'tasks',
+  archivedTaskCount: 'archived tasks with no project and no other tag',
+  repeatCfgCount: 'repeat configs with no project and no other tag',
+};
 
 /**
  * Trims and drops leading '#', which a user types out of habit: the task
@@ -48,6 +66,7 @@ const normalizeTagTitle = (title: string): string =>
 export class LocalRestApiTagRoutesService implements LocalRestApiFeatureRoutes {
   private readonly _tagService = inject(TagService);
   private readonly _store = inject(Store);
+  private readonly _taskArchiveService = inject(TaskArchiveService);
 
   async handle(
     request: LocalRestApiRequestPayload,
@@ -157,24 +176,29 @@ export class LocalRestApiTagRoutesService implements LocalRestApiFeatureRoutes {
       return this._tagNotFound(requestId);
     }
 
-    // The UI's "Delete tag" strips the tag from its tasks, and deletes any
-    // task left with no project and no tag, after a confirm dialog a REST
-    // caller never sees. So a tag with tasks is refused like a non-empty
-    // project; callers untag the tasks first.
-    const taskCount = await this._countTasksWithTag(tagId);
-    if (taskCount > 0) {
+    // The UI's "Delete tag" strips the tag from everything that carries it,
+    // and drops what is left with no project and no tag, after a confirm
+    // dialog a REST caller never sees. So a tag with tasks, or one whose
+    // delete would orphan archived tasks or repeat configs, is refused like a
+    // non-empty project.
+    const counts = await this._getDeleteBlockers(tagId);
+    const blockers = (Object.keys(counts) as (keyof TagDeleteBlockers)[]).filter(
+      (key) => counts[key] > 0,
+    );
+    if (blockers.length > 0) {
+      const what = blockers.map((key) => BLOCKER_LABELS[key]).join(', ');
       return createErrorResponse(
         requestId,
         409,
         'TAG_NOT_EMPTY',
-        `Tag still has ${taskCount} task${taskCount === 1 ? '' : 's'}; remove the tag from them before deleting it`,
-        { taskCount },
+        `Tag still has ${what}; untag, reassign or delete them before deleting the tag`,
+        counts,
       );
     }
 
     // As the UI's "Delete tag" does, this also removes the tag from archived
-    // tasks and repeat configs (deleting those left with no project and no
-    // tag) and deletes the tag's time-tracking data.
+    // tasks and repeat configs that have a project or another tag, and deletes
+    // the tag's time-tracking data.
     this._tagService.deleteTag(tagId);
 
     return createSuccessResponse(requestId, 200, { deleted: true, id: tagId });
@@ -229,10 +253,31 @@ export class LocalRestApiTagRoutesService implements LocalRestApiFeatureRoutes {
   /**
    * Membership comes from `task.tagIds`, subtasks included, as in the delete
    * cascade; `tag.taskIds` only keeps the display order and can lag behind.
+   * Archived subtasks are not counted, since they belong to their parent.
+   * Loads the whole task archive; acceptable for a delete.
    */
-  private async _countTasksWithTag(tagId: string): Promise<number> {
-    const tasks = await firstValueFrom(this._store.select(selectAllTasks));
-    return tasks.filter((task) => task.tagIds.includes(tagId)).length;
+  private async _getDeleteBlockers(tagId: string): Promise<TagDeleteBlockers> {
+    const [tasks, archive, repeatCfgs] = await Promise.all([
+      firstValueFrom(this._store.select(selectAllTasks)),
+      this._taskArchiveService.load(),
+      firstValueFrom(this._store.select(selectAllTaskRepeatCfgs)),
+    ]);
+    const isOrphanedByDelete = (item: {
+      projectId?: string | null;
+      tagIds: string[];
+    }): boolean =>
+      !item.projectId &&
+      item.tagIds.includes(tagId) &&
+      item.tagIds.every((id) => id === tagId);
+
+    return {
+      taskCount: tasks.filter((task) => task.tagIds.includes(tagId)).length,
+      archivedTaskCount: (archive.ids as string[]).filter((id) => {
+        const task = archive.entities[id];
+        return !!task && !task.parentId && isOrphanedByDelete(task);
+      }).length,
+      repeatCfgCount: repeatCfgs.filter(isOrphanedByDelete).length,
+    };
   }
 
   /**
