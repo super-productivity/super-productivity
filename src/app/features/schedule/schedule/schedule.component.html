@@ -35,6 +35,30 @@
     </button>
   </div>
 
+  @if (isWeekView()) {
+    <button
+      mat-icon-button
+      class="time-view-btn"
+      [class.active]="isCalendarWeek()"
+      [attr.aria-pressed]="isCalendarWeek()"
+      (click)="toggleCalendarWeek()"
+      [matTooltip]="
+        (isCalendarWeek()
+          ? T.F.SCHEDULE.CALENDAR_WEEK_ON
+          : T.F.SCHEDULE.CALENDAR_WEEK_OFF
+        ) | translate
+      "
+      [attr.aria-label]="
+        (isCalendarWeek()
+          ? T.F.SCHEDULE.CALENDAR_WEEK_ON
+          : T.F.SCHEDULE.CALENDAR_WEEK_OFF
+        ) | translate
+      "
+    >
+      <mat-icon>date_range</mat-icon>
+    </button>
+  }
+
   @if (showCalFilterBtn()) {
     <button
       mat-icon-button

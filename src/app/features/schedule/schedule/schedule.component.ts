@@ -181,6 +181,16 @@ export class ScheduleComponent {
   isDayView = computed(() => this._currentTimeViewMode() === 'day');
   isWeekView = computed(() => this._currentTimeViewMode() === 'week');
 
+  isCalendarWeek = signal<boolean>(
+    localStorage.getItem(LS.SCHEDULE_IS_CALENDAR_WEEK) === 'true',
+  );
+
+  toggleCalendarWeek(): void {
+    const next = !this.isCalendarWeek();
+    this.isCalendarWeek.set(next);
+    localStorage.setItem(LS.SCHEDULE_IS_CALENDAR_WEEK, String(next));
+  }
+
   // Navigation state - null = viewing today, Date = viewing selected date
   private _selectedDate = signal<Date | null>(null);
 
@@ -254,6 +264,12 @@ export class ScheduleComponent {
       return this.scheduleService.getMonthDaysToShow(
         this.scheduleService.getMonthWeeksToShow(firstDayOfWeek, selectedDate),
         firstDayOfWeek,
+        selectedDate,
+      );
+    }
+    if (selectedView === 'week' && this.isCalendarWeek()) {
+      return this.scheduleService.getCalendarWeekDaysToShow(
+        this.firstDayOfWeek(),
         selectedDate,
       );
     }
@@ -506,7 +522,18 @@ export class ScheduleComponent {
       // Today is the logical day the today view shows, as in goToNextPeriod.
       const todayMidnight = this._dateService.getLogicalTodayDate();
       todayMidnight.setHours(0, 0, 0, 0);
-      if (previousPeriod.getTime() <= todayMidnight.getTime()) {
+      const todayStr = this._todayDateStr();
+      const landsInCurrentCalendarWeek =
+        selectedView === 'week' &&
+        this.isCalendarWeek() &&
+        !!todayStr &&
+        this.scheduleService
+          .getCalendarWeekDaysToShow(this.firstDayOfWeek(), previousPeriod)
+          .includes(todayStr);
+      if (
+        previousPeriod.getTime() <= todayMidnight.getTime() ||
+        landsInCurrentCalendarWeek
+      ) {
         this._selectedDate.set(null);
       } else {
         this._selectedDate.set(previousPeriod);
