@@ -1,4 +1,5 @@
 import { pickNextFocusTask } from './focus-mode-auto-select';
+import { getDbDateStr } from '../../util/get-db-date-str';
 import { Task } from '../tasks/task.model';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -46,7 +47,9 @@ describe('pickNextFocusTask', () => {
     });
 
     it('sorts a date-only due at its day start, before timed dues of that day', () => {
-      const dateOnly = mkTask('dateOnly', { dueDay: '1970-01-11' });
+      // Day string derived from TODAY so the local-midnight key (mirroring
+      // _overdueSortKey) sits before the timed due in every timezone.
+      const dateOnly = mkTask('dateOnly', { dueDay: getDbDateStr(new Date(TODAY)) });
       const timed = todayDue('timed', 60_000);
       expect(pickNextFocusTask('byDueTime', [timed, dateOnly])).toBe(dateOnly);
     });
