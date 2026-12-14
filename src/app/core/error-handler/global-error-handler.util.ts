@@ -273,10 +273,10 @@ export const getGithubErrorUrl = (
   isHideActionsBeforeError = false,
 ): string => {
   return newGithubIssueUrl({
-    user: 'johannesjo',
+    user: 'super-productivity',
     repo: 'super-productivity',
     title: '💥 ' + title,
-    template: 'in_app_bug_report.md',
+    template: 'internal_error_report.yml',
     body: getGithubIssueErrorMarkdown(stackTrace, origErr, isHideActionsBeforeError),
   });
 };

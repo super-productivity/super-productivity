@@ -25,9 +25,9 @@ describe('global-error-handler.util', () => {
       expect(url).toContain('function1');
     });
 
-    it('should use bug report template', () => {
+    it('should use internal error report template', () => {
       const url = getGithubErrorUrl('Error');
-      expect(url).toContain('template=in_app_bug_report.md');
+      expect(url).toContain('template=internal_error_report.yml');
     });
   });
 

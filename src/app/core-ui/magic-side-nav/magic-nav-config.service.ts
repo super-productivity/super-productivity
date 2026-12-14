@@ -11,7 +11,6 @@ import { TourId } from '../../features/shepherd/shepherd-steps.const';
 import { QuickTourService } from '../../features/onboarding/quick-tour.service';
 import { T } from '../../t.const';
 import { LS } from '../../core/persistence/storage-keys.const';
-import { getGithubErrorUrl } from '../../core/error-handler/global-error-handler.util';
 import { DialogPromptComponent } from '../../ui/dialog-prompt/dialog-prompt.component';
 import {
   DialogCreateTagComponent,
@@ -621,7 +620,10 @@ export class MagicNavConfigService {
   }
 
   private _openBugReport(): void {
-    window.open(getGithubErrorUrl('', undefined, true), '_blank');
+    window.open(
+      'https://github.com/super-productivity/super-productivity/issues/new?template=bug_report.yml',
+      '_blank',
+    );
   }
 
   private _startQuickTour(): void {
