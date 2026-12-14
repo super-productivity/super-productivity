@@ -99,7 +99,8 @@ const updateMetainfo = (xml, version, items) => {
     '',
   );
   const restTrimmed = rest.trim() ? `${rest.replace(/\s+$/, '')}\n` : '\n';
-  const replacement = `${indent}${openTag.trimStart()}>${restTrimmed.startsWith('\n') ? '\n' : restTrimmed}${buildDescription(items, indent)}\n${indent}</release>`;
+  const restPrefix = /^\r?\n/.test(restTrimmed) ? restTrimmed : `\n${restTrimmed}`;
+  const replacement = `${indent}${openTag.trimStart()}>${restPrefix}${buildDescription(items, indent)}\n${indent}</release>`;
   return xml.replace(whole, () => replacement);
 };
 
