@@ -1543,7 +1543,7 @@
         },
         "ONEDRIVE": {
           "CLIENT_ID_DESCRIPTION": "Microsoft Entra 앱 등록의 애플리케이션(클라이언트) ID",
-          "INFO_TEXT": "Microsoft 365 인증은 OAuth를 사용합니다. 먼저 클라이언트와 테넌트를 입력한 다음 인증하세요. <strong>자체 Entra 앱 등록을 사용하시나요?</strong> 데스크톱에서는 \"모바일 및 데스크톱 애플리케이션\" 아래에 리디렉션 URI <code>superproductivity://oauth-callback/onedrive</code>를 등록하고, \"퍼블릭 클라이언트 흐름 허용\"을 활성화한 후 <code>Files.ReadWrite.AppFolder</code> 위임 권한을 부여하세요. <a href=\"https://github.com/super-productivity/super-productivity/wiki/2.09-Configure-Sync-Backend\" target=\"_blank\" rel=\"noopener\">OneDrive 설정 가이드</a>를 참조하세요.",
+          "INFO_TEXT": "Microsoft 365 인증은 OAuth를 사용합니다. 먼저 클라이언트와 테넌트를 입력한 다음 인증하세요. <strong>자체 Entra 앱 등록을 사용하시나요?</strong> 데스크톱에서는 \"모바일 및 데스크톱 애플리케이션\" 아래에 리디렉션 URI <code>superproductivity://oauth-callback/onedrive</code>를 등록하고, \"퍼블릭 클라이언트 흐름 허용\"을 활성화한 후 <code>Files.ReadWrite.AppFolder</code> 위임 권한을 부여하세요. <a href=\"https://super-productivity.com/docs/how-to/configure-sync-backend/#onedrive\" target=\"_blank\" rel=\"noopener\">OneDrive 설정 가이드</a>를 참조하세요.",
           "L_CLIENT_ID": "애플리케이션(클라이언트) ID",
           "L_SYNC_FOLDER_PATH": "동기화 폴더 경로",
           "L_TENANT_ID": "테넌트 ID",
@@ -1603,7 +1603,7 @@
         "ERROR_REMOTE_FILE_LOCKED": "원격 동기화 파일이 서버에 의해 잠겨 있습니다. 다음 동기화 시도에서 해결될 수 있습니다.",
         "ERROR_REMOTE_RESPONSE_NOT_SYNC_DATA": "동기화 서버가 동기화 데이터 대신 웹 페이지(예: 로그인, 프록시, 오류 페이지)를 반환했습니다. 원격 데이터는 손상되지 않고 안전할 것입니다. 서버 URL, 자격 증명, 네트워크 상태를 확인한 후 다시 시도하세요. 문제가 계속되면 동기화 설정 → 강제 덮어쓰기에서 원격 데이터를 덮어쓸 수 있습니다.",
         "ERROR_SYNC_VERSION_MISMATCH": "원격 동기화 데이터가 호환되지 않는 형식 버전을 사용합니다. 모든 기기에서 같은 버전의 Super Productivity를 실행하는지 확인하세요.",
-        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "동기화 실패: 서버의 인증서가 이 기기에서 신뢰되지 않거나, 만료되었거나, 서버 주소와 일치하지 않습니다.\n\n자체 서명 인증서나 사설 CA의 경우 Android 설정에서 \"CA 인증서\"를 검색하여 그곳에 설치하세요(\"VPN 및 앱 사용자 인증서\"로 설치하지 마세요). 인증서에는 서버 주소가 주체 대체 이름(Subject Alternative Name)으로 포함되어 있어야 합니다. <a href=\"https://github.com/super-productivity/super-productivity/wiki/2.25-Sync-WebDAV-with-a-Private-Certificate-on-Android\" target=\"_blank\" rel=\"noopener\">단계별 가이드</a>",
+        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "동기화 실패: 서버의 인증서가 이 기기에서 신뢰되지 않거나, 만료되었거나, 서버 주소와 일치하지 않습니다.\n\n자체 서명 인증서나 사설 CA의 경우 Android 설정에서 \"CA 인증서\"를 검색하여 그곳에 설치하세요(\"VPN 및 앱 사용자 인증서\"로 설치하지 마세요). 인증서에는 서버 주소가 주체 대체 이름(Subject Alternative Name)으로 포함되어 있어야 합니다. <a href=\"https://super-productivity.com/docs/how-to/sync-webdav-with-a-private-certificate-on-android/\" target=\"_blank\" rel=\"noopener\">단계별 가이드</a>",
         "WARN_CLIENT_ID_REGENERATED": "동기화 기기 ID가 유효하지 않아 다시 생성되었습니다. 다음 동기화에서 충돌이 발생할 수 있습니다.",
         "ERROR_UNABLE_TO_READ_REMOTE_DATA": "동기화 중 오류. 원격 데이터를 읽을 수 없습니다. 암호화를 활성화했는데 로컬 비밀번호가 원격 데이터를 암호화하는 데 사용된 비밀번호와 일치하지 않을 수 있습니다.",
         "FINISH_DAY_SYNC_ERROR": "하루 마감 중 동기화 오류. 다시 시도하세요.",

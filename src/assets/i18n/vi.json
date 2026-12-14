@@ -1545,7 +1545,7 @@
         },
         "ONEDRIVE": {
           "CLIENT_ID_DESCRIPTION": "ID ứng dụng (máy khách) từ đăng ký ứng dụng Microsoft Entra của bạn",
-          "INFO_TEXT": "Xác thực Microsoft 365 sử dụng OAuth. Trước tiên hãy điền ID máy khách và đối tượng thuê, sau đó xác thực. <strong>Bạn đang dùng đăng ký ứng dụng Entra của riêng mình?</strong> Trên máy tính, hãy đăng ký URI chuyển hướng <code>superproductivity://oauth-callback/onedrive</code> trong \"Mobile and desktop applications\", bật \"Allow public client flows\" và cấp quyền được ủy quyền <code>Files.ReadWrite.AppFolder</code>. Xem <a href=\"https://github.com/super-productivity/super-productivity/wiki/2.09-Configure-Sync-Backend\" target=\"_blank\" rel=\"noopener\">hướng dẫn thiết lập OneDrive</a>.",
+          "INFO_TEXT": "Xác thực Microsoft 365 sử dụng OAuth. Trước tiên hãy điền ID máy khách và đối tượng thuê, sau đó xác thực. <strong>Bạn đang dùng đăng ký ứng dụng Entra của riêng mình?</strong> Trên máy tính, hãy đăng ký URI chuyển hướng <code>superproductivity://oauth-callback/onedrive</code> trong \"Mobile and desktop applications\", bật \"Allow public client flows\" và cấp quyền được ủy quyền <code>Files.ReadWrite.AppFolder</code>. Xem <a href=\"https://super-productivity.com/docs/how-to/configure-sync-backend/#onedrive\" target=\"_blank\" rel=\"noopener\">hướng dẫn thiết lập OneDrive</a>.",
           "L_CLIENT_ID": "ID ứng dụng (máy khách)",
           "L_SYNC_FOLDER_PATH": "Đường dẫn thư mục đồng bộ",
           "L_TENANT_ID": "ID đối tượng thuê",
@@ -1605,7 +1605,7 @@
         "ERROR_REMOTE_FILE_LOCKED": "Tệp từ xa bị khóa.",
         "ERROR_REMOTE_RESPONSE_NOT_SYNC_DATA": "Máy chủ đồng bộ trả về một trang web thay vì dữ liệu đồng bộ của bạn (ví dụ trang đăng nhập, proxy hoặc trang lỗi). Dữ liệu từ xa của bạn nhiều khả năng vẫn nguyên vẹn — hãy kiểm tra URL máy chủ, thông tin đăng nhập và mạng, rồi thử lại. Nếu vấn đề vẫn tiếp diễn, bạn có thể ghi đè dữ liệu từ xa qua Cài đặt đồng bộ → Buộc ghi đè.",
         "ERROR_SYNC_VERSION_MISMATCH": "Không tương thích phiên bản.",
-        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "Đồng bộ thất bại: chứng chỉ của máy chủ không được tin cậy trên thiết bị này, đã hết hạn hoặc không khớp với địa chỉ máy chủ.\n\nVới chứng chỉ tự ký hoặc CA riêng, hãy tìm \"Chứng chỉ CA\" trong Cài đặt Android và cài đặt ở đó (không phải dưới dạng \"Chứng chỉ người dùng ứng dụng và VPN\"). Chứng chỉ phải liệt kê địa chỉ máy chủ làm Subject Alternative Name. <a href=\"https://github.com/super-productivity/super-productivity/wiki/2.25-Sync-WebDAV-with-a-Private-Certificate-on-Android\" target=\"_blank\" rel=\"noopener\">Hướng dẫn từng bước</a>",
+        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "Đồng bộ thất bại: chứng chỉ của máy chủ không được tin cậy trên thiết bị này, đã hết hạn hoặc không khớp với địa chỉ máy chủ.\n\nVới chứng chỉ tự ký hoặc CA riêng, hãy tìm \"Chứng chỉ CA\" trong Cài đặt Android và cài đặt ở đó (không phải dưới dạng \"Chứng chỉ người dùng ứng dụng và VPN\"). Chứng chỉ phải liệt kê địa chỉ máy chủ làm Subject Alternative Name. <a href=\"https://super-productivity.com/docs/how-to/sync-webdav-with-a-private-certificate-on-android/\" target=\"_blank\" rel=\"noopener\">Hướng dẫn từng bước</a>",
         "WARN_CLIENT_ID_REGENERATED": "ID thiết bị đã tạo lại.",
         "ERROR_UNABLE_TO_READ_REMOTE_DATA": "Không đọc được dữ liệu từ xa.",
         "FINISH_DAY_SYNC_ERROR": "Lỗi đồng bộ khi kết thúc ngày.",
