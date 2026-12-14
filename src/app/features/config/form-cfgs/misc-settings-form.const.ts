@@ -131,6 +131,14 @@ export const MISC_SETTINGS_FORM_CFG: ConfigFormSection<MiscConfig> = {
       },
     },
     {
+      key: 'isPinTaskDetailPanel',
+      type: 'checkbox',
+      templateOptions: {
+        label: T.GCF.MISC.IS_PIN_TASK_DETAIL_PANEL,
+        description: T.GCF.MISC.IS_PIN_TASK_DETAIL_PANEL_HINT,
+      },
+    },
+    {
       key: 'isDisableCelebration',
       type: 'checkbox',
       templateOptions: {

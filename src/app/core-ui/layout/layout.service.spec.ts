@@ -520,4 +520,74 @@ describe('LayoutService', () => {
       expect(second.classList.contains('highlight-searched-task')).toBeFalse();
     }));
   });
+
+  describe('Pinned task detail panel', () => {
+    it('should identify work view URLs', () => {
+      expect(service.isWorkViewUrl('/active/tasks')).toBeTrue();
+      expect(service.isWorkViewUrl('/tag/TODAY/tasks')).toBeTrue();
+      expect(service.isWorkViewUrl('/project/p1/tasks')).toBeTrue();
+      expect(service.isWorkViewUrl('/config')).toBeFalse();
+      expect(service.isWorkViewUrl('/schedule')).toBeFalse();
+      expect(service.isWorkViewUrl('/planner')).toBeFalse();
+      expect(service.isWorkViewUrl('/boards/b1')).toBeFalse();
+    });
+
+    it('should default isPinTaskDetailPanel to false', () => {
+      expect(service.isPinTaskDetailPanel()).toBeFalse();
+      expect(service.isTaskDetailPanelPinnedForUrl('/active/tasks')).toBeFalse();
+    });
+
+    it('should pin only on desktop work views when setting is enabled', () => {
+      const storeSpy = jasmine.createSpyObj('Store', ['dispatch', 'pipe', 'select']);
+      const breakpointObserverSpy = jasmine.createSpyObj('BreakpointObserver', [
+        'observe',
+      ]);
+      storeSpy.pipe.and.returnValue(of(true));
+      breakpointObserverSpy.observe.and.returnValue(
+        of({ matches: false, breakpoints: {} }),
+      );
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          LayoutService,
+          { provide: Store, useValue: storeSpy },
+          { provide: BreakpointObserver, useValue: breakpointObserverSpy },
+        ],
+      });
+      const pinnedService = TestBed.inject(LayoutService);
+
+      expect(pinnedService.isPinTaskDetailPanel()).toBeTrue();
+      expect(pinnedService.isTaskDetailPanelPinnedForUrl('/active/tasks')).toBeTrue();
+      expect(pinnedService.isTaskDetailPanelPinnedForUrl('/tag/TODAY/tasks')).toBeTrue();
+      expect(pinnedService.isTaskDetailPanelPinnedForUrl('/project/p1/tasks')).toBeTrue();
+      expect(pinnedService.isTaskDetailPanelPinnedForUrl('/config')).toBeFalse();
+      expect(pinnedService.isTaskDetailPanelPinnedForUrl('/schedule')).toBeFalse();
+    });
+
+    it('should not pin on xs screens even when setting is enabled', () => {
+      const storeSpy = jasmine.createSpyObj('Store', ['dispatch', 'pipe', 'select']);
+      const breakpointObserverSpy = jasmine.createSpyObj('BreakpointObserver', [
+        'observe',
+      ]);
+      storeSpy.pipe.and.returnValue(of(true));
+      breakpointObserverSpy.observe.and.returnValue(
+        of({ matches: true, breakpoints: {} }),
+      );
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          LayoutService,
+          { provide: Store, useValue: storeSpy },
+          { provide: BreakpointObserver, useValue: breakpointObserverSpy },
+        ],
+      });
+      const xsPinnedService = TestBed.inject(LayoutService);
+
+      expect(xsPinnedService.isPinTaskDetailPanel()).toBeTrue();
+      expect(xsPinnedService.isXs()).toBeTrue();
+      expect(xsPinnedService.isTaskDetailPanelPinnedForUrl('/active/tasks')).toBeFalse();
+    });
+  });
 });

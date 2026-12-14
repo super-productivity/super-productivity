@@ -155,7 +155,11 @@ export class RightPanelComponent implements AfterViewInit, OnDestroy {
   readonly isOpen = computed<boolean>(() => {
     // If bottom sheet is open, keep right panel closed for mutual exclusion
     if (this._bottomPanelState.isOpen()) return false;
-    return this._hasPanelContent() && !this._layoutService.isXs();
+    if (this._layoutService.isXs()) return false;
+    return (
+      this._hasPanelContent() ||
+      this._layoutService.isTaskDetailPanelPinnedForUrl(this._currentRoute())
+    );
   });
 
   // Resize functionality

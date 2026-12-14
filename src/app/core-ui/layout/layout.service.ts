@@ -23,6 +23,7 @@ import {
 import { map } from 'rxjs/operators';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { selectMiscConfig } from '../../features/config/store/global-config.reducer';
 
 const XS_BREAKPOINT = 600;
 const XXXS_BREAKPOINT = 398;
@@ -106,9 +107,21 @@ export class LayoutService {
     return this.isXs();
   });
 
-  // private _isWorkViewUrl(url: string): boolean {
-  //   return url.includes('/active/') || url.includes('/tag/') || url.includes('/project/');
-  // }
+  readonly isPinTaskDetailPanel = toSignal(
+    this._store$.pipe(
+      select(selectMiscConfig),
+      map((misc) => !!misc?.isPinTaskDetailPanel),
+    ),
+    { initialValue: false },
+  );
+
+  isWorkViewUrl(url: string): boolean {
+    return url.includes('/active/') || url.includes('/tag/') || url.includes('/project/');
+  }
+
+  isTaskDetailPanelPinnedForUrl(url: string): boolean {
+    return this.isPinTaskDetailPanel() && !this.isXs() && this.isWorkViewUrl(url);
+  }
 
   readonly isShowNotes = toSignal(this._store$.pipe(select(selectIsShowNotes)), {
     initialValue: false,

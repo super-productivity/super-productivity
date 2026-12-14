@@ -1862,7 +1862,8 @@
         "SUB_TASKS_EMPTY": "Subtasks",
         "TIME": "Duration",
         "TITLE_PLACEHOLDER": "Enter a title",
-        "OPEN_IN_FULLSCREEN": "Open in fullscreen"
+        "OPEN_IN_FULLSCREEN": "Open in fullscreen",
+        "SELECT_TASK_TO_VIEW_DETAILS": "Select a task to view details"
       },
       "B": {
         "ADD_ALL_TO_TODAY": "Add all to today",
@@ -2983,6 +2984,8 @@
       "IS_USE_CUSTOM_WINDOW_TITLE_BAR_HINT": "Requires restart to take effect.",
       "IS_VERTICAL_ACTION_BAR": "Vertical action bar on the side (experimental)",
       "IS_VERTICAL_ACTION_BAR_HINT": "Moves the header action buttons into a vertical strip on the right edge of the window. Desktop only.",
+      "IS_PIN_TASK_DETAIL_PANEL": "Keep task detail panel open in work views",
+      "IS_PIN_TASK_DETAIL_PANEL_HINT": "Pins the task detail panel open on desktop work views across view switches and app restarts.",
       "START_OF_NEXT_DAY": "Start time of the next day",
       "START_OF_NEXT_DAY_HINT": "The time when your day starts (Format: HH:mm, e.g. 02:30)",
       "THEME": "Theme",
