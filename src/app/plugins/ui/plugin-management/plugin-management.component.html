@@ -1,22 +1,70 @@
+<mat-form-field
+  class="plugin-search"
+  appearance="outline"
+  subscriptSizing="dynamic"
+>
+  <mat-icon matPrefix>search</mat-icon>
+  <input
+    matInput
+    type="search"
+    [value]="searchQuery()"
+    (input)="onSearchInput($event)"
+    [placeholder]="T.PLUGINS.SEARCH_PLACEHOLDER | translate"
+    [attr.aria-label]="T.PLUGINS.SEARCH_PLACEHOLDER | translate"
+  />
+  @if (searchQuery()) {
+    <button
+      mat-icon-button
+      matSuffix
+      type="button"
+      (click)="clearSearch()"
+      [attr.aria-label]="T.G.CLEAR | translate"
+    >
+      <mat-icon>clear</mat-icon>
+    </button>
+  }
+</mat-form-field>
+
 <mat-tab-group
   class="plugin-tabs"
   [(selectedIndex)]="selectedTabIndex"
   [mat-stretch-tabs]="false"
   animationDuration="0ms"
 >
-  <mat-tab [label]="T.PLUGINS.TAB_FEATURES | translate">
+  <mat-tab
+    [label]="
+      isSearching()
+        ? (T.PLUGINS.TAB_FEATURES | translate) + ' (' + featurePlugins().length + ')'
+        : (T.PLUGINS.TAB_FEATURES | translate)
+    "
+  >
     <ng-container
       *ngTemplateOutlet="builtInPluginList; context: { $implicit: featurePlugins() }"
     ></ng-container>
   </mat-tab>
 
-  <mat-tab [label]="T.PLUGINS.GROUP_INTEGRATIONS | translate">
+  <mat-tab
+    [label]="
+      isSearching()
+        ? (T.PLUGINS.GROUP_INTEGRATIONS | translate) +
+          ' (' +
+          integrationPlugins().length +
+          ')'
+        : (T.PLUGINS.GROUP_INTEGRATIONS | translate)
+    "
+  >
     <ng-container
       *ngTemplateOutlet="builtInPluginList; context: { $implicit: integrationPlugins() }"
     ></ng-container>
   </mat-tab>
 
-  <mat-tab [label]="T.PLUGINS.TAB_COMMUNITY | translate">
+  <mat-tab
+    [label]="
+      isSearching()
+        ? (T.PLUGINS.TAB_COMMUNITY | translate) + ' (' + communityMatchCount() + ')'
+        : (T.PLUGINS.TAB_COMMUNITY | translate)
+    "
+  >
     <!-- The warning takes the free width; the buttons wrap below it when it runs out. -->
     <div class="community-header">
       <p class="community-warning">{{ T.PLUGINS.COMMUNITY_WARNING | translate }}</p>
@@ -73,74 +121,81 @@
     }
 
     <h3 class="group-title">{{ T.PLUGINS.COMMUNITY_PLUGINS | translate }}</h3>
-    <div class="community-plugins-list">
-      @for (row of communityPluginRows(); track row.plugin.name) {
-        @let plugin = row.plugin;
-        <div class="community-plugin-item">
-          <h4 class="plugin-name">
-            <a
-              [href]="plugin.url"
-              target="_blank"
-              >{{ plugin.name }}</a
-            >
-          </h4>
-          <p class="plugin-author">
-            @if (plugin.authorUrl) {
+    @if (communityPluginRows().length > 0) {
+      <div class="community-plugins-list">
+        @for (row of communityPluginRows(); track row.plugin.name) {
+          @let plugin = row.plugin;
+          <div class="community-plugin-item">
+            <h4 class="plugin-name">
               <a
-                [href]="plugin.authorUrl"
+                [href]="plugin.url"
                 target="_blank"
-                >{{ T.PLUGINS.AUTHORED_BY | translate: { author: plugin.author } }}</a
+                >{{ plugin.name }}</a
               >
-            } @else {
-              <span>{{
-                T.PLUGINS.AUTHORED_BY | translate: { author: plugin.author }
-              }}</span>
-            }
-          </p>
-          <p class="plugin-desc">{{ plugin.shortDescription }}</p>
-          @if (row.status === 'installed') {
-            <p class="community-plugin-action community-plugin-status">
-              <mat-icon>check</mat-icon>
-              {{ T.PLUGINS.COMMUNITY_INSTALLED | translate }}
+            </h4>
+            <p class="plugin-author">
+              @if (plugin.authorUrl) {
+                <a
+                  [href]="plugin.authorUrl"
+                  target="_blank"
+                  >{{ T.PLUGINS.AUTHORED_BY | translate: { author: plugin.author } }}</a
+                >
+              } @else {
+                <span>{{
+                  T.PLUGINS.AUTHORED_BY | translate: { author: plugin.author }
+                }}</span>
+              }
             </p>
-          } @else if (plugin.release && !isInAppInstall) {
-            <div class="community-plugin-action">
-              <a
-                mat-stroked-button
-                color="primary"
-                [href]="plugin.release.downloadUrl"
-                target="_blank"
-              >
-                <mat-icon>download</mat-icon>
-                {{
-                  T.PLUGINS.COMMUNITY_DOWNLOAD
-                    | translate: { version: plugin.release.version }
-                }}
-              </a>
-            </div>
-          } @else if (plugin.release) {
-            <div class="community-plugin-action">
-              <button
-                mat-stroked-button
-                color="primary"
-                (click)="installCommunityPlugin(plugin)"
-                [disabled]="isUploading()"
-              >
-                <mat-icon>{{
-                  row.status === 'updateAvailable' ? 'update' : 'download'
-                }}</mat-icon>
-                {{
-                  (row.status === 'updateAvailable'
-                    ? T.PLUGINS.COMMUNITY_UPDATE
-                    : T.PLUGINS.COMMUNITY_INSTALL
-                  ) | translate: { version: plugin.release.version }
-                }}
-              </button>
-            </div>
-          }
-        </div>
-      }
-    </div>
+            <p class="plugin-desc">{{ plugin.shortDescription }}</p>
+            @if (row.status === 'installed') {
+              <p class="community-plugin-action community-plugin-status">
+                <mat-icon>check</mat-icon>
+                {{ T.PLUGINS.COMMUNITY_INSTALLED | translate }}
+              </p>
+            } @else if (plugin.release && !isInAppInstall) {
+              <div class="community-plugin-action">
+                <a
+                  mat-stroked-button
+                  color="primary"
+                  [href]="plugin.release.downloadUrl"
+                  target="_blank"
+                >
+                  <mat-icon>download</mat-icon>
+                  {{
+                    T.PLUGINS.COMMUNITY_DOWNLOAD
+                      | translate: { version: plugin.release.version }
+                  }}
+                </a>
+              </div>
+            } @else if (plugin.release) {
+              <div class="community-plugin-action">
+                <button
+                  mat-stroked-button
+                  color="primary"
+                  (click)="installCommunityPlugin(plugin)"
+                  [disabled]="isUploading()"
+                >
+                  <mat-icon>{{
+                    row.status === 'updateAvailable' ? 'update' : 'download'
+                  }}</mat-icon>
+                  {{
+                    (row.status === 'updateAvailable'
+                      ? T.PLUGINS.COMMUNITY_UPDATE
+                      : T.PLUGINS.COMMUNITY_INSTALL
+                    ) | translate: { version: plugin.release.version }
+                  }}
+                </button>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    } @else if (isSearching()) {
+      <div class="empty-state">
+        <mat-icon>search_off</mat-icon>
+        <p>{{ T.PLUGINS.SEARCH_NO_RESULTS | translate }}</p>
+      </div>
+    }
 
     <div class="community-build-own">
       <p>
@@ -185,8 +240,13 @@
     ></ng-container>
   } @else {
     <div class="empty-state">
-      <mat-icon>extension_off</mat-icon>
-      <p>{{ T.PS.NO_PLUGINS_INSTALLED | translate }}</p>
+      <mat-icon>{{ isSearching() ? 'search_off' : 'extension_off' }}</mat-icon>
+      <p>
+        {{
+          (isSearching() ? T.PLUGINS.SEARCH_NO_RESULTS : T.PS.NO_PLUGINS_INSTALLED)
+            | translate
+        }}
+      </p>
     </div>
   }
 </ng-template>
