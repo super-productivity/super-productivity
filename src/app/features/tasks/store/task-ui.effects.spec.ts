@@ -713,4 +713,153 @@ describe('TaskUiEffects', () => {
       });
     });
   });
+
+  describe('taskDoneSnack$', () => {
+    let store: MockStore;
+    let isBulkFeedbackSuppressed: boolean;
+
+    beforeEach(() => {
+      isBulkFeedbackSuppressed = false;
+      actions$ = new Subject<Action>();
+      snackServiceMock = jasmine.createSpyObj('SnackService', ['open']);
+      taskServiceMock = jasmine.createSpyObj('TaskService', [
+        'setSelectedId',
+        'setUnDone',
+      ]);
+      navigateToTaskServiceMock = jasmine.createSpyObj('NavigateToTaskService', [
+        'navigate',
+      ]);
+      layoutServiceMock = jasmine.createSpyObj('LayoutService', ['hideAddTaskBar']);
+
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: TaskMultiSelectService,
+            useValue: { isBulkFeedbackSuppressed: () => isBulkFeedbackSuppressed },
+          },
+          TaskUiEffects,
+          { provide: LOCAL_ACTIONS, useValue: actions$ },
+          provideMockStore({
+            initialState: {},
+            selectors: [
+              {
+                selector: selectTaskEntities,
+                value: {
+                  task123: createMockTask({
+                    id: 'task123',
+                    title: 'Buy milk',
+                    isDone: true,
+                    doneOn: 1000,
+                  }),
+                  wontDo1: createMockTask({
+                    id: 'wontDo1',
+                    title: 'Skipped task',
+                    isDone: true,
+                    doneOn: 1000,
+                    wontDoOn: 1000,
+                  }),
+                },
+              },
+            ],
+          }),
+          { provide: SnackService, useValue: snackServiceMock },
+          { provide: TaskService, useValue: taskServiceMock },
+          { provide: NavigateToTaskService, useValue: navigateToTaskServiceMock },
+          { provide: LayoutService, useValue: layoutServiceMock },
+          { provide: WorkContextService, useValue: { mainListTaskIds$: of([]) } },
+          {
+            provide: NotifyService,
+            useValue: jasmine.createSpyObj('NotifyService', ['notify']),
+          },
+          {
+            provide: BannerService,
+            useValue: jasmine.createSpyObj('BannerService', ['open', 'dismiss']),
+          },
+          {
+            provide: GlobalConfigService,
+            useValue: { sound$: of({ doneSound: null }) },
+          },
+          { provide: Router, useValue: jasmine.createSpyObj('Router', ['navigate']) },
+        ],
+      });
+
+      effects = TestBed.inject(TaskUiEffects);
+      store = TestBed.inject(MockStore);
+      expect(store).toBeTruthy();
+    });
+
+    it('should show undo snack and call setUnDone when Undo is clicked', () => {
+      const sub = effects.taskDoneSnack$.subscribe();
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'task123', changes: { isDone: true } },
+        }),
+      );
+
+      expect(snackServiceMock.open).toHaveBeenCalledTimes(1);
+      const snackParams = snackServiceMock.open.calls.mostRecent().args[0] as SnackParams;
+      expect(snackParams.type).toBe('SUCCESS');
+      expect(snackParams.msg).toBe(T.F.TASK.S.TASK_DONE);
+      expect(snackParams.translateParams).toEqual({ title: 'Buy milk' });
+      expect(snackParams.actionStr).toBe(T.G.UNDO);
+
+      snackParams.actionFn!();
+      expect(taskServiceMock.setUnDone).toHaveBeenCalledWith('task123');
+      sub.unsubscribe();
+    });
+
+    it('should NOT show snack when isDone is false or omitted', () => {
+      const sub = effects.taskDoneSnack$.subscribe();
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'task123', changes: { isDone: false } },
+        }),
+      );
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'task123', changes: { title: 'Renamed' } },
+        }),
+      );
+
+      expect(snackServiceMock.open).not.toHaveBeenCalled();
+      sub.unsubscribe();
+    });
+
+    it('should NOT show snack when bulk feedback is suppressed', () => {
+      isBulkFeedbackSuppressed = true;
+      const sub = effects.taskDoneSnack$.subscribe();
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'task123', changes: { isDone: true } },
+        }),
+      );
+
+      expect(snackServiceMock.open).not.toHaveBeenCalled();
+      sub.unsubscribe();
+    });
+
+    it('should NOT show snack for a wont-do task', () => {
+      const sub = effects.taskDoneSnack$.subscribe();
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'wontDo1', changes: { isDone: true } },
+        }),
+      );
+
+      expect(snackServiceMock.open).not.toHaveBeenCalled();
+      sub.unsubscribe();
+    });
+
+    it('should NOT show snack when task entity is missing from store', () => {
+      const sub = effects.taskDoneSnack$.subscribe();
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'missing-task', changes: { isDone: true } },
+        }),
+      );
+
+      expect(snackServiceMock.open).not.toHaveBeenCalled();
+      sub.unsubscribe();
+    });
+  });
 });

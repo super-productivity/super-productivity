@@ -246,6 +246,29 @@ export class TaskUiEffects {
     { dispatch: false },
   );
 
+  taskDoneSnack$ = createEffect(
+    () =>
+      this._actions$.pipe(
+        ofType(TaskSharedActions.updateTask),
+        filter(({ task: { changes } }) => changes.isDone === true),
+        // A bulk "mark done" shows one summary snack instead of one per task.
+        filter(() => !this._taskMultiSelectService.isBulkFeedbackSuppressed()),
+        withLatestFrom(this._store$.select(selectTaskEntities)),
+        map(([{ task }, entities]) => entities[task.id as string]),
+        filter((doneTask): doneTask is Task => !!doneTask && !isWontDoTask(doneTask)),
+        tap((doneTask) => {
+          this._snackService.open({
+            type: 'SUCCESS',
+            msg: T.F.TASK.S.TASK_DONE,
+            translateParams: { title: truncate(doneTask.title) },
+            actionStr: T.G.UNDO,
+            actionFn: () => this._taskService.setUnDone(doneTask.id),
+          });
+        }),
+      ),
+    { dispatch: false },
+  );
+
   goToProjectSnack$ = createEffect(
     () =>
       this._actions$.pipe(
