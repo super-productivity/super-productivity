@@ -73,6 +73,39 @@ test('fills self-closing description and self-closing release', () => {
   assert.match(updateMetainfo('  <release version="v1" date="d"/>', 'v1', items), /<li>/);
 });
 
+test('keeps sibling elements inside formatted <release>', () => {
+  const xml = [
+    '  <releases>',
+    '    <release version="v1.0.0" date="2026-01-01">',
+    '      <url type="details">https://github.com/super-productivity/super-productivity/releases/tag/v1.0.0</url>',
+    '      <description/>',
+    '      <artifacts>',
+    '        <artifact type="binary"/>',
+    '      </artifacts>',
+    '    </release>',
+    '  </releases>',
+  ].join('\n');
+  const out = updateMetainfo(xml, 'v1.0.0', items);
+  assert.match(
+    out,
+    /<url type="details">https:\/\/github\.com\/super-productivity\/super-productivity\/releases\/tag\/v1\.0\.0<\/url>/,
+  );
+  assert.match(out, /<artifacts>\n\s+<artifact type="binary"\/>\n\s+<\/artifacts>/);
+  assert.match(out, /<li>A &amp; &lt;B&gt;<\/li>/);
+  assert.strictEqual((out.match(/<description/g) || []).length, 1);
+
+  const withoutDesc = [
+    '  <releases>',
+    '    <release version="v1.0.0" date="2026-01-01">',
+    '      <url type="details">https://example.com</url>',
+    '    </release>',
+    '  </releases>',
+  ].join('\n');
+  const outNoDesc = updateMetainfo(withoutDesc, 'v1.0.0', items);
+  assert.match(outNoDesc, /<url type="details">https:\/\/example\.com<\/url>/);
+  assert.match(outNoDesc, /<li>A &amp; &lt;B&gt;<\/li>/);
+});
+
 test('keeps an already filled description', () => {
   const xml = '<release version="v1"><description><p>hand</p></description></release>';
   assert.strictEqual(updateMetainfo(xml, 'v1', items), null);
