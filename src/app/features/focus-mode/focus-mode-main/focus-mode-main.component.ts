@@ -53,6 +53,10 @@ import { SimpleCounterButtonComponent } from '../../simple-counter/simple-counte
 import { TaskAttachmentListComponent } from '../../tasks/task-attachment/task-attachment-list/task-attachment-list.component';
 import { slideInOutFromBottomAni } from '../../../ui/animations/slide-in-out-from-bottom.ani';
 import { FocusModeService } from '../focus-mode.service';
+import { pickNextFocusTask } from '../focus-mode-auto-select';
+import { FocusModeAutoSelectTask } from '../../config/global-config.model';
+import { selectAutoSelectTaskCandidates } from '../../work-context/store/work-context.selectors';
+import { Task } from '../../tasks/task.model';
 import { FocusModeLayoutComponent } from '../focus-mode-layout/focus-mode-layout.component';
 import { FocusClockFaceComponent } from '../focus-clock-face/focus-clock-face.component';
 import { FocusModeTaskRowComponent } from '../focus-mode-task-row/focus-mode-task-row.component';
@@ -182,6 +186,14 @@ export class FocusModeMainComponent {
     toObservable(this._pendingTaskId).pipe(
       switchMap((id) => (id ? this.taskService.getByIdLive$(id) : of(null))),
     ),
+  );
+
+  // Tasks the auto-select ranking may pick from: undone overdue + today's
+  // undone top-level tasks. Only consulted while the overlay is open; the
+  // store does the subscription work.
+  private readonly _autoSelectCandidates = toSignal(
+    this._store.select(selectAutoSelectTaskCandidates),
+    { initialValue: [] as Task[] },
   );
 
   readonly displayedTask = computed(() => {
@@ -377,6 +389,31 @@ export class FocusModeMainComponent {
       .pipe(debounceTime(400), takeUntilDestroyed())
       .subscribe((duration) => this._persistPomodoroDuration(duration));
 
+    // Auto-select: when the setup screen is shown without a task, stage the
+    // next due task (ranked per config); auto-starts the session instead when
+    // configured. Staging is local (pending task + dispatched session start
+    // via tryStartSessionForTask) — no reducer or sync surface is touched.
+    effect(() => {
+      if (!this._isPreparation()) return;
+      if (this.isTaskSelectorOpen()) return;
+      if (this.displayedTask()) return;
+      if (
+        this.focusModeService.isSessionRunning() ||
+        this.focusModeService.isBreakActive()
+      ) {
+        return;
+      }
+      const next = this._nextAutoSelectTask();
+      if (!next) return;
+      if (
+        this.focusModeConfig()?.isAutoStartOnFocusOpen &&
+        this.focusModeService.tryStartSessionForTask(next)
+      ) {
+        return;
+      }
+      this._pendingTaskId.set(next.id);
+    });
+
     // Closing the overlay (Escape, close button, Android back) destroys this
     // component. If that happens mid-launch, the user has already pressed
     // Start, so start the session now instead of silently dropping it.
@@ -455,13 +492,33 @@ export class FocusModeMainComponent {
       );
     }
 
+    const nextTask = this._nextAutoSelectTask();
+
     if (isSessionInProgress) {
-      this.openTaskSelector();
+      if (nextTask) {
+        // The timer keeps running; hand it to the next ranked task, exactly
+        // like picking one in the open task selector would.
+        this.switchToTask(nextTask.id);
+      } else {
+        this.openTaskSelector();
+      }
     } else {
-      this._pendingTaskId.set(null);
+      this._pendingTaskId.set(nextTask?.id ?? null);
       this._store.dispatch(selectFocusTask());
-      this.openTaskSelector();
+      if (!nextTask) {
+        this.openTaskSelector();
+      }
     }
+  }
+
+  /** The ranked next task for the current auto-select setting, null when off/empty. */
+  private _nextAutoSelectTask(): Task | null {
+    const criterion: FocusModeAutoSelectTask =
+      this.focusModeConfig()?.autoSelectNextTask ?? 'off';
+    if (criterion === 'off') {
+      return null;
+    }
+    return pickNextFocusTask(criterion, this._autoSelectCandidates());
   }
 
   trackById(_i: number, item: SimpleCounter): string {

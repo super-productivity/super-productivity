@@ -14,6 +14,7 @@ import { SimpleCounterService } from '../../simple-counter/simple-counter.servic
 import { FocusModeService } from '../focus-mode.service';
 import { FocusMainUIState, FocusModeMode } from '../focus-mode.model';
 import { TaskCopy } from '../../tasks/task.model';
+import { selectAutoSelectTaskCandidates } from '../../work-context/store/work-context.selectors';
 import { SimpleCounter } from '../../simple-counter/simple-counter.model';
 import * as actions from '../store/focus-mode.actions';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
@@ -1210,6 +1211,7 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
   let focusModeConfigSignal: WritableSignal<any>;
   let mainStateSignal: WritableSignal<FocusMainUIState>;
   let isSessionPausedSignal: WritableSignal<boolean>;
+  let candidatesSubject$: BehaviorSubject<TaskCopy[]>;
 
   const mockTask: TaskCopy = {
     id: 'task-1',
@@ -1245,7 +1247,12 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       'select',
       'selectSignal',
     ]);
-    storeSpy.select.and.returnValue(of([]));
+    // The auto-select candidate pool is a live subject: the component
+    // subscribes once at construction, so it must exist before creation.
+    candidatesSubject$ = new BehaviorSubject<TaskCopy[]>([]);
+    storeSpy.select.and.callFake((selector: unknown) =>
+      selector === selectAutoSelectTaskCandidates ? candidatesSubject$ : of([]),
+    );
     storeSpy.selectSignal.and.returnValue(signal(null));
 
     const globalConfigServiceSpy = jasmine.createSpyObj('GlobalConfigService', [], {
@@ -1304,6 +1311,9 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       focusModeConfig: focusModeConfigSignal,
       pomodoroConfig: signal(undefined),
       isInOvertime: signal(false),
+      tryStartSessionForTask: jasmine
+        .createSpy('tryStartSessionForTask')
+        .and.returnValue(false),
     };
 
     await TestBed.configureTestingModule({
@@ -1604,6 +1614,68 @@ describe('FocusModeMainComponent - sync with tracking (issue #6009)', () => {
       expect(mockStore.dispatch).not.toHaveBeenCalledWith(
         jasmine.objectContaining({ type: actions.startFocusSession.type }),
       );
+      expect(component.isTaskSelectorOpen()).toBe(true);
+    });
+  });
+
+  describe('auto-select next task', () => {
+    const dueTask: TaskCopy = { ...mockTask, id: 'due-task', title: 'Due Task' };
+
+    beforeEach(() => {
+      // Nothing tracked on the setup screen; the staged task resolves live.
+      currentTaskSubject.next(null);
+      mockTaskService.getByIdLive$.and.returnValue(of(dueTask));
+      candidatesSubject$.next([dueTask]);
+    });
+
+    it('stages the next due task on the setup screen and waits for the start button', () => {
+      focusModeConfigSignal.set({ autoSelectNextTask: 'byDueTime' });
+      fixture.detectChanges();
+
+      expect(component.displayedTask()).toBe(dueTask);
+      expect(component.isPlayButtonDisabled()).toBe(false);
+      expect(mockTaskService.setCurrentId).not.toHaveBeenCalled();
+    });
+
+    it('auto-starts the session on the picked task when isAutoStartOnFocusOpen is set', () => {
+      const service = TestBed.inject(FocusModeService) as unknown as {
+        tryStartSessionForTask: jasmine.Spy;
+      };
+      service.tryStartSessionForTask.and.returnValue(true);
+      focusModeConfigSignal.set({
+        autoSelectNextTask: 'byDueTime',
+        isAutoStartOnFocusOpen: true,
+      });
+      fixture.detectChanges();
+
+      expect(service.tryStartSessionForTask).toHaveBeenCalledWith(
+        jasmine.objectContaining({ id: 'due-task' }),
+      );
+      expect(component.displayedTask()).toBe(null);
+    });
+
+    it('hands a still-running session to the next due task after completing the current one', () => {
+      mainStateSignal.set(FocusMainUIState.InProgress);
+      currentTaskSubject.next(mockTask);
+      focusModeConfigSignal.set({ autoSelectNextTask: 'byDueTime' });
+      fixture.detectChanges();
+      mockStore.dispatch.calls.reset();
+
+      component.finishCurrentTask();
+
+      expect(mockTaskService.setCurrentId).toHaveBeenCalledOnceWith('due-task');
+      expect(component.isTaskSelectorOpen()).toBe(false);
+    });
+
+    it('falls back to the task selector when auto-select is on but nothing is due', () => {
+      mainStateSignal.set(FocusMainUIState.InProgress);
+      currentTaskSubject.next(mockTask);
+      focusModeConfigSignal.set({ autoSelectNextTask: 'byDueTime' });
+      fixture.detectChanges();
+      candidatesSubject$.next([]);
+      component.finishCurrentTask();
+
+      expect(mockTaskService.setCurrentId).not.toHaveBeenCalled();
       expect(component.isTaskSelectorOpen()).toBe(true);
     });
   });

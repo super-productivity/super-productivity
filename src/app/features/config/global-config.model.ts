@@ -336,6 +336,13 @@ export type DominaModeConfig = Readonly<{
 
 export type FocusModeConfig = Readonly<{
   /**
+   * Which criterion ranks the task that focus mode picks automatically when a
+   * session needs one and nothing suitable is tracked: the next undone task
+   * due today, or the highest priority among those. Optional: older on-disk
+   * configs lack it; readers fall back to 'off'.
+   */
+  autoSelectNextTask?: 'off' | 'byDueTime' | 'byPriority';
+  /**
    * @deprecated Replaced by the opt-in `isShowPreparation`. The full-screen
    * preparation countdown is now off by default; pressing start plays a brief
    * inline rocket launch instead. Kept (still written with its default) so older
@@ -373,7 +380,16 @@ export type FocusModeConfig = Readonly<{
   isStartInBackground?: boolean;
   /** Note: Controls Pomodoro overtime only (keeps timer running until manually ended) */
   isManualBreakStart?: boolean;
+  /**
+   * Only applies to auto-selected tasks: opening focus mode also starts the
+   * session on the picked task right away instead of waiting for the start
+   * button. Needs `autoSelectNextTask` to be set.
+   */
+  isAutoStartOnFocusOpen?: boolean;
 }>;
+
+/** The criteria for focus-mode auto task selection, exported for the picker. */
+export type FocusModeAutoSelectTask = NonNullable<FocusModeConfig['autoSelectNextTask']>;
 
 export type TaskWidgetConfig = Readonly<{
   isEnabled?: boolean;
