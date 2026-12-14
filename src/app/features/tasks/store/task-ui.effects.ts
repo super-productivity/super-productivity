@@ -3,6 +3,10 @@ import { createEffect, ofType } from '@ngrx/effects';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { getLastDeletePayload } from '../../../root-store/meta/undo-task-delete.meta-reducer';
+import {
+  getAutoCompletedTriggerSubTaskId,
+  wasTaskNewlyCompleted,
+} from '../../../root-store/meta/undo-task-done.meta-reducer';
 import { select, Store } from '@ngrx/store';
 import {
   concatMap,
@@ -250,19 +254,43 @@ export class TaskUiEffects {
     () =>
       this._actions$.pipe(
         ofType(TaskSharedActions.updateTask),
-        filter(({ task: { changes } }) => changes.isDone === true),
+        filter((action) => action.task.changes.isDone === true),
+        // Only fire on a genuine false -> true transition captured before reducers ran.
+        filter((action) => wasTaskNewlyCompleted(action)),
         // A bulk "mark done" shows one summary snack instead of one per task.
         filter(() => !this._taskMultiSelectService.isBulkFeedbackSuppressed()),
         withLatestFrom(this._store$.select(selectTaskEntities)),
-        map(([{ task }, entities]) => entities[task.id as string]),
-        filter((doneTask): doneTask is Task => !!doneTask && !isWontDoTask(doneTask)),
-        tap((doneTask) => {
+        map(([action, entities]) => ({
+          action,
+          doneTask: entities[action.task.id as string],
+        })),
+        filter(
+          (entry): entry is { action: typeof entry.action; doneTask: Task } =>
+            !!entry.doneTask && !isWontDoTask(entry.doneTask),
+        ),
+        tap(({ action, doneTask }) => {
+          const triggerSubTaskId = getAutoCompletedTriggerSubTaskId(action);
+          const taskIdsToRestore = triggerSubTaskId
+            ? [doneTask.id, triggerSubTaskId]
+            : [doneTask.id];
+
           this._snackService.open({
             type: 'SUCCESS',
             msg: T.F.TASK.S.TASK_DONE,
             translateParams: { title: truncate(doneTask.title) },
             actionStr: T.G.UNDO,
-            actionFn: () => this._taskService.setUnDone(doneTask.id),
+            actionFn: () => {
+              this._store$
+                .select(selectTaskEntities)
+                .pipe(first())
+                .subscribe((entities) => {
+                  for (const id of taskIdsToRestore) {
+                    if (entities[id]?.isDone) {
+                      this._taskService.setUnDone(id);
+                    }
+                  }
+                });
+            },
           });
         }),
       ),

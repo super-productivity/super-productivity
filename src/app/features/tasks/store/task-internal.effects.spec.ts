@@ -4,6 +4,7 @@ import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { TaskInternalEffects } from './task-internal.effects';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
+import { getAutoCompletedTriggerSubTaskId } from '../../../root-store/meta/undo-task-done.meta-reducer';
 import { setCurrentTask, toggleStart, unsetCurrentTask } from './task.actions';
 import { selectTaskFeatureState } from './task.selectors';
 import {
@@ -366,6 +367,7 @@ describe('TaskInternalEffects', () => {
         expect(action.type).toBe(TaskSharedActions.updateTask.type);
         expect((action as any).task.id).toBe('parent');
         expect((action as any).task.changes.isDone).toBe(true);
+        expect(getAutoCompletedTriggerSubTaskId(action)).toBe('sub2');
         done();
       });
 

@@ -6,6 +6,7 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { TaskService } from '../task.service';
 import { SnackService } from '../../../core/snack/snack.service';
 import { SnackParams } from '../../../core/snack/snack.model';
+import { truncate } from '../../../util/truncate';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { NavigateToTaskService } from '../../../core-ui/navigate-to-task/navigate-to-task.service';
 import { NotifyService } from '../../../core/notify/notify.service';
@@ -13,6 +14,10 @@ import { BannerService } from '../../../core/banner/banner.service';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { Router } from '@angular/router';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
+import {
+  markAutoCompletedParentAction,
+  markTaskNewlyCompletedForTest,
+} from '../../../root-store/meta/undo-task-done.meta-reducer';
 import { T } from '../../../t.const';
 import { Task, TaskWithSubTasks } from '../task.model';
 import { WorkContextType } from '../../work-context/work-context.model';
@@ -718,6 +723,21 @@ describe('TaskUiEffects', () => {
     let store: MockStore;
     let isBulkFeedbackSuppressed: boolean;
 
+    const dispatchNewlyCompleted = (
+      id: string,
+      triggerSubTaskId?: string,
+    ): ReturnType<typeof TaskSharedActions.updateTask> => {
+      const action = TaskSharedActions.updateTask({
+        task: { id, changes: { isDone: true } },
+      });
+      markTaskNewlyCompletedForTest(action);
+      if (triggerSubTaskId) {
+        markAutoCompletedParentAction(action, triggerSubTaskId);
+      }
+      actions$.next(action);
+      return action;
+    };
+
     beforeEach(() => {
       isBulkFeedbackSuppressed = false;
       actions$ = new Subject<Action>();
@@ -748,6 +768,34 @@ describe('TaskUiEffects', () => {
                   task123: createMockTask({
                     id: 'task123',
                     title: 'Buy milk',
+                    isDone: true,
+                    doneOn: 1000,
+                  }),
+                  longTask: createMockTask({
+                    id: 'longTask',
+                    title:
+                      'A very long task title that exceeds the default truncation length',
+                    isDone: true,
+                    doneOn: 1000,
+                  }),
+                  parentTask: createMockTask({
+                    id: 'parentTask',
+                    title: 'Parent task',
+                    subTaskIds: ['sub1', 'sub2'],
+                    isDone: true,
+                    doneOn: 1000,
+                  }),
+                  sub1: createMockTask({
+                    id: 'sub1',
+                    parentId: 'parentTask',
+                    title: 'Already done subtask',
+                    isDone: true,
+                    doneOn: 500,
+                  }),
+                  sub2: createMockTask({
+                    id: 'sub2',
+                    parentId: 'parentTask',
+                    title: 'Last subtask',
                     isDone: true,
                     doneOn: 1000,
                   }),
@@ -790,11 +838,7 @@ describe('TaskUiEffects', () => {
 
     it('should show undo snack and call setUnDone when Undo is clicked', () => {
       const sub = effects.taskDoneSnack$.subscribe();
-      actions$.next(
-        TaskSharedActions.updateTask({
-          task: { id: 'task123', changes: { isDone: true } },
-        }),
-      );
+      dispatchNewlyCompleted('task123');
 
       expect(snackServiceMock.open).toHaveBeenCalledTimes(1);
       const snackParams = snackServiceMock.open.calls.mostRecent().args[0] as SnackParams;
@@ -805,6 +849,31 @@ describe('TaskUiEffects', () => {
 
       snackParams.actionFn!();
       expect(taskServiceMock.setUnDone).toHaveBeenCalledWith('task123');
+      sub.unsubscribe();
+    });
+
+    it('should truncate long task titles in snackbar translateParams', () => {
+      const sub = effects.taskDoneSnack$.subscribe();
+      dispatchNewlyCompleted('longTask');
+
+      const snackParams = snackServiceMock.open.calls.mostRecent().args[0] as SnackParams;
+      const expected = truncate(
+        'A very long task title that exceeds the default truncation length',
+      );
+      expect(snackParams.translateParams).toEqual({ title: expected });
+      expect(expected).toContain('…');
+      sub.unsubscribe();
+    });
+
+    it('should NOT show snack for a redundant updateTask({ isDone: true }) that was not a false -> true transition', () => {
+      const sub = effects.taskDoneSnack$.subscribe();
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'task123', changes: { isDone: true } },
+        }),
+      );
+
+      expect(snackServiceMock.open).not.toHaveBeenCalled();
       sub.unsubscribe();
     });
 
@@ -828,11 +897,7 @@ describe('TaskUiEffects', () => {
     it('should NOT show snack when bulk feedback is suppressed', () => {
       isBulkFeedbackSuppressed = true;
       const sub = effects.taskDoneSnack$.subscribe();
-      actions$.next(
-        TaskSharedActions.updateTask({
-          task: { id: 'task123', changes: { isDone: true } },
-        }),
-      );
+      dispatchNewlyCompleted('task123');
 
       expect(snackServiceMock.open).not.toHaveBeenCalled();
       sub.unsubscribe();
@@ -840,11 +905,7 @@ describe('TaskUiEffects', () => {
 
     it('should NOT show snack for a wont-do task', () => {
       const sub = effects.taskDoneSnack$.subscribe();
-      actions$.next(
-        TaskSharedActions.updateTask({
-          task: { id: 'wontDo1', changes: { isDone: true } },
-        }),
-      );
+      dispatchNewlyCompleted('wontDo1');
 
       expect(snackServiceMock.open).not.toHaveBeenCalled();
       sub.unsubscribe();
@@ -852,13 +913,61 @@ describe('TaskUiEffects', () => {
 
     it('should NOT show snack when task entity is missing from store', () => {
       const sub = effects.taskDoneSnack$.subscribe();
-      actions$.next(
-        TaskSharedActions.updateTask({
-          task: { id: 'missing-task', changes: { isDone: true } },
-        }),
-      );
+      dispatchNewlyCompleted('missing-task');
 
       expect(snackServiceMock.open).not.toHaveBeenCalled();
+      sub.unsubscribe();
+    });
+
+    it('should NOT call setUnDone when task was deleted or archived before Undo is clicked', () => {
+      const sub = effects.taskDoneSnack$.subscribe();
+      dispatchNewlyCompleted('task123');
+
+      const snackParams = snackServiceMock.open.calls.mostRecent().args[0] as SnackParams;
+
+      store.overrideSelector(selectTaskEntities, {});
+      store.refreshState();
+
+      snackParams.actionFn!();
+      expect(taskServiceMock.setUnDone).not.toHaveBeenCalled();
+      sub.unsubscribe();
+    });
+
+    it('should restore both auto-completed parent and triggering subtask on Undo', () => {
+      const sub = effects.taskDoneSnack$.subscribe();
+      dispatchNewlyCompleted('sub2');
+      dispatchNewlyCompleted('parentTask', 'sub2');
+
+      const snackParams = snackServiceMock.open.calls.mostRecent().args[0] as SnackParams;
+      expect(snackParams.translateParams).toEqual({ title: 'Parent task' });
+
+      snackParams.actionFn!();
+      expect(taskServiceMock.setUnDone.calls.allArgs()).toEqual([
+        ['parentTask'],
+        ['sub2'],
+      ]);
+      sub.unsubscribe();
+    });
+
+    it('should only restore surviving done tasks on Undo when triggering subtask was deleted', () => {
+      const sub = effects.taskDoneSnack$.subscribe();
+      dispatchNewlyCompleted('parentTask', 'sub2');
+
+      const snackParams = snackServiceMock.open.calls.mostRecent().args[0] as SnackParams;
+
+      store.overrideSelector(selectTaskEntities, {
+        parentTask: createMockTask({
+          id: 'parentTask',
+          title: 'Parent task',
+          subTaskIds: ['sub1'],
+          isDone: true,
+          doneOn: 1000,
+        }),
+      });
+      store.refreshState();
+
+      snackParams.actionFn!();
+      expect(taskServiceMock.setUnDone.calls.allArgs()).toEqual([['parentTask']]);
       sub.unsubscribe();
     });
   });
