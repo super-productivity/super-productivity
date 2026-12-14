@@ -4,6 +4,7 @@
   "description": "GitHub issue provider plugin",
   "scripts": {
     "build": "node ../scripts/build-with-esbuild.js",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit"
   },
