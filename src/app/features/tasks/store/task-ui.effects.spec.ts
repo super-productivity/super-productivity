@@ -722,6 +722,7 @@ describe('TaskUiEffects', () => {
   describe('taskDoneSnack$', () => {
     let store: MockStore;
     let isBulkFeedbackSuppressed: boolean;
+    let isShowUndoOnDone: boolean | undefined;
 
     const dispatchNewlyCompleted = (
       id: string,
@@ -740,6 +741,7 @@ describe('TaskUiEffects', () => {
 
     beforeEach(() => {
       isBulkFeedbackSuppressed = false;
+      isShowUndoOnDone = true;
       actions$ = new Subject<Action>();
       snackServiceMock = jasmine.createSpyObj('SnackService', ['open']);
       taskServiceMock = jasmine.createSpyObj('TaskService', [
@@ -825,7 +827,10 @@ describe('TaskUiEffects', () => {
           },
           {
             provide: GlobalConfigService,
-            useValue: { sound$: of({ doneSound: null }) },
+            useValue: {
+              sound$: of({ doneSound: null }),
+              tasks: () => ({ isShowUndoOnDone }),
+            },
           },
           { provide: Router, useValue: jasmine.createSpyObj('Router', ['navigate']) },
         ],
@@ -849,6 +854,24 @@ describe('TaskUiEffects', () => {
 
       snackParams.actionFn!();
       expect(taskServiceMock.setUnDone).toHaveBeenCalledWith('task123');
+      sub.unsubscribe();
+    });
+
+    it('should NOT show snack when isShowUndoOnDone is disabled (default)', () => {
+      isShowUndoOnDone = false;
+      const sub = effects.taskDoneSnack$.subscribe();
+      dispatchNewlyCompleted('task123');
+
+      expect(snackServiceMock.open).not.toHaveBeenCalled();
+      sub.unsubscribe();
+    });
+
+    it('should NOT show snack when isShowUndoOnDone is undefined (legacy config)', () => {
+      isShowUndoOnDone = undefined;
+      const sub = effects.taskDoneSnack$.subscribe();
+      dispatchNewlyCompleted('task123');
+
+      expect(snackServiceMock.open).not.toHaveBeenCalled();
       sub.unsubscribe();
     });
 

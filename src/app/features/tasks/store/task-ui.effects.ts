@@ -255,6 +255,8 @@ export class TaskUiEffects {
       this._actions$.pipe(
         ofType(TaskSharedActions.updateTask),
         filter((action) => action.task.changes.isDone === true),
+        // Opt-in setting (off by default) to avoid toast noise on every completion.
+        filter(() => !!this._globalConfigService.tasks()?.isShowUndoOnDone),
         // Only fire on a genuine false -> true transition captured before reducers ran.
         filter((action) => wasTaskNewlyCompleted(action)),
         // A bulk "mark done" shows one summary snack instead of one per task.

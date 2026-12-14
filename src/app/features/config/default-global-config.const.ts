@@ -43,6 +43,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
   },
   tasks: {
     isConfirmBeforeDelete: true,
+    isShowUndoOnDone: false,
     isAutoAddWorkedOnToToday: true,
     isAutoMarkParentAsDone: false,
     isTrayShowCurrent: true,
