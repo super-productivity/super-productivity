@@ -41,30 +41,20 @@ import { LwwUpdateMode } from '../../../op-log/core/operation.types';
 import { ENVELOPE_SHADOWED_KEYS } from '../../../op-log/core/persistent-action.interface';
 
 /**
- * Updates project.taskIds arrays when a task's project membership changes via LWW Update.
+ * Removes a task that an LWW Update made (or kept) a subtask from its old
+ * project's taskIds and backlogTaskIds: subtasks are listed under their parent,
+ * not the project.
  *
- * When LWW conflict resolution updates a task's projectId or parentId, we must
- * also update the corresponding project.taskIds arrays to maintain consistency:
- * - Remove task from old project's taskIds if it moved away or became a subtask
- * - Add task to new project's taskIds if it is now a root task
- *
- * This is necessary because the original moveToOtherProject action updates both
- * the task and project entities atomically, but LWW Update only syncs the TASK
- * entity state.
+ * This is necessary because the original actions update both the task and
+ * project entities atomically, but LWW Update only syncs the TASK entity state.
+ * Root tasks go through repairTaskProjectForLww instead.
  */
 const syncProjectTaskIds = (
   state: RootState,
   taskId: string,
   oldProjectId: string | undefined,
-  newProjectId: string | undefined,
-  oldIsSubTask: boolean,
-  newIsSubTask: boolean,
 ): RootState => {
   let projectState = state[PROJECT_FEATURE_NAME];
-  const shouldRemoveFromOldProject =
-    !!oldProjectId && (oldProjectId !== newProjectId || newIsSubTask);
-  const shouldAddToNewProject =
-    !!newProjectId && !newIsSubTask && (oldProjectId !== newProjectId || oldIsSubTask);
 
   // Remove from old project's taskIds. The id equality check rejects
   // inherited Object.prototype members that a bare entities[id] lookup
@@ -75,7 +65,7 @@ const syncProjectTaskIds = (
   const oldProject =
     oldProjectCandidate?.id === oldProjectId ? oldProjectCandidate : undefined;
 
-  if (shouldRemoveFromOldProject && oldProjectId && oldProject) {
+  if (oldProjectId && oldProject) {
     const filteredTaskIds = oldProject.taskIds.filter((id) => id !== taskId);
     const filteredBacklogTaskIds = oldProject.backlogTaskIds.filter(
       (id) => id !== taskId,
@@ -97,40 +87,10 @@ const syncProjectTaskIds = (
         projectState,
       );
     }
-  } else if (shouldRemoveFromOldProject && oldProjectId) {
+  } else if (oldProjectId) {
     // Old project was deleted before LWW update arrived - benign race condition
     OpLog.warn(
       `lwwUpdateMetaReducer: syncProjectTaskIds: old project ${oldProjectId} not found for task ${taskId}`,
-    );
-  }
-
-  // Add to the new project's taskIds. Archived projects remain valid owners:
-  // the archive operation can race with this task update during replay.
-  const newProjectCandidate = newProjectId
-    ? (projectState.entities[newProjectId] as Project | undefined)
-    : undefined;
-  const newProject =
-    newProjectCandidate && newProjectCandidate.id === newProjectId
-      ? newProjectCandidate
-      : undefined;
-
-  if (shouldAddToNewProject && newProjectId && newProject) {
-    // Only add if not already present
-    if (!newProject.taskIds.includes(taskId)) {
-      projectState = projectAdapter.updateOne(
-        {
-          id: newProjectId,
-          changes: {
-            taskIds: [...newProject.taskIds, taskId],
-          },
-        },
-        projectState,
-      );
-    }
-  } else if (shouldAddToNewProject && newProjectId) {
-    // New project was deleted before LWW update arrived - benign race condition
-    OpLog.warn(
-      `lwwUpdateMetaReducer: syncProjectTaskIds: new project ${newProjectId} not found for task ${taskId}`,
     );
   }
 
@@ -1106,7 +1066,6 @@ export const lwwUpdateMetaReducer: MetaReducer = (
       // Sync project.taskIds when projectId changes
       const oldProjectId = existingEntity?.projectId as string | undefined;
       let newProjectId = updatedEntity.projectId as string | undefined;
-      const oldIsSubTask = !!existingEntity?.parentId;
       const newParentId = updatedEntity.parentId as string | undefined;
       const newIsSubTask = !!newParentId;
 
@@ -1147,14 +1106,7 @@ export const lwwUpdateMetaReducer: MetaReducer = (
           authFootprint,
         );
       } else {
-        updatedState = syncProjectTaskIds(
-          updatedState,
-          entityId,
-          oldProjectId,
-          newProjectId,
-          oldIsSubTask,
-          newIsSubTask,
-        );
+        updatedState = syncProjectTaskIds(updatedState, entityId, oldProjectId);
       }
 
       // Sync tag.taskIds when tagIds changes

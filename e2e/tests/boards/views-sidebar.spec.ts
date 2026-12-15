@@ -73,8 +73,7 @@ test.describe('Views in the side menu', () => {
     testPrefix,
   }) => {
     // Add the task in the Inbox, so it starts without a due date.
-    await page.goto('/#/project/INBOX_PROJECT/tasks');
-    await workViewPage.waitForTaskList();
+    await workViewPage.gotoInbox();
     const taskTitle = `${testPrefix}-Due task`;
     await workViewPage.addTask(taskTitle);
 

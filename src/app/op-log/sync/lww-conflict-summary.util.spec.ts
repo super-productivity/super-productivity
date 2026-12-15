@@ -54,7 +54,6 @@ const resolution = (
     entityId: 'task-1',
     localOps,
     remoteOps,
-    suggestedResolution: 'manual',
     ...overrides,
   },
 });
@@ -418,7 +417,6 @@ describe('findPatchContentConflicts', () => {
       entityId: 'task-1',
       localOps,
       remoteOps,
-      suggestedResolution: 'manual',
     },
   });
 

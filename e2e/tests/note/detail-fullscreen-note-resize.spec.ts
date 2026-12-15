@@ -1,7 +1,7 @@
 import { test, expect } from '../../fixtures/test.fixture';
 import { WorkViewPage } from '../../pages/work-view.page';
 import { cssSelectors } from '../../constants/selectors';
-import { fillMarkdownEditor } from '../../utils/markdown-editor';
+import { fillMarkdownEditor, openNotesEditor } from '../../utils/markdown-editor';
 
 /**
  * Regression for issue #8434 (follow-up): a note edited in the fullscreen
@@ -34,7 +34,7 @@ test.describe('Detail panel fullscreen note - resize', () => {
 
     // Open the fullscreen markdown editor from the notes inline-markdown.
     // The controls are opacity:0 until the notes area is hovered.
-    const noteMarkdown = detailPanel.locator('inline-markdown').first();
+    const noteMarkdown = await openNotesEditor(detailPanel);
     await noteMarkdown.hover();
     await noteMarkdown
       .locator('button')

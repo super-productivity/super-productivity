@@ -5,7 +5,7 @@ import {
 } from '@sp/sync-core';
 import { OperationLogStoreService } from '../persistence/operation-log-store.service';
 import { SupersededOperationResolverService } from './superseded-operation-resolver.service';
-import { isReissuableReorder } from './reorder-conflict.util';
+import { isDownloadReissuable } from './reorder-conflict.util';
 import { LockService } from './lock.service';
 import {
   Operation,
@@ -40,7 +40,8 @@ import {
   UploadOptions,
 } from '../core/types/sync-results.types';
 import { isRetryableUploadError } from '@sp/sync-providers/http';
-import { getSyncErrorCode, handleStorageQuotaError } from './sync-error-utils';
+import { getSyncErrorCode } from './sync-error-utils';
+import { StorageQuotaNoticeService } from './storage-quota-notice.service';
 import {
   ClientUpdateRequiredSPError,
   DecryptNoPasswordError,
@@ -63,13 +64,6 @@ import {
 } from './super-sync-rejected-full-state-heal';
 import { getRepairSummary } from '../validation/repair-summary.util';
 
-// Re-export for consumers that import from this service
-export type {
-  RejectedOpInfo,
-  UploadResult,
-  UploadOptions,
-} from '../core/types/sync-results.types';
-
 /**
  * Handles uploading local pending operations to remote storage.
  *
@@ -88,6 +82,7 @@ export class OperationLogUploadService {
   private stateSnapshotService = inject(StateSnapshotService);
   private providerManager = inject(SyncProviderManager);
   private injector = inject(Injector);
+  private storageQuotaNotice = inject(StorageQuotaNoticeService);
 
   async uploadPendingOps(
     syncProvider: OperationSyncCapable,
@@ -179,11 +174,12 @@ export class OperationLogUploadService {
       const { pendingOps, localStateSnapshot } = await this.lockService.request(
         LOCK_NAMES.OPERATION_LOG,
         async () => {
-          // #10377: a pending note or habit order that crossed an applied
-          // remote op is reissued first; one whose reissue had to wait never
-          // uploads stale, which a file-based provider would accept.
+          // #10377: a pending note or habit order (or #11139 a cross-section
+          // move) that crossed an applied remote op is reissued first; one
+          // whose reissue had to wait never uploads stale, which a file-based
+          // provider would accept.
           let capturedPendingOps = await this.opLogStore.getUnsynced();
-          if (capturedPendingOps.some(({ op }) => isReissuableReorder(op))) {
+          if (capturedPendingOps.some(({ op }) => isDownloadReissuable(op))) {
             const { created, deferredOpIds } = await this.injector
               .get(SupersededOperationResolverService)
               .reissueCrossedPendingReorders();
@@ -522,7 +518,7 @@ export class OperationLogUploadService {
         } catch (err) {
           const message = err instanceof Error ? err.message : 'Unknown error';
           OpLog.error(`OperationLogUploadService: Upload failed: ${message}`);
-          handleStorageQuotaError(err, this.injector);
+          this.storageQuotaNotice.handle(err);
           throw err; // Re-throw to propagate the error
         }
 
@@ -948,7 +944,7 @@ export class OperationLogUploadService {
       }
       const message = err instanceof Error ? err.message : 'Unknown error';
       OpLog.error(`OperationLogUploadService: Snapshot upload failed: ${message}`);
-      handleStorageQuotaError(err, this.injector);
+      this.storageQuotaNotice.handle(err);
       // #11344/#11352: a file-based remote is plain storage. It cannot judge a
       // snapshot: the adapter returns its only verdict (REPAIR_STALE) as a
       // result. A thrown error (auth, permission, a network message the

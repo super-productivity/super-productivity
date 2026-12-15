@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "CalDav 资源名称（日历）",
+    "CALDAV_URL": "CalDav URL（基本 URL）",
+    "CALDAV_USER": "您的 CalDav 用户名",
+    "CALDAV_PASSWORD": "您的 CalDav 密码",
+    "CATEGORY_FILTER": "要筛选的问题类别（没有则留空）",
+    "IS_ADD_SUB_TASKS": "添加任务时也导入子任务",
+    "POLL_INTERVAL_MINUTES": "轮询间隔（分钟）",
+    "DELETE_ON_SERVER": "关联任务被删除时删除 CalDAV 任务",
+    "DELETE_ON_SERVER_DESC": "仅限在 Super Productivity 中删除的任务。单个任务会在撤销期结束后从服务器删除；批量选中的任务则在确认后立即删除。"
+  },
+  "DISPLAY": {
+    "SUMMARY": "摘要",
+    "START": "开始",
+    "DUE": "到期日期",
+    "DESCRIPTION": "描述",
+    "STATUS": "状态",
+    "LOCATION": "位置",
+    "LABELS": "类别"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDav: 找不到日历 \"{{calendarName}}\"",
+    "CALENDAR_READ_ONLY": "CalDav: 日历 \"{{calendarName}}\" 是只读的"
+  }
+}

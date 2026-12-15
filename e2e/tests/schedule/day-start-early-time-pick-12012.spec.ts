@@ -2,6 +2,7 @@ import { expect, test } from '../../fixtures/test.fixture';
 import type { Locator, Page } from '@playwright/test';
 import { cssSelectors } from '../../constants/selectors';
 import { fillTimeInput } from '../../utils/time-input-helper';
+import { expectCalendarDaySelected } from '../../utils/element-helpers';
 
 // Fixed zone so the expected timestamps don't depend on the runner's timezone.
 // Dates lie in the future because the reminder worker runs on the real clock.
@@ -92,6 +93,7 @@ test('keeps a 02:00 pick on the chosen day with a 04:00 day start', async ({
     .filter({ hasText: /^\s*16\s*$/ })
     .first()
     .click();
+  await expectCalendarDaySelected(dialog, 16);
   // fillTimeInput formats in the runner's zone, so build the time there
   await fillTimeInput(page, new Date(2027, 5, 16, 2, 0));
   await submit(dialog);
@@ -131,3 +133,38 @@ test('defaults to the coming 04:00 when the clock has just sprung forward', asyn
     Date.parse('2026-03-29T04:00:00+02:00'),
   );
 });
+
+for (const { day, time } of [
+  { day: 15, time: '15:00' },
+  { day: 16, time: '09:00' },
+]) {
+  test(`prefills the time after picking June ${day} with a 04:00 day start`, async ({
+    page,
+    workViewPage,
+    taskPage,
+  }) => {
+    // The reminder worker uses real time, so keep the picked dates ahead of it.
+    const year = new Date().getFullYear() + 1;
+    await page.goto('about:blank');
+    await page.clock.setFixedTime(new Date(`${year}-06-15T14:25:00+02:00`));
+    await page.goto('/#/project/INBOX_PROJECT/tasks');
+    await workViewPage.waitForTaskList();
+    await setDayStart(page, '04:00');
+    await workViewPage.addTask(TITLE);
+
+    const dialog = await openScheduleDialog(page, taskPage.getTaskByText(TITLE).first());
+    await dialog
+      .locator('.mat-calendar-body-cell:not(.mat-calendar-body-disabled)')
+      .filter({ hasText: new RegExp(`^\\s*${day}\\s*$`) })
+      .click();
+    await expectCalendarDaySelected(dialog, day);
+    const timeInput = dialog.locator('input[type="time"]');
+    await timeInput.focus();
+    await expect.soft(timeInput).toHaveValue(time, { timeout: 2000 });
+    await submit(dialog);
+
+    expect(await readDueWithTime(page, TITLE)).toBe(
+      Date.parse(`${year}-06-${day}T${time}:00+02:00`),
+    );
+  });
+}

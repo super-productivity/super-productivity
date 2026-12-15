@@ -228,6 +228,32 @@ finish-day-btn,
   task-list ::ng-deep > .task-list-inner {
     min-height: 50px;
   }
+
+  // Inert until a task drag. CDK marks a connected list `.cdk-drop-list-receiving`
+  // at drag start (before `elementFromPoint`), then `.cdk-drop-list-dragging`
+  // once the item enters it. Pointer events stay off otherwise, so the section
+  // menu and the title drag handle keep working. `pointer-events` is not
+  // inherited, so the inner list needs its own `none`.
+  .collapsed-section-drop-target {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    margin: 0 !important;
+    padding: 0;
+    pointer-events: none;
+
+    ::ng-deep > .task-list-inner {
+      height: 100%;
+      min-height: 0;
+      padding: 0;
+      pointer-events: none;
+
+      &.cdk-drop-list-receiving,
+      &.cdk-drop-list-dragging {
+        pointer-events: auto;
+      }
+    }
+  }
 }
 
 .today {
@@ -273,6 +299,111 @@ finish-day-btn,
       &:first-child {
         margin-left: 0;
       }
+    }
+  }
+}
+
+.empty-welcome {
+  padding-top: var(--s7);
+  text-wrap: balance;
+
+  > .welcome-illu {
+    display: block;
+    width: 200px;
+    height: auto;
+    // bottom margin collapses with the heading's, and vanishes with the drawing on short screens
+    margin: 0 auto var(--s3);
+    fill: none;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+
+    @media (width < $layout-xs) {
+      width: 168px;
+    }
+  }
+
+  .glow {
+    fill: color-mix(in srgb, var(--color-warning) 10%, transparent);
+  }
+
+  .sun {
+    fill: color-mix(in srgb, var(--color-warning) 22%, transparent);
+  }
+
+  .sun,
+  .rays {
+    stroke: var(--color-warning);
+  }
+
+  .horizon {
+    stroke: var(--c-primary);
+  }
+
+  .reflection {
+    stroke: color-mix(in srgb, var(--c-primary) 60%, transparent);
+  }
+
+  .hill {
+    fill: color-mix(in srgb, var(--c-primary) 10%, transparent);
+  }
+
+  .hill,
+  .pole {
+    stroke: var(--c-primary);
+  }
+
+  // round caps turn zero-length dashes into dots: the steps up the hill
+  .trail {
+    stroke: color-mix(in srgb, var(--c-primary) 80%, transparent);
+    stroke-dasharray: 0 5;
+  }
+
+  .flag {
+    fill: color-mix(in srgb, var(--color-warning) 22%, transparent);
+    stroke: var(--color-warning);
+  }
+
+  h2 {
+    margin: var(--s2) 0 var(--s);
+    font-size: var(--font-size-2xl);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--line-height-snug);
+  }
+
+  p {
+    margin: 0;
+    color: var(--text-color);
+  }
+
+  @media (max-height: 520px) {
+    > .welcome-illu {
+      display: none;
+    }
+  }
+}
+
+// Keep the action clear of the onboarding tip above the phone navigation.
+@media (width < $layout-xs) and (height < $layout-xs) {
+  .work-view-header:empty:has(+ .task-list-wrapper .empty-welcome) {
+    min-height: 0;
+  }
+
+  .empty-welcome {
+    padding-top: 0;
+  }
+}
+
+@media (width < $layout-xs) and (height <= $layout-xxs) {
+  .no-tasks-illu-wrapper.empty-welcome {
+    margin-bottom: var(--s);
+
+    h2 {
+      margin-top: 0;
+    }
+
+    p {
+      display: none;
     }
   }
 }

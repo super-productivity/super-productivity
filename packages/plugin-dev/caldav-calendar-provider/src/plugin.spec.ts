@@ -520,6 +520,23 @@ describe('CalDAV Calendar Plugin', () => {
       expect(http.get).toHaveBeenCalledWith(eventUrl, { responseType: 'text' });
     });
 
+    it('preserves escaped backslashes and decodes text escapes in event fields', async () => {
+      const http = makeHttp();
+      http.get.mockResolvedValue(
+        [
+          'BEGIN:VEVENT',
+          String.raw`SUMMARY:C:\\new\\notes`,
+          String.raw`DESCRIPTION:C:\\Next\\,\\;\nline\Nend\,\;`,
+          'END:VEVENT',
+        ].join('\r\n'),
+      );
+
+      const event = await definition.getById!(issueId, config as any, http as any);
+
+      expect(event.title).toBe(String.raw`C:\new\notes`);
+      expect(event.body).toBe(String.raw`C:\Next\,\;` + '\nline\nend,;');
+    });
+
     it('links to the event on its partition host', () => {
       expect(definition.getIssueLink!(issueId, config as any)).toBe(eventUrl);
     });

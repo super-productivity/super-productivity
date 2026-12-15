@@ -1,7 +1,7 @@
 # Market scorecard
 
-**Snapshot 2026-12** · SP v20.2.0, plus unreleased changes on `master` up to
-`d65f06f` (2026-11-30) · target, competitor set and method: [README.md](README.md)
+**Snapshot 2026-12, as of Nov 30, 2026** · SP v20.2.0, plus unreleased changes
+on `master` up to `d65f06f` · target, competitor set and method: [README.md](README.md)
 
 How this snapshot was gathered:
 
@@ -95,7 +95,7 @@ app's section below gives the reasons.
      dictation). No quick add from a notification.
 2. **Organization:** projects, Inbox, tags, sections, project folders, priorities.
    - Subtasks go one level deep (`task.component.ts`: `parentId || id`); deeper
-     nesting was declined (#2657, closed as not planned 2026-11-06).
+     nesting is an open request under consideration (#2657, reopened 2026-12-01).
    - Saved views (Smart Lists, #11349 and follow-ups) in the side menu, with rules
      for tags (all or any), projects, planned and deadline dates, estimate, time
      spent, priority and untagged (`src/app/features/boards/boards.model.ts`).
@@ -154,10 +154,11 @@ app's section below gives the reasons.
     not synced).
 12. **Collaboration:** only through Plainspace.
 13. **Developer integrations:**
-    - Built in: Jira, OpenProject and CalDAV. Bundled plugins: GitLab (moved from
-      built in, #11547), GitHub, Gitea/Forgejo, Linear, Redmine, Azure DevOps,
-      ClickUp, Trello and Nextcloud Deck.
-    - Per-field two-way sync for the plugin providers and CalDAV. Jira can move
+    - Built in: Jira. Bundled plugins: GitLab (moved from built in, #11547),
+      OpenProject and CalDAV tasks (moved from built in, #12371), GitHub,
+      Gitea/Forgejo, Linear, Redmine, Azure DevOps, ClickUp, Trello and
+      Nextcloud Deck.
+    - Per-field two-way sync for the plugin providers. Jira can move
       an issue's status when a task starts or is done; Azure DevOps pushes the
       done state.
 14. **Consumer integrations:**
@@ -216,7 +217,7 @@ app's section below gives the reasons.
 
 Everything the 2026-11 snapshot listed here shipped in v20.0.0 (2026-11-06) and
 is now in the baseline, except the iOS due-task badge (#11346, still an open PR).
-Merged after v20.2.0, up to `d65f06f` (2026-11-30). Re-score these when they
+Merged after v20.2.0, up to `d65f06f` (as of Nov 30, 2026). Re-score these when they
 ship:
 
 - **Collaboration (Plainspace):** manage shared tasks from the project menu
@@ -687,7 +688,7 @@ Status values are defined in [README.md](README.md#monthly-refresh) (step 4).
 | Two-way Outlook sync; creating CalDAV tasks                  | 4   | Todoist, planners (Outlook); Tasks.org (CalDAV tasks) | #3938, #2719 (#5001 closed as covered by the calendar plugins) | Partly released v19.3.0 (#10991, #10989: CalDAV tasks)                           |
 | Mobile UI refresh                                            | 17  | TickTick, Todoist                                     | #9225, #7637 (#4864 closed as not planned)                     | Partly released v20.2.0 (#10975, #10990, #10992, #11640, #11452)                 |
 | Start and end times per entry, timesheet editing             | 7   | Toggl Track, Clockify                                 | #7888, #7890 (#6378 closed)                                    | Partly released v20.0.0 (#11181: opt-in CalDAV event log)                        |
-| Nested subtasks                                              | 2   | TickTick, Todoist, Tasks.org                          | #2657 (closed as not planned 2026-11-06)                       | — (declined; needs new evidence)                                                 |
+| Nested subtasks                                              | 2   | TickTick, Todoist, Tasks.org                          | #2657 (reopened 2026-12-01, open)                              | — (under consideration)                                                          |
 | iOS home-screen widget                                       | 16  | TickTick, Todoist                                     | #6373                                                          | — (PR #11346 is a badge, not a widget)                                           |
 | Quick add from a notification                                | 1   | To Do List                                            | none                                                           | —                                                                                |
 | Voice capture                                                | 1   | TickTick, Todoist, To Do List                         | none                                                           | —                                                                                |

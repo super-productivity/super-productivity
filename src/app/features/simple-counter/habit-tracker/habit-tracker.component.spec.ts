@@ -9,7 +9,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { DateTimeFormatService } from 'src/app/core/date-time-format/date-time-format.service';
 import { SimpleCounter, SimpleCounterType } from '../simple-counter.model';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { EMPTY_SIMPLE_COUNTER } from '../simple-counter.const';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { getDbDateStr } from '../../../util/get-db-date-str';
@@ -48,8 +48,9 @@ describe('HabitTrackerComponent', () => {
     todayDateStr = signal(getDbDateStr(logicalToday));
 
     await TestBed.configureTestingModule({
-      imports: [HabitTrackerComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [HabitTrackerComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: SimpleCounterService, useValue: simpleCounterService },
         { provide: MatDialog, useValue: matDialog },
         {
@@ -260,6 +261,47 @@ describe('HabitTrackerComponent', () => {
         'c1',
         monday,
         4,
+      );
+    });
+  });
+
+  describe('onCellClick for an avoid habit', () => {
+    const mondayDow = 1;
+    const today = '2026-05-18';
+    const lastMonday = '2026-05-11';
+    const avoid: SimpleCounter = { ...mockCounter, streakDirection: 'avoid' };
+
+    it('ignores a tap before the first entry', () => {
+      component.onCellClick(
+        { ...avoid, countOnDay: { [today]: 0 } },
+        lastMonday,
+        mondayDow,
+      );
+
+      expect(simpleCounterService.setCounterForDate).not.toHaveBeenCalled();
+    });
+
+    it('ignores a tap before today when there is no entry yet', () => {
+      component.onCellClick(avoid, lastMonday, mondayDow);
+
+      expect(simpleCounterService.setCounterForDate).not.toHaveBeenCalled();
+    });
+
+    it('counts a slip from the first entry on', () => {
+      component.onCellClick(avoid, today, mondayDow);
+
+      expect(simpleCounterService.setCounterForDate).toHaveBeenCalledWith('c1', today, 1);
+    });
+
+    it('counts any day once streaks are off', () => {
+      const untracked = { ...avoid, isTrackStreaks: false, countOnDay: { [today]: 0 } };
+
+      component.onCellClick(untracked, lastMonday, mondayDow);
+
+      expect(simpleCounterService.setCounterForDate).toHaveBeenCalledWith(
+        'c1',
+        lastMonday,
+        1,
       );
     });
   });

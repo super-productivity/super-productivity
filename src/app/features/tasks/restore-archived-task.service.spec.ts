@@ -144,6 +144,33 @@ describe('RestoreArchivedTaskService', () => {
       );
     });
 
+    it('plans for the logical today read after the archive load', async () => {
+      const task = createTask('a');
+      let resolveLoad!: (archive: TaskArchive) => void;
+      taskArchiveService.load.and.returnValue(
+        new Promise((resolve) => (resolveLoad = resolve)),
+      );
+      setConfirmResult(true);
+
+      const restored = service.confirmAndRestore(task);
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(taskArchiveService.load).toHaveBeenCalled();
+      // the day rolls over while the archive is still loading
+      const dateService = TestBed.inject(DateService) as jasmine.SpyObj<DateService>;
+      dateService.todayStr.and.returnValue('2026-01-06');
+      dateService.getStartOfNextDayDiffMs.and.returnValue(60 * 60 * 1000);
+      resolveLoad(makeArchive([task]));
+
+      expect(await restored).toBe(true);
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        TaskSharedActions.restoreTask({
+          task,
+          subTasks: [],
+          restoreToToday: { today: '2026-01-06', startOfNextDayDiffMs: 60 * 60 * 1000 },
+        }),
+      );
+    });
+
     it('uses the current archived task when its details changed during confirmation', async () => {
       const displayed = createTask('a');
       const task = { ...displayed, notes: 'Updated since opening details' };

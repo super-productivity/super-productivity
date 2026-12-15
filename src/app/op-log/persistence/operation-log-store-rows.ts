@@ -117,8 +117,14 @@ export interface LegacyTerminalRemoteFailuresMigrationEntry {
   version: number;
 }
 
+/** Ops whose effect is in the state cache although they have no row. */
+export interface CatchUpLedgerEntry {
+  opIds: string[];
+}
+
 export type OpLogMetaEntry =
   | FullStateOpsMetaEntry
+  | CatchUpLedgerEntry
   | RawRebuildIncompleteEntry
   | RawRebuildRecoveryEntry
   | LegacyTerminalRemoteFailuresMigrationEntry;

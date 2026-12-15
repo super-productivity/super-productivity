@@ -57,7 +57,12 @@ describe('IosKeyboardService sequencing', () => {
   let body: HTMLElement;
   let overlayContainer: HTMLElement;
   let handlers: Record<string, KeyboardHandler>;
-  let visualViewport: { height: number; addEventListener: jasmine.Spy };
+  let visualViewport: {
+    height: number;
+    addEventListener: jasmine.Spy;
+    removeEventListener: jasmine.Spy;
+  };
+  let destroyCallbacks: (() => void)[];
   let rootSetPropertySpy: jasmine.Spy;
   let overlaySetPropertySpy: jasmine.Spy;
   let resizeNotifications: number;
@@ -110,6 +115,7 @@ describe('IosKeyboardService sequencing', () => {
     visualViewport = {
       height: BASE_HEIGHT,
       addEventListener: jasmine.createSpy('addEventListener'),
+      removeEventListener: jasmine.createSpy('removeEventListener'),
     };
     originalInnerHeight = Object.getOwnPropertyDescriptor(window, 'innerHeight');
     originalVisualViewport = Object.getOwnPropertyDescriptor(window, 'visualViewport');
@@ -143,7 +149,11 @@ describe('IosKeyboardService sequencing', () => {
     harness._overlayContainer = { getContainerElement: () => overlayContainer };
     harness.shellHeight = signal<string | null>(null);
     harness.keyboardOverlayOffset = signal<string | null>(null);
-    harness._destroyRef = { onDestroy: () => undefined };
+    // Collected and run in afterEach like a real DestroyRef, so the service's
+    // own cleanup cancels a settle timer a spec left armed; otherwise it fires
+    // into a later spec after TestBed has destroyed the injector (NG0205).
+    destroyCallbacks = [];
+    harness._destroyRef = { onDestroy: (cb) => destroyCallbacks.push(cb) };
     harness._keyboardListenerHandles = [];
     harness._focusinListener = null;
     harness._visualViewportResizeListener = null;
@@ -175,6 +185,7 @@ describe('IosKeyboardService sequencing', () => {
   });
 
   afterEach(() => {
+    destroyCallbacks.forEach((cb) => cb());
     const restore = (name: string, descriptor?: PropertyDescriptor): void => {
       if (descriptor) {
         Object.defineProperty(window, name, descriptor);

@@ -3,6 +3,7 @@ import * as jwt from 'jsonwebtoken';
 const { JsonWebTokenError, TokenExpiredError } = jwt;
 import { Logger } from './logger';
 import { randomBytes } from 'crypto';
+import { matchCodeForCredentialId } from './match-code';
 import { sendLoginMagicLinkEmail, sendVerificationEmail } from './email';
 import { loadConfigFromEnv, isConsentRequired } from './config';
 import { Prisma } from '@prisma/client';
@@ -134,6 +135,59 @@ export const verifyEmail = async (token: string): Promise<boolean> => {
 };
 
 /**
+ * What a verification link would activate, without activating it (#9032).
+ *
+ * The emailed link must disambiguate which pending credential it
+ * authorizes before the owner confirms: email ownership alone does not
+ * prove ownership of a separately submitted passkey. Returns `null`
+ * for unknown or expired tokens, so the confirmation page can refuse
+ * without revealing anything about the account.
+ */
+export interface VerificationPreview {
+  kind: 'passkey' | 'magic-link';
+  email: string;
+  /** Same short code the register response showed, for eyeball comparison. */
+  matchCode?: string;
+}
+
+export const getVerificationPreview = async (
+  token: string,
+): Promise<VerificationPreview | null> => {
+  const pendingPasskey = await prisma.pendingPasskeyRegistration.findUnique({
+    where: { verificationToken: token },
+    include: { user: true },
+  });
+
+  if (pendingPasskey) {
+    if (pendingPasskey.verificationTokenExpiresAt < BigInt(Date.now())) {
+      return null;
+    }
+    return {
+      kind: 'passkey',
+      email: pendingPasskey.user.email,
+      matchCode: matchCodeForCredentialId(pendingPasskey.credentialId),
+    };
+  }
+
+  const user = await prisma.user.findFirst({
+    where: { verificationToken: token },
+  });
+
+  if (!user) return null;
+  if (
+    user.verificationTokenExpiresAt &&
+    user.verificationTokenExpiresAt < BigInt(Date.now())
+  ) {
+    return null;
+  }
+
+  return {
+    kind: 'magic-link',
+    email: user.email,
+  };
+};
+
+/**
  * A normal account token, the same as login issues. The caller must have read
  * `tokenVersion` under a lock on the user row, so a concurrent sign-out wins.
  */
@@ -200,6 +254,62 @@ export type TokenVerificationResult =
   | { valid: true; userId: number; email: string; tokenVersion: number }
   | { valid: false; reason: string };
 
+export type AccountTokenVersionResult =
+  | { valid: true }
+  | { valid: false; reason: string };
+
+/**
+ * The account half of token verification: the user exists, is verified, and
+ * `tokenVersion` is still current (no revocation since it was issued). Shared
+ * by `verifyToken` and the WebSocket ticket (`ws-ticket.ts`), so a ticket
+ * minted just before a token replacement is refused like the token itself.
+ * Database errors propagate.
+ */
+export const verifyAccountTokenVersion = async (
+  userId: number,
+  tokenVersion: number,
+): Promise<AccountTokenVersionResult> => {
+  const cachedUser = authCache.get(userId);
+  if (cachedUser && cachedUser.isVerified && cachedUser.tokenVersion === tokenVersion) {
+    return { valid: true };
+  }
+  const cacheVersionBeforeRead = authCache.getInvalidationVersion(userId);
+
+  // Verify user exists, is verified, and token version matches
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, tokenVersion: true, isVerified: true },
+  });
+
+  if (!user) {
+    Logger.warn(`Token verification failed: User ${userId} not found in DB`);
+    return { valid: false, reason: 'Account unavailable' };
+  }
+
+  if (!user.isVerified) {
+    Logger.warn(`Token verification failed: User ${userId} is not verified`);
+    authCache.setIfCurrent(userId, user.tokenVersion ?? 0, false, cacheVersionBeforeRead);
+    return { valid: false, reason: 'Account unavailable' };
+  }
+
+  // Check token version - if it doesn't match, the token has been revoked
+  // (e.g., user used "Revoke & Replace Token"). Tokens without version are treated as version 0.
+  const currentVersion = user.tokenVersion ?? 0;
+  if (tokenVersion !== currentVersion) {
+    Logger.warn(
+      `Token verification failed: Token version mismatch for user ${userId} ` +
+        `(token: ${tokenVersion}, current: ${currentVersion})`,
+    );
+    return {
+      valid: false,
+      reason: 'Token was revoked. Please log in again to get a new token.',
+    };
+  }
+
+  authCache.setIfCurrent(userId, currentVersion, true, cacheVersionBeforeRead);
+  return { valid: true };
+};
+
 export const verifyToken = async (token: string): Promise<TokenVerificationResult> => {
   try {
     const payload = await new Promise<{
@@ -214,49 +324,8 @@ export const verifyToken = async (token: string): Promise<TokenVerificationResul
     });
 
     const tokenVersion = payload.tokenVersion ?? 0;
-    const cachedUser = authCache.get(payload.userId);
-    if (cachedUser && cachedUser.isVerified && cachedUser.tokenVersion === tokenVersion) {
-      return { valid: true, userId: payload.userId, email: payload.email, tokenVersion };
-    }
-    const cacheVersionBeforeRead = authCache.getInvalidationVersion(payload.userId);
-
-    // Verify user exists, is verified, and token version matches
-    const user = await prisma.user.findUnique({
-      where: { id: payload.userId },
-      select: { id: true, tokenVersion: true, isVerified: true },
-    });
-
-    if (!user) {
-      Logger.warn(`Token verification failed: User ${payload.userId} not found in DB`);
-      return { valid: false, reason: 'Account unavailable' };
-    }
-
-    if (!user.isVerified) {
-      Logger.warn(`Token verification failed: User ${payload.userId} is not verified`);
-      authCache.setIfCurrent(
-        payload.userId,
-        user.tokenVersion ?? 0,
-        false,
-        cacheVersionBeforeRead,
-      );
-      return { valid: false, reason: 'Account unavailable' };
-    }
-
-    // Check token version - if it doesn't match, the token has been revoked
-    // (e.g., user used "Revoke & Replace Token"). Tokens without version are treated as version 0.
-    const currentVersion = user.tokenVersion ?? 0;
-    if (tokenVersion !== currentVersion) {
-      Logger.warn(
-        `Token verification failed: Token version mismatch for user ${payload.userId} ` +
-          `(token: ${tokenVersion}, current: ${currentVersion})`,
-      );
-      return {
-        valid: false,
-        reason: 'Token was revoked. Please log in again to get a new token.',
-      };
-    }
-
-    authCache.setIfCurrent(payload.userId, currentVersion, true, cacheVersionBeforeRead);
+    const account = await verifyAccountTokenVersion(payload.userId, tokenVersion);
+    if (!account.valid) return account;
     return { valid: true, userId: payload.userId, email: payload.email, tokenVersion };
   } catch (err) {
     if (err instanceof TokenExpiredError) {

@@ -26,6 +26,7 @@ import { TODAY_TAG } from '../../features/tag/tag.const';
 import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.component';
 import { TaskViewCustomizerService } from '../../features/task-view-customizer/task-view-customizer.service';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
+import { SearchPanelService } from '../../features/search/search-panel.service';
 
 // NOTE: Relying on Angular CDK overlay CSS class names keeps shortcut suppression simple.
 // If CDK changes these class names we only need to adjust the helpers below.
@@ -61,6 +62,7 @@ export const isHelpKeyCombo = (
 export class ShortcutService {
   private _configService = inject(GlobalConfigService);
   private _router = inject(Router);
+  private _searchPanelService = inject(SearchPanelService);
   private _layoutService = inject(LayoutService);
   private _matDialog = inject(MatDialog);
   private _taskService = inject(TaskService);
@@ -279,7 +281,7 @@ export class ShortcutService {
       checkKeyCombo(ev, keys.showSearchBar) &&
       this._configService.appFeatures().isSearchEnabled
     ) {
-      this._router.navigate(['/search']);
+      void this._searchPanelService.open();
       ev.preventDefault();
     } else if (checkKeyCombo(ev, keys.focusSideNav)) {
       this._focusSideNav();

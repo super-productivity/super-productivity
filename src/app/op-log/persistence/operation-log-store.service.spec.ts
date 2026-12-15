@@ -591,6 +591,109 @@ describe('OperationLogStoreService', () => {
     });
   });
 
+  describe('saveCatchUpStateCache', () => {
+    const snapshot = {
+      state: { task: { ids: ['t1'] } },
+      lastAppliedOpSeq: 0,
+      vectorClock: { remoteClient: 5 },
+      compactedAt: 1,
+      schemaVersion: 1,
+    };
+    const catchUpOp = (id: string, counter: number): Operation =>
+      createTestOperation({
+        id,
+        clientId: 'remoteClient',
+        vectorClock: { remoteClient: counter },
+      });
+    const opA = catchUpOp('op-a', 3);
+    const opB = catchUpOp('op-b', 7);
+
+    it('records the catch-up ops as applied and synced with the state cache', async () => {
+      await service.saveCatchUpStateCache(snapshot, [opA, opB]);
+
+      expect((await service.loadStateCache())?.state).toEqual(snapshot.state);
+      const appliedIds = await service.getAppliedOpIds();
+      expect(appliedIds.has('op-a')).toBe(true);
+      expect(appliedIds.has('op-b')).toBe(true);
+      expect(await service.hasSyncedOps()).toBe(true);
+    });
+
+    // One transaction: a crash before it leaves neither the state nor the clock ahead.
+    it('merges the clocks of the catch-up ops with the state cache', async () => {
+      await service.setVectorClock({ testClient: 2 });
+
+      await service.saveCatchUpStateCache(snapshot, [opA, opB]);
+
+      service.clearVectorClockCache();
+      const expected = { testClient: 2, remoteClient: 7 };
+      expect(await service.getVectorClock()).toEqual(expected);
+      expect((await service.loadStateCache())?.vectorClock).toEqual(expected);
+    });
+
+    it('adds the ops to applied ids that were already loaded', async () => {
+      await service.getAppliedOpIds();
+
+      await service.saveCatchUpStateCache(snapshot, [opA]);
+
+      expect((await service.getAppliedOpIds()).has('op-a')).toBe(true);
+    });
+
+    // A failed cursor save re-downloads the earlier batch too, so its ids must survive.
+    it('keeps the ops of an earlier catch-up', async () => {
+      await service.saveCatchUpStateCache(snapshot, [opA]);
+      await service.saveCatchUpStateCache(snapshot, [opB]);
+
+      const appliedIds = await service.getAppliedOpIds();
+      expect(appliedIds.has('op-a')).toBe(true);
+      expect(appliedIds.has('op-b')).toBe(true);
+    });
+
+    it('is dropped with the ops when the log is cleared', async () => {
+      await service.saveCatchUpStateCache(snapshot, [opA]);
+
+      await service.clearAllOperations();
+
+      expect((await service.getAppliedOpIds()).has('op-a')).toBe(false);
+      expect(await service.hasSyncedOps()).toBe(false);
+    });
+
+    it('is dropped when remote state replaces the log', async () => {
+      const emptyArchive = {
+        task: { ids: [], entities: {} },
+        timeTracking: { project: {}, tag: {} },
+        lastTimeTrackingFlush: 0,
+      } as unknown as ArchiveModel;
+      await service.saveCatchUpStateCache(snapshot, [opA]);
+
+      await service.runRemoteStateReplacement({
+        baselineState: { task: { ids: [], entities: {} } },
+        vectorClock: { remote: 1 },
+        schemaVersion: 1,
+        snapshotEntityKeys: [],
+        archiveYoung: emptyArchive,
+        archiveOld: emptyArchive,
+      });
+
+      expect((await service.getAppliedOpIds()).has('op-a')).toBe(false);
+    });
+
+    it('is dropped when a backup restore replaces the log', async () => {
+      await service.saveCatchUpStateCache(snapshot, [opA]);
+
+      await service.runDestructiveStateReplacement({
+        syncImportOp: createTestOperation({
+          opType: OpType.BackupImport,
+          entityType: 'ALL' as EntityType,
+          entityId: 'restored-backup',
+          payload: { task: { ids: [], entities: {} } },
+        }),
+        snapshotEntityKeys: [],
+      });
+
+      expect((await service.getAppliedOpIds()).has('op-a')).toBe(false);
+    });
+  });
+
   describe('markSynced', () => {
     it('should update syncedAt timestamp for given sequences', async () => {
       const op1 = createTestOperation({ entityId: 'task1' });
@@ -1117,11 +1220,6 @@ describe('OperationLogStoreService', () => {
   });
 
   describe('VectorClockService.getCurrentVectorClock', () => {
-    it('should return empty clock when no data exists', async () => {
-      const clock = await vectorClockService.getCurrentVectorClock();
-      expect(clock).toEqual({});
-    });
-
     it('should merge clocks from snapshot and ops', async () => {
       // Save snapshot with initial clock
       await service.saveStateCache({

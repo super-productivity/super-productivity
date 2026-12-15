@@ -10,6 +10,7 @@ require('ts-node/register/transpile-only');
 
 const originalModuleLoad = Module._load;
 const originalWriteFile = fsModule.promises.writeFile;
+const originalRename = fsModule.promises.rename;
 
 let userDataDir;
 let logCalls = [];
@@ -54,12 +55,14 @@ test.beforeEach(async () => {
   logCalls = [];
   errorCalls = [];
   fsModule.promises.writeFile = originalWriteFile;
+  fsModule.promises.rename = originalRename;
   installMocks();
 });
 
 test.afterEach(async () => {
   Module._load = originalModuleLoad;
   fsModule.promises.writeFile = originalWriteFile;
+  fsModule.promises.rename = originalRename;
   resetModule();
   await fs.rm(userDataDir, { recursive: true, force: true });
 });
@@ -74,7 +77,9 @@ test('loadSimpleStoreAll quarantines corrupt JSON files', async () => {
   assert.deepEqual(data, {});
 
   const dirEntries = await fs.readdir(userDataDir);
-  const quarantined = dirEntries.find((entry) => entry.startsWith('simpleSettings.corrupt-'));
+  const quarantined = dirEntries.find((entry) =>
+    entry.startsWith('simpleSettings.corrupt-'),
+  );
   assert.ok(quarantined, 'expected corrupt file to be quarantined');
   await assert.rejects(fs.access(storePath));
   assert.ok(
@@ -125,4 +130,22 @@ test('saveSimpleStore serializes concurrent writes so keys are merged', async ()
     alpha: { ok: true },
     beta: { ok: true },
   });
+});
+
+test('saveSimpleStore falls back to copying when rename fails with EXDEV', async () => {
+  fsModule.promises.rename = async () => {
+    throw Object.assign(new Error('EXDEV: cross-device link not permitted, rename'), {
+      code: 'EXDEV',
+    });
+  };
+
+  const { saveSimpleStore, loadSimpleStoreAll } = loadSimpleStoreModule();
+  await saveSimpleStore('alpha', { ok: true });
+  await saveSimpleStore('beta', { ok: true });
+
+  assert.deepEqual(await loadSimpleStoreAll(), {
+    alpha: { ok: true },
+    beta: { ok: true },
+  });
+  assert.deepEqual(await fs.readdir(userDataDir), ['simpleSettings']);
 });

@@ -240,7 +240,7 @@ describe('sync fuzz oracle real-path negative controls', () => {
     expect(failures.map((f) => f.signature)).toContain('older-write-won:task.dueDay');
   }, 60_000);
 
-  it('accepts a whole-entity winner carrying the creation baseline, but not invented content', async () => {
+  it('accepts a rename crossing a tracked auto-plan, but not invented content', async () => {
     const steps: FuzzStep[] = [
       { d: 'B', a: ['renameTask', 't3', 'newer title'] },
       { d: 'C', a: ['track', 't3', 1000] },
@@ -248,11 +248,9 @@ describe('sync fuzz oracle real-path negative controls', () => {
       { d: 'C', s: 1 },
     ];
     const kept = await runFuzz({ steps });
-    // The existing Today-order divergence remains a failure; the baseline
-    // title carried by the whole-entity winner is independently permissible.
-    expect(kept.failures.map((f) => f.signature))
-      .withContext(JSON.stringify(kept.failures))
-      .toEqual(['divergence:.tag.entities.*.taskIds.*']);
+    // The rename and the timer's auto-plan now commute (#12050): no
+    // whole-entity winner and no Today-order divergence any more.
+    expect(kept.failures).withContext(JSON.stringify(kept.failures)).toEqual([]);
     corruptOutcome((state) => {
       (state.task as Entities).entities['t3']['title'] = 'never supplied';
     });

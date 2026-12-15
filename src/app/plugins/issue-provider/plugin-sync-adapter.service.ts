@@ -28,8 +28,9 @@ const normalizeSyncDirectionForCapabilities = (
 const convertMapping = (
   pm: PluginFieldMapping,
   tagService: TagService,
-  isPushSupported: boolean,
+  isPushSupportedByPlugin: boolean,
 ): FieldMapping => {
+  const isPushSupported = isPushSupportedByPlugin && !pm.isPullOnly;
   if (pm.taskField === 'tagIds') {
     return {
       taskField: pm.taskField,
@@ -88,6 +89,11 @@ export const createPluginSyncAdapter = (
   const fieldMappings: FieldMapping[] = (definition.fieldMappings ?? []).map((pm) =>
     convertMapping(pm, tagService, isPushSupported),
   );
+  const pullOnlyTaskFields = new Set<string>(
+    (definition.fieldMappings ?? [])
+      .filter((pm) => pm.isPullOnly)
+      .map((pm) => pm.taskField),
+  );
 
   const createHttp = (cfg: IssueProviderPluginType): PluginHttp =>
     createHttpHelper(() =>
@@ -111,7 +117,7 @@ export const createPluginSyncAdapter = (
         if (direction && VALID_DIRECTIONS.has(direction)) {
           result[m.taskField] = normalizeSyncDirectionForCapabilities(
             direction as SyncDirection,
-            isPushSupported,
+            isPushSupported && !pullOnlyTaskFields.has(m.taskField),
           ) as FieldSyncConfig[keyof FieldSyncConfig];
         }
       }
@@ -145,6 +151,7 @@ export const createPluginSyncAdapter = (
     createIssue: async (
       title: string,
       cfg: IssueProviderPluginType,
+      ctx?: { taskId: string },
     ): Promise<{
       issueId: string;
       issueNumber?: number;
@@ -154,7 +161,7 @@ export const createPluginSyncAdapter = (
         throw new Error('Plugin does not implement createIssue');
       }
       const http = createHttp(cfg);
-      const result = await definition.createIssue(title, cfg.pluginConfig, http);
+      const result = await definition.createIssue(title, cfg.pluginConfig, http, ctx);
       return {
         issueId: result.issueId,
         issueNumber: result.issueNumber,

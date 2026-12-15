@@ -465,5 +465,39 @@ export const testRoutes = async (fastify: FastifyInstance): Promise<void> => {
     },
   );
 
+  /**
+   * Sets a user's storage quota, so a test can fill an account without
+   * uploading the 100 MB default.
+   */
+  fastify.post<{ Params: { userId: string }; Body: { storageQuotaBytes: number } }>(
+    '/user/:userId/storage-quota',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['storageQuotaBytes'],
+          properties: { storageQuotaBytes: { type: 'integer', minimum: 0 } },
+        },
+      },
+      config: { rateLimit: false },
+    },
+    async (request, reply) => {
+      const userId = parseInt(request.params.userId, 10);
+      if (isNaN(userId)) {
+        return reply.status(400).send({ error: 'Invalid userId' });
+      }
+      const { storageQuotaBytes } = request.body;
+      const { count } = await prisma.user.updateMany({
+        where: { id: userId },
+        data: { storageQuotaBytes: BigInt(storageQuotaBytes) },
+      });
+      if (count === 0) {
+        return reply.status(404).send({ error: 'User not found' });
+      }
+      Logger.info(`[TEST] Set storage quota of user ${userId} to ${storageQuotaBytes}`);
+      return reply.send({ storageQuotaBytes });
+    },
+  );
+
   Logger.info('[TEST] Test routes registered at /api/test/*');
 };

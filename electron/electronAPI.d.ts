@@ -12,10 +12,8 @@ import {
   TaskWidgetConfig,
 } from '../src/app/features/config/global-config.model';
 import { KeyboardConfig } from './shared-with-frontend/keyboard-config.model';
-import { AppDataCompleteLegacy } from '../src/app/imex/sync/sync.model';
 import { Task } from '../src/app/features/tasks/task.model';
 import { LocalBackupMeta } from '../src/app/imex/local-backup/local-backup.model';
-import { AppDataComplete } from '../src/app/op-log/model/model-config';
 import { PluginNodeExecutionElectronApi } from './shared-with-frontend/plugin-node-execution.model';
 import {
   LocalRestApiRequestPayload,
@@ -248,6 +246,12 @@ export interface ElectronAPI {
 
   sendSettingsUpdate(globalCfg: GlobalConfigState): void;
 
+  // This device's OS login item (#5572). Both resolve to what the OS reports, and
+  // to false on builds without login item support.
+  getOpenAtLogin(): Promise<boolean>;
+
+  setOpenAtLogin(isOpenAtLogin: boolean): Promise<boolean>;
+
   updateTaskWidgetSettings(cfg: TaskWidgetConfig): void;
 
   updateTitleBarDarkMode(isDarkMode: boolean): void;
@@ -256,10 +260,8 @@ export interface ElectronAPI {
 
   showFullScreenBlocker(args: { msg?: string; takeABreakCfg: TakeABreakConfig }): void;
 
-  backupAppData(args: {
-    data: AppDataCompleteLegacy | AppDataComplete;
-    maxBackupFiles?: number | null;
-  }): Promise<void>;
+  /** `data` is the snapshot as JSON, serialized in the renderer. */
+  backupAppData(args: { data: string; maxBackupFiles?: number | null }): Promise<void>;
 
   updateCurrentTask(
     task: Task | null,

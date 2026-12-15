@@ -302,6 +302,36 @@ describe('DropboxApi', () => {
         dropboxApi.upload({ path: '/test/file.json', data: 'test' }),
       ).rejects.toThrow(TooManyRequestsAPIError);
     });
+
+    it('should return the successful retry after a rate limit with retry_after', async () => {
+      vi.useFakeTimers();
+      try {
+        fetchSpy
+          .mockResolvedValueOnce({
+            ok: false,
+            status: 429,
+            json: () =>
+              Promise.resolve({
+                error_summary: 'too_many_write_operations/..',
+                error: { retry_after: 1 },
+              }),
+          } as Response)
+          .mockResolvedValueOnce({
+            ok: true,
+            status: 200,
+            json: () => Promise.resolve({ rev: 'retried-rev' }),
+          } as Response);
+
+        const upload = dropboxApi.upload({ path: '/test/file.json', data: 'test' });
+        const settled = expect(upload).resolves.toEqual({ rev: 'retried-rev' });
+        await vi.advanceTimersByTimeAsync(2000);
+
+        await settled;
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   describe('Token Refresh on 401', () => {
@@ -837,6 +867,35 @@ describe('DropboxApi Native Platform Routing', () => {
   });
 
   describe('error handling on native platform', () => {
+    it('should return the successful retry after a rate limit with retry_after', async () => {
+      vi.useFakeTimers();
+      try {
+        nativeExecutor
+          .mockResolvedValueOnce({
+            status: 429,
+            headers: {},
+            data: JSON.stringify({
+              error_summary: 'too_many_write_operations/..',
+              error: { retry_after: 1 },
+            }),
+          })
+          .mockResolvedValueOnce({
+            status: 200,
+            headers: {},
+            data: JSON.stringify({ rev: 'retried-rev' }),
+          });
+
+        const upload = dropboxApi.upload({ path: '/test/file.json', data: 'test' });
+        const settled = expect(upload).resolves.toEqual({ rev: 'retried-rev' });
+        await vi.advanceTimersByTimeAsync(2000);
+
+        await settled;
+        expect(nativeExecutor).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('should handle 401 errors and retry on native platform', async () => {
       let callCount = 0;
       nativeExecutor.mockImplementation(async (options): Promise<NativeHttpResponse> => {

@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { Component, EventEmitter, input, Output } from '@angular/core';
 import { FocusModeTaskRowComponent } from './focus-mode-task-row.component';
 import { TaskTitleComponent } from '../../../ui/task-title/task-title.component';
@@ -28,11 +28,8 @@ describe('FocusModeTaskRowComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [
-        FocusModeTaskRowComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [FocusModeTaskRowComponent, NoopAnimationsModule],
+      providers: [provideTranslateService()],
     })
       .overrideComponent(FocusModeTaskRowComponent, {
         remove: { imports: [TaskTitleComponent, FocusModeTaskTrackingComponent] },

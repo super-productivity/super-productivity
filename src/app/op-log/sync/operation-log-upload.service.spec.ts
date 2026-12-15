@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { TranslateService } from '@ngx-translate/core';
 import { OperationLogUploadService } from './operation-log-upload.service';
 import { OperationLogStoreService } from '../persistence/operation-log-store.service';
 import { LockService } from './lock.service';
@@ -111,10 +110,6 @@ describe('OperationLogUploadService', () => {
           // Narrow stub: without a fenceEpoch the #9074 assert is a no-op.
           provide: SyncProviderManager,
           useValue: { assertSyncEpochUnchanged: () => undefined },
-        },
-        {
-          provide: TranslateService,
-          useValue: { instant: (key: string) => `translated:${key}` },
         },
       ],
     });
@@ -283,6 +278,40 @@ describe('OperationLogUploadService', () => {
             .allArgs()
             .flatMap(([ops]) => ops.map((op) => op.id));
           expect(uploaded).toEqual(['op-2']);
+        });
+
+        // #11139: a section delete can cross a pending cross-section move.
+        it('reissues first when a cross-section move is pending', async () => {
+          const moveEntry: OperationLogEntry = {
+            ...createMockEntry(1, 'move-1', 'client-1'),
+            op: {
+              ...createMockEntry(1, 'move-1', 'client-1').op,
+              actionType: ActionType.SECTION_ADD_TASK,
+              opType: OpType.Move,
+              entityType: 'SECTION',
+              entityId: 's1',
+              entityIds: ['s1', 's2'],
+              payload: {
+                actionPayload: {
+                  sectionId: 's2',
+                  taskId: 't1',
+                  afterTaskId: null,
+                  sourceSectionId: 's1',
+                },
+                entityChanges: [],
+              },
+            },
+          };
+          mockOpLogStore.getUnsynced.and.resolveTo([moveEntry]);
+          mockResolver.reissueCrossedPendingReorders.and.resolveTo({
+            created: 0,
+            deferredOpIds: ['move-1'],
+          });
+
+          await service.uploadPendingOps(mockApiProvider);
+
+          expect(mockResolver.reissueCrossedPendingReorders).toHaveBeenCalledTimes(1);
+          expect(mockApiProvider.uploadOps).not.toHaveBeenCalled();
         });
 
         it('does not look for crossings without a pending order', async () => {
@@ -2538,9 +2567,6 @@ describe('OperationLogUploadService', () => {
                 code: 'STORAGE_QUOTA_EXCEEDED',
               }),
             );
-            // window.alert is already a spy in the global test setup.
-            const alertSpy = window.alert as jasmine.Spy;
-            alertSpy.calls.reset();
 
             const result = await service.uploadPendingOps(mockApiProvider);
 
@@ -2550,8 +2576,8 @@ describe('OperationLogUploadService', () => {
                 errorCode: 'STORAGE_QUOTA_EXCEEDED',
               }),
             ]);
-            expect(alertSpy).toHaveBeenCalledOnceWith(
-              'translated:F.SYNC.A.SERVER_STORAGE_FULL',
+            expect(TestBed.inject(SnackService).open).toHaveBeenCalledWith(
+              jasmine.objectContaining({ msg: 'F.SYNC.S.SERVER_STORAGE_FULL' }),
             );
           });
         });

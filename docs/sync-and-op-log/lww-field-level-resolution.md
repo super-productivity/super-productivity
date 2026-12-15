@@ -314,13 +314,37 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
    `planTasksForToday` and `updateTask` edits of fields it never writes
    (anything but `dueDay`, `remindAt`, `dueWithTime`) commute: conflict
    detection applies both as they are, in either order
-   (`isPlanForTodayBesideDisjointUpdates`). Not yet on the tracking device,
-   whose pending side holds the auto-plan beside its time delta: SuperSync's
-   delta rebase cannot re-send that past this pair. Other devices check the
-   tracker's remote ops one at a time, so its auto-plan commutes there. On SuperSync
-   the server still rejects the later upload once; its re-send follows. Before, a done that synced first
-   was undone by the auto-plan's winning snapshot, or the losing auto-plan
-   stayed on its own device.
+   (`isPlanForTodayBesideDisjointUpdates`). #12050 adds the reminder clears a
+   done emits beside it (`dismissReminderOnly`, `clearDeadlineReminder`).
+   #12050 (2026-12-05) generalizes the check: each side may hold any ops
+   whose task-field writes are known (plain edits, the auto-plan, those
+   reminder clears, `syncTimeSpent` deltas), and the pair commutes when the
+   only fields both sides write are clears of the same field or additive time
+   deltas. So the timer's auto-plan beside its delta, and an auto-plan
+   followed by a rename, commute with a done. SuperSync's delta rebase
+   re-sends such a rejected group in place when every later op on the task
+   commutes with it the same way, no later planner op could write its `dueDay`
+   (some don't declare the task), no later full-state op may already hold its
+   time, the local log has no gap after it, and its other ops write no field another
+   entity type also writes. Otherwise it falls back to a replace snapshot,
+   which a later concurrent edit can overwrite together with the tracked time.
+   Before, a done that synced first was undone by the auto-plan's winning
+   snapshot, or the losing auto-plan stayed on its own device.
+   #12280 (2026-12-06) extends this (the `'patch'` row keys it reads are
+   decision 5a for the auto-plan crossing, below):
+   - `buildTimeAwareResolutionBatches` keeps any unfolded op that causally
+     dominates an unmoved remote winner after that winner, and ignores
+     `syncTimeSpent` deltas when overlaying plain fields onto a timeless task
+     snapshot.
+   - SuperSync's delta rebase (`acceptedTimelessSnapshotCoveringLoser`) also
+     rebases a kept `syncTimeSpent` delta (and retires an earlier rejected own
+     timeless snapshot) when its `existingClock` matches the rejected remote
+     loser of this client's own accepted timeless task snapshot, with complete,
+     commuting history after the oldest pending op.
+   - On a remote win over a group holding a single-task auto-plan, the losing
+     device re-sends the plan's `dueDay` from state when no remote op writes it
+     (`survivingLocalFields`). Before, the opaque plan dropped the whole group,
+     so only the planning device kept the due day.
 7. **Time on a remote win:** ~~local-win direction only, for now.~~ Replaced
    on 2026-10-01 ([#10393](https://github.com/super-productivity/super-productivity/issues/10393#issuecomment-5936659621)):
    a pending time delta survives a remote win whose winner writes no time
@@ -414,6 +438,34 @@ type the rule handles (TASK, PROJECT, TAG, SIMPLE_COUNTER), on condition that
 `sync-fuzz:compare` shows no newly failing non-task entry other than the
 known habit trade (`noReorder:20725006`); otherwise TASK only.
 
+**Decision 5a for the auto-plan crossing (2026-12-11,
+[#12309](https://github.com/super-productivity/super-productivity/pull/12309#issuecomment-7622810834)).**
+@johannesjo:
+the auto-plan crossing (`isPlanForTodayBesideDisjointUpdates`, decision 6) may
+read which top-level keys a single-task, non-recreation `'patch'` row writes or
+clears (`knownTaskFieldWrites`), counting every key as `'set'`. Never values,
+never merge rows, never build an op from a row. A waived row that a conflicting
+whole-task resolution snapshot in the same download batch already causally
+dominates stays a conflict (`reclassifyDominatedTaskPatches`). The read reaches
+every caller of the check, not only conflict detection: the superseded-op
+rebase checks (`rebaseCommutingTimeDeltaRejections`, for the ops after a
+rejected auto-plan group and the row it crossed) and the remote-win re-send of
+the plan's `dueDay` (`survivingLocalFields`). `'replace'`, recreation,
+multi-entity and multi-task rows keep whole-entity LWW.
+
+Known residual gaps:
+
+- The re-send carries only the plan's `dueDay`. Its clears of `remindAt` and
+  `dueWithTime` are not re-sent, so another device may keep a reminder the
+  planning device cleared.
+- `reclassifyDominatedTaskPatches` reads only this device's pending ops, so the
+  no-pending crossing (#9073) is unchanged.
+- Released clients without these checks still resolve these crossings by
+  whole-entity LWW in a mixed fleet.
+- A device whose own timeless task snapshot wins whole-entity LWW still carries
+  its older note over a newer concurrent note edit (the #12280 time-loss trace
+  with A's track newer and C syncing first; master does the same).
+
 ## Implementation (PR 1)
 
 [`conflict-field-patch.util.ts`](../../src/app/op-log/sync/conflict-field-patch.util.ts)
@@ -428,8 +480,9 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   only ops whose payload is an `{ id, changes }` update. `moveToOtherProject`
   carries the full pre-move task, which would write the old `projectId` back.
 - **Aggregation:** an entity's conflicts (one per remote op) resolve together
-  as one patch of both full sides (`aggregateEntityConflict`). On the
-  whole-entity path they are still planned one remote op at a time, so a
+  as one patch of both full sides (`aggregateEntityConflict`). When the patch
+  is refused for any reason other than that no local field won (see "No
+  echo"), they are still planned one remote op at a time, so a
   local side can beat an older opaque op with a snapshot and lose to a newer
   op of the same task, which applies after the snapshot. The snapshot carries
   that winner's plain fields (`title`, `notes`) and so the post-batch value
@@ -471,7 +524,14 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   it keeps a delta), and a no-pending crossing
   (#9073) that the remote side won emits nothing; the winner's device
   patches. An echo is a new opaque row that can beat another device's pending
-  edit.
+  edit. When no local field won, the entity (of any type, NOTE included)
+  resolves by the one plan of all its conflicts, not by one plan per remote
+  op (#12367): alone, a conflict whose remote op predated the local side kept
+  the local side and re-sent a whole snapshot over that op's fields, e.g. a
+  done toggle older than the local rename that a later remote rename beat.
+  Residual: that plan is still a local win when the newest local op wrote no
+  field that won (only noise fields, or a clock that went back); its snapshot
+  then re-sends the local side whole, as before.
 - **Done toggles:** a patch carries the `doneOn` the task reducer derives
   (the op's timestamp, or a clear when undone), as the op converter does for
   replay; otherwise live state and a restart differ.

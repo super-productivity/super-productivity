@@ -1,4 +1,5 @@
 import { test, expect } from '../../fixtures/test.fixture';
+import { waitForMenuSettled } from '../../utils/waits';
 
 test.describe('Tag CRUD Operations', () => {
   test('should create a new tag via sidebar', async ({
@@ -42,6 +43,37 @@ test.describe('Tag CRUD Operations', () => {
     // Verify tag appears on task
     const hasTag = await tagPage.taskHasTag(task, tagName);
     expect(hasTag).toBe(true);
+  });
+
+  test('should create the first tag from the context menu', async ({
+    page,
+    workViewPage,
+    tagPage,
+    taskPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+
+    const taskTitle = `${testPrefix}-First Tag Task`;
+    await workViewPage.addTask(taskTitle);
+    const task = taskPage.getTaskByText(taskTitle);
+    await task.click({ button: 'right' });
+    await waitForMenuSettled(page);
+
+    // No tags yet: the Tags row offers to create one instead of chips.
+    const tagsRow = page
+      .locator('.mat-mdc-menu-panel')
+      .first()
+      .getByRole('group', { name: 'Toggle tags' });
+    await tagsRow.getByRole('button', { name: 'Add new Tag' }).click();
+
+    const tagName = `${testPrefix}-FirstTag`;
+    const tagNameInput = page.getByRole('textbox', { name: 'Add new Tag' });
+    await tagNameInput.fill(tagName);
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(tagNameInput).toBeHidden();
+
+    await expect(tagPage.getTagOnTask(task, tagName)).toBeVisible();
   });
 
   test('should remove tag from task via context menu', async ({

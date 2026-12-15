@@ -1,5 +1,6 @@
 /* global FetchEvent */
-// Service worker entry point: Angular's ngsw-worker plus one transport fix.
+// Service worker entry point: Angular's ngsw-worker plus two transport fixes
+// (blob-backed cached bodies; real network errors for cross-origin requests).
 //
 // ngsw answers each prefetched asset with the Response that cache.match()
 // returned. Chromium streams that body to the page through a data pipe, and a
@@ -32,6 +33,33 @@ const toBlobBacked = async (response) => {
   });
 };
 
+// When a network fetch fails, ngsw answers with a made-up "504 Gateway
+// Timeout" instead of a network error. For cross-origin requests that hid the
+// real cause: a WebDAV server without CORS headers showed up as "Sync operation
+// timed out" instead of the CORS hint (#12000). Remember which requests really
+// failed and give the page the network error it gets without a worker.
+// Same-origin requests keep ngsw's behavior.
+const failedRequests = new WeakSet();
+const workerFetch = self.fetch.bind(self);
+self.fetch = (request, init) =>
+  workerFetch(request, init).catch((error) => {
+    if (request instanceof Request) failedRequests.add(request);
+    throw error;
+  });
+
+const toNetworkErrorIfFailed = (request, response) =>
+  response instanceof Response &&
+  response.status === 504 &&
+  failedRequests.has(request) &&
+  new URL(request.url).origin !== self.location.origin
+    ? Response.error()
+    : response;
+
 FetchEvent.prototype.respondWith = function (response) {
-  return ngswRespondWith.call(this, Promise.resolve(response).then(toBlobBacked));
+  return ngswRespondWith.call(
+    this,
+    Promise.resolve(response)
+      .then((res) => toNetworkErrorIfFailed(this.request, res))
+      .then(toBlobBacked),
+  );
 };

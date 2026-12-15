@@ -9,7 +9,6 @@ import {
   selectMapOfAllTasksInActiveProjects,
   selectAllTasksInActiveProjects,
   selectTaskEntities,
-  selectTaskEntitiesInActiveProjects,
   selectTaskFeatureState,
   selectTaskSchedulingSnapshotRecord,
 } from '../../tasks/store/task.selectors';
@@ -142,11 +141,14 @@ export const selectActiveContextTypeAndId = createSelector(
   }),
 );
 
+// Fed by the scheduling snapshot (as a Record) instead of the active-project
+// task entities: membership and order read only id/tagIds/dueDay/dueWithTime/
+// parentId, so a `timeSpent`-only tick skips this selector entirely.
 export const selectActiveWorkContext = createSelector(
   selectActiveContextTypeAndId,
   selectProjectFeatureState,
   selectTagFeatureState,
-  selectTaskEntitiesInActiveProjects,
+  selectTaskSchedulingSnapshotRecord,
   selectNoteTodayOrder,
   selectTodayStr,
   selectStartOfNextDayDiffMs,
@@ -154,7 +156,18 @@ export const selectActiveWorkContext = createSelector(
     { activeId, activeType },
     projectState,
     tagState,
-    activeTaskEntities,
+    // Typed by the fields read, so a snapshot Record and plain task entities fit.
+    activeTaskEntities: Record<
+      string,
+      | {
+          id: string;
+          tagIds: string[];
+          dueDay?: string | null;
+          dueWithTime?: number | null;
+          parentId?: string | null;
+        }
+      | undefined
+    >,
     todayOrder,
     todayStr,
     startOfNextDayDiffMs,

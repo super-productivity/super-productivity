@@ -31,7 +31,7 @@ import { isDraggableSE } from '../map-schedule-data/is-schedule-types-type';
 import { MatDialog } from '@angular/material/dialog';
 import { DialogEditTaskRepeatCfgComponent } from '../../task-repeat-cfg/dialog-edit-task-repeat-cfg/dialog-edit-task-repeat-cfg.component';
 import { TaskRepeatCfg } from '../../task-repeat-cfg/task-repeat-cfg.model';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../../t.const';
 import { DateService } from '../../../core/date/date.service';
 import { isRepeatPreviewSeparable } from '../../task-repeat-cfg/is-repeat-preview-separable.util';
@@ -61,7 +61,7 @@ const REPEAT_PROJECTION_TYPES: ReadonlySet<SVEType> = new Set([
   selector: 'schedule-event',
   imports: [
     MatIcon,
-    TranslateModule,
+    TranslatePipe,
     TaskContextMenuComponent,
     RenderLinksPipe,
     MatMenu,
@@ -173,6 +173,22 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     return getClockStringFromHours(
       is12Hour && evt.startHours > 12 ? evt.startHours - 12 : evt.startHours,
     );
+  });
+
+  // Read from the event itself, not startHours: a block continued past
+  // midnight starts at the top of the day but the meeting began the day before.
+  // Locale format (AM/PM, separators) like the drag label and shortTime pipe:
+  // month chips have no grid to tell 7:00 AM from PM.
+  readonly calEventStartStr = computed<string | null>(() => {
+    const evt = this.se();
+    // The drag preview shows its own live time badge.
+    if (evt.type !== SVEType.CalendarEvent || this.isDragPreview()) {
+      return null;
+    }
+    const start = (evt.data as ScheduleFromCalendarEvent).start;
+    return typeof start === 'number'
+      ? this._dateTimeFormatService.formatTime(start)
+      : null;
   });
 
   readonly beyondBudgetTooltip = this._translateService.instant(
@@ -335,7 +351,9 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     const lineHeight = parseFloat(styles.lineHeight);
     const paddingTop = parseFloat(styles.paddingTop);
     const paddingBottom = parseFloat(styles.paddingBottom);
-    const availableTitleHeight = hostEl.clientHeight - paddingTop - paddingBottom;
+    // offsetTop: in a narrow event the title sits below the icon, not at the top
+    const availableTitleHeight =
+      hostEl.clientHeight - titleEl.offsetTop - paddingTop - paddingBottom;
     const lineClamp = Math.max(1, Math.floor(availableTitleHeight / lineHeight));
 
     if (Number.isFinite(lineClamp) && lineClamp !== this._titleLineClamp()) {
@@ -370,14 +388,11 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     return isDraggableSE(evt) ? T_ID_PREFIX + (evt.data as any).id : '';
   });
 
+  // Only exceptions get an icon: pinned to a time, repeating, external or a
+  // break. Auto-placed blocks stay bare; their column already says the day,
+  // and the icon cost title width in narrow columns.
   readonly icoType = computed<
-    | 'REPEAT'
-    | 'FLOW'
-    | 'SCHEDULED_TASK'
-    | 'PLANNED_FOR_DAY'
-    | 'CAL_PROJECTION'
-    | 'SPLIT_CONTINUE'
-    | 'LUNCH_BREAK'
+    'REPEAT' | 'SCHEDULED_TASK' | 'CAL_PROJECTION' | 'LUNCH_BREAK' | null
   >(() => {
     const evt = this.se();
     switch (evt.type) {
@@ -385,12 +400,6 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       case SVEType.RepeatProjection:
       case SVEType.RepeatProjectionSplit:
         return 'REPEAT';
-      case SVEType.TaskPlannedForDay:
-      case SVEType.SplitTaskPlannedForDay:
-        return 'PLANNED_FOR_DAY';
-      case SVEType.Task:
-      case SVEType.SplitTask:
-        return 'FLOW';
       case SVEType.CalendarEvent:
         return 'CAL_PROJECTION';
       case SVEType.ScheduledTask:
@@ -398,7 +407,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       case SVEType.LunchBreak:
         return 'LUNCH_BREAK';
     }
-    return 'SPLIT_CONTINUE';
+    return null;
   });
 
   async clickHandler(event: MouseEvent): Promise<void> {

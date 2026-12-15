@@ -4,7 +4,7 @@ import { T } from '../../../../t.const';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { FormlyModule } from '@ngx-formly/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import type { SuperSyncCaptureGrantInfo } from '@sp/sync-providers/super-sync';
 import { of } from 'rxjs';
 import { DateTimeFormatService } from '../../../../core/date-time-format/date-time-format.service';
@@ -68,12 +68,9 @@ describe('AgentCaptureSettingsComponent', () => {
     snack = jasmine.createSpyObj<SnackService>('SnackService', ['open']);
 
     await TestBed.configureTestingModule({
-      imports: [
-        AgentCaptureSettingsComponent,
-        FormlyModule.forRoot(),
-        TranslateModule.forRoot(),
-      ],
+      imports: [AgentCaptureSettingsComponent, FormlyModule.forRoot()],
       providers: [
+        provideTranslateService(),
         { provide: AgentCaptureService, useValue: capture },
         { provide: SnackService, useValue: snack },
         { provide: ShareService, useValue: {} },
