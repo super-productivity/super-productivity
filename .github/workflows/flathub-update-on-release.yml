@@ -49,10 +49,8 @@ jobs:
           args: --update --never-fork com.super_productivity.SuperProductivity.yml
 
       # The checker only bumps the .deb, so add the release notes to the
-      # metainfo (versions carry the "v" prefix) on the PR branch it just opened. Best effort: a failure here
-      # must not fail the run; edit the metainfo in the PR by hand instead.
-      - name: Fill metainfo release description from Highlights
-        continue-on-error: true
+      # metainfo (versions carry the "v" prefix) on the PR branch it just opened.
+      - name: Fill metainfo release description
         env:
           GH_TOKEN: ${{ secrets.FLATHUB_TOKEN }}
           RELEASE_BODY: ${{ github.event.release.body }}
@@ -66,8 +64,9 @@ jobs:
           fi
           VERSION="$RELEASE_TAG"
           BRANCH=$(gh pr list --repo "$FLATHUB_REPO" --state open --limit 20 \
-            --json headRefName,title,createdAt \
-            -q "[.[] | select(.title | contains(\"$VERSION\"))] | sort_by(.createdAt) | last | .headRefName // empty")
+            --json headRefName,title,createdAt | \
+            jq -r --arg v "$VERSION" \
+              '[.[] | select((.title | split(" ") | index($v)) != null)] | sort_by(.createdAt) | last | .headRefName // empty')
           if [ -z "$BRANCH" ]; then
             echo "No open PR for $VERSION; skipping."
             exit 0

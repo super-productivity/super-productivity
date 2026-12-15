@@ -47,29 +47,54 @@ const dropExcludedSections = (markdown, patterns) => {
 };
 
 // Flat list of bullets up to the Contributors headings, without other-platform
-// lines, capped at `maxItems`.
+// lines, selected round-robin across sections up to `maxItems`.
 const extractItems = (
   markdown,
   { platformPatterns = EXCLUDED_PLATFORM_PATTERNS, maxItems = MAX_ITEMS } = {},
 ) => {
-  const items = [];
+  const sections = [];
+  let current = [];
   const kept = stripOtherPlatformLines(
     dropExcludedSections(markdown, platformPatterns),
     () => {},
     platformPatterns,
   );
   for (const line of kept.split(/\r?\n/)) {
-    if (/^#{1,6}\s.*contributors/i.test(line.trim())) {
-      break;
+    const trimmed = line.trim();
+    if (/^#{1,6}\s/.test(trimmed)) {
+      if (/^#{1,6}\s.*contributors/i.test(trimmed)) {
+        break;
+      }
+      if (current.length > 0) {
+        sections.push(current);
+        current = [];
+      }
+      continue;
     }
     if (/^\s*[-*]\s+/.test(line) && !DOWNLOADS_NOTE_PATTERN.test(line)) {
       const text = stripMarkdown(line.replace(/^\s*[-*]\s+/, ''));
       if (text) {
-        items.push(text);
+        current.push(text);
       }
     }
   }
-  return items.slice(0, maxItems);
+  if (current.length > 0) {
+    sections.push(current);
+  }
+  const items = [];
+  for (let round = 0; items.length < maxItems; round++) {
+    let added = false;
+    for (const section of sections) {
+      if (round < section.length && items.length < maxItems) {
+        items.push(section[round]);
+        added = true;
+      }
+    }
+    if (!added) {
+      break;
+    }
+  }
+  return items;
 };
 
 const buildDescription = (items, indent) => {
