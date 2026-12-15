@@ -171,6 +171,23 @@
     </span>
   </button>
 
+  @if (customizerService.projectFolders().length) {
+    <button
+      mat-menu-item
+      [matMenuTriggerFor]="filterFolderMenu"
+      [class.active]="
+        customizerService.selectedFilter().type === OPTIONS.filter.types.folder
+      "
+    >
+      <span class="menu-item-content">
+        <span>{{ T.F.PROJECT_FOLDER.SELECT.LABEL | translate }}</span>
+        @if (customizerService.selectedFilter().type === OPTIONS.filter.types.folder) {
+          <mat-icon class="check-icon">check</mat-icon>
+        }
+      </span>
+    </button>
+  }
+
   <button
     mat-menu-item
     [matMenuTriggerFor]="filterScheduledDateMenu"
@@ -330,6 +347,26 @@
       />
     </mat-form-field>
   </div>
+</mat-menu>
+
+<mat-menu #filterFolderMenu="matMenu">
+  @for (folder of customizerService.projectFolders(); track folder.id) {
+    @let filter = customizerService.selectedFilter();
+    @let selected =
+      filter.type === OPTIONS.filter.types.folder && filter.preset === folder.id;
+    <button
+      mat-menu-item
+      [class.active]="selected"
+      (click)="onFilterInputChange(OPTIONS.filter.types.folder, folder.id)"
+    >
+      <span class="menu-item-content">
+        <span>{{ folder.path }}</span>
+        @if (selected) {
+          <mat-icon class="check-icon">check</mat-icon>
+        }
+      </span>
+    </button>
+  }
 </mat-menu>
 
 <!-- Filter: Scheduled Date submenu -->
