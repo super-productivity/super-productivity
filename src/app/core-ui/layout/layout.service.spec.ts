@@ -542,6 +542,10 @@ describe('LayoutService', () => {
       const breakpointObserverSpy = jasmine.createSpyObj('BreakpointObserver', [
         'observe',
       ]);
+      const routerSpy = jasmine.createSpyObj('Router', [], {
+        events: of(new NavigationEnd(0, '/active/tasks', '/active/tasks')),
+        url: '/active/tasks',
+      });
       storeSpy.pipe.and.returnValue(of(true));
       breakpointObserverSpy.observe.and.returnValue(
         of({ matches: false, breakpoints: {} }),
@@ -553,6 +557,7 @@ describe('LayoutService', () => {
           LayoutService,
           { provide: Store, useValue: storeSpy },
           { provide: BreakpointObserver, useValue: breakpointObserverSpy },
+          { provide: Router, useValue: routerSpy },
         ],
       });
       const pinnedService = TestBed.inject(LayoutService);
@@ -570,6 +575,10 @@ describe('LayoutService', () => {
       const breakpointObserverSpy = jasmine.createSpyObj('BreakpointObserver', [
         'observe',
       ]);
+      const routerSpy = jasmine.createSpyObj('Router', [], {
+        events: of(new NavigationEnd(0, '/active/tasks', '/active/tasks')),
+        url: '/active/tasks',
+      });
       storeSpy.pipe.and.returnValue(of(true));
       breakpointObserverSpy.observe.and.returnValue(
         of({ matches: true, breakpoints: {} }),
@@ -581,6 +590,7 @@ describe('LayoutService', () => {
           LayoutService,
           { provide: Store, useValue: storeSpy },
           { provide: BreakpointObserver, useValue: breakpointObserverSpy },
+          { provide: Router, useValue: routerSpy },
         ],
       });
       const xsPinnedService = TestBed.inject(LayoutService);
@@ -588,6 +598,69 @@ describe('LayoutService', () => {
       expect(xsPinnedService.isPinTaskDetailPanel()).toBeTrue();
       expect(xsPinnedService.isXs()).toBeTrue();
       expect(xsPinnedService.isTaskDetailPanelPinnedForUrl('/active/tasks')).toBeFalse();
+    });
+
+    it('should report isPinnedTaskDetailPanelActive only on work view routes without other panels', () => {
+      const createServiceForUrl = (url: string): LayoutService => {
+        const storeSpy = jasmine.createSpyObj('Store', ['dispatch', 'pipe', 'select']);
+        const breakpointObserverSpy = jasmine.createSpyObj('BreakpointObserver', [
+          'observe',
+        ]);
+        const routerSpy = jasmine.createSpyObj('Router', [], {
+          events: of(new NavigationEnd(0, url, url)),
+          url,
+        });
+        let pipeCall = 0;
+        // Order of _store$.pipe calls in LayoutService:
+        // 1: isShowAddTaskBar$, 2: isShowIssuePanel$, 3: isPinTaskDetailPanel,
+        // 4: isShowNotes, 5: isShowScheduleDayPanel, 6: isShowPluginPanel, 7: activePluginId
+        storeSpy.pipe.and.callFake(() => {
+          pipeCall++;
+          return of(pipeCall === 3);
+        });
+        breakpointObserverSpy.observe.and.returnValue(
+          of({ matches: false, breakpoints: {} }),
+        );
+
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+          providers: [
+            LayoutService,
+            { provide: Store, useValue: storeSpy },
+            { provide: BreakpointObserver, useValue: breakpointObserverSpy },
+            { provide: Router, useValue: routerSpy },
+          ],
+        });
+        return TestBed.inject(LayoutService);
+      };
+
+      expect(
+        createServiceForUrl('/active/tasks').isPinnedTaskDetailPanelActive(),
+      ).toBeTrue();
+      expect(createServiceForUrl('/search').isPinnedTaskDetailPanelActive()).toBeFalse();
+      expect(createServiceForUrl('/planner').isPinnedTaskDetailPanelActive()).toBeFalse();
+      expect(
+        createServiceForUrl('/scheduled-list').isPinnedTaskDetailPanelActive(),
+      ).toBeFalse();
+    });
+
+    it('should suppress pinned auto-select only during runWithoutPinnedAutoSelect', () => {
+      expect(service.isPinnedAutoSelectSuppressed()).toBeFalse();
+
+      let observedInside = false;
+      service.runWithoutPinnedAutoSelect(() => {
+        observedInside = service.isPinnedAutoSelectSuppressed();
+      });
+
+      expect(observedInside).toBeTrue();
+      expect(service.isPinnedAutoSelectSuppressed()).toBeFalse();
+
+      expect(() =>
+        service.runWithoutPinnedAutoSelect(() => {
+          throw new Error('boom');
+        }),
+      ).toThrowError('boom');
+      expect(service.isPinnedAutoSelectSuppressed()).toBeFalse();
     });
   });
 });

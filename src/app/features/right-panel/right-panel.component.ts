@@ -424,7 +424,9 @@ export class RightPanelComponent implements AfterViewInit, OnDestroy {
     if (selectedTaskId && !isTouchActive()) {
       const target = findTaskFocusTarget(selectedTaskId);
       if (target?.id.startsWith(REPLACEMENT_TASK_ID_PREFIX)) {
-        target.focus({ preventScroll: true });
+        this._layoutService.runWithoutPinnedAutoSelect(() => {
+          target.focus({ preventScroll: true });
+        });
       }
     }
   }

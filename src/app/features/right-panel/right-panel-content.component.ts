@@ -280,7 +280,9 @@ export class RightPanelContentComponent implements OnDestroy {
   onClose(): void {
     // Only restore focus on non-touch devices to prevent scroll position loss
     if (!isTouchActive()) {
-      this.taskService.focusLastFocusedTask();
+      this.layoutService.runWithoutPinnedAutoSelect(() => {
+        this.taskService.focusLastFocusedTask();
+      });
     }
   }
 

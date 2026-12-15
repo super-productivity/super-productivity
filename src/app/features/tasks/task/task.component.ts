@@ -535,16 +535,11 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
       return;
     }
     const selectedTaskId = this._taskService.selectedTaskId();
-    const isPinnedWithoutNonTaskPanel =
-      this.layoutService.isPinTaskDetailPanel() &&
-      !this.layoutService.isXs() &&
-      !this.layoutService.isShowNotes() &&
-      !this.layoutService.isShowIssuePanel() &&
-      !this.layoutService.isShowScheduleDayPanel() &&
-      !this.layoutService.isShowPluginPanel();
     if (
       (selectedTaskId && selectedTaskId !== this.task().id) ||
-      (!selectedTaskId && isPinnedWithoutNonTaskPanel)
+      (!selectedTaskId &&
+        !this.layoutService.isPinnedAutoSelectSuppressed() &&
+        this.layoutService.isPinnedTaskDetailPanelActive())
     ) {
       this._taskService.setSelectedId(this.task().id);
     }

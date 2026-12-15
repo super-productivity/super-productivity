@@ -20,9 +20,10 @@ import {
   selectIsShowPluginPanel,
   selectIsShowScheduleDayPanel,
 } from './store/layout.reducer';
-import { map } from 'rxjs/operators';
+import { filter, map, startWith } from 'rxjs/operators';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
 import { selectMiscConfig } from '../../features/config/store/global-config.reducer';
 
 const XS_BREAKPOINT = 600;
@@ -59,6 +60,8 @@ export class LayoutService {
 
   private _store$ = inject<Store<LayoutState>>(Store);
   private _breakPointObserver = inject(BreakpointObserver);
+  private _router = inject(Router);
+  private _suppressPinnedAutoSelect = false;
   private _previouslyFocusedTask: { element: HTMLElement; id: string } | null = null;
   private _pendingFocusTaskId: string | null = null; // store new task id until user closes the bar
   private _pendingTaskRevealTimeout?: number;
@@ -107,6 +110,15 @@ export class LayoutService {
     return this.isXs();
   });
 
+  private readonly _currentRoute = toSignal(
+    this._router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects),
+      startWith(this._router.url),
+    ),
+    { initialValue: this._router.url },
+  );
+
   readonly isPinTaskDetailPanel = toSignal(
     this._store$.pipe(
       select(selectMiscConfig),
@@ -121,6 +133,28 @@ export class LayoutService {
 
   isTaskDetailPanelPinnedForUrl(url: string): boolean {
     return this.isPinTaskDetailPanel() && !this.isXs() && this.isWorkViewUrl(url);
+  }
+
+  readonly isPinnedTaskDetailPanelActive = computed<boolean>(
+    () =>
+      this.isTaskDetailPanelPinnedForUrl(this._currentRoute()) &&
+      !this.isShowNotes() &&
+      !this.isShowIssuePanel() &&
+      !this.isShowScheduleDayPanel() &&
+      !this.isShowPluginPanel(),
+  );
+
+  runWithoutPinnedAutoSelect(fn: () => void): void {
+    this._suppressPinnedAutoSelect = true;
+    try {
+      fn();
+    } finally {
+      this._suppressPinnedAutoSelect = false;
+    }
+  }
+
+  isPinnedAutoSelectSuppressed(): boolean {
+    return this._suppressPinnedAutoSelect;
   }
 
   readonly isShowNotes = toSignal(this._store$.pipe(select(selectIsShowNotes)), {
