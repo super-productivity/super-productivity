@@ -28,12 +28,32 @@ Thanks: @a @b
 
 **Full Changelog**: https://x`;
 
-test('flattens desktop bullets, skips mobile sections and lines, stops at Contributors', () => {
+test('flattens desktop bullets round-robin across sections, skips mobile, stops at Contributors', () => {
   assert.deepStrictEqual(extractItems(NOTES), [
     'Sync: faster <b>',
-    'Link ok',
     'Import help',
+    'Link ok',
   ]);
+});
+
+test('picks round-robin across long sections so later sections are not dropped', () => {
+  const md = [
+    '### Tasks',
+    '- t1',
+    '- t2',
+    '- t3',
+    '- t4',
+    '- t5',
+    '### Schedule',
+    '- s1',
+    '- s2',
+    '### Sync',
+    '- y1',
+    '- y2',
+    '- y3',
+  ].join('\n');
+  assert.deepStrictEqual(extractItems(md), ['t1', 's1', 'y1', 't2', 's2', 'y2']);
+  assert.deepStrictEqual(extractItems(md, { maxItems: 4 }), ['t1', 's1', 'y1', 't2']);
 });
 
 test('caps the list', () => {
