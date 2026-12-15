@@ -11,3 +11,10 @@
     }
   </div>
 </div>
+
+@if (isContextMenuLoaded()) {
+  <task-context-menu
+    #taskContextMenu
+    [task]="task()"
+  ></task-context-menu>
+}
