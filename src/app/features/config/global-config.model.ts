@@ -49,10 +49,6 @@ export type MiscConfig = Readonly<{
   // the right edge of the viewport instead of the horizontal top header.
   // Desktop only. Optional because it was added later.
   isVerticalActionBar?: boolean;
-  // Keep the task detail panel pinned open on desktop work views across view
-  // switches and app restarts, showing an empty state when no task is focused.
-  // Optional because it was added later.
-  isPinTaskDetailPanel?: boolean;
   // optional because it was added later
   isDisableCelebration?: boolean;
   isShowProductivityTipLonger?: boolean;

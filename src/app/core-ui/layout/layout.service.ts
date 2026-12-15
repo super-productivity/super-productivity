@@ -24,7 +24,8 @@ import { filter, map, startWith } from 'rxjs/operators';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
-import { selectMiscConfig } from '../../features/config/store/global-config.reducer';
+import { LS } from '../../core/persistence/storage-keys.const';
+import { Log } from '../../core/log';
 
 const XS_BREAKPOINT = 600;
 const XXXS_BREAKPOINT = 398;
@@ -119,13 +120,34 @@ export class LayoutService {
     { initialValue: this._router.url },
   );
 
-  readonly isPinTaskDetailPanel = toSignal(
-    this._store$.pipe(
-      select(selectMiscConfig),
-      map((misc) => !!misc?.isPinTaskDetailPanel),
-    ),
-    { initialValue: false },
+  private readonly _isPinTaskDetailPanel = signal<boolean>(
+    this._loadPinTaskDetailPanelFromStorage(),
   );
+  readonly isPinTaskDetailPanel = this._isPinTaskDetailPanel.asReadonly();
+
+  setIsPinTaskDetailPanel(isPinned: boolean): void {
+    this._isPinTaskDetailPanel.set(isPinned);
+    if (typeof localStorage === 'undefined') {
+      return;
+    }
+    try {
+      localStorage.setItem(LS.IS_PIN_TASK_DETAIL_PANEL, String(isPinned));
+    } catch (e) {
+      Log.err('Failed to persist pinned task detail panel setting to localStorage', e);
+    }
+  }
+
+  private _loadPinTaskDetailPanelFromStorage(): boolean {
+    if (typeof localStorage === 'undefined') {
+      return false;
+    }
+    try {
+      return localStorage.getItem(LS.IS_PIN_TASK_DETAIL_PANEL) === 'true';
+    } catch (e) {
+      Log.err('Failed to read pinned task detail panel setting from localStorage', e);
+      return false;
+    }
+  }
 
   isWorkViewUrl(url: string): boolean {
     return url.includes('/active/') || url.includes('/tag/') || url.includes('/project/');

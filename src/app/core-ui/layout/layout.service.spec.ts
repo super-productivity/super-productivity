@@ -6,6 +6,7 @@ import { of } from 'rxjs';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { NavigationEnd, Router } from '@angular/router';
 import { WorkContextService } from '../../features/work-context/work-context.service';
+import { LS } from '../../core/persistence/storage-keys.const';
 
 describe('LayoutService', () => {
   let service: LayoutService;
@@ -522,6 +523,10 @@ describe('LayoutService', () => {
   });
 
   describe('Pinned task detail panel', () => {
+    afterEach(() => {
+      localStorage.removeItem(LS.IS_PIN_TASK_DETAIL_PANEL);
+    });
+
     it('should identify work view URLs', () => {
       expect(service.isWorkViewUrl('/active/tasks')).toBeTrue();
       expect(service.isWorkViewUrl('/tag/TODAY/tasks')).toBeTrue();
@@ -532,12 +537,22 @@ describe('LayoutService', () => {
       expect(service.isWorkViewUrl('/boards/b1')).toBeFalse();
     });
 
-    it('should default isPinTaskDetailPanel to false', () => {
+    it('should default isPinTaskDetailPanel to false and persist changes to localStorage', () => {
+      localStorage.removeItem(LS.IS_PIN_TASK_DETAIL_PANEL);
       expect(service.isPinTaskDetailPanel()).toBeFalse();
       expect(service.isTaskDetailPanelPinnedForUrl('/active/tasks')).toBeFalse();
+
+      service.setIsPinTaskDetailPanel(true);
+      expect(service.isPinTaskDetailPanel()).toBeTrue();
+      expect(localStorage.getItem(LS.IS_PIN_TASK_DETAIL_PANEL)).toBe('true');
+
+      service.setIsPinTaskDetailPanel(false);
+      expect(service.isPinTaskDetailPanel()).toBeFalse();
+      expect(localStorage.getItem(LS.IS_PIN_TASK_DETAIL_PANEL)).toBe('false');
     });
 
-    it('should pin only on desktop work views when setting is enabled', () => {
+    it('should load persisted pinned state from localStorage and pin only on desktop work views', () => {
+      localStorage.setItem(LS.IS_PIN_TASK_DETAIL_PANEL, 'true');
       const storeSpy = jasmine.createSpyObj('Store', ['dispatch', 'pipe', 'select']);
       const breakpointObserverSpy = jasmine.createSpyObj('BreakpointObserver', [
         'observe',
@@ -546,7 +561,7 @@ describe('LayoutService', () => {
         events: of(new NavigationEnd(0, '/active/tasks', '/active/tasks')),
         url: '/active/tasks',
       });
-      storeSpy.pipe.and.returnValue(of(true));
+      storeSpy.pipe.and.returnValue(of(false));
       breakpointObserverSpy.observe.and.returnValue(
         of({ matches: false, breakpoints: {} }),
       );
@@ -571,6 +586,7 @@ describe('LayoutService', () => {
     });
 
     it('should not pin on xs screens even when setting is enabled', () => {
+      localStorage.setItem(LS.IS_PIN_TASK_DETAIL_PANEL, 'true');
       const storeSpy = jasmine.createSpyObj('Store', ['dispatch', 'pipe', 'select']);
       const breakpointObserverSpy = jasmine.createSpyObj('BreakpointObserver', [
         'observe',
@@ -579,7 +595,7 @@ describe('LayoutService', () => {
         events: of(new NavigationEnd(0, '/active/tasks', '/active/tasks')),
         url: '/active/tasks',
       });
-      storeSpy.pipe.and.returnValue(of(true));
+      storeSpy.pipe.and.returnValue(of(false));
       breakpointObserverSpy.observe.and.returnValue(
         of({ matches: true, breakpoints: {} }),
       );
@@ -601,6 +617,7 @@ describe('LayoutService', () => {
     });
 
     it('should report isPinnedTaskDetailPanelActive only on work view routes without other panels', () => {
+      localStorage.setItem(LS.IS_PIN_TASK_DETAIL_PANEL, 'true');
       const createServiceForUrl = (url: string): LayoutService => {
         const storeSpy = jasmine.createSpyObj('Store', ['dispatch', 'pipe', 'select']);
         const breakpointObserverSpy = jasmine.createSpyObj('BreakpointObserver', [
@@ -610,14 +627,7 @@ describe('LayoutService', () => {
           events: of(new NavigationEnd(0, url, url)),
           url,
         });
-        let pipeCall = 0;
-        // Order of _store$.pipe calls in LayoutService:
-        // 1: isShowAddTaskBar$, 2: isShowIssuePanel$, 3: isPinTaskDetailPanel,
-        // 4: isShowNotes, 5: isShowScheduleDayPanel, 6: isShowPluginPanel, 7: activePluginId
-        storeSpy.pipe.and.callFake(() => {
-          pipeCall++;
-          return of(pipeCall === 3);
-        });
+        storeSpy.pipe.and.returnValue(of(false));
         breakpointObserverSpy.observe.and.returnValue(
           of({ matches: false, breakpoints: {} }),
         );
