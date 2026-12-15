@@ -85,8 +85,9 @@ export class TimeBlockSyncEffects {
   private readonly _taskWriteQueues = new Map<string, TimeBlockTaskQueue>();
 
   /**
-   * When a task is scheduled, rescheduled, or a synced field (title,
-   * timeEstimate, isDone) changes, create/update its time-block event.
+   * When a task is added with a due time, scheduled, rescheduled, or a synced
+   * field (title, timeEstimate, isDone) changes, create/update its time-block
+   * event.
    *
    * A single user edit dispatches several of these actions in quick
    * succession (e.g. applyShortSyntax + updateTask). They are coalesced per
@@ -99,12 +100,17 @@ export class TimeBlockSyncEffects {
     () =>
       this._actions$.pipe(
         ofType(
+          TaskSharedActions.addTask,
           TaskSharedActions.scheduleTaskWithTime,
           TaskSharedActions.reScheduleTaskWithTime,
           TaskSharedActions.applyShortSyntax,
           TaskSharedActions.updateTask,
         ),
         map((action): TimeBlockQueueRequest | null => {
+          if (action.type === TaskSharedActions.addTask.type) {
+            const a = action as ReturnType<typeof TaskSharedActions.addTask>;
+            return a.task.dueWithTime ? { taskId: a.task.id, operation: 'upsert' } : null;
+          }
           if (action.type === TaskSharedActions.applyShortSyntax.type) {
             const a = action as ReturnType<typeof TaskSharedActions.applyShortSyntax>;
             return a.schedulingInfo?.dueWithTime

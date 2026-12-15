@@ -18,6 +18,7 @@ import { selectEnabledIssueProviders } from '../../issue/store/issue-provider.se
 import { DEFAULT_TASK, Task, TaskWithDueTime } from '../../tasks/task.model';
 import { selectAllTasksWithDueTimeSorted } from '../../tasks/store/task.selectors';
 import { IssueProviderActions } from '../../issue/store/issue-provider.actions';
+import { WorkContextType } from '../../work-context/work-context.model';
 
 interface TestProvider {
   id: string;
@@ -250,6 +251,80 @@ describe('TimeBlockSyncEffects', () => {
     expect(upsertEventSpy).toHaveBeenCalledTimes(1);
     flush();
   }));
+
+  describe('addTask with dueWithTime (#12510)', () => {
+    const addTaskAction = (task: Task): ReturnType<typeof TaskSharedActions.addTask> =>
+      TaskSharedActions.addTask({
+        task,
+        workContextId: 'project-1',
+        workContextType: WorkContextType.PROJECT,
+        isAddToBacklog: false,
+        isAddToBottom: false,
+      });
+
+    it('upserts a time block when a task is added with dueWithTime', fakeAsync(() => {
+      const task = createTask('task-1');
+      getByIdOnce$Spy.and.returnValue(of(task));
+
+      actions$.next(addTaskAction(task));
+      tick(COALESCE_MS);
+
+      expect(upsertEventSpy).toHaveBeenCalledTimes(1);
+      expect(upsertEventSpy.calls.mostRecent().args[0]).toBe('task-1');
+      expect(upsertEventSpy.calls.mostRecent().args[1]).toEqual({
+        title: task.title,
+        dueWithTime: task.dueWithTime,
+        durationMs: task.timeEstimate,
+        isDone: false,
+      });
+      flush();
+    }));
+
+    it('does not upsert when a task is added without dueWithTime', fakeAsync(() => {
+      const task = createTask('task-1', { dueWithTime: undefined });
+      getByIdOnce$Spy.and.returnValue(of(task));
+
+      actions$.next(addTaskAction(task));
+      tick(COALESCE_MS);
+
+      expect(upsertEventSpy).not.toHaveBeenCalled();
+      flush();
+    }));
+
+    it('does not create a time-block mirror when a timed task is added from the same provider', fakeAsync(() => {
+      const task = createTask('task-1', {
+        issueId: 'primary::event-1',
+        issueProviderId: provider.id,
+        issueType: 'plugin:google-calendar',
+      });
+      getByIdOnce$Spy.and.returnValue(of(task));
+
+      actions$.next(addTaskAction(task));
+      tick(COALESCE_MS);
+
+      expect(upsertEventSpy).not.toHaveBeenCalled();
+      expect(deleteEventSpy).not.toHaveBeenCalled();
+      flush();
+    }));
+
+    it('coalesces a timed addTask followed quickly by an updateTask into a single upsert', fakeAsync(() => {
+      const task = createTask('task-1');
+      const updated = createTask('task-1', { title: 'Updated' });
+      getByIdOnce$Spy.and.returnValue(of(updated));
+
+      actions$.next(addTaskAction(task));
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { title: 'Updated' } },
+        }),
+      );
+      tick(COALESCE_MS);
+
+      expect(upsertEventSpy).toHaveBeenCalledTimes(1);
+      expect(upsertEventSpy.calls.mostRecent().args[1].title).toBe('Updated');
+      flush();
+    }));
+  });
 
   it('still deletes a legacy mirror when a same-provider task is deleted', fakeAsync(() => {
     const deleteSub = effects.deleteOnTaskDelete$.subscribe();
