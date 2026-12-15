@@ -305,19 +305,42 @@ describe('runImport', () => {
     });
   });
 
-  it('schedules a task with a reminder at the reminder time instead of its due day', async () => {
-    const plan = planImport(
-      model([task({ extId: 'a', dueDay: '2026-12-10', remindAt: 1765355400000 })]),
-      { isTagImportant: false },
-    );
-    const { api, updates } = createFakeApi();
-    await runImport(api, plan, () => {});
-    expect(updates).toEqual([
-      {
-        taskId: 'real-temp-a',
-        changes: { dueWithTime: 1765355400000, remindAt: 1765355400000 },
-      },
-    ]);
+  describe('reminders', () => {
+    const REMIND_AT = Date.UTC(2026, 11, 10, 8, 30);
+    const planFor = (tasks: MsTodoTask[]) =>
+      planImport(model(tasks), { isTagImportant: false });
+
+    it('schedules the task at the reminder time instead of its due day', async () => {
+      const { api, updates } = createFakeApi();
+      await runImport(
+        api,
+        planFor([task({ extId: 'a', dueDay: '2026-12-10', remindAt: REMIND_AT })]),
+        () => {},
+        () => REMIND_AT - 1,
+      );
+      expect(updates).toEqual([
+        {
+          taskId: 'real-temp-a',
+          changes: { dueWithTime: REMIND_AT, remindAt: REMIND_AT },
+        },
+      ]);
+    });
+
+    it('falls back to the due day when the reminder passed before the import ran', async () => {
+      const { api, updates } = createFakeApi();
+      await runImport(
+        api,
+        planFor([
+          task({ extId: 'a', dueDay: '2026-12-10', remindAt: REMIND_AT }),
+          task({ extId: 'b', remindAt: REMIND_AT }),
+        ]),
+        () => {},
+        () => REMIND_AT,
+      );
+      expect(updates).toEqual([
+        { taskId: 'real-temp-a', changes: { dueDay: '2026-12-10' } },
+      ]);
+    });
   });
 
   it('reports detail progress during follow-ups', async () => {

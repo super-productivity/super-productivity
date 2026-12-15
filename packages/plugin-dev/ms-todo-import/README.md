@@ -55,7 +55,11 @@ so a reminder is only imported when it is still ahead, the task does not
 repeat (a plugin-created repeat carries no time), and it falls on the due day
 or the task has none; otherwise the task keeps its due day and the preview
 counts the reminder as not imported. Only UTC reminder times (Graph's default)
-are read.
+are read. Whether a reminder is still ahead is checked again when the import
+runs; one that passed while the preview was open falls back to the due day.
+The day match uses calendar days, not the app's start-of-next-day offset, so
+with a late day start a reminder just after midnight can land on the evening
+before.
 
 File attachments, completed tasks, My Day and linked emails/files are not
 imported; the preview lists the counts. Collision detection sees

@@ -35,7 +35,7 @@
   },
   "LOSS": {
     "RECURRING": "Repeats that Super Productivity cannot express (the rule is noted in task notes): {{count}}.",
-    "REMINDERS": "Reminders not imported (past, on a repeating task, or on another day than the due date): {{count}}.",
+    "REMINDERS": "Reminders not imported (past, on a repeating task, or on a different day from the due date): {{count}}.",
     "ATTACHMENTS": "Tasks with file attachments, imported without the files: {{count}}.",
     "TRUNCATED_FIELDS": "Unusually long values shortened to safe import limits: {{count}}.",
     "ALWAYS": "Completed tasks, My Day and linked emails or files are not imported."
