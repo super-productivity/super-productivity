@@ -49,6 +49,15 @@
   class="mat-menu-grouped"
   (closed)="onMenuClosed()"
 >
+  <!-- MatMenu aligns submenus by its first direct item's offset, and the
+       title isn't one: this zero-height item keeps them level with their
+       triggers. Disabled, so the arrow keys skip it. -->
+  <div
+    mat-menu-item
+    disabled
+    aria-hidden="true"
+    class="submenu-anchor"
+  ></div>
   <div class="menu-title">
     {{ tasksTitleKey() | translate: { count: count() } }}
   </div>
@@ -247,7 +256,7 @@
       menuTouchFix
       mat-menu-item
     >
-      <mat-icon>clear</mat-icon>
+      <mat-icon>remove</mat-icon>
       {{ T.F.TASK.CMP.PRIORITY_NONE | translate }}
     </button>
     <mat-divider></mat-divider>

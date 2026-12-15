@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Task Dependencies</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 12px 16px;
+        font-size: 14px;
+      }
+      body.detail {
+        padding: 4px 8px;
+      }
+      h3 {
+        font-size: 13px;
+        margin: 12px 0 4px;
+        color: var(--text-color-less-intense);
+      }
+      ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      li {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .muted {
+        color: var(--text-color-muted);
+        margin: 4px 0;
+      }
+      /* The host UI kit sizes controls for forms (40px, centred, full width);
+         task links and Gantt rows must stay compact and left-aligned. */
+      button.link,
+      button.remove,
+      .row-label {
+        min-height: 0;
+        justify-content: flex-start;
+        background: none;
+        border: 0;
+        padding: 2px 4px;
+        border-radius: 4px;
+        min-width: 0;
+        color: inherit;
+      }
+      button.link:hover,
+      .row-label:hover,
+      button.link:focus-visible,
+      .row-label:focus-visible {
+        background: var(--select-hover-bg);
+      }
+      .done {
+        color: var(--text-color-muted);
+        text-decoration: line-through;
+      }
+      button.remove {
+        color: var(--text-color-muted);
+      }
+      form.add {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-top: 12px;
+      }
+      form.add label {
+        flex-basis: 100%;
+        margin: 0;
+      }
+      form.add select {
+        flex: 1 1 160px;
+        width: auto;
+      }
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .toolbar label {
+        margin: 0;
+      }
+      .toolbar select {
+        width: auto;
+      }
+      .gantt {
+        display: flex;
+        border: 1px solid var(--divider-color);
+        border-radius: 4px;
+      }
+      .labels {
+        flex: 0 0 260px;
+        border-right: 1px solid var(--divider-color);
+        min-width: 0;
+      }
+      .row-label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        height: 30px;
+        padding: 0 8px;
+        box-sizing: border-box;
+      }
+      .row-label .title {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .row-label.sub .title::before {
+        content: '↳ ';
+        color: var(--text-color-muted);
+      }
+      .badge {
+        flex: none;
+        font-size: 11px;
+        color: var(--color-warning);
+        text-decoration: none;
+      }
+      .badge.late {
+        color: var(--color-danger);
+      }
+      .timeline {
+        overflow-x: auto;
+        flex: 1;
+      }
+      .timeline svg {
+        max-width: none;
+        display: block;
+      }
+      svg text {
+        fill: var(--text-color-muted);
+        font-size: 11px;
+      }
+      svg text.day {
+        text-anchor: middle;
+      }
+      svg text.month {
+        font-weight: bold;
+        fill: var(--text-color-less-intense);
+      }
+      .weekend {
+        fill: var(--text-color);
+        opacity: 0.04;
+      }
+      .today {
+        stroke: var(--c-accent);
+        stroke-width: 2;
+      }
+      .bar {
+        fill: var(--c-primary);
+      }
+      .bar.projected {
+        fill-opacity: 0.35;
+        stroke: var(--c-primary);
+        stroke-dasharray: 3 2;
+      }
+      .bar.late {
+        stroke: var(--color-danger);
+        stroke-width: 2;
+      }
+      .deadline {
+        fill: var(--text-color-less-intense);
+        stroke: var(--text-color-less-intense);
+        stroke-width: 1.5;
+      }
+      .deadline.late {
+        fill: var(--color-danger);
+        stroke: var(--color-danger);
+      }
+      .bar.done {
+        fill: var(--text-color-muted);
+        opacity: 0.5;
+      }
+      .arrow {
+        fill: none;
+        stroke: var(--text-color-less-intense);
+        stroke-width: 1.5;
+      }
+      .arrow.conflict {
+        stroke: var(--color-danger);
+      }
+      #arrow path {
+        fill: var(--text-color-less-intense);
+      }
+      #arrow-conflict path {
+        fill: var(--color-danger);
+      }
+      .unscheduled {
+        margin-top: 16px;
+        max-width: 520px;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="app"></main>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -1,7 +1,6 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { Log } from '../../../core/log';
-import { nanoid } from 'nanoid';
 import { ClipboardImageService } from '../../../core/clipboard-image/clipboard-image.service';
 import { SnackService } from '../../../core/snack/snack.service';
 import { T } from '../../../t.const';
@@ -42,7 +41,8 @@ export class AddTaskBarImagesService {
     event.preventDefault();
     for (const file of files) {
       const image: DraftTaskImage = {
-        id: nanoid(),
+        // Doubles as the storage id, so discard() can delete the saved file.
+        id: this._clipboard.generateImageId(),
         title: this._translate.instant(T.F.TASK.ADDITIONAL_INFO.PASTED_IMAGE_TITLE),
         isLoading: true,
       };
@@ -52,8 +52,17 @@ export class AddTaskBarImagesService {
     return true;
   }
 
+  /** Drops an image from the draft; its stored file stays (e.g. now a task attachment). */
   remove(id: string): void {
     this._images.update((images) => images.filter((image) => image.id !== id));
+  }
+
+  /** Drops an image the user no longer wants and deletes its stored file. */
+  discard(id: string): void {
+    const image = this.images().find((draft) => draft.id === id);
+    this.remove(id);
+    // Still saving: _save deletes it once the write lands.
+    if (image?.path) void this._delete(id);
   }
 
   clear(): void {
@@ -70,12 +79,17 @@ export class AddTaskBarImagesService {
 
   private async _save(file: File, id: string): Promise<void> {
     try {
-      const path = await this._clipboard.saveImage(file);
+      const path = await this._clipboard.saveImage(file, id);
       if (!path) {
         this.remove(id);
         return;
       }
       const preview = (await this._clipboard.resolveClipboardImageUrl(path)) ?? path;
+      if (!this.images().some((image) => image.id === id)) {
+        // Discarded while saving; nothing references the file.
+        void this._delete(id);
+        return;
+      }
       this._images.update((images) =>
         images.map((image) =>
           image.id === id ? { ...image, path, preview, isLoading: false } : image,
@@ -88,6 +102,15 @@ export class AddTaskBarImagesService {
       if (!(error instanceof Error && error.message === 'Storage quota exceeded')) {
         this._snack.open({ type: 'ERROR', msg: T.F.CLIPBOARD_IMAGE.PASTE_ERROR });
       }
+    }
+  }
+
+  private async _delete(id: string): Promise<void> {
+    try {
+      await this._clipboard.deleteImage(id);
+    } catch (error) {
+      // Leftovers stay listed in the clipboard images settings for manual removal.
+      Log.err('Failed to delete discarded draft image', error);
     }
   }
 }

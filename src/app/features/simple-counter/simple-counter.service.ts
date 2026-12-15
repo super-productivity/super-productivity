@@ -239,6 +239,17 @@ export class SimpleCounterService implements OnDestroy {
     this._store$.dispatch(setSimpleCounterCounterToday({ id, newVal, today }));
   }
 
+  /**
+   * An 'avoid' streak starts at the earliest countOnDay entry, so a habit without
+   * any entry gets today's 0 as its start. Reads the live counter, not a copy.
+   */
+  markAvoidStartIfEmpty(id: string): void {
+    const counter = this._counterEntities()[id];
+    if (counter && !Object.keys(counter.countOnDay || {}).length) {
+      this.setCounterToday(id, 0);
+    }
+  }
+
   setCounterForDate(id: string, date: string, newVal: number): void {
     this._store$.dispatch(setSimpleCounterCounterForDate({ id, newVal, date }));
   }

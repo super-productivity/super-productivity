@@ -233,7 +233,6 @@ describe('RemoteOpsProcessingService', () => {
               entityId,
               localOps: localOpsForEntity,
               remoteOps: [remoteOp],
-              suggestedResolution: 'manual',
             });
           }
         }
@@ -431,7 +430,6 @@ describe('RemoteOpsProcessingService', () => {
               entityId: 'task-1',
               localOps: [localOp],
               remoteOps: [remoteOp],
-              suggestedResolution: 'manual',
             },
           ],
         });
@@ -473,7 +471,6 @@ describe('RemoteOpsProcessingService', () => {
               entityId: 'task-1',
               localOpIds: ['local-op'],
               remoteOpIds: ['remote-op'],
-              suggestedResolution: 'manual',
             },
           ],
         });
@@ -501,7 +498,6 @@ describe('RemoteOpsProcessingService', () => {
                   entityId: 'task-1',
                   localOps: [{ id: 'local-op' } as Operation],
                   remoteOps: [{ id: 'other-remote' } as Operation],
-                  suggestedResolution: 'manual',
                 },
               ]
             : [],
@@ -556,7 +552,6 @@ describe('RemoteOpsProcessingService', () => {
             entityId: 'task-1',
             localOps: [localOp],
             remoteOps: [remoteOp],
-            suggestedResolution: 'manual',
           },
         ],
       });
@@ -2043,14 +2038,12 @@ describe('RemoteOpsProcessingService', () => {
           entityId: 'task-1',
           localOps: [createOp({ id: 'local-1', entityId: 'task-1' })],
           remoteOps: [remoteOp],
-          suggestedResolution: 'manual',
         },
         {
           entityType: 'TASK',
           entityId: 'task-2',
           localOps: [createOp({ id: 'local-2', entityId: 'task-2' })],
           remoteOps: [remoteOp],
-          suggestedResolution: 'manual',
         },
       ];
       conflictResolutionServiceSpy.checkOpForConflicts.and.resolveTo({

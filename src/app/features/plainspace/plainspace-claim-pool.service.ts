@@ -60,6 +60,15 @@ type OverviewRead = PlainspaceTeamOverview & { retainOwnership?: boolean };
 const isSameSpaceAccount = (a: PlainspaceCfg, b: PlainspaceCfg): boolean =>
   a.host === b.host && a.spaceId === b.spaceId && a.token === b.token;
 
+/**
+ * The current server's answer for a deleted Space or lost membership (#12202);
+ * an older server's missing route is a 404 without this discriminator.
+ */
+const isSpaceNotFound = (err: unknown): boolean =>
+  err instanceof HttpErrorResponse &&
+  err.status === 404 &&
+  (err.error as { error?: unknown } | null)?.error === 'Space not found';
+
 const isTransientReadFailure = (err: unknown): boolean =>
   err instanceof HttpErrorResponse && (err.status === 0 || err.status >= 500);
 
@@ -390,12 +399,13 @@ export class PlainspaceClaimPoolService {
             }),
           ),
           catchError((err: unknown) => {
+            if (isSpaceNotFound(err)) {
+              return of<OverviewRead>({ ...unavailable, status: 'spaceGone' });
+            }
             // A missing route on older production servers returns the SPA HTML.
-            // A current route can also return a 404 for lost space access.
             const missingEndpoint =
               err instanceof HttpErrorResponse &&
-              ((err.status === 404 &&
-                (err.error as { error?: unknown } | null)?.error !== 'Space not found') ||
+              (err.status === 404 ||
                 (err.status === 200 &&
                   err.headers
                     .get('Content-Type')

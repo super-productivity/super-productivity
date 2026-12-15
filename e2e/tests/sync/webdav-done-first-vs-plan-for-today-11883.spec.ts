@@ -20,7 +20,9 @@ import { waitForAppReady } from '../../utils/waits';
  * undid the done on every device. Done newer: the plan lost and stayed on the
  * phone only. Both edits must reach every device in both orders, also after a
  * restart. #12050: also when the task has a reminder, whose done also
- * dismisses it as its own op (TaskReminderEffects.unscheduleDoneTask$).
+ * dismisses it as its own op (TaskReminderEffects.unscheduleDoneTask$), and
+ * when the phone renames the task after adding it to Today, or starts the
+ * timer on it instead, which adds it to Today beside its tracked time.
  */
 interface Client {
   page: Page;
@@ -32,6 +34,8 @@ interface TaskView {
   isDone: boolean;
   dueDay: string | null;
   hasReminder: boolean;
+  isRenamed: boolean;
+  timeSpent: number;
 }
 
 type StoreLike = {
@@ -41,16 +45,29 @@ type StoreLike = {
 
 type Reminder = 'none' | 'remindAt' | 'deadlineRemindAt';
 
-type Step = 'read' | 'unschedule' | 'done' | 'planForToday' | Reminder;
+type Step =
+  | 'read'
+  | 'unschedule'
+  | 'done'
+  | 'planForToday'
+  | 'rename'
+  | 'track'
+  | Reminder;
+
+/** What the phone does to the unscheduled task while the desktop marks it done. */
+type PhoneSide = 'plan' | 'planThenRename' | 'track';
+
+const RENAMED = 'renamed on phone';
+const TRACKED_MS = 3000;
 
 /**
  * Optionally dispatches the action the app dispatches for `step` (unschedule,
- * mark done, add to Today, set a reminder two days ahead), then returns the
- * task's done flag, day and whether it still has a reminder.
+ * mark done, add to Today, rename, track time, set a reminder two days ahead),
+ * then returns the task's done flag, day, reminder, rename and time spent.
  */
 const onTask = async (page: Page, id: string, step: Step): Promise<TaskView> =>
   page.evaluate(
-    async ({ taskId, taskStep }) => {
+    async ({ taskId, taskStep, renamed, trackedMs }) => {
       const store = (window as unknown as { __e2eTestHelpers?: { store?: StoreLike } })
         .__e2eTestHelpers?.store;
       if (!store) throw new Error('E2E store helper is unavailable');
@@ -109,6 +126,29 @@ const onTask = async (page: Page, id: string, step: Step): Promise<TaskView> =>
           task: { id: taskId, changes: { isDone: true } },
           meta: { ...meta, entityId: taskId },
         });
+      } else if (taskStep === 'track') {
+        // TaskService's tick: the local add, whose effect plans an unscheduled
+        // task for today (autoAddTodayTagOnTracking), then the flushed delta.
+        store.dispatch({
+          type: '[TimeTracking] Add time spent',
+          task: await readTask(),
+          date: today,
+          duration: trackedMs,
+          isFromTrackingReminder: false,
+        });
+        store.dispatch({
+          type: '[TimeTracking] Sync time spent',
+          taskId,
+          date: today,
+          duration: trackedMs,
+          meta: { ...meta, entityId: taskId },
+        });
+      } else if (taskStep === 'rename') {
+        store.dispatch({
+          type: '[Task Shared] updateTask',
+          task: { id: taskId, changes: { title: renamed } },
+          meta: { ...meta, entityId: taskId },
+        });
       } else if (taskStep === 'planForToday') {
         // TaskService.addToToday
         store.dispatch({
@@ -124,9 +164,11 @@ const onTask = async (page: Page, id: string, step: Step): Promise<TaskView> =>
         isDone: task.isDone === true,
         dueDay: typeof task.dueDay === 'string' ? task.dueDay : null,
         hasReminder: task.remindAt != null || task.deadlineRemindAt != null,
+        isRenamed: task.title === renamed,
+        timeSpent: typeof task.timeSpent === 'number' ? task.timeSpent : 0,
       };
     },
-    { taskId: id, taskStep: step },
+    { taskId: id, taskStep: step, renamed: RENAMED, trackedMs: TRACKED_MS },
   );
 
 /** The id of the task whose title contains `name`. */
@@ -150,10 +192,17 @@ const taskIdOf = async (page: Page, name: string): Promise<string> =>
   }, name);
 
 test.describe('@webdav a done that syncs before another device adds it to Today (#11883)', () => {
-  for (const reminder of ['none', 'remindAt', 'deadlineRemindAt'] as Reminder[]) {
+  const cases: [Reminder, PhoneSide][] = [
+    ['none', 'plan'],
+    ['remindAt', 'plan'],
+    ['deadlineRemindAt', 'plan'],
+    ['none', 'planThenRename'],
+    ['none', 'track'],
+  ];
+  for (const [reminder, phoneSide] of cases) {
     for (const doneIsNewer of [false, true]) {
       const order = doneIsNewer ? 'done is newer' : 'done is older';
-      test(`keeps the done and the Today plan on both devices (reminder: ${reminder}, ${order})`, async ({
+      test(`keeps the done and the phone's ${phoneSide} on both devices (reminder: ${reminder}, ${order})`, async ({
         browser,
         baseURL,
         request,
@@ -207,17 +256,36 @@ test.describe('@webdav a done that syncs before another device adds it to Today 
             isDone: false,
             dueDay: null,
             hasReminder: reminder !== 'none',
+            isRenamed: false,
+            timeSpent: 0,
           });
+          // The phone's side (#12050): add to Today, maybe then rename; or
+          // start the timer, whose effect adds the task to Today.
+          const onPhone = async (): Promise<string | null> => {
+            if (phoneSide === 'track') {
+              await onTask(phone.page, id, 'track');
+              await expect
+                .poll(async () => (await onTask(phone.page, id, 'read')).dueDay)
+                .not.toBeNull();
+              return (await onTask(phone.page, id, 'read')).dueDay;
+            }
+            const { dueDay } = await onTask(phone.page, id, 'planForToday');
+            if (phoneSide === 'planThenRename') {
+              await phone.page.waitForTimeout(50);
+              expect((await onTask(phone.page, id, 'rename')).isRenamed).toBe(true);
+            }
+            return dueDay;
+          };
 
           let today: string | null;
           if (doneIsNewer) {
-            ({ dueDay: today } = await onTask(phone.page, id, 'planForToday'));
+            today = await onPhone();
             await phone.page.waitForTimeout(50);
             expect((await onTask(desktop.page, id, 'done')).isDone).toBe(true);
           } else {
             expect((await onTask(desktop.page, id, 'done')).isDone).toBe(true);
             await desktop.page.waitForTimeout(50);
-            ({ dueDay: today } = await onTask(phone.page, id, 'planForToday'));
+            today = await onPhone();
           }
           expect(today).not.toBeNull();
           // The done's reminder clear comes from an async effect; wait for it,
@@ -232,7 +300,13 @@ test.describe('@webdav a done that syncs before another device adds it to Today 
             await sync(client);
           }
 
-          const expected = { isDone: true, dueDay: today, hasReminder: false };
+          const expected = {
+            isDone: true,
+            dueDay: today,
+            hasReminder: false,
+            isRenamed: phoneSide === 'planThenRename',
+            timeSpent: phoneSide === 'track' ? TRACKED_MS : 0,
+          };
           const expectConverged = async (): Promise<void> => {
             await expect
               .poll(

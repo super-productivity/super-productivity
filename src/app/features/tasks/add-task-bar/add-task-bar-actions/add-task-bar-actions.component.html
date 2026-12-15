@@ -142,6 +142,41 @@
   }
 
   <button
+    #priorityMenuTrigger
+    mat-button
+    class="action-btn"
+    data-test="add-task-bar-priority-btn"
+    [matMenuTriggerFor]="priorityMenu"
+    [class.has-value]="state().priority"
+    [class.menu-open]="isPriorityMenuOpen()"
+    (click)="onPriorityMenuClick()"
+  >
+    @if (state().priority; as priority) {
+      <task-priority-indicator
+        [priority]="priority"
+        aria-hidden="true"
+      ></task-priority-indicator>
+      <span>{{ PRIORITY_LABEL_KEY[priority] | translate }}</span>
+    } @else {
+      <mat-icon>priority_high</mat-icon>
+      <span>{{ T.F.TASK.CMP.PRIORITY | translate }}</span>
+    }
+  </button>
+
+  @if (state().priority) {
+    <button
+      mat-button
+      class="clear-btn"
+      data-test="add-task-bar-clear-priority-btn"
+      (click)="clearPriority(); $event.stopPropagation()"
+      [matTooltip]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_PRIORITY | translate"
+      matTooltipPosition="above"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  }
+
+  <button
     #estimateMenuTrigger
     mat-button
     class="action-btn estimate-btn"
@@ -240,6 +275,24 @@
       </button>
     }
   </div>
+</mat-menu>
+
+<mat-menu #priorityMenu="matMenu">
+  @for (level of PRIORITY_LEVELS; track level) {
+    <button
+      mat-menu-item
+      role="menuitemradio"
+      [attr.aria-checked]="state().priority === level"
+      (click)="selectPriority(level)"
+    >
+      <task-priority-indicator
+        matMenuItemIcon
+        [priority]="level"
+        aria-hidden="true"
+      ></task-priority-indicator>
+      <span>{{ PRIORITY_LABEL_KEY[level] | translate }}</span>
+    </button>
+  }
 </mat-menu>
 
 <mat-menu #estimateMenu="matMenu">

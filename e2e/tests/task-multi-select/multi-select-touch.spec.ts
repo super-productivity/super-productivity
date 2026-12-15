@@ -184,9 +184,15 @@ test.describe('Task multi-select (touch)', () => {
       await expect(bar).toContainText('2 selected');
     };
 
+    // The work view re-mounts its content on a context switch, and the old rows
+    // stay in the DOM until their fade-out ends. Before that, the old row alone
+    // matches the locator, so a count check can pass on it, and a menu opened
+    // from it closes when it unmounts. Wait for that exact element to go.
+    const oldRow = await taskPage.getTaskByText(first).elementHandle();
     await page.locator('[role="treeitem"]').filter({ hasText: tag }).first().click();
     await expect(page).toHaveURL(/#\/tag\//);
-    // The rows of the previous view leave with an animation.
+    // 'hidden' is not enough: a collapsing row counts as hidden while still attached.
+    await page.waitForFunction((el) => !el?.isConnected, oldRow);
     await expect(taskPage.getTaskByText(first)).toHaveCount(1);
     await expect(taskPage.getTaskByText(second)).toHaveCount(1);
 

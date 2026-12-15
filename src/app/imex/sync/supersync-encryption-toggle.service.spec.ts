@@ -8,6 +8,11 @@ import {
   SyncProviderBase,
 } from '../../op-log/sync-providers/provider.interface';
 import type { SuperSyncPrivateCfg } from '@sp/sync-providers/super-sync';
+import { clearSessionKeyCache, getSessionKeyCacheStats } from '@sp/sync-core';
+import {
+  EMPTY_SESSION_KEY_CACHE,
+  seedSessionKeyCacheForOldPassword,
+} from './testing/session-key-cache';
 
 describe('SuperSyncEncryptionToggleService', () => {
   let service: SuperSyncEncryptionToggleService;
@@ -87,18 +92,23 @@ describe('SuperSyncEncryptionToggleService', () => {
     });
 
     it('should delegate to deleteAndReuploadWithNewEncryption with correct params', async () => {
-      await service.enableEncryption('my-secret-key');
+      await seedSessionKeyCacheForOldPassword();
 
-      expect(
-        mockSnapshotUploadService.deleteAndReuploadWithNewEncryption,
-      ).toHaveBeenCalledWith({
-        encryptKey: 'my-secret-key',
-        isEncryptionEnabled: true,
-        logPrefix: 'SuperSyncEncryptionToggleService',
-      });
-      // clearSessionKeyCache() is called directly on success (module-level
-      // function, not spyable). Matches the pattern in
-      // file-based-encryption.service.ts and encryption-password-change.service.ts.
+      try {
+        await service.enableEncryption('my-secret-key');
+
+        expect(
+          mockSnapshotUploadService.deleteAndReuploadWithNewEncryption,
+        ).toHaveBeenCalledWith({
+          encryptKey: 'my-secret-key',
+          isEncryptionEnabled: true,
+          logPrefix: 'SuperSyncEncryptionToggleService',
+        });
+        // Drops keys derived before the toggle so later syncs re-derive
+        expect(getSessionKeyCacheStats()).toEqual(EMPTY_SESSION_KEY_CACHE);
+      } finally {
+        clearSessionKeyCache();
+      }
     });
 
     it('should NOT revert to a keyless config on failure (would strand the wiped account)', async () => {

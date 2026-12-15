@@ -18,7 +18,7 @@ import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confir
 import { SnackService } from '../../../core/snack/snack.service';
 import { SyncLog } from '../../../core/log';
 import { MatButton } from '@angular/material/button';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { MatIcon } from '@angular/material/icon';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { PlatformCode } from '../../../core/util/generate-client-id';
@@ -58,7 +58,7 @@ const UNKNOWN_PLATFORM = {
     MatDialogActions,
     MatDialogClose,
     MatButton,
-    TranslateModule,
+    TranslatePipe,
     LocaleDatePipe,
     MatIcon,
     MatProgressSpinner,

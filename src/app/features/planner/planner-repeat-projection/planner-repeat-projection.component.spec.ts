@@ -1,7 +1,7 @@
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { PlannerRepeatProjectionComponent } from './planner-repeat-projection.component';
 import {
   DEFAULT_TASK_REPEAT_CFG,
@@ -31,8 +31,9 @@ describe('PlannerRepeatProjectionComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [PlannerRepeatProjectionComponent, TranslateModule.forRoot()],
+      imports: [PlannerRepeatProjectionComponent],
       providers: [
+        provideTranslateService(),
         { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
         { provide: DateService, useValue: { todayStr: () => '2026-07-15' } },
       ],

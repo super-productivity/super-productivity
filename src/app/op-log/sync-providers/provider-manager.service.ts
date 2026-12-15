@@ -135,6 +135,14 @@ export class SyncProviderManager {
   private _hasShownLocalFileReselectSnack = false;
 
   /**
+   * Set by SyncWrapperService when a sync stopped because the remote is
+   * unencrypted while this device expects encryption. FileBasedEncryptionService
+   * clears it before its own sync, so Disable Encryption can tell that stop apart.
+   * A completed sync does not reset it: read it only right after clearing it.
+   */
+  isRemoteRejectedAsUnencrypted = false;
+
+  /**
    * Observable for whether the sync provider is enabled and ready
    */
   public readonly isProviderReady$: Observable<boolean> = this._isProviderReady$.pipe(
@@ -271,14 +279,6 @@ export class SyncProviderManager {
   ): Promise<SyncProviderBase<SyncProviderId> | undefined> {
     const providers = await this._ensureProviders();
     return providers.find((p) => p.id === providerId);
-  }
-
-  /**
-   * Gets all available sync providers
-   */
-  async getAllProviders(): Promise<SyncProviderBase<SyncProviderId>[]> {
-    const providers = await this._ensureProviders();
-    return [...providers];
   }
 
   /**

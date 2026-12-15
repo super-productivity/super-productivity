@@ -1,5 +1,4 @@
 import type { Page, Route } from '@playwright/test';
-import type { IssueProviderCaldav } from '../../../src/app/features/issue/issue.model';
 import { expect, test } from '../../fixtures/test.fixture';
 
 /**
@@ -7,8 +6,9 @@ import { expect, test } from '../../fixtures/test.fixture';
  * - a task added in the bound project is uploaded as one VTODO, named after
  *   its UID, without overwriting an existing one, with the category filter's
  *   category; a later import poll does not add it a second time (the poll
- *   racing the in-flight create is covered by the CaldavCommonInterfaces
- *   unit specs; a page.route stub can't hold that window open reliably);
+ *   racing the in-flight create is covered by the plugin adapter's unit specs,
+ *   "backlog import of issues created for a task"; a page.route stub can't
+ *   hold that window open reliably);
  * - deleting that task deletes the VTODO once the undo window has passed;
  * - with the settings off (the default), neither write happens.
  *
@@ -57,10 +57,9 @@ const todoResponse = (todo: StoredTodo): string =>
   );
 
 /**
- * Enough CalDAV for `@nextcloud/cdav-library` v2: OPTIONS (DAV feature
- * advertisement on the principal), principal discovery, the calendar home,
- * VTODO REPORTs (narrowed by a UID text-match), PUT with If-None-Match,
- * PROPFIND of a single object, and DELETE.
+ * Enough CalDAV for the CalDAV Todo plugin: principal discovery, the calendar
+ * home, VTODO REPORTs (narrowed by a UID text-match), PUT with If-None-Match
+ * and DELETE.
  */
 const stubCaldav = async (page: Page): Promise<CaldavStub> => {
   const stub: CaldavStub = { todos: [], puts: [], deletes: [] };
@@ -81,18 +80,6 @@ const stubCaldav = async (page: Page): Promise<CaldavStub> => {
       });
     const todo = stub.todos.find((t) => t.path === path);
 
-    // v2 connect() PROPFINDs the principal and OPTIONs it in parallel; without
-    // a DAV header the library throws and CalDAV never connects.
-    if (method === 'OPTIONS') {
-      return route.fulfill({
-        status: 200,
-        headers: {
-          ...davHeaders,
-          Allow: 'OPTIONS, PROPFIND, REPORT, PUT, DELETE',
-        },
-        body: '',
-      });
-    }
     if (method === 'PUT') {
       const body = req.postData() ?? '';
       const ifNoneMatch = req.headers()['if-none-match'];
@@ -123,9 +110,6 @@ const stubCaldav = async (page: Page): Promise<CaldavStub> => {
       return xml(multistatus(todos.map(todoResponse).join('')));
     }
     if (method === 'PROPFIND') {
-      if (todo) {
-        return xml(multistatus(todoResponse(todo)));
-      }
       if (path === DAV_ROOT) {
         return xml(
           multistatus(
@@ -142,8 +126,7 @@ const stubCaldav = async (page: Page): Promise<CaldavStub> => {
             okResponse(
               PRINCIPAL_PATH,
               '<d:displayname>e2e</d:displayname>' +
-                `<cal:calendar-home-set><d:href>${HOME_PATH}</d:href></cal:calendar-home-set>` +
-                `<d:principal-collection-set><d:href>${DAV_ROOT}principals/</d:href></d:principal-collection-set>`,
+                `<cal:calendar-home-set><d:href>${HOME_PATH}</d:href></cal:calendar-home-set>`,
             ),
           ),
         );
@@ -233,10 +216,10 @@ const currentProjectId = async (page: Page): Promise<string> => {
 const addProvider = async (
   page: Page,
   projectId: string,
-  twoWaySync: IssueProviderCaldav['twoWaySync'],
+  serverWrites: { createOnServer?: boolean; deleteOnServer?: boolean } | undefined,
 ): Promise<void> => {
   const id = `caldav-e2e-${Date.now()}`;
-  const provider: IssueProviderCaldav = {
+  const provider = {
     id,
     issueProviderKey: 'CALDAV',
     isEnabled: true,
@@ -245,13 +228,30 @@ const addProvider = async (
     isIntegratedAddTaskBar: false,
     defaultProjectId: projectId,
     pinnedSearch: null,
-    caldavUrl: new URL(page.url()).origin + DAV_ROOT,
-    resourceName: CALENDAR_NAME,
-    username: 'synthetic-user',
-    password: 'synthetic-only-not-a-credential',
-    categoryFilter: CATEGORY,
-    twoWaySync,
+    pluginId: 'caldav-issue-provider',
+    pluginConfig: {
+      resourceName: CALENDAR_NAME,
+      caldavUrl: new URL(page.url()).origin + DAV_ROOT,
+      username: 'synthetic-user',
+      password: 'synthetic-only-not-a-credential',
+      categoryFilter: CATEGORY,
+      ...(serverWrites
+        ? {
+            isAutoCreateIssues: !!serverWrites.createOnServer,
+            isDeleteOnServer: !!serverWrites.deleteOnServer,
+          }
+        : {}),
+    },
   };
+  // The plugin is enabled once a provider of its key exists. Until its code has
+  // registered, a new task finds no adapter and is never uploaded.
+  const isRegistered = page.waitForEvent('console', {
+    predicate: (msg) =>
+      msg
+        .text()
+        .includes("caldav-issue-provider registered issue provider under 'CALDAV'"),
+    timeout: 60000,
+  });
   await dispatch(page, {
     type: '[IssueProvider/API] Add IssueProvider',
     issueProvider: provider,
@@ -262,6 +262,7 @@ const addProvider = async (
       opType: 'CRT',
     },
   });
+  await isRegistered;
 };
 
 const deleteTaskViaUi = async (page: Page, title: string): Promise<void> => {
@@ -294,6 +295,7 @@ test.describe('CalDAV VTODO create/delete on server (#10098, #10096)', () => {
     await projectPage.createAndGoToTestProject();
     const projectId = await currentProjectId(page);
     await addProvider(page, projectId, { createOnServer: true, deleteOnServer: true });
+    await workViewPage.waitForTaskList();
 
     const title = `${testPrefix}-VTODO create`;
     await workViewPage.addTask(title);
@@ -344,6 +346,7 @@ test.describe('CalDAV VTODO create/delete on server (#10098, #10096)', () => {
     await projectPage.createAndGoToTestProject();
     const projectId = await currentProjectId(page);
     await addProvider(page, projectId, undefined);
+    await workViewPage.waitForTaskList();
     // An existing VTODO, imported and linked by the poll.
     stub.todos.push(foreignTodo('e2e-foreign-1', `${testPrefix}-Foreign`));
 

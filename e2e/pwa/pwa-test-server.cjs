@@ -86,6 +86,17 @@ const interceptVersionedRequests = (request, response) => {
   const { pathname } = new URL(request.url ?? '/', 'http://localhost');
   const versionMatch = pathname.match(/^\/__e2e\/pwa\/version\/(v1|v2|legacy)$/);
 
+  // A cross-origin server that really answers 504 and allows CORS, so a test
+  // can tell a genuine gateway timeout from a request that never got an answer.
+  if (pathname === '/__e2e/pwa/gateway-timeout') {
+    response.writeHead(504, {
+      'Access-Control-Allow-Origin': '*',
+      'Content-Type': 'text/plain; charset=utf-8',
+    });
+    response.end('upstream timed out');
+    return;
+  }
+
   if (request.method === 'GET' && pathname === '/__e2e/pwa/manifest-request-count') {
     sendBuffer(
       request,

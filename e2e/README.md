@@ -91,7 +91,11 @@ through Playwright's `_electron`, so it can emit real `powerMonitor` suspend and
 resume events; the CDP smoke tests in
 [electron-smoke.yml](../.github/workflows/electron-smoke.yml) cannot. It needs a
 production renderer, the compiled main process and the Electron runtime, which
-`npm i` no longer downloads (since Electron 42):
+`npm i` no longer downloads (since Electron 42).
+[electron/quit-flush.spec.ts](electron/quit-flush.spec.ts) quits the real app while
+a sync cycle is running and checks the tracked time after a relaunch. Both specs
+share the launch helpers in [electron/electron-app.ts](electron/electron-app.ts) and
+run with:
 
 ```bash
 npm run buildFrontend:prod:es6 && npm run electron:build

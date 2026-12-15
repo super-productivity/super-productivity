@@ -281,6 +281,22 @@ class BackgroundReminderSyncInstrumentedTest {
     }
 
     @Test
+    fun firedAlarmForAReminderMovedLaterIsArmedAgainForTheNewTime() {
+        // The alarm still has the old time; the server's op moved it later and
+        // the worker has not run, so the receiver itself must arm the new time.
+        val e = expectedSchedules.first { it.taskId !in expectedCancels && !it.isDeadline }
+        val id = slotId(e.taskId, false)
+
+        fireAlarm(id, e.taskId, "TASK", e.remindAt - 60_000)
+
+        assertNotNull(
+            "moved alarm should be armed for the new time",
+            waitFor(15_000) { storedAlarm(id)?.takeIf { it.triggerAtMs == e.remindAt } },
+        )
+        assertNull("moved reminder must not ring at the old time", activeNotification(id))
+    }
+
+    @Test
     fun firedAlarmForATaskCompletedOnAnotherDeviceIsSuppressed() {
         val taskId = expectedCancels.first { c -> expectedSchedules.none { it.taskId == c } }
         val id = slotId(taskId, false)

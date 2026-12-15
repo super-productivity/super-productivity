@@ -29,7 +29,7 @@ describe('CalendarIntegrationEffects pollChanges$ startup guard', () => {
   let sub: Subscription;
   let addTaskFromIssueSpy: jasmine.Spy;
   let getAllIssueIdsSpy: jasmine.Spy;
-  let checkForTaskWithIssueEverywhereSpy: jasmine.Spy;
+  let getArchivedTasksSpy: jasmine.Spy;
   let todayDateStr$: BehaviorSubject<string>;
   let requestEvents$Spy: jasmine.Spy;
   let getCachedEventsSpy: jasmine.Spy;
@@ -78,14 +78,35 @@ describe('CalendarIntegrationEffects pollChanges$ startup guard', () => {
     ...overrides,
   });
 
+  const buildLinkedTask = (id: string, issueId: string): Task =>
+    ({
+      id,
+      title: id,
+      issueId,
+      issueType: 'ICAL',
+      issueProviderId: PROVIDER_ID,
+    }) as Task;
+
+  const setActiveTasks = (tasks: Task[]): void => {
+    taskStateForSelector.ids = tasks.map((t) => t.id);
+    taskStateForSelector.entities = Object.fromEntries(tasks.map((t) => [t.id, t]));
+  };
+
+  const getBannerIds = (): string[] =>
+    (
+      effects as unknown as {
+        _currentlyShownBanners$: BehaviorSubject<{ id: string }[]>;
+      }
+    )._currentlyShownBanners$
+      .getValue()
+      .map((b) => b.id);
+
   beforeEach(() => {
     addTaskFromIssueSpy = jasmine.createSpy('addTaskFromIssue');
     getAllIssueIdsSpy = jasmine
       .createSpy('getAllIssueIdsForProviderEverywhere')
       .and.resolveTo([]);
-    checkForTaskWithIssueEverywhereSpy = jasmine
-      .createSpy('checkForTaskWithIssueEverywhere')
-      .and.resolveTo(null);
+    getArchivedTasksSpy = jasmine.createSpy('getArchivedTasks').and.resolveTo([]);
     requestEvents$Spy = jasmine
       .createSpy('requestEvents$')
       .and.returnValue(of([buildEvent('cal-evt-1')]));
@@ -123,7 +144,7 @@ describe('CalendarIntegrationEffects pollChanges$ startup guard', () => {
           provide: TaskArchiveOrchestratorService,
           useValue: {
             getAllIssueIdsForProviderEverywhere: getAllIssueIdsSpy,
-            checkForTaskWithIssueEverywhere: checkForTaskWithIssueEverywhereSpy,
+            getArchivedTasks: getArchivedTasksSpy,
           },
         },
         {
@@ -314,11 +335,9 @@ describe('CalendarIntegrationEffects pollChanges$ startup guard', () => {
   it('does NOT queue the banner branch for an event already linked to an archived task', fakeAsync(() => {
     // Import gate closed: this pins the banner branch itself, not auto-import.
     isInitialSyncDoneSyncSpy.and.returnValue(false);
-    checkForTaskWithIssueEverywhereSpy.and.resolveTo({
-      task: { id: 'archived-task', title: 'Archived task' },
-      subTasks: null,
-      isFromArchive: true,
-    });
+    getArchivedTasksSpy.and.resolveTo([
+      buildLinkedTask('archived-task', 'cal-evt-archived'),
+    ]);
 
     requestEvents$Spy.and.returnValue(
       of([
@@ -332,11 +351,7 @@ describe('CalendarIntegrationEffects pollChanges$ startup guard', () => {
     tick(0);
     flush();
 
-    expect(checkForTaskWithIssueEverywhereSpy).toHaveBeenCalledWith(
-      'cal-evt-archived',
-      'ICAL',
-      PROVIDER_ID,
-    );
+    expect(getArchivedTasksSpy).toHaveBeenCalledTimes(1);
     expect(getAllIssueIdsSpy).not.toHaveBeenCalled();
     expect(addTaskFromIssueSpy).not.toHaveBeenCalled();
 
@@ -351,11 +366,11 @@ describe('CalendarIntegrationEffects pollChanges$ startup guard', () => {
   it('still queues the banner branch for an event linked to an active task', fakeAsync(() => {
     // Import gate closed: this pins active linked task banner behavior.
     isInitialSyncDoneSyncSpy.and.returnValue(false);
-    checkForTaskWithIssueEverywhereSpy.and.resolveTo({
-      task: { id: 'active-task', title: 'Active task' },
-      subTasks: null,
-      isFromArchive: false,
-    });
+    // An archived copy of the same event does not hide it: the active task wins.
+    setActiveTasks([buildLinkedTask('active-task', 'cal-evt-active')]);
+    getArchivedTasksSpy.and.resolveTo([
+      buildLinkedTask('old-archived-task', 'cal-evt-active'),
+    ]);
 
     requestEvents$Spy.and.returnValue(
       of([
@@ -383,11 +398,9 @@ describe('CalendarIntegrationEffects pollChanges$ startup guard', () => {
   it('removes an already queued banner when its event becomes linked to an archived task', fakeAsync(() => {
     // Import gate closed: this pins the banner queue reconciliation itself.
     isInitialSyncDoneSyncSpy.and.returnValue(false);
-    checkForTaskWithIssueEverywhereSpy.and.resolveTo({
-      task: { id: 'archived-task', title: 'Archived task' },
-      subTasks: null,
-      isFromArchive: true,
-    });
+    getArchivedTasksSpy.and.resolveTo([
+      buildLinkedTask('archived-task', 'cal-evt-stale'),
+    ]);
 
     const event = buildEvent('cal-evt-stale', {
       start: Date.now() + THIRTY_MINUTES_MS,
@@ -417,6 +430,95 @@ describe('CalendarIntegrationEffects pollChanges$ startup guard', () => {
       }
     )._currentlyShownBanners$.getValue();
     expect(banners.length).toBe(0);
+  }));
+
+  it('hides a due event whose archived task was linked through a legacy event id', fakeAsync(() => {
+    isInitialSyncDoneSyncSpy.and.returnValue(false);
+    getArchivedTasksSpy.and.resolveTo([buildLinkedTask('archived-task', 'legacy-id')]);
+    requestEvents$Spy.and.returnValue(
+      of([
+        buildEvent('cal-evt-new-id', {
+          start: Date.now() + THIRTY_MINUTES_MS,
+          legacyIds: ['legacy-id'],
+        }),
+      ]),
+    );
+
+    sub = effects.pollChanges$.subscribe();
+    tick(0);
+    flush();
+
+    expect(getBannerIds()).toEqual([]);
+  }));
+
+  it('reads the archive once per check for all due events', fakeAsync(() => {
+    isInitialSyncDoneSyncSpy.and.returnValue(false);
+    requestEvents$Spy.and.returnValue(
+      of(
+        ['a', 'b', 'c'].map((id) =>
+          buildEvent(`cal-evt-${id}`, {
+            start: Date.now() + THIRTY_MINUTES_MS,
+            legacyIds: [`legacy-${id}`],
+          }),
+        ),
+      ),
+    );
+
+    sub = effects.pollChanges$.subscribe();
+    tick(0);
+    flush();
+
+    expect(getArchivedTasksSpy).toHaveBeenCalledTimes(1);
+    expect(getBannerIds()).toEqual(['cal-evt-a', 'cal-evt-b', 'cal-evt-c']);
+  }));
+
+  it('does not read the archive while every due event has an active task', fakeAsync(() => {
+    isInitialSyncDoneSyncSpy.and.returnValue(false);
+    setActiveTasks([buildLinkedTask('active-task', 'cal-evt-active')]);
+    requestEvents$Spy.and.returnValue(
+      of([
+        buildEvent('cal-evt-active', {
+          start: Date.now() + THIRTY_MINUTES_MS,
+          legacyIds: ['legacy-id'],
+        }),
+      ]),
+    );
+
+    sub = effects.pollChanges$.subscribe();
+    tick(0);
+    flush();
+
+    expect(getArchivedTasksSpy).not.toHaveBeenCalled();
+    expect(getBannerIds()).toEqual(['cal-evt-active']);
+  }));
+
+  it('does not read the archive while no event is due', fakeAsync(() => {
+    isInitialSyncDoneSyncSpy.and.returnValue(false);
+
+    sub = effects.pollChanges$.subscribe();
+    tick(0);
+    flush();
+
+    expect(getArchivedTasksSpy).not.toHaveBeenCalled();
+  }));
+
+  it('shows the banner for an event that only comes due hours after the app started', fakeAsync(() => {
+    isInitialSyncDoneSyncSpy.and.returnValue(false);
+    const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
+    requestEvents$Spy.and.returnValue(
+      of([buildEvent('cal-evt-later', { start: Date.now() + FIVE_HOURS_MS })]),
+    );
+
+    sub = effects.pollChanges$.subscribe();
+    tick(0);
+    expect(getBannerIds()).toEqual([]);
+
+    // Within the provider's 2 h showBannerBeforeThreshold three hours later.
+    const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
+    tick(THREE_HOURS_MS + 60_000);
+
+    expect(getBannerIds()).toEqual(['cal-evt-later']);
+    sub.unsubscribe();
   }));
 
   describe('unskipEventsOfDeletedTasks$', () => {
@@ -522,15 +624,6 @@ describe('CalendarIntegrationEffects pollChanges$ startup guard', () => {
   });
 
   describe('offline', () => {
-    const getBannerIds = (): string[] =>
-      (
-        effects as unknown as {
-          _currentlyShownBanners$: BehaviorSubject<{ id: string }[]>;
-        }
-      )._currentlyShownBanners$
-        .getValue()
-        .map((b) => b.id);
-
     it('shows banners from cached events when offline at start, without importing or requesting', fakeAsync(() => {
       isOnline$.next(false);
       getCachedEventsSpy.and.returnValue([

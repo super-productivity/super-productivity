@@ -37,7 +37,7 @@ describe('DateTimeFormatService', () => {
         { provide: DateAdapter, useClass: CustomDateAdapter },
         {
           provide: TranslateService,
-          useValue: { currentLang: 'en', defaultLang: 'en' },
+          useValue: { getCurrentLang: () => 'en', getFallbackLang: () => 'en' },
         },
         provideMockStore({
           initialState: {
@@ -59,7 +59,7 @@ describe('DateTimeFormatService', () => {
         { provide: DateAdapter, useClass: CustomDateAdapter },
         {
           provide: TranslateService,
-          useValue: { currentLang: 'en', defaultLang: 'en' },
+          useValue: { getCurrentLang: () => 'en', getFallbackLang: () => 'en' },
         },
         provideMockStore({
           initialState: {
@@ -264,7 +264,7 @@ describe('DateTimeFormatService', () => {
           { provide: DateAdapter, useClass: CustomDateAdapter },
           {
             provide: TranslateService,
-            useValue: { currentLang: 'en', defaultLang: 'en' },
+            useValue: { getCurrentLang: () => 'en', getFallbackLang: () => 'en' },
           },
           provideMockStore({
             initialState: {
@@ -332,8 +332,8 @@ describe('DateTimeFormatService', () => {
           {
             provide: TranslateService,
             useValue: {
-              currentLang: 'fr',
-              defaultLang: 'en',
+              getCurrentLang: () => 'fr',
+              getFallbackLang: () => 'en',
             },
           },
           provideMockStore({
@@ -397,7 +397,7 @@ describe('DateTimeFormatService', () => {
           { provide: DateAdapter, useClass: CustomDateAdapter },
           {
             provide: TranslateService,
-            useValue: { currentLang, defaultLang: 'en' },
+            useValue: { getCurrentLang: () => currentLang, getFallbackLang: () => 'en' },
           },
           provideMockStore({
             initialState: {
@@ -478,8 +478,8 @@ describe('DateTimeFormatService', () => {
           {
             provide: TranslateService,
             useValue: {
-              currentLang: opts.uiLang,
-              defaultLang: 'en',
+              getCurrentLang: () => opts.uiLang,
+              getFallbackLang: () => 'en',
               getBrowserCultureLang: () => opts.browserCulture,
             },
           },
@@ -608,7 +608,7 @@ describe('DateTimeFormatService', () => {
           { provide: SYSTEM_USES_24H_CLOCK, useValue: isSystem24h },
           {
             provide: TranslateService,
-            useValue: { currentLang: 'en', defaultLang: 'en' },
+            useValue: { getCurrentLang: () => 'en', getFallbackLang: () => 'en' },
           },
           provideMockStore({
             initialState: {
@@ -661,8 +661,8 @@ describe('DateTimeFormatService', () => {
           {
             provide: TranslateService,
             useValue: {
-              currentLang: 'en',
-              defaultLang: 'en',
+              getCurrentLang: () => 'en',
+              getFallbackLang: () => 'en',
               use: () => {},
               getBrowserCultureLang: () => undefined,
               getBrowserLang: () => undefined,
@@ -707,7 +707,7 @@ describe('DateTimeFormatService', () => {
           { provide: DateAdapter, useClass: CustomDateAdapter },
           {
             provide: TranslateService,
-            useValue: { currentLang: 'en', defaultLang: 'en' },
+            useValue: { getCurrentLang: () => 'en', getFallbackLang: () => 'en' },
           },
           provideMockStore({
             initialState: {

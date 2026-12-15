@@ -284,54 +284,6 @@ export class ConflictRecreationOpsService {
     );
   }
 
-  /**
-   * Creates a durable, single-entity recreate snapshot when one entity in a
-   * winning remote multi-entity UPDATE was deleted locally. `null` means the
-   * original operation already has recreate semantics; `undefined` means the
-   * remote result cannot be reconstructed safely from the available payloads.
-   */
-  async _createRemoteWinRecreationOp(
-    conflict: EntityConflict,
-    remoteOp: Operation,
-  ): Promise<Operation | null | undefined> {
-    if (remoteOp.actionType === toLwwUpdateActionType(remoteOp.entityType)) {
-      return null;
-    }
-
-    const convertedOp = this.entityState
-      ._convertToLWWUpdatesIfNeeded(conflict)
-      .find((op) => op.id === remoteOp.id);
-    if (
-      !convertedOp ||
-      convertedOp.actionType !== toLwwUpdateActionType(remoteOp.entityType)
-    ) {
-      return undefined;
-    }
-
-    const clientId = await this.clientIdProvider.loadClientId();
-    if (!clientId) {
-      OpLog.err(
-        'ConflictResolutionService: Cannot create remote-win recreation op - no client ID',
-      );
-      return undefined;
-    }
-
-    const allClocks = [
-      ...conflict.localOps.map((op) => op.vectorClock),
-      ...conflict.remoteOps.map((op) => op.vectorClock),
-    ];
-    return markLwwDeleteRecreation(
-      createLWWUpdateOp(
-        conflict.entityType,
-        conflict.entityId,
-        extractActionPayload(convertedOp.payload),
-        clientId,
-        mergeAndIncrementClocks(allClocks, clientId),
-        remoteOp.timestamp,
-      ),
-    );
-  }
-
   async _createSubtaskRecreationOpsFromLocalDelete(
     conflict: EntityConflict,
     parentRecreationOp: Operation,

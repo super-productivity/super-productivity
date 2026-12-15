@@ -8,6 +8,7 @@ import { T } from '../../../../t.const';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ClipboardImageService } from '../../../../core/clipboard-image/clipboard-image.service';
 import { Log } from '../../../../core/log';
+import { provideTranslateService } from '@ngx-translate/core';
 
 describe('TaskAttachmentListComponent', () => {
   let component: TaskAttachmentListComponent;
@@ -37,6 +38,7 @@ describe('TaskAttachmentListComponent', () => {
     await TestBed.configureTestingModule({
       imports: [TaskAttachmentListComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: SnackService, useValue: snackServiceSpy },
         { provide: TaskAttachmentService, useValue: attachmentServiceSpy },
         { provide: MatDialog, useValue: matDialogSpy },
@@ -249,6 +251,60 @@ describe('TaskAttachmentListComponent', () => {
       expect(textarea.value).toBe('https://example.com/test');
       expect(textarea.style.position).toBe('fixed');
       expect(textarea.style.opacity).toBe('0');
+    });
+  });
+
+  describe('rows layout', () => {
+    const renderRows = (
+      attachments: TaskAttachment[],
+      isDisableControls = false,
+    ): HTMLElement[] => {
+      fixture.componentRef.setInput('layout', 'rows');
+      fixture.componentRef.setInput('attachments', attachments);
+      fixture.componentRef.setInput('isDisableControls', isDisableControls);
+      fixture.detectChanges();
+      return Array.from(fixture.nativeElement.querySelectorAll('li.row'));
+    };
+    const buttonTitles = (row: HTMLElement): (string | null)[] =>
+      Array.from(row.querySelectorAll('button')).map((b) => b.getAttribute('title'));
+
+    it('renders a non-image row as its title only, without an icon', () => {
+      const [row] = renderRows([
+        { id: 'l', type: 'LINK', title: 'Docs', path: 'https://example.com' },
+      ]);
+
+      expect(row.querySelector('a mat-icon')).toBeNull();
+      expect(row.querySelector('a')?.textContent?.trim()).toBe('Docs');
+    });
+
+    it('shows an image preview without a title row, and copy only for non-image rows', () => {
+      const [imgRow, linkRow] = renderRows([
+        { id: 'i', type: 'IMG', title: 'Pic', path: 'https://example.com/pic.png' },
+        {
+          id: 'l',
+          type: 'LINK',
+          title: 'Docs',
+          path: 'https://example.com',
+          icon: 'bookmark',
+        },
+      ]);
+
+      expect(imgRow.querySelector('img')?.getAttribute('src')).toBe(
+        'https://example.com/pic.png',
+      );
+      expect(imgRow.querySelector('img')?.getAttribute('alt')).toBe('Pic');
+      expect(imgRow.querySelector('.row-title')).toBeNull();
+      expect(buttonTitles(imgRow)).toEqual([T.G.EDIT, T.G.DELETE]);
+      expect(buttonTitles(linkRow)).toEqual([T.G.COPY, T.G.EDIT, T.G.DELETE]);
+    });
+
+    it('renders no actions when controls are disabled', () => {
+      const [row] = renderRows(
+        [{ id: 'l', type: 'LINK', title: 'Docs', path: 'https://example.com' }],
+        true,
+      );
+
+      expect(row.querySelector('button')).toBeNull();
     });
   });
 });

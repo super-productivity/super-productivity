@@ -40,7 +40,6 @@ import {
   PluginNote,
   PluginRequestOptions,
   PluginSimpleCounterFull,
-  PluginTaskRepeatCfg,
   SnackCfg,
 } from '@super-productivity/plugin-api';
 import { snackCfgToSnackParams } from './plugin-api-mapper';
@@ -98,6 +97,7 @@ import {
   PluginContextBoundMethods,
 } from './plugin-bridge-context.service';
 import { PluginBridgeRepeatCfgService } from './plugin-bridge-repeat-cfg.service';
+import { toPluginTaskRepeatCfgs } from './util/to-plugin-task-repeat-cfgs.util';
 import { PluginTaskContextMenuRegistryService } from './plugin-task-context-menu-registry.service';
 import { formatDateForPlugin } from './plugin-i18n-date.util';
 
@@ -852,10 +852,10 @@ export class PluginBridgeService implements OnDestroy {
       projects,
       tags: (tagState?.entities ?? {}) as Record<string, TagCopy>,
       notes: (noteState?.entities ?? {}) as Record<string, PluginNote>,
-      taskRepeatCfgs: (taskRepeatCfgState?.entities ?? {}) as Record<
-        string,
-        PluginTaskRepeatCfg
-      >,
+      taskRepeatCfgs: toPluginTaskRepeatCfgs(
+        taskRepeatCfgState?.entities,
+        this._dateService.todayStr(),
+      ),
       simpleCounters,
       globalConfig: safeGlobalConfig,
     };

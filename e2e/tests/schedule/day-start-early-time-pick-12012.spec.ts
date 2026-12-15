@@ -2,6 +2,7 @@ import { expect, test } from '../../fixtures/test.fixture';
 import type { Locator, Page } from '@playwright/test';
 import { cssSelectors } from '../../constants/selectors';
 import { fillTimeInput } from '../../utils/time-input-helper';
+import { expectCalendarDaySelected } from '../../utils/element-helpers';
 
 // Fixed zone so the expected timestamps don't depend on the runner's timezone.
 // Dates lie in the future because the reminder worker runs on the real clock.
@@ -92,6 +93,7 @@ test('keeps a 02:00 pick on the chosen day with a 04:00 day start', async ({
     .filter({ hasText: /^\s*16\s*$/ })
     .first()
     .click();
+  await expectCalendarDaySelected(dialog, 16);
   // fillTimeInput formats in the runner's zone, so build the time there
   await fillTimeInput(page, new Date(2027, 5, 16, 2, 0));
   await submit(dialog);
@@ -155,6 +157,7 @@ for (const { day, time } of [
       .locator('.mat-calendar-body-cell:not(.mat-calendar-body-disabled)')
       .filter({ hasText: new RegExp(`^\\s*${day}\\s*$`) })
       .click();
+    await expectCalendarDaySelected(dialog, day);
     const timeInput = dialog.locator('input[type="time"]');
     await timeInput.focus();
     await expect.soft(timeInput).toHaveValue(time, { timeout: 2000 });

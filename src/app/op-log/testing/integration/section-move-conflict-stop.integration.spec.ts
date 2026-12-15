@@ -37,16 +37,16 @@ import { resetTestUuidCounter, TestClient } from './helpers/test-client.helper';
  * sectionId`) declares two SECTION ids. A concurrent edit of either section
  * that writes no task list (collapse, rename) commutes with it and stays out of
  * the conflict (`areCommutingReorderAndContentOperations`), as do a section
- * reorder, the removal of the same task from the move's source, and another
- * task's placement or removal in the same section lists
- * (`areCommutingSectionOperations`). Convergence of the admitted crossings is
- * covered end to end by `e2e/tests/sync/supersync-section-move-vs-section-edit.spec.ts`.
+ * reorder, the removal of the same task from the move's source, another
+ * task's placement or removal in the same section lists, and a delete of
+ * either section (#11139) (`areCommutingSectionOperations`). Convergence of
+ * the admitted crossings is covered end to end by
+ * `e2e/tests/sync/supersync-section-move-vs-section-edit.spec.ts`.
  *
  * The `stops` cases pin what is still NOT resolved, not desired behaviour: a
- * delete of either section still throws `UnsupportedMultiEntityConflictError`
- * (the whole-dataset "Keep local / Keep remote" dialog). A rejected section
- * delete has no causal replay, so its entity LWW fallback would need its own
- * delete-wins rule and E2E.
+ * move beside a pending edit of the same section that the remote edit
+ * conflicts with still throws `UnsupportedMultiEntityConflictError` (the
+ * whole-dataset "Keep local / Keep remote" dialog).
  */
 describe('cross-section task move vs concurrent section edit (#10969)', () => {
   const LOCAL_CLIENT_ID = 'device-a';
@@ -168,18 +168,6 @@ describe('cross-section task move vs concurrent section edit (#10969)', () => {
       sourceSectionId: S1,
     }) as PersistentAction;
 
-  const PAIRINGS: {
-    name: string;
-    userFlow: string;
-    action: () => PersistentAction;
-  }[] = [
-    {
-      name: 'delete of the destination section S2',
-      userFlow: 'section menu → delete',
-      action: () => deleteSection({ id: S2 }) as PersistentAction,
-    },
-  ];
-
   const toRemoteOperation = (action: PersistentAction, timestamp: number): Operation => {
     const { type, meta, ...actionPayload } = action;
     const ids = meta.entityIds;
@@ -241,43 +229,6 @@ describe('cross-section task move vs concurrent section edit (#10969)', () => {
     );
     expect(operationApplier.applyOperations).not.toHaveBeenCalled();
   };
-
-  describe('stops (whole-dataset Keep local / Keep remote dialog)', () => {
-    PAIRINGS.forEach(({ name, userFlow, action }) => {
-      // Device A dragged TASK S1 → S2 and has not uploaded yet; device B's
-      // concurrent edit arrives first. Pins a remaining stop (#10969).
-      it(`A's pending move vs B's remote ${name} [${userFlow}]`, async () => {
-        const local = await dispatchPendingLocal(moveTaskS1toS2());
-        expect(local.entityIds).toEqual([S1, S2]);
-        const remoteAction = action();
-        const remote = toRemoteOperation(remoteAction, local.timestamp + 1);
-
-        const conflicts = await detect(remote);
-        expect(conflicts.length).toBeGreaterThan(0);
-
-        expectStop(await resolve(conflicts), 'local', ActionType.SECTION_ADD_TASK, 2);
-        expect((await opLogStore.getUnsynced()).map(({ op }) => op.id)).toEqual([
-          local.id,
-        ]);
-      });
-
-      // Device B's edit is pending; device A's move arrives first. Pins a
-      // remaining stop (#10969).
-      it(`B's pending ${name} vs A's remote move [${userFlow}]`, async () => {
-        const local = await dispatchPendingLocal(action());
-        const remote = toRemoteOperation(moveTaskS1toS2(), local.timestamp + 1);
-
-        const conflicts = await detect(remote);
-        expect(conflicts.length).toBeGreaterThan(0);
-
-        const thrown = await resolve(conflicts);
-        expectStop(thrown, 'remote', ActionType.SECTION_ADD_TASK, 2);
-        expect((await opLogStore.getUnsynced()).map(({ op }) => op.id)).toEqual([
-          local.id,
-        ]);
-      });
-    });
-  });
 
   describe('stops beside a pending edit of the same section', () => {
     // Device A expanded S1 (by hand, or work-view.component.ts's auto-expand
@@ -401,6 +352,16 @@ describe('cross-section task move vs concurrent section edit (#10969)', () => {
             contextId: PROJECT_ID,
             ids: [S2, S1],
           }) as PersistentAction,
+      },
+      // #11139: a delete only removes the section, and the move's reducer
+      // skips a missing section, so both orders end the same.
+      {
+        name: 'delete of the source section S1',
+        action: () => deleteSection({ id: S1 }) as PersistentAction,
+      },
+      {
+        name: 'delete of the destination section S2',
+        action: () => deleteSection({ id: S2 }) as PersistentAction,
       },
       {
         name: 'removal of the same task from S1',

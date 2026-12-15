@@ -3,7 +3,7 @@ import { DEFAULT_DATE_INPUT_LOCALE } from 'src/app/core/date-time-format/date-in
 import { BehaviorSubject, Observable, of } from 'rxjs';
 import { Store } from '@ngrx/store';
 import { MatDialog } from '@angular/material/dialog';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { AddTaskBarComponent } from './add-task-bar.component';
 import { TaskService } from '../task.service';
 import { TaskSchedulingService } from '../task-scheduling.service';
@@ -249,8 +249,9 @@ describe('AddTaskBarComponent', () => {
     mockAddTaskBarIssueSearchService.getFilteredIssueSuggestions$.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
-      imports: [AddTaskBarComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [AddTaskBarComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: TaskService, useValue: mockTaskService },
         { provide: TaskSchedulingService, useValue: mockTaskSchedulingService },
         { provide: WorkContextService, useValue: mockWorkContextService },
@@ -288,6 +289,16 @@ describe('AddTaskBarComponent', () => {
 
     fixture = TestBed.createComponent(AddTaskBarComponent);
     component = fixture.componentInstance;
+  });
+
+  // matAutocomplete defaults its host to autocomplete="off", which Android
+  // keyboards receive as TYPE_TEXT_FLAG_NO_SUGGESTIONS (#12392).
+  it('should leave keyboard suggestions on for the title field', () => {
+    fixture.detectChanges();
+
+    const input = fixture.nativeElement.querySelector('textarea.main-input');
+
+    expect(input.getAttribute('autocomplete')).toBe('on');
   });
 
   describe('draft images', () => {
@@ -1516,8 +1527,9 @@ describe('AddTaskBarComponent', () => {
       );
 
       await TestBed.configureTestingModule({
-        imports: [AddTaskBarComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+        imports: [AddTaskBarComponent, NoopAnimationsModule],
         providers: [
+          provideTranslateService(),
           { provide: TaskService, useValue: mockTaskService },
           { provide: TaskSchedulingService, useValue: mockTaskSchedulingService },
           { provide: WorkContextService, useValue: mockWorkContextService },
@@ -1847,8 +1859,9 @@ describe('AddTaskBarComponent', () => {
       beforeEach(async () => {
         TestBed.resetTestingModule();
         await TestBed.configureTestingModule({
-          imports: [AddTaskBarComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+          imports: [AddTaskBarComponent, NoopAnimationsModule],
           providers: [
+            provideTranslateService(),
             { provide: TaskService, useValue: mockTaskService },
             { provide: TaskSchedulingService, useValue: mockTaskSchedulingService },
             { provide: WorkContextService, useValue: mockWorkContextService },

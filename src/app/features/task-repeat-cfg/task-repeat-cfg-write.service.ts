@@ -31,6 +31,7 @@ import {
   TaskRepeatCfg,
   TaskRepeatCfgCopy,
 } from './task-repeat-cfg.model';
+import { isRepeatCfgPaused } from './is-repeat-cfg-paused.util';
 
 /**
  * The schedule, as the essential part of the repeat dialog sets it. With a
@@ -309,7 +310,13 @@ export class TaskRepeatCfgWriteService {
     }
     final = {
       ...final,
-      ...(isPaused !== undefined ? { isPaused } : {}),
+      // Callers don't know `resumeOnDay` and read `isPaused` as of today
+      // (withPauseAsOf). A change of it is an open-ended pause or a resume, so
+      // it clears the resume day; sending today's value keeps a dated pause.
+      ...(isPaused !== undefined &&
+      isPaused !== isRepeatCfgPaused(cfg, this._dateService.todayStr())
+        ? { isPaused, resumeOnDay: undefined }
+        : {}),
       ...(skipOverdue !== undefined ? { skipOverdue } : {}),
     };
 

@@ -35,7 +35,10 @@ import { DateTimeFormatService } from '../../../core/date-time-format/date-time-
 import { parseDbDateStr } from '../../../util/parse-db-date-str';
 import { safeFormatDate } from '../../../util/safe-format-date';
 import { formatMonthDay } from '../../../util/format-month-day.util';
-import { ScheduleWeekDragService } from './schedule-week-drag.service';
+import {
+  getDraggedEventHours,
+  ScheduleWeekDragService,
+} from './schedule-week-drag.service';
 import { calculatePlaceholderForGridMove } from './schedule-week-placeholder.util';
 import { formatScheduleDragPreviewLabel } from './format-schedule-drag-preview-label.util';
 import { truncate } from '../../../util/truncate';
@@ -334,7 +337,9 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     if (ctx.kind === 'time') {
       return formatScheduleDragPreviewLabel({
         startTimestamp: ctx.timestamp,
-        durationInHours: currentDraggedEvent?.timeLeftInHours,
+        durationInHours: currentDraggedEvent
+          ? getDraggedEventHours(currentDraggedEvent)
+          : undefined,
         formatTime: (timestamp) => this._dateTimeFormatService.formatTime(timestamp),
       });
     }
