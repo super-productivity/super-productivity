@@ -1,3 +1,4 @@
+import { mirrorLegacyProviderFields } from '../mirror-legacy-provider-fields.util';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -24,11 +25,13 @@ import {
   IssueProviderKey,
   IssueProviderTypeMap,
   BuiltInIssueProviderKey,
+  MigratedIssueProviderKey,
 } from '../issue.model';
 import {
   DEFAULT_ISSUE_PROVIDER_CFGS,
   ICAL_TYPE,
   ISSUE_PROVIDER_DEFAULT_COMMON_CFG,
+  MIGRATED_PROVIDER_LEGACY_FIELDS,
   ISSUE_PROVIDER_FORM_CFGS_MAP,
   ISSUE_PROVIDER_HUMANIZED,
 } from '../issue.const';
@@ -37,10 +40,8 @@ import {
   ConfigFormSection,
   LimitedFormlyFieldConfig,
 } from '../../config/global-config.model';
-import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confirm.component';
 import { IssueProviderActions } from '../store/issue-provider.actions';
 import { NgClass } from '@angular/common';
-import { OpenProjectAdditionalCfgComponent } from '../providers/open-project/open-project-view-components/openproject-cfg/open-project-additional-cfg.component';
 import { nanoid } from 'nanoid';
 import { HelperClasses, IS_ELECTRON, IS_WEB_BROWSER } from '../../../app.constants';
 import { MatInputModule } from '@angular/material/input';
@@ -60,6 +61,7 @@ import { MatIcon } from '@angular/material/icon';
 import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
 import { IssueLog } from '../../../core/log';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
+import { getSyncDirectionMapping } from '../../../plugins/issue-provider/plugin-sync-direction.util';
 import { PluginBridgeService } from '../../../plugins/plugin-bridge.service';
 import { PluginService } from '../../../plugins/plugin.service';
 import { BUNDLED_PLUGIN_IDS } from '../../../plugins/bundled-plugins.const';
@@ -71,9 +73,7 @@ import { applyPluginOAuthOverrides } from './plugin-oauth-config-overrides.util'
 import { IS_NATIVE_PLATFORM } from '../../../util/is-native-platform';
 // Trello is now a plugin — board selection is a dynamic `loadOptions` select field
 // ClickUp is now a plugin — no built-in config component needed
-import { TaskService } from '../../tasks/task.service';
-import { firstValueFrom } from 'rxjs';
-import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
+import { IssueProviderService } from '../issue-provider.service';
 import { ISSUE_PROVIDER_COMMON_FORM_FIELDS } from '../common-issue-form-stuff.const';
 import { TagService } from '../../tag/tag.service';
 import { ChipListInputComponent } from '../../../ui/chip-list-input/chip-list-input.component';
@@ -91,7 +91,6 @@ type OptionsLoadState = 'idle' | 'loading' | 'loaded' | 'empty' | 'failed';
 @Component({
   selector: 'dialog-edit-issue-provider',
   imports: [
-    OpenProjectAdditionalCfgComponent,
     FormsModule,
     MatInputModule,
     NgClass,
@@ -158,6 +157,9 @@ export class DialogEditIssueProviderComponent {
           ...ISSUE_PROVIDER_DEFAULT_COMMON_CFG,
           ...(this._pluginRegistry.hasProvider(this.issueProviderKey)
             ? {
+                ...MIGRATED_PROVIDER_LEGACY_FIELDS[
+                  this.issueProviderKey as MigratedIssueProviderKey
+                ],
                 pluginId:
                   this._pluginRegistry.getProvider(this.issueProviderKey)?.pluginId ??
                   this.issueProviderKey.replace('plugin:', ''),
@@ -197,7 +199,7 @@ export class DialogEditIssueProviderComponent {
   private _issueService = inject(IssueService);
   private _snackService = inject(SnackService);
   private _destroyRef = inject(DestroyRef);
-  private _taskService = inject(TaskService);
+  private _issueProviderService = inject(IssueProviderService);
   private _tagService = inject(TagService);
   private _certTrustService = inject(CertTrustService);
 
@@ -258,14 +260,14 @@ export class DialogEditIssueProviderComponent {
           IssueProviderActions.updateIssueProvider({
             issueProvider: {
               id: this.issueProvider!.id,
-              changes: this.model as IssueProvider,
+              changes: mirrorLegacyProviderFields(this.model) as IssueProvider,
             },
           }),
         );
       } else {
         this._store.dispatch(
           IssueProviderActions.addIssueProvider({
-            issueProvider: this.model as IssueProvider,
+            issueProvider: mirrorLegacyProviderFields(this.model) as IssueProvider,
           }),
         );
       }
@@ -377,36 +379,10 @@ export class DialogEditIssueProviderComponent {
       : txt;
   }
 
-  remove(): void {
-    this._matDialog
-      .open(DialogConfirmComponent, {
-        restoreFocus: true,
-        data: {
-          cancelTxt: T.G.CANCEL,
-          okTxt: T.G.DELETE,
-          message: T.F.ISSUE.DIALOG.DELETE_CONFIRM,
-        },
-      })
-      .afterClosed()
-      .subscribe(async (isConfirm: boolean) => {
-        if (isConfirm) {
-          const providerId = this.issueProvider!.id;
-
-          // Gather task IDs to unlink - this ensures atomic sync
-          const allTasks = await firstValueFrom(this._taskService.allTasks$);
-          const taskIdsToUnlink = allTasks
-            .filter((task) => task.issueProviderId === providerId)
-            .map((task) => task.id);
-
-          this._store.dispatch(
-            TaskSharedActions.deleteIssueProvider({
-              issueProviderId: providerId,
-              taskIdsToUnlink,
-            }),
-          );
-          this._matDialogRef.close();
-        }
-      });
+  async remove(): Promise<void> {
+    if (await this._issueProviderService.confirmAndDelete(this.issueProvider!.id)) {
+      this._matDialogRef.close();
+    }
   }
 
   changeEnabled(isEnabled: boolean): void {
@@ -644,10 +620,18 @@ export class DialogEditIssueProviderComponent {
       const isPushSupported = !!provider?.definition.updateIssue;
       const currentTwoWaySync =
         (migrated['twoWaySync'] as Record<string, PluginSyncDirection> | undefined) ?? {};
+      const pullOnlyFields = new Set(
+        (provider?.definition.fieldMappings ?? [])
+          .filter((m) => m.isPullOnly)
+          .map((m) => m.taskField as string),
+      );
       const normalizedCurrentTwoWaySync = Object.fromEntries(
         Object.entries(currentTwoWaySync).map(([field, direction]) => [
           field,
-          this._normalizeSyncDirectionForCapabilities(direction, isPushSupported),
+          this._normalizeSyncDirectionForCapabilities(
+            direction,
+            isPushSupported && !pullOnlyFields.has(field),
+          ),
         ]),
       );
       migrated['twoWaySync'] = {
@@ -672,7 +656,7 @@ export class DialogEditIssueProviderComponent {
     for (const m of fieldMappings) {
       twoWaySync[m.taskField] = this._normalizeSyncDirectionForCapabilities(
         m.defaultDirection as PluginSyncDirection,
-        isPushSupported,
+        isPushSupported && !m.isPullOnly,
       );
     }
     return { twoWaySync };
@@ -797,13 +781,21 @@ export class DialogEditIssueProviderComponent {
 
   private _buildTwoWaySyncSection(
     pluginKey: IssueProviderKey,
-    fieldMappings: { taskField: string; issueField: string; defaultDirection: string }[],
+    fieldMappings: {
+      taskField: string;
+      issueField: string;
+      defaultDirection: string;
+      isPullOnly?: boolean;
+    }[],
   ): unknown {
     const provider = this._pluginRegistry.getProvider(pluginKey);
     const isPushSupported = !!provider?.definition.updateIssue;
-    const syncDirectionOptions = [
+    const pullDirectionOptions = [
       { value: 'off', label: T.F.ISSUE.TWO_WAY_SYNC.OFF },
       { value: 'pullOnly', label: T.F.ISSUE.TWO_WAY_SYNC.PULL_ONLY },
+    ];
+    const syncDirectionOptions = [
+      ...pullDirectionOptions,
       ...(isPushSupported
         ? [
             { value: 'pushOnly', label: T.F.ISSUE.TWO_WAY_SYNC.PUSH_ONLY },
@@ -819,13 +811,19 @@ export class DialogEditIssueProviderComponent {
       dueWithTime: T.F.ISSUE.TWO_WAY_SYNC.DUE_WITH_TIME,
       timeEstimate: T.F.ISSUE.TWO_WAY_SYNC.TIME_ESTIMATE,
       tagIds: T.F.ISSUE.TWO_WAY_SYNC.TAGS,
+      deadlineDay: T.F.ISSUE.TWO_WAY_SYNC.DEADLINE_DAY,
+      deadlineWithTime: T.F.ISSUE.TWO_WAY_SYNC.DEADLINE_WITH_TIME,
     };
-    const syncFields: any[] = fieldMappings.map((m) => ({
+    // A pull-only date pair shares the first mapping's direction: one select.
+    const directionMappings = fieldMappings.filter(
+      (m) => getSyncDirectionMapping(m, fieldMappings) === m,
+    );
+    const syncFields: any[] = directionMappings.map((m) => ({
       key: ('pluginConfig.twoWaySync.' + m.taskField) as keyof IssueIntegrationCfg,
       type: 'select' as const,
       props: {
         label: TASK_FIELD_LABELS[m.taskField] ?? m.taskField,
-        options: syncDirectionOptions,
+        options: m.isPullOnly ? pullDirectionOptions : syncDirectionOptions,
       },
     }));
     if (provider?.definition.createIssue) {

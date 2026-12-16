@@ -1,4 +1,4 @@
-import { type LwwResolvedConflict } from '@sp/sync-core';
+import { type LwwConflictResolutionPlan, type LwwResolvedConflict } from '@sp/sync-core';
 import { PROJECT_DELETE_WINS_SCHEMA_VERSION } from '@sp/shared-schema';
 import {
   ActionType,
@@ -34,6 +34,14 @@ export interface MergedResolution {
   /** The planner's side-level winner, for the content banner only. */
   winner: 'local' | 'remote';
 }
+
+/**
+ * How one entity's conflicts resolve together (`_tryCreateFieldPatch`): per
+ * field, or by the ONE whole-entity plan of all of them (#12367).
+ */
+export type EntityResolution =
+  | { kind: 'field-patch'; merged: MergedResolution }
+  | { kind: 'whole-entity'; plan: LwwConflictResolutionPlan<EntityConflict> };
 
 export const taskRelationshipPatch = (
   taskId: string,

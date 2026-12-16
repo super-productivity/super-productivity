@@ -13,8 +13,10 @@ test('keeps the priority when creating the next recurring occurrence', async ({
   await workViewPage.addTask('Recurring priority');
   const task = taskPage.getTaskByText('Recurring priority').first();
   await task.click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Priority', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'High', exact: true }).click();
+  await page
+    .getByRole('group', { name: 'Priority', exact: true })
+    .getByRole('button', { name: 'High', exact: true })
+    .click();
   await expect(task.locator('task-priority-indicator')).toHaveAttribute(
     'data-priority',
     '3',

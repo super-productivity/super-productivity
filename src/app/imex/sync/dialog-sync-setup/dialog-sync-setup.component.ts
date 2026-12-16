@@ -49,6 +49,8 @@ const SAFE_START_DIAGNOSTICS = new Set([
   'SocketTimeoutException',
   'ConnectException',
   'SSLHandshakeException',
+  'SSLPeerUnverifiedException',
+  'SSLProtocolException',
   'NSURLErrorDomain',
   'NETWORK_ERROR',
   'TIMEOUT_ERROR',
@@ -65,6 +67,15 @@ const startErrorReason = (error: unknown): string | undefined => {
     return 'URL contains credentials';
   }
   return SAFE_START_DIAGNOSTICS.has(error.message) ? error.message : undefined;
+};
+
+// Android's native HTTP rejects with the Java exception class as `code`; any
+// javax.net.ssl failure means the server was reached but TLS failed (#12218).
+// iOS (one error domain for all) and browsers (bare TypeError) can't tell
+// TLS apart from other failures, so they keep the generic message.
+const isTlsFailure = (error: unknown): boolean => {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && /^SSL[A-Za-z]*Exception$/.test(code);
 };
 
 const hostOf = (baseUrl: string): string => {
@@ -270,11 +281,14 @@ export class DialogSyncSetupComponent {
     });
     this.step.set('choose');
     this.errorStatus.set(status);
-    // Without an HTTP response, a dropped connection, CORS and TLS can look identical to the browser.
+    // Without an HTTP response, a dropped connection, CORS and TLS look identical
+    // to a browser; only Android's native HTTP names a TLS failure.
     this.errorKey.set(
-      status === null
-        ? T.F.SYNC.D_SIGN_IN.START_FAILED
-        : T.F.SYNC.D_SIGN_IN.START_FAILED_HTTP,
+      status !== null
+        ? T.F.SYNC.D_SIGN_IN.START_FAILED_HTTP
+        : isTlsFailure(e)
+          ? T.F.SYNC.D_SIGN_IN.START_FAILED_TLS
+          : T.F.SYNC.D_SIGN_IN.START_FAILED,
     );
   }
 }

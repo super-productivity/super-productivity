@@ -60,7 +60,6 @@ const KEY_BUFFERED = 229;
     '(input)': 'inputHandler($event)',
     // eslint-disable-next-line @typescript-eslint/naming-convention
     '(blur)': 'blurHandler($event)',
-    autocomplete: 'off',
   },
   standalone: true,
 })

@@ -1,4 +1,6 @@
+import { ChangeDetectorRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import {
   DialogWorkContextSettingsComponent,
@@ -12,21 +14,38 @@ import { DEFAULT_TAG, TODAY_TAG } from '../../tag/tag.const';
 import { Project } from '../../project/project.model';
 import { Tag } from '../../tag/tag.model';
 import { WorkContextThemeCfg } from '../work-context.model';
+import { WorkContextAppearanceService } from '../work-context-appearance/work-context-appearance.service';
 
 describe('DialogWorkContextSettingsComponent', () => {
   let projectService: jasmine.SpyObj<ProjectService>;
   let tagService: jasmine.SpyObj<TagService>;
+  let appearanceService: jasmine.SpyObj<WorkContextAppearanceService>;
 
   const setup = (
     data: WorkContextSettingsDialogData,
   ): DialogWorkContextSettingsComponent => {
-    projectService = jasmine.createSpyObj<ProjectService>('ProjectService', ['update']);
-    tagService = jasmine.createSpyObj<TagService>('TagService', ['updateTag']);
+    projectService = jasmine.createSpyObj<ProjectService>('ProjectService', [
+      'update',
+      'getByIdOnce$',
+    ]);
+    tagService = jasmine.createSpyObj<TagService>('TagService', [
+      'updateTag',
+      'getTagById$',
+    ]);
+    appearanceService = jasmine.createSpyObj<WorkContextAppearanceService>(
+      'WorkContextAppearanceService',
+      { open: Promise.resolve() },
+    );
     TestBed.configureTestingModule({
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: data },
         { provide: ProjectService, useValue: projectService },
         { provide: TagService, useValue: tagService },
+        { provide: WorkContextAppearanceService, useValue: appearanceService },
+        {
+          provide: ChangeDetectorRef,
+          useValue: jasmine.createSpyObj('ChangeDetectorRef', ['markForCheck']),
+        },
         {
           provide: SnackService,
           useValue: jasmine.createSpyObj('SnackService', ['open']),
@@ -132,5 +151,83 @@ describe('DialogWorkContextSettingsComponent', () => {
       't1',
       jasmine.objectContaining({ theme: DEFAULT_TAG.theme }),
     );
+  });
+
+  describe('after the Appearance picker closes', () => {
+    const pickerTheme: WorkContextThemeCfg = {
+      ...DEFAULT_PROJECT.theme,
+      primary: '#00ff00',
+      backgroundImageLight: 'https://example.com/a.jpg',
+    };
+
+    const openPickerOnProject = async (): Promise<DialogWorkContextSettingsComponent> => {
+      const entity = { ...DEFAULT_PROJECT, id: 'p1', title: 'P' } as Project;
+      const dialog = setup({ isProject: true, entity });
+      projectService.getByIdOnce$.and.returnValue(
+        of({ ...entity, theme: { ...pickerTheme } }),
+      );
+      await dialog.openAppearance();
+      return dialog;
+    };
+
+    it('should not write the old theme back on a later edit', async () => {
+      const dialog = await openPickerOnProject();
+
+      dialog.onModelChange({ ...dialog.entityData, title: 'Renamed' });
+
+      expect(appearanceService.open).toHaveBeenCalledWith({
+        contextId: 'p1',
+        isProject: true,
+      });
+      expect(projectService.update).toHaveBeenCalledWith(
+        'p1',
+        jasmine.objectContaining({ title: 'Renamed', theme: pickerTheme }),
+        undefined,
+      );
+    });
+
+    // Formly writes field edits into model.theme in place; store state is frozen.
+    const editAccentInPlace = (theme: unknown): void => {
+      (theme as { accent: string }).accent = '#123456';
+    };
+
+    it('should edit a copy of the stored theme', async () => {
+      const storedTheme = Object.freeze({ ...pickerTheme });
+      const entity = { ...DEFAULT_PROJECT, id: 'p1', title: 'P' } as Project;
+      const dialog = setup({ isProject: true, entity });
+      projectService.getByIdOnce$.and.returnValue(of({ ...entity, theme: storedTheme }));
+      await dialog.openAppearance();
+
+      expect(() => editAccentInPlace(dialog.entityData.theme)).not.toThrow();
+      expect(storedTheme.accent).toBe(pickerTheme.accent);
+    });
+
+    it('should still revert an Advanced color edit on cancel', async () => {
+      const dialog = await openPickerOnProject();
+      editAccentInPlace(dialog.entityData.theme);
+      dialog.onModelChange(dialog.entityData);
+
+      dialog.cancelEdit();
+
+      expect(projectService.update.calls.mostRecent().args).toEqual([
+        'p1',
+        jasmine.objectContaining({
+          theme: jasmine.objectContaining({ primary: '#00ff00', accent: '#ff4081' }),
+        }),
+        true,
+      ]);
+    });
+
+    it('should keep the picker result on cancel', async () => {
+      const dialog = await openPickerOnProject();
+
+      dialog.cancelEdit();
+
+      expect(projectService.update).toHaveBeenCalledWith(
+        'p1',
+        jasmine.objectContaining({ theme: pickerTheme }),
+        true,
+      );
+    });
   });
 });

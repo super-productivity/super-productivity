@@ -1,6 +1,7 @@
 import { Locator, Page } from 'playwright/test';
 
 import { expect, test } from '../../fixtures/test.fixture';
+import { openNotesEditor } from '../../utils/markdown-editor';
 
 /**
  * Issues #9415, #9551, #9556: on iOS, tapping the tag field in a task's detail
@@ -79,7 +80,13 @@ test.describe('Task detail iOS focus zoom', () => {
       'zoom threshold task',
     );
 
-    // Tag field — the control all three issues named.
+    // Tag field — the control all three issues named. A task without tags
+    // shows only a Tags placeholder row; tapping it reveals the field.
+    await page
+      .locator(
+        'task-detail-panel task-detail-item:has(mat-icon:text-is("label_outline"))',
+      )
+      .click();
     await page.locator('tag-edit input').waitFor({ state: 'visible' });
     expect(await getFontSizePx(page, 'tag-edit input')).toBeGreaterThanOrEqual(
       IOS_ZOOM_THRESHOLD_PX,
@@ -112,6 +119,8 @@ test.describe('Task detail iOS focus zoom', () => {
     await openTaskDetailPanel(page, workViewPage, taskPage, 'touch zoom task');
 
     // The live editor is lazily chunked (@defer), so wait for it to mount.
+    // A fresh task only shows a notes placeholder; open it to mount the editor.
+    await openNotesEditor(page.locator('task-detail-panel'));
     await page.locator('inline-markdown .cm-content').first().waitFor();
     // isIOSWebKit as well as isTouchPrimary: the task title keeps the 14px base
     // on engines that do not zoom, so its 16px rule is gated on the iOS class.

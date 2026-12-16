@@ -98,8 +98,9 @@ test.describe('Finish Day Quick History With Subtasks', () => {
     await expect(rows.nth(1)).toContainText(firstSubtaskTitle);
     await expect(rows.nth(2)).toContainText(secondSubtaskTitle);
 
-    // Step 9: Restore the parent through the real History action
-    await page.getByRole('button', { name: 'Restore task from archive' }).first().click();
+    // Step 9: Restore the parent through its details opened from History
+    await rows.nth(0).click();
+    await page.locator('.e2e-restore-archived-task').click();
     await dialogPage.waitForDialog();
     await Promise.all([
       page.waitForURL(/#\/tag\/TODAY\/tasks/, { timeout: 15000 }),
@@ -168,7 +169,11 @@ test.describe('Finish Day Quick History With Subtasks', () => {
     const dayToggle = page.locator(HISTORY_DAY_TOGGLE).first();
     await dayToggle.click();
     await expect(dayToggle).toHaveAttribute('aria-expanded', 'true');
-    await page.getByRole('button', { name: 'Restore task from archive' }).first().click();
+    await page
+      .locator('.task-summary-table tr td.title button')
+      .filter({ hasText: parentTitle })
+      .click();
+    await page.locator('.e2e-restore-archived-task').click();
     await dialogPage.waitForDialog();
     await Promise.all([
       page.waitForURL(/#\/tag\/TODAY\/tasks/, { timeout: 15000 }),

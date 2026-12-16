@@ -79,6 +79,17 @@ describe('hasFocusNotificationStateChanged (notification reconciliation, #7856)'
   it('always pushes the first emission (no previous state)', () => {
     expect(hasFocusNotificationStateChanged(undefined, workTimer(0))).toBe(true);
   });
+
+  // The +/- 1 minute buttons (and the tracking reminder) change the goal
+  // duration mid-session without touching elapsed/isRunning/purpose (#7278).
+  it('pushes immediately when the session duration is adjusted', () => {
+    expect(
+      hasFocusNotificationStateChanged(
+        workTimer(5 * MIN),
+        workTimer(301_000, { duration: 26 * MIN }),
+      ),
+    ).toBe(true);
+  });
 });
 
 describe('hasFocusNotificationStateChanged (task reconciliation, #9399)', () => {
@@ -453,6 +464,110 @@ describe('AndroidFocusModeEffects: native break restart recovery', () => {
     store.refreshState();
 
     expect(native.updateFocusTask).not.toHaveBeenCalled();
+    expect(native.startFocusModeService).not.toHaveBeenCalled();
+  });
+});
+
+describe('AndroidFocusModeEffects: adjusted session time reaches the notification (#7278)', () => {
+  const timer = workTimer(5 * MIN, { startedAt: 1_000 });
+  let store: MockStore;
+  let subscriptions: Subscription;
+  let native: jasmine.SpyObj<Required<AndroidInterface>>;
+
+  beforeEach(() => {
+    native = jasmine.createSpyObj<Required<AndroidInterface>>(
+      'androidInterface',
+      [
+        'getFocusModeElapsed',
+        'updateFocusTask',
+        'startFocusModeService',
+        'updateFocusModeService',
+      ],
+      { isInBackground$: new BehaviorSubject(false) },
+    );
+    native.getFocusModeElapsed.and.returnValue('{}');
+    TestBed.configureTestingModule({
+      providers: [
+        AndroidFocusModeEffects,
+        provideMockStore({
+          selectors: [
+            { selector: selectTimer, value: timer },
+            { selector: selectMode, value: FocusModeMode.Pomodoro },
+            { selector: selectCurrentTask, value: null },
+            { selector: selectPausedTaskId, value: null },
+            { selector: selectTaskEntities, value: {} },
+          ],
+        }),
+        { provide: IS_ANDROID_WEB_VIEW_TOKEN, useValue: true },
+        { provide: FOCUS_ANDROID_INTERFACE, useValue: native },
+        {
+          provide: HydrationStateService,
+          useValue: { isApplyingRemoteOps: () => false },
+        },
+        ...[
+          SnackService,
+          GlobalTrackingIntervalService,
+          CapacitorReminderService,
+          LOCAL_ACTIONS,
+          TaskService,
+          SyncTriggerService,
+          DataInitStateService,
+          OperationWriteFlushService,
+          AndroidNotificationActionService,
+        ].map((provide) => ({ provide, useValue: {} })),
+      ],
+    });
+    store = TestBed.inject(MockStore);
+    const effects = TestBed.inject(AndroidFocusModeEffects);
+    subscriptions = new Subscription();
+    if (!effects.trackAppBackgroundState$ || !effects.syncFocusModeToNotification$) {
+      throw new Error('Android notification effects must be enabled');
+    }
+    subscriptions.add(effects.trackAppBackgroundState$.subscribe());
+    subscriptions.add(effects.syncFocusModeToNotification$.subscribe());
+    // The first emission starts the service; only later pushes matter here.
+    native.startFocusModeService.calls.reset();
+    native.updateFocusModeService.calls.reset();
+  });
+
+  afterEach(() => {
+    subscriptions.unsubscribe();
+    store.resetSelectors();
+  });
+
+  const tickTo = (duration: number, elapsed: number): void => {
+    store.overrideSelector(selectTimer, { ...timer, duration, elapsed });
+    store.refreshState();
+  };
+
+  it('pushes the new remaining time when a minute is added', () => {
+    tickTo(26 * MIN, 301_000);
+
+    expect(native.updateFocusModeService).toHaveBeenCalledOnceWith(
+      'Pomodoro',
+      1_259_000,
+      false,
+      false,
+      null,
+    );
+  });
+
+  it('pushes the new remaining time when a minute is removed', () => {
+    tickTo(24 * MIN, 301_000);
+
+    expect(native.updateFocusModeService).toHaveBeenCalledOnceWith(
+      'Pomodoro',
+      1_139_000,
+      false,
+      false,
+      null,
+    );
+  });
+
+  it('still sends nothing for a plain tick', () => {
+    tickTo(25 * MIN, 301_000);
+
+    expect(native.updateFocusModeService).not.toHaveBeenCalled();
     expect(native.startFocusModeService).not.toHaveBeenCalled();
   });
 });

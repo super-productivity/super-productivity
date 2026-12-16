@@ -1,12 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
-import { provideMockStore } from '@ngrx/store/testing';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { SyncProviderManager } from './provider-manager.service';
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
 import { SnackService } from '../../core/snack/snack.service';
 import { SyncProviderId } from './provider.const';
 import { SyncProviderBase } from './provider.interface';
 import { SyncEpochChangedError } from '../core/errors/sync-errors';
+import { selectSyncConfig } from '../../features/config/store/global-config.reducer';
+import { SyncConfig } from '../../features/config/global-config.model';
 
 /**
  * Task 2 (sync-simplification plan). providerConfigChanged$ fires on every save
@@ -318,5 +320,60 @@ describe('SyncProviderManager target-change notification', () => {
         service.invalidateCredentialCache(SyncProviderId.WebDAV),
       ).toBeResolved();
     });
+  });
+});
+
+describe('SyncProviderManager activeProviderId$', () => {
+  let service: SyncProviderManager;
+  let store: MockStore;
+  let dataLoaded$: Subject<boolean>;
+
+  const setSyncCfg = (cfg: Partial<SyncConfig>): void => {
+    store.overrideSelector(selectSyncConfig, cfg as SyncConfig);
+    store.refreshState();
+  };
+
+  beforeEach(() => {
+    dataLoaded$ = new Subject<boolean>();
+    TestBed.configureTestingModule({
+      providers: [
+        SyncProviderManager,
+        provideMockStore({}),
+        {
+          provide: DataInitStateService,
+          useValue: { isAllDataLoadedInitially$: dataLoaded$ },
+        },
+        {
+          provide: SnackService,
+          useValue: jasmine.createSpyObj('SnackService', ['open']),
+        },
+      ],
+    });
+    service = TestBed.inject(SyncProviderManager);
+    store = TestBed.inject(MockStore);
+    // Provider loading is not under test.
+    spyOn(service, 'getProviderById').and.resolveTo(undefined);
+  });
+
+  // SyncWrapperService closes the SuperSync WebSocket on this signal, so the
+  // socket must not outlive a disabled sync with SuperSync still selected.
+  it('emits null when sync is disabled while the provider stays selected', () => {
+    const seen: (SyncProviderId | null)[] = [];
+    service.activeProviderId$.subscribe((id) => seen.push(id));
+    setSyncCfg({ isEnabled: true, syncProvider: SyncProviderId.SuperSync });
+    dataLoaded$.next(true);
+
+    setSyncCfg({ isEnabled: false, syncProvider: SyncProviderId.SuperSync });
+
+    expect(seen).toEqual([null, SyncProviderId.SuperSync, null]);
+  });
+
+  it('treats a sync config without isEnabled as disabled', () => {
+    const seen: (SyncProviderId | null)[] = [];
+    service.activeProviderId$.subscribe((id) => seen.push(id));
+    setSyncCfg({ syncProvider: SyncProviderId.SuperSync });
+    dataLoaded$.next(true);
+
+    expect(seen).toEqual([null]);
   });
 });

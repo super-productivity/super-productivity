@@ -40,7 +40,11 @@ describe('TaskRepeatCfgFormConfig', () => {
       'quickSetting',
     ]);
     expect(keys(TASK_REPEAT_CFG_END_FORM_CFG)).toEqual(['repeatUntilDay']);
-    expect(keys(TASK_REPEAT_CFG_BEHAVIOUR_FORM_CFG)).toEqual(['fallBehind', 'isPaused']);
+    expect(keys(TASK_REPEAT_CFG_BEHAVIOUR_FORM_CFG)).toEqual([
+      'fallBehind',
+      'isPaused',
+      'resumeOnDay',
+    ]);
     expect(keys(TASK_REPEAT_CFG_ADVANCED_FORM_CFG)).toEqual([
       'priority',
       'defaultEstimate',

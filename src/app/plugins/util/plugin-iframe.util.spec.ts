@@ -677,6 +677,10 @@ describe('handlePluginMessage()', () => {
     expect(PLUGIN_IFRAME_SANDBOX).toContain('allow-same-origin');
   });
 
+  it('allows downloads from plugin panels', () => {
+    expect(PLUGIN_IFRAME_SANDBOX).toContain('allow-downloads');
+  });
+
   describe('buildPluginIframeHtml()', () => {
     const pluginBridge = {
       createBoundMethods: () => ({}),

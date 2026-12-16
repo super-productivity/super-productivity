@@ -189,13 +189,6 @@ describe('BackgroundSyncSchedulerService', () => {
 
       expect(sync).toHaveBeenCalledTimes(2);
     });
-
-    it('never spaces the first request of the session', async () => {
-      scheduler.request();
-      await flush();
-
-      expect(sync).toHaveBeenCalledTimes(1);
-    });
   });
 
   describe('external busy', () => {

@@ -240,6 +240,26 @@ describe('GitLab Plugin - getById', () => {
     ]);
   });
 
+  it('returns notes oldest first so the last comment is the newest (#5911)', async () => {
+    // GitLab's notes API sorts by created_at desc unless `sort=asc` is passed.
+    const notesNewestFirst = [
+      { ...note('2026-01-10T09:00:00.000Z', 'carol'), body: 'third' },
+      { ...note('2026-01-09T09:00:00.000Z', 'bob'), body: 'second' },
+      { ...note('2026-01-08T09:00:00.000Z', 'alice'), body: 'first' },
+    ];
+    const http = createHttp((url, params) => {
+      if (!url.endsWith('/notes')) return apiIssue(42);
+      const byCreated =
+        params?.order_by === undefined || params.order_by === 'created_at';
+      if (!byCreated) throw new Error(`unexpected order_by ${params?.order_by}`);
+      return params?.sort === 'asc' ? [...notesNewestFirst].reverse() : notesNewestFirst;
+    });
+    const issue = await definition.getById('group/sub/proj#42', cfg, http);
+
+    expect(issue.comments!.map((c) => c.body)).toEqual(['first', 'second', 'third']);
+    expect(issue.comments![issue.comments!.length - 1].author).toBe('carol');
+  });
+
   it('keeps lastUpdated at updated_at even when a comment is later (no false update)', async () => {
     const http = createHttp((url) =>
       url.endsWith('/notes') ? [note('2026-01-08T03:29:14.717Z')] : apiIssue(42),

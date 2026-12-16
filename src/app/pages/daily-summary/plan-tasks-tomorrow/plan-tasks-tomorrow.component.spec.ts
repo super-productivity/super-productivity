@@ -8,7 +8,7 @@ import { DateService } from '../../../core/date/date.service';
 import { PlannerActions } from '../../../features/planner/store/planner.actions';
 import { DEFAULT_TASK, TaskWithSubTasks } from '../../../features/tasks/task.model';
 import { selectUndoneTodayTaskIds } from '../../../features/work-context/store/work-context.selectors';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { of } from 'rxjs';
 
 describe('PlanTasksTomorrowComponent', () => {
@@ -38,8 +38,9 @@ describe('PlanTasksTomorrowComponent', () => {
     mockDateService.todayStr.and.returnValue('2026-01-05');
 
     TestBed.configureTestingModule({
-      imports: [PlanTasksTomorrowComponent, TranslateModule.forRoot()],
+      imports: [PlanTasksTomorrowComponent],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           selectors: [{ selector: selectUndoneTodayTaskIds, value: [] }],
         }),

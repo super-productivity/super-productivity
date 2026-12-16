@@ -23,6 +23,7 @@ import { CURRENT_SCHEMA_VERSION } from '../persistence/schema-migration.service'
 import {
   aggregateEntityConflict,
   fieldPatchGroups,
+  isFieldPatchEligible,
   buildSurvivingFieldPatches,
   MERGED_SNAPSHOT_TYPES,
   mergedSnapshotState,
@@ -35,8 +36,8 @@ import { ConflictEntityStateService } from './conflict-entity-state.service';
 import { createLWWUpdateOp, mergeAndIncrementClocks } from './lww-update-op.util';
 import { staleLocalWinRowPatches } from './stale-local-win-row.util';
 import {
+  EntityResolution,
   LWWResolution,
-  MergedResolution,
   latestProjectMoveEntityIds,
   markLwwDeleteRecreation,
   LWW_PLANNING_OPTIONS,
@@ -76,21 +77,27 @@ export class ConflictLocalWinOpsService {
 
   /**
    * Resolves an entity's conflicts per field (conflict-field-patch.util.ts,
-   * #10422), or returns undefined for the whole-entity LWW path. The remote
-   * ops apply as themselves; the re-sends are the local fields whose latest
-   * local write is newer than every remote write of the same field
-   * (`localWinningFieldGroups`), one `'patch'` row per local op that wrote
-   * them, each at that op's own timestamp. Each row's clock dominates both
-   * sides and the one before it. Rows never re-merge (#10393 decision 5).
+   * #10422), or returns undefined for the per-conflict whole-entity LWW path.
+   * The remote ops apply as themselves; the re-sends are the local fields
+   * whose latest local write is newer than every remote write of the same
+   * field (`localWinningFieldGroups`), one `'patch'` row per local op that
+   * wrote them, each at that op's own timestamp. Each row's clock dominates
+   * both sides and the one before it. Rows never re-merge (#10393 decision 5).
    * Types without a RECREATE_FALLBACK (NOTE, decision 4) are refused: a
    * receiver that applied a concurrent delete recreates the entity from the
    * partial patch (accepted residual, decision 2). `MERGED_SNAPSHOT_TYPES`
    * re-send one full replace snapshot of the merged entity instead (#10958).
+   *
+   * When the conflict resolves per field but no local field won, there is
+   * nothing to re-send: the entity resolves by the ONE plan of all its
+   * conflicts (`'whole-entity'`, #12367), which a patch-free resolution needs.
+   * That plan is never an archive or delete win (refused above, or ineligible
+   * for the patch), so its local win, if any, is an `'update'` snapshot.
    */
   async _tryCreateFieldPatch(
     entityPlans: LwwConflictResolutionPlan<EntityConflict>[],
     nonConflictingOps: Operation[],
-  ): Promise<MergedResolution | undefined> {
+  ): Promise<EntityResolution | undefined> {
     const conflict =
       entityPlans.length === 1
         ? entityPlans[0].conflict
@@ -111,10 +118,18 @@ export class ConflictLocalWinOpsService {
     // `_preservePartiallyRejectedLocalBulkPlanOps` while rejecting the bulk row.
     const groups = fieldPatchGroups(sides);
     const asSnapshot = MERGED_SNAPSHOT_TYPES.has(entityType);
+    if ([...entityPlans, plan].some((p) => this._isWholeEntityWinPlan(p))) {
+      return undefined;
+    }
+    if (!groups) {
+      // #12367: a later remote write beat every field the local side wrote.
+      // Planned one by one, a conflict whose remote op predates the local
+      // side would keep the local side and re-send a snapshot of it over
+      // that op's fields, which no local op wrote.
+      return isFieldPatchEligible(sides) ? { kind: 'whole-entity', plan } : undefined;
+    }
     if (
       (!RECREATE_FALLBACK[entityType] && !asSnapshot) ||
-      [...entityPlans, plan].some((p) => this._isWholeEntityWinPlan(p)) ||
-      !groups ||
       // A no-pending crossing (#9073) the remote side won: the local fields
       // already uploaded and the winner's device patches; a patch would echo.
       (plan.winner === 'remote' &&
@@ -158,7 +173,10 @@ export class ConflictLocalWinOpsService {
         'replace',
         moves,
       );
-      return { conflict, mergedOps: [snapshot], winner: plan.winner };
+      return {
+        kind: 'field-patch',
+        merged: { conflict, mergedOps: [snapshot], winner: plan.winner },
+      };
     }
     // Each re-send dominates the one before; it re-declares its clears (#9776).
     const mergedOps = groups.map(({ timestamp, changes }, index) => {
@@ -175,7 +193,7 @@ export class ConflictLocalWinOpsService {
         true,
       );
     });
-    return { conflict, mergedOps, winner: plan.winner };
+    return { kind: 'field-patch', merged: { conflict, mergedOps, winner: plan.winner } };
   }
 
   /** `survivingLocalFields` patches, built from post-apply state (no apply). */

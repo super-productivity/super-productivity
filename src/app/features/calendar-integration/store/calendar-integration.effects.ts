@@ -33,6 +33,7 @@ import { IssueProviderCalendar, IssueProviderKey } from '../../issue/issue.model
 import { IssueService } from '../../issue/issue.service';
 import { DateService } from '../../../core/date/date.service';
 import { TaskArchiveOrchestratorService } from '../../tasks/task-archive-orchestrator.service';
+import { Task } from '../../tasks/task.model';
 import { TranslateService, TranslateStore } from '@ngx-translate/core';
 import { Log } from '../../../core/log';
 import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
@@ -110,8 +111,6 @@ export class CalendarIntegrationEffects {
           if (!activatedProviders.length) {
             return EMPTY;
           }
-          const now = Date.now();
-          // const startTS = now - START_OFFSET;
 
           return forkJoin(
             activatedProviders.map((calProvider) =>
@@ -119,6 +118,8 @@ export class CalendarIntegrationEffects {
                 switchMap(({ events: allEventsToday, isFromCache }) =>
                   timer(0, CHECK_TO_SHOW_INTERVAL).pipe(
                     tap(async () => {
+                      // Read on every check: banners come due as the day goes on.
+                      const now = Date.now();
                       const isAutoImportAllowed =
                         // Cached events may be stale (deleted or moved remotely);
                         // only show banners for them, never create tasks.
@@ -196,11 +197,18 @@ export class CalendarIntegrationEffects {
                       );
                       const eventsToShowBannerFor: CalendarIntegrationEvent[] = [];
                       const archivedLinkedEvents: CalendarIntegrationEvent[] = [];
-                      for (const calEv of dueEventsToShowBannerFor) {
-                        if (await this._isLinkedToArchivedTask(calEv, calProvider)) {
-                          archivedLinkedEvents.push(calEv);
-                        } else {
-                          eventsToShowBannerFor.push(calEv);
+                      if (dueEventsToShowBannerFor.length) {
+                        const isLinkedToArchivedTask =
+                          await this._getIsLinkedToArchivedTask(
+                            calProvider,
+                            dueEventsToShowBannerFor,
+                          );
+                        for (const calEv of dueEventsToShowBannerFor) {
+                          if (isLinkedToArchivedTask(calEv)) {
+                            archivedLinkedEvents.push(calEv);
+                          } else {
+                            eventsToShowBannerFor.push(calEv);
+                          }
                         }
                       }
                       this._removeArchivedLinkedBanners(archivedLinkedEvents);
@@ -437,28 +445,55 @@ export class CalendarIntegrationEffects {
     });
   }
 
-  private async _isLinkedToArchivedTask(
-    calEv: CalendarIntegrationEvent,
+  /**
+   * Whether an event's task was archived, as in checkForTaskWithIssueEverywhere
+   * per event id: the first id with a task decides, and an active task wins.
+   * Reads the archive at most once for all due events of a check, and only
+   * when the first id of one of them has no active task.
+   */
+  private async _getIsLinkedToArchivedTask(
     calProvider: IssueProviderCalendar,
-  ): Promise<boolean> {
-    const issueProviderKey = (calEv.issueProviderKey as IssueProviderKey) || 'ICAL';
-    const issueIdsToCheck = Array.from(
-      new Set([calEv.id, ...getCalendarEventIdCandidates(calEv)]),
-    );
-
-    for (const issueId of issueIdsToCheck) {
-      const linkedTask =
-        await this._taskArchiveOrchestrator.checkForTaskWithIssueEverywhere(
-          issueId,
-          issueProviderKey,
-          calProvider.id,
-        );
-      if (linkedTask) {
-        return linkedTask.isFromArchive;
+    dueEvents: CalendarIntegrationEvent[],
+  ): Promise<(calEv: CalendarIntegrationEvent) => boolean> {
+    const { ids, entities } = this._taskState();
+    const activeTasks = (ids as string[]).map((id) => entities[id]);
+    // issue type → issue ids of this provider's tasks
+    const indexIssueIds = (
+      tasks: (Task | undefined)[],
+    ): Map<IssueProviderKey | undefined, Set<string | undefined>> => {
+      const byType = new Map<IssueProviderKey | undefined, Set<string | undefined>>();
+      for (const task of tasks) {
+        if (task?.issueProviderId !== calProvider.id) {
+          continue;
+        }
+        const issueIds = byType.get(task.issueType) ?? new Set<string | undefined>();
+        issueIds.add(task.issueId);
+        byType.set(task.issueType, issueIds);
       }
-    }
+      return byType;
+    };
+    const getIssueType = (calEv: CalendarIntegrationEvent): IssueProviderKey =>
+      (calEv.issueProviderKey as IssueProviderKey) || 'ICAL';
+    const activeIssueIds = indexIssueIds(activeTasks);
+    const isArchiveNeeded = dueEvents.some(
+      (calEv) => !activeIssueIds.get(getIssueType(calEv))?.has(calEv.id),
+    );
+    const archivedIssueIds = isArchiveNeeded
+      ? indexIssueIds(await this._taskArchiveOrchestrator.getArchivedTasks())
+      : new Map<IssueProviderKey | undefined, Set<string | undefined>>();
 
-    return false;
+    return (calEv) => {
+      const issueProviderKey = getIssueType(calEv);
+      for (const issueId of new Set([calEv.id, ...getCalendarEventIdCandidates(calEv)])) {
+        if (activeIssueIds.get(issueProviderKey)?.has(issueId)) {
+          return false;
+        }
+        if (archivedIssueIds.get(issueProviderKey)?.has(issueId)) {
+          return true;
+        }
+      }
+      return false;
+    };
   }
 
   private _removeArchivedLinkedBanners(

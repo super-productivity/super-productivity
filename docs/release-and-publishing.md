@@ -178,8 +178,13 @@ Center.
   pass. Re-run only the newest image run: an older one would move `latest` back to
   its commit. Dispatching `.github/workflows/supersync-docker.yml` from
   `master` without a `release_tag` builds the master image without the suites. The
-  prune keeps the 15 newest master images and excludes `v*`, so release tags stay
-  available.
+  prune keeps the 15 newest master images and excludes `v*` and `stable`, so
+  release tags stay available.
+- Publishing a non-prerelease release publishes `supersync:vX.Y.Z` and
+  `supersync:vX.Y.Z-bundle` (the server with that release's web app) and, if it is
+  the repository's Latest release, moves `supersync:stable` to it. A tag whose
+  Dockerfile has no `bundle` stage (v20.3.2 and older) gets no `-bundle` image. A
+  `release_tag` dispatch of an older tag rebuilds only that tag.
 - Pre-release and manual Apple workflows upload builds without submitting them for
   App Review. Public TestFlight builds come only from the PR label workflow, see
   [Apple release automation](apple-release-automation.md#public-testflight-builds-label-triggered);
@@ -248,7 +253,9 @@ for secret names. The main operational groups are:
 - Apple signing and App Store Connect: see
   [Apple release automation](apple-release-automation.md),
   [Mac App Store signing](mac-app-store-code-signing-guide.md), and
-  [certificate renewal](update-mac-certificates.md).
+  [certificate renewal](update-mac-certificates.md). The iOS home-screen widget
+  requires separate app and extension provisioning profiles; see the
+  [widget signing setup](../ios/App/SupWidget/README.md#one-time-manual-setup-requires-apple-developer-portal--xcode).
 - Windows signing: `SIGNPATH_API_TOKEN` and `SIGNPATH_ORGANIZATION_ID`; the
   project, signing-policy, and artifact-configuration slugs are fixed in
   `.github/workflows/build.yml`.

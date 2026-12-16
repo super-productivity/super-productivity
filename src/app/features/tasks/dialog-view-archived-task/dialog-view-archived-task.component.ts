@@ -159,7 +159,8 @@ export class DialogViewArchivedTaskComponent {
     if (!task || !(await this._restoreArchivedTaskService.confirmAndRestore(task))) {
       return;
     }
-    this._matDialogRef.close();
+    // `true`: restored, so Search, which can be open below, closes as well.
+    this._matDialogRef.close(true);
     // Go to the task rather than the active list: Search can be open over a
     // project the restored task is not part of.
     await this._navigateToTaskService.navigate(task.id);

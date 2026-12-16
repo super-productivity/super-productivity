@@ -1,6 +1,6 @@
 import { generateTaskOperations } from './generate-task-operations';
-import { ParsedTask, parseMarkdown } from './markdown-parser';
-import { Task } from '@super-productivity/plugin-api';
+import { ParsedTask, parseMarkdown, parseMarkdownWithErrors } from './markdown-parser';
+import { BatchOperation, Task } from '@super-productivity/plugin-api';
 
 describe('generateTaskOperations', () => {
   describe('when parent task gains new subtasks', () => {
@@ -491,6 +491,119 @@ describe('generateTaskOperations', () => {
           }),
         );
       });
+    });
+  });
+
+  describe('when an identified row cannot be parsed', () => {
+    const task = (id: string, extra: Partial<Task> = {}): Task => ({
+      id,
+      title: id.toUpperCase(),
+      isDone: false,
+      projectId: 'p',
+      subTaskIds: [],
+      ...extra,
+    });
+    const sync = (markdown: string, spTasks: Task[]): BatchOperation[] => {
+      const { tasks, unparsedRows } = parseMarkdownWithErrors(markdown);
+      return generateTaskOperations(tasks, spTasks, 'p', unparsedRows);
+    };
+    const changes = (operations: BatchOperation[]): BatchOperation[] =>
+      operations.filter((op) => op.type !== 'reorder');
+
+    [
+      '- [-] <!--a--> A',
+      '* [x] <!--a--> A',
+      '- [ x] <!--a--> A',
+      '- [ ] <!--a-->',
+    ].forEach((row) => {
+      it(`should keep the task unchanged for "${row}"`, () => {
+        const operations = sync(`${row}\n- [ ] <!--b--> B`, [task('a'), task('b')]);
+
+        expect(changes(operations)).toEqual([]);
+        expect(operations).toContainEqual({ type: 'reorder', taskIds: ['a', 'b'] });
+      });
+    });
+
+    it('should warn about the row and end the header before it', () => {
+      const result = parseMarkdownWithErrors('# Tasks\n- [-] <!--a--> A');
+
+      expect(result.errors).toEqual([
+        'Could not parse task at line 2, keeping it unchanged',
+      ]);
+      expect(result.header).toBe('# Tasks');
+      expect(result.tasks).toEqual([]);
+      expect(result.unparsedRows.map((row) => row.id)).toEqual(['a']);
+    });
+
+    it('should keep a parent in place with its subtasks and leave the task above alone', () => {
+      const markdown = [
+        '- [ ] <!--a--> A',
+        '- [-] <!--p--> P',
+        '  Note of P',
+        '  - [ ] <!--c--> C',
+        '- [ ] <!--b--> B',
+      ].join('\n');
+      const spTasks = [
+        task('a'),
+        task('p', { subTaskIds: ['c'] }),
+        task('c', { parentId: 'p' }),
+        task('b'),
+      ];
+
+      const operations = sync(markdown, spTasks);
+
+      expect(changes(operations)).toEqual([]);
+      expect(operations).toContainEqual({ type: 'reorder', taskIds: ['a', 'p', 'b'] });
+    });
+
+    it('should keep a subtask under its parent in its position', () => {
+      const markdown = [
+        '- [ ] <!--p--> P',
+        '  - [-] <!--c--> C',
+        '  - [ ] <!--d--> D',
+      ].join('\n');
+      const spTasks = [
+        task('p', { subTaskIds: ['c', 'd'] }),
+        task('c', { parentId: 'p' }),
+        task('d', { parentId: 'p' }),
+      ];
+
+      expect(changes(sync(markdown, spTasks))).toEqual([]);
+    });
+
+    it('should still delete a task whose row was removed', () => {
+      const operations = sync('- [ ] <!--a--> A', [task('a'), task('b')]);
+
+      expect(changes(operations)).toEqual([{ type: 'delete', taskId: 'b' }]);
+    });
+
+    it('should not create a task for an unknown ID', () => {
+      const operations = sync('- [-] <!--new--> New\n- [ ] <!--a--> A', [task('a')]);
+
+      expect(changes(operations)).toEqual([]);
+    });
+
+    it('should keep note lines containing HTML comments with spaces inside', () => {
+      const markdown = [
+        '- [ ] <!--a--> A',
+        '  * [x] <!-- see below --> Foo',
+        '  bar',
+      ].join('\n');
+
+      const result = parseMarkdownWithErrors(markdown);
+
+      expect(result.errors).toEqual([]);
+      expect(result.unparsedRows).toEqual([]);
+      expect(result.tasks).toHaveLength(1);
+      expect(result.tasks[0].notes).toBe('* [x] <!-- see below --> Foo\nbar');
+
+      const operations = generateTaskOperations(
+        result.tasks,
+        [task('a', { notes: '* [x] <!-- see below --> Foo\nbar' })],
+        'p',
+        result.unparsedRows,
+      );
+      expect(changes(operations)).toEqual([]);
     });
   });
 });
