@@ -315,7 +315,9 @@ done-toggle {
   --done-toggle-size: 40px;
 
   margin-left: var(--s);
-  margin-right: 0;
+  // hook for compact lists that pull the title toward the glyph (task detail
+  // subtasks); the toggle keeps its full hit area on the glyph's other side
+  margin-right: var(--task-done-toggle-margin-end, 0);
 }
 
 //

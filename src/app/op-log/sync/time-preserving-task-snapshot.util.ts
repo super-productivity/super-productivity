@@ -15,7 +15,10 @@ import {
   writesNoTaskTime,
   mergeChangedFields,
   isCommutingTimeDeltaCrossing,
+  isPlanForTodayBesideDisjointUpdates,
 } from './conflict-disjoint-merge.util';
+import { nonCommutingPendingOps } from './reorder-conflict.util';
+import { toEntityKey } from '../util/entity-key.util';
 import { compareVectorClocks, VectorClockComparison } from '../../core/util/vector-clock';
 
 type OptionalKeys<T> = {
@@ -314,17 +317,27 @@ export const supersededTaskSnapshotIds = (
       !isLwwUpdatePayload(row.op.payload)
     )
       continue;
-    const [plan] = planLwwConflictResolutions(
-      [
-        {
-          entityType: 'TASK',
-          entityId: op.entityId!,
-          localOps: [op],
-          remoteOps: [row.op],
-        },
-      ],
-      { isArchiveAction: () => false },
-    );
+    const ownCoveringSnapshot =
+      row.source === 'local' &&
+      row.op.clientId === clientId &&
+      row.syncedAt !== undefined &&
+      row.rejectedAt === undefined &&
+      row.reducerRejectedAt === undefined &&
+      compareVectorClocks(op.vectorClock, row.op.vectorClock) ===
+        VectorClockComparison.LESS_THAN;
+    const supersededByRemote =
+      !ownCoveringSnapshot &&
+      planLwwConflictResolutions(
+        [
+          {
+            entityType: 'TASK',
+            entityId: op.entityId!,
+            localOps: [op],
+            remoteOps: [row.op],
+          },
+        ],
+        { isArchiveAction: () => false },
+      )[0].winner === 'remote';
     const keys = new Set([
       ...Object.keys(row.op.payload.actionPayload),
       ...(Array.isArray(row.op.payload.clearedFields)
@@ -332,7 +345,7 @@ export const supersededTaskSnapshotIds = (
         : []),
     ]);
     if (
-      plan.winner === 'remote' &&
+      (ownCoveringSnapshot || supersededByRemote) &&
       [
         ...Object.keys(op.payload.actionPayload),
         ...(Array.isArray(op.payload.clearedFields) ? op.payload.clearedFields : []),
@@ -341,4 +354,135 @@ export const supersededTaskSnapshotIds = (
       ids.add(op.id);
   }
   return ids;
+};
+
+/**
+ * When a kept `syncTimeSpent` delta or an earlier own timeless task snapshot is
+ * rejected against the losing remote op of this client's own accepted timeless
+ * task snapshot, that loser is marked rejected while the snapshot is synced and
+ * dominates both. Returns the latest accepted own timeless snapshot covering
+ * `loser`, or undefined unless every guard holds. The caller must still prove
+ * complete, commuting history.
+ */
+export const acceptedTimelessSnapshotCoveringLoser = (
+  op: Operation,
+  loser: OperationLogEntry,
+  tail: OperationLogEntry[],
+  taskId: string,
+  minSeq: number,
+): OperationLogEntry | undefined => {
+  if (
+    (op.actionType !== ActionType.TIME_TRACKING_SYNC_TIME_SPENT &&
+      !isTimePreservingTaskSnapshot(op)) ||
+    loser.seq <= minSeq ||
+    loser.source !== 'remote' ||
+    loser.syncedAt === undefined ||
+    loser.rejectedAt === undefined ||
+    loser.reducerRejectedAt !== undefined ||
+    compareVectorClocks(op.vectorClock, loser.op.vectorClock) !==
+      VectorClockComparison.CONCURRENT
+  ) {
+    return undefined;
+  }
+  let covering: OperationLogEntry | undefined;
+  for (const entry of tail) {
+    if (
+      entry.seq > loser.seq &&
+      entry.source === 'local' &&
+      entry.op.clientId === op.clientId &&
+      entry.op.entityId === taskId &&
+      entry.syncedAt !== undefined &&
+      entry.rejectedAt === undefined &&
+      entry.reducerRejectedAt === undefined &&
+      isTimePreservingTaskSnapshot(entry.op) &&
+      compareVectorClocks(loser.op.vectorClock, entry.op.vectorClock) ===
+        VectorClockComparison.LESS_THAN &&
+      compareVectorClocks(op.vectorClock, entry.op.vectorClock) ===
+        VectorClockComparison.LESS_THAN
+    ) {
+      covering = entry;
+    }
+  }
+  return covering;
+};
+
+/**
+ * Re-classifies a waived single-task `'patch'` row back into `conflicts` when
+ * the same incoming batch contains a conflicting whole-task resolution snapshot
+ * that causally dominates it. Leaving such a superseded row in `nonConflicting`
+ * beside a compensated local-win snapshot causes `foldFieldOps` to bail out on
+ * the opaque row and lets the compensation overwrite plain task edits (#12280).
+ */
+export const reclassifyDominatedTaskPatches = (
+  remoteOps: Operation[],
+  nonConflicting: Operation[],
+  conflicts: EntityConflict[],
+  localPendingOpsByEntity: Map<string, Operation[]>,
+): { nonConflicting: Operation[]; conflicts: EntityConflict[] } => {
+  const conflictingSnapshots = new Map<string, Operation[]>();
+  for (const conflict of conflicts) {
+    if (conflict.entityType !== 'TASK') continue;
+    const snapshots = conflict.remoteOps.filter(isTaskResolutionSnapshot);
+    if (snapshots.length > 0) {
+      const list = conflictingSnapshots.get(conflict.entityId) ?? [];
+      list.push(...snapshots);
+      conflictingSnapshots.set(conflict.entityId, list);
+    }
+  }
+  if (conflictingSnapshots.size === 0) {
+    return { nonConflicting, conflicts };
+  }
+  const promoted: EntityConflict[] = [];
+  const keptNonConflicting: Operation[] = [];
+  for (const op of nonConflicting) {
+    const ids = getOpEntityIds(op);
+    const taskId = ids.length === 1 ? ids[0] : undefined;
+    const snapshots = taskId ? conflictingSnapshots.get(taskId) : undefined;
+    const localPending = taskId
+      ? (localPendingOpsByEntity.get(toEntityKey('TASK', taskId)) ?? [])
+      : [];
+    const localOps =
+      snapshots && localPending.length > 0
+        ? nonCommutingPendingOps(op, localPending)
+        : [];
+    if (
+      taskId &&
+      snapshots &&
+      op.entityType === 'TASK' &&
+      op.opType === OpType.Update &&
+      isLwwUpdatePayload(op.payload) &&
+      op.payload.lwwUpdateMode === 'patch' &&
+      localOps.length > 0 &&
+      snapshots.some(
+        (snap) =>
+          compareVectorClocks(op.vectorClock, snap.vectorClock) ===
+          VectorClockComparison.LESS_THAN,
+      ) &&
+      isPlanForTodayBesideDisjointUpdates({
+        localOps,
+        remoteOps: [op],
+        payloadKey: 'task',
+        entityId: taskId,
+      })
+    ) {
+      promoted.push({
+        entityType: 'TASK',
+        entityId: taskId,
+        localOps,
+        remoteOps: [op],
+      });
+    } else {
+      keptNonConflicting.push(op);
+    }
+  }
+  if (promoted.length === 0) {
+    return { nonConflicting, conflicts };
+  }
+  const order = new Map(remoteOps.map((op, index) => [op.id, index]));
+  const combined = [...conflicts, ...promoted].sort(
+    (a, b) =>
+      (order.get(a.remoteOps[0]?.id ?? '') ?? Infinity) -
+      (order.get(b.remoteOps[0]?.id ?? '') ?? Infinity),
+  );
+  return { nonConflicting: keptNonConflicting, conflicts: combined };
 };

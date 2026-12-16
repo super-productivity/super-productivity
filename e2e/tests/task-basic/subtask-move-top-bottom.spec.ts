@@ -89,10 +89,9 @@ test.describe('Subtask move to top/bottom', () => {
           page.evaluate(() => !!document.activeElement?.closest('task-detail-panel')),
         )
         .toBe(true);
-      await panel
-        .locator('mat-expansion-panel-header')
-        .filter({ hasText: 'Subtasks' })
-        .click();
+      const toggle = panel.locator('.subtasks-toggle');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await toggle.click();
       if (isDone) {
         await panel.locator('.expand-tasks-btn').click();
       }

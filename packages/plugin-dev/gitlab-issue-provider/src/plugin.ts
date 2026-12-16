@@ -11,6 +11,7 @@ import {
   COMMENTS_CONFIG,
   registerIssueProvider,
   t,
+  textMapping,
   toMs,
 } from '../../issue-provider-kit';
 
@@ -336,6 +337,8 @@ registerIssueProvider({
     const issues = await getAllPages<GitlabApiIssue>(url, http);
     return issues.map(mapIssue) as PluginSearchResult[];
   },
+
+  fieldMappings: [textMapping('notes', 'body', 'off')],
 
   issueDisplay: [
     { field: 'title', label: t('DISPLAY.SUMMARY'), type: 'link', linkField: 'url' },

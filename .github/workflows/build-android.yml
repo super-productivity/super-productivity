@@ -115,15 +115,15 @@ jobs:
       # WorkManager worker builds fine, it just never runs) and android-tests.yml
       # only guards PRs — this workflow ships every master push straight to the
       # Play internal track, so gate the publish on the mapping R8 produced.
-      # When minification is on, R8 runs per variant and both flavors ship from
-      # master, so check each mapping — playRelease passing says nothing about
-      # fdroidRelease. Deliberately NOT continue-on-error: shipping a build with
-      # a dead JS bridge is worse than shipping nothing.
+      # R8 runs per variant and both flavors ship from master, so check each
+      # mapping — playRelease passing says nothing about fdroidRelease.
+      # Deliberately NOT continue-on-error: shipping a build with a dead JS
+      # bridge is worse than shipping nothing.
       #
-      # Minification is OFF today (#9784), so there is nothing to check. Arm the
-      # gate from what the build actually emitted rather than from the source
-      # text: R8 writes mapping/<variant>/mapping.txt whenever it runs, under any
-      # spelling or DSL, so re-enabling it cannot leave this step green-but-blind.
+      # The gate arms from what the build actually emitted rather than from the
+      # source text: R8 writes mapping/<variant>/mapping.txt whenever it runs,
+      # under any spelling or DSL, so the step cannot go green-but-blind; if
+      # minification is switched off again (#9784), it skips.
       - name: Verify R8 keep rules survive minification
         run: |
           set -euo pipefail
@@ -235,6 +235,8 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.superproductivity.superproductivity
           releaseFiles: android/app/build/outputs/apk/play/release/*.apk
+          # Deobfuscates Play Console crash/ANR stack traces of the minified build.
+          mappingFile: android/app/build/outputs/mapping/playRelease/mapping.txt
           releaseName: 'dev ${{ steps.devvc.outputs.code }} (${{ steps.devvc.outputs.sha }})'
           tracks: internal
           status: completed
@@ -296,6 +298,8 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.superproductivity.superproductivity
           releaseFiles: android/app/build/outputs/apk/play/release/*.apk
+          # Deobfuscates Play Console crash/ANR stack traces of the minified build.
+          mappingFile: android/app/build/outputs/mapping/playRelease/mapping.txt
           tracks: internal
           status: completed
           inAppUpdatePriority: 2

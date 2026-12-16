@@ -265,6 +265,47 @@ describe('HabitTrackerComponent', () => {
     });
   });
 
+  describe('onCellClick for an avoid habit', () => {
+    const mondayDow = 1;
+    const today = '2026-05-18';
+    const lastMonday = '2026-05-11';
+    const avoid: SimpleCounter = { ...mockCounter, streakDirection: 'avoid' };
+
+    it('ignores a tap before the first entry', () => {
+      component.onCellClick(
+        { ...avoid, countOnDay: { [today]: 0 } },
+        lastMonday,
+        mondayDow,
+      );
+
+      expect(simpleCounterService.setCounterForDate).not.toHaveBeenCalled();
+    });
+
+    it('ignores a tap before today when there is no entry yet', () => {
+      component.onCellClick(avoid, lastMonday, mondayDow);
+
+      expect(simpleCounterService.setCounterForDate).not.toHaveBeenCalled();
+    });
+
+    it('counts a slip from the first entry on', () => {
+      component.onCellClick(avoid, today, mondayDow);
+
+      expect(simpleCounterService.setCounterForDate).toHaveBeenCalledWith('c1', today, 1);
+    });
+
+    it('counts any day once streaks are off', () => {
+      const untracked = { ...avoid, isTrackStreaks: false, countOnDay: { [today]: 0 } };
+
+      component.onCellClick(untracked, lastMonday, mondayDow);
+
+      expect(simpleCounterService.setCounterForDate).toHaveBeenCalledWith(
+        'c1',
+        lastMonday,
+        1,
+      );
+    });
+  });
+
   it('shows the count for a plain tally instead of a checkmark', () => {
     const monday = '2026-05-18';
     const tally = {

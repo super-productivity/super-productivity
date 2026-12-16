@@ -48,8 +48,21 @@ the month, and an end date. Anything else — a monthly day other than the due
 day, "last weekday", a fixed number of occurrences, or a repeat the app rejects
 — keeps the next due date and the rule text in the notes.
 
-Reminders, file attachments, completed tasks, My Day and linked emails/files
-are not imported; the preview lists the counts. Collision detection sees
+A reminder (`src/parse/from-graph.ts` `parseReminder`) schedules the task at
+the reminder time and sets the reminder to fire then, like "remind at start"
+in the schedule dialog. Super Productivity keeps one scheduled time per task,
+so a reminder is only imported when it is still ahead, the task does not
+repeat (a plugin-created repeat carries no time), and it falls on the due day
+or the task has none; otherwise the task keeps its due day and the preview
+counts the reminder as not imported. Only UTC reminder times (Graph's default)
+are read. Whether a reminder is still ahead is checked again when the import
+runs; one that passed while the preview was open falls back to the due day.
+The day match uses calendar days, not the app's start-of-next-day offset, so
+with a late day start a reminder just after midnight can land on the evening
+before.
+
+File attachments, completed tasks, My Day and linked emails/files are not
+imported; the preview lists the counts. Collision detection sees
 active projects only, so an archived prior import may not be recognized.
 
 ## Batch invariants
@@ -65,7 +78,7 @@ Changing any of these can orphan and delete imported subtasks or collapse many
 dispatches into one event-loop turn. The batch result is not authoritative, so
 the importer re-reads tasks and compares landed counts with the plan.
 
-Due dates, tags and repeats are follow-up `updateTask` calls because
+Due dates, reminders, tags and repeats are follow-up `updateTask` calls because
 the batch-create contract does not carry them. `TODAY` is virtual and must never
 be written to `task.tagIds`.
 

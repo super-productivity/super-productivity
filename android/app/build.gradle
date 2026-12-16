@@ -49,45 +49,31 @@ android {
             }
 
             signingConfig signingConfigs.release
-            // Minification is deliberately OFF.
+            // Minified: Google Play requires DEX shrinking/obfuscation for apps
+            // with >10 MB of DEX from 15 Feb 2027; unminified, playRelease
+            // carries ~15.8 MB of DEX, minified ~2.5 MB.
             //
-            // Turning it on (#9766) produced a release build that crashes on
-            // start, and it reached every Play internal-track tester before
-            // anyone launched it: master auto-publishes to that track, so two
-            // minified builds shipped before the crash was reported.
-            //
-            // At the time, nothing in CI ever started a minified build. The
-            // emulator job installed the DEBUG variant, and the R8 job only
-            // checked keep rules against mapping.txt — a build that dies in
-            // onCreate passes both. That job also minified the FDROID flavor
-            // only, while the APK that ships to Play is the PLAY flavor. That
-            // gap is closed for play: android/run-android-checks.sh launches the
-            // minified playR8Test APK on every Android PR. R8 full mode is the
-            // default
-            // under AGP 8+ (android.enableR8.fullMode is unset), so obfuscation,
-            // shrinking, optimization and resource shrinking all ran against
-            // this app for the first time, simultaneously, in production.
-            //
-            // Google Play's DEX shrinking/obfuscation requirement only starts in
-            // February 2027, so there is nothing to buy by carrying that risk in
-            // the meantime.
-            //
-            // Before re-enabling, one thing is still missing: the launch smoke
-            // covers the PLAY flavor only. fdroidRelease would minify too, and
-            // build-android.yml already checks both mappings on the stated
-            // reasoning that playRelease passing says nothing about
-            // fdroidRelease — the runtime half has to honour that as well.
-            // shortcut: play-only launch, because nothing minified ships today;
-            // assemble and launch fdroidR8Test in run-android-checks.sh as part
-            // of the re-land, not after it.
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+            // The first attempt (#9766) crashed on start for every Play
+            // internal-track tester (#9785), because nothing in CI launched a
+            // minified build. Re-enabling is guarded by
+            // android/run-android-checks.sh, which assembles and launches the
+            // r8Test APK of BOTH flavors on every Android PR (R8 runs per
+            // variant, so play passing says nothing about fdroid), and by the
+            // per-variant mapping check in build-android.yml before publish.
+            // If a minified build breaks anyway, set minifyEnabled and
+            // shrinkResources to false here; nothing else depends on them.
+            minifyEnabled true
+            shrinkResources true
+            setProguardFiles([
+                    getDefaultProguardFile("proguard-android-optimize.txt"),
+                    "proguard-rules.pro",
+            ])
         }
         r8Test {
-            // A permanently minified, release-configured target so R8 is exercised
-            // in CI. Release minification was disabled after #9784; without a build
-            // that actually runs R8, the same class of runtime-only failure returns
-            // the moment it is re-enabled.
+            // A permanently minified, release-configured target, debug-signed so
+            // CI can install it. android/run-android-checks.sh launches it, so a
+            // minified build that dies at runtime (#9785) fails the PR, not the
+            // testers.
             //
             // This variant is NOT the instrumentation target — it is installed and
             // launched by android/run-android-checks.sh. Pointing `testBuildType`
@@ -101,6 +87,8 @@ android {
             // needs none of them.
             initWith release
             signingConfig signingConfigs.debug
+            // Explicit, not inherited: if release minification is switched off
+            // again, CI must keep exercising R8 for the eventual re-enable.
             minifyEnabled true
             shrinkResources true
             setProguardFiles([
@@ -162,7 +150,6 @@ dependencies {
     implementation 'androidx.preference:preference-ktx:1.2.1'
     implementation "com.anggrayudi:storage:1.5.4"
 
-    playImplementation "com.google.android.gms:play-services-auth:21.3.0"
     // Play In-App Review (native rating card). play flavor ONLY — this is a
     // proprietary Google library and must never enter the F-Droid build.
     playImplementation "com.google.android.play:review:2.0.2"

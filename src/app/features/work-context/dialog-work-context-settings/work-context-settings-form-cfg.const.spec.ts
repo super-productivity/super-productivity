@@ -1,53 +1,71 @@
 import { FormlyFieldConfig } from '@ngx-formly/core';
 import { T } from '../../../t.const';
 import { buildWorkContextSettingsFormCfg } from './work-context-settings-form-cfg.const';
+import { FormlyAppearanceRowComponent } from './formly-appearance-row.component';
 
-const findField = (
-  fields: FormlyFieldConfig[] | undefined,
-  key: string,
-): FormlyFieldConfig | undefined => fields?.find((field) => field.key === key);
+const allKeys = (fields: FormlyFieldConfig[] | undefined): string[] =>
+  (fields ?? []).flatMap((f) => [
+    ...(f.key ? [String(f.key)] : []),
+    ...allKeys(f.fieldGroup),
+  ]);
 
-const findThemeColorField = (
-  fields: FormlyFieldConfig[],
-  key: string,
-): FormlyFieldConfig | undefined => {
-  const themeField = findField(fields, 'theme');
-  const colorRow = themeField?.fieldGroup?.[0];
-
-  return findField(colorRow?.fieldGroup, key);
-};
+const advancedColors = (fields: FormlyFieldConfig[]): FormlyFieldConfig | undefined =>
+  fields.find((f) => f.key === 'theme')?.fieldGroup?.[0];
 
 describe('buildWorkContextSettingsFormCfg', () => {
-  it('should place the tag color default description on the primary color field', () => {
-    const fields = buildWorkContextSettingsFormCfg(false);
-
-    expect(findField(fields, 'color')?.templateOptions?.description).toBeUndefined();
-    expect(findThemeColorField(fields, 'primary')?.templateOptions?.description).toBe(
-      T.F.TAG.FORM_BASIC.D_COLOR,
-    );
-  });
-
-  it('should not add the tag-only default description to project primary color', () => {
-    const fields = buildWorkContextSettingsFormCfg(true);
-
-    expect(
-      findThemeColorField(fields, 'primary')?.templateOptions?.description,
-    ).toBeUndefined();
-  });
-
-  // #12306: `.formly-row` only lays out side by side from 600px up, which stacked
-  // the three 36px color swatches one per line on phones.
   [true, false].forEach((isProject) => {
-    it(`should keep the theme colors in one row on phones (isProject: ${isProject})`, () => {
-      const colorRow = findField(buildWorkContextSettingsFormCfg(isProject), 'theme')
-        ?.fieldGroup?.[0];
+    describe(`isProject: ${isProject}`, () => {
+      it('should leave color and background to the Appearance picker', () => {
+        const keys = allKeys(buildWorkContextSettingsFormCfg(isProject, () => {}));
 
-      expect(colorRow?.fieldGroupClassName).toBe('formly-row-always');
-      expect(colorRow?.fieldGroup?.map((f) => f.key)).toEqual([
-        'primary',
-        'accent',
-        'warn',
-      ]);
+        [
+          'color',
+          'primary',
+          'backgroundImageDark',
+          'backgroundImageLight',
+          'backgroundOverlayOpacity',
+          'backgroundImageBlur',
+        ].forEach((key) => expect(keys).not.toContain(key));
+      });
+
+      it('should open the picker from the Appearance row', () => {
+        const openAppearance = jasmine.createSpy('openAppearance');
+        const row = buildWorkContextSettingsFormCfg(isProject, openAppearance).find(
+          (f) => f.type === FormlyAppearanceRowComponent,
+        );
+
+        row?.props?.['onClick']();
+
+        expect(openAppearance).toHaveBeenCalledTimes(1);
+      });
+
+      it('should collapse the remaining theme options under Advanced colors', () => {
+        const advanced = advancedColors(
+          buildWorkContextSettingsFormCfg(isProject, () => {}),
+        );
+
+        expect(advanced?.type).toBe('collapsible');
+        expect(advanced?.props?.label).toBe(T.F.PROJECT.FORM_THEME.ADVANCED_COLORS);
+        expect(allKeys(advanced?.fieldGroup)).toEqual([
+          'accent',
+          'warn',
+          'isAutoContrast',
+          'huePrimary',
+          'hueAccent',
+          'hueWarn',
+          'isDisableBackgroundTint',
+        ]);
+      });
+
+      // #12306: `.formly-row` only lays out side by side from 600px up, which
+      // stacked the 36px color swatches one per line on phones.
+      it('should keep the color swatches in one row on phones', () => {
+        const colorRow = advancedColors(
+          buildWorkContextSettingsFormCfg(isProject, () => {}),
+        )?.fieldGroup?.[0];
+
+        expect(colorRow?.fieldGroupClassName).toBe('formly-row-always');
+      });
     });
   });
 });

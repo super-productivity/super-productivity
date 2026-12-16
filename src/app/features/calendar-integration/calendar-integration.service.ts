@@ -50,7 +50,8 @@ import {
 } from '../issue/issue.model';
 import { CalendarProviderCfg } from '../issue/providers/calendar/calendar.model';
 import { getCalendarProviderColor } from '../issue/mapping-helper/get-calendar-provider-color';
-import { CORS_SKIP_EXTRA_HEADERS, IS_WEB_BROWSER } from '../../app.constants';
+import { IS_WEB_BROWSER } from '../../app.constants';
+import { getIcalRequestHeaders } from './get-ical-request-headers';
 import { Log } from '../../core/log';
 import { getErrorTxt } from '../../util/get-error-text';
 import {
@@ -420,9 +421,7 @@ export class CalendarIntegrationService {
     return this._http
       .get(cfg.icalUrl, {
         responseType: 'text',
-        headers: {
-          ...CORS_SKIP_EXTRA_HEADERS,
-        },
+        headers: getIcalRequestHeaders(),
       })
       .pipe(
         map((v) => {
@@ -518,9 +517,7 @@ export class CalendarIntegrationService {
     return this._http
       .get(calProvider.icalUrl, {
         responseType: 'text',
-        headers: {
-          ...CORS_SKIP_EXTRA_HEADERS,
-        },
+        headers: getIcalRequestHeaders(),
       })
       .pipe(
         switchMap((icalStrData) =>

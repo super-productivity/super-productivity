@@ -53,6 +53,8 @@ export class TaskTitleComponent implements OnDestroy {
   mentionCfg$: Observable<MentionConfig> = inject(MentionConfigService).mentionConfig$;
 
   private readonly _isMentionListShown = signal(false);
+  // A separate issue row can show the key. Editing always uses the full title.
+  readonly displayValue = input<string>();
   readonly readonly = input<boolean>(false); // When true, disables editing and only displays the value
 
   // Reset value only if user is not currently editing (prevents overwriting edits during sync)

@@ -291,6 +291,16 @@ describe('AddTaskBarComponent', () => {
     component = fixture.componentInstance;
   });
 
+  // matAutocomplete defaults its host to autocomplete="off", which Android
+  // keyboards receive as TYPE_TEXT_FLAG_NO_SUGGESTIONS (#12392).
+  it('should leave keyboard suggestions on for the title field', () => {
+    fixture.detectChanges();
+
+    const input = fixture.nativeElement.querySelector('textarea.main-input');
+
+    expect(input.getAttribute('autocomplete')).toBe('on');
+  });
+
   describe('draft images', () => {
     it('includes draft images in the task creation and clears them after saving', async () => {
       mockTaskService.add.and.returnValue('task-1');

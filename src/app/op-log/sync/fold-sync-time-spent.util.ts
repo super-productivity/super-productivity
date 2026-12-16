@@ -256,7 +256,10 @@ export const buildTimeAwareResolutionBatches = async ({
     // longer be the post-batch value; the time projection's folds are carried.
     const taskId = op.entityId;
     const edits = fieldOps.filter(
-      (incoming) => touchesTask(incoming, taskId) && !foldedIds.has(incoming.id),
+      (incoming) =>
+        touchesTask(incoming, taskId) &&
+        !foldedIds.has(incoming.id) &&
+        !(sourceSnapshotIds.has(op.id) && isSyncTimeSpentOp(incoming)),
     );
     const winners = remoteWinnerFieldOps.filter((winner) =>
       getOpEntityIds(winner).includes(taskId),
@@ -386,16 +389,51 @@ export const buildTimeAwareResolutionBatches = async ({
     ),
     lastFoldedIndex + 1,
   );
+  const remainingWinners = remoteWinsOps.filter((op) => !isFolded(op) && !moved.has(op));
+  // An unfolded op hoisted into `ordered` by another task's folded time op may
+  // causally dominate a winner kept after `localWins`. Persisting it before
+  // that winner would invert their causal order on this device and on replay.
+  const afterAnchors = [...remainingWinners];
+  const afterAnchorKeys = new Map(afterAnchors.map((op) => [op, entityKeys(op)]));
+  const beforeLocalWins: Operation[] = [];
+  const afterRemoteWinners: Operation[] = [];
+  for (const op of ordered) {
+    const keys = entityKeys(op);
+    const followsRemainingWinner =
+      !isFolded(op) &&
+      afterAnchors.some(
+        (earlier) =>
+          [...keys].some((key) => afterAnchorKeys.get(earlier)!.has(key)) &&
+          compareVectorClocks(earlier.vectorClock, op.vectorClock) ===
+            VectorClockComparison.LESS_THAN,
+      );
+    if (followsRemainingWinner) {
+      afterRemoteWinners.push(op);
+      afterAnchors.push(op);
+      afterAnchorKeys.set(op, keys);
+    } else {
+      beforeLocalWins.push(op);
+    }
+  }
   const batches: MixedSourceOperationBatch[] = [
     { ops: unappliedRemoteLosers, source: 'remote' },
     {
-      ops: [...compensatedRemoteOps, ...ordered, ...winningTimeOps.filter(isFolded)],
+      ops: [
+        ...compensatedRemoteOps,
+        ...beforeLocalWins,
+        ...winningTimeOps.filter(isFolded),
+      ],
       source: 'remote',
       options: { pendingApply: true },
     },
     { ops: localWins, source: 'local' },
     {
-      ops: remoteWinsOps.filter((op) => !isFolded(op) && !moved.has(op)),
+      ops: remainingWinners,
+      source: 'remote',
+      options: { pendingApply: true },
+    },
+    {
+      ops: afterRemoteWinners,
       source: 'remote',
       options: { pendingApply: true },
     },

@@ -1,0 +1,43 @@
+# Your own Caddy in front of the SuperSync self-host stack
+# (compose.own-proxy.yaml). Replace sync.example.com and, if Caddy runs in a
+# container on the stack's network, the upstream address.
+#
+# Both `format filter` blocks replace the whole query string in logged URLs and
+# drop the Referer header, as the bundled Caddy does (#8343): released apps
+# open the WebSocket as /api/sync/ws?token=<JWT>, a token that gives full sync
+# access for 365 days.
+{
+	# Caddy writes reverse-proxy errors (upstream down) through its default
+	# logger, with the request URI. Merge this into your existing global options.
+	log default {
+		format filter {
+			wrap json
+			request>uri regexp "[?].*$" "?REDACTED"
+			request>headers>Referer delete
+		}
+	}
+}
+
+sync.example.com {
+	reverse_proxy 127.0.0.1:1900 {
+		transport http {
+			dial_timeout 10s
+			# As the bundled Caddy: snapshots and large imports can take over a minute.
+			response_header_timeout 85s
+		}
+	}
+
+	# The server sends its own security headers (CSP, HSTS, nosniff,
+	# Referrer-Policy); only Caddy's own Server header is removed.
+	header -Server
+
+	encode gzip zstd
+
+	log {
+		format filter {
+			wrap console
+			request>uri regexp "[?].*$" "?REDACTED"
+			request>headers>Referer delete
+		}
+	}
+}

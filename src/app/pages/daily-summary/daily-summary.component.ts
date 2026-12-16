@@ -18,7 +18,7 @@ import { MatIcon } from '@angular/material/icon';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatTab, MatTabGroup } from '@angular/material/tabs';
 import { MatTooltip } from '@angular/material/tooltip';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { combineLatest, from, merge, Observable, Subject } from 'rxjs';
 import {
@@ -69,6 +69,7 @@ import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.c
 import { MsToClockStringPipe } from '../../ui/duration/ms-to-clock-string.pipe';
 import { InlineInputComponent } from '../../ui/inline-input/inline-input.component';
 import { InlineMarkdownComponent } from '../../ui/inline-markdown/inline-markdown.component';
+import { LocaleDatePipe } from '../../ui/pipes/locale-date.pipe';
 import { MomentFormatPipe } from '../../ui/pipes/moment-format.pipe';
 import { ShortTimePipe } from '../../ui/pipes/short-time.pipe';
 import { getPluralKey } from '../../util/get-plural-key';
@@ -115,6 +116,8 @@ export const FINISH_DAY_FINAL_SYNC_TIMEOUT_MS = SYNC_WAIT_TIMEOUT_MS;
     InlineMarkdownComponent,
     MatIconButton,
     SimpleCounterSummaryItemComponent,
+    RouterLink,
+    LocaleDatePipe,
   ],
   animations: [expandAnimation],
 })
@@ -335,7 +338,10 @@ export class DailySummaryComponent implements OnInit, OnDestroy, AfterViewInit {
 
     this.tasksWorkedOnOrDoneOrRepeatableFlat$
       .pipe(
-        first((tasks) => tasks.length > 0),
+        // decide once on the full list: done tasks can be archive-only (e.g. after an
+        // earlier Finish Day), and no confetti for a day with nothing done
+        first((tasks) => this.isArchiveLoaded() && tasks.length > 0),
+        filter((tasks) => tasks.some(isCompletedTask)),
         takeUntil(this._onDestroy$),
       )
       .subscribe(() => {
