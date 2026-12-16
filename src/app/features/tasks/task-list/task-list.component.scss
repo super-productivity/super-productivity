@@ -2,7 +2,7 @@
 
 :host {
   display: block;
-  text-align: left;
+  text-align: start;
   // min-height: 50px;
   list-style: none;
   // add a little padding to top and bottom, to make drag dropping easier
@@ -14,7 +14,8 @@
     margin: var(--s-quarter) 5px 0 5px;
 
     @include mq(xs, max) {
-      margin: 1px 0 0 10px;
+      margin-block: 1px 0;
+      margin-inline: 10px 0;
     }
   }
 }

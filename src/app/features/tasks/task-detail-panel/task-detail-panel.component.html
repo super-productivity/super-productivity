@@ -122,7 +122,11 @@
         "
         (keyPress)="onItemKeyPress($event)"
       >
-        <mat-icon input-title>subdirectory_arrow_right</mat-icon>
+        <mat-icon
+          input-title
+          class="parent-arrow"
+          >subdirectory_arrow_right</mat-icon
+        >
         <ng-container input-value>
           @if (parentTaskData()?.issueType; as issueType) {
             <mat-icon [svgIcon]="issueType | issueIcon"></mat-icon>
@@ -249,16 +253,20 @@
       <mat-icon input-title>{{ showScheduleIcon() }}</mat-icon>
       <ng-container input-value>
         @if (task().dueWithTime) {
-          <span>{{
-            task().dueWithTime | localeDate: 'short' : undefined : locale()
-          }}</span>
+          <span
+            ><bdi>{{
+              task().dueWithTime | localeDate: 'short' : undefined : locale()
+            }}</bdi></span
+          >
         } @else if (task().dueDay) {
           @if (isPlannedForTodayDay()) {
             <span>{{ T.G.TODAY_TAG_TITLE | translate }}</span>
           } @else {
-            <span>{{
-              task().dueDay | localeDate: 'shortDate' : undefined : locale()
-            }}</span>
+            <span
+              ><bdi>{{
+                task().dueDay | localeDate: 'shortDate' : undefined : locale()
+              }}</bdi></span
+            >
           }
         } @else {
           <span
@@ -299,11 +307,13 @@
       <mat-icon input-title>flag</mat-icon>
       <ng-container input-value>
         @if (task().deadlineWithTime || task().deadlineDay) {
-          <span>{{
-            task().deadlineWithTime
-              ? (task().deadlineWithTime | localeDate: 'short' : undefined : locale())
-              : (task().deadlineDay | localDateStr: '')
-          }}</span>
+          <span
+            ><bdi>{{
+              task().deadlineWithTime
+                ? (task().deadlineWithTime | localeDate: 'short' : undefined : locale())
+                : (task().deadlineDay | localDateStr: '')
+            }}</bdi></span
+          >
           <button
             mat-icon-button
             class="remove-btn"
@@ -488,7 +498,7 @@
       tabindex="0"
     >
       {{ T.F.TASK.ADDITIONAL_INFO.CREATED_ON | translate }}
-      {{ task().created | localeDate: 'short' : undefined : locale() }}
+      <bdi>{{ task().created | localeDate: 'short' : undefined : locale() }}</bdi>
     </div>
     @if (task().doneOn) {
       <div
@@ -501,7 +511,7 @@
         tabindex="0"
       >
         {{ T.F.TASK.ADDITIONAL_INFO.COMPLETED_ON | translate }}
-        {{ task().doneOn | localeDate: 'short' : undefined : locale() }}
+        <bdi>{{ task().doneOn | localeDate: 'short' : undefined : locale() }}</bdi>
       </div>
     }
   </div>

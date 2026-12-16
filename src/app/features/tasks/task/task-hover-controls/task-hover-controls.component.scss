@@ -4,7 +4,7 @@
 :host {
   transform-origin: right center;
   position: absolute;
-  right: 100%;
+  inset-inline-end: 100%;
   top: 0;
   bottom: 0;
   z-index: var(--z-hover-controls);
@@ -13,24 +13,17 @@
 
   &:before {
     content: '';
-    border-left: var(--hover-controls-border);
+    border-inline-start: var(--hover-controls-border);
     width: 1px;
     height: 90%;
     position: absolute;
-    left: 0;
+    inset-inline-start: 0;
     top: 5%;
     opacity: var(--hover-controls-border-opacity);
-
-    :host-context([dir='rtl']) & {
-      right: 0;
-    }
   }
 
   :host-context([dir='rtl']) & {
-    position: absolute;
     transform-origin: left center;
-    left: 100%;
-    right: unset;
   }
 
   @include mq(xs, max) {
@@ -112,14 +105,8 @@
   &:after {
     position: absolute;
     top: calc(-1 * var(--s) * 1.5);
-    right: 0;
-    left: calc(-1 * var(--s) * 1.5);
+    inset-inline: calc(-1 * var(--s) * 1.5) 0;
     bottom: calc(-1 * var(--s) * 1.5);
     content: '';
-
-    :host-context([dir='rtl']) & {
-      right: calc(-1 * var(--s) * 1.5);
-      left: 0;
-    }
   }
 }

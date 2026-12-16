@@ -155,12 +155,13 @@
 }
 
 .sub-tasks {
-  margin: var(--s) var(--s) var(--s) var(--s3);
+  margin-block: var(--s);
+  margin-inline: var(--s3) var(--s);
   position: relative;
 
   @include mq(xs) {
     //margin: var(--s) var(--s2) var(--s) var(--s3);
-    margin: var(--s) var(--s) var(--s) var(--s5);
+    margin-inline-start: var(--s5);
   }
 
   ::ng-deep .box {
@@ -307,8 +308,8 @@
   height: var(--task-icon-size);
   // Same slot and margin as the done-toggle it replaces (_task-controls.scss)
   // so the title does not shift when the mode toggles.
-  margin-left: var(--s);
-  margin-right: var(--task-done-toggle-margin-end, 0);
+  margin-inline-start: var(--s);
+  margin-inline-end: var(--task-done-toggle-margin-end, 0);
   display: flex;
   align-items: center;
   justify-content: center;

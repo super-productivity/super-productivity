@@ -158,8 +158,7 @@ $cross-len: 15;
     @include mq(xs) {
       top: calc(-1 * var(--s));
       bottom: calc(-1 * var(--s));
-      left: calc(-1 * var(--s));
-      right: calc(-1 * var(--s-half));
+      inset-inline: calc(-1 * var(--s)) calc(-1 * var(--s-half));
     }
   }
 }

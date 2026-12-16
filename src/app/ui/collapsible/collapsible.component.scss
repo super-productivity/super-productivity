@@ -16,7 +16,7 @@
   border-bottom: 1px solid transparent;
 
   .collapsible-expand-icon {
-    margin-right: 0;
+    margin-inline-end: 0;
     color: var(--text-color-muted);
     font-size: 18px;
     width: 18px;
@@ -59,7 +59,7 @@
 
 // Takes the free space the title leaves, so the count stays next to it.
 .collapsible-count {
-  margin-right: auto;
+  margin-inline-end: auto;
   font-weight: 400;
   color: var(--text-color-muted);
 }
