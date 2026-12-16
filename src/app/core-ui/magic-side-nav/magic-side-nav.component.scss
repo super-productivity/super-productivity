@@ -114,11 +114,13 @@
 .nav-sidenav {
   position: fixed;
   top: 0;
-  left: 0;
+  inset-inline-start: 0;
   bottom: 0;
   width: var(--sidenav-width-expanded);
   background: var(--sidenav-bg);
-  border-right: 1px solid var(--sidenav-border-color);
+  // Desktop rail sits at the inline-start edge; its divider faces the content
+  // layout, which is inline-end in both directions.
+  border-inline-end: 1px solid var(--sidenav-border-color);
   // Default: don't animate width
   transition: none;
   z-index: 1002;
@@ -161,25 +163,31 @@
     scrollbar-gutter: stable both-edges;
 
     // The toggle rides the panel's animated edge into the rail on its own
-    // `right` anchor — what cannot be interpolated is `right: auto` + `left:
-    // 50%`, which is what used to jump the button across the panel the instant a
-    // collapse started. A flat `right: 8px` is interpolatable but not centred:
-    // in the rail it leaves the button a few px off the icon column it sits
-    // above. `50%` plus a half-width translate lands it centred without pinning
-    // either the rail width or the button's own, and both properties still
-    // interpolate.
+    // inline-end anchor — what cannot be interpolated is `auto` + `50%`, which
+    // is what used to jump the button across the panel the instant a collapse
+    // started. A flat inline-end offset of 8px is interpolatable but not
+    // centred: in the rail it leaves the button a few px off the icon column it
+    // sits above. `50%` plus a half-width translate lands it centred without
+    // pinning either the rail width or the button's own, and both properties
+    // still interpolate. The translate mirrors in RTL (see below) because
+    // `inset-inline-end` resolves to `left` there.
     .mode-toggle {
-      right: 50%;
+      inset-inline-end: 50%;
       transform: translateX(50%);
     }
 
-    // `position-right` anchors the toggle from `left` instead. Its `right` is
-    // already `auto` there, so nothing here has to fight the one change that
-    // cannot be interpolated.
+    // `position-right` is the physical right rail (mobile drawer); it anchors
+    // the toggle from `left` instead. Its `right` is already `auto` there, so
+    // nothing here has to fight the one change that cannot be interpolated.
     &.position-right .mode-toggle {
+      right: auto;
       left: 50%;
       transform: translateX(-50%);
     }
+  }
+
+  :host-context([dir='rtl']) &.compactMode .mode-toggle {
+    transform: translateX(-50%);
   }
 
   // Mobile specific
@@ -199,7 +207,9 @@
     top: var(--safe-area-top);
   }
 
-  // Position right
+  // Position right: the physical right-anchored drawer used on mobile (and any
+  // caller opting into a right-positioned rail). Deliberately not mirrored in
+  // RTL — the mobile drawer stays on the physical right edge in both directions.
   &.position-right {
     left: auto;
     right: 0;
@@ -225,7 +235,7 @@
   display: none;
   position: absolute;
   top: var(--top);
-  right: 8px;
+  inset-inline-end: 8px;
   background: transparent;
   border: 1px solid var(--sidenav-border-color);
   border-radius: 6px;
@@ -242,6 +252,7 @@
     color var(--transition-duration-s) var(--ani-standard-timing),
     right var(--sidenav-transition-duration) var(--sidenav-transition-timing),
     left var(--sidenav-transition-duration) var(--sidenav-transition-timing),
+    inset-inline-end var(--sidenav-transition-duration) var(--sidenav-transition-timing),
     transform var(--sidenav-transition-duration) var(--sidenav-transition-timing);
   color: var(--sidenav-text-secondary);
   -webkit-app-region: no-drag;
@@ -264,6 +275,12 @@
   &:focus-visible {
     outline: var(--focus-ring-width) solid var(--focus-ring-color);
     outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  // In RTL the rail is on the right; flip the chevron so full mode points right
+  // (collapse toward the window edge) and compact mode points left (expand).
+  :host-context([dir='rtl']) & svg {
+    transform: scaleX(-1);
   }
 }
 
@@ -371,8 +388,11 @@
   z-index: 1003; // Above the nav-sidenav
   transition: background-color var(--transition-duration-m) ease;
 
+  // Default rail: handle sits on the content-facing edge (inline-end: right in
+  // LTR, left in RTL). `position-right` is a physical right rail, so its handle
+  // stays on its physical left edge.
   &.position-left {
-    right: -2px;
+    inset-inline-end: -2px;
   }
 
   &.position-right {

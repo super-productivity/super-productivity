@@ -1,22 +1,26 @@
 @if (panelContent() === 'ISSUE_PANEL') {
   <!-- Opening the panel must not wait for browser idle time. -->
   @defer (on immediate; prefetch on idle) {
-    <issue-panel [@slideInFromRight]></issue-panel>
+    <issue-panel [@slideInFromRight]="isRTL() ? 'rtl' : 'ltr'"></issue-panel>
   }
 } @else if (panelContent() === 'NOTES') {
   @defer (prefetch on idle) {
-    <notes [@slideInFromRight]></notes>
+    <notes [@slideInFromRight]="isRTL() ? 'rtl' : 'ltr'"></notes>
   }
 } @else if (panelContent() === 'PLUGIN') {
   @for (key of pluginPanelKeys(); track key) {
     @defer (prefetch on idle) {
-      <plugin-panel-container [@slideInFromRight]></plugin-panel-container>
+      <plugin-panel-container
+        [@slideInFromRight]="isRTL() ? 'rtl' : 'ltr'"
+      ></plugin-panel-container>
     }
   }
   <!-- Task content comes last so we can avoid an extra effect to unset selected task -->
 } @else if (panelContent() === 'SCHEDULE_DAY_PANEL') {
   @defer (prefetch on idle) {
-    <schedule-day-panel [@slideInFromRight]></schedule-day-panel>
+    <schedule-day-panel
+      [@slideInFromRight]="isRTL() ? 'rtl' : 'ltr'"
+    ></schedule-day-panel>
   }
 } @else {
   @if (selectedTaskWithDelayForNone(); as task) {

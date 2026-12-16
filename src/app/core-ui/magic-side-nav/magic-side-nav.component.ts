@@ -48,6 +48,7 @@ import { DataInitStateService } from '../../core/data-init/data-init-state.servi
 import { TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../t.const';
 import { EdgeSwipeOpenDetector } from './edge-swipe-open';
+import { LanguageService } from '../../core/language/language.service';
 
 // 56px = 24px icon + 16px (var(--s2)) padding on each side, so the left-aligned
 // nav icons sit centered in the collapsed rail.
@@ -107,6 +108,7 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
   private readonly _sideNavConfigService = inject(MagicNavConfigService);
   private readonly _taskService = inject(TaskService);
   private readonly _layoutService = inject(LayoutService);
+  private readonly _languageService = inject(LanguageService);
   private readonly _dataInitStateService = inject(DataInitStateService);
   private readonly _router = inject(Router);
   private _dragDropRegistry = inject(DragDropRegistry);
@@ -127,6 +129,7 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
   readonly WorkContextType = WorkContextType;
   readonly T = T;
   readonly isMobile = this._layoutService.isXs;
+  readonly isRTL = this._languageService.isLangRTL;
   // On phones everything below the bottom-pinned separator (Search, Help,
   // Settings…) moves into a footer that stays put while the list scrolls;
   // below the tag list it was easily off-screen. Desktop keeps one list.
@@ -385,8 +388,10 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
 
   /**
    * Swiping left from the right screen edge opens the mobile drawer, which
-   * slides in from that edge (#4464). Passive capture listeners: they only
-   * observe, and claim the touchstart before a task's swipe-block sees it.
+   * slides in from that edge (#4464). The drawer stays physically right-anchored
+   * in RTL too, so the edge and gesture direction do not mirror with language.
+   * Passive capture listeners: they only observe, and claim the touchstart
+   * before a task's swipe-block sees it.
    */
   private _initEdgeSwipeOpen(): void {
     const detector = new EdgeSwipeOpenDetector({
@@ -562,10 +567,10 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
   private _handleDrag(event: MouseEvent): void {
     if (!this.isResizing()) return;
 
-    const deltaX =
-      // this.config().position === 'right'
-      //   ? this.startX() - event.clientX
-      event.clientX - this.startX();
+    // The desktop rail sits at the inline-start edge (left in LTR, right in
+    // RTL). Dragging away from the window edge widens it, so the pointer delta
+    // is inverted when the rail is on the right.
+    const deltaX = (event.clientX - this.startX()) * (this.isRTL() ? -1 : 1);
 
     const potentialWidth = this.startWidth() + deltaX;
     const { collapseThreshold, expandThreshold, minWidth, maxWidth } = this.config();

@@ -180,12 +180,6 @@ task-attachment-list {
   // title text sits 7px into the title) — derive it if the task row changes
   --task-done-toggle-margin-end: -13px;
 
-  // The row's toggle margins are physical (_task-controls.scss), so in RTL the
-  // pull would land on the toggle's outer edge instead of toward the title.
-  :host-context([dir='rtl']) & {
-    --task-done-toggle-margin-end: 0;
-  }
-
   display: block;
   // shortcut: mirrors done-toggle's margin + half its padding
   // (_task-controls.scss) — a task-row inset variable if that ever changes
@@ -210,6 +204,13 @@ task-attachment-list {
 // The set priority's icon fills the row icon slot like the other row icons.
 task-priority-indicator[input-title] {
   --task-priority-icon-size: 20px;
+}
+
+// Mirrors the parent-tree arrow in RTL.
+.parent-arrow {
+  :host-context([dir='rtl']) & {
+    transform: scaleX(-1);
+  }
 }
 
 // Emoji project icons render in the emoji font, like in the side nav.
