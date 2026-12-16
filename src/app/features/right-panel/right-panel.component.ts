@@ -419,7 +419,10 @@ export class RightPanelComponent implements AfterViewInit, OnDestroy {
     // Explicit Close removes the panel content along with its focus effect.
     if (selectedTaskId && !isTouchActive()) {
       const target = findTaskFocusTarget(selectedTaskId);
-      if (target?.id.startsWith(REPLACEMENT_TASK_ID_PREFIX)) {
+      if (
+        target?.id.startsWith(REPLACEMENT_TASK_ID_PREFIX) ||
+        target?.tagName.toLowerCase() === 'planner-task'
+      ) {
         target.focus({ preventScroll: true });
       }
     }
