@@ -366,5 +366,18 @@
       "downloadUrl": "https://github.com/fast089609/sp-plugin-reporte-diario/releases/download/v1.3.0/reporte-diario-1.3.0.zip",
       "sha256": "2ff8d17fa279758bd608c24380e29c1ba642fd7f0086c459e8cf7adae3ed5da2"
     }
+  },
+  {
+    "name": "Quick Star",
+    "shortDescription": "Star or unstar tasks in one click or tap using the built-in High priority. Includes a keyboard shortcut; requires Super Productivity 19.3.1.",
+    "url": "https://github.com/mvellazarb/super-productivity-quick-star",
+    "author": "mvellazarb",
+    "authorUrl": "https://github.com/mvellazarb",
+    "id": "quick-star",
+    "release": {
+      "version": "1.0.0",
+      "downloadUrl": "https://github.com/mvellazarb/super-productivity-quick-star/releases/download/v1.0.0/Quick-Star.zip",
+      "sha256": "8c85ad29b7a5aa6946ab51f68a17710d10673ee814c408a31a69986e63b13bbd"
+    }
   }
 ]
