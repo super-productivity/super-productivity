@@ -29,6 +29,8 @@ import { parseDbDateStr } from '../../util/parse-db-date-str';
 import { anchorContextNow } from './anchor-context-now';
 import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
 import { getLocaleWeekendDays } from '../../util/get-locale-weekend-days';
+import { getLogicalDayOfTimestamp } from '../task-repeat-cfg/store/get-repeat-due-with-time.util';
+import { shiftDayStr } from './schedule-day-page';
 
 @Injectable({
   providedIn: 'root',
@@ -166,6 +168,7 @@ export class ScheduleService {
     realNow: number;
     currentTaskId: string | null;
     isAutoPlacementOnly?: boolean;
+    includeTrailingMonthContext?: boolean;
   }): ScheduleDay[] {
     this.scheduleRefreshTick();
     const timelineTasks = this._timelineTasks();
@@ -184,10 +187,17 @@ export class ScheduleService {
           .filter((entry) => entry.items.length > 0)
       : this._calendarEvents();
 
-    return this.buildScheduleDays({
+    const lastDay = params.daysToShow.at(-1);
+    const dayStart = this._startOfNextDayDiffMs() ?? 0;
+    // Late-night tasks on the last logical day can start on the next calendar day.
+    const sourceDays =
+      params.includeTrailingMonthContext && lastDay && dayStart > 0
+        ? [...params.daysToShow, shiftDayStr(lastDay, 1)]
+        : params.daysToShow;
+    const schedule = this.buildScheduleDays({
       now: params.contextNow,
       realNow: params.realNow,
-      daysToShow: params.daysToShow,
+      daysToShow: sourceDays,
       timelineTasks,
       taskRepeatCfgs,
       calendarEvents,
@@ -196,6 +206,24 @@ export class ScheduleService {
       currentTaskId: params.currentTaskId,
       isAutoPlacementOnly: params.isAutoPlacementOnly,
     });
+    const trailing = schedule.at(-1);
+    if (!trailing || sourceDays === params.daysToShow || !lastDay) return schedule;
+
+    // No extra visible cell, flow tasks, or duplicate external calendar blocks.
+    return [
+      ...schedule.slice(0, -1),
+      {
+        ...trailing,
+        beyondBudgetTasks: [],
+        tray: undefined,
+        entries: trailing.entries.filter(
+          (entry) =>
+            entry.type === SVEType.ScheduledTask &&
+            typeof entry.data.dueWithTime === 'number' &&
+            getLogicalDayOfTimestamp(entry.data.dueWithTime, dayStart) === lastDay,
+        ),
+      },
+    ];
   }
 
   getDaysToShow(nrOfDaysToShow: number, referenceDate: Date | null = null): string[] {
@@ -297,14 +325,16 @@ export class ScheduleService {
       return ev.data.plannedForDay;
     }
 
-    // ScheduledTask with remindAt
-    if (isScheduledTaskWithRemindAt(ev)) {
-      return this._dateService.todayStr(ev.data.remindAt);
+    // A timed month chip belongs to the task's logical day, not the day of its reminder.
+    if (isScheduledTaskWithDueWithTime(ev)) {
+      return getLogicalDayOfTimestamp(
+        ev.data.dueWithTime,
+        this._dateService.getStartOfNextDayDiffMs(),
+      );
     }
 
-    // ScheduledTask with dueWithTime
-    if (isScheduledTaskWithDueWithTime(ev)) {
-      return this._dateService.todayStr(ev.data.dueWithTime);
+    if (isScheduledTaskWithRemindAt(ev)) {
+      return this._dateService.todayStr(ev.data.remindAt);
     }
 
     // Task with dueDay (fallback after plannedForDay check)

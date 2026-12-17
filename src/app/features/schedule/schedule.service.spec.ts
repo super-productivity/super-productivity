@@ -19,7 +19,12 @@ import { CalendarIntegrationService } from '../calendar-integration/calendar-int
 import { HiddenCalendarProvidersService } from '../calendar-integration/hidden-calendar-providers.service';
 import { TaskService } from '../tasks/task.service';
 import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
-import { ScheduleCalendarMapEntry, ScheduleEvent } from './schedule.model';
+import {
+  ScheduleCalendarMapEntry,
+  ScheduleDay,
+  ScheduleEvent,
+  SVE,
+} from './schedule.model';
 import { SVEType } from './schedule.const';
 import { ScheduleConfig } from '../config/global-config.model';
 import { TaskWithSubTasks } from '../tasks/task.model';
@@ -839,6 +844,16 @@ describe('ScheduleService', () => {
       expect(result).toBe('2026-03-01');
     });
 
+    it('uses the scheduled logical day instead of the reminder day for timed month chips', () => {
+      dateService.setStartOfNextDayDiff('04:00');
+      const event = createMockEvent(SVEType.ScheduledTask, undefined, {
+        remindAt: new Date(2030, 4, 13, 17).getTime(),
+        dueWithTime: new Date(2030, 4, 16, 2).getTime(),
+      } as ScheduleEvent['data']);
+
+      expect(service.getEventDayStr(event)).toBe('2030-05-15');
+    });
+
     it('should return event plannedForDay for planned task entries when task data lacks it', () => {
       const event = createMockEvent(SVEType.TaskPlannedForDay, '2026-05-07', {
         id: 'task-1',
@@ -1008,6 +1023,69 @@ describe('ScheduleService – calendar visibility filter', () => {
     return (spy.calls.mostRecent().args[0].calendarEvents ??
       []) as ScheduleCalendarMapEntry[];
   };
+
+  it('adds calendar context for a late-night task on the last logical month day only', () => {
+    const store = TestBed.inject(MockStore);
+    store.overrideSelector(selectStartOfNextDayDiffMs, 4 * 60 * 60 * 1000);
+    store.refreshState();
+    const input = {
+      daysToShow: ['2030-03-30', '2030-03-31'],
+      contextNow: new Date(2030, 2, 30).getTime(),
+      realNow: new Date(2030, 2, 30).getTime(),
+      currentTaskId: null,
+    };
+    const build = spyOn(service, 'buildScheduleDays').and.returnValue([]);
+    service.createScheduleDaysWithContext(input);
+    expect(build.calls.mostRecent().args[0].daysToShow).toEqual(input.daysToShow);
+    service.createScheduleDaysWithContext({
+      ...input,
+      includeTrailingMonthContext: true,
+    });
+    expect(build.calls.mostRecent().args[0].daysToShow).toEqual([
+      '2030-03-30',
+      '2030-03-31',
+      '2030-04-01',
+    ]);
+    expect(input.daysToShow.length).toBe(2);
+  });
+
+  it('keeps only scheduled heads that belong to the final visible logical day from extra context', () => {
+    const store = TestBed.inject(MockStore);
+    store.overrideSelector(selectStartOfNextDayDiffMs, 4 * 60 * 60 * 1000);
+    store.refreshState();
+    const lastDay = '2030-03-31';
+    const asScheduled = (hour: number): SVE => {
+      const timestamp = new Date(2030, 3, 1, hour).getTime();
+      return {
+        id: `task-${hour}`,
+        type: SVEType.ScheduledTask,
+        start: timestamp,
+        duration: 3600000,
+        data: { id: `task-${hour}`, dueWithTime: timestamp } as TaskWithSubTasks,
+      };
+    };
+    const makeDay = (dayDate: string, entries: SVE[] = []): ScheduleDay => ({
+      dayDate,
+      entries,
+      isToday: false,
+      beyondBudgetTasks: [],
+    });
+    const lateNight = asScheduled(2);
+    const calendar = { type: SVEType.CalendarEvent } as SVE;
+    spyOn(service, 'buildScheduleDays').and.returnValue([
+      makeDay(lastDay),
+      makeDay('2030-04-01', [lateNight, calendar, asScheduled(9)]),
+    ]);
+    const days = service.createScheduleDaysWithContext({
+      daysToShow: [lastDay],
+      contextNow: 0,
+      realNow: 0,
+      currentTaskId: null,
+      includeTrailingMonthContext: true,
+    });
+    expect(days[0].dayDate).toBe(lastDay);
+    expect(days[1].entries).toEqual([lateNight]);
+  });
 
   it('should map each provider to the first calendar source color', () => {
     const withColor = (
