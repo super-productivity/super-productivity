@@ -139,7 +139,7 @@ import {
   getScheduledDateColor,
   readClockUntilDue,
 } from '../util/get-scheduled-date-color';
-import { isWontDoTask } from '../util/is-wont-do-task';
+import { getWontDoChanges, isWontDoTask } from '../util/is-wont-do-task';
 import { IssueSyncStateService } from '../../issue/two-way-sync/issue-sync-state.service';
 
 // Outside a view: tag-list hides the open context's tag, as before.
@@ -1224,6 +1224,20 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   @throttle(200, { leading: true, trailing: false })
   toggleDoneKeyboard(): void {
     this.toggleTaskDone();
+  }
+
+  @throttle(200, { leading: true, trailing: false })
+  toggleWontDoKeyboard(): void {
+    const task = this.task();
+    // Already completed is ignored
+    if (task.isDone && !this.isWontDo()) return;
+    if (!this._multiSelect.isTouchSelectionMode()) this._multiSelect.clear();
+    this.focusNext(true, true);
+    if (task.isDone) {
+      this._taskService.setUnDone(task.id);
+    } else {
+      this._taskService.update(task.id, getWontDoChanges(Date.now()));
+    }
   }
 
   onSwipeRightTriggered(isTriggered: boolean): void {

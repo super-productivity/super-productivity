@@ -260,6 +260,11 @@ export class TaskShortcutService {
       ev.preventDefault();
       return true;
     }
+    if (checkKeyCombo(ev, keys.taskToggleWontDo)) {
+      this._handleTaskShortcut(focusedTaskId, 'toggleWontDoKeyboard');
+      ev.preventDefault();
+      return true;
+    }
     if (checkKeyCombo(ev, keys.taskAddSubTask)) {
       this._handleTaskShortcut(focusedTaskId, 'addSubTask');
       ev.preventDefault();
