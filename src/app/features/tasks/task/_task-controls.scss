@@ -311,6 +311,31 @@ progress-bar {
   }
 }
 
+.task-drag-grip {
+  @include grabCursor();
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  flex: 0 0 var(--s3);
+  margin-inline-start: var(--s-half);
+  font-size: var(--font-size-lg);
+  color: var(--text-color-muted);
+  opacity: var(--muted-alpha);
+
+  @include hoverWithPointer {
+    opacity: 1;
+  }
+
+  @media (forced-colors: active) {
+    opacity: 1;
+  }
+
+  // Keep the leading controls aligned when a list or selection mode disables drag.
+  :host(.cdk-drag-disabled) & {
+    visibility: hidden;
+  }
+}
+
 done-toggle {
   --done-toggle-size: 40px;
 

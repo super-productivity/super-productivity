@@ -19,6 +19,13 @@
         class="title-and-left-btns-wrapper"
         (click)="titleBarClick($event)"
       >
+        <!-- The grip points to the existing whole-row drag target. -->
+        <mat-icon
+          class="task-drag-grip"
+          aria-hidden="true"
+          inline="true"
+          >drag_indicator</mat-icon
+        >
         @if (isTouchSelectionMode()) {
           <!-- Selection ring, not a checkmark: a check means done. -->
           <div
