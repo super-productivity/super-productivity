@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   computed,
   inject,
   input,
@@ -17,6 +18,16 @@ import { TaskCopy } from '../../tasks/task.model';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { T } from '../../../t.const';
+import { CdkDragEnd, CdkDropList } from '@angular/cdk/drag-drop';
+import { DOCUMENT } from '@angular/common';
+import { deviceType } from 'detect-it';
+import { Store } from '@ngrx/store';
+import { DateService } from '../../../core/date/date.service';
+import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
+import { PlannerActions } from '../../planner/store/planner.actions';
+import { SVEType } from '../schedule.const';
+import { moveMonthTaskTime } from './month-task-move';
+import { getLogicalDayOfTimestamp } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 
 // `grid-template-rows` repeats `var(--nr-of-weeks)`, which otherwise resolves to
 // the static 6 declared on `schedule`. At 5 weeks that leaves a sixth, empty row
@@ -29,7 +40,7 @@ const HOST_BINDINGS = {
 
 @Component({
   selector: 'schedule-month',
-  imports: [ScheduleEventComponent, TranslatePipe, MatIcon, MatTooltip],
+  imports: [ScheduleEventComponent, CdkDropList, TranslatePipe, MatIcon, MatTooltip],
   templateUrl: './schedule-month.component.html',
   styleUrl: './schedule-month.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,6 +49,10 @@ const HOST_BINDINGS = {
 })
 export class ScheduleMonthComponent {
   private _scheduleService = inject(ScheduleService);
+  private _document = inject(DOCUMENT);
+  private _host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private _store = inject(Store);
+  private _dateService = inject(DateService);
   private _dateTimeFormatService = inject(DateTimeFormatService);
   private _translateService = inject(TranslateService);
   private _translateStore = inject(TranslateStore);
@@ -125,6 +140,59 @@ export class ScheduleMonthComponent {
     const middleIndex = Math.floor(days.length / 2);
     return parseDbDateStr(days[middleIndex]);
   });
+
+  canDragEvent(event: ScheduleEvent): boolean {
+    return deviceType === 'mouseOnly' && this._movableTask(event) !== null;
+  }
+
+  onTaskDragEnded(end: CdkDragEnd, event: ScheduleEvent, sourceDay: string): void {
+    const task = this._movableTask(event);
+    if (deviceType !== 'mouseOnly' || !task || !('clientX' in end.event)) return;
+
+    const target = this._document
+      .elementsFromPoint(end.event.clientX, end.event.clientY)
+      .map((element) => element.closest('.month-day-cell[data-day]'))
+      .find((cell) => !!cell && this._host.nativeElement.contains(cell));
+    const day = target?.getAttribute('data-day');
+    if (!day || day === sourceDay) return;
+    const now = Date.now();
+    const dayStart = this._dateService.getStartOfNextDayDiffMs();
+    if (day < getLogicalDayOfTimestamp(now, dayStart)) return;
+
+    if (typeof task.dueWithTime === 'number') {
+      const schedule = moveMonthTaskTime(
+        { dueWithTime: task.dueWithTime, remindAt: task.remindAt },
+        day,
+        dayStart,
+        now,
+      );
+      if (schedule) {
+        this._store.dispatch(
+          TaskSharedActions.reScheduleTaskWithTime({
+            task,
+            ...schedule,
+            isMoveToBacklog: false,
+          }),
+        );
+      }
+      return;
+    }
+
+    this._store.dispatch(PlannerActions.planTaskForDay({ task, day, isShowSnack: true }));
+  }
+
+  private _movableTask(event: ScheduleEvent): TaskCopy | null {
+    if (
+      (event.type !== SVEType.TaskPlannedForDay &&
+        event.type !== SVEType.ScheduledTask) ||
+      !event.data ||
+      !('isDone' in event.data)
+    )
+      return null;
+    const task = event.data;
+    if (task.isDone || task.repeatCfgId || task.issueId || task.parentId) return null;
+    return task.dueDay || task.dueWithTime ? task : null;
+  }
 
   getDayClass(day: string): string {
     return this._scheduleService.getDayClass(day, this.referenceMonth());
