@@ -14,3 +14,59 @@
     box-shadow: none;
   }
 }
+
+// 1. 使用雙重類別覆蓋 task-base 內建的方框背景與定位
+.toggle-sub-tasks-btn.toggle-sub-tasks-btn {
+  background: none !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+  outline: none !important;
+  cursor: pointer;
+  width: auto !important;
+  min-width: 0 !important;
+  height: 24px !important;
+  min-height: 0 !important;
+  padding: 2px 6px !important;
+  border-radius: 6px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  color: var(--text-color-muted, #94a3b8) !important;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+
+  &::before,
+  &::after {
+    display: none !important;
+    background: transparent !important;
+  }
+
+  &:hover {
+    background-color: rgba(255, 255, 255, 0.08) !important;
+    color: var(--text-color, #f1f5f9) !important;
+  }
+
+  mat-icon {
+    background: none !important;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    font-size: 16px !important;
+    width: 16px !important;
+    height: 16px !important;
+    line-height: 16px !important;
+  }
+
+  .merged-subtasks-text {
+    white-space: nowrap;
+    font-size: 12px;
+    line-height: 1;
+  }
+}
+
+// 2. 隱藏原本正中央的「v + 2 subtasks」橫幅
+.sub-tasks task-list ::ng-deep .done-task-box {
+  display: none !important;
+}
