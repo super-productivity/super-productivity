@@ -4,7 +4,7 @@ import localeEn from '@angular/common/locales/en';
 import localeJa from '@angular/common/locales/ja';
 import localeSv from '@angular/common/locales/sv';
 import localeZh from '@angular/common/locales/zh';
-import { computed, signal } from '@angular/core';
+import { computed, signal, ɵunregisterLocaleData } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
@@ -21,6 +21,10 @@ describe('DialogSyncDevicesComponent last seen date', () => {
   let fixture: ComponentFixture<DialogSyncDevicesComponent>;
   const lastSeen = (): string =>
     fixture.nativeElement.querySelector('.device-meta').textContent;
+
+  // Angular's locale registry is module-global: a leaked 'zh' makes 'zh-cn'
+  // resolve and breaks schedule-locale-ng0701.spec, which needs it missing.
+  afterAll(() => ɵunregisterLocaleData());
 
   beforeEach(async () => {
     registerLocaleData(localeSv);
