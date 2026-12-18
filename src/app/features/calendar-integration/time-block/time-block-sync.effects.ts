@@ -3,7 +3,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { PluginBridgeService } from '../../../plugins/plugin-bridge.service';
 import { Store } from '@ngrx/store';
 import { createEffect, ofType } from '@ngrx/effects';
-import { EMPTY, Observable, from } from 'rxjs';
+import { EMPTY, Observable, defer, from } from 'rxjs';
 import {
   catchError,
   concatMap,
@@ -158,15 +158,25 @@ export class TimeBlockSyncEffects {
         groupBy((request) => request.taskId, {
           duration: (g) => g.pipe(debounceTime(COALESCE_MS * 5)),
         }),
-        mergeMap((request$) =>
-          request$.pipe(
+        mergeMap((request$) => {
+          let latestExplicitUpsertSeq: number | undefined;
+          return request$.pipe(
+            tap((req) => {
+              if (req.operation === 'upsert') {
+                latestExplicitUpsertSeq = req.seq;
+              }
+            }),
             debounceTime(COALESCE_MS),
-            tap(
-              ({ taskId, operation, seq }) =>
-                void this._queueTimeBlockOperation(taskId, { type: operation, seq }),
-            ),
-          ),
-        ),
+            tap(({ taskId, operation, seq }) => {
+              const queuedOp: TimeBlockQueuedOperation =
+                latestExplicitUpsertSeq !== undefined
+                  ? { type: 'upsert', seq: latestExplicitUpsertSeq }
+                  : { type: operation, seq };
+              latestExplicitUpsertSeq = undefined;
+              void this._queueTimeBlockOperation(taskId, queuedOp);
+            }),
+          );
+        }),
       ),
     { dispatch: false },
   );
@@ -314,11 +324,10 @@ export class TimeBlockSyncEffects {
 
     const done = new Promise<void>((resolve) => queue.resolvers.push(resolve));
 
-    const isSuppressedByPendingDelete =
-      queue.pending?.type === 'delete' &&
-      (operation.type === 'upsertIfScheduled' ||
-        (operation.type === 'upsert' && operation.seq < queue.pending.seq));
-    if (!isSuppressedByPendingDelete) {
+    const isStale = queue.pending !== null && operation.seq < queue.pending.seq;
+    const isFieldUpdateBehindDelete =
+      queue.pending?.type === 'delete' && operation.type === 'upsertIfScheduled';
+    if (!isStale && !isFieldUpdateBehindDelete) {
       queue.pending = operation;
     }
     if (queue.isRunning) {
@@ -384,14 +393,16 @@ export class TimeBlockSyncEffects {
     operation: TimeBlockQueuedOperation,
   ): Promise<void> {
     return new Promise((resolve) => {
-      const op$ =
+      defer(() =>
         operation.type === 'upsert' || operation.type === 'upsertIfScheduled'
           ? this._upsertLatestTaskOnce$(taskId, operation.ctx)
-          : this._deleteTimeBlockOnce$(taskId, operation.ctx);
-      op$.pipe(catchError((err) => this._handleError(err))).subscribe({
-        complete: resolve,
-        error: () => resolve(),
-      });
+          : this._deleteTimeBlockOnce$(taskId, operation.ctx),
+      )
+        .pipe(catchError((err) => this._handleError(err, operation.ctx)))
+        .subscribe({
+          complete: resolve,
+          error: () => resolve(),
+        });
     });
   }
 
@@ -423,9 +434,9 @@ export class TimeBlockSyncEffects {
     queuedCtx?: TimeBlockContext,
   ): Observable<unknown> {
     const runWithCtx = (ctx: TimeBlockContext): Observable<unknown> =>
-      from(ctx.definition.timeBlock!.deleteEvent(taskId, ctx.config, ctx.http)).pipe(
-        catchError((err) => this._handleError(err, ctx)),
-      );
+      defer(() =>
+        from(ctx.definition.timeBlock!.deleteEvent(taskId, ctx.config, ctx.http)),
+      ).pipe(catchError((err) => this._handleError(err, ctx)));
 
     return queuedCtx ? runWithCtx(queuedCtx) : this._withTimeBlockContext$(runWithCtx);
   }
@@ -440,15 +451,12 @@ export class TimeBlockSyncEffects {
 
   private _queueDeleteTimeBlocks$(taskIds: string[]): Observable<unknown> {
     const seq = ++this._actionSeq;
-    return this._withTimeBlockContext$((ctx) =>
-      from(taskIds).pipe(
-        mergeMap(
-          (taskId) =>
-            from(this._queueTimeBlockOperation(taskId, { type: 'delete', seq, ctx })),
-          MAX_PARALLEL_TIME_BLOCK_HTTP,
-        ),
-      ),
-    );
+    return this._withTimeBlockContext$((ctx) => {
+      for (const taskId of taskIds) {
+        void this._queueTimeBlockOperation(taskId, { type: 'delete', seq, ctx });
+      }
+      return EMPTY;
+    });
   }
 
   /**

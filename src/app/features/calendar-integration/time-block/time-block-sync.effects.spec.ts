@@ -303,6 +303,7 @@ describe('TimeBlockSyncEffects', () => {
       actions$.next(addTaskAction(task));
       tick(COALESCE_MS);
 
+      expect(getByIdOnce$Spy).toHaveBeenCalledWith(task.id);
       expect(upsertEventSpy).not.toHaveBeenCalled();
       expect(deleteEventSpy).not.toHaveBeenCalled();
       flush();
@@ -445,6 +446,163 @@ describe('TimeBlockSyncEffects', () => {
       deleteSub.unsubscribe();
       flush();
     }));
+
+    it('keeps a newer reschedule ahead of a pending delete even when followed by updateTask within the debounce window', fakeAsync(() => {
+      const deleteSub = effects.deleteOnUnschedule$.subscribe();
+      const resolvers: Array<() => void> = [];
+      upsertEventSpy.and.callFake(
+        () =>
+          new Promise<void>((resolve) => {
+            resolvers.push(resolve);
+          }),
+      );
+
+      for (const id of ['t-1', 't-2', 't-3']) {
+        actions$.next(addTaskAction(createTask(id)));
+      }
+      tick(COALESCE_MS);
+      expect(upsertEventSpy).toHaveBeenCalledTimes(3);
+
+      const task4 = createTask('t-4');
+      actions$.next(TaskSharedActions.unscheduleTask({ id: 't-4' }));
+      actions$.next(
+        TaskSharedActions.scheduleTaskWithTime({
+          task: task4,
+          dueWithTime: task4.dueWithTime!,
+          isMoveToBacklog: false,
+        }),
+      );
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 't-4', changes: { title: 'Renamed' } },
+        }),
+      );
+      tick(COALESCE_MS);
+
+      resolvers[0]();
+      flushMicrotasks();
+
+      expect(deleteEventSpy).not.toHaveBeenCalled();
+      expect(upsertEventSpy).toHaveBeenCalledTimes(4);
+      expect(upsertEventSpy.calls.mostRecent().args[0]).toBe('t-4');
+
+      resolvers.slice(1).forEach((r) => r());
+      flushMicrotasks();
+      deleteSub.unsubscribe();
+      flush();
+    }));
+
+    it('releases HTTP slots and drains queued tasks when an upsert rejects or delete throws synchronously', fakeAsync(() => {
+      const deleteSub = effects.deleteOnUnschedule$.subscribe();
+      let rejectFirst!: (err: Error) => void;
+      const resolvers: Array<() => void> = [];
+      let callIdx = 0;
+      upsertEventSpy.and.callFake(() => {
+        callIdx++;
+        if (callIdx === 1) {
+          return new Promise<void>((_, reject) => {
+            rejectFirst = reject;
+          });
+        }
+        return new Promise<void>((resolve) => {
+          resolvers.push(resolve);
+        });
+      });
+      deleteEventSpy.and.callFake(() => {
+        throw new Error('Sync plugin error');
+      });
+
+      for (const id of ['t-1', 't-2', 't-3', 't-4']) {
+        actions$.next(addTaskAction(createTask(id)));
+      }
+      tick(COALESCE_MS);
+      expect(upsertEventSpy).toHaveBeenCalledTimes(3);
+
+      // Rejecting slot 1 must release the slot so t-4 drains.
+      rejectFirst(new Error('HTTP 500'));
+      flushMicrotasks();
+      expect(upsertEventSpy).toHaveBeenCalledTimes(4);
+
+      // Free remaining slots, then verify a synchronous deleteEvent throw is handled cleanly.
+      resolvers.forEach((r) => r());
+      flushMicrotasks();
+
+      actions$.next(TaskSharedActions.unscheduleTask({ id: 't-5' }));
+      flushMicrotasks();
+      expect(deleteEventSpy).toHaveBeenCalledTimes(1);
+      expect(TestBed.inject(SnackService).open).toHaveBeenCalled();
+
+      // A subsequent timed add must still acquire a slot cleanly.
+      actions$.next(addTaskAction(createTask('t-6')));
+      tick(COALESCE_MS);
+      expect(upsertEventSpy).toHaveBeenCalledTimes(5);
+      resolvers.slice(3).forEach((r) => r());
+      flushMicrotasks();
+      deleteSub.unsubscribe();
+      flush();
+    }));
+
+    it('does not let an older backfill entry overwrite a newer pending upsert under cap saturation', fakeAsync(() => {
+      const backfillSub = effects.backfillOnAutoTimeBlockEnabled$.subscribe();
+      const oneHourMs = 60 * 60 * 1000;
+      const dueWithTime = Date.now() + oneHourMs;
+      const backfillTasks = ['b-1', 'b-2', 'b-3', 'b-4'].map(
+        (id) => createTask(id, { dueWithTime }) as TaskWithDueTime,
+      );
+      store.overrideSelector(selectAllTasksWithDueTimeSorted, backfillTasks);
+      store.refreshState();
+
+      provider.pluginConfig = {
+        isAutoTimeBlock: true,
+        timeBlockCalendarId: 'old-cal',
+      };
+      const resolvers: Array<() => void> = [];
+      upsertEventSpy.and.callFake(
+        () =>
+          new Promise<void>((resolve) => {
+            resolvers.push(resolve);
+          }),
+      );
+
+      // Backfill starts b-1..b-3; b-4 waits behind backfill's mergeMap(..., 3) with older seq and 'old-cal' ctx.
+      actions$.next(
+        IssueProviderActions.updateIssueProvider({
+          issueProvider: {
+            id: provider.id,
+            changes: { pluginConfig: provider.pluginConfig },
+          },
+        }),
+      );
+      expect(upsertEventSpy).toHaveBeenCalledTimes(3);
+
+      // Update calendar config and reschedule b-4 with a newer seq while b-1..b-3 are still in flight.
+      provider.pluginConfig = {
+        isAutoTimeBlock: true,
+        timeBlockCalendarId: 'new-cal',
+      };
+      actions$.next(
+        TaskSharedActions.scheduleTaskWithTime({
+          task: backfillTasks[3],
+          dueWithTime,
+          isMoveToBacklog: false,
+        }),
+      );
+      tick(COALESCE_MS);
+
+      // Resolve b-1..b-3; b-4's newer upsert must not be overwritten by the older backfill ctx.
+      resolvers[0]();
+      flushMicrotasks();
+      expect(upsertEventSpy).toHaveBeenCalledTimes(4);
+      expect(upsertEventSpy.calls.mostRecent().args[0]).toBe('b-4');
+      expect(upsertEventSpy.calls.mostRecent().args[2].timeBlockCalendarId).toBe(
+        'new-cal',
+      );
+
+      resolvers.slice(1).forEach((r) => r());
+      flushMicrotasks();
+      backfillSub.unsubscribe();
+      flush();
+    }));
   });
 
   describe('addSubTask with dueWithTime (#12510)', () => {
@@ -501,6 +659,7 @@ describe('TimeBlockSyncEffects', () => {
       actions$.next(addSubTaskAction(task));
       tick(COALESCE_MS);
 
+      expect(getByIdOnce$Spy).toHaveBeenCalledWith(task.id);
       expect(upsertEventSpy).not.toHaveBeenCalled();
       expect(deleteEventSpy).not.toHaveBeenCalled();
       flush();
