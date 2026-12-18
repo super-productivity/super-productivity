@@ -58,7 +58,7 @@ test('pauses, resumes and deletes a series from its context menu', async ({
   await expect(row).toHaveCount(0);
 });
 
-test('pauses a series from its planner preview', async ({
+test('skips, separates and pauses days from planner previews', async ({
   page,
   workViewPage,
   taskPage,
@@ -75,13 +75,62 @@ test('pauses a series from its planner preview', async ({
   const projections = page
     .locator('planner-repeat-projection')
     .filter({ hasText: title });
+  const tasks = page.locator('planner-task').filter({ hasText: title });
+  const menu = page.locator('.mat-mdc-menu-panel');
   await gotoHashRoute(page, '/#/planner', projections.first());
+  const projectionCount = await projections.count();
+  await expect(tasks).toHaveCount(1);
 
   await projections.first().click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: /^Skip for / }).click();
   await page
-    .locator('.mat-mdc-menu-panel')
-    .getByRole('menuitem', { name: 'Pause' })
+    .locator('mat-dialog-container')
+    .getByRole('button', { name: 'Skip', exact: true })
     .click();
+  await expect(projections).toHaveCount(projectionCount - 1);
+  await expect(tasks).toHaveCount(1);
+
+  await projections.first().click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: /^Separate task for / }).click();
+  await expect(projections).toHaveCount(projectionCount - 2);
+  await expect(tasks).toHaveCount(2);
+
+  await projections.first().click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: 'Pause' }).click();
   // A paused series projects no upcoming days.
   await expect(projections).toHaveCount(0);
+});
+
+test('skips a day from its schedule preview', async ({
+  page,
+  workViewPage,
+  taskPage,
+  testPrefix,
+}) => {
+  const title = `${testPrefix}-schedule-menu`;
+  await workViewPage.waitForTaskList();
+  await workViewPage.addTask(title);
+  await taskPage.openTaskDetail(taskPage.getTaskByText(title).first());
+  await openRecurDialog(page);
+  await saveRecurDialog(page);
+  await page.keyboard.press('Escape');
+
+  // Previews carry the repeat icon; today's real task does not.
+  const previews = page
+    .locator('schedule-event')
+    .filter({ hasText: title })
+    .filter({ has: page.locator('.ico', { hasText: 'repeat' }) });
+  await gotoHashRoute(page, '/#/schedule', previews.first());
+  const previewCount = await previews.count();
+
+  await previews.first().click({ button: 'right' });
+  await page
+    .locator('.mat-mdc-menu-panel')
+    .getByRole('menuitem', { name: /^Skip for / })
+    .click();
+  await page
+    .locator('mat-dialog-container')
+    .getByRole('button', { name: 'Skip', exact: true })
+    .click();
+  await expect(previews).toHaveCount(previewCount - 1);
 });

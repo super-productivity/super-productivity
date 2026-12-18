@@ -7,6 +7,25 @@
       <mat-icon>edit</mat-icon>
       {{ T.G.EDIT | translate }}
     </button>
+    @if (canSkipDay()) {
+      <button
+        mat-menu-item
+        (click)="skipDay()"
+      >
+        <mat-icon>event_busy</mat-icon>
+        {{ T.F.TASK_REPEAT.F.SKIP_FOR_DATE | translate: { date: monthDay() } }}
+      </button>
+    }
+    @if (canSeparateDay()) {
+      <button
+        mat-menu-item
+        (click)="separateDay()"
+        [matTooltip]="T.F.TASK_REPEAT.F.DETACH_FOR_DATE_TOOLTIP | translate"
+      >
+        <mat-icon>call_split</mat-icon>
+        {{ T.F.TASK_REPEAT.F.DETACH_FOR_DATE | translate: { date: monthDay() } }}
+      </button>
+    }
     @if (isPausedToday()) {
       <button
         mat-menu-item

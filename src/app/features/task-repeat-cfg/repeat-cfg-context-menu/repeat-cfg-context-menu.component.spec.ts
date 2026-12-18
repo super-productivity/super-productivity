@@ -2,13 +2,16 @@ import { Component, ElementRef, viewChild } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
-import { provideTranslateService } from '@ngx-translate/core';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
+import { of } from 'rxjs';
 import { RepeatCfgContextMenuComponent } from './repeat-cfg-context-menu.component';
 import { TaskRepeatCfgService } from '../task-repeat-cfg.service';
 import { TaskRepeatCfgWriteService } from '../task-repeat-cfg-write.service';
 import { DateService } from '../../../core/date/date.service';
 import { DEFAULT_TASK_REPEAT_CFG, TaskRepeatCfg } from '../task-repeat-cfg.model';
 import { DialogEditTaskRepeatCfgComponent } from '../dialog-edit-task-repeat-cfg/dialog-edit-task-repeat-cfg.component';
+import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confirm.component';
+import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 
 @Component({
   standalone: true,
@@ -18,11 +21,12 @@ import { DialogEditTaskRepeatCfgComponent } from '../dialog-edit-task-repeat-cfg
     <repeat-cfg-context-menu
       [repeatCfg]="repeatCfg"
       [triggerEl]="row"
-      [targetDate]="'2026-12-20'"
+      [targetDate]="targetDate"
     ></repeat-cfg-context-menu>
   `,
 })
 class HostComponent {
+  targetDate: string | undefined = undefined;
   readonly rowRef = viewChild.required<ElementRef<HTMLElement>>('row');
   repeatCfg: TaskRepeatCfg = {
     ...DEFAULT_TASK_REPEAT_CFG,
@@ -61,8 +65,9 @@ describe('RepeatCfgContextMenuComponent', () => {
     fixture.detectChanges();
   };
 
-  const createHost = (cfg: Partial<TaskRepeatCfg> = {}): void => {
+  const createHost = (cfg: Partial<TaskRepeatCfg> = {}, targetDate?: string): void => {
     fixture = TestBed.createComponent(HostComponent);
+    fixture.componentInstance.targetDate = targetDate;
     fixture.componentInstance.repeatCfg = {
       ...fixture.componentInstance.repeatCfg,
       ...cfg,
@@ -74,7 +79,10 @@ describe('RepeatCfgContextMenuComponent', () => {
     matDialog = jasmine.createSpyObj('MatDialog', ['open']);
     repeatCfgService = jasmine.createSpyObj('TaskRepeatCfgService', [
       'deleteTaskRepeatCfgWithDialog',
+      'deleteTaskRepeatCfgInstance',
+      'detachTaskRepeatCfgInstance',
     ]);
+    repeatCfgService.detachTaskRepeatCfgInstance.and.resolveTo();
     writeService = jasmine.createSpyObj('TaskRepeatCfgWriteService', ['update']);
     writeService.update.and.resolveTo({ ok: true, value: undefined });
 
@@ -86,8 +94,21 @@ describe('RepeatCfgContextMenuComponent', () => {
         { provide: TaskRepeatCfgService, useValue: repeatCfgService },
         { provide: TaskRepeatCfgWriteService, useValue: writeService },
         { provide: DateService, useValue: { todayStr: () => '2026-12-18' } },
+        { provide: DateTimeFormatService, useValue: { currentLocale: () => 'en-US' } },
       ],
     });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('en', {
+      F: {
+        TASK_REPEAT: {
+          F: {
+            SKIP_FOR_DATE: 'Skip for {{date}}',
+            DETACH_FOR_DATE: 'Separate task for {{date}}',
+          },
+        },
+      },
+    });
+    translate.use('en');
   });
 
   afterEach(() => {
@@ -144,7 +165,7 @@ describe('RepeatCfgContextMenuComponent', () => {
   }));
 
   it('opens the edit dialog for the series and day', fakeAsync(() => {
-    createHost();
+    createHost({}, '2026-12-20');
     openMenu();
     clickMenuItem('edit G.EDIT');
     flush();
@@ -156,4 +177,75 @@ describe('RepeatCfgContextMenuComponent', () => {
       },
     });
   }));
+
+  describe('for a day of the series', () => {
+    it('offers to skip or separate a future day', () => {
+      createHost({}, '2026-12-20');
+      openMenu();
+      expect(menuItemLabels()).toEqual([
+        'edit G.EDIT',
+        'event_busy Skip for 12/20',
+        'call_split Separate task for 12/20',
+        'pause F.TASK_REPEAT.PAUSE',
+        'delete_forever G.DELETE',
+      ]);
+    });
+
+    it('offers neither for today, which already has its task', () => {
+      createHost({}, '2026-12-18');
+      openMenu();
+      expect(menuItemLabels()).toEqual([
+        'edit G.EDIT',
+        'pause F.TASK_REPEAT.PAUSE',
+        'delete_forever G.DELETE',
+      ]);
+    });
+
+    it('offers no separate task when repeating from the completion date', () => {
+      createHost({ repeatFromCompletionDate: true }, '2026-12-20');
+      openMenu();
+      expect(menuItemLabels()).toContain('event_busy Skip for 12/20');
+      expect(menuItemLabels()).not.toContain('call_split Separate task for 12/20');
+    });
+
+    it('skips the day after the user confirms', fakeAsync(() => {
+      matDialog.open.and.returnValue({ afterClosed: () => of(true) } as never);
+      createHost({}, '2026-12-20');
+      openMenu();
+      clickMenuItem('event_busy Skip for 12/20');
+      flush();
+      expect(matDialog.open).toHaveBeenCalledOnceWith(DialogConfirmComponent, {
+        restoreFocus: false,
+        data: {
+          message: 'F.TASK_REPEAT.D_SKIP_INSTANCE.MSG',
+          translateParams: { date: '12/20/2026' },
+          okTxt: 'F.TASK_REPEAT.D_SKIP_INSTANCE.OK',
+        },
+      });
+      expect(repeatCfgService.deleteTaskRepeatCfgInstance).toHaveBeenCalledOnceWith(
+        'cfg1',
+        '2026-12-20',
+      );
+    }));
+
+    it('keeps the day when the user cancels the skip', fakeAsync(() => {
+      matDialog.open.and.returnValue({ afterClosed: () => of(false) } as never);
+      createHost({}, '2026-12-20');
+      openMenu();
+      clickMenuItem('event_busy Skip for 12/20');
+      flush();
+      expect(repeatCfgService.deleteTaskRepeatCfgInstance).not.toHaveBeenCalled();
+    }));
+
+    it('turns the day into a separate task', fakeAsync(() => {
+      createHost({}, '2026-12-20');
+      openMenu();
+      clickMenuItem('call_split Separate task for 12/20');
+      flush();
+      expect(repeatCfgService.detachTaskRepeatCfgInstance).toHaveBeenCalledOnceWith(
+        'cfg1',
+        '2026-12-20',
+      );
+    }));
+  });
 });
