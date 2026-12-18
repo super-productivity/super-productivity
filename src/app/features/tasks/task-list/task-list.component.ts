@@ -466,6 +466,15 @@ export class TaskListComponent implements OnDestroy {
     }
     const listEl = element.closest<HTMLElement>('.task-list-inner');
     if (listEl?.dataset['listId'] === 'SUB') {
+      // A SUB list inside another one is a middle task's nested list, which
+      // sits in the middle task's row: anywhere over it is over that row of
+      // the enclosing stored list, not a convert-to-main dead-band.
+      const storedListEl = listEl.parentElement?.closest<HTMLElement>(
+        '.task-list-inner[data-list-id="SUB"]',
+      );
+      if (storedListEl) {
+        return { listModelId: storedListEl.dataset['id'] ?? '', isOverRow: true };
+      }
       const listModelId = listEl.dataset['id'] ?? '';
       // A `task` ancestor only counts as a row of *this* list — the enclosing
       // parent task is also a `task`, but its nearest list is the top-level one.

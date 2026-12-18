@@ -466,6 +466,50 @@ describe('TaskListComponent', () => {
         });
       });
 
+      // A middle task's nested list sits inside its row of the stored list,
+      // so its padding is part of that row, not a dead-band before the next
+      // top-level task.
+      const withPointerInNestedListPad = (run: () => void): void => {
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = `
+          <div class="task-list-inner" data-list-id="SUB" data-id="parent2">
+            <task>
+              <div class="task-list-inner" data-list-id="SUB" data-id="middle">
+                <task></task>
+                <div id="hit"></div>
+              </div>
+            </task>
+          </div>
+        `;
+        document.body.appendChild(wrapper);
+        spyOn(document, 'elementFromPoint').and.returnValue(
+          wrapper.querySelector('#hit') as Element,
+        );
+        dropListServiceMock.activeDragPointer.and.returnValue({ x: 10, y: 20 });
+        try {
+          run();
+        } finally {
+          wrapper.remove();
+        }
+      };
+
+      it('should keep a subtask in its own list over a nested list padding inside it', () => {
+        withPointerInNestedListPad(() => {
+          const drag = subtaskDragFrom('parent2');
+          expect(component.enterPredicate(drag, createMockDrop('UNDONE'))).toBe(false);
+        });
+      });
+
+      it('should treat a nested list padding as a row of the enclosing foreign list (re-parent, not convert)', () => {
+        withPointerInNestedListPad(() => {
+          const drag = subtaskDragFrom('parent1');
+          expect(component.enterPredicate(drag, createMockDrop('UNDONE'))).toBe(false);
+          expect(component.enterPredicate(drag, createMockDrop('parent2', 'SUB'))).toBe(
+            true,
+          );
+        });
+      });
+
       it('should accept a foreign subtask list when the pointer is in the LEADING `.sub-tasks` wrapper strip (drop as first child instead of converting at parent slot)', () => {
         // The strip between the parent header and the first subtask sits
         // OUTSIDE `.task-list-inner` but inside `.sub-tasks`. Without the
