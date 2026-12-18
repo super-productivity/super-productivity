@@ -156,9 +156,12 @@
         [priority]="priority"
         aria-hidden="true"
       ></task-priority-indicator>
-      <span>{{ PRIORITY_LABEL_KEY[priority] | translate }}</span>
     } @else {
       <mat-icon>priority_high</mat-icon>
+    }
+    @if (state().priority; as priority) {
+      <span>{{ PRIORITY_LABEL_KEY[priority] | translate }}</span>
+    } @else {
       <span>{{ T.F.TASK.CMP.PRIORITY | translate }}</span>
     }
   </button>
