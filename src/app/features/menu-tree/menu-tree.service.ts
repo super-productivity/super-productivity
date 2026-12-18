@@ -542,8 +542,8 @@ export class MenuTreeService {
 
   /**
    * Insert a project directly after a sibling project, inside the sibling's folder.
-   * If the sibling is not in the stored tree, both already render at the end of the
-   * list, so nothing is persisted.
+   * If the sibling is not in the stored tree, nothing is persisted and the project
+   * keeps the default placement at the end of the list.
    */
   addProjectAfter(projectId: string, siblingProjectId: string): void {
     const nextTree = this._insertNodeAfter(
