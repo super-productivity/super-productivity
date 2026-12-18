@@ -85,6 +85,45 @@ describe('ContextMenuComponent', () => {
     expect(openMenuSpy).toHaveBeenCalled();
   });
 
+  // The bound left/top only update on the next change detection, so the menu
+  // opened where the previous one had (flaky off-screen menu, #12581).
+  it('moves the trigger to the pointer before it opens the menu', () => {
+    const openMenuSpy = setup(true);
+    const triggerEl = host.triggerRef().nativeElement;
+    const hiddenTriggerEl = (
+      host.contextMenu().contextMenuTriggerEl() as unknown as {
+        _element: ElementRef<HTMLElement>;
+      }
+    )._element.nativeElement;
+    let positionAtOpen: { left: string; top: string } | undefined;
+    openMenuSpy.and.callFake(() => {
+      positionAtOpen = {
+        left: hiddenTriggerEl.style.left,
+        top: hiddenTriggerEl.style.top,
+      };
+    });
+
+    triggerEl.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 120,
+        clientY: 340,
+      }),
+    );
+    expect(positionAtOpen).toEqual({ left: '120px', top: '340px' });
+
+    triggerEl.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: 700,
+        clientY: 90,
+      }),
+    );
+    expect(positionAtOpen).toEqual({ left: '700px', top: '90px' });
+  });
+
   it('does not open the menu on right-click when disabled (#7734)', () => {
     const openMenuSpy = setup(false);
     dispatchRightClick(host.triggerRef().nativeElement);

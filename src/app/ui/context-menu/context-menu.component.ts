@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   inject,
   input,
   OnInit,
@@ -40,6 +41,9 @@ export class ContextMenuComponent implements OnInit {
 
   readonly contextMenuTriggerEl = viewChild.required('contextMenuTriggerEl', {
     read: MatMenuTrigger,
+  });
+  private readonly _triggerHostEl = viewChild.required('contextMenuTriggerEl', {
+    read: ElementRef<HTMLElement>,
   });
   contextMenuPosition: { x: string; y: string } = { x: '0px', y: '0px' };
   private _longPressTimeout: number | undefined;
@@ -249,6 +253,13 @@ export class ContextMenuComponent implements OnInit {
       ) || 0;
     this.contextMenuPosition.y = Math.max(rawY, safeAreaTop) + 'px';
     const contextMenuTriggerEl = this.contextMenuTriggerEl();
+    // The [style.left]/[style.top] bindings only update on the next change
+    // detection, after openMenu() has already read the trigger's position
+    // from the DOM: the menu opened where the previous one did. Move the
+    // trigger now.
+    const triggerStyle = (this._triggerHostEl().nativeElement as HTMLElement).style;
+    triggerStyle.left = this.contextMenuPosition.x;
+    triggerStyle.top = this.contextMenuPosition.y;
     contextMenuTriggerEl.menuData = {
       x: this.contextMenuPosition.x,
       y: this.contextMenuPosition.y,
