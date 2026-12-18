@@ -174,10 +174,12 @@ export class ActivityHeatmapComponent {
               const dateStr = dayData.dateStr;
               const existing = dayMap.get(dateStr);
               if (existing) {
-                // mapArchiveToWorklog assigns a 1ms placeholder to tasks without tracked time;
-                // only count entries that are marked done or have real logged work time.
+                // Only count entries that are marked done or have tracked work time on this day,
+                // ignoring synthetic placeholder entries created by mapArchiveToWorklog.
                 const activeEntries = dayData.logEntries.filter(
-                  (entry) => entry.task.isDone || entry.timeSpent > 1,
+                  (entry) =>
+                    entry.task.isDone ||
+                    (entry.task.timeSpentOnDay?.[dayData.dateStr] ?? 0) > 0,
                 );
                 const taskCount = activeEntries.length;
                 const timeSpent = taskCount > 0 ? dayData.timeSpent : 0;
