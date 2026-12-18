@@ -496,11 +496,15 @@ PLAINSPACE_SMTP_FROM=noreply@example.com
   `FROM`) falls back to the matching `SMTP_*`. Use the `PLAINSPACE_` names to
   keep SuperSync a private install: any `SMTP_HOST` switches SuperSync to email
   sign-up. `PLAINSPACE_CONTACT_EMAIL` defaults to the sender address.
-- **Keys are generated on first start** into the `plainspace-secrets` volume:
-  the database password, the two keys that encrypt stored email addresses, and
-  the Web Push key pair. Losing this volume makes every stored address
-  unreadable; back it up with the others. If it is missing while Plainspace's
-  database exists, `plainspace-secrets` stops instead of generating new keys.
+- **Keys are generated on first start.** Plainspace creates the two keys that
+  encrypt stored email addresses and its Web Push key pair in the
+  `plainspace-keys` volume; its database password sits next to SuperSync's in
+  `db-secrets`. Losing `plainspace-keys` makes every stored address unreadable;
+  back up both volumes with the others. Missing settings stop
+  `docker compose up` with an explanation from the `secrets` service. If the
+  keys are missing while Plainspace's database exists, Plainspace refuses to
+  start and restarts until they are restored; the reason is in
+  `docker compose logs plainspace`.
 - **The app finds it.** SuperSync advertises `https://PLAINSPACE_DOMAIN` at
   `GET /api/server-info`, so an app syncing with this server signs in to this
   Plainspace instead of plainspace.org when the user starts collaborating.
@@ -511,7 +515,7 @@ PLAINSPACE_SMTP_FROM=noreply@example.com
 - **Own database and memory.** Plainspace gets its own PostgreSQL
   (`plainspace-postgres`, 192m, `PLAINSPACE_POSTGRES_MEM_LIMIT`); the app is
   limited to 512m (`PLAINSPACE_MEM_LIMIT`).
-- **A pinned image.** The file pins a tested Plainspace build, so `docker
+- **A pinned image.** The file pins a tested Plainspace release, so `docker
 compose pull` only updates Plainspace when this file does. `PLAINSPACE_IMAGE`
   overrides it.
 

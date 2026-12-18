@@ -28,7 +28,7 @@ compose() {
     ${PLAINSPACE_IMAGE:+PLAINSPACE_IMAGE="$PLAINSPACE_IMAGE"} \
     ${with_plainspace:+COMPOSE_PROFILES=plainspace PLAINSPACE_DOMAIN="$PLAINSPACE_DOMAIN"} \
     ${domain_only:+PLAINSPACE_DOMAIN="$PLAINSPACE_DOMAIN"} \
-    ${with_plainspace:+PLAINSPACE_SMTP_HOST=smtp.invalid PLAINSPACE_SMTP_FROM=noreply@example.com} \
+    ${smtp_on:+PLAINSPACE_SMTP_HOST=smtp.invalid PLAINSPACE_SMTP_FROM=noreply@example.com} \
     docker compose -p "$project" "$@")
 }
 
@@ -38,6 +38,8 @@ compose() {
 with_plainspace=
 # Set for the phase that forgets the profile.
 domain_only=
+# Plainspace's SMTP settings; cleared for the phase that forgets them.
+smtp_on=
 PLAINSPACE_DOMAIN=plainspace.example.com
 
 cleanup() {
@@ -49,6 +51,7 @@ cleanup() {
     echo "::endgroup::" >&2
   fi
   with_plainspace=1
+  smtp_on=1
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf "$work_dir"
   exit "$status"
@@ -189,8 +192,16 @@ grep -q 'Plainspace is not enabled' <<<"$(compose logs secrets 2>&1)" ||
   fail "secrets service did not explain the missing profile"
 domain_only=
 
-echo "==> Plainspace profile"
+echo "==> Plainspace profile without SMTP"
 with_plainspace=1
+if compose up -d --quiet-pull >/dev/null 2>&1; then
+  fail "stack started although Plainspace has no SMTP settings"
+fi
+grep -q 'Plainspace sends invitations and sign-in links by email' <<<"$(compose logs secrets 2>&1)" ||
+  fail "secrets service did not explain the missing SMTP settings"
+
+echo "==> Plainspace profile"
+smtp_on=1
 compose up -d --quiet-pull
 # The new PLAINSPACE_URL recreates supersync, so wait for both.
 wait_healthy supersync
@@ -201,33 +212,55 @@ server_info="$(curl -fsS --cacert "$ca_file" --noproxy '*' "https://localhost:$H
   fail "unexpected server-info: $server_info"
 compose exec -T caddy wget -qO- http://plainspace:3000/health >/dev/null ||
   fail "Caddy cannot reach Plainspace"
-# Keys reach the process only, never the container config.
-if docker inspect -f '{{json .Config.Env}}' "$(compose ps -q plainspace)" |
-  grep -qE 'EMAIL_ENC_KEY|VAPID_PRIVATE_KEY|DATABASE_URL'; then
+# Keys and the database password reach the process only, never the container
+# config: DATABASE_URL carries no password, PGPASSWORD_FILE only a path.
+ps_env="$(docker inspect -f '{{json .Config.Env}}' "$(compose ps -q plainspace)")"
+if grep -qE 'EMAIL_ENC_KEY=|VAPID_PRIVATE_KEY=|PGPASSWORD=|postgres://[^@/]*:' <<<"$ps_env"; then
   fail "a Plainspace secret is in the container config"
 fi
-compose exec -T plainspace sh -c 'test ! -r /run/plainspace-secrets/email-enc-key' ||
-  fail "the app user can read the master keys"
+# Each Plainspace container sees only its own copy of its own password.
+for svc in plainspace plainspace-postgres; do
+  compose exec -T "$svc" sh -c '! ls /run/supersync-secrets 2>/dev/null' ||
+    fail "$svc can see SuperSync's db-secrets volume"
+done
+compose exec -T plainspace sh -c 'test ! -r /run/plainspace-secrets/postgres/db-password' ||
+  fail "the Plainspace app can read its database server's copy"
+# Hashes only, as above.
 ps_keys() {
-  compose exec -T plainspace sh -c 'cat /run/plainspace-secrets/app/* | sha256sum' | cut -d' ' -f1
+  compose exec -T plainspace sh -c 'cat /keys/* /run/plainspace-secrets/app/db-password | sha256sum' |
+    cut -d' ' -f1
 }
 ps_first="$(ps_keys)"
+[ "$(compose exec -T plainspace sh -c 'ls /keys | wc -l' | tr -d ' ')" = 4 ] ||
+  fail "Plainspace did not generate its four keys"
 compose down >/dev/null
 compose up -d --quiet-pull
 wait_healthy plainspace
 [ "$(ps_keys)" = "$ps_first" ] || fail "Plainspace keys changed across down/up"
 
-echo "==> Lost plainspace-secrets volume with an initialized database"
+# A refusing service restarts in a loop, so `up -d` may still succeed: wait for
+# its explanation instead.
+wait_log() {
+  local service="$1" pattern="$2" logs
+  for _ in $(seq 1 30); do
+    logs="$(compose logs "$service" 2>&1)"
+    grep -q "$pattern" <<<"$logs" && return 0
+    sleep 2
+  done
+  fail "$service did not log: $pattern"
+}
+
+echo "==> Lost plainspace-keys volume with an initialized database"
 compose down >/dev/null
-docker volume rm "${project}_plainspace-secrets" >/dev/null
-if compose up -d --quiet-pull >/dev/null 2>&1; then
-  fail "Plainspace started although its keys were lost"
-fi
-ps_secrets_logs="$(compose logs plainspace-secrets 2>&1)"
-grep -q 'Restore the plainspace-secrets volume' <<<"$ps_secrets_logs" ||
-  fail "plainspace-secrets did not explain the lost keys"
+docker volume rm "${project}_plainspace-keys" >/dev/null
+compose up -d --quiet-pull >/dev/null 2>&1 || true
+wait_log plainspace 'Restore the keys from your backup'
+[ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -aq plainspace)")" != healthy ] ||
+  fail "Plainspace became healthy although its keys were lost"
+
 compose down >/dev/null
 with_plainspace=
+smtp_on=
 
 echo "==> Lost db-secrets volume with an initialized database"
 compose down >/dev/null
