@@ -168,9 +168,10 @@ const ensureDraft = async (page) => {
   return false;
 };
 
+// The row label itself is not clickable; each row has a link labelled
+// "<name> Status: - <state>" (observed 2026-12).
 const openModule = (page, name) =>
-  // hasText matches raw textContent, so allow template whitespace around the label.
-  page.locator('.module-name', { hasText: new RegExp(`^\\s*${name}\\s*$`) }).click();
+  page.locator(`a[aria-label^="${name} Status"]`).click();
 
 // Partner Center's Save normally returns to the overview; if it stays (e.g. a
 // validation error), fail naming the step instead of continuing on stale state.
