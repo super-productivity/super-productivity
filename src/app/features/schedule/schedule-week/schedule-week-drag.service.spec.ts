@@ -376,8 +376,26 @@ describe('ScheduleWeekDragService', () => {
         event: new MouseEvent('mousemove', { clientX: 50, clientY: 126 }),
       } as unknown as CdkDragStart<ScheduleEvent>);
 
+      // 30min block centred on the pointer: its top edge is 3 rows above y=126
       expect(source.element.nativeElement.style.opacity).toBe('0');
-      expect(service.dragPreviewStyle()).not.toBeNull();
+      expect(service.dragPreviewStyle()).toBe(
+        'grid-row: 124 / span 6; grid-column: 2 / span 1',
+      );
+      expect(service.dragPreviewContext()).toEqual({
+        kind: 'time',
+        timestamp: new Date(2026, 0, 5, 10, 15).getTime(),
+      });
+
+      // the first move event at the same pointer leaves the preview where it is
+      const startStyle = service.dragPreviewStyle();
+      const startContext = service.dragPreviewContext();
+      service.handleDragMoved({
+        source,
+        pointerPosition: { x: 50, y: 126 },
+      } as unknown as CdkDragMove<ScheduleEvent>);
+
+      expect(service.dragPreviewStyle()).toBe(startStyle);
+      expect(service.dragPreviewContext()).toEqual(startContext);
     });
 
     it('schedules a chip at the time it is dropped on', () => {
