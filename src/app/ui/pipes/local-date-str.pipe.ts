@@ -3,7 +3,7 @@ import { dateStrToUtcDate } from '../../util/date-str-to-utc-date';
 import { TranslateService } from '@ngx-translate/core';
 import { T } from 'src/app/t.const';
 import { isDBDateStr } from '../../util/get-db-date-str';
-import { formatMonthDay } from '../../util/format-month-day.util';
+import { formatMonthDay, formatMonthDayOrYear } from '../../util/format-month-day.util';
 import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
 import { DateService } from '../../core/date/date.service';
 
@@ -33,6 +33,11 @@ export class LocalDateStrPipe implements PipeTransform {
     const d = dateStrToUtcDate(value);
     // Use the configured locale if available, otherwise fall back to default
     const locale = this._dateTimeFormatService.currentLocale();
-    return formatMonthDay(d, locale);
+    // '' comes from views which don't want "Today"
+    if (!todayStr) {
+      return formatMonthDay(d, locale);
+    }
+
+    return formatMonthDayOrYear(d, locale, dateStrToUtcDate(todayStr));
   }
 }
