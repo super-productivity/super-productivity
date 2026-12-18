@@ -375,9 +375,9 @@
     "authorUrl": "https://github.com/mahdifn13",
     "id": "focus-stats",
     "release": {
-      "version": "1.14.2",
-      "downloadUrl": "https://github.com/mahdifn13/focus-stats/releases/download/v1.14.2/focus-stats-1_14_2.zip",
-      "sha256": "4ba3cef0f587884eae0357538d016f6700c7dfdad3aac673524eb80aa2fb4453"
+      "version": "1.14.3",
+      "downloadUrl": "https://github.com/mahdifn13/focus-stats/releases/download/v1.14.3/focus-stats-1_14_3.zip",
+      "sha256": "6f5bcfa6b3cc12443e81191a3d81715319769d6a93fec8ae3f367f8a3051182b"
     }
   }
 ]
