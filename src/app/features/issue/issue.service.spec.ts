@@ -946,7 +946,27 @@ describe('IssueService', () => {
 
       const addCall = taskServiceSpy.add.calls.mostRecent();
       const taskData = addCall.args[2] as Partial<Task>;
+      expect('dueDay' in taskData).toBe(true);
       expect(taskData.dueDay).toBeUndefined();
+    });
+
+    it('should preserve provider dueDay when isAddToBacklog=true', async () => {
+      setupForNewTask();
+      (service.ISSUE_SERVICE_MAP['JIRA'] as any).getAddTaskData = () => ({
+        title: 'Test Jira Issue',
+        dueDay: '2026-05-01',
+      });
+
+      await service.addTaskFromIssue({
+        issueDataReduced: jiraIssue as any,
+        issueProviderId: 'jira-provider-1',
+        issueProviderKey: 'JIRA',
+        isAddToBacklog: true,
+      });
+
+      const addCall = taskServiceSpy.add.calls.mostRecent();
+      const taskData = addCall.args[2] as Partial<Task>;
+      expect(taskData.dueDay).toBe('2026-05-01');
     });
 
     it('should set dueDay to today when isAddToBacklog is not set', async () => {
