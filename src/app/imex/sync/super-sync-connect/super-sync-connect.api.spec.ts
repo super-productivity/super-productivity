@@ -102,29 +102,62 @@ describe('SuperSync browser sign-in API', () => {
   });
 
   describe('fetchAdvertisedPlainspaceUrl', () => {
+    const NONE = { kind: 'none' } as const;
+    const UNREACHABLE = { kind: 'unreachable' } as const;
+
     it('returns the Plainspace server the SuperSync server advertises', async () => {
       fetchSpy.and.resolveTo(
         jsonResponse(200, { plainspaceUrl: 'https://team.example.com' }),
       );
-      expect(await fetchAdvertisedPlainspaceUrl(BASE)).toBe('https://team.example.com');
+      expect(await fetchAdvertisedPlainspaceUrl(BASE)).toEqual({
+        kind: 'advertised',
+        url: 'https://team.example.com',
+      });
       const [url, init] = fetchSpy.calls.mostRecent().args;
       expect(url).toBe(`${BASE}/api/server-info`);
       expect(init.method).toBe('GET');
     });
 
-    it('returns null when the server advertises none', async () => {
+    it('reports none when the server advertises none', async () => {
       fetchSpy.and.resolveTo(jsonResponse(200, { plainspaceUrl: null }));
-      expect(await fetchAdvertisedPlainspaceUrl(BASE)).toBeNull();
+      expect(await fetchAdvertisedPlainspaceUrl(BASE)).toEqual(NONE);
     });
 
-    it('returns null for a server without the endpoint', async () => {
+    it('reports none for an older server without the endpoint', async () => {
       fetchSpy.and.resolveTo(jsonResponse(404, { error: 'Not Found' }));
-      expect(await fetchAdvertisedPlainspaceUrl(BASE)).toBeNull();
+      expect(await fetchAdvertisedPlainspaceUrl(BASE)).toEqual(NONE);
     });
 
-    it('returns null when the server cannot be reached', async () => {
+    // A proxy in front of a stopped server answers 502/503, a rate limiter 429,
+    // a captive portal 403: none of that says whether a Plainspace runs there.
+    for (const status of [403, 408, 429, 500, 502, 503]) {
+      it(`reports unreachable for HTTP ${status}`, async () => {
+        fetchSpy.and.resolveTo(jsonResponse(status, {}));
+        expect(await fetchAdvertisedPlainspaceUrl(BASE)).toEqual(UNREACHABLE);
+      });
+    }
+
+    // Traefik answers a stopped container's route with a text 404.
+    it('reports unreachable for a 404 that is not the server answering', async () => {
+      fetchSpy.and.resolveTo(jsonResponse(404, '404 page not found'));
+      expect(await fetchAdvertisedPlainspaceUrl(BASE)).toEqual(UNREACHABLE);
+    });
+
+    it('reports unreachable for JSON that is not a server-info answer', async () => {
+      fetchSpy.and.resolveTo(jsonResponse(200, {}));
+      expect(await fetchAdvertisedPlainspaceUrl(BASE)).toEqual(UNREACHABLE);
+    });
+
+    it('reports unreachable for a page that is not the server answering', async () => {
+      fetchSpy.and.resolveTo(
+        new Response('<html>Sign in to the hotel Wi-Fi</html>', { status: 200 }),
+      );
+      expect(await fetchAdvertisedPlainspaceUrl(BASE)).toEqual(UNREACHABLE);
+    });
+
+    it('reports unreachable when the server cannot be reached', async () => {
       fetchSpy.and.rejectWith(new TypeError('Failed to fetch'));
-      expect(await fetchAdvertisedPlainspaceUrl(BASE)).toBeNull();
+      expect(await fetchAdvertisedPlainspaceUrl(BASE)).toEqual(UNREACHABLE);
     });
 
     for (const plainspaceUrl of [
@@ -143,7 +176,7 @@ describe('SuperSync browser sign-in API', () => {
     ]) {
       it(`ignores an advertised value that is no public https origin: ${plainspaceUrl}`, async () => {
         fetchSpy.and.resolveTo(jsonResponse(200, { plainspaceUrl }));
-        expect(await fetchAdvertisedPlainspaceUrl(BASE)).toBeNull();
+        expect(await fetchAdvertisedPlainspaceUrl(BASE)).toEqual(NONE);
       });
     }
 
@@ -151,14 +184,15 @@ describe('SuperSync browser sign-in API', () => {
       fetchSpy.and.resolveTo(
         jsonResponse(200, { plainspaceUrl: 'https://Team.Example.com:8443' }),
       );
-      expect(await fetchAdvertisedPlainspaceUrl(BASE)).toBe(
-        'https://team.example.com:8443',
-      );
+      expect(await fetchAdvertisedPlainspaceUrl(BASE)).toEqual({
+        kind: 'advertised',
+        url: 'https://team.example.com:8443',
+      });
     });
 
     it('does not ask a SuperSync server reached over plain http', async () => {
       // Anyone on the network path could rewrite the answer.
-      expect(await fetchAdvertisedPlainspaceUrl('http://192.168.1.5:1900')).toBeNull();
+      expect(await fetchAdvertisedPlainspaceUrl('http://192.168.1.5:1900')).toEqual(NONE);
       expect(fetchSpy).not.toHaveBeenCalled();
     });
   });

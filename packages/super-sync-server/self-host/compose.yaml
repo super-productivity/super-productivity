@@ -70,6 +70,19 @@ services:
     command:
       - |
         set -eu
+        # SuperSync advertises PLAINSPACE_DOMAIN to every app; without the
+        # profile nothing answers there and sign-ins fail. Checked here, not in
+        # tls-setup, so it also holds behind your own proxy.
+        if [ -n "$$PLAINSPACE_DOMAIN" ]; then
+        	# Compose trims spaces in the list ("a, plainspace" enables it).
+        	case ",$$(echo "$$COMPOSE_PROFILES" | tr -d ' ')," in
+        	*,plainspace,* | *,\*,*) ;;
+        	*)
+        		echo "ERROR: PLAINSPACE_DOMAIN is set but Plainspace is not enabled. Add COMPOSE_PROFILES=plainspace to .env (needed even with --profile plainspace), or clear PLAINSPACE_DOMAIN." >&2
+        		exit 1
+        		;;
+        	esac
+        fi
         umask 077
         master=/secrets/.db-password
         if [ ! -s "$$master" ]; then
@@ -90,6 +103,9 @@ services:
         install -o "$$pg_uid" -g "$$pg_uid" -m 0400 "$$master" /secrets/postgres/db-password
         install -d -o 1001 -g 1001 -m 0700 /secrets/supersync
         install -o 1001 -g 1001 -m 0400 "$$master" /secrets/supersync/db-password
+    environment:
+      - PLAINSPACE_DOMAIN=${PLAINSPACE_DOMAIN:-}
+      - COMPOSE_PROFILES=${COMPOSE_PROFILES:-}
     volumes:
       - db-secrets:/secrets
       - postgres-data:/var/lib/postgresql/data:ro
@@ -633,7 +649,10 @@ services:
   # copies only it can read. Runs on every `up` (idempotent) and exits.
   plainspace-secrets:
     profiles: ['plainspace']
-    image: ${PLAINSPACE_IMAGE:-ghcr.io/super-productivity/plainspace-app:latest}
+    # Pinned to a tested plainspace-app commit (it publishes no release tags).
+    # To update, pick a newer commit tag from its GHCR package, run
+    # smoke-test.sh, and change it here and in the plainspace service below.
+    image: ${PLAINSPACE_IMAGE:-ghcr.io/super-productivity/plainspace-app:483800309cf68a48387131334470fa612c8cee31}
     user: '0:0'
     entrypoint: ['/bin/sh', '-c']
     command:
@@ -744,7 +763,7 @@ services:
 
   plainspace:
     profiles: ['plainspace']
-    image: ${PLAINSPACE_IMAGE:-ghcr.io/super-productivity/plainspace-app:latest}
+    image: ${PLAINSPACE_IMAGE:-ghcr.io/super-productivity/plainspace-app:483800309cf68a48387131334470fa612c8cee31}
     restart: unless-stopped
     # Secrets go into the process environment only, never into the container
     # config (`docker inspect`). The image's entrypoint migrates, then serves.

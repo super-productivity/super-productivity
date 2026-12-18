@@ -27,6 +27,7 @@ compose() {
     SUPERSYNC_HTTP_PORT="$HTTP_PORT" SUPERSYNC_HTTPS_PORT="$HTTPS_PORT" \
     ${PLAINSPACE_IMAGE:+PLAINSPACE_IMAGE="$PLAINSPACE_IMAGE"} \
     ${with_plainspace:+COMPOSE_PROFILES=plainspace PLAINSPACE_DOMAIN="$PLAINSPACE_DOMAIN"} \
+    ${domain_only:+PLAINSPACE_DOMAIN="$PLAINSPACE_DOMAIN"} \
     ${with_plainspace:+PLAINSPACE_SMTP_HOST=smtp.invalid PLAINSPACE_SMTP_FROM=noreply@example.com} \
     docker compose -p "$project" "$@")
 }
@@ -35,6 +36,8 @@ compose() {
 # profile's containers and volumes. A public-looking name: Caddy's certificate
 # request for it fails in CI, which the phase does not depend on.
 with_plainspace=
+# Set for the phase that forgets the profile.
+domain_only=
 PLAINSPACE_DOMAIN=plainspace.example.com
 
 cleanup() {
@@ -176,6 +179,15 @@ compose up -d --quiet-pull
 wait_healthy
 check_health
 [ "$(fingerprint)" = "$first" ] || fail "secrets changed across down/up"
+
+echo "==> PLAINSPACE_DOMAIN without the plainspace profile"
+domain_only=1
+if compose up -d --quiet-pull >/dev/null 2>&1; then
+  fail "stack started although it would advertise a Plainspace that does not run"
+fi
+grep -q 'Plainspace is not enabled' <<<"$(compose logs secrets 2>&1)" ||
+  fail "secrets service did not explain the missing profile"
+domain_only=
 
 echo "==> Plainspace profile"
 with_plainspace=1

@@ -258,7 +258,7 @@ const HTTPS_ORIGIN = /^https:\/\/[^/?#\s@]+$/i;
  * literal, `localhost` or single-label intranet name. Returns the normalised
  * origin, or null.
  */
-const toPublicHttpsOrigin = (value: unknown): string | null => {
+export const toPublicHttpsOrigin = (value: unknown): string | null => {
   if (typeof value !== 'string' || !HTTPS_ORIGIN.test(value)) {
     return null;
   }
@@ -275,27 +275,45 @@ const toPublicHttpsOrigin = (value: unknown): string | null => {
 };
 
 /**
- * The Plainspace server that runs next to this SuperSync server (self-host
- * stack), or `null`: none advertised, an older server, or not reachable. Never
- * throws, since callers fall back to plainspace.org.
+ * What a SuperSync server says about a Plainspace next to it. `none` is a real
+ * answer (none runs there, or an older server); `unreachable` means we don't
+ * know, so the caller should not treat it as "use plainspace.org".
+ */
+export type AdvertisedPlainspace =
+  | { kind: 'advertised'; url: string }
+  | { kind: 'none' }
+  | { kind: 'unreachable' };
+
+/**
+ * Asks the SuperSync server which Plainspace runs next to it (self-host
+ * stack). Never throws.
  */
 export const fetchAdvertisedPlainspaceUrl = async (
   baseUrl: string,
-): Promise<string | null> => {
+): Promise<AdvertisedPlainspace> => {
   // Over plain http anyone on the network path could swap the answer.
   if (!baseUrl.startsWith('https://')) {
-    return null;
+    return { kind: 'none' };
   }
   try {
     const res = await requestJson(`${baseUrl}/api/server-info`);
-    return isOk(res.status)
-      ? toPublicHttpsOrigin(
-          (res.body as { plainspaceUrl?: unknown } | null)?.plainspaceUrl,
-        )
-      : null;
+    // Only SuperSync's own JSON counts as an answer: Fastify's JSON 404 from an
+    // older server without the endpoint, or the server-info reply, which
+    // always carries the key. Text 404s (Traefik with a stopped container),
+    // 5xx, rate limits and captive portals say nothing about Plainspace.
+    const body = res.body as Record<string, unknown> | null;
+    const isJson = typeof body === 'object' && body !== null;
+    if (res.status === 404 && isJson) {
+      return { kind: 'none' };
+    }
+    if (!isOk(res.status) || !isJson || !('plainspaceUrl' in body)) {
+      return { kind: 'unreachable' };
+    }
+    const url = toPublicHttpsOrigin(body.plainspaceUrl);
+    return url ? { kind: 'advertised', url } : { kind: 'none' };
   } catch (e) {
     // Expected for unreachable or offline servers; only the kind is logged.
     SyncLog.warn('SuperSync server info unavailable', (e as Error)?.name);
-    return null;
+    return { kind: 'unreachable' };
   }
 };

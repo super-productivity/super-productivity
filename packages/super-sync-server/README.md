@@ -504,11 +504,16 @@ PLAINSPACE_SMTP_FROM=noreply@example.com
 - **The app finds it.** SuperSync advertises `https://PLAINSPACE_DOMAIN` at
   `GET /api/server-info`, so an app syncing with this server signs in to this
   Plainspace instead of plainspace.org when the user starts collaborating.
-  The address is advertised whenever `PLAINSPACE_DOMAIN` is set, so to turn
-  Plainspace off, clear `PLAINSPACE_DOMAIN` too, not only `COMPOSE_PROFILES`.
+  If the server can't be reached, the app uses the Plainspace address it last
+  received from this server. The stack refuses to start when `PLAINSPACE_DOMAIN`
+  is set without `COMPOSE_PROFILES=plainspace` (even with `--profile`), so to
+  turn Plainspace off, clear both.
 - **Own database and memory.** Plainspace gets its own PostgreSQL
   (`plainspace-postgres`, 192m, `PLAINSPACE_POSTGRES_MEM_LIMIT`); the app is
-  limited to 512m (`PLAINSPACE_MEM_LIMIT`). `PLAINSPACE_IMAGE` pins a release.
+  limited to 512m (`PLAINSPACE_MEM_LIMIT`).
+- **A pinned image.** The file pins a tested Plainspace build, so `docker
+compose pull` only updates Plainspace when this file does. `PLAINSPACE_IMAGE`
+  overrides it.
 
 Behind your own reverse proxy, Plainspace listens on `127.0.0.1:3000`
 (`PLAINSPACE_BIND`, `PLAINSPACE_PORT`); proxy `PLAINSPACE_DOMAIN` to it.
