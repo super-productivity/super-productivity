@@ -359,9 +359,14 @@ finish-day-btn,
     stroke-dasharray: 0 5;
   }
 
-  .flag {
+  .flag,
+  .moon {
     fill: color-mix(in srgb, var(--color-warning) 22%, transparent);
     stroke: var(--color-warning);
+  }
+
+  .stars {
+    stroke: color-mix(in srgb, var(--color-warning) 70%, transparent);
   }
 
   h2 {
@@ -411,30 +416,6 @@ finish-day-btn,
 .no-tasks-illu-wrapper {
   position: relative;
   margin-bottom: var(--s4);
-
-  img {
-    width: 500px;
-    display: block;
-    margin: auto;
-    border-radius: 8px;
-    max-width: 100%;
-  }
-
-  .no-tasks-label {
-    font-size: 17px;
-    @include center;
-    text-align: center;
-    font-weight: 400;
-    color: var(--text-color);
-
-    @include darkTheme() {
-      color: var(--text-color-most-intense);
-      font-weight: 500;
-      text-shadow:
-        0 0 2px black,
-        0 0 5px black;
-    }
-  }
 }
 
 // Unified collapsible section styles
