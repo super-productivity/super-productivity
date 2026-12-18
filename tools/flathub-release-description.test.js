@@ -36,6 +36,61 @@ test('flattens desktop bullets round-robin across sections, skips mobile, stops 
   ]);
 });
 
+test('uses Highlights bullets in order and leaves the other sections out', () => {
+  const md = [
+    '## Highlights',
+    '- Gantt plugin',
+    '- Second curated',
+    '- Third curated',
+    '## Tasks',
+    '- t1',
+    '- t2',
+    '## Schedule & UI',
+    '- s1',
+    '## Integrations',
+    '- i1',
+    '## Fixes',
+    '- f1',
+    '## Performance',
+    '- p1',
+  ].join('\n');
+  assert.deepStrictEqual(extractItems(md), [
+    'Gantt plugin',
+    'Second curated',
+    'Third curated',
+  ]);
+});
+
+test('caps Highlights and still drops other-platform lines inside it', () => {
+  const md = [
+    '### Highlights',
+    '- h1',
+    '- h2 on Android',
+    '- h3',
+    '- h4',
+    '- h5',
+    '- h6',
+    '- h7',
+    '- h8',
+    '### Tasks',
+    '- t1',
+  ].join('\n');
+  assert.deepStrictEqual(extractItems(md), ['h1', 'h3', 'h4', 'h5', 'h6', 'h7']);
+  assert.deepStrictEqual(extractItems(md, { maxItems: 2 }), ['h1', 'h3']);
+});
+
+test('falls back to round-robin when Highlights has no desktop bullets', () => {
+  const md = [
+    '## Highlights',
+    '- Android only widget',
+    '### Tasks',
+    '- t1',
+    '### Sync',
+    '- y1',
+  ].join('\n');
+  assert.deepStrictEqual(extractItems(md), ['t1', 'y1']);
+});
+
 test('picks round-robin across long sections so later sections are not dropped', () => {
   const md = [
     '### Tasks',

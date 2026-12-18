@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Fill the <description> of a release in the Flathub metainfo from the
 // bullets of the GitHub release notes: desktop-only, flat, capped, no Contributors.
+// A Highlights section is used whole; notes without one are round-robin.
 //
 // Usage: node tools/flathub-release-description.js <metainfo.xml> <version> <notesFile>
 //   <version> must match the metainfo entry verbatim (e.g. "v20.2.0").
@@ -46,41 +47,12 @@ const dropExcludedSections = (markdown, patterns) => {
     .join('\n');
 };
 
-// Flat list of bullets up to the Contributors headings, without other-platform
-// lines, selected round-robin across sections up to `maxItems`.
-const extractItems = (
-  markdown,
-  { platformPatterns = EXCLUDED_PLATFORM_PATTERNS, maxItems = MAX_ITEMS } = {},
-) => {
-  const sections = [];
-  let current = [];
-  const kept = stripOtherPlatformLines(
-    dropExcludedSections(markdown, platformPatterns),
-    () => {},
-    platformPatterns,
-  );
-  for (const line of kept.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (/^#{1,6}\s/.test(trimmed)) {
-      if (/^#{1,6}\s.*contributors/i.test(trimmed)) {
-        break;
-      }
-      if (current.length > 0) {
-        sections.push(current);
-        current = [];
-      }
-      continue;
-    }
-    if (/^\s*[-*]\s+/.test(line) && !DOWNLOADS_NOTE_PATTERN.test(line)) {
-      const text = stripMarkdown(line.replace(/^\s*[-*]\s+/, ''));
-      if (text) {
-        current.push(text);
-      }
-    }
-  }
-  if (current.length > 0) {
-    sections.push(current);
-  }
+// A release that opens with a Highlights section already curates what to show.
+// Older notes have no such section: round-robin across the rest so one long
+// section cannot crowd out later ones.
+const HIGHLIGHTS_HEADING = /^#{1,6}\s+highlights\s*$/i;
+
+const takeRoundRobin = (sections, maxItems) => {
   const items = [];
   for (let round = 0; items.length < maxItems; round++) {
     let added = false;
@@ -95,6 +67,56 @@ const extractItems = (
     }
   }
   return items;
+};
+
+// Flat list of bullets up to the Contributors headings, without other-platform
+// lines, capped at `maxItems`.
+const extractItems = (
+  markdown,
+  { platformPatterns = EXCLUDED_PLATFORM_PATTERNS, maxItems = MAX_ITEMS } = {},
+) => {
+  const sections = [];
+  const highlights = [];
+  let current = [];
+  let inHighlights = false;
+  const flush = () => {
+    if (current.length === 0) {
+      return;
+    }
+    if (inHighlights) {
+      highlights.push(...current);
+    } else {
+      sections.push(current);
+    }
+    current = [];
+  };
+  const kept = stripOtherPlatformLines(
+    dropExcludedSections(markdown, platformPatterns),
+    () => {},
+    platformPatterns,
+  );
+  for (const line of kept.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (/^#{1,6}\s/.test(trimmed)) {
+      if (/^#{1,6}\s.*contributors/i.test(trimmed)) {
+        break;
+      }
+      flush();
+      inHighlights = HIGHLIGHTS_HEADING.test(trimmed);
+      continue;
+    }
+    if (/^\s*[-*]\s+/.test(line) && !DOWNLOADS_NOTE_PATTERN.test(line)) {
+      const text = stripMarkdown(line.replace(/^\s*[-*]\s+/, ''));
+      if (text) {
+        current.push(text);
+      }
+    }
+  }
+  flush();
+  if (highlights.length > 0) {
+    return highlights.slice(0, maxItems);
+  }
+  return takeRoundRobin(sections, maxItems);
 };
 
 const buildDescription = (items, indent) => {
