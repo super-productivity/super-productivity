@@ -49,7 +49,7 @@ export class ScheduleExternalDropDirective {
   constructor() {
     effect(() => {
       const isActive = this.isEnabled() && !!this._externalDragService.activeTask();
-      untracked(() => this._toggleTracking(isActive));
+      untracked(() => this._toggleTracking(isActive && this._isFromTaskPanel()));
     });
     // Fires before the source list ends its drag, while the task is still known.
     const pointerUpSub = this._dragDropRegistry.pointerUp.subscribe(() =>
@@ -59,6 +59,17 @@ export class ScheduleExternalDropDirective {
       pointerUpSub.unsubscribe();
       this._toggleTracking(false);
     });
+  }
+
+  // Only the task panel's drags are for this schedule. A drag in the phone's
+  // bottom sheet, say, has the sheet's own schedule to drop on; this one lies
+  // hidden under it. The dragged card itself is moved out to the body while
+  // dragged, so its placeholder tells where it came from.
+  private _isFromTaskPanel(): boolean {
+    return !!this._externalDragService
+      .activeDragRef()
+      ?.getPlaceholderElement()
+      ?.closest('schedule-task-panel');
   }
 
   private _toggleTracking(isEnable: boolean): void {
