@@ -1,10 +1,14 @@
 import {
+  AfterRenderRef,
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
   OnInit,
+  afterNextRender,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { FieldType } from '@ngx-formly/material';
 import { MaterialIconsLoaderService } from '../../../ui/material-icons-loader.service';
@@ -42,8 +46,14 @@ import { Log } from '../../../core/log';
 export class IconInputComponent extends FieldType<FormlyFieldConfig> implements OnInit {
   filteredIcons = signal<string[]>([]);
   isEmoji = signal(false);
+  isInputFocused = false;
   private readonly _destroyRef = inject(DestroyRef);
+  private readonly _injector = inject(Injector);
   private _iconLoader = inject(MaterialIconsLoaderService);
+  private readonly _autocompleteTrigger = viewChild(MatAutocompleteTrigger);
+  private _openPanelRef?: AfterRenderRef;
+  // Invalidates in-flight icon loads when the panel closes, Escape is pressed, or the field is destroyed
+  private _loadToken = 0;
   // Guards against duplicate processing when Windows emoji picker triggers multiple events
   private _lastSetValue: string | null = null;
 
@@ -55,6 +65,9 @@ export class IconInputComponent extends FieldType<FormlyFieldConfig> implements 
   }
 
   ngOnInit(): void {
+    this._destroyRef.onDestroy(() => {
+      this._invalidatePendingLoads();
+    });
     this.formControl.valueChanges
       .pipe(startWith(this.formControl.value), takeUntilDestroyed(this._destroyRef))
       .subscribe((val: string | null) => {
@@ -66,28 +79,93 @@ export class IconInputComponent extends FieldType<FormlyFieldConfig> implements 
     return i;
   }
 
-  async onFocus(): Promise<void> {
-    // Show initial icons when field is focused and no filter applied yet
+  async onInputClick(): Promise<void> {
+    const loadToken = this._loadToken;
+    // Show initial icons when the field is clicked and no filter applied yet
     if (this.filteredIcons().length === 0) {
       const currentValue = this.formControl.value || '';
 
       try {
         if (currentValue) {
           // If there's a current value, filter by it
+          // A click is a new user action, so ignore the last programmatic value guard
+          this._lastSetValue = null;
           await this.onInputValueChange(currentValue);
         } else {
           // Show first 50 icons when empty
           const icons = await this._iconLoader.loadIcons();
+          if (loadToken !== this._loadToken) {
+            return;
+          }
           this.filteredIcons.set(icons.slice(0, 50));
         }
       } catch (error) {
+        if (loadToken !== this._loadToken) {
+          return;
+        }
         Log.err('Failed to load material icons:', error);
         this.filteredIcons.set([]);
+        return;
       }
+      if (loadToken !== this._loadToken) {
+        return;
+      }
+    }
+    // Open after the new options are rendered, also when suggestions were loaded before
+    this._openPanelAfterRender();
+  }
+
+  onInputKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      this._invalidatePendingLoads();
+      return;
+    }
+    if (
+      event.key === 'ArrowDown' &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !this._autocompleteTrigger()?.panelOpen
+    ) {
+      void this.onInputClick();
     }
   }
 
+  onInputFocus(): void {
+    // Only track focus here; plain focus must not open the suggestions
+    this.isInputFocused = true;
+  }
+
+  onInputBlur(): void {
+    this.isInputFocused = false;
+  }
+
+  private _openPanelAfterRender(): void {
+    this._openPanelRef?.destroy();
+    this._openPanelRef = afterNextRender(
+      () => {
+        this._openPanelRef = undefined;
+        this._autocompleteTrigger()?.openPanel();
+      },
+      { injector: this._injector },
+    );
+  }
+
+  onPanelClosed(): void {
+    // Drop pending opens and results so closing the panel is not undone by a late load
+    this._invalidatePendingLoads();
+    // Clear the options so a later plain focus cannot reopen the panel on its own
+    this.filteredIcons.set([]);
+  }
+
+  private _invalidatePendingLoads(): void {
+    this._loadToken++;
+    this._openPanelRef?.destroy();
+    this._openPanelRef = undefined;
+  }
+
   async onInputValueChange(val: string): Promise<void> {
+    const loadToken = this._loadToken;
     // Skip if this is the value we just set programmatically (prevents double processing)
     if (val === this._lastSetValue) {
       this._lastSetValue = null;
@@ -96,11 +174,22 @@ export class IconInputComponent extends FieldType<FormlyFieldConfig> implements 
 
     try {
       const icons = await this._iconLoader.loadIcons();
+      if (loadToken !== this._loadToken) {
+        return;
+      }
+      // The option selection can arrive before the icon list finishes loading
+      if (val === this._lastSetValue) {
+        this._lastSetValue = null;
+        return;
+      }
       const arr = icons.filter(
         (icoStr) => icoStr && icoStr.toLowerCase().includes(val.toLowerCase()),
       );
       arr.length = Math.min(150, arr.length);
       this.filteredIcons.set(arr);
+      if (this.isInputFocused) {
+        this._openPanelAfterRender();
+      }
 
       const hasEmoji = containsEmoji(val);
 
@@ -124,6 +213,9 @@ export class IconInputComponent extends FieldType<FormlyFieldConfig> implements 
         this.isEmoji.set(false);
       }
     } catch (error) {
+      if (loadToken !== this._loadToken) {
+        return;
+      }
       Log.err('Failed to filter icons:', error);
       this.filteredIcons.set([]);
     }
