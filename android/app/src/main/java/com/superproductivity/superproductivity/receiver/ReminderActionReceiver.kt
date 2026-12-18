@@ -22,6 +22,8 @@ class ReminderActionReceiver : BroadcastReceiver() {
         const val ACTION_SNOOZE = "com.superproductivity.REMINDER_SNOOZE"
         const val ACTION_SNOOZE_1H = "com.superproductivity.REMINDER_SNOOZE_1H"
         const val ACTION_DONE = "com.superproductivity.REMINDER_DONE"
+        /** Ring cap of an alarm-style reminder reached; carries only the notification id. */
+        const val ACTION_SILENCE = "com.superproductivity.REMINDER_SILENCE"
         const val EXTRA_NOTIFICATION_ID = "notification_id"
         const val EXTRA_REMINDER_ID = "reminder_id"
         const val EXTRA_RELATED_ID = "related_id"
@@ -36,6 +38,10 @@ class ReminderActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, -1)
+        if (intent.action == ACTION_SILENCE) {
+            if (notificationId != -1) ReminderNotificationHelper.silenceAfterRingCap(context, notificationId)
+            return
+        }
         val reminderId = intent.getStringExtra(EXTRA_REMINDER_ID) ?: return
         val relatedId = intent.getStringExtra(EXTRA_RELATED_ID) ?: return
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "Reminder"
