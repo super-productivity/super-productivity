@@ -232,7 +232,7 @@ describe('HabitTrackerComponent', () => {
       expect(cells[cells.length - 1].classList).toContain('level-4');
     });
 
-    it('marks missed daily goals and shows the live goal status on inspection', () => {
+    it('marks missed countdown goals and shows the live goal status on inspection', () => {
       const translate = TestBed.inject(TranslateService);
       translate.setTranslation('en', {
         HEATMAP: {
@@ -245,6 +245,7 @@ describe('HabitTrackerComponent', () => {
       translate.use('en');
       const counter = {
         ...mockCounter,
+        type: SimpleCounterType.RepeatedCountdownReminder,
         streakMinValue: 4,
         countOnDay: {
           ['2026-04-27']: 5,
@@ -290,6 +291,40 @@ describe('HabitTrackerComponent', () => {
       expect(today.getAttribute('aria-label')).toContain('4 / 4 · Goal reached');
     });
 
+    it('shows click counter and stopwatch goal status without corner dots', () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('en', {
+        HEATMAP: { GOAL_NOT_REACHED: 'Goal not reached' },
+      });
+      translate.use('en');
+      const click = {
+        ...mockCounter,
+        streakMinValue: 4,
+        countOnDay: { ['2026-05-11']: 2 },
+      };
+      const stopwatch = {
+        ...mockCounter,
+        id: 'c2',
+        type: SimpleCounterType.StopWatch,
+        streakMinValue: 60000,
+        countOnDay: { ['2026-05-11']: 30000 },
+      };
+      const host = show(click);
+      fixture.componentRef.setInput('simpleCounters', [click, stopwatch]);
+      fixture.detectChanges();
+
+      expect(host.querySelector('.goal-missed')).toBeNull();
+      const heatmaps = host.querySelectorAll('heatmap');
+      const clickDays = heatmaps[0].querySelectorAll('.day');
+      const stopwatchDays = heatmaps[1].querySelectorAll('.day');
+      expect(clickDays[clickDays.length - 8].getAttribute('aria-label')).toContain(
+        '2 / 4 · Goal not reached',
+      );
+      expect(
+        stopwatchDays[stopwatchDays.length - 8].getAttribute('aria-label'),
+      ).toContain('30s / 1m · Goal not reached');
+    });
+
     it('credits only elapsed clean avoid days starting with the first entry', () => {
       show({
         streakDirection: 'avoid',
@@ -322,8 +357,9 @@ describe('HabitTrackerComponent', () => {
       expect(updated.at(-1)?.dateStr).toBe('2026-05-19');
     });
 
-    it('marks an avoid goal as missed as soon as the daily limit is reached', () => {
+    it('marks an avoid countdown goal as missed as soon as the daily limit is reached', () => {
       const host = show({
+        type: SimpleCounterType.RepeatedCountdownReminder,
         streakDirection: 'avoid',
         streakMinValue: 2,
         countOnDay: { ['2026-05-18']: 2 },

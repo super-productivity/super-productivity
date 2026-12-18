@@ -36,8 +36,8 @@ An outlined square marks a day outside the schedule.
 - For an avoid habit, the darkest shade marks a finished day below the limit.
   Start with the first recorded day. Earlier days appear as outlines.
 
-A corner dot marks a daily goal that was missed, starting with the first recorded day.
+For repeated countdown habits, a corner dot marks a daily goal that was missed, starting with the first recorded day.
 Inspect a square to see the recorded value, the goal or limit, and whether it was reached.
-Today's unfinished goal shows as in progress until the day ends. If you reach an avoid habit's limit, the dot appears immediately.
+Today's unfinished goal shows as in progress until the day ends. Reaching an avoid habit's limit marks the goal as missed immediately.
 
 To edit a value, return to **Weekly** and go to the week you want.

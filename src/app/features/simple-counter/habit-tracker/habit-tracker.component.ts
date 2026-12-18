@@ -123,6 +123,7 @@ export class HabitTrackerComponent {
     return this.simpleCounters().map((counter) => ({
       id: counter.id,
       title: counter.title,
+      showMissedGoalMarkers: counter.type === SimpleCounterType.RepeatedCountdownReminder,
       data: { weeks: this._historyWeeks(counter, dates, leadingDays), monthLabels },
     }));
   });
