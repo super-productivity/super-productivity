@@ -448,6 +448,30 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         );
       });
 
+      it('should leave the estimate of a block cut off at midnight when shrunk', () => {
+        placeOnGrid();
+        const store = TestBed.inject(MockStore);
+        spyOn(store, 'dispatch');
+        const handle = getHandle();
+        // the first 4 minutes of a 30-minute task starting at 23:56
+        fixture.componentRef.setInput('event', {
+          ...makeTaskScheduleEvent(),
+          startHours: 1436 / 60,
+          timeLeftInHours: 4 / 60,
+          data: { id: 'task-1', title: 'Task', timeEstimate: 30 * 60000 },
+        });
+        fixture.detectChanges();
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
+        );
+
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: -500 }));
+        expect(component.resizeLabel()).toContain('(4m)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(store.dispatch).not.toHaveBeenCalled();
+      });
+
       it('should drop document listeners once the gesture ends', () => {
         placeOnGrid();
         mouseDownOnHandle(100);

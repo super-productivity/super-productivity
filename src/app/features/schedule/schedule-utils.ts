@@ -106,9 +106,10 @@ export const getSnappedDragTopRow = (
 
 /**
  * Where a block's end lands while its bottom edge is dragged: on a
- * quarter-hour line, at most midnight, and at least the first line that leaves
- * the block SCHEDULE_MIN_RESIZE_MINUTES long. Just before midnight, where no
- * such line is left, the block keeps that length.
+ * quarter-hour line, at least the first one that leaves the block
+ * SCHEDULE_MIN_RESIZE_MINUTES long, and at most midnight. A block starting in
+ * the last minutes of the day can end no earlier than midnight, where its
+ * first segment already ends.
  * @param startMinutes - Minute of the day the block starts at
  * @param draggedEndMinutes - Minute of the day under the dragged edge
  */
@@ -119,11 +120,6 @@ export const getSnappedResizeEndMinutes = (
   const snappedEnd =
     Math.round(draggedEndMinutes / SCHEDULE_SNAP_MINUTES) * SCHEDULE_SNAP_MINUTES;
   const shortestEnd = startMinutes + SCHEDULE_MIN_RESIZE_MINUTES;
-  const firstLineAfterShortestEnd =
-    Math.ceil(shortestEnd / SCHEDULE_SNAP_MINUTES) * SCHEDULE_SNAP_MINUTES;
-  const minEnd = Math.min(
-    firstLineAfterShortestEnd,
-    Math.max(MINUTES_PER_DAY, shortestEnd),
-  );
-  return Math.min(Math.max(snappedEnd, minEnd), Math.max(MINUTES_PER_DAY, minEnd));
+  const minEnd = Math.ceil(shortestEnd / SCHEDULE_SNAP_MINUTES) * SCHEDULE_SNAP_MINUTES;
+  return Math.min(Math.max(snappedEnd, minEnd), MINUTES_PER_DAY);
 };
