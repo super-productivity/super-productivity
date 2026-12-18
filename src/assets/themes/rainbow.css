@@ -352,8 +352,12 @@ body.isDarkTheme a[href]:hover {
  * see styling-guide). The host only carries border + box-shadow (safe).
  * ===================================================================*/
 body.isDarkTheme magic-side-nav {
-  border-right: 1px solid color-mix(in srgb, var(--neon-violet) 40%, transparent);
+  border-inline-end: 1px solid color-mix(in srgb, var(--neon-violet) 40%, transparent);
   box-shadow: 2px 0 34px color-mix(in srgb, var(--neon-violet) 26%, transparent);
+}
+
+body.isDarkTheme [dir='rtl'] magic-side-nav {
+  box-shadow: -2px 0 34px color-mix(in srgb, var(--neon-violet) 26%, transparent);
 }
 
 body.isDarkTheme magic-side-nav .nav-sidenav {
@@ -456,10 +460,17 @@ body.isDarkTheme add-task-bar.global .add-task-container {
  * RIGHT PANEL — frosted glass with a violet glow edge
  * ===================================================================*/
 body.isDarkTheme right-panel .side {
-  border-left: 1px solid color-mix(in srgb, var(--neon-violet) 45%, transparent) !important;
+  border-inline-start: 1px solid color-mix(in srgb, var(--neon-violet) 45%, transparent) !important;
   box-shadow:
     -16px 0 48px rgba(0, 0, 0, 0.45),
     -1px 0 30px color-mix(in srgb, var(--neon-violet) 30%, transparent);
+}
+
+/* RTL mirrors the panel to the inline-end (left) side of the content. */
+body.isDarkTheme [dir='rtl'] right-panel .side {
+  box-shadow:
+    16px 0 48px rgba(0, 0, 0, 0.45),
+    1px 0 30px color-mix(in srgb, var(--neon-violet) 30%, transparent);
 }
 
 /* Frost on .side-inner, not .side, which would otherwise become a stacking

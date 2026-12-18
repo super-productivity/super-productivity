@@ -19,10 +19,12 @@ import { NavActionItem, NavConfig, NavItem, NavPluginItem } from './magic-side-n
 import { NavItemComponent } from './nav-item/nav-item.component';
 import { NavMatMenuComponent } from './nav-mat-menu/nav-mat-menu.component';
 import { HISTORY_STATE } from '../../app.constants';
+import { LanguageService } from '../../core/language/language.service';
 
 describe('MagicSideNavComponent', () => {
   let fixture: ComponentFixture<MagicSideNavComponent>;
   let isXs: ReturnType<typeof signal<boolean>>;
+  let isRtl: ReturnType<typeof signal<boolean>>;
   let isMobileSideNavOpen: ReturnType<typeof signal<boolean>>;
   let focusSideNavTrigger: ReturnType<typeof signal<number>>;
   let toggleSideNavModeTrigger: ReturnType<typeof signal<number>>;
@@ -54,6 +56,7 @@ describe('MagicSideNavComponent', () => {
       currentNavigation: jasmine.createSpy('currentNavigation').and.returnValue(null),
     };
     isXs = signal(false);
+    isRtl = signal(false);
     isMobileSideNavOpen = signal(false);
     focusSideNavTrigger = signal(0);
     toggleSideNavModeTrigger = signal(0);
@@ -100,8 +103,10 @@ describe('MagicSideNavComponent', () => {
             focusSideNavTrigger,
             toggleSideNavModeTrigger,
             isMobileSideNavOpen,
+            isPanelResizing: signal(false),
           },
         },
+        { provide: LanguageService, useValue: { isLangRTL: isRtl } },
         {
           provide: TaskService,
           useValue: {
@@ -642,6 +647,32 @@ describe('MagicSideNavComponent', () => {
         '/search',
         '/config',
       ]);
+    });
+  });
+
+  describe('resize drag direction', () => {
+    const drag = (fromX: number, toX: number): number => {
+      navConfigServiceMock.navConfig.set({ ...navConfig, resizable: true });
+      fixture = TestBed.createComponent(MagicSideNavComponent);
+      fixture.detectChanges();
+      const component = fixture.componentInstance;
+      const startWidth = component.currentWidth();
+      component.onResizeStart(new MouseEvent('mousedown', { clientX: fromX }));
+      try {
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: toX }));
+        return component.currentWidth() - startWidth;
+      } finally {
+        document.dispatchEvent(new MouseEvent('mouseup'));
+      }
+    };
+
+    it('widens when dragged right in LTR', () => {
+      expect(drag(300, 340)).toBe(40);
+    });
+
+    it('widens when dragged left in RTL', () => {
+      isRtl.set(true);
+      expect(drag(300, 260)).toBe(40);
     });
   });
 

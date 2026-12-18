@@ -21,7 +21,7 @@
   }
 
   .collapsible-expand-icon {
-    margin-right: var(--s);
+    margin-inline-end: var(--s);
     // --transition-standard already embeds `all`; do not prefix a property
     transition: var(--transition-standard);
 

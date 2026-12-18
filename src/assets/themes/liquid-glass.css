@@ -607,11 +607,13 @@ magic-side-nav *::-webkit-scrollbar {
 
 /* The host (magic-side-nav) provides the float inset margin
  * but stays free of overflow:hidden so the resize-handle
- * (positioned at right: -2px) renders at full 4px width.
+ * (positioned on the inline-end edge) renders at full 4px width.
  * The visible bar is the inner .nav-sidenav, which gets the
- * rounded corners + shadow + overflow clipping directly. */
+ * rounded corners + shadow + overflow clipping directly.
+ * Inset on the inline-start side only: left in LTR, right in RTL. */
 magic-side-nav {
-  margin: 8px 0 8px 8px;
+  margin-block: 8px;
+  margin-inline: 8px 0;
   position: relative;
   isolation: isolate;
   /* Corner radius of the panel, published for the resize indicator so
@@ -694,9 +696,9 @@ magic-side-nav .mode-toggle {
 /* On macOS Electron we've moved the panel itself below the
  * title bar via the host padding, so the inner mac-title-bar
  * padding the component adds to the toggle's `top` would push
- * it down twice. Match the existing `right: 8px` so the button
- * sits equidistant from the top and right corners of the panel,
- * and trim the nav-list padding so items don't fall too far. */
+ * it down twice. Keep the component's 8px inline-end inset so the
+ * button sits equidistant from the panel's top and content-facing
+ * corner, and trim the nav-list padding so items don't fall too far. */
 body.isMac.isElectron magic-side-nav .mode-toggle {
   top: 8px !important;
 }

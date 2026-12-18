@@ -71,7 +71,7 @@
 
 .additional-btns {
   display: flex;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .additional-btn {
@@ -80,7 +80,7 @@
   height: 32px !important;
   min-width: 32px !important;
   padding: var(--s-half) !important;
-  margin-left: var(--s);
+  margin-inline-start: var(--s);
   color: var(--sidenav-text-secondary);
   background: transparent;
   border: none;
@@ -129,7 +129,7 @@
   &::before {
     content: '';
     position: absolute;
-    left: -4px;
+    inset-inline-start: -4px;
     top: -3px;
     width: 8px;
     height: 8px;
@@ -149,7 +149,7 @@
   justify-content: center;
   font-size: 18px;
   line-height: 1;
-  margin-right: var(--s-half);
+  margin-inline-end: var(--s-half);
   color: var(--c-primary);
 
   &.nav-icon-emoji {
@@ -232,7 +232,7 @@
   --sidenav-text: var(--sidenav-text-secondary);
   // Not a tree row, so it takes the top-level rows' indent itself and moves
   // with them when the panel collapses (see `.item` in tree-dnd).
-  transition: padding-left
+  transition: padding-inline-start
     var(--sidenav-transition-duration, var(--transition-duration-m))
     var(--sidenav-transition-timing, var(--ani-standard-timing));
 }
@@ -253,10 +253,10 @@
 // Applies a small offset to each nested nav-list level
 :host-context(.nav-child-item) {
   .g-multi-btn-wrapper {
-    padding-left: var(--s);
+    padding-inline-start: var(--s);
   }
   .nav-children {
-    margin-left: var(--s);
+    margin-inline-start: var(--s);
   }
 }
 
