@@ -84,6 +84,10 @@ test.describe('Schedule day panel: dragging a task in from a list', () => {
     page,
     workViewPage,
   }) => {
+    // The panel opens at the current time: at 10:00, hours lie below it.
+    // Install the clock before app timers exist.
+    await page.goto('about:blank');
+    await page.clock.setSystemTime(new Date('2026-06-15T10:00:00'));
     const { task, panel } = await openPanelWithTask(page, workViewPage);
     const grid = page.locator('schedule-day-panel .grid-container');
     const taskBox = (await task.boundingBox())!;
