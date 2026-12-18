@@ -27,6 +27,8 @@ import { GlobalTrackingIntervalService } from '../../../core/global-tracking-int
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { ProjectService } from '../../project/project.service';
 import { TaskMoveToProjectService } from '../task-move-to-project.service';
+import { provideEmptyNestedTaskService } from '../nested-task.test-helper';
+import { NestedTaskService } from '../nested-task.service';
 
 // The project row's services pull in the whole store; no spec here moves a task.
 const PROJECT_ROW_PROVIDERS = [
@@ -76,7 +78,14 @@ describe('TaskDetailPanelComponent', () => {
     ]);
     mockTaskService = jasmine.createSpyObj(
       'TaskService',
-      ['update', 'setSelectedId', 'focusTaskIfPossible', 'addSubTaskTo'],
+      [
+        'update',
+        'setSelectedId',
+        'focusTaskIfPossible',
+        'addSubTaskTo',
+        'getByIdWithSubTaskData$',
+        'setSelectedIdToParentAndSwitchContextIfNecessary',
+      ],
       {
         taskDetailPanelTargetPanel$: of(null),
         selectedTaskId: jasmine.createSpy().and.returnValue(null),
@@ -128,6 +137,7 @@ describe('TaskDetailPanelComponent', () => {
       imports: [TaskDetailPanelComponent, NoopAnimationsModule, MarkdownModule.forRoot()],
       schemas: [NO_ERRORS_SCHEMA],
       providers: [
+        provideEmptyNestedTaskService(),
         provideTranslateService(),
         { provide: ClipboardImageService, useValue: mockClipboardImageService },
         { provide: TaskAttachmentService, useValue: mockAttachmentService },
@@ -761,6 +771,51 @@ describe('TaskDetailPanelComponent', () => {
     });
   });
 
+  describe('parent row of a sub-subtask', () => {
+    beforeEach(() => {
+      const nested = TestBed.inject(NestedTaskService);
+      (nested.targetById as WritableSignal<Record<string, string | undefined>>).set({
+        G: 'M',
+      });
+      mockTaskService.getByIdWithSubTaskData$.and.callFake((id: string) =>
+        of({ ...MOCK_TASK, id, title: id === 'M' ? 'Middle' : 'Root' }),
+      );
+      mockTaskService.setSelectedIdToParentAndSwitchContextIfNecessary.and.resolveTo();
+    });
+
+    it('names the middle task as parent', async () => {
+      componentRef.setInput('task', { ...MOCK_TASK, id: 'G', parentId: 'R' });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.textContent).toContain('Middle');
+      expect(fixture.nativeElement.textContent).not.toContain('Root');
+    });
+
+    it('opens the middle task after switching to the stored parent context', async () => {
+      componentRef.setInput('task', { ...MOCK_TASK, id: 'G', parentId: 'R' });
+
+      await component.openParent();
+
+      expect(
+        mockTaskService.setSelectedIdToParentAndSwitchContextIfNecessary,
+      ).toHaveBeenCalledBefore(mockTaskService.setSelectedId);
+      expect(mockTaskService.setSelectedId).toHaveBeenCalledWith('M');
+    });
+
+    it('opens only the stored parent for a plain subtask', async () => {
+      componentRef.setInput('task', { ...MOCK_TASK, id: 'S', parentId: 'R' });
+
+      await component.openParent();
+
+      expect(
+        mockTaskService.setSelectedIdToParentAndSwitchContextIfNecessary,
+      ).toHaveBeenCalledWith(jasmine.objectContaining({ id: 'S' }));
+      expect(mockTaskService.setSelectedId).not.toHaveBeenCalled();
+    });
+  });
+
   describe('title editor sizing (#9641)', () => {
     // task-title sizes its edit box from an invisible .height-measure span and
     // overlays an absolutely positioned, overflow:hidden textarea on it. If the
@@ -859,6 +914,7 @@ describe('TaskDetailPanelComponent stale-focus guard', () => {
     await TestBed.configureTestingModule({
       imports: [TaskDetailPanelComponent],
       providers: [
+        provideEmptyNestedTaskService(),
         {
           provide: TaskService,
           useValue: {
@@ -1130,6 +1186,7 @@ describe('TaskDetailPanelComponent notes target does not auto-edit', () => {
     await TestBed.configureTestingModule({
       imports: [TaskDetailPanelComponent],
       providers: [
+        provideEmptyNestedTaskService(),
         {
           provide: TaskService,
           useValue: {
@@ -1232,6 +1289,7 @@ describe('TaskDetailPanelComponent add sub-task', () => {
     await TestBed.configureTestingModule({
       imports: [TaskDetailPanelComponent],
       providers: [
+        provideEmptyNestedTaskService(),
         {
           provide: TaskService,
           useValue: {

@@ -64,6 +64,7 @@ import { getEndOfTodayTime } from '../tasks/util/later-today-window';
 import { CollapsibleComponent } from '../../ui/collapsible/collapsible.component';
 import { MsToStringPipe } from '../../ui/duration/ms-to-string.pipe';
 import { ScheduledDateGroupPipe } from '../../ui/pipes/scheduled-date-group.pipe';
+import { provideEmptyNestedTaskService } from '../tasks/nested-task.test-helper';
 
 /** `listmodelid` of every task-list created while rendering the real template. */
 const createdTaskListIds: (string | null)[] = [];
@@ -169,6 +170,7 @@ const configureWorkViewTestBed = (
       provideTranslateService(),
       provideNoopAnimations(),
       provideMockStore({ initialState: {} }),
+      provideEmptyNestedTaskService(),
       {
         provide: OnboardingHintService,
         useValue: {

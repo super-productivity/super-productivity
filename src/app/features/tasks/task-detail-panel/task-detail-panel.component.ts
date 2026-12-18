@@ -17,10 +17,12 @@ import {
 } from '@angular/core';
 import {
   HideSubTasksMode,
+  Task,
   TaskDetailTargetPanel,
   TaskPriority,
   TaskWithSubTasks,
 } from '../task.model';
+import { NestedTaskService } from '../nested-task.service';
 import { IssueService } from '../../issue/issue.service';
 import { TaskAttachmentService } from '../task-attachment/task-attachment.service';
 import { of } from 'rxjs';
@@ -207,6 +209,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   private _dateService = inject(DateService);
   private _projectService = inject(ProjectService);
   private _taskMoveToProjectService = inject(TaskMoveToProjectService);
+  private _nestedTaskService = inject(NestedTaskService);
   readonly projectFolderMap = inject(MenuTreeService).projectFolderMap;
 
   // Exposed so the template can pass the reactive locale to the now-pure
@@ -287,10 +290,14 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     }
   }
 
+  // A sub-subtask shows its middle task as parent, matching where its row sits.
+  readonly displayParentId = computed(
+    () => this._nestedTaskService.targetById()[this.task().id] ?? this.task().parentId,
+  );
+
   // Parent task data
   parentTaskData = toSignal(
-    this._task$.pipe(
-      map((task) => task.parentId),
+    toObservable(this.displayParentId).pipe(
       distinctUntilChanged(),
       switchMap((parentId) =>
         parentId ? this.taskService.getByIdWithSubTaskData$(parentId) : of(null),
@@ -415,8 +422,20 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   });
 
   readonly subtasksExpanded = signal(false);
+
+  // A middle task (a subtask other subtasks show under) lists its display-only
+  // nested children here. Never dispatched: actions keep using `task()`.
+  readonly isNestedParent = computed(
+    () =>
+      !!this.task().parentId && !!this._nestedTaskService.childrenById()[this.task().id],
+  );
+  readonly childTasks = computed<readonly Task[]>(() =>
+    this.isNestedParent()
+      ? this._nestedTaskService.childrenById()[this.task().id]
+      : this.task().subTasks || [],
+  );
   readonly isSubtaskListCollapsed = computed(
-    () => !!this.task().subTasks?.length && !this.subtasksExpanded(),
+    () => !!this.childTasks().length && !this.subtasksExpanded(),
   );
 
   // Task-based computed signals
@@ -462,9 +481,10 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   // Template helper computed signals
   isShowSubTasksPanel = computed(() => {
     const task = this.task();
-    return task && !task.parentId;
+    return task && (!task.parentId || this.isNestedParent());
   });
 
+  // A middle task keeps its own estimate editable here: it stays trackable.
   showTimeEstimate = computed(() => !this.task().subTasks?.length);
 
   hasTimeData = computed(() => !!(this.task().timeSpent || this.task().timeEstimate));
@@ -916,6 +936,17 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       window.setTimeout(() => {
         this.taskService.focusTaskIfPossible(this.task().id);
       });
+    }
+  }
+
+  async openParent(): Promise<void> {
+    // Read before switching: selecting the stored parent replaces this panel's task.
+    const middleId = this._nestedTaskService.targetById()[this.task().id];
+    await this.taskService.setSelectedIdToParentAndSwitchContextIfNecessary(this.task());
+    // The middle task lives in the stored parent's context, so the switch above
+    // already brought its row into view.
+    if (middleId) {
+      this.taskService.setSelectedId(middleId);
     }
   }
 

@@ -32,6 +32,7 @@ import { TaskService } from '../task.service';
 import { TaskSchedulingService } from '../task-scheduling.service';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { TaskComponent } from './task.component';
+import { NestedTaskService } from '../nested-task.service';
 import { SnackService } from '../../../core/snack/snack.service';
 import { TranslateService } from '@ngx-translate/core';
 import { LocaleDatePipe } from '../../../ui/pipes/locale-date.pipe';
@@ -49,6 +50,7 @@ describe('TaskComponent shortcut handling', () => {
   let addSubtaskInputServiceSpy: jasmine.SpyObj<AddSubtaskInputService>;
   let storeSpy: jasmine.SpyObj<Store>;
   let activeWorkContext$: BehaviorSubject<{ isEnableBacklog: boolean }>;
+  const nestedChildrenById = signal<Record<string, TaskWithSubTasks[]>>({});
 
   const createSubTask = (title: string): TaskWithSubTasks =>
     ({
@@ -80,6 +82,7 @@ describe('TaskComponent shortcut handling', () => {
     activeWorkContext$ = new BehaviorSubject<{ isEnableBacklog: boolean }>({
       isEnableBacklog: true,
     });
+    nestedChildrenById.set({});
     taskServiceSpy = jasmine.createSpyObj<TaskService>(
       'TaskService',
       [
@@ -184,6 +187,10 @@ describe('TaskComponent shortcut handling', () => {
           ]),
         },
         { provide: Store, useValue: storeSpy },
+        {
+          provide: NestedTaskService,
+          useValue: { childrenById: nestedChildrenById, targetById: signal({}) },
+        },
         {
           provide: SnackService,
           useValue: jasmine.createSpyObj('SnackService', ['open']),
@@ -1137,6 +1144,64 @@ describe('TaskComponent shortcut handling', () => {
       expect(inView.viewTagsToHide()).toEqual(['required']);
       destroy();
       expect(component.viewTagsToHide()).toBeUndefined();
+    });
+  });
+
+  describe('middle task (display-only nested children)', () => {
+    const MIN = 60 * 1000;
+    const nestedChild: TaskWithSubTasks = {
+      ...DEFAULT_TASK,
+      projectId: 'p1',
+      id: 'nested-1',
+      parentId: 'parent-1',
+      nestedUnderId: 'sub-1',
+      timeEstimate: 30 * MIN,
+      timeSpent: 0,
+      subTasks: [],
+      subTaskIds: [],
+    };
+
+    const setMiddleTask = (changes: Partial<TaskWithSubTasks> = {}): TaskWithSubTasks => {
+      const middle = { ...createSubTask('Middle'), ...changes };
+      nestedChildrenById.set({ [middle.id]: [nestedChild] });
+      fixture.componentRef.setInput('task', middle);
+      return middle;
+    };
+
+    it('renders its nested children and counts as a parent', () => {
+      const middle = setMiddleTask();
+
+      expect(component.childTasks()).toEqual([nestedChild]);
+      expect(component.hasChildTasks()).toBeTrue();
+      // The canonical input stays unchanged for actions.
+      expect(component.task()).toBe(middle);
+      expect(component.task().subTasks).toEqual([]);
+    });
+
+    it('shows its own time left plus its nested children', () => {
+      setMiddleTask({ timeEstimate: 60 * MIN, timeSpent: 10 * MIN });
+
+      // (60 - 10) + (30 - 0) minutes
+      expect(component.subTaskTimeLeft()).toBe(80 * MIN);
+    });
+
+    it('collapses its nested children on ArrowLeft', () => {
+      const middle = setMiddleTask();
+
+      component.handleArrowLeft();
+
+      expect(taskServiceSpy.toggleSubTaskMode).toHaveBeenCalledWith(
+        middle.id,
+        true,
+        false,
+      );
+    });
+
+    it('ignores the index for a top-level task', () => {
+      nestedChildrenById.set({ ['top-1']: [nestedChild] });
+      fixture.componentRef.setInput('task', createTopLevelTask('Top'));
+
+      expect(component.hasChildTasks()).toBeFalse();
     });
   });
 });

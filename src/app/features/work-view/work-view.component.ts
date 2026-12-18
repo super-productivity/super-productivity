@@ -46,6 +46,7 @@ import {
 } from 'rxjs';
 import { Task, TaskWithSubTasks } from '../tasks/task.model';
 import { TaskFocusService } from '../tasks/task-focus.service';
+import { NestedTaskService } from '../tasks/nested-task.service';
 import {
   AddSubtaskInputComponent,
   AddSubtaskInputCloseReason,
@@ -228,6 +229,7 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   private _pluginBridge = inject(PluginBridgeService);
   private _calendarIntegrationService = inject(CalendarIntegrationService);
   private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
+  private _nestedTaskService = inject(NestedTaskService);
   protected readonly dragDelayForTouch = dragDelayForTouch;
 
   isProjectContext = toSignal(this.workContextService.isActiveWorkContextProject$, {
@@ -1264,13 +1266,15 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
     if (!Array.isArray(taskList) || !taskList.length) {
       return false;
     }
+    // A sub-subtask renders inside its middle task's row, wherever that row is.
+    const middleId = this._nestedTaskService.targetById()[taskId];
 
     for (const task of taskList) {
       if (!task) {
         continue;
       }
 
-      if (task.id === taskId) {
+      if (task.id === taskId || (middleId && task.id === middleId)) {
         return true;
       }
 

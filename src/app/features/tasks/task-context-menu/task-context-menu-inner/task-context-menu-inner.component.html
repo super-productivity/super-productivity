@@ -322,7 +322,7 @@
     </button>
   }
 
-  @if (!task.subTaskIds.length && !isInDetailPanel) {
+  @if (!hasChildTasks && !isInDetailPanel) {
     <button
       #estimateMenuTrigger="matMenuTrigger"
       [matMenuTriggerFor]="estimateMenu"
