@@ -112,6 +112,18 @@ export class DateTimeFormatService {
     () => this.isoTextLocale() ?? this.currentLocale(),
   );
 
+  /**
+   * Locale for compact month/day dates ("12/25"). Swedish writes those
+   * day-first, so under the ISO 8601 option (persisted as `sv`) they follow
+   * ISO's month-before-day order via en-US instead (#11348). Keyed off the
+   * configured option, not the resolved locale: a Swedish UI on auto resolves
+   * to `sv` too and keeps its own day-first dates. Yearly repeat-rule labels
+   * still use `currentLocale()` and stay day-first under ISO (#8987).
+   */
+  readonly monthDayLocale = computed<DateTimeLocale>(() =>
+    this.isoTextLocale() === null ? this.currentLocale() : DateTimeLocales.en_us,
+  );
+
   /** Test formats to detect locale-specific date formats (e.g., DD/MM vs MM/DD) */
   private readonly _testFormats = computed(() => {
     const locale = this.currentLocale();
