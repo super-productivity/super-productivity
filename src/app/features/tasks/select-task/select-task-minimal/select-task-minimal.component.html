@@ -17,7 +17,8 @@
   class="select-task-minimal-panel"
   (optionSelected)="onOptionSelected($event)"
 >
-  @for (task of filteredTasks$ | async; track task.id) {
+  @let tasks = filteredTasks$ | async;
+  @for (task of isMentionListShown() ? [] : tasks; track task.id) {
     <mat-option [value]="task">
       {{ task.title }}
     </mat-option>
