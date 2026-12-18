@@ -259,9 +259,14 @@ export class ScheduleWeekDragService {
     const trayDay = this._dragOverTrayDay();
     const columnTarget = this._isGridCovered ? null : this._lastDropCol;
     const scheduleEventTarget = this._isGridCovered ? null : this._lastDropScheduleEvent;
-    const targetTaskId = scheduleEventTarget?.id.startsWith(T_ID_PREFIX)
-      ? scheduleEventTarget.id.replace(T_ID_PREFIX, '')
-      : '';
+    // Only a task without a time is a place in a day's order: a timed task has
+    // no day to move before it, so a Shift drop on one plans for the column's day.
+    const targetTaskId =
+      scheduleEventTarget &&
+      isReorderTarget(scheduleEventTarget) &&
+      scheduleEventTarget.id.startsWith(T_ID_PREFIX)
+        ? scheduleEventTarget.id.replace(T_ID_PREFIX, '')
+        : '';
     let isHandled = false;
     if (task && trayDay) {
       this._handleTrayDrop(task, trayDay);

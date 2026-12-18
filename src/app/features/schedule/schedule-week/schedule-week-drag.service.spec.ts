@@ -457,6 +457,49 @@ describe('ScheduleWeekDragService', () => {
         expect(dispatchSpy).not.toHaveBeenCalled();
       });
     });
+
+    describe('a task from the task panel Shift-dropped on a block', () => {
+      // planned for another day than the one it is dropped on
+      const panelTask = (): ScheduleEvent => ({
+        ...createTrayChipEvent({ id: 'panel-task', dueDay: OTHER_DAY }),
+        id: 'panel-task',
+        type: SVEType.Task,
+        isInTray: false,
+      });
+
+      const dropOnBlock = (type: SVEType): boolean => {
+        const block = document.createElement('schedule-event');
+        block.id = `${T_ID_PREFIX}target`;
+        block.classList.add(type);
+        col.appendChild(block);
+        spyOn(document, 'elementsFromPoint').and.returnValue([block, col]);
+        service.setShiftMode(true);
+        service.handleExternalDragMove(panelTask(), { x: 50, y: 126 });
+        return service.handleExternalDrop();
+      };
+
+      it('plans it for the day of a timed task, which has no place in the day', () => {
+        expect(dropOnBlock(SVEType.ScheduledTask)).toBeTrue();
+
+        expect(dispatchSpy).toHaveBeenCalledOnceWith(
+          jasmine.objectContaining({
+            type: PlannerActions.planTaskForDay.type,
+            day: DAY,
+          }),
+        );
+      });
+
+      it('moves it before a task without a time', () => {
+        expect(dropOnBlock(SVEType.TaskPlannedForDay)).toBeTrue();
+
+        expect(dispatchSpy).toHaveBeenCalledOnceWith(
+          jasmine.objectContaining({
+            type: PlannerActions.moveBeforeTask.type,
+            toTaskId: 'target',
+          }),
+        );
+      });
+    });
   });
 
   describe('moving a block on the grid', () => {
