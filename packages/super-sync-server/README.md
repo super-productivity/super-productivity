@@ -498,12 +498,12 @@ PLAINSPACE_SMTP_FROM=noreply@example.com
   sign-up. `PLAINSPACE_CONTACT_EMAIL` defaults to the sender address.
 - **Keys are generated on first start.** Plainspace creates the two keys that
   encrypt stored email addresses and its Web Push key pair in the
-  `plainspace-keys` volume; `plainspace-postgres` creates its database password
-  in `plainspace-db-secrets`. Losing `plainspace-keys` makes every stored address
-  unreadable; back up both volumes with the others. If either is missing while
-  Plainspace's database exists, the service stops with an explanation instead
-  of generating new ones. Setting and password errors are in
-  `docker compose logs plainspace-postgres`, key errors in
+  `plainspace-keys` volume; its database password sits next to SuperSync's in
+  `db-secrets`. Losing `plainspace-keys` makes every stored address unreadable;
+  back up both volumes with the others. Missing settings stop
+  `docker compose up` with an explanation from the `secrets` service. If the
+  keys are missing while Plainspace's database exists, Plainspace refuses to
+  start and restarts until they are restored; the reason is in
   `docker compose logs plainspace`.
 - **The app finds it.** SuperSync advertises `https://PLAINSPACE_DOMAIN` at
   `GET /api/server-info`, so an app syncing with this server signs in to this

@@ -35,9 +35,9 @@
 # falls back to SMTP_*; the separate names keep SuperSync a private install.
 # The SuperSync server tells the app about Plainspace, so
 # "Collaborate on Plainspace" signs in here instead of plainspace.org.
-# It generates its keys on first start into the `plainspace-keys` volume.
-# Losing that volume makes every stored email address unreadable: back it up
-# with the others.
+# It generates its keys on first start into the `plainspace-keys` volume;
+# its database password lives in `db-secrets`. Losing `plainspace-keys` makes
+# every stored email address unreadable: back it up with the others.
 #
 # Secrets are generated on first start and kept in the stack's volumes:
 # - the Postgres password in `db-secrets` (written by the one-shot `secrets`
@@ -61,8 +61,9 @@ x-logging: &default-logging
     max-file: '3'
 
 services:
-  # Generates the Postgres password once and hands each consumer a copy only it
-  # can read (SuperSync runs as uid 1001). Runs on every `up` (idempotent) and exits. Uses the Postgres image
+  # Checks the Plainspace settings, generates the Postgres passwords once and
+  # hands each consumer a copy only it can read (SuperSync runs as uid 1001,
+  # Plainspace as 10001). Runs on every `up` (idempotent) and exits. Uses the Postgres image
   # so the stack pulls nothing extra.
   secrets:
     image: ${POSTGRES_IMAGE:-postgres:16-alpine}
@@ -83,6 +84,18 @@ services:
         		;;
         	esac
         fi
+        case ",$$(echo "$$COMPOSE_PROFILES" | tr -d ' ')," in
+        *,plainspace,* | *,\*,*)
+        	if [ -z "$$PLAINSPACE_DOMAIN" ]; then
+        		echo "ERROR: the plainspace profile is on, but PLAINSPACE_DOMAIN is not set." >&2
+        		exit 1
+        	fi
+        	if [ -z "$$PLAINSPACE_SMTP_HOST" ] || [ -z "$$PLAINSPACE_SMTP_FROM" ]; then
+        		echo "ERROR: Plainspace sends invitations and sign-in links by email. Set PLAINSPACE_SMTP_HOST, PLAINSPACE_SMTP_FROM (and PLAINSPACE_SMTP_USER, PLAINSPACE_SMTP_PASS)." >&2
+        		exit 1
+        	fi
+        	;;
+        esac
         umask 077
         master=/secrets/.db-password
         if [ ! -s "$$master" ]; then
@@ -103,11 +116,30 @@ services:
         install -o "$$pg_uid" -g "$$pg_uid" -m 0400 "$$master" /secrets/postgres/db-password
         install -d -o 1001 -g 1001 -m 0700 /secrets/supersync
         install -o 1001 -g 1001 -m 0400 "$$master" /secrets/supersync/db-password
+        # Plainspace's database password, in the same volume so the check above
+        # also covers it. Created even without the profile: one small file.
+        ps_master=/secrets/.plainspace-db-password
+        if [ ! -s "$$ps_master" ]; then
+          od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$$ps_master.tmp"
+          [ -s "$$ps_master.tmp" ] || { echo "ERROR: could not generate a password." >&2; exit 1; }
+          mv "$$ps_master.tmp" "$$ps_master"
+        fi
+        # Plainspace's containers get only their copies, in a volume of their
+        # own rebuilt on every `up` (no backup needed): its database runs as the
+        # same uid as SuperSync's and must not see SuperSync's password. The
+        # Plainspace image runs as uid 10001.
+        install -d -o "$$pg_uid" -g "$$pg_uid" -m 0700 /plainspace-secrets/postgres
+        install -o "$$pg_uid" -g "$$pg_uid" -m 0400 "$$ps_master" /plainspace-secrets/postgres/db-password
+        install -d -o 10001 -g 10001 -m 0700 /plainspace-secrets/app
+        install -o 10001 -g 10001 -m 0400 "$$ps_master" /plainspace-secrets/app/db-password
     environment:
       - PLAINSPACE_DOMAIN=${PLAINSPACE_DOMAIN:-}
+      - PLAINSPACE_SMTP_HOST=${PLAINSPACE_SMTP_HOST:-${SMTP_HOST:-}}
+      - PLAINSPACE_SMTP_FROM=${PLAINSPACE_SMTP_FROM:-${SMTP_FROM:-}}
       - COMPOSE_PROFILES=${COMPOSE_PROFILES:-}
     volumes:
       - db-secrets:/secrets
+      - plainspace-db-password:/plainspace-secrets
       - postgres-data:/var/lib/postgresql/data:ro
     network_mode: none
     restart: 'no'
@@ -116,7 +148,8 @@ services:
     cap_drop:
       - ALL
     cap_add:
-      # chown the copies to the postgres and supersync (1001) users, and
+      # chown the copies to the postgres, supersync (1001) and Plainspace
+      # (10001) users, and
       # read/replace them later although they no longer belong to root.
       - CHOWN
       - DAC_OVERRIDE
@@ -645,54 +678,25 @@ services:
 
   # Plainspace generates its own keys on first boot into the `plainspace-keys`
   # volume and refuses to start when they are missing but its database has
-  # data. Pinned to a release; to update, pick a newer vX.Y.Z tag from its GHCR
-  # package, run smoke-test.sh, and change it below.
+  # data. The `plainspace` image is pinned to a release; to update, pick a newer
+  # vX.Y.Z tag from its GHCR package, run smoke-test.sh, and change it there.
   plainspace-postgres:
     profiles: ['plainspace']
     image: ${POSTGRES_IMAGE:-postgres:16-alpine}
     restart: unless-stopped
-    # Runs on the profile only, so it also checks Plainspace's settings. Then
-    # generates the database password once: root keeps the master, Postgres
-    # and Plainspace (uid 10001) get copies only they can read.
-    entrypoint: ['/bin/sh', '-c']
-    command:
-      - |
-        set -eu
-        if [ -z "$$PLAINSPACE_DOMAIN" ]; then
-          echo "ERROR: the plainspace profile is on, but PLAINSPACE_DOMAIN is not set." >&2
-          exit 1
-        fi
-        if [ -z "$$SMTP_HOST" ] || [ -z "$$SMTP_FROM" ]; then
-          echo "ERROR: Plainspace sends invitations and sign-in links by email. Set PLAINSPACE_SMTP_HOST, PLAINSPACE_SMTP_FROM (and PLAINSPACE_SMTP_USER, PLAINSPACE_SMTP_PASS)." >&2
-          exit 1
-        fi
-        umask 077
-        master=/secrets/db-password
-        if [ ! -s "$$master" ]; then
-          if [ -e /var/lib/postgresql/data/PG_VERSION ]; then
-            echo "ERROR: the Plainspace database volume is already initialized, but the plainspace-db-secrets volume holding its password is missing or empty." >&2
-            echo "Restore the plainspace-db-secrets volume from your backup. A new password would not match the database." >&2
-            exit 1
-          fi
-          od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$$master.tmp"
-          [ -s "$$master.tmp" ] || { echo "ERROR: could not generate a password." >&2; exit 1; }
-          mv "$$master.tmp" "$$master"
-        fi
-        install -d -o 10001 -g 10001 -m 0700 /secrets/app
-        install -o 10001 -g 10001 -m 0400 "$$master" /secrets/app/db-password
-        install -o postgres -g postgres -m 0400 "$$master" /tmp/db-password
-        exec docker-entrypoint.sh postgres -c shared_buffers=32MB -c max_connections=30 \
-          -c idle_in_transaction_session_timeout=300000 -c huge_pages=off
+    command: >
+      postgres -c shared_buffers=32MB -c max_connections=30
+      -c idle_in_transaction_session_timeout=300000 -c huge_pages=off
     environment:
       - POSTGRES_USER=plainspace
       - POSTGRES_DB=plainspace
-      - POSTGRES_PASSWORD_FILE=/tmp/db-password
-      - PLAINSPACE_DOMAIN=${PLAINSPACE_DOMAIN:-}
-      - SMTP_HOST=${PLAINSPACE_SMTP_HOST:-${SMTP_HOST:-}}
-      - SMTP_FROM=${PLAINSPACE_SMTP_FROM:-${SMTP_FROM:-}}
+      - POSTGRES_PASSWORD_FILE=/run/plainspace-secrets/postgres/db-password
     volumes:
       - plainspace-postgres-data:/var/lib/postgresql/data
-      - plainspace-db-secrets:/secrets
+      - plainspace-db-password:/run/plainspace-secrets:ro
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
     healthcheck:
       test:
         - CMD-SHELL
@@ -722,7 +726,7 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - DATABASE_URL=postgres://plainspace@plainspace-postgres:5432/plainspace
-      - PGPASSWORD_FILE=/run/plainspace-db-secrets/app/db-password
+      - PGPASSWORD_FILE=/run/plainspace-secrets/app/db-password
       - APP_URL=https://${PLAINSPACE_DOMAIN:-}
       - VAPID_SUBJECT=https://${PLAINSPACE_DOMAIN:-}
       # One hop: the bundled Caddy (or your own proxy).
@@ -738,7 +742,7 @@ services:
       - CONTACT_EMAIL=${PLAINSPACE_CONTACT_EMAIL:-${PLAINSPACE_SMTP_FROM:-${SMTP_FROM:-}}}
     volumes:
       - plainspace-keys:/keys
-      - plainspace-db-secrets:/run/plainspace-db-secrets:ro
+      - plainspace-db-password:/run/plainspace-secrets:ro
     depends_on:
       plainspace-postgres:
         condition: service_healthy
@@ -763,8 +767,8 @@ volumes:
   caddy-data:
   caddy-config:
   plainspace-keys:
-  plainspace-db-secrets:
   plainspace-postgres-data:
+  plainspace-db-password:
 
 networks:
   internal:
