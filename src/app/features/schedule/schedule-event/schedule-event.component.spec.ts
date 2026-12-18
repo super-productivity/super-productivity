@@ -31,6 +31,8 @@ const MENU_STUB_OVERRIDE = {
   remove: { imports: [RepeatCfgContextMenuComponent] },
   add: { imports: [RepeatCfgContextMenuStubComponent] },
 };
+import { TaskCopy } from '../../tasks/task.model';
+import { getScheduledTaskInterval } from '../../tasks/util/get-scheduled-task-interval';
 
 const makeCalendarScheduleEvent = (isReferenceCalendar: boolean): ScheduleEvent => ({
   id: 'cal-1',
@@ -462,15 +464,20 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
       // block is drawn at its minimum height.
       const makeOverrunTaskEvent = (
         type = SVEType.Task,
-        changes: Record<string, unknown> = {},
+        changes: Partial<TaskCopy> = {},
       ): ScheduleEvent => {
         const event = makeTaskScheduleEvent();
+        const task: TaskCopy = {
+          ...(event.data as TaskCopy),
+          timeSpent: 75 * 60000,
+          ...changes,
+        };
         return {
           ...event,
           type,
           style: 'grid-column: 2;  grid-row: 121 / span 1',
           timeLeftInHours: 0,
-          data: { ...event.data, timeSpent: 75 * 60000, ...changes } as any,
+          data: task,
         };
       };
 
@@ -495,14 +502,27 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         expectSavedEstimate(store, 57.25 + 30);
       });
 
-      it('should move the booked end of the tracked task the dropped length past the block start', () => {
-        currentTaskId = 'task-1';
-        // booked two hours ago, so its end passed: the block starts there with no time left
-        const event = makeOverrunTaskEvent(SVEType.ScheduledTask, {
-          dueWithTime: Date.now() - 7200000,
-        });
-        const store = resizeBy((startHeight) => 54 - startHeight, event);
-        expectSavedEstimate(store, 60 + 30);
+      it('should give the tracked task past its booked end the dropped length from now', () => {
+        const now = new Date(2026, 6, 15, 12).getTime();
+        jasmine.clock().install();
+        jasmine.clock().mockDate(new Date(now));
+        try {
+          currentTaskId = 'task-1';
+          // booked two hours ago for one hour: its block sits at its booked end
+          const dueWithTime = now - 7200000;
+          const event = makeOverrunTaskEvent(SVEType.ScheduledTask, { dueWithTime });
+          const store = resizeBy((startHeight) => 54 - startHeight, event);
+          expectSavedEstimate(store, 120 + 30);
+
+          const { start, end } = getScheduledTaskInterval(
+            { ...(event.data as TaskCopy), dueWithTime, timeEstimate: 150 * 60000 },
+            'task-1',
+            now,
+          );
+          expect(end - start).toBe(30 * 60000);
+        } finally {
+          jasmine.clock().uninstall();
+        }
       });
     });
   });
