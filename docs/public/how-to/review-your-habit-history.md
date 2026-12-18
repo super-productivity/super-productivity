@@ -27,6 +27,7 @@ For example, in October the grid starts on November 1 of the previous year.
 
 ## Check the result
 
+Use the **Less / More** legend above the heatmaps to read the shades.
 An outlined square marks a day outside the schedule.
 
 - For a target habit or a counter without a target, a gray square means zero activity.
@@ -34,5 +35,9 @@ An outlined square marks a day outside the schedule.
   The strongest shade marks the highest scheduled-day value of that habit in the displayed history.
 - For an avoid habit, the darkest shade marks a finished day below the limit.
   Start with the first recorded day. Earlier days appear as outlines.
+
+A corner dot marks a daily goal that was missed, starting with the first recorded day.
+Inspect a square to see the recorded value, the goal or limit, and whether it was reached.
+Today's unfinished goal shows as in progress until the day ends. If you reach an avoid habit's limit, the dot appears immediately.
 
 To edit a value, return to **Weekly** and go to the week you want.

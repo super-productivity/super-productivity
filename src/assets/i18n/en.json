@@ -3167,6 +3167,9 @@
       "ONE": "{{date}}: {{taskCount}} task, {{timeSpent}}",
       "OTHER": "{{date}}: {{taskCount}} tasks, {{timeSpent}}"
     },
+    "GOAL_IN_PROGRESS": "In progress",
+    "GOAL_NOT_REACHED": "Goal not reached",
+    "GOAL_REACHED": "Goal reached",
     "LEGEND_LESS": "Less",
     "LEGEND_MORE": "More",
     "NOT_SCHEDULED": "Not scheduled"

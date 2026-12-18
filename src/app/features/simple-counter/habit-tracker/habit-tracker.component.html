@@ -42,6 +42,9 @@
         </button>
       </div>
     }
+    @if (showHistory() && simpleCounters().length) {
+      <heatmap-legend />
+    }
   </div>
 
   @if (showHistory()) {
@@ -52,6 +55,7 @@
           [data]="history.data"
           [scrollToEnd]="true"
           [weeklyLabels]="true"
+          [showLegend]="false"
         />
       </section>
     }

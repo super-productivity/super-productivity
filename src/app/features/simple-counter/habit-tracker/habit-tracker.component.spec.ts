@@ -91,6 +91,29 @@ describe('HabitTrackerComponent', () => {
       return host;
     };
 
+    it('shows a single legend above all habit heatmaps during inspection', () => {
+      const host = show({});
+      fixture.componentRef.setInput('simpleCounters', [
+        mockCounter,
+        { ...mockCounter, id: 'c2', title: 'Second habit' },
+      ]);
+      fixture.detectChanges();
+
+      expect(host.querySelectorAll('heatmap')).toHaveSize(2);
+      expect(host.querySelectorAll('heatmap-legend')).toHaveSize(1);
+      expect(host.querySelector('.navigation-bar heatmap-legend')).not.toBeNull();
+      expect(host.querySelector('heatmap heatmap-legend')).toBeNull();
+
+      host.querySelector<HTMLElement>('heatmap .day[tabindex="0"]')!.focus();
+      fixture.detectChanges();
+      expect(host.querySelector('heatmap .day-detail')).not.toBeNull();
+      expect(host.querySelectorAll('heatmap-legend')).toHaveSize(1);
+
+      host.querySelector<HTMLButtonElement>('[role=radio]')!.click();
+      fixture.detectChanges();
+      expect(host.querySelector('heatmap-legend')).toBeNull();
+    });
+
     it('keeps the selected week and allows read-only inspection by keyboard and touch', () => {
       const host = fixture.nativeElement as HTMLElement;
       expect(host.querySelector('heatmap')).toBeNull();
@@ -209,6 +232,64 @@ describe('HabitTrackerComponent', () => {
       expect(cells[cells.length - 1].classList).toContain('level-4');
     });
 
+    it('marks missed daily goals and shows the live goal status on inspection', () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('en', {
+        HEATMAP: {
+          GOAL_IN_PROGRESS: 'In progress',
+          GOAL_NOT_REACHED: 'Goal not reached',
+          GOAL_REACHED: 'Goal reached',
+          NOT_SCHEDULED: 'Not scheduled',
+        },
+      });
+      translate.use('en');
+      const counter = {
+        ...mockCounter,
+        streakMinValue: 4,
+        countOnDay: {
+          ['2026-04-27']: 5,
+          ['2026-05-11']: 2,
+          ['2026-05-17']: 1,
+          ['2026-05-18']: 3,
+        },
+      };
+      const host = show(counter);
+      const cells = host.querySelectorAll<HTMLElement>('heatmap .day');
+      const beforeStart = cells[cells.length - 29];
+      const reached = cells[cells.length - 22];
+      const missed = cells[cells.length - 15];
+      const partial = cells[cells.length - 8];
+      const unscheduled = cells[cells.length - 2];
+      const today = cells[cells.length - 1];
+
+      expect(beforeStart.classList).not.toContain('goal-missed');
+      expect(reached.classList).not.toContain('goal-missed');
+      expect(reached.getAttribute('aria-label')).toContain('5 / 4 · Goal reached');
+      expect(missed.classList).toContain('goal-missed');
+      expect(missed.getAttribute('aria-label')).toContain('0 / 4 · Goal not reached');
+      expect(partial.classList).toContain('goal-missed');
+      expect(partial.getAttribute('aria-label')).toContain('2 / 4 · Goal not reached');
+      expect(unscheduled.classList).not.toContain('goal-missed');
+      expect(unscheduled.getAttribute('aria-label')).toContain('1 · Not scheduled');
+      expect(today.classList).not.toContain('goal-missed');
+      expect(today.getAttribute('aria-label')).toContain('3 / 4 · In progress');
+
+      today.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+      fixture.detectChanges();
+      expect(host.querySelector('.day-tooltip')?.textContent).toContain(
+        '3 / 4 · In progress',
+      );
+
+      fixture.componentRef.setInput('simpleCounters', [
+        { ...counter, countOnDay: { ...counter.countOnDay, ['2026-05-18']: 4 } },
+      ]);
+      fixture.detectChanges();
+      expect(host.querySelector('.day-tooltip')?.textContent).toContain(
+        '4 / 4 · Goal reached',
+      );
+      expect(today.getAttribute('aria-label')).toContain('4 / 4 · Goal reached');
+    });
+
     it('credits only elapsed clean avoid days starting with the first entry', () => {
       show({
         streakDirection: 'avoid',
@@ -222,20 +303,46 @@ describe('HabitTrackerComponent', () => {
         .slice(-5);
       expect(recent[0]).toEqual(jasmine.objectContaining({ unscheduled: true }));
       expect(recent.map((day) => day?.level)).toEqual([0, 4, 0, 4, 0]);
+      expect(recent[1]).toEqual(
+        jasmine.objectContaining({ goal: { valueLabel: '2', status: 'reached' } }),
+      );
+      expect(recent[2]).toEqual(
+        jasmine.objectContaining({ goal: { valueLabel: '2', status: 'missed' } }),
+      );
+      expect(recent[4]).toEqual(
+        jasmine.objectContaining({ goal: { valueLabel: '2', status: 'pending' } }),
+      );
       logicalToday.setDate(19);
       todayDateStr.set(getDbDateStr(logicalToday));
       const updated = component.histories()[0].data.weeks.flatMap((week) => week.days);
       expect(updated.at(-2)?.level).toBe(4);
+      expect(updated.at(-2)).toEqual(
+        jasmine.objectContaining({ goal: { valueLabel: '2', status: 'reached' } }),
+      );
       expect(updated.at(-1)?.dateStr).toBe('2026-05-19');
     });
 
+    it('marks an avoid goal as missed as soon as the daily limit is reached', () => {
+      const host = show({
+        streakDirection: 'avoid',
+        streakMinValue: 2,
+        countOnDay: { ['2026-05-18']: 2 },
+      });
+      const today = host.querySelector<HTMLElement>('.day[tabindex="0"]')!;
+      expect(today.classList).toContain('goal-missed');
+    });
+
     it('scales plain counters to the visible maximum and ignores stale goals', () => {
-      show({
+      const host = show({
         isTrackStreaks: false,
         countOnDay: { ['2024-01-01']: 100, ['2026-05-17']: 4, ['2026-05-18']: 8 },
       });
       const days = component.histories()[0].data.weeks.flatMap((week) => week.days);
       expect(days.slice(-2).map((day) => day?.level)).toEqual([2, 4]);
+      expect(host.querySelector('.goal-missed')).toBeNull();
+      expect(
+        host.querySelector('.day[tabindex="0"]')?.getAttribute('aria-label'),
+      ).not.toContain(' / ');
     });
   });
 

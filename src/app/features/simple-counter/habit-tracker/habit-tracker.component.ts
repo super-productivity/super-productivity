@@ -35,9 +35,14 @@ import { DIALOG_AUTO_FOCUS_TYPING } from '../../../util/dialog-auto-focus';
 
 import { DateAdapter } from '@angular/material/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { HeatmapComponent, HeatmapData } from '../../../ui/heatmap/heatmap.component';
+import {
+  HeatmapComponent,
+  HeatmapData,
+  HeatmapGoal,
+} from '../../../ui/heatmap/heatmap.component';
 import { SegmentedButtonGroupComponent } from '../../../ui/segmented-button-group/segmented-button-group.component';
 import { msToString } from '../../../ui/duration/ms-to-string.pipe';
+import { HeatmapLegendComponent } from '../../../ui/heatmap/heatmap-legend.component';
 
 interface HabitDay {
   str: string;
@@ -52,6 +57,7 @@ interface HabitDay {
   imports: [
     CommonModule,
     HeatmapComponent,
+    HeatmapLegendComponent,
     SegmentedButtonGroupComponent,
     TranslatePipe,
     MatButtonModule,
@@ -127,7 +133,14 @@ export class HabitTrackerComponent {
     leadingDays: number,
   ): HeatmapData['weeks'] {
     const clean = this._avoidDayCleanChecks().get(counter.id);
-    const start = clean && getAvoidStartDayStr(counter.countOnDay);
+    const start = getAvoidStartDayStr(counter.countOnDay || {});
+    const todayStr = this._globalTrackingIntervalService.todayDateStr();
+    const target = counter.streakMinValue || 1;
+    const formatValue = (value: number): string =>
+      counter.type === SimpleCounterType.StopWatch
+        ? msToString(value, true, true) || '0s'
+        : String(value);
+    const targetLabel = formatValue(target);
     const maxValue = Math.max(
       0,
       ...dates
@@ -145,11 +158,22 @@ export class HabitTrackerComponent {
       // Scale each habit by its highest visible scheduled-day value.
       // Avoid days settle at day end.
       let level = 0;
+      let goal: HeatmapGoal | undefined;
       if (!unscheduled) {
+        const reached = clean ? clean(str) : value >= target;
         if (clean) {
-          level = clean(str) ? 4 : 0;
+          level = reached ? 4 : 0;
         } else if (value > 0) {
           level = value >= maxValue ? 4 : Math.ceil((3 * value) / maxValue);
+        }
+
+        // Before the first entry we have no evidence that a goal was missed.
+        if (counter.isTrackStreaks && (str === todayStr || (start && str >= start))) {
+          const pending = str === todayStr && (!clean || value < target);
+          goal = {
+            valueLabel: targetLabel,
+            status: reached ? 'reached' : pending ? 'pending' : 'missed',
+          };
         }
       }
       weeks[weeks.length - 1].days.push({
@@ -157,10 +181,8 @@ export class HabitTrackerComponent {
         dateStr: str,
         level,
         unscheduled,
-        valueLabel:
-          counter.type === SimpleCounterType.StopWatch
-            ? msToString(value, true, true) || '0s'
-            : String(value),
+        valueLabel: formatValue(value),
+        goal,
       });
     }
     return weeks;

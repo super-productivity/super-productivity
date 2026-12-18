@@ -1,12 +1,8 @@
+@use './heatmap-palette' as palette;
+
 .heatmap-container {
-  --heatmap-container-bg: var(--c-dark-10);
-  --heatmap-cell-border: transparent;
+  @include palette.light;
   --heatmap-hover-outline: var(--c-dark-20);
-  --heatmap-level-0-bg: var(--c-dark-10);
-  --heatmap-level-1-bg: color-mix(in srgb, var(--c-primary) 20%, transparent);
-  --heatmap-level-2-bg: color-mix(in srgb, var(--c-primary) 40%, transparent);
-  --heatmap-level-3-bg: color-mix(in srgb, var(--c-primary) 60%, transparent);
-  --heatmap-level-4-bg: var(--c-primary);
 
   display: flex;
   flex-direction: column;
@@ -180,24 +176,22 @@
     cursor: default;
   }
 
-  &.level-0 {
-    background: var(--heatmap-level-0-bg);
-  }
+  @include palette.levels;
 
-  &.level-1 {
-    background: var(--heatmap-level-1-bg);
-  }
+  &.goal-missed {
+    position: relative;
 
-  &.level-2 {
-    background: var(--heatmap-level-2-bg);
-  }
-
-  &.level-3 {
-    background: var(--heatmap-level-3-bg);
-  }
-
-  &.level-4 {
-    background: var(--heatmap-level-4-bg);
+    &::after {
+      content: '';
+      position: absolute;
+      inset-block-start: var(--s-quarter);
+      inset-inline-end: var(--s-quarter);
+      width: var(--s-half);
+      height: var(--s-half);
+      border-radius: 50%;
+      background: var(--text-color-most-intense);
+      box-shadow: 0 0 0 1px var(--bg);
+    }
   }
 
   &:not(.empty):hover {
@@ -207,69 +201,11 @@
   }
 }
 
-.heatmap-legend {
-  display: flex;
-  align-items: center;
-  gap: var(--s-half);
-  font-size: 11px;
-  color: var(--text-color-muted);
-  padding-right: var(--s-half);
-
-  span {
-    overflow-wrap: anywhere;
-    margin: 0 var(--s-half);
-  }
-
-  .legend-item {
-    width: 12px;
-    height: 12px;
-    border-radius: 2px;
-    box-shadow: inset 0 0 0 1px var(--heatmap-cell-border);
-
-    &.level-0 {
-      background: var(--heatmap-level-0-bg);
-    }
-
-    &.level-1 {
-      background: var(--heatmap-level-1-bg);
-    }
-
-    &.level-2 {
-      background: var(--heatmap-level-2-bg);
-    }
-
-    &.level-3 {
-      background: var(--heatmap-level-3-bg);
-    }
-
-    &.level-4 {
-      background: var(--heatmap-level-4-bg);
-    }
-  }
-}
-
 // Dark theme support
 :host-context(.isDarkTheme) {
   .heatmap-container {
-    --heatmap-container-bg: var(--c-light-05);
-    --heatmap-cell-border: transparent;
+    @include palette.dark;
     --heatmap-hover-outline: var(--c-light-60);
-    --heatmap-level-0-bg: rgba(var(--ink-on-channel), 0.16);
-    --heatmap-level-1-bg: color-mix(
-      in srgb,
-      var(--c-primary) 38%,
-      rgba(var(--ink-on-channel), 0.16)
-    );
-    --heatmap-level-2-bg: color-mix(
-      in srgb,
-      var(--c-primary) 55%,
-      rgba(var(--ink-on-channel), 0.16)
-    );
-    --heatmap-level-3-bg: color-mix(
-      in srgb,
-      var(--c-primary) 72%,
-      rgba(var(--ink-on-channel), 0.16)
-    );
   }
 
   .scrollable-content {

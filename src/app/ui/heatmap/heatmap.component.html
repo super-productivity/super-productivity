@@ -39,7 +39,7 @@
                   [attr.role]="day ? 'img' : null"
                   [attr.aria-label]="title || null"
                   [attr.tabindex]="day ? (activeIndex() === index ? 0 : -1) : null"
-                  (pointerenter)="showHover($event, cell, container, title)"
+                  (pointerenter)="showHover($event, cell, container, day)"
                   (focus)="activeIndex.set(index); inspected.set(day)"
                   (blur)="inspected.set(null)"
                   (pointerup)="inspected.set(day)"
@@ -60,7 +60,7 @@
         [style.left.%]="tip.position"
         [style.transform]="'translate(-' + tip.position + '%, -100%)'"
       >
-        {{ tip.title }}
+        {{ getDayTitle(tip.day) }}
       </div>
     }
 
@@ -71,15 +71,7 @@
     @if (inspected(); as day) {
       <div class="day-detail">{{ getDayTitle(day) }}</div>
     } @else if (showLegend()) {
-      <div class="heatmap-legend">
-        <span>{{ T.HEATMAP.LEGEND_LESS | translate }}</span>
-        <div class="legend-item level-0"></div>
-        <div class="legend-item level-1"></div>
-        <div class="legend-item level-2"></div>
-        <div class="legend-item level-3"></div>
-        <div class="legend-item level-4"></div>
-        <span>{{ T.HEATMAP.LEGEND_MORE | translate }}</span>
-      </div>
+      <heatmap-legend />
     }
   </div>
 }

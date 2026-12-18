@@ -13,12 +13,13 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { DateAdapter } from '@angular/material/core';
-import { TranslatePipe, TranslateService, TranslateStore } from '@ngx-translate/core';
+import { TranslateService, TranslateStore } from '@ngx-translate/core';
 import { T } from '../../t.const';
 import { getPluralKey } from '../../util/get-plural-key';
 import { msToString } from '../duration/ms-to-string.pipe';
 import { DateTimeFormatService } from '../../core/date-time-format/date-time-format.service';
 import { safeFormatDate } from '../../util/safe-format-date';
+import { HeatmapLegendComponent } from './heatmap-legend.component';
 
 export interface DayData {
   date: Date;
@@ -28,11 +29,23 @@ export interface DayData {
   level: number; // 0-4 for color intensity
 }
 
+export interface HeatmapGoal {
+  valueLabel: string;
+  status: 'reached' | 'missed' | 'pending';
+}
+
+const GOAL_STATUS_LABELS: Record<HeatmapGoal['status'], string> = {
+  reached: T.HEATMAP.GOAL_REACHED,
+  missed: T.HEATMAP.GOAL_NOT_REACHED,
+  pending: T.HEATMAP.GOAL_IN_PROGRESS,
+};
+
 type HeatmapDay =
   | DayData
   | (Pick<DayData, 'date' | 'dateStr' | 'level'> & {
       valueLabel: string;
       unscheduled: boolean;
+      goal?: HeatmapGoal;
     });
 
 export interface WeekData<D extends HeatmapDay = DayData> {
@@ -50,15 +63,13 @@ export interface HeatmapData {
   styleUrls: ['./heatmap.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [HeatmapLegendComponent],
 })
 export class HeatmapComponent {
   private readonly _dateAdapter = inject(DateAdapter);
   private readonly _translateService = inject(TranslateService);
   private readonly _translateStore = inject(TranslateStore);
   private readonly _dateTimeFormatService = inject(DateTimeFormatService);
-
-  readonly T = T;
 
   readonly data = input.required<HeatmapData | null>();
   readonly weeklyLabels = input(false);
@@ -135,7 +146,7 @@ export class HeatmapComponent {
   readonly activeIndex = linkedSignal(this._lastIndex);
   readonly inspected = signal<HeatmapDay | null>(null);
 
-  readonly hovered = signal<{ title: string; top: number; position: number } | null>(
+  readonly hovered = signal<{ day: HeatmapDay; top: number; position: number } | null>(
     null,
   );
 
@@ -143,10 +154,10 @@ export class HeatmapComponent {
     event: PointerEvent,
     cell: HTMLElement,
     container: HTMLElement,
-    title: string,
+    day: HeatmapDay | null,
   ): void {
     if (!this.weeklyLabels() || event.pointerType === 'touch') return;
-    if (!title) {
+    if (!day) {
       this.hovered.set(null);
       return;
     }
@@ -155,7 +166,7 @@ export class HeatmapComponent {
     // Align by the same fraction of the tooltip and the grid to stay inside either edge.
     const center = (rect.left + rect.right) / 2;
     this.hovered.set({
-      title,
+      day,
       top: rect.top - bounds.top,
       position: ((center - bounds.left) / bounds.width) * 100,
     });
@@ -182,7 +193,8 @@ export class HeatmapComponent {
       return 'day empty';
     }
     if ('unscheduled' in day && day.unscheduled) return 'day unscheduled';
-    return `day level-${day.level}`;
+    const missed = 'goal' in day && day.goal?.status === 'missed';
+    return `day level-${day.level}${missed ? ' goal-missed' : ''}`;
   }
 
   getDayTitle(day: HeatmapDay | null): string {
@@ -194,10 +206,17 @@ export class HeatmapComponent {
 
   private _buildDayTitle(day: HeatmapDay, locale: string): string {
     if ('valueLabel' in day) {
-      const status = day.unscheduled
-        ? ' · ' + this._translateService.instant(T.HEATMAP.NOT_SCHEDULED)
-        : '';
-      return `${safeFormatDate(day.date, 'mediumDate', locale)} · ${day.valueLabel}${status}`;
+      const dateAndValue = `${safeFormatDate(day.date, 'mediumDate', locale)} · ${day.valueLabel}`;
+      if (day.unscheduled) {
+        return `${dateAndValue} · ${this._translateService.instant(T.HEATMAP.NOT_SCHEDULED)}`;
+      }
+      if (day.goal) {
+        const status = this._translateService.instant(
+          GOAL_STATUS_LABELS[day.goal.status],
+        );
+        return `${dateAndValue} / ${day.goal.valueLabel} · ${status}`;
+      }
+      return dateAndValue;
     }
     const key = getPluralKey(
       this._translateService,
