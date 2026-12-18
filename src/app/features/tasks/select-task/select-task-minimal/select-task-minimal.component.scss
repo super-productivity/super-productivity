@@ -5,11 +5,12 @@
   width: 100%;
 }
 
+// Borderless: its only host, the schedule's create-task placeholder, is the
+// field's frame. A second frame inside it read as two nested inputs.
 input {
   width: 100%;
-  border: 1px solid var(--input-border-color);
-  border-radius: var(--card-border-radius);
-  padding: var(--s) 12px;
+  border: 0;
+  padding: var(--s-half) var(--s);
   // Schedule's create-task field: a plain input with no display counterpart,
   // so raising it cannot desync anything (#9556).
   @include noIosFocusZoom();
@@ -17,16 +18,9 @@ input {
   background: transparent;
   color: inherit;
   outline: none;
-  transition: border-color var(--transition-duration-m) ease;
 
   @include mq(xs, max) {
-    padding: 6px var(--s);
     font-size: 12px;
-  }
-
-  &:focus {
-    border-color: var(--c-accent);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--c-accent) 20%, transparent);
   }
 
   &::placeholder {

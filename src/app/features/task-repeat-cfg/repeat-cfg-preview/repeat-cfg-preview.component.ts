@@ -19,6 +19,9 @@ import { DateTimeFormatService } from '../../../core/date-time-format/date-time-
 import { getNextCreatedOccurrence } from '../store/get-next-created-occurrence.util';
 import { formatMonthDay } from '../../../util/format-month-day.util';
 import { Log } from '../../../core/log';
+import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
+import { isRepeatCfgPaused } from '../is-repeat-cfg-paused.util';
+import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
 
 @Component({
   selector: 'repeat-cfg-preview',
@@ -31,17 +34,34 @@ export class RepeatCfgPreviewComponent {
   private _matDialog = inject(MatDialog);
   private _translateService = inject(TranslateService);
   private _dateTimeFormatService = inject(DateTimeFormatService);
+  private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
 
   repeatCfg = input.required<TaskRepeatCfg>();
 
+  // A series paused until a day runs again from that day without a write.
+  isPausedToday = computed(() =>
+    isRepeatCfgPaused(
+      this.repeatCfg(),
+      this._globalTrackingIntervalService.todayDateStr(),
+    ),
+  );
+
   @HostBinding('class.isPaused') get isPaused(): boolean {
-    return this.repeatCfg().isPaused;
+    return this.isPausedToday();
   }
 
   T = T;
 
   nextDueTooltip = computed(() => {
     const cfg = this.repeatCfg();
+    if (this.isPausedToday() && cfg.resumeOnDay) {
+      return this._translateService.instant(T.F.TASK_REPEAT.RESUMES_ON, {
+        date: formatMonthDay(
+          dateStrToUtcDate(cfg.resumeOnDay),
+          this._dateTimeFormatService.currentLocale(),
+        ),
+      });
+    }
     try {
       const nextDate = getNextCreatedOccurrence(cfg, new Date());
       if (!nextDate) {

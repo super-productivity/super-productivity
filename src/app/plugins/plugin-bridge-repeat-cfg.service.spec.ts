@@ -270,5 +270,59 @@ describe('PluginBridgeRepeatCfgService', () => {
       );
       expect(repeatCfgServiceMock.updateTaskRepeatCfg).not.toHaveBeenCalled();
     });
+
+    // Plugins don't know `resumeOnDay` (#4865) and read isPaused as of today:
+    // changing it clears the resume day, sending today's value keeps it.
+    describe('a series paused until a day', () => {
+      const setResumeOnDay = (resumeOnDay: string): void =>
+        cfgs$.next(
+          cfgs$.value.map((c) =>
+            c.id === 'daily' ? { ...c, isPaused: true, resumeOnDay } : c,
+          ),
+        );
+
+      // Today is 2026-10-04.
+      beforeEach(() => setResumeOnDay('2026-10-20'));
+
+      it('clears the resume day when a plugin resumes it', async () => {
+        await service.createBoundMethods().updateTaskRepeatCfg('daily', {
+          isPaused: false,
+        });
+
+        const changes = repeatCfgServiceMock.updateTaskRepeatCfg.calls.mostRecent()
+          .args[1] as Partial<TaskRepeatCfg>;
+        expect(changes.isPaused).toBe(false);
+        expect('resumeOnDay' in changes).toBe(true);
+        expect(changes.resumeOnDay).toBeUndefined();
+      });
+
+      it('keeps the resume day when a plugin pauses it again', async () => {
+        await service.createBoundMethods().updateTaskRepeatCfg('daily', {
+          isPaused: true,
+        });
+
+        expect(repeatCfgServiceMock.updateTaskRepeatCfg).not.toHaveBeenCalled();
+        expect(storedCfg('daily')?.resumeOnDay).toBe('2026-10-20');
+      });
+
+      it('pauses open-ended once the resume day has passed', async () => {
+        setResumeOnDay('2026-10-01');
+
+        await service.createBoundMethods().updateTaskRepeatCfg('daily', {
+          isPaused: true,
+        });
+
+        expect(storedCfg('daily')?.isPaused).toBe(true);
+        expect(storedCfg('daily')?.resumeOnDay).toBeUndefined();
+      });
+
+      it('leaves the resume day alone when isPaused is not written', async () => {
+        await service.createBoundMethods().updateTaskRepeatCfg('daily', {
+          skipOverdue: true,
+        });
+
+        expect(storedCfg('daily')?.resumeOnDay).toBe('2026-10-20');
+      });
+    });
   });
 });

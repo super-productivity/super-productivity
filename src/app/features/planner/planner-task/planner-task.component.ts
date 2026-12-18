@@ -55,10 +55,11 @@ import {
   getTaskDeleteConfirmData,
   isTaskDeleteConfirmRequired,
 } from '../../tasks/util/get-task-delete-confirm';
-import { first } from 'rxjs/operators';
+import { distinctUntilChanged, first, map } from 'rxjs/operators';
 import { isInputElement, isLinkTarget } from '../../../util/dom-element';
 import { isMultiSelectModifierEvent } from '../../../util/is-multi-select-modifier-event';
 import { parseDbDateStr } from '../../../util/parse-db-date-str';
+import { getLogicalDayOfTimestamp } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 import {
   moveTaskDownInTodayList,
   moveTaskToBottomInTodayList,
@@ -261,9 +262,14 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
     if (parentId) {
       this._taskService
         .getByIdLive$(parentId)
-        .pipe(takeUntilDestroyed(this._destroyRef))
-        .subscribe((parentTask) => {
-          this.parentTitle = parentTask && parentTask.title;
+        .pipe(
+          // the parent changes every second while one of its subtasks is tracked
+          map((parentTask) => parentTask?.title ?? null),
+          distinctUntilChanged(),
+          takeUntilDestroyed(this._destroyRef),
+        )
+        .subscribe((parentTitle) => {
+          this.parentTitle = parentTitle;
           this._cd.markForCheck();
         });
     }
@@ -554,8 +560,14 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
     }
     const task = this.task();
     const displayedDay = this.day();
+    // the logical day of the time, as _scheduleForDay expects (#12012)
     const baseDate = task.dueWithTime
-      ? new Date(task.dueWithTime)
+      ? parseDbDateStr(
+          getLogicalDayOfTimestamp(
+            task.dueWithTime,
+            this._dateService.getStartOfNextDayDiffMs(),
+          ),
+        )
       : displayedDay
         ? parseDbDateStr(displayedDay)
         : task.dueDay
@@ -571,7 +583,11 @@ export class PlannerTaskComponent implements OnInit, OnDestroy, AfterViewInit {
   private _scheduleForDay(date: Date): void {
     const task = this.task();
     if (task.dueWithTime) {
-      const timestamp = combineDateAndTime(date, new Date(task.dueWithTime)).getTime();
+      const timestamp = combineDateAndTime(
+        date,
+        new Date(task.dueWithTime),
+        this._dateService.getStartOfNextDayDiffMs(),
+      ).getTime();
       const remindCfg = millisecondsDiffToRemindOption(task.dueWithTime, task.remindAt);
       this._taskSchedulingService.scheduleTask(task, timestamp, remindCfg, false);
       return;

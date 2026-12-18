@@ -17,10 +17,11 @@ import { AsyncPipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { TranslateModule, TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, provideTranslateService } from '@ngx-translate/core';
 import { BehaviorSubject, Observable, of, Subject } from 'rxjs';
 
 import { WorkViewComponent } from './work-view.component';
+import { OnboardingHintService } from '../onboarding/onboarding-hint.service';
 import type { TaskAddEvent } from '../tasks/add-task-bar/add-task-bar.component';
 import { TaskService } from '../tasks/task.service';
 import { TaskArchiveOrchestratorService } from '../tasks/task-archive-orchestrator.service';
@@ -35,7 +36,11 @@ import { Section } from '../section/section.model';
 import { SnackService } from '../../core/snack/snack.service';
 import { SnackParams } from '../../core/snack/snack.model';
 import { GlobalConfigService } from '../config/global-config.service';
-import { TaskWithSubTasks } from '../tasks/task.model';
+import { Task, TaskWithSubTasks } from '../tasks/task.model';
+import { TaskFocusService } from '../tasks/task-focus.service';
+import { AddSubtaskInputComponent } from '../tasks/add-subtask-input/add-subtask-input.component';
+import { AddSubtaskInputService } from '../tasks/add-subtask-input/add-subtask-input.service';
+import { PLAINSPACE_PROJECT_ROWS } from '../plainspace/plainspace-shared-task.model';
 import { T } from '../../t.const';
 import { DEFAULT_OPTIONS } from '../task-view-customizer/types';
 import {
@@ -52,6 +57,7 @@ import {
 } from '../../root-store/app-state/app-state.selectors';
 import { CalendarIntegrationService } from '../calendar-integration/calendar-integration.service';
 import { TODAY_TAG } from '../tag/tag.const';
+import { INBOX_PROJECT } from '../project/project.const';
 import { LS } from '../../core/persistence/storage-keys.const';
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { getEndOfTodayTime } from '../tasks/util/later-today-window';
@@ -106,6 +112,7 @@ const activeContext = { id: 'ctx' };
 const configureWorkViewTestBed = (
   overrides: {
     taskService?: ServiceStub;
+    onboardingHintService?: ServiceStub;
     taskArchiveOrchestrator?: ServiceStub;
     customizerService?: ServiceStub;
     sectionService?: ServiceStub;
@@ -113,6 +120,9 @@ const configureWorkViewTestBed = (
     queryParams$?: Observable<Record<string, string>>;
     /** Drives `isOnTodayList()`, which gates the Overdue/Later Today panels. */
     isTodayList?: boolean;
+    /** Overrides the active list; defaults to TODAY or a plain project via `isTodayList`. */
+    activeWorkContext?: { id: string; type: string };
+    hasTasksToWorkOn?: boolean;
     /** Plugin id embedded in the work-view body; replaces the whole task list. */
     embedPluginId?: string | null;
     /** What "move done to archive" sweeps; may exceed the rendered Done list. */
@@ -134,11 +144,16 @@ const configureWorkViewTestBed = (
     isTodayList$: of(overrides.isTodayList ?? false),
     activeWorkContextId$: of('ctx'),
     activeWorkContextTypeAndId$: of({ activeType: 'PROJECT', activeId: 'ctx' }),
-    activeWorkContext$: of({ id: 'ctx', type: 'PROJECT' }),
+    activeWorkContext$: of(
+      overrides.activeWorkContext ??
+        (overrides.isTodayList
+          ? { id: TODAY_TAG.id, type: 'TAG' }
+          : { id: 'ctx', type: 'PROJECT' }),
+    ),
     isActiveWorkContextProject$: of(true),
     isContextChanging$: of(false),
     isContextChangingWithDelay$: of(false),
-    isHasTasksToWorkOn$: of(true),
+    isHasTasksToWorkOn$: of(overrides.hasTasksToWorkOn ?? true),
     doneTodayArchived$: of(0),
     workingTodayArchived$: of(0),
   };
@@ -149,10 +164,18 @@ const configureWorkViewTestBed = (
   activeContext.id = 'ctx';
 
   TestBed.configureTestingModule({
-    imports: [WorkViewComponent, TranslateModule.forRoot()],
+    imports: [WorkViewComponent],
     providers: [
+      provideTranslateService(),
       provideNoopAnimations(),
       provideMockStore({ initialState: {} }),
+      {
+        provide: OnboardingHintService,
+        useValue: {
+          isAwaitingFirstTask: signal(false),
+          ...overrides.onboardingHintService,
+        },
+      },
       {
         provide: TaskService,
         useValue: {
@@ -168,7 +191,10 @@ const configureWorkViewTestBed = (
           ...overrides.taskArchiveOrchestrator,
         },
       },
-      { provide: TakeABreakService, useValue: { resetTimer: () => {} } },
+      {
+        provide: TakeABreakService,
+        useValue: { resetTimer: () => {}, timeWorkingWithoutABreak$: of(0) },
+      },
       {
         provide: LayoutService,
         useValue: {
@@ -238,6 +264,7 @@ const configureWorkViewTestBed = (
             ScheduledDateGroupPipe,
             CollapsibleComponent,
             TaskListStubComponent,
+            AddSubtaskInputComponent,
           ],
           schemas: [NO_ERRORS_SCHEMA],
           styles: [''],
@@ -278,12 +305,14 @@ describe('WorkViewComponent', () => {
     // (a plain Subject) to exercise the sentinel/readiness guard.
     let customizeSource: () => Observable<{ list: TaskWithSubTasks[] }>;
     let isCustomized: ReturnType<typeof signal<boolean>>;
+    let hiddenSubtaskId: WritableSignal<string | null>;
 
     const createComponent = async (
       inputs: {
         undone?: TaskWithSubTasks[];
         done?: TaskWithSubTasks[];
         backlog?: TaskWithSubTasks[];
+        localSubtaskParents?: TaskWithSubTasks[];
       } = {},
     ): Promise<WorkViewComponent> => {
       await TestBed.compileComponents();
@@ -291,6 +320,10 @@ describe('WorkViewComponent', () => {
       fixture.componentRef.setInput('undoneTasks', inputs.undone ?? []);
       fixture.componentRef.setInput('doneTasks', inputs.done ?? []);
       fixture.componentRef.setInput('backlogTasks', inputs.backlog ?? []);
+      fixture.componentRef.setInput(
+        'localSubtaskParents',
+        inputs.localSubtaskParents ?? [],
+      );
       fixture.detectChanges();
       return fixture.componentInstance;
     };
@@ -301,6 +334,7 @@ describe('WorkViewComponent', () => {
       customized$ = new BehaviorSubject<{ list: TaskWithSubTasks[] }>({ list: [] });
       customizeSource = () => customized$.asObservable();
       isCustomized = signal(false);
+      hiddenSubtaskId = signal<string | null>(null);
       activeContext.id = 'some-project-id';
 
       configureWorkViewTestBed({
@@ -309,6 +343,9 @@ describe('WorkViewComponent', () => {
           customizeUndoneTasks: () => customizeSource(),
           isCustomized,
         },
+      });
+      TestBed.overrideProvider(PLAINSPACE_PROJECT_ROWS, {
+        useValue: { hideNativeTask: (task: Task) => task.id === hiddenSubtaskId() },
       });
 
       store = TestBed.inject(MockStore);
@@ -385,6 +422,30 @@ describe('WorkViewComponent', () => {
       expect(setSelectedId).not.toHaveBeenCalled();
     });
 
+    it('opens a retained local subtask while its handed-off parent is hidden', async () => {
+      await createComponent({
+        localSubtaskParents: [buildTask('handed-off', [buildTask('my-subtask')])],
+      });
+      selectedTaskId.set('my-subtask');
+      TestBed.flushEffects();
+      expect(setSelectedId).not.toHaveBeenCalled();
+
+      selectedTaskId.set('handed-off');
+      TestBed.flushEffects();
+      expect(setSelectedId).toHaveBeenCalledOnceWith(null);
+    });
+
+    it('deselects a subtask hidden by Plainspace ownership under a visible parent', async () => {
+      await createComponent({ undone: [buildTask('parent', [buildTask('child')])] });
+      selectedTaskId.set('child');
+      TestBed.flushEffects();
+      expect(setSelectedId).not.toHaveBeenCalled();
+
+      hiddenSubtaskId.set('child');
+      TestBed.flushEffects();
+      expect(setSelectedId).toHaveBeenCalledOnceWith(null);
+    });
+
     it('keeps the selection when the task is in backlogTasks (existing behaviour)', async () => {
       await createComponent({ backlog: [buildTask('backlog-1')] });
       selectedTaskId.set('backlog-1');
@@ -423,6 +484,122 @@ describe('WorkViewComponent', () => {
       TestBed.flushEffects();
 
       expect(setSelectedId).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Plainspace team view', () => {
+    const createComponent = async (
+      taskService?: ServiceStub,
+    ): Promise<ComponentFixture<WorkViewComponent>> => {
+      configureWorkViewTestBed({ isTemplateRendered: true, taskService });
+      store = TestBed.inject(MockStore);
+      overrideDefaultSelectors(store);
+      await TestBed.compileComponents();
+      const fixture = TestBed.createComponent(WorkViewComponent);
+      fixture.componentRef.setInput('undoneTasks', []);
+      fixture.componentRef.setInput('doneTasks', []);
+      fixture.componentRef.setInput('backlogTasks', []);
+      return fixture;
+    };
+
+    it('keeps focus on a connected detail-panel child when its team preview appears', async () => {
+      const fixture = await createComponent();
+      fixture.detectChanges();
+      const replacement = document.createElement('button');
+      replacement.id = 'task-focus-panel-child';
+      replacement.classList.add('local-copy-button');
+      const root = fixture.nativeElement as HTMLElement;
+      root.querySelector('.today')!.append(replacement);
+      const panel = document.createElement('task-detail-panel');
+      const row = document.createElement('task');
+      row.id = 't-panel-child';
+      row.dataset['taskId'] = 'panel-child';
+      row.tabIndex = 0;
+      panel.append(row);
+      document.body.append(panel);
+
+      try {
+        row.focus();
+        fixture.componentRef.setInput('teamRows', [
+          {
+            id: 'remote',
+            title: 'Team task',
+            isDone: false,
+            isRecurring: false,
+            localTaskId: 'panel-child',
+          },
+        ]);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(document.activeElement).toBe(row);
+      } finally {
+        panel.remove();
+        replacement.remove();
+      }
+    });
+
+    it('opens the standard input for a hidden parent and restores focus to the originating child on Escape', async () => {
+      const focusTaskIfPossible = jasmine.createSpy('focusTaskIfPossible');
+      const addSubTaskTo = jasmine.createSpy('addSubTaskTo');
+      const fixture = await createComponent({ addSubTaskTo, focusTaskIfPossible });
+      fixture.componentRef.setInput('undoneTasks', [buildTask('normal-parent')]);
+      fixture.componentRef.setInput('localSubtaskParents', [
+        buildTask('hidden-parent', [
+          buildTask('first-child'),
+          buildTask('focused-child'),
+        ]),
+      ]);
+      fixture.detectChanges();
+
+      const root = fixture.nativeElement as HTMLElement;
+      const requests = TestBed.inject(AddSubtaskInputService);
+      requests.requestOpen('normal-parent');
+      fixture.detectChanges();
+      expect(requests.openRequest()).toBe('normal-parent');
+      expect(root.querySelector('add-subtask-input')).toBeNull();
+
+      TestBed.inject(TaskFocusService).focusedTaskId.set('focused-child');
+      requests.requestOpen('hidden-parent');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const input = root.querySelector<HTMLInputElement>('add-subtask-input input')!;
+      expect(requests.openRequest()).toBeNull();
+      expect(root.ownerDocument.activeElement).toBe(input);
+
+      input.value = 'New child';
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      fixture.detectChanges();
+      expect(addSubTaskTo).toHaveBeenCalledOnceWith('hidden-parent', {
+        title: 'New child',
+      });
+
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(root.querySelector('add-subtask-input')).toBeNull();
+      expect(focusTaskIfPossible).toHaveBeenCalledOnceWith('focused-child');
+    });
+
+    it('shows status instead of an empty result while Only mine is loading or unavailable', async () => {
+      const fixture = await createComponent();
+      fixture.componentRef.setInput('onlyMine', true);
+      const root = fixture.nativeElement as HTMLElement;
+      for (const [status, message] of [
+        ['loading', T.PLAINSPACE.TEAM_LOADING],
+        ['unavailable', T.PLAINSPACE.TEAM_UNAVAILABLE],
+        ['ready', T.PLAINSPACE.NO_OPEN_TASKS_MINE],
+      ]) {
+        fixture.componentRef.setInput('teamOverview', {
+          status,
+          tasks: [],
+          providerId: 'ps',
+        });
+        fixture.detectChanges();
+        const messages = root.querySelectorAll('.team-list-message');
+        expect(messages.length).toBe(1);
+        expect(messages[0].textContent?.trim()).toBe(message);
+      }
     });
   });
 
@@ -748,8 +925,8 @@ describe('WorkViewComponent', () => {
         isExpanded: false,
       }) as unknown as Section;
 
-    // The focus retry loop keeps rescheduling for ~5s; without an explicit
-    // destroy those timers outlive the spec and run against a reset MockStore.
+    // The focus retry loop keeps rescheduling for ~5s; destroy the fixture
+    // before the MockStore resets so those timers stop with it.
     let fixture: ComponentFixture<WorkViewComponent> | undefined;
     /** Containers appended to the document by the success-branch spec. */
     const revealContainers: HTMLElement[] = [];
@@ -1428,6 +1605,19 @@ describe('WorkViewComponent', () => {
       expect(highlightTaskBriefly).not.toHaveBeenCalled();
     });
 
+    it('reveals a newly claimed main-list task inside a collapsed group', () => {
+      const { cmp, toggleGroupExpansion } = setup({
+        undone: [buildTask('wanted')],
+        grouped: { groupA: [buildTask('wanted')] },
+        collapsedGroupIds: ['groupA'],
+      });
+
+      cmp.focusClaimedTask('wanted');
+      expect(toggleGroupExpansion).toHaveBeenCalledWith('groupA');
+      const { row } = revealRenderedRow(cmp);
+      expect(row.focus).toHaveBeenCalledOnceWith({ preventScroll: true });
+    });
+
     it('does not touch any container without a focusItem', () => {
       const { toggleGroupExpansion, updateSection } = setup({
         undone: [buildTask('wanted')],
@@ -1513,6 +1703,106 @@ describe('WorkViewComponent', () => {
   });
 
   describe('emptyStateHint', () => {
+    it('invites a first task only during onboarding and keeps the completed state', async () => {
+      const isAwaitingFirstTask = signal(true);
+      configureWorkViewTestBed({
+        isTodayList: true,
+        hasTasksToWorkOn: false,
+        isTemplateRendered: true,
+        onboardingHintService: { isAwaitingFirstTask },
+      });
+      store = TestBed.inject(MockStore);
+      overrideDefaultSelectors(store);
+      await TestBed.compileComponents();
+      const fixture = TestBed.createComponent(WorkViewComponent);
+      fixture.componentRef.setInput('undoneTasks', []);
+      fixture.componentRef.setInput('doneTasks', []);
+      fixture.componentRef.setInput('backlogTasks', []);
+      fixture.detectChanges();
+      const view: HTMLElement = fixture.nativeElement;
+      expect(view.textContent).toContain(T.WW.EMPTY_TODAY_TITLE);
+      expect(view.textContent).toContain(T.WW.EMPTY_TODAY_HINT);
+      expect(view.textContent).toContain(T.WW.ADD_FIRST_TASK);
+
+      isAwaitingFirstTask.set(false);
+      fixture.detectChanges();
+      expect(view.textContent).not.toContain(T.WW.ADD_FIRST_TASK);
+      expect(view.textContent).toContain(T.F.TASK.ADD_TASK_BAR.TOOLTIP_ADD_TASK);
+
+      // The parent stays open even though hasTasksToWorkOn() excludes it.
+      const parent = buildTask('parent', [{ ...buildTask('child'), isDone: true }]);
+      fixture.componentRef.setInput('undoneTasks', [parent]);
+      fixture.detectChanges();
+      await fixture.whenRenderingDone();
+      expect(view.textContent).not.toContain(T.WW.EMPTY_TODAY_TITLE);
+
+      fixture.componentRef.setInput('undoneTasks', []);
+      fixture.componentRef.setInput('doneTasks', [buildTask('d1')]);
+      fixture.detectChanges();
+      expect(view.textContent).toContain(T.WW.NO_PLANNED_TASK_ALL_DONE);
+      expect(view.textContent).toContain(T.WW.ADD_MORE);
+      expect(view.textContent).not.toContain(T.WW.EMPTY_TODAY_TITLE);
+    });
+
+    const renderEmptyList = async (
+      activeWorkContext: { id: string; type: string },
+      tasks: { done?: TaskWithSubTasks[]; undone?: TaskWithSubTasks[] } = {},
+    ): Promise<string> => {
+      configureWorkViewTestBed({
+        activeWorkContext,
+        hasTasksToWorkOn: false,
+        isTemplateRendered: true,
+      });
+      store = TestBed.inject(MockStore);
+      overrideDefaultSelectors(store);
+      await TestBed.compileComponents();
+      const fixture = TestBed.createComponent(WorkViewComponent);
+      fixture.componentRef.setInput('undoneTasks', tasks.undone ?? []);
+      fixture.componentRef.setInput('doneTasks', tasks.done ?? []);
+      fixture.componentRef.setInput('backlogTasks', []);
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).textContent ?? '';
+    };
+
+    it('welcomes an empty project with its own heading', async () => {
+      const text = await renderEmptyList({ id: 'p1', type: 'PROJECT' });
+      expect(text).toContain(T.WW.EMPTY_PROJECT_TITLE);
+      expect(text).toContain(T.WW.EMPTY_HINT_PROJECT);
+      expect(text).not.toContain(T.WW.NO_PLANNED_TASKS);
+    });
+
+    it('keeps the all-done state for a project whose tasks are done', async () => {
+      const text = await renderEmptyList(
+        { id: 'p1', type: 'PROJECT' },
+        { done: [buildTask('d1')] },
+      );
+      expect(text).toContain(T.WW.NO_PLANNED_TASK_ALL_DONE);
+      expect(text).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
+    });
+
+    it('skips the project welcome while an open parent is still listed', async () => {
+      // hasTasksToWorkOn() excludes a parent whose subtasks are all done, but it stays on screen
+      const parent = buildTask('parent', [{ ...buildTask('child'), isDone: true }]);
+      const text = await renderEmptyList(
+        { id: 'p1', type: 'PROJECT' },
+        { undone: [parent] },
+      );
+      expect(text).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
+      expect(text).toContain(T.WW.NO_PLANNED_TASKS);
+    });
+
+    it('keeps the plain empty state for the Inbox', async () => {
+      const text = await renderEmptyList({ id: INBOX_PROJECT.id, type: 'PROJECT' });
+      expect(text).toContain(T.WW.NO_INBOX_TASKS);
+      expect(text).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
+    });
+
+    it('keeps the plain empty state for tags', async () => {
+      const text = await renderEmptyList({ id: 't1', type: 'TAG' });
+      expect(text).toContain(T.WW.NO_PLANNED_TASKS);
+      expect(text).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
+    });
+
     const setup = async (
       opts: {
         backlog?: TaskWithSubTasks[];

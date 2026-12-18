@@ -48,6 +48,7 @@ describe('ArchiveService', () => {
       'loadArchiveOld',
       'saveArchiveYoung',
       'saveArchiveOld',
+      'saveArchivesAtomic',
     ]);
 
     TestBed.configureTestingModule({
@@ -69,6 +70,7 @@ describe('ArchiveService', () => {
     );
     mockArchiveDbAdapter.saveArchiveYoung.and.returnValue(Promise.resolve());
     mockArchiveDbAdapter.saveArchiveOld.and.returnValue(Promise.resolve());
+    mockArchiveDbAdapter.saveArchivesAtomic.and.returnValue(Promise.resolve());
   });
 
   describe('moveTasksToArchiveAndFlushArchiveIfDue', () => {
@@ -212,25 +214,68 @@ describe('ArchiveService', () => {
         );
       });
 
+      it('should never persist a state that holds a rotated task in neither archive', async () => {
+        // Each recorded state is what a reopened app would find if it was
+        // closed right after that write.
+        const thirtyDaysMs = 30 * ONE_DAY_MS;
+        const rotatedTask = createMockTask('rotated-task', {
+          doneOn: Date.now() - thirtyDaysMs,
+        });
+        const disk: { young: ArchiveModel; old: ArchiveModel } = {
+          young: {
+            ...createEmptyArchive(),
+            task: { ids: [rotatedTask.id], entities: { [rotatedTask.id]: rotatedTask } },
+          },
+          old: createEmptyArchive(oldFlushTime),
+        };
+        const persistedStates: (typeof disk)[] = [];
+        mockArchiveDbAdapter.loadArchiveYoung.and.callFake(async () => disk.young);
+        mockArchiveDbAdapter.loadArchiveOld.and.callFake(async () => disk.old);
+        mockArchiveDbAdapter.saveArchiveYoung.and.callFake(async (young) => {
+          disk.young = young;
+          persistedStates.push({ ...disk });
+        });
+        mockArchiveDbAdapter.saveArchiveOld.and.callFake(async (old) => {
+          disk.old = old;
+          persistedStates.push({ ...disk });
+        });
+        mockArchiveDbAdapter.saveArchivesAtomic.and.callFake(async (young, old) => {
+          disk.young = young;
+          disk.old = old;
+          persistedStates.push({ ...disk });
+        });
+
+        await service.moveTasksToArchiveAndFlushArchiveIfDue([createMockTask('task-1')]);
+
+        expect(disk.old.task.entities['rotated-task']).toBeDefined();
+        const statesMissingTask = persistedStates.filter(
+          (state) =>
+            !state.young.task.entities['rotated-task'] &&
+            !state.old.task.entities['rotated-task'],
+        );
+        expect(statesMissingTask.length).toBe(0);
+      });
+
       it('should save to archiveOld during flush (before dispatch can happen)', async () => {
         const tasks = [createMockTask('task-1')];
 
         await service.moveTasksToArchiveAndFlushArchiveIfDue(tasks);
 
-        // The key behavior: archiveOld.save was called, meaning flush happened
+        // The key behavior: the archives were saved, meaning flush happened
         // synchronously before the method returned (and before dispatch could
         // cause any async effects)
-        expect(mockArchiveDbAdapter.saveArchiveOld).toHaveBeenCalledTimes(1);
+        expect(mockArchiveDbAdapter.saveArchivesAtomic).toHaveBeenCalledTimes(1);
       });
 
-      it('should save to both archiveYoung and archiveOld during flush', async () => {
+      it('should save both archives in one atomic write during flush', async () => {
         const tasks = [createMockTask('task-1')];
 
         await service.moveTasksToArchiveAndFlushArchiveIfDue(tasks);
 
-        // archiveYoung.save called twice: once for tasks, once for flush
-        expect(mockArchiveDbAdapter.saveArchiveYoung).toHaveBeenCalledTimes(2);
-        expect(mockArchiveDbAdapter.saveArchiveOld).toHaveBeenCalledTimes(1);
+        // archiveYoung.save is only the task write; the flush is one atomic write
+        expect(mockArchiveDbAdapter.saveArchiveYoung).toHaveBeenCalledTimes(1);
+        expect(mockArchiveDbAdapter.saveArchiveOld).not.toHaveBeenCalled();
+        expect(mockArchiveDbAdapter.saveArchivesAtomic).toHaveBeenCalledTimes(1);
       });
 
       it('should dispatch flushYoungToOld action AFTER saves complete', async () => {
@@ -262,14 +307,10 @@ describe('ArchiveService', () => {
 
         await service.moveTasksToArchiveAndFlushArchiveIfDue(tasks);
 
-        // Check archiveYoung flush save (second call)
-        const archiveYoungFlushCall =
-          mockArchiveDbAdapter.saveArchiveYoung.calls.all()[1];
-        expect(archiveYoungFlushCall.args[0].lastTimeTrackingFlush).toBeDefined();
-
-        // Check archiveOld save
-        const archiveOldCall = mockArchiveDbAdapter.saveArchiveOld.calls.first();
-        expect(archiveOldCall.args[0].lastTimeTrackingFlush).toBeDefined();
+        const [archiveYoung, archiveOld] =
+          mockArchiveDbAdapter.saveArchivesAtomic.calls.first().args;
+        expect(archiveYoung.lastTimeTrackingFlush).toBeDefined();
+        expect(archiveOld.lastTimeTrackingFlush).toBeDefined();
       });
     });
 
@@ -308,7 +349,7 @@ describe('ArchiveService', () => {
       expect(mockStore.dispatch).not.toHaveBeenCalled();
     });
 
-    describe('error handling and rollback during flush', () => {
+    describe('error handling during flush', () => {
       const oldFlushTime = Date.now() - ARCHIVE_ALL_YOUNG_TO_OLD_THRESHOLD - 1000;
 
       beforeEach(() => {
@@ -318,135 +359,22 @@ describe('ArchiveService', () => {
         );
       });
 
-      it('should NOT dispatch flushYoungToOld if archiveYoung.save fails during flush', async () => {
+      // The IndexedDB transaction rolls back both archives itself, so the
+      // service only has to propagate the error and skip the dispatch.
+      it('should re-throw and NOT dispatch flushYoungToOld if the atomic save fails', async () => {
         const tasks = [createMockTask('task-1')];
 
-        // First save (for tasks) succeeds, second save (for flush) fails
-        let saveCallCount = 0;
-        mockArchiveDbAdapter.saveArchiveYoung.and.callFake(() => {
-          saveCallCount++;
-          if (saveCallCount === 2) {
-            return Promise.reject(new Error('archiveYoung.save failed during flush'));
-          }
-          return Promise.resolve();
-        });
-
-        await expectAsync(
-          service.moveTasksToArchiveAndFlushArchiveIfDue(tasks),
-        ).toBeRejectedWithError('archiveYoung.save failed during flush');
-
-        expect(mockStore.dispatch).not.toHaveBeenCalledWith(
-          jasmine.objectContaining({ type: flushYoungToOld.type }),
-        );
-      });
-
-      it('should NOT dispatch flushYoungToOld if archiveOld.save fails', async () => {
-        const tasks = [createMockTask('task-1')];
-
-        mockArchiveDbAdapter.saveArchiveOld.and.returnValue(
-          Promise.reject(new Error('archiveOld.save failed')),
-        );
-
-        await expectAsync(
-          service.moveTasksToArchiveAndFlushArchiveIfDue(tasks),
-        ).toBeRejectedWithError('archiveOld.save failed');
-
-        expect(mockStore.dispatch).not.toHaveBeenCalledWith(
-          jasmine.objectContaining({ type: flushYoungToOld.type }),
-        );
-      });
-
-      it('should attempt rollback when archiveOld.save fails', async () => {
-        const tasks = [createMockTask('task-1')];
-        const originalArchiveYoung = createEmptyArchive();
-        const originalArchiveOld = createEmptyArchive(oldFlushTime);
-
-        mockArchiveDbAdapter.loadArchiveYoung.and.returnValue(
-          Promise.resolve(originalArchiveYoung),
-        );
-        mockArchiveDbAdapter.loadArchiveOld.and.returnValue(
-          Promise.resolve(originalArchiveOld),
-        );
-
-        // archiveOld.save fails on first call
-        mockArchiveDbAdapter.saveArchiveOld.and.returnValue(
-          Promise.reject(new Error('archiveOld.save failed')),
-        );
-
-        await expectAsync(
-          service.moveTasksToArchiveAndFlushArchiveIfDue(tasks),
-        ).toBeRejected();
-
-        // Rollback should attempt to save both archives again
-        // archiveYoung: 1st call for tasks, 2nd call for flush (try), 3rd call for rollback
-        // archiveOld: 1st call for flush (fails), 2nd call for rollback
-        expect(
-          mockArchiveDbAdapter.saveArchiveYoung.calls.count(),
-        ).toBeGreaterThanOrEqual(3);
-        expect(mockArchiveDbAdapter.saveArchiveOld.calls.count()).toBeGreaterThanOrEqual(
-          2,
-        );
-      });
-
-      it('should re-throw original error after rollback succeeds', async () => {
-        const tasks = [createMockTask('task-1')];
-
-        mockArchiveDbAdapter.saveArchiveOld.and.returnValue(
+        mockArchiveDbAdapter.saveArchivesAtomic.and.returnValue(
           Promise.reject(new Error('Original flush error')),
         );
 
         await expectAsync(
           service.moveTasksToArchiveAndFlushArchiveIfDue(tasks),
         ).toBeRejectedWithError('Original flush error');
-      });
 
-      it('should re-throw original error even if rollback fails', async () => {
-        const tasks = [createMockTask('task-1')];
-
-        // Track call count to make archiveOld.save fail on flush but also on rollback
-        let archiveOldSaveCount = 0;
-        mockArchiveDbAdapter.saveArchiveOld.and.callFake(() => {
-          archiveOldSaveCount++;
-          if (archiveOldSaveCount === 1) {
-            return Promise.reject(new Error('Original flush error'));
-          }
-          return Promise.reject(new Error('Rollback also failed'));
-        });
-
-        await expectAsync(
-          service.moveTasksToArchiveAndFlushArchiveIfDue(tasks),
-        ).toBeRejectedWithError('Original flush error');
-      });
-
-      it('should continue rollback of archiveOld even if archiveYoung rollback fails', async () => {
-        const tasks = [createMockTask('task-1')];
-
-        // archiveOld.save fails on flush
-        let archiveOldSaveCount = 0;
-        mockArchiveDbAdapter.saveArchiveOld.and.callFake(() => {
-          archiveOldSaveCount++;
-          if (archiveOldSaveCount === 1) {
-            return Promise.reject(new Error('Original flush error'));
-          }
-          return Promise.resolve(); // Rollback succeeds
-        });
-
-        // archiveYoung.save fails on rollback (3rd call)
-        let archiveYoungSaveCount = 0;
-        mockArchiveDbAdapter.saveArchiveYoung.and.callFake(() => {
-          archiveYoungSaveCount++;
-          if (archiveYoungSaveCount === 3) {
-            return Promise.reject(new Error('archiveYoung rollback failed'));
-          }
-          return Promise.resolve();
-        });
-
-        await expectAsync(
-          service.moveTasksToArchiveAndFlushArchiveIfDue(tasks),
-        ).toBeRejected();
-
-        // Should still attempt to rollback archiveOld even though archiveYoung rollback failed
-        expect(mockArchiveDbAdapter.saveArchiveOld.calls.count()).toBe(2);
+        expect(mockStore.dispatch).not.toHaveBeenCalledWith(
+          jasmine.objectContaining({ type: flushYoungToOld.type }),
+        );
       });
     });
   });

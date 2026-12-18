@@ -1,0 +1,50 @@
+{
+  "PLUGIN": {
+    "NAME": "Gantt & Dependencies",
+    "DESCRIPTION": "Mark tasks as blocked by other tasks and see them on a Gantt timeline with dependency arrows."
+  },
+  "MENU": {
+    "BLOCKED_BY": "Blocked by…"
+  },
+  "DIALOG": {
+    "TITLE": "Dependencies",
+    "CURRENT": "Blocked by",
+    "NONE": "None",
+    "ADD": "Add a blocking task",
+    "CHOOSE": "Choose a task…"
+  },
+  "BLOCK": {
+    "LABEL": "Dependencies",
+    "BLOCKS": "Blocks",
+    "ADD_BUTTON": "Add",
+    "REMOVE": "Remove dependency",
+    "OPEN_TASK": "Open task",
+    "MISSING_TASK": "Archived or deleted task"
+  },
+  "GANTT": {
+    "PROJECT": "Project",
+    "ALL_PROJECTS": "All projects",
+    "SHOW_DONE": "Show done tasks",
+    "EMPTY": "No tasks to show.",
+    "UNSCHEDULED": "Unscheduled",
+    "UNSCHEDULED_HINT": "These tasks have no planned day and no dependencies. Plan a day or link them to place them on the timeline.",
+    "BLOCKED_BY_COUNT": "blocked by {{count}}",
+    "PROJECTED": "projected: placed after its blockers, no planned day",
+    "DEADLINE": "Deadline {{date}}",
+    "LATE": "Ends after its deadline",
+    "LATE_BADGE": "late"
+  },
+  "SNACK": {
+    "UNBLOCKED_ONE": "Now unblocked: {{title}}",
+    "UNBLOCKED_MANY": "{{count}} tasks are now unblocked",
+    "SHOW": "Show",
+    "DONE_WHILE_BLOCKED": "Completed while still blocked by {{count}} open task(s)",
+    "CYCLE": "Not added: this would make the tasks wait on each other",
+    "SELECT_TASK_FIRST": "Select a task first",
+    "ERROR": "Could not update task dependencies"
+  },
+  "NO_PROJECT": "No project",
+  "DONE": "done",
+  "SAVE": "Save",
+  "CANCEL": "Cancel"
+}

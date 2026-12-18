@@ -340,6 +340,26 @@ describe('SimpleCounterService', () => {
     }));
   });
 
+  describe('markAvoidStartIfEmpty', () => {
+    it('should set today to 0 while the live counter has no entries', () => {
+      mockCounters([createCounter('counter1', { countOnDay: {} })]);
+
+      service.markAvoidStartIfEmpty('counter1');
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        setSimpleCounterCounterToday({ id: 'counter1', newVal: 0, today: '2024-01-15' }),
+      );
+    });
+
+    it('should not touch a counter that already has entries', () => {
+      mockCounters([createCounter('counter1', { countOnDay: { '2024-01-10': 2 } })]);
+
+      service.markAvoidStartIfEmpty('counter1');
+
+      expect(dispatchSpy).not.toHaveBeenCalled();
+    });
+  });
+
   describe('countdown remaining cache', () => {
     it('should return undefined for unknown counter', () => {
       expect(service.getCountdownRemaining('unknown')).toBeUndefined();

@@ -123,20 +123,17 @@ export const getAvailableBottomNavSlotOptions = (
 ];
 
 /**
- * The stored choice if it is known and its feature is enabled, else Planner.
- * A plugin choice whose entry was renamed falls back to that plugin's first
- * entry. `null` when Planner is the fallback but disabled: the slot is then
- * hidden, as it was before the slot became configurable.
+ * The stored choice if it is known and its feature is enabled. A plugin choice
+ * whose entry was renamed falls back to that plugin's first entry. The generic
+ * Views entry (`boards`, stored before views were options of their own) and a
+ * view that is gone resolve to the generic entry: it opens the last view.
+ * `null` when none of that applies.
  *
- * The generic Views entry (`boards`, stored before views were options of
- * their own) and a view that is gone resolve to the generic entry: it opens
- * the last view.
- *
- * Plugins register their entries after startup, so a stored plugin choice
- * shows Planner until the plugin has loaded. The stored value is never
- * rewritten here, so the choice comes back once the entry appears.
+ * Plugins register their entries after startup, so a stored plugin choice is
+ * `null` until the plugin has loaded. The stored value is never rewritten
+ * here, so the choice comes back once the entry appears.
  */
-export const resolveBottomNavSlot = (
+export const findBottomNavSlot = (
   storedId: string | null,
   features: AppFeaturesConfig,
   sources: BottomNavSlotSources = {},
@@ -153,10 +150,33 @@ export const resolveBottomNavSlot = (
     available.find((o) => o.id === storedId) ??
     available.find((o) => o.kind === 'plugin' && o.pluginId === storedPluginId) ??
     viewsFallback ??
-    available.find((o) => o.id === DEFAULT_BOTTOM_NAV_SLOT) ??
     null
   );
 };
+
+/**
+ * The second slot: the stored choice (see `findBottomNavSlot`), else Planner.
+ * `null` when Planner is the fallback but disabled: the slot is then hidden,
+ * as it was before the slot became configurable.
+ */
+export const resolveBottomNavSlot = (
+  storedId: string | null,
+  features: AppFeaturesConfig,
+  sources: BottomNavSlotSources = {},
+): BottomNavSlotOption | null =>
+  findBottomNavSlot(storedId, features, sources) ??
+  findBottomNavSlot(DEFAULT_BOTTOM_NAV_SLOT, features, sources);
+
+/**
+ * A slot's picker leaves out what the other slot shows, so one destination is
+ * not on the bar twice. Its own choice stays, should both have fallen back to
+ * the same one.
+ */
+export const getBottomNavSlotPickerOptions = (
+  options: readonly BottomNavSlotOption[],
+  own: BottomNavSlotOption | null,
+  other: BottomNavSlotOption | null,
+): BottomNavSlotOption[] => options.filter((o) => o.id === own?.id || o.id !== other?.id);
 
 /**
  * Whether `url` is the slot's page or below it. A bare `startsWith` would
@@ -179,19 +199,37 @@ export const isBottomNavSlotActive = (
   return rest === '' || /^[/?#]/.test(rest);
 };
 
-// Device-local on purpose: the bar only exists on narrow screens, so the
-// choice belongs to the device and is never synced.
-export const readStoredBottomNavSlot = (): string | null => {
+/**
+ * The bar's two swappable buttons: the second slot (Planner by default) and
+ * the panels button. Device-local on purpose: the bar only exists on narrow
+ * screens, so the choice belongs to the device and is never synced.
+ */
+const BOTTOM_NAV_SLOT_STORAGE_KEYS = {
+  primary: LS.BOTTOM_NAV_SLOT,
+  panels: LS.BOTTOM_NAV_PANELS_SLOT,
+} as const;
+
+export type BottomNavSlotKey = keyof typeof BOTTOM_NAV_SLOT_STORAGE_KEYS;
+
+export const readStoredBottomNavSlot = (key: BottomNavSlotKey): string | null => {
   try {
-    return localStorage.getItem(LS.BOTTOM_NAV_SLOT);
+    return localStorage.getItem(BOTTOM_NAV_SLOT_STORAGE_KEYS[key]);
   } catch {
     return null;
   }
 };
 
-export const writeStoredBottomNavSlot = (id: string): void => {
+/** `null` clears the choice: the slot goes back to its default. */
+export const writeStoredBottomNavSlot = (
+  key: BottomNavSlotKey,
+  id: string | null,
+): void => {
   try {
-    localStorage.setItem(LS.BOTTOM_NAV_SLOT, id);
+    if (id === null) {
+      localStorage.removeItem(BOTTOM_NAV_SLOT_STORAGE_KEYS[key]);
+    } else {
+      localStorage.setItem(BOTTOM_NAV_SLOT_STORAGE_KEYS[key], id);
+    }
   } catch {
     // Storage unavailable: the choice just lasts for this session.
   }

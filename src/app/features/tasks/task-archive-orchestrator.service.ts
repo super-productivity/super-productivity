@@ -233,6 +233,8 @@ export class TaskArchiveOrchestratorService {
       throw new Error('No issueProviderId');
     }
 
+    // CalendarIntegrationEffects._getIsLinkedToArchivedTask applies this rule
+    // to many events at once: change both together.
     const findTaskFn = (task: Task | ArchiveTask | undefined): boolean =>
       !!task &&
       // NOTE: we check all, since it is theoretically possible for the same issueId to appear across issue providers

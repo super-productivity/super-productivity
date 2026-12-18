@@ -50,8 +50,11 @@ test.describe('Mat Menu Touch Submenu Fix', () => {
     await toggleTagsBtn.waitFor({ state: 'visible', timeout: 5000 });
     await toggleTagsBtn.click();
 
-    // Wait for submenu to appear (the tag button in the menu)
-    const tagBtn = page.locator('.mat-mdc-menu-content button', { hasText: tagName });
+    // Wait for submenu to appear (the tag button in the menu; not the main
+    // menu's tag chip of the same name)
+    const tagBtn = page.locator('.mat-mdc-menu-content button[mat-menu-item]', {
+      hasText: tagName,
+    });
     await tagBtn.waitFor({ state: 'visible', timeout: 5000 });
 
     // Wait for 300ms touch protection delay to expire, plus buffer for CI stability

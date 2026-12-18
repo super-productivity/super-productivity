@@ -13,7 +13,7 @@ import { GlobalConfigService } from '../../config/global-config.service';
 import { AddTaskBarIssueSearchService } from './add-task-bar-issue-search.service';
 import { MatDialog } from '@angular/material/dialog';
 import { SnackService } from '../../../core/snack/snack.service';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { Tag } from '../../tag/tag.model';
 import { Project } from '../../project/project.model';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -120,6 +120,7 @@ describe('AddTaskBarComponent Mentions Integration', () => {
       localization: () => ({ timeLocale: DEFAULT_LOCALE }),
       misc$: miscSubject,
       tasks$: new BehaviorSubject({ defaultProjectId: null }),
+      cfg: () => undefined,
     });
     const addTaskBarIssueSearchServiceSpy = jasmine.createSpyObj(
       'AddTaskBarIssueSearchService',
@@ -149,13 +150,9 @@ describe('AddTaskBarComponent Mentions Integration', () => {
     });
 
     await TestBed.configureTestingModule({
-      imports: [
-        TestHostComponent,
-        AddTaskBarComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [TestHostComponent, AddTaskBarComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: TaskService, useValue: taskServiceSpy },
         { provide: TaskSchedulingService, useValue: taskSchedulingServiceSpy },
         { provide: WorkContextService, useValue: workContextServiceSpy },
@@ -213,16 +210,6 @@ describe('AddTaskBarComponent Mentions Integration', () => {
     });
 
     it('should handle empty tags array gracefully', (done) => {
-      tagsSubject.next([]);
-
-      component.mentionCfg$.subscribe((config) => {
-        const tagMention = config.mentions!.find((m) => m.triggerChar === '#');
-        expect(tagMention!.items).toEqual([]);
-        done();
-      });
-    });
-
-    it('should handle undefined tags array gracefully', (done) => {
       tagsSubject.next([]);
 
       component.mentionCfg$.subscribe((config) => {

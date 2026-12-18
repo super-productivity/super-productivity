@@ -273,6 +273,8 @@ const getOpenEndedRepeatInfoText = (
         getEffectiveRepeatStartDate(repeatCfg),
       ).toLocaleDateString(locale, {
         day: 'numeric',
+        // Repeat rules use Gregorian dates, even when the locale defaults to another calendar.
+        calendar: 'gregory',
       });
 
       return [
@@ -291,6 +293,7 @@ const getOpenEndedRepeatInfoText = (
       ).toLocaleDateString(locale, {
         day: 'numeric',
         month: 'numeric',
+        calendar: 'gregory',
       });
 
       return [

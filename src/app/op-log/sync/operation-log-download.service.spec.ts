@@ -3,6 +3,7 @@ import {
   OperationLogDownloadService,
   RemoteOpsDownloadOptions,
 } from './operation-log-download.service';
+import { SyncCatchUpProgressService } from './sync-catch-up-progress.service';
 import { OperationLogStoreService } from '../persistence/operation-log-store.service';
 import { LockService } from './lock.service';
 import { SnackService } from '../../core/snack/snack.service';
@@ -207,6 +208,37 @@ describe('OperationLogDownloadService', () => {
         expect(mockApiProvider.setLastServerSeq).not.toHaveBeenCalled();
       });
 
+      it('reports how many changes the download covers, from the first page', async () => {
+        const progress = TestBed.inject(SyncCatchUpProgressService);
+        spyOn(progress, 'begin');
+        mockApiProvider.getLastServerSeq.and.resolveTo(100);
+        mockApiProvider.downloadOps.and.resolveTo({
+          ops: [
+            {
+              serverSeq: 101,
+              receivedAt: Date.now(),
+              op: {
+                id: 'op-101',
+                clientId: 'c1',
+                actionType: '[Task] Add' as ActionType,
+                opType: OpType.Create,
+                entityType: 'TASK',
+                payload: {},
+                vectorClock: { c1: 1 },
+                timestamp: Date.now(),
+                schemaVersion: 1,
+              },
+            },
+          ],
+          hasMore: false,
+          latestSeq: 6100,
+        });
+
+        await service.downloadRemoteOps(mockApiProvider);
+
+        expect(progress.begin).toHaveBeenCalledOnceWith(6000);
+      });
+
       describe('backlog larger than one download pass (#8763)', () => {
         const pageOfOps = (
           sinceSeq: number,
@@ -401,6 +433,18 @@ describe('OperationLogDownloadService', () => {
 
           expect(OpLog.normal).toHaveBeenCalledWith(jasmine.stringMatching(NO_KEY_MSG));
           expect(errSpy).not.toHaveBeenCalledWith(jasmine.stringMatching(NO_KEY_MSG));
+        });
+
+        it('reports no download size before the password is known', async () => {
+          const progress = TestBed.inject(SyncCatchUpProgressService);
+          spyOn(progress, 'begin');
+          mockOpLogStore.hasSyncedOps.and.returnValue(Promise.resolve(false));
+          setupEncryptedNoKeyDownload();
+
+          await expectAsync(service.downloadRemoteOps(mockApiProvider)).toBeRejected();
+
+          // Only the password prompt shows, not the progress dialog behind it.
+          expect(progress.begin).not.toHaveBeenCalled();
         });
 
         it('logs loudly (error) for an already-synced client (dropped-credential signature)', async () => {

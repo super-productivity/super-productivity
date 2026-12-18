@@ -208,7 +208,7 @@
 
                 const content = fs.readFileSync(absolutePath, 'utf8');
                 const lines = content.split('\\n');
-                const taskCount = lines.filter(line => /^\\s*- \\[[ x]\\]/.test(line)).length;
+                const taskCount = lines.filter(line => /^\\s*- \\[[ xX]\\]/.test(line)).length;
 
                 return {
                   success: true,

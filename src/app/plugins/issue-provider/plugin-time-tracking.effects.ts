@@ -140,7 +140,7 @@ export class PluginTimeTrackingEffects {
           )
         : undefined,
       activities$: timeTracking.getActivities
-        ? from(timeTracking.getActivities(pluginConfig, http)).pipe(
+        ? from(timeTracking.getActivities(pluginConfig, http, { issueId })).pipe(
             // the template's async pipe would throw on a rejected request
             catchError(() => of([])),
           )

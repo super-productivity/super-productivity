@@ -77,7 +77,7 @@ const getMonthlyKey = (
   }
   const dateDayStr = dateStrToUtcDate(
     getEffectiveRepeatStartDate(cfg),
-  ).toLocaleDateString(numericLocale, { day: 'numeric' });
+  ).toLocaleDateString(numericLocale, { day: 'numeric', calendar: 'gregory' });
   return x === 1
     ? [T.F.TASK_REPEAT.F.Q_MONTHLY_CURRENT_DATE, { dateDayStr }]
     : [T.F.TASK_REPEAT.D_EDIT.RULE_EVERY_X_MONTHS_DAY, { x, dateDayStr }];

@@ -305,6 +305,14 @@ export type ReminderConfig = Readonly<{
   // Android: alarm-style notifications (louder, more intrusive). Desktop: a bell
   // loops while the reminder dialog is open, and the window is focused.
   useAlarmStyleReminders?: boolean;
+  /**
+   * Mobile: one notification per task planned for a day without a time or
+   * reminder. Replaces `notifyOnDueDate`: installs from v17.3–v19.x stored its
+   * old default `true` without anyone choosing it, and a stored value cannot
+   * be told apart from a choice (2026 survey #88).
+   */
+  isNotifyOnPlannedDay?: boolean;
+  /** @deprecated Never read. Kept so stored configs still match the model. */
   notifyOnDueDate?: boolean;
   dueDateNotificationHour?: number;
 }>;
@@ -452,11 +460,7 @@ export interface LimitedFormlyFieldConfig<FormModel> extends Omit<
   key?: keyof FormModel & (string | number);
 }
 
-export type CustomCfgSection =
-  | 'FILE_IMPORT_EXPORT'
-  | 'JIRA_CFG'
-  | 'OPENPROJECT_CFG'
-  | 'CLIPBOARD_IMAGES_CFG';
+export type CustomCfgSection = 'FILE_IMPORT_EXPORT' | 'JIRA_CFG' | 'CLIPBOARD_IMAGES_CFG';
 
 export interface ConfigSectionAction {
   label: string;
@@ -474,7 +478,8 @@ export interface ConfigFormSection<FormModel> {
   title: string;
   key: GlobalConfigFormSectionKey | ProjectCfgFormKey;
   help?: string;
-  helpArr?: { h?: string; p: string; p2?: string; p3?: string; p4?: string }[];
+  /** super-productivity.com/docs page linked under `help`; keep its route stable, released apps link it. */
+  docsUrl?: string;
   customSection?: CustomCfgSection;
   items?: LimitedFormlyFieldConfig<FormModel>[];
   actions?: ConfigSectionAction[];

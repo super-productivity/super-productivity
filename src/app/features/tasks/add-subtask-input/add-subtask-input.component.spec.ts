@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { AddSubtaskInputComponent } from './add-subtask-input.component';
 import { AddSubtaskInputService } from './add-subtask-input.service';
 import { TaskService } from '../task.service';
@@ -55,8 +55,11 @@ describe('AddSubtaskInputComponent', () => {
     taskServiceSpy = jasmine.createSpyObj<TaskService>('TaskService', ['addSubTaskTo']);
 
     await TestBed.configureTestingModule({
-      imports: [AddSubtaskInputComponent, TranslateModule.forRoot()],
-      providers: [{ provide: TaskService, useValue: taskServiceSpy }],
+      imports: [AddSubtaskInputComponent],
+      providers: [
+        provideTranslateService(),
+        { provide: TaskService, useValue: taskServiceSpy },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(AddSubtaskInputComponent);

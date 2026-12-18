@@ -1,6 +1,6 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA, signal, WritableSignal } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { of, Subject } from 'rxjs';
 import { PlannerTaskComponent } from './planner-task.component';
 import { TaskService } from '../../tasks/task.service';
@@ -14,6 +14,8 @@ import { GlobalConfigService } from '../../config/global-config.service';
 import { MatDialog } from '@angular/material/dialog';
 import { Store } from '@ngrx/store';
 import { DateService } from '../../../core/date/date.service';
+import { findSpringForwardSunday } from '../../tasks/dst.test-helper';
+import { getDbDateStr } from '../../../util/get-db-date-str';
 import { DateAdapter } from '@angular/material/core';
 import { TaskMultiSelectService } from '../../tasks/task-multi-select.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
@@ -45,6 +47,7 @@ describe('PlannerTaskComponent', () => {
   let matDialogMock: jasmine.SpyObj<MatDialog>;
   let config: typeof DEFAULT_GLOBAL_CONFIG;
   let logicalToday: Date;
+  let startOfNextDayDiffMs: number;
   let firstDayOfWeek: number;
   let multiSelectMock: {
     selectedIds: WritableSignal<Set<string>>;
@@ -93,6 +96,7 @@ describe('PlannerTaskComponent', () => {
     taskSchedulingMock = jasmine.createSpyObj('TaskSchedulingService', ['scheduleTask']);
     config = DEFAULT_GLOBAL_CONFIG;
     logicalToday = new Date(2026, 8, 12);
+    startOfNextDayDiffMs = 0;
     firstDayOfWeek = 1;
     storeMock = jasmine.createSpyObj('Store', ['dispatch']);
     matDialogMock = jasmine.createSpyObj('MatDialog', ['open']);
@@ -110,9 +114,10 @@ describe('PlannerTaskComponent', () => {
     };
 
     TestBed.configureTestingModule({
-      imports: [PlannerTaskComponent, TranslateModule.forRoot()],
+      imports: [PlannerTaskComponent],
       schemas: [NO_ERRORS_SCHEMA],
       providers: [
+        provideTranslateService(),
         { provide: TaskService, useValue: taskServiceMock },
         { provide: TaskSchedulingService, useValue: taskSchedulingMock },
         {
@@ -129,6 +134,7 @@ describe('PlannerTaskComponent', () => {
           useValue: {
             getLogicalTodayDate: () => new Date(logicalToday),
             todayStr: () => '2026-09-12',
+            getStartOfNextDayDiffMs: () => startOfNextDayDiffMs,
           },
         },
         {
@@ -239,6 +245,8 @@ describe('PlannerTaskComponent', () => {
       ['ArrowRight', new Date(2026, 8, 15, 1, 0).getTime()],
     ] as const) {
       it(`moves a timed task from its scheduled date with ${key} when its displayed logical day differs`, () => {
+        // 01:00 on Sep 14 is the late night of Sep 13 with a 04:00 day start (#12012)
+        startOfNextDayDiffMs = 4 * 60 * 60 * 1000;
         const dueWithTime = new Date(2026, 8, 14, 1, 0).getTime();
         const task = makeTask({ dueWithTime, remindAt: undefined });
         const { component } = create(task, true, '2026-09-13');
@@ -253,6 +261,33 @@ describe('PlannerTaskComponent', () => {
         );
       });
     }
+
+    // On the spring-forward Sunday a time just after the day start is less
+    // than the offset past midnight, yet it belongs to that Sunday
+    it('moves a time just after the day start from its own day on a spring-forward day', () => {
+      const gap = findSpringForwardSunday(2026);
+      if (!gap) {
+        // Timezone without a spring-forward transition (UTC, Tokyo).
+        return;
+      }
+      const dayStartHour = gap.missingHour + 2;
+      startOfNextDayDiffMs = dayStartHour * 60 * 60 * 1000;
+      const due = new Date(gap.sunday);
+      due.setHours(dayStartHour, 30, 0, 0);
+      const expected = new Date(due);
+      expected.setDate(expected.getDate() + 1);
+      const task = makeTask({ dueWithTime: due.getTime(), remindAt: undefined });
+      const { component } = create(task, true, getDbDateStr(gap.sunday));
+
+      component.onKeydown(moveDayEvent(component, 'ArrowRight'));
+
+      expect(taskSchedulingMock.scheduleTask).toHaveBeenCalledWith(
+        task,
+        expected.getTime(),
+        TaskReminderOptionId.DoNotRemind,
+        false,
+      );
+    });
 
     it('leaves the move-day shortcut untouched in an input and for opt-out cards', () => {
       const optedIn = create(makeTask(), true, '2026-01-01').component;
