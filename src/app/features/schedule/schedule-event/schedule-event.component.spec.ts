@@ -420,6 +420,34 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         expect(component._resizeHeight()).toBe('');
       });
 
+      it('should save the duration it shows for a block shrunk to its shortest', () => {
+        putInGrid();
+        const store = TestBed.inject(MockStore);
+        spyOn(store, 'dispatch');
+        const handle = getHandle();
+        // a 30-minute task starting off the quarter-hour lines, at 10:13
+        fixture.componentRef.setInput('event', {
+          ...makeTaskScheduleEvent(),
+          startHours: 613 / 60,
+          timeLeftInHours: 0.5,
+          data: { id: 'task-1', title: 'Task', timeEstimate: 30 * 60000 },
+        });
+        fixture.detectChanges();
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
+        );
+
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: -500 }));
+        expect(component.resizeLabel()).toContain('(17m)');
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(store.dispatch).toHaveBeenCalledWith(
+          TaskSharedActions.updateTask({
+            task: { id: 'task-1', changes: { timeEstimate: 17 * 60000 } },
+          }),
+        );
+      });
+
       it('should drop document listeners once the gesture ends', () => {
         putInGrid();
         mouseDownOnHandle(100);

@@ -44,13 +44,14 @@ import { TaskContextMenuComponent } from '../../tasks/task-context-menu/task-con
 import { RepeatCfgContextMenuComponent } from '../../task-repeat-cfg/repeat-cfg-context-menu/repeat-cfg-context-menu.component';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { FH } from '../schedule.const';
-import { getSnappedResizeEndMinutes } from '../schedule-utils';
+import {
+  getSnappedResizeEndMinutes,
+  SCHEDULE_MIN_RESIZE_MINUTES,
+} from '../schedule-utils';
 import { formatScheduleDragPreviewLabel } from '../schedule-week/format-schedule-drag-preview-label.util';
 import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
 import { isTouchActive } from '../../../util/input-intent';
 import { isLinkTarget } from '../../../util/dom-element';
-
-const FIVE_MINUTES_IN_MS = 5 * 60 * 1000;
 
 const REPEAT_PROJECTION_TYPES: ReadonlySet<SVEType> = new Set([
   SVEType.RepeatProjection,
@@ -745,7 +746,10 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     // The block shows the time left, so the estimate changes by however much
     // its end moved; time already spent stays counted.
     const changeInMs = (newEndMinutes - this._getBlockMinutes().endMinutes) * 60 * 1000;
-    const newEstimate = Math.max(FIVE_MINUTES_IN_MS, t.timeEstimate + changeInMs);
+    const newEstimate = Math.max(
+      SCHEDULE_MIN_RESIZE_MINUTES * 60 * 1000,
+      t.timeEstimate + changeInMs,
+    );
     if (changeInMs !== 0 && newEstimate !== t.timeEstimate) {
       this._store.dispatch(
         TaskSharedActions.updateTask({
