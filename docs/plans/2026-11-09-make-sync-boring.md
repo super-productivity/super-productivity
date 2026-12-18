@@ -100,7 +100,7 @@ Statuses come from `rg` and `git log`, not from the plans' own claims. History b
 | [operation-log-sync.service.ts](../../src/app/op-log/sync/operation-log-sync.service.ts)                                | 2232       | 2580       | 2552       | 1872       | 1872 |
 | [sync-wrapper.service.ts](../../src/app/imex/sync/sync-wrapper.service.ts)                                              | 1686       | 2084       | 2077       | 1773       | 1773 |
 
-All four grew 20–26% between July and September. Since then they have only lost dead code.
+All four grew 20–26% between July and September. From September to November, they have only lost dead code. The 2026-12-15 changes moved the USE_REMOTE rebuild and OAuth provider setup out of the services rather than shrinking them further.
 
 ## 2. Definition of boring
 
