@@ -90,6 +90,7 @@ import { BackgroundTask } from '@capawesome/capacitor-background-task';
 import { PLUGIN_INITIALIZER_PROVIDER } from './app/plugins/plugin-initializer';
 import { initializeMatMenuTouchFix } from './app/features/tasks/task-context-menu/mat-menu-touch-monkey-patch';
 import { Log, SyncLog } from './app/core/log';
+import { refreshPlainspaceHostOnceDataLoaded } from './app/features/plainspace/plainspace-default-host.service';
 import { setLegacyKdfWarningHandler } from '@sp/sync-core';
 import { OperationWriteFlushService } from './app/op-log/sync/operation-write-flush.service';
 import { BackgroundExitSyncService } from './app/imex/sync/background-exit-sync.service';
@@ -422,6 +423,9 @@ bootstrapApplication(AppComponent, {
       deps: [LocalDraftService],
       multi: true,
     },
+    // Learn the own SuperSync server's Plainspace address once data has
+    // loaded, so a sign-in during a later outage doesn't go to plainspace.org.
+    provideAppInitializer(refreshPlainspaceHostOnceDataLoaded),
     // Note: ImmediateUploadService now initializes itself in constructor
     // after DataInitStateService.isAllDataLoadedInitially$ fires to avoid
     // race condition where upload attempts happen before sync config is loaded
