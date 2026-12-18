@@ -526,6 +526,8 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   onGridPointerDown(ev: PointerEvent): void {
     this._lastPointerType = ev.pointerType;
     this._isClickAfterCreateDrag = false;
+    // A drag whose release never reached the grid must not carry over.
+    this.onGridPointerCancel();
     if (
       ev.pointerType !== 'mouse' ||
       ev.button !== 0 ||
@@ -592,6 +594,8 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
+  // Also bound to lostpointercapture: if the grid loses the pointer without a
+  // pointerup (it runs after a normal pointerup too, when no drag is left).
   onGridPointerCancel(): void {
     if (this._createDrag) {
       this._endCreateDrag();
