@@ -15,7 +15,7 @@ import { pathToFileURL } from 'node:url';
 import { IPC } from './shared-with-frontend/ipc-events.const';
 import { isExternalUrlSchemeAllowed } from './shared-with-frontend/is-external-url-allowed';
 import { isLocalFileUrl, openLocalPath } from './open-url';
-import { getApiUserAgent, isGitLabApiUrl } from './api-user-agent';
+import { getApiUserAgent, isGitLabApiUrl, isJiraApiUrl } from './api-user-agent';
 import { readFileSync, watch } from 'fs';
 import { error, log } from 'electron-log/main';
 import { IS_MAC, IS_LINUX, IS_GNOME_WAYLAND } from './common.const';
@@ -295,8 +295,9 @@ export const createWindow = async ({
       )
     ) {
       removeKeyInAnyCase(requestHeaders, 'User-Agent');
-    } else if (isGitLabApiUrl(details.url)) {
-      // Anubis-protected instances challenge browser UAs (#10650)
+    } else if (isGitLabApiUrl(details.url) || isJiraApiUrl(details.url)) {
+      // Anubis-protected GitLab instances (#10650) and Jira's XSRF filter
+      // (#10323) reject browser UAs
       removeKeyInAnyCase(requestHeaders, 'User-Agent');
       requestHeaders['User-Agent'] = apiUserAgent;
     }
