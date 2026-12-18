@@ -776,19 +776,21 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
   /**
    * The task's time left as its block is laid out, before the grid rounds it to
    * rows and before it is clamped at zero: below zero once the time spent ran
-   * past the estimate.
+   * past the estimate, or the tracked task's booked end passed.
    */
   private _getTimeLeftTheBlockShows(t: TaskCopy): number {
     const evt = this.se();
-    // Like getScheduledTaskInterval: the tracked task's booked block runs from now
-    // to its booked end, whatever its time spent.
+    const now = Date.now();
+    // Like getScheduledTaskInterval: once the tracked task's booked start passed,
+    // its block runs from now to its booked end, whatever its time spent. Past
+    // that end, it shrinks to nothing at the end.
     if (
       evt.type === SVEType.ScheduledTask &&
       t.id === this._taskService.currentTaskId() &&
       !!t.dueWithTime &&
-      t.dueWithTime <= Date.now()
+      t.dueWithTime <= now
     ) {
-      return evt.timeLeftInHours * HOUR_IN_MS;
+      return t.dueWithTime + t.timeEstimate - now;
     }
     return t.subTaskIds.length > 0 ? t.timeEstimate : t.timeEstimate - t.timeSpent;
   }
