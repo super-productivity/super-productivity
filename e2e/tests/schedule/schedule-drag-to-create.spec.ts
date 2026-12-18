@@ -211,6 +211,37 @@ test('a drag while a new block is open draws the next one', async ({
   await expect(saved).toHaveCSS('grid-row-end', 'span 18');
 });
 
+test('a block drawn after a day-planned one keeps its time', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+  const placeholder = day.locator('create-task-placeholder');
+  const input = placeholder.getByRole('combobox');
+
+  await dragOnGrid(page, grid, at(10, 5), at(10, 55));
+  await page.mouse.up();
+  await expect(input).toBeFocused();
+  // Ctrl+1 switches the open block to planning for the day.
+  await input.press('Control+1');
+  await expect(placeholder.locator('.time mat-icon')).toHaveText('today');
+
+  // Ctrl keeps the block mounted, so the next one reuses its editor.
+  await page.keyboard.down('Control');
+  await dragOnGrid(page, grid, at(14, 5), at(15, 25));
+  await page.mouse.up();
+  await page.keyboard.up('Control');
+
+  await expect(input).toBeFocused();
+  await expect(placeholder.locator('.time mat-icon')).toHaveText('alarm');
+  await input.fill('Timed block');
+  await input.press('Enter');
+  const saved = day.locator('schedule-event').filter({ hasText: 'Timed block' });
+  await expect(saved).toHaveCSS('grid-row-start', String(rowOfHour(14)));
+  await expect(saved).toHaveCSS('grid-row-end', 'span 18');
+});
+
 test('a click beside an open new block only closes it', async ({
   page,
   workViewPage,
