@@ -321,8 +321,9 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     ).map((tag) => ({ tag, isEmojiIcon: !!tag.icon && isSingleEmoji(tag.icon) }));
     this.isEveryTagQuick =
       this.quickTags.length > 0 && this.quickTags.length === allTags.length;
-    // The weekday in the UI language: under ISO 8601 the locale is `sv`.
-    const locale = this._dateTimeFormatService.currentLocale();
+    // Weekday in the UI language (ISO 8601 is persisted as `sv`); the date
+    // month-first under ISO 8601, like other compact dates (#11348).
+    const locale = this._dateTimeFormatService.monthDayLocale();
     const textLocale = this._dateTimeFormatService.textLocale();
     this.quickDates = QUICK_DATES.map((quickDate) => ({
       ...quickDate,

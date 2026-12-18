@@ -169,7 +169,11 @@ describe('TaskContextMenuInnerComponent', () => {
         { provide: LocaleDatePipe, useValue: {} },
         {
           provide: DateTimeFormatService,
-          useValue: { currentLocale: () => 'en-US', textLocale: () => 'en-US' },
+          useValue: {
+            currentLocale: () => 'en-US',
+            textLocale: () => 'en-US',
+            monthDayLocale: () => 'en-US',
+          },
         },
         {
           provide: DateAdapter,
@@ -1049,14 +1053,16 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(component.quickDates[1].dayStr).toMatch(/^Mon .*17/);
     });
 
-    it('names the weekday in the UI language under ISO 8601', () => {
-      // ISO 8601 resolves the date locale to the `sv` sentinel (#8987).
+    it('names the weekday in the UI language, month first, under ISO 8601', () => {
+      // ISO 8601 resolves the date locale to the `sv` sentinel (#8987), whose
+      // compact dates are day-first; ISO users get month-first ones (#11348).
       Object.assign(TestBed.inject(DateTimeFormatService), {
         currentLocale: () => 'sv',
         textLocale: () => 'en-US',
+        monthDayLocale: () => 'en-US',
       });
       component.ngOnInit();
-      expect(component.quickDates[1].dayStr).toMatch(/^Mon /);
+      expect(component.quickDates[1].dayStr).toBe('Mon 6/17');
     });
 
     it('presses only Tomorrow when next week starts tomorrow', () => {
