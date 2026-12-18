@@ -1,11 +1,16 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { Store } from '@ngrx/store';
-import { of } from 'rxjs';
+import { of, ReplaySubject } from 'rxjs';
+import { SUPER_SYNC_DEFAULT_BASE_URL } from '@sp/sync-providers/super-sync';
+import { DataInitStateService } from '../../core/data-init/data-init-state.service';
 import { SyncLog } from '../../core/log';
 import { LS } from '../../core/persistence/storage-keys.const';
 import { SyncProviderId } from '../../op-log/sync-exports';
 import { SuperSyncConnectService } from '../../imex/sync/super-sync-connect/super-sync-connect.service';
-import { PlainspaceDefaultHostService } from './plainspace-default-host.service';
+import {
+  PlainspaceDefaultHostService,
+  refreshPlainspaceHostOnceDataLoaded,
+} from './plainspace-default-host.service';
 
 const OWN_SYNC = 'https://sync.example.com';
 const TEAM = 'https://team.example.com';
@@ -17,6 +22,7 @@ describe('PlainspaceDefaultHostService', () => {
   let store: jasmine.SpyObj<Store>;
   let connect: jasmine.SpyObj<SuperSyncConnectService>;
   let fetchSpy: jasmine.Spy;
+  let dataLoaded: ReplaySubject<boolean>;
 
   // The SuperSync address is saved with the provider's private config, not in
   // the global config the store holds (that keeps only the default).
@@ -30,6 +36,7 @@ describe('PlainspaceDefaultHostService', () => {
     setSync({ isEnabled: true, syncProvider: SyncProviderId.SuperSync });
 
   beforeEach(() => {
+    dataLoaded = new ReplaySubject<boolean>(1);
     localStorage.removeItem(LS.PLAINSPACE_ADVERTISED_HOST);
     store = jasmine.createSpyObj('Store', ['select']);
     connect = jasmine.createSpyObj('SuperSyncConnectService', ['savedBaseUrl']);
@@ -41,6 +48,10 @@ describe('PlainspaceDefaultHostService', () => {
         PlainspaceDefaultHostService,
         { provide: Store, useValue: store },
         { provide: SuperSyncConnectService, useValue: connect },
+        {
+          provide: DataInitStateService,
+          useValue: { isAllDataLoadedInitially$: dataLoaded },
+        },
       ],
     });
     service = TestBed.inject(PlainspaceDefaultHostService);
@@ -107,6 +118,14 @@ describe('PlainspaceDefaultHostService', () => {
     expect(host).toBe('https://plainspace.org');
   }));
 
+  // The hosted server runs no Plainspace; asking it on every start is waste.
+  it('does not ask the hosted SuperSync server', async () => {
+    syncWithSuperSync();
+    connect.savedBaseUrl.and.resolveTo(SUPER_SYNC_DEFAULT_BASE_URL);
+    expect(await service.getDefaultHost()).toBe('https://plainspace.org');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   describe('when the own server cannot be reached', () => {
     // Sending the user's email to plainspace.org instead of their own
     // Plainspace, only because their server was briefly down, is the failure
@@ -147,6 +166,20 @@ describe('PlainspaceDefaultHostService', () => {
       tick(5000);
       expect(host).toBe(TEAM);
     }));
+
+    // A first sign-in on this device needs the address learned at startup.
+    it('uses the address learned at startup before any sign-in', async () => {
+      syncWithSuperSync();
+      fetchSpy.and.resolveTo(answer(TEAM));
+      const lookup = spyOn(service, 'getDefaultHost').and.callThrough();
+      TestBed.runInInjectionContext(refreshPlainspaceHostOnceDataLoaded);
+      expect(lookup).not.toHaveBeenCalled();
+      dataLoaded.next(true);
+      await lookup.calls.mostRecent().returnValue;
+
+      fetchSpy.and.rejectWith(new TypeError('Failed to fetch'));
+      expect(await service.getDefaultHost()).toBe(TEAM);
+    });
 
     it('ignores a stored address that is no public https origin', async () => {
       syncWithSuperSync();

@@ -504,10 +504,10 @@ PLAINSPACE_SMTP_FROM=noreply@example.com
 - **The app finds it.** SuperSync advertises `https://PLAINSPACE_DOMAIN` at
   `GET /api/server-info`, so an app syncing with this server signs in to this
   Plainspace instead of plainspace.org when the user starts collaborating.
-  If the server can't be reached, the app uses the Plainspace address it last
-  received from this server. The stack refuses to start when `PLAINSPACE_DOMAIN`
-  is set without `COMPOSE_PROFILES=plainspace` (even with `--profile`), so to
-  turn Plainspace off, clear both.
+  The app also asks at startup and remembers the answer, so while the server
+  can't be reached it uses the address it last received. The stack refuses to
+  start when `PLAINSPACE_DOMAIN` is set without `COMPOSE_PROFILES=plainspace`
+  (even with `--profile`), so to turn Plainspace off, clear both.
 - **Own database and memory.** Plainspace gets its own PostgreSQL
   (`plainspace-postgres`, 192m, `PLAINSPACE_POSTGRES_MEM_LIMIT`); the app is
   limited to 512m (`PLAINSPACE_MEM_LIMIT`).
