@@ -41,7 +41,6 @@ describe('calculatePlaceholderForGridMove', () => {
 
   afterEach(() => grid.remove());
 
-  /** The placeholder for a pointer in the given grid row of a day's column. */
   const placeholderAt = (
     dayIndex: number,
     gridRow: number,
