@@ -2,10 +2,10 @@ import { PLAINSPACE_PROJECT_ROWS } from '../../plainspace/plainspace-shared-task
 import { TaskMultiDragService } from '../task-multi-drag.service';
 import { TaskGroupDragPreviewComponent } from '../task-group-drag-preview/task-group-drag-preview.component';
 import {
-  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   forwardRef,
   inject,
   input,
@@ -129,7 +129,7 @@ export interface DropModelDataForList {
     forwardRef(() => TaskComponent),
   ],
 })
-export class TaskListComponent implements OnDestroy, AfterViewInit {
+export class TaskListComponent implements OnDestroy {
   private readonly _projectRows = inject(PLAINSPACE_PROJECT_ROWS, { optional: true });
   readonly multiDrag = inject(TaskMultiDragService);
   private _taskService = inject(TaskService);
@@ -203,8 +203,11 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
 
   filteredTasks = computed<TaskWithSubTasks[]>(() => {
     const tasks = this._tasksInScope();
+    // Nested children render inside their middle task's row, not as rows here.
+    // Flat panels (overdue, later today) can list a middle task and its child both.
+    const targetById = this._nestedTaskService.targetById();
     if (this.listId() === 'PARENT') {
-      return tasks;
+      return filterOutNestedRows(tasks, targetById);
     }
     const isHideDone = this.isHideDone();
     const isHideAll = this.isHideAll();
@@ -212,8 +215,7 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
     const visible = isHideDone
       ? tasks.filter((task) => !this._isHiddenAsDone(task))
       : filterDoneTasks(tasks, currentId, false, isHideAll);
-    // Nested children render inside their middle task's row, not as rows here.
-    return filterOutNestedRows(visible, this._nestedTaskService.targetById());
+    return filterOutNestedRows(visible, targetById);
   });
 
   doneTasksLength = computed(() => {
@@ -226,28 +228,23 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
   allTasksLength = computed(() => this._tasksInScope().length);
 
   readonly dropList = viewChild(CdkDropList);
-  private _registeredDropList: CdkDropList | undefined;
   private _clearDragPointerTracking: (() => void) | undefined;
 
   T: typeof T = T;
 
-  ngAfterViewInit(): void {
-    if (!this.isNestedList()) {
-      this._registeredDropList = this.dropList()!;
-      this.dropListService.registerDropList(
-        this._registeredDropList,
-        this.listId() === 'SUB',
-      );
+  // Follows isNestedList: the detail panel keeps this instance when switching
+  // between a stored parent and a middle task. Nested lists never take drops.
+  private readonly _dropListRegistration = effect((onCleanup) => {
+    const dropList = this.dropList();
+    if (!dropList || this.isNestedList()) {
+      return;
     }
-  }
+    this.dropListService.registerDropList(dropList, this.listId() === 'SUB');
+    onCleanup(() => this.dropListService.unregisterDropList(dropList));
+  });
 
   ngOnDestroy(): void {
     this._clearDragPointerTracking?.();
-    // Unregister what was registered: the detail panel can keep this list for
-    // one tick while switching to a task of the other kind, flipping isNestedList.
-    if (this._registeredDropList) {
-      this.dropListService.unregisterDropList(this._registeredDropList);
-    }
     this._scheduleExternalDragService.setActiveTask(null);
     this.dropListService.setActiveDragPointer(null);
   }
@@ -603,9 +600,9 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
     });
 
     if (this.isNestedList()) {
-      // Only its own rows reach a nested list; group drags aren't supported here.
+      // Only reorders within this list; group drags aren't supported here.
       const storedParentId = draggedTask.parentId;
-      if (!storedParentId || this._isListGroupDrag()) {
+      if (srcListData !== targetListData || !storedParentId || this._isListGroupDrag()) {
         return;
       }
       this.dropListService.blockAniTrigger$.next();

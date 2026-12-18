@@ -101,6 +101,18 @@ describe('nested-task', () => {
       expect(getNestTarget(e['B'], e)).toBeNull();
     });
 
+    it('leaves all three tasks of a three-task cycle flat', () => {
+      const e = tree(
+        { id: 'R', subTaskIds: ['A', 'B', 'C'] },
+        { id: 'A', parentId: 'R', nestedUnderId: 'B' },
+        { id: 'B', parentId: 'R', nestedUnderId: 'C' },
+        { id: 'C', parentId: 'R', nestedUnderId: 'A' },
+      );
+      expect(getNestTarget(e['A'], e)).toBeNull();
+      expect(getNestTarget(e['B'], e)).toBeNull();
+      expect(getNestTarget(e['C'], e)).toBeNull();
+    });
+
     it('honors a link whose target only has an inert link of its own value', () => {
       // M's own link points at a missing task: not a candidate, so G stays nested.
       const e = tree(

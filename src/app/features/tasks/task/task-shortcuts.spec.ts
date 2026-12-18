@@ -39,6 +39,7 @@ import { LocaleDatePipe } from '../../../ui/pipes/locale-date.pipe';
 import { PlannerService } from '../../planner/planner.service';
 import { AddSubtaskInputService } from '../add-subtask-input/add-subtask-input.service';
 import { TaskDuplicateService } from '../task-duplicate.service';
+import { getSubTasksTotalTimeSpent } from '../pipes/sub-task-total-time-spent.pipe';
 import { TaskMultiSelectService } from '../task-multi-select.service';
 
 describe('TaskComponent shortcut handling', () => {
@@ -1183,6 +1184,65 @@ describe('TaskComponent shortcut handling', () => {
 
       // (60 - 10) + (30 - 0) minutes
       expect(component.subTaskTimeLeft()).toBe(80 * MIN);
+    });
+
+    it('shows its own time spent plus its nested children', () => {
+      const middle = { ...createSubTask('Middle'), timeSpent: 10 * MIN };
+      nestedChildrenById.set({
+        [middle.id]: [
+          { ...nestedChild, id: 'g1', timeSpent: 20 * MIN },
+          { ...nestedChild, id: 'g2', timeSpent: 15 * MIN },
+        ],
+      });
+      fixture.componentRef.setInput('task', middle);
+
+      // The row pipes sumTasks() through subTaskTotalTimeSpent: 10 + 20 + 15 min.
+      expect(getSubTasksTotalTimeSpent(component.sumTasks())).toBe(45 * MIN);
+    });
+
+    it('duplicates the canonical middle task, not the displayed children', () => {
+      const middle = setMiddleTask();
+
+      component.duplicateTask();
+
+      expect(taskDuplicateServiceSpy.duplicate).toHaveBeenCalledOnceWith(middle);
+      expect(taskDuplicateServiceSpy.duplicate.calls.mostRecent().args[0]).toBe(middle);
+    });
+
+    // A middle task's estimate is its own plus its children's sum, so it isn't edited inline.
+    it('does not open the estimate dialog on a middle task', () => {
+      setMiddleTask();
+      const matDialog = TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>;
+
+      component.estimateTime();
+
+      expect(matDialog.open).not.toHaveBeenCalled();
+    });
+
+    it('opens the estimate dialog with the canonical nested child', () => {
+      nestedChildrenById.set({});
+      fixture.componentRef.setInput('task', nestedChild);
+      const matDialog = TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>;
+      matDialog.open.and.returnValue({ afterClosed: () => of() } as never);
+
+      component.estimateTime();
+
+      const config = matDialog.open.calls.mostRecent().args[1] as {
+        data: { task: unknown };
+      };
+      expect(config.data.task).toBe(nestedChild);
+    });
+
+    // Deleting a middle task leaves its nested children as plain subtasks (plan §14).
+    it('deletes the canonical middle task, not the displayed children', () => {
+      const middle = setMiddleTask();
+      const matDialog = TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>;
+      matDialog.open.and.returnValue({ afterClosed: () => of(true) } as never);
+
+      component.deleteTask(true);
+
+      expect(taskServiceSpy.remove).toHaveBeenCalledOnceWith(middle);
+      expect(taskServiceSpy.remove.calls.mostRecent().args[0]).toBe(middle);
     });
 
     it('collapses its nested children on ArrowLeft', () => {
