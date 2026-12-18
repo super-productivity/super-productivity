@@ -97,7 +97,8 @@ export class ScheduleWeekDragService {
   private _lastDropScheduleEvent: HTMLElement | null = null;
   private _lastPointerPosition: PointerPosition | null = null;
   private _lastCalculatedTimestamp: number | null = null;
-  // Rows between the top of a dragged block and the point it was grabbed at.
+  // Rows, not rounded, between the top of a dragged block and the point it was
+  // grabbed at.
   private _grabOffsetRows: number | null = null;
   // Top of a dragged grid block when the drag started, until the first move
   // event tells where the block was grabbed.
@@ -494,7 +495,8 @@ export class ScheduleWeekDragService {
       return null;
     }
     const rowHeight = gridContainer.getBoundingClientRect().height / (24 * FH);
-    return Math.round((grabY - blockTop) / rowHeight);
+    // Not rounded: the block's top, not the grab point, snaps to a row.
+    return (grabY - blockTop) / rowHeight;
   }
 
   // Prevent treating drag preview elements as valid drop targets,
@@ -700,7 +702,8 @@ export class ScheduleWeekDragService {
     // A block keeps the point it was grabbed at under the cursor; anything
     // else is centred on it rather than hanging from its top edge.
     const rowOffset = this._grabOffsetRows ?? Math.floor(rowSpan / 2);
-    const row = Math.max(1, Math.round(relativeY / rowHeight) + 1 - rowOffset);
+    const pointerRows = relativeY / rowHeight;
+    const row = Math.max(1, Math.round(pointerRows - rowOffset) + 1);
 
     const dayIndex = this._daysToShow().findIndex((day) => day === targetDay);
     const col = dayIndex + 2;
@@ -814,7 +817,8 @@ export class ScheduleWeekDragService {
     const rowHeight = gridRect.height / totalRows;
     const rowSpan = this._calculateRowSpan(this._currentDragEvent());
     const rowOffset = this._grabOffsetRows ?? Math.floor(rowSpan / 2);
-    const row = Math.max(1, Math.round(relativeY / rowHeight) + 1 - rowOffset);
+    const pointerRows = relativeY / rowHeight;
+    const row = Math.max(1, Math.round(pointerRows - rowOffset) + 1);
 
     const offsetRows = row - 1;
     const offsetY = offsetRows * rowHeight;

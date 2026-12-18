@@ -410,10 +410,10 @@ describe('ScheduleWeekDragService', () => {
       block.remove();
     });
 
-    // Grabs the block one row (5 minutes) below its top and drops it at dropY.
-    // Like the CDK, starts the drag only once the pointer has moved 5px.
-    const grabAndDropAt = (dropY: number): void => {
-      const grabY = 121;
+    // Grabs the block at grabY, by default one row (5 minutes) below its top,
+    // and drops it at dropY. Like the CDK, starts the drag only once the
+    // pointer has moved 5px.
+    const grabAndDropAt = (dropY: number, grabY = 121): void => {
       const source = {
         data: createTaskEvent({ id: 'timed', dueWithTime: DUE }),
         element: { nativeElement: block },
@@ -453,6 +453,22 @@ describe('ScheduleWeekDragService', () => {
         jasmine.objectContaining({
           type: TaskSharedActions.reScheduleTaskWithTime.type,
           dueWithTime: DUE + THIRTY_MINUTES_MS,
+        }),
+      );
+    });
+
+    it('snaps its top to a row, not the point it was grabbed at', () => {
+      // rows of 9px, so y = 1080 is 10:00
+      grid.style.height = `${24 * FH * 9}px`;
+      block.style.top = '1080px';
+      block.style.height = '54px';
+      // grabbed 4px below its top, then moved down by 1px
+      grabAndDropAt(1085, 1084);
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: TaskSharedActions.reScheduleTaskWithTime.type,
+          dueWithTime: DUE,
         }),
       );
     });
