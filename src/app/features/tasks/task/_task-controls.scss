@@ -498,12 +498,30 @@ done-toggle {
   }
 }
 
+// badges sit at the icon's foot; the icon is trimmed above them (see below)
+.time-badge,
+.checklist-progress-btn .progress-badge {
+  margin-top: 12px;
+}
+
 .checklist-progress-btn {
   position: relative;
 
   &.isComplete mat-icon {
     color: var(--c-success, var(--c-accent));
   }
+}
+
+// Trim the icon's foot ~1.5px above its date/count badge so badge text and icon
+// strokes don't run together. A mask instead of a ring in the row colour: rows
+// are transparent by default, so no background token matches what is behind.
+// Stops = badge top within the 24px icon (16.5px time, 17.5px count) - 1.5px.
+:is(.schedule-btn, .deadline-btn) mat-icon:has(+ .time-badge) {
+  mask-image: linear-gradient(#000 15px, transparent 15px);
+}
+
+.checklist-progress-btn mat-icon:has(+ .progress-badge) {
+  mask-image: linear-gradient(#000 16px, transparent 16px);
 }
 
 // done/total count overlaid on an icon button (checklist + collapsed sub tasks)
