@@ -7,6 +7,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { DropListService } from '../../../core-ui/drop-list/drop-list.service';
 import { IssueProvider } from '../../issue/issue.model';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { provideTranslateService } from '@ngx-translate/core';
 
 const createIssueProvider = (): IssueProvider =>
   ({
@@ -36,6 +37,7 @@ describe('IssueProviderTabComponent', () => {
     await TestBed.configureTestingModule({
       imports: [IssueProviderTabComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         DropListService,
         { provide: IssueService, useValue: issueService },
         { provide: Store, useValue: store },
