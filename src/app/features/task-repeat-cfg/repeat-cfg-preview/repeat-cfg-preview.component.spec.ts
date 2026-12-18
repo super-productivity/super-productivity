@@ -39,7 +39,10 @@ describe('RepeatCfgPreviewComponent next tooltip', () => {
         },
         {
           provide: DateTimeFormatService,
-          useValue: { currentLocale: (): string => 'en-US' },
+          useValue: {
+            currentLocale: (): string => 'en-US',
+            monthDayLocale: (): string => 'en-US',
+          },
         },
       ],
     }).overrideComponent(RepeatCfgPreviewComponent, { set: { template: '' } });
@@ -77,6 +80,7 @@ describe('RepeatCfgPreviewComponent touch scrolling (#11100)', () => {
           provide: DateTimeFormatService,
           useValue: {
             currentLocale: (): string => 'en-US',
+            monthDayLocale: (): string => 'en-US',
             textLocale: (): string => 'en-US',
           },
         },

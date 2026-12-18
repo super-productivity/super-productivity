@@ -135,14 +135,14 @@ export class ScheduledListPageComponent {
       return this._translateService.instant(T.F.TASK_REPEAT.RESUMES_ON, {
         date: formatMonthDay(
           dateStrToUtcDate(repeatCfg.resumeOnDay),
-          this._dateTimeFormatService.currentLocale(),
+          this._dateTimeFormatService.monthDayLocale(),
         ),
       });
     }
     return getRepeatCfgTooltipText(
       this.getNextOccurrence(repeatCfg),
       getEffectiveLastTaskCreationDay(repeatCfg),
-      this._dateTimeFormatService.currentLocale(),
+      this._dateTimeFormatService.monthDayLocale(),
       this._translateService.instant(T.SCHEDULE.NEXT),
       this._translateService.instant(T.SCHEDULE.LAST),
     );

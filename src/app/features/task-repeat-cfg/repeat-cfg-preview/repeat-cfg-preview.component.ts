@@ -58,7 +58,7 @@ export class RepeatCfgPreviewComponent {
       return this._translateService.instant(T.F.TASK_REPEAT.RESUMES_ON, {
         date: formatMonthDay(
           dateStrToUtcDate(cfg.resumeOnDay),
-          this._dateTimeFormatService.currentLocale(),
+          this._dateTimeFormatService.monthDayLocale(),
         ),
       });
     }
@@ -67,7 +67,7 @@ export class RepeatCfgPreviewComponent {
       if (!nextDate) {
         return '';
       }
-      const locale = this._dateTimeFormatService.currentLocale();
+      const locale = this._dateTimeFormatService.monthDayLocale();
       const formatted = formatMonthDay(nextDate, locale);
       const nextLabel = this._translateService.instant(T.SCHEDULE.NEXT);
       return `${nextLabel} ${formatted}`;
