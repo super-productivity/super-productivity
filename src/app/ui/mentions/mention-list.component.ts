@@ -214,6 +214,11 @@ export class MentionListComponent implements AfterContentChecked {
     this.activeIndex = Math.max(Math.min(this.activeIndex - 1, this.items.length - 1), 0);
   }
 
+  activateFirstItem(): void {
+    this.activeIndex = 0;
+    this.list.nativeElement.scrollTop = 0;
+  }
+
   // reset for a new mention search
   reset(): void {
     this.list.nativeElement.scrollTop = 0;

@@ -492,12 +492,28 @@ export class MentionDirective implements OnChanges {
     }
     // update the search list
     if (this.searchList) {
+      // Like mat-autocomplete's autoActiveFirstOption: start again at the first
+      // match when the matches change, keep the highlight while they don't. An
+      // index kept on a changed list can point past its end, so Enter would
+      // insert nothing.
+      if (!this.isSameList(this.searchList.items, matches)) {
+        this.searchList.activateFirstItem();
+      }
       this.searchList.items = matches;
-      // a highlight past the end of a narrowed list would leave Enter with nothing to insert
-      this.searchList.activeIndex = 0;
       this.searchList.hidden = matches.length == 0;
       this.listShownChange.emit(matches.length > 0);
     }
+  }
+
+  // by label, because the items can be handed over again as new objects
+  private isSameList(a: MentionItem[] | string[], b: MentionItem[] | string[]): boolean {
+    const labelKey = this.activeConfig?.labelKey || 'label';
+    const label = (item: MentionItem | string): unknown =>
+      typeof item === 'string' ? item : item[labelKey];
+    return (
+      a.length === b.length &&
+      (a as (MentionItem | string)[]).every((item, i) => label(item) === label(b[i]))
+    );
   }
 
   showSearchList(nativeElement: TextInputElement): void {
