@@ -26,6 +26,9 @@ test.describe('Schedule: last five minutes of a day', () => {
   test.use({ viewport: { width: 1280, height: 720 } });
 
   test.beforeEach(async ({ page, workViewPage }) => {
+    // At noon, so the current-time line isn't drawn in the row the tests click.
+    await page.clock.setSystemTime(new Date('2026-06-15T12:00:00'));
+    await page.reload();
     await workViewPage.waitForTaskList();
     await page.getByRole('menuitem', { name: 'Schedule' }).click();
   });
@@ -33,6 +36,9 @@ test.describe('Schedule: last five minutes of a day', () => {
   // Today's column is split at the current time, later days at the work start.
   test('a click at 23:57 today opens the new-task block', async ({ page }) => {
     await page.getByRole('button', { name: 'View Day' }).click();
+    await expect(
+      page.locator('schedule-week:not([inert] *) .col.end-of-day').first(),
+    ).toHaveAttribute('data-day', '2026-06-15');
     await clickLastRow(page, 0);
     await expect(
       page
