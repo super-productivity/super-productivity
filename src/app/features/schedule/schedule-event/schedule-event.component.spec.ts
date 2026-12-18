@@ -56,14 +56,22 @@ const makeTaskScheduleEvent = (overlap?: ScheduleEvent['overlap']): ScheduleEven
   startHours: 10,
   timeLeftInHours: 1,
   overlap,
-  data: { id: 'task-1', title: 'Task', timeEstimate: 3600000 } as any,
+  data: {
+    id: 'task-1',
+    title: 'Task',
+    timeEstimate: 3600000,
+    timeSpent: 0,
+    subTaskIds: [],
+  } as any,
 });
 
 describe('ScheduleEventComponent – isReferenceCalendar', () => {
   let fixture: ComponentFixture<ScheduleEventComponent>;
   let component: ScheduleEventComponent;
+  let currentTaskId: string | null;
 
   beforeEach(async () => {
+    currentTaskId = null;
     await TestBed.configureTestingModule({
       imports: [ScheduleEventComponent, DragDropModule],
       providers: [
@@ -75,6 +83,7 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
           useValue: {
             setSelectedId: jasmine.createSpy('setSelectedId'),
             remove: jasmine.createSpy('remove'),
+            currentTaskId: () => currentTaskId,
           },
         },
         {
@@ -442,30 +451,75 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         expect(component._resizeHeight()).toBe('9px');
       });
 
-      it('should save the dragged duration even before the new height is rendered', () => {
+      // The drag distance may depend on the height the block starts at.
+      const resizeBy = (
+        getDeltaY: (startHeight: number) => number,
+        event = makeTaskScheduleEvent(),
+      ): MockStore => {
         placeOnGrid();
         const store = TestBed.inject(MockStore);
         spyOn(store, 'dispatch');
-        const handle = getHandle();
+        fixture.componentRef.setInput('event', event);
+        fixture.detectChanges();
+        const deltaY = getDeltaY(fixture.nativeElement.offsetHeight);
+        const handle = fixture.nativeElement.querySelector('.resize-handle');
         handle.dispatchEvent(
           new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
         );
-        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 220 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 100 + deltaY }));
         document.dispatchEvent(new MouseEvent('mouseup'));
+        return store;
+      };
 
+      const expectSavedEstimate = (store: MockStore, minutes: number): void =>
         expect(store.dispatch).toHaveBeenCalledWith(
           TaskSharedActions.updateTask({
-            task: {
-              id: 'task-1',
-              changes: { timeEstimate: 7200000 },
-            },
+            task: { id: 'task-1', changes: { timeEstimate: minutes * 60000 } },
           }),
+        );
+
+      it('should save the dragged duration even before the new height is rendered', () => {
+        expectSavedEstimate(
+          resizeBy(() => 120),
+          120,
         );
 
         // The click that ends the drag must not open the task.
         const taskService = TestBed.inject(TaskService) as jasmine.SpyObj<TaskService>;
-        handle.click();
+        fixture.nativeElement.querySelector('.resize-handle').click();
         expect(taskService.setSelectedId).not.toHaveBeenCalled();
+      });
+
+      // With 75 minutes spent on a 1-hour estimate, no time is left and the
+      // block is drawn at its minimum height.
+      const makeOverrunTaskEvent = (
+        type = SVEType.Task,
+        changes: Record<string, unknown> = {},
+      ): ScheduleEvent => {
+        const event = makeTaskScheduleEvent();
+        return {
+          ...event,
+          type,
+          style: 'grid-column: 2;  grid-row: 121 / span 1',
+          timeLeftInHours: 0,
+          data: { ...event.data, timeSpent: 75 * 60000, ...changes } as any,
+        };
+      };
+
+      it('should leave an overrun task the dropped length as its time left', () => {
+        // dropped 54px tall: with the 6px gap below it, six 10px rows
+        const store = resizeBy((startHeight) => 54 - startHeight, makeOverrunTaskEvent());
+        expectSavedEstimate(store, 75 + 30);
+      });
+
+      it('should move the booked end of the tracked task the dropped length past the block start', () => {
+        currentTaskId = 'task-1';
+        // booked two hours ago, so its end passed: the block starts there with no time left
+        const event = makeOverrunTaskEvent(SVEType.ScheduledTask, {
+          dueWithTime: Date.now() - 7200000,
+        });
+        const store = resizeBy((startHeight) => 54 - startHeight, event);
+        expectSavedEstimate(store, 60 + 30);
       });
     });
   });

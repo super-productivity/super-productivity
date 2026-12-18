@@ -49,6 +49,7 @@ import { isTouchActive } from '../../../util/input-intent';
 import { isLinkTarget } from '../../../util/dom-element';
 
 const FIVE_MINUTES_IN_MS = 5 * 60 * 1000;
+const HOUR_IN_MS = 60 * 60 * 1000;
 
 const REPEAT_PROJECTION_TYPES: ReadonlySet<SVEType> = new Set([
   SVEType.RepeatProjection,
@@ -722,13 +723,21 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     const t = this.task();
     if (t && Math.abs(timeChangeInMs) > 30000) {
       // Only update if change is more than 30 seconds (to be more responsive)
-      const rawEstimate = t.timeEstimate + timeChangeInMs;
-      const roundedEstimate = Math.max(
-        FIVE_MINUTES_IN_MS,
-        Math.round(rawEstimate / FIVE_MINUTES_IN_MS) * FIVE_MINUTES_IN_MS,
-      );
+      const timeLeft = this._getTimeLeftTheBlockShows(t);
+      const newEstimate =
+        // A block is at least one row tall, so with less time left than that
+        // (none, once the time spent ran past the estimate) it looks longer than
+        // its time left. Adding the height change to the estimate would first pay
+        // off the overrun, so the dropped length becomes the time left instead.
+        Math.round((timeLeft / HOUR_IN_MS) * FH) < 1
+          ? t.timeEstimate - timeLeft + this._getDroppedLengthInMs()
+          : Math.max(
+              FIVE_MINUTES_IN_MS,
+              Math.round((t.timeEstimate + timeChangeInMs) / FIVE_MINUTES_IN_MS) *
+                FIVE_MINUTES_IN_MS,
+            );
 
-      if (roundedEstimate !== t.timeEstimate) {
+      if (newEstimate !== t.timeEstimate) {
         // Set cooldown flag to prevent immediate click events. Without a change it
         // was a click: on a 5 minute task the handle is a good part of the block.
         this._justFinishedResizing.set(true);
@@ -741,7 +750,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
             task: {
               id: t.id,
               changes: {
-                timeEstimate: roundedEstimate,
+                timeEstimate: newEstimate,
               },
             },
           }),
@@ -751,6 +760,41 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
 
     // Reset element height to let CSS handle it
     this._resizeHeight.set('');
+  }
+
+  /**
+   * The task's time left as its block is laid out, before the grid rounds it to
+   * rows and before it is clamped at zero: below zero once the time spent ran
+   * past the estimate.
+   */
+  private _getTimeLeftTheBlockShows(t: TaskCopy): number {
+    const evt = this.se();
+    // Like getScheduledTaskInterval: the tracked task's booked block runs from now
+    // to its booked end, whatever its time spent.
+    if (
+      evt.type === SVEType.ScheduledTask &&
+      t.id === this._taskService.currentTaskId() &&
+      !!t.dueWithTime &&
+      t.dueWithTime <= Date.now()
+    ) {
+      return evt.timeLeftInHours * HOUR_IN_MS;
+    }
+    return t.subTaskIds.length > 0 ? t.timeEstimate : t.timeEstimate - t.timeSpent;
+  }
+
+  /** The length the block was dropped at, in whole grid rows. */
+  private _getDroppedLengthInMs(): number {
+    const hostEl = this._elRef.nativeElement as HTMLElement;
+    const gridContainer = hostEl.closest('.grid-container') as HTMLElement | null;
+    if (!gridContainer) return 0;
+
+    const rowHeight = gridContainer.getBoundingClientRect().height / (24 * FH);
+    // A block under one row is drawn at its minimum height, which the resize
+    // preview can't go below either. Its bottom margin is part of its rows.
+    const drawnHeight = this._startHeight + Math.max(0, this._heightDelta);
+    const marginBottom = parseFloat(getComputedStyle(hostEl).marginBottom) || 0;
+    const rows = Math.max(1, Math.round((drawnHeight + marginBottom) / rowHeight));
+    return (rows * HOUR_IN_MS) / FH;
   }
 
   private _calculateTimeFromHeightDelta(heightDelta: number): number {
