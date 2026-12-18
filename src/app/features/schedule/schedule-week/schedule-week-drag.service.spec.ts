@@ -497,6 +497,34 @@ describe('ScheduleWeekDragService', () => {
       );
     });
 
+    it('moves from where it was pressed already on the move that starts the drag', () => {
+      const source = {
+        data: createTaskEvent({ id: 'timed', dueWithTime: DUE }),
+        element: { nativeElement: block },
+        reset: jasmine.createSpy('reset'),
+      };
+      const TWENTY_FIVE_MINUTES_MS = 25 * 60 * 1000;
+      // pressed one row below its top, then the drag starts 5 rows lower
+      service.handleDragPressed(
+        new PointerEvent('pointerdown', { clientX: 50, clientY: 121 }),
+      );
+      service.handleDragStarted({
+        source,
+        event: new MouseEvent('mousemove', { clientX: 50, clientY: 126 }),
+      } as unknown as CdkDragStart<ScheduleEvent>);
+      service.handleDragReleased({
+        source,
+        event: new MouseEvent('mouseup', { clientX: 50, clientY: 126 }),
+      } as unknown as CdkDragRelease<ScheduleEvent>);
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: TaskSharedActions.reScheduleTaskWithTime.type,
+          dueWithTime: DUE + TWENTY_FIVE_MINUTES_MS,
+        }),
+      );
+    });
+
     it('snaps its top to a row, not the point it was grabbed at', () => {
       // rows of 9px, so y = 1080 is 10:00
       grid.style.height = `${24 * FH * 9}px`;
@@ -934,10 +962,14 @@ describe('ScheduleWeekDragService', () => {
   });
 
   describe('edge scroll', () => {
-    it('follows the pointer from the event that starts the drag', () => {
+    it('scrolls from where the block was pressed, and takes the start as a move', () => {
       setupTestBed();
       const follow = spyOn(TestBed.inject(ScheduleEdgeAutoScrollService), 'follow');
 
+      service.handleDragPressed(
+        new PointerEvent('pointerdown', { clientX: 40, clientY: 300 }),
+      );
+      // CDK starts the drag on a move, here one straight to the bottom edge.
       service.handleDragStarted({
         event: new MouseEvent('mousemove', { clientX: 40, clientY: 700 }),
         source: {
@@ -946,7 +978,10 @@ describe('ScheduleWeekDragService', () => {
         },
       } as unknown as CdkDragStart<ScheduleEvent>);
 
-      expect(follow).toHaveBeenCalledOnceWith({ x: 40, y: 700 }, jasmine.any(Function));
+      expect(follow.calls.allArgs()).toEqual([
+        [{ x: 40, y: 300 }, jasmine.any(Function)],
+        [{ x: 40, y: 700 }, jasmine.any(Function)],
+      ]);
     });
   });
 });

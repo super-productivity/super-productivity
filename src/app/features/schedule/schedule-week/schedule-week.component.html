@@ -167,6 +167,7 @@
       <schedule-event
         class="draggable"
         [cdkDragData]="ev"
+        (pointerdown)="dragPressed($event)"
         (cdkDragMoved)="dragMoved($event)"
         (cdkDragStarted)="dragStarted($event)"
         (cdkDragReleased)="dragReleased($event)"

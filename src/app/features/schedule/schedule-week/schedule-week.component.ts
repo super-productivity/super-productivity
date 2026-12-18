@@ -612,6 +612,10 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     this._service.handleDragMoved(ev);
   }
 
+  dragPressed(ev: PointerEvent): void {
+    this._service.handleDragPressed(ev);
+  }
+
   dragStarted(ev: CdkDragStart<ScheduleEvent>): void {
     this._service.handleDragStarted(ev);
   }
