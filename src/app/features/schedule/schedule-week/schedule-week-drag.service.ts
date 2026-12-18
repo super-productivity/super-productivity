@@ -18,6 +18,7 @@ import { GlobalConfigService } from '../../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
 import { calculateTimeFromYPosition } from '../schedule-utils';
 import { isTouchActive } from '../../../util/input-intent';
+import { getPointerPosition } from '../../../util/get-pointer-position';
 import type { DragPreviewContext } from './schedule-week-drag.types';
 import {
   isScheduleCalendarEvent,
@@ -159,6 +160,11 @@ export class ScheduleWeekDragService {
     this._lastDropScheduleEvent = null;
     this._lastPointerPosition = null;
     this._lastCalculatedTimestamp = null;
+    // From the drag's first event, so a hold at the edge right after it scrolls.
+    const startPointer = getPointerPosition(ev.event);
+    if (startPointer) {
+      this._edgeAutoScroll.follow(startPointer, this._refreshPreviewAfterScroll);
+    }
 
     // Show shift key tooltip on non-touch devices to educate users about the feature,
     // then auto-hide after 3 seconds to avoid cluttering the interface.

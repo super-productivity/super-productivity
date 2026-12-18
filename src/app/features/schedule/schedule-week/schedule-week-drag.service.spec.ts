@@ -210,7 +210,10 @@ describe('ScheduleWeekDragService', () => {
         reset: jasmine.createSpy('reset'),
       };
       spyOn(document, 'elementsFromPoint').and.returnValue(elementsAtPoint);
-      service.handleDragStarted({ source } as unknown as CdkDragStart<ScheduleEvent>);
+      service.handleDragStarted({
+        source,
+        event: new MouseEvent('mousemove'),
+      } as unknown as CdkDragStart<ScheduleEvent>);
       service.handleDragMoved({
         source,
         pointerPosition: pointer,
@@ -442,6 +445,7 @@ describe('ScheduleWeekDragService', () => {
       const sourceEl = document.createElement('schedule-event');
       setupCalendarGrid();
       service.handleDragStarted({
+        event: new MouseEvent('mousemove'),
         source: {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
@@ -469,6 +473,7 @@ describe('ScheduleWeekDragService', () => {
 
       service.setShiftMode(true);
       service.handleDragStarted({
+        event: new MouseEvent('mousemove'),
         source: {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
@@ -492,6 +497,7 @@ describe('ScheduleWeekDragService', () => {
       const releaseEvent = createReleaseEvent(createCalendarEvent(), sourceEl);
 
       service.handleDragStarted({
+        event: new MouseEvent('mousemove'),
         source: {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
@@ -520,6 +526,7 @@ describe('ScheduleWeekDragService', () => {
       setupCalendarGrid();
 
       service.handleDragStarted({
+        event: new MouseEvent('mousemove'),
         source: {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
@@ -563,6 +570,7 @@ describe('ScheduleWeekDragService', () => {
 
       const event = createCalendarEvent();
       service.handleDragStarted({
+        event: new MouseEvent('mousemove'),
         source: {
           data: event,
           element: { nativeElement: sourceEl },
@@ -782,6 +790,23 @@ describe('ScheduleWeekDragService', () => {
       const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
       // Task had schedule but no reminder, so remindAt should be undefined
       expect(dispatchedAction.remindAt).toBeUndefined();
+    });
+  });
+
+  describe('edge scroll', () => {
+    it('follows the pointer from the event that starts the drag', () => {
+      setupTestBed();
+      const follow = spyOn(TestBed.inject(ScheduleEdgeAutoScrollService), 'follow');
+
+      service.handleDragStarted({
+        event: new MouseEvent('mousemove', { clientX: 40, clientY: 700 }),
+        source: {
+          data: { id: 'event-1' },
+          element: { nativeElement: document.createElement('schedule-event') },
+        },
+      } as unknown as CdkDragStart<ScheduleEvent>);
+
+      expect(follow).toHaveBeenCalledOnceWith({ x: 40, y: 700 }, jasmine.any(Function));
     });
   });
 });
