@@ -1701,9 +1701,24 @@ describe('OperationLogStoreService', () => {
         [2, 'snapshot-included'],
         [3, 'kept-local'],
       ]);
+      expect(log[1].originalSeq).toBe(1);
       expect((await service.getUnsynced()).map(({ op }) => op)).toEqual([keptLocalOp]);
       // The cache stops before the kept op, so a restart replays it on top.
       expect((await service.loadStateCache())?.lastAppliedOpSeq).toBe(2);
+
+      // A second catch-up snapshot preserves the earliest originalSeq.
+      const includedOp2 = createTestOperation({ id: 'snapshot-included-2' });
+      await service.commitFileSnapshotBaseline({
+        state: { sentinel: 'hydrated-2' },
+        lastAppliedOpSeq: 3,
+        vectorClock: { remote: 4 },
+        compactedAt: 6,
+        snapshotIncludedOps: [includedOp2],
+        keepOpIds: [keptLocalOp.id],
+      });
+      const movedAgain = (await service.getUnsynced())[0];
+      expect(movedAgain.seq).toBe(5);
+      expect(movedAgain.originalSeq).toBe(1);
     });
 
     it('does not reject rejectOpIds when the baseline commit rolls back (tail changed)', async () => {

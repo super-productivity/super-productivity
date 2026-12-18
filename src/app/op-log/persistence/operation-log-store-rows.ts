@@ -22,6 +22,7 @@ export interface StoredOperationLogEntry {
   reducerRejectedAt?: number;
   applicationStatus?: 'pending' | 'archive_pending' | 'applied' | 'failed';
   retryCount?: number;
+  originalSeq?: number;
 }
 
 /**
@@ -40,6 +41,7 @@ export const decodeStoredEntry = (stored: StoredOperationLogEntry): OperationLog
     reducerRejectedAt: stored.reducerRejectedAt,
     applicationStatus: stored.applicationStatus,
     retryCount: stored.retryCount,
+    ...(stored.originalSeq !== undefined ? { originalSeq: stored.originalSeq } : {}),
   };
 };
 

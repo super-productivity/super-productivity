@@ -815,6 +815,92 @@ describe('reorder conflicts: real store, applier, reducers and durable replay (#
     });
   }
 
+  it('reissues a cross-section move kept across a catch-up file snapshot whose included ops contain a crossing delete (#10972, #12383)', async () => {
+    const task = 'moved-task';
+    store.dispatch(
+      addTaskToSection({
+        sectionId: IDS[0],
+        taskId: task,
+        afterTaskId: null,
+        sourceSectionId: null,
+      }),
+    );
+    const baseline = await state();
+
+    // Seed prior synced history before the pending move.
+    const priorRemote = capture(
+      updateSection({
+        section: { id: IDS[2], changes: { title: 'prior' } },
+      }) as PersistentAction,
+      'remote',
+      500,
+    );
+    await db.append(priorRemote, 'remote');
+
+    const moveAction = addTaskToSection({
+      sectionId: IDS[1],
+      taskId: task,
+      afterTaskId: null,
+      sourceSectionId: IDS[0],
+    }) as PersistentAction;
+    const localMove = {
+      ...capture(moveAction, 'local', 2000),
+      vectorClock: { local: 1, remote: 1 },
+    };
+    const moveSeq = await db.append(localMove, 'local');
+
+    // Remote device deleted IDS[0] concurrently; delivered via catch-up file snapshot.
+    const remoteDelete = {
+      ...capture(deleteSection({ id: IDS[0] }) as PersistentAction, 'remote', 1000),
+      vectorClock: { remote: 2 },
+    };
+
+    // Apply snapshot state (with remoteDelete) then replay kept move on top.
+    await TestBed.inject(OperationApplierService).applyOperations([remoteDelete], {
+      isLocalHydration: true,
+    });
+    const snapshotState = await state();
+    await db.commitFileSnapshotBaseline({
+      state: { ...snapshotState, project: snapshotState.projects },
+      lastAppliedOpSeq: moveSeq,
+      vectorClock: { local: 1, remote: 2 },
+      compactedAt: 3000,
+      snapshotIncludedOps: [remoteDelete],
+      keepOpIds: [localMove.id],
+    });
+    store.dispatch(moveAction);
+
+    // Kept move now sits at a seq AFTER remoteDelete, with originalSeq = moveSeq.
+    const [keptEntry] = await db.getUnsynced();
+    expect(keptEntry.op.id).toBe(localMove.id);
+    expect(keptEntry.seq).toBeGreaterThan(moveSeq);
+    expect(keptEntry.originalSeq).toBe(moveSeq);
+
+    const getOpsAfterSeqSpy = spyOn(db, 'getOpsAfterSeq').and.callThrough();
+    expect(
+      await TestBed.inject(
+        SupersededOperationResolverService,
+      ).reissueCrossedPendingReorders(),
+    ).toEqual({ created: 1, deferredOpIds: [] });
+    // Narrowed to originalSeq and shared with resolveSupersededLocalOps (1 read).
+    expect(getOpsAfterSeqSpy).toHaveBeenCalledOnceWith(moveSeq);
+
+    expect((await db.getOpById(localMove.id))?.rejectedAt).toBeDefined();
+    const [reissue] = (await db.getUnsynced()).map((row) => row.op);
+    expect(reissue.actionType).toBe(ActionType.SECTION_ADD_TASK);
+    expect(compareVectorClocks(reissue.vectorClock, remoteDelete.vectorClock)).toBe(
+      VectorClockComparison.GREATER_THAN,
+    );
+
+    const mover = (await state()).section;
+    resetProjection(baseline);
+    await TestBed.inject(OperationApplierService).applyOperations(
+      [remoteDelete, reissue],
+      { isLocalHydration: true },
+    );
+    expect((await state()).section).toEqual(mover);
+  });
+
   // #11139: the deleter re-files the now unsectioned task into a third section
   // before syncing. The mover's reissue cannot be projected (the task is in two
   // sections) and entity LWW of the deleted source would discard the move while

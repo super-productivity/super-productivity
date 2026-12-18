@@ -40,7 +40,7 @@ export const settleSupersededLocalOpsInTx = async (
   for (const { seq, ...entry } of kept.sort((a, b) => a.seq - b.seq)) {
     // The id index is unique, so the old row must go before its copy lands.
     await tx.delete(STORE_NAMES.OPS, seq);
-    toReappend.push(entry);
+    toReappend.push({ ...entry, originalSeq: entry.originalSeq ?? seq });
   }
   return toReappend;
 };

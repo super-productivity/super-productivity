@@ -89,6 +89,13 @@ export interface Operation extends Omit<LibOperation, 'actionType' | 'entityType
 
 export interface OperationLogEntry extends Omit<LibOperationLogEntry, 'op'> {
   op: Operation;
+  /**
+   * Original seq before `#10972` (`commitFileSnapshotBaseline`) moved a kept
+   * pending local op past `snapshotIncludedOps`. Local-only persistence
+   * metadata (never sent over the wire) so tail scans after the oldest
+   * pending op still cover those snapshot-included remote ops.
+   */
+  originalSeq?: number;
 }
 
 export interface EntityChange extends Omit<LibEntityChange, 'entityType'> {

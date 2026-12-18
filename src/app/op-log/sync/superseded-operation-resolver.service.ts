@@ -674,6 +674,7 @@ export class SupersededOperationResolverService {
     extraClocks?: VectorClock[],
     snapshotVectorClock?: VectorClock,
     callerHoldsLock = false,
+    precomputedSectionReplayContext?: SectionCausalReplayContext,
   ): Promise<number> {
     // Acquire lock to prevent race conditions with operation capture and other sync operations.
     // Without this lock, user actions during conflict resolution could write ops with
@@ -732,7 +733,8 @@ export class SupersededOperationResolverService {
       // reorder without this proof must stay pending: entity LWW cannot carry it.
       // Absolute habit counts are projected without the proof (see below).
       const regularSupersededOps: SupersededOperation[] = [];
-      let sectionReplayContext: SectionCausalReplayContext | undefined;
+      let sectionReplayContext: SectionCausalReplayContext | undefined =
+        precomputedSectionReplayContext;
       let sectionReplaySnapshot: ReorderReplaySnapshot | undefined;
       for (const [itemIndex, item] of supersededOps.entries()) {
         let projectedSectionOp: Operation | undefined;
@@ -1112,20 +1114,28 @@ export class SupersededOperationResolverService {
    * refuses it. File-based providers never refuse an upload: a stale original
    * would reach receivers that apply it over the remote op and diverge. So
    * this runs after every download and before every upload (the caller holds
-   * the OPERATION_LOG lock), scanning every retained applied remote row. While
-   * live state may hold an unpersisted change the reissue is deferred:
-   * `deferredOpIds` must stay out of the upload. Without the causal proof
-   * (compaction removed the remote row) it keeps the safety stop, as the
-   * rejection path does.
+   * the OPERATION_LOG lock), scanning retained applied remote rows after the
+   * oldest pending reissuable op's seq (#12383). While live state may hold an
+   * unpersisted change the reissue is deferred: `deferredOpIds` must stay out
+   * of the upload. Without the causal proof (compaction removed the remote row)
+   * it keeps the safety stop, as the rejection path does.
    */
   async reissueCrossedPendingReorders(): Promise<{
     created: number;
     deferredOpIds: string[];
   }> {
     const none = { created: 0, deferredOpIds: [] };
-    const pending = (await this.opLogStore.getUnsynced()).map(({ op }) => op);
-    if (!pending.some(isDownloadReissuable)) return none;
-    const entries = await this.opLogStore.getOpsAfterSeq(0);
+    const pendingEntries = await this.opLogStore.getUnsynced();
+    const reissuableEntries = pendingEntries.filter(({ op }) => isDownloadReissuable(op));
+    if (reissuableEntries.length === 0) return none;
+    // A remote op concurrent with a pending local op was appended after it
+    // (or after its originalSeq when #10972 moved a kept op past
+    // snapshotIncludedOps), so only rows after that seq can cross it (#12383).
+    const scanAfterSeq = reissuableEntries.reduce(
+      (min, entry) => Math.min(min, entry.originalSeq ?? entry.seq),
+      Infinity,
+    );
+    const entries = await this.opLogStore.getOpsAfterSeq(scanAfterSeq);
     const applied = entries
       .filter(
         (entry) =>
@@ -1135,7 +1145,10 @@ export class SupersededOperationResolverService {
           entry.reducerRejectedAt === undefined,
       )
       .map(({ op }) => op);
-    const crossed = selectCrossedPendingReorders(pending, applied);
+    const crossed = selectCrossedPendingReorders(
+      reissuableEntries.map(({ op }) => op),
+      applied,
+    );
     if (crossed.length === 0) return none;
     const context = buildSectionCausalReplayContext(entries);
     const unproven = crossed.find(
@@ -1159,6 +1172,7 @@ export class SupersededOperationResolverService {
         undefined,
         undefined,
         true,
+        context,
       );
       return { created, deferredOpIds: [] };
     } catch (e) {
