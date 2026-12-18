@@ -173,7 +173,6 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   );
 
   endOfDayColRowStart = signal<number>(D_HOURS * 0.5 * FH);
-  totalRows: number = D_HOURS * FH;
 
   safeEvents = computed(() => this.events() || []);
   safeBeyondBudget = computed(() => this.beyondBudget() || []);
