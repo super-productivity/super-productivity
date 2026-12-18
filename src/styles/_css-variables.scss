@@ -218,6 +218,7 @@
   --color-success: #4caf50;
   --color-warning: #ff9800;
   --color-danger: #f44336;
+  // Deprecated alias kept for custom themes. Resolved on :root, so it ignores theme overrides. Use --color-success instead.
   --success-green: var(--color-success);
   --sun-yellow: #fff400;
 
