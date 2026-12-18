@@ -1,12 +1,5 @@
 <mat-menu #menu="matMenu">
   <ng-template matMenuContent>
-    <button
-      mat-menu-item
-      (click)="edit()"
-    >
-      <mat-icon>edit</mat-icon>
-      {{ T.G.EDIT | translate }}
-    </button>
     @if (canSkipDay()) {
       <button
         mat-menu-item
@@ -15,17 +8,25 @@
         <mat-icon>event_busy</mat-icon>
         {{ T.F.TASK_REPEAT.F.SKIP_FOR_DATE | translate: { date: monthDay() } }}
       </button>
+      @if (canSeparateDay()) {
+        <button
+          mat-menu-item
+          (click)="separateDay()"
+          [matTooltip]="T.F.TASK_REPEAT.F.DETACH_FOR_DATE_TOOLTIP | translate"
+        >
+          <mat-icon>call_split</mat-icon>
+          {{ T.F.TASK_REPEAT.F.DETACH_FOR_DATE | translate: { date: monthDay() } }}
+        </button>
+      }
+      <mat-divider></mat-divider>
     }
-    @if (canSeparateDay()) {
-      <button
-        mat-menu-item
-        (click)="separateDay()"
-        [matTooltip]="T.F.TASK_REPEAT.F.DETACH_FOR_DATE_TOOLTIP | translate"
-      >
-        <mat-icon>call_split</mat-icon>
-        {{ T.F.TASK_REPEAT.F.DETACH_FOR_DATE | translate: { date: monthDay() } }}
-      </button>
-    }
+    <button
+      mat-menu-item
+      (click)="edit()"
+    >
+      <mat-icon>edit</mat-icon>
+      {{ T.G.EDIT | translate }}
+    </button>
     @if (isPausedToday()) {
       <button
         mat-menu-item

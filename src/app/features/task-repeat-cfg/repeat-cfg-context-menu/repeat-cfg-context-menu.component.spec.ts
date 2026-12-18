@@ -179,15 +179,30 @@ describe('RepeatCfgContextMenuComponent', () => {
   }));
 
   describe('for a day of the series', () => {
-    it('offers to skip or separate a future day', () => {
+    // Day actions first and set apart, so "Delete" can't be read as "this day".
+    it('offers to skip or separate a future day, above the series actions', () => {
       createHost({}, '2026-12-20');
       openMenu();
       expect(menuItemLabels()).toEqual([
-        'edit G.EDIT',
         'event_busy Skip for 12/20',
         'call_split Separate task for 12/20',
+        'edit G.EDIT',
         'pause F.TASK_REPEAT.PAUSE',
         'delete_forever G.DELETE',
+      ]);
+      // document order of items and dividers
+      const entries = Array.from(
+        document.querySelectorAll(
+          '.mat-mdc-menu-panel [mat-menu-item], .mat-mdc-menu-panel mat-divider',
+        ),
+      ).map((el) => el.tagName.toLowerCase());
+      expect(entries).toEqual([
+        'button',
+        'button',
+        'mat-divider',
+        'button',
+        'button',
+        'button',
       ]);
     });
 
@@ -199,6 +214,7 @@ describe('RepeatCfgContextMenuComponent', () => {
         'pause F.TASK_REPEAT.PAUSE',
         'delete_forever G.DELETE',
       ]);
+      expect(document.querySelector('.mat-mdc-menu-panel mat-divider')).toBeNull();
     });
 
     it('offers no separate task when repeating from the completion date', () => {

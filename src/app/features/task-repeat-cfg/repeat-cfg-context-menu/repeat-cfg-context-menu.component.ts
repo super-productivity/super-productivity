@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
+import { MatDivider } from '@angular/material/divider';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatMenu, MatMenuContent, MatMenuItem } from '@angular/material/menu';
@@ -23,7 +24,8 @@ import { formatMonthDay } from '../../../util/format-month-day.util';
 /**
  * Right-click / long-press menu for a recurring series: edit, pause or
  * resume, delete, and for a future day of it (`targetDate`) skip or separate
- * that day. Renders nothing visible; `triggerEl` is the row it opens on.
+ * that day. Day actions come first, set apart, so the series' "Delete" can't
+ * be read as deleting the day. Renders nothing visible; `triggerEl` is the row it opens on.
  */
 @Component({
   selector: 'repeat-cfg-context-menu',
@@ -34,6 +36,7 @@ import { formatMonthDay } from '../../../util/format-month-day.util';
     MatMenu,
     MatMenuContent,
     MatMenuItem,
+    MatDivider,
     MatIcon,
     MatTooltip,
     TranslatePipe,
