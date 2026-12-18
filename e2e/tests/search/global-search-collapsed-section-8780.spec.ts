@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { searchFor, searchResult } from '../../utils/search-helpers';
 import type { Page } from '@playwright/test';
 
 /**
@@ -94,14 +95,8 @@ test.describe('Global Search — collapsed section (#8780)', () => {
     await section.locator('.collapsible-header').first().click();
     await expect(taskRow).toHaveCount(0);
 
-    await page.keyboard.press('Shift+F');
-    await expect(page).toHaveURL(/\/#\/search$/);
-    const searchInput = page.locator('search-page .search-field input');
-    await expect(searchInput).toBeFocused();
-    await searchInput.fill(taskName);
-    const result = page
-      .locator('search-page mat-list-item')
-      .filter({ hasText: taskName });
+    await searchFor(page, taskName);
+    const result = searchResult(page, taskName);
     await expect(result).toHaveCount(1);
     await result.click();
 
@@ -173,14 +168,8 @@ test.describe('Global Search — collapsed section (#8780)', () => {
     await section.locator('.collapsible-header').first().click();
     await expect(page.locator(`task[data-task-id="${parentId}"]`)).toHaveCount(0);
 
-    await page.keyboard.press('Shift+F');
-    await expect(page).toHaveURL(/\/#\/search$/);
-    const searchInput = page.locator('search-page .search-field input');
-    await expect(searchInput).toBeFocused();
-    await searchInput.fill(subTaskName);
-    const result = page
-      .locator('search-page mat-list-item')
-      .filter({ hasText: subTaskName });
+    await searchFor(page, subTaskName);
+    const result = searchResult(page, subTaskName);
     await expect(result).toHaveCount(1);
     await result.click();
 

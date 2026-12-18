@@ -40,7 +40,6 @@ import {
   PluginNote,
   PluginRequestOptions,
   PluginSimpleCounterFull,
-  PluginTaskRepeatCfg,
   SnackCfg,
 } from '@super-productivity/plugin-api';
 import { snackCfgToSnackParams } from './plugin-api-mapper';
@@ -98,6 +97,7 @@ import {
   PluginContextBoundMethods,
 } from './plugin-bridge-context.service';
 import { PluginBridgeRepeatCfgService } from './plugin-bridge-repeat-cfg.service';
+import { toPluginTaskRepeatCfgs } from './util/to-plugin-task-repeat-cfgs.util';
 import { PluginTaskContextMenuRegistryService } from './plugin-task-context-menu-registry.service';
 import { formatDateForPlugin } from './plugin-i18n-date.util';
 
@@ -852,10 +852,10 @@ export class PluginBridgeService implements OnDestroy {
       projects,
       tags: (tagState?.entities ?? {}) as Record<string, TagCopy>,
       notes: (noteState?.entities ?? {}) as Record<string, PluginNote>,
-      taskRepeatCfgs: (taskRepeatCfgState?.entities ?? {}) as Record<
-        string,
-        PluginTaskRepeatCfg
-      >,
+      taskRepeatCfgs: toPluginTaskRepeatCfgs(
+        taskRepeatCfgState?.entities,
+        this._dateService.todayStr(),
+      ),
       simpleCounters,
       globalConfig: safeGlobalConfig,
     };
@@ -967,12 +967,11 @@ export class PluginBridgeService implements OnDestroy {
 
     let createdTask: Task;
     if (taskData.parentId) {
-      // For subtasks, we use the addSubTask action to properly update the parent.
-      // ShortSyntaxEffects now also parses addSubTask, but we opt this path out via
-      // `isIgnoreShortSyntax` and parse only time here (mirroring MarkdownPasteService):
-      // subtasks created via the plugin API intentionally inherit tags/project from
-      // the parent and must not have them reassigned from the title (see addSubTask
-      // reducer).
+      // Dispatch addSubTask and let ShortSyntaxEffects resolve short syntax
+      // (due dates, deadlines, priority, etc.) identically to manual subtask
+      // creation, unless the caller explicitly sets isIgnoreShortSyntax.
+      // Time props are still parsed synchronously here so timeEstimate is
+      // available immediately on creation.
       const subTaskTitleProps = parsePluginSubTaskTitle(
         taskData.title,
         this._globalConfigService.cfg()?.shortSyntax,
@@ -992,7 +991,7 @@ export class PluginBridgeService implements OnDestroy {
         addSubTask({
           task: newTask,
           parentId: taskData.parentId,
-          isIgnoreShortSyntax: true,
+          isIgnoreShortSyntax: !!taskData.isIgnoreShortSyntax,
         }),
       );
       createdTask = newTask;

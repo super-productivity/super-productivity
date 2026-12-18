@@ -67,8 +67,7 @@ const addTaskViaComposer = async (page: Page, title: string): Promise<void> => {
   const input = composer.locator('.main-input');
   await input.fill(title);
   await input.press('Enter');
-  await expect(composer).toBeVisible();
-  await input.press('Escape');
+  // The first task closes the composer, so the task and its tip show.
   await expect(composer).toBeHidden();
 };
 
@@ -521,13 +520,15 @@ test.describe('First-run onboarding', () => {
       const input = composer.locator('.main-input');
       await input.fill('First hybrid task');
       await input.press('Enter');
-      await expect(composer).toBeVisible();
+      // The first task closes the composer, so the task and its tip show.
+      await expect(composer).toBeHidden();
 
       // Switch intent before the real submit tap so the touch layout has settled.
       await page.locator('body').dispatchEvent('pointerdown', {
         pointerType: 'touch',
       });
       await expect(page.locator('body')).toHaveClass(/isTouchPrimary/);
+      await page.getByRole('button', { name: 'Add new task' }).tap();
       await expect(composer).toBeVisible();
 
       await input.fill('Second hybrid task');

@@ -61,6 +61,8 @@ const INITIAL_ENTER_ANIMATION_DURATION_MS = 425;
 // buffer is what keeps it from firing before the width has settled and clipping
 // the last of the collapse; the two numbers have to move together.
 const SIDENAV_WIDTH_ANIMATION_DURATION_MS = 425;
+/** Where requestIdleCallback is missing (iOS WKWebView): after boot settles. */
+const MOBILE_NAV_PRERENDER_FALLBACK_DELAY_MS = 2000;
 
 /**
  * The element at a point, looking through tooltips: one shown by a button the
@@ -125,6 +127,23 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
   readonly WorkContextType = WorkContextType;
   readonly T = T;
   readonly isMobile = this._layoutService.isXs;
+  // On phones everything below the bottom-pinned separator (Search, Help,
+  // Settings…) moves into a footer that stays put while the list scrolls;
+  // below the tag list it was easily off-screen. Desktop keeps one list.
+  private readonly _footerStart = computed(() =>
+    this.isMobile()
+      ? this.config().items.findIndex((item) => item.type === 'separator' && item.mtAuto)
+      : -1,
+  );
+  readonly listItems = computed(() => {
+    const start = this._footerStart();
+    const items = this.config().items;
+    return start < 0 ? items : items.slice(0, start);
+  });
+  readonly footerItems = computed(() => {
+    const start = this._footerStart();
+    return start < 0 ? [] : this.config().items.slice(start + 1);
+  });
   private readonly _initialState = this._getInitialState();
 
   activeWorkContextId = input<string | null>(null);
@@ -137,11 +156,15 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
   readonly isMobileNavOpen = computed(
     () => this.isMobile() && this.showMobileMenuOverlay(),
   );
-  // Sticky: once opened, the mobile drawer is hidden rather than destroyed, so
-  // later opens skip rebuilding every nav row (#10820). Boot still skips it.
+  // Set once the main thread is idle after the nav data has loaded.
+  private readonly _isIdlePrerendered = signal(false);
+  // Sticky: once rendered, the mobile drawer is hidden rather than destroyed, so
+  // later opens skip rebuilding every nav row (#10820). Boot skips it, but it is
+  // built hidden while idle afterwards: otherwise the first tap after each app
+  // start creates every row inside the tap (#10820).
   readonly isMobileNavRendered = linkedSignal<boolean, boolean>({
-    source: this.isMobileNavOpen,
-    computation: (isOpen, previous) => isOpen || !!previous?.value,
+    source: () => this.isMobileNavOpen() || this._isIdlePrerendered(),
+    computation: (isRendered, previous) => isRendered || !!previous?.value,
   });
   // True during the drawer's enter animation. Swipe is off so the touch from the
   // toggle button is not captured as a swipe, and taps are ignored so repeated
@@ -197,6 +220,23 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
     effect(() => {
       if (this.isMobile()) {
         this.mobileVisibleChange.emit(this.showMobileMenuOverlay());
+      }
+    });
+
+    effect((onCleanup) => {
+      if (!this.isMobile() || !this.isDataLoaded() || this.isMobileNavRendered()) {
+        return;
+      }
+      const prerender = (): void => this._isIdlePrerendered.set(true);
+      if (typeof requestIdleCallback === 'function') {
+        const handle = requestIdleCallback(prerender);
+        onCleanup(() => cancelIdleCallback(handle));
+      } else {
+        const handle = window.setTimeout(
+          prerender,
+          MOBILE_NAV_PRERENDER_FALLBACK_DELAY_MS,
+        );
+        onCleanup(() => window.clearTimeout(handle));
       }
     });
 
@@ -653,8 +693,8 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
     }
 
     const navListElements = allElements.filter((el) => {
-      // Make sure the element is inside nav-list
-      const isInNavList = navList.contains(el);
+      // Make sure the element is inside nav-list, or the phone drawer's footer
+      const isInNavList = !!el.closest('.nav-list, .nav-footer');
 
       // Check if it's actually interactive (button or link)
       const tagName = el.tagName.toLowerCase();

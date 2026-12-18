@@ -102,6 +102,15 @@
     }
   }
 
+  // Takes the panels button's place in the row, so the gesture and the menu
+  // anchor cover whichever button the panels slot shows.
+  .panels-slot {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    position: relative;
+  }
+
   // Zero-size anchor at the slot's top centre, so the destination menu opens
   // above the bar instead of under the finger.
   .slot-menu-anchor {

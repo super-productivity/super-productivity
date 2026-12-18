@@ -555,10 +555,32 @@ const OPAQUE_TASK_WRITES: Readonly<
   [ActionType.TIME_TRACKING_SYNC_TIME_SPENT]: { timeSpent: 'add', timeSpentOnDay: 'add' },
 };
 
+/** The fields a row declares cleared (JSON drops undefined keys). */
+export const clearedFieldsOf = (op: Operation): string[] =>
+  isLwwUpdatePayload(op.payload) && Array.isArray(op.payload.clearedFields)
+    ? op.payload.clearedFields
+    : [];
+
+/**
+ * The top-level fields a row writes or clears: a `'patch'` row's keys, or
+ * undefined for a `'replace'` row, which `setOne` applies to every field.
+ */
+export const rowFields = (op: Operation): string[] | undefined => {
+  const payload = op.payload;
+  if (!isLwwUpdatePayload(payload) || payload.lwwUpdateMode !== 'patch') {
+    return undefined;
+  }
+  return [
+    ...Object.keys(payload.actionPayload).filter((key) => key !== 'id'),
+    ...clearedFieldsOf(op),
+  ];
+};
+
 /**
  * The fields `op` writes on task `entityId`, or undefined when they are not
- * known: an op of another task, an LWW row, an opaque action outside
- * `OPAQUE_TASK_WRITES`, or any action but `updateTask` read as fields.
+ * known: an op of another task, a `'replace'` or recreation LWW row, an opaque
+ * action outside `OPAQUE_TASK_WRITES`, or any action but `updateTask` read as
+ * fields.
  */
 const knownTaskFieldWrites = (
   op: Operation,
@@ -569,11 +591,30 @@ const knownTaskFieldWrites = (
   if (
     op.entityType !== 'TASK' ||
     op.opType !== OpType.Update ||
-    isLwwUpdatePayload(op.payload) ||
     ids.length !== 1 ||
     ids[0] !== entityId
   ) {
     return undefined;
+  }
+  if (isLwwUpdatePayload(op.payload)) {
+    const actionPayload = op.payload.actionPayload;
+    if (
+      op.payload.lwwUpdateMode !== 'patch' ||
+      op.payload.recreatesEntityAfterDelete === true ||
+      typeof actionPayload !== 'object' ||
+      actionPayload === null ||
+      Array.isArray(actionPayload)
+    ) {
+      return undefined;
+    }
+    // Decision 5a: read only which top-level keys a single-task `'patch'` row
+    // writes or clears, never its values, and count every key as `'set'`.
+    const fields = (rowFields(op) ?? []).filter(
+      (field) => typeof field === 'string' && field !== 'id' && !NOISE_FIELDS.has(field),
+    );
+    return fields.length === 0
+      ? undefined
+      : Object.fromEntries(fields.map((field) => [field, 'set']));
   }
   const opaque = OPAQUE_TASK_WRITES[op.actionType];
   if (opaque || op.actionType !== ActionType.TASK_SHARED_UPDATE) {
@@ -613,9 +654,10 @@ const isSameWriteOnly = (a: Set<TaskFieldWrite>, b: Set<TaskFieldWrite>): boolea
 /**
  * True when a single-task `planTasksForToday` crosses edits of other fields of
  * the same task, e.g. a done (#11883) with the reminder clears it emits, or a
- * rename (#12050). Either side may mix the auto-plan, `updateTask` edits, those
- * reminder clears and `syncTimeSpent` deltas (starting the timer plans an
- * unscheduled task beside its delta, #12050), as long as every op's task
+ * rename (#12050). Either side may mix the auto-plan, `updateTask` edits,
+ * single-task non-recreation `'patch'` LWW rows (by written/cleared keys only,
+ * #12280), those reminder clears and `syncTimeSpent` deltas (starting the timer
+ * plans an unscheduled task beside its delta, #12050), as long as every op's task
  * writes are known and no field is written by both sides, except fields both
  * only clear or only add to. Both sides then apply as they are, in either
  * order. Whole-entity LWW instead let the auto-plan's snapshot undo the done,

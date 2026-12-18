@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { searchFor, searchResult } from '../../utils/search-helpers';
 import type { Page } from '@playwright/test';
 
 /**
@@ -72,16 +73,9 @@ const buildList = (prefix: string, kind: string, isBacklog: boolean): SeedTask[]
     return { id: `${prefix}-${kind}-${nr}`, title: `${prefix}-${kind}-${nr}`, isBacklog };
   });
 
-// The URL switches to /search once the page's DOM exists, but before its first change
-// detection binds `[formControl]`; a fill in that gap is wiped by the control's initial
-// `writeValue('')`. The page focuses the input only after init, so wait for that.
 const searchAndOpen = async (page: Page, term: string): Promise<void> => {
-  await page.keyboard.press('Shift+F');
-  await expect(page).toHaveURL(/\/#\/search$/);
-  const input = page.locator('search-page .search-field input');
-  await expect(input).toBeFocused();
-  await input.fill(term);
-  const result = page.locator('search-page mat-list-item').filter({ hasText: term });
+  await searchFor(page, term);
+  const result = searchResult(page, term);
   await expect(result).toHaveCount(1);
   await result.click();
 };

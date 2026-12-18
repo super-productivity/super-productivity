@@ -1,29 +1,56 @@
 @use '../../../styles/_globals.scss' as *;
 
-:host {
+// every level shares one column, so titles, day rows and Export buttons line up
+.history-column {
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+.no-time-recorded {
+  margin-top: var(--s4);
+  margin-bottom: var(--s3);
   text-align: center;
 }
 
-.total-time {
-  margin-top: var(--s4);
-  margin-bottom: var(--s);
+// total, year, month and week share one row shape: title · muted summary · export
+.level-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s);
+  padding-left: var(--s);
 }
 
-.export-all {
-  margin-bottom: var(--s3);
+// grows to push Export to the column's right edge
+.level-meta {
+  flex-grow: 1;
+  color: var(--text-color-muted);
+  font-size: var(--font-size-md);
+  font-weight: normal;
+}
+
+.total-time {
+  justify-content: space-between;
+  margin: var(--s3) 0;
 }
 
 .year {
+  // the space above each year's rule; months end without a bottom margin
+  margin-top: var(--s3);
   border-top: 1px solid var(--separator-color);
 
-  &-title {
-    margin-top: var(--s3);
+  // the first year's rule would float above the column
+  &:first-child {
+    border-top: 0;
   }
 
-  &-time-spent {
-    font-size: 20px;
-    line-height: 26px;
-    margin-bottom: var(--s4);
+  > .level-header {
+    margin: var(--s3) 0 var(--s2);
+  }
+
+  .year-title {
+    margin: 0;
+    font-size: var(--font-size-xl);
   }
 }
 
@@ -33,12 +60,10 @@
   border-top: 1px solid var(--separator-color);
   padding-top: var(--s2);
 
-  &-title {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--s);
-    margin-bottom: var(--s);
+  // no bottom margin: the opened weeks start with their own (see .weeks)
+  .month-title {
+    margin-bottom: 0;
+    font-size: var(--font-size-xl);
 
     .collapsible-expand-icon {
       vertical-align: middle;
@@ -60,166 +85,141 @@
     outline: var(--focus-ring-width) solid var(--focus-ring-color);
     outline-offset: var(--focus-ring-offset);
   }
-
-  &-time-spent {
-    font-size: 18px;
-    line-height: 22px;
-    margin-bottom: var(--s3);
-  }
 }
 
+// The opening animation clips this box (overflow: hidden), which keeps the first
+// week's top margin inside it; as a normal box that margin would merge with the
+// month title's and the weeks would snap up when the animation ends. flow-root
+// keeps its children's margins inside it at all times.
 .weeks {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap-reverse;
-
-  @include mq(xs) {
-    flex-wrap: wrap;
-  }
+  display: flow-root;
 }
 
 .week {
-  --table-outer-padding-left-right: var(--s6);
-  margin: var(--s4) 0;
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-
-  &-header {
-    display: flex;
-    margin-bottom: var(--s2);
-    align-self: center;
-
-    button {
-      margin-left: var(--s);
-    }
+  > .week-header {
+    margin: var(--s3) 0 var(--s-half);
   }
 
-  &-title {
+  .week-title {
     white-space: nowrap;
-    margin-bottom: 0;
-  }
-
-  // day-row disclosure control — renders as plain text, keyboard-accessible
-  .day-toggle {
-    display: inline-flex;
-    align-items: center;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-    font: inherit;
-    white-space: nowrap;
-  }
-
-  .day-toggle:focus-visible {
-    outline: var(--focus-ring-width) solid var(--focus-ring-color);
-    outline-offset: var(--focus-ring-offset);
-  }
-
-  table.week-table {
-    border-collapse: collapse;
-    width: 320px;
-
-    // tbody might or might not be there
-    &,
-    > tbody {
-      > tr.week-row > {
-        th,
-        td {
-          padding: var(--s-half) var(--s);
-          white-space: nowrap;
-          vertical-align: middle;
-
-          > * {
-            vertical-align: middle;
-          }
-
-          &:first-child {
-            padding-left: var(--table-outer-padding-left-right);
-            text-align: left;
-            border-top-left-radius: var(--card-border-radius);
-          }
-
-          &:last-child {
-            padding-right: var(--table-outer-padding-left-right);
-            border-top-right-radius: var(--card-border-radius);
-
-            mat-icon {
-              // prevent table recalculation on icon change
-              min-width: 28px;
-              vertical-align: middle;
-              // height is off for some reason
-              height: auto;
-              text-shadow: none !important;
-            }
-          }
-        }
-      }
-
-      > tr.week-row {
-        // days of the neighbouring month in a week crossing the month boundary (#9950)
-        &.isOtherMonth > td {
-          color: var(--text-color-muted);
-        }
-
-        // :focus-within highlights the row when its day-toggle button is focused
-        &:hover,
-        &:focus-within,
-        &.isExpanded {
-          cursor: pointer;
-
-          > td {
-            // bold without respacing
-            text-shadow: 0.01px 0 0.01px;
-            background: var(--card-bg);
-            box-shadow: var(--whiteframe-shadow-2dp);
-
-            background-color: var(--bg-lighter);
-          }
-        }
-      }
-    }
+    margin: 0;
+    font-size: var(--font-size-md);
   }
 }
 
-// work start–end column in the per-day table
-.work-range {
+// a closed day is one line; an opened day turns into a card holding its tasks
+.week-row {
+  & + & {
+    border-top: 1px solid var(--separator-color);
+  }
+
+  &.isExpanded,
+  &.isExpanded + & {
+    border-top-color: transparent;
+  }
+
+  &.isExpanded {
+    background: var(--card-bg);
+    border-radius: var(--card-border-radius);
+    box-shadow: var(--card-shadow);
+  }
+
+  // days of the neighbouring month in a week crossing the month boundary (#9950)
+  &.isOtherMonth .day-date {
+    color: var(--text-color-muted);
+  }
+}
+
+// fixed columns line up the values of all days, across weeks
+.day-toggle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px 72px 84px 24px;
+  grid-template-areas: 'date range tasks worked icon';
+  align-items: center;
+  column-gap: var(--s);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--s);
+  border: 0;
+  border-radius: var(--card-border-radius);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--font-size-md);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
   white-space: nowrap;
-  // the header row is not a .week-row, so it misses the table's middle-align
-  vertical-align: middle;
+
+  &:hover {
+    background: var(--state-hover);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  // date and range stack when the content is narrow: a phone, or a small window with the
+  // sidenav open (a viewport query misses the latter); the fixed worked column keeps
+  // the task counts lined up
+  @container main-content (max-width: #{$layout-xs - 1px}) {
+    grid-template-columns: minmax(0, 1fr) auto 72px 24px;
+    grid-template-areas:
+      'date tasks worked icon'
+      'range tasks worked icon';
+    padding-block: var(--s-half);
+  }
+
+  .day-date {
+    grid-area: date;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .day-today {
+    margin-left: var(--s);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .work-range {
+    grid-area: range;
+  }
+
+  .day-tasks {
+    grid-area: tasks;
+    text-align: right;
+  }
+
+  .work-range,
+  .day-tasks,
+  mat-icon {
+    color: var(--text-color-muted);
+  }
+
+  .day-worked {
+    grid-area: worked;
+    // the task times below sit inside their inline editor's padding; match it to line up
+    padding-right: calc(var(--s) * 1.5);
+    text-align: right;
+    font-weight: var(--font-weight-medium);
+  }
 
   mat-icon {
-    font-size: 18px;
-    width: 18px;
-    height: 18px;
-    line-height: 18px;
-    vertical-align: middle;
+    grid-area: icon;
   }
 }
 
 .summary-table-wrapper {
-  display: inline-block;
-  width: 100%;
-  margin-bottom: var(--s);
-  border: none;
-  // position above parent table shadow
-  position: relative;
-  z-index: 3;
-
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
+  border-top: 1px solid var(--separator-color);
+  border-radius: 0;
 
   > table {
-    width: 100%;
+    // the inset lines the task times up with the day's time above them
+    width: calc(100% - var(--s2));
     text-align: left;
     border-collapse: collapse;
-
-    * {
-      user-select: text;
-      -webkit-touch-callout: default;
-    }
 
     // Overwrite default styles in table.scss
     tr {
@@ -245,7 +245,5 @@
 }
 
 .recently-deleted {
-  display: flex;
-  justify-content: center;
   margin: var(--s4) 0 var(--s2);
 }

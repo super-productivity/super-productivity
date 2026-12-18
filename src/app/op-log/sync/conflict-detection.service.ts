@@ -24,6 +24,7 @@ import {
   isNoiseOnlySide,
 } from './conflict-disjoint-merge.util';
 import { nonCommutingPendingOps } from './reorder-conflict.util';
+import { isCrossSectionMoveDeclaring } from './section-conflict-commutativity.util';
 import { ConflictEntityStateService } from './conflict-entity-state.service';
 
 /**
@@ -178,6 +179,12 @@ export class ConflictDetectionService {
           entityId,
         );
         if (entityState === undefined || entityState === null) {
+          // A cross-section move commutes with the delete of its section
+          // (#11139): its reducer skips the missing section and still applies
+          // the other half, as on devices that applied the move first.
+          if (isCrossSectionMoveDeclaring(remoteOp, entityId)) {
+            return { isSupersededOrDuplicate: false, conflict: null };
+          }
           OpLog.normal(
             `ConflictResolutionService: Skipping CONCURRENT remote op ${remoteOp.id} ` +
               `for ${remoteOp.entityType}:${entityId} - entity no longer in state ` +

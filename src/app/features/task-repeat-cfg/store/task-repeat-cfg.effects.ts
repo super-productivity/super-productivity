@@ -33,6 +33,7 @@ import { getDbDateStr } from '../../../util/get-db-date-str';
 import { TaskArchiveService } from '../../archive/task-archive.service';
 import { AddTasksForTomorrowService } from '../../add-tasks-for-tomorrow/add-tasks-for-tomorrow.service';
 import { DateService } from '../../../core/date/date.service';
+import { isRepeatCfgPaused } from '../is-repeat-cfg-paused.util';
 import {
   addSubTask,
   moveSubTask,
@@ -331,7 +332,7 @@ export class TaskRepeatCfgEffects {
         return this._taskRepeatCfgService.getTaskRepeatCfgById$(cfgId).pipe(
           first(),
           switchMap((fullCfg) => {
-            if (fullCfg.isPaused) {
+            if (isRepeatCfgPaused(fullCfg, this._dateService.todayStr())) {
               return EMPTY;
             }
             return this._taskService.getTasksByRepeatCfgId$(cfgId).pipe(

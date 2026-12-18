@@ -96,7 +96,7 @@ describe('NavigateToTaskService', () => {
 
     const routerSpy = jasmine.createSpyObj('Router', ['navigate']);
     routerSpy.navigate.and.resolveTo(true);
-    routerSpy.url = '/search';
+    routerSpy.url = '/schedule';
     router = routerSpy;
 
     TestBed.configureTestingModule({
@@ -477,8 +477,28 @@ describe('NavigateToTaskService', () => {
       expect('isFromSearch' in queryParams).toBeFalse();
     });
 
-    it('highlights the revealed row on a same-context search jump', async () => {
+    it('routes a search jump that starts in the task context, so the view can reveal the row', async () => {
+      // Search opens over the current view; only the route change makes
+      // WorkViewComponent open a closed backlog, section or done panel.
       router.url = '/project/p1/tasks';
+      const task = createTask({ id: 's5', projectId: 'p1', tagIds: [] });
+      setNavigatedTask(task, [createProject('p1', ['s5'])]);
+
+      await service.navigate('s5', false, { isFromSearch: true });
+
+      expect(router.navigate).toHaveBeenCalledWith(
+        ['/project/p1/tasks'],
+        jasmine.objectContaining({
+          queryParams: jasmine.objectContaining({ focusItem: 's5', isFromSearch: true }),
+        }),
+      );
+      expect(layoutService.focusTaskInViewWhenReady).not.toHaveBeenCalled();
+    });
+
+    it('highlights the row in place when the URL already focuses it', async () => {
+      // The router ignores a navigation to the same URL, so a second search jump
+      // to the same task would otherwise do nothing.
+      router.url = '/project/p1/tasks?focusItem=s3&isFromSearch=true';
       const task = createTask({ id: 's3', projectId: 'p1', tagIds: [] });
       setNavigatedTask(task, [createProject('p1', ['s3'])]);
       const el = document.createElement('div');
@@ -488,7 +508,94 @@ describe('NavigateToTaskService', () => {
 
       await service.navigate('s3', false, { isFromSearch: true });
 
+      expect(router.navigate).not.toHaveBeenCalled();
       expect(layoutService.highlightTaskBriefly).toHaveBeenCalledOnceWith(el);
+    });
+
+    describe('current view', () => {
+      const lastLocation = (): string =>
+        (router.navigate.calls.mostRecent().args[0] as string[])[0];
+
+      it('stays in the current tag when it lists the task', async () => {
+        router.url = '/tag/t1/tasks';
+        const task = createTask({ id: 'c1', projectId: 'p1', tagIds: ['t1'] });
+        setNavigatedTask(task, [createProject('p1', ['c1'])]);
+
+        await service.navigate('c1', false, { isFromSearch: true });
+
+        expect(lastLocation()).toBe('/tag/t1/tasks');
+      });
+
+      it('stays in the current tag when the parent of a subtask carries it', async () => {
+        router.url = '/tag/t1/tasks';
+        const parent = createTask({
+          id: 'c2p',
+          projectId: 'p1',
+          tagIds: ['t1'],
+          subTaskIds: ['c2'],
+        });
+        const sub = createTask({
+          id: 'c2',
+          projectId: 'p1',
+          parentId: 'c2p',
+          tagIds: [],
+        });
+        setStoreState([parent, sub], [createProject('p1', ['c2p'])]);
+        taskArchiveOrchestrator.getByIdFromEverywhere.and.callFake(async (id) =>
+          id === 'c2p' ? parent : sub,
+        );
+
+        await service.navigate('c2', false, { isFromSearch: true });
+
+        expect(lastLocation()).toBe('/tag/t1/tasks');
+      });
+
+      it('stays in the current project for a task due today', async () => {
+        router.url = '/project/p1/tasks';
+        const task = createTask({
+          id: 'c3',
+          projectId: 'p1',
+          tagIds: [],
+          dueDay: TODAY_STR,
+        });
+        setNavigatedTask(task, [createProject('p1', ['c3'])]);
+
+        await service.navigate('c3', false, { isFromSearch: true });
+
+        expect(lastLocation()).toBe('/project/p1/tasks');
+      });
+
+      it('goes to the task home when the current view does not list it', async () => {
+        router.url = '/tag/t2/tasks';
+        const task = createTask({ id: 'c4', projectId: 'p1', tagIds: ['t1'] });
+        setNavigatedTask(task, [createProject('p1', ['c4'])]);
+
+        await service.navigate('c4', false, { isFromSearch: true });
+
+        expect(lastLocation()).toBe('/project/p1/tasks');
+      });
+
+      it('goes to the task home when the current project lost track of it', async () => {
+        // The home target repairs the listing; staying would show nothing.
+        router.url = '/project/p1/tasks';
+        const task = createTask({ id: 'c5', projectId: 'p1', tagIds: [] });
+        setNavigatedTask(task, [createProject('p1', [])]);
+
+        await service.navigate('c5', false, { isFromSearch: true });
+
+        expect(lastLocation()).toBe('/project/p1/tasks');
+        expect(store.dispatch).toHaveBeenCalled();
+      });
+
+      it('keeps the task home for every other caller', async () => {
+        router.url = '/tag/t1/tasks';
+        const task = createTask({ id: 'c6', projectId: 'p1', tagIds: ['t1'] });
+        setNavigatedTask(task, [createProject('p1', ['c6'])]);
+
+        await service.navigate('c6');
+
+        expect(lastLocation()).toBe('/project/p1/tasks');
+      });
     });
 
     it('does not highlight a same-context jump from any other caller', async () => {

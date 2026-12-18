@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { searchFor, searchResult } from '../../utils/search-helpers';
 import type { Page } from '@playwright/test';
 
 /**
@@ -14,15 +15,6 @@ import type { Page } from '@playwright/test';
  * Different failure from `global-search-orphan-8780.spec.ts`, which guards the
  * resolver (#8801/#9052) and passes on every shipped build.
  */
-
-const openGlobalSearch = async (page: Page): Promise<void> => {
-  await page.keyboard.press('Shift+F');
-  await expect(page).toHaveURL(/\/#\/search$/);
-  await expect(page.locator('search-page')).toBeVisible();
-  // Filling before init binds `[formControl]` gets wiped by its initial writeValue('');
-  // the page focuses the input only after init.
-  await expect(page.locator('search-page .search-field input')).toBeFocused();
-};
 
 /**
  * Turns on "Group By: Project" and collapses every resulting group, entirely
@@ -83,11 +75,8 @@ test.describe('Global Search — collapsed parent (#8780)', () => {
     // out of view. If this fails the rest of the test proves nothing.
     await expect(subTaskRow).toHaveCount(0);
 
-    await openGlobalSearch(page);
-    await page.locator('search-page .search-field input').fill(subTaskName);
-    const result = page
-      .locator('search-page mat-list-item')
-      .filter({ hasText: subTaskName });
+    await searchFor(page, subTaskName);
+    const result = searchResult(page, subTaskName);
     await expect(result).toHaveCount(1);
     await result.click();
 
@@ -126,11 +115,8 @@ test.describe('Global Search — collapsed parent (#8780)', () => {
     // Precondition: the collapsed group unmounted the row entirely.
     await expect(taskRow).toHaveCount(0);
 
-    await openGlobalSearch(page);
-    await page.locator('search-page .search-field input').fill(taskName);
-    const result = page
-      .locator('search-page mat-list-item')
-      .filter({ hasText: taskName });
+    await searchFor(page, taskName);
+    const result = searchResult(page, taskName);
     await expect(result).toHaveCount(1);
     await result.click();
 

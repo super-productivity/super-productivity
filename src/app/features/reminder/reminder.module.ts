@@ -47,6 +47,7 @@ import { startLoopingAlarm, stopLoopingAlarm } from '../../util/looping-alarm';
 import { TaskRepeatCfgService } from '../task-repeat-cfg/task-repeat-cfg.service';
 import { getNewestPossibleDueDate } from '../task-repeat-cfg/store/get-newest-possible-due-date.util';
 import { getDbDateStr } from '../../util/get-db-date-str';
+import { isRepeatCfgPaused } from '../task-repeat-cfg/is-repeat-cfg-paused.util';
 
 const REMINDER_ALARM_SOUND = 'copper-bell-ding.mp3';
 const SNOOZE_10M_MS = 10 * 60 * 1000;
@@ -556,7 +557,11 @@ export class ReminderModule {
     const cfg = await firstValueFrom(
       this._taskRepeatCfgService.getTaskRepeatCfgByIdAllowUndefined$(repeatCfgId),
     );
-    if (!cfg || cfg.isPaused || cfg.skipOverdue) {
+    if (
+      !cfg ||
+      isRepeatCfgPaused(cfg, day, this._dateService.todayStr()) ||
+      cfg.skipOverdue
+    ) {
       return false;
     }
     const newest = getNewestPossibleDueDate(cfg, this._dateService.getLogicalTodayDate());

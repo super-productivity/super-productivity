@@ -33,6 +33,7 @@ import { getNewestPossibleDueDate } from './store/get-newest-possible-due-date.u
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { dateStrToUtcDate } from '../../util/date-str-to-utc-date';
 import { DateService } from '../../core/date/date.service';
+import { isRepeatCfgPaused } from './is-repeat-cfg-paused.util';
 import { TODAY_TAG } from '../tag/tag.const';
 import {
   selectAllTaskRepeatCfgs,
@@ -228,7 +229,7 @@ export class TaskRepeatCfgService {
     );
     if (
       !taskRepeatCfg ||
-      taskRepeatCfg.isPaused ||
+      isRepeatCfgPaused(taskRepeatCfg, dayStr, this._dateService.todayStr()) ||
       taskRepeatCfg.deletedInstanceDates?.includes(dayStr)
     ) {
       return false;
@@ -305,7 +306,8 @@ export class TaskRepeatCfgService {
     // A paused series creates nothing. The day-change selectors already skip
     // it, but completing a copy of a paused wait-for-completion config calls
     // this directly (updateStartDateOnComplete$).
-    if (taskRepeatCfg.isPaused) {
+    const targetDayStr = getDbDateStr(targetDayDate);
+    if (isRepeatCfgPaused(taskRepeatCfg, targetDayStr)) {
       return [];
     }
 
@@ -337,6 +339,10 @@ export class TaskRepeatCfgService {
     // Using Date.now() caused duplicates when generating overdue instances because "today"
     // differs from the repeat day we are about to create.
     const targetDateStr = getDbDateStr(targetCreated);
+    // Not a date that passed while the series was paused until a day.
+    if (isRepeatCfgPaused(taskRepeatCfg, targetDateStr, targetDayStr)) {
+      return [];
+    }
 
     // Check if a task already exists for this day, by its deterministic ID or,
     // for legacy IDs, its creation date. We use `created` (immutable, set to noon

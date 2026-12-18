@@ -655,6 +655,8 @@ body {
   // Multi-selection reads as a tinted surface — the focus ring is the only
   // outlined state, so the two never look alike.
   --task-c-multi-selected-bg: color-mix(in srgb, var(--c-primary) 18%, var(--surface-2));
+  // A task revealed by a search jump; translucent, so it tints any row state.
+  --task-arrival-tint: color-mix(in srgb, var(--c-primary) 22%, transparent);
   --sub-task-c-bg: var(--task-c-bg);
   --sub-task-c-bg-done: var(--task-c-bg);
   --task-c-bg-done: var(--task-c-bg);
@@ -738,6 +740,7 @@ body.isDarkTheme {
   --task-c-current-bg: color-mix(in srgb, var(--c-accent) 18%, var(--surface-3));
   --task-c-selected-bg: var(--state-selected);
   --task-c-multi-selected-bg: color-mix(in srgb, var(--c-primary) 28%, var(--surface-3));
+  --task-arrival-tint: color-mix(in srgb, var(--c-primary) 30%, transparent);
   --sub-task-c-bg: var(--task-c-bg);
   --sub-task-c-bg-done: var(--task-c-bg);
   --task-c-bg-done: var(--task-c-bg);

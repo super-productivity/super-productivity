@@ -8,6 +8,7 @@ import type { SyncCredentialStorePort } from '../credential-store-port';
 import {
   AuthFailSPError,
   ClientUpdateRequiredSPError,
+  InvalidDataSPError,
   MissingCredentialsSPError,
   NetworkUnavailableSPError,
 } from '../errors';
@@ -719,6 +720,30 @@ export class SuperSyncProvider
       baseUrl: this._resolveBaseUrl(cfg),
       accessToken: this._sanitizeToken(cfg.accessToken),
     };
+  }
+
+  /**
+   * See `SuperSyncWebSocketAccess.getWebSocketTicket`. Goes through
+   * `_fetchApi`, so native platforms use the same request path as every
+   * other SuperSync call. Throws `AuthFailSPError` on 401/403.
+   */
+  async getWebSocketTicket(clientId: string): Promise<string | null> {
+    const cfg = await this._cfgOrError();
+    const response = await this._ignoreNotFound(
+      this._fetchApi<unknown>(
+        cfg,
+        `/api/sync/ws-ticket?clientId=${encodeURIComponent(clientId)}`,
+        // Fastify refuses an empty JSON body. No request-level retry: the
+        // socket's own reconnect backoff already retries a failed attempt.
+        { method: 'POST', body: '{}', noRetry: true },
+      ),
+    );
+    if (response === undefined) return null;
+    const ticket = (response as { ticket?: unknown } | null)?.ticket;
+    if (typeof ticket !== 'string' || ticket.length === 0) {
+      throw new InvalidDataSPError('SuperSync ws-ticket response has no ticket');
+    }
+    return ticket;
   }
 
   // === Data Management ===

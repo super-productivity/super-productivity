@@ -1,6 +1,8 @@
 import type { Page, Response } from '@playwright/test';
 import type { Task, TaskState } from '../../../src/app/features/tasks/task.model';
 import { expect, test } from '../../fixtures/test.fixture';
+import { searchFor, searchResult } from '../../utils/search-helpers';
+import { openNotesEditor } from '../../utils/markdown-editor';
 import { ProjectPage } from '../../pages/project.page';
 import {
   addPlainspaceProvider,
@@ -161,7 +163,11 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
     name: 'Close right panel or drag to resize',
   });
   const notes = detailPanel.locator('inline-markdown');
-  const timeSpent = detailPanel.locator('task-detail-item.--estimate .time-val').first();
+  // The time row shows "spent / estimate" with no dedicated class any more.
+  const timeSpent = detailPanel
+    .locator('task-detail-item')
+    .filter({ has: page.locator('mat-icon', { hasText: 'hourglass_empty' }) })
+    .locator('.input-item__value');
   const noteText = 'Personal research for the onboarding checklist';
   await myTask.press('t');
   const timeDialog = page.locator('dialog-time-estimate');
@@ -169,9 +175,9 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
   await timeDialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(timeDialog).toBeHidden();
   await taskPage.openTaskDetail(myTask);
-  await expect(timeSpent).toHaveText('1h');
+  await expect(timeSpent).toContainText(/^\s*1h \//);
 
-  await detailPanel.getByRole('button', { name: 'Notes / Checklist' }).click();
+  await openNotesEditor(detailPanel);
   const editor = notes.locator('.cm-content');
   await editor.click();
   await page.keyboard.press('ControlOrMeta+a');
@@ -191,11 +197,22 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
   await expect(handedOff).toHaveCount(0);
   await expect(myTask).toHaveCount(0);
 
-  await page.keyboard.press('Shift+F');
-  await expect(page).toHaveURL(/\/#\/search$/);
-  const searchInput = page.locator('search-page .search-field input');
-  await expect(searchInput).toBeFocused();
-  await searchInput.fill(myTitle);
+  // Search opens over the project, so the page and its loaded team overview
+  // stay; the jump switches Only mine back to Everyone to show the task.
+  await searchFor(page, myTitle);
+  await searchResult(page, myTitle).click();
+  await expect(page).toHaveURL(new RegExp(`/project/[^/]+/tasks\\?focusItem=${localId}`));
+  await expect(everyone).toBeChecked();
+  const openLocalCopy = handedOff.getByRole('button', { name: `Local copy ${myTitle}` });
+  await expect(myTask).toHaveCount(0);
+  await expect(openLocalCopy).toBeFocused();
+  await expect(openLocalCopy).toHaveClass(/highlight-searched-task/);
+
+  // From another view the jump builds the page again: search can focus the
+  // native row before the team overview replaces it.
+  await page.goto('/#/tag/TODAY/tasks');
+  await workViewPage.waitForTaskList();
+  await searchFor(page, myTitle);
   const releaseTeamOverview = Promise.withResolvers<void>();
   await page.route(
     '**/team-tasks',
@@ -206,23 +223,20 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
     { times: 1 },
   );
   try {
-    await page.locator('search-page mat-list-item').filter({ hasText: myTitle }).click();
+    await searchResult(page, myTitle).click();
     await expect(page).toHaveURL(
       new RegExp(`/project/[^/]+/tasks\\?focusItem=${localId}`),
     );
-    // Search can focus the native row before the team overview replaces it.
     await expect(myTask).toBeFocused();
   } finally {
     releaseTeamOverview.resolve();
   }
-  await expect(everyone).toBeChecked();
-  const openLocalCopy = handedOff.getByRole('button', { name: `Local copy ${myTitle}` });
   await expect(myTask).toHaveCount(0);
   await expect(openLocalCopy).toBeFocused();
   await expect(openLocalCopy).toHaveClass(/highlight-searched-task/);
   await page.keyboard.press('Enter');
   await expect(notes.getByText(noteText, { exact: true })).toBeVisible();
-  await expect(timeSpent).toHaveText('1h');
+  await expect(timeSpent).toContainText(/^\s*1h \//);
   // The panel auto-focuses its first item ~200ms after opening; pressing Close
   // before that lets the focus move swallow the Enter.
   await expect(detailPanel.locator('task-detail-item').first()).toBeFocused();
@@ -262,7 +276,7 @@ test('Everyone shows team previews and Only mine hides tasks assigned to others'
     }),
   ).toBeVisible();
   await expect(notes.getByText(noteText, { exact: true })).toBeVisible();
-  await expect(timeSpent).toHaveText('1h');
+  await expect(timeSpent).toContainText(/^\s*1h \//);
   await onlyMine.click();
   await expect(myTask).toHaveCount(0);
 });

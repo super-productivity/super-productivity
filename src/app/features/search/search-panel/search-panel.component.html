@@ -1,0 +1,246 @@
+<div class="search-panel-header">
+  @if (isXs()) {
+    <button
+      mat-icon-button
+      type="button"
+      class="close-btn"
+      (click)="close()"
+      [attr.aria-label]="T.G.CLOSE | translate"
+    >
+      <mat-icon>arrow_back</mat-icon>
+    </button>
+  } @else {
+    <mat-icon class="search-icon">search</mat-icon>
+    <ng-container *ngTemplateOutlet="scopeChip"></ng-container>
+  }
+  <input
+    #inputEl
+    class="search-panel-input"
+    type="text"
+    role="combobox"
+    autocomplete="off"
+    spellcheck="false"
+    aria-autocomplete="list"
+    aria-controls="search-panel-results"
+    [attr.aria-expanded]="rows().length > 0"
+    [attr.aria-activedescendant]="activeRowId()"
+    [attr.aria-label]="T.F.SEARCH_BAR.PLACEHOLDER | translate"
+    [placeholder]="T.F.SEARCH_BAR.PLACEHOLDER | translate"
+    [value]="queryText()"
+    (input)="onInput($event)"
+    (keydown)="onKeydown($event)"
+  />
+  @if (queryText()) {
+    <button
+      mat-icon-button
+      type="button"
+      class="clear-btn"
+      tabindex="-1"
+      (click)="clearQuery()"
+      [attr.aria-label]="T.G.CLEAR | translate"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  }
+</div>
+
+@if (isXs() && (scope() || contextScope())) {
+  <div class="scope-row">
+    <ng-container *ngTemplateOutlet="scopeChip"></ng-container>
+  </div>
+}
+
+<ng-template #scopeChip>
+  @if (scope() || contextScope()) {
+    <button
+      type="button"
+      class="scope-chip"
+      [class.is-scoped]="!!scope()"
+      [attr.aria-pressed]="!!scope()"
+      [title]="T.F.SEARCH_BAR.SCOPE_TOGGLE | translate"
+      (click)="toggleScope()"
+    >
+      @if (scope(); as s) {
+        <span
+          class="dot"
+          [style.background-color]="s.color || null"
+        ></span>
+        <span class="scope-label">{{
+          T.F.SEARCH_BAR.SCOPE_IN | translate: { title: s.title }
+        }}</span>
+      } @else {
+        <span class="scope-label">{{ T.F.SEARCH_BAR.SCOPE_EVERYWHERE | translate }}</span>
+      }
+    </button>
+  }
+</ng-template>
+
+<!-- Always rendered, so screen readers announce "no results" as it appears. -->
+<div aria-live="polite">
+  @if (isQueryEmpty()) {
+    <p class="search-panel-hint">
+      {{ T.F.SEARCH_BAR.EMPTY_HINT | translate }}
+      @if (!isTouch()) {
+        <span class="keys">
+          <kbd>↑</kbd><kbd>↓</kbd> {{ T.F.SEARCH_BAR.KEY_MOVE | translate }} <kbd>↵</kbd>
+          {{ T.F.SEARCH_BAR.KEY_OPEN | translate }} <kbd>Esc</kbd>
+          {{ T.F.SEARCH_BAR.KEY_CLOSE | translate }}
+        </span>
+      }
+    </p>
+  } @else if (!rows().length) {
+    <p class="search-panel-hint">{{ T.F.SEARCH_BAR.NO_RESULTS | translate }}</p>
+  }
+</div>
+
+<div
+  id="search-panel-results"
+  class="search-panel-results"
+  role="listbox"
+  [attr.aria-label]="T.F.SEARCH_BAR.RESULTS | translate"
+>
+  <!-- mousedown is prevented so a click keeps focus in the input. -->
+  @for (row of rows(); track row.key; let i = $index) {
+    @if (row.type === 'doneToggle') {
+      <div
+        #rowEl
+        role="option"
+        class="done-toggle"
+        [id]="getRowId(row)"
+        [class.is-active]="i === activeIndex()"
+        [attr.aria-selected]="i === activeIndex()"
+        [attr.aria-expanded]="row.isExpanded"
+        (mousedown)="$event.preventDefault()"
+        (click)="selectRow(row)"
+      >
+        <span>{{ T.F.SEARCH_BAR.DONE_SECTION | translate: { count: row.count } }}</span>
+        <mat-icon>{{ row.isExpanded ? 'expand_less' : 'expand_more' }}</mat-icon>
+      </div>
+    } @else {
+      @let item = row.item;
+      <div
+        #rowEl
+        role="option"
+        class="row"
+        [id]="getRowId(row)"
+        [class.is-active]="i === activeIndex()"
+        [class.is-go-to]="row.section === 'goTo'"
+        [class.is-done]="row.section === 'done'"
+        [class.is-deleted]="!!item.deletedEntry"
+        [attr.aria-selected]="i === activeIndex()"
+        (mousedown)="$event.preventDefault()"
+        (click)="selectRow(row)"
+      >
+        <mat-icon
+          class="glyph"
+          [style.color]="row.section === 'goTo' ? item.color || null : null"
+          >{{ row.icon }}</mat-icon
+        >
+        <div class="main">
+          <div class="line">
+            <span class="title">
+              @for (segment of row.title; track $index) {
+                @if (segment.isMatch) {
+                  <b>{{ segment.text }}</b>
+                } @else {
+                  <span>{{ segment.text }}</span>
+                }
+              }
+            </span>
+            @if (item.issueType) {
+              <mat-icon
+                class="issue-icon"
+                [svgIcon]="item.issueType | issueIcon"
+              ></mat-icon>
+            }
+            @if (row.section === 'goTo') {
+              @if (row.breadcrumb) {
+                <span class="meta go-to-path">{{ row.breadcrumb }}</span>
+              }
+              <span class="meta end">{{
+                (item.isProject ? T.F.SEARCH_BAR.PROJECT : T.F.SEARCH_BAR.TAG) | translate
+              }}</span>
+            } @else if (item.deletedEntry) {
+              <span class="meta end">{{ T.F.SEARCH_BAR.DELETED | translate }}</span>
+              <button
+                mat-icon-button
+                type="button"
+                tabindex="-1"
+                class="row-action restore-deleted-btn"
+                (click)="$event.stopPropagation(); selectRow(row)"
+                [attr.aria-label]="
+                  T.F.TASK.D_RECENTLY_DELETED.RESTORE_ARIA
+                    | translate: { title: item.title }
+                "
+                [title]="T.F.TASK.D_RECENTLY_DELETED.RESTORE | translate"
+              >
+                <mat-icon>restore_from_trash</mat-icon>
+              </button>
+            } @else if (item.isArchiveTask) {
+              <span class="meta end">
+                @if (item.doneOn) {
+                  {{
+                    T.F.SEARCH_BAR.ARCHIVED_DONE_ON
+                      | translate: { date: item.doneOn | shortDate2 }
+                  }}
+                } @else {
+                  {{ T.F.SEARCH_BAR.ARCHIVED | translate }}
+                }
+              </span>
+              <button
+                mat-icon-button
+                type="button"
+                tabindex="-1"
+                class="row-action view-details-btn"
+                (click)="$event.stopPropagation(); viewArchivedTaskDetails(item)"
+                [attr.aria-label]="T.F.WORKLOG.CMP.VIEW_TASK_DETAILS | translate"
+                [title]="
+                  (T.F.WORKLOG.CMP.VIEW_TASK_DETAILS | translate) + ' (Shift+Enter)'
+                "
+              >
+                <mat-icon>info</mat-icon>
+              </button>
+            } @else if (item.isDone) {
+              <span class="meta end">
+                @if (item.doneOn) {
+                  {{
+                    T.F.SEARCH_BAR.DONE_ON | translate: { date: item.doneOn | shortDate2 }
+                  }}
+                } @else {
+                  {{ T.F.SEARCH_BAR.DONE | translate }}
+                }
+              </span>
+            } @else if (item.dueWithTime) {
+              <span
+                class="meta end"
+                [innerHTML]="item.dueWithTime | shortPlannedAt"
+              ></span>
+            } @else if (item.dueDay) {
+              <span class="meta end">{{ item.dueDay | localDateStr }}</span>
+            }
+          </div>
+          @if (row.section !== 'goTo' && row.breadcrumb) {
+            <div class="line meta breadcrumb">
+              <span
+                class="dot"
+                [style.background-color]="item.color || null"
+              ></span>
+              <span class="path">{{ row.breadcrumb }}</span>
+            </div>
+          }
+          @if (row.snippet) {
+            <div class="line meta snippet">
+              @for (segment of row.snippet; track $index) {
+                @if (segment.isMatch) {
+                  <b>{{ segment.text }}</b>
+                } @else {
+                  <span>{{ segment.text }}</span>
+                }
+              }
+            </div>
+          }
+        </div>
+      </div>
+    }
+  }
+</div>

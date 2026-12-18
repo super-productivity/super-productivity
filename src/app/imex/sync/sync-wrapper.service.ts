@@ -136,7 +136,7 @@ export class SyncWrapperService {
   private _destroyRef = inject(DestroyRef);
 
   // Disconnect WebSocket when sync provider changes away from SuperSync or sync is disabled
-  private _wsProviderCleanup = this.syncProviderId$
+  private _wsProviderCleanup = this._providerManager.activeProviderId$
     .pipe(distinctUntilChanged(), takeUntilDestroyed(this._destroyRef))
     .subscribe((providerId) => {
       if (providerId !== SyncProviderId.SuperSync) {
@@ -438,7 +438,7 @@ export class SyncWrapperService {
    * Called after a successful SuperSync sync cycle.
    */
   async connectWebSocket(): Promise<void> {
-    const providerId = await firstValueFrom(this.syncProviderId$);
+    const providerId = await firstValueFrom(this._providerManager.activeProviderId$);
     if (providerId !== SyncProviderId.SuperSync) {
       return;
     }
@@ -459,15 +459,15 @@ export class SyncWrapperService {
       );
       return;
     }
-    const wsParams = await provider.getWebSocketParams();
-    if (!wsParams) {
+    const ws = await provider.getWebSocketParams();
+    if (!ws) {
       SyncLog.warn(
         'SyncWrapperService: No WebSocket params available from SuperSync provider',
       );
       return;
     }
 
-    await this._superSyncWsService.connect(wsParams.baseUrl, wsParams.accessToken);
+    await this._superSyncWsService.connect(ws.baseUrl, ws.accessToken, provider);
     this._wsDownloadService.start();
   }
 
@@ -1240,13 +1240,13 @@ export class SyncWrapperService {
         return 'HANDLED_ERROR';
       } else if (error instanceof PlaintextWhenEncryptionExpectedError) {
         // GHSA-vrc7-775g-ggqc: the remote is plaintext but encryption is enabled
-        // on this device, so we refused it (fail closed). This persists until the
-        // user acts (or an attacker stops tampering), so — like the transient
-        // branches above — only surface the snack on an explicit sync to avoid
-        // spamming every auto-sync cycle; the ERROR status keeps the sync
-        // indicator honest meanwhile. The message points to the only safe remedy
-        // (deliberately disabling encryption in Sync settings), never an
-        // auto-adopt action.
+        // on this device, so we refused it (fail closed) until the user acts (or
+        // an attacker stops tampering). Like the transient branches above, the
+        // snack shows only on an explicit sync; the ERROR status keeps the sync
+        // indicator honest meanwhile. The message points to the only safe remedy,
+        // deliberately disabling encryption in Sync settings (never auto-adopt),
+        // which reads this flag to tell the stop apart from other sync failures.
+        this._providerManager.isRemoteRejectedAsUnencrypted = true;
         this._providerManager.setSyncStatus('ERROR');
         if (isUserTriggered) {
           this._snackService.open({

@@ -42,6 +42,7 @@ import { BackupService } from '../backup/backup.service';
 import { RecoveryPointBannerService } from '../../imex/local-backup/recovery-point-banner.service';
 import { countAllTasks } from '../../imex/local-backup/backup-ring.util';
 import { SupersededOperationResolverService } from './superseded-operation-resolver.service';
+import { reclassifyDominatedTaskPatches } from './time-preserving-task-snapshot.util';
 
 /** The state that ends up applied when a batch carries several full-state ops. */
 const lastFullStateOp = (ops: Operation[]): Operation | undefined =>
@@ -910,7 +911,12 @@ export class RemoteOpsProcessingService {
         await new Promise((resolve) => setTimeout(resolve, 0));
       }
     }
-    return { nonConflicting, conflicts };
+    return reclassifyDominatedTaskPatches(
+      remoteOps,
+      nonConflicting,
+      conflicts,
+      localPendingOpsByEntity,
+    );
   }
 
   /**
