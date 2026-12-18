@@ -8,6 +8,7 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { Subject, of, Subscription } from 'rxjs';
 import { TimeBlockSyncEffects, COALESCE_MS } from './time-block-sync.effects';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
+import { addSubTask } from '../../tasks/store/task.actions';
 import { TaskService } from '../../tasks/task.service';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
 import { PluginHttpService } from '../../../plugins/issue-provider/plugin-http.service';
@@ -280,13 +281,13 @@ describe('TimeBlockSyncEffects', () => {
       flush();
     }));
 
-    it('does not upsert when a task is added without dueWithTime', fakeAsync(() => {
+    it('does not queue or upsert when a task is added without dueWithTime', fakeAsync(() => {
       const task = createTask('task-1', { dueWithTime: undefined });
-      getByIdOnce$Spy.and.returnValue(of(task));
 
       actions$.next(addTaskAction(task));
       tick(COALESCE_MS);
 
+      expect(getByIdOnce$Spy).not.toHaveBeenCalled();
       expect(upsertEventSpy).not.toHaveBeenCalled();
       flush();
     }));
@@ -322,6 +323,243 @@ describe('TimeBlockSyncEffects', () => {
 
       expect(upsertEventSpy).toHaveBeenCalledTimes(1);
       expect(upsertEventSpy.calls.mostRecent().args[1].title).toBe('Updated');
+      flush();
+    }));
+
+    it('caps HTTP fan-out on a bulk burst of timed addTask dispatches', fakeAsync(() => {
+      const resolvers: Array<() => void> = [];
+      upsertEventSpy.and.callFake(
+        () =>
+          new Promise<void>((resolve) => {
+            resolvers.push(resolve);
+          }),
+      );
+
+      for (const id of ['t-1', 't-2', 't-3', 't-4', 't-5']) {
+        actions$.next(addTaskAction(createTask(id)));
+      }
+      tick(COALESCE_MS);
+
+      // At most MAX_PARALLEL_TIME_BLOCK_HTTP (=3) HTTP calls should be in flight.
+      expect(upsertEventSpy).toHaveBeenCalledTimes(3);
+
+      resolvers[0]();
+      flushMicrotasks();
+      expect(upsertEventSpy).toHaveBeenCalledTimes(4);
+
+      resolvers[1]();
+      flushMicrotasks();
+      expect(upsertEventSpy).toHaveBeenCalledTimes(5);
+
+      resolvers.slice(2).forEach((r) => r());
+      flushMicrotasks();
+      expect(upsertEventSpy).toHaveBeenCalledTimes(5);
+      flush();
+    }));
+
+    it('does not let a stale debounced upsert clobber a newer pending delete under cap saturation', fakeAsync(() => {
+      const deleteSub = effects.deleteOnUnschedule$.subscribe();
+      const resolvers: Array<() => void> = [];
+      let t4DueWithTime: number | null = new Date('2026-05-14T15:00:00Z').getTime();
+      getByIdOnce$Spy.and.callFake((id: string) =>
+        of(createTask(id, id === 't-4' ? { dueWithTime: t4DueWithTime } : {})),
+      );
+      upsertEventSpy.and.callFake(
+        () =>
+          new Promise<void>((resolve) => {
+            resolvers.push(resolve);
+          }),
+      );
+
+      // Saturate all 3 HTTP slots.
+      for (const id of ['t-1', 't-2', 't-3']) {
+        actions$.next(addTaskAction(createTask(id)));
+      }
+      tick(COALESCE_MS);
+      expect(upsertEventSpy).toHaveBeenCalledTimes(3);
+
+      // t-4 is added/scheduled, then unscheduled before its debounce expires.
+      actions$.next(addTaskAction(createTask('t-4')));
+      t4DueWithTime = null;
+      actions$.next(TaskSharedActions.unscheduleTask({ id: 't-4' }));
+      tick(COALESCE_MS);
+
+      expect(deleteEventSpy).not.toHaveBeenCalled();
+
+      // Release a slot; the newer delete must run rather than being overwritten.
+      resolvers[0]();
+      flushMicrotasks();
+
+      expect(deleteEventSpy).toHaveBeenCalledOnceWith(
+        't-4',
+        jasmine.anything(),
+        jasmine.anything(),
+      );
+      expect(upsertEventSpy).toHaveBeenCalledTimes(3);
+
+      resolvers.slice(1).forEach((r) => r());
+      flushMicrotasks();
+      deleteSub.unsubscribe();
+      flush();
+    }));
+
+    it('lets a newer explicit reschedule overwrite a pending delete under cap saturation', fakeAsync(() => {
+      const deleteSub = effects.deleteOnUnschedule$.subscribe();
+      const resolvers: Array<() => void> = [];
+      upsertEventSpy.and.callFake(
+        () =>
+          new Promise<void>((resolve) => {
+            resolvers.push(resolve);
+          }),
+      );
+
+      // Saturate all 3 HTTP slots.
+      for (const id of ['t-1', 't-2', 't-3']) {
+        actions$.next(addTaskAction(createTask(id)));
+      }
+      tick(COALESCE_MS);
+      expect(upsertEventSpy).toHaveBeenCalledTimes(3);
+
+      // t-4 is unscheduled (queued pending delete), then rescheduled before a slot opens.
+      const task4 = createTask('t-4');
+      actions$.next(TaskSharedActions.unscheduleTask({ id: 't-4' }));
+      actions$.next(
+        TaskSharedActions.scheduleTaskWithTime({
+          task: task4,
+          dueWithTime: task4.dueWithTime!,
+          isMoveToBacklog: false,
+        }),
+      );
+      tick(COALESCE_MS);
+
+      // Release a slot; the newer reschedule must win over the pending delete.
+      resolvers[0]();
+      flushMicrotasks();
+
+      expect(deleteEventSpy).not.toHaveBeenCalled();
+      expect(upsertEventSpy).toHaveBeenCalledTimes(4);
+      expect(upsertEventSpy.calls.mostRecent().args[0]).toBe('t-4');
+
+      resolvers.slice(1).forEach((r) => r());
+      flushMicrotasks();
+      deleteSub.unsubscribe();
+      flush();
+    }));
+  });
+
+  describe('addSubTask with dueWithTime (#12510)', () => {
+    const addSubTaskAction = (
+      task: Task,
+      parentId = 'parent-1',
+    ): ReturnType<typeof addSubTask> =>
+      addSubTask({
+        task: { ...task, parentId },
+        parentId,
+      });
+
+    it('upserts a time block when a subtask is added with dueWithTime', fakeAsync(() => {
+      const task = createTask('sub-1', { parentId: 'parent-1' });
+      getByIdOnce$Spy.and.returnValue(of(task));
+
+      actions$.next(addSubTaskAction(task));
+      tick(COALESCE_MS);
+
+      expect(upsertEventSpy).toHaveBeenCalledTimes(1);
+      expect(upsertEventSpy.calls.mostRecent().args[0]).toBe('sub-1');
+      expect(upsertEventSpy.calls.mostRecent().args[1]).toEqual({
+        title: task.title,
+        dueWithTime: task.dueWithTime,
+        durationMs: task.timeEstimate,
+        isDone: false,
+      });
+      flush();
+    }));
+
+    it('does not queue or upsert when a subtask is added without dueWithTime', fakeAsync(() => {
+      const task = createTask('sub-1', {
+        parentId: 'parent-1',
+        dueWithTime: undefined,
+      });
+
+      actions$.next(addSubTaskAction(task));
+      tick(COALESCE_MS);
+
+      expect(getByIdOnce$Spy).not.toHaveBeenCalled();
+      expect(upsertEventSpy).not.toHaveBeenCalled();
+      flush();
+    }));
+
+    it('does not create a time-block mirror when a timed subtask is added from the same provider', fakeAsync(() => {
+      const task = createTask('sub-1', {
+        parentId: 'parent-1',
+        issueId: 'primary::event-1',
+        issueProviderId: provider.id,
+        issueType: 'plugin:google-calendar',
+      });
+      getByIdOnce$Spy.and.returnValue(of(task));
+
+      actions$.next(addSubTaskAction(task));
+      tick(COALESCE_MS);
+
+      expect(upsertEventSpy).not.toHaveBeenCalled();
+      expect(deleteEventSpy).not.toHaveBeenCalled();
+      flush();
+    }));
+
+    it('coalesces a timed addSubTask followed quickly by an updateTask into a single upsert', fakeAsync(() => {
+      const task = createTask('sub-1', { parentId: 'parent-1' });
+      const updated = createTask('sub-1', { parentId: 'parent-1', title: 'Updated Sub' });
+      getByIdOnce$Spy.and.returnValue(of(updated));
+
+      actions$.next(addSubTaskAction(task));
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'sub-1', changes: { title: 'Updated Sub' } },
+        }),
+      );
+      tick(COALESCE_MS);
+
+      expect(upsertEventSpy).toHaveBeenCalledTimes(1);
+      expect(upsertEventSpy.calls.mostRecent().args[1].title).toBe('Updated Sub');
+      flush();
+    }));
+
+    it('caps HTTP fan-out across mixed timed addTask and addSubTask bursts', fakeAsync(() => {
+      const resolvers: Array<() => void> = [];
+      upsertEventSpy.and.callFake(
+        () =>
+          new Promise<void>((resolve) => {
+            resolvers.push(resolve);
+          }),
+      );
+
+      actions$.next(
+        TaskSharedActions.addTask({
+          task: createTask('parent-1'),
+          workContextId: 'project-1',
+          workContextType: WorkContextType.PROJECT,
+          isAddToBacklog: false,
+          isAddToBottom: false,
+        }),
+      );
+      for (const id of ['sub-1', 'sub-2', 'sub-3', 'sub-4']) {
+        actions$.next(addSubTaskAction(createTask(id, { parentId: 'parent-1' })));
+      }
+      tick(COALESCE_MS);
+
+      expect(upsertEventSpy).toHaveBeenCalledTimes(3);
+
+      resolvers[0]();
+      flushMicrotasks();
+      expect(upsertEventSpy).toHaveBeenCalledTimes(4);
+
+      resolvers[1]();
+      flushMicrotasks();
+      expect(upsertEventSpy).toHaveBeenCalledTimes(5);
+
+      resolvers.slice(2).forEach((r) => r());
+      flushMicrotasks();
+      expect(upsertEventSpy).toHaveBeenCalledTimes(5);
       flush();
     }));
   });
