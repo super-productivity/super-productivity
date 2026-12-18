@@ -20,13 +20,13 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { T } from '../../../t.const';
 import { CdkDragEnd, CdkDropList } from '@angular/cdk/drag-drop';
 import { DOCUMENT } from '@angular/common';
-import { deviceType } from 'detect-it';
 import { Store } from '@ngrx/store';
 import { DateService } from '../../../core/date/date.service';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { PlannerActions } from '../../planner/store/planner.actions';
 import { SVEType } from '../schedule.const';
 import { moveMonthTaskTime } from './month-task-move';
+import { isTouchActive } from '../../../util/input-intent';
 import { getLogicalDayOfTimestamp } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 
 // `grid-template-rows` repeats `var(--nr-of-weeks)`, which otherwise resolves to
@@ -142,12 +142,12 @@ export class ScheduleMonthComponent {
   });
 
   canDragEvent(event: ScheduleEvent): boolean {
-    return deviceType === 'mouseOnly' && this._movableTask(event) !== null;
+    return !isTouchActive() && this._movableTask(event) !== null;
   }
 
   onTaskDragEnded(end: CdkDragEnd, event: ScheduleEvent, sourceDay: string): void {
     const task = this._movableTask(event);
-    if (deviceType !== 'mouseOnly' || !task || !('clientX' in end.event)) return;
+    if (isTouchActive() || !task || !('clientX' in end.event)) return;
 
     const target = this._document
       .elementsFromPoint(end.event.clientX, end.event.clientY)

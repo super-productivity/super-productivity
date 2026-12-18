@@ -57,9 +57,9 @@ Open **Schedule** in the side menu, and switch between the day, week, and month 
 > [!NOTE]
 > Not released yet: dragging tasks between dates in Month view ships in the first stable release after v20.3.2.
 
-On a computer with a mouse and no touchscreen, drag an unfinished, non-repeating task to another day in **Month**.
+With a mouse, including on a touchscreen computer, drag an unfinished, non-repeating task to another day in **Month**.
 Drag works for standalone tasks, not subtasks or tasks linked to an external issue.
-A task with a time keeps that time and its reminder lead time, if the new reminder is still in the future.
+A task with a time keeps that time and its reminder lead time. If the new reminder time has already passed, the reminder can fire right away.
 The deadline and time estimate do not change. Moves into the past or to a time skipped by daylight saving are not applied.
 On a touchscreen, tap the task and edit its **Planned for** row to change its date.
 

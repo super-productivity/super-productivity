@@ -244,27 +244,36 @@ test.describe('Schedule month task drag', () => {
   });
 });
 
-test.describe('Schedule month on touch', () => {
+test.describe('Schedule month on a hybrid device', () => {
   test.use({
     contextOptions: { hasTouch: true, viewport: { width: 1280, height: 920 } },
   });
 
-  test('leaves drag disabled and keeps opening task details by touch', async ({
+  test('supports mouse drag but opens details without dragging by touch', async ({
     page,
     workViewPage,
     testPrefix,
   }) => {
-    const title = `${testPrefix}-touch task`;
+    const title = `${testPrefix}-hybrid task`;
     await workViewPage.addTask(title);
-    const [sourceDay] = await getMonthDays(page);
+    const [sourceDay, targetDay] = await getMonthDays(page);
     await taskState(page, title, { dueDay: sourceDay, timeEstimate: 60 * 60 * 1000 });
-    const task = cell(page, sourceDay)
+    const sourceTask = cell(page, sourceDay)
       .locator('schedule-event')
       .filter({ hasText: title });
-    await expect(task).toBeVisible();
-    await expect(task).toHaveClass(/cdk-drag-disabled/);
-    await task.tap();
+    const targetTask = cell(page, targetDay)
+      .locator('schedule-event')
+      .filter({ hasText: title });
+    await expect(sourceTask).toBeVisible();
+    await sourceTask.hover();
+    await expect(sourceTask).not.toHaveClass(/cdk-drag-disabled/);
+    await moveToCell(page, sourceTask, cell(page, targetDay));
+    await expect(targetTask).toBeVisible();
+    expect((await taskState(page, title)).dueDay).toBe(targetDay);
+
+    await targetTask.tap();
+    await expect(targetTask).toHaveClass(/cdk-drag-disabled/);
     await expect(page.locator('task-detail-panel')).toBeVisible();
-    expect((await taskState(page, title)).dueDay).toBe(sourceDay);
+    expect((await taskState(page, title)).dueDay).toBe(targetDay);
   });
 });

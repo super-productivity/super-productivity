@@ -48,7 +48,7 @@ describe('moveMonthTaskTime', () => {
     ).toBeNull();
   });
 
-  it('moves a future task without a reminder when the moved reminder would already be overdue', () => {
+  it('preserves the reminder lead time even when the shifted reminder is already overdue', () => {
     const original = new Date(2030, 4, 23, 14).getTime();
     const target = new Date(2030, 4, 22, 14).getTime();
     const now = target - HOUR;
@@ -60,7 +60,7 @@ describe('moveMonthTaskTime', () => {
         0,
         now,
       ),
-    ).toEqual({ dueWithTime: target });
+    ).toEqual({ dueWithTime: target, remindAt: target - lead });
   });
 
   it('does not move a timed task into an elapsed slot', () => {

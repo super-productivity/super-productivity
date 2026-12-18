@@ -34,7 +34,7 @@ export const moveMonthTaskTime = (
     task.remindAt <= task.dueWithTime
   ) {
     const remindAt = dueWithTime - (task.dueWithTime - task.remindAt);
-    if (remindAt > now) return { dueWithTime, remindAt };
+    return { dueWithTime, remindAt };
   }
   return { dueWithTime };
 };
