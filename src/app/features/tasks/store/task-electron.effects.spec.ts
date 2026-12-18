@@ -14,7 +14,7 @@ import {
   selectTaskEntities,
 } from './task.selectors';
 import { selectTodayTaskIds } from '../../work-context/store/work-context.selectors';
-import { GlobalConfigService } from '../../config/global-config.service';
+import { DueTaskBadgeLocalSettingsService } from '../../config/due-task-badge-local-settings.service';
 import { FocusModeService } from '../../focus-mode/focus-mode.service';
 import { TaskService } from '../task.service';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
@@ -26,8 +26,10 @@ import {
 } from '../../../root-store/app-state/app-state.selectors';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
 import { SyncTriggerService } from '../../../imex/sync/sync-trigger.service';
-import { MiscConfig } from '../../config/global-config.model';
 import { IS_ELECTRON_TOKEN } from '../../../app.constants';
+import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
+import { selectMiscConfig } from '../../config/store/global-config.reducer';
+import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
 
 /**
  * The OS progress bar (taskbar/dock) must only ever have one writer: a timed
@@ -41,9 +43,11 @@ describe('TaskElectronEffects', () => {
   let actions$: Subject<any>;
   let store: MockStore;
   let setProgressBarSpy: jasmine.Spy;
-  let misc$: BehaviorSubject<Partial<MiscConfig>>;
+  let isBadgeEnabled$: BehaviorSubject<boolean>;
   let inSyncWindow$: BehaviorSubject<boolean>;
   let initialSyncGateOpen$: BehaviorSubject<boolean>;
+  let dataLoaded$: BehaviorSubject<boolean>;
+  let migrateBadgeSetting: jasmine.Spy;
 
   const task: Task = {
     ...DEFAULT_TASK,
@@ -68,9 +72,11 @@ describe('TaskElectronEffects', () => {
   beforeEach(() => {
     actions$ = new Subject<any>();
     setProgressBarSpy = jasmine.createSpy('setProgressBar');
-    misc$ = new BehaviorSubject<Partial<MiscConfig>>({ isShowDueTaskBadge: true });
+    isBadgeEnabled$ = new BehaviorSubject<boolean>(true);
     inSyncWindow$ = new BehaviorSubject(false);
     initialSyncGateOpen$ = new BehaviorSubject(true);
+    dataLoaded$ = new BehaviorSubject(false);
+    migrateBadgeSetting = jasmine.createSpy('migrateLegacySetting');
     (window as any).ea = {
       on: () => {},
       onSwitchTask: () => {},
@@ -104,7 +110,17 @@ describe('TaskElectronEffects', () => {
           ],
         }),
         { provide: LOCAL_ACTIONS, useValue: actions$ },
-        { provide: GlobalConfigService, useValue: { misc$ } },
+        {
+          provide: DueTaskBadgeLocalSettingsService,
+          useValue: {
+            isEnabled$: isBadgeEnabled$,
+            migrateLegacySetting: migrateBadgeSetting,
+          },
+        },
+        {
+          provide: DataInitStateService,
+          useValue: { isAllDataLoadedInitially$: dataLoaded$ },
+        },
         {
           provide: HydrationStateService,
           useValue: {
@@ -139,6 +155,21 @@ describe('TaskElectronEffects', () => {
     delete (window as any).ea;
   });
 
+  it('migrates the hydrated desktop setting once, not the initial default', () => {
+    const sub = effects.migrateDueTaskBadgeSetting$.subscribe();
+    expect(migrateBadgeSetting).not.toHaveBeenCalled();
+    store.overrideSelector(selectMiscConfig, {
+      ...DEFAULT_GLOBAL_CONFIG.misc,
+      isShowDueTaskBadge: true,
+    });
+    store.refreshState();
+    dataLoaded$.next(true);
+    expect(migrateBadgeSetting).toHaveBeenCalledOnceWith(true);
+    dataLoaded$.next(true);
+    expect(migrateBadgeSetting).toHaveBeenCalledTimes(1);
+    sub.unsubscribe();
+  });
+
   describe('syncDueTaskBadge$', () => {
     it('updates on completion and clears the badge when disabled', () => {
       const counts: number[] = [];
@@ -158,13 +189,13 @@ describe('TaskElectronEffects', () => {
         schedulingTask({ dueDay: '2026-10-02' }),
       ]);
       store.refreshState();
-      misc$.next({ isShowDueTaskBadge: false });
+      isBadgeEnabled$.next(false);
       expect(counts).toEqual([1, 0, 1, 0]);
       sub.unsubscribe();
     });
 
     it('sends nothing to the main process while the badge was never enabled', () => {
-      misc$.next({ isShowDueTaskBadge: false });
+      isBadgeEnabled$.next(false);
       const counts: number[] = [];
       const sub = effects.syncDueTaskBadge$.subscribe((count) => counts.push(count));
       store.overrideSelector(selectTaskSchedulingSnapshot, []);
