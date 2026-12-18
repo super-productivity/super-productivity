@@ -9,6 +9,7 @@ import {
   OnDestroy,
   OnInit,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import {
@@ -96,8 +97,9 @@ export class SelectTaskMinimalComponent
   private _isAutocompleteOpen = false;
 
   // Set from MentionDirective's (listShownChange), which emits synchronously
-  // inside its keydown listener, so before onKeyDown runs.
-  private _isMentionListShown = false;
+  // inside its keydown listener, so before onKeyDown runs. While it is shown,
+  // the task list stays empty, so Enter can't pick an existing task instead.
+  readonly isMentionListShown = signal(false);
   // Whether the list was shown when the current key arrived. A key that picks a
   // suggestion or closes the list hides it before onKeyDown runs.
   private _wasMentionListShown = false;
@@ -223,7 +225,7 @@ export class SelectTaskMinimalComponent
   }
 
   onMentionListShownChange(isShown: boolean): void {
-    this._isMentionListShown = isShown;
+    this.isMentionListShown.set(isShown);
     if (isShown) {
       this._wasMentionListShown = true;
     }
@@ -237,7 +239,7 @@ export class SelectTaskMinimalComponent
     // stops keys such as Escape while it searches with no list shown (#zzz with
     // no matching tag); those still act on the editor.
     const isUsedByMentionList = event.cancelBubble && this._wasMentionListShown;
-    this._wasMentionListShown = this._isMentionListShown;
+    this._wasMentionListShown = this.isMentionListShown();
     if (isUsedByMentionList) {
       return;
     }

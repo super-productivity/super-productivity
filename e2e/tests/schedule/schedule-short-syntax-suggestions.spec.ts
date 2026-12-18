@@ -152,3 +152,33 @@ test('without a matching tag, Escape and Enter act on the editor', async ({
     .poll(async () => (await readTask(page, 'Call mom'))?.title)
     .toBe('Call mom');
 });
+
+test('Enter picks a tag even when an existing task also matches', async ({
+  page,
+  workViewPage,
+  tagPage,
+  testPrefix,
+}) => {
+  await workViewPage.waitForTaskList();
+  await tagPage.createTag('errands');
+  // "#" followed by a space is no tag, so the title keeps it.
+  await workViewPage.addTask('Learn C# basics');
+  const existingTitle = `${testPrefix}-Learn C# basics`;
+  await expect
+    .poll(async () => (await readTask(page, existingTitle))?.title)
+    .toBe(existingTitle);
+
+  await page.goto('/#/schedule');
+  const input = page.locator('create-task-placeholder').getByRole('combobox');
+  const suggestions = page.locator('mention-list');
+
+  // The typed text matches the existing task and opens the tag list.
+  await openEditor(page);
+  await input.pressSequentially(`${testPrefix}-Learn C#`);
+  await expect(suggestions.getByText('errands')).toBeVisible();
+  await input.press('Enter');
+
+  await expect(input).toHaveValue(`${testPrefix}-Learn C#errands `);
+  await expect(input).toBeFocused();
+  expect((await readTask(page, existingTitle))?.dueWithTime).toBeUndefined();
+});
