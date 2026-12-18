@@ -380,4 +380,38 @@ describe('MentionDirective', () => {
       expect(() => directive.stopEvent(undefined as any)).not.toThrow();
     });
   });
+
+  describe('keyboard selection after the search narrows', () => {
+    let input: HTMLInputElement;
+
+    // keydown fires before the browser inserts the character, so each step
+    // hands the directive the field as it is when the key goes down
+    const pressKey = (key: string, keyCode: number): void => {
+      directive.keyHandler({ key, keyCode } as MentionEvent, input);
+      if (key.length === 1) {
+        input.value += key;
+        input.setSelectionRange(input.value.length, input.value.length);
+      }
+    };
+
+    beforeEach(() => {
+      input = fixture.nativeElement.querySelector('input');
+      directive.mention = [{ label: 'errands' }, { label: 'email' }];
+      directive.mentionConfig = { triggerChar: '#', labelKey: 'label' };
+      directive.updateConfig();
+      input.focus();
+    });
+
+    it('should insert the remaining item when the highlighted one is filtered out of range', () => {
+      pressKey('#', 51);
+      pressKey('e', 69);
+      // highlights 'errands', the second of [email, errands]
+      pressKey('ArrowDown', 40);
+      // only 'errands' still matches
+      pressKey('r', 82);
+      pressKey('Enter', 13);
+
+      expect(input.value).toBe('#errands ');
+    });
+  });
 });
