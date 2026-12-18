@@ -221,7 +221,9 @@ describe('ScheduleWeekDragService', () => {
         },
       }) as ScheduleEvent;
 
-    // drags to the pointer and returns the release, ended by `eventType`
+    // drags to the pointer and returns the release, ended by `eventType`. The
+    // drag starts 4h further down in the column, so the move has to replace
+    // the start's preview.
     const dragTo = (
       event: ScheduleEvent,
       elementsAtPoint: HTMLElement[],
@@ -232,10 +234,14 @@ describe('ScheduleWeekDragService', () => {
         element: { nativeElement: document.createElement('div') },
         reset: jasmine.createSpy('reset'),
       };
-      spyOn(document, 'elementsFromPoint').and.returnValue(elementsAtPoint);
+      const fourHoursPx = 4 * FH;
+      const start = { x: pointer.x, y: pointer.y + fourHoursPx };
+      spyOn(document, 'elementsFromPoint').and.callFake((_x: number, y: number) =>
+        y === start.y ? [col] : elementsAtPoint,
+      );
       service.handleDragStarted({
         source,
-        event: new MouseEvent('mousemove', { clientX: pointer.x, clientY: pointer.y }),
+        event: new MouseEvent('mousemove', { clientX: start.x, clientY: start.y }),
       } as unknown as CdkDragStart<ScheduleEvent>);
       service.handleDragMoved({
         source,
@@ -701,7 +707,7 @@ describe('ScheduleWeekDragService', () => {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
         },
-        event: new MouseEvent('mousemove', { clientX: 125, clientY: 5000 }),
+        event: new MouseEvent('mousemove', { clientX: 125, clientY: 120 }),
       } as unknown as any);
       service.handleDragMoved({
         source: {
