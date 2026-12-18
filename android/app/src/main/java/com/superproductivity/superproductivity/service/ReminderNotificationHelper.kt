@@ -29,6 +29,8 @@ object ReminderNotificationHelper {
     const val TAG = "ReminderNotifHelper"
     const val CHANNEL_ID_ALARM = "sp_reminders_channel"
     const val CHANNEL_ID_REGULAR = "sp_reminders_regular_channel"
+    /** Alarm-style reminders move here once their ring cap passes: shown, silent. */
+    const val CHANNEL_ID_RANG = "sp_reminders_rang_channel"
     const val GROUP_KEY = "sp_reminders_group"
     const val SUMMARY_NOTIFICATION_ID = Int.MAX_VALUE
 
@@ -56,6 +58,17 @@ object ReminderNotificationHelper {
      * request code with equal filters would overwrite the tap intent's extras.
      */
     const val ACTION_SHOW_REMINDER_FSI = "com.superproductivity.ACTION_SHOW_REMINDER_FSI"
+
+    /**
+     * How long an unanswered alarm-style reminder keeps ringing; the same cap as
+     * the desktop bell (#11015), so a phone left alone does not ring for hours.
+     */
+    private const val ALARM_RING_MAX_MS = 10 * 60 * 1000L
+
+    /** Flags of a ringing reminder past [ALARM_RING_MAX_MS]: still shown, silent. */
+    @VisibleForTesting
+    internal fun silencedFlags(flags: Int): Int =
+        (flags and Notification.FLAG_INSISTENT.inv()) or Notification.FLAG_ONLY_ALERT_ONCE
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -102,6 +115,22 @@ object ReminderNotificationHelper {
                 setSound(notificationSound, notificationAudioAttributes)
             }
             notificationManager.createNotificationChannel(regularChannel)
+
+            // No sound and no vibration: Android stops a looping alarm only when
+            // the update itself has neither (an only-alert-once update on the
+            // sounding alarm channel keeps it looping). DEFAULT, not LOW, so the
+            // reminder stays on the lock screen.
+            val rangChannel = NotificationChannel(
+                CHANNEL_ID_RANG,
+                "Reminders (Alarm, after ringing)",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Alarm-style reminders that rang 10 minutes without an answer"
+                setShowBadge(true)
+                enableVibration(false)
+                setSound(null, null)
+            }
+            notificationManager.createNotificationChannel(rangChannel)
         }
     }
 
@@ -413,6 +442,12 @@ object ReminderNotificationHelper {
         }
 
         val notification = builder.build()
+        if (useAlarmStyle) {
+            // Repeat sound and vibration until the user acts on the reminder (or
+            // opens the notification shade), like the desktop bell; a single play
+            // is easy to miss. silenceAfterRingCap() ends it after the cap.
+            notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        }
 
         // Show summary notification for grouping
         val summaryNotification = NotificationCompat.Builder(context, channelId)
@@ -421,6 +456,9 @@ object ReminderNotificationHelper {
             .setContentText("Task reminders")
             .setGroup(GROUP_KEY)
             .setGroupSummary(true)
+            // Only the reminder itself sounds: a summary alert posted right after
+            // it would replace an alarm-style reminder's looping sound with one play.
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
             .setAutoCancel(true)
             .build()
 
@@ -433,8 +471,64 @@ object ReminderNotificationHelper {
                 NotificationManagerCompat.from(context).notify(notificationId, notification)
                 NotificationManagerCompat.from(context).notify(SUMMARY_NOTIFICATION_ID, summaryNotification)
             }
+            // Before Android 8 reminders carry no sound, so there is no ring to cap.
+            if (useAlarmStyle && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                scheduleSilence(context, notificationId)
+            }
         } catch (e: SecurityException) {
             Log.e(TAG, "No permission to show notification", e)
+        }
+    }
+
+    /**
+     * Arms the end of [notificationId]'s ring. One request code per reminder, so
+     * a re-post (snooze firing, repeat) replaces the previous reminder's alarm
+     * instead of cutting the new ring short.
+     */
+    private fun scheduleSilence(context: Context, notificationId: Int) {
+        val intent = Intent(context, ReminderActionReceiver::class.java).apply {
+            action = ReminderActionReceiver.ACTION_SILENCE
+            putExtra(ReminderActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context, notificationId xor 0x40000000, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val atMs = SystemClock.elapsedRealtime() + ALARM_RING_MAX_MS
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, atMs, pendingIntent)
+            } else {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, atMs, pendingIntent)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to schedule ring cap: id=$notificationId", e)
+        }
+    }
+
+    /**
+     * Stops [notificationId]'s ring and keeps it shown. Done, Snooze, a tap or
+     * the app may have removed it meanwhile; re-posting would bring it back.
+     */
+    fun silenceAfterRingCap(context: Context, notificationId: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        try {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return
+            val shown = nm.activeNotifications.firstOrNull {
+                it.id == notificationId && it.notification.group == GROUP_KEY
+            } ?: return
+            // Channels own sound and vibration, so the update moves to the silent
+            // channel; an only-alert-once update on the alarm channel keeps looping.
+            createChannels(context)
+            val silenced = Notification.Builder.recoverBuilder(context, shown.notification)
+                .setChannelId(CHANNEL_ID_RANG)
+                .setFullScreenIntent(null, false)
+                .build()
+            silenced.flags = silencedFlags(silenced.flags)
+            nm.notify(notificationId, silenced)
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not silence reminder: id=$notificationId", e)
         }
     }
 }
