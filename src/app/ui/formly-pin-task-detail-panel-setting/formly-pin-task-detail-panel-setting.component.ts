@@ -31,7 +31,7 @@ import { LayoutService } from '../../core-ui/layout/layout.service';
 
       .hint {
         margin: 0 0 0 var(--s4);
-        font-size: var(--font-size-s);
+        font-size: var(--font-size-sm);
         color: var(--text-color-muted);
       }
     `,
