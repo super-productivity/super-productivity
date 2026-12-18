@@ -26,6 +26,28 @@
     }
   </header>
 
+  <!-- Parent sits right under the title: it names what this subtask belongs to. -->
+  @if (task().parentId) {
+    <div class="group">
+      <task-detail-item
+        [label]="T.F.TASK.ADDITIONAL_INFO.PARENT | translate"
+        (collapseParent)="collapseParent()"
+        (editActionTriggered)="
+          taskService.setSelectedIdToParentAndSwitchContextIfNecessary(task())
+        "
+        (keyPress)="onItemKeyPress($event)"
+      >
+        <mat-icon input-title>subdirectory_arrow_right</mat-icon>
+        <ng-container input-value>
+          @if (parentTaskData()?.issueType; as issueType) {
+            <mat-icon [svgIcon]="issueType | issueIcon"></mat-icon>
+          }
+          <span>{{ parentTaskData()?.title }}</span>
+        </ng-container>
+      </task-detail-item>
+    </div>
+  }
+
   @if (task().issueId && task().issueType !== ICAL_TYPE) {
     <div class="group">
       <task-detail-item
@@ -113,24 +135,7 @@
   <!-- Rows show icon and value only; an unset field shows its name, muted, as
        the value. The name stays on the icon as tooltip and screen-reader text. -->
   <div class="group">
-    @if (task().parentId) {
-      <task-detail-item
-        [label]="T.F.TASK.ADDITIONAL_INFO.PARENT | translate"
-        (collapseParent)="collapseParent()"
-        (editActionTriggered)="
-          taskService.setSelectedIdToParentAndSwitchContextIfNecessary(task())
-        "
-        (keyPress)="onItemKeyPress($event)"
-      >
-        <mat-icon input-title>subdirectory_arrow_right</mat-icon>
-        <ng-container input-value>
-          @if (parentTaskData()?.issueType; as issueType) {
-            <mat-icon [svgIcon]="issueType | issueIcon"></mat-icon>
-          }
-          <span>{{ parentTaskData()?.title }}</span>
-        </ng-container>
-      </task-detail-item>
-    } @else {
+    @if (!task().parentId) {
       <task-detail-item
         #projectRow
         [type]="moveToProjectList().length ? 'input' : 'fullSizeInput'"

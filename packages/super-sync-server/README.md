@@ -134,6 +134,7 @@ and uses `sync.your-domain.com` as the placeholder domain):
 | `PUBLIC_URL`                      | `https://` + your domain. Used in emailed links; the server refuses to start in production if it is not HTTPS.                                                                                                                                                  |
 | `WEBAUTHN_RP_ID`                  | Your domain without protocol or port. Passkeys bind to it — changing it later invalidates every registered passkey.                                                                                                                                             |
 | `WEBAUTHN_ORIGIN`                 | Normally the same as `PUBLIC_URL`.                                                                                                                                                                                                                              |
+| `PLAINSPACE_URL`                  | Optional. Your own Plainspace as a bare `https://` origin; apps syncing with this server sign in there instead of plainspace.org.                                                                                                                               |
 | `JWT_SECRET`, `POSTGRES_PASSWORD` | `openssl rand -base64 32` for `JWT_SECRET`, `openssl rand -hex 24` for `POSTGRES_PASSWORD` (it is embedded in `DATABASE_URL`, where a base64 `/` breaks parsing); both ship empty and the stack will not start without them. Keep `.env` private (`chmod 600`). |
 | `SMTP_*`                          | Optional. Host, port, TLS mode, user, password and sender address of your mail provider. Leave `SMTP_HOST` unset to [run without SMTP](#running-without-smtp).                                                                                                  |
 | `ALLOWED_EMAILS`                  | Only with SMTP: **set it to keep the server private**, e.g. `you@example.com` or `*@example.com`. Left empty, anyone who can reach the server may register. Without SMTP, registration is by invite only.                                                       |
@@ -469,6 +470,57 @@ commands (see [Scripts](#scripts)) in `scripts/with-db-password.sh`:
 ```bash
 docker compose exec supersync sh scripts/with-db-password.sh npx prisma migrate status
 ```
+
+#### Plainspace for collaboration
+
+The same file can run [Plainspace](https://github.com/super-productivity/plainspace),
+the shared task lists behind "Collaborate on Plainspace" in the app. It is off
+by default. Add to the `.env` next to `compose.yaml` and run
+`docker compose up -d` again:
+
+```bash
+COMPOSE_PROFILES=plainspace
+PLAINSPACE_DOMAIN=team.example.com
+PLAINSPACE_SMTP_HOST=mail.example.com
+PLAINSPACE_SMTP_USER=noreply@example.com
+PLAINSPACE_SMTP_PASS=...
+PLAINSPACE_SMTP_FROM=noreply@example.com
+```
+
+- **A public name.** `PLAINSPACE_DOMAIN` must be lowercase, differ from `SUPERSYNC_DOMAIN`,
+  resolve to this host and be reachable on ports 80 and 443: Plainspace always
+  gets a Let's Encrypt certificate, because invitation links are opened from
+  other networks. `tls-setup` stops with an explanation otherwise.
+- **SMTP is required.** Plainspace sends invitations and sign-in links by email.
+  Each `PLAINSPACE_SMTP_*` setting (`HOST`, `PORT`, `SECURE`, `USER`, `PASS`,
+  `FROM`) falls back to the matching `SMTP_*`. Use the `PLAINSPACE_` names to
+  keep SuperSync a private install: any `SMTP_HOST` switches SuperSync to email
+  sign-up. `PLAINSPACE_CONTACT_EMAIL` defaults to the sender address.
+- **Keys are generated on first start.** Plainspace creates the two keys that
+  encrypt stored email addresses and its Web Push key pair in the
+  `plainspace-keys` volume; its database password sits next to SuperSync's in
+  `db-secrets`. Losing `plainspace-keys` makes every stored address unreadable;
+  back up both volumes with the others. Missing settings stop
+  `docker compose up` with an explanation from the `secrets` service. If the
+  keys are missing while Plainspace's database exists, Plainspace refuses to
+  start and restarts until they are restored; the reason is in
+  `docker compose logs plainspace`.
+- **The app finds it.** SuperSync advertises `https://PLAINSPACE_DOMAIN` at
+  `GET /api/server-info`, so an app syncing with this server signs in to this
+  Plainspace instead of plainspace.org when the user starts collaborating.
+  The app also asks at startup and remembers the answer, so while the server
+  can't be reached it uses the address it last received. The stack refuses to
+  start when `PLAINSPACE_DOMAIN` is set without `COMPOSE_PROFILES=plainspace`
+  (even with `--profile`), so to turn Plainspace off, clear both.
+- **Own database and memory.** Plainspace gets its own PostgreSQL
+  (`plainspace-postgres`, 192m, `PLAINSPACE_POSTGRES_MEM_LIMIT`); the app is
+  limited to 512m (`PLAINSPACE_MEM_LIMIT`).
+- **A pinned image.** The file pins a tested Plainspace release, so `docker
+compose pull` only updates Plainspace when this file does. `PLAINSPACE_IMAGE`
+  overrides it.
+
+Behind your own reverse proxy, Plainspace listens on `127.0.0.1:3000`
+(`PLAINSPACE_BIND`, `PLAINSPACE_PORT`); proxy `PLAINSPACE_DOMAIN` to it.
 
 #### HTTPS certificates
 
