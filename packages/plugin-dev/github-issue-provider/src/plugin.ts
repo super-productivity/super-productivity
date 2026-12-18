@@ -117,18 +117,35 @@ const isAuthOrNotFoundError = (err: unknown): boolean => {
 const encodeGithubQuery = (query: string): string =>
   encodeURIComponent(query).replace(/\(/g, '%28').replace(/\)/g, '%29');
 
+const getSearchPage = (
+  cfg: GithubConfig,
+  query: string,
+  page: number,
+  http: PluginHttp,
+): Promise<GithubSearchResponse> => {
+  const q = encodeGithubQuery(query);
+  const url = `${getApiBaseUrl(cfg)}/search/issues?q=${q}&per_page=${PER_PAGE}&page=${page}&advanced_search=true`;
+  return http.get<GithubSearchResponse>(url);
+};
+
+const searchFirstPage = async (
+  cfg: GithubConfig,
+  query: string,
+  http: PluginHttp,
+): Promise<PluginSearchResult[]> => {
+  const response = await getSearchPage(cfg, query, 1, http);
+  return (response.items || []).map(mapSearchResult);
+};
+
 const searchAllPages = async (
   cfg: GithubConfig,
   query: string,
   http: PluginHttp,
 ): Promise<PluginSearchResult[]> => {
-  const q = encodeGithubQuery(query);
-  const baseUrl = `${getApiBaseUrl(cfg)}/search/issues`;
   const all: GithubIssueResponse[] = [];
 
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const url = `${baseUrl}?q=${q}&per_page=${PER_PAGE}&page=${page}&advanced_search=true`;
-    const response = await http.get<GithubSearchResponse>(url);
+    const response = await getSearchPage(cfg, query, page, http);
     const items = response.items || [];
     all.push(...items);
     if (
@@ -208,7 +225,7 @@ registerIssueProvider({
     const hasTypeFilter =
       searchTerm.includes('is:issue') || searchTerm.includes('is:pull-request');
     const typeFilter = hasTypeFilter || cfg.includePullRequests ? '' : ' is:issue';
-    return searchAllPages(cfg, `repo:${owner}/${repo}${typeFilter} ${searchTerm}`, http);
+    return searchFirstPage(cfg, `repo:${owner}/${repo}${typeFilter} ${searchTerm}`, http);
   },
 
   async getById(

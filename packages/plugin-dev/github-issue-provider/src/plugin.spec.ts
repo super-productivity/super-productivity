@@ -142,17 +142,16 @@ describe('GitHub Plugin - getNewIssuesForBacklog pagination', () => {
   });
 });
 
-describe('GitHub Plugin - searchIssues pagination', () => {
-  it('paginates search results with per_page=100 and caps at 1,000', async () => {
+describe('GitHub Plugin - searchIssues', () => {
+  it('fetches only the first 100 search results', async () => {
     const { http, urls } = makeSearchHttp([makeRange(1, 100), makeRange(101, 40)], 140);
 
     const result = await definition.searchIssues('bug', cfg, http);
 
-    expect(urls).toHaveLength(2);
+    expect(urls).toHaveLength(1);
     expect(urls[0]).toContain('per_page=100');
     expect(urls[0]).toContain('page=1');
-    expect(urls[1]).toContain('page=2');
-    expect(result).toHaveLength(140);
-    expect(result[139].title).toBe('#140 Issue 140');
+    expect(result).toHaveLength(100);
+    expect(result[99].title).toBe('#100 Issue 100');
   });
 });
