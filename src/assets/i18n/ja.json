@@ -1545,7 +1545,7 @@
         },
         "ONEDRIVE": {
           "CLIENT_ID_DESCRIPTION": "Microsoft Entra アプリ登録のアプリケーション（クライアント）ID",
-          "INFO_TEXT": "Microsoft 365 の認証には OAuth を使用します。まずクライアントとテナントを入力してから認証してください。<strong>独自の Entra アプリ登録を使用しますか？</strong> デスクトップでは、「モバイルとデスクトップ アプリケーション」にリダイレクト URI <code>superproductivity://oauth-callback/onedrive</code> を登録し、「パブリック クライアント フローを許可する」を有効にして、委任された <code>Files.ReadWrite.AppFolder</code> 権限を付与してください。<a href=\"https://github.com/super-productivity/super-productivity/wiki/2.09-Configure-Sync-Backend\" target=\"_blank\" rel=\"noopener\">OneDrive セットアップガイド</a>を参照してください。",
+          "INFO_TEXT": "Microsoft 365 の認証には OAuth を使用します。まずクライアントとテナントを入力してから認証してください。<strong>独自の Entra アプリ登録を使用しますか？</strong> デスクトップでは、「モバイルとデスクトップ アプリケーション」にリダイレクト URI <code>superproductivity://oauth-callback/onedrive</code> を登録し、「パブリック クライアント フローを許可する」を有効にして、委任された <code>Files.ReadWrite.AppFolder</code> 権限を付与してください。<a href=\"https://super-productivity.com/docs/how-to/configure-sync-backend/#onedrive\" target=\"_blank\" rel=\"noopener\">OneDrive セットアップガイド</a>を参照してください。",
           "L_CLIENT_ID": "アプリケーション（クライアント）ID",
           "L_SYNC_FOLDER_PATH": "同期フォルダーのパス",
           "L_TENANT_ID": "テナント ID",
@@ -1605,7 +1605,7 @@
         "ERROR_REMOTE_FILE_LOCKED": "リモート同期ファイルはサーバーによってロックされています。次回の同期試行で解決する可能性があります。",
         "ERROR_REMOTE_RESPONSE_NOT_SYNC_DATA": "同期サーバーが同期データではなく Web ページを返しました（ログイン、プロキシ、エラーページなど）。リモートのデータはおそらく無事です。サーバー URL、認証情報、ネットワークを確認してから再試行してください。問題が続く場合は、同期設定 →「強制上書き」でリモートを上書きできます。",
         "ERROR_SYNC_VERSION_MISMATCH": "リモート同期データは互換性のない形式バージョンを使用しています。すべてのデバイスで同じバージョンのSuper Productivityを実行してください。",
-        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "同期に失敗しました: サーバーの証明書がこのデバイスで信頼されていないか、有効期限が切れているか、サーバーアドレスと一致しません。\n\n自己署名証明書またはプライベート CA の場合は、Android の設定で「CA 証明書」を検索し、そこでインストールしてください（「VPN とアプリのユーザー証明書」としてではありません）。証明書には、サーバーのアドレスがサブジェクト代替名（Subject Alternative Name）として記載されている必要があります。<a href=\"https://github.com/super-productivity/super-productivity/wiki/2.25-Sync-WebDAV-with-a-Private-Certificate-on-Android\" target=\"_blank\" rel=\"noopener\">手順ガイド</a>",
+        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "同期に失敗しました: サーバーの証明書がこのデバイスで信頼されていないか、有効期限が切れているか、サーバーアドレスと一致しません。\n\n自己署名証明書またはプライベート CA の場合は、Android の設定で「CA 証明書」を検索し、そこでインストールしてください（「VPN とアプリのユーザー証明書」としてではありません）。証明書には、サーバーのアドレスがサブジェクト代替名（Subject Alternative Name）として記載されている必要があります。<a href=\"https://super-productivity.com/docs/how-to/sync-webdav-with-a-private-certificate-on-android/\" target=\"_blank\" rel=\"noopener\">手順ガイド</a>",
         "WARN_CLIENT_ID_REGENERATED": "同期デバイスIDが無効だったため再生成されました。次回の同期で競合が発生する可能性があります。",
         "ERROR_UNABLE_TO_READ_REMOTE_DATA": "同期中にエラーが発生しました。リモートデータを読み取れません。暗号化を有効にしていて、ローカルパスワードがリモートデータの暗号化に使用されたパスワードと一致しない可能性があります。",
         "FINISH_DAY_SYNC_ERROR": "一日の終了処理中に同期エラーが発生しました。再度お試しください。",

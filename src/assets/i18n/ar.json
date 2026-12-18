@@ -1543,7 +1543,7 @@
         },
         "ONEDRIVE": {
           "CLIENT_ID_DESCRIPTION": "معرّف التطبيق (العميل) من تسجيل تطبيقك في Microsoft Entra",
-          "INFO_TEXT": "تستخدم مصادقة Microsoft 365 بروتوكول OAuth. أدخل العميل والمستأجر أولًا، ثم أجرِ المصادقة. <strong>هل تستخدم تسجيل تطبيق Entra الخاص بك؟</strong> على سطح المكتب، سجّل عنوان URI لإعادة التوجيه <code>superproductivity://oauth-callback/onedrive</code> ضمن \"تطبيقات الأجهزة المحمولة وسطح المكتب\"، وفعّل \"السماح بتدفقات العميل العام\"، وامنح الإذن المفوّض <code>Files.ReadWrite.AppFolder</code>. راجع <a href=\"https://github.com/super-productivity/super-productivity/wiki/2.09-Configure-Sync-Backend\" target=\"_blank\" rel=\"noopener\">دليل إعداد OneDrive</a>.",
+          "INFO_TEXT": "تستخدم مصادقة Microsoft 365 بروتوكول OAuth. أدخل العميل والمستأجر أولًا، ثم أجرِ المصادقة. <strong>هل تستخدم تسجيل تطبيق Entra الخاص بك؟</strong> على سطح المكتب، سجّل عنوان URI لإعادة التوجيه <code>superproductivity://oauth-callback/onedrive</code> ضمن \"تطبيقات الأجهزة المحمولة وسطح المكتب\"، وفعّل \"السماح بتدفقات العميل العام\"، وامنح الإذن المفوّض <code>Files.ReadWrite.AppFolder</code>. راجع <a href=\"https://super-productivity.com/docs/how-to/configure-sync-backend/#onedrive\" target=\"_blank\" rel=\"noopener\">دليل إعداد OneDrive</a>.",
           "L_CLIENT_ID": "معرّف التطبيق (العميل)",
           "L_SYNC_FOLDER_PATH": "مسار مجلد المزامنة",
           "L_TENANT_ID": "معرّف المستأجر",
@@ -1603,7 +1603,7 @@
         "ERROR_REMOTE_FILE_LOCKED": "ملف المزامنة البعيد مقفل من الخادم. قد يُحل ذلك في محاولة المزامنة التالية.",
         "ERROR_REMOTE_RESPONSE_NOT_SYNC_DATA": "ردّ خادم المزامنة بصفحة ويب بدلاً من بيانات المزامنة (مثل صفحة تسجيل دخول أو وكيل أو خطأ). بياناتك البعيدة سليمة على الأرجح — تحقق من عنوان الخادم وبيانات الاعتماد والشبكة ثم أعد المحاولة. إذا استمرت المشكلة، يمكنك الكتابة فوق البيانات البعيدة عبر إعدادات المزامنة ← فرض الكتابة فوق البيانات.",
         "ERROR_SYNC_VERSION_MISMATCH": "تستخدم بيانات المزامنة البعيدة إصدار تنسيق غير متوافق. تأكد من أن كل الأجهزة تشغّل نفس إصدار Super Productivity.",
-        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "فشلت المزامنة: شهادة الخادم غير موثوقة على هذا الجهاز، أو منتهية الصلاحية، أو لا تطابق عنوان الخادم.\n\nبالنسبة لشهادة موقّعة ذاتيًا أو مرجع شهادات خاص، ابحث في إعدادات Android عن \"CA certificate\" وثبّتها هناك (وليس كـ \"VPN & app user certificate\"). يجب أن تتضمن الشهادة عنوان الخادم كـ Subject Alternative Name. <a href=\"https://github.com/super-productivity/super-productivity/wiki/2.25-Sync-WebDAV-with-a-Private-Certificate-on-Android\" target=\"_blank\" rel=\"noopener\">دليل خطوة بخطوة</a>",
+        "ERROR_UNTRUSTED_CERTIFICATE_ANDROID": "فشلت المزامنة: شهادة الخادم غير موثوقة على هذا الجهاز، أو منتهية الصلاحية، أو لا تطابق عنوان الخادم.\n\nبالنسبة لشهادة موقّعة ذاتيًا أو مرجع شهادات خاص، ابحث في إعدادات Android عن \"CA certificate\" وثبّتها هناك (وليس كـ \"VPN & app user certificate\"). يجب أن تتضمن الشهادة عنوان الخادم كـ Subject Alternative Name. <a href=\"https://super-productivity.com/docs/how-to/sync-webdav-with-a-private-certificate-on-android/\" target=\"_blank\" rel=\"noopener\">دليل خطوة بخطوة</a>",
         "WARN_CLIENT_ID_REGENERATED": "كان معرّف جهاز المزامنة غير صالح وتمت إعادة إنشائه. قد يحدث تعارض مزامنة في المزامنة التالية.",
         "ERROR_UNABLE_TO_READ_REMOTE_DATA": "تعذر قراءة البيانات البعيدة",
         "FINISH_DAY_SYNC_ERROR": "خطأ في مزامنة إنهاء اليوم",

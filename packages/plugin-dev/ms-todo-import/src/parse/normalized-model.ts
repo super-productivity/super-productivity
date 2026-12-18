@@ -38,7 +38,14 @@ export interface MsTodoTask {
    * be set up.
    */
   repeat: { schedule: PluginTaskRepeatCfgSchedule; notesWithRule: string } | null;
+  /** the task has a reminder in To Do, imported or not */
   hasReminder: boolean;
+  /**
+   * The reminder as a timestamp (ms), when it can be imported: in the future,
+   * on a task that does not repeat, and on the due day (or without one). Super
+   * Productivity schedules the task at this time and reminds then.
+   */
+  remindAt: number | null;
   hasAttachments: boolean;
   /** number of imported values shortened to the parser's safe limits */
   truncatedFieldCount?: number;

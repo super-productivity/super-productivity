@@ -114,6 +114,42 @@ changes).
 npm run e2e:webdav
 ```
 
+### Running provider servers with Podman
+
+The `e2e:webdav*` / `e2e:supersync*` scripts, `scripts/wait-for-*.sh` and the
+backup-revert spec run compose through the `COMPOSE` env var, default
+`docker compose`. CI uses the default; the Podman setup below is local only and
+not tested in CI.
+
+```bash
+# Rootless Podman socket, so docker-compose can talk to Podman
+systemctl --user enable --now podman.socket
+export DOCKER_HOST=unix://$XDG_RUNTIME_DIR/podman/podman.sock
+
+# Local, uncommitted override for two Podman differences
+cat > .tmp/podman-compose.override.yaml <<'EOF'
+services:
+  db:
+    # rootless service inherits oom_score_adj 200; the db healthcheck `exec` then fails
+    oom_score_adj: 300
+  supersync:
+    # Podman's image root is 0555, so mkdir /data needs DAC_OVERRIDE under cap_drop ALL
+    cap_add: [DAC_OVERRIDE]
+EOF
+
+# The override is listed first: the scripts add docker-compose.yaml themselves, and
+# --project-directory keeps relative build paths pointing at the repo root.
+export COMPOSE="docker-compose --project-directory . -f .tmp/podman-compose.override.yaml"
+npm run e2e:supersync:file e2e/tests/sync/supersync-server-backup-revert.spec.ts -- --retries=0
+```
+
+If `podman.socket` reports active but `$XDG_RUNTIME_DIR/podman/podman.sock` is
+missing, run `systemctl --user restart podman.socket`. With a Podman machine
+(macOS), take the host-side socket from
+`podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}'`. The
+override covers the SuperSync scripts only: the WebDAV and `e2e:docker*` scripts
+need their own compose files, so unset `COMPOSE` or adapt it for those.
+
 ### Released-Client Compatibility Tests
 
 Some SuperSync specs run unmodified published app bundles next to the current
