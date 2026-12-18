@@ -1,6 +1,6 @@
 # Nested tasks (three levels) — plan
 
-**Status:** Draft, revision 4 (2026-12-18). Nothing built yet.
+**Status:** Revision 4 (2026-12-18). Phase 1a (display only) built; Phase 1b not started.
 
 Revision 2 stored the third level physically (`parentId` three deep) and relied on payload shaping so released clients would apply every op correctly. The Codex review found data-loss paths that shaping cannot close: archive and trash restore drop level 3, undo snapshots are corrupted, and project moves diverge under concurrent adds (§15).
 
@@ -236,6 +236,12 @@ The canonical selectors that these effects read (`tag.effects.ts`, `work-context
 - **Detail panel:** M's panel lists its nested children, and "Add subtask" adds one. G's panel links to M as its parent. The panel's add button and keyboard path today share the sibling-add logic (`task-detail-panel.component.ts`); they are split deliberately.
 - **Parent title (Phase 1a).** A subtask shown outside its parent's list carries the parent's title above it (`parentTitle()`, `task.component.html:48`). In Today and tag lists, G shows M's title, not R's; otherwise those core views would show a different tree than the project view does. The same display parent applies to search results and navigate-to-task, which expands R and then M. Navigation's exception for the tracked task assumes one ancestor (`navigate-to-task.service.ts`) and is extended. Only the immediate parent's title is shown, with no breadcrumb.
 - **Elsewhere:** focus mode, worklog rows and boards show the stored parent's title (R) for G in v1.
+- **Phase 1a site decisions** (grep of `subTaskIds.length` / `subTasks.length` outside the store and op-log, 45 files):
+  - *Switched to the display flag* (M counts as a parent): task row estimate edit, time display, subtask list, `hasNoSubTasks` class and ArrowLeft / ArrowRight; `toggleSubTaskMode`; the context menu's estimate item; the detail panel's subtask list; task-list hide-done.
+  - *Kept on stored children, M stays trackable in v1:* hover play button, the context menu's focus, track and stop items.
+  - *Kept on stored children, display of the stored tree* (§6.5 "Unchanged"): worklog rows and exports, daily summary, task summary table, planner task, metrics, recently deleted and archived-task dialogs, `getTimeLeftForTask`, `sumSubTaskTimeLeft`, the detail panel's estimate (§6.5).
+  - *Kept on stored children, focus moves:* done-focus in `task.component.ts` and `task-focus.service.ts` skip a stored parent's subtree only; after marking M done, focus may land on its nested child. Cosmetic.
+  - *Kept on stored children, write path or stored-tree rules:* bulk actions, convert to subtask, repeat templates and cleanup, archive and restore, markdown paste, REST and plugin bridges, project and work-context moves, time sync, issue providers, blank-task check, the work view's add-subtask draft (level-2 add is Phase 1b).
 
 ### 7.2 Keyboard and creation
 
@@ -270,8 +276,8 @@ Indent and outdent through the context menu. No new gestures.
 | Area | What changes | Size | Phase |
 |---|---|---|---|
 | Model, helpers | optional field; candidate-link rule, `getNestTarget`, `groupNestedSubTasks`, `nestedChildrenOf` in `src/app/util/` with structural types (lint: `util/` can't import `features/`) | S | 1a |
-| Sync snapshot field lists | add the field to `OPTIONAL_TASK_FIELDS` and to the after-v19.2 exclusion set, as for `wontDoOn` (`time-preserving-task-snapshot.util.ts`); tests decide whether the plain-field conflict overlay (`fold-sync-time-spent.util.ts`) needs it | S | 1a |
-| Plugin and REST writes | reject the field in plugin updates (`REJECTED_UPDATE_FIELDS`, like `wontDoOn`) and in REST input | S | 1a |
+| Sync snapshot field lists | add the field to `OPTIONAL_TASK_FIELDS` and to the after-v19.2 exclusion set, as for `wontDoOn` (`time-preserving-task-snapshot.util.ts`); not in the plain-field conflict overlay (`fold-sync-time-spent.util.ts`) for 1a, like `wontDoOn`: nothing writes it yet. Phase 1b decides, with an E2E of an indent concurrent with a time-tracking update | S | 1a |
+| Plugin and REST writes | reject the field in plugin updates (`REJECTED_UPDATE_FIELDS`, like `wontDoOn`); REST input drops it, since it isn't in `ALLOWED_TASK_FIELDS` (also like `wontDoOn`) | S | 1a |
 | Selectors | memoized nested-children map; `hasNestedChildren` flag; display totals for middle tasks; display parent for G | S–M | 1a |
 | "Is a parent" checks | grep and decide each site (§7.1) | M | 1a |
 | Task list, task component | grouped rendering; canonical and display inputs kept apart; parent look for a middle task; depth-aware add; nested-list drag isolation | M | 1a |
@@ -298,7 +304,7 @@ Indent and outdent through the context menu. No new gestures.
 ### 8.2 Long-term cost and public contract
 
 - **Persisted:** one optional string on `Task`, kept forever. Released clients store it as plain data.
-- **APIs:** not exposed in the plugin API types or the REST input schemas in v1. Plugin updates and REST input reject it, as they do `wontDoOn`. Task objects that plugins read carry it as an extra, undocumented property.
+- **APIs:** not exposed in the plugin API types or the REST input schemas in v1. Plugin updates reject it and REST input drops it, as they do `wontDoOn`. Task objects that plugins read carry it as an extra, undocumented property.
 - **sync-md and other round-trip writers:** they keep writing subtasks flat. Phase 1b checks that they update tasks with partial changes and so don't wipe the field. If one rebuilds whole tasks, it is fixed there.
 
 ### 8.3 Performance and repeat templates
@@ -317,7 +323,7 @@ Indent and outdent through the context menu. No new gestures.
 
 Sync PR rule: at most five open, so PRs are staged.
 
-**Phase 1a: read path (1 PR).** Model field, helpers, sync snapshot field lists, plugin and REST rejection, selectors, the parent flag at every "is a parent" site, grouped rendering, display totals, the Today display rule, the parent title, navigation and drag isolation. No released or published client can create nesting until Phase 1b ships, so the field can't arrive through sync yet, and master stays safe to auto-publish.
+**Phase 1a: read path (1 PR).** Model field, helpers, sync snapshot field lists, plugin rejection and REST drop, selectors, the parent flag at every "is a parent" site, grouped rendering, display totals, the Today display rule, the parent title, navigation and drag isolation. No released or published client can create nesting until Phase 1b ships, so the field can't arrive through sync yet, and master stays safe to auto-publish.
 - Verify: unit specs with hand-written trees, including every inert case (§10); captured delete, duplicate and estimate payloads use canonical objects; `frozen-state.spec.ts` green; existing task-list E2E unchanged.
 
 **Phase 1b: write path and entry points (2 PRs).**
@@ -325,6 +331,8 @@ Sync PR rule: at most five open, so PRs are staged.
    - Verify: the gate fails against a deliberately broken build before it is trusted to pass.
 2. Indent, outdent, "add subtask" on level 2, reorder and move up/down, and the shortcut fields with their default. Write an E2E reproduction first for each flow.
    - Verify: one E2E per entry point; a depth-4 attempt is refused; the planner's `Ctrl+Shift+←/→` still moves a day; the default combo does nothing else in the planner, boards or text inputs.
+3. Tracked sub-subtask in "Later today" (found in the Phase 1a audit). The panel and the main list's tracked-task rules (`selectLaterTodayStructure`, `_filterFutureScheduledTasksForToday`) know only stored parents. When G is tracked and M is scheduled later today, M stays in the panel with G inside it, and stays hidden from the main list. A tracked stored subtask takes its parent out of the panel instead. Extend both rules by the nest link (tracked G takes M out; tracked M takes its nested children out). Related, untracked: with R not in Today, M scheduled later today and G due today, G shows twice (inside M in the panel and as its own main-list row), since neither fold sees M in the main list's scope.
+   - Verify: an E2E with G tracked and M scheduled later today, R not in Today: G's row is in the main list, not the panel; and an E2E for the untracked case showing G once.
 
 **Release gate** (before 1b part 2 merges):
 - The released-client E2E (§10) passes against every bundle in the matrix.
