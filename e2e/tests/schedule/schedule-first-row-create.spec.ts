@@ -9,10 +9,12 @@ test('a click in the first row of a day schedules a new task at 00:00', async ({
   await workViewPage.waitForTaskList();
   await page.goto('/#/schedule');
   await page.getByRole('button', { name: 'View Day' }).click();
-  // Tomorrow's column covers the whole day; today's starts at the current time.
-  await page.getByRole('button', { name: 'Next Day' }).click();
   const day = page.locator('schedule-week:not([inert] *)');
   const col = day.locator('.col:not(.end-of-day)').first();
+  const today = await col.getAttribute('data-day');
+  // Tomorrow's column covers the whole day; today's starts at the current time.
+  await page.getByRole('button', { name: 'Next Day' }).click();
+  await expect(col).not.toHaveAttribute('data-day', today!);
   const selectedDay = await col.getAttribute('data-day');
   await col.evaluate((el) => el.scrollIntoView({ block: 'start' }));
 
