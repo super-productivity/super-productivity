@@ -37,6 +37,7 @@ import { SS } from '../../../core/persistence/storage-keys.const';
 import { BodyClass } from '../../../app.constants';
 import { IosKeyboardService } from '../../../core/theme/ios-keyboard.service';
 import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../../util/is-android-web-view';
+import type { ViewTaskPrefill } from '../view-task-list.token';
 
 type ProjectServiceSignals = {
   list$: Observable<Project[]>;
@@ -607,6 +608,18 @@ describe('AddTaskBarComponent', () => {
       }
     };
 
+    const initWithPriorityPrefill = (
+      fields: ViewTaskPrefill['fields'],
+      isHidden: ViewTaskPrefill['isHidden'],
+    ): void => {
+      fixture.destroy();
+      fixture = TestBed.createComponent(AddTaskBarComponent);
+      component = fixture.componentInstance;
+      fixture.componentRef.setInput('isNoDefaults', true);
+      fixture.componentRef.setInput('viewPrefill', { fields, isHidden });
+      fixture.detectChanges();
+    };
+
     beforeEach(() => {
       fixture.componentRef.setInput('isNoDefaults', true);
       fixture.componentRef.setInput('viewPrefill', prefill);
@@ -693,6 +706,128 @@ describe('AddTaskBarComponent', () => {
       expect(component.stateService.inputTxt()).toBe('Fix bug p2');
       expect(component.stateService.state().priority).toBe(2);
       expect(component.stateService.state().cleanText).toBe('Fix bug');
+    });
+
+    it('initializes the view priority chip and creates a task with no priority after clearing it', async () => {
+      mockTaskService.add.and.returnValue('task-1');
+      initWithPriorityPrefill(
+        { priority: 3 },
+        (f) => f.priority !== undefined && f.priority !== 3,
+      );
+
+      expect(component.stateService.state().priority).toBe(3);
+
+      // The chip's clear action (x).
+      component.actionsComponent()!.clearPriority();
+      expect(component.stateService.state().priority).toBeNull();
+      expect(component.isHiddenInView()).toBeTrue();
+
+      component.stateService.updateInputTxt('First task');
+      component.stateService.updateCleanText('First task');
+      await component.addTask();
+
+      const taskData = mockTaskService.add.calls.mostRecent()
+        .args[2] as Partial<TaskCopy>;
+      expect(taskData.priority).toBeNull();
+    });
+
+    it('restores the view priority chip for a second task in the same bar session', async () => {
+      mockTaskService.add.and.returnValues('task-1', 'task-2');
+      initWithPriorityPrefill(
+        { priority: 3 },
+        (f) => f.priority !== undefined && f.priority !== 3,
+      );
+
+      component.stateService.updateInputTxt('First task');
+      component.stateService.updateCleanText('First task');
+      await component.addTask();
+
+      expect(component.stateService.state().priority).toBe(3);
+
+      component.stateService.updateInputTxt('Second task');
+      component.stateService.updateCleanText('Second task');
+      await component.addTask();
+
+      const secondTaskData = mockTaskService.add.calls.mostRecent()
+        .args[2] as Partial<TaskCopy>;
+      expect(secondTaskData.priority).toBe(3);
+    });
+
+    it('keeps an explicit typed priority instead of the view priority', async () => {
+      mockTaskService.add.and.returnValue('task-1');
+      initWithPriorityPrefill(
+        { priority: 3 },
+        (f) => f.priority !== undefined && f.priority !== 3,
+      );
+
+      component.stateService.updateInputTxt('Fix bug p2');
+      await waitForPriority(2);
+      expect(component.isHiddenInView()).toBeTrue();
+      await component.addTask();
+
+      const taskData = mockTaskService.add.calls.mostRecent()
+        .args[2] as Partial<TaskCopy>;
+      expect(taskData.priority).toBe(2);
+    });
+
+    it('keeps an explicit parsed p3 priority instead of the view priority', async () => {
+      mockTaskService.add.and.returnValue('task-1');
+      initWithPriorityPrefill(
+        { priority: 3 },
+        (f) => f.priority !== undefined && f.priority !== 3,
+      );
+
+      component.stateService.updateInputTxt('Fix bug p3');
+      await waitForPriority(1);
+      expect(component.isHiddenInView()).toBeTrue();
+      await component.addTask();
+
+      const taskData = mockTaskService.add.calls.mostRecent()
+        .args[2] as Partial<TaskCopy>;
+      expect(taskData.priority).toBe(1);
+    });
+
+    it('lets a later priority pick override the restored view priority for the next task', async () => {
+      mockTaskService.add.and.returnValues('task-1', 'task-2');
+      initWithPriorityPrefill(
+        { priority: 3 },
+        (f) => f.priority !== undefined && f.priority !== 3,
+      );
+
+      component.stateService.updateInputTxt('First task');
+      component.stateService.updateCleanText('First task');
+      await component.addTask();
+      expect(component.stateService.state().priority).toBe(3);
+
+      component.stateService.updateInputTxt('Second task');
+      component.stateService.updateCleanText('Second task');
+      component.actionsComponent()!.selectPriority(2);
+      expect(component.stateService.state().priority).toBe(2);
+      await component.addTask();
+
+      const secondTaskData = mockTaskService.add.calls.mostRecent()
+        .args[2] as Partial<TaskCopy>;
+      expect(secondTaskData.priority).toBe(2);
+    });
+
+    it('keeps additionalFields priority when the view has no priority prefill', async () => {
+      mockTaskService.add.and.returnValue('task-1');
+      fixture.componentRef.setInput('additionalFields', { priority: 3 });
+      fixture.componentRef.setInput('viewPrefill', {
+        fields: { tagIds: ['need'] },
+        isHidden: () => false,
+      });
+      fixture.detectChanges();
+
+      expect(component.stateService.state().priority).toBeNull();
+
+      component.stateService.updateInputTxt('First task');
+      component.stateService.updateCleanText('First task');
+      await component.addTask();
+
+      const taskData = mockTaskService.add.calls.mostRecent()
+        .args[2] as Partial<TaskCopy>;
+      expect(taskData.priority).toBe(3);
     });
 
     it('keeps the view tags for the next task', async () => {

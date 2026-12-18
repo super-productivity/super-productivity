@@ -240,10 +240,15 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
       projectId: state.projectId ?? undefined,
       tagIds: this._newTaskTagIds(state),
       dueDay: state.date ?? undefined,
-      // Only an explicit choice (typed token or picked button) counts: with
-      // none, the task takes the view's priority from additionalFields,
-      // which the prefill's base already carries (#11976).
-      ...(state.priority ? { priority: state.priority } : {}),
+      // A view that supplies a priority owns the chip: a cleared priority is an
+      // intentional none, not "use the view's default". Without one, only an
+      // explicit choice (typed token or picked button) counts, so the task
+      // takes the view's priority from additionalFields (#11976).
+      ...(prefill.fields.priority !== undefined
+        ? { priority: state.priority ?? null }
+        : state.priority
+          ? { priority: state.priority }
+          : {}),
     });
   });
 
@@ -634,7 +639,12 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
         taskData.timeSpentOnDay = state.spent;
       }
 
-      if (state.priority) {
+      // A view that supplies a priority owns the chip, so an intentional clear
+      // (`null`) overrides the view's priority in additionalFields. Without
+      // one, null means "no choice" and additionalFields stands (#11976).
+      if (this.viewPrefill()?.fields.priority !== undefined) {
+        taskData.priority = state.priority ?? null;
+      } else if (state.priority) {
         taskData.priority = state.priority;
       }
 
@@ -1136,6 +1146,10 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
     this.stateService.resetAfterAdd();
     if (this._defaultTagIds.length > 0) {
       this.stateService.updateTagIds(this._defaultTagIds);
+    }
+    const viewPriority = this.viewPrefill()?.fields.priority;
+    if (viewPriority !== undefined) {
+      this.stateService.updatePriority(viewPriority);
     }
     // Reset parser state but don't reset project/date/estimate
     this._parserService.resetPreviousResult();
