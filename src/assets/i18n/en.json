@@ -1129,7 +1129,8 @@
         "DISABLED_HABITS": "Disabled habits",
         "NEXT_WEEK": "Next week",
         "PREV_WEEK": "Previous week",
-        "TODAY": "Today"
+        "TODAY": "Today",
+        "WEEKLY": "Weekly"
       },
       "S": {
         "GOAL_REACHED_1": "You reached your goal for today!",
@@ -3167,7 +3168,8 @@
       "OTHER": "{{date}}: {{taskCount}} tasks, {{timeSpent}}"
     },
     "LEGEND_LESS": "Less",
-    "LEGEND_MORE": "More"
+    "LEGEND_MORE": "More",
+    "NOT_SCHEDULED": "Not scheduled"
   },
   "MH": {
     "ADD_NEW_TASK": "Add new Task",

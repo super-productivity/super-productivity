@@ -33,6 +33,12 @@ import { LocaleDatePipe } from 'src/app/ui/pipes/locale-date.pipe';
 import { DateTimeFormatService } from 'src/app/core/date-time-format/date-time-format.service';
 import { DIALOG_AUTO_FOCUS_TYPING } from '../../../util/dialog-auto-focus';
 
+import { DateAdapter } from '@angular/material/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { HeatmapComponent, HeatmapData } from '../../../ui/heatmap/heatmap.component';
+import { SegmentedButtonGroupComponent } from '../../../ui/segmented-button-group/segmented-button-group.component';
+import { msToString } from '../../../ui/duration/ms-to-string.pipe';
+
 interface HabitDay {
   str: string;
   date: Date;
@@ -45,6 +51,8 @@ interface HabitDay {
   standalone: true,
   imports: [
     CommonModule,
+    HeatmapComponent,
+    SegmentedButtonGroupComponent,
     TranslatePipe,
     MatButtonModule,
     MatIconModule,
@@ -78,6 +86,85 @@ export class HabitTrackerComponent {
   dragDelayForTouch = dragDelayForTouch;
 
   dayOffset = signal(0);
+  readonly showHistory = signal(false);
+  readonly views = [
+    { id: 'weekly', labelKey: T.F.SIMPLE_COUNTER.HABIT_TRACKER.WEEKLY },
+    { id: 'history', labelKey: T.MH.HISTORY },
+  ];
+
+  private readonly _adapter = inject(DateAdapter);
+  private readonly _localeChange = toSignal(this._adapter.localeChanges);
+
+  readonly histories = computed(() => {
+    this._localeChange();
+    this._globalTrackingIntervalService.todayDateStr();
+    const today = this._dateService.getLogicalTodayDate();
+    const first = new Date(today.getFullYear(), today.getMonth() - 11, 1);
+    const leadingDays = (first.getDay() - this._adapter.getFirstDayOfWeek() + 7) % 7;
+    const months = this._adapter.getMonthNames('short');
+    const dates: HabitDay[] = [];
+    const monthLabels: string[] = [];
+    for (const cursor = first; cursor <= today; cursor.setDate(cursor.getDate() + 1)) {
+      const date = new Date(cursor);
+      const column = Math.floor((leadingDays + dates.length) / 7);
+      if (date.getDate() === 1) {
+        monthLabels[column] = months[date.getMonth()];
+      } else {
+        monthLabels[column] ??= '';
+      }
+      dates.push({ date, str: this._dateService.todayStr(date), dow: date.getDay() });
+    }
+    return this.simpleCounters().map((counter) => ({
+      id: counter.id,
+      title: counter.title,
+      data: { weeks: this._historyWeeks(counter, dates, leadingDays), monthLabels },
+    }));
+  });
+
+  private _historyWeeks(
+    counter: SimpleCounter,
+    dates: HabitDay[],
+    leadingDays: number,
+  ): HeatmapData['weeks'] {
+    const clean = this._avoidDayCleanChecks().get(counter.id);
+    const start = clean && getAvoidStartDayStr(counter.countOnDay);
+    const maxValue = Math.max(
+      0,
+      ...dates
+        .filter((day) => this.isDayEnabled(counter, day.dow))
+        .map((day) => this.getVal(counter, day.str)),
+    );
+    const weeks: HeatmapData['weeks'] = [{ days: Array(leadingDays).fill(null) }];
+    for (const { date, str, dow } of dates) {
+      if (weeks[weeks.length - 1].days.length === 7) {
+        weeks.push({ days: [] });
+      }
+      const value = this.getVal(counter, str);
+      const unscheduled =
+        !this.isDayEnabled(counter, dow) || (!!clean && (!start || str < start));
+      // Scale each habit by its highest visible scheduled-day value.
+      // Avoid days settle at day end.
+      let level = 0;
+      if (!unscheduled) {
+        if (clean) {
+          level = clean(str) ? 4 : 0;
+        } else if (value > 0) {
+          level = value >= maxValue ? 4 : Math.ceil((3 * value) / maxValue);
+        }
+      }
+      weeks[weeks.length - 1].days.push({
+        date,
+        dateStr: str,
+        level,
+        unscheduled,
+        valueLabel:
+          counter.type === SimpleCounterType.StopWatch
+            ? msToString(value, true, true) || '0s'
+            : String(value),
+      });
+    }
+    return weeks;
+  }
 
   private _avoidDayCleanChecks = computed(() => {
     const todayStr = this._globalTrackingIntervalService.todayDateStr();

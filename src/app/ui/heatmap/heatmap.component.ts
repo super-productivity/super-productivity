@@ -7,6 +7,9 @@ import {
   inject,
   input,
   viewChild,
+  viewChildren,
+  signal,
+  linkedSignal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { DateAdapter } from '@angular/material/core';
@@ -25,12 +28,19 @@ export interface DayData {
   level: number; // 0-4 for color intensity
 }
 
-export interface WeekData {
-  days: (DayData | null)[];
+type HeatmapDay =
+  | DayData
+  | (Pick<DayData, 'date' | 'dateStr' | 'level'> & {
+      valueLabel: string;
+      unscheduled: boolean;
+    });
+
+export interface WeekData<D extends HeatmapDay = DayData> {
+  days: (D | null)[];
 }
 
 export interface HeatmapData {
-  weeks: WeekData[];
+  weeks: WeekData<HeatmapDay>[];
   monthLabels: string[];
 }
 
@@ -51,6 +61,7 @@ export class HeatmapComponent {
   readonly T = T;
 
   readonly data = input.required<HeatmapData | null>();
+  readonly weeklyLabels = input(false);
   readonly label = input<string>('');
   readonly showLegend = input<boolean>(true);
   readonly scrollToEnd = input<boolean>(false);
@@ -58,11 +69,20 @@ export class HeatmapComponent {
   private readonly _scrollableContent =
     viewChild<ElementRef<HTMLElement>>('scrollableContent');
 
+  // A running stopwatch changes the values every second. Keep the user's scroll
+  // position and keyboard focus until the displayed range changes.
+  private readonly _lastWeek = computed(() =>
+    this.data()
+      ?.weeks.at(-1)
+      ?.days.map((day) => day?.dateStr)
+      .join(),
+  );
+
   constructor() {
     effect(() => {
-      const data = this.data();
+      const lastWeek = this._lastWeek();
       const scrollEl = this._scrollableContent()?.nativeElement;
-      if (data && scrollEl && this.scrollToEnd()) {
+      if (lastWeek && scrollEl && this.scrollToEnd()) {
         // Use setTimeout to ensure DOM is updated
         setTimeout(() => {
           scrollEl.scrollTo({ left: scrollEl.scrollWidth, behavior: 'instant' });
@@ -106,21 +126,79 @@ export class HeatmapComponent {
     return titles;
   });
 
-  getDayClass(day: DayData | null): string {
+  private readonly _cells = viewChildren<ElementRef<HTMLElement>>('cell');
+  private readonly _lastIndex = computed(() => {
+    const weeks = this.data()?.weeks ?? [];
+    const lastWeekStart = (weeks.length - 1) * 7;
+    return lastWeekStart + (weeks.at(-1)?.days.map(Boolean).lastIndexOf(true) ?? -1);
+  });
+  readonly activeIndex = linkedSignal(this._lastIndex);
+  readonly inspected = signal<HeatmapDay | null>(null);
+
+  readonly hovered = signal<{ title: string; top: number; position: number } | null>(
+    null,
+  );
+
+  showHover(
+    event: PointerEvent,
+    cell: HTMLElement,
+    container: HTMLElement,
+    title: string,
+  ): void {
+    if (!this.weeklyLabels() || event.pointerType === 'touch') return;
+    if (!title) {
+      this.hovered.set(null);
+      return;
+    }
+    const rect = cell.getBoundingClientRect();
+    const bounds = container.getBoundingClientRect();
+    // Align by the same fraction of the tooltip and the grid to stay inside either edge.
+    const center = (rect.left + rect.right) / 2;
+    this.hovered.set({
+      title,
+      top: rect.top - bounds.top,
+      position: ((center - bounds.left) / bounds.width) * 100,
+    });
+  }
+
+  moveFocus(event: KeyboardEvent, index: number): void {
+    const offsets: Record<string, number> = {
+      ArrowLeft: -7,
+      ArrowRight: 7,
+      ArrowUp: -1,
+      ArrowDown: 1,
+    };
+    const offset = offsets[event.key];
+    if (!offset) return;
+    event.preventDefault();
+    const next = index + offset;
+    if (this.data()?.weeks[Math.floor(next / 7)]?.days[next % 7]) {
+      this._cells()[next].nativeElement.focus();
+    }
+  }
+
+  getDayClass(day: HeatmapDay | null): string {
     if (!day) {
       return 'day empty';
     }
+    if ('unscheduled' in day && day.unscheduled) return 'day unscheduled';
     return `day level-${day.level}`;
   }
 
-  getDayTitle(day: DayData | null): string {
+  getDayTitle(day: HeatmapDay | null): string {
     if (!day) {
       return '';
     }
     return this._dayTitles().get(day.dateStr) ?? '';
   }
 
-  private _buildDayTitle(day: DayData, locale: string): string {
+  private _buildDayTitle(day: HeatmapDay, locale: string): string {
+    if ('valueLabel' in day) {
+      const status = day.unscheduled
+        ? ' · ' + this._translateService.instant(T.HEATMAP.NOT_SCHEDULED)
+        : '';
+      return `${safeFormatDate(day.date, 'mediumDate', locale)} · ${day.valueLabel}${status}`;
+    }
     const key = getPluralKey(
       this._translateService,
       this._translateStore,
