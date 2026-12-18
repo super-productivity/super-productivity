@@ -25,8 +25,17 @@ compose() {
     ${POSTGRES_IMAGE:+POSTGRES_IMAGE="$POSTGRES_IMAGE"} \
     ${CADDY_IMAGE:+CADDY_IMAGE="$CADDY_IMAGE"} \
     SUPERSYNC_HTTP_PORT="$HTTP_PORT" SUPERSYNC_HTTPS_PORT="$HTTPS_PORT" \
+    ${PLAINSPACE_IMAGE:+PLAINSPACE_IMAGE="$PLAINSPACE_IMAGE"} \
+    ${with_plainspace:+COMPOSE_PROFILES=plainspace PLAINSPACE_DOMAIN="$PLAINSPACE_DOMAIN"} \
+    ${with_plainspace:+PLAINSPACE_SMTP_HOST=smtp.invalid PLAINSPACE_SMTP_FROM=noreply@example.com} \
     docker compose -p "$project" "$@")
 }
+
+# Set for the Plainspace phase; cleanup keeps it so `down -v` also removes the
+# profile's containers and volumes. A public-looking name: Caddy's certificate
+# request for it fails in CI, which the phase does not depend on.
+with_plainspace=
+PLAINSPACE_DOMAIN=plainspace.example.com
 
 cleanup() {
   status=$?
@@ -36,6 +45,7 @@ cleanup() {
     compose logs --no-color >&2 || true
     echo "::endgroup::" >&2
   fi
+  with_plainspace=1
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   rm -rf "$work_dir"
   exit "$status"
@@ -48,13 +58,13 @@ fail() {
 }
 
 wait_healthy() {
-  local id
-  id="$(compose ps -q supersync)"
+  local service="${1:-supersync}" id
+  id="$(compose ps -q "$service")"
   for _ in $(seq 1 60); do
     [ "$(docker inspect -f '{{.State.Health.Status}}' "$id" 2>/dev/null)" = healthy ] && return 0
     sleep 3
   done
-  fail "supersync did not become healthy"
+  fail "$service did not become healthy"
 }
 
 ca_file="$work_dir/ca.crt"
@@ -166,6 +176,46 @@ compose up -d --quiet-pull
 wait_healthy
 check_health
 [ "$(fingerprint)" = "$first" ] || fail "secrets changed across down/up"
+
+echo "==> Plainspace profile"
+with_plainspace=1
+compose up -d --quiet-pull
+# The new PLAINSPACE_URL recreates supersync, so wait for both.
+wait_healthy supersync
+wait_healthy plainspace
+server_info="$(curl -fsS --cacert "$ca_file" --noproxy '*' "https://localhost:$HTTPS_PORT/api/server-info")" ||
+  fail "GET /api/server-info failed"
+[ "$server_info" = "{\"plainspaceUrl\":\"https://$PLAINSPACE_DOMAIN\"}" ] ||
+  fail "unexpected server-info: $server_info"
+compose exec -T caddy wget -qO- http://plainspace:3000/health >/dev/null ||
+  fail "Caddy cannot reach Plainspace"
+# Keys reach the process only, never the container config.
+if docker inspect -f '{{json .Config.Env}}' "$(compose ps -q plainspace)" |
+  grep -qE 'EMAIL_ENC_KEY|VAPID_PRIVATE_KEY|DATABASE_URL'; then
+  fail "a Plainspace secret is in the container config"
+fi
+compose exec -T plainspace sh -c 'test ! -r /run/plainspace-secrets/email-enc-key' ||
+  fail "the app user can read the master keys"
+ps_keys() {
+  compose exec -T plainspace sh -c 'cat /run/plainspace-secrets/app/* | sha256sum' | cut -d' ' -f1
+}
+ps_first="$(ps_keys)"
+compose down >/dev/null
+compose up -d --quiet-pull
+wait_healthy plainspace
+[ "$(ps_keys)" = "$ps_first" ] || fail "Plainspace keys changed across down/up"
+
+echo "==> Lost plainspace-secrets volume with an initialized database"
+compose down >/dev/null
+docker volume rm "${project}_plainspace-secrets" >/dev/null
+if compose up -d --quiet-pull >/dev/null 2>&1; then
+  fail "Plainspace started although its keys were lost"
+fi
+ps_secrets_logs="$(compose logs plainspace-secrets 2>&1)"
+grep -q 'Restore the plainspace-secrets volume' <<<"$ps_secrets_logs" ||
+  fail "plainspace-secrets did not explain the lost keys"
+compose down >/dev/null
+with_plainspace=
 
 echo "==> Lost db-secrets volume with an initialized database"
 compose down >/dev/null
