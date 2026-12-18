@@ -102,7 +102,10 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   openDay = output<string>();
   daysToShow = input<string[]>([]);
   workStartEnd = input<{ workStartRow: number; workEndRow: number } | null>(null);
-  currentTimeRow = input<number | null>(null);
+  // Rounded, the current time is row 0 until 00:02:30, which is not a grid row.
+  currentTimeRow = input<number | null, number | null>(null, {
+    transform: (row) => (row === null ? null : Math.max(1, row)),
+  });
   todayDateStr = input<string | undefined>(undefined);
   deadlineTasksByDay = input<Record<string, TaskCopy[]> | null>(null);
   isCtrlPressed = signal<boolean>(false);

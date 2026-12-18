@@ -107,27 +107,23 @@
 
   <!-- Grid Cols -->
   @for (day of daysToShow(); track $index) {
-    <div
-      class="col"
-      [attr.data-day]="day"
-      style="grid-column: {{ $index + 2 }}; grid-row: 1 / span {{
-        ($index === 0 && currentTimeRow() !== null
-          ? currentTimeRow()!
-          : endOfDayColRowStart()) - 1
-      }}"
-    ></div>
+    @let splitRow =
+      $index === 0 && currentTimeRow() !== null
+        ? currentTimeRow()!
+        : endOfDayColRowStart();
+    <!-- A split at the first row leaves nothing above it, and an empty segment is an invalid grid-row -->
+    @if (splitRow > 1) {
+      <div
+        class="col"
+        [attr.data-day]="day"
+        style="grid-column: {{ $index + 2 }}; grid-row: 1 / span {{ splitRow - 1 }}"
+      ></div>
+    }
     <div
       class="col end-of-day"
       [attr.data-day]="day"
-      style="grid-column: {{ $index + 2 }}; grid-row: {{
-        $index === 0 && currentTimeRow() !== null
-          ? currentTimeRow()!
-          : endOfDayColRowStart()
-      }} / span {{
-        totalRows -
-          ($index === 0 && currentTimeRow() !== null
-            ? currentTimeRow()!
-            : endOfDayColRowStart())
+      style="grid-column: {{ $index + 2 }}; grid-row: {{ splitRow }} / span {{
+        totalRows - splitRow
       }}"
     ></div>
   }

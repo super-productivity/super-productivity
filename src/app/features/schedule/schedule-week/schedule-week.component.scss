@@ -102,7 +102,6 @@
 
   // State-based styles using host classes
   &.isCtrlKeyPressed {
-    .current-time,
     .work-start,
     .work-end,
     schedule-event,
@@ -123,7 +122,6 @@
   // When dragging without shift key, disable pointer events on schedule-events
   // This prevents dropping tasks on other events (forces time-based scheduling)
   &.is-dragging:not(.isShiftKeyPressed) {
-    .current-time,
     .work-start,
     .work-end,
     schedule-event,
@@ -429,6 +427,8 @@ schedule-tray {
 }
 
 .current-time {
+  // A click on the row the line is drawn in belongs to the column below it.
+  pointer-events: none;
   border-top: 2px solid var(--c-accent);
   position: relative;
   top: calc(50% - 1px);
