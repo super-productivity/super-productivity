@@ -9,7 +9,8 @@
 // gets an Entra tenant.
 //
 // Usage: npm run release:ms-store -- [vX.Y.Z] [--submit]
-//   vX.Y.Z    defaults to the newest non-prerelease GitHub release (drafts included)
+//   vX.Y.Z    defaults to the newest published non-prerelease GitHub release;
+//             pass it explicitly to upload a release whose GitHub draft is unpublished
 //   --submit  also clicks "Submit for certification"; without it the script
 //             stops at the finished draft so you can review it first
 //
@@ -20,7 +21,6 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { expect } = require('@playwright/test');
 const { chromium } = require('playwright');
 const { buildMsStoreReleaseNotes } = require('./ms-store-release-notes');
 
@@ -35,19 +35,42 @@ const MINUTE = 60_000;
 
 const gh = (args) => execFileSync('gh', args, { encoding: 'utf8' }).trim();
 
-const resolveTag = (argTag) => {
-  if (argTag) {
-    return argTag;
-  }
-  const releases = JSON.parse(
-    gh(['release', 'list', '--limit', '10', '--json', 'tagName,isPrerelease']),
-  );
+/**
+ * Picks the tag of the newest non-prerelease from `gh release list` output
+ * (newest first). Refuses a draft rather than skipping it: skipping would
+ * silently pick the previous, already-uploaded version.
+ * @param {{ tagName: string, isPrerelease: boolean, isDraft: boolean }[]} releases
+ * @returns {string}
+ */
+const pickLatestTag = (releases) => {
   const latest = releases.find((r) => !r.isPrerelease);
   if (!latest) {
     throw new Error('No non-prerelease GitHub release found; pass a tag.');
   }
+  if (latest.isDraft) {
+    throw new Error(
+      `${latest.tagName} is still a draft on GitHub; publish it or pass the tag explicitly.`,
+    );
+  }
   return latest.tagName;
 };
+
+const resolveTag = (argTag) =>
+  argTag ||
+  normalizeTag(
+    pickLatestTag(
+      JSON.parse(
+        gh([
+          'release',
+          'list',
+          '--limit',
+          '10',
+          '--json',
+          'tagName,isPrerelease,isDraft',
+        ]),
+      ),
+    ),
+  );
 
 // Downloads the WinStoreRelease artifact built for the tag by the release workflow.
 const downloadAppx = (tag) => {
@@ -80,6 +103,16 @@ const downloadAppx = (tag) => {
   return path.join(dir, appx);
 };
 
+// "20.4.0" → "v20.4.0". Prerelease tags are rejected: they have no four-part
+// appx version to wait for in Partner Center.
+const normalizeTag = (raw) => {
+  const tag = `v${raw.replace(/^v/, '')}`;
+  if (!/^v\d+\.\d+\.\d+$/.test(tag)) {
+    throw new Error(`Expected a release tag like v20.4.0, got ${raw}.`);
+  }
+  return tag;
+};
+
 /**
  * Parses CLI args: an optional release tag ("v20.4.0" or "20.4.0") and --submit.
  * @param {string[]} argv
@@ -93,12 +126,10 @@ const parseArgs = (argv) => {
       `Unexpected arguments: ${[...unknown, ...positional.slice(1)].join(' ')}`,
     );
   }
-  const tag = positional[0] && `v${positional[0].replace(/^v/, '')}`;
-  // Prerelease tags have no four-part appx version to wait for in Partner Center.
-  if (tag && !/^v\d+\.\d+\.\d+$/.test(tag)) {
-    throw new Error(`Expected a release tag like v20.4.0, got ${positional[0]}.`);
-  }
-  return { tag, shouldSubmit: argv.includes('--submit') };
+  return {
+    tag: positional[0] && normalizeTag(positional[0]),
+    shouldSubmit: argv.includes('--submit'),
+  };
 };
 
 // Partner Center shows the four-part appx version, e.g. "v20.4.0.0". Bounded on
@@ -138,7 +169,8 @@ const ensureDraft = async (page) => {
 };
 
 const openModule = (page, name) =>
-  page.locator('.module-name', { hasText: new RegExp(`^${name}$`) }).click();
+  // hasText matches raw textContent, so allow template whitespace around the label.
+  page.locator('.module-name', { hasText: new RegExp(`^\\s*${name}\\s*$`) }).click();
 
 // Partner Center's Save normally returns to the overview; if it stays (e.g. a
 // validation error), fail naming the step instead of continuing on stale state.
@@ -151,45 +183,47 @@ const saveAndReturn = async (page, saveButton, step) => {
   });
 };
 
-const REMOVE = '[data-l10n-key="app_package_action_remove"]';
-
-// One component per package (observed 2026-12); a package marked for removal
-// stays listed but loses its Remove button until Save.
+// One component per package (observed 2026-12). Older packages are kept: the
+// Store serves each device the highest compatible version, and an old one may
+// still be the only package for some architecture or OS version.
 const packages = (page) => page.locator('app-package-details-submission');
 
-// Removes every package whose version differs from the new one, waiting for
-// each removal to land before the next. Bounded so an unexpected confirm
-// dialog fails loudly instead of looping.
-const removeOldPackages = async (page, versionPattern) => {
-  const old = packages(page)
-    .filter({ has: page.locator(REMOVE) })
-    .filter({ hasNotText: versionPattern });
-  for (let attempt = 0; attempt < 10; attempt++) {
-    const count = await old.count();
-    if (count === 0) {
-      return;
-    }
-    await old.first().locator(REMOVE).click();
-    await expect(old).toHaveCount(count - 1, { timeout: 30_000 });
-  }
-  throw new Error(
-    'Old packages are still listed after 10 removals; check the Packages page.',
+// Waits for the new version's row, logging every minute so a rejected upload
+// (shown in the window, not detectable here) does not look like a hang.
+const waitForUpload = async (row) => {
+  const timer = setInterval(
+    () =>
+      console.log(
+        'Still processing… if the window shows an upload error, stop with Ctrl+C.',
+      ),
+    MINUTE,
   );
+  try {
+    await row.waitFor({ timeout: 30 * MINUTE });
+  } finally {
+    clearInterval(timer);
+  }
 };
 
 const uploadPackage = async (page, appxPath, versionPattern) => {
   await openModule(page, 'Packages');
   const input = page.locator('input[type=file][name=fileuploader]');
   await input.waitFor({ state: 'attached' });
+  // Let the package list render before counting, so a re-run does not miss
+  // its earlier upload. An update draft normally lists the previous package;
+  // none showing within the wait means the draft really has no packages.
+  await packages(page)
+    .first()
+    .waitFor({ timeout: 30_000 })
+    .catch(() => console.log('No packages listed yet; uploading.'));
   const uploaded = packages(page).filter({ hasText: versionPattern });
   // A re-run on the same draft finds the package already there; uploading the
   // same version again would be rejected as a duplicate.
   if ((await uploaded.count()) === 0) {
     await input.setInputFiles(appxPath);
     console.log(`Uploading ${path.basename(appxPath)}; this takes a few minutes…`);
-    await uploaded.first().waitFor({ timeout: 30 * MINUTE });
+    await waitForUpload(uploaded.first());
   }
-  await removeOldPackages(page, versionPattern);
   await saveAndReturn(
     page,
     page.getByRole('button', { name: 'Save', exact: true }),
@@ -265,4 +299,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { parseArgs, toVersionPattern };
+module.exports = { parseArgs, pickLatestTag, toVersionPattern };

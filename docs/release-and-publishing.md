@@ -164,13 +164,15 @@ Re-dispatching rebuilds and overwrites that tag.
 The Microsoft Store upload runs locally, because the Store submission API needs a
 Microsoft Entra tenant the developer account does not have. After the
 `WinStoreRelease` artifact exists, run `npm run release:ms-store -- vX.Y.Z`
-(once per machine first: `npx playwright install chromium`). It
-opens Partner Center in a browser (sign in on the first run), starts or continues
-a draft update, uploads the `.appx`, removes older packages, and fills "What's
-new" from the GitHub release body (Windows-relevant lines, max 1500 characters).
-It stops at the finished draft for review; add `--submit` to also submit it for
-certification. The script drives the Partner Center UI, so a Partner Center
-redesign can break it; it then fails with a Playwright timeout naming the step.
+(once per machine first: `npx playwright install chromium`). It opens Partner
+Center in a browser (sign in on the first run), starts or continues a draft
+update, uploads the `.appx` and fills "What's new" from the GitHub release body
+(Windows-relevant lines, max 1500 characters). Older packages stay; Partner
+Center then warns that they are redundant and offers to remove them, which you
+can accept while reviewing. It stops at the finished draft for review; add
+`--submit` to also submit it for certification. The script drives the Partner
+Center UI, so a Partner Center redesign can break it; it then fails with a
+Playwright timeout naming the step.
 
 ## Continuous channels
 

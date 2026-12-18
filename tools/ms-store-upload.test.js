@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { parseArgs, toVersionPattern } = require('./ms-store-upload');
+const { parseArgs, pickLatestTag, toVersionPattern } = require('./ms-store-upload');
 
 test('normalises a tag without "v" and reads --submit', () => {
   assert.deepEqual(parseArgs(['20.4.0', '--submit']), {
@@ -23,4 +23,14 @@ test('matches only the exact four-part package version', () => {
   assert.ok(pattern.test('Version v2.4.0.0 Architecture X64'));
   assert.ok(!pattern.test('Version v12.4.0.0'));
   assert.ok(!pattern.test('Version v2.4.0.01'));
+});
+
+test('picks the newest published release and refuses an unpublished draft', () => {
+  const published = { tagName: 'v20.3.2', isPrerelease: false, isDraft: false };
+  const rc = { tagName: 'v20.4.0-rc.1', isPrerelease: true, isDraft: false };
+  const draft = { tagName: 'v20.4.0', isPrerelease: false, isDraft: true };
+
+  assert.equal(pickLatestTag([rc, published]), 'v20.3.2');
+  assert.throws(() => pickLatestTag([draft, published]), /v20\.4\.0 is still a draft/);
+  assert.throws(() => pickLatestTag([rc]), /No non-prerelease/);
 });
