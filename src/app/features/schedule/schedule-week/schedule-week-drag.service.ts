@@ -547,7 +547,6 @@ export class ScheduleWeekDragService {
     this._isScheduleUnderPointer = false;
   }
 
-  /** The last move was over something else than the schedule, as a panel. */
   private _isPointerOffSchedule(): boolean {
     return !!this._lastPointerPosition && !this._isScheduleUnderPointer;
   }
