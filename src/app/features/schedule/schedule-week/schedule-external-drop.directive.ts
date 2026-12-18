@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { DragDropRegistry } from '@angular/cdk/drag-drop';
 import { getPointerPosition } from '../../../util/get-pointer-position';
+import { getTimeLeftForTask } from '../../../util/get-time-left-for-task';
 import { TaskWithSubTasks } from '../../tasks/task.model';
 import { SVEType } from '../schedule.const';
 import { ScheduleEvent } from '../schedule.model';
@@ -127,13 +128,12 @@ export class ScheduleExternalDropDirective {
   }
 }
 
-const toScheduleEvent = (task: TaskWithSubTasks): ScheduleEvent => ({
+// As long as the block the task gets on the schedule (getScheduledTaskInterval).
+export const toScheduleEvent = (task: TaskWithSubTasks): ScheduleEvent => ({
   id: task.id,
   type: SVEType.Task,
   style: '',
   startHours: 0,
-  timeLeftInHours: task.timeEstimate
-    ? task.timeEstimate / HOUR_IN_MS
-    : DEFAULT_DURATION_IN_HOURS,
+  timeLeftInHours: getTimeLeftForTask(task) / HOUR_IN_MS || DEFAULT_DURATION_IN_HOURS,
   data: task,
 });
