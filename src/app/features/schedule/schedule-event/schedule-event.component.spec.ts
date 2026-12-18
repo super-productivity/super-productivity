@@ -512,6 +512,21 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         expectSavedEstimate(store, 75 + 30);
       });
 
+      it('should leave an overrun task alone when its block is dragged shorter', () => {
+        const store = resizeBy(() => -10, makeOverrunTaskEvent());
+        expect(store.dispatch).not.toHaveBeenCalled();
+      });
+
+      it('should count time left the grid floors below one row as no row', () => {
+        // 2m45s left: whole minutes make 2, which rounds to no row
+        const event = {
+          ...makeOverrunTaskEvent(SVEType.Task, { timeSpent: 57.25 * 60000 }),
+          timeLeftInHours: 2 / 60,
+        };
+        const store = resizeBy((startHeight) => 54 - startHeight, event);
+        expectSavedEstimate(store, 57.25 + 30);
+      });
+
       it('should move the booked end of the tracked task the dropped length past the block start', () => {
         currentTaskId = 'task-1';
         // booked two hours ago, so its end passed: the block starts there with no time left
