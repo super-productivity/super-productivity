@@ -493,6 +493,8 @@ export class MentionDirective implements OnChanges {
     // update the search list
     if (this.searchList) {
       this.searchList.items = matches;
+      // a highlight past the end of a narrowed list would leave Enter with nothing to insert
+      this.searchList.activeIndex = 0;
       this.searchList.hidden = matches.length == 0;
       this.listShownChange.emit(matches.length > 0);
     }
