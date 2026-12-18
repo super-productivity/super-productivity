@@ -149,7 +149,7 @@ describe('RepeatCfgContextMenuComponent', () => {
     clickMenuItem('edit G.EDIT');
     flush();
     expect(matDialog.open).toHaveBeenCalledOnceWith(DialogEditTaskRepeatCfgComponent, {
-      restoreFocus: true,
+      restoreFocus: false,
       data: {
         repeatCfg: fixture.componentInstance.repeatCfg,
         targetDate: '2026-12-20',

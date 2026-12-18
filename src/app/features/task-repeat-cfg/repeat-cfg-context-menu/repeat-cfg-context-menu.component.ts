@@ -50,7 +50,8 @@ export class RepeatCfgContextMenuComponent {
 
   edit(): void {
     this._matDialog.open(DialogEditTaskRepeatCfgComponent, {
-      restoreFocus: true,
+      // as the rows' own click: the menu item that had focus is gone by close
+      restoreFocus: false,
       data: { repeatCfg: this.repeatCfg(), targetDate: this.targetDate() },
     });
   }

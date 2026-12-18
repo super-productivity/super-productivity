@@ -2,7 +2,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  ElementRef,
   inject,
   input,
 } from '@angular/core';
@@ -34,7 +33,6 @@ import { RepeatCfgContextMenuComponent } from '../../task-repeat-cfg/repeat-cfg-
 export class PlannerRepeatProjectionComponent {
   private _matDialog = inject(MatDialog);
   private _dateService = inject(DateService);
-  readonly hostEl: HTMLElement = inject(ElementRef).nativeElement;
 
   repeatCfg = input.required<TaskRepeatCfg>();
   overWriteTimeEstimate = input(0);

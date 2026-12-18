@@ -2,7 +2,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  ElementRef,
   HostBinding,
   inject,
   input,
@@ -37,7 +36,6 @@ export class RepeatCfgPreviewComponent {
   private _translateService = inject(TranslateService);
   private _dateTimeFormatService = inject(DateTimeFormatService);
   private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
-  readonly hostEl: HTMLElement = inject(ElementRef).nativeElement;
 
   repeatCfg = input.required<TaskRepeatCfg>();
 
