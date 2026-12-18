@@ -353,11 +353,10 @@
                         {{ T.WW.NO_PLANNED_TASKS | translate }}
                       }
                     </h2>
+                    @if (hint) {
+                      <p>{{ hint | translate }}</p>
+                    }
                   </div>
-
-                  @if (hint) {
-                    <p class="empty-state-hint">{{ hint | translate }}</p>
-                  }
 
                   @if (!overdueTasks().length) {
                     <div class="btn-wrapper">
