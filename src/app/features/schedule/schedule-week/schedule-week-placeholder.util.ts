@@ -55,7 +55,9 @@ export const calculatePlaceholderForGridMove = (
     targetRow = mobileRowGroup * 3;
     targetRow -= 1;
   }
-  const row = targetRow + targetColRowOffset;
+  // The block sits one row above the pointer; in a day's first rows that would
+  // be row 0 or less, which is no time of the day, so keep it in row 1 (00:00).
+  const row = Math.max(1, targetRow + targetColRowOffset);
   const hours = Math.floor((row - 1) / FH);
   const minutes = Math.floor(((row - 1) % FH) * (60 / FH));
   const time = `${hours}:${minutes.toString().padStart(2, '0')}`;
