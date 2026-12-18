@@ -73,6 +73,10 @@ test.describe('Schedule: the current-time row in today’s column', () => {
       'data-day',
       '2026-06-15',
     );
+    // Every day keeps both column segments, also when today's split is at the top.
+    await expect(
+      page.locator(`${DAY} .col:not(.end-of-day)[data-day="2026-06-15"]`),
+    ).toHaveCount(1);
     const placeholder = page.locator(`${DAY} create-task-placeholder`);
 
     // The 00:30 row, below the current-time line.
