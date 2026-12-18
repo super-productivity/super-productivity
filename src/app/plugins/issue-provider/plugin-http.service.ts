@@ -24,8 +24,8 @@ const MAX_TIMEOUT = 120000;
  * including `PATCH`, keep using the normal `HttpClient` path (it handles JSON +
  * works on every platform).
  *
- * Scoped to the verbs the CalDAV calendar plugin actually uses (discovery +
- * event query). Entries MUST stay within the set the native `WebDavHttp` plugin
+ * Scoped to the verbs the CalDAV plugins (events and todos) actually use
+ * (discovery + query). Entries MUST stay within the set the native `WebDavHttp` plugin
  * implements (e.g. it rejects `MKCALENDAR`). See issues #8558 and #8579.
  */
 const NATIVE_HTTP_METHODS = new Set(['PROPFIND', 'REPORT']);
@@ -241,8 +241,8 @@ export class PluginHttpService {
    * plugin status checks (e.g. 404 on delete, 429/503 retry) behave identically.
    *
    * Note: `options.timeout` is not honored here — the native executor uses its
-   * own fixed timeout (~30s). Acceptable for the current CalDAV callers, which
-   * set no custom timeout.
+   * own fixed timeout (~30s). The CalDAV todos plugin asks 120 s for its REPORTs,
+   * so a very large calendar on a slow server can still time out on mobile.
    */
   private async _requestViaNativeHttp<T>(
     method: string,
@@ -407,14 +407,15 @@ export class PluginHttpService {
   }
 
   private _validateUrl(url: string, allowPrivateNetwork: boolean): void {
+    // Omit URLs, schemes, and private hosts from errors — log history is exportable.
     let parsed: URL;
     try {
       parsed = new URL(url);
     } catch {
-      throw new Error(`[PluginHttp] Invalid URL: ${url}`);
+      throw new Error('[PluginHttp] Invalid URL');
     }
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      throw new Error(`[PluginHttp] Unsupported URL scheme: ${parsed.protocol}`);
+      throw new Error('[PluginHttp] Unsupported URL scheme');
     }
     // Strip brackets from IPv6 addresses (URL.hostname may include them)
     const hostname = parsed.hostname.replace(/^\[|\]$/g, '');
@@ -429,7 +430,7 @@ export class PluginHttpService {
     if (!allowPrivateNetwork) {
       if (BLOCKED_HOSTNAMES.has(hostname) || isPrivateIp(hostname)) {
         throw new Error(
-          `[PluginHttp] Requests to private/local networks are not allowed: ${hostname}`,
+          '[PluginHttp] Requests to private/local networks are not allowed',
         );
       }
     }

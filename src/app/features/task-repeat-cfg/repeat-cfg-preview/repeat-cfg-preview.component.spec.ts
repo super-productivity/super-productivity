@@ -7,6 +7,7 @@ import { DateTimeFormatService } from '../../../core/date-time-format/date-time-
 import { DEFAULT_TASK_REPEAT_CFG, TaskRepeatCfg } from '../task-repeat-cfg.model';
 import { RepeatCfgPreviewComponent } from './repeat-cfg-preview.component';
 import { TagListComponent } from '../../tag/tag-list/tag-list.component';
+import { RepeatCfgContextMenuComponent } from '../repeat-cfg-context-menu/repeat-cfg-context-menu.component';
 
 describe('RepeatCfgPreviewComponent next tooltip', () => {
   const dailyCfg = (deletedInstanceDates: string[]): TaskRepeatCfg => ({
@@ -39,7 +40,10 @@ describe('RepeatCfgPreviewComponent next tooltip', () => {
         },
         {
           provide: DateTimeFormatService,
-          useValue: { currentLocale: (): string => 'en-US' },
+          useValue: {
+            currentLocale: (): string => 'en-US',
+            monthDayLocale: (): string => 'en-US',
+          },
         },
       ],
     }).overrideComponent(RepeatCfgPreviewComponent, { set: { template: '' } });
@@ -63,6 +67,12 @@ class TagListStubComponent {
   readonly task = input<unknown>();
 }
 
+@Component({ selector: 'repeat-cfg-context-menu', template: '' })
+class RepeatCfgContextMenuStubComponent {
+  readonly repeatCfg = input<unknown>();
+  readonly triggerEl = input<unknown>();
+}
+
 describe('RepeatCfgPreviewComponent touch scrolling (#11100)', () => {
   it('does not block panning when a swipe starts on the row', () => {
     TestBed.configureTestingModule({
@@ -77,6 +87,7 @@ describe('RepeatCfgPreviewComponent touch scrolling (#11100)', () => {
           provide: DateTimeFormatService,
           useValue: {
             currentLocale: (): string => 'en-US',
+            monthDayLocale: (): string => 'en-US',
             textLocale: (): string => 'en-US',
           },
         },
@@ -87,8 +98,8 @@ describe('RepeatCfgPreviewComponent touch scrolling (#11100)', () => {
         },
       ],
     }).overrideComponent(RepeatCfgPreviewComponent, {
-      remove: { imports: [TagListComponent] },
-      add: { imports: [TagListStubComponent] },
+      remove: { imports: [TagListComponent, RepeatCfgContextMenuComponent] },
+      add: { imports: [TagListStubComponent, RepeatCfgContextMenuStubComponent] },
     });
     const fixture = TestBed.createComponent(RepeatCfgPreviewComponent);
     fixture.componentRef.setInput('repeatCfg', {

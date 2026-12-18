@@ -83,9 +83,7 @@ export class TagService {
   }
 
   updateTag(id: string, changes: Partial<Tag>, isSkipSnack?: boolean): void {
-    this._store$.dispatch(
-      updateTag({ tag: { id, changes }, ...(isSkipSnack ? { isSkipSnack } : {}) }),
-    );
+    this._store$.dispatch(updateTag({ tag: { id, changes }, isSkipSnack }));
   }
 
   createTagObject(tag: Partial<Tag>): Tag {

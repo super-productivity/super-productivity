@@ -127,13 +127,23 @@ describe('PluginService loadPluginFromZip iframe-only plugins', () => {
         { provide: PluginRunner, useValue: pluginRunner },
         { provide: PluginHooksService, useValue: pluginHooks },
         { provide: PluginSecurityService, useValue: pluginSecurity },
-        { provide: GlobalThemeService, useValue: { darkMode: () => 'light' } },
+        {
+          provide: GlobalThemeService,
+          useValue: { darkMode: () => 'light', isDarkTheme: () => false },
+        },
         { provide: PluginMetaPersistenceService, useValue: pluginMetaPersistence },
         { provide: PluginUserPersistenceService, useValue: {} },
         { provide: PluginCacheService, useValue: pluginCache },
         { provide: MatDialog, useValue: {} },
-        { provide: PluginCleanupService, useValue: {} },
-        { provide: PluginLoaderService, useValue: {} },
+        // ngOnDestroy runs on TestBed teardown and calls these
+        {
+          provide: PluginCleanupService,
+          useValue: jasmine.createSpyObj('PluginCleanupService', ['cleanupAll']),
+        },
+        {
+          provide: PluginLoaderService,
+          useValue: jasmine.createSpyObj('PluginLoaderService', ['clearAllCaches']),
+        },
         {
           provide: PluginBridgeService,
           useValue: jasmine.createSpyObj<PluginBridgeService>('PluginBridgeService', [

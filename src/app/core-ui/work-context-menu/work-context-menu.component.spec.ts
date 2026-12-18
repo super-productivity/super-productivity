@@ -13,7 +13,7 @@ import { SnackService } from '../../core/snack/snack.service';
 import { WorkContextMarkdownService } from '../../features/work-context/work-context-markdown.service';
 import { ShareService } from '../../core/share/share.service';
 import { Store } from '@ngrx/store';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { WorkContextType } from '../../features/work-context/work-context.model';
 import { DialogCompleteResolveTasksComponent } from '../../features/project/dialog-complete-resolve-tasks/dialog-complete-resolve-tasks.component';
 import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.component';
@@ -21,6 +21,7 @@ import { DialogPromptComponent } from '../../ui/dialog-prompt/dialog-prompt.comp
 import { DateService } from '../../core/date/date.service';
 import { DialogProjectCompleteComponent } from '../../features/project/dialog-project-complete/dialog-project-complete.component';
 import { PlainspaceShareService } from '../../features/issue/providers/plainspace/plainspace-share.service';
+import { WorkContextAppearanceService } from '../../features/work-context/work-context-appearance/work-context-appearance.service';
 
 @Component({
   standalone: true,
@@ -50,6 +51,7 @@ describe('WorkContextMenuComponent', () => {
   let mockWorkContextService: { activeWorkContextId: string | undefined };
   let mockMatDialog: jasmine.SpyObj<MatDialog>;
   let mockPlainspaceShareService: jasmine.SpyObj<PlainspaceShareService>;
+  let mockAppearanceService: jasmine.SpyObj<WorkContextAppearanceService>;
   let resolveResult$: any;
   let confirmResult$: any;
   let promptResult$: any;
@@ -144,9 +146,15 @@ describe('WorkContextMenuComponent', () => {
       return { afterClosed: () => of(undefined) } as MatDialogRef<unknown>;
     });
 
+    mockAppearanceService = jasmine.createSpyObj<WorkContextAppearanceService>(
+      'WorkContextAppearanceService',
+      { open: Promise.resolve() },
+    );
+
     TestBed.configureTestingModule({
-      imports: [HostComponent, NoopAnimationsModule, TranslateModule.forRoot()],
+      imports: [HostComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideRouter([]),
         { provide: ProjectService, useValue: mockProjectService },
         { provide: WorkContextService, useValue: mockWorkContextService },
@@ -156,6 +164,7 @@ describe('WorkContextMenuComponent', () => {
         { provide: WorkContextMarkdownService, useValue: {} },
         { provide: ShareService, useValue: mockShareService },
         { provide: Store, useValue: mockStore },
+        { provide: WorkContextAppearanceService, useValue: mockAppearanceService },
         {
           provide: PlainspaceShareService,
           useValue: mockPlainspaceShareService,
@@ -355,6 +364,17 @@ describe('WorkContextMenuComponent', () => {
       confirmResult$ = of(false);
       await component.completeProject();
       expect(mockProjectService.complete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('openAppearance()', () => {
+    it('opens the picker for this project', async () => {
+      await component.openAppearance();
+
+      expect(mockAppearanceService.open).toHaveBeenCalledOnceWith({
+        contextId: 'project-123',
+        isProject: true,
+      });
     });
   });
 

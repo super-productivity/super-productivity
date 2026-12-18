@@ -94,19 +94,31 @@ const restart = async (page: Page, server: FakePlainspace): Promise<void> => {
   await waitForPollAfter(page, server, before);
 };
 
+const planForToday = async (page: Page): Promise<void> => {
+  const row = taskRow(page, 'Buy tent');
+  await row.focus();
+  await row.press('Shift+T');
+};
+
 /**
- * After a handoff the task is no longer mine: it says so, offers no further
- * handoff, and a local edit is not pushed. Reassigned back, it syncs again.
+ * From Today the retained copy still shows its sync state, offers no further
+ * handoff, and keeps local edits. The edits sync once the task is assigned back.
  */
 const expectNoLongerMineThenBack = async (
   page: Page,
   server: FakePlainspace,
 ): Promise<void> => {
+  await page.getByRole('menuitem', { name: 'Today', exact: true }).click();
+  await expect(
+    page.locator('tag-task-page task').filter({ hasText: 'Buy tent' }),
+  ).toBeVisible();
+  // The old project row animates out as Today renders the retained copy.
+  await expect(taskRow(page, 'Buy tent')).toHaveCount(1);
   await openDetail(page, 'Buy tent');
   await expect(notInList(page)).toBeVisible();
 
   await openContextMenu(page, 'Buy tent');
-  await expect(menuItem(page, 'Release to Space')).toHaveCount(0);
+  await expect(menuItem(page, 'Assign to…')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   const patchesBefore = server.patches.length;
@@ -117,6 +129,8 @@ const expectNoLongerMineThenBack = async (
 
   // Someone gives it back in Plainspace: the next poll lists it again, and
   // the rename made meanwhile is pushed.
+  server.teammateAssignments.delete(TASK_ID);
+  server.claimableIds.delete(TASK_ID);
   server.assignedIds.add(TASK_ID);
   await restart(page, server);
   await expect
@@ -136,6 +150,7 @@ test.describe('Plainspace handoff (#8648)', () => {
   }) => {
     await workViewPage.waitForTaskList();
     const server = await setUp(page, projectPage);
+    await planForToday(page);
 
     await openContextMenu(page, 'Buy tent');
     await menuItem(page, 'Assign to…').click();
@@ -150,18 +165,22 @@ test.describe('Plainspace handoff (#8648)', () => {
     await expectNoLongerMineThenBack(page, server);
   });
 
-  test('release to the Space: the task is no longer mine, then syncs again when given back', async ({
+  test('make it available to claim: the task is no longer mine, then syncs again when given back', async ({
     page,
     workViewPage,
     projectPage,
   }) => {
     await workViewPage.waitForTaskList();
     const server = await setUp(page, projectPage);
+    await planForToday(page);
 
     await openContextMenu(page, 'Buy tent');
-    await menuItem(page, 'Release to Space').click();
+    await menuItem(page, 'Assign to…').click();
+    await menuItem(page, 'Make available to claim').click();
 
-    await expect(snack(page, 'Released to the Space in Plainspace.')).toBeVisible();
+    await expect(
+      snack(page, 'Task is now available to claim in Plainspace.'),
+    ).toBeVisible();
     expect(server.patches).toEqual([
       { id: TASK_ID, body: { assigneeId: null }, status: 200 },
     ]);
@@ -210,7 +229,8 @@ test.describe('Plainspace handoff (#8648)', () => {
     server.isPatchServerError = true;
 
     await openContextMenu(page, 'Buy a bigger tent');
-    await menuItem(page, 'Release to Space').click();
+    await menuItem(page, 'Assign to…').click();
+    await menuItem(page, 'Make available to claim').click();
 
     await expect(
       snack(page, 'Not handed off: your latest changes to this task'),
@@ -233,25 +253,14 @@ test.describe('Plainspace handoff (#8648)', () => {
     const server = await setUp(page, projectPage);
     server.isOldServer = true;
 
-    // No members endpoint: 404.
+    // No members endpoint: 404. Making the task available to claim sits in
+    // the same submenu, so it is never reached and nothing is PATCHed (the
+    // PATCH's own 422 is covered in plainspace-handoff.service.spec.ts).
     await openContextMenu(page, 'Buy tent');
     await menuItem(page, 'Assign to…').click();
-    const membersSnack = snack(page, 'Plainspace server too old to assign.');
-    await expect(membersSnack).toBeVisible();
-    expect(server.patches).toEqual([]);
-    // Error snacks stay 10s. Close this one, so only the 422's own snack can
-    // pass the check below (and two containers never match during the swap).
-    await membersSnack.locator('button.close').click();
-    await expect(membersSnack).toHaveCount(0);
-
-    // A PATCH with only assigneeId: 422.
-    await page.keyboard.press('Escape');
-    await openContextMenu(page, 'Buy tent');
-    await menuItem(page, 'Release to Space').click();
-    await expect
-      .poll(() => server.patches.map((p) => p.status), { timeout: 15000 })
-      .toEqual([422]);
     await expect(snack(page, 'Plainspace server too old to assign.')).toBeVisible();
+    await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(0);
+    expect(server.patches).toEqual([]);
 
     await openDetail(page, 'Buy tent');
     await expect(page.locator('issue-header')).toBeVisible();

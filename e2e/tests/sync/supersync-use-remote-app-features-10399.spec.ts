@@ -8,6 +8,7 @@ import {
   closeClient,
   createSimulatedClient,
   createTestUser,
+  getArchiveYoungTaskIds,
   getLocalOpLogSummary,
   getSuperSyncConfig,
   isFullStateOpType,
@@ -17,6 +18,7 @@ import {
   type SimulatedE2EClient,
 } from '../../utils/supersync-helpers';
 import { waitForAppReady } from '../../utils/waits';
+import { getStoreSummary } from '../../utils/audit-error-paths-helpers';
 
 /**
  * #10399: "use remote data" on SuperSync rebuilds the device from the server
@@ -414,6 +416,12 @@ test.describe('@supersync #10399 "use remote" keeps the app features through a r
       await markTaskDoneByKey(remote, titles[0]);
       await remote.workView.addTask(remoteOnlyTask);
       await remote.sync.syncAndWait();
+      // Remote keeps both tasks live (one done, none archived).
+      const remoteTasks = (await getStoreSummary(remote.page)).tasks;
+      const titleTaskIds = titles.map(
+        (title) => remoteTasks.find((task) => task.title.includes(title))?.id,
+      );
+      expect(titleTaskIds.every((id) => !!id)).toBe(true);
 
       await archiveTasks(local, titles);
       for (const title of titles) {
@@ -423,8 +431,24 @@ test.describe('@supersync #10399 "use remote" keeps the app features through a r
       await expect(local.sync.syncSpinner).not.toBeVisible({ timeout: 30000 });
       await local.page.unroute('**/api/sync/**');
 
-      await local.sync.syncAndWait({ conflictDialog: 'remote', timeout: 60000 });
+      // The stop must really happen: a raw click, then the whole-dataset dialog
+      // is required, not merely answered if it shows up.
+      const rebuildCommitted = local.page.waitForEvent('console', {
+        predicate: (message) => message.text().includes(REBUILD_COMMITTED_LOG),
+        timeout: 60000,
+      });
+      await local.sync.clickSyncBtn();
+      await expect(local.sync.conflictDialog).toBeVisible({ timeout: 30000 });
+      await local.sync.resolveConflictDialog('remote');
+      await rebuildCommitted;
+      await local.sync.syncAndWait({ timeout: 60000 });
       await waitForTask(local.page, remoteOnlyTask);
+      // Remote's history has neither task archived, so the rebuilt device
+      // must not keep its local archive of them.
+      const archivedIds = await getArchiveYoungTaskIds(local.page);
+      for (const id of titleTaskIds) {
+        expect(archivedIds).not.toContain(id);
+      }
       await expectNoFullStateOp(local.page);
       await expectNewInstallFeatures(local.page, 'local after use remote');
 
@@ -485,7 +509,11 @@ const restoreFromArchive = async (page: Page, title: string): Promise<void> => {
   await page.goto('/#/tag/TODAY/history');
   await page.locator('history .week-row .day-toggle').first().click();
   const row = page.locator('.task-summary-table tr', { hasText: title });
-  await row.getByRole('button', { name: 'Restore task from archive' }).click();
+  await row.locator('td.title button').click();
+  await page.locator('.e2e-restore-archived-task').click();
   await page.getByRole('button', { name: 'Do it!' }).click();
-  await expect(page.locator('task', { hasText: title })).toBeVisible();
+  // Restoring opens the task with a deferred focus hand-off that retries until
+  // the row has animated in. Wait for it to land, or it can move focus off the
+  // next row the test focuses and the following key press hits this task.
+  await expect(page.locator('task', { hasText: title })).toBeFocused();
 };

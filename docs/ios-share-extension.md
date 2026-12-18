@@ -86,8 +86,14 @@ pass `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` to `xcodebuild archive`,
 so every target's `Info.plist` must reference those build settings rather than
 hardcode versions.
 
-The extension bundles `src/assets/i18n/en.json` for its custom strings. Its
-custom copy currently uses English; system controls follow the device language.
+The extension's custom strings (`F.IOS_SHARE`) follow the app's language. The
+extension cannot load the app's translations, so `IosShareService` writes them
+in the current language to `share-extension-strings.json` in the App Group
+container once the saved settings have loaded at launch, and on every language
+change (`ShareInbox.saveStrings`).
+The extension bundles `src/assets/i18n/en.json` as the fallback, used before the
+app's first launch and for any key not translated yet. System controls follow
+the device language.
 
 ## Verification on macOS and iOS
 

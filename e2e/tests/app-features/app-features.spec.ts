@@ -106,7 +106,8 @@ test.describe('App Features', () => {
     const issuePanelButton = page.locator('.e2e-toggle-issue-provider-panel');
     const notesButton = page.locator('.e2e-toggle-notes-btn');
     const sidePanelMenuButton = page.getByRole('button', {
-      name: 'Side Panel Menu',
+      name: 'Panels',
+      exact: true,
     });
 
     await goToMainView(page);

@@ -9,10 +9,12 @@ import {
   EntityType,
 } from '../core/operation.types';
 import { VectorClock } from '../../core/util/vector-clock';
+import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
 
 describe('VectorClockService', () => {
   let service: VectorClockService;
   let mockStoreService: jasmine.SpyObj<OperationLogStoreService>;
+  let loadClientId: jasmine.Spy<() => Promise<string | null>>;
 
   const createMockOperation = (
     id: string,
@@ -46,6 +48,7 @@ describe('VectorClockService', () => {
   });
 
   beforeEach(() => {
+    loadClientId = jasmine.createSpy('loadClientId').and.resolveTo('own');
     mockStoreService = jasmine.createSpyObj('OperationLogStoreService', [
       'loadStateCache',
       'getOpsAfterSeq',
@@ -56,6 +59,10 @@ describe('VectorClockService', () => {
       providers: [
         VectorClockService,
         { provide: OperationLogStoreService, useValue: mockStoreService },
+        {
+          provide: CLIENT_ID_PROVIDER,
+          useValue: { loadClientId: () => loadClientId() },
+        },
       ],
     });
 
@@ -185,6 +192,60 @@ describe('VectorClockService', () => {
     });
   });
 
+  describe('keepOwnCounter', () => {
+    // #11564: a rolled-back remote no longer holds this device's latest ops.
+    // Taking its counter would make the next own op reuse a counter other
+    // devices already saw, and they would drop it as a duplicate.
+    it('keeps the local own counter when the remote clock lost own ops', async () => {
+      mockStoreService.getVectorClock.and.resolveTo({ own: 4, other: 1 });
+
+      const result = await service.keepOwnCounter({ own: 2, other: 3 });
+
+      expect(result).toEqual({ own: 4, other: 3 });
+    });
+
+    it('takes the remote own counter when it is ahead of the local one', async () => {
+      mockStoreService.getVectorClock.and.resolveTo({ own: 1 });
+
+      const result = await service.keepOwnCounter({ own: 5, other: 3 });
+
+      expect(result).toEqual({ own: 5, other: 3 });
+    });
+
+    it('adds the own counter when the remote clock has no entry for this device', async () => {
+      mockStoreService.getVectorClock.and.resolveTo({ own: 3 });
+
+      const result = await service.keepOwnCounter({ other: 3 });
+
+      expect(result).toEqual({ other: 3, own: 3 });
+    });
+
+    it('keeps the clock when local and remote own counters are equal', async () => {
+      mockStoreService.getVectorClock.and.resolveTo({ own: 3 });
+
+      const result = await service.keepOwnCounter({ own: 3, other: 1 });
+
+      expect(result).toEqual({ own: 3, other: 1 });
+    });
+
+    it('returns the remote clock unchanged when no client id is stored', async () => {
+      loadClientId.and.resolveTo(null);
+      mockStoreService.getVectorClock.and.resolveTo({ own: 9 });
+
+      const result = await service.keepOwnCounter({ own: 2 });
+
+      expect(result).toEqual({ own: 2 });
+    });
+
+    it('returns the remote clock unchanged when this device has no counter yet', async () => {
+      mockStoreService.getVectorClock.and.resolveTo({});
+
+      const result = await service.keepOwnCounter({ other: 3 });
+
+      expect(result).toEqual({ other: 3 });
+    });
+  });
+
   describe('getSnapshotVectorClock', () => {
     it('should return undefined when no snapshot exists', async () => {
       mockStoreService.loadStateCache.and.returnValue(Promise.resolve(null));
@@ -295,85 +356,6 @@ describe('VectorClockService', () => {
 
       // Entity that did NOT exist at snapshot time (new entity)
       expect(entityKeys!.has('TASK:new-task')).toBeFalse();
-    });
-  });
-
-  describe('getFullVectorClock', () => {
-    it('should return empty clock when no snapshot and no operations', async () => {
-      mockStoreService.loadStateCache.and.returnValue(Promise.resolve(null));
-      mockStoreService.getOpsAfterSeq.and.returnValue(Promise.resolve([]));
-
-      const clock = await service.getFullVectorClock();
-
-      expect(clock).toEqual({});
-    });
-
-    it('should return snapshot clock merged with all ops from seq 0', async () => {
-      const snapshotClock: VectorClock = { clientA: 5, clientB: 3 };
-      mockStoreService.loadStateCache.and.returnValue(
-        Promise.resolve({
-          vectorClock: snapshotClock,
-          lastAppliedOpSeq: 10,
-          state: {},
-          compactedAt: Date.now(),
-        }),
-      );
-
-      const ops: OperationLogEntry[] = [
-        createMockEntry(1, createMockOperation('op1', { clientA: 2 })), // Before snapshot
-        createMockEntry(5, createMockOperation('op2', { clientB: 2, clientC: 1 })), // Before snapshot
-        createMockEntry(11, createMockOperation('op3', { clientA: 6, clientB: 4 })), // After snapshot
-      ];
-      mockStoreService.getOpsAfterSeq.and.returnValue(Promise.resolve(ops));
-
-      const clock = await service.getFullVectorClock();
-
-      // Should merge snapshot + ALL ops (including those before snapshot seq)
-      expect(clock).toEqual({ clientA: 6, clientB: 4, clientC: 1 });
-    });
-
-    it('should always query from seq 0 regardless of snapshot', async () => {
-      mockStoreService.loadStateCache.and.returnValue(
-        Promise.resolve({
-          vectorClock: { clientA: 5 },
-          lastAppliedOpSeq: 100, // High snapshot seq
-          state: {},
-          compactedAt: Date.now(),
-        }),
-      );
-      mockStoreService.getOpsAfterSeq.and.returnValue(Promise.resolve([]));
-
-      await service.getFullVectorClock();
-
-      // Should query from seq 0, not from snapshot.lastAppliedOpSeq
-      expect(mockStoreService.getOpsAfterSeq).toHaveBeenCalledWith(0);
-    });
-
-    it('should include clock entries that might be missing from snapshot', async () => {
-      // Simulate a corrupted/incomplete snapshot clock
-      const snapshotClock: VectorClock = { clientA: 5 }; // Missing clientB entry
-      mockStoreService.loadStateCache.and.returnValue(
-        Promise.resolve({
-          vectorClock: snapshotClock,
-          lastAppliedOpSeq: 10,
-          state: {},
-          compactedAt: Date.now(),
-        }),
-      );
-
-      // Op with clientB entry that was compacted but not in snapshot clock
-      const ops: OperationLogEntry[] = [
-        createMockEntry(
-          5,
-          createMockOperation('op1', { clientA: 4, clientB: 3 }), // Before snapshot
-        ),
-      ];
-      mockStoreService.getOpsAfterSeq.and.returnValue(Promise.resolve(ops));
-
-      const clock = await service.getFullVectorClock();
-
-      // Should include clientB from the op even though snapshot doesn't have it
-      expect(clock).toEqual({ clientA: 5, clientB: 3 });
     });
   });
 

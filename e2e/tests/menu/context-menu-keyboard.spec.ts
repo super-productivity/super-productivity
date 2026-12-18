@@ -23,14 +23,15 @@ test.describe('Context menu keyboard navigation', () => {
     const item = (name: string): ReturnType<typeof menu.getByRole> =>
       menu.getByRole('menuitem', { name, exact: true });
 
-    // The Inbox can't be renamed, so History comes first.
-    await expect(item('History')).toBeFocused();
+    // The Inbox can't be renamed, so Appearance follows Add Section.
+    await expect(item('Add Section')).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(item('Metrics')).toBeFocused();
+    await expect(item('Appearance')).toBeFocused();
     await page.keyboard.press('End');
-    await expect(item('Settings')).toBeFocused();
+    // The last item's label depends on the platform's share support.
+    await expect(menu.getByRole('menuitem').last()).toBeFocused();
     await page.keyboard.press('Home');
-    await expect(item('History')).toBeFocused();
+    await expect(item('Add Section')).toBeFocused();
 
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
@@ -67,5 +68,28 @@ test.describe('Context menu keyboard navigation', () => {
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(viewRow.locator('a.nav-link')).toBeFocused();
+  });
+
+  // MatMenu's type-ahead jumps to the first label starting with the pressed
+  // letter; a shortcut the menu lists must run its own item instead.
+  test('a shortcut listed in an open task menu runs that item', async ({
+    page,
+    workViewPage,
+    taskPage,
+    testPrefix,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const title = `${testPrefix}-Menu key`;
+    await workViewPage.addTask(title);
+    await taskPage.getTaskByText(title).click({ button: 'right' });
+
+    const menus = page.locator('.mat-mdc-menu-panel');
+    await expect(menus).toHaveCount(1);
+    // T is listed on "Estimate"; type-ahead would pick "Toggle tags".
+    await page.keyboard.press('t');
+    await expect(menus).toHaveCount(2);
+    await expect(
+      menus.nth(1).getByRole('menuitem', { name: '1h', exact: true }),
+    ).toBeVisible();
   });
 });

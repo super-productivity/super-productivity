@@ -19,6 +19,7 @@ import { BoardPanelCfg } from '../boards.model';
 import {
   getPanelItems,
   getPanelSortKey,
+  getProjectRankById,
   matchPanelTasks,
   panelToCriteria,
 } from '../boards.util';
@@ -45,6 +46,7 @@ import {
 } from '../../tasks/view-task-list.token';
 import { INBOX_PROJECT } from '../../project/project.const';
 import { selectAllTags } from '../../tag/store/tag.reducer';
+import { selectAllProjects } from '../../project/store/project.selectors';
 import { Store } from '@ngrx/store';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { T } from '../../../t.const';
@@ -71,6 +73,7 @@ import { TaskBulkActionService } from '../../tasks/task-bulk-action.service';
 import { reorderBoardTasks } from '../reorder-board-tasks';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { checkKeyCombo } from '../../../util/check-key-combo';
+import { DialogDeadlineComponent } from '../../tasks/dialog-deadline/dialog-deadline.component';
 import { SnackService } from '../../../core/snack/snack.service';
 import { BOARD_PANEL } from './board-panel.token';
 import { BoardPanelCardsComponent } from './board-panel-cards.component';
@@ -405,12 +408,13 @@ export class BoardPanelComponent implements TaskCardList, ViewTaskListHost {
   readonly sortKey = computed(() => getPanelSortKey(this.panelCfg()));
   isManualOrder = computed(() => !this.sortKey());
 
-  // Only read for the tag sort; `selectSignal` doesn't subscribe until then.
+  // Only read for the tag/project sort; `selectSignal` doesn't subscribe until then.
   private readonly _allTags = this.store.selectSignal(selectAllTags);
+  private readonly _allProjects = this.store.selectSignal(selectAllProjects);
   // The UI language, like the task lists' sort, so a saved view sorts titles
   // like the list it came from.
   private readonly _collator = new Intl.Collator(
-    this._injector.get(TranslateService).currentLang || undefined,
+    this._injector.get(TranslateService).getCurrentLang() || undefined,
     { sensitivity: 'base', numeric: true },
   );
 
@@ -433,6 +437,8 @@ export class BoardPanelComponent implements TaskCardList, ViewTaskListHost {
             cmp: buildTaskComparator(sortKey, {
               collator: this._collator,
               tagRankById: sortKey === 'tag' ? this._tagRankById() : undefined,
+              projectRankById:
+                sortKey === 'project' ? this._projectRankById() : undefined,
             }),
             dir: panelCfg.sortDir === 'desc' ? -1 : 1,
           }
@@ -626,6 +632,16 @@ export class BoardPanelComponent implements TaskCardList, ViewTaskListHost {
     );
   }
 
+  editDeadline(task: TaskCopy, ev: MouseEvent): void {
+    ev.preventDefault();
+    ev.stopPropagation();
+    this._matDialog.open(DialogDeadlineComponent, {
+      autoFocus: false,
+      restoreFocus: true,
+      data: { task },
+    });
+  }
+
   scheduleTask(task: TaskCopy, ev?: MouseEvent): void {
     ev?.preventDefault();
     ev?.stopPropagation();
@@ -647,6 +663,16 @@ export class BoardPanelComponent implements TaskCardList, ViewTaskListHost {
           )
           .map((tag, index) => [tag.id, index]),
       ),
+  );
+
+  // Side-menu project order, for sorting by project. Only read when the panel
+  // sorts by project.
+  private readonly _projectRankById = computed(() =>
+    getProjectRankById(
+      this._injector
+        .get(MenuTreeService)
+        .buildProjectListInTreeOrder(this._allProjects()),
+    ),
   );
 
   // === WHAT THE PANEL SHOWS (both renderers) ===

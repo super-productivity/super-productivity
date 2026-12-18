@@ -459,6 +459,15 @@ describe('performance migrations', () => {
     expect(dockerWorkflow).toContain('revision=$revision');
     expect(dockerWorkflow).toContain('VCS_REF=${{ steps.source-ref.outputs.revision }}');
     expect(dockerWorkflow).not.toContain('labels: ${{ steps.meta.outputs.labels }}');
+    // Master image: `latest` is pushed only after the gate suites of the same run pass.
+    expect(dockerWorkflow).toContain('needs: [server-tests, sync-e2e]');
+    expect(dockerWorkflow).toContain(
+      "needs.server-tests.result == 'success' && needs.sync-e2e.result == 'success'",
+    );
+    // The dispatch that skips those suites publishes `latest` from master only.
+    expect(dockerWorkflow).toContain(
+      "github.event_name == 'workflow_dispatch' && inputs.release_tag == '' && !inputs.bundle_check && github.ref == 'refs/heads/master'",
+    );
     // Release images: a vX.Y.Z tag built from the tag's tree, never `latest`, never pruned.
     expect(dockerWorkflow).toContain('types: [published]');
     expect(dockerWorkflow).toContain('!github.event.release.prerelease');
@@ -467,9 +476,32 @@ describe('performance migrations', () => {
     expect(dockerWorkflow).toContain(
       'tags: ghcr.io/super-productivity/supersync:${{ steps.tag.outputs.tag }}',
     );
+    // master `latest`, release `vX.Y.Z` and release `vX.Y.Z-bundle`
     expect(
       dockerWorkflow.match(/VCS_REF=\$\{\{ steps\.source-ref\.outputs\.revision \}\}/g),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
+    // The bundled image (server + web app, #9400) is built by the release job only.
+    // A build without --target (latest, vX.Y.Z, build-and-push.sh, compose) must stay
+    // server-only: the last stage is `production`, and it adds nothing to `runtime`.
+    const stages = [...dockerfile.matchAll(/^FROM .* AS (\S+)$/gm)].map((m) => m[1]);
+    expect(stages.at(-1)).toBe('production');
+    expect(dockerfile.trimEnd().endsWith('FROM runtime AS production')).toBe(true);
+    // ...plus a dispatch-only check that builds it without pushing.
+    expect(dockerWorkflow.match(/target: bundle/g)).toHaveLength(2);
+    const bundleCheckJob = dockerWorkflow.slice(
+      dockerWorkflow.indexOf('\n  bundle-check:'),
+    );
+    expect(bundleCheckJob).toContain('target: bundle');
+    expect(bundleCheckJob).toContain('push: false');
+    expect(bundleCheckJob).not.toContain('packages: write');
+    const releaseJob = dockerWorkflow.slice(
+      dockerWorkflow.indexOf('\n  release-image:'),
+      dockerWorkflow.indexOf('\n  bundle-check:'),
+    );
+    expect(releaseJob).toContain('target: bundle');
+    expect(releaseJob).toContain(
+      'tags: ghcr.io/super-productivity/supersync:${{ steps.tag.outputs.tag }}-bundle',
+    );
     expect(dockerWorkflow).toContain('exclude-tags: v*');
     expect(helmDeployment).toContain('sh scripts/migrate-deploy.sh');
     expect(

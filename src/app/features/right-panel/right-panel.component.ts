@@ -29,7 +29,11 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatRippleModule } from '@angular/material/core';
 import { RightPanelContentComponent } from './right-panel-content.component';
 import { TaskService } from '../tasks/task.service';
-import { LayoutService } from '../../core-ui/layout/layout.service';
+import {
+  findTaskFocusTarget,
+  LayoutService,
+  REPLACEMENT_TASK_ID_PREFIX,
+} from '../../core-ui/layout/layout.service';
 import { Store } from '@ngrx/store';
 import { hidePluginPanel } from '../../core-ui/layout/store/layout.actions';
 import {
@@ -40,6 +44,8 @@ import { isInputElement } from '../../util/dom-element';
 import { BottomPanelStateService } from '../../core-ui/bottom-panel-state.service';
 import { slideRightPanelAni } from './slide-right-panel-out.ani';
 import { MatBottomSheet, MatBottomSheetRef } from '@angular/material/bottom-sheet';
+import { InputModalityDetector } from '@angular/cdk/a11y';
+import { getBottomPanelSheetConfig } from './bottom-panel-sheet-config';
 import { PanelContentService } from '../panels/panel-content.service';
 // Right panel resize constants
 const RIGHT_PANEL_CONFIG = {
@@ -167,6 +173,7 @@ export class RightPanelComponent implements AfterViewInit, OnDestroy {
   private readonly _boundOnPointerUp = this._handlePointerUp.bind(this);
   private readonly _boundOnWindowResize = this._throttledWindowResize.bind(this);
   private _bottomSheet = inject(MatBottomSheet);
+  private _inputModality = inject(InputModalityDetector);
   private _bottomSheetRef: MatBottomSheetRef | null = null;
   private _bottomSheetSubscription: Subscription | null = null;
 
@@ -254,15 +261,7 @@ export class RightPanelComponent implements AfterViewInit, OnDestroy {
             }
             this._bottomSheetRef = this._bottomSheet.open(
               m.BottomPanelContainerComponent,
-              {
-                hasBackdrop: true,
-                closeOnNavigation: false,
-                panelClass: 'bottom-panel-sheet',
-                // Default 'first-tabbable' otherwise focuses the tag-edit
-                // input, which on touch makes mat-autocomplete pop open
-                // immediately on every task open in portrait.
-                autoFocus: false,
-              },
+              getBottomPanelSheetConfig(this._inputModality.mostRecentModality),
             );
 
             // Force-blur on backdrop click so pending edits (e.g. task title)
@@ -400,6 +399,7 @@ export class RightPanelComponent implements AfterViewInit, OnDestroy {
   }
 
   close(): void {
+    const selectedTaskId = this._taskService.selectedTaskId();
     // FORCE blur because otherwise task notes won't save.
     // On mobile, tapping close doesn't blur the textarea naturally.
     // On desktop, pointerdown preventDefault() (for drag handling) suppresses the natural blur.
@@ -416,6 +416,13 @@ export class RightPanelComponent implements AfterViewInit, OnDestroy {
     this._store.dispatch(hidePluginPanel());
 
     this.wasClosed.emit();
+    // Explicit Close removes the panel content along with its focus effect.
+    if (selectedTaskId && !isTouchActive()) {
+      const target = findTaskFocusTarget(selectedTaskId);
+      if (target?.id.startsWith(REPLACEMENT_TASK_ID_PREFIX)) {
+        target.focus({ preventScroll: true });
+      }
+    }
   }
 
   private _getWidthRelatedStyles(): CssString {

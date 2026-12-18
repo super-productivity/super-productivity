@@ -56,43 +56,6 @@ describe('SuperSyncRestoreService', () => {
     service = TestBed.inject(SuperSyncRestoreService);
   });
 
-  describe('isAvailable', () => {
-    it('should return true when SuperSync is active and ready', async () => {
-      mockProvider.isReady.and.returnValue(Promise.resolve(true));
-
-      const result = await service.isAvailable();
-
-      expect(result).toBe(true);
-      expect(mockProvider.isReady).toHaveBeenCalled();
-    });
-
-    it('should return false when SuperSync is not ready', async () => {
-      mockProvider.isReady.and.returnValue(Promise.resolve(false));
-
-      const result = await service.isAvailable();
-
-      expect(result).toBe(false);
-    });
-
-    it('should return false when SuperSync is not the active provider', async () => {
-      mockProviderManager.getActiveProvider = jasmine.createSpy().and.returnValue({
-        id: SyncProviderId.WebDAV,
-      });
-
-      const result = await service.isAvailable();
-
-      expect(result).toBe(false);
-    });
-
-    it('should return false when no provider is active', async () => {
-      mockProviderManager.getActiveProvider = jasmine.createSpy().and.returnValue(null);
-
-      const result = await service.isAvailable();
-
-      expect(result).toBe(false);
-    });
-  });
-
   describe('getRestorePoints', () => {
     const mockRestorePoints: RestorePoint[] = [
       {
@@ -448,15 +411,6 @@ describe('SuperSyncRestoreService', () => {
   describe('service instantiation', () => {
     it('should instantiate without errors', () => {
       expect(service).toBeTruthy();
-    });
-
-    it('should use injected services for operations', async () => {
-      // Access the service multiple times
-      await service.isAvailable();
-      await service.isAvailable();
-
-      // The same mocks are used for both calls
-      expect(mockProviderManager.getActiveProvider).toHaveBeenCalledTimes(2);
     });
   });
 });

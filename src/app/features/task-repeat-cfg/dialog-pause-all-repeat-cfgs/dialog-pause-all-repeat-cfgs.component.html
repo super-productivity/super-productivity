@@ -1,0 +1,32 @@
+<h1 mat-dialog-title>{{ T.F.TASK_REPEAT.D_PAUSE_ALL.TITLE | translate }}</h1>
+
+<form (submit)="$event.preventDefault(); submit()">
+  <mat-dialog-content>
+    <p>{{ T.F.TASK_REPEAT.D_PAUSE_ALL.MSG | translate }}</p>
+    <date-picker-input
+      [(ngModel)]="resumeOn"
+      [ngModelOptions]="{ standalone: true }"
+      [label]="T.F.TASK_REPEAT.D_PAUSE_ALL.RESUME_ON | translate"
+      [min]="minDay"
+      [required]="true"
+    />
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button
+      mat-button
+      mat-dialog-close
+      type="button"
+    >
+      {{ T.G.CANCEL | translate }}
+    </button>
+    <button
+      color="primary"
+      mat-flat-button
+      type="submit"
+      [disabled]="!resumeOn"
+    >
+      {{ T.F.TASK_REPEAT.D_PAUSE_ALL.OK | translate }}
+    </button>
+  </mat-dialog-actions>
+</form>

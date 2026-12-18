@@ -215,6 +215,7 @@ export class OperationUploadService {
         latestFullStateSeq: serverSeq,
         latestFullStateVectorClock: mergedClock as Prisma.InputJsonValue,
       },
+      select: { userId: true },
     });
   }
 
@@ -430,10 +431,12 @@ export class OperationUploadService {
       );
     }
 
-    // Get next sequence number
+    // Get next sequence number. Without `select`, Prisma returns every column,
+    // the snapshot cache blob (`snapshotData`) included, once per accepted op.
     const updatedState = await tx.userSyncState.update({
       where: { userId },
       data: { lastSeq: { increment: 1 } },
+      select: { lastSeq: true },
     });
     const serverSeq = updatedState.lastSeq;
 
@@ -524,6 +527,7 @@ export class OperationUploadService {
       await tx.userSyncState.update({
         where: { userId },
         data: { lastSeq: { decrement: 1 } },
+        select: { userId: true },
       });
 
       if (

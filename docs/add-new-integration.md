@@ -66,6 +66,13 @@ Minimal manifest:
   "icon": "icon.svg",
   "iFrame": false,
   "permissions": ["http"],
+  "dataSharing": [
+    {
+      "recipient": "Example",
+      "userServer": true,
+      "data": ["credentials", "userText"]
+    }
+  ],
   "hooks": [],
   "issueProvider": {
     "pollIntervalMs": 600000,
@@ -88,6 +95,11 @@ must name a built-in SVG icon (`BUILT_IN_SVG_ICONS` in
 Omit `issueProvider.issueProviderKey` for a new provider. The host assigns
 `plugin:<plugin-id>`. That field is reserved for repository-managed plugins that
 migrate an existing built-in key and its persisted configurations.
+
+`dataSharing` lists what the provider sends and to whom. It is shown when the user
+connects an account, so declare everything the provider can send; see
+[Declaring what your plugin sends](plugin-development.md#declaring-what-your-plugin-sends-datasharing).
+Bundled plugins must declare it (`electron/bundled-plugin-ids.test.cjs`).
 
 ## 2. Register the provider
 
@@ -156,9 +168,20 @@ PluginAPI.registerIssueProvider({
 The required contract is `configFields`, `getHeaders`, `searchIssues`, `getById`,
 `getIssueLink`, and `issueDisplay`. Optional capabilities include connection
 testing, comments, backlog import, batch refresh (`getByIds`), field mappings,
-create/update/delete, time logging (`timeTracking`), and calendar time-block
-operations. Add only capabilities the provider actually
-supports.
+create/update/delete, time logging (`timeTracking`), status transitions on task
+start and done (`transitions`, configured by the `transitionOnStart` and
+`transitionOnDone` config keys), attachment upload (`uploadAttachment`),
+subtasks (`getSubTasks`, with `parentId` on results), a poll interval per
+provider config (`getPollIntervalMs`), version markers instead of timestamps
+(`isLastUpdatedOpaque`), and calendar time-block operations. A field mapping
+marked `isPullOnly` is never pushed; the `deadlineDay` and `deadlineWithTime`
+task fields require it. `createIssue` receives the task id, and a result whose
+`createdForTaskId` names it is skipped by auto-import while that task exists,
+and always while sync is enabled. A pull-only date pair reading one issue field
+shares the first mapping's sync direction and shows one setting. When
+`getIssueLink` returns `''`, the host reads the issue's `url` through `getById`,
+but only if `issueDisplay` has a `link` field. Per-config poll intervals are
+clamped to 1 minute to 1 day. Add only capabilities the provider actually supports.
 
 Use the `PluginHttp` argument for provider requests. It returns Promises, applies
 the provider headers, and limits methods and timeouts. Its initial-URL check
@@ -245,7 +268,8 @@ For a bundled provider:
    plugin dir or in `packages/plugin-dev`) and commit the updated shared `packages/plugin-dev/package-lock.json`, or
    every build's `npm ci` fails.
 4. Add only English source strings; follow existing plugin i18n packaging.
-5. Update the issue-provider comparison in `docs/wiki/` in the same change.
+5. Update the issue-provider comparison in `docs/wiki/` in the same change (or its
+   `docs/public/` replacement once migrated); see the [documentation guide](documentation-guide.md).
 
 Uploaded community plugins do not need core registration and keep their
 `plugin:<plugin-id>` provider key.

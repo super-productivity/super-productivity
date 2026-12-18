@@ -1,6 +1,6 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { createEffect, ofType } from '@ngrx/effects';
-import { createSelector, Store } from '@ngrx/store';
+import { Action, createSelector, Store } from '@ngrx/store';
 import {
   exhaustMap,
   filter,
@@ -59,8 +59,8 @@ type FocusNotificationTask = Pick<Task, 'id' | 'title'> | null | undefined;
  * changes need no push at all — and since prev/curr are consecutive per-tick
  * emissions (~1s apart), the 5s gate suppresses them entirely (#8243). Do not
  * weaken it: every push re-runs startForeground + a notification rebuild.
- * Pause/purpose and displayed-task changes — and the large elapsed jump a
- * resume `tick()` produces (#7856) — must propagate immediately so the
+ * Pause/purpose/duration and displayed-task changes — and the large elapsed
+ * jump a resume `tick()` produces (#7856) — must propagate immediately so the
  * notification reconciles with the corrected in-app state. (The 5000 here and
  * TIME_SPENT_JUMP_THRESHOLD_MS in android-foreground-tracking.effects.ts
  * encode the same "larger than any tick" idea but differ in semantics —
@@ -80,6 +80,9 @@ export const hasFocusNotificationStateChanged = (
   if (prevTimer.isRunning !== currTimer.isRunning) return true;
   // Purpose changed (work -> break or vice versa)
   if (prevTimer.purpose !== currTimer.purpose) return true;
+  // Goal duration changed (+/- minute buttons, tracking reminder): the remaining
+  // time jumps while elapsed moves by only a tick (#7278).
+  if (prevTimer.duration !== currTimer.duration) return true;
   // Otherwise throttle elapsed-only updates to every 5 seconds
   return Math.abs(currTimer.elapsed - prevTimer.elapsed) >= 5000;
 };
@@ -179,6 +182,25 @@ export const shouldHandleNativeTimerComplete = (
   }
   return now - timer.startedAt >= timer.duration - NATIVE_COMPLETE_TOLERANCE_MS;
 };
+
+/**
+ * The state change for a native timer completion that passed
+ * `shouldHandleNativeTimerComplete`. A finished break only stops (via a
+ * wall-clock tick) and stays on the break screen until the user leaves it, like
+ * on desktop; skipping it would auto-start the next Pomodoro session and loop
+ * endlessly while the user is away.
+ */
+export const getNativeTimerCompleteAction = (
+  isBreak: boolean,
+  // Lazy: computing it credits tracked time, which only a work completion should do.
+  getCompletedDuration: () => number,
+): Action =>
+  isBreak
+    ? focusModeActions.tick()
+    : focusModeActions.completeFocusSession({
+        isManual: false,
+        completedDuration: getCompletedDuration(),
+      });
 
 export type NativeFocusModeData = {
   durationMs: number;
@@ -722,20 +744,11 @@ export class AndroidFocusModeEffects {
             'AndroidFocusModeEffects: Native timer complete received, isBreak=' + isBreak,
           ),
         ),
-        withLatestFrom(
-          this._store.select(selectTimer),
-          this._store.select(selectPausedTaskId),
-        ),
+        withLatestFrom(this._store.select(selectTimer)),
         filter(([isBreak, timer]) => shouldHandleNativeTimerComplete(isBreak, timer)),
-        map(([isBreak, timer, pausedTaskId]) => {
-          if (isBreak) {
-            return focusModeActions.skipBreak({ pausedTaskId });
-          }
-          return focusModeActions.completeFocusSession({
-            isManual: false,
-            completedDuration: this._completionDuration(timer),
-          });
-        }),
+        map(([isBreak, timer]) =>
+          getNativeTimerCompleteAction(isBreak, () => this._completionDuration(timer)),
+        ),
       ),
     );
 

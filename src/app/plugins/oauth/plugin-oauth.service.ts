@@ -9,7 +9,7 @@ import { IS_NATIVE_PLATFORM, IS_ANDROID_NATIVE } from '../../util/is-native-plat
 import { PluginLog } from '../../core/log';
 import {
   validateOAuthRedirectUri,
-  WEB_OAUTH_CALLBACK_PATH,
+  getWebOAuthCallbackPath,
 } from './validate-redirect-uri.util';
 
 const TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000;
@@ -106,7 +106,7 @@ export class PluginOAuthService {
         ? 'com.superproductivity.superproductivity:/plugin-oauth-callback'
         : 'com.super-productivity.app:/plugin-oauth-callback';
     }
-    return `${window.location.origin}${WEB_OAUTH_CALLBACK_PATH}`;
+    return `${window.location.origin}${getWebOAuthCallbackPath(document.baseURI)}`;
   }
 
   async buildAuthUrl(
@@ -157,6 +157,7 @@ export class PluginOAuthService {
       isElectron: IS_ELECTRON,
       isNative: IS_NATIVE_PLATFORM,
       origin: window.location.origin,
+      callbackPath: getWebOAuthCallbackPath(document.baseURI),
     });
   }
 

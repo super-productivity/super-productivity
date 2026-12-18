@@ -14,8 +14,8 @@
  * exists to block. They are allow-listed because productivity users routinely
  * link tasks to such apps (#8429: obsidian:// links stopped opening after the
  * GHSA-hr87 fix; #8859: outlook: deep-links to mail items; #9292: siyuan://
- * links to notes; x-devonthink-item: links to DEVONthink documents, reported by
- * email with no issue). The GHSA-hr87 fix was a regression that silently broke
+ * links to notes; #11151: anytype:// links to objects; x-devonthink-item:
+ * links to DEVONthink documents, reported by email with no issue). The GHSA-hr87 fix was a regression that silently broke
  * every previously-working scheme at once, so the popular note/task apps in this
  * same low-risk class (notion:, things:, omnifocus:, bear:, joplin:) are
  * restored proactively alongside #8859.
@@ -46,6 +46,7 @@ export const ALLOWED_EXTERNAL_URL_SCHEMES = [
   'bear:',
   'joplin:',
   'siyuan:',
+  'anytype:',
   'outlook:', // #8859 — Outlook desktop deep-links (outlook:<EntryID>)
   'webexteams:',
   'x-devonthink-item:', // DEVONthink item links (x-devonthink-item://<uuid>)
@@ -53,6 +54,10 @@ export const ALLOWED_EXTERNAL_URL_SCHEMES = [
   // handler accepts only `new-task?spTaskId=<opaque id>` and merely pre-fills a
   // form; remove it if that handler ever takes a path, URL or command.
   'parallelcode:',
+  // Claude Desktop app. Restricted below in `isExternalUrlSchemeAllowed` to
+  // only permit deep-links to explicit chat or project timelines, blocking arbitrary
+  // prompt pre-fills or local folder initialization routes.
+  'claude:',
 ];
 
 const LOCAL_FILE_URL_PREFIX = 'file:///';
@@ -112,6 +117,16 @@ export const isExternalUrlSchemeAllowed = (url: unknown): boolean => {
   // `protocol` is always lower-cased by the WHATWG URL parser.
   if (!ALLOWED_EXTERNAL_URL_SCHEMES.includes(parsed.protocol)) {
     return false;
+  }
+  // Only allow claude:// links pointing strictly to chats or projects,
+  // rejecting pre-filled prompts or path initializers
+  if (parsed.protocol === 'claude:') {
+    // Disallow URLs with non-`claude.ai` hostnames or with query params
+    if (parsed.host !== 'claude.ai' || parsed.searchParams.size > 0) {
+      return false;
+    }
+    const path = parsed.pathname;
+    return path.startsWith('/chat/') || path.startsWith('/project/');
   }
   if (parsed.protocol === 'file:') {
     // Allow ONLY the canonical local form `file:///<path>`. Anything with an

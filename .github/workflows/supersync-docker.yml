@@ -1,6 +1,8 @@
 name: Build and Push SuperSync Docker Image
 
 on:
+  # A master push that changes the image inputs runs the gate suites below and
+  # publishes `latest` only if they pass for that commit.
   push:
     branches:
       - master
@@ -28,17 +30,63 @@ on:
         required: false
         type: string
         default: ''
+      bundle_check:
+        description: 'Only build the bundled image (server + web app) for both platforms, without pushing. Any branch.'
+        required: false
+        type: boolean
+        default: false
 
-# Master runs publish the same mutable `latest` tag, so only the newest may push.
+# Master runs publish the same mutable `latest` tag, so only the newest may push:
+# a newer image push cancels the older run, including its gate suites.
 # Release runs get their own group per tag and are never canceled by master pushes.
+# A bundle check publishes nothing, so it gets its own group per ref and never
+# cancels a publish.
 concurrency:
-  group: ${{ (github.event.release.tag_name || inputs.release_tag) && format('supersync-release-{0}', github.event.release.tag_name || inputs.release_tag) || 'supersync-docker-publish' }}
-  cancel-in-progress: ${{ !(github.event.release.tag_name || inputs.release_tag) }}
+  group: ${{ inputs.bundle_check && format('supersync-bundle-check-{0}', github.ref) || (github.event.release.tag_name || inputs.release_tag) && format('supersync-release-{0}', github.event.release.tag_name || inputs.release_tag) || 'supersync-docker-publish' }}
+  cancel-in-progress: ${{ inputs.bundle_check || !(github.event.release.tag_name || inputs.release_tag) }}
 
 jobs:
+  # Gate for the master image. `latest` is the default self-hosted image
+  # (packages/super-sync-server/docker-compose.yml), so a master push publishes it
+  # only after both suites pass in this run, i.e. for the commit being built.
+  # A master workflow_dispatch skips them and publishes at once (manual override);
+  # release images are not gated.
+  server-tests:
+    name: Gate (server tests)
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/supersync-server-tests.yml
+
+  # Only the SuperSync E2E shards of the sync E2E workflow. WebDAV does not test the
+  # image. The released-client job is left out until it is stable on master: it was
+  # red in 6 of 32 master runs from test defects (measured 2026-11), and a gate that
+  # is often red for other reasons gets bypassed. No secrets are passed; the only
+  # ones the workflow reads are the optional Unsplash build keys. A push that also
+  # matches that workflow's own paths runs the full suite there as well.
+  sync-e2e:
+    name: Gate (SuperSync E2E)
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/e2e-scheduled.yml
+    with:
+      supersync_only: true
+
   build-and-push:
     name: Build and Push to GHCR
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_tag == '')
+    needs: [server-tests, sync-e2e]
+    # `!cancelled()` replaces the implicit success() so that a dispatch builds although
+    # the suites were skipped. A push must therefore check both results itself: a
+    # failed, cancelled or skipped suite publishes nothing. The ungated dispatch is
+    # limited to master, like the release dispatch below: from another branch it
+    # would publish that branch's code as `latest`. Forks still run the gates, but
+    # cannot publish to the upstream repository's GHCR namespace.
+    if: >-
+      github.repository == 'super-productivity/super-productivity' && !cancelled() && (
+        (github.event_name == 'push' && needs.server-tests.result == 'success' && needs.sync-e2e.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && inputs.release_tag == '' && !inputs.bundle_check && github.ref == 'refs/heads/master')
+      )
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -46,7 +94,7 @@ jobs:
 
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
           allowed-endpoints: >
@@ -68,7 +116,7 @@ jobs:
           ssh://git@github.com/
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v2
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v2
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -135,15 +183,17 @@ jobs:
       # delete-untagged collects children orphaned when cancel-in-progress kills a
       # push between the per-arch manifests and the index; validate warns if any
       # kept index is missing a platform child.
-      # exclude-tags keeps every release image; only master builds count toward 15.
+      # exclude-tags keeps every release image and `stable` (which normally shares
+      # a `v*` digest, but would be the only tag left if a release tag were
+      # rebuilt); only master builds count toward 15.
       # Requires the package to grant this repo write access (it does — this same
       # workflow publishes it with GITHUB_TOKEN).
       - name: Prune old package versions
         if: github.event_name == 'push'
-        uses: dataaxiom/ghcr-cleanup-action@d52806a0dc70b430571a37da1fde39733ffd640f # v1.2.2
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
         with:
           packages: supersync
-          exclude-tags: v*
+          exclude-tags: v*,stable
           keep-n-tagged: 15
           delete-untagged: true
           delete-ghost-images: true
@@ -152,11 +202,17 @@ jobs:
 
   # Publishes the image a released checkout expects: deploy.sh compares the image's
   # revision label with the image-input revision of the checked-out tag. The master
-  # job's prune excludes `v*` tags, so release images are kept. Re-running for a tag
-  # rebuilds and overwrites that tag.
+  # job's prune excludes `v*` and `stable`, so release images are kept. Re-running
+  # for a tag rebuilds and overwrites that tag. `stable` moves to the tag only if
+  # it is the repository's Latest release (never a prerelease, draft or older
+  # tag), so dispatching an older release_tag does not move it backwards.
   release-image:
     name: Build and Push release image to GHCR
-    if: (github.event_name == 'release' && !github.event.release.prerelease) || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && github.ref == 'refs/heads/master')
+    if: >-
+      github.repository == 'super-productivity/super-productivity' && (
+        (github.event_name == 'release' && !github.event.release.prerelease) ||
+        (github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && !inputs.bundle_check && github.ref == 'refs/heads/master')
+      )
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -164,7 +220,7 @@ jobs:
 
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
           allowed-endpoints: >
@@ -199,7 +255,7 @@ jobs:
           ssh://git@github.com/
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v2
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v2
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -238,5 +294,93 @@ jobs:
           build-args: |
             VCS_REF=${{ steps.source-ref.outputs.revision }}
           no-cache: true
+          platforms: linux/amd64,linux/arm64
+          provenance: false
+
+      # Checked after the build, right before the retag, so a slower build of an
+      # older release finishing after a newer one does not move `stable` back.
+      # The retag copies the index, so `stable` has the exact digest of the tag.
+      - name: Move stable tag to the Latest release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          IMAGE: ghcr.io/super-productivity/supersync
+        run: |
+          if ! latest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"; then
+            echo "::warning::Could not read the Latest release; stable not moved"
+            exit 0
+          fi
+          if [ "$latest" != "$TAG" ]; then
+            echo "Latest release is $latest, not $TAG; stable not moved"
+            exit 0
+          fi
+          docker buildx imagetools create --tag "$IMAGE:stable" "$IMAGE:$TAG"
+
+      # Server plus the web app at /app/ (#9400). Release-only on purpose: `latest`
+      # tracks master, and bundling there would hand self-hosters unreleased client
+      # code. Same revision label as the server image, so deploy.sh accepts it on a
+      # checkout of the tag. A release_tag dispatch for a tag cut before the `bundle`
+      # target existed publishes only the server image.
+      - name: Check for bundle target
+        id: bundle
+        shell: bash
+        run: |
+          if grep -qE '^FROM .* AS bundle$' packages/super-sync-server/Dockerfile; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No bundle target at ${{ steps.tag.outputs.tag }}; skipping the bundled image"
+          fi
+
+      - name: Build and push bundled image (server + web app)
+        if: steps.bundle.outputs.present == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./packages/super-sync-server/Dockerfile
+          target: bundle
+          push: true
+          tags: ghcr.io/super-productivity/supersync:${{ steps.tag.outputs.tag }}-bundle
+          build-args: |
+            VCS_REF=${{ steps.source-ref.outputs.revision }}
+          no-cache: true
+          platforms: linux/amd64,linux/arm64
+          provenance: false
+
+  # Builds the release-only bundled image without pushing it, so a change to the
+  # `bundle` target can be checked on a branch before a release depends on it.
+  bundle-check:
+    name: Build bundled image (no push)
+    if: github.event_name == 'workflow_dispatch' && inputs.bundle_check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+            registry.npmjs.org:443
+            objects.githubusercontent.com:443
+
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build bundled image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./packages/super-sync-server/Dockerfile
+          target: bundle
+          push: false
           platforms: linux/amd64,linux/arm64
           provenance: false

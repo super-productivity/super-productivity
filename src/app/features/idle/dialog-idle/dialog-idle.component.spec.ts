@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { of } from 'rxjs';
 import { DialogIdleComponent } from './dialog-idle.component';
@@ -39,8 +39,9 @@ describe('DialogIdleComponent', () => {
     dialogRefSpy = jasmine.createSpyObj('MatDialogRef', ['close']);
 
     TestBed.configureTestingModule({
-      imports: [DialogIdleComponent, TranslateModule.forRoot()],
+      imports: [DialogIdleComponent],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         provideNoopAnimations(),
         { provide: MatDialogRef, useValue: dialogRefSpy },
@@ -130,6 +131,18 @@ describe('DialogIdleComponent', () => {
           isResetBreakTimer: true,
           trackItems: [jasmine.objectContaining({ type: 'BREAK', time: 'IDLE_TIME' })],
         }),
+      );
+    });
+
+    it('should always reset the break timer, even after an earlier opt-out', () => {
+      const c = setup();
+      c.selectMode('TASK');
+      c.onResetBreakTimerChange(false);
+      c.selectMode('BREAK');
+
+      c.confirm();
+      expect(dialogRefSpy.close).toHaveBeenCalledWith(
+        jasmine.objectContaining({ isResetBreakTimer: true }),
       );
     });
   });

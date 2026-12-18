@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TaskTitleComponent } from './task-title.component';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { EMPTY } from 'rxjs';
 import { MentionConfigService } from '../../features/tasks/mention-config.service';
 
@@ -10,8 +10,11 @@ describe('TaskTitleComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [TaskTitleComponent, TranslateModule.forRoot()],
-      providers: [{ provide: MentionConfigService, useValue: { mentionConfig$: EMPTY } }],
+      imports: [TaskTitleComponent],
+      providers: [
+        provideTranslateService(),
+        { provide: MentionConfigService, useValue: { mentionConfig$: EMPTY } },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(TaskTitleComponent);
@@ -286,6 +289,17 @@ describe('TaskTitleComponent', () => {
       component.handleKeyDown(buildKey('Enter', { ctrlKey: true }));
       expect(blurSpy).toHaveBeenCalledTimes(1);
       expect((component as any)._submitTrigger).toBe('modEnter');
+    });
+
+    it('leaves Enter/Escape to the IME (no blur) while a candidate is composed', () => {
+      const blurSpy = spyOn<any>(component, '_forceBlur');
+
+      component.handleKeyDown(buildKey('Enter', { isComposing: true }));
+      component.handleKeyDown(buildKey('Escape', { isComposing: true }));
+      // Some browsers report IME keys as keyCode 229 without isComposing.
+      component.handleKeyDown(buildKey('Enter', { keyCode: 229 }));
+
+      expect(blurSpy).not.toHaveBeenCalled();
     });
 
     it('swallows Enter/Escape (no blur) while the mention list is shown', () => {

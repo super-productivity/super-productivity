@@ -67,8 +67,7 @@ const addTaskViaComposer = async (page: Page, title: string): Promise<void> => {
   const input = composer.locator('.main-input');
   await input.fill(title);
   await input.press('Enter');
-  await expect(composer).toBeVisible();
-  await input.press('Escape');
+  // The first task closes the composer, so the task and its tip show.
   await expect(composer).toBeHidden();
 };
 
@@ -229,12 +228,32 @@ test.describe('First-run onboarding', () => {
     // The play button stays disabled (and inert) until there is something to track.
     await addTaskViaComposer(page, `Tracking off task ${Date.now()}`);
 
+    // Closing the composer focuses the new task after a short delay; let that
+    // land first so it can't steal focus from the menu below.
+    await expect(page.locator('task').first()).toBeFocused();
+
     const playBtn = page.locator('.tour-playBtn');
     const disableItem = page.getByRole('menuitem', { name: 'Disable feature' });
     // Closing the menu hands focus back to the play button.
     await playBtn.click({ button: 'right' });
     await expect(disableItem).toBeVisible();
     await page.keyboard.press('Escape');
+    await expect(disableItem).toHaveCount(0);
+    await expect(playBtn).toBeFocused();
+
+    // Also when Escape lands before the menu's first render: mat-menu's queued
+    // "focus first item" must not pull focus away afterwards. Both events are
+    // dispatched in one task so the timing is deterministic.
+    await page.evaluate(() => {
+      const btn = document.querySelector<HTMLElement>('.tour-playBtn');
+      btn?.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+      );
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }),
+      );
+    });
+    // The panel detaches only after its exit animation, past that first render.
     await expect(disableItem).toHaveCount(0);
     await expect(playBtn).toBeFocused();
 
@@ -381,7 +400,12 @@ test.describe('First-run onboarding', () => {
       await page.locator('mobile-bottom-nav nav > button:last-of-type').tap();
       await expect(page.locator(INBOX_NAV_ITEM)).toBeVisible();
       await expect(hint).toHaveCount(0);
-      await page.locator('.mobile-menu-close').tap();
+      // Taps are ignored while the drawer slides in (#10820); wait it out.
+      await expect(page.locator('.nav-sidenav.mobile')).not.toHaveCSS(
+        'pointer-events',
+        'none',
+      );
+      await page.locator('.nav-backdrop-mobile').tap({ position: { x: 8, y: 200 } });
       await expect(page.locator(INBOX_NAV_ITEM)).toBeHidden();
       await expect(hint).toContainText(INBOX_TIP);
       await expect(hint).toContainText('Inbox, under ☰');
@@ -496,13 +520,15 @@ test.describe('First-run onboarding', () => {
       const input = composer.locator('.main-input');
       await input.fill('First hybrid task');
       await input.press('Enter');
-      await expect(composer).toBeVisible();
+      // The first task closes the composer, so the task and its tip show.
+      await expect(composer).toBeHidden();
 
       // Switch intent before the real submit tap so the touch layout has settled.
       await page.locator('body').dispatchEvent('pointerdown', {
         pointerType: 'touch',
       });
       await expect(page.locator('body')).toHaveClass(/isTouchPrimary/);
+      await page.getByRole('button', { name: 'Add new task' }).tap();
       await expect(composer).toBeVisible();
 
       await input.fill('Second hybrid task');

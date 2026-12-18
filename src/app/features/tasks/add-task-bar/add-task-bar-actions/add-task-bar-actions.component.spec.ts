@@ -2,7 +2,11 @@ import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testin
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatMenuTrigger } from '@angular/material/menu';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule, TranslateService, TranslateStore } from '@ngx-translate/core';
+import {
+  TranslateService,
+  TranslateStore,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { AddTaskBarActionsComponent } from './add-task-bar-actions.component';
 import { AddTaskBarStateService } from '../add-task-bar-state.service';
@@ -19,7 +23,7 @@ import { Store } from '@ngrx/store';
 import { GlobalConfigService } from 'src/app/features/config/global-config.service';
 import { DateTimeLocale, DateTimeLocales } from 'src/app/core/locale.constants';
 import { DateService } from '../../../../core/date/date.service';
-import { TaskReminderOptionId } from '../../task.model';
+import { TaskReminderOption, TaskReminderOptionId } from '../../task.model';
 import { INBOX_PROJECT } from '../../../project/project.const';
 
 const expectedLocaleTime = (timeStr: string, locale: string): string => {
@@ -92,6 +96,7 @@ describe('AddTaskBarActionsComponent', () => {
   const mockConfigService = (locale: DateTimeLocale): GlobalConfigService => {
     return jasmine.createSpyObj('GlobalConfigService', [], {
       localization: () => ({ timeLocale: locale }),
+      cfg: () => undefined,
     });
   };
   // Mutable locales backing the mock so a test can simulate the ISO 8601 option
@@ -165,6 +170,7 @@ describe('AddTaskBarActionsComponent', () => {
       'applyUserDatePick',
       'applyUserDeadlinePick',
       'applyUserEstimatePick',
+      'applyUserPriorityPick',
     ]);
     // Stand-in for "input held no syntax of that type"; tests that care about
     // the stripping override this
@@ -203,12 +209,9 @@ describe('AddTaskBarActionsComponent', () => {
     mockDateService.getLogicalTodayDate.and.callFake(() => new Date());
 
     await TestBed.configureTestingModule({
-      imports: [
-        AddTaskBarActionsComponent,
-        BrowserAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [AddTaskBarActionsComponent, BrowserAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: AddTaskBarStateService, useValue: mockStateService },
         { provide: AddTaskBarParserService, useValue: mockParserService },
         { provide: DateTimeFormatService, useValue: mockDateTimeFormatService },
@@ -322,6 +325,50 @@ describe('AddTaskBarActionsComponent', () => {
 
       expect(getDeadlineBtn()).not.toBeNull();
       expect(getClearDeadlineBtn()).not.toBeNull();
+    });
+  });
+
+  describe('Priority button', () => {
+    const getPriorityBtn = (): HTMLElement =>
+      fixture.nativeElement.querySelector('[data-test="add-task-bar-priority-btn"]');
+    const getClearPriorityBtn = (): HTMLElement | null =>
+      fixture.nativeElement.querySelector(
+        '[data-test="add-task-bar-clear-priority-btn"]',
+      );
+
+    it('shows an empty priority button without a clear button per default', () => {
+      expect(getPriorityBtn().classList).not.toContain('has-value');
+      expect(getPriorityBtn().querySelector('task-priority-indicator')).toBeNull();
+      expect(getClearPriorityBtn()).toBeNull();
+    });
+
+    it('shows the set priority with its indicator and a clear button', () => {
+      (mockStateService as any)._mockStateSignal.set({ ...mockState, priority: 3 });
+      fixture.detectChanges();
+
+      expect(getPriorityBtn().classList).toContain('has-value');
+      expect(
+        getPriorityBtn()
+          .querySelector('task-priority-indicator')
+          ?.getAttribute('data-priority'),
+      ).toBe('3');
+      expect(getClearPriorityBtn()).not.toBeNull();
+    });
+
+    it('passes a picked level to the parser', () => {
+      component.selectPriority(2);
+
+      expect(mockParserService.applyUserPriorityPick).toHaveBeenCalledWith(2);
+    });
+
+    it('clears the priority through the parser and refocuses the input', () => {
+      (mockStateService as any)._mockStateSignal.set({ ...mockState, priority: 1 });
+      fixture.detectChanges();
+
+      getClearPriorityBtn()!.click();
+
+      expect(mockParserService.applyUserPriorityPick).toHaveBeenCalledWith(null);
+      expect(component.refocus.emit).toHaveBeenCalled();
     });
   });
 
@@ -587,12 +634,9 @@ describe('AddTaskBarActionsComponent', () => {
       // Test with a German locale
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
-        imports: [
-          AddTaskBarActionsComponent,
-          BrowserAnimationsModule,
-          TranslateModule.forRoot(),
-        ],
+        imports: [AddTaskBarActionsComponent, BrowserAnimationsModule],
         providers: [
+          provideTranslateService(),
           {
             provide: DateTimeFormatService,
             useValue: jasmine.createSpyObj('DateTimeFormatService', ['-'], {
@@ -765,6 +809,29 @@ describe('AddTaskBarActionsComponent', () => {
           targetTime: '10:30',
         },
       });
+    });
+
+    // #11816: a repeat config holds at most 1h, so longer leads are not offered
+    it('should offer reminders up to 1 hour once a repeat is set', () => {
+      (mockStateService as any)._mockStateSignal.set({
+        ...mockState,
+        repeat: { type: 'DIALOG' },
+      });
+
+      component.openScheduleDialog();
+
+      const data = mockMatDialog.open.calls.mostRecent().args[1]!.data as {
+        reminderOptions: TaskReminderOption[];
+      };
+      expect(data.reminderOptions.map((o) => o.value)).toEqual([
+        TaskReminderOptionId.DoNotRemind,
+        TaskReminderOptionId.AtStart,
+        TaskReminderOptionId.m5,
+        TaskReminderOptionId.m10,
+        TaskReminderOptionId.m15,
+        TaskReminderOptionId.m30,
+        TaskReminderOptionId.h1,
+      ]);
     });
 
     it('should open schedule dialog without targetDay when no date', () => {

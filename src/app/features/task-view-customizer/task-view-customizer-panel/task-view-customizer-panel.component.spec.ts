@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatMenuTrigger } from '@angular/material/menu';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { OverlayContainer } from '@angular/cdk/overlay';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { TaskViewCustomizerPanelComponent } from './task-view-customizer-panel.component';
 import { TaskViewCustomizerService } from '../task-view-customizer.service';
 import { TagService } from '../../tag/tag.service';
@@ -39,6 +39,7 @@ describe('TaskViewCustomizerPanelComponent', () => {
     selectedSort: WritableSignal<SortOption>;
     selectedGroup: WritableSignal<GroupOption>;
     selectedFilter: WritableSignal<FilterOption>;
+    isCustomized: WritableSignal<boolean>;
     availableGroupOptions: () => GroupOption[];
     setSort: jasmine.Spy;
     setFilter: jasmine.Spy;
@@ -50,13 +51,15 @@ describe('TaskViewCustomizerPanelComponent', () => {
       selectedSort: signal<SortOption>(DEFAULT_OPTIONS.sort),
       selectedGroup: signal<GroupOption>(DEFAULT_OPTIONS.group),
       selectedFilter: signal<FilterOption>(DEFAULT_OPTIONS.filter),
+      isCustomized: signal(false),
       availableGroupOptions: () => OPTIONS.group.list,
       setSort: jasmine.createSpy('setSort'),
       setFilter: jasmine.createSpy('setFilter'),
     };
     await TestBed.configureTestingModule({
-      imports: [HostComponent, TranslateModule.forRoot(), NoopAnimationsModule],
+      imports: [HostComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: TaskViewCustomizerService, useValue: customizer },
         {
           provide: TagService,
@@ -87,11 +90,17 @@ describe('TaskViewCustomizerPanelComponent', () => {
     );
   };
 
-  it('shows grouping, "Save as view…" and "Reset all"', () => {
+  it('shows grouping and "Reset all", but no "Save as view…" without customization', () => {
     const texts = openMenuTexts();
     expect(texts.some((t) => t.includes(T.F.TASK_VIEW.CUSTOMIZER.GROUP_BY))).toBeTrue();
-    expect(texts.some((t) => t.includes(T.F.BOARDS.V.SAVE_AS_VIEW))).toBeTrue();
+    expect(texts.some((t) => t.includes(T.F.BOARDS.V.SAVE_AS_VIEW))).toBeFalse();
     expect(texts.some((t) => t.includes(T.F.TASK_VIEW.CUSTOMIZER.RESET_ALL))).toBeTrue();
+  });
+
+  it('shows "Save as view…" once a sort, group or filter is active', () => {
+    customizer.isCustomized.set(true);
+    const texts = openMenuTexts();
+    expect(texts.some((t) => t.includes(T.F.BOARDS.V.SAVE_AS_VIEW))).toBeTrue();
   });
 
   it("writes the list's customizer state", () => {

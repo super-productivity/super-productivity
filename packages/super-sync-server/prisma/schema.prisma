@@ -42,6 +42,9 @@ model User {
   captureItems                CaptureItem[]
   captureConnectCode          CaptureConnectCode?
   captureAuthorizations       CaptureAuth[]
+  connectRequests             ConnectRequest[]
+  invites                     Invite[]
+  installOwner                InstallOwner?
 
   @@index([verificationToken])
   @@index([resetPasswordToken])
@@ -260,4 +263,47 @@ model CaptureAuth {
   @@index([userId])
   @@index([expiresAt])
   @@map("capture_auth")
+}
+
+// Browser sign-in of a new device; see src/connect/connect-request.store.ts.
+model ConnectRequest {
+  id             String @id
+  pollSecretHash String @map("poll_secret_hash")
+  matchCode      String @map("match_code")
+  deviceName     String @map("device_name")
+  platform       String
+  status         String @default("pending")
+  userId         Int?   @map("user_id")
+  tokenVersion   Int?   @map("token_version")
+  expiresAt      BigInt @map("expires_at")
+  user           User?  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("connect_requests")
+}
+
+/// Sign-up link the owner of a server without SMTP creates; see
+/// src/private-install/private-install.store.ts. Redeeming deletes the row.
+model Invite {
+  id        String @id
+  tokenHash String @unique @map("token_hash")
+  createdBy Int    @map("created_by")
+  createdAt BigInt @map("created_at")
+  expiresAt BigInt @map("expires_at")
+  user      User   @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+
+  @@index([createdBy])
+  @@map("invites")
+}
+
+/// The owner of a server without SMTP: at most one row (the CHECK on
+/// `singleton` lives in the migration). Set at owner setup or by
+/// scripts/set-owner.ts; deleting the owner's account empties it.
+model InstallOwner {
+  singleton Boolean @id @default(true)
+  userId    Int     @unique @map("user_id")
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("install_owner")
 }

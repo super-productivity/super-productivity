@@ -31,7 +31,7 @@ test.describe('Fullscreen note editor toolbar on a phone', () => {
 
     // The notes page object drives the desktop side panel; on the phone layout
     // Project Notes is only reachable through the side panel menu.
-    await page.locator('button[aria-label="Side Panel Menu"]').first().tap();
+    await page.getByRole('button', { name: 'Panels', exact: true }).tap();
     await page.locator('.mat-mdc-menu-item', { hasText: 'Project Notes' }).first().tap();
 
     const noteText = `${testPrefix}-toolbar-note`;

@@ -28,6 +28,7 @@ import {
   assertNoRuntimeBrowserErrors,
   attachPageErrorCollector,
   installDevErrorDialogHandler,
+  registerPageWithErrorCollector,
   type RuntimeBrowserError,
 } from './runtime-errors';
 
@@ -145,6 +146,27 @@ export const createTestUser = async (
   }
 
   throw new Error(`Max retries (${maxRetries}) exceeded for createTestUser`);
+};
+
+/**
+ * Set a test user's storage quota on the SuperSync server, so a test can fill
+ * an account without uploading the 100 MB default.
+ */
+export const setTestUserStorageQuota = async (
+  userId: number,
+  storageQuotaBytes: number,
+): Promise<void> => {
+  const headers = new Headers();
+  headers.set('Content-Type', 'application/json');
+  const response = await fetch(
+    `${SUPERSYNC_BASE_URL}/api/test/user/${userId}/storage-quota`,
+    { method: 'POST', headers, body: JSON.stringify({ storageQuotaBytes }) },
+  );
+  if (!response.ok) {
+    throw new Error(
+      `Failed to set storage quota: ${response.status} - ${await response.text()}`,
+    );
+  }
 };
 
 /**
@@ -412,6 +434,12 @@ export const createSimulatedClient = async (
 
   const page = await context.newPage();
   const runtimeErrors = attachPageErrorCollector(page, `Client ${clientName}`);
+  // Pages a spec opens later in this context (context.newPage() after closing
+  // the first) report page errors and devError() into the same list
+  // closeClient() checks.
+  context.on('page', (contextPage) => {
+    registerPageWithErrorCollector(contextPage, runtimeErrors, `Client ${clientName}`);
+  });
 
   // Skip onboarding, hints, and example tasks before the app boots.
   // This runs before any page JavaScript, so Angular sees the flags immediately.
