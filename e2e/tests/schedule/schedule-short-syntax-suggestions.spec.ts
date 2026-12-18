@@ -61,6 +61,17 @@ const readIdByTitle = (
     [slice, title] as const,
   );
 
+// Clicks a free slot in the middle of a day column, which opens the create box.
+const openEditor = async (page: Page): Promise<void> => {
+  const col = page.locator('schedule-week .col:not(.end-of-day)[data-day]').nth(2);
+  await col.click({
+    position: {
+      x: await col.evaluate((el) => el.clientWidth / 2),
+      y: await col.evaluate((el) => el.clientHeight / 2),
+    },
+  });
+};
+
 test('the schedule suggests tags and projects while naming a new task', async ({
   page,
   workViewPage,
@@ -74,20 +85,11 @@ test('the schedule suggests tags and projects while naming a new task', async ({
   const projectTitle = `${testPrefix}-Garden`;
 
   await page.goto('/#/schedule');
-  const col = page.locator('schedule-week .col:not(.end-of-day)[data-day]').nth(2);
-  const openEditor = async (): Promise<void> => {
-    await col.click({
-      position: {
-        x: await col.evaluate((el) => el.clientWidth / 2),
-        y: await col.evaluate((el) => el.clientHeight / 2),
-      },
-    });
-  };
   const input = page.locator('create-task-placeholder').getByRole('combobox');
   const suggestions = page.locator('mention-list');
 
   // Escape closes the suggestions first, then the editor.
-  await openEditor();
+  await openEditor(page);
   await input.pressSequentially('Buy seeds #err');
   await expect(suggestions.getByText('errands')).toBeVisible();
   await input.press('Escape');
@@ -96,7 +98,7 @@ test('the schedule suggests tags and projects while naming a new task', async ({
   await input.press('Escape');
   await expect(input).toBeHidden();
 
-  await openEditor();
+  await openEditor(page);
   await expect(input).toBeFocused();
   await input.pressSequentially('Buy seeds #err');
   // In the viewport, not just rendered: the block around the input must not clip it.
@@ -120,4 +122,33 @@ test('the schedule suggests tags and projects while naming a new task', async ({
   expect(task.dueWithTime).toBeDefined();
   expect(task.tagIds).toContain((await readIdByTitle(page, 'tag', 'errands'))!);
   expect(task.projectId).toBe((await readIdByTitle(page, 'projects', projectTitle))!);
+});
+
+test('without a matching tag, Escape and Enter act on the editor', async ({
+  page,
+  workViewPage,
+  tagPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  await tagPage.createTag('errands');
+
+  await page.goto('/#/schedule');
+  const input = page.locator('create-task-placeholder').getByRole('combobox');
+  const suggestions = page.locator('mention-list');
+
+  // No tag matches, so no list is shown, but a tag search is still active.
+  await openEditor(page);
+  await input.pressSequentially('Call mom #zzz');
+  await expect(suggestions.getByText('errands')).toBeHidden();
+  await input.press('Escape');
+  await expect(input).toBeHidden();
+  expect(await readTask(page, 'Call mom')).toBeNull();
+
+  await openEditor(page);
+  await input.pressSequentially('Call mom #zzz');
+  await input.press('Enter');
+  await expect(input).toBeHidden();
+  await expect
+    .poll(async () => (await readTask(page, 'Call mom'))?.title)
+    .toBe('Call mom');
 });

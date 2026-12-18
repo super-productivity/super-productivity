@@ -4,6 +4,7 @@
   [placeholder]="placeholder() || 'Enter task name...'"
   [matAutocomplete]="auto"
   [mentionConfig]="(mentionCfg$ | async) ?? {}"
+  (listShownChange)="onMentionListShownChange($event)"
   (blur)="onBlur()"
   (keydown)="onKeyDown($event)"
   matInput

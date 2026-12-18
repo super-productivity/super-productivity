@@ -95,6 +95,13 @@ export class SelectTaskMinimalComponent
 
   private _isAutocompleteOpen = false;
 
+  // Set from MentionDirective's (listShownChange), which emits synchronously
+  // inside its keydown listener, so before onKeyDown runs.
+  private _isMentionListShown = false;
+  // Whether the list was shown when the current key arrived. A key that picks a
+  // suggestion or closes the list hides it before onKeyDown runs.
+  private _wasMentionListShown = false;
+
   readonly mentionCfg$: Observable<MentionConfig> = inject(
     MentionConfigService,
   ).mentionConfig$.pipe(
@@ -215,12 +222,23 @@ export class SelectTaskMinimalComponent
     this.blurred.emit();
   }
 
+  onMentionListShownChange(isShown: boolean): void {
+    this._isMentionListShown = isShown;
+    if (isShown) {
+      this._wasMentionListShown = true;
+    }
+  }
+
   onKeyDown(event: KeyboardEvent): void {
     // MentionDirective's host listener runs first and stops the propagation of
     // a key the suggestion list used (Enter picks, Escape closes the list); it
     // must not also create the task or close the editor. defaultPrevented
-    // can't tell: the autocomplete prevents every Escape.
-    if (event.cancelBubble) {
+    // can't tell: the autocomplete prevents every Escape. The directive also
+    // stops keys such as Escape while it searches with no list shown (#zzz with
+    // no matching tag); those still act on the editor.
+    const isUsedByMentionList = event.cancelBubble && this._wasMentionListShown;
+    this._wasMentionListShown = this._isMentionListShown;
+    if (isUsedByMentionList) {
       return;
     }
 
