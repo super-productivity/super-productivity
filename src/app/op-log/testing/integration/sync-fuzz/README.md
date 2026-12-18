@@ -80,6 +80,12 @@ divergence and a restart change.
 A trace gets the families only while it keeps an `addSubTask`, `nestTask` or
 `unnestTask` step, so a shrunk trace keeps one even where it changes nothing;
 check whether it did before reading a failure as caused by nesting.
+Over 150 seeds (measured 2026-12-18) every other `nestedUnderId` signature
+also shows with a rename or notes edit in its place: a delete crossing an
+edit (`recreated:*`), and an edit plus tracking on one device crossing
+tracking on another (`[C renameTask s4; C track s4; B track s4]` diverges on
+the title with master's sync code, while the same steps on `s2` or a
+top-level task pass).
 
 `checkProjectMembership` runs only in a run that moves tasks: every top-level
 task is in exactly one of its own project's `taskIds`/`backlogTaskIds`, in no
