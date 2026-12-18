@@ -15,6 +15,7 @@ import { GlobalConfigService } from '../../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
 import { getScheduleGridPosition } from '../schedule-utils';
 import { isTouchActive } from '../../../util/input-intent';
+import { getPointerPosition } from '../../../util/get-pointer-position';
 import type { DragPreviewContext } from './schedule-week-drag.types';
 import {
   isScheduleCalendarEvent,
@@ -26,7 +27,6 @@ import { first } from 'rxjs/operators';
 import { getTimeLeftForTask } from '../../../util/get-time-left-for-task';
 import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
 import { DateService } from '../../../core/date/date.service';
-import { getPointerPosition } from '../../../util/get-pointer-position';
 import { ScheduleEdgeAutoScrollService } from './schedule-edge-auto-scroll.service';
 
 interface PointerPosition {
@@ -171,6 +171,10 @@ export class ScheduleWeekDragService {
     // where it was pressed. Until the first move event says where that was,
     // measure from here, which keeps the block on its own rows.
     this._grabOffsetRows = this._getGrabOffsetRows(pointer?.y);
+    // From the drag's first event, so a hold at the edge right after it scrolls.
+    if (pointer) {
+      this._edgeAutoScroll.follow(pointer, this._refreshPreviewAfterScroll);
+    }
 
     // Show shift key tooltip on non-touch devices to educate users about the feature,
     // then auto-hide after 3 seconds to avoid cluttering the interface.
