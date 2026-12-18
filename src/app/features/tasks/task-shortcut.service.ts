@@ -331,6 +331,19 @@ export class TaskShortcutService {
       return true;
     }
 
+    // Before the expand/collapse branches, which take ArrowLeft/Right with any
+    // modifier.
+    if (checkKeyCombo(ev, keys.taskIndent)) {
+      this._handleTaskShortcut(focusedTaskId, 'indentTask');
+      ev.preventDefault();
+      return true;
+    }
+    if (checkKeyCombo(ev, keys.taskOutdent)) {
+      this._handleTaskShortcut(focusedTaskId, 'outdentTask');
+      ev.preventDefault();
+      return true;
+    }
+
     // Arrow navigation for expand/collapse - only work if context menu is not open
     if (
       !isContextMenuOpen &&

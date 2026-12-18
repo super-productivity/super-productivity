@@ -1389,8 +1389,61 @@ describe('TaskDetailPanelComponent add sub-task', () => {
 
     subComponent.addSubTask();
 
-    expect(addSubTaskToSpy).toHaveBeenCalledWith('P');
+    expect(addSubTaskToSpy).toHaveBeenCalledWith('P', {});
     expect(subComponent.isAddSubtaskInputVisible()).toBe(false);
+  });
+
+  it('keeps the shortcut sibling in the nested group of a sub-subtask panel', () => {
+    (
+      TestBed.inject(NestedTaskService).targetById as WritableSignal<
+        Record<string, string | undefined>
+      >
+    ).set({ G: 'M' });
+    const subFixture = TestBed.createComponent(TaskDetailPanelComponent);
+    subFixture.componentRef.setInput('task', {
+      id: 'G',
+      parentId: 'R',
+      subTasks: [],
+      tagIds: [],
+    } as unknown as TaskWithSubTasks);
+
+    subFixture.componentInstance.addSubTask();
+
+    expect(addSubTaskToSpy).toHaveBeenCalledWith('R', { nestedUnderId: 'M' });
+  });
+
+  it('opens the draft for a sub-subtask from a subtask panel section', () => {
+    const subFixture = TestBed.createComponent(TaskDetailPanelComponent);
+    const subComponent = subFixture.componentInstance;
+    subFixture.componentRef.setInput('task', {
+      id: 'SUB',
+      parentId: 'P',
+      subTasks: [],
+      tagIds: [],
+    } as unknown as TaskWithSubTasks);
+
+    expect(subComponent.isShowSubTasksPanel()).toBeTruthy();
+    subComponent.openSubtaskInput();
+
+    expect(subComponent.isAddSubtaskInputVisible()).toBe(true);
+    expect(addSubTaskToSpy).not.toHaveBeenCalled();
+  });
+
+  it('shows no subtask section on a sub-subtask panel', () => {
+    (
+      TestBed.inject(NestedTaskService).targetById as WritableSignal<
+        Record<string, string | undefined>
+      >
+    ).set({ G: 'M' });
+    const subFixture = TestBed.createComponent(TaskDetailPanelComponent);
+    subFixture.componentRef.setInput('task', {
+      id: 'G',
+      parentId: 'R',
+      subTasks: [],
+      tagIds: [],
+    } as unknown as TaskWithSubTasks);
+
+    expect(subFixture.componentInstance.isShowSubTasksPanel()).toBeFalsy();
   });
 
   it('hides the input again when it is closed', () => {

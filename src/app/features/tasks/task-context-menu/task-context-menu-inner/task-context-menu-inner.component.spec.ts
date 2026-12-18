@@ -1362,7 +1362,9 @@ describe('TaskContextMenuInnerComponent', () => {
   });
 
   describe('addSubTask()', () => {
-    it('requests the inline subtask input for the parent task', () => {
+    // The item shows on a subtask since nesting: its own draft adds a
+    // sub-subtask under it, no longer a sibling.
+    it('requests the inline input of the task itself', () => {
       component.task = {
         id: 'SUB_ID',
         title: 'Subtask',
@@ -1373,7 +1375,7 @@ describe('TaskContextMenuInnerComponent', () => {
 
       component.addSubTask();
 
-      expect(addSubtaskInputService.requestOpen).toHaveBeenCalledWith('PARENT_ID');
+      expect(addSubtaskInputService.requestOpen).toHaveBeenCalledWith('SUB_ID');
     });
   });
 

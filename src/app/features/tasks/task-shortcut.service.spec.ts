@@ -48,6 +48,8 @@ describe('TaskShortcutService', () => {
     taskScheduleDeadline: 'Shift+S',
     taskToggleDone: 'D',
     taskAddSubTask: 'A',
+    taskIndent: 'Alt+Shift+ArrowRight',
+    taskOutdent: 'Alt+Shift+ArrowLeft',
     taskDuplicate: 'Ctrl+D',
     taskAddAttachment: null,
     taskDelete: 'Backspace',
@@ -593,6 +595,34 @@ describe('TaskShortcutService', () => {
 
       expect(result).toBe(false);
       expect(mockTaskComponent.openContextMenu).not.toHaveBeenCalled();
+    });
+
+    it('indents and outdents before the arrow keys expand or collapse', () => {
+      const mockTaskComponent = {
+        task: () => ({ id: 'focused-task-1' }),
+        indentTask: jasmine.createSpy('indentTask'),
+        outdentTask: jasmine.createSpy('outdentTask'),
+        handleArrowLeft: jasmine.createSpy('handleArrowLeft'),
+        handleArrowRight: jasmine.createSpy('handleArrowRight'),
+        taskContextMenu: () => undefined,
+      };
+      setFocusedTask('focused-task-1');
+      mockTaskFocusService.lastFocusedTaskComponent.set(mockTaskComponent);
+      const arrow = (key: string, init: KeyboardEventInit = {}): boolean =>
+        service.handleTaskShortcuts(createKeyboardEvent(key, key, init));
+
+      expect(arrow('ArrowRight', { altKey: true, shiftKey: true })).toBe(true);
+      expect(arrow('ArrowLeft', { altKey: true, shiftKey: true })).toBe(true);
+      expect(mockTaskComponent.indentTask).toHaveBeenCalledTimes(1);
+      expect(mockTaskComponent.outdentTask).toHaveBeenCalledTimes(1);
+      expect(mockTaskComponent.handleArrowLeft).not.toHaveBeenCalled();
+      expect(mockTaskComponent.handleArrowRight).not.toHaveBeenCalled();
+
+      arrow('ArrowRight');
+      arrow('ArrowLeft');
+      expect(mockTaskComponent.handleArrowRight).toHaveBeenCalledTimes(1);
+      expect(mockTaskComponent.handleArrowLeft).toHaveBeenCalledTimes(1);
+      expect(mockTaskComponent.indentTask).toHaveBeenCalledTimes(1);
     });
 
     it('should return false for non-togglePlay shortcuts when no focused task', () => {

@@ -247,6 +247,9 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   // A middle task shows its children's sum, so its estimate isn't set from the
   // menu (as with any parent); the detail panel edits its own value.
   hasChildTasks: boolean = false;
+  /** A sub-subtask: shows under a sibling subtask (display-only third level). */
+  isNested: boolean = false;
+  canIndent: boolean = false;
   /** A linked Plainspace task still assigned to me: it can be handed off. */
   isPlainspaceHandoff: boolean = false;
   readonly plainspaceMembers = signal<PlainspaceMember[] | null>(null);
@@ -311,6 +314,8 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     this.hasChildTasks =
       v.subTaskIds.length > 0 ||
       (!!v.parentId && !!this._nestedTaskService.childrenById()[v.id]);
+    this.isNested = !!v.parentId && !!this._nestedTaskService.targetById()[v.id];
+    this.canIndent = !!v.parentId && this._nestedTaskService.canIndent(v.id);
     this.isPlainspaceHandoff =
       v.issueType === PLAINSPACE_TYPE &&
       !!v.issueId &&
@@ -701,8 +706,17 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     this._taskService.update(this.task.id, { priority });
   }
 
+  /** On a level-2 task, the row's draft adds a sub-subtask under it. */
   addSubTask(): void {
-    this._addSubtaskInputService.requestOpen(this.task.parentId || this.task.id);
+    this._addSubtaskInputService.requestOpen(this.task.id);
+  }
+
+  indentTask(): void {
+    this._nestedTaskService.indent(this.task.id);
+  }
+
+  outdentTask(): void {
+    this._nestedTaskService.outdent(this.task.id);
   }
 
   async duplicate(): Promise<void> {

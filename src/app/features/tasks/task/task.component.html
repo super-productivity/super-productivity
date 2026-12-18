@@ -366,9 +366,12 @@
           ></task-list>
         }
         @if (isAddSubtaskInputVisible()) {
+          <!-- On a middle task, the draft adds a sub-subtask: a subtask of the
+               stored parent that shows under this task. -->
           <add-subtask-input
             [@expandFade]
-            [parentId]="t.id"
+            [parentId]="t.parentId || t.id"
+            [nestedUnderId]="t.parentId ? t.id : null"
             (closed)="onAddSubtaskInputClosed($event)"
           ></add-subtask-input>
         }

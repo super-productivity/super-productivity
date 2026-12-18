@@ -183,3 +183,93 @@ export const isHiddenAsDone = (
   task: { readonly isDone: boolean },
   nestedChildren?: readonly { readonly isDone: boolean }[],
 ): boolean => task.isDone && !nestedChildren?.some((child) => !child.isDone);
+
+/** Why a task can't be indented; the snack names it. */
+export type IndentRefusal = 'TOP_LEVEL' | 'FIRST' | 'DEPTH';
+
+const isLevelTwo = <T extends NestLinkTask>(
+  id: string,
+  entities: NestEntities<T>,
+): boolean => {
+  const task = entities[id];
+  return !!task && !getNestTarget(task, entities);
+};
+
+/** Level-2 rows of `parentId`, in displayed (= stored relative) order. */
+const levelTwoIds = <T extends NestLinkTask>(
+  storedIds: readonly string[],
+  entities: NestEntities<T>,
+): string[] => storedIds.filter((id) => isLevelTwo(id, entities));
+
+/**
+ * The middle task an indent nests `task` under: the level-2 row displayed
+ * above it. Refused where the result would be a fourth level or a link that
+ * isn't honored, so an indent never writes a link that shows flat.
+ */
+export const getIndentTarget = <T extends NestLinkTask>(
+  task: T,
+  entities: NestEntities<T>,
+): { readonly targetId: string } | { readonly refusal: IndentRefusal } => {
+  const storedIds = task.parentId ? entities[task.parentId]?.subTaskIds : undefined;
+  if (!storedIds) {
+    return { refusal: 'TOP_LEVEL' };
+  }
+  if (getNestTarget(task, entities) || nestedChildrenOf(task.id, entities).length) {
+    return { refusal: 'DEPTH' };
+  }
+  const rows = levelTwoIds(storedIds, entities);
+  const target = entities[rows[rows.indexOf(task.id) - 1]];
+  if (!target) {
+    return { refusal: 'FIRST' };
+  }
+  return getCandidateTarget(target, entities)
+    ? { refusal: 'DEPTH' }
+    : { targetId: target.id };
+};
+
+export type DisplayedMove =
+  | {
+      readonly kind: 'reorder';
+      readonly taskId: string;
+      readonly parentId: string;
+      readonly afterTaskId: string | null;
+    }
+  | { readonly kind: 'moveParent'; readonly parentId: string };
+
+/**
+ * Move up/down among displayed neighbours inside a family that has nesting.
+ * Null leaves the move to the stored-order path (no nesting, or not a
+ * subtask), so families without nesting keep emitting the same ops. At the
+ * edge of its rows a task moves what it shows under, as a first subtask
+ * moves its parent today.
+ */
+export const getDisplayedMove = <T extends NestLinkTask>(
+  taskId: string,
+  isUp: boolean,
+  entities: NestEntities<T>,
+): DisplayedMove | null => {
+  const task = entities[taskId];
+  const parentId = task?.parentId;
+  const storedIds = parentId ? entities[parentId]?.subTaskIds : undefined;
+  if (!task || !parentId || !storedIds) {
+    return null;
+  }
+  const targetId = getNestTarget(task, entities);
+  const rows = targetId
+    ? nestedChildrenOf(targetId, entities).map((child) => child.id)
+    : levelTwoIds(storedIds, entities);
+  if (!targetId && rows.length === storedIds.length) {
+    return null;
+  }
+  const i = rows.indexOf(taskId);
+  const j = isUp ? i - 1 : i + 1;
+  if (i === -1 || j < 0 || j >= rows.length) {
+    return targetId
+      ? getDisplayedMove(targetId, isUp, entities)
+      : { kind: 'moveParent', parentId };
+  }
+  const moved = [...rows];
+  [moved[i], moved[j]] = [moved[j], moved[i]];
+  const afterTaskId = getStoredAnchorForDisplayedOrder(taskId, moved, storedIds);
+  return { kind: 'reorder', taskId, parentId, afterTaskId };
+};

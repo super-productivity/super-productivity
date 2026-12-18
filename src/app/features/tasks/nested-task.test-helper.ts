@@ -12,5 +12,6 @@ export const provideEmptyNestedTaskService = (): Provider => ({
     childrenById: signal<Readonly<Record<string, readonly Task[] | undefined>>>({}),
     targetById: signal<Readonly<Record<string, string | undefined>>>({}),
     getStoredSubTaskIds: (): readonly string[] => [],
+    canIndent: (): boolean => false,
   },
 });

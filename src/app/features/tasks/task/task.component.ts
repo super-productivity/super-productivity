@@ -933,14 +933,14 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   }
 
   moveTaskUp(): void {
-    if (this._moveViewRow('up')) return;
+    if (this._moveViewRow('up') || this._moveInNestedFamily(true)) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
       this._taskService.moveUp(id, parentId, isBacklog),
     );
   }
 
   moveTaskDown(): void {
-    if (this._moveViewRow('down')) return;
+    if (this._moveViewRow('down') || this._moveInNestedFamily(false)) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
       this._taskService.moveDown(id, parentId, isBacklog),
     );
@@ -957,6 +957,51 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     if (this._moveViewRow('bottom')) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
       this._taskService.moveToBottom(id, parentId, isBacklog),
+    );
+  }
+
+  /** In a family with nesting, a subtask moves among its displayed neighbours. */
+  private _moveInNestedFamily(isUp: boolean): boolean {
+    if (
+      !this.isInSubTaskList() ||
+      !this._nestedTaskService.moveInDisplay(this.task().id, isUp, this.isBacklog())
+    ) {
+      return false;
+    }
+    setTimeout(() => this.focusSelf());
+    setTimeout(() => this.focusSelf(), 10);
+    return true;
+  }
+
+  indentTask(): void {
+    if (this._nestedTaskService.indent(this.task().id)) {
+      this._refocusAfterRegroup();
+    }
+  }
+
+  outdentTask(): void {
+    if (this._nestedTaskService.outdent(this.task().id)) {
+      this._refocusAfterRegroup();
+    }
+  }
+
+  /**
+   * An indent or outdent re-renders the row in another list (a new component),
+   * so focus it by id, in the same container (main list or detail panel).
+   */
+  private _refocusAfterRegroup(): void {
+    const id = this.task().id;
+    const host = this._elementRef.nativeElement as HTMLElement;
+    const isInPanel = !!host.closest('task-detail-panel');
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const els = Array.from(
+          document.querySelectorAll<HTMLElement>('#t-' + CSS.escape(id)),
+        );
+        (
+          els.find((el) => !!el.closest('task-detail-panel') === isInPanel) ?? els[0]
+        )?.focus();
+      }),
     );
   }
 
@@ -1201,7 +1246,10 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
 
   addSubTask(): void {
     const task = this.task();
-    const parentId = task.parentId || task.id;
+    // On a subtask this adds a sibling; in a nested group, one in the same group.
+    const parentId = task.parentId
+      ? (this._nestedTaskService.targetById()[task.id] ?? task.parentId)
+      : task.id;
     if (!task.parentId && task._hideSubTasksMode === HideSubTasksMode.HideAll) {
       this._taskService.showSubTasks(task.id);
     }

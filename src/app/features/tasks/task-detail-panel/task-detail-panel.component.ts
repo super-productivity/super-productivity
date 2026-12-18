@@ -479,9 +479,11 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   });
 
   // Template helper computed signals
+  // Every level but the third can take children: a level-2 task's draft adds
+  // a sub-subtask under it.
   isShowSubTasksPanel = computed(() => {
     const task = this.task();
-    return task && (!task.parentId || this.isNestedParent());
+    return task && (!task.parentId || !this._nestedTaskService.targetById()[task.id]);
   });
 
   // A middle task keeps its own estimate editable here: it stays trackable.
@@ -867,7 +869,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     if (this.isAddSubtaskInputVisible()) {
       this.addSubtaskInput()?.onSubmitClick();
     }
-    this.addSubTask();
+    this.openSubtaskInput();
   }
 
   toggleSubtasks(): void {
@@ -876,15 +878,24 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
 
   addSubTask(): void {
     const task = this.task();
-    // The sub-task section (and thus the inline input) only renders for a
-    // top-level task. On a subtask's own panel "add subtask" means "add a
-    // sibling under my parent" — there is no section to host the input, so
-    // create it directly (matches the pre-inline-draft behaviour).
+    // The shortcut keeps its meaning: on a subtask's own panel it adds a
+    // sibling under the parent (in a nested group, one in the same group),
+    // created directly as before the inline draft. The section's own button
+    // opens the draft instead.
     if (task.parentId) {
-      this.taskService.addSubTaskTo(task.parentId);
+      const nestedUnderId = this._nestedTaskService.targetById()[task.id];
+      this.taskService.addSubTaskTo(
+        task.parentId,
+        nestedUnderId ? { nestedUnderId } : {},
+      );
       return;
     }
+    this.openSubtaskInput();
+  }
 
+  /** Opens the section's draft: a subtask, or on a level-2 task a sub-subtask. */
+  openSubtaskInput(): void {
+    const task = this.task();
     this.subtasksExpanded.set(true);
     if (task._hideSubTasksMode === HideSubTasksMode.HideAll) {
       this.taskService.showSubTasks(task.id);

@@ -427,7 +427,7 @@
         [label]="T.F.TASK.ADDITIONAL_INFO.SUB_TASKS_EMPTY | translate"
         (collapseParent)="collapseParent()"
         (editActionTriggered)="
-          isSubtaskListCollapsed() || isNestedParent() ? toggleSubtasks() : addSubTask()
+          isSubtaskListCollapsed() ? toggleSubtasks() : openSubtaskInput()
         "
         (keyPress)="onItemKeyPress($event)"
       >
@@ -458,13 +458,14 @@
               listId="SUB"
             ></task-list>
           }
-          <!-- Adding under a middle task arrives with indent/outdent (Phase 1b);
-               this input would store a third level under it. -->
-          <div [hidden]="isSubtaskListCollapsed() || isNestedParent()">
+          <!-- On a level-2 task the draft adds a sub-subtask: a subtask of the
+               stored parent that shows under this task. -->
+          <div [hidden]="isSubtaskListCollapsed()">
             @if (isAddSubtaskInputVisible()) {
               <add-subtask-input
                 [@expandFade]
-                [parentId]="task().id"
+                [parentId]="task().parentId || task().id"
+                [nestedUnderId]="task().parentId ? task().id : null"
                 (closed)="onAddSubtaskInputClosed($event)"
               ></add-subtask-input>
             }
