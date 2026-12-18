@@ -86,6 +86,7 @@
   (pointerdown)="onGridPointerDown($event)"
   (pointerup)="onGridPointerUp($event)"
   (pointercancel)="onGridPointerCancel()"
+  (lostpointercapture)="onGridPointerCancel()"
 >
   <!-- Sticky background strip behind the time column (only when horizontally scrolled) -->
   <div class="time-column-bg"></div>
