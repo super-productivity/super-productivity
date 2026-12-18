@@ -5,16 +5,22 @@
  */
 
 const COMBINING_MARK = /\p{M}/u;
-const LATIN_LETTER = /[a-z]/;
+const KANA_VOICING_MARK = /[\u3099\u309a]/u;
+const CYRILLIC_LETTER = /\p{Script=Cyrillic}/u;
 const NON_ASCII = /[\u0080-\uffff]/;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
+
+/** Marks that are a distinct letter rather than an accent on the base. */
+const keepsMark = (base: string, mark: string): boolean =>
+  KANA_VOICING_MARK.test(mark) ||
+  (mark === '\u0306' && CYRILLIC_LETTER.test(base));
 
 /**
  * Lowercase, without accents: `Réunion` → `reunion` (#11649). Recomposed
  * after the marks are gone, so scripts whose letters decompose into other
- * letters (Hangul) match themselves again. Only marks on a Latin letter are
- * accents; elsewhere the mark is part of the letter (`かぎ` is not `かき`,
- * `й` is not `и`), so it stays (#12444).
+ * letters (Hangul) match themselves again. Kana voicing marks and the
+ * Cyrillic breve are letters of their own (`かぎ` is not `かき`, `й` is
+ * not `и`), so they stay (#12444); every other mark is an accent.
  */
 export const normalizeSearchText = (text: string): string => {
   const lower = text.toLowerCase();
@@ -25,7 +31,7 @@ export const normalizeSearchText = (text: string): string => {
   let base = '';
   for (const char of lower.normalize('NFD')) {
     if (COMBINING_MARK.test(char)) {
-      if (!LATIN_LETTER.test(base)) {
+      if (keepsMark(base, char)) {
         unaccented += char;
       }
       continue;
@@ -117,15 +123,14 @@ const normalizeWithSourceIndex = (text: string): { norm: string; src: number[] }
   }
   let norm = '';
   const src: number[] = [];
-  let i = 0;
-  for (const char of text) {
-    const piece =
-      char.charCodeAt(0) < 0x80 ? char.toLowerCase() : normalizeSearchText(char);
+  // A base character and the marks after it normalize together, so an
+  // accent written as its own code point still maps to its letter.
+  for (const cluster of text.matchAll(/\P{M}\p{M}*|\p{M}+/gu)) {
+    const piece = normalizeSearchText(cluster[0]);
     for (let k = 0; k < piece.length; k++) {
-      src.push(i);
+      src.push(cluster.index ?? 0);
     }
     norm += piece;
-    i += char.length;
   }
   return { norm, src };
 };
@@ -145,10 +150,16 @@ export const highlightMatches = (
     while (i > -1) {
       const from = src[i];
       const lastSrc = src[i + term.length - 1];
-      let to = lastSrc + (text.codePointAt(lastSrc)! > 0xffff ? 2 : 1);
+      // lastSrc is the start of the cluster that ends the match.
+      const step = (at: number): number =>
+        text.codePointAt(at)! > 0xffff ? 2 : 1;
+      let to = lastSrc + step(lastSrc);
       // Take along the accents that normalizing dropped (`e` + U+0301).
-      while (to < text.length && !normalizeSearchText(text[to])) {
-        to++;
+      while (
+        to < text.length &&
+        COMBINING_MARK.test(String.fromCodePoint(text.codePointAt(to)!))
+      ) {
+        to += step(to);
       }
       isMatch.fill(true, from, to);
       i = norm.indexOf(term, i + term.length);
