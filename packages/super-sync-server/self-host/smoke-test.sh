@@ -201,31 +201,52 @@ server_info="$(curl -fsS --cacert "$ca_file" --noproxy '*' "https://localhost:$H
   fail "unexpected server-info: $server_info"
 compose exec -T caddy wget -qO- http://plainspace:3000/health >/dev/null ||
   fail "Caddy cannot reach Plainspace"
-# Keys reach the process only, never the container config.
+# Keys and the database password reach the process only, never the container
+# config: DATABASE_URL carries no password, PGPASSWORD_FILE only a path.
 if docker inspect -f '{{json .Config.Env}}' "$(compose ps -q plainspace)" |
-  grep -qE 'EMAIL_ENC_KEY|VAPID_PRIVATE_KEY|DATABASE_URL'; then
+  grep -qE 'EMAIL_ENC_KEY=|VAPID_PRIVATE_KEY=|PGPASSWORD=|postgres://[^@/]*:'; then
   fail "a Plainspace secret is in the container config"
 fi
-compose exec -T plainspace sh -c 'test ! -r /run/plainspace-secrets/email-enc-key' ||
-  fail "the app user can read the master keys"
+compose exec -T plainspace sh -c 'test ! -r /run/plainspace-db-secrets/db-password' ||
+  fail "the app user can read the master database password"
+# Hashes only, as above.
 ps_keys() {
-  compose exec -T plainspace sh -c 'cat /run/plainspace-secrets/app/* | sha256sum' | cut -d' ' -f1
+  compose exec -T plainspace sh -c 'cat /keys/* /run/plainspace-db-secrets/app/db-password | sha256sum' |
+    cut -d' ' -f1
 }
 ps_first="$(ps_keys)"
+[ "$(compose exec -T plainspace sh -c 'ls /keys | wc -l' | tr -d ' ')" = 4 ] ||
+  fail "Plainspace did not generate its four keys"
 compose down >/dev/null
 compose up -d --quiet-pull
 wait_healthy plainspace
 [ "$(ps_keys)" = "$ps_first" ] || fail "Plainspace keys changed across down/up"
 
-echo "==> Lost plainspace-secrets volume with an initialized database"
+# A refusing service restarts in a loop, so `up -d` may still succeed: wait for
+# its explanation instead.
+wait_log() {
+  local service="$1" pattern="$2" logs
+  for _ in $(seq 1 30); do
+    logs="$(compose logs "$service" 2>&1)"
+    grep -q "$pattern" <<<"$logs" && return 0
+    sleep 2
+  done
+  fail "$service did not log: $pattern"
+}
+
+echo "==> Lost plainspace-keys volume with an initialized database"
 compose down >/dev/null
-docker volume rm "${project}_plainspace-secrets" >/dev/null
-if compose up -d --quiet-pull >/dev/null 2>&1; then
-  fail "Plainspace started although its keys were lost"
-fi
-ps_secrets_logs="$(compose logs plainspace-secrets 2>&1)"
-grep -q 'Restore the plainspace-secrets volume' <<<"$ps_secrets_logs" ||
-  fail "plainspace-secrets did not explain the lost keys"
+docker volume rm "${project}_plainspace-keys" >/dev/null
+compose up -d --quiet-pull >/dev/null 2>&1 || true
+wait_log plainspace 'Restore the keys from your backup'
+[ "$(docker inspect -f '{{.State.Health.Status}}' "$(compose ps -aq plainspace)")" != healthy ] ||
+  fail "Plainspace became healthy although its keys were lost"
+
+echo "==> Lost plainspace-db-secrets volume with an initialized database"
+compose down >/dev/null
+docker volume rm "${project}_plainspace-db-secrets" >/dev/null
+compose up -d --quiet-pull >/dev/null 2>&1 || true
+wait_log plainspace-postgres 'Restore the plainspace-db-secrets volume'
 compose down >/dev/null
 with_plainspace=
 

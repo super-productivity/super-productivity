@@ -125,7 +125,8 @@ PLAINSPACE_SMTP_FROM=noreply@example.com
 ```
 
 Apps that sync with this server then sign in to your Plainspace instead of plainspace.org.
-Back up the `plainspace-secrets` volume with the others: without it, the stored email addresses cannot be read.
+Plainspace creates its keys on first start.
+Back up the `plainspace-keys` and `plainspace-db-secrets` volumes with the others: without the keys, the stored email addresses cannot be read.
 For every setting, see [Plainspace for collaboration](https://github.com/super-productivity/super-productivity/blob/master/packages/super-sync-server/README.md#plainspace-for-collaboration).
 
 ## Use your existing reverse proxy
