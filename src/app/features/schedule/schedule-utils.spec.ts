@@ -47,8 +47,8 @@ describe('getSnappedResizeEndMinutes', () => {
     expect(getSnappedResizeEndMinutes(at(10, 13), at(10))).toBe(at(10, 30));
   });
 
-  it('keeps a block starting just before midnight 5 minutes long', () => {
-    expect(getSnappedResizeEndMinutes(at(23, 58), at(23))).toBe(at(24, 3));
+  it('ends a block starting in the last minutes of the day at midnight', () => {
+    expect(getSnappedResizeEndMinutes(at(23, 56), at(23))).toBe(at(24));
   });
 
   it('never ends after midnight', () => {
