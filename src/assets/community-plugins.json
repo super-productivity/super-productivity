@@ -375,9 +375,9 @@
     "authorUrl": "https://github.com/mvellazarb",
     "id": "quick-star",
     "release": {
-      "version": "1.0.0",
-      "downloadUrl": "https://github.com/mvellazarb/super-productivity-quick-star/releases/download/v1.0.0/Quick-Star.zip",
-      "sha256": "8c85ad29b7a5aa6946ab51f68a17710d10673ee814c408a31a69986e63b13bbd"
+      "version": "1.0.1",
+      "downloadUrl": "https://github.com/mvellazarb/super-productivity-quick-star/releases/download/v1.0.1/Quick-Star.zip",
+      "sha256": "09b7cb4f7568a3c73c81b1aa3d29a13a8d2adb40cb999b76bc9d62b765700b4a"
     }
   }
 ]
