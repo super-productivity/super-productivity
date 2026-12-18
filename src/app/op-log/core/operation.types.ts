@@ -90,10 +90,12 @@ export interface Operation extends Omit<LibOperation, 'actionType' | 'entityType
 export interface OperationLogEntry extends Omit<LibOperationLogEntry, 'op'> {
   op: Operation;
   /**
-   * Original seq before `#10972` (`commitFileSnapshotBaseline`) moved a kept
-   * pending local op past `snapshotIncludedOps`. Local-only persistence
-   * metadata (never sent over the wire) so tail scans after the oldest
-   * pending op still cover those snapshot-included remote ops.
+   * Lower-bound seq used by tail scans when a pending local op was re-appended
+   * behind remote rows with its vector clock unchanged: its pre-move seq when
+   * `#10972` (`commitFileSnapshotBaseline`) moves a kept op past
+   * `snapshotIncludedOps`, or `0` when `_restorePreservedLocalOps` or the
+   * one-time v20.0.0 upgrade migration forces a full-log scan (#12383).
+   * Local-only persistence metadata (never sent over the wire).
    */
   originalSeq?: number;
 }

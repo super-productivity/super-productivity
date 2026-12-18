@@ -82,7 +82,7 @@ interface OrderedSectionReplacement {
   originalIndex: number;
 }
 
-interface SectionCausalReplayContext {
+export interface SectionCausalReplayContext {
   retainedByEntityClock: Map<string, OperationLogEntry[]>;
 }
 
@@ -1130,7 +1130,9 @@ export class SupersededOperationResolverService {
     if (reissuableEntries.length === 0) return none;
     // A remote op concurrent with a pending local op was appended after it
     // (or after its originalSeq when #10972 moved a kept op past
-    // snapshotIncludedOps), so only rows after that seq can cross it (#12383).
+    // snapshotIncludedOps, or 0 when _restorePreservedLocalOps / legacy boot
+    // migration forces a full-log scan), so only rows after that seq can cross
+    // it (#12383).
     const scanAfterSeq = reissuableEntries.reduce(
       (min, entry) => Math.min(min, entry.originalSeq ?? entry.seq),
       Infinity,

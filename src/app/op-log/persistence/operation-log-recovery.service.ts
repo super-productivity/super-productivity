@@ -172,6 +172,7 @@ export class OperationLogRecoveryService {
         `OperationLogRecoveryService: Re-quarantined ${recoveredLegacyFailures} legacy terminal remote failure(s).`,
       );
     }
+    await this.opLogStore.stampLegacyPendingOriginalSeq();
     const pendingOps = await this.opLogStore.getPendingRemoteOps();
 
     if (pendingOps.length === 0) {

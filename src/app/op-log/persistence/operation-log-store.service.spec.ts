@@ -1721,6 +1721,73 @@ describe('OperationLogStoreService', () => {
       expect(movedAgain.originalSeq).toBe(1);
     });
 
+    it('persists explicit originalSeq: 0 via appendBatchSkipDuplicates and preserves it across subsequent snapshots', async () => {
+      const restoredOp = createTestOperation({ id: 'restored-local' });
+      const { seqs } = await service.appendBatchSkipDuplicates([restoredOp], 'local', {
+        originalSeq: 0,
+      });
+      expect(seqs).toEqual([1]);
+      expect((await service.getUnsynced())[0].originalSeq).toBe(0);
+
+      const includedOp = createTestOperation({ id: 'snapshot-included' });
+      await service.commitFileSnapshotBaseline({
+        state: { sentinel: 'hydrated' },
+        lastAppliedOpSeq: 1,
+        vectorClock: { remote: 2 },
+        compactedAt: 5,
+        snapshotIncludedOps: [includedOp],
+        keepOpIds: [restoredOp.id],
+      });
+      const moved = (await service.getUnsynced())[0];
+      expect(moved.seq).toBe(3);
+      expect(moved.originalSeq).toBe(0);
+    });
+
+    it('stampLegacyPendingOriginalSeq stamps pre-existing reissuable pending local ops once and leaves non-reissuable/later ops untouched', async () => {
+      const makeCrossSectionMove = (id: string): Operation =>
+        createTestOperation({
+          id,
+          actionType: ActionType.SECTION_ADD_TASK,
+          opType: OpType.Move,
+          entityType: 'SECTION',
+          entityId: 'sec-a',
+          entityIds: ['sec-a', 'sec-b'],
+          payload: {
+            actionPayload: {
+              sectionId: 'sec-b',
+              taskId: 't1',
+              afterTaskId: null,
+              sourceSectionId: 'sec-a',
+            },
+            entityChanges: [],
+          },
+        });
+      const legacyReissuable = makeCrossSectionMove('legacy-reissuable');
+      const legacyRegularPending = createTestOperation({ id: 'legacy-regular-pending' });
+      const syncedReissuable = makeCrossSectionMove('synced-reissuable');
+      const remoteOp = createTestOperation({ id: 'remote-op' });
+      const legacySeq = await service.append(legacyReissuable, 'local');
+      await service.append(legacyRegularPending, 'local');
+      const syncedSeq = await service.append(syncedReissuable, 'local');
+      await service.markSynced([syncedSeq]);
+      await service.append(remoteOp, 'remote');
+
+      expect(await service.stampLegacyPendingOriginalSeq()).toBe(1);
+      const unsynced = await service.getUnsynced();
+      const stamped = unsynced.find((e) => e.op.id === legacyReissuable.id);
+      const untouched = unsynced.find((e) => e.op.id === legacyRegularPending.id);
+      expect(stamped?.seq).toBe(legacySeq);
+      expect(stamped?.originalSeq).toBe(0);
+      expect(untouched?.originalSeq).toBeUndefined();
+      expect((await service.getOpById(syncedReissuable.id))?.originalSeq).toBeUndefined();
+      expect((await service.getOpById(remoteOp.id))?.originalSeq).toBeUndefined();
+
+      const freshReissuable = makeCrossSectionMove('fresh-reissuable');
+      await service.append(freshReissuable, 'local');
+      expect(await service.stampLegacyPendingOriginalSeq()).toBe(0);
+      expect((await service.getOpById(freshReissuable.id))?.originalSeq).toBeUndefined();
+    });
+
     it('does not reject rejectOpIds when the baseline commit rolls back (tail changed)', async () => {
       // The exact Finding #5 scenario: a standalone markRejected() would have
       // committed before this failing baseline, stranding the op as permanently
