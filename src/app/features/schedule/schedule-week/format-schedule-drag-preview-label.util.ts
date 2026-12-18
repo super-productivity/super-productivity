@@ -9,8 +9,8 @@ interface FormatScheduleDragPreviewLabelParams {
 }
 
 const MS_PER_HOUR = 60 * 60 * 1000;
-// Where the label wraps in a narrow block: after the dash and before the
-// duration, never inside the duration or before the dash.
+// Keeps a narrow block's label from wrapping before the dash or inside the
+// duration, so it wraps after the dash and before the duration instead.
 const NBSP = '\u00a0';
 
 export const formatScheduleDragPreviewLabel = ({
