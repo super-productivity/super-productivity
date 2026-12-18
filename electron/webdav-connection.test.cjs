@@ -117,3 +117,24 @@ test('GitLab API requests get a non-browser User-Agent (#10650)', () => {
   assert.deepEqual(result, { 'User-Agent': 'SuperProductivity/test' });
   assert.deepEqual(headersFor('GET', 'example.com', { ...browserUa }), browserUa);
 });
+
+test('preserves Chromium compression negotiation while scrubbing browser headers (#12337)', () => {
+  for (const header of ['Accept-Encoding', 'accept-encoding', 'ACCEPT-ENCODING']) {
+    for (const method of ['GET', 'POST', 'PROPFIND', 'PUT']) {
+      const headers = headersFor(method, 'dav.example.com', {
+        [header]: 'gzip, deflate, br, zstd',
+        Origin: 'file://',
+        Referer: 'file:///index.html',
+        Cookie: 'test-cookie=value',
+        'sec-fetch-site': 'cross-site',
+        Authorization: 'Bearer test-token',
+        ...(method === 'PUT' ? { [MARKER]: '1' } : {}),
+      });
+      assert.deepEqual(headers, {
+        [header]: 'gzip, deflate, br, zstd',
+        Authorization: 'Bearer test-token',
+        ...(method === 'PUT' ? { Connection: 'close' } : {}),
+      });
+    }
+  }
+});
