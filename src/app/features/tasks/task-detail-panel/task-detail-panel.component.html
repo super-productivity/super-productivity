@@ -427,9 +427,7 @@
         [label]="T.F.TASK.ADDITIONAL_INFO.SUB_TASKS_EMPTY | translate"
         (collapseParent)="collapseParent()"
         (editActionTriggered)="
-          isSubtaskListCollapsed() || isNestedParent()
-            ? toggleSubtasks()
-            : addSubTask()
+          isSubtaskListCollapsed() || isNestedParent() ? toggleSubtasks() : addSubTask()
         "
         (keyPress)="onItemKeyPress($event)"
       >

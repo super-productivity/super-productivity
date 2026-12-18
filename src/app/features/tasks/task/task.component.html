@@ -80,7 +80,9 @@
           (keydown.space)="$event.preventDefault(); estimateTime()"
           [attr.role]="!hasChildTasks() ? 'button' : null"
           [attr.tabindex]="!hasChildTasks() ? 0 : null"
-          [attr.aria-label]="!hasChildTasks() ? (T.F.TASK.CMP.ESTIMATE | translate) : null"
+          [attr.aria-label]="
+            !hasChildTasks() ? (T.F.TASK.CMP.ESTIMATE | translate) : null
+          "
           [class.hasNoTimeSpentOrEstimate]="!t.timeSpent && !t.timeEstimate"
           [class.isEditable]="!hasChildTasks()"
           class="time-wrapper"
