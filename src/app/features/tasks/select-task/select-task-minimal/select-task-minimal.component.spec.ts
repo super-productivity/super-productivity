@@ -149,12 +149,42 @@ describe('SelectTaskMinimalComponent', () => {
         return ev;
       };
 
-      component.onKeyDown(keydown('Enter', true));
+      // MentionDirective emits listShownChange inside its keydown listener,
+      // before onKeyDown runs.
+      component.onMentionListShownChange(true);
+      component.onKeyDown(keydown('ArrowDown', true));
+      // Escape closes the list: it is hidden by the time onKeyDown runs.
+      component.onMentionListShownChange(false);
       component.onKeyDown(keydown('Escape', true));
       expect(emitted).toEqual([]);
 
       component.onKeyDown(keydown('Escape', false));
       expect(emitted).toEqual(['Escape']);
+
+      component.onMentionListShownChange(true);
+      component.onKeyDown(keydown('a', false));
+      // Enter picks a suggestion, which hides the list.
+      component.onMentionListShownChange(false);
+      component.onKeyDown(keydown('Enter', true));
+      expect(emitted).toEqual(['Escape', 'a']);
+    });
+
+    it('should close the editor on Escape while a search shows no list', () => {
+      const emitted: string[] = [];
+      component.keyPressed.subscribe((ev) => emitted.push(ev.key));
+      // Typing "#zzz": "#" shows the list, no tag matches, so it is hidden.
+      component.onMentionListShownChange(true);
+      component.onMentionListShownChange(false);
+      component.onKeyDown(new KeyboardEvent('keydown', { key: '#' }));
+      component.onKeyDown(new KeyboardEvent('keydown', { key: 'z' }));
+
+      // MentionDirective still searches and stops the Escape.
+      const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      escape.preventDefault();
+      escape.stopImmediatePropagation();
+      component.onKeyDown(escape);
+
+      expect(emitted).toEqual(['#', 'z', 'Escape']);
     });
   });
 });
