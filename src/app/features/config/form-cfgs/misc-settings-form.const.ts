@@ -17,6 +17,17 @@ export const MISC_SETTINGS_FORM_CFG: ConfigFormSection<MiscConfig> = {
   help: T.GCF.MISC.HELP,
   items: [
     {
+      key: 'taskCardOpacity',
+      type: 'slider',
+      templateOptions: {
+        label: '任務框架透明度',
+        min: 0,
+        max: 100,
+        step: 5,
+        unit: '%', // 加上這個，右側就會像內建滑桿一樣自動顯示數字與 % 單位
+      },
+    },
+    {
       key: 'isHideNavTaskCount',
       type: 'checkbox',
       templateOptions: { label: T.GCF.MISC.IS_HIDE_NAV_TASK_COUNT },
