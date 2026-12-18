@@ -67,13 +67,13 @@ const turnOffStreakTracking = async (
   const dialog = client.page.locator('dialog-simple-counter-edit-settings');
   await dialog.waitFor({ state: 'visible', timeout: 10000 });
 
-  const trackStreaksCheckbox = dialog.getByRole('checkbox', {
+  const trackStreaksSwitch = dialog.getByRole('switch', {
     name: /Track streaks/i,
   });
-  await trackStreaksCheckbox.waitFor({ state: 'visible', timeout: 5000 });
-  await expect(trackStreaksCheckbox).toBeChecked();
-  await trackStreaksCheckbox.uncheck();
-  await expect(trackStreaksCheckbox).not.toBeChecked();
+  await trackStreaksSwitch.waitFor({ state: 'visible', timeout: 5000 });
+  await expect(trackStreaksSwitch).toBeChecked();
+  await trackStreaksSwitch.click();
+  await expect(trackStreaksSwitch).not.toBeChecked();
 
   const saveBtn = dialog.locator('button[type="submit"]');
   await saveBtn.click();
