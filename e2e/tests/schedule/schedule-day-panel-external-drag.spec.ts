@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { touchPan } from '../../utils/touch-pan';
+import { pxPerMinute } from '../../utils/schedule-grid';
 
 // The panel's own preview of a task dragged in from a list, at the time under
 // the pointer. CDK's preview is hidden over the panel, so if this one is not on
@@ -73,5 +74,46 @@ test.describe('Schedule day panel: dragging a task in from a list', () => {
 
     await expect(page.locator(PANEL_PREVIEW)).toBeInViewport();
     await page.mouse.up();
+  });
+
+  test('places the task in quarter-hour steps', async ({ page, workViewPage }) => {
+    const { task, panel } = await openPanelWithTask(page, workViewPage);
+    const grid = page.locator('schedule-day-panel .grid-container');
+    const taskBox = (await task.boundingBox())!;
+    const x = centerOf((await panel.boundingBox())!).x;
+    await page.mouse.move(taskBox.x + 60, centerOf(taskBox).y);
+    await page.mouse.down();
+    await page.mouse.move(x, 400, { steps: 25 });
+    const preview = page.locator(PANEL_PREVIEW);
+    await expect(preview).toBeInViewport();
+
+    // With 5-minute steps, two of three positions a row apart would land
+    // between the quarter-hour lines.
+    const rowHeight = (await pxPerMinute(grid)) * 5;
+    for (const rowsDown of [1, 2, 3]) {
+      const offsetY = rowsDown * rowHeight;
+      await page.mouse.move(x, 400 + offsetY, { steps: 2 });
+      await expect
+        .poll(async () => {
+          const rowStart = await preview.evaluate((el) =>
+            Number.parseInt(getComputedStyle(el).gridRowStart, 10),
+          );
+          return (rowStart - 1) % 3;
+        })
+        .toBe(0);
+    }
+    await page.mouse.up();
+
+    const block = page
+      .locator('schedule-day-panel schedule-event:not(.custom-drag-preview)')
+      .filter({ hasText: 'Drag into schedule' });
+    await expect
+      .poll(async () => {
+        const rowStart = await block.evaluate((el) =>
+          Number.parseInt(getComputedStyle(el).gridRowStart, 10),
+        );
+        return (rowStart - 1) % 3;
+      })
+      .toBe(0);
   });
 });
