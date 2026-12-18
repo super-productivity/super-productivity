@@ -1256,7 +1256,7 @@ describe('SyncHydrationService', () => {
     });
   });
 
-  // The file-based bootstrap (OperationLogSyncService._hydrateSnapshotExclusive)
+  // The file-based bootstrap (DownloadResultProcessorService._hydrateSnapshotExclusive)
   // calls hydrateFromRemoteSync with a remote snapshot clock, the represented
   // remote ops and state-load hooks, inside an open remote-apply window. There
   // the flushed syncTimeSpent action is deferred, and beforeStateLoad captures
