@@ -1,0 +1,41 @@
+<mat-menu #menu="matMenu">
+  <ng-template matMenuContent>
+    <button
+      mat-menu-item
+      (click)="edit()"
+    >
+      <mat-icon>edit</mat-icon>
+      {{ T.G.EDIT | translate }}
+    </button>
+    @if (isPausedToday()) {
+      <button
+        mat-menu-item
+        (click)="setPaused(false)"
+      >
+        <mat-icon>play_arrow</mat-icon>
+        {{ T.F.TASK_REPEAT.RESUME | translate }}
+      </button>
+    } @else {
+      <button
+        mat-menu-item
+        (click)="setPaused(true)"
+      >
+        <mat-icon>pause</mat-icon>
+        {{ T.F.TASK_REPEAT.PAUSE | translate }}
+      </button>
+    }
+    <button
+      mat-menu-item
+      (click)="remove()"
+    >
+      <mat-icon>delete_forever</mat-icon>
+      {{ T.G.DELETE | translate }}
+    </button>
+  </ng-template>
+</mat-menu>
+
+<context-menu
+  [rightClickTriggerEl]="triggerEl()"
+  [menu]="menu"
+  [isTouchLongPress]="true"
+></context-menu>

@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  ElementRef,
   inject,
   input,
 } from '@angular/core';
@@ -15,17 +16,25 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { MatIcon } from '@angular/material/icon';
 import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 import { TagListComponent } from '../../tag/tag-list/tag-list.component';
+import { RepeatCfgContextMenuComponent } from '../../task-repeat-cfg/repeat-cfg-context-menu/repeat-cfg-context-menu.component';
 
 @Component({
   selector: 'planner-repeat-projection',
   templateUrl: './planner-repeat-projection.component.html',
   styleUrl: './planner-repeat-projection.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIcon, MsToStringPipe, TranslatePipe, TagListComponent],
+  imports: [
+    MatIcon,
+    MsToStringPipe,
+    TranslatePipe,
+    TagListComponent,
+    RepeatCfgContextMenuComponent,
+  ],
 })
 export class PlannerRepeatProjectionComponent {
   private _matDialog = inject(MatDialog);
   private _dateService = inject(DateService);
+  readonly hostEl: HTMLElement = inject(ElementRef).nativeElement;
 
   repeatCfg = input.required<TaskRepeatCfg>();
   overWriteTimeEstimate = input(0);

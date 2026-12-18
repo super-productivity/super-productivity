@@ -27,6 +27,7 @@ import { isRepeatCfgPaused } from '../../features/task-repeat-cfg/is-repeat-cfg-
 import { DialogPauseAllRepeatCfgsComponent } from '../../features/task-repeat-cfg/dialog-pause-all-repeat-cfgs/dialog-pause-all-repeat-cfgs.component';
 import { formatMonthDay } from '../../util/format-month-day.util';
 import { dateStrToUtcDate } from '../../util/date-str-to-utc-date';
+import { RepeatCfgContextMenuComponent } from '../../features/task-repeat-cfg/repeat-cfg-context-menu/repeat-cfg-context-menu.component';
 
 @Component({
   selector: 'scheduled-list-page',
@@ -46,6 +47,7 @@ import { dateStrToUtcDate } from '../../util/date-str-to-utc-date';
     TagListComponent,
     MatTooltip,
     MatButton,
+    RepeatCfgContextMenuComponent,
   ],
 })
 export class ScheduledListPageComponent {

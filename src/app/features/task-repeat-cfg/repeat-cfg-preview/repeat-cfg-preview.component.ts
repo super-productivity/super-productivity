@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  ElementRef,
   HostBinding,
   inject,
   input,
@@ -22,19 +23,21 @@ import { Log } from '../../../core/log';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { isRepeatCfgPaused } from '../is-repeat-cfg-paused.util';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
+import { RepeatCfgContextMenuComponent } from '../repeat-cfg-context-menu/repeat-cfg-context-menu.component';
 
 @Component({
   selector: 'repeat-cfg-preview',
   templateUrl: './repeat-cfg-preview.component.html',
   styleUrl: './repeat-cfg-preview.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIcon, MatTooltip, TagListComponent],
+  imports: [MatIcon, MatTooltip, TagListComponent, RepeatCfgContextMenuComponent],
 })
 export class RepeatCfgPreviewComponent {
   private _matDialog = inject(MatDialog);
   private _translateService = inject(TranslateService);
   private _dateTimeFormatService = inject(DateTimeFormatService);
   private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
+  readonly hostEl: HTMLElement = inject(ElementRef).nativeElement;
 
   repeatCfg = input.required<TaskRepeatCfg>();
 

@@ -28,7 +28,10 @@
             class="repeat-task-cfg"
           >
             <mat-card-content>
-              <div class="repeat-task-cfg-content">
+              <div
+                #cfgRow
+                class="repeat-task-cfg-content"
+              >
                 <div class="task-info">
                   <div class="title">
                     <task-title
@@ -61,6 +64,10 @@
                   </div>
                 </div>
               </div>
+              <repeat-cfg-context-menu
+                [repeatCfg]="taskRepeatCfg"
+                [triggerEl]="cfgRow"
+              ></repeat-cfg-context-menu>
             </mat-card-content>
           </mat-card>
         }
