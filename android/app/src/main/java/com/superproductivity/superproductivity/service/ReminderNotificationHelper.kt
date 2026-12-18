@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.superproductivity.superproductivity.CapacitorMainActivity
 import com.superproductivity.superproductivity.R
+import com.superproductivity.superproductivity.SnoozePickerActivity
 import com.superproductivity.superproductivity.receiver.ReminderActionReceiver
 import com.superproductivity.superproductivity.receiver.ReminderAlarmReceiver
 
@@ -385,19 +386,12 @@ object ReminderNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Snooze 1h - handled by BroadcastReceiver, no app needed
-        val snooze1hIntent = Intent(context, ReminderActionReceiver::class.java).apply {
-            action = ReminderActionReceiver.ACTION_SNOOZE_1H
-            putExtra(ReminderActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
-            putExtra(ReminderActionReceiver.EXTRA_REMINDER_ID, reminderId)
-            putExtra(ReminderActionReceiver.EXTRA_RELATED_ID, relatedId)
-            putExtra(ReminderActionReceiver.EXTRA_TITLE, title)
-            putExtra(ReminderActionReceiver.EXTRA_REMINDER_TYPE, reminderType)
-            putExtra(ReminderActionReceiver.EXTRA_USE_ALARM_STYLE, useAlarmStyle)
-            putExtra(ReminderActionReceiver.EXTRA_IS_ONGOING, isOngoing)
+        val pickerIntent = Intent(context, SnoozePickerActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            putExtras(snoozeIntent)
         }
-        val snooze1hPendingIntent = PendingIntent.getBroadcast(
-            context, notificationId xor 0x30000000, snooze1hIntent,
+        val pickerPendingIntent = PendingIntent.getActivity(
+            context, notificationId xor 0x30000000, pickerIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -416,7 +410,7 @@ object ReminderNotificationHelper {
             .setAutoCancel(true)
             .addAction(0, "Done", donePendingIntent)
             .addAction(0, "Snooze 10m", snoozePendingIntent)
-            .addAction(0, "Snooze 1h", snooze1hPendingIntent)
+            .addAction(0, "Snooze…", pickerPendingIntent)
             .setGroup(GROUP_KEY)
             .setOngoing(isOngoing)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
