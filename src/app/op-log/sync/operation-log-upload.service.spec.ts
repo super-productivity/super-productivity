@@ -1752,6 +1752,56 @@ describe('OperationLogUploadService', () => {
           expect(result.uploadedCount).toBe(1);
         });
 
+        it('lets a BACKUP_IMPORT supersede an older pending REPAIR', async () => {
+          const repair = createFullStateEntry(
+            1,
+            'stuck-repair',
+            'client-1',
+            OpType.Repair,
+          );
+          const restore = createFullStateEntry(
+            2,
+            'restore',
+            'client-1',
+            OpType.BackupImport,
+          );
+          mockOpLogStore.getUnsynced.and.resolveTo([repair, restore]);
+
+          await service.uploadPendingOps(mockApiProvider);
+
+          const uploadedOpIds = mockApiProvider.uploadSnapshot.calls
+            .allArgs()
+            .map((args) => args[6]);
+          expect(uploadedOpIds).toEqual(['restore']);
+          expect(mockOpLogStore.markSynced).toHaveBeenCalledWith([1, 2]);
+        });
+
+        it('lets a SYNC_IMPORT uploaded as clean slate supersede an older pending REPAIR', async () => {
+          // Encryption password change: a plain SYNC_IMPORT with isCleanSlate.
+          const repair = createFullStateEntry(
+            1,
+            'stuck-repair',
+            'client-1',
+            OpType.Repair,
+          );
+          const reencrypted = createFullStateEntry(
+            2,
+            'reencrypted',
+            'client-1',
+            OpType.SyncImport,
+          );
+          mockOpLogStore.getUnsynced.and.resolveTo([repair, reencrypted]);
+
+          await service.uploadPendingOps(mockApiProvider, { isCleanSlate: true });
+
+          const uploadedOpIds = mockApiProvider.uploadSnapshot.calls
+            .allArgs()
+            .map((args) => args[6]);
+          expect(uploadedOpIds).toEqual(['reencrypted']);
+          expect(mockApiProvider.uploadSnapshot.calls.mostRecent().args[7]).toBe(true);
+          expect(mockOpLogStore.markSynced).toHaveBeenCalledWith([1, 2]);
+        });
+
         it('keeps the older op pending when the clean-slate op is refused', async () => {
           mockOpLogStore.getUnsynced.and.resolveTo(pendingRepairThenForceUpload());
           mockApiProvider.uploadSnapshot.and.resolveTo({
