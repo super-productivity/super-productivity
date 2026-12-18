@@ -1,10 +1,7 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { ensureGlobalAddTaskBarOpen } from '../../utils/element-helpers';
 
-// Moving down the #tag suggestions and then typing until only one tag matches
-// left the highlight past the end of the shorter list, so Enter closed the list
-// and inserted nothing.
-test.describe('Add task bar: #tag suggestions narrowed after ArrowDown', () => {
+test.describe('Add task bar: #tag suggestions after ArrowDown and more typing', () => {
   test('Enter inserts the tag that still matches', async ({
     page,
     workViewPage,
@@ -30,5 +27,38 @@ test.describe('Add task bar: #tag suggestions narrowed after ArrowDown', () => {
     await input.press('Enter');
 
     await expect(input).toHaveValue('Buy milk #errands ');
+  });
+
+  test('the first tag is highlighted in view after the list changes', async ({
+    page,
+    workViewPage,
+    tagPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    // more matches than the list shows without scrolling, before and after `o`
+    const workTags = Array.from({ length: 12 }, (_, i) => `work${10 + i}`);
+    for (const name of ['wash', ...workTags]) {
+      await tagPage.createTag(name);
+    }
+
+    const input = await ensureGlobalAddTaskBarOpen(page);
+    await input.click();
+    await input.pressSequentially('Buy milk #w');
+
+    const items = page.locator('mention-list li');
+    await expect(items).toHaveCount(workTags.length + 1);
+    for (let i = 0; i < workTags.length; i++) {
+      await input.press('ArrowDown');
+    }
+    await expect(items.last()).toHaveClass(/active/);
+    await expect(items.first()).not.toBeInViewport();
+
+    await input.pressSequentially('o');
+    await expect(items).toHaveCount(workTags.length);
+
+    await expect(items.first()).toHaveClass(/active/);
+    await expect(items.first()).toBeInViewport();
+    await input.press('Enter');
+    await expect(input).toHaveValue('Buy milk #work10 ');
   });
 });

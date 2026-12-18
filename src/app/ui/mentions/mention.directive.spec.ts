@@ -381,7 +381,7 @@ describe('MentionDirective', () => {
     });
   });
 
-  describe('keyboard selection after the search narrows', () => {
+  describe('keyboard selection while typing', () => {
     let input: HTMLInputElement;
 
     // keydown fires before the browser inserts the character, so each step
@@ -394,21 +394,46 @@ describe('MentionDirective', () => {
       }
     };
 
-    beforeEach(() => {
-      input = fixture.nativeElement.querySelector('input');
-      directive.mention = [{ label: 'errands' }, { label: 'email' }];
+    const setLabels = (labels: string[]): void => {
+      directive.mention = labels.map((label) => ({ label }));
       directive.mentionConfig = { triggerChar: '#', labelKey: 'label' };
       directive.updateConfig();
+    };
+
+    beforeEach(() => {
+      input = fixture.nativeElement.querySelector('input');
       input.focus();
     });
 
-    it('should insert the remaining item when the highlighted one is filtered out of range', () => {
+    it('should insert the first match when the highlighted one is filtered out', () => {
+      setLabels(['errands', 'email']);
       pressKey('#', 51);
       pressKey('e', 69);
-      // highlights 'errands', the second of [email, errands]
       pressKey('ArrowDown', 40);
-      // only 'errands' still matches
       pressKey('r', 82);
+      pressKey('Enter', 13);
+
+      expect(input.value).toBe('#errands ');
+    });
+
+    it('should keep the highlighted item while the matches stay the same', () => {
+      setLabels(['email', 'emails']);
+      pressKey('#', 51);
+      pressKey('e', 69);
+      pressKey('ArrowDown', 40);
+      pressKey('m', 77);
+      pressKey('Enter', 13);
+
+      expect(input.value).toBe('#emails ');
+    });
+
+    // the add-task bar hands over its items again after each keystroke
+    it('should keep the highlighted item when the items are handed over again', () => {
+      setLabels(['errands', 'email']);
+      pressKey('#', 51);
+      pressKey('e', 69);
+      pressKey('ArrowDown', 40);
+      setLabels(['errands', 'email']);
       pressKey('Enter', 13);
 
       expect(input.value).toBe('#errands ');
