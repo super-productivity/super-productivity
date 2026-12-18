@@ -9,9 +9,11 @@ live Microsoft To Do integration.
 - The user signs in with Microsoft (OAuth 2.0 authorization code + PKCE via
   `PluginAPI.startOAuthFlow`, public client, no secret) and grants only the
   delegated `Tasks.Read` scope. No `offline_access`: there is no refresh token.
-- The plugin reads `https://graph.microsoft.com/v1.0/me/todo/lists` and each
-  list's open tasks with `$expand=checklistItems`, following `@odata.nextLink`
-  only while it stays on `graph.microsoft.com`.
+- The plugin reads `https://graph.microsoft.com/v1.0/me/todo/lists/delta` and
+  each list's open tasks with `$expand=checklistItems`, following
+  `@odata.nextLink` only while it stays on `graph.microsoft.com`. Lists come
+  from the delta round because plain `/me/todo/lists` can stop early without a
+  next link on accounts with many lists (#12506).
 - The token is cleared right after loading. The manifest therefore declares
   `http` and exactly `allowedHosts: ["graph.microsoft.com"]`; the token
   exchange with `login.microsoftonline.com` is done by the host.
