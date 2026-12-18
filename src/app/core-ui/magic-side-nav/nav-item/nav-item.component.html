@@ -11,6 +11,9 @@
     class="nav-link"
     [class.has-tasks]="nrOfOpenTasks() > 0 && !isHideNavTaskCount()"
     mat-menu-item
+    [matTooltip]="workContext()!.title"
+    [matTooltipDisabled]="showLabels()"
+    matTooltipPosition="right"
     (click)="clicked.emit()"
   >
     <mat-icon
@@ -62,6 +65,9 @@
     mat-menu-item
     [attr.aria-expanded]="expanded()"
     [attr.aria-controls]="ariaControls()"
+    [matTooltip]="label() ?? ''"
+    [matTooltipDisabled]="showLabels()"
+    matTooltipPosition="right"
     (click)="clicked.emit()"
   >
     <mat-icon class="nav-icon expand-icon drag-handle folder-icon">
@@ -110,6 +116,9 @@
       class="nav-link"
       [class.expanded]="expanded()"
       [class]="tourClass()"
+      [matTooltip]="label() ?? '' | translate"
+      [matTooltipDisabled]="showLabels()"
+      matTooltipPosition="right"
       (click)="clicked.emit()"
     >
       @if (customPluginId(); as pluginId) {
@@ -200,6 +209,9 @@
       rel="noopener noreferrer"
       class="nav-link"
       [class.expanded]="expanded()"
+      [matTooltip]="label() ?? '' | translate"
+      [matTooltipDisabled]="showLabels()"
+      matTooltipPosition="right"
       (click)="clicked.emit()"
     >
       @if (customPluginId(); as pluginId) {
@@ -244,6 +256,9 @@
         [class.expanded]="container() === 'group' && expanded()"
         [matMenuTriggerFor]="menu"
         [class]="tourClass()"
+        [matTooltip]="label() ?? '' | translate"
+        [matTooltipDisabled]="showLabels()"
+        matTooltipPosition="right"
         (click)="clicked.emit()"
       >
         @if (customPluginId(); as pluginId) {
@@ -291,6 +306,9 @@
         [attr.aria-expanded]="container() === 'group' ? expanded() : null"
         [attr.aria-controls]="container() === 'group' ? ariaControls() : null"
         [class]="tourClass()"
+        [matTooltip]="label() ?? '' | translate"
+        [matTooltipDisabled]="showLabels()"
+        matTooltipPosition="right"
         (click)="clicked.emit()"
       >
         @if (customPluginId(); as pluginId) {

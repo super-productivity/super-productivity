@@ -36,6 +36,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { selectOpenTaskIds } from '../../../features/tasks/store/task.selectors';
 import { Store } from '@ngrx/store';
+import { MatTooltip } from '@angular/material/tooltip';
 import { TranslatePipe } from '@ngx-translate/core';
 import { isSingleEmoji } from '../../../util/extract-first-emoji';
 import { MenuTreeKind } from '../../../features/menu-tree/store/menu-tree.model';
@@ -54,6 +55,7 @@ import { PluginIconComponent } from '../../../plugins/ui/plugin-icon/plugin-icon
     MatIcon,
     MatMenuItem,
     MatMenuModule,
+    MatTooltip,
     TranslatePipe,
     PluginIconComponent,
   ],
