@@ -135,9 +135,11 @@ export class CreateTaskPlaceholderComponent implements OnDestroy {
         this._focusSelectTaskMinimal();
       } else {
         // A drag that closes this editor may reuse it for the next block: what
-        // was typed, and the close its blur scheduled, must not carry over.
+        // was typed, day planning, and the close its blur scheduled, must not
+        // carry over.
         this._clearTimeouts();
         this._resetTaskState();
+        this.isForDayMode.set(false);
         this._setState('Idle');
       }
     });
