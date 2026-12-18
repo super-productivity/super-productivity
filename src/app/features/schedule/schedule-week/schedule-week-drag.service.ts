@@ -99,6 +99,7 @@ export class ScheduleWeekDragService {
   private _lastDropScheduleEvent: HTMLElement | null = null;
   private _lastPointerPosition: PointerPosition | null = null;
   private _lastCalculatedTimestamp: number | null = null;
+  private _pressPointer: PointerPosition | null = null;
   private _shiftInfoTimeoutId: number | undefined;
   // Use accessors instead of direct references to prevent holding stale DOM nodes
   // between Angular re-renders. This ensures we always query the current DOM state.
@@ -160,10 +161,13 @@ export class ScheduleWeekDragService {
     this._lastDropScheduleEvent = null;
     this._lastPointerPosition = null;
     this._lastCalculatedTimestamp = null;
-    // From the drag's first event, so a hold at the edge right after it scrolls.
-    const startPointer = getPointerPosition(ev.event);
-    if (startPointer) {
-      this._edgeAutoScroll.follow(startPointer, this._refreshPreviewAfterScroll);
+    // CDK starts the drag on a move, which can already be at the edge: the drag
+    // began where the block was pressed.
+    const movePointer = getPointerPosition(ev.event);
+    const pressPointer = this._pressPointer ?? movePointer;
+    this._pressPointer = null;
+    if (pressPointer) {
+      this._edgeAutoScroll.follow(pressPointer, this._refreshPreviewAfterScroll);
     }
 
     // Show shift key tooltip on non-touch devices to educate users about the feature,
@@ -190,6 +194,16 @@ export class ScheduleWeekDragService {
       cloneEl.remove();
       this._dragCloneEl = null;
     }
+
+    // CDK reports no move for the event that started the drag.
+    if (movePointer) {
+      this._handlePointerMove(movePointer);
+    }
+  }
+
+  /** Notes where a block or tray chip was pressed, before a drag may start. */
+  handleDragPressed(ev: PointerEvent): void {
+    this._pressPointer = { x: ev.clientX, y: ev.clientY };
   }
 
   handleDragMoved(ev: CdkDragMove<ScheduleEvent>): void {
@@ -200,10 +214,13 @@ export class ScheduleWeekDragService {
     // Disable pointer events on the dragged element so elementFromPoint
     // can detect what's underneath it, not the drag preview itself.
     ev.source.element.nativeElement.style.pointerEvents = 'none';
-    const pointer: PointerPosition = {
+    this._handlePointerMove({
       x: ev.pointerPosition.x,
       y: ev.pointerPosition.y,
-    };
+    });
+  }
+
+  private _handlePointerMove(pointer: PointerPosition): void {
     this._edgeAutoScroll.follow(pointer, this._refreshPreviewAfterScroll);
     const targetEl = this._updatePointerCaches(pointer);
     if (!targetEl) {

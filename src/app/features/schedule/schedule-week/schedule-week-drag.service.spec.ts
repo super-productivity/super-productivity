@@ -794,10 +794,14 @@ describe('ScheduleWeekDragService', () => {
   });
 
   describe('edge scroll', () => {
-    it('follows the pointer from the event that starts the drag', () => {
+    it('scrolls from where the block was pressed, and takes the start as a move', () => {
       setupTestBed();
       const follow = spyOn(TestBed.inject(ScheduleEdgeAutoScrollService), 'follow');
 
+      service.handleDragPressed(
+        new PointerEvent('pointerdown', { clientX: 40, clientY: 300 }),
+      );
+      // CDK starts the drag on a move, here one straight to the bottom edge.
       service.handleDragStarted({
         event: new MouseEvent('mousemove', { clientX: 40, clientY: 700 }),
         source: {
@@ -806,7 +810,10 @@ describe('ScheduleWeekDragService', () => {
         },
       } as unknown as CdkDragStart<ScheduleEvent>);
 
-      expect(follow).toHaveBeenCalledOnceWith({ x: 40, y: 700 }, jasmine.any(Function));
+      expect(follow.calls.allArgs()).toEqual([
+        [{ x: 40, y: 300 }, jasmine.any(Function)],
+        [{ x: 40, y: 700 }, jasmine.any(Function)],
+      ]);
     });
   });
 });

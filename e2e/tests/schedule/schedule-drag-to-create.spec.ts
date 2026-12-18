@@ -376,6 +376,27 @@ test.describe('a drag held at the bottom of the schedule', () => {
       .toBeGreaterThan(lastVisibleMinute + 60);
   });
 
+  test('scrolls the day for a block moved to the edge in one step', async ({
+    page,
+    workViewPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    const { day, grid } = await openTomorrow(page);
+    const event = await addTaskAtTen(page, day, grid, 'Flicked task');
+    await event.hover({ position: { x: 20, y: 5 } });
+    await page.mouse.down();
+    const bottomY = await visibleBottomY(grid);
+    const lastVisibleMinute = await minuteAtY(grid, bottomY);
+
+    // One move starts the drag there, and CDK reports no move for it.
+    await page.mouse.move(await dayColumnX(grid), bottomY - 4);
+    const preview = day.locator('schedule-event.custom-drag-preview');
+    await expect
+      .poll(() => endMinuteOf(grid, preview))
+      .toBeGreaterThan(lastVisibleMinute + 60);
+    await page.mouse.up();
+  });
+
   test('scrolls the day while a block is resized there', async ({
     page,
     workViewPage,
