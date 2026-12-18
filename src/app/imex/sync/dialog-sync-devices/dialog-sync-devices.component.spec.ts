@@ -7,7 +7,7 @@ import localeZh from '@angular/common/locales/zh';
 import { computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { SnackService } from '../../../core/snack/snack.service';
 import { SuperSyncDevicesService } from '../super-sync-devices.service';
@@ -31,8 +31,9 @@ describe('DialogSyncDevicesComponent last seen date', () => {
     currentLocale.set('sv');
     textLocale.set('en');
     await TestBed.configureTestingModule({
-      imports: [DialogSyncDevicesComponent, TranslateModule.forRoot()],
+      imports: [DialogSyncDevicesComponent],
       providers: [
+        provideTranslateService(),
         { provide: SuperSyncDevicesService, useValue: { getDevices: async () => [] } },
         { provide: MatDialog, useValue: {} },
         { provide: MatDialogRef, useValue: {} },
