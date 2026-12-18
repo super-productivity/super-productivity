@@ -8,8 +8,10 @@ import { ConfettiService } from '../../../core/confetti/confetti.service';
 import { DateService } from '../../../core/date/date.service';
 import { NotifyService } from '../../../core/notify/notify.service';
 import { SnackService } from '../../../core/snack/snack.service';
+import { CapacitorPlatformService } from '../../../core/platform/capacitor-platform.service';
 import { T } from '../../../t.const';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
+import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../../util/is-android-web-view';
 import { SoundConfig } from '../../config/global-config.model';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { EMPTY_SIMPLE_COUNTER } from '../simple-counter.const';
@@ -28,7 +30,8 @@ describe('SimpleCounterEffects', () => {
   let snackServiceSpy: jasmine.SpyObj<SnackService>;
   let notifyServiceSpy: jasmine.SpyObj<NotifyService>;
   let confettiServiceSpy: jasmine.SpyObj<ConfettiService>;
-  let playSoundSpy: jasmine.Spy;
+  let playDoneSoundSpy: jasmine.Spy;
+  let hasFocusSpy: jasmine.Spy;
   let soundSignal: ReturnType<typeof signal<SoundConfig | undefined>>;
   let todayStrValue: string;
   let subs: Subscription;
@@ -67,6 +70,7 @@ describe('SimpleCounterEffects', () => {
     actions$ = new ReplaySubject(1);
     todayStrValue = '2026-04-22';
     subs = new Subscription();
+    hasFocusSpy = spyOn(document, 'hasFocus').and.returnValue(false);
 
     snackServiceSpy = jasmine.createSpyObj('SnackService', ['open']);
     notifyServiceSpy = jasmine.createSpyObj('NotifyService', ['notify']);
@@ -96,6 +100,13 @@ describe('SimpleCounterEffects', () => {
         { provide: SnackService, useValue: snackServiceSpy },
         { provide: NotifyService, useValue: notifyServiceSpy },
         { provide: ConfettiService, useValue: confettiServiceSpy },
+        { provide: IS_ANDROID_WEB_VIEW_TOKEN, useValue: false },
+        {
+          provide: CapacitorPlatformService,
+          useValue: {
+            isIOS: () => false,
+          },
+        },
         {
           provide: TranslateService,
           useValue: {
@@ -120,9 +131,9 @@ describe('SimpleCounterEffects', () => {
 
     store = TestBed.inject(MockStore);
     effects = TestBed.inject(SimpleCounterEffects);
-    playSoundSpy = spyOn(
-      effects as unknown as { _playSound: (filePath: string, volume: number) => void },
-      '_playSound',
+    playDoneSoundSpy = spyOn(
+      effects as unknown as { _playDoneSound: (soundCfg: SoundConfig) => void },
+      '_playDoneSound',
     );
   });
 
@@ -148,7 +159,7 @@ describe('SimpleCounterEffects', () => {
         tickSimpleCounterLocal({ id: 'sw1', increaseBy: 1000, today: todayStrValue }),
       );
 
-      expect(playSoundSpy).toHaveBeenCalledOnceWith('positive.mp3', 75);
+      expect(playDoneSoundSpy).toHaveBeenCalledOnceWith(soundSignal());
       expect(notifyServiceSpy.notify).toHaveBeenCalledOnceWith({
         title: 'Standing Desk',
         body: T.F.SIMPLE_COUNTER.S.GOAL_REACHED_1,
@@ -169,7 +180,7 @@ describe('SimpleCounterEffects', () => {
         tickSimpleCounterLocal({ id: 'sw1', increaseBy: 1000, today: todayStrValue }),
       );
 
-      expect(playSoundSpy).not.toHaveBeenCalled();
+      expect(playDoneSoundSpy).not.toHaveBeenCalled();
       expect(notifyServiceSpy.notify).not.toHaveBeenCalled();
       expect(snackServiceSpy.open).not.toHaveBeenCalled();
     });
@@ -186,7 +197,7 @@ describe('SimpleCounterEffects', () => {
         tickSimpleCounterLocal({ id: 'sw1', increaseBy: 1000, today: todayStrValue }),
       );
 
-      expect(playSoundSpy).not.toHaveBeenCalled();
+      expect(playDoneSoundSpy).not.toHaveBeenCalled();
       expect(notifyServiceSpy.notify).not.toHaveBeenCalled();
       expect(snackServiceSpy.open).not.toHaveBeenCalled();
     });
@@ -216,13 +227,13 @@ describe('SimpleCounterEffects', () => {
         }),
       );
 
-      expect(playSoundSpy).not.toHaveBeenCalled();
+      expect(playDoneSoundSpy).not.toHaveBeenCalled();
       expect(notifyServiceSpy.notify).not.toHaveBeenCalled();
     });
 
-    it('should skip sound when sound volume is 0 but still notify', () => {
+    it('should not play a sound when doneSound is disabled but still notify', () => {
       soundSignal.set({
-        volume: 0,
+        volume: 75,
         isIncreaseDoneSoundPitch: false,
         doneSound: null,
         breakReminderSound: null,
@@ -239,9 +250,27 @@ describe('SimpleCounterEffects', () => {
         tickSimpleCounterLocal({ id: 'sw1', increaseBy: 1000, today: todayStrValue }),
       );
 
-      expect(playSoundSpy).not.toHaveBeenCalled();
+      expect(playDoneSoundSpy).not.toHaveBeenCalled();
       expect(notifyServiceSpy.notify).toHaveBeenCalledTimes(1);
       expect(snackServiceSpy.open).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not notify when the app is focused', () => {
+      hasFocusSpy.and.returnValue(true);
+      setCounters([
+        createCounter('sw1', {
+          streakMinValue: 60000,
+          countOnDay: { [todayStrValue]: 60000 },
+        }),
+      ]);
+
+      actions$.next(
+        tickSimpleCounterLocal({ id: 'sw1', increaseBy: 1000, today: todayStrValue }),
+      );
+
+      expect(notifyServiceSpy.notify).not.toHaveBeenCalled();
+      expect(snackServiceSpy.open).toHaveBeenCalledTimes(1);
+      expect(confettiServiceSpy.createConfetti).toHaveBeenCalledTimes(1);
     });
 
     it('should fire again on the next day for the same habit', () => {
@@ -258,7 +287,7 @@ describe('SimpleCounterEffects', () => {
       todayStrValue = day2;
       actions$.next(tickSimpleCounterLocal({ id: 'sw1', increaseBy: 1000, today: day2 }));
 
-      expect(playSoundSpy).toHaveBeenCalledTimes(2);
+      expect(playDoneSoundSpy).toHaveBeenCalledTimes(2);
       expect(notifyServiceSpy.notify).toHaveBeenCalledTimes(2);
     });
 
@@ -283,7 +312,7 @@ describe('SimpleCounterEffects', () => {
         tickSimpleCounterLocal({ id: 'sw2', increaseBy: 1000, today: todayStrValue }),
       );
 
-      expect(playSoundSpy).toHaveBeenCalledTimes(2);
+      expect(playDoneSoundSpy).toHaveBeenCalledTimes(2);
       expect(notifyServiceSpy.notify).toHaveBeenCalledTimes(2);
     });
   });
@@ -304,7 +333,7 @@ describe('SimpleCounterEffects', () => {
 
       actions$.next(simpleCounterCountdownComplete({ id: 'cd1' }));
 
-      expect(playSoundSpy).toHaveBeenCalledOnceWith('positive.mp3', 75);
+      expect(playDoneSoundSpy).toHaveBeenCalledOnceWith(soundSignal());
       expect(notifyServiceSpy.notify).toHaveBeenCalledOnceWith({
         title: 'Stretch',
         body: T.F.SIMPLE_COUNTER.N.COUNTDOWN_COMPLETE,
@@ -328,9 +357,9 @@ describe('SimpleCounterEffects', () => {
       });
     });
 
-    it('should skip sound when volume is 0 but still notify', () => {
+    it('should not play a sound when doneSound is disabled but still notify', () => {
       soundSignal.set({
-        volume: 0,
+        volume: 75,
         isIncreaseDoneSoundPitch: false,
         doneSound: null,
         breakReminderSound: null,
@@ -346,8 +375,24 @@ describe('SimpleCounterEffects', () => {
 
       actions$.next(simpleCounterCountdownComplete({ id: 'cd1' }));
 
-      expect(playSoundSpy).not.toHaveBeenCalled();
+      expect(playDoneSoundSpy).not.toHaveBeenCalled();
       expect(notifyServiceSpy.notify).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not notify when the app is focused', () => {
+      hasFocusSpy.and.returnValue(true);
+      setCounters([
+        createCounter('cd1', {
+          title: 'Stretch',
+          type: SimpleCounterType.RepeatedCountdownReminder,
+          countdownDuration: 1800000,
+        }),
+      ]);
+
+      actions$.next(simpleCounterCountdownComplete({ id: 'cd1' }));
+
+      expect(notifyServiceSpy.notify).not.toHaveBeenCalled();
+      expect(playDoneSoundSpy).toHaveBeenCalledOnceWith(soundSignal());
     });
 
     it('should ignore completion for an unknown counter id', () => {
@@ -355,7 +400,7 @@ describe('SimpleCounterEffects', () => {
 
       actions$.next(simpleCounterCountdownComplete({ id: 'missing' }));
 
-      expect(playSoundSpy).not.toHaveBeenCalled();
+      expect(playDoneSoundSpy).not.toHaveBeenCalled();
       expect(notifyServiceSpy.notify).not.toHaveBeenCalled();
     });
   });

@@ -13,8 +13,11 @@ import { DateService } from '../../../core/date/date.service';
 import { NotifyService } from '../../../core/notify/notify.service';
 import { SnackService } from '../../../core/snack/snack.service';
 import { T } from '../../../t.const';
-import { playSound } from '../../../util/play-sound';
 import { GlobalConfigService } from '../../config/global-config.service';
+import { SoundConfig } from '../../config/global-config.model';
+import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../../util/is-android-web-view';
+import { CapacitorPlatformService } from '../../../core/platform/capacitor-platform.service';
+import { playDoneSound } from '../../tasks/util/play-done-sound';
 import { getSimpleCounterStreakDuration } from '../get-simple-counter-streak-duration';
 import {
   simpleCounterCountdownComplete,
@@ -22,8 +25,6 @@ import {
   updateAllSimpleCounters,
 } from './simple-counter.actions';
 import { selectSimpleCounterById } from './simple-counter.reducer';
-
-const HABIT_COMPLETION_SOUND = 'positive.mp3';
 
 @Injectable()
 export class SimpleCounterEffects {
@@ -35,6 +36,8 @@ export class SimpleCounterEffects {
   private readonly _dateService = inject(DateService);
   private readonly _notifyService = inject(NotifyService);
   private readonly _globalConfigService = inject(GlobalConfigService);
+  private readonly _isAndroidWebView = inject(IS_ANDROID_WEB_VIEW_TOKEN);
+  private readonly _isIosNative = inject(CapacitorPlatformService).isIOS();
 
   successFullCountersMap: { [key: string]: boolean } = {};
 
@@ -107,10 +110,12 @@ export class SimpleCounterEffects {
             this.successFullCountersMap[completionKey] = true;
 
             this._playCompletionSound();
-            void this._notifyService.notify({
-              title: sc.title,
-              body: T.F.SIMPLE_COUNTER.S.GOAL_REACHED_1,
-            });
+            if (this._shouldNotify()) {
+              void this._notifyService.notify({
+                title: sc.title,
+                body: T.F.SIMPLE_COUNTER.S.GOAL_REACHED_1,
+              });
+            }
             this._celebrate();
           }
         }),
@@ -131,24 +136,30 @@ export class SimpleCounterEffects {
           }
 
           this._playCompletionSound();
-          void this._notifyService.notify({
-            title: sc.title || T.F.SIMPLE_COUNTER.N.COUNTDOWN_FALLBACK_TITLE,
-            body: T.F.SIMPLE_COUNTER.N.COUNTDOWN_COMPLETE,
-          });
+          if (this._shouldNotify()) {
+            void this._notifyService.notify({
+              title: sc.title || T.F.SIMPLE_COUNTER.N.COUNTDOWN_FALLBACK_TITLE,
+              body: T.F.SIMPLE_COUNTER.N.COUNTDOWN_COMPLETE,
+            });
+          }
         }),
       ),
     { dispatch: false },
   );
 
   private _playCompletionSound(): void {
-    const volume = this._globalConfigService.sound()?.volume ?? 0;
-    if (volume > 0) {
-      this._playSound(HABIT_COMPLETION_SOUND, volume);
+    const soundCfg = this._globalConfigService.sound();
+    if (soundCfg?.doneSound) {
+      this._playDoneSound(soundCfg);
     }
   }
 
-  private _playSound(filePath: string, volume: number): void {
-    void playSound(filePath, volume);
+  private _playDoneSound(soundCfg: SoundConfig): void {
+    void playDoneSound(soundCfg);
+  }
+
+  private _shouldNotify(): boolean {
+    return !document.hasFocus() && !this._isAndroidWebView && !this._isIosNative;
   }
 
   private _celebrate(): void {
