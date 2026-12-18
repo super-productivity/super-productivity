@@ -59,6 +59,7 @@
               cdkDrag
               [cdkDragData]="chip.dragData"
               [cdkDragStartDelay]="dragDelayForTouch()"
+              (pointerdown)="dragPressed($event)"
               (cdkDragStarted)="dragStarted($event)"
               (cdkDragMoved)="dragMoved($event)"
               (cdkDragEnded)="dragReleased($event)"

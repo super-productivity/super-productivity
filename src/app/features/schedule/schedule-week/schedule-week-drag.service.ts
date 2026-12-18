@@ -102,6 +102,7 @@ export class ScheduleWeekDragService {
   // Top of a dragged grid block when the drag started, until the first move
   // event tells where the block was grabbed.
   private _dragStartBlockTop: number | null = null;
+  private _pressPointer: PointerPosition | null = null;
   private _shiftInfoTimeoutId: number | undefined;
   // Use accessors instead of direct references to prevent holding stale DOM nodes
   // between Angular re-renders. This ensures we always query the current DOM state.
@@ -163,17 +164,21 @@ export class ScheduleWeekDragService {
     this._lastDropScheduleEvent = null;
     this._lastPointerPosition = null;
     this._lastCalculatedTimestamp = null;
-    const pointer = getPointerPosition(ev.event);
     this._dragStartBlockTop = ev.source.data.isInTray
       ? null
       : ev.source.element.nativeElement.getBoundingClientRect().top;
+    // CDK starts the drag on a move, which can already be at the edge: the drag
+    // began where the block was pressed.
+    const movePointer = getPointerPosition(ev.event);
+    const pressPointer = this._pressPointer ?? movePointer;
+    this._pressPointer = null;
     // The CDK starts a drag only once the pointer has moved a few pixels from
     // where it was pressed. Until the first move event says where that was,
-    // measure from here, which keeps the block on its own rows.
-    this._grabOffsetRows = this._getGrabOffsetRows(pointer?.y);
-    // From the drag's first event, so a hold at the edge right after it scrolls.
-    if (pointer) {
-      this._edgeAutoScroll.follow(pointer, this._refreshPreviewAfterScroll);
+    // measure from the press, or failing that from here, which keeps the block
+    // on its own rows.
+    this._grabOffsetRows = this._getGrabOffsetRows(pressPointer?.y);
+    if (pressPointer) {
+      this._edgeAutoScroll.follow(pressPointer, this._refreshPreviewAfterScroll);
     }
 
     // Show shift key tooltip on non-touch devices to educate users about the feature,
@@ -204,9 +209,14 @@ export class ScheduleWeekDragService {
     // The drag's first move event comes only with the next pointer move. Until
     // then the hidden block would leave a gap: show its preview right away,
     // with the grab offset measured above.
-    if (pointer) {
-      this._handlePointerMove(pointer);
+    if (movePointer) {
+      this._handlePointerMove(movePointer);
     }
+  }
+
+  /** Notes where a block or tray chip was pressed, before a drag may start. */
+  handleDragPressed(ev: PointerEvent): void {
+    this._pressPointer = { x: ev.clientX, y: ev.clientY };
   }
 
   handleDragMoved(ev: CdkDragMove<ScheduleEvent>): void {
