@@ -10,7 +10,6 @@ export interface ScheduleEvent {
   style: string;
   startHours: number;
   timeLeftInHours: number;
-  dayOfMonth?: number;
   plannedForDay?: string;
   sourceOccurrenceDate?: string;
   data?: SVE['data'];

@@ -180,7 +180,12 @@ export class WebdavXmlParser {
     return (
       trimmed.startsWith('<!doctype html') ||
       trimmed.startsWith('<html') ||
-      text.includes('There is nothing here, sorry')
+      // A server's bare "not found" text (mailbox.org sends it), or a markup
+      // body that contains it. Nowhere else: a task or note may contain this
+      // sentence, which must not read as an error page on every download, and
+      // sync file content starts with `pf_`, never with the sentence or '<'.
+      trimmed.startsWith('there is nothing here, sorry') ||
+      (trimmed.startsWith('<') && text.includes('There is nothing here, sorry'))
     );
   }
 

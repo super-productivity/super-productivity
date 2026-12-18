@@ -3917,7 +3917,6 @@ describe('TaskRepeatCfgEffects - Deterministic Date Scenarios', () => {
       'getTasksByRepeatCfgId$',
       'getByIdsLive$',
       'update',
-      'updateTags',
     ]);
     taskArchiveOrchestrator = jasmine.createSpyObj('TaskArchiveOrchestratorService', [
       'getArchiveTasksForRepeatCfgId',

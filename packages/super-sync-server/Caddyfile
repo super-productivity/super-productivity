@@ -45,11 +45,12 @@
     # Logging
     #
     # Replace the complete query suffix in logged URIs and drop Referer from
-    # access logs. The WebSocket endpoint
-    # authenticates via `?token=<JWT>` (browsers can't set headers on a
-    # WebSocket), and that JWT is valid for 365 days with no rotation — so
-    # without this filter every WS upgrade writes a year-valid, full-sync
-    # credential to stdout / `docker logs`. Replacing the whole query also covers
+    # access logs. Current clients open the WebSocket with a 30-second,
+    # single-use `?ticket=`, but released clients still authenticate via
+    # `?token=<JWT>` (browsers can't set headers on a WebSocket), and that JWT
+    # is valid for 365 days with no rotation — so without this filter their WS
+    # upgrades write a year-valid, full-sync credential to stdout /
+    # `docker logs`. Replacing the whole query also covers
     # mixed-case or alternate secret names on malformed requests. Token-bearing
     # pages can appear in Referer on same-origin subrequests if a client ignores
     # the response policy, so that header is omitted defensively. See #8343.

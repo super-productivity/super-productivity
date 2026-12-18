@@ -7,7 +7,7 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router } from '@angular/router';
 import { of } from 'rxjs';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 
 import { FileImexComponent } from './file-imex.component';
 import { SnackService } from '../../core/snack/snack.service';
@@ -83,8 +83,9 @@ describe('FileImexComponent', () => {
     } as any);
 
     await TestBed.configureTestingModule({
-      imports: [FileImexComponent, TranslateModule.forRoot()],
+      imports: [FileImexComponent],
       providers: [
+        provideTranslateService(),
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: SnackService, useValue: snackServiceSpy },

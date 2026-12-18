@@ -1,5 +1,4 @@
 import { effect, inject, Injectable, Injector } from '@angular/core';
-import { ImexViewService } from '../../imex/imex-meta/imex-view.service';
 import { TranslateService } from '@ngx-translate/core';
 import { LocalBackupService } from '../../imex/local-backup/local-backup.service';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
@@ -34,7 +33,7 @@ import { Store } from '@ngrx/store';
 import { selectSyncConfig } from '../../features/config/store/global-config.reducer';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { selectEnabledIssueProviders } from '../../features/issue/store/issue-provider.selectors';
-import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
+import { isInternetNeeded } from './needs-internet.util';
 import { IPC } from '../../../../electron/shared-with-frontend/ipc-events.const';
 import { environment } from '../../../environments/environment';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
@@ -69,7 +68,6 @@ const APPLY_THEME_TIMEOUT_MS = 500;
   providedIn: 'root',
 })
 export class StartupService {
-  private _imexMetaService = inject(ImexViewService);
   private _translateService = inject(TranslateService);
   private _localBackupService = inject(LocalBackupService);
   private _globalConfigService = inject(GlobalConfigService);
@@ -432,13 +430,9 @@ export class StartupService {
       this._store.select(selectSyncConfig),
       this._store.select(selectEnabledIssueProviders),
     ]).pipe(
-      map(([syncConfig, enabledIssueProviders]) => {
-        const hasCloudSync =
-          syncConfig.syncProvider !== null &&
-          syncConfig.syncProvider !== SyncProviderId.LocalFile;
-        const hasIssueProviders = enabledIssueProviders.length > 0;
-        return hasCloudSync || hasIssueProviders;
-      }),
+      map(([syncConfig, enabledIssueProviders]) =>
+        isInternetNeeded(syncConfig, enabledIssueProviders.length),
+      ),
     );
 
     combineLatest([isOnline$, needsInternet$]).subscribe(([isOnline, needsInternet]) => {

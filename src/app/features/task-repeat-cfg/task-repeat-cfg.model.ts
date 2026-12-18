@@ -55,6 +55,11 @@ export interface TaskRepeatCfgCopy {
 
   // actual repeat cfg fields
   isPaused: boolean;
+  // First day (YYYY-MM-DD) a paused series adds copies again; unset = paused
+  // until resumed by hand. Only read while `isPaused`; read it through
+  // `isRepeatCfgPaused`. Optional on purpose: released clients lack it and
+  // read such a series as plainly paused (#4865).
+  resumeOnDay?: string;
   // has no direct effect, but is used to update values inside form
   quickSetting: RepeatQuickSetting;
   repeatCycle: RepeatCycleOption;

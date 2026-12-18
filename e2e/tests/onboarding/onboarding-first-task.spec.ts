@@ -67,8 +67,7 @@ const addTaskViaComposer = async (page: Page, title: string): Promise<void> => {
   const input = composer.locator('.main-input');
   await input.fill(title);
   await input.press('Enter');
-  await expect(composer).toBeVisible();
-  await input.press('Escape');
+  // The first task closes the composer, so the task and its tip show.
   await expect(composer).toBeHidden();
 };
 
@@ -401,7 +400,12 @@ test.describe('First-run onboarding', () => {
       await page.locator('mobile-bottom-nav nav > button:last-of-type').tap();
       await expect(page.locator(INBOX_NAV_ITEM)).toBeVisible();
       await expect(hint).toHaveCount(0);
-      await page.locator('.mobile-menu-close').tap();
+      // Taps are ignored while the drawer slides in (#10820); wait it out.
+      await expect(page.locator('.nav-sidenav.mobile')).not.toHaveCSS(
+        'pointer-events',
+        'none',
+      );
+      await page.locator('.nav-backdrop-mobile').tap({ position: { x: 8, y: 200 } });
       await expect(page.locator(INBOX_NAV_ITEM)).toBeHidden();
       await expect(hint).toContainText(INBOX_TIP);
       await expect(hint).toContainText('Inbox, under ☰');
@@ -516,13 +520,15 @@ test.describe('First-run onboarding', () => {
       const input = composer.locator('.main-input');
       await input.fill('First hybrid task');
       await input.press('Enter');
-      await expect(composer).toBeVisible();
+      // The first task closes the composer, so the task and its tip show.
+      await expect(composer).toBeHidden();
 
       // Switch intent before the real submit tap so the touch layout has settled.
       await page.locator('body').dispatchEvent('pointerdown', {
         pointerType: 'touch',
       });
       await expect(page.locator('body')).toHaveClass(/isTouchPrimary/);
+      await page.getByRole('button', { name: 'Add new task' }).tap();
       await expect(composer).toBeVisible();
 
       await input.fill('Second hybrid task');

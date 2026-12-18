@@ -20,6 +20,11 @@ export const IMPORTANT_TAG_TITLE = 'important';
 export interface TaskFollowUp {
   tempId: string;
   dueDay?: string;
+  /**
+   * timestamp (ms): scheduled for and reminded at this time, in place of
+   * `dueDay`, when it is still ahead at import time (else `dueDay` applies)
+   */
+  remindAt?: number;
   /** resolved to tag IDs at run time (existing tags are reused by title) */
   tagTitles?: string[];
   /** set up after the due date, which the repeat starts from */
@@ -154,6 +159,12 @@ export const planImport = (
     const followUps: TaskFollowUp[] = [];
     for (const t of tasks) {
       const followUp: TaskFollowUp = { tempId: tempId(t.extId) };
+      // the reminder lies on the due day (or there is none), so scheduling the
+      // task at the reminder time keeps the due day; the due day stays as the
+      // fallback for a reminder that passes while the preview is open
+      if (t.remindAt) {
+        followUp.remindAt = t.remindAt;
+      }
       if (t.dueDay) {
         followUp.dueDay = t.dueDay;
       }
@@ -165,7 +176,7 @@ export const planImport = (
       if (t.repeat) {
         followUp.repeat = t.repeat;
       }
-      if (followUp.dueDay || followUp.tagTitles || followUp.repeat) {
+      if (followUp.dueDay || followUp.remindAt || followUp.tagTitles || followUp.repeat) {
         followUps.push(followUp);
       }
     }

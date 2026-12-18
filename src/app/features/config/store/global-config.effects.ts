@@ -6,10 +6,13 @@ import {
   distinctUntilChanged,
   filter,
   map,
+  skipUntil,
   switchMap,
+  take,
   tap,
   withLatestFrom,
 } from 'rxjs/operators';
+import { merge } from 'rxjs';
 import { Action, Store } from '@ngrx/store';
 import { IS_MAC_TOKEN } from '../../../util/is-mac';
 import {
@@ -22,6 +25,7 @@ import { LanguageService } from '../../../core/language/language.service';
 import { DateService } from '../../../core/date/date.service';
 import { SnackService } from '../../../core/snack/snack.service';
 import { loadAllData } from '../../../root-store/meta/load-all-data.action';
+import { allDataWasLoaded } from '../../../root-store/meta/all-data-was-loaded.actions';
 import { DEFAULT_GLOBAL_CONFIG } from '../default-global-config.const';
 import { KeyboardConfig } from '@sp/keyboard-config';
 import { updateGlobalConfigSection } from './global-config.actions';
@@ -95,16 +99,34 @@ export class GlobalConfigEffects {
     { dispatch: false },
   );
 
-  registerGlobalShortcutInitially$ = createEffect(
-    () =>
-      this._actions$.pipe(
-        ofType(loadAllData),
+  // Register from the store, never from a loadAllData payload: at boot loadAllData
+  // carries the snapshot, and shortcut changes newer than it only arrive afterwards
+  // via tail-op replay. Registering the stale snapshot value shows a "registration
+  // failed" error for a shortcut the user already changed or cleared (#12152).
+  // So the first registration waits for allDataWasLoaded (hydration incl. replay
+  // done); later imports and replayed keyboard ops (remote sync) re-register.
+  // One concatMap keeps registrations ordered while macOS waits for the layout.
+  registerGlobalShortcutsFromState$ = createEffect(
+    () => {
+      const isHydrated$ = this._actions$.pipe(ofType(allDataWasLoaded), take(1));
+      const laterChanges$ = this._actions$.pipe(
+        ofType(loadAllData, bulkApplyOperations),
+        filter(
+          (action) =>
+            action.type === loadAllData.type ||
+            action.operations.some(
+              (op) =>
+                (op.entityType === 'GLOBAL_CONFIG' && op.entityId === 'keyboard') ||
+                FULL_STATE_OP_TYPES.has(op.opType),
+            ),
+        ),
+        skipUntil(isHydrated$),
+      );
+      return merge(isHydrated$, laterChanges$).pipe(
         filter(() => this._isElectron),
-        concatMap(async (action) => {
-          const appDataComplete = action.appDataComplete;
-          const keyboardCfg: KeyboardConfig = (
-            appDataComplete.globalConfig || DEFAULT_GLOBAL_CONFIG
-          ).keyboard;
+        withLatestFrom(this._store.select(selectConfigFeatureState)),
+        concatMap(async ([, globalConfig]) => {
+          const keyboardCfg: KeyboardConfig = globalConfig.keyboard;
           let layout: KeyboardLayout = new Map();
           if (this._isMac) {
             layout = await Promise.race([
@@ -131,7 +153,8 @@ export class GlobalConfigEffects {
           }
           window.ea.registerGlobalShortcuts(cfg);
         }),
-      ),
+      );
+    },
     { dispatch: false },
   );
 

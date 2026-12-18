@@ -1,0 +1,30 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "The name of the CalDAV resource (the calendar)",
+    "CALDAV_URL": "CalDAV URL (the base URL)",
+    "CALDAV_USER": "Your CalDAV username",
+    "CALDAV_PASSWORD": "Your CalDAV password",
+    "HOW_TO_SET_UP": "How to set up CalDAV",
+    "CATEGORY_FILTER": "Category to filter issues for (leave empty for none)",
+    "IS_ADD_SUB_TASKS": "Also import subtasks when a task is added",
+    "POLL_INTERVAL_MINUTES": "Poll interval (minutes)",
+    "DELETE_ON_SERVER": "Delete the CalDAV task when the linked task is deleted",
+    "DELETE_ON_SERVER_DESC": "Only tasks deleted in Super Productivity. A single task is deleted on the server once its undo period has passed; several selected tasks right after you confirm."
+  },
+  "DISPLAY": {
+    "SUMMARY": "Summary",
+    "START": "Start",
+    "DUE": "Due Date",
+    "DESCRIPTION": "Description",
+    "STATUS": "Status",
+    "PRIORITY": "Priority",
+    "PERCENT_COMPLETE": "Percentage",
+    "LOCATION": "Location",
+    "LABELS": "Labels"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDAV: Calendar \"{{calendarName}}\" not found",
+    "CALENDAR_READ_ONLY": "CalDAV: Calendar \"{{calendarName}}\" is read-only",
+    "NOT_CONFIGURED": "CalDAV: Not properly configured"
+  }
+}

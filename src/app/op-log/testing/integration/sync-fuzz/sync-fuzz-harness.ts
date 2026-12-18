@@ -297,6 +297,9 @@ const SHARED_FIELDS: Readonly<Record<string, Readonly<Record<string, string>>>> 
       'set only when the indexedDB global is missing (#11994), which the fuzz never hits',
     _deferredProcessingChain: 'settled at every step boundary: _settle drains it',
   },
+  StorageQuotaNoticeService: {
+    _lastShownAt: 'set only on a server storage-quota error, which the fuzz never hits',
+  },
   ArchiveOperationHandler: {
     _localQueue:
       'settled at every step boundary: _settle waits for every queued local operation',
@@ -325,6 +328,10 @@ const SHARED_FIELDS: Readonly<Record<string, Readonly<Record<string, string>>>> 
   TaskTimeSyncService: {
     _accumulator:
       'filled only by TaskService ticks; the track intent dispatches the flush itself',
+    _currentTask: STORE_SIGNAL,
+    _taskEntities: STORE_SIGNAL,
+    // taskChange$ is cold: only TaskService subscribes, and this harness
+    // does not instantiate it. Its pairwise history never spans device swaps.
   },
   LegacyPfDbService: { _tabId: 'the identity of the one browser tab' },
   BackupService: {

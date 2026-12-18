@@ -3,6 +3,7 @@
 // Same entry point the server itself uses (src/index.ts).
 import 'dotenv/config';
 import { Prisma, PrismaClient } from '@prisma/client';
+import { ensureDatabasePassword } from '../src/runtime-secrets';
 
 /**
  * Session name every monitoring connection advertises.
@@ -96,6 +97,8 @@ export const monitoringDatabaseUrl = (rawUrl: string, timeoutMs: number): string
   return url.toString();
 };
 
+// DATABASE_PASSWORD_FILE (self-host stack); a no-op without it.
+ensureDatabasePassword(process.env);
 const rawDatabaseUrl = process.env.DATABASE_URL;
 
 // Monitoring commands report query failures themselves, so Prisma's duplicate

@@ -7,9 +7,10 @@
  *   - `required`    — theme cannot render coherently without these.
  *   - `recommended` — strongly suggested; missing them produces visible drift.
  *
- * Optional tokens (`--state-*-alpha`, `--focus-ring`, `--system-surface`) are
- * documented in `docs/theming-contract.md` but are NOT enumerated here — they
- * always inherit from the base layer and never produce warnings.
+ * Optional tokens (`--state-*-alpha`, `--focus-ring`, `--system-surface`,
+ * `--surface-floating`) are documented in `docs/theming-contract.md` but are
+ * NOT enumerated here — they always inherit from the base layer and never
+ * produce warnings.
  *
  * The validator's warning pass is **presence-only** in v1 — it does NOT parse
  * selectors. A theme that declares `--surface-1` only at `:root` will pass

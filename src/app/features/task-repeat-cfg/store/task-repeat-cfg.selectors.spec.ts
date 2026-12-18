@@ -1397,3 +1397,117 @@ describe('archived projects filter for selectActiveTaskRepeatCfgs', () => {
     expect(result.map((item) => item.id)).toEqual(['R1', 'R3']);
   });
 });
+
+// #4865: paused until a day, the series runs again from that day without a
+// write, and dates that fell into the pause are not added afterwards.
+describe('a series paused until a day', () => {
+  const dayMs = (day: string): number => dateStrToUtcDate(day).getTime();
+  const ids = (cfgs: TaskRepeatCfg[]): string[] => cfgs.map((cfg) => cfg.id);
+
+  // 2026-01-05 is a Monday; the pause ends on Wednesday the 7th.
+  const daily = dummyRepeatable('DAILY', {
+    repeatCycle: 'DAILY',
+    startDate: '2025-12-01',
+    lastTaskCreationDay: '2025-12-20',
+    isPaused: true,
+    resumeOnDay: '2026-01-07',
+  });
+  const weeklyMonday = dummyRepeatable('WEEKLY_MO', {
+    repeatCycle: 'WEEKLY',
+    startDate: '2025-12-01',
+    lastTaskCreationDay: '2025-12-29',
+    monday: true,
+    isPaused: true,
+    resumeOnDay: '2026-01-07',
+  });
+
+  describe('selectTaskRepeatCfgsForExactDay', () => {
+    it('has no occurrence on the days before the resume day', () => {
+      expect(
+        ids(
+          selectTaskRepeatCfgsForExactDay.projector([daily], {
+            dayDate: dayMs('2026-01-06'),
+          }),
+        ),
+      ).toEqual([]);
+      expect(
+        ids(
+          selectTaskRepeatCfgsForExactDay.projector([weeklyMonday], {
+            dayDate: dayMs('2026-01-05'),
+          }),
+        ),
+      ).toEqual([]);
+    });
+
+    it('has occurrences again from the resume day on', () => {
+      expect(
+        ids(
+          selectTaskRepeatCfgsForExactDay.projector([daily], {
+            dayDate: dayMs('2026-01-07'),
+          }),
+        ),
+      ).toEqual(['DAILY']);
+      expect(
+        ids(
+          selectTaskRepeatCfgsForExactDay.projector([weeklyMonday], {
+            dayDate: dayMs('2026-01-12'),
+          }),
+        ),
+      ).toEqual(['WEEKLY_MO']);
+    });
+
+    it('keeps an open-ended pause paused', () => {
+      const openEnded = { ...daily, resumeOnDay: undefined };
+      expect(
+        ids(
+          selectTaskRepeatCfgsForExactDay.projector([openEnded], {
+            dayDate: dayMs('2026-03-01'),
+          }),
+        ),
+      ).toEqual([]);
+    });
+  });
+
+  describe('selectAllUnprocessedTaskRepeatCfgs', () => {
+    it('adds nothing while paused', () => {
+      expect(
+        ids(
+          selectAllUnprocessedTaskRepeatCfgs.projector([daily, weeklyMonday], {
+            dayDate: dayMs('2026-01-06'),
+          }),
+        ),
+      ).toEqual([]);
+    });
+
+    it("adds today's copy on the resume day", () => {
+      expect(
+        ids(
+          selectAllUnprocessedTaskRepeatCfgs.projector([daily], {
+            dayDate: dayMs('2026-01-07'),
+          }),
+        ),
+      ).toEqual(['DAILY']);
+    });
+
+    it('does not add a date that fell into the pause', () => {
+      // The newest due Monday (the 5th) passed while paused.
+      expect(
+        ids(
+          selectAllUnprocessedTaskRepeatCfgs.projector([weeklyMonday], {
+            dayDate: dayMs('2026-01-08'),
+          }),
+        ),
+      ).toEqual([]);
+    });
+
+    it('adds the first occurrence after the pause, even when overdue', () => {
+      expect(
+        ids(
+          selectAllUnprocessedTaskRepeatCfgs.projector([weeklyMonday], {
+            dayDate: dayMs('2026-01-14'),
+          }),
+        ),
+      ).toEqual(['WEEKLY_MO']);
+    });
+  });
+});

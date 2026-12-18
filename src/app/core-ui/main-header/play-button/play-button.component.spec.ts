@@ -1,12 +1,15 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { of } from 'rxjs';
+import { MatDialog } from '@angular/material/dialog';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
+import { NEVER, Observable, of, Subject } from 'rxjs';
+import { Task } from '../../../features/tasks/task.model';
 import { TaskService } from '../../../features/tasks/task.service';
 import { MagicNavConfigService } from '../../magic-side-nav/magic-nav-config.service';
 import { TrackingPresenceService } from '../../../features/tracking-presence/tracking-presence.service';
 import { RemoteSessionView } from '../../../features/tracking-presence/tracking-presence.model';
+import { DialogRemoteTrackingComponent } from '../../../features/tracking-presence/dialog-remote-tracking/dialog-remote-tracking.component';
 import { PlayButtonComponent } from './play-button.component';
 
 const remoteView = (showStop: boolean): RemoteSessionView =>
@@ -21,11 +24,15 @@ describe('PlayButtonComponent', () => {
   let component: PlayButtonComponent;
   let fixture: ComponentFixture<PlayButtonComponent>;
   let remoteSessionView: ReturnType<typeof signal<RemoteSessionView | null>>;
+  let matDialog: jasmine.SpyObj<MatDialog>;
 
-  beforeEach(() => {
+  const createComponent = (
+    currentTask$: Observable<Task | null>,
+    currentTaskProgress$: Observable<number>,
+  ): void => {
     taskService = jasmine.createSpyObj<TaskService>('TaskService', ['toggleStartTask'], {
-      currentTask$: of(null),
-      currentTaskProgress$: of(0),
+      currentTask$,
+      currentTaskProgress$,
     });
     navConfigService = jasmine.createSpyObj<MagicNavConfigService>(
       'MagicNavConfigService',
@@ -33,18 +40,25 @@ describe('PlayButtonComponent', () => {
     );
 
     remoteSessionView = signal<RemoteSessionView | null>(null);
+    matDialog = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
 
     TestBed.configureTestingModule({
-      imports: [PlayButtonComponent, TranslateModule.forRoot(), NoopAnimationsModule],
+      imports: [PlayButtonComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: TaskService, useValue: taskService },
         { provide: MagicNavConfigService, useValue: navConfigService },
         { provide: TrackingPresenceService, useValue: { remoteSessionView } },
+        { provide: MatDialog, useValue: matDialog },
       ],
     });
     fixture = TestBed.createComponent(PlayButtonComponent);
     fixture.detectChanges();
     component = fixture.componentInstance;
+  };
+
+  beforeEach(() => {
+    createComponent(of(null), NEVER);
   });
 
   it('toggles tracking on a normal click', () => {
@@ -75,6 +89,27 @@ describe('PlayButtonComponent', () => {
     expect(navConfigService.disableFeature).toHaveBeenCalledOnceWith(
       'isTimeTrackingEnabled',
       jasmine.any(String),
+    );
+  });
+
+  it('draws only the latest progress when several ticks arrive before a frame', () => {
+    // A hidden window runs no animation frames; ticks must not queue up until it is shown.
+    TestBed.resetTestingModule();
+    const frames: FrameRequestCallback[] = [];
+    spyOn(window, 'requestAnimationFrame').and.callFake((cb) => frames.push(cb));
+    const progress$ = new Subject<number>();
+    createComponent(of({ timeEstimate: 60000 } as Task), progress$);
+    const setStyle = spyOn(component['_renderer'], 'setStyle').and.callThrough();
+
+    progress$.next(0.1);
+    progress$.next(0.2);
+    progress$.next(0.3);
+    frames.splice(0).forEach((cb) => cb(performance.now()));
+
+    expect(setStyle).toHaveBeenCalledOnceWith(
+      jasmine.any(SVGCircleElement),
+      'stroke-dashoffset',
+      10 * 2 * Math.PI * -0.3,
     );
   });
 
@@ -117,6 +152,24 @@ describe('PlayButtonComponent', () => {
 
       const btn: HTMLElement = fixture.nativeElement.querySelector('.play-btn');
       expect(btn.getAttribute('aria-label')).toBe('Tracking on Pixel 8');
+    });
+
+    it('opens the remote tracking dialog instead of starting on click', () => {
+      remoteSessionView.set(remoteView(true));
+      component.onPlayPointerDown();
+      component.onPlayClick();
+
+      expect(matDialog.open).toHaveBeenCalledOnceWith(DialogRemoteTrackingComponent);
+      expect(taskService.toggleStartTask).not.toHaveBeenCalled();
+    });
+
+    it('toggles directly when the remote session is stale', () => {
+      remoteSessionView.set(remoteView(false));
+      component.onPlayPointerDown();
+      component.onPlayClick();
+
+      expect(matDialog.open).not.toHaveBeenCalled();
+      expect(taskService.toggleStartTask).toHaveBeenCalledTimes(1);
     });
 
     it('stays plain while the button is disabled, as no takeover is possible', () => {
