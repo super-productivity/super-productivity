@@ -99,6 +99,9 @@ export class ScheduleWeekDragService {
   private _lastCalculatedTimestamp: number | null = null;
   // Rows between the top of a dragged block and the point it was grabbed at.
   private _grabOffsetRows: number | null = null;
+  // Top of a dragged grid block when the drag started, until the first move
+  // event tells where the block was grabbed.
+  private _dragStartBlockTop: number | null = null;
   private _shiftInfoTimeoutId: number | undefined;
   // Use accessors instead of direct references to prevent holding stale DOM nodes
   // between Angular re-renders. This ensures we always query the current DOM state.
@@ -159,7 +162,13 @@ export class ScheduleWeekDragService {
     this._lastDropScheduleEvent = null;
     this._lastPointerPosition = null;
     this._lastCalculatedTimestamp = null;
-    this._grabOffsetRows = this._getGrabOffsetRows(ev);
+    this._dragStartBlockTop = ev.source.data.isInTray
+      ? null
+      : ev.source.element.nativeElement.getBoundingClientRect().top;
+    // The CDK starts a drag only once the pointer has moved a few pixels from
+    // where it was pressed. Until the first move event says where that was,
+    // measure from here, which keeps the block on its own rows.
+    this._grabOffsetRows = this._getGrabOffsetRows(getPointerPosition(ev.event)?.y);
 
     // Show shift key tooltip on non-touch devices to educate users about the feature,
     // then auto-hide after 3 seconds to avoid cluttering the interface.
@@ -195,6 +204,13 @@ export class ScheduleWeekDragService {
     // Disable pointer events on the dragged element so elementFromPoint
     // can detect what's underneath it, not the drag preview itself.
     ev.source.element.nativeElement.style.pointerEvents = 'none';
+    if (this._dragStartBlockTop !== null) {
+      // The CDK measures `distance` from where the pointer was pressed.
+      this._grabOffsetRows = this._getGrabOffsetRows(
+        ev.pointerPosition.y - ev.distance.y,
+      );
+      this._dragStartBlockTop = null;
+    }
     const pointer: PointerPosition = {
       x: ev.pointerPosition.x,
       y: ev.pointerPosition.y,
@@ -463,6 +479,7 @@ export class ScheduleWeekDragService {
     this._dragOverTrayDay.set(null);
     this._isGridCovered = false;
     this._grabOffsetRows = null;
+    this._dragStartBlockTop = null;
   }
 
   /**
@@ -470,15 +487,14 @@ export class ScheduleWeekDragService {
    * stays under the pointer and a small drag doesn't make the block jump. Null
    * for a tray chip, which has no time to keep and is centred on the pointer.
    */
-  private _getGrabOffsetRows(ev: CdkDragStart<ScheduleEvent>): number | null {
+  private _getGrabOffsetRows(grabY: number | undefined): number | null {
     const gridContainer = this._gridContainer();
-    const pointer = getPointerPosition(ev.event);
-    if (ev.source.data.isInTray || !gridContainer || !pointer) {
+    const blockTop = this._dragStartBlockTop;
+    if (blockTop === null || !gridContainer || grabY === undefined) {
       return null;
     }
     const rowHeight = gridContainer.getBoundingClientRect().height / (24 * FH);
-    const blockTop = ev.source.element.nativeElement.getBoundingClientRect().top;
-    return Math.round((pointer.y - blockTop) / rowHeight);
+    return Math.round((grabY - blockTop) / rowHeight);
   }
 
   // Prevent treating drag preview elements as valid drop targets,

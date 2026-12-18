@@ -215,6 +215,7 @@ describe('ScheduleWeekDragService', () => {
       service.handleDragMoved({
         source,
         pointerPosition: pointer,
+        distance: { x: 0, y: 0 },
       } as unknown as CdkDragMove<ScheduleEvent>);
       return () =>
         service.handleDragReleased({
@@ -409,8 +410,10 @@ describe('ScheduleWeekDragService', () => {
       block.remove();
     });
 
-    // grabs the block one row (5 minutes) below its top and drops it at dropY
+    // Grabs the block one row (5 minutes) below its top and drops it at dropY.
+    // Like the CDK, starts the drag only once the pointer has moved 5px.
     const grabAndDropAt = (dropY: number): void => {
+      const grabY = 121;
       const source = {
         data: createTaskEvent({ id: 'timed', dueWithTime: DUE }),
         element: { nativeElement: block },
@@ -418,11 +421,12 @@ describe('ScheduleWeekDragService', () => {
       };
       service.handleDragStarted({
         source,
-        event: new MouseEvent('mousemove', { clientX: 50, clientY: 121 }),
+        event: new MouseEvent('mousemove', { clientX: 50, clientY: grabY + 5 }),
       } as unknown as CdkDragStart<ScheduleEvent>);
       service.handleDragMoved({
         source,
         pointerPosition: { x: 50, y: dropY },
+        distance: { x: 0, y: dropY - grabY },
       } as unknown as CdkDragMove<ScheduleEvent>);
       service.handleDragReleased({
         source,
@@ -532,6 +536,7 @@ describe('ScheduleWeekDragService', () => {
           element: { nativeElement: sourceEl },
         },
         pointerPosition: { x: 125, y: 120 },
+        distance: { x: 0, y: 0 },
       } as unknown as any);
       service.handleDragReleased(createReleaseEvent(createCalendarEvent(), sourceEl));
 
@@ -560,6 +565,7 @@ describe('ScheduleWeekDragService', () => {
           element: { nativeElement: sourceEl },
         },
         pointerPosition: { x: 125, y: 120 },
+        distance: { x: 0, y: 0 },
       } as unknown as any);
       service.handleDragReleased(createReleaseEvent(createCalendarEvent(), sourceEl));
 
@@ -584,6 +590,7 @@ describe('ScheduleWeekDragService', () => {
           element: { nativeElement: sourceEl },
         },
         pointerPosition: { x: 125, y: 120 },
+        distance: { x: 0, y: 0 },
       } as unknown as any);
       service.handleDragReleased(releaseEvent);
 
@@ -613,6 +620,7 @@ describe('ScheduleWeekDragService', () => {
           element: { nativeElement: sourceEl },
         },
         pointerPosition: { x: 125, y: 5000 },
+        distance: { x: 0, y: 0 },
       } as unknown as any);
 
       expect(service.dragPreviewContext()).toBeNull();
@@ -657,6 +665,7 @@ describe('ScheduleWeekDragService', () => {
           element: { nativeElement: sourceEl },
         },
         pointerPosition: { x: 125, y: 120 },
+        distance: { x: 0, y: 0 },
       } as unknown as any);
       service.handleDragReleased(createReleaseEvent(event, sourceEl));
 
