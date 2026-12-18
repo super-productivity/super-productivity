@@ -83,8 +83,8 @@ jobs:
           name: WinStoreRelease
           path: .tmp/app-builds/*.appx
 
-      # Pull the GitHub release body for this tag so the maintainer can paste it
-      # into Partner Center's "What's new" field during the manual appx upload.
+      # Pull the GitHub release body for this tag as a fallback for a manual
+      # Partner Center upload; `npm run release:ms-store` builds "What's new" itself.
       # The release may not exist yet when this job runs (parallel release workflow);
       # in that case we leave a clear pointer and don't fail the build.
       - name: Collect release notes for Partner Center upload
