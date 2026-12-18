@@ -726,19 +726,7 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     const t = this.task();
     if (t && Math.abs(timeChangeInMs) > 30000) {
       // Only update if change is more than 30 seconds (to be more responsive)
-      const timeLeft = this._getTimeLeftTheBlockShows(t);
-      const newEstimate =
-        // A block is at least one row tall, so with less time left than that
-        // (none, once the time spent ran past the estimate) it looks longer than
-        // its time left. Adding the height change to the estimate would first pay
-        // off the overrun, so the dropped length becomes the time left instead.
-        Math.round((timeLeft / HOUR_IN_MS) * FH) < 1
-          ? t.timeEstimate - timeLeft + this._getDroppedLengthInMs()
-          : Math.max(
-              FIVE_MINUTES_IN_MS,
-              Math.round((t.timeEstimate + timeChangeInMs) / FIVE_MINUTES_IN_MS) *
-                FIVE_MINUTES_IN_MS,
-            );
+      const newEstimate = this._getEstimateAfterResize(t, timeChangeInMs);
 
       if (newEstimate !== t.timeEstimate) {
         this._store.dispatch(
@@ -756,6 +744,29 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
 
     // Reset element height to let CSS handle it
     this._resizeHeight.set('');
+  }
+
+  private _getEstimateAfterResize(t: TaskCopy, timeChangeInMs: number): number {
+    const timeLeft = this._getTimeLeftTheBlockShows(t);
+    // Rows the grid gives the time left, as mapScheduleDaysToScheduleEvents
+    // counts them: whole minutes, rounded to rows.
+    const timeLeftRows = Math.round((Math.floor(timeLeft / 60000) * FH) / 60);
+    if (timeLeftRows >= 1) {
+      return Math.max(
+        FIVE_MINUTES_IN_MS,
+        Math.round((t.timeEstimate + timeChangeInMs) / FIVE_MINUTES_IN_MS) *
+          FIVE_MINUTES_IN_MS,
+      );
+    }
+    // A block is at least one row tall, so with less time left than that
+    // (none, once the time spent ran past the estimate) it looks longer than its
+    // time left. Adding the height change to the estimate would first pay off the
+    // overrun, so the dropped length becomes the time left instead. Such a block
+    // is already drawn at its minimum height, so it can only grow.
+    if (this._heightDelta <= 0) {
+      return t.timeEstimate;
+    }
+    return t.timeEstimate - timeLeft + this._getDroppedLengthInMs();
   }
 
   /**
@@ -785,9 +796,8 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     if (!gridContainer) return 0;
 
     const rowHeight = gridContainer.getBoundingClientRect().height / (24 * FH);
-    // A block under one row is drawn at its minimum height, which the resize
-    // preview can't go below either. Its bottom margin is part of its rows.
-    const drawnHeight = this._startHeight + Math.max(0, this._heightDelta);
+    // The block's bottom margin is part of its rows.
+    const drawnHeight = this._startHeight + this._heightDelta;
     const marginBottom = parseFloat(getComputedStyle(hostEl).marginBottom) || 0;
     const rows = Math.max(1, Math.round((drawnHeight + marginBottom) / rowHeight));
     return (rows * HOUR_IN_MS) / FH;
