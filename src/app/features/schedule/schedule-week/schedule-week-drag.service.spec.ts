@@ -932,4 +932,21 @@ describe('ScheduleWeekDragService', () => {
       expect(dispatchedAction.remindAt).toBeUndefined();
     });
   });
+
+  describe('edge scroll', () => {
+    it('follows the pointer from the event that starts the drag', () => {
+      setupTestBed();
+      const follow = spyOn(TestBed.inject(ScheduleEdgeAutoScrollService), 'follow');
+
+      service.handleDragStarted({
+        event: new MouseEvent('mousemove', { clientX: 40, clientY: 700 }),
+        source: {
+          data: { id: 'event-1' },
+          element: { nativeElement: document.createElement('schedule-event') },
+        },
+      } as unknown as CdkDragStart<ScheduleEvent>);
+
+      expect(follow).toHaveBeenCalledOnceWith({ x: 40, y: 700 }, jasmine.any(Function));
+    });
+  });
 });
