@@ -3,10 +3,11 @@ import localeDe from '@angular/common/locales/de';
 import localeEn from '@angular/common/locales/en';
 import localeJa from '@angular/common/locales/ja';
 import localeSv from '@angular/common/locales/sv';
-import { computed, signal } from '@angular/core';
+import localeZh from '@angular/common/locales/zh';
+import { computed, signal, ɵunregisterLocaleData } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { provideTranslateService, TranslateService } from '@ngx-translate/core';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { SnackService } from '../../../core/snack/snack.service';
 import { SuperSyncDevicesService } from '../super-sync-devices.service';
@@ -21,11 +22,17 @@ describe('DialogSyncDevicesComponent last seen date', () => {
   const lastSeen = (): string =>
     fixture.nativeElement.querySelector('.device-meta').textContent;
 
+  // Angular's locale registry is global. Registering `zh` here would let
+  // formatDate find `zh-cn` through its parent locale, which breaks
+  // schedule-locale-ng0701.spec.ts whenever this spec runs first.
+  afterAll(() => ɵunregisterLocaleData());
+
   beforeEach(async () => {
     registerLocaleData(localeSv);
     registerLocaleData(localeEn, 'en-US');
     registerLocaleData(localeDe);
     registerLocaleData(localeJa);
+    registerLocaleData(localeZh);
     currentLocale.set('sv');
     textLocale.set('en');
     await TestBed.configureTestingModule({
@@ -63,9 +70,7 @@ describe('DialogSyncDevicesComponent last seen date', () => {
     fixture.detectChanges();
   });
 
-  // No zh: the locale registry is global and schedule-locale-ng0701.spec needs
-  // zh-cn unregistered; ja already covers a CJK UI language
-  for (const locale of ['en', 'sv', 'de', 'ja']) {
+  for (const locale of ['en', 'sv', 'de', 'ja', 'zh']) {
     it(`uses a numeric ISO timestamp with the ${locale} UI language`, () => {
       textLocale.set(locale);
       fixture.detectChanges();
