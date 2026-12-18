@@ -685,6 +685,9 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
     };
 
     this._isResizing.set(true);
+    // From the press on, so the wheel or a hold at the edge right after it counts.
+    this._resizePointer = { x: event.clientX, y: event.clientY };
+    this._edgeAutoScroll?.follow(this._resizePointer, this._resizeAfterScroll);
   }
 
   private _onResizeMove(event: MouseEvent): void {
@@ -718,7 +721,14 @@ export class ScheduleEventComponent implements AfterViewInit, OnDestroy {
       const rowHeight = gridHeight / (24 * FH);
       const rowsChanged = Math.round(deltaY / rowHeight);
       const snappedDelta = rowsChanged * rowHeight;
-      const newHeight = Math.max(rowHeight, this._startHeight + snappedDelta);
+      // The block ends at midnight at the latest. A block drawn past the grid
+      // makes it taller, so the edge scroll would otherwise never stop.
+      const heightToMidnight =
+        gridRect.bottom - this._elRef.nativeElement.getBoundingClientRect().top;
+      const newHeight = Math.min(
+        Math.max(this._startHeight, heightToMidnight),
+        Math.max(rowHeight, this._startHeight + snappedDelta),
+      );
 
       // Update the element height temporarily for visual feedback
       this._heightDelta = newHeight - this._startHeight;
