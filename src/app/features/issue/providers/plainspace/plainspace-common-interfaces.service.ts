@@ -19,6 +19,7 @@ import {
   hasRemoteFieldChange,
 } from '../../two-way-sync/compute-field-pull';
 import { IssueSyncStateService } from '../../two-way-sync/issue-sync-state.service';
+import { plainspaceOrigin } from './plainspace-host.util';
 
 @Injectable({
   providedIn: 'root',
@@ -50,7 +51,7 @@ export class PlainspaceCommonInterfacesService extends BaseIssueProviderService<
         switchMap((cfg) =>
           this._plainspaceApiService.getById$(String(issueId), cfg).pipe(
             catchError(() => of(null)),
-            map((issue) => issue?.url || `${cfg.host}`),
+            map((issue) => issue?.url || plainspaceOrigin(cfg.host ?? '')),
           ),
         ),
       ),

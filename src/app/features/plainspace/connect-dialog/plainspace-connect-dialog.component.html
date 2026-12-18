@@ -10,6 +10,20 @@
   @switch (step()) {
     @case ('email') {
       <p class="intro">{{ T.PLAINSPACE.CONNECT.INTRO | translate }}</p>
+      @if (hosts.length > 1) {
+        <mat-form-field class="full-width">
+          <mat-label>{{ T.PLAINSPACE.FORM.HOST | translate }}</mat-label>
+          <mat-select
+            class="e2e-plainspace-host-select"
+            [value]="host()"
+            (valueChange)="host.set($event)"
+          >
+            @for (option of hosts; track option) {
+              <mat-option [value]="option">{{ option }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      }
       <mat-form-field class="full-width">
         <mat-label>{{ T.PLAINSPACE.CONNECT.EMAIL_LABEL | translate }}</mat-label>
         <input
@@ -25,7 +39,7 @@
       </mat-form-field>
       <p
         class="legal"
-        [innerHTML]="T.PLAINSPACE.CONNECT.LEGAL | translate: legalParams"
+        [innerHTML]="T.PLAINSPACE.CONNECT.LEGAL | translate: legalParams()"
       ></p>
     }
     @case ('code') {
@@ -121,11 +135,27 @@
         }}
       </p>
 
+      @if (isHostEditable) {
+        <mat-form-field class="full-width">
+          <mat-label>{{ T.PLAINSPACE.FORM.HOST | translate }}</mat-label>
+          <input
+            matInput
+            type="url"
+            autocomplete="url"
+            class="e2e-plainspace-host"
+            [pattern]="hostPattern"
+            [ngModel]="host()"
+            (ngModelChange)="host.set($event.trim())"
+          />
+        </mat-form-field>
+      }
+
       <a
         mat-stroked-button
         color="primary"
         class="open-link"
-        [href]="connectUrl"
+        [disabled]="!canUseHost()"
+        [href]="connectUrl()"
         target="_blank"
         rel="noopener noreferrer"
       >
@@ -270,7 +300,7 @@
       <button
         mat-flat-button
         color="primary"
-        [disabled]="!token.trim() || isBusy()"
+        [disabled]="!token.trim() || !canUseHost() || isBusy()"
         (click)="connect()"
       >
         {{

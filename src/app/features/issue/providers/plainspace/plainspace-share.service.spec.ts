@@ -7,9 +7,13 @@ import { PlainspaceApiService } from './plainspace-api.service';
 import { SnackService } from '../../../../core/snack/snack.service';
 import { T } from '../../../../t.const';
 import { PlainspaceAccountService } from '../../../plainspace/plainspace-account.service';
-import { PlainspaceConnectDialogComponent } from '../../../plainspace/connect-dialog/plainspace-connect-dialog.component';
+import {
+  PlainspaceConnectDialogComponent,
+  PlainspaceConnectDialogData,
+} from '../../../plainspace/connect-dialog/plainspace-connect-dialog.component';
 import { PlainspaceSpacePickerDialogComponent } from '../../../plainspace/space-picker-dialog/plainspace-space-picker-dialog.component';
 import { LS } from '../../../../core/persistence/storage-keys.const';
+import { selectAll as selectAllIssueProviders } from '../../store/issue-provider.selectors';
 
 describe('PlainspaceShareService', () => {
   let service: PlainspaceShareService;
@@ -23,9 +27,18 @@ describe('PlainspaceShareService', () => {
   // afterClosed() results, keyed by which dialog opened.
   let connectResult: unknown;
   let spaceResult: unknown;
+  // What selectAllIssueProviders emits; other selectors emit undefined.
+  let issueProviders: unknown[];
 
   const openedConnectDialog = (): boolean =>
     matDialog.open.calls.allArgs().some((a) => a[0] === PlainspaceConnectDialogComponent);
+
+  const connectDialogData = (): PlainspaceConnectDialogData | undefined =>
+    matDialog.open.calls
+      .allArgs()
+      .find((a) => a[0] === PlainspaceConnectDialogComponent)?.[1]?.data as
+      | PlainspaceConnectDialogData
+      | undefined;
 
   beforeEach(() => {
     localStorage.setItem(
@@ -51,7 +64,9 @@ describe('PlainspaceShareService', () => {
     api.getSpaceUrl$.and.returnValue(of(null));
     snack = jasmine.createSpyObj('SnackService', ['open']);
     store = jasmine.createSpyObj('Store', ['dispatch', 'select']);
-    store.select.and.returnValue(of(undefined));
+    issueProviders = [];
+    store.select.and.callFake(((selector: unknown) =>
+      of(selector === selectAllIssueProviders ? issueProviders : undefined)) as never);
 
     TestBed.configureTestingModule({
       providers: [
@@ -137,6 +152,97 @@ describe('PlainspaceShareService', () => {
           spaceId: 'signup-space',
           defaultProjectId: 'p1',
         }),
+      }),
+    );
+  });
+
+  // A self-hosted instance set up as an issue provider first is where the
+  // account lives, not plainspace.org (#12183); the cloud stays selectable.
+  it('offers the configured Plainspace hosts, self-hosted first', async () => {
+    account.logout();
+    connectResult = false;
+    issueProviders = [
+      { id: 'ip1', issueProviderKey: 'PLAINSPACE', host: 'https://plainspace.org/' },
+      { id: 'ip2', issueProviderKey: 'GITHUB' },
+      {
+        id: 'ip3',
+        issueProviderKey: 'PLAINSPACE',
+        host: ' https://ps.example.com:8443 ',
+      },
+      { id: 'ip4', issueProviderKey: 'PLAINSPACE', host: 'https://PS.example.com:8443/' },
+      { id: 'ip5', issueProviderKey: 'PLAINSPACE', host: 'http://10.0.0.5' },
+      // Not a URL this device could connect to.
+      { id: 'ip6', issueProviderKey: 'PLAINSPACE', host: 'ps.example.com' },
+    ];
+
+    await service.shareProjectOnPlainspace('p1', 'Proj');
+
+    expect(connectDialogData()).toEqual(
+      jasmine.objectContaining({
+        host: 'https://ps.example.com:8443',
+        hosts: [
+          'https://ps.example.com:8443',
+          'http://10.0.0.5',
+          'https://plainspace.org',
+        ],
+      }),
+    );
+  });
+
+  it('preselects the host of an enabled integration over a disabled one', async () => {
+    account.logout();
+    connectResult = false;
+    issueProviders = [
+      {
+        id: 'old',
+        issueProviderKey: 'PLAINSPACE',
+        host: 'https://old.lan',
+        isEnabled: false,
+      },
+      {
+        id: 'cur',
+        issueProviderKey: 'PLAINSPACE',
+        host: 'https://cur.lan',
+        isEnabled: true,
+      },
+    ];
+
+    await service.shareProjectOnPlainspace('p1', 'Proj');
+
+    expect(connectDialogData()?.hosts).toEqual([
+      'https://cur.lan',
+      'https://old.lan',
+      'https://plainspace.org',
+    ]);
+  });
+
+  it('offers only plainspace.org without any Plainspace integration', async () => {
+    account.logout();
+    connectResult = false;
+
+    await service.shareProjectOnPlainspace('p1', 'Proj');
+
+    expect(connectDialogData()).toEqual(
+      jasmine.objectContaining({
+        host: 'https://plainspace.org',
+        hosts: ['https://plainspace.org'],
+      }),
+    );
+  });
+
+  it('connects to plainspace.org when no provider is self-hosted', async () => {
+    account.logout();
+    connectResult = false;
+    issueProviders = [
+      { id: 'ip1', issueProviderKey: 'PLAINSPACE', host: 'https://plainspace.org' },
+    ];
+
+    await service.shareProjectOnPlainspace('p1', 'Proj');
+
+    expect(connectDialogData()).toEqual(
+      jasmine.objectContaining({
+        host: 'https://plainspace.org',
+        hosts: ['https://plainspace.org'],
       }),
     );
   });

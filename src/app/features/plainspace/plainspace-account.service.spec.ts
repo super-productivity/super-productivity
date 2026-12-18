@@ -238,6 +238,20 @@ describe('PlainspaceAccountService', () => {
       expect(store.dispatch).not.toHaveBeenCalled();
     });
 
+    // The same server spelled with a trailing slash is the same account.
+    it('treats another spelling of the host as the same account', async () => {
+      await connect('pat_old');
+      const p = service.connect('pat_new', 'https://plainspace.org/');
+      httpMock.expectOne(ME_URL).flush({ email: 'me@example.com', projects: [] });
+      expect(await p).toBe('ok');
+      expect(store.dispatch).toHaveBeenCalledWith(
+        tokenUpdate('ps-a', 'pat_new') as never,
+      );
+      expect(store.dispatch).toHaveBeenCalledWith(
+        tokenUpdate('ps-b', 'pat_new') as never,
+      );
+    });
+
     it('replaces an explicitly given token (provider reconnect) and clears its state', async () => {
       const state = TestBed.inject(PlainspaceConnectionStateService);
       state.reportError('ps-other', new HttpErrorResponse({ status: 401 }));
@@ -353,7 +367,13 @@ describe('PlainspaceAccountService', () => {
       { id: 'mine', issueProviderKey: 'PLAINSPACE', host: HOST, token: 'pat_mine' },
       { id: 'mine-2', issueProviderKey: 'PLAINSPACE', host: HOST, token: 'pat_mine' },
       { id: 'theirs', issueProviderKey: 'PLAINSPACE', host: HOST, token: 'pat_theirs' },
-      { id: 'dead', issueProviderKey: 'PLAINSPACE', host: HOST, token: 'pat_dead' },
+      // The same host, spelled differently in its provider settings.
+      {
+        id: 'dead',
+        issueProviderKey: 'PLAINSPACE',
+        host: 'https://Plainspace.org/',
+        token: 'pat_dead',
+      },
       {
         id: 'elsewhere',
         issueProviderKey: 'PLAINSPACE',
@@ -391,6 +411,22 @@ describe('PlainspaceAccountService', () => {
         }
       }
       expect(await p).toEqual(['pat_mine']);
+    });
+
+    it('finds a live token whose provider spells the host differently', async () => {
+      store.overrideSelector(selectAllIssueProviders, [
+        {
+          id: 'variant',
+          issueProviderKey: 'PLAINSPACE',
+          host: 'https://Plainspace.org/',
+          token: 'pat_variant',
+        },
+      ] as unknown as IssueProvider[]);
+      store.refreshState();
+      const p = service.findAccountTokens(HOST, 'me@example.com');
+      await new Promise((resolve) => setTimeout(resolve));
+      httpMock.expectOne(ME_URL).flush({ email: 'me@example.com', projects: [] });
+      expect(await p).toEqual(['pat_variant']);
     });
 
     it('replaces the found token on every provider holding it', async () => {
