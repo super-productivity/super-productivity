@@ -435,7 +435,9 @@ export class MenuTreeService {
       }
       const children = this._insertNodeAfter(folder.children, node, siblingId);
       if (children) {
-        return tree.map((n, j) => (j === i ? { ...folder, children } : n));
+        return tree.map((n, j) =>
+          j === i ? { ...folder, children, isExpanded: true } : n,
+        );
       }
     }
     return null;

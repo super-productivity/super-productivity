@@ -433,6 +433,9 @@ describe('MenuTreeService', () => {
       const folder2 = folder1.children[0] as MenuTreeFolderNode;
       expect(folder2.children.map((c) => c.id)).toEqual(['p-1', 'p-copy', 'p-2']);
       expect(lastTree().map((n) => n.id)).toEqual(['p-0', 'folder-1']);
+      // the copy must be visible, so every folder on its path is expanded
+      expect(folder1.isExpanded).toBe(true);
+      expect(folder2.isExpanded).toBe(true);
     });
 
     it('inserts a project right after its sibling at root', () => {
