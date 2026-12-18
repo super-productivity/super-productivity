@@ -3,8 +3,13 @@ import { TestBed } from '@angular/core/testing';
 import { DragRef } from '@angular/cdk/drag-drop';
 import { DEFAULT_TASK, TaskWithSubTasks } from '../../tasks/task.model';
 import { ScheduleExternalDragService } from './schedule-external-drag.service';
-import { ScheduleExternalDropDirective } from './schedule-external-drop.directive';
+import {
+  ScheduleExternalDropDirective,
+  toScheduleEvent,
+} from './schedule-external-drop.directive';
 import { ScheduleWeekDragService } from './schedule-week-drag.service';
+
+const MINUTE_MS = 60 * 1000;
 
 const task = (changes: Partial<TaskWithSubTasks> = {}): TaskWithSubTasks => ({
   ...DEFAULT_TASK,
@@ -76,5 +81,19 @@ describe('ScheduleExternalDropDirective', () => {
     startDragFrom('schedule-day-panel');
 
     expect(weekDragService.handleExternalDragMove).not.toHaveBeenCalled();
+  });
+});
+
+describe('toScheduleEvent', () => {
+  it('is as long as the time left of the task', () => {
+    const event = toScheduleEvent(
+      task({ timeEstimate: 60 * MINUTE_MS, timeSpent: 15 * MINUTE_MS }),
+    );
+
+    expect(event.timeLeftInHours).toBe(0.75);
+  });
+
+  it('takes a quarter of an hour for a task without an estimate', () => {
+    expect(toScheduleEvent(task()).timeLeftInHours).toBe(0.25);
   });
 });
