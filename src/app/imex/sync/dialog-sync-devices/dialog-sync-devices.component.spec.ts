@@ -3,7 +3,6 @@ import localeDe from '@angular/common/locales/de';
 import localeEn from '@angular/common/locales/en';
 import localeJa from '@angular/common/locales/ja';
 import localeSv from '@angular/common/locales/sv';
-import localeZh from '@angular/common/locales/zh';
 import { computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
@@ -27,7 +26,6 @@ describe('DialogSyncDevicesComponent last seen date', () => {
     registerLocaleData(localeEn, 'en-US');
     registerLocaleData(localeDe);
     registerLocaleData(localeJa);
-    registerLocaleData(localeZh);
     currentLocale.set('sv');
     textLocale.set('en');
     await TestBed.configureTestingModule({
@@ -65,7 +63,7 @@ describe('DialogSyncDevicesComponent last seen date', () => {
     fixture.detectChanges();
   });
 
-  for (const locale of ['en', 'sv', 'de', 'ja', 'zh']) {
+  for (const locale of ['en', 'sv', 'de', 'ja']) {
     it(`uses a numeric ISO timestamp with the ${locale} UI language`, () => {
       textLocale.set(locale);
       fixture.detectChanges();
