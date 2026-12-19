@@ -1,4 +1,6 @@
 import { inject, Injectable } from '@angular/core';
+import { nanoid } from 'nanoid';
+import { DropPasteIcons } from './drop-paste.model';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { TaskService } from '../../features/tasks/task.service';
 import { SnackService } from '../snack/snack.service';
@@ -52,9 +54,26 @@ export class EmlDropService {
       const notes = plainText
         ? _asLiteralMarkdown(_truncate(plainText, MAX_EML_BODY_LENGTH))
         : undefined;
+      // Keep the original email openable from the task. Only Electron exposes the
+      // local path; without it an attachment could not be opened, so none is added.
+      const path = window.ea?.getPathForFile?.(file);
+      const additional = path
+        ? {
+            notes,
+            attachments: [
+              {
+                id: nanoid(),
+                type: 'FILE' as const,
+                path,
+                title: file.name,
+                icon: DropPasteIcons.FILE,
+              },
+            ],
+          }
+        : { notes };
       // isIgnoreShortSyntax: the subject is untrusted external content — don't
       // let ShortSyntaxEffects parse #tag/@date/+project tokens out of it.
-      this._taskService.add(title, false, { notes }, false, true);
+      this._taskService.add(title, false, additional, false, true);
     } catch {
       // Error details cross an untrusted file boundary and may contain user content.
       Log.err('Failed to parse EML file');
