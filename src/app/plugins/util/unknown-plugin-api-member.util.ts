@@ -46,6 +46,8 @@ const PLUGIN_API_MEMBERS: Record<keyof PluginAPIInterface, true> = {
   addProject: true,
   updateProject: true,
   deleteProject: true,
+  getProjectTree: true,
+  moveProjectsToFolders: true,
   getAllTags: true,
   addTag: true,
   updateTag: true,

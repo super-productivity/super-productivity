@@ -8,7 +8,11 @@ import {
   PluginHeaderBtnCfg,
   PluginNodeScriptRequest,
 } from './plugin-api.model';
-import { BatchUpdateRequest, SnackCfg } from '@super-productivity/plugin-api';
+import {
+  BatchUpdateRequest,
+  ProjectFolderMove,
+  SnackCfg,
+} from '@super-productivity/plugin-api';
 import { TaskCopy } from '../features/tasks/task.model';
 import { ProjectCopy } from '../features/project/project.model';
 import { TagCopy } from '../features/tag/tag.model';
@@ -30,6 +34,7 @@ export const pluginAssert = {
   createTaskData: typia.createAssert<PluginCreateTaskData>(),
   updateTaskOptions: typia.createAssert<PluginUpdateTaskOptions | undefined>(),
   partialProject: typia.createAssert<Partial<ProjectCopy>>(),
+  projectFolderMoves: typia.createAssert<ProjectFolderMove[]>(),
   partialTag: typia.createAssert<Partial<TagCopy>>(),
   batchUpdateRequest: typia.createAssert<BatchUpdateRequest>(),
   hook: typia.createAssert<Hooks>(),
