@@ -96,13 +96,13 @@ git push --atomic origin HEAD "vX.Y.Z"
 
 ## What the tag triggers
 
-| Output                                                      | Workflow                                                      | Final tag                                       | Tag containing `-` |
-| ----------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------- | ------------------ |
-| Draft GitHub release and Linux/macOS/Windows desktop assets | `.github/workflows/build.yml`                                 | Build                                           | Build              |
-| Android APK and GitHub release asset                        | `.github/workflows/build-android.yml`                         | Upload to Play `internal` and attach APK        | Build/attach only  |
-| iOS App Store                                               | `.github/workflows/build-ios.yml`                             | Upload and submit for review                    | Upload only        |
-| Mac App Store                                               | `.github/workflows/build-publish-to-mac-store-on-release.yml` | Upload and submit for review                    | Upload only        |
-| Microsoft Store `.appx`                                     | `.github/workflows/build-create-windows-store-on-release.yml` | Build artifact for manual Partner Center upload | Build artifact     |
+| Output                                                      | Workflow                                                      | Final tag                                              | Tag containing `-` |
+| ----------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------ | ------------------ |
+| Draft GitHub release and Linux/macOS/Windows desktop assets | `.github/workflows/build.yml`                                 | Build                                                  | Build              |
+| Android APK and GitHub release asset                        | `.github/workflows/build-android.yml`                         | Upload to Play `internal` and attach APK               | Build/attach only  |
+| iOS App Store                                               | `.github/workflows/build-ios.yml`                             | Upload and submit for review                           | Upload only        |
+| Mac App Store                                               | `.github/workflows/build-publish-to-mac-store-on-release.yml` | Upload and submit for review                           | Upload only        |
+| Microsoft Store `.appx`                                     | `.github/workflows/build-create-windows-store-on-release.yml` | Build artifact; upload with `npm run release:ms-store` | Build artifact     |
 
 Apple's detailed submission behavior, API-key requirements, and recovery cases
 are in [Apple release automation](apple-release-automation.md).
@@ -161,9 +161,20 @@ gets no image automatically. Publish it by dispatching
 `.github/workflows/supersync-docker.yml` from `master` with `release_tag: vX.Y.Z`.
 Re-dispatching rebuilds and overwrites that tag.
 
-The Microsoft Store upload remains manual: download the `WinStoreRelease` artifact
-and use the generated release notes from the workflow summary/artifact in Partner
-Center.
+The Microsoft Store upload runs locally, because the Store submission API needs a
+Microsoft Entra tenant the developer account does not have. After the
+`WinStoreRelease` artifact exists, run `npm run release:ms-store -- vX.Y.Z`
+(once per machine first: `npx playwright install chromium`). It opens Partner
+Center in a browser (sign in on the first run), starts or continues a draft
+update, uploads the `.appx` and fills "What's new" from the GitHub release body
+(Windows-relevant lines, max 1500 characters). Older packages stay; Partner
+Center then warns that they are redundant and offers to remove them, which you
+can accept while reviewing. It stops at the finished draft for review; add
+`--submit` to also submit it for certification. `--submit` is ignored when a draft
+already existed, for example after a failed run: review that draft and submit it by
+hand. The script does not read Partner Center's package validation result, so check
+it in the draft. It drives the Partner Center UI, so a redesign can break it; it then
+fails with a Playwright timeout that names the step or the missing page element.
 
 ## Continuous channels
 
