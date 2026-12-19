@@ -12,7 +12,8 @@
 //   vX.Y.Z    defaults to the newest published non-prerelease GitHub release;
 //             pass it explicitly to upload a release whose GitHub draft is unpublished
 //   --submit  also clicks "Submit for certification"; without it the script
-//             stops at the finished draft so you can review it first
+//             stops at the finished draft so you can review it first. Ignored
+//             when the run continued an existing draft (e.g. after a failed run)
 //
 // The first run opens a browser window to sign in; the session is kept in
 // ~/.cache/sp-ms-store-playwright (override: SP_MS_STORE_PROFILE_DIR) for later runs.
@@ -248,12 +249,14 @@ const fillReleaseNotes = async (page, notes) => {
   await saveAndReturn(page, page.locator('button[name=save_button]'), 'release notes');
 };
 
-// The button disappears whether Partner Center navigates away or updates the
-// overview in place, so this does not depend on which it does.
+// Waits for the overview's own confirmation (observed 2026-12): the button also
+// disappears on an error or sign-in page.
 const submit = async (page) => {
-  const button = page.getByText('Submit for certification', { exact: true }).first();
-  await button.click();
-  await button.waitFor({ state: 'detached', timeout: 5 * MINUTE });
+  await page.getByText('Submit for certification', { exact: true }).first().click();
+  await page
+    .getByText('Update in certification', { exact: true })
+    .first()
+    .waitFor({ timeout: 5 * MINUTE });
 };
 
 const prepare = (argv) => {

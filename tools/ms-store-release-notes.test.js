@@ -85,3 +85,28 @@ test('keeps a long release body within 1500 characters', () => {
   assert.ok([...text].length <= 1500, `got ${[...text].length} chars`);
   assert.ok(text.endsWith('chars.'), 'ends on a whole line');
 });
+
+test('drops Snap package lines but keeps "snap" used as a verb', () => {
+  const markdown = [
+    '- Prevent two Snap revisions from opening the same local database.',
+    '- Run `sudo snap install superproductivity`.',
+    '- Fixed Snap packaging.',
+    '- Tasks no longer snap back after dragging.',
+  ].join('\n');
+
+  assert.equal(
+    buildMsStoreReleaseNotes(markdown),
+    '• Tasks no longer snap back after dragging.',
+  );
+});
+
+test('drops lines about Linux desktop environments', () => {
+  const markdown = [
+    '- Add ext-idle-notify backend for Wayland idle detection.',
+    '- Restored the custom title bar on GNOME X11.',
+    '- The tray menu opens on KDE.',
+    '- The app starts faster.',
+  ].join('\n');
+
+  assert.equal(buildMsStoreReleaseNotes(markdown), '• The app starts faster.');
+});

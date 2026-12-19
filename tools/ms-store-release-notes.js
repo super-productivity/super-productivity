@@ -26,8 +26,10 @@ const NON_WINDOWS_PATTERNS = [
   /\bmacos\b/i,
   /\bmac\b/i,
   /\blinux\b/i,
+  /\b(wayland|x11|gnome|kde)\b/i,
   /\bflatpak\b/i,
-  /\bsnap\b/i,
+  // Not a bare "snap": that is also an ordinary verb ("no longer snap back").
+  /\bsnap(craft| (install|packag\w*|revisions?|store))\b/i,
   /\bappimage\b/i,
   /\bphones?\b/i,
 ];
@@ -94,4 +96,4 @@ const buildMsStoreReleaseNotes = (markdown) => {
   return fitWholeLines(toPlainText(lines.join('\n')).replace(/`/g, ''));
 };
 
-module.exports = { MAX_CHARS, buildMsStoreReleaseNotes, fitWholeLines };
+module.exports = { buildMsStoreReleaseNotes, fitWholeLines };

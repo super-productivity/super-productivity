@@ -170,9 +170,11 @@ update, uploads the `.appx` and fills "What's new" from the GitHub release body
 (Windows-relevant lines, max 1500 characters). Older packages stay; Partner
 Center then warns that they are redundant and offers to remove them, which you
 can accept while reviewing. It stops at the finished draft for review; add
-`--submit` to also submit it for certification. The script drives the Partner
-Center UI, so a Partner Center redesign can break it; it then fails with a
-Playwright timeout naming the step.
+`--submit` to also submit it for certification. `--submit` is ignored when a draft
+already existed, for example after a failed run: review that draft and submit it by
+hand. The script does not read Partner Center's package validation result, so check
+it in the draft. It drives the Partner Center UI, so a redesign can break it; it then
+fails with a Playwright timeout that names the step or the missing page element.
 
 ## Continuous channels
 
