@@ -28,15 +28,38 @@ The Schedule sizes each task by its estimate.
 
 ## Place the tasks on the grid
 
+> [!NOTE]
+> Not released yet: placing, moving and resizing tasks in 15-minute steps ships in the first stable release after v20.3.2.
+
 1. Open **Today**.
 2. Click the **Schedule** button.
    The time grid of today opens next to your task list.
 3. Drag a task from the list onto the hour where you want to start it.
+   Its start snaps to the nearest 15 minutes.
 
 The task now has a start time, and the app reminds you when it starts.
+To move it, drag it to another time; to change its estimate, drag its bottom edge with the mouse.
+Both follow the same 15-minute steps and show the new time on the block's top edge.
+For a start or estimate between the steps, open the task's details.
 A task without an estimate takes 15 minutes on the grid.
 To pick a time while you type, add it to the title with `@`, such as `Call the bank @16:00`.
 On a phone, the grid opens over the list, so pick the time in the task's details with **Schedule Task** instead.
+
+## Add a task at a free time
+
+> [!NOTE]
+> Not released yet: drawing a task's length by dragging ships in the first stable release after v20.3.2.
+
+1. On the time grid, press on the free time where the task should start.
+2. Drag down or up over the time the task should take.
+   The block follows in 15-minute steps and shows its start and end.
+   Press `Esc` to drop it.
+3. Release the mouse, then type the title and press `Enter`, or pick an existing task.
+
+The task starts at the top of the block, and the drawn length becomes its estimate.
+A task with subtasks keeps the sum of their estimates.
+A click instead of a drag adds a 30-minute block.
+On a touch device, dragging scrolls the grid, so tap a free time instead.
 
 ## Let the app place the rest
 

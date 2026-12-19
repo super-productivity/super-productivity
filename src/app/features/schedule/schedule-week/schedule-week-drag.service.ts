@@ -16,7 +16,7 @@ import {
 import { TaskCopy, TaskReminderOptionId } from '../../tasks/task.model';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
-import { calculateTimeFromYPosition } from '../schedule-utils';
+import { calculateTimeFromYPosition, getSnappedDragTopRow } from '../schedule-utils';
 import { isTouchActive } from '../../../util/input-intent';
 import type { DragPreviewContext } from './schedule-week-drag.types';
 import {
@@ -660,11 +660,8 @@ export class ScheduleWeekDragService {
     const rowHeight = gridRect.height / totalRows;
     const rowSpan = this._calculateRowSpan(this._currentDragEvent());
 
-    // Center the cursor on the preview by offsetting by half the rowSpan.
-    // This makes the cursor appear more centered on the preview element
-    // rather than at the very top edge.
-    const rowOffset = Math.floor(rowSpan / 2);
-    const row = Math.max(1, Math.round(relativeY / rowHeight) + 1 - rowOffset);
+    // The cursor holds the preview's middle; its top snaps to quarter hours.
+    const row = getSnappedDragTopRow(relativeY, rowHeight, Math.floor(rowSpan / 2));
 
     const dayIndex = this._daysToShow().findIndex((day) => day === targetDay);
     const col = dayIndex + 2;
@@ -777,8 +774,7 @@ export class ScheduleWeekDragService {
     const totalRows = 24 * FH;
     const rowHeight = gridRect.height / totalRows;
     const rowSpan = this._calculateRowSpan(this._currentDragEvent());
-    const rowOffset = Math.floor(rowSpan / 2);
-    const row = Math.max(1, Math.round(relativeY / rowHeight) + 1 - rowOffset);
+    const row = getSnappedDragTopRow(relativeY, rowHeight, Math.floor(rowSpan / 2));
 
     const offsetRows = row - 1;
     const offsetY = offsetRows * rowHeight;

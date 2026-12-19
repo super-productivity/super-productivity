@@ -1,0 +1,245 @@
+import { expect, test } from '../../fixtures/test.fixture';
+import {
+  afterNextRender,
+  at,
+  dayColumnX,
+  dragOnGrid,
+  openTomorrow,
+  rowOfHour,
+  yForMinute,
+} from '../../utils/schedule-grid';
+
+test.use({ viewport: { width: 1280, height: 900 } });
+
+test('dragging over the schedule sizes the new task in 15-minute steps', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+
+  // 14:05 to 15:25 covers the 15-minute slots from 14:00 to 15:30.
+  await dragOnGrid(page, grid, at(14, 5), at(15, 25));
+  const placeholder = day.locator('create-task-placeholder');
+  await expect(placeholder).toHaveCSS('grid-row-start', String(rowOfHour(14)));
+  await expect(placeholder).toHaveCSS('grid-row-end', 'span 18');
+  await page.mouse.up();
+
+  const input = placeholder.getByRole('combobox');
+  await expect(input).toBeFocused();
+  await input.fill('Drawn task');
+  await input.press('Enter');
+
+  const saved = day.locator('schedule-event').filter({ hasText: 'Drawn task' });
+  await expect(saved).toHaveCSS('grid-row-start', String(rowOfHour(14)));
+  await expect(saved).toHaveCSS('grid-row-end', 'span 18');
+});
+
+test('a dragged block sets the estimate of an existing task it schedules', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  await workViewPage.addTask('Existing task');
+  const { day, grid } = await openTomorrow(page);
+
+  await dragOnGrid(page, grid, at(10, 5), at(10, 55));
+  await page.mouse.up();
+
+  const placeholder = day.locator('create-task-placeholder');
+  const input = placeholder.getByRole('combobox');
+  await input.fill('Existing task');
+  await page.getByRole('option', { name: /Existing task/ }).click();
+
+  const saved = day.locator('schedule-event').filter({ hasText: 'Existing task' });
+  await expect(saved).toHaveCSS('grid-row-start', String(rowOfHour(10)));
+  await expect(saved).toHaveCSS('grid-row-end', 'span 12');
+});
+
+test('a plain click still opens a 30-minute block', async ({ page, workViewPage }) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+
+  const y = await yForMinute(grid, at(11, 20));
+  await page.mouse.click(await dayColumnX(grid), y);
+
+  const placeholder = day.locator('create-task-placeholder');
+  await expect(placeholder.getByRole('combobox')).toBeFocused();
+  await expect(placeholder).toHaveCSS('grid-row-start', String(rowOfHour(11) + 3));
+  await expect(placeholder).toHaveCSS('grid-row-end', 'span 6');
+});
+
+test('hovering the schedule shows the new block only with Ctrl held', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+  const placeholder = day.locator('create-task-placeholder');
+
+  await page.mouse.move(await dayColumnX(grid), await yForMinute(grid, at(11, 20)), {
+    steps: 5,
+  });
+  // Ctrl shows where a click would create the task, so the hover was tracked.
+  await page.keyboard.down('Control');
+  await expect(placeholder).toHaveCSS('grid-row-start', String(rowOfHour(11) + 3));
+  await page.keyboard.up('Control');
+  await expect(placeholder).toHaveCount(0);
+
+  // A click opens the block there.
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(placeholder.getByRole('combobox')).toBeFocused();
+  await expect(placeholder).toHaveCSS('grid-row-start', String(rowOfHour(11) + 3));
+});
+
+test('pressing shows nothing until the pointer drags or lets go', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+  const placeholder = day.locator('create-task-placeholder');
+
+  const x = await dayColumnX(grid);
+  const y = await yForMinute(grid, at(11, 20));
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 2);
+  // The class shows the press was handled and rendered.
+  await expect(day).toHaveClass(/is-creating-task/);
+  await expect(placeholder).toHaveCount(0);
+
+  const toY = await yForMinute(grid, at(12, 25), false);
+  await page.mouse.move(x, toY, { steps: 4 });
+  await expect(placeholder).toHaveCSS('grid-row-end', 'span 15');
+  await expect(placeholder.locator('.msg')).toHaveCount(0);
+});
+
+test('a drag while a new block is open draws the next one', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+  const placeholder = day.locator('create-task-placeholder');
+
+  await dragOnGrid(page, grid, at(10, 5), at(10, 55));
+  await page.mouse.up();
+  await expect(placeholder.getByRole('combobox')).toBeFocused();
+
+  await dragOnGrid(page, grid, at(14, 5), at(15, 25));
+  await expect(placeholder).toHaveCSS('grid-row-start', String(rowOfHour(14)));
+  await expect(placeholder).toHaveCSS('grid-row-end', 'span 18');
+  await page.mouse.up();
+
+  const input = placeholder.getByRole('combobox');
+  await expect(input).toBeFocused();
+  await input.fill('Second block');
+  await input.press('Enter');
+  const saved = day.locator('schedule-event').filter({ hasText: 'Second block' });
+  await expect(saved).toHaveCSS('grid-row-start', String(rowOfHour(14)));
+  await expect(saved).toHaveCSS('grid-row-end', 'span 18');
+});
+
+test('a block drawn after a day-planned one keeps its time', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+  const placeholder = day.locator('create-task-placeholder');
+  const input = placeholder.getByRole('combobox');
+
+  await dragOnGrid(page, grid, at(10, 5), at(10, 55));
+  await page.mouse.up();
+  await expect(input).toBeFocused();
+  // Ctrl+1 switches the open block to planning for the day.
+  await input.press('Control+1');
+  await expect(placeholder.locator('.time mat-icon')).toHaveText('today');
+
+  // Ctrl keeps the block mounted, so the next one reuses its editor.
+  await page.keyboard.down('Control');
+  await dragOnGrid(page, grid, at(14, 5), at(15, 25));
+  await page.mouse.up();
+  await page.keyboard.up('Control');
+
+  await expect(input).toBeFocused();
+  await expect(placeholder.locator('.time mat-icon')).toHaveText('alarm');
+  await input.fill('Timed block');
+  await input.press('Enter');
+  const saved = day.locator('schedule-event').filter({ hasText: 'Timed block' });
+  await expect(saved).toHaveCSS('grid-row-start', String(rowOfHour(14)));
+  await expect(saved).toHaveCSS('grid-row-end', 'span 18');
+});
+
+test('a click beside an open new block only closes it', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+  const placeholder = day.locator('create-task-placeholder');
+  const x = await dayColumnX(grid);
+
+  await page.mouse.click(x, await yForMinute(grid, at(11, 20)));
+  await expect(placeholder.getByRole('combobox')).toBeFocused();
+
+  // Held like a person's click, so the app renders between press and release.
+  await page.mouse.click(x, await yForMinute(grid, at(14, 20)), { delay: 100 });
+  await expect(placeholder).toHaveCount(0);
+  await afterNextRender(page);
+  await expect(placeholder).toHaveCount(0);
+});
+
+test('Escape drops a block while it is drawn', async ({ page, workViewPage }) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+  const placeholder = day.locator('create-task-placeholder');
+
+  await dragOnGrid(page, grid, at(14, 5), at(15, 25));
+  await expect(placeholder).toHaveCSS('grid-row-end', 'span 18');
+  await page.keyboard.press('Escape');
+  await expect(placeholder).toHaveCount(0);
+
+  await page.mouse.up();
+  await afterNextRender(page);
+  await expect(placeholder).toHaveCount(0);
+});
+
+test('a block being drawn is dropped when the grid loses the pointer', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+  const placeholder = day.locator('create-task-placeholder');
+
+  await dragOnGrid(page, grid, at(14, 5), at(15, 25));
+  await expect(placeholder).toHaveCSS('grid-row-end', 'span 18');
+  // As when the window loses focus with the button held and no pointerup arrives.
+  await grid.dispatchEvent('lostpointercapture');
+  await expect(placeholder).toHaveCount(0);
+
+  await page.mouse.up();
+  await afterNextRender(page);
+  await expect(placeholder).toHaveCount(0);
+});
+
+test('the block being drawn follows the wheel', async ({ page, workViewPage }) => {
+  await workViewPage.waitForTaskList();
+  const { day, grid } = await openTomorrow(page);
+  const placeholder = day.locator('create-task-placeholder');
+
+  await dragOnGrid(page, grid, at(10, 5), at(10, 55));
+  await expect(placeholder).toHaveCSS('grid-row-end', 'span 12');
+  // The grid scrolls up under the held pointer, which then points at a later time.
+  await page.mouse.wheel(0, 300);
+  await expect
+    .poll(async () =>
+      placeholder.evaluate((el) =>
+        Number.parseInt(getComputedStyle(el).gridRowEnd.replace('span ', ''), 10),
+      ),
+    )
+    .toBeGreaterThan(12);
+});

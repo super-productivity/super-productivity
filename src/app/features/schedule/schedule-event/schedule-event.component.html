@@ -39,9 +39,11 @@
       }
     }
 
+    <!-- A drag preview shows its new time in the time tab instead. -->
     @if (
-      se().type === SVEType.ScheduledTask ||
-      se().type === SVEType.ScheduledRepeatProjection
+      (se().type === SVEType.ScheduledTask ||
+        se().type === SVEType.ScheduledRepeatProjection) &&
+      !isDragPreview()
     ) {
       <div class="time-badge">{{ scheduledClockStr() }}</div>
     }
@@ -159,4 +161,6 @@
   </div>
 }
 
-<ng-content></ng-content>
+@if (timeTabLabel(); as label) {
+  <div class="time-tab">{{ label }}</div>
+}

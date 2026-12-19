@@ -57,4 +57,11 @@ export const SCHEDULE_TASK_MIN_DURATION_IN_MS = 10 * 60 * 1000 + 1;
 
 export const FH = 12;
 
+/**
+ * Creating a block on the schedule snaps both its edges to this step, moving
+ * one snaps its start, and resizing one snaps its end; the grid itself has
+ * 5-minute rows (FH).
+ */
+export const SCHEDULE_SNAP_MINUTES = 15;
+
 export const T_ID_PREFIX = 't-' as const;
