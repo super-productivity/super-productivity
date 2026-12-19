@@ -1118,5 +1118,38 @@ describe('TaskInternalEffects', () => {
         }),
       );
     });
+
+    it('should keep the current task when other tasks are archived', () => {
+      const task2 = createTask('task2');
+      store.overrideSelector(selectTaskFeatureState, createTaskState([task2], 'task2'));
+      store.refreshState();
+
+      const emitted: string[] = [];
+      effects.autoSetNextTask$.subscribe((action) => emitted.push(action.type));
+
+      actions$.next(
+        TaskSharedActions.moveToArchive({
+          tasks: [{ ...createTask('task1', { isDone: true }), subTasks: [] }],
+        }),
+      );
+
+      expect(emitted).toEqual([]);
+    });
+
+    it('should unset the current task when the archive removed it', () => {
+      store.overrideSelector(selectTaskFeatureState, createTaskState([], null));
+      store.refreshState();
+
+      const emitted: string[] = [];
+      effects.autoSetNextTask$.subscribe((action) => emitted.push(action.type));
+
+      actions$.next(
+        TaskSharedActions.moveToArchive({
+          tasks: [{ ...createTask('task1', { isDone: true }), subTasks: [] }],
+        }),
+      );
+
+      expect(emitted).toEqual([unsetCurrentTask.type]);
+    });
   });
 });

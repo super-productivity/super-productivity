@@ -295,12 +295,15 @@ export class TaskInternalEffects {
             nextId = state.currentTaskId;
             break;
           }
+
+          // the reducer already unsets the current task when it is archived
+          case TaskSharedActions.moveToArchive.type: {
+            nextId = currentId ? 'NO_UPDATE' : null;
+            break;
+          }
+
           default:
             nextId = null;
-
-          // NOTE: currently no solution for this, but we're probably fine, as the current task
-          // gets unset every time we go to the finish day view
-          // case TaskSharedActions.moveToArchive: {}
         }
 
         if (nextId === 'NO_UPDATE') {
