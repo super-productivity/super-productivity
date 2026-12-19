@@ -69,7 +69,11 @@
     min-width: 0 !important;
     height: 24px !important;
     min-height: 0 !important;
-    margin: -12px 0 6px !important; // 保持與底部邊框的呼吸空間
+    position: relative !important;
+    left: auto !important;
+    top: auto !important;
+    transform: none !important;
+    margin: 0 0 var(--s-half) 0 !important;
     padding: 2px 6px !important;
     border-radius: 6px !important;
     display: inline-flex !important;

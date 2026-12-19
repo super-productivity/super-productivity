@@ -75,7 +75,7 @@ $summary-point-inner-margin: var(--s);
 }
 
 .daily-summary-summary {
-  margin-bottom: var(--s5);
+  margin-bottom: var(--s3);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -150,6 +150,19 @@ $summary-point-inner-margin: var(--s);
   }
 }
 
+.step-navigation {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  max-width: var(--component-max-width);
+  margin: var(--s3) auto 0;
+  padding: 0 var(--s);
+
+  &.only-next {
+    justify-content: flex-end;
+  }
+}
+
 .simple-counter-summary {
   display: flex;
   flex-wrap: wrap;
@@ -163,7 +176,7 @@ $summary-point-inner-margin: var(--s);
 }
 
 .daily-summary-actions {
-  margin-top: 30px;
+  margin-top: var(--s3);
 
   button {
     margin: 0 var(--s-half);
@@ -177,8 +190,8 @@ $summary-point-inner-margin: var(--s);
 }
 
 .day-end-note {
-  margin-bottom: var(--s6);
-  //margin-top: -8px;
+  margin-top: var(--s3);
+  margin-bottom: var(--s);
 
   &::ng-deep inline-markdown {
     max-width: 400px;
