@@ -138,6 +138,9 @@ export const sanitizePanelCfg = (panel: BoardPanelCfg): BoardPanelCfg => {
   if (typeof out.isUntagged !== 'boolean') {
     delete (out as Partial<BoardPanelCfg>).isUntagged;
   }
+  if (out.isHidden !== true) {
+    delete (out as Partial<BoardPanelCfg>).isHidden;
+  }
 
   return out;
 };

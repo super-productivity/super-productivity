@@ -82,6 +82,14 @@ const basePanel: any = {
 };
 
 describe('sanitizePanelCfg', () => {
+  it('keeps isHidden only when true', () => {
+    expect(sanitizePanelCfg({ ...basePanel, isHidden: true }).isHidden).toBeTrue();
+    for (const isHidden of [false, null, undefined]) {
+      const out = sanitizePanelCfg({ ...basePanel, isHidden } as BoardPanelCfg);
+      expect('isHidden' in out).toBeFalse();
+    }
+  });
+
   it('migrates legacy projectId to projectIds array', () => {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { projectIds, ...inputWithoutProjectIds } = basePanel;

@@ -100,6 +100,18 @@
 </ng-template>
 
 <ng-template #actionsTpl>
+  <!-- In the bar, so a closed card shows that it is hidden. -->
+  @if (panel().isHidden) {
+    <button
+      mat-icon-button
+      type="button"
+      [attr.aria-label]="T.F.BOARDS.EDITOR.SHOW_SECTION | translate"
+      [matTooltip]="T.F.BOARDS.EDITOR.SHOW_SECTION | translate"
+      (click)="toggleHidden()"
+    >
+      <mat-icon>visibility_off</mat-icon>
+    </button>
+  }
   <button
     class="section-menu-btn"
     mat-icon-button
@@ -186,6 +198,17 @@
   >
     <mat-icon>content_copy</mat-icon>
     {{ T.G.DUPLICATE | translate }}
+  </button>
+  <button
+    mat-menu-item
+    [disabled]="!panel().isHidden && isOnlyVisible()"
+    (click)="toggleHidden()"
+  >
+    <mat-icon>{{ panel().isHidden ? 'visibility' : 'visibility_off' }}</mat-icon>
+    {{
+      (panel().isHidden ? T.F.BOARDS.EDITOR.SHOW_SECTION : T.F.BOARDS.EDITOR.HIDE_SECTION)
+        | translate
+    }}
   </button>
   <button
     mat-menu-item

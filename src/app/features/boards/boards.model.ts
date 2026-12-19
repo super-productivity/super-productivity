@@ -76,6 +76,8 @@ export interface BoardPanelCfg extends BoardSrcCfg {
   id: string;
   title: string;
   taskIds: string[];
+  // Absent = shown. A hidden column keeps its rules and task order.
+  isHidden?: boolean;
 }
 
 export interface BoardCfg {
