@@ -43,12 +43,14 @@ const main = () => {
     );
   }
   if (!fs.existsSync(sourceFile)) {
-    console.warn(`No ${sourceFile}; leaving Store release notes unchanged.`);
+    console.warn(`::warning::No ${sourceFile}; leaving Store release notes unchanged.`);
     return;
   }
   const notes = buildMsStoreReleaseNotes(fs.readFileSync(sourceFile, 'utf8'));
   if (!notes) {
-    console.warn('Release notes are empty after processing; leaving them unchanged.');
+    console.warn(
+      '::warning::Release notes are empty after processing; leaving them unchanged.',
+    );
     return;
   }
   const submission = JSON.parse(fs.readFileSync(submissionFile, 'utf8'));

@@ -194,6 +194,11 @@ authentication error.
 If the upload step fails partway, re-run the job: it deletes and recreates the
 draft submission.
 
+Tagging a hotfix while the previous version is still in certification will
+probably fail the upload step, because it has to delete the pending submission
+first. Re-run the job once certification finishes, or cancel the pending
+submission in Partner Center and then re-run.
+
 ## Continuous channels
 
 - A plain `master` push builds desktop artifacts, uploads a development Android
