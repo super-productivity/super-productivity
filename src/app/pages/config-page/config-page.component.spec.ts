@@ -3,6 +3,7 @@ import { ConfigPageComponent } from './config-page.component';
 import { SyncConfigService } from '../../imex/sync/sync-config.service';
 import { SnackService } from '../../core/snack/snack.service';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
+import { LanguageService } from '../../core/language/language.service';
 import { GlobalConfigService } from '../../features/config/global-config.service';
 import {
   NEW_INSTALL_APP_FEATURES,
@@ -33,6 +34,7 @@ import { WorkContextService } from '../../features/work-context/work-context.ser
 import { FocusModeLocalSettingsService } from '../../features/config/focus-mode-local-settings.service';
 
 describe('ConfigPageComponent', () => {
+  const isRtl = signal(false);
   let component: ConfigPageComponent;
   let fixture: ComponentFixture<ConfigPageComponent>;
   let mockSyncWrapperService: jasmine.SpyObj<SyncWrapperService>;
@@ -100,6 +102,7 @@ describe('ConfigPageComponent', () => {
           }),
         },
         { provide: ActivatedRoute, useValue: { queryParams: of({}) } },
+        { provide: LanguageService, useValue: { isLangRTL: isRtl } },
         { provide: PluginBridgeService, useValue: { shortcuts: signal([]) } },
         { provide: SyncWrapperService, useValue: mockSyncWrapperService },
         { provide: ShareService, useValue: {} },
@@ -374,6 +377,29 @@ describe('ConfigPageComponent', () => {
         expect(hit?.sectionKey).toBe(sectionHit!.sectionKey);
         expect(hit?.scrollSelector).toBe(sectionHit!.scrollSelector);
       }
+    });
+  });
+
+  describe('swiping between tabs (#11634)', () => {
+    afterEach(() => isRtl.set(false));
+
+    it('moves one tab per swipe and stops at both ends', () => {
+      component.swipeTab(-1);
+      expect(component.selectedTabIndex).toBe(0);
+
+      component.swipeTab(1);
+      expect(component.selectedTabIndex).toBe(1);
+
+      component.selectedTabIndex = 5;
+      component.swipeTab(1);
+      expect(component.selectedTabIndex).toBe(5);
+    });
+
+    it('mirrors the direction in right-to-left layouts', () => {
+      isRtl.set(true);
+      component.swipeTab(-1);
+
+      expect(component.selectedTabIndex).toBe(1);
     });
   });
 

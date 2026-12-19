@@ -1,4 +1,15 @@
-import { Directive, HostListener, output, input } from '@angular/core';
+import {
+  Directive,
+  ElementRef,
+  HostListener,
+  inject,
+  input,
+  output,
+} from '@angular/core';
+import { isTouchStartClaimedByEdgeSwipe } from './edge-swipe-claim';
+
+/** Parts of a page that use a sideways touch for themselves. */
+const OWN_GESTURE_SELECTOR = 'input, textarea, mat-slider, .mat-mdc-tab-header';
 
 /**
  * Simple swipe directive for touch gestures
@@ -17,6 +28,13 @@ export class SwipeDirective {
   readonly swipeVelocityThreshold = input(0.3); // Minimum velocity in pixels/ms
   readonly swipeMaxTime = input(1000); // Maximum time in ms for a swipe
   readonly swipeEnabled = input(true); // Enable/disable swipe detection
+  /**
+   * For a swipe area wrapping a whole page: skip touches taken by the nav
+   * drawer's edge swipe, a form control or a sideways scroller.
+   */
+  readonly swipeYieldsToContent = input(false);
+
+  private readonly _el: HTMLElement = inject(ElementRef).nativeElement;
 
   private swipeStartX = 0;
   private swipeStartY = 0;
@@ -26,6 +44,10 @@ export class SwipeDirective {
   @HostListener('touchstart', ['$event'])
   onTouchStart(event: TouchEvent): void {
     if (!this.swipeEnabled() || this.touchIdentifier !== null) {
+      return;
+    }
+
+    if (this.swipeYieldsToContent() && this._isTakenByContent(event)) {
       return;
     }
 
@@ -93,5 +115,24 @@ export class SwipeDirective {
   onTouchCancel(event: TouchEvent): void {
     // Reset state on cancel
     this.touchIdentifier = null;
+  }
+
+  private _isTakenByContent(event: TouchEvent): boolean {
+    if (isTouchStartClaimedByEdgeSwipe(event)) {
+      return true;
+    }
+    const target = event.target as Element;
+    if (target.closest(OWN_GESTURE_SELECTOR)) {
+      return true;
+    }
+    for (let el: Element | null = target; el && el !== this._el; el = el.parentElement) {
+      if (
+        el.scrollWidth > el.clientWidth &&
+        /auto|scroll/.test(getComputedStyle(el).overflowX)
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 }
