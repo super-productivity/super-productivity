@@ -379,5 +379,18 @@
       "downloadUrl": "https://github.com/abhilesh/sp-vikunja/releases/download/v0.2.1/vikunja-super-productivity-plugin-0.2.1.zip",
       "sha256": "28df872f8439954dfd1c78dd9e747eed9d2b3de460fbfc52a86e103849f7eca6"
     }
+  },
+  {
+    "name": "Focus Stats",
+    "shortDescription": "Glass-style stats dashboard: period comparison, growth trend, records, punchcard, habits, and a task breakdown by project or tag.",
+    "url": "https://github.com/mahdifn13/focus-stats",
+    "author": "Mahdi",
+    "authorUrl": "https://github.com/mahdifn13",
+    "id": "focus-stats",
+    "release": {
+      "version": "1.14.3",
+      "downloadUrl": "https://github.com/mahdifn13/focus-stats/releases/download/v1.14.3/focus-stats-1_14_3.zip",
+      "sha256": "6f5bcfa6b3cc12443e81191a3d81715319769d6a93fec8ae3f367f8a3051182b"
+    }
   }
 ]
