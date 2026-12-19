@@ -136,7 +136,7 @@ const parseArgs = (argv) => {
 // Partner Center shows the four-part appx version, e.g. "v20.4.0.0". Bounded on
 // both sides so v2.4.0.0 does not match v12.4.0.0.
 const toVersionPattern = (tag) =>
-  new RegExp(`(?<![\\d.])v${tag.replace(/^v/, '').replace(/\./g, '\\.')}\\.0(?![\\d.])`);
+  new RegExp(`(?<![\\d.])v${tag.replace(/^v/, '').replace(/[\\.]/g, '\\$&')}\\.0(?![\\d.])`);
 
 /**
  * Removes query strings and fragments from URLs before logging: sign-in URLs
