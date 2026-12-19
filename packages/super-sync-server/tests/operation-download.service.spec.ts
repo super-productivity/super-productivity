@@ -827,6 +827,17 @@ describe('OperationDownloadService', () => {
         ).toBe(49);
       });
 
+      // Quota cleanup leaves the only restore point as the lowest row.
+      it('moves a device behind it to the REPAIR without a gap once the whole prefix is pruned', async () => {
+        const { startedAfter, gap } = await download({
+          opType: 'REPAIR',
+          sinceSeq: 10,
+          minSeq: 50,
+        });
+        expect(startedAfter).toBe(49);
+        expect(gap).toBe(false);
+      });
+
       it('skips to the REPAIR when another full-state op lies in between', async () => {
         expect(
           (

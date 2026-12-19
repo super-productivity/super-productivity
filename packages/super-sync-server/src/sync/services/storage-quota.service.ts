@@ -950,8 +950,9 @@ export class StorageQuotaService {
 
   /**
    * Iteratively delete old restore points and operations until enough storage
-   * space is available for the requested upload. Always keeps at least one
-   * restore point and all operations after it (minimum valid sync state).
+   * space is available for the requested upload. Always keeps the newest
+   * restore point and all operations after it (minimum valid sync state); the
+   * ops before it go last.
    *
    * @param userId - User ID
    * @param requiredBytes - Number of bytes needed for the upload
@@ -1052,11 +1053,14 @@ export class StorageQuotaService {
         take: 2,
       });
 
-      // Minimum: 1 restore point + all ops after it
-      // If we only have 1 or fewer restore points, we can't delete any more
-      if (restorePoints.length <= 1) {
+      // Minimum: 1 restore point + all ops after it. With exactly one left,
+      // deleteOldestRestorePointAndOps still drops the ops before it: its
+      // snapshot contains them, and the download path moves any client behind
+      // it to the restore point instead (no gap is reported). Once that prefix
+      // is gone it deletes nothing and the loop ends below.
+      if (restorePoints.length === 0) {
         Logger.warn(
-          `[user:${userId}] Cannot free more storage: only ${restorePoints.length} restore point(s) remaining`,
+          `[user:${userId}] Cannot free storage: no restore point to clean up to`,
         );
         await reconcileOrRollback();
         return {
@@ -1080,12 +1084,12 @@ export class StorageQuotaService {
       }
 
       totalFreedBytes += result.freedBytes;
-      deletedRestorePoints++;
+      if (restorePoints.length >= 2) deletedRestorePoints++;
       totalDeletedOps += result.deletedCount;
 
       Logger.info(
         `[user:${userId}] Auto-cleanup iteration: freed ${Math.round(result.freedBytes / 1024)}KB, ` +
-          `${restorePoints.length - 1} restore point(s) remaining in current cleanup window`,
+          `${restorePoints.length >= 2 ? 'deleted a restore point' : 'kept the only restore point'}`,
       );
     }
 
