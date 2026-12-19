@@ -562,11 +562,12 @@ export const supersededPatchFields = (
  * the upload, #11184). Their fields are this device's edits, so they count as
  * readable here; a `'replace'` snapshot keeps the whole-entity path.
  *
- * A local auto-plan is opaque, so it is read apart from the other edits. When
- * no remote op writes its fields (`isPlanForTodayBesideDisjointUpdates`), its
- * `dueDay` is re-sent from state (#12280); its reminder clears are not. When
- * one does, e.g. the auto-plan of another device tracking the same task, only
- * the plan is dropped: the edits beside it still re-send (#12609).
+ * A local plan for today is opaque, so it is read apart from the other edits.
+ * When it plans this task alone and no remote op writes its fields
+ * (`isPlanForTodayBesideDisjointUpdates`), its `dueDay` is re-sent from state
+ * (#12280); its reminder clears are not. Otherwise, e.g. when another device
+ * tracking the same task also auto-planned it, only the plan is dropped: the
+ * edits beside it still re-send (#12609).
  */
 export const survivingLocalFields = (
   conflict: EntityConflict,

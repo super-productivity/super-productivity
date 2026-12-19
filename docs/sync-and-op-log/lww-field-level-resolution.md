@@ -346,9 +346,9 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
      (`survivingLocalFields`). Before, the opaque plan dropped the whole group,
      so only the planning device kept the due day.
      #12609 (2026-12-19): when a remote op does write it, e.g. because both
-     devices track the same unplanned task, only the plan is dropped. The edits
-     beside it that survived the winner still re-send; before, a rename stayed
-     on the losing device.
+     devices track the same unplanned task, or the local plan covers several
+     tasks, only the plan is dropped. The edits beside it that survived the
+     winner still re-send; before, a rename stayed on the losing device.
 7. **Time on a remote win:** ~~local-win direction only, for now.~~ Replaced
    on 2026-10-01 ([#10393](https://github.com/super-productivity/super-productivity/issues/10393#issuecomment-5936659621)):
    a pending time delta survives a remote win whose winner writes no time
@@ -706,8 +706,11 @@ against any row; it now meets rows stamped at their fields' own, older times.
   re-emits (`_reemitSurvivingLocalFields`) the latest local timestamp. The
   fuzz latest-write oracle, which decides each field by its own latest write
   on each side, reports an older value one of their rows carried as
-  `older-write-won:`, like any other; no seed, pin or trace shows one yet
+  `older-write-won:`, like any other; no seed or pin shows one yet
   (decided on #10393: no separate signature until a real case exists).
+  A hand-written trace for #12609 does, unflagged by the oracle: A renames a
+  task, C renames it, A starts its timer, B tracks it too. Synced in the order
+  B, A, C, A's older title wins on every device.
 - **Pending local rows** keep whole-entity LWW, so a re-send that is still
   pending when another device's row arrives loses or wins as a whole.
 - **Failed re-send fallback:** when a re-send's reducer fails, the remote
