@@ -621,7 +621,6 @@ schedule-tray {
   z-index: 1000;
   box-shadow: var(--whiteframe-shadow-8dp);
   transform-origin: center top;
-  border-radius: 0;
   transform: scale(var(--scale)) !important;
 
   :host.is-dragging:not(.isShiftKeyPressed) & {
