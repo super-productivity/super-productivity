@@ -468,6 +468,8 @@
         }
       })();
 
+      // Only use characters from the Open Sans latin subset here: a single other
+      // glyph (e.g. the Greek letter pi) downloads another ~20 kB font file during startup.
       var productivityTips = [
         [
           'Be kind',
@@ -496,7 +498,7 @@
         ],
         [
           "When in doubt, use the magic programmer's estimation factor",
-          'Programmers estimate task duration as π times the original estimate.',
+          'Programmers estimate task duration as pi times the original estimate.',
         ],
         ['Be realistic', 'Almost everything will take longer than you think.'],
         [
