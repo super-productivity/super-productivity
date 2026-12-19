@@ -28,6 +28,7 @@ import { first } from 'rxjs/operators';
 import {
   HideSubTasksMode,
   SubmitTrigger,
+  Task,
   TaskCopy,
   TaskDetailTargetPanel,
   TaskWithSubTasks,
@@ -93,6 +94,7 @@ import { PlannerService } from '../../planner/planner.service';
 import { DialogDeadlineComponent } from '../dialog-deadline/dialog-deadline.component';
 import { isDeadlineOverdue as isDeadlineOverdueFn } from '../util/is-deadline-overdue';
 import { isDeadlineApproaching as isDeadlineApproachingFn } from '../util/is-deadline-approaching';
+import { canDropIntoEmptySubTaskList } from '../util/can-convert-task-to-sub-task';
 import { TaskContextMenuComponent } from '../task-context-menu/task-context-menu.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ICAL_TYPE, PLAINSPACE_TYPE } from '../../issue/issue.const';
@@ -167,6 +169,7 @@ const isInteractiveTarget = (target: EventTarget | null): boolean =>
     '[class.isTouchSelectionMode]': 'isTouchSelectionMode()',
     '[class.hasNoSubTasks]': 'task().subTaskIds.length === 0',
     '[class.isDragReady]': 'isDragReady()',
+    '[class.isEmptySubTaskDropTarget]': 'isEmptySubTaskDropTarget()',
     '[class.isOverdue]': 'isOverdue()',
     '(contextmenu)': 'onHostContextMenu($event)',
     '(mousedown)': 'onHostMouseDown($event)',
@@ -232,6 +235,8 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   task = input.required<TaskWithSubTasks>();
   isBacklog = input<boolean>(false);
   isInSubTaskList = input<boolean>(false);
+  activeDragTask = input<Task | null>(null);
+  emptySubTaskTargetId = input<string | null>(null);
   showDoneAnimation = signal(false);
   showUndoneAnimation = signal(false);
 
@@ -380,6 +385,15 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     return t._hideSubTasksMode === HideSubTasksMode.HideAll
       ? getSubTaskProgress(t.subTasks)
       : null;
+  });
+
+  isEmptySubTaskDropTarget = computed(() => {
+    const t = this.task();
+    return (
+      this.emptySubTaskTargetId() === t.id &&
+      !t.subTasks?.length &&
+      canDropIntoEmptySubTaskList(t, this.activeDragTask())
+    );
   });
 
   isShowRemoveFromToday = computed(() => {

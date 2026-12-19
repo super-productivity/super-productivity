@@ -61,7 +61,10 @@ import { DEFAULT_OPTIONS, NO_TAG_GROUP_ID } from '../../task-view-customizer/typ
 import { dragDelayForTouch, isTouchActive } from '../../../util/input-intent';
 import { performHapticFeedback } from '../../../util/haptic-feedback';
 import { DateService } from '../../../core/date/date.service';
-import { canDropTaskIntoSubTaskList } from '../util/can-convert-task-to-sub-task';
+import {
+  canDropIntoEmptySubTaskList,
+  canDropTaskIntoSubTaskList,
+} from '../util/can-convert-task-to-sub-task';
 import { TODAY_TAG } from '../../tag/tag.const';
 import { TaskMultiSelectService } from '../task-multi-select.service';
 import { VIEW_TASK_LIST } from '../view-task-list.token';
@@ -254,8 +257,9 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
       // top-level lists get their geometry cached even though the pointer is
       // still over the source subtask list (see markSubTaskDragStarting).
       this.dropListService.markSubTaskDragStarting();
-      this._startDragPointerTracking();
     }
+    this._startDragPointerTracking();
+    this._updateEmptySubTaskTarget(this.dropListService.activeDragPointer());
   }
 
   onDragEnded(): void {
@@ -269,10 +273,12 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
     this._clearDragPointerTracking?.();
     this._ngZone.runOutsideAngular(() => {
       const updatePointer = (event: PointerEvent): void => {
-        this.dropListService.setActiveDragPointer({
+        const pointer = {
           x: event.clientX,
           y: event.clientY,
-        });
+        };
+        this.dropListService.setActiveDragPointer(pointer);
+        this._updateEmptySubTaskTarget(pointer);
       };
       window.addEventListener('pointermove', updatePointer, { passive: true });
       this._clearDragPointerTracking = (): void => {
@@ -471,6 +477,38 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
     return null;
   }
 
+  private _updateEmptySubTaskTarget(pointer: DragPointer | null): void {
+    const draggedTask = this.multiDrag.activeTask();
+    if (
+      !pointer ||
+      !draggedTask ||
+      !!draggedTask.parentId ||
+      this.multiDrag.ids().length > 1
+    ) {
+      this.dropListService.setEmptySubTaskTargetId(null);
+      return;
+    }
+    this.dropListService.setEmptySubTaskTargetId(
+      this._pointerTopLevelTaskRow(pointer)?.taskId ?? null,
+    );
+  }
+
+  /**
+   * A childless task has no mounted SUB drop list. Hit-test its existing row
+   * instead of mounting a new list after CDK has cached its drop targets.
+   */
+  private _pointerTopLevelTaskRow(
+    pointer: DragPointer | null | undefined,
+  ): { taskId: string } | null {
+    if (!pointer) return null;
+    const element = document.elementFromPoint(pointer.x, pointer.y);
+    const rowEl = element?.closest<HTMLElement>('task[data-task-id]');
+    if (!rowEl) return null;
+    const listEl = rowEl.closest<HTMLElement>('.task-list-inner');
+    if (listEl?.dataset['listId'] !== 'PARENT') return null;
+    return { taskId: rowEl.dataset['taskId'] ?? '' };
+  }
+
   async drop(
     ev: CdkDragDrop<
       DropModelDataForList,
@@ -510,6 +548,37 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
 
     if (!this._isListGroupDrag() && targetTask && targetTask.id === draggedTask.id) {
       return;
+    }
+
+    if (
+      !this.isInView &&
+      !this._isListGroupDrag() &&
+      targetListData.listId === 'PARENT' &&
+      !draggedTask.parentId
+    ) {
+      const pointerRow = this._pointerTopLevelTaskRow(ev.dropPoint);
+      const targetParent = pointerRow
+        ? targetListData.filteredTasks.find((task) => task.id === pointerRow.taskId)
+        : undefined;
+      if (
+        targetParent &&
+        !targetParent.subTasks?.length &&
+        !targetParent.subTaskIds?.length &&
+        canDropIntoEmptySubTaskList(targetParent, draggedTask)
+      ) {
+        this.dropListService.blockAniTrigger$.next();
+        this._move(
+          draggedTask.id,
+          srcListData.listModelId,
+          targetParent.id,
+          srcListData.listId,
+          'SUB',
+          [],
+          draggedTask,
+        );
+        this._taskViewCustomizerService.setSort(DEFAULT_OPTIONS.sort);
+        return;
+      }
     }
 
     if (targetListData.listModelId === 'VIEW') {
