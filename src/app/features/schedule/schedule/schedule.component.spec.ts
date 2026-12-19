@@ -198,6 +198,29 @@ describe('ScheduleComponent', () => {
       expect(component.headerTitle()).toMatch(/^Week 17 · .+ – .+$/);
     });
 
+    it('uses the configured week start when naming a calendar week', () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('en', {
+        F: { WORKLOG: { CMP: { WEEK_NR: 'Week {{nr}}' } } },
+      });
+      translate.use('en');
+      mockLocalization.set({ firstDayOfWeek: 0, dateTimeLocale: 'en-US' });
+      mockLayoutService.selectedTimeView.set('week');
+      mockScheduleService.getCalendarWeekDaysToShow.and.returnValue([
+        '2026-01-18',
+        '2026-01-19',
+        '2026-01-20',
+        '2026-01-21',
+        '2026-01-22',
+        '2026-01-23',
+        '2026-01-24',
+      ]);
+      component.toggleCalendarWeek();
+      component['_selectedDate'].set(new Date(2026, 0, 21));
+
+      expect(component.headerTitle()).toMatch(/^Week 4 · .+ – .+$/);
+    });
+
     it('returns month + year in month view', () => {
       mockLayoutService.selectedTimeView.set('month');
       const days = Array.from({ length: 35 }, (_, i) => {

@@ -316,7 +316,7 @@ export class ScheduleComponent {
 
     const start = parseDbDateStr(days[0]);
     const end = parseDbDateStr(days[days.length - 1]);
-    const weekNr = getWeekNumber(start); // ISO — default firstDayOfWeek=1
+    const weekNr = getWeekNumber(start, this.firstDayOfWeek());
     const sameMonth =
       start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
     const startStr = safeFormatDate(start, 'MMM d', locale);
@@ -344,19 +344,16 @@ export class ScheduleComponent {
     // Same 2-min tick currentTimeRow and scheduleDays already refresh on.
     this.scheduleService.scheduleRefreshTick();
 
-    // contextNow anchors dayDates[0] (`startTime = i == 0 ? now` in
-    // create-schedule-days), so it has to stay inside that day. Day 0 is not
-    // always the selected date: month view pads the grid back to the start of
-    // the week containing the 1st, so its first cell usually sits in the
-    // previous month, and deriving the anchor from the selected date stamped
-    // that cell with a timestamp from a different day. The bounds therefore
-    // come from daysToShow()[0] itself, via the same helper
-    // create-schedule-days resolves day bounds with. Testing where the wall
-    // clock sits within that day - rather than comparing day strings - lets
-    // the view self-correct once it drifts under a midnight rollover (a day
-    // picked as "tomorrow" becomes today while the view stays put), and can
-    // never hand the mapper a now past day 0's end, which would push every
-    // entry out of the column.
+    // When today's column isn't displayed, contextNow is the fallback for
+    // day 0, so it has to stay inside that day. Day 0 is not always the
+    // selected date: month view pads the grid back to the start of the week
+    // containing the 1st, so its first cell usually sits in the previous
+    // month. The bounds therefore come from daysToShow()[0] itself, via the
+    // same helper create-schedule-days resolves day bounds with. Testing
+    // where the wall clock sits within that day - rather than comparing day
+    // strings - lets the view self-correct once it drifts under a midnight
+    // rollover and can never hand the mapper a now past day 0's end, which
+    // would push every entry out of the column.
     const firstDay = this.daysToShow()[0];
     if (!firstDay) {
       return Date.now();

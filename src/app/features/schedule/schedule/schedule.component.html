@@ -42,18 +42,8 @@
       [class.active]="isCalendarWeek()"
       [attr.aria-pressed]="isCalendarWeek()"
       (click)="toggleCalendarWeek()"
-      [matTooltip]="
-        (isCalendarWeek()
-          ? T.F.SCHEDULE.CALENDAR_WEEK_ON
-          : T.F.SCHEDULE.CALENDAR_WEEK_OFF
-        ) | translate
-      "
-      [attr.aria-label]="
-        (isCalendarWeek()
-          ? T.F.SCHEDULE.CALENDAR_WEEK_ON
-          : T.F.SCHEDULE.CALENDAR_WEEK_OFF
-        ) | translate
-      "
+      [matTooltip]="T.F.SCHEDULE.CALENDAR_WEEK | translate"
+      [attr.aria-label]="T.F.SCHEDULE.CALENDAR_WEEK | translate"
     >
       <mat-icon>date_range</mat-icon>
     </button>
