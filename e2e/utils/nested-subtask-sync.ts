@@ -90,7 +90,7 @@ export const openInbox = async ({ page }: Client): Promise<void> => {
 
 /** Adds `R` with the given subtasks on the current build, all ordinary. */
 export const addFamily = async (
-  client: SimulatedE2EClient,
+  client: Pick<SimulatedE2EClient, 'page' | 'workView'>,
   root: string,
   subTasks: string[],
 ): Promise<void> => {

@@ -2,6 +2,7 @@ import { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { WorkViewPage } from '../../pages/work-view.page';
 import { TaskPage } from '../../pages/task.page';
+import { scheduleToday } from '../../utils/schedule-task-helper';
 
 // Nested subtasks plan §9 item 3: on Today, a family whose root is not in
 // Today and whose middle task starts later today. The middle task's row (and
@@ -20,22 +21,6 @@ const getFutureTimeToday = (): string => {
   const hh = String(future.getHours()).padStart(2, '0');
   const mm = String(future.getMinutes()).padStart(2, '0');
   return `${hh}:${mm}`;
-};
-
-/** Schedules `task` for today, at `time` when given, via the dialog ('s'). */
-const scheduleToday = async (page: Page, task: Locator, time?: string): Promise<void> => {
-  await task.focus();
-  await page.keyboard.press('s');
-  const dialog = page.locator('dialog-schedule-task');
-  await expect(dialog).toBeVisible({ timeout: 10000 });
-  await dialog.locator('.mat-calendar-body-today').first().click();
-  if (time) {
-    const timeInput = dialog.locator('input[type="time"]');
-    await timeInput.waitFor({ state: 'visible', timeout: 10000 });
-    await timeInput.fill(time);
-  }
-  await dialog.locator('[data-test-id="schedule-submit-btn"]').click();
-  await dialog.waitFor({ state: 'hidden', timeout: 10000 });
 };
 
 /**
