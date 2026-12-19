@@ -6,6 +6,13 @@
   padding: var(--s2) var(--s2) var(--s);
 }
 
+.plugin-search {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  margin-bottom: var(--s2);
+}
+
 th {
   text-align: left;
   vertical-align: top;
