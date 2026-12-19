@@ -1,0 +1,51 @@
+@mixin light {
+  --heatmap-container-bg: var(--c-dark-10);
+  --heatmap-cell-border: transparent;
+  --heatmap-level-0-bg: var(--c-dark-10);
+  --heatmap-level-1-bg: color-mix(in srgb, var(--c-primary) 20%, transparent);
+  --heatmap-level-2-bg: color-mix(in srgb, var(--c-primary) 40%, transparent);
+  --heatmap-level-3-bg: color-mix(in srgb, var(--c-primary) 60%, transparent);
+  --heatmap-level-4-bg: var(--c-primary);
+}
+
+@mixin dark {
+  --heatmap-container-bg: var(--c-light-05);
+  --heatmap-level-0-bg: rgba(var(--ink-on-channel), 0.16);
+  --heatmap-level-1-bg: color-mix(
+    in srgb,
+    var(--c-primary) 38%,
+    rgba(var(--ink-on-channel), 0.16)
+  );
+  --heatmap-level-2-bg: color-mix(
+    in srgb,
+    var(--c-primary) 55%,
+    rgba(var(--ink-on-channel), 0.16)
+  );
+  --heatmap-level-3-bg: color-mix(
+    in srgb,
+    var(--c-primary) 72%,
+    rgba(var(--ink-on-channel), 0.16)
+  );
+}
+
+@mixin levels {
+  &.level-0 {
+    background: var(--heatmap-level-0-bg);
+  }
+
+  &.level-1 {
+    background: var(--heatmap-level-1-bg);
+  }
+
+  &.level-2 {
+    background: var(--heatmap-level-2-bg);
+  }
+
+  &.level-3 {
+    background: var(--heatmap-level-3-bg);
+  }
+
+  &.level-4 {
+    background: var(--heatmap-level-4-bg);
+  }
+}

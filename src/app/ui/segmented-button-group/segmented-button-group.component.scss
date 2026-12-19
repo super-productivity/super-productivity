@@ -70,6 +70,35 @@
   }
 }
 
+.segmented-button-group.pill {
+  gap: 0;
+  background: var(--bg-lighter);
+  box-shadow: inset 0 0 0 1px var(--divider-color);
+
+  .segment {
+    border: 0;
+    border-radius: inherit;
+    min-height: 38px;
+    box-shadow: none;
+    transform: none;
+
+    &:hover {
+      background: var(--sidenav-item-active-bg);
+      box-shadow: none;
+      transform: none;
+    }
+
+    &.is-active {
+      background: var(--c-primary);
+      color: var(--c-contrast);
+    }
+  }
+
+  .segment-label {
+    font-weight: 500;
+  }
+}
+
 .segment-icon {
   font-size: 22px;
   height: 22px;

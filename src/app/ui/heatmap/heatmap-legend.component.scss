@@ -1,0 +1,35 @@
+@use './heatmap-palette' as palette;
+
+:host {
+  @include palette.light;
+  display: block;
+  min-width: 0;
+}
+
+:host-context(.isDarkTheme) {
+  @include palette.dark;
+}
+
+.heatmap-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--s-half);
+  font-size: 11px;
+  color: var(--text-color-muted);
+  padding-right: var(--s-half);
+
+  span {
+    overflow-wrap: anywhere;
+    margin: 0 var(--s-half);
+  }
+
+  .legend-item {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+    border-radius: 2px;
+    box-shadow: inset 0 0 0 1px var(--heatmap-cell-border);
+
+    @include palette.levels;
+  }
+}

@@ -1,5 +1,6 @@
 <div
   class="segmented-button-group"
+  [class.pill]="appearance() === 'pill'"
   role="radiogroup"
   [attr.aria-label]="ariaLabel() || null"
 >

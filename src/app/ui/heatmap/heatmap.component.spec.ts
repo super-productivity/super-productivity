@@ -132,9 +132,9 @@ describe('HeatmapComponent', () => {
       '.legend-item.level-0',
     ) as HTMLElement;
 
-    expect(getComputedStyle(inactiveLegendItem).boxShadow).not.toContain(
-      'rgba(255, 255, 255',
-    );
+    const computed = getComputedStyle(inactiveLegendItem);
+    expect(computed.boxShadow).not.toContain('rgba(255, 255, 255');
+    expect(computed.backgroundColor).toBe('rgba(255, 255, 255, 0.16)');
   });
 
   it('takes weekday abbreviations from the locale-aware date adapter', () => {
