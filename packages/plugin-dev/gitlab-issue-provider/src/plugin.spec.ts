@@ -416,3 +416,40 @@ describe('GitLab Plugin - timeTracking', () => {
     expect(await tt().getTimeLogged!('g/p#1', cfg, http)).toBe(0);
   });
 });
+
+describe('GitLab Plugin - label import (#5913)', () => {
+  it('offers opt-in pull-only label mapping through the shared sync settings', () => {
+    const mapping = definition.fieldMappings?.find((m) => m.taskField === 'tagIds');
+    expect(mapping).toBeDefined();
+    expect(mapping?.issueField).toBe('labels');
+    expect(mapping?.defaultDirection).toBe('off');
+    expect(definition.updateIssue).toBeUndefined();
+  });
+
+  it('exposes scoped labels unchanged on search, backlog import and issue refresh', async () => {
+    const labels = ['bug', 'in-progress::development', 'C#'];
+    const issue = apiIssue(1, { labels });
+    const http = createHttp((url) =>
+      url.endsWith('/notes') ? [] : url.endsWith('/issues/1') ? issue : [issue],
+    );
+    const search = await definition.searchIssues('', cfg, http);
+    const backlog = await definition.getNewIssuesForBacklog!(cfg, http);
+    const fresh = await definition.getById('group/sub/proj#1', cfg, http);
+    const mapping = definition.fieldMappings?.find((m) => m.taskField === 'tagIds');
+    expect(mapping).toBeDefined();
+    for (const result of [search[0], backlog[0], fresh]) {
+      expect(mapping?.toTaskValue(result.labels, { issueId: result.id })).toEqual(labels);
+    }
+    expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it('maps an issue with no labels to an empty tag list', async () => {
+    const http = createHttp((url) =>
+      url.endsWith('/notes') ? [] : apiIssue(1, { labels: undefined }),
+    );
+    const issue = await definition.getById('group/sub/proj#1', cfg, http);
+    const mapping = definition.fieldMappings?.find((m) => m.taskField === 'tagIds');
+    expect(mapping).toBeDefined();
+    expect(mapping?.toTaskValue(issue.labels, { issueId: issue.id })).toEqual([]);
+  });
+});
