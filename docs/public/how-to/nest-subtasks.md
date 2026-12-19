@@ -24,6 +24,7 @@ The new task appears indented below the subtask.
 The details of a subtask have the same **Add subtask** button.
 
 The `A` key on a subtask still adds another task on the same level.
+If the main task is collapsed and shows only the nested subtask you track, `A` adds an ordinary subtask.
 
 ## Nest a subtask you already have
 
@@ -66,6 +67,9 @@ You can edit, track and finish them there, and the nesting is back on the newer 
 
 The nested subtask is indented below the subtask that holds it.
 The toggle button on the row that holds the group hides and shows it.
+Each group has its own button: hiding finished subtasks on the main task leaves finished ones in a nested group visible.
+
+In a board or view that lists subtasks without their main task, each one has its own row or card.
 
 ## Related
 

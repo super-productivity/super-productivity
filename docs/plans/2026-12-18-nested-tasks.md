@@ -40,7 +40,7 @@ The demand has not gone away:
 - **Feature creep check (principle 2):** no new entity and no new action type. The only additions are one optional field on a task and two optional shortcut fields in the keyboard config.
 - **Noise check (principle 3):** no badges, no progress bars, no new always-visible UI, no notices.
 - **Keyboard check (principle 4):** indent and outdent become keyboard actions with a default binding (§7.2).
-- **Muscle memory (principle 5):** every existing shortcut and gesture keeps its meaning. The new shortcuts use a combo that is unused today (§7.2).
+- **Muscle memory (principle 5):** every existing shortcut and gesture keeps its meaning. The new shortcuts act on subtasks only, so a top-level task keeps what the arrow keys do with any modifier (§7.2).
 
 ## 3. What other apps do
 
@@ -86,7 +86,7 @@ Researched December 2026 (sources at the end).
 - Operations on a middle task's whole group: moving it, promoting it to the top level or deleting it together with its sub-subtasks, and play on a middle task starting a sub-subtask. Each needs its own design (Phase 2, §6.2).
 - Keyboard indent of a top-level task and keyboard outdent to the top level. The existing drag and "Convert to main task" stay as they are (§7.2).
 - Nesting inside repeat templates (§8.3).
-- Level-3 awareness in the worklog, exports, planner, schedule and boards. They show a sub-subtask as a subtask of its top-level task, as today.
+- Level-3 awareness in the worklog, exports, planner, schedule and boards. They show a sub-subtask as a subtask of its top-level task, as today. A list view renders task rows, so it keeps the nesting inside a listed top-level task; a middle task or sub-subtask that is a row of its own there stays flat, because the view counts and moves its rows.
 - Drag across levels (Phase 2).
 - Integrations that write level 3 (Phase 3, optional).
 
@@ -186,9 +186,9 @@ Every rule that decides what an effect **writes** keeps using the stored `parent
 - `planTasksForToday`'s `parentTaskMap`
 - `isAutoMarkParentAsDone`
 
-The canonical selectors that these effects read (`tag.effects.ts`, `work-context.selectors.ts`) stay unchanged; grouping happens downstream, for display only. The Phase 1 PR lists all of these as must-not-change. Nothing writes based on `nestedUnderId` except an explicit user action, and no effect reacts to a remote change of the field (sync rules 1–2).
+The canonical selectors that these effects read (`tag.effects.ts`, `work-context.selectors.ts`) stay unchanged; grouping happens downstream, for display only. One exception feeds only the move shortcuts: `selectUndoneTaskIdsForActiveContext` leaves out a sub-subtask shown under a listed middle task, so a move passes a visible row. The Phase 1 PR lists all of these as must-not-change. Nothing writes based on `nestedUnderId` except an explicit user action, and no effect reacts to a remote change of the field (sync rules 1–2).
 
-**Display-only rule for flat lists** (Today, tags): when a task's nest target is shown in the same list, the task renders under it instead of on its own. Every total or count over such a list sums each task once from its stored values, never from displayed group totals, so nothing is counted twice.
+**Display-only rule for flat lists** (Today, tags): when a task's nest target is shown in the same list, the task renders under it instead of on its own. An open task under a done one keeps its own row in the open list, so finishing M can't hide open work in the Done section. Every total or count over such a list sums each task once from its stored values, never from displayed group totals, so nothing is counted twice.
 
 ### 6.5 Time and estimates
 
@@ -221,8 +221,8 @@ The canonical selectors that these effects read (`tag.effects.ts`, `work-context
 
 ### 7.1 Rendering
 
-- **Subtask list:** R's subtask list groups its rows with `groupNestedSubTasks(subTasks, entities)`, computed once per list in a `computed()`. M's row renders its nested children in a nested list. Level-3 rows have no "add subtask".
-- **One parent flag per task.** Today every "is this a parent?" check reads the stored `subTaskIds` / `subTasks` length, so M would count as a leaf. The selector computes one flag per task, `hasNestedChildren`, and passes it as an input. Template code reads that input, never a function call (hot path). These sites use the flag:
+- **Subtask list:** R's subtask list leaves out the nested rows with `filterOutNestedRows(rows, targetById)`, computed once per list in a `computed()`. M's row renders its nested children in a nested list. Level-3 rows have no "add subtask".
+- **One parent flag per task.** Today every "is this a parent?" check reads the stored `subTaskIds` / `subTasks` length, so M would count as a leaf. The task row computes its displayed children once, `childTasks()` with `hasChildTasks()`, from the memoized nest index. Template code reads those signals, never a function call (hot path). These sites count M as a parent:
   - `task.component.html`: estimate edit, time display, the subtask list, and the ArrowLeft / ArrowRight collapse handlers;
   - the context menu's estimate item (`task-context-menu-inner.component.html:259-325`); the track and focus items stay, because M is trackable in v1;
   - the detail panel's estimate and subtask list;
@@ -246,18 +246,18 @@ The canonical selectors that these effects read (`tag.effects.ts`, `work-context
 ### 7.2 Keyboard and creation
 
 - **"Add subtask" (`A`) keeps its meaning.** On a top-level task it adds a child; on a subtask it adds a sibling, as today (principle 5).
-- **New: indent and outdent.** These are two new optional keyboard fields (sync rule 11). The proposed default is **`Alt+Shift+→` / `Alt+Shift+←`**: no app handler uses it today, so binding it changes no existing behavior. The obvious alternatives are taken:
+- **New: indent and outdent.** These are two new optional keyboard fields (sync rule 11). The proposed default is **`Alt+Shift+→` / `Alt+Shift+←`**: no shortcut is bound to it today. The expand and collapse branches take the arrow keys with any modifier, so the combo did open and close a task by accident of that check. On a top-level task it still does; on a subtask it now nests. The obvious alternatives are taken:
   - `Ctrl+Shift+←/→` is the planner's "move one day". The planner's key handler returns early when any configured task shortcut matches, so binding it would silently break that shortcut. Boards also document it for "move to the adjacent panel".
   - Tab / Shift+Tab move keyboard focus and stay free for accessibility.
   - `Ctrl+[` / `Ctrl+]` need AltGr on German keyboards.
 
   Phase 1b checks the default against OS shortcuts on Linux, macOS and Windows, and against the planner and board handlers. If it conflicts, the fields ship unbound and decision 3 comes back to you. The new combos are checked before the unmodified `ArrowLeft` / `ArrowRight` collapse and expand branches in `task-shortcut.service.ts`, with a test for the order.
 - **They act only between levels 2 and 3:**
-  - Indent nests a level-2 task under the nearest level-2 row above it. Refused on a top-level task, on the first subtask, on a level-3 task, and on a level-2 task with nested children (that would make four levels).
-  - Outdent turns level 3 back into level 2. Refused on level 2 and on top-level tasks.
+  - Indent nests a level-2 task under the nearest level-2 row above it that is shown; rows hidden by "hide done" are skipped, and a collapsed family offers none. No effect on a top-level task. Refused on the first subtask, on a level-3 task, and on a level-2 task with nested children (that would make four levels).
+  - Outdent turns level 3 back into level 2. Refused on level 2, no effect on a top-level task.
   - Why not between the top level and level 2: that would go through `convertToSubTask`, which first shipped in v18.9.0, so v18.0–v18.8 can't apply it; and the drag path's `convertToMainTask` omits `parentTagIds`, which v18.0.0 expects. The existing drag and "Convert to main task" stay unchanged; the shortcuts don't widen that surface.
   - A refusal shows a short snack that says why.
-- **Move up / move down** (existing shortcuts) on a subtask move it among its displayed neighbours. Today `TaskService` uses the stored neighbours (`task.service.ts:613-620, 666-673`); the new client maps the displayed move to an anchor in `R.subTaskIds` (§6.2).
+- **Move up / move down** (existing shortcuts) on a subtask move it among its displayed neighbours. Today `TaskService` uses the stored neighbours (`task.service.ts:613-620, 666-673`); the new client maps the displayed move to an anchor in `R.subTaskIds` (§6.2). Past the edge of its group, a sub-subtask moves its middle task, as a first subtask moves its parent today: among M's siblings inside the family, or in the list when M shows on its own (Today without R).
 - **Context menu and detail panel:** "Add subtask" on a level-2 task creates a level-3 child. Today that menu item only shows when `!task.parentId` (`task-context-menu-inner.component.html:312`), so the condition changes. On a subtask the item shows no key hint, because `A` adds a sibling there. "Indent" and "Outdent" items cover restructuring.
 
 ### 7.3 Drag and drop
@@ -275,10 +275,10 @@ Indent and outdent through the context menu. No new gestures.
 
 | Area | What changes | Size | Phase |
 |---|---|---|---|
-| Model, helpers | optional field; candidate-link rule, `getNestTarget`, `groupNestedSubTasks`, `nestedChildrenOf` in `src/app/util/` with structural types (lint: `util/` can't import `features/`) | S | 1a |
+| Model, helpers | optional field; candidate-link rule, `getNestTarget`, `filterOutNestedRows`, `nestedChildrenOf` in `src/app/util/` with structural types (lint: `util/` can't import `features/`) | S | 1a |
 | Sync snapshot field lists | add the field to `OPTIONAL_TASK_FIELDS` and to the after-v19.2 exclusion set, as for `wontDoOn` (`time-preserving-task-snapshot.util.ts`); not in the plain-field conflict overlay (`fold-sync-time-spent.util.ts`), like `wontDoOn`. Decided in 1b part 2: it stays out. An integration test runs an indent and an outdent concurrent with tracking on another device, in both upload orders, and the link survives. Over 150 nest-mix fuzz seeds, every signature on the link also shows with a rename or notes edit instead (sync fuzz README), so the overlay would fix nothing nesting-specific (sync rule 15) | S | 1a |
 | Plugin and REST writes | reject the field in plugin updates (`REJECTED_UPDATE_FIELDS`, like `wontDoOn`); REST input drops it, since it isn't in `ALLOWED_TASK_FIELDS` (also like `wontDoOn`) | S | 1a |
-| Selectors | memoized nested-children map; `hasNestedChildren` flag; display totals for middle tasks; display parent for G | S–M | 1a |
+| Selectors | memoized nested-children map; display totals for middle tasks; display parent for G | S–M | 1a |
 | "Is a parent" checks | grep and decide each site (§7.1) | M | 1a |
 | Task list, task component | grouped rendering; canonical and display inputs kept apart; parent look for a middle task; depth-aware add; nested-list drag isolation | M | 1a |
 | Today and tag lists, search, hide done | display-only nesting rule; totals count each task once; G shows M's title; a done M with open nested children stays visible | S | 1a |
@@ -447,80 +447,7 @@ New code for the max-depth check goes into a new small service, because `task.se
 
 ## 15. Review log
 
-**Round 1** (on revisions 1–2: a fresh-context sub-agent and Codex).
-
-Sub-agent:
-
-1. Archive restore loses level 3. Fixed by shaping in revision 2; can't happen since revision 3 (the stored tree is two levels).
-2. Tag delete removes direct children only. Same as 1.
-3. `Ctrl+Shift+←/→` conflicts with the planner. Fixed: a different default (§7.2).
-4. Wrong compatibility harness. Fixed: §10 uses the `@supersync released` pattern.
-5. Play on a top-level task on an old device puts time on a middle task. No time is lost (§6.3).
-6. Archive on an old device leaves lonely level-3 tasks. Can't happen since revision 3.
-7. Multi-op flows and `moveSubTask` denormalized writes. Revision 4 has no multi-op flows.
-8. More write sites that use the direct parent. Listed in §6.4.
-9. Phasing gaps. No depth switch; the read path lands first; each write flow starts with an E2E.
-10. A notice can't reach old devices. Dropped.
-
-Not taken: "v1 without indent and outdent". Keyboard-first is principle 4, and indenting is how most outliners create level 3.
-
-Codex:
-
-1. Archive and trash restore can permanently delete level 3. Can't happen since revision 3.
-2. Concurrent archive vs adding a child. Already happens with two levels; not made worse.
-3. Flattened delete payloads corrupt undo and conflict snapshots. Can't happen: no shaping; display objects never reach a dispatcher (§6.5).
-4. Project moves are order-dependent under concurrent adds. Can't happen: G is a stored subtask of R.
-5. Bulk-conflict exemptions keep half a subtree. Can't happen.
-6. `UnsupportedMultiEntityConflictError` stays reachable. No new crossing; the existing `updateTasks` stop is recorded (§6.6).
-7. v18.0.0 convert and undo are incompatible. The shortcuts don't use conversion (§7.2); undo is unchanged.
-8. Tag and plugin deletion can't use the proposed enrichment. Can't happen.
-9. Indenting under a timed task erases its time. Can't happen: indent writes only the field, and v1 has no promotion.
-10. Today write rules. Kept on the stored parent; nesting is display-only; Today E2E kept.
-11. Tracking only leaves needs more than a service change. Deferred to Phase 2 (§6.5).
-12. Archive compression and partitioning invariants. Compression drops the field together with the subtask, as today (§5).
-13. Recursive repeat cleanup can delete grandchildren. Not made worse (§8.3).
-14. Existing unsafe drag paths. Nested lists are isolated (§7.3).
-15. Gaps in the inventory. Added to §8.
-16. The bulk-delete entity cap. Already exists; not made worse.
-17. The release gate doesn't prove compatibility. §9 and §10 add a released-client matrix and fuzz intents.
-
-Scope recommendation ("keep the levels stored as siblings and derive the deeper display"): adopted as revision 3.
-
-**Round 2** (on revision 3).
-
-Sub-agent:
-
-1. The undo meta-reducer keeps one delete in a single slot. Fixed in revision 3 with a grouped slot; moot in revision 4 (no group delete in v1).
-2. Many "is a parent" checks, plus start sites that dispatch `setCurrentTask` directly. Fixed: one `hasNestedChildren` flag (§7.1); the start resolver moves to Phase 2.
-3. `parentTitle` shows R, not M, in Today. Fixed: Phase 1a shows the immediate parent (§7.1).
-4. Unbound shortcuts miss principle 4; the context-menu key hint would be wrong on a subtask. Fixed: default `Alt+Shift+←/→`, no hint on subtasks (§7.2).
-5. M's own time and estimate. Fixed (§6.5).
-6. A top-level task dropped onto a nested list becomes a stored level 3. Fixed, widened by Codex 9 (§7.3).
-7. A missing conflict case and stale links after a move. Fixed (§6.3, §6.6).
-8. Indent target was ambiguous. Fixed (§6.2).
-9. Collapse wording. Fixed: `updateTaskUi` (§7.1).
-10. Done semantics. Fixed (§6.5).
-11. Scope cuts. Taken, and revision 4 cuts further.
-12. Consistency (Goal 4, settings count, §8 rows, release matrix). Fixed.
-
-Codex (recommended blocking revision 3 as written and shipping a smaller v1; each finding checked in code unless noted):
-
-1. Promoting M erases its own time. Confirmed (`moveSubTask` recomputes the new parent from its children). Fixed: no promotion with a group in v1 (§6.2).
-2. A lost promotion rebuilds a stored third level. Confirmed (`moveSubTask` checks only existence and cycles). Fixed: no dependent op sequences in v1.
-3. Timed add-subtask vs delete-last-subtask diverges. Confirmed in code (`addSubTask` copies the parent's time to a first subtask); pre-existing with two levels. Not fixed here: reproduced in Phase 1b, own issue if real (§6.6).
-4. Conversion is unsupported before v18.9.0. Confirmed. Fixed: the shortcuts act only between levels 2 and 3 (§7.2).
-5. Grouped undo leaves stale parent totals. Confirmed (`restoreDeletedTask` doesn't recompute). Moot in v1; recorded as pre-existing for any subtask undo (§6.6).
-6. A nesting edit vs a remote `updateTasks` reaches the stop. Confirmed; pre-existing for any single-task edit. An integration test pins equal behavior (§6.6).
-7. The snapshot field lists must include the field. Confirmed. Added to Phase 1a (§8).
-8. Conflict outcomes were stated too categorically. Fixed: §6.3 states that outcomes depend on the winner and version, and no v1 action deletes or moves by link. (Not checked line by line.)
-9. The drag guard targeted the wrong path. Confirmed (subtask-to-subtask drops re-parent to the list's model id). Fixed: isolation in both directions, reorders map to R (§7.3).
-10. Display objects reach dispatchers. Accepted as a design rule with payload tests (§6.5). (Not checked line by line.)
-11. Repeat inheritance copies sub-subtasks. Confirmed. Fixed wording and tests (§8.3).
-12. Derivation and order were imprecise. Fixed: non-recursive candidate link; outdent returns G to its stored place (§5).
-13. More UI paths. Hide done (confirmed), navigation, move up/down, detail panel add and the selector cache added to §7; tracking presence and REST start are moot without the play redirect.
-14. The release gate doesn't exist yet. Confirmed for the fetch pins. Added as a Phase 1b PR (§8, §9).
-
-Field audit: duplicate copies omit the field (confirmed; wording fixed in §5); archive compression drops it with the subtask (§5); plugin updates accept it (confirmed; rejected in Phase 1a).
+A fresh-context sub-agent and Codex each reviewed revisions 1–2 and revision 3. Their findings led to revision 3 (the stored tree stays two levels) and revision 4 (one op per action); the top of this plan says why. Both full lists, with the outcome of each finding, are in PR #12576's commits.
 
 ## Sources
 
