@@ -123,12 +123,19 @@ Wait for every tag workflow to reach a terminal state. At minimum verify:
 
 - the draft release body contains the intended notes;
 - the expected Linux, macOS, signed Windows, Android, and Snap assets are present,
-  including `superProductivity-universal.dmg` and `latest-mac.yml`;
+  including `superProductivity-{arm64,x64,universal}.dmg`, matching `.zip` archives,
+  and `latest-mac.yml` advertising the ZIP payloads;
 - Windows signatures passed verification;
 - the Android final build reached the Play `internal` track;
 - Apple upload/submission has the expected final-versus-pre-release behavior; and
 - the Microsoft Store artifact and `WinStoreReleaseNotes` artifact exist if that
   channel is being updated.
+
+macOS ZIPs contain the signed/notarized application used by Squirrel.Mac;
+DMGs remain the manual-install downloads. Both targets cover ARM64, x64 and
+universal builds. Keep the existing DMG filenames and verify the ZIP hashes
+against the final archives referenced by `latest-mac.yml`. Adding these assets
+does not itself enable in-app updating in the application.
 
 Do not publish around a red required workflow. Diagnose or deliberately remove the
 affected channel from the release scope first.
