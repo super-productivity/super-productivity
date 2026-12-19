@@ -27,6 +27,23 @@
       <mat-icon>edit</mat-icon>
       {{ T.G.EDIT | translate }}
     </button>
+    @if (moveToProjectList().length > 0) {
+      <button
+        #projectMenuTrigger="matMenuTrigger"
+        mat-menu-item
+        [matMenuTriggerFor]="projectMenu"
+        [menuTouchFix]="projectMenuTrigger"
+        (menuOpened)="projectMenu.focusFirstItem('program')"
+      >
+        <mat-icon>forward</mat-icon>
+        {{
+          (repeatCfg().projectId
+            ? T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT
+            : T.F.TASK.CMP.ADD_TO_PROJECT
+          ) | translate
+        }}
+      </button>
+    }
     @if (isPausedToday()) {
       <button
         mat-menu-item
@@ -51,6 +68,26 @@
       <mat-icon class="color-warn-i">delete_forever</mat-icon>
       {{ T.G.DELETE | translate }}
     </button>
+  </ng-template>
+</mat-menu>
+
+<mat-menu #projectMenu="matMenu">
+  <ng-template matMenuContent>
+    @for (project of moveToProjectList(); track project.id) {
+      <button
+        mat-menu-item
+        menuTouchFix
+        (click)="moveToProject(project.id)"
+      >
+        <select-option-row
+          [title]="project.title"
+          [icon]="project.icon"
+          [defaultIcon]="DEFAULT_PROJECT_ICON"
+          [color]="project.theme?.primary"
+          [folderPath]="projectFolderMap().get(project.id)"
+        ></select-option-row>
+      </button>
+    }
   </ng-template>
 </mat-menu>
 
