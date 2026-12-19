@@ -1154,7 +1154,6 @@
       "INCLUDE_COMPLETED": "完了済み・アーカイブ済みのタスクを含める",
       "INFO": "リストアイコンをクリックして、アーカイブされたタスクを検索します",
       "NO_RESULTS": "検索に一致するタスクが見つかりませんでした",
-      "NO_RESULTS_COMPLETED_HIDDEN": "検索に一致するのは完了済みまたはアーカイブ済みのタスクのみです。それらを含めるには上記のオプションにチェックを入れてください。",
       "PLACEHOLDER": "タスクまたはタスクの説明を検索する"
     },
     "SIMPLE_COUNTER": {
@@ -2399,7 +2398,7 @@
         "WEEKDAY": "曜日",
         "WEEKDAY_REQUIRED": "曜日を1つ以上選択してください"
       },
-      "PREVIEW_HINT": "繰り返しタスクのプレビューです。移動はできません。この日だけを移動するには、クリックして「別のタスクとして分離」を選択してください。",
+      "PREVIEW_HINT": "繰り返しタスクのプレビューです。移動はできません。この日だけを移動するには、クリックして「（日付）の別タスク」を選択してください。",
       "SNACK_REPEAT_DIALOG_FAIL": "繰り返し設定ダイアログを開けませんでした。タスクメニューから設定できます。"
     },
     "TASK_VIEW": {
@@ -3389,15 +3388,15 @@
     "WEEK": "週間"
   },
   "PLAINSPACE": {
-    "ADD_UNASSIGNED_TASK": "担当者なしのタスクを追加",
+    "ADD_UNASSIGNED_TASK": "未割り当てのタスクを追加",
     "CLAIM": "引き受ける",
     "CLAIM_FAILED": "このタスクを引き受けられませんでした。直前に他のユーザーが引き受けたか、オフラインの可能性があります。",
-    "CLAIM_ALREADY_TAKEN": "このタスクはすでに他の人が担当しています。",
-    "CLAIM_IMPORT_FAILED": "タスクはPlainspaceで担当になりましたが、Super Productivityがあなたのリストに追加できませんでした。",
+    "CLAIM_ALREADY_TAKEN": "このタスクはすでに他の人が引き受けています。",
+    "CLAIM_IMPORT_FAILED": "タスクはPlainspaceで引き受けられましたが、Super Productivityがあなたのリストに追加できませんでした。",
     "CLAIM_POOL_TITLE": "引き受け可能なタスク",
-    "CLAIM_REQUEST_FAILED": "このタスクを担当できませんでした。接続を確認してもう一度お試しください。",
+    "CLAIM_REQUEST_FAILED": "このタスクを引き受けられませんでした。接続を確認してもう一度お試しください。",
     "CLAIM_SUCCESS": "タスクを引き受け、リストに追加しました。",
-    "CLAIM_UNAVAILABLE": "このタスクはもう担当できません。",
+    "CLAIM_UNAVAILABLE": "このタスクはもう引き受けられません。",
     "CONNECT": {
       "ALREADY_CONNECTED": "{{email}} には、別のアプリまたはデバイスで有効な Plainspace キーがすでにあります。",
       "BACK": "戻る",
@@ -3521,7 +3520,7 @@
     "TEAM_SAVE_FAILED": "このタスクをPlainspaceに保存できませんでした。再試行する前に共有リストを確認してください。",
     "TEAM_TASKS": "Plainspaceのタスク",
     "TEAM_UNAVAILABLE": "現在、チームへの割り当ては利用できません。",
-    "UNASSIGNED": "担当者なし"
+    "UNASSIGNED": "未割り当て"
   },
   "PLUGINS": {
     "ACTION_TYPE_NOT_ALLOWED": "アクションタイプ「{{type}}」は許可されていません",
