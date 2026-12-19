@@ -52,6 +52,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     priorityIconPreset: 'chevrons',
   },
   misc: {
+    taskCardOpacity: 65,
     isConfirmBeforeExit: false,
     isConfirmBeforeExitWithoutFinishDay: true,
     isMinimizeToTray: false,

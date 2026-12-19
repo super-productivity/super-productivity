@@ -2889,6 +2889,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "Flytter handlingsknappene i toppteksten til en loddrett stripe langs høyre kant av vinduet. Bare skrivebordsappen.",
       "START_OF_NEXT_DAY": "Starttidspunkt neste dag",
       "START_OF_NEXT_DAY_HINT": "fra når (i timer) du ønsker å telle neste dag har startet. standard er midnatt, som er 0.",
+      "TASK_CARD_OPACITY": "Opasitet for oppgavekortet",
       "THEME": "Tema",
       "THEME_EXPERIMENTAL": "Tema (eksperimentell)",
       "THEME_INSTALL_BUTTON": "Installer tema …",

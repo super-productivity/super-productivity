@@ -64,6 +64,7 @@ export type MiscConfig = Readonly<{
   backgroundImageLight?: string | null;
   backgroundOverlayOpacity?: number;
   backgroundImageBlur?: number;
+  taskCardOpacity?: number;
 
   // @todo: remove deprecated items in future major releases, after giving users time to migrate
   isConfirmBeforeTaskDelete?: boolean; // Deprecated

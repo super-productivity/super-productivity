@@ -2889,6 +2889,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "Üst bilgi eylem düğmelerini pencerenin sağ kenarındaki dikey bir şeride taşır. Yalnızca masaüstü.",
       "START_OF_NEXT_DAY": "Ertesi günün başlama saati",
       "START_OF_NEXT_DAY_HINT": "Ertesi günün başladığı saati saymak istediğiniz andan itibaren (saat cinsinden). Varsayılan gece yarısıdır, yani 0'dır.",
+      "TASK_CARD_OPACITY": "Görev kartı opaklığı",
       "THEME": "Tema",
       "THEME_EXPERIMENTAL": "Tema (Deneysel)",
       "THEME_INSTALL_BUTTON": "Tema yükle…",

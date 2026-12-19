@@ -10,13 +10,16 @@
   text-align: left;
 }
 
-.radio-group,
+.evaluation-card,
 reflection-note {
   padding: 12px;
   border-radius: var(--eval-border-radius);
-  // Flat cards: hairline border instead of a resting shadow (matches daily-summary).
-  border: 1px solid var(--extra-border-color);
-  background-color: var(--card-bg);
+  background-color: var(--task-opacity-surface);
+  backdrop-filter: var(--task-opacity-surface-backdrop-filter);
+  box-shadow: var(--whiteframe-shadow-1dp);
+  transition:
+    background-color var(--transition-duration-s) ease,
+    backdrop-filter var(--transition-duration-s) ease;
 }
 
 reflection-note {
@@ -29,7 +32,7 @@ reflection-note {
   }
 }
 
-.radio-group {
+.evaluation-card {
   padding: 12px;
 
   > label {
@@ -37,17 +40,5 @@ reflection-note {
     margin-bottom: var(--s);
     text-align: left;
     font-weight: 500;
-  }
-
-  mat-radio-group {
-    display: flex;
-    gap: var(--s);
-  }
-
-  .hint {
-    text-align: left;
-    margin-top: var(--s);
-    font-size: 0.75em;
-    opacity: 0.6;
   }
 }

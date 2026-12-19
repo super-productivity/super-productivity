@@ -2889,6 +2889,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "Sposta i pulsanti delle azioni dell'intestazione in una striscia verticale sul bordo destro della finestra. Solo desktop.",
       "START_OF_NEXT_DAY": "Ora di inizio del prossimo giorno",
       "START_OF_NEXT_DAY_HINT": "da quando (in ora) vuoi contare che il prossimo giorno è iniziato. Il predefinito è mezzanotte cioè 0.",
+      "TASK_CARD_OPACITY": "Opacità della scheda attività",
       "THEME": "Tema",
       "THEME_EXPERIMENTAL": "Tema (sperimentale)",
       "THEME_INSTALL_BUTTON": "Installa tema…",

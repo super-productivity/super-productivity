@@ -333,17 +333,21 @@
                   | translate: { done: sp.done, total: sp.total })
                 : null
             "
-            class="toggle-sub-tasks-btn ico-btn mat-elevation-z2"
-            color=""
-            mat-mini-fab
+            class="toggle-sub-tasks-btn"
+            type="button"
           >
             @if (t._hideSubTasksMode === ShowSubTasksMode.HideAll) {
               <mat-icon>add</mat-icon>
-              @if (sp) {
-                <div class="progress-badge sub-task-progress-badge">
-                  {{ sp.done }}/{{ sp.total }}
-                </div>
-              }
+              <span class="merged-subtasks-text">
+                @if (sp) {
+                  {{
+                    T.F.TASK.CMP.SUB_TASK_PROGRESS
+                      | translate: { done: sp.done, total: sp.total }
+                  }}
+                } @else {
+                  {{ t.subTasks.length }}
+                }
+              </span>
             } @else {
               <mat-icon
                 [class.isHideDoneTasks]="
@@ -353,6 +357,7 @@
               </mat-icon>
             }
           </button>
+
           <task-list
             [@expandInOnly]
             [isHideAll]="!!t._hideSubTasksMode"

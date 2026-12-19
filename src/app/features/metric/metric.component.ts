@@ -100,7 +100,7 @@ export class MetricComponent {
       },
     },
   };
-  // Fixed 0-4 axis so the 1-4 impact and 1-3 energy ratings read on the same scale.
+  // Fixed 0-5 axis so the impact and energy ratings read on the same scale.
   evaluationChartOptions: ChartConfiguration<
     'line',
     (number | undefined)[],
@@ -110,7 +110,7 @@ export class MetricComponent {
     scales: {
       y: {
         min: 0,
-        max: 4,
+        max: 5,
         ticks: {
           stepSize: 1,
         },

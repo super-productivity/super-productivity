@@ -2887,6 +2887,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "헤더 동작 버튼을 창 오른쪽 가장자리의 세로 표시줄로 이동합니다. 데스크톱 전용.",
       "START_OF_NEXT_DAY": "다음 날 시작 시간",
       "START_OF_NEXT_DAY_HINT": "하루가 시작되는 시간입니다(형식: HH:mm, 예: 02:30).",
+      "TASK_CARD_OPACITY": "작업 카드 불투명도",
       "THEME": "테마",
       "THEME_EXPERIMENTAL": "테마 (실험적)",
       "THEME_INSTALL_BUTTON": "테마 설치…",

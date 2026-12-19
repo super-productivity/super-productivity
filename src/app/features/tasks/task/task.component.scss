@@ -3,6 +3,9 @@
 @use './task-base';
 @use './task-controls';
 
+// ==========================================
+// 1. 拖曳狀態 (Drag & Drop)
+// ==========================================
 :host.isDragReady:not(.cdk-drag-placeholder) {
   background: var(--bg-lighter);
   box-shadow: var(--whiteframe-shadow-8dp);
@@ -12,5 +15,122 @@
 
   .box {
     box-shadow: none;
+  }
+}
+
+// ==========================================
+// 2. 任務卡片主容器與內層結構
+// ==========================================
+:host {
+  // 最外層任務卡片：統一動態透明度、毛玻璃與圓角
+  .box {
+    background-color: var(--task-opacity-surface) !important;
+    backdrop-filter: var(--task-opacity-surface-backdrop-filter);
+    border-radius: 10px !important;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    margin-bottom: 8px;
+    overflow: visible !important;
+    transition:
+      background-color 0.15s ease,
+      backdrop-filter 0.15s ease;
+  }
+
+  // 第一行標題列：清除重複底色與邊框，並解除固定高度以完整容納標籤
+  .first-line {
+    background-color: transparent !important;
+    backdrop-filter: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    height: auto !important;
+    min-height: 36px;
+    padding-bottom: 8px !important;
+  }
+
+  // 標籤列 (如 Inbox)：增加底部間距避免貼邊裁切
+  tag-list,
+  .tags {
+    display: flex;
+    align-items: center;
+    margin-bottom: 0 !important;
+    padding-bottom: 0 !important;
+  }
+
+  // ==========================================
+  // 3. 子任務展開按鈕 (+ 子任務：已完成 0/2)
+  // ==========================================
+  // 使用雙重類別覆蓋 task-base 內建方框樣式
+  .toggle-sub-tasks-btn.toggle-sub-tasks-btn {
+    background: transparent !important;
+    box-shadow: none !important;
+    border: none !important;
+    outline: none !important;
+    cursor: pointer;
+    width: auto !important;
+    min-width: 0 !important;
+    height: 24px !important;
+    min-height: 0 !important;
+    position: relative !important;
+    left: auto !important;
+    top: auto !important;
+    transform: none !important;
+    margin: 0 0 var(--s-half) 0 !important;
+    padding: 2px 6px !important;
+    border-radius: 6px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    color: var(--text-color-muted, #94a3b8) !important;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+
+    &::before,
+    &::after {
+      display: none !important;
+    }
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.08) !important;
+      color: var(--text-color, #f1f5f9) !important;
+    }
+
+    mat-icon {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      font-size: 16px !important;
+      width: 16px !important;
+      height: 16px !important;
+      line-height: 16px !important;
+    }
+
+    .merged-subtasks-text {
+      white-space: nowrap;
+      font-size: 12px;
+      line-height: 1;
+    }
+  }
+
+  // ==========================================
+  // 4. 展開後的子任務清單
+  // ==========================================
+  .sub-tasks {
+    margin-bottom: var(--s-quarter);
+
+    // 隱藏原本正中央的「v + 2 subtasks」橫幅
+    task-list ::ng-deep .done-task-box {
+      display: none !important;
+    }
+
+    // 清除子任務外框重疊底色，僅保留極淡的頂部分隔線
+    .box {
+      background-color: transparent !important;
+      backdrop-filter: none !important;
+      border: none !important;
+      border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      margin-bottom: 0 !important;
+    }
   }
 }

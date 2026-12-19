@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { FormlyFieldConfig, FormlyFormOptions, FormlyModule } from '@ngx-formly/core';
 import { FormsModule, ReactiveFormsModule, UntypedFormGroup } from '@angular/forms';
+import { MAT_SELECT_CONFIG } from '@angular/material/select';
 import { GlobalConfigFormSectionKey } from '../global-config.model';
 import { ProjectCfgFormKey } from '../../project/project.model';
 import { T } from '../../../t.const';
@@ -21,6 +22,12 @@ import { isShallowEqual } from '../../../util/is-shallow-equal';
   templateUrl: './config-form.component.html',
   styleUrls: ['./config-form.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [
+    {
+      provide: MAT_SELECT_CONFIG,
+      useValue: { canSelectNullableOptions: true },
+    },
+  ],
   imports: [FormsModule, ReactiveFormsModule, FormlyModule],
 })
 export class ConfigFormComponent {

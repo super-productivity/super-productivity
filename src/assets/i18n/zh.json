@@ -2895,6 +2895,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "将页眉操作按钮移到窗口右侧的垂直栏中。仅限桌面版。",
       "START_OF_NEXT_DAY": "下一天的开始时间",
       "START_OF_NEXT_DAY_HINT": "从何时（小时）开始计算下一天已经开始。默认是午夜，即 0。",
+      "TASK_CARD_OPACITY": "任务卡片透明度",
       "THEME": "主题",
       "THEME_EXPERIMENTAL": "主题（实验性）",
       "THEME_INSTALL_BUTTON": "安装主题…",

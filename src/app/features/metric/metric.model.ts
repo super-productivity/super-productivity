@@ -7,6 +7,9 @@ export interface ReflectionEntry {
   created: number;
 }
 
+export type ImpactOfWorkRating = 0 | 1 | 2 | 3 | 4 | 5;
+export type EnergyCheckinRating = 1 | 2 | 3;
+
 export interface MetricCopy {
   // string date of day
   id: string;
@@ -19,8 +22,8 @@ export interface MetricCopy {
   reflections?: ReflectionEntry[];
 
   // Daily evaluation ratings
-  impactOfWork?: number | null; // 1-4 scale
-  energyCheckin?: number | null; // 1-3 scale (simple: 1=exhausted, 2=ok, 3=good)
+  impactOfWork?: ImpactOfWorkRating | null; // 0 clears; 1-5 are ratings
+  energyCheckin?: EnergyCheckinRating | null; // 1=exhausted, 2=ok, 3=good
 
   // TODO remove
   totalWorkMinutes?: number | null; // Total work time in minutes
