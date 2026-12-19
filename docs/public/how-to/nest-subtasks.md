@@ -51,7 +51,7 @@ Nested subtasks belong to the main task, so an action on the subtask above them 
 - **Tracking time** on it tracks that subtask only.
   Its row shows its own time plus the time of its nested subtasks.
   Its details keep its own time and estimate editable.
-- **Finishing** its nested subtasks does not finish it.
+- **Finishing** it leaves its nested subtasks open, and finishing them does not finish it.
 
 Nesting is not copied when you duplicate the main task or when a repeating task creates its next instance.
 The copies are ordinary subtasks.
@@ -70,6 +70,9 @@ The toggle button on the row that holds the group hides and shows it.
 Each group has its own button: hiding finished subtasks on the main task leaves finished ones in a nested group visible.
 
 In a board or view that lists subtasks without their main task, each one has its own row or card.
+
+A filter on Today or on a tag checks the subtask above, not the nested ones shown under it.
+If the filter hides that subtask, its nested subtasks are hidden too, even those that match.
 
 ## Related
 
