@@ -1,6 +1,18 @@
+import type { Store } from '@ngrx/store';
 import type { Page } from '@playwright/test';
+import type { RootState } from '../../../src/app/root-store/root-state';
 import { expect, test } from '../../fixtures/test.fixture';
 import { dropTaskDrag, startTaskDrag } from '../../utils/task-multi-drag';
+import { flushPendingWrites } from '../../utils/waits';
+
+const state = (page: Page): Promise<RootState> =>
+  page.evaluate(() => {
+    const store = (window as Window & { __e2eTestHelpers: { store: Store<RootState> } })
+      .__e2eTestHelpers.store;
+    let result: RootState | undefined;
+    store.subscribe((s) => (result = s)).unsubscribe();
+    return result!;
+  });
 
 // Regression test for #12245 / PR #12263: dragging a top-level task onto a
 // task that initially has no subtasks should convert it into a subtask.
@@ -47,15 +59,28 @@ test.describe('Drag task into empty subtask list (#12245)', () => {
 
     await disableAnimations(page);
 
+    const before = await state(page);
+    const parentId = Object.values(before.tasks.entities).find((t) =>
+      t?.title.endsWith('EmptyParent'),
+    )!.id;
+    const moverId = Object.values(before.tasks.entities).find((t) =>
+      t?.title.endsWith('DragMover'),
+    )!.id;
+
     await startTaskDrag(page, mover.locator('done-toggle').first());
 
-    const emptyDropTarget = parent.locator('.sub-tasks .task-list-inner').first();
-    await expect(emptyDropTarget).toBeVisible({ timeout: 5000 });
-    await dropTaskDrag(page, emptyDropTarget);
+    await dropTaskDrag(page, parent.locator('.inner-wrapper').first());
 
     await expect(subTasks.filter({ hasText: 'DragMover' })).toBeVisible({
       timeout: 5000,
     });
     await expect(subTasks).toHaveCount(1);
+
+    await flushPendingWrites(page);
+    await page.reload();
+    await workViewPage.waitForTaskList();
+    const after = await state(page);
+    expect(after.tasks.entities[moverId]?.parentId).toBe(parentId);
+    expect(after.tasks.entities[parentId]?.subTaskIds).toEqual([moverId]);
   });
 });
