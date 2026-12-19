@@ -44,6 +44,9 @@ const isPlainHeading = (lines, i) =>
 const mentionsOnlyOtherPlatforms = (line) =>
   !/\bwindows\b/i.test(line) && NON_WINDOWS_PATTERNS.some((re) => re.test(line));
 
+// GitHub appends this line; normally it goes with the Contributors section.
+const isChangelogLink = (line) => /^\W*full changelog\b/i.test(line);
+
 // GitHub handles mean nothing in the Store. A mixed heading such as "Sync and
 // Android" is kept, because its other bullets still concern Windows users.
 const isUnwantedHeading = (line) =>
@@ -59,7 +62,9 @@ const dropIrrelevantLines = (lines) => {
       inUnwantedSection = isUnwantedHeading(line);
       return !inUnwantedSection;
     }
-    return !inUnwantedSection && !mentionsOnlyOtherPlatforms(line);
+    return (
+      !inUnwantedSection && !isChangelogLink(line) && !mentionsOnlyOtherPlatforms(line)
+    );
   });
   return dropEmptyHeadings(kept);
 };

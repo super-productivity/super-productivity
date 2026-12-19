@@ -151,3 +151,10 @@ test('drops a section for a comma-and list of other platforms', () => {
 
   assert.equal(buildMsStoreReleaseNotes(markdown), 'Fixes\n\n• Faster start.');
 });
+
+test('drops the "Full Changelog" link when no Contributors section precedes it', () => {
+  const markdown =
+    '### Fixes\n\n- Faster start.\n\n**Full Changelog**: https://example.com/compare/v1...v2';
+
+  assert.equal(buildMsStoreReleaseNotes(markdown), 'Fixes\n\n• Faster start.');
+});

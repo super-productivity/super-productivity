@@ -138,6 +138,18 @@ const parseArgs = (argv) => {
 const toVersionPattern = (tag) =>
   new RegExp(`(?<![\\d.])v${tag.replace(/^v/, '').replace(/\./g, '\\.')}\\.0(?![\\d.])`);
 
+/**
+ * Removes query strings and fragments from URLs before logging: sign-in URLs
+ * carry account hints and tokens, and logs get pasted into chats and issues.
+ * @param {string} text
+ * @returns {string}
+ */
+const stripUrlQueries = (text) =>
+  text.replace(/(https?:\/\/[^\s"'?#]+)[?#][^\s"']*/g, '$1');
+
+const logError = (err) =>
+  console.error(stripUrlQueries(err instanceof Error ? err.message : String(err)));
+
 const isOverview = (url) => url.href.startsWith(OVERVIEW_URL);
 
 const openOverview = async (page) => {
@@ -241,7 +253,9 @@ const fillReleaseNotes = async (page, notes) => {
   // (seen 2026-12); nothing is typed yet, so one reload is safe.
   await field.waitFor().catch(async (err) => {
     console.log(
-      `No release notes field at ${page.url()}; reloading once. (${err.message})`,
+      stripUrlQueries(
+        `No release notes field at ${page.url()}; reloading once. (${err.message})`,
+      ),
     );
     await page.reload();
   });
@@ -299,6 +313,14 @@ const main = async () => {
     await uploadPackage(page, appxPath, toVersionPattern(tag));
     await fillReleaseNotes(page, notes);
     await finish(page, tag, { shouldSubmit, continuedDraft });
+  } catch (err) {
+    logError(err);
+    process.exitCode = 1;
+    // Partner Center shows the actual reason only on the page.
+    if (!page.isClosed()) {
+      console.error('The window stays open so you can check the page; close it to exit.');
+      await page.waitForEvent('close', { timeout: 0 });
+    }
   } finally {
     await context.close();
   }
@@ -306,9 +328,9 @@ const main = async () => {
 
 if (require.main === module) {
   main().catch((err) => {
-    console.error(err instanceof Error ? err.message : err);
+    logError(err);
     process.exit(1);
   });
 }
 
-module.exports = { parseArgs, pickLatestTag, toVersionPattern };
+module.exports = { parseArgs, pickLatestTag, toVersionPattern, stripUrlQueries };

@@ -1,7 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { parseArgs, pickLatestTag, toVersionPattern } = require('./ms-store-upload');
+const {
+  parseArgs,
+  pickLatestTag,
+  toVersionPattern,
+  stripUrlQueries,
+} = require('./ms-store-upload');
 
 test('normalises a tag without "v" and reads --submit', () => {
   assert.deepEqual(parseArgs(['20.4.0', '--submit']), {
@@ -33,4 +38,13 @@ test('picks the newest published release and refuses an unpublished draft', () =
   assert.equal(pickLatestTag([rc, published]), 'v20.3.2');
   assert.throws(() => pickLatestTag([draft, published]), /v20\.4\.0 is still a draft/);
   assert.throws(() => pickLatestTag([rc]), /No non-prerelease/);
+});
+
+test('stripUrlQueries hides sign-in parameters but keeps the page address', () => {
+  assert.equal(
+    stripUrlQueries(
+      'navigated to "https://login.example.com/authorize?login_hint=a@b.c&state=x" then https://example.com/done#code=1',
+    ),
+    'navigated to "https://login.example.com/authorize" then https://example.com/done',
+  );
 });
