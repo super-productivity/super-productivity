@@ -251,6 +251,13 @@ export class ShortcutService {
       });
     } else if (checkKeyCombo(ev, keys.goToFocusMode) && this.isFocusModeEnabled()) {
       this._store.dispatch(showFocusOverlay());
+    } else if (
+      checkKeyCombo(ev, keys.goToWorkView) &&
+      this._router.url.startsWith('/boards')
+    ) {
+      // A view is already a task list: focus its first task instead of
+      // jumping to the last open project (#12453).
+      document.querySelector<HTMLElement>('boards task, boards planner-task')?.focus();
     } else if (checkKeyCombo(ev, keys.goToWorkView)) {
       this._router.navigate(['/active/tasks']).then(() => {
         window.setTimeout(() => {
