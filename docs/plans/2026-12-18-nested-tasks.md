@@ -283,7 +283,7 @@ Indent and outdent through the context menu. No new gestures.
 | Task list, task component | grouped rendering; canonical and display inputs kept apart; parent look for a middle task; depth-aware add; nested-list drag isolation | M | 1a |
 | Today and tag lists, search, hide done | display-only nesting rule; totals count each task once; G shows M's title; a done M with open nested children stays visible | S | 1a |
 | Navigate to task | expand R, then M | S | 1a |
-| Release-gate tooling | pinned bundles for v20.3.2 and a pre-v18.9 build; matrix job; sync fuzz seeds real subtask families with nest and unnest intents and compares nesting, relationships, daily time, estimates and archive contents | M | 1b |
+| Release-gate tooling | pinned bundle for v20.4.0; matrix job (§10); sync fuzz seeds real subtask families with nest and unnest intents and compares nesting, relationships, daily time, estimates and archive contents | M | 1b |
 | Indent, outdent, add sub-subtask, move up/down | keyboard fields with a default binding, context menu, detail panel, displayed-neighbour reorder | M | 1b |
 | Group operations on M (move, promote, delete with one undo) | own design and review; the revision 3 op sequences are unsafe (§6.2) | M–L | 2 |
 | Play on M starts a nested child | one resolver at every start site (§6.5) | M | 2 |
@@ -368,8 +368,9 @@ Rough size for Phase 1: about 1.5k lines including tests and gate tooling, 3 PRs
   - "hide done" with a done M and an open G.
 - **SuperSync E2E, both conflict directions:** the §6.6 cases.
 - **Released-client E2E**, following the `@supersync released` suites (`supersync-views-released-client.spec.ts`, `supersync-wont-do-released-client.spec.ts`):
-  - Bundles are fetched by `scripts/fetch-released-client-assets.sh`, which today pins only v18.14.0, v19.0.1 and v19.1.0. Phase 1b adds the missing pins.
-  - Matrix: v20.3.2, v19.1.0 (the CI pin), v18.14.0 (before the bulk-delete fix in v18.22.0), and a build before v18.9.0, aiming for v18.0.0. The release gate in §9 uses this matrix.
+  - Bundles are fetched by `scripts/fetch-released-client-assets.sh`, which pins v18.14.0, v19.0.1, v19.1.0 and, since Phase 1b, v20.4.0.
+  - Matrix: v20.4.0, v19.1.0 (the CI pin) and v18.14.0 (before the bulk-delete fix in v18.22.0). The release gate in §9 uses this matrix.
+  - No build before v18.9.0, unlike first planned: v18.3.0 repairs a dataset written by the current build as soon as it joins, before any task is nested. The repair discards concurrent edits and raises the import-conflict dialog on the other devices, so such a build can't sync cleanly with the current app, nested or not. Its task reducers and validation were compared by reading only.
   - Op counts come from `getLocalOpLogSummary`. The old client acts through its own UI.
   - **Scenario 1:** a new device nests tasks, then the old device receives them. Expect: state valid, no REPAIR op, every task visible.
   - **Scenario 2:** the old device starts R, deletes M, moves M, and deletes, archives and restores R. Expect the results in §6.3 on both devices.
