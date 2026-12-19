@@ -379,5 +379,18 @@
       "downloadUrl": "https://github.com/abhilesh/sp-vikunja/releases/download/v0.2.1/vikunja-super-productivity-plugin-0.2.1.zip",
       "sha256": "28df872f8439954dfd1c78dd9e747eed9d2b3de460fbfc52a86e103849f7eca6"
     }
+  },
+  {
+    "name": "Central Mission",
+    "shortDescription": "Keeps one long-term mission in view in Super Productivity, with real subtasks and a minimal history.",
+    "url": "https://github.com/conradomr/central-mission",
+    "author": "Conrado Rosa",
+    "authorUrl": "https://github.com/conradomr",
+    "id": "central-mission",
+    "release": {
+      "version": "1.0.1",
+      "downloadUrl": "https://github.com/conradomr/central-mission/releases/download/v1.0.1/central-mission.zip",
+      "sha256": "a8b7b11de075d5df9fb5a4d49170c83236acd58cc1ef010154004a7a84d198b6"
+    }
   }
 ]
