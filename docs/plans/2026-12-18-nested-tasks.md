@@ -1,6 +1,6 @@
 # Nested tasks (three levels) — plan
 
-**Status:** Revision 4 (2026-12-18). Phase 1a (display only) and Phase 1b parts 1 (sync fuzz nest mix) and 2 (editing) built; part 3 and the release gate open.
+**Status:** Revision 4 (2026-12-18). Phase 1a (display only) and Phase 1b parts 1 (sync fuzz nest mix), 2 (editing) and 3 (Later today) built; the release gate is open.
 
 Revision 2 stored the third level physically (`parentId` three deep) and relied on payload shaping so released clients would apply every op correctly. The Codex review found data-loss paths that shaping cannot close: archive and trash restore drop level 3, undo snapshots are corrupted, and project moves diverge under concurrent adds (§15).
 
@@ -336,6 +336,7 @@ Sync PR rule: at most five open, so PRs are staged.
    - Before the first write (from the branch review): settle the clear value. The LWW recreate of a partial entity drops `null`, so a delete that crosses an outdent stores "not nested" two ways (`null` on one device, no field on the others); `''` would survive the recreate but changes the field's type. Point the sync fuzz `nestTask` and `unnestTask` intents at whatever the indent and outdent dispatch, if that differs from one `updateTask`.
 3. Tracked sub-subtask in "Later today" (found in the Phase 1a audit). The panel and the main list's tracked-task rules (`selectLaterTodayStructure`, `_filterFutureScheduledTasksForToday`) know only stored parents. When G is tracked and M is scheduled later today, M stays in the panel with G inside it, and stays hidden from the main list. A tracked stored subtask takes its parent out of the panel instead. Extend both rules by the nest link (tracked G takes M out; tracked M takes its nested children out). Related, untracked: with R not in Today, M scheduled later today and G due today, G shows twice (inside M in the panel and as its own main-list row), since neither fold sees M in the main list's scope.
    - Verify: an E2E with G tracked and M scheduled later today, R not in Today: G's row is in the main list, not the panel; and an E2E for the untracked case showing G once.
+   - Status (2026-12-19): built. `selectLaterTodayStructure` and `_filterFutureScheduledTasksForToday` follow the nest link of the tracked task, and the Today page groups the main list with the panel's rows in view, so G shows once. Both cases are E2E-tested in `later-today-nested-subtask.spec.ts`, and each test fails with its fix reverted.
 
 **Release gate** (before 1b part 2 merges):
 - The released-client E2E (§10) passes against every bundle in the matrix.

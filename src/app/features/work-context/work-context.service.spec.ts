@@ -308,10 +308,11 @@ describe('WorkContextService - undoneTasks$ filtering', () => {
     const filterTasks = (
       tasks: TaskWithSubTasks[],
       currentTaskId: string | null = null,
+      currentMiddleId: string | null = null,
     ): TaskWithSubTasks[] => {
       return (
         (service as any)
-          ._filterFutureScheduledTasksForToday(tasks, currentTaskId)
+          ._filterFutureScheduledTasksForToday(tasks, currentTaskId, currentMiddleId)
           // The observable filters out done tasks afterwards
           .filter((task: TaskWithSubTasks) => task && !task.isDone)
       );
@@ -396,6 +397,21 @@ describe('WorkContextService - undoneTasks$ filtering', () => {
 
       expect(filterTasks([parent], 'SUB').map((t) => t.id)).toEqual(['PARENT']);
       expect(filterTasks([parent], null)).toEqual([]);
+    });
+
+    it('should keep the middle task of the tracked sub-subtask even when it starts later today', () => {
+      const laterToday = new Date();
+      laterToday.setHours(14, 0, 0, 0);
+      const middle = createMockTask({
+        id: 'MIDDLE',
+        parentId: 'ROOT',
+        dueWithTime: laterToday.getTime(),
+      });
+
+      expect(filterTasks([middle], 'CHILD', 'MIDDLE').map((t) => t.id)).toEqual([
+        'MIDDLE',
+      ]);
+      expect(filterTasks([middle], 'CHILD', null)).toEqual([]);
     });
 
     it('should NOT filter out tasks scheduled for tomorrow', () => {
