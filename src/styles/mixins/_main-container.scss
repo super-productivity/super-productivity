@@ -1,3 +1,7 @@
+// `main-content` container width below which stacked icon+label page tabs wrap
+// onto 2-3 lines (shared by `_overwrite-material.scss` and `config-page.component.scss`).
+$page-tabs-wrap-below: 640px;
+
 @mixin smallMainContainer() {
   @container main-content (max-width: 499px) {
     @content;
