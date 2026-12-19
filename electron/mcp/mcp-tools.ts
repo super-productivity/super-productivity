@@ -6,6 +6,11 @@ import {
 } from '../shared-with-frontend/assistant-access.model';
 import { McpToolDefinition, McpToolResult } from './mcp-protocol';
 import {
+  ASSISTANT_UPDATE_PATH,
+  ASSISTANT_TASK_STATUSES,
+  isAssistantTaskUpdate,
+} from '../shared-with-frontend/assistant-task-update.model';
+import {
   DUE_DATE_PATTERN,
   DUE_TIME_PATTERN,
   ESTIMATE_MINUTES_MAX,
@@ -515,6 +520,78 @@ const createTask: ToolSpec = {
   },
 };
 
+const updateTask: ToolSpec = {
+  scope: 'tasks:update',
+  definition: {
+    name: 'update_task',
+    ...describeTool('Update task priority or status', {
+      readOnly: false,
+      destructive: true,
+      idempotent: true,
+      openWorld: true,
+    }),
+    description:
+      'Set the priority or status of an active task by id. Omitted fields stay unchanged. Use null to clear priority. Linked issues may also change through configured integrations.',
+    inputSchema: {
+      type: 'object',
+      required: ['id'],
+      additionalProperties: false,
+      properties: {
+        id: { type: 'string' },
+        priority: {
+          enum: [1, 2, 3, null],
+          description: '1 low, 2 medium, 3 high, or null to clear.',
+        },
+        status: { type: 'string', enum: [...ASSISTANT_TASK_STATUSES] },
+      },
+    },
+  },
+  run: async (args, _scopes, forward) => {
+    if (!isAssistantTaskUpdate(args))
+      return invalid('Expected id and at least one of priority or status.');
+    const unknownOutcome = (): McpToolResult =>
+      fail(
+        'OUTCOME_UNKNOWN',
+        'Check the task before retrying. Its final state could not be verified.',
+      );
+    let reply: RendererReply;
+    try {
+      reply = await forward({
+        method: 'POST',
+        path: ASSISTANT_UPDATE_PATH,
+        source: 'mcp',
+        body: args,
+        timeoutMs: ASSISTANT_CAPTURE_TIMEOUT_MS,
+      });
+    } catch {
+      return unknownOutcome();
+    }
+    if (!reply.body.ok) {
+      return reply.status === 404 || reply.status === 503
+        ? failFromRenderer(reply)
+        : unknownOutcome();
+    }
+    const result = reply.body.data;
+    if (!isRecord(result)) return unknownOutcome();
+    if (result.status === 'APP_BUSY') return fail('APP_BUSY', CAPTURE_MESSAGES.APP_BUSY);
+    if (result.status === 'PERSIST_DEGRADED')
+      return fail('PERSIST_DEGRADED', 'Super Productivity cannot save changes.');
+    if (result.status !== 'verified' || !isRecord(result.task)) return unknownOutcome();
+    const task = result.task;
+    if (
+      task.id !== args.id ||
+      (args.status !== undefined && args.status !== task.status) ||
+      (args.priority !== undefined && args.priority !== task.priority)
+    )
+      return unknownOutcome();
+    return ok({
+      id: args.id,
+      ...(args.status !== undefined && { status: task.status }),
+      ...(args.priority !== undefined && { priority: task.priority }),
+    });
+  },
+};
+
 // A tracking write may have run even when the renderer did not answer. The user should check
 const TRACKING_UNKNOWN =
   'Tracking may or may not have changed. Check the current task before retrying.';
@@ -646,6 +723,7 @@ const ALL_TOOLS: ToolSpec[] = [
   createTask,
   setCurrentTask,
   stopTracking,
+  updateTask,
 ];
 
 const isGranted = (tool: ToolSpec, scopes: readonly AssistantAccessScope[]): boolean =>
