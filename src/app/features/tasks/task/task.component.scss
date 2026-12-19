@@ -24,8 +24,8 @@
 :host {
   // 最外層任務卡片：統一動態透明度、毛玻璃與圓角
   .box {
-    background-color: rgba(18, 22, 28, var(--custom-task-opacity, 0.65)) !important;
-    backdrop-filter: blur(var(--custom-task-blur, 5px));
+    background-color: var(--task-opacity-surface) !important;
+    backdrop-filter: var(--task-opacity-surface-backdrop-filter);
     border-radius: 10px !important;
     border: 1px solid rgba(255, 255, 255, 0.08);
     margin-bottom: 8px;

@@ -166,6 +166,10 @@ describe('MetricComponent', () => {
         allTasksMetricsService,
       );
     });
+
+    it('sets the evaluation chart scale to include a five-star rating', () => {
+      expect(component.evaluationChartOptions?.scales?.['y']?.max).toBe(5);
+    });
   });
 
   // Drives the metrics service selection, the view title, and whether the

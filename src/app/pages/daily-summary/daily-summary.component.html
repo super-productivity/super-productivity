@@ -75,25 +75,33 @@
     }
 
     @if (isBreakTrackingSupport$ | async) {
+      @let breakNr = breakNr$ | async;
+      @let breakTime = breakTime$ | async;
       <div class="summary-point">
         <mat-icon>free_breakfast</mat-icon>
         <div class="summary-text">
           {{ T.PDS.BREAK_LABEL | translate }}
           <div class="summary-val">
-            <inline-input
-              (changed)="updateBreakNr($event)"
-              [type]="'text'"
-              [value]="breakNr$ | async"
-            >
-            </inline-input>
-            /
-            <inline-input
-              (changed)="updateBreakTime($event)"
-              [type]="'duration'"
-              [displayValue]="breakTime$ | async | msToClockString"
-              [value]="breakTime$ | async"
-            >
-            </inline-input>
+            @if (!breakNr && !breakTime) {
+              <span class="summary-no-records">{{
+                T.PDS.BREAKS_NO_RECORDS | translate
+              }}</span>
+            } @else {
+              <inline-input
+                (changed)="updateBreakNr($event)"
+                [type]="'text'"
+                [value]="breakNr"
+              >
+              </inline-input>
+              /
+              <inline-input
+                (changed)="updateBreakTime($event)"
+                [type]="'duration'"
+                [displayValue]="breakTime | msToClockString"
+                [value]="breakTime"
+              >
+              </inline-input>
+            }
           </div>
         </div>
       </div>
@@ -244,7 +252,7 @@
     (configService.evaluation$ | async)?.isHideEvaluationSheet ?? false;
   @let lastTabIndex =
     isForToday ? (isEvaluationHidden ? 1 : 2) : isEvaluationHidden ? 0 : 1;
-  @if (selectedTabIndex > 0 || selectedTabIndex < lastTabIndex) {
+  @if (!isForToday && (selectedTabIndex > 0 || selectedTabIndex < lastTabIndex)) {
     <div
       class="step-navigation"
       [class.only-next]="selectedTabIndex === 0"
@@ -278,19 +286,58 @@
   }
 
   <section class="daily-summary-actions">
-    <div class="bottom-buttons">
-      @if (isForToday) {
+    @if (isForToday) {
+      <div class="daily-summary-step-actions">
+        @if (selectedTabIndex > 0) {
+          <button
+            (click)="onTabIndexChange(selectedTabIndex - 1)"
+            mat-button
+          >
+            <mat-icon>arrow_back</mat-icon>
+            {{
+              (selectedTabIndex === 1 ? T.PDS.REVIEW_TASKS : T.PDS.EVALUATE_DAY)
+                | translate
+            }}
+          </button>
+        }
+        @if (selectedTabIndex < lastTabIndex) {
+          <button
+            (click)="onTabIndexChange(selectedTabIndex + 1)"
+            color="primary"
+            mat-flat-button
+          >
+            {{
+              (selectedTabIndex === 0 && !isEvaluationHidden
+                ? T.PDS.NEXT_EVALUATE
+                : T.PDS.NEXT_PLAN
+              ) | translate
+            }}
+            <mat-icon>arrow_forward</mat-icon>
+          </button>
+        } @else {
+          <button
+            (click)="finishDay()"
+            [matTooltip]="T.PDS.SAVE_AND_GO_HOME_TOOLTIP | translate"
+            color="primary"
+            mat-flat-button
+          >
+            <mat-icon>wb_sunny</mat-icon>
+            {{ (isFinishWeek ? T.PDS.FINISH_WEEK : T.PDS.SAVE_AND_GO_HOME) | translate }}
+          </button>
+        }
+      </div>
+      @if (selectedTabIndex < lastTabIndex) {
         <button
           (click)="finishDay()"
           [matTooltip]="T.PDS.SAVE_AND_GO_HOME_TOOLTIP | translate"
-          color="primary"
-          mat-flat-button
+          class="finish-early-link"
+          mat-button
         >
-          <mat-icon>wb_sunny</mat-icon>
-          {{ (isFinishWeek ? T.PDS.FINISH_WEEK : T.PDS.SAVE_AND_GO_HOME) | translate }}
+          {{ T.PDS.FINISH_EARLY | translate }}
         </button>
       }
-      @if (!isForToday) {
+    } @else {
+      <div class="bottom-buttons">
         <button
           (click)="finishDay()"
           color="primary"
@@ -299,7 +346,7 @@
           <mat-icon>wb_sunny</mat-icon>
           {{ T.PDS.CLEAR_ALL_CONTINUE | translate }}
         </button>
-      }
-    </div>
+      </div>
+    }
   </section>
 </div>

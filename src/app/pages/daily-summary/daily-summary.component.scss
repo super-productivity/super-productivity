@@ -1,7 +1,5 @@
 @use '../../../styles/_globals.scss' as *;
 
-$summary-point-inner-margin: var(--s);
-
 // The routed page is the scroll container. Reserve the scrollbar track so the
 // review tables rendering once the archive has loaded (around the end of the
 // route animation) can't narrow the page and re-wrap the centred headline.
@@ -75,10 +73,21 @@ $summary-point-inner-margin: var(--s);
 }
 
 .daily-summary-summary {
-  margin-bottom: var(--s3);
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--component-max-width);
+  margin: 0 auto var(--s3);
+  padding: var(--s2);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--s);
+  border: 1px solid var(--extra-border-color);
+  border-radius: var(--card-border-radius);
+  background: var(--task-opacity-surface);
+  backdrop-filter: var(--task-opacity-surface-backdrop-filter);
+  transition:
+    background-color var(--transition-duration-s) ease,
+    backdrop-filter var(--transition-duration-s) ease;
 
   // Dim the points, not the container: the route animation fades the container
   // in, and dimming it too would snap its opacity when that animation ends.
@@ -95,14 +104,20 @@ $summary-point-inner-margin: var(--s);
   }
 }
 
+@include mq(xs, max) {
+  .daily-summary-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: var(--s);
+    gap: var(--s-half);
+  }
+}
+
 .summary-point {
-  vertical-align: center;
-  display: inline-block;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   text-align: center;
-  margin: $summary-point-inner-margin;
-  //flex-grow: 1;
-  flex-basis: 160px;
+  min-width: 0;
   position: relative;
 
   .summary-val {
@@ -118,6 +133,12 @@ $summary-point-inner-margin: var(--s);
       justify-content: left;
       padding-left: var(--s-half);
     }
+  }
+
+  .summary-no-records {
+    padding: 0 !important;
+    color: var(--text-color-muted);
+    font-weight: normal;
   }
 
   inline-input {
@@ -177,9 +198,40 @@ $summary-point-inner-margin: var(--s);
 
 .daily-summary-actions {
   margin-top: var(--s3);
+  position: relative;
 
-  button {
+  .bottom-buttons button {
     margin: 0 var(--s-half);
+  }
+}
+
+.daily-summary-step-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--s);
+}
+
+.finish-early-link {
+  position: absolute;
+  inset-inline-end: var(--s2);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-color-muted);
+  font-size: var(--font-size-sm);
+}
+
+@include mq(xs, max) {
+  .daily-summary-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .finish-early-link {
+    position: static;
+    transform: none;
+    margin-top: var(--s-half);
   }
 }
 

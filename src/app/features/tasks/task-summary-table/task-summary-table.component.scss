@@ -4,8 +4,8 @@
 
 .summary-table {
   width: 100%;
-  background: rgba(18, 22, 28, var(--custom-task-opacity, 0.65));
-  backdrop-filter: blur(var(--custom-task-blur, 5px));
+  background: var(--task-opacity-surface);
+  backdrop-filter: var(--task-opacity-surface-backdrop-filter);
   transition:
     background-color var(--transition-duration-s) ease,
     backdrop-filter var(--transition-duration-s) ease;

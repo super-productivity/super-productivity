@@ -244,21 +244,22 @@ describe('Metric Selectors - Focus Sessions', () => {
 describe('Metric Selectors - Evaluation', () => {
   it('should chart impact and energy for rated days in date order', () => {
     const mockState: MetricState = {
-      ids: ['2024-01-03', '2024-01-01', '2024-01-02'],
+      ids: ['2024-01-04', '2024-01-03', '2024-01-01', '2024-01-02'],
       entities: {
         '2024-01-01': { id: '2024-01-01', impactOfWork: 3, energyCheckin: 2 },
         '2024-01-02': { id: '2024-01-02', focusSessions: [60000] },
         '2024-01-03': { id: '2024-01-03', impactOfWork: null, energyCheckin: 1 },
+        '2024-01-04': { id: '2024-01-04', impactOfWork: 5 },
       },
     };
 
     const chart = selectEvaluationLineChartData.projector(mockState);
 
-    expect(chart.labels).toEqual(['2024-01-01', '2024-01-03']);
-    expect(chart.datasets[0].label).toBe('Impact (1-4)');
-    expect(chart.datasets[0].data).toEqual([3, undefined]);
+    expect(chart.labels).toEqual(['2024-01-01', '2024-01-03', '2024-01-04']);
+    expect(chart.datasets[0].label).toBe('Impact (1-5)');
+    expect(chart.datasets[0].data).toEqual([3, undefined, 5]);
     expect(chart.datasets[1].label).toBe('Energy (1-3)');
-    expect(chart.datasets[1].data).toEqual([2, 1]);
+    expect(chart.datasets[1].data).toEqual([2, 1, undefined]);
   });
 
   it('should treat a cleared impact rating (0) as a gap', () => {

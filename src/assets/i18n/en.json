@@ -763,7 +763,15 @@
       },
       "EVAL_FORM": {
         "ENERGY_LEVEL": "How's your energy?",
+        "ENERGY_LEVEL_ENERGIZED": "Energized",
+        "ENERGY_LEVEL_EXHAUSTED": "Exhausted",
         "ENERGY_LEVEL_HINT": "😫 Exhausted – 😐 OK – 😊 Good",
+        "ENERGY_LEVEL_OK": "Okay",
+        "IMPACT_LEVEL_1": "No meaningful progress",
+        "IMPACT_LEVEL_2": "A little progress",
+        "IMPACT_LEVEL_3": "Steady progress",
+        "IMPACT_LEVEL_4": "Significant impact",
+        "IMPACT_LEVEL_5": "Exceptional impact",
         "IMPACT_OF_WORK": "How do you rate the impact of your work today?",
         "IMPACT_OF_WORK_HINT": "1: No meaningful progress – 4: Significant impact"
       },
@@ -3309,6 +3317,7 @@
       "OTHER": "{{count}} completed parent tasks have been archived"
     },
     "BREAK_LABEL": "Breaks (nr / time)",
+    "BREAKS_NO_RECORDS": "No records",
     "CELEBRATE": "Take a moment to <i>celebrate!</i>",
     "CLEAR_ALL_CONTINUE": "Clear all completed tasks and continue",
     "D_CONFIRM_APP_CLOSE": {
@@ -3320,8 +3329,11 @@
     "ESTIMATE_TOTAL": "Total estimate:",
     "EVALUATE_DAY": "Evaluate Day",
     "EXPORT_TASK_LIST": "Export Task List",
+    "FINISH_EARLY": "Finish early",
     "FINISH_WEEK": "Finish the week",
     "FOCUS_SUMMARY": "Focus Sessions",
+    "NEXT_EVALUATE": "Next: Evaluate today",
+    "NEXT_PLAN": "Next: Plan",
     "NO_TASKS": "There are no tasks for this day",
     "PLAN_TOMORROW": "Plan",
     "REVIEW_TASKS": "Review",
