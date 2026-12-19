@@ -721,3 +721,116 @@ describe('two-way sync writes', () => {
     ).rejects.toMatchObject({ status: 500 });
   });
 });
+
+// Sanitized client exports, with CRLF restored at runtime. Source:
+// https://github.com/OpenTodoApp/OpenTodo/tree/18c86460f4b29d5d50ff086f6ea5dd6f0ee2045f/internal/caldav/testdata
+describe('recurring VTODO client exports (#12230)', () => {
+  // thunderbird-158/occurrence-completed.ics
+  const thunderbird = `BEGIN:VCALENDAR
+PRODID:-//Mozilla.org/NONSGML Mozilla Calendar V1.1//EN
+VERSION:2.0
+BEGIN:VTODO
+CREATED:20261022T201329Z
+LAST-MODIFIED:20261022T201329Z
+DTSTAMP:20261022T201329Z
+UID:tb-daily
+SUMMARY:TB daily
+STATUS:NEEDS-ACTION
+RRULE:FREQ=DAILY
+DTSTART;VALUE=DATE:20261102
+DUE;VALUE=DATE:20261102
+X-MOZ-GENERATION:1
+END:VTODO
+BEGIN:VTODO
+CREATED:20261022T201329Z
+LAST-MODIFIED:20261022T201329Z
+DTSTAMP:20261022T201329Z
+UID:tb-daily
+SUMMARY:TB daily
+STATUS:COMPLETED
+RECURRENCE-ID;VALUE=DATE:20261102
+DTSTART;VALUE=DATE:20261102
+DUE;VALUE=DATE:20261102
+COMPLETED:20261022T201329Z
+X-MOZ-GENERATION:1
+PERCENT-COMPLETE:100
+SEQUENCE:1
+END:VTODO
+END:VCALENDAR
+`.replace(/\n/g, '\r\n');
+  // todoman-4.7/done-recurring-completed.ics and done-recurring-next.ics
+  const finished = `BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//OpenTodo//CalDAV//EN
+CALSCALE:GREGORIAN
+BEGIN:VTODO
+COMPLETED:20261022T201345Z
+CREATED:20261022T201344Z
+DTSTAMP:20261022T201344Z
+DUE;VALUE=DATE:20261102
+LAST-MODIFIED:20261022T201345Z
+PERCENT-COMPLETE:100
+SEQUENCE:2
+STATUS:COMPLETED
+SUMMARY:TM daily
+UID:tm-daily
+END:VTODO
+END:VCALENDAR
+`.replace(/\n/g, '\r\n');
+  const successor = `BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:nl.whynothugo.todoman
+BEGIN:VTODO
+CREATED:20261022T201344Z
+DTSTAMP:20261022T201344Z
+DUE;VALUE=DATE:20261103
+LAST-MODIFIED:20261022T201345Z
+RRULE:FREQ=DAILY
+SEQUENCE:2
+STATUS:NEEDS-ACTION
+SUMMARY:TM daily
+UID:tm-daily-next
+END:VTODO
+END:VCALENDAR
+`.replace(/\n/g, '\r\n');
+
+  const read = (data: string) =>
+    mod.mapTodo({ url: `${ORIGIN}${CAL}export.ics`, etag: '"e"', data });
+
+  it('keeps the Thunderbird master open when one occurrence is complete', () => {
+    const [, master, override] = thunderbird.split('BEGIN:VTODO');
+    expect(master).toContain('UID:tb-daily\r\n');
+    expect(override).toContain('UID:tb-daily\r\n');
+    expect(override).toContain('RECURRENCE-ID;VALUE=DATE:20261102');
+    expect(override).toContain('STATUS:COMPLETED');
+    expect(read(thunderbird)).toMatchObject({
+      id: 'tb-daily',
+      completed: false,
+      isRecurring: true,
+      dtstart: '2026-11-02',
+      due: '2026-11-02',
+    });
+  });
+
+  it('reads the completed todoman resource without a recurrence rule', () => {
+    const closed = read(finished);
+    expect(closed).toMatchObject({
+      id: 'tm-daily',
+      completed: true,
+      due: '2026-11-02',
+    });
+    expect(closed.isRecurring).toBeFalsy();
+  });
+
+  it('reads the next todoman day as a separate incomplete series', () => {
+    const open = read(successor);
+    expect(open.id).not.toBe(read(finished).id);
+    expect(open).toMatchObject({
+      id: 'tm-daily-next',
+      completed: false,
+      isRecurring: true,
+      due: '2026-11-03',
+    });
+    expect(open.dtstart).toBeUndefined();
+  });
+});
