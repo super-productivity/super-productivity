@@ -2152,7 +2152,6 @@
         "INPUT_TOO_LONG_VIA_APP_URI": "Task title or notes too long",
         "INDENT_DEPTH": "Tasks nest up to three levels",
         "INDENT_FIRST": "There is no subtask above to nest under",
-        "INDENT_TOP_LEVEL": "Only subtasks can be nested",
         "MOVED_TO_ARCHIVE": "Moved {{nr}} tasks to archive",
         "MOVED_TO_PROJECT": "Moved task \"{{taskTitle}}\" to project \"{{projectTitle}}\"",
         "NOT_FOUND_VIA_APP_URI": "No matching task found for \"{{title}}\"",

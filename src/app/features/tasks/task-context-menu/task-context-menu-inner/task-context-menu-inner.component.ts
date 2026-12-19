@@ -485,6 +485,11 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     // Focus the task element after context menu closes
     // Use setTimeout to ensure menu has fully closed and DOM is settled
     setTimeout(() => {
+      // Nesting re-renders the row and focuses the new one; the old row has the
+      // same id and stays in the DOM while it animates out.
+      if (document.activeElement?.id === 't-' + this.task.id) {
+        return;
+      }
       if (restoreFocusTo?.isConnected) {
         restoreFocusTo.focus({ preventScroll: true });
         return;
@@ -712,11 +717,11 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   }
 
   indentTask(): void {
-    this._nestedTaskService.indent(this.task.id);
+    this._nestedTaskService.indent(this.task.id, this.isInDetailPanel);
   }
 
   outdentTask(): void {
-    this._nestedTaskService.outdent(this.task.id);
+    this._nestedTaskService.outdent(this.task.id, this.isInDetailPanel);
   }
 
   async duplicate(): Promise<void> {

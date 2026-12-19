@@ -1,11 +1,10 @@
 import {
+  countDisplayRows,
   createNestIndexBuilder,
   filterOutNestedRows,
-  getDisplayChildren,
   getDisplayedMove,
   getIndentTarget,
   getNestTarget,
-  getStoredAnchorForDisplayedOrder,
   isHiddenAsDone,
   NestLinkTask,
   nestedChildrenOf,
@@ -216,48 +215,44 @@ describe('nested-task', () => {
     });
   });
 
-  describe('getStoredAnchorForDisplayedOrder', () => {
-    const anchor = getStoredAnchorForDisplayedOrder;
+  describe('countDisplayRows', () => {
+    const family = (done: string[]): Record<string, T & { isDone: boolean }> =>
+      Object.fromEntries(
+        [
+          { id: 'R', subTaskIds: ['M', 'G', 'X'] },
+          { id: 'M', parentId: 'R', subTaskIds: [] },
+          { id: 'G', parentId: 'R', nestedUnderId: 'M', subTaskIds: [] },
+          { id: 'X', parentId: 'R', subTaskIds: [] },
+        ].map((task) => [task.id, { ...task, isDone: done.includes(task.id) }]),
+      );
+    const count = (
+      id: string,
+      done: string[] = [],
+    ): ReturnType<typeof countDisplayRows> => {
+      const e = family(done);
+      return countDisplayRows(e[id], e);
+    };
 
-    it('puts a nested child before its new successor when siblings are scattered', () => {
-      // stored [G1, M, X, G2], nested group shows [G1, G2]; G2 dragged first.
-      expect(anchor('G2', ['G2', 'G1'], ['G1', 'M', 'X', 'G2'])).toBeNull();
-      // stored [M, X, G1, G2]: right before G1 is after X.
-      expect(anchor('G2', ['G2', 'G1'], ['M', 'X', 'G1', 'G2'])).toBe('X');
+    it('counts the rows of a top-level task without the nested ones', () => {
+      expect(count('R')).toEqual({ total: 2, hiddenAsDone: 0 });
+      expect(count('R', ['X'])).toEqual({ total: 2, hiddenAsDone: 1 });
     });
 
-    it('moves a task dropped last to the stored end', () => {
-      expect(anchor('G1', ['G2', 'G1'], ['M', 'G1', 'X', 'G2'])).toBe('G2');
-      expect(anchor('X', ['M', 'X'], ['X', 'M', 'G1'])).toBe('G1');
+    it('does not count a done nested child under an open middle task', () => {
+      expect(count('R', ['G'])).toEqual({ total: 2, hiddenAsDone: 0 });
     });
 
-    it('keeps level-2 order when nested children sit before their middle task', () => {
-      // stored [G2, M, X], level-2 rows [M, X]; X dragged above M.
-      expect(anchor('X', ['X', 'M'], ['G2', 'M', 'X'])).toBe('G2');
+    it('does not count a done middle task with an open nested child', () => {
+      expect(count('R', ['M'])).toEqual({ total: 2, hiddenAsDone: 0 });
+      expect(count('R', ['M', 'G'])).toEqual({ total: 2, hiddenAsDone: 1 });
     });
 
-    it('handles a task coming from another list (not in stored ids)', () => {
-      expect(anchor('N', ['M', 'N', 'X'], ['M', 'G', 'X'])).toBe('G');
-    });
-  });
-
-  describe('getDisplayChildren', () => {
-    const e = tree(
-      { id: 'R', subTaskIds: ['M', 'G'] },
-      { id: 'M', parentId: 'R', subTaskIds: [] },
-      { id: 'G', parentId: 'R', nestedUnderId: 'M', subTaskIds: [] },
-    );
-
-    it('returns stored subtasks of a top-level task', () => {
-      expect(getDisplayChildren(e['R'], e).map((t) => t.id)).toEqual(['M', 'G']);
+    it('counts the nested children of a middle task', () => {
+      expect(count('M', ['G'])).toEqual({ total: 1, hiddenAsDone: 1 });
     });
 
-    it('returns nested children of a middle task', () => {
-      expect(getDisplayChildren(e['M'], e).map((t) => t.id)).toEqual(['G']);
-    });
-
-    it('returns nothing for a leaf', () => {
-      expect(getDisplayChildren(e['G'], e)).toEqual([]);
+    it('counts nothing for a leaf', () => {
+      expect(count('G')).toEqual({ total: 0, hiddenAsDone: 0 });
     });
   });
 
@@ -283,81 +278,118 @@ describe('nested-task', () => {
   });
 
   describe('getIndentTarget', () => {
+    type DoableTask = T & { readonly isDone: boolean };
+    const doableTree = (
+      ...tasks: (T & { readonly isDone?: boolean })[]
+    ): Record<string, DoableTask> =>
+      Object.fromEntries(tasks.map((task) => [task.id, { isDone: false, ...task }]));
+
     it('nests a level-2 task under the level-2 row above it', () => {
-      const e = tree(
+      const e = doableTree(
         { id: 'R', subTaskIds: ['M', 'X'] },
         { id: 'M', parentId: 'R' },
         { id: 'X', parentId: 'R' },
       );
-      expect(getIndentTarget(e['X'], e)).toEqual({ targetId: 'M' });
+      expect(getIndentTarget(e['X'], e, false)).toEqual({ targetId: 'M' });
     });
 
     it('joins the group when the row above is a nested child', () => {
       // shows M > G, X: the row above X is G, so X joins M's group.
-      const e = tree(
+      const e = doableTree(
         { id: 'R', subTaskIds: ['M', 'G', 'X'] },
         { id: 'M', parentId: 'R' },
         { id: 'G', parentId: 'R', nestedUnderId: 'M' },
         { id: 'X', parentId: 'R' },
       );
-      expect(getIndentTarget(e['X'], e)).toEqual({ targetId: 'M' });
+      expect(getIndentTarget(e['X'], e, false)).toEqual({ targetId: 'M' });
     });
 
     it('takes the displayed level-2 row, not a group stored in between', () => {
       // stored [M, Y, G, X] shows M > G, Y, X: X goes under Y.
-      const e = tree(
+      const e = doableTree(
         { id: 'R', subTaskIds: ['M', 'Y', 'G', 'X'] },
         { id: 'M', parentId: 'R' },
         { id: 'Y', parentId: 'R' },
         { id: 'G', parentId: 'R', nestedUnderId: 'M' },
         { id: 'X', parentId: 'R' },
       );
-      expect(getIndentTarget(e['X'], e)).toEqual({ targetId: 'Y' });
+      expect(getIndentTarget(e['X'], e, false)).toEqual({ targetId: 'Y' });
+    });
+
+    it('skips a row that "hide done" hides', () => {
+      const e = doableTree(
+        { id: 'R', subTaskIds: ['A', 'H', 'X'] },
+        { id: 'A', parentId: 'R' },
+        { id: 'H', parentId: 'R', isDone: true },
+        { id: 'X', parentId: 'R' },
+      );
+      expect(getIndentTarget(e['X'], e, true)).toEqual({ targetId: 'A' });
+      expect(getIndentTarget(e['X'], e, false)).toEqual({ targetId: 'H' });
+    });
+
+    it('nests under a done row that its open nested child keeps visible', () => {
+      const e = doableTree(
+        { id: 'R', subTaskIds: ['A', 'D', 'G', 'X'] },
+        { id: 'A', parentId: 'R' },
+        { id: 'D', parentId: 'R', isDone: true },
+        { id: 'G', parentId: 'R', nestedUnderId: 'D' },
+        { id: 'X', parentId: 'R' },
+      );
+      expect(getIndentTarget(e['X'], e, true)).toEqual({ targetId: 'D' });
+    });
+
+    it('refuses a task with only hidden rows above it', () => {
+      const e = doableTree(
+        { id: 'R', subTaskIds: ['H', 'X'] },
+        { id: 'H', parentId: 'R', isDone: true },
+        { id: 'X', parentId: 'R' },
+      );
+      expect(getIndentTarget(e['X'], e, true)).toEqual({ refusal: 'FIRST' });
     });
 
     it('refuses a top-level task', () => {
-      const e = tree({ id: 'R', subTaskIds: [] });
-      expect(getIndentTarget(e['R'], e)).toEqual({ refusal: 'TOP_LEVEL' });
+      const e = doableTree({ id: 'R', subTaskIds: [] });
+      expect(getIndentTarget(e['R'], e, false)).toBeNull();
     });
 
     it('refuses the first subtask', () => {
-      const e = tree(
+      const e = doableTree(
         { id: 'R', subTaskIds: ['X', 'M'] },
         { id: 'X', parentId: 'R' },
         { id: 'M', parentId: 'R' },
       );
-      expect(getIndentTarget(e['X'], e)).toEqual({ refusal: 'FIRST' });
+      expect(getIndentTarget(e['X'], e, false)).toEqual({ refusal: 'FIRST' });
     });
 
     it('refuses a fourth level: a nested child, or a task with nested children', () => {
-      const e = tree(
+      const e = doableTree(
         { id: 'R', subTaskIds: ['A', 'M', 'G'] },
         { id: 'A', parentId: 'R' },
         { id: 'M', parentId: 'R' },
         { id: 'G', parentId: 'R', nestedUnderId: 'M' },
       );
-      expect(getIndentTarget(e['G'], e)).toEqual({ refusal: 'DEPTH' });
-      expect(getIndentTarget(e['M'], e)).toEqual({ refusal: 'DEPTH' });
+      expect(getIndentTarget(e['G'], e, false)).toEqual({ refusal: 'DEPTH' });
+      expect(getIndentTarget(e['M'], e, false)).toEqual({ refusal: 'DEPTH' });
     });
 
     it('refuses when the row above has a link of its own, which would leave the new one inert', () => {
       // A and B point at each other (concurrent indents): both show flat.
-      const e = tree(
+      const e = doableTree(
         { id: 'R', subTaskIds: ['A', 'B', 'X'] },
         { id: 'A', parentId: 'R', nestedUnderId: 'B' },
         { id: 'B', parentId: 'R', nestedUnderId: 'A' },
         { id: 'X', parentId: 'R' },
       );
-      expect(getIndentTarget(e['X'], e)).toEqual({ refusal: 'DEPTH' });
+      expect(getIndentTarget(e['X'], e, false)).toEqual({ refusal: 'DEPTH' });
     });
 
     it('overwrites an inert link of the task itself', () => {
-      const e = tree(
+      const e = doableTree(
         { id: 'R', subTaskIds: ['M', 'X'] },
         { id: 'M', parentId: 'R' },
         { id: 'X', parentId: 'R', nestedUnderId: 'gone' },
       );
-      expect(getIndentTarget(e['X'], e)).toEqual({ targetId: 'M' });
+      expect(getIndentTarget(e['X'], e, false)).toEqual({ targetId: 'M' });
     });
   });
 
@@ -392,36 +424,29 @@ describe('nested-task', () => {
     });
 
     it('swaps a nested child with its displayed group neighbour', () => {
-      // G2 up: group [G2, G1] -> right before G1, i.e. after X.
-      expect(getDisplayedMove('G2', true, e)).toEqual(reorder('G2', 'X'));
-      // G1 down: group [G2, G1] -> G1 last of the group -> stored end.
+      // G2 up: group [G2, G1] -> first of its group, so first of all.
+      expect(getDisplayedMove('G2', true, e)).toEqual(reorder('G2', null));
+      // G1 down: group [G2, G1] -> right after G2.
       expect(getDisplayedMove('G1', false, e)).toEqual(reorder('G1', 'G2'));
     });
 
     it('swaps a level-2 row with its displayed level-2 neighbour', () => {
-      // Y up: level-2 [M, Y, X] -> right before X, i.e. after M.
+      // Y up: level-2 [M, Y, X] -> right after M.
       expect(getDisplayedMove('Y', true, e)).toEqual(reorder('Y', 'M'));
-      // M down: level-2 [X, M, Y] -> right before Y, i.e. after G1.
-      expect(getDisplayedMove('M', false, e)).toEqual(reorder('M', 'G1'));
+      // M down: level-2 [X, M, Y] -> right after X.
+      expect(getDisplayedMove('M', false, e)).toEqual(reorder('M', 'X'));
     });
 
     it('moves the stored parent when a level-2 row is at the edge', () => {
-      expect(getDisplayedMove('M', true, e)).toEqual({
-        kind: 'moveParent',
-        parentId: 'R',
-      });
-      expect(getDisplayedMove('Y', false, e)).toEqual({
-        kind: 'moveParent',
-        parentId: 'R',
-      });
+      const moveR = { kind: 'moveShownUnder', shownUnderId: 'R' } as const;
+      expect(getDisplayedMove('M', true, e)).toEqual(moveR);
+      expect(getDisplayedMove('Y', false, e)).toEqual(moveR);
     });
 
     it('moves the middle task when a nested child is at the edge of its group', () => {
-      expect(getDisplayedMove('G2', false, e)).toEqual(reorder('M', 'G1'));
-      expect(getDisplayedMove('G1', true, e)).toEqual({
-        kind: 'moveParent',
-        parentId: 'R',
-      });
+      const moveM = { kind: 'moveShownUnder', shownUnderId: 'M' } as const;
+      expect(getDisplayedMove('G2', false, e)).toEqual(moveM);
+      expect(getDisplayedMove('G1', true, e)).toEqual(moveM);
     });
   });
 });

@@ -371,7 +371,14 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   // under). Only a subtask can be one, so top-level rows never read the index.
   readonly nestedSubTasks = computed<readonly Task[] | null>(() => {
     const t = this.task();
-    return t.parentId ? (this._nestedTaskService.childrenById()[t.id] ?? null) : null;
+    const nested = t.parentId ? this._nestedTaskService.childrenById()[t.id] : undefined;
+    const view = this._viewTaskList;
+    if (!nested || !view) {
+      return nested ?? null;
+    }
+    // A view lists a matching middle task and its children as rows of their own.
+    const folded = view.isRow(t.id) ? [] : nested.filter((sub) => !view.isRow(sub.id));
+    return folded.length ? folded : null;
   });
 
   // Rows rendered below this task: its stored subtasks or its nested children.
@@ -390,6 +397,14 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     const nested = t.subTasks?.length ? null : this.nestedSubTasks();
     return nested ? [t, ...nested] : t.subTasks;
   });
+
+  // A middle task without time of its own still shows its children's total.
+  readonly hasNoTimeSpentOrEstimate = computed(
+    () =>
+      ![this.task(), ...(this.nestedSubTasks() ?? [])].some(
+        (t) => t.timeSpent || t.timeEstimate,
+      ),
+  );
 
   // Derived from the pair rather than rounded on its own — see the helper's doc. #9190
   subTaskTimeLeft = computed<number>(() => getSubTaskTimeLeftForDisplay(this.sumTasks()));
@@ -974,35 +989,15 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   }
 
   indentTask(): void {
-    if (this._nestedTaskService.indent(this.task().id)) {
-      this._refocusAfterRegroup();
-    }
+    this._nestedTaskService.indent(this.task().id, this._isInDetailPanel());
   }
 
   outdentTask(): void {
-    if (this._nestedTaskService.outdent(this.task().id)) {
-      this._refocusAfterRegroup();
-    }
+    this._nestedTaskService.outdent(this.task().id, this._isInDetailPanel());
   }
 
-  /**
-   * An indent or outdent re-renders the row in another list (a new component),
-   * so focus it by id, in the same container (main list or detail panel).
-   */
-  private _refocusAfterRegroup(): void {
-    const id = this.task().id;
-    const host = this._elementRef.nativeElement as HTMLElement;
-    const isInPanel = !!host.closest('task-detail-panel');
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        const els = Array.from(
-          document.querySelectorAll<HTMLElement>('#t-' + CSS.escape(id)),
-        );
-        (
-          els.find((el) => !!el.closest('task-detail-panel') === isInPanel) ?? els[0]
-        )?.focus();
-      }),
-    );
+  private _isInDetailPanel(): boolean {
+    return !!(this._elementRef.nativeElement as HTMLElement).closest('task-detail-panel');
   }
 
   /**
@@ -1247,9 +1242,11 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   addSubTask(): void {
     const task = this.task();
     // On a subtask this adds a sibling; in a nested group, one in the same group.
-    const parentId = task.parentId
-      ? (this._nestedTaskService.targetById()[task.id] ?? task.parentId)
-      : task.id;
+    // The middle task's row opens that input. If it isn't on screen (a collapsed
+    // family still shows its tracked task), the stored parent's row does.
+    const middleId = this._nestedTaskService.targetById()[task.id];
+    const isMiddleShown = !!middleId && !!document.getElementById('t-' + middleId);
+    const parentId = isMiddleShown ? middleId : task.parentId || task.id;
     if (!task.parentId && task._hideSubTasksMode === HideSubTasksMode.HideAll) {
       this._taskService.showSubTasks(task.id);
     }

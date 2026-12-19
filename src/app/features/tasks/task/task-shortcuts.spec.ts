@@ -1085,6 +1085,7 @@ describe('TaskComponent shortcut handling', () => {
   describe('inside a view (VIEW_TASK_LIST)', () => {
     const createInView = (
       host: Partial<ViewTaskListHost>,
+      task: TaskWithSubTasks = createTopLevelTask('In a view'),
     ): { component: TaskComponent; destroy: () => void } => {
       const ref = createComponent(TaskComponent, {
         environmentInjector: TestBed.inject(EnvironmentInjector),
@@ -1092,7 +1093,7 @@ describe('TaskComponent shortcut handling', () => {
           providers: [{ provide: VIEW_TASK_LIST, useValue: host }],
         }),
       });
-      ref.setInput('task', createTopLevelTask('In a view'));
+      ref.setInput('task', task);
       return { component: ref.instance, destroy: () => ref.destroy() };
     };
 
@@ -1137,6 +1138,21 @@ describe('TaskComponent shortcut handling', () => {
       expect(inView.isTodayListActive()).toBeFalse();
       expect(inView.isInView).toBeTrue();
       destroy();
+    });
+
+    it('folds only nested children without a row of their own in the view', () => {
+      const middle = createSubTask('Middle');
+      const ownRow = { ...middle, id: 'own-row' };
+      const folded = { ...middle, id: 'folded' };
+      nestedChildrenById.set({ [middle.id]: [ownRow, folded] });
+      const inR = createInView({ isRow: (id) => id === 'own-row' }, middle);
+      expect(inR.component.childTasks()).toEqual([folded]);
+      inR.destroy();
+
+      // The middle task is a row itself: both stay flat, as in a view without nesting.
+      const asRow = createInView({ isRow: (id) => id === middle.id }, middle);
+      expect(asRow.component.childTasks()).toEqual([]);
+      asRow.destroy();
     });
 
     it("hides the column's required tags, and nothing extra outside a view", () => {

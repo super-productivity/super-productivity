@@ -83,7 +83,7 @@
           [attr.aria-label]="
             !hasChildTasks() ? (T.F.TASK.CMP.ESTIMATE | translate) : null
           "
-          [class.hasNoTimeSpentOrEstimate]="!t.timeSpent && !t.timeEstimate"
+          [class.hasNoTimeSpentOrEstimate]="hasNoTimeSpentOrEstimate()"
           [class.isEditable]="!hasChildTasks()"
           class="time-wrapper"
         >

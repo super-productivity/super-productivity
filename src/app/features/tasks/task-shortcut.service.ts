@@ -332,13 +332,15 @@ export class TaskShortcutService {
     }
 
     // Before the expand/collapse branches, which take ArrowLeft/Right with any
-    // modifier.
-    if (checkKeyCombo(ev, keys.taskIndent)) {
+    // modifier. Top-level tasks don't nest, so there the arrows keep doing that.
+    const isSubTask = !!this._taskFocusService.lastFocusedTaskComponent()?.task()
+      .parentId;
+    if (isSubTask && checkKeyCombo(ev, keys.taskIndent)) {
       this._handleTaskShortcut(focusedTaskId, 'indentTask');
       ev.preventDefault();
       return true;
     }
-    if (checkKeyCombo(ev, keys.taskOutdent)) {
+    if (isSubTask && checkKeyCombo(ev, keys.taskOutdent)) {
       this._handleTaskShortcut(focusedTaskId, 'outdentTask');
       ev.preventDefault();
       return true;

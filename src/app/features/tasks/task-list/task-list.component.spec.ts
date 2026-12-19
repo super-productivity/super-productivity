@@ -42,7 +42,6 @@ describe('TaskListComponent', () => {
   const nest = {
     childrenById: signal<Record<string, Task[]>>({}),
     targetById: signal<Record<string, string>>({}),
-    storedSubTaskIds: {} as Record<string, string[]>,
   };
 
   type MockDragTask = Omit<Partial<Task>, 'parentId'> & {
@@ -153,7 +152,6 @@ describe('TaskListComponent', () => {
           useValue: {
             childrenById: nest.childrenById,
             targetById: nest.targetById,
-            getStoredSubTaskIds: (id: string) => nest.storedSubTaskIds[id] ?? [],
           },
         },
       ],
@@ -161,7 +159,6 @@ describe('TaskListComponent', () => {
 
     nest.childrenById.set({});
     nest.targetById.set({});
-    nest.storedSubTaskIds = {};
     store = TestBed.inject(MockStore);
     spyOn(store, 'dispatch').and.callThrough();
 
@@ -1595,6 +1592,16 @@ describe('TaskListComponent', () => {
       expect(component.filteredTasks().map((t) => t.id)).toEqual(['M', 'Y']);
     });
 
+    it('keeps the rows of a view flat, as the view counts and moves them', () => {
+      (component as unknown as { isInView: boolean }).isInView = true;
+      nest.targetById.set({ G: 'M' });
+      fixture.componentRef.setInput('listId', 'PARENT');
+      fixture.componentRef.setInput('listModelId', 'VIEW');
+      fixture.componentRef.setInput('tasks', [row('M'), row('G')]);
+
+      expect(component.filteredTasks().map((t) => t.id)).toEqual(['M', 'G']);
+    });
+
     it("keeps all rows of a middle task's nested list", () => {
       nest.targetById.set({ G1: 'M', G2: 'M' });
       setSubList([row('G1'), row('G2')], true);
@@ -1628,7 +1635,6 @@ describe('TaskListComponent', () => {
     it('a reorder inside a nested list moves the task within the stored parent', async () => {
       // Stored R: [M, G1, X, G2]; M's nested list shows [G1, G2]. G2 dragged above G1.
       nest.targetById.set({ G1: 'M', G2: 'M' });
-      nest.storedSubTaskIds = { R: ['M', 'G1', 'X', 'G2'] };
       setSubList([row('G1'), row('G2')], true);
       const list = {
         listId: 'SUB',
@@ -1644,33 +1650,10 @@ describe('TaskListComponent', () => {
         currentIndex: 0,
       } as unknown as Parameters<TaskListComponent['drop']>[0]);
 
-      // Expected stored order [M, G2, G1, X]: G2 goes right after M.
+      // Expected stored order [G2, M, G1, X]: first of its group, so first of all.
       expect(store.dispatch).toHaveBeenCalledWith(
         moveSubTask({
           taskId: 'G2',
-          srcTaskId: 'R',
-          targetTaskId: 'R',
-          afterTaskId: 'M',
-        }),
-      );
-    });
-
-    it('anchors a level-2 reorder in the stored order when nested children sit between', () => {
-      // Stored R: [M, G, X]; R's list shows [M, X]. X dragged above M.
-      nest.targetById.set({ G: 'M' });
-      nest.storedSubTaskIds = { R: ['M', 'G', 'X'] };
-      setSubList([row('M'), row('G'), row('X')]);
-
-      (
-        component as unknown as {
-          _move: (...args: unknown[]) => void;
-        }
-      )._move('X', 'R', 'R', 'SUB', 'SUB', ['X', 'M'], row('X'));
-
-      // Expected stored order [X, M, G]: X goes first.
-      expect(store.dispatch).toHaveBeenCalledWith(
-        moveSubTask({
-          taskId: 'X',
           srcTaskId: 'R',
           targetTaskId: 'R',
           afterTaskId: null,
@@ -1698,7 +1681,6 @@ describe('TaskListComponent', () => {
 
       beforeEach(() => {
         nest.targetById.set({ G1: 'M', G2: 'M' });
-        nest.storedSubTaskIds = { R: ['M', 'G1', 'G2'] };
         setSubList([row('G1'), row('G2')], true);
       });
 

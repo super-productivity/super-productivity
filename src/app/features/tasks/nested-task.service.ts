@@ -12,7 +12,6 @@ import { HideSubTasksMode } from './task.model';
 import { TaskService } from './task.service';
 
 const INDENT_REFUSAL_MSG: Record<IndentRefusal, string> = {
-  TOP_LEVEL: T.F.TASK.S.INDENT_TOP_LEVEL,
   FIRST: T.F.TASK.S.INDENT_FIRST,
   DEPTH: T.F.TASK.S.INDENT_DEPTH,
 };
@@ -38,54 +37,48 @@ export class NestedTaskService {
   /** Middle task id per nested child id. */
   readonly targetById = computed(() => this._index().targetById);
 
-  /** Stored subtask order of `parentId`, read on demand (e.g. on drop). */
-  getStoredSubTaskIds(parentId: string): readonly string[] {
-    return this._entities()[parentId]?.subTaskIds ?? [];
-  }
-
   /** Whether an indent of `taskId` would nest it (menus show the item only then). */
   canIndent(taskId: string): boolean {
-    const entities = this._entities();
-    const task = entities[taskId];
-    return !!task && 'targetId' in getIndentTarget(task, entities);
+    const result = this._getIndentTarget(taskId);
+    return !!result && 'targetId' in result;
   }
 
   /** Nests `taskId` under the level-2 row above it, or says why it can't. */
-  indent(taskId: string): boolean {
-    const entities = this._entities();
-    const task = entities[taskId];
-    if (!task) {
-      return false;
+  indent(taskId: string, isInDetailPanel: boolean): void {
+    const result = this._getIndentTarget(taskId);
+    if (!result) {
+      return;
     }
-    const result = getIndentTarget(task, entities);
     if ('refusal' in result) {
       this._snackService.open({
         type: 'CUSTOM',
         ico: 'info',
         msg: INDENT_REFUSAL_MSG[result.refusal],
       });
-      return false;
+      return;
     }
+    this._refocusRow(taskId, isInDetailPanel);
     this._dispatchLink(taskId, result.targetId);
     // Keep the indented task visible: it now renders inside the target's group.
-    if (entities[result.targetId]?._hideSubTasksMode === HideSubTasksMode.HideAll) {
+    if (
+      this._entities()[result.targetId]?._hideSubTasksMode === HideSubTasksMode.HideAll
+    ) {
       this._taskService.showSubTasks(result.targetId);
     }
-    return true;
   }
 
   /** Turns a nested child back into a level-2 row at its stored position. */
-  outdent(taskId: string): boolean {
+  outdent(taskId: string, isInDetailPanel: boolean): void {
     if (!this.targetById()[taskId]) {
       this._snackService.open({
         type: 'CUSTOM',
         ico: 'info',
         msg: T.F.TASK.S.OUTDENT_NOT_NESTED,
       });
-      return false;
+      return;
     }
+    this._refocusRow(taskId, isInDetailPanel);
     this._dispatchLink(taskId, null);
-    return true;
   }
 
   /**
@@ -97,9 +90,15 @@ export class NestedTaskService {
     if (!move) {
       return false;
     }
-    if (move.kind === 'moveParent') {
-      const moveParent = isUp ? this._taskService.moveUp : this._taskService.moveDown;
-      moveParent.call(this._taskService, move.parentId, undefined, isBacklog);
+    if (move.kind === 'moveShownUnder') {
+      const id = move.shownUnderId;
+      // A middle task shown on its own (Today without its parent) moves in that
+      // list, not among its hidden siblings.
+      if (this._isShownInSubTaskList(id)) {
+        return this.moveInDisplay(id, isUp, isBacklog);
+      }
+      const moveInList = isUp ? this._taskService.moveUp : this._taskService.moveDown;
+      moveInList.call(this._taskService, id, undefined, isBacklog);
     } else {
       this._store.dispatch(
         moveSubTask({
@@ -113,9 +112,44 @@ export class NestedTaskService {
     return true;
   }
 
+  private _getIndentTarget(taskId: string): ReturnType<typeof getIndentTarget> {
+    const entities = this._entities();
+    const task = entities[taskId];
+    const parent = task?.parentId ? entities[task.parentId] : undefined;
+    // A collapsed family shows only its tracked subtask, so no row to nest under.
+    if (parent?._hideSubTasksMode === HideSubTasksMode.HideAll) {
+      return { refusal: 'FIRST' };
+    }
+    const isHideDone = parent?._hideSubTasksMode === HideSubTasksMode.HideDone;
+    return task ? getIndentTarget(task, entities, isHideDone) : null;
+  }
+
+  private _isShownInSubTaskList(taskId: string): boolean {
+    return !!document.getElementById('t-' + taskId)?.parentElement?.closest('.sub-tasks');
+  }
+
   private _dispatchLink(taskId: string, nestedUnderId: string | null): void {
     this._store.dispatch(
       TaskSharedActions.updateTask({ task: { id: taskId, changes: { nestedUnderId } } }),
+    );
+  }
+
+  /**
+   * An indent or outdent re-renders the row in another list (a new component),
+   * so focus the new one, in the same container (main list or detail panel).
+   * The old row has the same id and stays in the DOM while it animates out.
+   */
+  private _refocusRow(taskId: string, isInDetailPanel: boolean): void {
+    const getRows = (): HTMLElement[] =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>('#t-' + CSS.escape(taskId)),
+      ).filter((el) => !!el.closest('task-detail-panel') === isInDetailPanel);
+    const before = getRows();
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const rows = getRows();
+        (rows.find((row) => !before.includes(row)) ?? rows[0])?.focus();
+      }),
     );
   }
 }

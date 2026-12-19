@@ -19,11 +19,7 @@ import { isWontDoTask } from '../util/is-wont-do-task';
 import { expandFadeFastAnimation } from '../../../ui/animations/expand.ani';
 import { filterDoneTasks } from '../filter-done-tasks.pipe';
 import { NestedTaskService } from '../nested-task.service';
-import {
-  filterOutNestedRows,
-  getStoredAnchorForDisplayedOrder,
-  isHiddenAsDone,
-} from '../../../util/nested-task';
+import { filterOutNestedRows, isHiddenAsDone } from '../../../util/nested-task';
 import { T } from '../../../t.const';
 import { taskListAnimation } from './task-list-ani';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -207,7 +203,8 @@ export class TaskListComponent implements OnDestroy {
     // Flat panels (overdue, later today) can list a middle task and its child both.
     const targetById = this._nestedTaskService.targetById();
     if (this.listId() === 'PARENT') {
-      return filterOutNestedRows(tasks, targetById);
+      // A view counts and moves every row it passes in, so it stays flat.
+      return this.isInView ? tasks : filterOutNestedRows(tasks, targetById);
     }
     const isHideDone = this.isHideDone();
     const isHideAll = this.isHideAll();
@@ -987,7 +984,7 @@ export class TaskListComponent implements OnDestroy {
       );
     } else {
       // move sub task
-      const afterTaskId = this._getSubTaskAnchor(taskId, target, newOrderedIds);
+      const afterTaskId = getAnchorFromDragDrop(taskId, newOrderedIds);
       this._store.dispatch(
         moveSubTask({ taskId, srcTaskId: src, targetTaskId: target, afterTaskId }),
       );
@@ -1034,21 +1031,6 @@ export class TaskListComponent implements OnDestroy {
 
   private _isHiddenAsDone(task: TaskWithSubTasks): boolean {
     return isHiddenAsDone(task, this._nestedTaskService.childrenById()[task.id]);
-  }
-
-  // With nesting, a subtask list shows only part of its parent's stored order
-  // (a nested group, or level-2 rows without their nested children), so the
-  // displayed predecessor isn't a safe stored anchor.
-  private _getSubTaskAnchor(
-    taskId: string,
-    targetParentId: string,
-    newOrderedIds: string[],
-  ): string | null {
-    const storedIds = this._nestedTaskService.getStoredSubTaskIds(targetParentId);
-    const targetById = this._nestedTaskService.targetById();
-    return this.isNestedList() || storedIds.some((id) => targetById[id])
-      ? getStoredAnchorForDisplayedOrder(taskId, newOrderedIds, storedIds)
-      : getAnchorFromDragDrop(taskId, newOrderedIds);
   }
 
   expandDoneTasks(): void {

@@ -144,38 +144,6 @@ const isSameRecord = <V>(
 };
 
 /**
- * The `afterTaskId` for a subtask reorder when the dropped list shows only part
- * of the stored order (a nested group, or level-2 rows without their nested
- * children). Placing the task right before its new displayed successor keeps
- * every other displayed relation intact, whatever order the stored list has; a
- * task dropped last goes to the stored end. Null means "first".
- */
-export const getStoredAnchorForDisplayedOrder = (
-  taskId: string,
-  displayedIds: readonly string[],
-  storedIds: readonly string[],
-): string | null => {
-  const others = storedIds.filter((id) => id !== taskId);
-  const nextId = displayedIds[displayedIds.indexOf(taskId) + 1];
-  const nextIndex = nextId ? others.indexOf(nextId) : -1;
-  if (nextIndex === -1) {
-    return others[others.length - 1] ?? null;
-  }
-  return nextIndex > 0 ? others[nextIndex - 1] : null;
-};
-
-/** Rows shown under a task: its stored subtasks, or else its nested children. */
-export const getDisplayChildren = <T extends NestLinkTask>(
-  task: T,
-  entities: NestEntities<T>,
-): T[] => {
-  const stored = (task.subTaskIds ?? [])
-    .map((id) => entities[id])
-    .filter((child): child is T => !!child);
-  return stored.length ? stored : nestedChildrenOf(task.id, entities);
-};
-
-/**
  * Whether "hide done" hides a row. A done middle task stays visible while one
  * of its nested children is still open, so that child isn't hidden with it.
  */
@@ -184,8 +152,29 @@ export const isHiddenAsDone = (
   nestedChildren?: readonly { readonly isDone: boolean }[],
 ): boolean => task.isDone && !nestedChildren?.some((child) => !child.isDone);
 
+/**
+ * Counts the rows shown directly under a task, and those "hide done" hides:
+ * its stored subtasks without the nested ones, which show under their middle
+ * task, or else its own nested children.
+ */
+export const countDisplayRows = <T extends NestLinkTask & { readonly isDone: boolean }>(
+  task: T,
+  entities: NestEntities<T>,
+): { total: number; hiddenAsDone: number } => {
+  const stored = (task.subTaskIds ?? [])
+    .map((id) => entities[id])
+    .filter((child): child is T => !!child);
+  const rows = stored.length
+    ? stored.filter((child) => !getNestTarget(child, entities))
+    : nestedChildrenOf(task.id, entities);
+  const hidden = rows.filter((row) =>
+    isHiddenAsDone(row, nestedChildrenOf(row.id, entities)),
+  );
+  return { total: rows.length, hiddenAsDone: hidden.length };
+};
+
 /** Why a task can't be indented; the snack names it. */
-export type IndentRefusal = 'TOP_LEVEL' | 'FIRST' | 'DEPTH';
+export type IndentRefusal = 'FIRST' | 'DEPTH';
 
 const isLevelTwo = <T extends NestLinkTask>(
   id: string,
@@ -203,22 +192,29 @@ const levelTwoIds = <T extends NestLinkTask>(
 
 /**
  * The middle task an indent nests `task` under: the level-2 row displayed
- * above it. Refused where the result would be a fourth level or a link that
- * isn't honored, so an indent never writes a link that shows flat.
+ * above it, so `isHideDone` skips the rows "hide done" hides. Refused where the
+ * result would be a fourth level or a link that isn't honored, so an indent
+ * never writes a link that shows flat. Null for a top-level task, which has no
+ * level to nest into.
  */
-export const getIndentTarget = <T extends NestLinkTask>(
+export const getIndentTarget = <T extends NestLinkTask & { readonly isDone: boolean }>(
   task: T,
   entities: NestEntities<T>,
-): { readonly targetId: string } | { readonly refusal: IndentRefusal } => {
+  isHideDone: boolean,
+): { readonly targetId: string } | { readonly refusal: IndentRefusal } | null => {
   const storedIds = task.parentId ? entities[task.parentId]?.subTaskIds : undefined;
   if (!storedIds) {
-    return { refusal: 'TOP_LEVEL' };
+    return null;
   }
   if (getNestTarget(task, entities) || nestedChildrenOf(task.id, entities).length) {
     return { refusal: 'DEPTH' };
   }
-  const rows = levelTwoIds(storedIds, entities);
-  const target = entities[rows[rows.indexOf(task.id) - 1]];
+  const target = levelTwoIds(storedIds.slice(0, storedIds.indexOf(task.id)), entities)
+    .map((id) => entities[id] as T)
+    .filter(
+      (row) => !isHideDone || !isHiddenAsDone(row, nestedChildrenOf(row.id, entities)),
+    )
+    .pop();
   if (!target) {
     return { refusal: 'FIRST' };
   }
@@ -234,14 +230,14 @@ export type DisplayedMove =
       readonly parentId: string;
       readonly afterTaskId: string | null;
     }
-  | { readonly kind: 'moveParent'; readonly parentId: string };
+  | { readonly kind: 'moveShownUnder'; readonly shownUnderId: string };
 
 /**
  * Move up/down among displayed neighbours inside a family that has nesting.
  * Null leaves the move to the stored-order path (no nesting, or not a
  * subtask), so families without nesting keep emitting the same ops. At the
- * edge of its rows a task moves what it shows under, as a first subtask
- * moves its parent today.
+ * edge of its rows a task moves what it shows under (its middle task or the
+ * stored parent), as a first subtask moves its parent today.
  */
 export const getDisplayedMove = <T extends NestLinkTask>(
   taskId: string,
@@ -264,12 +260,9 @@ export const getDisplayedMove = <T extends NestLinkTask>(
   const i = rows.indexOf(taskId);
   const j = isUp ? i - 1 : i + 1;
   if (i === -1 || j < 0 || j >= rows.length) {
-    return targetId
-      ? getDisplayedMove(targetId, isUp, entities)
-      : { kind: 'moveParent', parentId };
+    return { kind: 'moveShownUnder', shownUnderId: targetId ?? parentId };
   }
-  const moved = [...rows];
-  [moved[i], moved[j]] = [moved[j], moved[i]];
-  const afterTaskId = getStoredAnchorForDisplayedOrder(taskId, moved, storedIds);
+  // Right after its new displayed predecessor, as a drop is anchored.
+  const afterTaskId = (isUp ? rows[i - 2] : rows[i + 1]) ?? null;
   return { kind: 'reorder', taskId, parentId, afterTaskId };
 };
