@@ -1,5 +1,8 @@
 import { LocalRestApiResponsePayload } from '../shared-with-frontend/local-rest-api.model';
-import { AssistantAccessScope } from '../shared-with-frontend/assistant-access.model';
+import {
+  ASSISTANT_TASK_SUMMARY_FIELDS,
+  AssistantAccessScope,
+} from '../shared-with-frontend/assistant-access.model';
 import { McpToolDefinition, McpToolResult } from './mcp-protocol';
 
 /**
@@ -43,7 +46,6 @@ export const READ_ONLY_HINTS = {
  */
 
 export const DEFAULT_LIST_LIMIT = 50;
-export const MAX_LIST_LIMIT = 100;
 export const MAX_NAMED_ENTITIES = 500;
 export const MAX_NOTES_CHARS = 8 * 1024;
 export const MAX_TITLE_CHARS = 500;
@@ -177,27 +179,12 @@ export const optionalBoolean = (
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const TASK_SUMMARY_FIELDS = [
-  'id',
-  'title',
-  'isDone',
-  'projectId',
-  'tagIds',
-  'parentId',
-  'dueDay',
-  'dueWithTime',
-  'deadlineDay',
-  'deadlineWithTime',
-  'timeEstimate',
-  'timeSpent',
-] as const;
-
 /** Copies only the allowlisted fields; anything the route adds stays out. */
 export const toTaskSummary = (task: Record<string, unknown>): Record<string, unknown> => {
   const summary: Record<string, unknown> = {};
-  for (const field of TASK_SUMMARY_FIELDS) {
+  for (const field of ASSISTANT_TASK_SUMMARY_FIELDS) {
     const value = task[field];
-    if (value !== undefined && value !== null) {
+    if (value !== undefined && (value !== null || field === 'priority')) {
       summary[field] = value;
     }
   }

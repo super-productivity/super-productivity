@@ -146,6 +146,29 @@ async function launch() {
     assert.equal(task.projectId, 'INBOX_PROJECT');
     assert.deepEqual(task.tagIds, []);
     assert.equal(task.notes, undefined);
+    assert.equal(task.priority, null);
+    assert.equal(task.status, 'open');
+    const pagedIds = new Set();
+    const query = 'MCP pagination test row';
+    for (let i = 0; i < 111; i++) {
+      const row = await call('create_task', { title: query + ' ' + i });
+      pagedIds.add(row.structuredContent.id);
+    }
+    const first = (await call('list_tasks', { query, limit: 100 })).structuredContent;
+    assert.equal(first.tasks.length, 100);
+    assert.equal(first.truncated, true);
+    assert.ok(first.nextCursor);
+    const second = (
+      await call('list_tasks', { query, limit: 100, cursor: first.nextCursor })
+    ).structuredContent;
+    assert.equal(second.tasks.length, 11);
+    assert.equal(second.truncated, false);
+    for (const row of [...first.tasks, ...second.tasks]) {
+      assert.ok(pagedIds.delete(row.id), `Unexpected or repeated task: ${row.id}`);
+      assert.equal(row.priority, null);
+      assert.equal(row.status, 'open');
+    }
+    assert.equal(pagedIds.size, 0);
     assert.equal((await call('get_task', { id, includeNotes: true })).isError, true);
     await page.evaluate(() =>
       window.ea.setAssistantAccessScopes([
