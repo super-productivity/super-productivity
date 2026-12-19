@@ -379,5 +379,18 @@
       "downloadUrl": "https://github.com/abhilesh/sp-vikunja/releases/download/v0.2.1/vikunja-super-productivity-plugin-0.2.1.zip",
       "sha256": "28df872f8439954dfd1c78dd9e747eed9d2b3de460fbfc52a86e103849f7eca6"
     }
+  },
+  {
+    "name": "Quick Star",
+    "shortDescription": "Star or unstar tasks in one click or tap using the built-in High priority. Includes a keyboard shortcut; requires Super Productivity 19.3.1.",
+    "url": "https://github.com/mvellazarb/super-productivity-quick-star",
+    "author": "mvellazarb",
+    "authorUrl": "https://github.com/mvellazarb",
+    "id": "quick-star",
+    "release": {
+      "version": "1.0.1",
+      "downloadUrl": "https://github.com/mvellazarb/super-productivity-quick-star/releases/download/v1.0.1/Quick-Star.zip",
+      "sha256": "09b7cb4f7568a3c73c81b1aa3d29a13a8d2adb40cb999b76bc9d62b765700b4a"
+    }
   }
 ]
