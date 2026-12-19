@@ -479,6 +479,30 @@ const compareNullableTs = (a: number | null, b: number | null): number => {
   return a - b;
 };
 
+/** 仅在本次排序内预计算日期，避免每次比较都重新解析。 */
+export const sortTasks = <T extends TaskCopy>(
+  tasks: readonly T[],
+  key: TaskSortKey,
+  sortCtx: TaskSortCtx,
+  direction: 1 | -1 = 1,
+): T[] => {
+  if (tasks.length < 2) return [...tasks];
+  if (key === 'plannedDate' || key === 'deadline') {
+    return tasks
+      .map((task) => ({
+        task,
+        ts:
+          key === 'plannedDate'
+            ? toSortTs(task.dueDay, task.dueWithTime)
+            : toSortTs(task.deadlineDay, task.deadlineWithTime),
+      }))
+      .sort((a, b) => compareNullableTs(a.ts, b.ts) * direction)
+      .map(({ task }) => task);
+  }
+  const compare = buildTaskComparator(key, sortCtx);
+  return [...tasks].sort((a, b) => compare(a, b) * direction);
+};
+
 /**
  * Ascending comparator for a sort key; callers multiply by -1 for descending.
  * Priority ascending lists high priority first; the tag key orders by the

@@ -595,6 +595,32 @@ describe('TaskViewCustomizerService', () => {
     expect(desc.map((task) => task.id)).toEqual(['date-only-deadline', 'timed-deadline']);
   });
 
+  for (const [sortType, dayField] of [
+    [SORT_OPTION_TYPE.scheduledDate, 'dueDay'],
+    [SORT_OPTION_TYPE.deadline, 'deadlineDay'],
+  ] as const) {
+    it(`converts each ${dayField} value once per sort and uses fresh task values`, () => {
+      const tasks: TaskWithSubTasks[] = Array.from({ length: 200 }, (_, index) => {
+        const day = `2026-03-${String(((index * 17) % 31) + 1).padStart(2, '0')}`;
+        return Object.freeze({
+          ...mockTasks[0],
+          id: `date-${index}`,
+          [dayField]: day,
+        });
+      });
+      const originalIds = tasks.map((task) => task.id);
+      const setHours = spyOn(Date.prototype, 'setHours').and.callThrough();
+      const sorted = service['applySort'](tasks, sortType, SORT_ORDER.ASC);
+      expect(setHours.calls.count()).toBe(tasks.length);
+      expect(tasks.map((task) => task.id)).toEqual(originalIds);
+      expect(sorted.every((task) => tasks.includes(task))).toBeTrue();
+
+      const changed = { ...tasks[0], [dayField]: '2026-04-01' };
+      const next = service['applySort']([changed, ...tasks.slice(1)], sortType);
+      expect(next[next.length - 1]).toBe(changed);
+    });
+  }
+
   it('should sort numeric prefixes in title correctly', () => {
     const numericTasks: TaskWithSubTasks[] = [
       {

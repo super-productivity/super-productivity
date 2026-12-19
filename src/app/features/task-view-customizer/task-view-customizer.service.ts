@@ -20,9 +20,9 @@ import {
   selectTodayStr,
 } from '../../root-store/app-state/app-state.selectors';
 import {
-  buildTaskComparator,
   createTaskCriteriaCtx,
   matchesTaskCriteria,
+  sortTasks,
 } from '../tasks/task-criteria/task-criteria';
 import { filterToCriteria, SORT_OPTION_TO_KEY } from './filter-to-criteria';
 import { TaskCriteria } from '../tasks/task-criteria/task-criteria.model';
@@ -444,16 +444,18 @@ export class TaskViewCustomizerService {
       this._collatorLocale = locale;
     }
     const key = SORT_OPTION_TO_KEY[sortType];
-    const compare = buildTaskComparator(key, {
-      collator: this._collator,
-      tagRankById:
-        key === 'tag'
-          ? new Map(this._tagsInSidebarOrder().map((tag, index) => [tag.id, index]))
-          : undefined,
-    });
-    // Same comparators as board columns, so a saved view sorts like its list.
-    const factor = order === SORT_ORDER.DESC ? -1 : 1;
-    return [...tasks].sort((a, b) => compare(a, b) * factor);
+    return sortTasks(
+      tasks,
+      key,
+      {
+        collator: this._collator,
+        tagRankById:
+          key === 'tag'
+            ? new Map(this._tagsInSidebarOrder().map((tag, index) => [tag.id, index]))
+            : undefined,
+      },
+      order === SORT_ORDER.DESC ? -1 : 1,
+    );
   }
 
   private _newTaskPrefillForGroup(
