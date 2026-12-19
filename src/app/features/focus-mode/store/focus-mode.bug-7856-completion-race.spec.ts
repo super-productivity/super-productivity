@@ -93,7 +93,9 @@ describe('FocusMode Bug #7856: completion-while-backgrounded race (resume tick v
 
     // The native completion event, arriving in this window, is rejected by the REAL
     // handleNativeTimerComplete$ guard because the tick already stopped the timer.
-    expect(shouldHandleNativeTimerComplete(false, state.timer)).toBe(false);
+    expect(
+      shouldHandleNativeTimerComplete(false, state.timer, state._isOvertimeEnabled),
+    ).toBe(false);
 
     // detectSessionCompletion$ observes the running->stopped transition and dispatches
     // completeFocusSession (no completedDuration) -> the session ends idle. That emission
@@ -106,7 +108,9 @@ describe('FocusMode Bug #7856: completion-while-backgrounded race (resume tick v
 
     // A native event delivered even later is still filtered (idle), and a late resume
     // tick is a no-op on the idle timer -> no double completion.
-    expect(shouldHandleNativeTimerComplete(false, state.timer)).toBe(false);
+    expect(
+      shouldHandleNativeTimerComplete(false, state.timer, state._isOvertimeEnabled),
+    ).toBe(false);
     expect(focusModeReducer(state, a.tick())).toBe(state);
   });
 

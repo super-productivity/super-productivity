@@ -6,11 +6,13 @@ import { androidInterface, AndroidInterface } from './android-interface';
 import { TaskService } from '../tasks/task.service';
 import { selectCurrentTaskId } from '../tasks/store/task.selectors';
 import {
+  selectIsOvertimeEnabled,
   selectPausedTaskId,
   selectTimer,
 } from '../focus-mode/store/focus-mode.selectors';
 import * as focusModeActions from '../focus-mode/store/focus-mode.actions';
-import { getTimerRemainingMs, TimerState } from '../focus-mode/focus-mode.model';
+import { TimerState } from '../focus-mode/focus-mode.model';
+import { getFocusAutoCompleteCapMs } from '../focus-mode/resume-gap-credit';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 import { OperationWriteFlushService } from '../../op-log/sync/operation-write-flush.service';
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
@@ -116,6 +118,7 @@ export class AndroidNotificationActionService {
   private _timer = this._store.selectSignal(selectTimer);
   private _currentTaskId = this._store.selectSignal(selectCurrentTaskId);
   private _pausedTaskId = this._store.selectSignal(selectPausedTaskId);
+  private _isOvertimeEnabled = this._store.selectSignal(selectIsOvertimeEnabled);
   // Snapshot AND tail ops: a task total from the snapshot alone would overstate
   // the time still to credit.
   private _isAllDataLoaded = toSignal(
@@ -255,11 +258,14 @@ export class AndroidNotificationActionService {
             ? this._creditFocusTicksUntil(action.at, timer)
             : 0;
           const elapsed = timer.elapsed + credited;
+          // Overtime runs past the duration until the user ends it, like Flowtime.
+          const isOpenEnded = timer.duration <= 0 || this._isOvertimeEnabled();
           this._store.dispatch(
             focusModeActions.completeFocusSession({
               isManual: true,
-              completedDuration:
-                timer.duration > 0 ? Math.min(timer.duration, elapsed) : elapsed,
+              completedDuration: isOpenEnded
+                ? elapsed
+                : Math.min(timer.duration, elapsed),
             }),
           );
         }
@@ -267,8 +273,9 @@ export class AndroidNotificationActionService {
     }
   }
 
+  // For a running work session.
   private _creditFocusTicksUntil(at: number, timer: TimerState): number {
-    const cap = timer.duration > 0 ? getTimerRemainingMs(timer) : undefined;
+    const cap = getFocusAutoCompleteCapMs(timer, this._isOvertimeEnabled()) ?? undefined;
     return this._globalTrackingInterval.triggerWakeUpTickUntil(at, cap).duration;
   }
 }
