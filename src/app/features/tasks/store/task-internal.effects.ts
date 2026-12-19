@@ -8,6 +8,7 @@ import {
   unsetCurrentTask,
 } from './task.actions';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
+import { markAutoCompletedParentAction } from '../../../root-store/meta/undo-task-done.meta-reducer';
 import { select, Store } from '@ngrx/store';
 import { filter, map, mergeMap, withLatestFrom } from 'rxjs/operators';
 import { selectTaskFeatureState } from './task.selectors';
@@ -65,14 +66,17 @@ export class TaskInternalEffects {
         // A parent whose subtasks were all finished as won't do wasn't completed.
         return subTasks.every((t) => t.isDone) && subTasks.some(isCompletedTask);
       }),
-      map(([action, miscCfg, state]) =>
-        TaskSharedActions.updateTask({
+      map(([action, miscCfg, state]) => {
+        const subTaskId = action.task.id as string;
+        const parentAction = TaskSharedActions.updateTask({
           task: {
-            id: (state.entities[action.task.id] as Task).parentId as string,
+            id: (state.entities[subTaskId] as Task).parentId as string,
             changes: { isDone: true },
           },
-        }),
-      ),
+        });
+        markAutoCompletedParentAction(parentAction, subTaskId);
+        return parentAction;
+      }),
     ),
   );
 

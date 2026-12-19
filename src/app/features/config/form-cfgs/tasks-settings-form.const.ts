@@ -13,6 +13,13 @@ export const TASKS_SETTINGS_FORM_CFG: ConfigFormSection<TasksConfig> = {
       },
     },
     {
+      key: 'isShowUndoOnDone',
+      type: 'checkbox',
+      templateOptions: {
+        label: T.GCF.TASKS.IS_SHOW_UNDO_ON_DONE,
+      },
+    },
+    {
       key: 'isAutoAddWorkedOnToToday',
       type: 'checkbox',
       templateOptions: {

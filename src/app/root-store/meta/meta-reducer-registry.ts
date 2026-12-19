@@ -5,6 +5,7 @@ import { bulkOperationsMetaReducer } from '../../op-log/apply/bulk-hydration.met
 import { loadAllDataFailureGuardMetaReducer } from '../../op-log/apply/load-all-data-failure-guard.meta-reducer';
 import { reducerFailureGuardMetaReducer } from './reducer-failure-guard.meta-reducer';
 import { undoTaskDeleteMetaReducer } from './undo-task-delete.meta-reducer';
+import { undoTaskDoneMetaReducer } from './undo-task-done.meta-reducer';
 import { taskSharedCrudMetaReducer } from './task-shared-meta-reducers/task-shared-crud.reducer';
 import { taskBatchUpdateMetaReducer } from './task-shared-meta-reducers/task-batch-update.reducer';
 import { taskSharedLifecycleMetaReducer } from './task-shared-meta-reducers/task-shared-lifecycle.reducer';
@@ -130,6 +131,8 @@ export const META_REDUCERS: MetaReducer[] = [
   // ═══════════════════════════════════════════════════════════════════════════
   // Captures task context before deletion for undo/restore.
   undoTaskDeleteMetaReducer,
+  // Records local false -> true completion transitions for the undo-done snackbar.
+  undoTaskDoneMetaReducer,
 
   // sectionSharedMetaReducer must run BEFORE taskSharedCrudMetaReducer because
   // it needs to expand subTaskIds via state.task.entities for the deleteTasks
