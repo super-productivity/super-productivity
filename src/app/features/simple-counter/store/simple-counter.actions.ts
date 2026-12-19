@@ -153,6 +153,12 @@ export const tickSimpleCounterLocal = createAction(
   props<{ id: string; increaseBy: number; today: string }>(),
 );
 
+// Non-persistent local notification when a RepeatedCountdownReminder hits 0
+export const simpleCounterCountdownComplete = createAction(
+  '[SimpleCounter] Countdown Complete',
+  props<{ id: string }>(),
+);
+
 export const updateSimpleCounterOrder = createAction(
   '[SimpleCounter] Update SimpleCounter Order',
   (counterProps: { ids: string[] }) => ({
