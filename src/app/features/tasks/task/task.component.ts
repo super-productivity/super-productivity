@@ -535,7 +535,12 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
       return;
     }
     const selectedTaskId = this._taskService.selectedTaskId();
-    if (selectedTaskId && selectedTaskId !== this.task().id) {
+    if (
+      (selectedTaskId && selectedTaskId !== this.task().id) ||
+      (!selectedTaskId &&
+        !this.layoutService.isPinnedAutoSelectSuppressed() &&
+        this.layoutService.isPinnedTaskDetailPanelActive())
+    ) {
       this._taskService.setSelectedId(this.task().id);
     }
   }

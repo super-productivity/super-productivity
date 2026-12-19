@@ -33,6 +33,9 @@ import { NavigationEnd, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { isTouchActive } from '../../util/input-intent';
 import { PanelContentService, PanelContentType } from '../panels/panel-content.service';
+import { MatIcon } from '@angular/material/icon';
+import { TranslatePipe } from '@ngx-translate/core';
+import { T } from '../../t.const';
 
 // Keep in sync with CSS var --transition-duration-m
 const CLOSE_ANIMATION_MS = 225;
@@ -52,9 +55,12 @@ export type RightPanelContentPanelType = PanelContentType;
     TaskDetailPanelComponent,
     PluginPanelContainerComponent,
     ScheduleDayPanelComponent,
+    MatIcon,
+    TranslatePipe,
   ],
 })
 export class RightPanelContentComponent implements OnDestroy {
+  readonly T = T;
   taskService = inject(TaskService);
   layoutService = inject(LayoutService);
   pluginService = inject(PluginService);
@@ -148,12 +154,15 @@ export class RightPanelContentComponent implements OnDestroy {
     { initialValue: this._router.url },
   );
 
+  readonly isPinnedInWorkView = computed<boolean>(() =>
+    this.layoutService.isTaskDetailPanelPinnedForUrl(this._currentRoute()),
+  );
+
   // Computed signal for panel open state
   readonly isOpen = computed<boolean>(() => {
     const selectedTask = this._selectedTask();
     const targetPanel = this._taskDetailPanelTargetPanel();
     const layoutState = this._layoutFeatureState();
-    const currentRoute = this._currentRoute();
 
     if (!layoutState) {
       return false;
@@ -166,13 +175,8 @@ export class RightPanelContentComponent implements OnDestroy {
       isShowScheduleDayPanel,
     } = layoutState;
 
-    const isWorkView = this._isWorkViewUrl(currentRoute);
-
-    // For non-work-view routes, only allow panels that are explicitly opened
-    // This prevents panels from persisting when navigating from work-view to non-work-view
-    if (!isWorkView) {
-      // You might want to allow certain panels on non-work-view routes
-      // For now, let's allow all panels but they'll be in "over" mode
+    if (this.isPinnedInWorkView()) {
+      return true;
     }
 
     return (
@@ -261,7 +265,7 @@ export class RightPanelContentComponent implements OnDestroy {
   }
 
   private _isWorkViewUrl(url: string): boolean {
-    return url.includes('/active/') || url.includes('/tag/') || url.includes('/project/');
+    return this.layoutService.isWorkViewUrl(url);
   }
 
   close(): void {
@@ -276,7 +280,9 @@ export class RightPanelContentComponent implements OnDestroy {
   onClose(): void {
     // Only restore focus on non-touch devices to prevent scroll position loss
     if (!isTouchActive()) {
-      this.taskService.focusLastFocusedTask();
+      this.layoutService.runWithoutPinnedAutoSelect(() => {
+        this.taskService.focusLastFocusedTask();
+      });
     }
   }
 

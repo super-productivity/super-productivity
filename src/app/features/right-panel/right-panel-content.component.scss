@@ -19,3 +19,27 @@
   overflow: hidden;
   will-change: transform; // help compositor for slide-in
 }
+
+.pinned-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: var(--s3);
+  gap: var(--s);
+  text-align: center;
+  color: var(--text-color-muted);
+  user-select: none;
+
+  mat-icon {
+    font-size: 36px;
+    width: 36px;
+    height: 36px;
+    opacity: 0.5;
+  }
+
+  p {
+    margin: 0;
+  }
+}

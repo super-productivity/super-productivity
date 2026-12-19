@@ -6,6 +6,7 @@ import { of } from 'rxjs';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { NavigationEnd, Router } from '@angular/router';
 import { WorkContextService } from '../../features/work-context/work-context.service';
+import { LS } from '../../core/persistence/storage-keys.const';
 
 describe('LayoutService', () => {
   let service: LayoutService;
@@ -519,5 +520,157 @@ describe('LayoutService', () => {
       tick(3000);
       expect(second.classList.contains('highlight-searched-task')).toBeFalse();
     }));
+  });
+
+  describe('Pinned task detail panel', () => {
+    afterEach(() => {
+      localStorage.removeItem(LS.IS_PIN_TASK_DETAIL_PANEL);
+    });
+
+    it('should identify work view URLs', () => {
+      expect(service.isWorkViewUrl('/active/tasks')).toBeTrue();
+      expect(service.isWorkViewUrl('/tag/TODAY/tasks')).toBeTrue();
+      expect(service.isWorkViewUrl('/project/p1/tasks')).toBeTrue();
+      expect(service.isWorkViewUrl('/config')).toBeFalse();
+      expect(service.isWorkViewUrl('/schedule')).toBeFalse();
+      expect(service.isWorkViewUrl('/planner')).toBeFalse();
+      expect(service.isWorkViewUrl('/boards/b1')).toBeFalse();
+    });
+
+    it('should default isPinTaskDetailPanel to false and persist changes to localStorage', () => {
+      localStorage.removeItem(LS.IS_PIN_TASK_DETAIL_PANEL);
+      expect(service.isPinTaskDetailPanel()).toBeFalse();
+      expect(service.isTaskDetailPanelPinnedForUrl('/active/tasks')).toBeFalse();
+
+      service.setIsPinTaskDetailPanel(true);
+      expect(service.isPinTaskDetailPanel()).toBeTrue();
+      expect(localStorage.getItem(LS.IS_PIN_TASK_DETAIL_PANEL)).toBe('true');
+
+      service.setIsPinTaskDetailPanel(false);
+      expect(service.isPinTaskDetailPanel()).toBeFalse();
+      expect(localStorage.getItem(LS.IS_PIN_TASK_DETAIL_PANEL)).toBe('false');
+    });
+
+    it('should load persisted pinned state from localStorage and pin only on desktop work views', () => {
+      localStorage.setItem(LS.IS_PIN_TASK_DETAIL_PANEL, 'true');
+      const storeSpy = jasmine.createSpyObj('Store', ['dispatch', 'pipe', 'select']);
+      const breakpointObserverSpy = jasmine.createSpyObj('BreakpointObserver', [
+        'observe',
+      ]);
+      const routerSpy = jasmine.createSpyObj('Router', [], {
+        events: of(new NavigationEnd(0, '/active/tasks', '/active/tasks')),
+        url: '/active/tasks',
+      });
+      storeSpy.pipe.and.returnValue(of(false));
+      breakpointObserverSpy.observe.and.returnValue(
+        of({ matches: false, breakpoints: {} }),
+      );
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          LayoutService,
+          { provide: Store, useValue: storeSpy },
+          { provide: BreakpointObserver, useValue: breakpointObserverSpy },
+          { provide: Router, useValue: routerSpy },
+        ],
+      });
+      const pinnedService = TestBed.inject(LayoutService);
+
+      expect(pinnedService.isPinTaskDetailPanel()).toBeTrue();
+      expect(pinnedService.isTaskDetailPanelPinnedForUrl('/active/tasks')).toBeTrue();
+      expect(pinnedService.isTaskDetailPanelPinnedForUrl('/tag/TODAY/tasks')).toBeTrue();
+      expect(pinnedService.isTaskDetailPanelPinnedForUrl('/project/p1/tasks')).toBeTrue();
+      expect(pinnedService.isTaskDetailPanelPinnedForUrl('/config')).toBeFalse();
+      expect(pinnedService.isTaskDetailPanelPinnedForUrl('/schedule')).toBeFalse();
+    });
+
+    it('should not pin on xs screens even when setting is enabled', () => {
+      localStorage.setItem(LS.IS_PIN_TASK_DETAIL_PANEL, 'true');
+      const storeSpy = jasmine.createSpyObj('Store', ['dispatch', 'pipe', 'select']);
+      const breakpointObserverSpy = jasmine.createSpyObj('BreakpointObserver', [
+        'observe',
+      ]);
+      const routerSpy = jasmine.createSpyObj('Router', [], {
+        events: of(new NavigationEnd(0, '/active/tasks', '/active/tasks')),
+        url: '/active/tasks',
+      });
+      storeSpy.pipe.and.returnValue(of(false));
+      breakpointObserverSpy.observe.and.returnValue(
+        of({ matches: true, breakpoints: {} }),
+      );
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          LayoutService,
+          { provide: Store, useValue: storeSpy },
+          { provide: BreakpointObserver, useValue: breakpointObserverSpy },
+          { provide: Router, useValue: routerSpy },
+        ],
+      });
+      const xsPinnedService = TestBed.inject(LayoutService);
+
+      expect(xsPinnedService.isPinTaskDetailPanel()).toBeTrue();
+      expect(xsPinnedService.isXs()).toBeTrue();
+      expect(xsPinnedService.isTaskDetailPanelPinnedForUrl('/active/tasks')).toBeFalse();
+    });
+
+    it('should report isPinnedTaskDetailPanelActive only on work view routes without other panels', () => {
+      localStorage.setItem(LS.IS_PIN_TASK_DETAIL_PANEL, 'true');
+      const createServiceForUrl = (url: string): LayoutService => {
+        const storeSpy = jasmine.createSpyObj('Store', ['dispatch', 'pipe', 'select']);
+        const breakpointObserverSpy = jasmine.createSpyObj('BreakpointObserver', [
+          'observe',
+        ]);
+        const routerSpy = jasmine.createSpyObj('Router', [], {
+          events: of(new NavigationEnd(0, url, url)),
+          url,
+        });
+        storeSpy.pipe.and.returnValue(of(false));
+        breakpointObserverSpy.observe.and.returnValue(
+          of({ matches: false, breakpoints: {} }),
+        );
+
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+          providers: [
+            LayoutService,
+            { provide: Store, useValue: storeSpy },
+            { provide: BreakpointObserver, useValue: breakpointObserverSpy },
+            { provide: Router, useValue: routerSpy },
+          ],
+        });
+        return TestBed.inject(LayoutService);
+      };
+
+      expect(
+        createServiceForUrl('/active/tasks').isPinnedTaskDetailPanelActive(),
+      ).toBeTrue();
+      expect(createServiceForUrl('/search').isPinnedTaskDetailPanelActive()).toBeFalse();
+      expect(createServiceForUrl('/planner').isPinnedTaskDetailPanelActive()).toBeFalse();
+      expect(
+        createServiceForUrl('/scheduled-list').isPinnedTaskDetailPanelActive(),
+      ).toBeFalse();
+    });
+
+    it('should suppress pinned auto-select only during runWithoutPinnedAutoSelect', () => {
+      expect(service.isPinnedAutoSelectSuppressed()).toBeFalse();
+
+      let observedInside = false;
+      service.runWithoutPinnedAutoSelect(() => {
+        observedInside = service.isPinnedAutoSelectSuppressed();
+      });
+
+      expect(observedInside).toBeTrue();
+      expect(service.isPinnedAutoSelectSuppressed()).toBeFalse();
+
+      expect(() =>
+        service.runWithoutPinnedAutoSelect(() => {
+          throw new Error('boom');
+        }),
+      ).toThrowError('boom');
+      expect(service.isPinnedAutoSelectSuppressed()).toBeFalse();
+    });
   });
 });
