@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { CdkDropList } from '@angular/cdk/drag-drop';
 import { BehaviorSubject, merge, of, Subject, timer } from 'rxjs';
 import { map, startWith, switchMap } from 'rxjs/operators';
@@ -20,6 +20,13 @@ export class DropListService {
   // O(L²) total.
   readonly dropLists = new BehaviorSubject<CdkDropList[]>([]);
 
+  readonly firstSubtaskDrag = signal<{ sourceId: string } | null>(null);
+  firstSubtaskHit: {
+    session: { sourceId: string };
+    event: MouseEvent | TouchEvent;
+    parentId: string;
+  } | null = null;
+
   blockAniTrigger$ = new Subject<void>();
   isBlockAniAfterDrop$ = this.blockAniTrigger$.pipe(
     switchMap(() => merge(of(true), timer(1200).pipe(map(() => false)))),
@@ -27,6 +34,7 @@ export class DropListService {
   );
 
   private _list: CdkDropList[] = [];
+  private readonly _firstSubtaskRenderers = new Map<CdkDropList, () => void>();
   private _flushScheduled = false;
   private _activeDragPointer: DragPointer | null = null;
   private _isSubTaskDragStarting = false;
@@ -99,7 +107,20 @@ export class DropListService {
     });
   }
 
-  registerDropList(dropList: CdkDropList, isSubTaskList = false): void {
+  renderFirstSubtaskTargets(): void {
+    for (const render of this._firstSubtaskRenderers.values()) {
+      render();
+    }
+  }
+
+  registerDropList(
+    dropList: CdkDropList,
+    isSubTaskList = false,
+    renderFirstSubtaskTargets?: () => void,
+  ): void {
+    if (renderFirstSubtaskTargets) {
+      this._firstSubtaskRenderers.set(dropList, renderFirstSubtaskTargets);
+    }
     // Opt this list into the midpoint-crossing sort hit-test. CDK recreates the
     // strategy per drag, so the patch lives on the shared prototype but applies
     // only to registered task-list containers. See midpoint-sort-patch header.
@@ -113,6 +134,7 @@ export class DropListService {
   }
 
   unregisterDropList(dropList: CdkDropList): void {
+    this._firstSubtaskRenderers.delete(dropList);
     const idx = this._list.indexOf(dropList);
     if (idx === -1) return;
     this._list.splice(idx, 1);

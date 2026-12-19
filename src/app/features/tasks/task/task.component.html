@@ -315,8 +315,17 @@
         [progress]="progress()"
       ></progress-bar>
     }
-    @if (t.subTasks?.length || isAddSubtaskInputVisible()) {
+    @if (t.subTasks?.length || isAddSubtaskInputVisible() || showFirstSubtaskTarget()) {
       <div class="sub-tasks">
+        @if (showFirstSubtaskTarget()) {
+          <div
+            class="first-subtask-drop-target cdk-drop-list-receiving"
+            [attr.data-first-subtask-drop-target]="t.id"
+            aria-hidden="true"
+          >
+            <mat-icon>add</mat-icon>
+          </div>
+        }
         @if (t.subTasks?.length) {
           @let sp = subTaskProgress();
           <button

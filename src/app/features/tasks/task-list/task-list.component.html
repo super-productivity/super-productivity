@@ -27,6 +27,7 @@
   [cdkDropListConnectedTo]="dropListService.dropLists | async"
   [cdkDropListSortingDisabled]="isSortingDisabled()"
   [cdkDropListEnterPredicate]="enterPredicate"
+  [cdkDropListSortPredicate]="sortPredicate"
   [cdkDropListData]="dropModelDataForList()"
   (cdkDropListDropped)="drop($event)"
   [attr.data-list-id]="listId()"
@@ -39,11 +40,19 @@
   [class.is-multi-dragging]="!isInView && multiDrag.isListGroupDrag()"
   class="task-list-inner"
 >
+  @let firstSubtaskSource =
+    acceptsFirstSubtaskTarget() ? dropListService.firstSubtaskDrag()?.sourceId : null;
   @for (task of filteredTasks(); track trackByFn($index, task); let i = $index) {
     <task
       [isInSubTaskList]="isSubTaskList()"
       [isBacklog]="isBacklog()"
       [task]="task"
+      [showFirstSubtaskTarget]="
+        !!firstSubtaskSource &&
+        firstSubtaskSource !== task.id &&
+        !task.parentId &&
+        !task.subTaskIds?.length
+      "
       cdkDrag
       [cdkDragStartDelay]="dragDelayForTouch()"
       [cdkDragLockAxis]="isXs() ? 'y' : ''"
@@ -54,6 +63,7 @@
       "
       (pointerdown)="onDragPointerDown(task, $event)"
       (cdkDragStarted)="onDragStarted(task, $event)"
+      (cdkDragReleased)="onDragReleased($event)"
       (cdkDragEnded)="onDragEnded()"
     >
       @if (
