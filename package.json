@@ -190,7 +190,7 @@
     "release-notes:generate:codex": "cross-env SP_RELEASE_NOTES_AI=codex node ./tools/release-notes.js generate",
     "release-notes:generate:claude": "cross-env SP_RELEASE_NOTES_AI=claude node ./tools/release-notes.js generate",
     "release-notes:prepare-play-store": "node ./tools/release-notes.js prepare-play-store",
-    "release-notes:test": "node --test --test-reporter=dot tools/release-notes.test.js tools/prepare-appstore-release-notes.test.js tools/android-dev-version-code.test.js",
+    "release-notes:test": "node --test --test-reporter=dot tools/release-notes.test.js tools/prepare-appstore-release-notes.test.js tools/android-dev-version-code.test.js tools/flathub-release-description.test.js",
     "clean:translations": "node ./tools/clean-translations.js",
     "plugin-api:build": "cd packages/plugin-api && npm run build",
     "packages:test": "npm run sync-core:test && npm run shared-schema:test && npm run sync-providers:test",
