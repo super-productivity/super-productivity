@@ -8,8 +8,7 @@
   min-width: 260px;
   width: 260px;
   overflow: hidden;
-  // the gap between the day columns provides the matching space on the other side
-  padding-inline: var(--s2) 0;
+  padding-inline: var(--s);
   border-inline-start: 1px solid var(--divider-color);
   // there needs to be enough space for the fab buttons
 
