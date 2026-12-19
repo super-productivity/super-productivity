@@ -1,16 +1,20 @@
 import { inject, Injectable } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
+import { ProjectFolderMove, ProjectTreeNode } from '@super-productivity/plugin-api';
 import { ProjectService } from '../features/project/project.service';
 import { INBOX_PROJECT } from '../features/project/project.const';
 import { PluginLog } from '../core/log';
 import { T } from '../t.const';
 import { pluginAssert } from './plugin-bridge-asserts';
+import { PluginProjectTreeService } from './plugin-project-tree.service';
 
 // A type literal, not an interface: the iframe bridge indexes bound methods
 // as Record<string, unknown>, which interfaces are not assignable to.
 export type PluginProjectBoundMethods = {
   deleteProject: (projectId: string) => Promise<void>;
+  getProjectTree: () => Promise<ProjectTreeNode[]>;
+  moveProjectsToFolders: (moves: ProjectFolderMove[]) => Promise<void>;
 };
 
 /**
@@ -21,12 +25,15 @@ export type PluginProjectBoundMethods = {
 export class PluginBridgeProjectService {
   private _projectService = inject(ProjectService);
   private _translateService = inject(TranslateService);
+  private _projectTree = inject(PluginProjectTreeService);
 
   // `permissions` is bound here rather than checked in PluginAPI: iframe plugins
   // reach the bridge through plugin-iframe.util's boundMethods lookup.
   createBoundMethods(permissions?: string[]): PluginProjectBoundMethods {
     return {
       deleteProject: (projectId) => this.deleteProject(projectId, permissions),
+      getProjectTree: () => this._projectTree.getProjectTree(),
+      moveProjectsToFolders: (moves) => this._projectTree.moveProjectsToFolders(moves),
     };
   }
 
