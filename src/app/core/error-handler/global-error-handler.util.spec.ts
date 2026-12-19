@@ -20,9 +20,12 @@ describe('global-error-handler.util', () => {
       expect(url).toContain('%F0%9F%92%A5'); // 💥 emoji URL-encoded
     });
 
-    it('should include stacktrace in body when provided', () => {
+    it('should include stacktrace in console-output form field when provided', () => {
       const url = getGithubErrorUrl('Error', 'at function1\nat function2');
-      expect(url).toContain('function1');
+      const params = new URL(url).searchParams;
+      expect(params.get('console-output')).toContain('function1');
+      expect(params.get('environment-version')).toContain('SP');
+      expect(params.has('body')).toBe(false);
     });
 
     it('should use internal error report template', () => {

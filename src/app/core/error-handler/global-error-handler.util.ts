@@ -1,5 +1,4 @@
 import { HANDLED_ERROR_PROP_STR, IS_ELECTRON } from '../../app.constants';
-import newGithubIssueUrl from 'new-github-issue-url';
 import { getBeforeLastErrorActionLog } from '../../util/action-logger';
 import { download, downloadLogs } from '../../util/download';
 import { privacyExport } from '../../imex/file-imex/privacy-export';
@@ -266,19 +265,26 @@ export const isHandledError = (err: unknown): boolean => {
   );
 };
 
+const GITHUB_NEW_ISSUE_URL =
+  'https://github.com/super-productivity/super-productivity/issues/new';
+
 export const getGithubErrorUrl = (
   title: string,
   stackTrace?: string,
   origErr?: Error | unknown,
   isHideActionsBeforeError = false,
 ): string => {
-  return newGithubIssueUrl({
-    user: 'super-productivity',
-    repo: 'super-productivity',
-    title: '💥 ' + title,
+  const params = new URLSearchParams({
     template: 'internal_error_report.yml',
-    body: getGithubIssueErrorMarkdown(stackTrace, origErr, isHideActionsBeforeError),
+    title: '💥 ' + title,
+    'environment-version': `SP${getAppVersionStr()} (${IS_ELECTRON ? 'Electron' : 'Browser'})`,
+    'console-output': getGithubIssueErrorMarkdown(
+      stackTrace,
+      origErr,
+      isHideActionsBeforeError,
+    ),
   });
+  return `${GITHUB_NEW_ISSUE_URL}?${params.toString()}`;
 };
 
 const getGithubIssueErrorMarkdown = (
