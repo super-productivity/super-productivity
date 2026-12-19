@@ -35,7 +35,14 @@
           <div class="parent-title">{{ parentTitle }}</div>
         }
 
-        @if (titleHasLinks()) {
+        @if (isEditingTitle()) {
+          <task-title
+            #titleEditEl
+            class="title"
+            [value]="task().title"
+            (valueEdited)="onTitleEdited($event)"
+          ></task-title>
+        } @else if (titleHasLinks()) {
           <div
             class="title"
             [innerHTML]="task().title | renderLinks"
