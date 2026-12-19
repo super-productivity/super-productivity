@@ -52,6 +52,7 @@ import { mapScheduleDaysToScheduleEvents } from '../map-schedule-data/map-schedu
 import { mapScheduleDaysToTrays } from '../map-schedule-data/with-schedule-day-tray';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ScheduleWeekComponent } from '../schedule-week/schedule-week.component';
+import { ScheduleExternalDropDirective } from '../schedule-week/schedule-external-drop.directive';
 import { ScheduleMonthComponent } from '../schedule-month/schedule-month.component';
 import { ScheduleService } from '../schedule.service';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -79,6 +80,7 @@ import { DateService } from '../../../core/date/date.service';
   selector: 'schedule',
   imports: [
     ScheduleWeekComponent,
+    ScheduleExternalDropDirective,
     ScheduleMonthComponent,
     SwipePagerComponent,
     SwipePagerPageDirective,

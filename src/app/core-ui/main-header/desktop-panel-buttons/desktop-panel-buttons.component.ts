@@ -13,6 +13,10 @@ import { LayoutService } from '../../layout/layout.service';
 import { T } from '../../../t.const';
 import { KeyboardConfig } from '@sp/keyboard-config';
 import { GlobalConfigService } from '../../../features/config/global-config.service';
+import { NavigationEnd, Router } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { filter, map, startWith } from 'rxjs/operators';
+import { isSchedulePageUrl } from '../../../features/schedule/is-schedule-page-url.util';
 
 @Component({
   selector: 'desktop-panel-buttons',
@@ -25,9 +29,12 @@ import { GlobalConfigService } from '../../../features/config/global-config.serv
         [class.isActive]="isShowScheduleDayPanel()"
         (click)="layoutService.toggleScheduleDayPanel()"
         mat-icon-button
-        matTooltip="{{ T.MH.SCHEDULE | translate }}"
+        matTooltip="{{
+          (isSchedulePage() ? T.F.SCHEDULE.TASK_PANEL_TOGGLE : T.MH.SCHEDULE) | translate
+        }}"
       >
-        <mat-icon>schedule</mat-icon>
+        <!-- on the Schedule page the panel lists tasks to drag onto it -->
+        <mat-icon>{{ isSchedulePage() ? 'checklist' : 'schedule' }}</mat-icon>
       </button>
     }
 
@@ -101,6 +108,7 @@ export class DesktopPanelButtonsComponent {
   readonly T = T;
   readonly layoutService = inject(LayoutService);
   private readonly _configService = inject(GlobalConfigService);
+  private readonly _router = inject(Router);
 
   readonly kb = input<KeyboardConfig | null>();
   readonly isShowScheduleDayPanel = input.required<boolean>();
@@ -112,6 +120,14 @@ export class DesktopPanelButtonsComponent {
   );
   readonly isScheduleDayPanelEnabled = computed(
     () => this._configService.appFeatures().isSchedulerEnabled,
+  );
+  readonly isSchedulePage = toSignal(
+    this._router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      startWith(null),
+      map(() => isSchedulePageUrl(this._router.url)),
+    ),
+    { initialValue: isSchedulePageUrl(this._router.url) },
   );
   readonly isProjectNotesEnabled = computed(
     () => this._configService.appFeatures().isProjectNotesEnabled,

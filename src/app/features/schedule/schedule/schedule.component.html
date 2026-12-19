@@ -163,8 +163,10 @@
         <ng-template
           [swipePagerPage]="current"
           let-page
+          let-isCurrent="isCurrent"
         >
           <schedule-week
+            [scheduleExternalDrop]="isCurrent"
             [events]="page.events"
             [beyondBudget]="page.beyondBudget"
             [trays]="page.trays"
@@ -179,6 +181,7 @@
     }
   } @else {
     <schedule-week
+      scheduleExternalDrop
       [events]="events()"
       [beyondBudget]="beyondBudget()"
       [trays]="trays()"
