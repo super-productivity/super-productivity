@@ -88,7 +88,8 @@
   border-radius: var(--task-border-radius);
   overflow: hidden;
 
-  ::ng-deep .controls {
+  ::ng-deep .controls,
+  ::ng-deep task-hover-controls {
     display: none;
   }
   ::ng-deep .box {

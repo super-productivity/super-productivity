@@ -74,6 +74,18 @@
       </div>
 
       <div class="all-controls-wrapper">
+        <!-- Outside .controls on purpose: they open left of the time readout,
+             which stays visible while hovering (#8686). -->
+        @if (isFirstLineHover && !isTouchActive()) {
+          <task-hover-controls
+            [isShowAddToToday]="isShowAddToToday()"
+            [isShowRemoveFromToday]="isShowRemoveFromToday()"
+            [task]="t"
+            [isCurrent]="isCurrent()"
+            [isSelected]="isSelected()"
+            class="hover-controls"
+          ></task-hover-controls>
+        }
         <div
           (click)="onTimeWrapperClick($event)"
           (keydown.enter)="estimateTime()"
@@ -121,16 +133,6 @@
         </div>
 
         <div class="controls">
-          @if (isFirstLineHover && !isTouchActive()) {
-            <task-hover-controls
-              [isShowAddToToday]="isShowAddToToday()"
-              [isShowRemoveFromToday]="isShowRemoveFromToday()"
-              [task]="t"
-              [isCurrent]="isCurrent()"
-              [isSelected]="isSelected()"
-              class="hover-controls"
-            ></task-hover-controls>
-          }
           @if (t.attachments?.length || t.issueAttachmentNr) {
             <button
               (click)="toggleShowAttachments()"
