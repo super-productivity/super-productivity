@@ -22,6 +22,7 @@
     <select-task-minimal
       #selectTaskMinimal
       (taskSelected)="onTaskSelected($event)"
+      (createRequested)="onCreateRequested($event)"
       (textChanged)="onTextChanged($event)"
       (blurred)="onSimpleTaskInputBlur()"
       (keyPressed)="onSelectTaskKeyDown($event)"
