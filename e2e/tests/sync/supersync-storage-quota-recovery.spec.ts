@@ -14,7 +14,7 @@ import {
 
 /**
  * A full SuperSync account stays blocked: the server's cleanup may only delete
- * history behind a second restore point, and routine sync never creates one.
+ * history before the newest restore point, and routine sync never creates one.
  * On the hosted server (2026-11) every account at the limit was in that state.
  *
  * The storage-full notice must offer the way out, and that way must work
