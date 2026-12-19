@@ -101,19 +101,15 @@
           @if (t.subTasks?.length) {
             @let subTaskTimeSpent = t.subTasks | subTaskTotalTimeSpent;
             @if (subTaskTimeLeft() || subTaskTimeSpent) {
-              <div class="time">
+              <div class="time time-total">
                 <div class="time-val">
-                  <mat-icon
-                    inline="true"
-                    style="margin-top: -6px"
-                    >functions
-                  </mat-icon>
+                  <mat-icon inline="true">functions</mat-icon>
                   <span>{{ subTaskTimeSpent | msToString }}</span>
                 </div>
                 <div class="separator">/</div>
                 <div class="time-val">
                   <mat-icon inline="true">hourglass_empty</mat-icon>
-                  {{ subTaskTimeLeft() | msToString }}
+                  <span>{{ subTaskTimeLeft() | msToString }}</span>
                 </div>
               </div>
             }

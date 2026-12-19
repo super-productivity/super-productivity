@@ -193,22 +193,17 @@ task-priority-indicator {
     white-space: nowrap;
   }
 
-  .time-val {
+  .time-total .time-val {
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    justify-content: space-between;
+    gap: var(--s-half);
+
     mat-icon {
-      display: inline-flex;
-      vertical-align: middle;
-      height: 16px;
-      margin-right: var(--s-quarter);
-      margin-top: -2px;
-
-      @include mq(xs, max) {
-        margin-right: var(--s-quarter);
-        height: 14px;
-      }
-    }
-
-    span:not(:last-child) {
-      margin-right: var(--s-quarter);
+      flex-shrink: 0;
+      width: 1em;
+      height: 1em;
     }
   }
 
