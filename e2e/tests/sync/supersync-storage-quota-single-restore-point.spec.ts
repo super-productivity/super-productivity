@@ -14,7 +14,7 @@ import {
 } from '../../utils/supersync-helpers';
 
 /**
- * A full account whose only restore point is a REPAIR stored on top of its
+ * A full account whose last restore point is a REPAIR stored on top of its
  * history (reported 2026-12-18: one REPAIR, 92k ops, every upload refused).
  * The server's cleanup now drops the history before that restore point, so
  * the next upload is accepted without any user action, and a device that
@@ -147,17 +147,18 @@ test.describe('@supersync Storage quota with one restore point', () => {
         })
         .toContain('REPAIR');
       const opsBefore = await getStoredOps(user.userId);
-      const restorePoints = opsBefore.filter((op) =>
-        FULL_STATE_TYPES.includes(op.opType),
-      );
-      // Exactly one restore point: the case the cleanup used to refuse.
-      expect(restorePoints.map((op) => op.opType)).toEqual(['REPAIR']);
-      const repairSeq = restorePoints[0].serverSeq;
-      expect(Math.min(...opsBefore.map((op) => op.serverSeq))).toBeLessThan(repairSeq);
+      const restorePoints = opsBefore
+        .filter((op) => FULL_STATE_TYPES.includes(op.opType))
+        .sort((a, b) => a.serverSeq - b.serverSeq);
+      // Enabling encryption uploaded the import. The cleanup removes it first,
+      // which leaves the REPAIR as the only restore point, history before it.
+      expect(restorePoints.map((op) => op.opType)).toEqual(['SYNC_IMPORT', 'REPAIR']);
+      const repairSeq = restorePoints[1].serverSeq;
 
-      // Over the limit now; dropping the history brings it back under.
+      // Dropping the import and all else from before the history is not enough;
+      // dropping the history too brings the account back under the limit.
       const fullBytes = await getStorageUsedBytes(user.token);
-      const quotaBytes = fullBytes - Math.floor(historyBytes / 2);
+      const quotaBytes = fullBytes - bytesBeforeHistory - Math.floor(historyBytes / 2);
       await setTestUserStorageQuota(user.userId, quotaBytes);
 
       // The next upload is accepted without any user action.
