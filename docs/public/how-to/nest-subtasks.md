@@ -1,0 +1,75 @@
+---
+title: Nest subtasks
+type: how-to
+domain: super-productivity
+---
+
+# Nest subtasks
+
+> **How-to guide**: Shows how to put subtasks under another subtask, and how to move them out again.
+> Use it when one step of a task has steps of its own.
+
+> [!NOTE]
+> Not released yet: nested subtasks ship in the first stable release after v20.4.0.
+
+You need a task with at least one subtask.
+Tasks nest up to three levels: a task, its subtasks, and the subtasks nested under those.
+
+## Add a subtask under a subtask
+
+1. Right-click the subtask and click **Add subtask**.
+2. Type the title and press `Enter`.
+
+The new task appears indented below the subtask.
+The details of a subtask have the same **Add subtask** button.
+
+The `A` key on a subtask still adds another task on the same level.
+
+## Nest a subtask you already have
+
+1. Move the subtask below the one that should hold it.
+2. Nest it:
+   - Focus it and press `Alt`+`Shift`+`ArrowRight`.
+   - Or right-click it and click **Nest under the task above**.
+
+A subtask that holds nested subtasks cannot be nested itself.
+Move its nested subtasks out first.
+
+## Move a nested subtask out
+
+Focus it and press `Alt`+`Shift`+`ArrowLeft`, or right-click it and click **Move out of the nested group**.
+
+To use other keys, open **Settings**, then the keyboard shortcuts.
+Change **Nest subtask under the one above** and **Move nested subtask out of its group**.
+
+## Know what stays behind
+
+Nested subtasks belong to the main task, so an action on the subtask above them does not take them along:
+
+- **Deleting, moving or converting** that subtask leaves its nested subtasks in place, as ordinary subtasks.
+- **Tracking time** on it tracks that subtask only.
+  Its row shows its own time plus the time of its nested subtasks.
+  Its details keep its own time and estimate editable.
+- **Finishing** its nested subtasks does not finish it.
+
+Nesting is not copied when you duplicate the main task or when a repeating task creates its next instance.
+The copies are ordinary subtasks.
+
+Dragging changes the order within a group, not the level.
+
+## Use an older app version on another device
+
+Devices on v20.4.0 or earlier show nested subtasks as ordinary subtasks.
+You can edit, track and finish them there, and the nesting is back on the newer device.
+
+## Check the result
+
+The nested subtask is indented below the subtask that holds it.
+The toggle button on that subtask's row hides and shows the group.
+
+## Related
+
+- [Manage subtasks](https://super-productivity.com/docs/how-to/manage-subtasks/) — add, reorder, move and convert subtasks
+- [Subtasks](https://super-productivity.com/docs/concepts/subtasks/) — how subtasks relate to their main task
+- [Keyboard shortcuts](https://super-productivity.com/docs/reference/keyboard-shortcuts/) — every default key
+- [Set up personal to-do lists](set-up-personal-to-do-lists.md) — lists that use subtasks

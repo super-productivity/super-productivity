@@ -1,6 +1,6 @@
 # Nested tasks (three levels) — plan
 
-**Status:** Revision 4 (2026-12-18). Phase 1a (display only) and Phase 1b parts 1 (sync fuzz nest mix), 2 (editing) and 3 (Later today) built; the release gate is open.
+**Status:** Revision 4 (2026-12-18). Phase 1a (display only) and Phase 1b parts 1 (sync fuzz nest mix), 2 (editing) and 3 (Later today) built, in one PR with the release-gate tests and the docs.
 
 Revision 2 stored the third level physically (`parentId` three deep) and relied on payload shaping so released clients would apply every op correctly. The Codex review found data-loss paths that shaping cannot close: archive and trash restore drop level 3, undo snapshots are corrupted, and project moves diverge under concurrent adds (§15).
 
@@ -215,7 +215,7 @@ The canonical selectors that these effects read (`tag.effects.ts`, `work-context
   - concurrent archive of R vs adding a subtask to R;
   - the 1,000-entity cap on very large bulk deletes;
   - `restoreDeletedTask` doesn't recompute the parent's time and estimate after an undo;
-  - adding a subtask to R while another device deletes R's only subtask can leave the two devices with different time (the delete leaves R's time in place, and the add then copies it to the new first subtask). Phase 1b reproduces this through SuperSync; if it reproduces, it becomes its own issue, because it affects every subtask today (sync rule 15).
+  - adding a subtask to R while another device deletes R's only subtask can leave the two devices with different time (the delete leaves R's time in place, and the add then copies it to the new first subtask). reproduced on 2026-12-19 in the sync harness with plain subtasks, in both upload orders, so it is its own issue: #12604, because it affects every subtask today (sync rule 15).
 
 ## 7. UI and interaction
 
@@ -313,7 +313,17 @@ Indent and outdent through the context menu. No new gestures.
   - The nested-children map is rebuilt when tasks change, once per time-tracking tick. That is the same scale as existing task selectors.
   - Unchanged groups keep their identity, so a tick on G re-renders only G's row and the sums above it.
   - No template function calls.
-  - Profile 500 top-level tasks × 5 subtasks × 3 sub-subtasks before and after: tick cost, scroll, expand and collapse.
+  - Profiled 500 top-level tasks × 5 subtasks × 3 sub-subtasks (10,500 tasks, 1,050 rows on screen; optimized builds of the merge base and the branch, desktop Chromium, 2026-12-19). Each cell is the range over three rounds:
+
+    | Measured                           | Before, flat | Branch, flat | Branch, all nested |
+    | ---------------------------------- | ------------ | ------------ | ------------------ |
+    | Tracking, script time per second   | 9–15 ms      | 10–12 ms     | 24–53 ms           |
+    | Scroll, 95th percentile frame      | 17 ms        | 17–33 ms     | 17–33 ms           |
+    | Collapse a top-level task          | 26–130 ms    | 35–68 ms     | 42–120 ms          |
+    | Expand a top-level task            | 42–64 ms     | 56–116 ms    | 58–122 ms          |
+    | Collapse / expand a middle task    | –            | –            | 50–72 / 44–85 ms   |
+
+    The three runs shared the machine, so differences below about 2× in scroll, collapse and expand are noise. The tracking cost is real: a CPU profile puts 12 ms per second into rebuilding the nest index for 7,500 links and most of the rest into re-checking the visible rows. Without links the rebuild is a 1.7 ms scan. Left as is, because it grows with the number of links and 7,500 is far above real use.
 - **Repeat templates** never store the field.
   - With "inherit subtasks" on and auto-update on (the default), the newest instance's stored subtasks become the template. A sub-subtask is therefore copied to later instances as an ordinary subtask, without nesting.
   - Repeat cleanup compares an instance with its template without looking at nesting, so an indent-only change doesn't protect an otherwise matching instance from cleanup. This is the same as for any subtask change that leaves the template match intact.
@@ -341,7 +351,7 @@ Sync PR rule: at most five open, so PRs are staged.
 **Release gate** (before 1b part 2 merges):
 - The released-client E2E (§10) passes against every bundle in the matrix.
 - `npm run sync-fuzz:compare` passes with nest and unnest intents.
-- The timed add-vs-delete case (§6.6) has been reproduced or ruled out, and if real, has its own issue.
+- The timed add-vs-delete case (§6.6) has been reproduced or ruled out, and if real, has its own issue. Done: #12604.
 - Full CI is green.
 
 **Phase 2:** group operations on a middle task (own design and review), play starting a nested child, duplicate and bulk actions that carry nesting, drag across levels, markdown paste and export with three levels.
