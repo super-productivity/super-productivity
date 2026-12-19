@@ -384,6 +384,13 @@ describe('AddTaskBarParserService', () => {
         expect(highlight?.ranges).toEqual([{ type: 'priority', start: 14, end: 16 }]);
       });
 
+      it('should set Low from p3 and strip it from the clean text', async () => {
+        await parse('Fix login bug p3', { ...mockConfig, isEnablePriority: true });
+
+        expect(mockStateService.updatePriority).toHaveBeenCalledWith(1);
+        expect(mockStateService.updateCleanText).toHaveBeenCalledWith('Fix login bug');
+      });
+
       it('should clear the priority once the token is deleted', async () => {
         const config = { ...mockConfig, isEnablePriority: true };
         await parse('Fix login bug p2', config);

@@ -1,5 +1,5 @@
 import { InjectionToken, Signal } from '@angular/core';
-import type { TaskCopy } from './task.model';
+import type { TaskCopy, TaskPriority } from './task.model';
 import type { TaskAddEvent } from './add-task-bar/add-task-bar.component';
 
 /**
@@ -12,6 +12,8 @@ export interface ViewTaskPrefill {
     tagIds?: string[];
     dueDay?: string;
     deadlineDay?: string;
+    /** `null` for a view that asks for no priority. */
+    priority?: TaskPriority | null;
   };
   /** Whether a task with these fields would not show in the column. */
   isHidden(fields: Partial<TaskCopy>): boolean;
