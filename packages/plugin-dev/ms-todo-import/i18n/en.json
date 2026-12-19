@@ -31,7 +31,6 @@
     "ALREADY_EXISTS": "already exists — possibly imported before",
     "INCLUDE_COMPLETED_TASKS": "Import completed tasks",
     "TAG_IMPORTANT": "Tag important (starred) tasks with “important”",
-    "TAG_MICROSOFT_TODO": "Tag imported tasks with “microsoft-todo”",
     "LOSS_HEADING": "What will not survive the move",
     "SELECT_PROJECT": "Select at least one list to import."
   },

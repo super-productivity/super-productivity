@@ -24,11 +24,10 @@ export interface RawTask {
   importance?: string;
   body?: { content?: string; contentType?: string } | null;
   createdDateTime?: string; // in UTC
-  lastModifiedDateTime?: String; // in UTC
-  completedDateTime?: { dateTime: String; timeZone: String } | null;
+  lastModifiedDateTime?: string; // in UTC
+  completedDateTime?: { dateTime: string; timeZone: string } | null;
   dueDateTime?: { dateTime?: string; timeZone?: string } | null;
   recurrence?: RawRecurrence | null;
-  reminderDateTime?: { dateTime?: string; timeZone?: string } | null;
   categories?: string[];
   checklistItems?: RawChecklistItem[];
   isReminderOn?: boolean;
@@ -231,7 +230,7 @@ const parseTask = (
     isRecurring: !!raw.recurrence,
     repeat,
     hasReminder: !!raw.isReminderOn,
-    remindAt: parseReminder(raw, dueDay, now),
+    remindAt: isDone ? null : parseReminder(raw, dueDay, now),
     hasAttachments: !!raw.hasAttachments,
     ...(truncated ? { truncatedFieldCount: truncated } : {}),
   };

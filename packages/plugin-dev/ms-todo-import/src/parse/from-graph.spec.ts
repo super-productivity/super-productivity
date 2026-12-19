@@ -250,4 +250,14 @@ describe('parseReminder', () => {
       expect.objectContaining({ hasReminder: true, remindAt: null }),
     );
   });
+
+  it('does not set a reminder for a completed task', () => {
+    const raw = {
+      lists: LISTS,
+      tasksByListId: { L1: [withReminder({ status: 'completed' })] },
+    };
+    expect(parseGraphData(raw, undefined, NOW).tasks[0]).toEqual(
+      expect.objectContaining({ isDone: true, hasReminder: true, remindAt: null }),
+    );
+  });
 });
