@@ -56,7 +56,6 @@ import { TaskSharedActions } from '../root-store/meta/task-shared.actions';
 import { nanoid } from 'nanoid';
 import { WorkContextService } from '../features/work-context/work-context.service';
 import { ProjectService } from '../features/project/project.service';
-import { INBOX_PROJECT } from '../features/project/project.const';
 import { TagService } from '../features/tag/tag.service';
 import { distinctUntilChanged, first, map, take } from 'rxjs/operators';
 import { firstValueFrom } from 'rxjs';
@@ -96,10 +95,16 @@ import {
   PluginBridgeContextService,
   PluginContextBoundMethods,
 } from './plugin-bridge-context.service';
+import {
+  PluginBridgeProjectService,
+  PluginProjectBoundMethods,
+} from './plugin-bridge-project.service';
 import { PluginBridgeRepeatCfgService } from './plugin-bridge-repeat-cfg.service';
 import { toPluginTaskRepeatCfgs } from './util/to-plugin-task-repeat-cfgs.util';
 import { PluginTaskContextMenuRegistryService } from './plugin-task-context-menu-registry.service';
 import { formatDateForPlugin } from './plugin-i18n-date.util';
+
+type SplitOffBoundMethods = PluginContextBoundMethods & PluginProjectBoundMethods;
 
 // Relational fields corrupt parent<->child links when applied as plain values (mirrors
 // `REJECTED_TASK_FIELDS` in the local REST API); `wontDoOn` isn't in the plugin API yet.
@@ -177,6 +182,7 @@ export class PluginBridgeService implements OnDestroy {
   private readonly _taskDetailBlocks = inject(PluginTaskDetailBlockRegistryService);
   private _taskContextMenuRegistry = inject(PluginTaskContextMenuRegistryService);
   private _contextBridge = inject(PluginBridgeContextService);
+  private _projectBridge = inject(PluginBridgeProjectService);
   private _repeatCfgBridge = inject(PluginBridgeRepeatCfgService);
   readonly #nodeExecutionGrantTokens = new Map<string, string>();
   readonly #nodeExecutionApi = this._consumeNodeExecutionApi();
@@ -248,7 +254,7 @@ export class PluginBridgeService implements OnDestroy {
   createBoundMethods(
     pluginId: string,
     manifest?: PluginManifest,
-  ): PluginContextBoundMethods & {
+  ): SplitOffBoundMethods & {
     addTaskRepeatCfg: PluginBridgeRepeatCfgService['addTaskRepeatCfg'];
     updateTaskRepeatCfg: PluginBridgeRepeatCfgService['updateTaskRepeatCfg'];
     persistDataSynced: (dataStr: string, key?: string) => Promise<void>;
@@ -303,7 +309,6 @@ export class PluginBridgeService implements OnDestroy {
     getSecret: (key: string) => Promise<string | null>;
     deleteSecret: (key: string) => Promise<void>;
     request: <T = unknown>(url: string, options?: PluginRequestOptions) => Promise<T>;
-    deleteProject: (projectId: string) => Promise<void>;
     translate: (key: string, params?: Record<string, string | number>) => string;
     formatDate: (date: Date | string | number, format: PluginDateFormat) => string;
     getCurrentLanguage: () => string;
@@ -343,6 +348,7 @@ export class PluginBridgeService implements OnDestroy {
       showInWorkContext: () => this._showInWorkContext(pluginId),
       closeWorkContextView: () => this._closeWorkContextView(pluginId),
       ...this._contextBridge.createBoundMethods(),
+      ...this._projectBridge.createBoundMethods(manifest?.permissions),
       ...this._repeatCfgBridge.createBoundMethods(),
       getSelectedTask: () => this.getSelectedTask(),
       getFocusedTask: () => this.getFocusedTask(),
@@ -418,12 +424,6 @@ export class PluginBridgeService implements OnDestroy {
         this._pluginSecretService.deleteSecret(pluginId, key),
       request: <T = unknown>(url: string, options?: PluginRequestOptions): Promise<T> =>
         this.request<T>(url, options, manifest?.allowedHosts, manifest?.permissions),
-
-      // Gated here rather than in PluginAPI: iframe plugins reach the bridge through
-      // plugin-iframe.util's boundMethods lookup, and anything without an entry there
-      // falls through to the bridge method with no plugin context at all.
-      deleteProject: (projectId: string): Promise<void> =>
-        this.deleteProject(projectId, manifest?.permissions),
 
       // i18n
       translate: (key: string, params?: Record<string, string | number>): string =>
@@ -1077,47 +1077,6 @@ export class PluginBridgeService implements OnDestroy {
     this._projectService.update(projectId, updates);
 
     PluginLog.log('PluginBridge: Project updated successfully', { projectId });
-  }
-
-  /**
-   * Delete a project and the tasks it contains
-   */
-  async deleteProject(projectId: string, permissions?: string[]): Promise<void> {
-    pluginAssert.string(projectId);
-
-    // Deleting a project is the only irreversible operation in the plugin API — the
-    // cascade takes the backlog, subtasks and notes with it, there is no
-    // restoreDeletedProject counterpart, and PROJECT_DELETE_WINS_MARKER carries it to
-    // every device. Declaring the capability is install-time disclosure, not
-    // containment, but it is worth having on this method.
-    if (!(permissions ?? []).includes('deleteProject')) {
-      throw new Error(
-        '[PluginBridge] PluginAPI.deleteProject is blocked: this plugin does not declare the "deleteProject" permission. Add "deleteProject" to the manifest "permissions".',
-      );
-    }
-
-    // The Inbox is the fallback target for tasks that belong nowhere, so it is not
-    // a project a caller may remove — the UI does not offer it either.
-    if (projectId === INBOX_PROJECT.id) {
-      throw new Error(this._translateService.instant(T.PLUGINS.CANNOT_DELETE_INBOX));
-    }
-
-    const project = await firstValueFrom(this._projectService.getByIdOnce$(projectId));
-
-    if (!project) {
-      throw new Error(
-        this._translateService.instant(T.PLUGINS.PROJECT_NOT_FOUND, {
-          contextId: projectId,
-        }),
-      );
-    }
-
-    // Delegate to ProjectService so the cascade (tasks, backlog, subtasks, their
-    // time-sync entries, note drafts and the defaultProjectId fallback) stays defined
-    // in one place — the same path the UI's "Delete project" takes.
-    await this._projectService.remove(project);
-
-    PluginLog.log('PluginBridge: Project deleted successfully', { projectId });
   }
 
   /**
