@@ -9,11 +9,11 @@ domain: super-productivity
 > **How-to guide**: Shows how to put subtasks under another subtask, and how to move them out again.
 > Use it when one step of a task has steps of its own.
 
-> [!NOTE]
-> Not released yet: nested subtasks ship in the first stable release after v20.4.0.
-
 You need a task with at least one subtask.
 Tasks nest up to three levels: a task, its subtasks, and the subtasks nested under those.
+
+> [!NOTE]
+> Not released yet: nested subtasks ship in the first stable release after v20.4.0.
 
 ## Add a subtask under a subtask
 
@@ -65,7 +65,7 @@ You can edit, track and finish them there, and the nesting is back on the newer 
 ## Check the result
 
 The nested subtask is indented below the subtask that holds it.
-The toggle button on that subtask's row hides and shows the group.
+The toggle button on the row that holds the group hides and shows it.
 
 ## Related
 
