@@ -400,6 +400,14 @@ export class PluginAPI implements PluginAPIInterface {
     return this.#boundMethods.downloadFile(filename, data);
   }
 
+  async saveFileToDevice(
+    filename: string,
+    file: Blob,
+  ): Promise<'saved' | 'cancelled' | 'unsupported'> {
+    const { saveFileToDevice } = await import('../util/save-file-to-device');
+    return saveFileToDevice(filename, file);
+  }
+
   async openDialog(dialogCfg: DialogCfg): Promise<DialogResult> {
     PluginLog.log(`Plugin ${this.#pluginId} requested to open dialog`);
     return this.#pluginBridge.openDialog(dialogCfg);
