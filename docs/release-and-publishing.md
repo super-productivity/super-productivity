@@ -186,7 +186,7 @@ manual upload. One-time setup in Partner Center (gear > Account settings):
    URL, such as `https://localhost`.
 3. Open the application: copy the tenant ID and client ID, then **Add new key**
    for the client secret (shown once; note its expiry). The seller ID is under
-   **Identifiers**.
+   **Legal info**, on the Developer tab.
 
 Renew the key before it expires, or the upload step fails with an
 authentication error.
