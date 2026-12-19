@@ -121,6 +121,14 @@ describe('buildViewFromList', () => {
   });
 
   it('carries the filter over as column rules', () => {
+    const notInFuture = build(list(), {
+      filter: filter({
+        type: FILTER_OPTION_TYPE.scheduledDate,
+        preset: FILTER_SCHEDULE.notInFuture,
+      }),
+    }).panels[0];
+    expect(notInFuture.dueState).toBe('notInFuture');
+    expect(notInFuture.scheduledState).toBe(BoardPanelCfgScheduledState.All);
     expect(
       build(list(), {
         filter: filter({

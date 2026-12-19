@@ -7,6 +7,7 @@ import { TaskCopy, TaskPriority } from '../task.model';
 export type TaskDateRule =
   | 'overdue'
   | 'todayOrOverdue'
+  | 'notInFuture'
   | 'today'
   | 'tomorrow'
   | 'next7Days'
@@ -19,6 +20,7 @@ export type TaskDateRule =
 export const TASK_DATE_RULES: readonly TaskDateRule[] = [
   'overdue',
   'todayOrOverdue',
+  'notInFuture',
   'today',
   'tomorrow',
   'next7Days',
