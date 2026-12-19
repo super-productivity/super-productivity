@@ -19,13 +19,10 @@
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   box-sizing: border-box;
-  padding: var(--s3);
-  padding-top: 0;
+  padding: 0 var(--s3) var(--s3);
+  padding-inline-start: var(--s2);
+  // equals the inline-start padding of planner-day, so its divider is centered
   gap: var(--s2);
-
-  @include mq(xs) {
-    gap: var(--s3);
-  }
 
   @include mq(xs, max) {
     display: block;
