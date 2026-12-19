@@ -179,6 +179,11 @@ class FocusModeForegroundService : Service() {
         }
     }
 
+    // Newest start delivered to this instance; every stop passes it to
+    // stopSelf(startId) so a start queued meanwhile survives (#12047). Also
+    // used outside onStartCommand (focus completion runnable), hence a field.
+    private var lastStartId = 0
+
     override fun onCreate() {
         super.onCreate()
         Log.d(TAG, "Service created")
@@ -186,6 +191,7 @@ class FocusModeForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         val isTaskClockAction =
             intent?.action == ACTION_UPDATE_TASK || intent?.action == ACTION_ADJUST_TASK
         if (!isTaskClockAction) {
@@ -240,7 +246,7 @@ class FocusModeForegroundService : Service() {
             ACTION_UPDATE -> {
                 if (!isRunning) {
                     Log.d(TAG, "Ignoring ACTION_UPDATE - service not running")
-                    stopForegroundAndSelf()
+                    stopForegroundAndSelf(TAG, lastStartId)
                     return START_NOT_STICKY
                 }
                 title = intent.getStringExtra(EXTRA_TITLE) ?: title
@@ -259,6 +265,18 @@ class FocusModeForegroundService : Service() {
                 updateNotification()
             }
 
+            // Sent by NotificationActionReceiver: freeze/unfreeze the countdown
+            // and task clock at tap time so no time accrues while the WebView
+            // is gone; Angular reconciles from the queued action (#10683).
+            ACTION_PAUSE, ACTION_RESUME -> {
+                if (!isRunning) {
+                    Log.d(TAG, "Ignoring ${intent.action} - service not running")
+                    stopForegroundAndSelf(TAG, lastStartId)
+                    return START_NOT_STICKY
+                }
+                setPausedFromNotification(intent.action == ACTION_PAUSE)
+            }
+
             ACTION_UPDATE_TASK -> {
                 if (isRunning) {
                     taskClock.update(
@@ -269,7 +287,7 @@ class FocusModeForegroundService : Service() {
                     )
                     clearPendingTaskUpdate(intent.getLongExtra(EXTRA_TASK_UPDATE_SEQUENCE, -1L))
                 } else {
-                    stopForegroundAndSelf()
+                    stopForegroundAndSelf(TAG, lastStartId)
                 }
             }
 
@@ -282,7 +300,7 @@ class FocusModeForegroundService : Service() {
                         )
                     }
                 } else {
-                    stopForegroundAndSelf()
+                    stopForegroundAndSelf(TAG, lastStartId)
                 }
             }
 
@@ -291,13 +309,13 @@ class FocusModeForegroundService : Service() {
                     stopFocusMode()
                 } else {
                     Log.d(TAG, "Ignoring STOP action - service not running")
-                    stopForegroundAndSelf()
+                    stopForegroundAndSelf(TAG, lastStartId)
                 }
             }
 
             else -> {
                 Log.d(TAG, "Service started without action, stopping")
-                stopForegroundAndSelf()
+                stopForegroundAndSelf(TAG, lastStartId)
             }
         }
 
@@ -341,7 +359,11 @@ class FocusModeForegroundService : Service() {
 
     private fun startFocusMode(): Boolean {
         Log.d(TAG, "Starting focus mode: durationMs=$durationMs, remainingMs=$remainingMs, isBreak=$isBreak, isPaused=$isPaused")
-        FocusModeNotificationHelper.cancelCompletionNotification(this)
+        // Don't clear the completion notification here. The app starts the next
+        // session right after one ends (the break after a work session, the next
+        // work session after a Pomodoro break), and cancelling a notification
+        // also stops its sound: that silenced both alarms (#10794). The next
+        // completion replaces it (same id), and tapping it dismisses it.
 
         isRunning = true
         hasNotifiedCompletion = false
@@ -356,11 +378,6 @@ class FocusModeForegroundService : Service() {
 
         scheduleCompletionCheck()
         return true
-    }
-
-    private fun stopForegroundAndSelf() {
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
     }
 
     private fun stopAfterForegroundFailure(startId: Int) {
@@ -401,8 +418,20 @@ class FocusModeForegroundService : Service() {
         isPaused = false
         lastUpdateTimestamp = 0
 
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopForegroundAndSelf(TAG, lastStartId)
+    }
+
+    private fun setPausedFromNotification(paused: Boolean) {
+        if (paused == isPaused) return
+        // Sample before flipping isPaused: liveRemainingMs() only advances
+        // while running. Anchor before remainingMs (see ACTION_START).
+        val live = liveRemainingMs()
+        lastUpdateTimestamp = System.currentTimeMillis()
+        remainingMs = live
+        isPaused = paused
+        taskClock.setFocusPaused(paused, SystemClock.elapsedRealtime())
+        scheduleCompletionCheck()
+        updateNotification()
     }
 
     private fun updateNotification(): Boolean {

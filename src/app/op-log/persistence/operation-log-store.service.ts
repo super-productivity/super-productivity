@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import type { RemoteOperationApplyStorePort } from '@sp/sync-core';
-import { DBSchema, IDBPDatabase, openDB } from 'idb';
+import { IDBPDatabase, openDB } from 'idb';
+import { OpLogDB } from './op-log-idb.types';
 import {
   Operation,
   OperationLogEntry,
@@ -18,6 +19,7 @@ import {
   STORE_NAMES,
   SINGLETON_KEY,
   BACKUP_KEY,
+  CATCH_UP_LEDGER_META_KEY,
   FULL_STATE_OPS_META_KEY,
   LEGACY_TERMINAL_REMOTE_FAILURES_MIGRATION_META_KEY,
   LEGACY_TERMINAL_REMOTE_FAILURES_MIGRATION_VERSION,
@@ -67,8 +69,8 @@ import { TabSeqFrontierService } from './tab-seq-frontier.service';
 import { CompactOperation } from './compact/compact-operation.types';
 import { isCompactOperation, encodeOperation } from './compact/operation-codec.service';
 import {
+  CatchUpLedgerEntry,
   LegacyTerminalRemoteFailuresMigrationEntry,
-  OpLogMetaEntry,
   RawRebuildIncompleteEntry,
   RawRebuildRecoveryEntry,
   ReplayAnchorSnapshot,
@@ -171,86 +173,6 @@ const calculateRemoteClockMerge = (
     importAuthorId ? [currentClientId, importAuthorId] : [currentClientId],
   );
 };
-
-// Note: DBSchema requires literal string keys matching STORE_NAMES values
-interface OpLogDB extends DBSchema {
-  [STORE_NAMES.OPS]: {
-    key: number; // seq
-    value: StoredOperationLogEntry;
-    indexes: {
-      [OPS_INDEXES.BY_ID]: string;
-      [OPS_INDEXES.BY_SYNCED_AT]: number;
-      // PERF: Compound index for efficient queries on remote ops by status
-      [OPS_INDEXES.BY_SOURCE_AND_STATUS]: [string, string];
-    };
-  };
-  [STORE_NAMES.STATE_CACHE]: {
-    key: string;
-    value: {
-      id: string;
-      state: unknown;
-      lastAppliedOpSeq: number;
-      vectorClock: VectorClock;
-      compactedAt: number;
-      schemaVersion?: number;
-      compactionCounter?: number; // Tracks ops since last compaction (persistent)
-      snapshotEntityKeys?: string[]; // Entity keys that existed at compaction time
-    };
-  };
-  /** Undo pointer + metadata ring + full snapshots; see import-backup-ring.util.ts */
-  [STORE_NAMES.IMPORT_BACKUP]: {
-    key: string;
-    value: {
-      id: string;
-      state?: unknown;
-      savedAt?: number;
-      backupId?: string;
-      entries?: ImportBackupMeta[];
-    };
-  };
-  /**
-   * Stores the current vector clock for local changes.
-   * This is the single source of truth for the vector clock, updated atomically
-   * with operation writes to avoid multiple database transactions per action.
-   */
-  [STORE_NAMES.VECTOR_CLOCK]: {
-    key: string; // SINGLETON_KEY ('current')
-    value: VectorClockEntry;
-  };
-  /**
-   * Stores archiveYoung data (recently archived tasks, < 21 days).
-   * Migrated from legacy 'pf' database in version 4.
-   */
-  [STORE_NAMES.ARCHIVE_YOUNG]: {
-    key: string; // SINGLETON_KEY ('current')
-    value: ArchiveStoreEntry;
-  };
-  /**
-   * Stores archiveOld data (older archived tasks, >= 21 days).
-   * Migrated from legacy 'pf' database in version 4.
-   */
-  [STORE_NAMES.ARCHIVE_OLD]: {
-    key: string; // SINGLETON_KEY ('current')
-    value: ArchiveStoreEntry;
-  };
-  /**
-   * Stores the sync clientId (device identity). Consolidated from legacy 'pf'
-   * in version 6 so destructive-flow rotation joins the atomic transaction in
-   * runDestructiveStateReplacement. See issue #7732.
-   */
-  [STORE_NAMES.CLIENT_ID]: {
-    key: string; // SINGLETON_KEY ('current')
-    value: string; // the clientId
-  };
-  /**
-   * Stores small derived metadata records. Full-state op refs live here so sync
-   * filtering does not need to scan and decode the full ops table every call.
-   */
-  [STORE_NAMES.META]: {
-    key: string;
-    value: OpLogMetaEntry;
-  };
-}
 
 type OpLogStoreName = (typeof STORE_NAMES)[keyof typeof STORE_NAMES];
 
@@ -453,7 +375,7 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
 
   /**
    * Builds a StoredOperationLogEntry (minus auto-incremented seq) from an
-   * Operation, encoding it to compact format. Shared by append/appendBatch/
+   * Operation, encoding it to compact format. Shared by append/
    * appendBatchSkipDuplicates/appendWithVectorClockOverwrite.
    */
   private _buildStoredEntry(
@@ -474,12 +396,11 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
   /**
    * Shared error handler for append operations.
    * Translates IndexedDB DOMExceptions into typed application errors.
-   * ConstraintError also invalidates the applied-op-ids cache (issue #6213).
+   * A ConstraintError aborts the transaction, so nothing is written and the
+   * applied-op-ids cache (keyed on the last seq) stays valid (#11469).
    */
   private _handleAppendError(e: unknown): never {
     if (e instanceof DOMException && e.name === 'ConstraintError') {
-      this._appliedOpIdsCache = null;
-      this._cacheLastSeq = 0;
       throw new Error(DUPLICATE_OPERATION_ERROR_MSG);
     }
     if (e instanceof DOMException && e.name === 'QuotaExceededError') {
@@ -622,6 +543,23 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
       return decodeStoredEntry(stored).op.clientId;
     }
     return undefined;
+  }
+
+  /** Merges remote clocks into the durable clock with a fresh in-transaction read. */
+  private async _mergeRemoteClocksInTx(
+    tx: OpLogTx,
+    ops: readonly Operation[],
+    currentClientId: string | null,
+  ): Promise<{ clockBefore: VectorClock; clockToStore: VectorClock }> {
+    const entry = await tx.get<VectorClockEntry>(STORE_NAMES.VECTOR_CLOCK, SINGLETON_KEY);
+    const clockBefore = entry?.clock ?? {};
+    const clockToStore = calculateRemoteClockMerge(clockBefore, ops, {
+      currentClientId,
+      storedImportAuthorId: await this._getLatestFullStateAuthorInTx(tx),
+    });
+    const clockEntry: VectorClockEntry = { clock: clockToStore, lastUpdate: Date.now() };
+    await tx.put(STORE_NAMES.VECTOR_CLOCK, clockEntry, SINGLETON_KEY);
+    return { clockBefore, clockToStore };
   }
 
   private _boundRebasedClockInTx(
@@ -812,48 +750,15 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
     return this._appendOperationAndSnapshot(op, 'local', snapshot, op.vectorClock);
   }
 
-  async appendBatch(
-    ops: Operation[],
-    source: 'local' | 'remote' = 'local',
-    options?: { pendingApply?: boolean },
-  ): Promise<number[]> {
-    await this._ensureInit();
-    try {
-      const storeNames: OpLogStoreName[] = [STORE_NAMES.OPS];
-      if (ops.some((op) => isFullStateOpType(op.opType))) {
-        storeNames.push(STORE_NAMES.META);
-      }
-      const seqs = await this._adapter.transaction(
-        storeNames,
-        'readwrite',
-        async (tx) => {
-          const writtenSeqs: number[] = [];
-          for (const op of ops) {
-            const entry = this._buildStoredEntry(op, source, options);
-            const seq = await tx.add(STORE_NAMES.OPS, entry);
-            await this._recordFullStateOpInTx(tx, entry.op, seq);
-            writtenSeqs.push(seq);
-          }
-          return writtenSeqs;
-        },
-      );
-      for (const seq of seqs) {
-        this._tabSeqFrontier.observeOwnWrite(seq);
-      }
-      return seqs;
-    } catch (e) {
-      this._handleAppendError(e);
-    }
-  }
-
   /**
    * Appends operations to the store, silently skipping any that already exist.
    *
-   * Unlike appendBatch(), this method does NOT throw on duplicate operations.
+   * Unlike append(), this method does NOT throw on duplicate operations.
    * It checks each op's ID against the IndexedDB `byId` unique index within
    * the same readwrite transaction before inserting. This eliminates the
-   * TOCTOU race between a separate getAppliedOpIds() filter and appendBatch()
-   * that caused persistent "Duplicate operation detected" errors (issue #6343).
+   * TOCTOU race between a separate getAppliedOpIds() filter and a throwing
+   * batch append (since removed, #11469) that caused persistent
+   * "Duplicate operation detected" errors (issue #6343).
    *
    * @param ops Operations to append
    * @param source Whether these are local or remote operations
@@ -1404,11 +1309,6 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
       [STORE_NAMES.OPS, STORE_NAMES.VECTOR_CLOCK, STORE_NAMES.META],
       'readwrite',
       async (tx) => {
-        const currentEntry = await tx.get<VectorClockEntry>(
-          STORE_NAMES.VECTOR_CLOCK,
-          SINGLETON_KEY,
-        );
-
         for (const seq of seqs) {
           const entry = await tx.get<StoredOperationLogEntry>(STORE_NAMES.OPS, seq);
           if (entry?.applicationStatus !== 'pending') {
@@ -1448,17 +1348,8 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
 
         // Resolved AFTER the rejection writes so a full-state op rejected in
         // this very checkpoint can no longer name the protected author (#9096).
-        const storedImportAuthorId = await this._getLatestFullStateAuthorInTx(tx);
-        committedClock = calculateRemoteClockMerge(currentEntry?.clock ?? {}, ops, {
-          currentClientId,
-          storedImportAuthorId,
-        });
-
-        await tx.put(
-          STORE_NAMES.VECTOR_CLOCK,
-          { clock: committedClock, lastUpdate: Date.now() } satisfies VectorClockEntry,
-          SINGLETON_KEY,
-        );
+        committedClock = (await this._mergeRemoteClocksInTx(tx, ops, currentClientId))
+          .clockToStore;
       },
     );
 
@@ -1793,7 +1684,11 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
     // Initial cache build - full scan required
     const entries = await this._adapter.getAll<StoredOperationLogEntry>(STORE_NAMES.OPS);
     // Handle both compact and full operation formats
-    this._appliedOpIdsCache = new Set(entries.map((e) => getOpId(e.op)));
+    const catchUpOpIds = (await this._loadCatchUpLedger())?.opIds ?? [];
+    this._appliedOpIdsCache = new Set([
+      ...entries.map((e) => getOpId(e.op)),
+      ...catchUpOpIds,
+    ]);
     this._cacheLastSeq = currentLastSeq;
 
     return new Set(this._appliedOpIdsCache);
@@ -2056,7 +1951,48 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
         return 'continue';
       },
     );
-    return foundRealSyncedOp;
+    // A catch-up ledger only ever lists downloaded ops.
+    return foundRealSyncedOp || (await this._loadCatchUpLedger()) !== undefined;
+  }
+
+  /**
+   * Saves a state cache that contains ops without rows (rowless catch-up). The
+   * same transaction merges their clocks, so a crash never leaves the clock
+   * ahead of the saved state, and adds their ids to the ledger: they count as
+   * applied and as synced. Earlier ids stay, as a failed cursor save
+   * re-downloads them.
+   */
+  async saveCatchUpStateCache(
+    snapshot: Parameters<OperationLogStoreService['saveStateCache']>[0],
+    ops: Operation[],
+  ): Promise<void> {
+    await this._ensureInit();
+    const currentClientId = await this.clientIdProvider.loadClientId();
+    const key = CATCH_UP_LEDGER_META_KEY;
+    const { OPS, STATE_CACHE, VECTOR_CLOCK, META } = STORE_NAMES;
+    let vectorClock: VectorClock = {};
+    // shortcut: only wipes shrink the ledger — prune ids below the saved cursor if heavy
+    await this._adapter.transaction(
+      [OPS, STATE_CACHE, VECTOR_CLOCK, META],
+      'readwrite',
+      async (tx) => {
+        vectorClock = (await this._mergeRemoteClocksInTx(tx, ops, currentClientId))
+          .clockToStore;
+        const earlier = await tx.get<CatchUpLedgerEntry>(META, key);
+        const opIds = [...(earlier?.opIds ?? []), ...ops.map((op) => op.id)];
+        await tx.put(STATE_CACHE, { id: SINGLETON_KEY, ...snapshot, vectorClock });
+        await tx.put(META, { opIds }, key);
+      },
+    );
+    this._vectorClockCache = vectorClock;
+    ops.forEach((op) => this._appliedOpIdsCache?.add(op.id));
+  }
+
+  private _loadCatchUpLedger(): Promise<CatchUpLedgerEntry | undefined> {
+    return this._adapter.get<CatchUpLedgerEntry>(
+      STORE_NAMES.META,
+      CATCH_UP_LEDGER_META_KEY,
+    );
   }
 
   async saveStateCache(snapshot: {
@@ -2303,6 +2239,8 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
       'readwrite',
       async (tx) => {
         await tx.clear(STORE_NAMES.OPS);
+        // The ledger stands in for rows, so it goes with them.
+        await tx.delete(STORE_NAMES.META, CATCH_UP_LEDGER_META_KEY);
         await tx.put(
           STORE_NAMES.META,
           buildFullStateOpsMeta([]),
@@ -2365,6 +2303,8 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
               }
             }
             await tx.clear(STORE_NAMES.OPS);
+            // The ledger stands in for rows, so it goes with them.
+            await tx.delete(STORE_NAMES.META, CATCH_UP_LEDGER_META_KEY);
             await tx.put(
               STORE_NAMES.META,
               buildFullStateOpsMeta([]),
@@ -2713,21 +2653,11 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
       [STORE_NAMES.OPS, STORE_NAMES.VECTOR_CLOCK, STORE_NAMES.META],
       'readwrite',
       async (tx) => {
-        const currentEntry = await tx.get<VectorClockEntry>(
-          STORE_NAMES.VECTOR_CLOCK,
-          SINGLETON_KEY,
-        );
-        clockBefore = currentEntry?.clock ?? {};
-        const storedImportAuthorId = await this._getLatestFullStateAuthorInTx(tx);
-        clockToStore = calculateRemoteClockMerge(clockBefore, ops, {
+        ({ clockBefore, clockToStore } = await this._mergeRemoteClocksInTx(
+          tx,
+          ops,
           currentClientId,
-          storedImportAuthorId,
-        });
-        await tx.put(
-          STORE_NAMES.VECTOR_CLOCK,
-          { clock: clockToStore, lastUpdate: Date.now() } satisfies VectorClockEntry,
-          SINGLETON_KEY,
-        );
+        ));
       },
     );
     this._vectorClockCache = clockToStore;
@@ -2829,8 +2759,8 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
   }
 
   /**
-   * Atomically retires a stale local REPAIR and installs its rebased replacement.
-   * Keeping the rejection marker, replacement op, vector clock, and state cache in
+   * Atomically retires a stale or rejected local full-state op (#11352) and
+   * installs its replacement REPAIR. Writing marker, op, clock and cache in
    * one transaction prevents a crash from leaving the repaired state without an
    * uploadable full-state boundary.
    */
@@ -2987,6 +2917,8 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
           await tx.put(STORE_NAMES.CLIENT_ID, syncImportOp.clientId, SINGLETON_KEY);
 
           await tx.clear(STORE_NAMES.OPS);
+          // The ledger stands in for rows, so it goes with them.
+          await tx.delete(STORE_NAMES.META, CATCH_UP_LEDGER_META_KEY);
 
           const seq = await tx.add(
             STORE_NAMES.OPS,

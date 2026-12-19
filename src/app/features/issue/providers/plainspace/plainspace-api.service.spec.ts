@@ -9,6 +9,7 @@ import {
   PLAINSPACE_NATIVE_HTTP,
   PlainspaceApiService,
   PlainspaceNativeHttp,
+  PlainspaceTokenCheck,
 } from './plainspace-api.service';
 import { Log } from '../../../../core/log';
 import { PlainspaceCfg } from './plainspace.model';
@@ -78,6 +79,44 @@ describe('PlainspaceApiService', () => {
     expect((await p).map((t) => t.id)).toEqual(['u1']);
   });
 
+  it('getTeamTasks$ sends the PAT to the bound space and returns previews and assigned IDs', async () => {
+    const p = firstValueFrom(service.getTeamTasks$({ ...cfg, spaceId: 'team-space' }));
+    const req = httpMock.expectOne(`${BASE}/spaces/team-space/team-tasks`);
+    expect(req.request.method).toBe('GET');
+    expect(req.request.headers.get('Authorization')).toBe('Bearer pat_test');
+    const preview = {
+      id: 'a',
+      title: 'Open task',
+      isRecurring: true,
+      url: 'https://plainspace.org/team-space/item/a',
+      assignee: { id: 'm-a', displayName: 'Alice' },
+    };
+    const snapshot = {
+      tasks: [preview, { ...preview, id: 'b', assignee: null }],
+      assignedTaskIds: ['a', 'completed'],
+    };
+    req.flush(snapshot);
+    expect(await p).toEqual(snapshot);
+  });
+
+  for (const body of [
+    null,
+    { tasks: [] },
+    { tasks: [], assignedTaskIds: [123] },
+    {
+      tasks: [
+        { id: 'a', title: 'A', isRecurring: false, url: 'https://plainspace.org/a' },
+      ],
+      assignedTaskIds: [],
+    },
+  ]) {
+    it(`getTeamTasks$ rejects a malformed team snapshot (${JSON.stringify(body)})`, async () => {
+      const p = firstValueFrom(service.getTeamTasks$(cfg));
+      httpMock.expectOne(`${BASE}/spaces/space-1/team-tasks`).flush(body);
+      await expectAsync(p).toBeRejectedWith(jasmine.objectContaining({ status: 0 }));
+    });
+  }
+
   for (const body of [null, {}, { tasks: null }]) {
     it(`getMyTasks$ rejects a 200 without a task list (${JSON.stringify(body)}) as no answer`, async () => {
       const p = firstValueFrom(service.getMyTasks$(cfg));
@@ -104,7 +143,21 @@ describe('PlainspaceApiService', () => {
     const req = httpMock.expectOne(`${BASE}/tasks/u1/claim`);
     expect(req.request.method).toBe('POST');
     req.flush({ task: spTask('u1', 'space-1') });
-    expect((await p)?.id).toBe('u1');
+    expect((await p).id).toBe('u1');
+  });
+
+  it('claimTask$ preserves a 409 from the claim endpoint', async () => {
+    const p = firstValueFrom(service.claimTask$('u1', cfg));
+    httpMock
+      .expectOne(`${BASE}/tasks/u1/claim`)
+      .flush({ error: 'Task already claimed' }, { status: 409, statusText: 'Conflict' });
+    await expectAsync(p).toBeRejectedWith(jasmine.objectContaining({ status: 409 }));
+  });
+
+  it('claimTask$ preserves a network failure from the claim endpoint', async () => {
+    const p = firstValueFrom(service.claimTask$('u1', cfg));
+    httpMock.expectOne(`${BASE}/tasks/u1/claim`).error(new ProgressEvent('error'));
+    await expectAsync(p).toBeRejectedWith(jasmine.objectContaining({ status: 0 }));
   });
 
   it('getById$ returns null on 404', async () => {
@@ -346,6 +399,7 @@ describe('PlainspaceApiService', () => {
   }
 
   it('createTask$ POSTs { spaceId, title } and maps the created task', async () => {
+    const created = firstValueFrom(service.createdTasks$);
     const p = firstValueFrom(service.createTask$('Buy milk', cfg));
     const req = httpMock.expectOne(`${BASE}/tasks`);
     expect(req.request.method).toBe('POST');
@@ -356,6 +410,7 @@ describe('PlainspaceApiService', () => {
     expect(issue.id).toBe('new-1');
     expect(issue.title).toBe('Buy milk');
     expect(issue.isDone).toBe(false);
+    expect(await created).toEqual({ cfg, taskId: 'new-1' });
   });
 
   it('createTask$ lets errors propagate (so the auto-create effect can report)', async () => {
@@ -433,6 +488,25 @@ describe('PlainspaceApiService native token check', () => {
 
   afterEach(() => httpMock.verify());
 
+  // A native rejection is retried after a real 500ms delay; a mock clock skips
+  // it. Native promise hops can't be ticked, so yield to them between steps.
+  const verifyWithMockClock = async (
+    service: PlainspaceApiService,
+  ): Promise<PlainspaceTokenCheck | undefined> => {
+    let res: PlainspaceTokenCheck | undefined;
+    jasmine.clock().install();
+    try {
+      service.verifyToken$(cfg).subscribe((r) => (res = r));
+      for (let i = 0; i < 100 && !res; i++) {
+        await Promise.resolve();
+        jasmine.clock().tick(10);
+      }
+    } finally {
+      jasmine.clock().uninstall();
+    }
+    return res;
+  };
+
   it('sends GET /me with the PAT through native HTTP, not HttpClient', async () => {
     nativeHttp.and.resolveTo({
       status: 200,
@@ -483,7 +557,7 @@ describe('PlainspaceApiService native token check', () => {
         { code: 'SSLHandshakeException' },
       ),
     );
-    const res = await firstValueFrom(setup(nativeHttp).verifyToken$(cfg));
+    const res = await verifyWithMockClock(setup(nativeHttp));
     expect(res).toEqual({ status: 'unreachable' });
     expect(errSpy).toHaveBeenCalledWith('Plainspace: token check failed natively', {
       errorName: 'SSLHandshakeException',
@@ -505,7 +579,7 @@ describe('PlainspaceApiService native token check', () => {
         { code: 'IllegalArgumentException' },
       ),
     );
-    await firstValueFrom(setup(nativeHttp).verifyToken$(cfg));
+    await verifyWithMockClock(setup(nativeHttp));
     expect(errSpy).toHaveBeenCalledWith('Plainspace: token check failed natively', {
       errorName: 'IllegalArgumentException',
       errorMessage: 'Unexpected char 0x200b at 15 in header value: Bearer <token>',
@@ -523,7 +597,7 @@ describe('PlainspaceApiService native token check', () => {
         { code: 'SocketTimeoutException' },
       ),
     );
-    await firstValueFrom(setup(nativeHttp).verifyToken$(cfg));
+    await verifyWithMockClock(setup(nativeHttp));
     expect(errSpy).toHaveBeenCalledWith('Plainspace: token check failed natively', {
       errorName: 'SocketTimeoutException',
       errorMessage:
@@ -543,7 +617,7 @@ describe('PlainspaceApiService native token check', () => {
         url: '',
       }),
     );
-    const res = await firstValueFrom(setup(nativeHttp).verifyToken$(cfg));
+    const res = await verifyWithMockClock(setup(nativeHttp));
     expect(res).toEqual({ status: 'ok', me: { email: 'a@b.c', projects: [] } });
     expect(nativeHttp).toHaveBeenCalledTimes(2);
   });
@@ -553,7 +627,7 @@ describe('PlainspaceApiService native token check', () => {
     nativeHttp.and.callFake(() =>
       Promise.reject('Unable to resolve host "plainspace.org"'),
     );
-    const res = await firstValueFrom(setup(nativeHttp).verifyToken$(cfg));
+    const res = await verifyWithMockClock(setup(nativeHttp));
     expect(res).toEqual({ status: 'unreachable' });
     expect(nativeHttp).toHaveBeenCalledTimes(2);
     expect(errSpy).toHaveBeenCalledWith('Plainspace: token check failed natively', {

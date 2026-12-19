@@ -1,7 +1,12 @@
 import { getJwtSecret } from './auth';
 import { captureOAuthRoutes } from './capture/capture-oauth.routes';
 import * as fs from 'fs';
-import Fastify, { FastifyError, FastifyInstance } from 'fastify';
+import Fastify, {
+  FastifyError,
+  FastifyInstance,
+  FastifyReply,
+  FastifyRequest,
+} from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import helmet from '@fastify/helmet';
@@ -12,6 +17,7 @@ import {
   ServerConfig,
   PrivacyConfig,
   isConsentRequired,
+  isPrivateInstall,
   SERVER_TRUST_PROXY,
 } from './config';
 import { Logger } from './logger';
@@ -27,6 +33,13 @@ import {
   getSyncService,
 } from './sync';
 import { wsRoutes } from './sync/websocket.routes';
+import { connectRoutes } from './connect/connect.routes';
+import {
+  announceOwnerSetup,
+  privateInstallRoutes,
+} from './private-install/private-install.routes';
+import { resolvePrivateInstall } from './private-install/private-install-mode';
+import { RETENTION_DAYS } from './sync/sync.types';
 import {
   getWsConnectionService,
   resetWsConnectionService,
@@ -59,6 +72,93 @@ export const SERVER_HELMET_CONFIG = {
     },
   },
 };
+
+/**
+ * URL prefix of the web app in the bundled image (`--target bundle`, #9400), served
+ * as static files from `public/app/`.
+ */
+export const WEB_APP_PATH_PREFIX = '/app/';
+
+/** Whether this image bundles the web app (`--target bundle`): `public/app/index.html`. */
+export const hasBundledWebApp = (publicDir: string): boolean =>
+  fs.existsSync(path.join(publicDir, 'app', 'index.html'));
+
+/** Whether a request targets the bundled web app's static files. */
+export const isWebAppRequest = (method: string, rawUrl: string): boolean =>
+  (method === 'GET' || method === 'HEAD') &&
+  rawUrl.split('?', 1)[0].startsWith(WEB_APP_PATH_PREFIX);
+
+/**
+ * Header CSP for the bundled web app. The server's own policy (`script-src 'self'`,
+ * `img-src 'self' data:`, `default-src 'self'`) cannot run the app: it blocks the
+ * inline bootstrap scripts in index.html (the main stylesheet then stays
+ * `media="print"`), and would also block every integration and non-SuperSync sync
+ * provider (cross-origin `connect-src`), remote images and plugins (`unsafe-eval`).
+ * The app ships its own policy as a `<meta>` tag in src/index.html — the one it runs
+ * under everywhere else — so this header only adds what a meta tag cannot express or
+ * the app does not set, and never narrows the app's policy.
+ */
+export const WEB_APP_CSP = "frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
+
+/**
+ * Replaces two helmet headers on responses for the bundled web app: the CSP (see
+ * WEB_APP_CSP), and COOP `same-origin`, which would cut the `window.opener` link a
+ * plugin's OAuth popup posts its result through once it returns from the provider.
+ */
+export const addWebAppCspHook = (fastify: FastifyInstance, publicDir: string): void => {
+  if (!hasBundledWebApp(publicDir)) {
+    return;
+  }
+  fastify.addHook('onSend', async (req, reply, payload) => {
+    if (isWebAppRequest(req.method, req.url)) {
+      reply.header('content-security-policy', WEB_APP_CSP);
+      reply.header('cross-origin-opener-policy', 'same-origin-allow-popups');
+    }
+    return payload;
+  });
+};
+
+/**
+ * Sends `/app` to `/app/`. Without the slash, @fastify/static would serve the
+ * app's index.html at `/app` under the server's strict CSP (`isWebAppRequest`
+ * matches `/app/` only), and the app would render unstyled. Registered only
+ * when the image bundles the web app.
+ */
+export const addWebAppRedirect = (fastify: FastifyInstance, publicDir: string): void => {
+  if (!hasBundledWebApp(publicDir)) {
+    return;
+  }
+  const redirect = async (
+    req: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<FastifyReply> => {
+    const queryIndex = req.url.indexOf('?');
+    const query = queryIndex === -1 ? '' : req.url.slice(queryIndex);
+    return reply.redirect(`${WEB_APP_PATH_PREFIX}${query}`, 301);
+  };
+  fastify.get(WEB_APP_PATH_PREFIX.slice(0, -1), redirect);
+};
+
+export const RATE_LIMIT_CONFIG = {
+  max: 500,
+  timeWindow: '15 minutes',
+};
+
+/**
+ * Rate limit for this image. With the bundled web app, its static files are
+ * exempt: one app load plus its service worker's prefetch is ~230 requests, so
+ * two reloads would lock the client out of the sync API for 15 minutes. Without
+ * it (the hosted image), nothing is exempt and `/app/` counts like any path.
+ */
+export const getRateLimitConfig = (
+  publicDir: string,
+): typeof RATE_LIMIT_CONFIG & { allowList?: (req: FastifyRequest) => boolean } =>
+  hasBundledWebApp(publicDir)
+    ? {
+        ...RATE_LIMIT_CONFIG,
+        allowList: (req: FastifyRequest): boolean => isWebAppRequest(req.method, req.url),
+      }
+    : RATE_LIMIT_CONFIG;
 
 /**
  * Helmet config for the deployment's public URL.
@@ -203,7 +303,10 @@ const assertFullyRendered = (html: string, source: string): void => {
  * or worse, inherited boilerplate about someone else's hosting provider — is a false
  * legal statement published in the operator's name. A 404 is the honest failure.
  */
-const generatePrivacyHtml = (privacy?: PrivacyConfig): boolean => {
+const generatePrivacyHtml = (
+  privacy: PrivacyConfig | undefined,
+  options: { isCaptureEnabled: boolean },
+): boolean => {
   const publicDir = resolvePublicDir();
   const templatePath = path.join(resolveTemplateDir(), 'privacy.template.html');
   const outputPath = path.join(publicDir, 'privacy.html');
@@ -239,6 +342,8 @@ const generatePrivacyHtml = (privacy?: PrivacyConfig): boolean => {
   const keep = new Set<string>([
     privacy.hostingProvider ? 'HOSTING' : 'NO_HOSTING',
     ...(privacy.supervisoryAuthority ? ['AUTHORITY'] : []),
+    // Describes the AI assistant connector only where it can be used.
+    ...(options.isCaptureEnabled ? ['CAPTURE'] : []),
   ]);
 
   // Only tokens whose block survived are supplied; an unused one would be an unresolved
@@ -258,6 +363,10 @@ const generatePrivacyHtml = (privacy?: PrivacyConfig): boolean => {
       ...(privacy.supervisoryAuthority
         ? { PRIVACY_SUPERVISORY_AUTHORITY: privacy.supervisoryAuthority }
         : {}),
+      // Unclaimed captures are removed by the same retention as stored ops.
+      ...(options.isCaptureEnabled
+        ? { CAPTURE_RETENTION_DAYS: String(RETENTION_DAYS) }
+        : {}),
     },
   );
   assertFullyRendered(html, 'privacy.html');
@@ -276,6 +385,7 @@ const generateIndexHtml = (options: {
   hasPrivacyPolicy: boolean;
   hasOperatorTerms: boolean;
   dataRegion?: string;
+  privateInstall?: boolean;
 }): void => {
   const publicDir = resolvePublicDir();
   const templatePath = path.join(resolveTemplateDir(), 'index.template.html');
@@ -297,6 +407,12 @@ const generateIndexHtml = (options: {
   // The badge names the EU specifically, so only an EU/EEA operator may show it.
   if (EU_DATA_REGIONS.has(options.dataRegion?.trim().toUpperCase() ?? '')) {
     keep.add('EU_BADGE');
+  }
+  // Without SMTP the page offers owner setup and invites instead of email sign-up.
+  keep.add(options.privateInstall ? 'PRIVATE_INSTALL' : 'EMAIL_AUTH');
+  // Only the bundled image (`--target bundle`) ships the web app in public/app/ (#9400).
+  if (hasBundledWebApp(publicDir)) {
+    keep.add('WEB_APP');
   }
   const html = applyOptionalBlocks(fs.readFileSync(templatePath, 'utf-8'), keep);
   assertFullyRendered(html, 'index.html');
@@ -363,13 +479,19 @@ export const createServer = (
 
   // Generate the legal pages, then tell the API whether consent can be required at all.
   // Order matters: index.html must reflect the pages that were actually written.
-  const hasPrivacyPolicy = generatePrivacyHtml(fullConfig.privacy);
-  const hasOperatorTerms = installOperatorLegalPages(fullConfig.dataDir);
-  generateIndexHtml({
-    hasPrivacyPolicy,
-    hasOperatorTerms,
-    dataRegion: fullConfig.dataRegion,
+  const hasPrivacyPolicy = generatePrivacyHtml(fullConfig.privacy, {
+    isCaptureEnabled: fullConfig.captureConnectorEnabled,
   });
+  const hasOperatorTerms = installOperatorLegalPages(fullConfig.dataDir);
+  const renderIndex = (privateInstall: boolean): void =>
+    generateIndexHtml({
+      hasPrivacyPolicy,
+      hasOperatorTerms,
+      dataRegion: fullConfig.dataRegion,
+      privateInstall,
+    });
+  // From the config alone; start() re-renders if the database says otherwise.
+  renderIndex(isPrivateInstall(fullConfig));
 
   let fastifyServer: FastifyInstance | undefined;
 
@@ -378,6 +500,9 @@ export const createServer = (
       return fastifyServer;
     },
     start: async (): Promise<string> => {
+      const privateInstall = await resolvePrivateInstall(fullConfig);
+      if (!privateInstall && isPrivateInstall(fullConfig)) renderIndex(false);
+
       fastifyServer = Fastify({
         logger: false, // We use our own logger
         bodyLimit: 20 * 1024 * 1024, // 20MB - needed for large imports
@@ -415,12 +540,12 @@ export const createServer = (
       // Security Headers
       await fastifyServer.register(helmet, getServerHelmetConfig(fullConfig.publicUrl));
 
+      // The bundled web app runs under its own CSP (see WEB_APP_CSP).
+      addWebAppCspHook(fastifyServer, resolvePublicDir());
+
       // Rate Limiting (prevent brute force)
       if (!fullConfig.testMode?.enabled) {
-        await fastifyServer.register(rateLimit, {
-          max: 500,
-          timeWindow: '15 minutes',
-        });
+        await fastifyServer.register(rateLimit, getRateLimitConfig(resolvePublicDir()));
       }
 
       // CORS Configuration
@@ -451,6 +576,7 @@ export const createServer = (
         root: resolvePublicDir(),
         prefix: '/',
       });
+      addWebAppRedirect(fastifyServer, resolvePublicDir());
 
       // WebSocket support for real-time sync notifications
       // maxPayload: clients send app-level pongs (~20 bytes) and presence
@@ -491,17 +617,36 @@ export const createServer = (
         status: 'ok',
       }));
 
+      // Unauthenticated on purpose: the app asks before the user has a
+      // Plainspace account, and the address is public anyway.
+      fastifyServer.get('/api/server-info', async () => ({
+        plainspaceUrl: fullConfig.plainspaceUrl,
+      }));
+
       // API Routes
       await fastifyServer.register(apiRoutes, {
         prefix: '/api',
         requireTermsConsent: isConsentRequired(fullConfig),
+        privateInstall,
       });
+
+      // No SMTP: owner setup code and invite links instead of email sign-up (#10591)
+      if (privateInstall) {
+        await fastifyServer.register(privateInstallRoutes, {
+          prefix: '/api',
+          publicUrl: fullConfig.publicUrl,
+          requireTermsConsent: isConsentRequired(fullConfig),
+        });
+      }
 
       // Sync Routes (operation-based sync)
       await fastifyServer.register(syncRoutes, { prefix: '/api/sync' });
 
       // WebSocket routes for real-time sync notifications
       await fastifyServer.register(wsRoutes, { prefix: '/api/sync' });
+
+      // Browser sign-in of new devices; the app falls back to token paste without it
+      await fastifyServer.register(connectRoutes, { prefix: '/api/connect' });
 
       // Agent task capture: public /mcp for assistants, /api/capture for the app
       if (fullConfig.captureConnectorEnabled) {
@@ -512,7 +657,14 @@ export const createServer = (
           publicUrl: fullConfig.publicUrl,
           signingKey: getJwtSecret(),
           clients: fullConfig.captureOAuthClients,
+          review: fullConfig.captureReview,
         });
+        if (fullConfig.captureReview) {
+          Logger.warn(
+            'CAPTURE_REVIEW_* is set: a reusable reviewer code can connect assistants ' +
+              'to one demo account. Unset it once directory review is done.',
+          );
+        }
         await fastifyServer.register(captureRoutes, { prefix: '/api/capture' });
       }
 
@@ -540,6 +692,8 @@ export const createServer = (
         Logger.info(
           `Server started on ${address} (revision ${process.env.SUPERSYNC_REVISION || 'unknown'})`,
         );
+        // After the start line, so the setup code is not buried above it.
+        if (privateInstall) await announceOwnerSetup(fullConfig.publicUrl);
         return address;
       } catch (err) {
         Logger.error('Failed to start server:', err);

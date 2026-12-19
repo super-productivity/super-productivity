@@ -20,6 +20,7 @@ import {
   OpType,
 } from '../core/operation.types';
 import { toLwwUpdateActionType } from '../core/lww-update-action-types';
+import { TAG_DELETE_WINS_MARKER } from '../../features/tag/store/tag.actions';
 import { OpLog } from '../../core/log';
 import { getOpEntityIds } from '../util/get-op-entity-ids.util';
 import { toEntityKey } from '../util/entity-key.util';
@@ -27,6 +28,7 @@ import { firstValueFrom } from 'rxjs';
 import { ENTITY_REGISTRY, isSingletonEntityId } from '../core/entity-registry';
 import { CURRENT_SCHEMA_VERSION } from '../persistence/schema-migration.service';
 import { foldSyncTimeSpentDeltas, isSyncTimeSpentOp } from './fold-sync-time-spent.util';
+import { replayUpdateOnRecreatedEntity } from './replay-update-on-recreated-entity.util';
 
 /**
  * Reads current entity state and entity-shaped payloads for conflict resolution.
@@ -148,13 +150,13 @@ export class ConflictEntityStateService {
         // A multi-entity row must never be rewritten into a single-entity LWW
         // replace: it would drop the row's effect on every other entity, and
         // the converted copy shares the original's op id across several
-        // conflicts. Today that mangling is MASKED downstream by accident (the
-        // recreate path re-routes the original op and the same-id copy dies in
-        // the append duplicate check) — this guard makes the invariant
-        // explicit instead. Consequence for multi-entity delete-vs-update:
-        // recreation finds no converted op, so the locally deleted entity
-        // stays deleted (the same logged degrade as the legacy bulk-delete
-        // case) while the bulk row still applies to its other entities.
+        // conflicts. Before this guard that mangling was masked downstream by
+        // accident (the same-id copy died in the append duplicate check) —
+        // this guard makes the invariant explicit instead. Consequence for
+        // multi-entity delete-vs-update: no recreate snapshot is built, so the
+        // entity stays deleted on this client while other clients keep it
+        // (ConflictResolutionService logs the degrade); the bulk row still
+        // applies to its other entities.
         getOpEntityIds(op).length <= 1,
     );
     if (convertibleRemoteOps.length === 0) {
@@ -178,7 +180,14 @@ export class ConflictEntityStateService {
           toLwwUpdateActionType(entityType as EntityType),
         isSingletonEntityId,
         // A task delete carries `TaskWithSubTasks`; `subTasks` is no task field.
+        // A tag delete's `{ id, tagDeleteWins }` payload is read as the entity;
+        // the delete-wins marker is no tag field (#11489).
         toBaseEntity: (entity, entityType) => {
+          if (entityType === 'TAG' && TAG_DELETE_WINS_MARKER in entity) {
+            const tag = { ...entity };
+            delete tag[TAG_DELETE_WINS_MARKER];
+            return tag;
+          }
           if (entityType !== 'TASK' || !('subTasks' in entity)) return entity;
           const task = { ...entity };
           delete task['subTasks'];
@@ -186,10 +195,12 @@ export class ConflictEntityStateService {
         },
         // A winning syncTimeSpent delta adds to the recreated task's time, as
         // its reducer does everywhere else; its arguments are no fields (#10380).
+        // Types with semantic updates (a counter's `setSimpleCounterCounterToday`)
+        // replay them through their own reducer instead (#11465).
         applyAdditiveUpdate: (entity, op) =>
           isSyncTimeSpentOp(op)
             ? foldSyncTimeSpentDeltas(conflict.entityId, entity, [op])
-            : undefined,
+            : replayUpdateOnRecreatedEntity(entity, op),
         onMissingBaseEntity: ({ localDeletePayloadKeys, remoteOp }) => {
           // Fallback: no full base entity available. Returning the op unchanged
           // is equivalent to rewriting actionType to LWW Update — both no-op at

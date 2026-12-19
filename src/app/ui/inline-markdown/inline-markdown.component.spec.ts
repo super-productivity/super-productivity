@@ -14,7 +14,7 @@ import { ClipboardImageService } from '../../core/clipboard-image/clipboard-imag
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { of, Subject } from 'rxjs';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { Log } from '../../core/log';
 import { Location } from '@angular/common';
@@ -61,13 +61,9 @@ describe('InlineMarkdownComponent', () => {
     );
 
     await TestBed.configureTestingModule({
-      imports: [
-        InlineMarkdownComponent,
-        MarkdownModule.forRoot(),
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [InlineMarkdownComponent, MarkdownModule.forRoot(), NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: GlobalConfigService, useValue: mockGlobalConfigService },
         { provide: MatDialog, useValue: mockMatDialog },
         { provide: ClipboardImageService, useValue: mockClipboardImageService },
@@ -472,6 +468,38 @@ describe('InlineMarkdownComponent', () => {
         expect(mockTextareaEl.nativeElement.blur).toHaveBeenCalled();
         expect(unToggle).toHaveBeenCalled();
       });
+    });
+
+    for (const eventInit of [
+      { isComposing: true, keyCode: 13 },
+      { isComposing: false, keyCode: 229 },
+    ]) {
+      it(`keeps a list unchanged during IME confirmation (${eventInit.keyCode})`, () => {
+        mockTextareaEl.nativeElement.value = '- 日本';
+        mockTextareaEl.nativeElement.selectionStart = 4;
+        mockTextareaEl.nativeElement.selectionEnd = 4;
+        const event = new KeyboardEvent('keydown', {
+          key: 'Enter',
+          cancelable: true,
+          ...eventInit,
+        });
+        component.keypressHandler(event);
+        expect(mockTextareaEl.nativeElement.value).toBe('- 日本');
+        expect(component.changed.emit).not.toHaveBeenCalled();
+        expect(event.defaultPrevented).toBeFalse();
+      });
+    }
+
+    it('keeps editing when Escape cancels an IME candidate', () => {
+      spyOn(component.keyboardUnToggle, 'emit');
+      component.keypressHandler(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          code: 'Escape',
+          isComposing: true,
+        }),
+      );
+      expect(component.keyboardUnToggle.emit).not.toHaveBeenCalled();
     });
 
     it('should wrap selected text with ** on Ctrl+B', () => {

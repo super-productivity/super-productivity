@@ -13,8 +13,10 @@ test('keeps the priority when creating the next recurring occurrence', async ({
   await workViewPage.addTask('Recurring priority');
   const task = taskPage.getTaskByText('Recurring priority').first();
   await task.click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Priority', exact: true }).click();
-  await page.getByRole('menuitemradio', { name: 'High', exact: true }).click();
+  await page
+    .getByRole('group', { name: 'Priority', exact: true })
+    .getByRole('button', { name: 'High', exact: true })
+    .click();
   await expect(task.locator('task-priority-indicator')).toHaveAttribute(
     'data-priority',
     '3',
@@ -73,8 +75,14 @@ test('edits an existing series priority and can clear it for future tasks only',
     await taskPage.openTaskDetail(task);
     const dialog = await openRecurDialog(page);
     await dialog.locator('.collapsible-header', { hasText: 'Options' }).click();
-    await dialog.getByRole('combobox', { name: 'Priority', exact: true }).click();
-    await page.getByRole('option', { name: priority, exact: true }).click();
+    // Formly can rebuild the fields right after Options expands, which removes
+    // the select and its open panel, so open it again until the option shows.
+    const option = page.getByRole('option', { name: priority, exact: true });
+    await expect(async () => {
+      await dialog.getByRole('combobox', { name: 'Priority', exact: true }).click();
+      await expect(option).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 10000 });
+    await option.click();
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     const confirmation = page.locator('dialog-confirm');
     await confirmation

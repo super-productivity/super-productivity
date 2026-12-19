@@ -5,9 +5,9 @@ import { mapTo } from 'rxjs/operators';
 import { DroidLog } from '../../core/log';
 
 /**
- * A notification tap from native. Deadline taps arrive as an object (native
- * pushes it as a JS object literal, the pull queue as JSON); all other taps
- * stay a plain task id so older bundles keep handling them.
+ * A notification tap from native. Deadline and due-day taps arrive as an object
+ * (native pushes it as a JS object literal, the pull queue as JSON); task
+ * reminder taps stay a plain task id so older bundles keep handling them.
  */
 export type AndroidReminderTap = string | { taskId: string; reminderType?: string };
 
@@ -41,6 +41,10 @@ export interface AndroidInterface {
 
   // Absent on APKs whose snooze/tap events don't carry the reminder type.
   supportsTypedReminderActions?(): boolean;
+
+  // Legacy online mode only: hands over to the bundled offline app and
+  // restarts into it. Absent on APKs that predate it (#8832).
+  switchToOfflineMode?(): boolean;
 
   // Absent on APKs that predate it; call via util/haptic-feedback.ts.
   performHapticFeedback?(type: 'confirm' | 'threshold' | 'longPress'): void;
@@ -82,6 +86,15 @@ export interface AndroidInterface {
   stopTrackingService?(): void;
   updateTrackingService?(timeSpentMs: number): void;
   getTrackingElapsed?(): string;
+  // Native notifies when the tracked task exceeds it, also while the WebView
+  // is paused (#11896). timeEstimateMs <= 0 clears it. Strings arrive
+  // pre-translated. Absent on APKs that predate it.
+  setTrackingTimeEstimate?(
+    taskId: string,
+    timeEstimateMs: number,
+    title: string,
+    body: string,
+  ): void;
   openAppNotificationSettings?(): void;
 
   // Silent notification mirroring tracking on ANOTHER device (SuperSync
@@ -138,6 +151,13 @@ export interface AndroidInterface {
   // Reminder done queue - get task IDs marked done from notifications
   getReminderDoneQueue?(): string | null;
 
+  // Tracking / focus-mode / remote-tracking notification actions, applied
+  // natively at tap time and queued for the store (#10683). See
+  // android-notification-action.service.ts for the formats. All clear on read.
+  getTrackingActionQueue?(): string | null;
+  getFocusActionQueue?(): string | null;
+  getRemoteTrackingStopQueue?(): string | null;
+
   // Native capture inbox (CaptureInbox.kt). Non-destructive reads of a JSON
   // array, or null if the inbox could not be read. Title-only captures left by
   // the removed startup quick-add overlay of an older app version:
@@ -147,9 +167,18 @@ export interface AndroidInterface {
   // Delete one capture after its task is persisted. Returns false on failure.
   acknowledgeCapture?(id: string): boolean;
 
-  // Widget done queue - get pending done-state changes from the home screen
-  // widget as a JSON object string `{taskId: targetIsDone}` and clear the queue
+  // Widget done queue - pending done-state changes from the home screen widget
+  // as a JSON object string `{taskId: targetIsDone}`. Read with peek, then ack
+  // that read once its ops are written; native keeps the taps until then.
+  peekWidgetDoneQueue?(): string | null;
+  ackWidgetDoneQueue?(ackedJson: string): void;
+  // Get-and-clear read of the same queue, for a native shell without peek/ack
+  // (legacy online-mode installs load this web app into an older APK).
   getWidgetDoneQueue?(): string | null;
+
+  // List key (project id, or `tag:<id>`) of the most recent project/tag widget
+  // tap (header or row); see getWidgetListRoute
+  getWidgetProjectToOpen?(): string | null;
 
   // Re-render the home screen widget from the current widget_data snapshot
   updateWidget?(): void;
@@ -157,7 +186,9 @@ export interface AndroidInterface {
   // added here only
   // ReplaySubject so cold-start onResume emissions arriving before the JS
   // subscriber attaches are still delivered (relevant for tracking recovery
-  // after the WebView was killed in the background — issue #7390).
+  // after the WebView was killed in the background — issue #7390). The native
+  // call is dropped if it runs before this bundle assigns the subject, so
+  // startup work must not rely on it; use startWith().
   onResume$: ReplaySubject<void>;
   onPause$: Subject<void>;
   isInBackground$: Observable<boolean>;
@@ -185,9 +216,18 @@ export interface AndroidInterface {
   getReminderSnoozeQueue?(): string | null;
 
   // Contentless "drain now" signal after a widget done-checkbox tap while the app
-  // is alive; the queued IDs are always pulled via getWidgetDoneQueue() (cold
-  // start/resume drains are triggered by onResume$ instead)
+  // is alive; the queued IDs are always pulled via peekWidgetDoneQueue() (startup
+  // and resume drains are triggered by the effect itself and onResume$)
   onWidgetDoneDrainRequest$: Subject<void>;
+
+  // Contentless "drain now" signal after a tracking/focus/remote-stop notification
+  // tap while the activity is alive; the actions are pulled via the queue getters
+  onNotificationActionDrainRequest$: Subject<void>;
+
+  // Contentless native signal after a project-widget tap. Angular pulls the
+  // project ID from the native queue so cold and warm starts share one path.
+  onWidgetProjectOpenDrainRequest$: Subject<void>;
+  onWidgetProjectOpen$: ReplaySubject<string>;
 
   // Background sync credential bridge (for WorkManager-based reminder cancellation)
   setSuperSyncCredentials?(baseUrl: string, accessToken: string): void;
@@ -195,12 +235,27 @@ export interface AndroidInterface {
   // Mirrors the E2EE password so the background worker can decrypt op payloads;
   // '' clears it. Optional: older APKs don't have it.
   setSuperSyncEncryptionPassword?(password: string): void;
+  // WebDAV/Nextcloud variant: native GETs the sync file and drops any SuperSync
+  // credentials. The password goes via setSuperSyncEncryptionPassword (one
+  // shared slot). Optional: older APKs don't have it.
+  setFileSyncCredentials?(
+    fileUrl: string,
+    authorization: string,
+    isEncryptionExpected: boolean,
+  ): void;
+  clearFileSyncCredentials?(): void;
   // Mirrors the SuperSync capture public key (base64 SPKI) so shares upload
   // sealed while the app is closed; '' clears it. Optional: older APKs.
   setCapturePublicKey?(publicKeySpki: string): void;
   // Mirrors the reminder settings the background worker must honor when it
   // schedules alarms from synced ops. Optional: older APKs don't have it.
   setBackgroundReminderSettings?(isDisabled: boolean, useAlarmStyle: boolean): void;
+  // Start-of-next-day offset in ms, so a background repeat reminder uses the
+  // same clock shift as the open app. Optional: older APKs don't have it.
+  setStartOfNextDayDiffMs?(diffMs: number): void;
+  // Repeat configs' schedule fields as JSON (getRepeatCfgSnapshotForNative),
+  // replacing the background worker's cache. Optional: older APKs.
+  setRepeatCfgSnapshot?(json: string): void;
 }
 
 export type ForegroundServiceStartFailure = {
@@ -234,6 +289,9 @@ if (IS_ANDROID_WEB_VIEW) {
   androidInterface.onReminderDone$ = new ReplaySubject(20);
   androidInterface.onReminderSnooze$ = new ReplaySubject(20);
   androidInterface.onWidgetDoneDrainRequest$ = new Subject();
+  androidInterface.onNotificationActionDrainRequest$ = new Subject();
+  androidInterface.onWidgetProjectOpenDrainRequest$ = new Subject();
+  androidInterface.onWidgetProjectOpen$ = new ReplaySubject(1);
   androidInterface.isKeyboardShown$ = new BehaviorSubject(false);
 
   androidInterface.isInBackground$ = merge(
@@ -298,6 +356,17 @@ if (IS_ANDROID_WEB_VIEW) {
   // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
   DroidLog.log('Android Web View interfaces initialized', androidInterface);
 
+  // Native stores each tap for a cold start and also pushes it to a running app.
+  // Drop the stored copy as soon as a tap arrives either way, so neither the
+  // resume drain nor the next cold start delivers the same tap again.
+  androidInterface.onReminderTap$.subscribe(() => {
+    try {
+      androidInterface.getReminderTapQueue?.();
+    } catch (e) {
+      DroidLog.err('Failed to clear reminder tap queue', e);
+    }
+  });
+
   // Pull-based: retrieve queued tap task ID from notification tap (cold start)
   try {
     const tapTaskId = androidInterface.getReminderTapQueue?.();
@@ -307,6 +376,17 @@ if (IS_ANDROID_WEB_VIEW) {
     }
   } catch (e) {
     DroidLog.err('Failed to parse reminder tap queue', e);
+  }
+
+  // Pull-based: retrieve the project a project-widget tap asked to open (cold start).
+  try {
+    const projectId = androidInterface.getWidgetProjectToOpen?.();
+    if (projectId) {
+      DroidLog.log('Pulled project-widget open queue from SharedPreferences');
+      androidInterface.onWidgetProjectOpen$.next(projectId);
+    }
+  } catch (e) {
+    DroidLog.err('Failed to process project-widget open queue', e);
   }
 
   // Pull-based: retrieve queued "Done" task IDs from notification actions

@@ -15,10 +15,9 @@ import {
   IssueComment,
 } from './issue-content.model';
 import { ISSUE_CONTENT_CONFIGS } from './issue-content-configs.const';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { MatTableModule } from '@angular/material/table';
 import { MatButtonModule } from '@angular/material/button';
-import { MatChipsModule } from '@angular/material/chips';
 import { MatIconModule } from '@angular/material/icon';
 import { MarkdownModule } from 'ngx-markdown';
 import { AsyncPipe } from '@angular/common';
@@ -32,7 +31,9 @@ import { SortPipe } from '../../../ui/pipes/sort.pipe';
 import { T } from '../../../t.const';
 import { devError } from '../../../util/dev-error';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
+import { IssueAttachmentUploadComponent } from './issue-attachment-upload/issue-attachment-upload.component';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
+import { getByPath, getIssueFieldValue } from './get-by-path.util';
 
 @Component({
   selector: 'issue-content',
@@ -40,10 +41,9 @@ import { DateTimeFormatService } from '../../../core/date-time-format/date-time-
   styleUrls: ['./issue-content.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    TranslateModule,
+    TranslatePipe,
     MatTableModule,
     MatButtonModule,
-    MatChipsModule,
     MatIconModule,
     MarkdownModule,
     AsyncPipe,
@@ -52,6 +52,7 @@ import { DateTimeFormatService } from '../../../core/date-time-format/date-time-
     JiraToMarkdownPipe,
     SortPipe,
     IssueContentCustomComponent,
+    IssueAttachmentUploadComponent,
   ],
   animations: [expandAnimation],
 })
@@ -88,12 +89,12 @@ export class IssueContentComponent {
           if (f.linkField) {
             const linkFieldName = f.linkField;
             field.getLink = (issue: IssueData): string =>
-              (issue as Record<string, unknown>)[linkFieldName] as string;
+              (getByPath(issue, linkFieldName) as string | undefined) ?? '';
           }
           if (f.hideEmpty) {
             const fieldName = f.field;
             field.isVisible = (issue: IssueData): boolean =>
-              !!(issue as Record<string, unknown>)[fieldName];
+              !!getByPath(issue, fieldName);
           }
           return field;
         }),
@@ -120,6 +121,16 @@ export class IssueContentComponent {
 
   currentTask = computed(() => this.task());
   currentIssue = computed(() => this.issueData());
+
+  canUploadAttachment = computed(() => {
+    // re-evaluate when the plugin registers after this renders
+    this._pluginRegistry.registrationVersion();
+    const issueType = this.task().issueType;
+    return (
+      !!issueType &&
+      !!this._pluginRegistry.getProvider(issueType)?.definition.uploadAttachment
+    );
+  });
 
   visibleFields = computed(() => {
     const cfg = this.config();
@@ -168,17 +179,7 @@ export class IssueContentComponent {
     if (!issue) return undefined;
 
     try {
-      if (typeof field.value === 'function') {
-        return field.value(issue);
-      }
-
-      // Handle nested fields like 'status.name'
-      const keys = field.value.split('.');
-      let value: any = issue;
-      for (const key of keys) {
-        value = value?.[key];
-      }
-      return value;
+      return getIssueFieldValue(issue, field.value);
     } catch (error) {
       devError(error);
     }
@@ -195,22 +196,17 @@ export class IssueContentComponent {
 
   getCommentAuthor(comment: IssueComment | null, cfg: IssueContentConfig): string {
     if (!comment) return '';
-    const keys = cfg.comments!.authorField.split('.');
-    let value: any = comment;
-    for (const key of keys) {
-      value = value?.[key];
-    }
-    return value || '';
+    return (getByPath(comment, cfg.comments!.authorField) as string | undefined) || '';
   }
 
   getCommentBody(comment: IssueComment | null, cfg: IssueContentConfig): string {
     if (!comment) return '';
-    return comment[cfg.comments!.bodyField] || '';
+    return (getByPath(comment, cfg.comments!.bodyField) as string | undefined) || '';
   }
 
   getCommentCreated(comment: IssueComment | null, cfg: IssueContentConfig): string {
     if (!comment) return '';
-    return comment[cfg.comments!.createdField] || '';
+    return (getByPath(comment, cfg.comments!.createdField) as string | undefined) || '';
   }
 
   getCommentAvatar(
@@ -219,12 +215,7 @@ export class IssueContentComponent {
   ): string | undefined {
     if (!comment || !cfg.comments?.avatarField) return undefined;
 
-    const keys = cfg.comments.avatarField.split('.');
-    let value: any = comment;
-    for (const key of keys) {
-      value = value?.[key];
-    }
-    return value;
+    return getByPath(comment, cfg.comments.avatarField) as string | undefined;
   }
 
   trackByIndex(index: number): number {

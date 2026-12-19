@@ -3,7 +3,7 @@ import { T } from '../../t.const';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { SyncCycleGuardService } from '../../op-log/sync/sync-cycle-guard.service';
 import { SYNC_WAIT_TIMEOUT_MS } from './sync.const';
-import { BehaviorSubject, firstValueFrom, of } from 'rxjs';
+import { BehaviorSubject, firstValueFrom, map, of } from 'rxjs';
 import { SyncWrapperService } from './sync-wrapper.service';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
 import { OperationLogSyncService } from '../../op-log/sync/operation-log-sync.service';
@@ -16,7 +16,6 @@ import { TranslateService } from '@ngx-translate/core';
 import { MatDialog } from '@angular/material/dialog';
 import { SnackService } from '../../core/snack/snack.service';
 import type { SnackParams } from '../../core/snack/snack.model';
-import { ReminderService } from '../../features/reminder/reminder.service';
 import { DataInitService } from '../../core/data-init/data-init.service';
 import { UserInputWaitStateService } from './user-input-wait-state.service';
 import { SuperSyncStatusService } from '../../op-log/sync/super-sync-status.service';
@@ -36,7 +35,6 @@ import {
   SyncStatus,
 } from '../../op-log/sync-exports';
 import {
-  SyncAlreadyInProgressError,
   LocalDataConflictError,
   LockAcquisitionTimeoutError,
   MissingRefreshTokenAPIError,
@@ -63,6 +61,7 @@ import { TestClient } from '../../op-log/testing/integration/helpers/test-client
 import type { SyncProviderBase } from '../../op-log/sync-providers/provider.interface';
 import type { MatDialogRef } from '@angular/material/dialog';
 import { DialogGetAndEnterAuthCodeComponent } from './dialog-get-and-enter-auth-code/dialog-get-and-enter-auth-code.component';
+import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
 
 describe('SyncWrapperService', () => {
   let service: SyncWrapperService;
@@ -76,7 +75,6 @@ describe('SyncWrapperService', () => {
   let mockMatDialog: jasmine.SpyObj<MatDialog>;
   let mockTranslateService: jasmine.SpyObj<TranslateService>;
   let mockDataInitService: jasmine.SpyObj<DataInitService>;
-  let mockReminderService: jasmine.SpyObj<ReminderService>;
   let mockUserInputWaitState: jasmine.SpyObj<UserInputWaitStateService>;
   let mockSuperSyncStatusService: jasmine.SpyObj<SuperSyncStatusService>;
   let mockSuperSyncWsService: jasmine.SpyObj<SuperSyncWebSocketService> & {
@@ -92,6 +90,7 @@ describe('SyncWrapperService', () => {
     overrides: Record<string, unknown> = {},
   ): { sync: any } => ({
     sync: {
+      isEnabled: true,
       syncProvider: provider,
       syncInterval: 60000,
       isManualSyncOnly: false,
@@ -124,6 +123,11 @@ describe('SyncWrapperService', () => {
       {
         syncStatus$: of('SYNCED'),
         isProviderReady$: of(true),
+        // Like the real manager (`cfg.isEnabled ? provider : null`): no active
+        // provider while sync is disabled, including a config without the flag.
+        activeProviderId$: configSubject.pipe(
+          map((cfg) => (cfg.sync.isEnabled ? cfg.sync.syncProvider : null)),
+        ),
         isSyncInProgress: false,
         syncEpoch: 0,
       },
@@ -199,7 +203,6 @@ describe('SyncWrapperService', () => {
     mockTranslateService.instant.and.callFake((key: string) => key);
 
     mockDataInitService = jasmine.createSpyObj('DataInitService', ['reInit']);
-    mockReminderService = jasmine.createSpyObj('ReminderService', ['reloadFromDatabase']);
 
     mockUserInputWaitState = jasmine.createSpyObj(
       'UserInputWaitStateService',
@@ -246,7 +249,6 @@ describe('SyncWrapperService', () => {
         { provide: MatDialog, useValue: mockMatDialog },
         { provide: SnackService, useValue: mockSnackService },
         { provide: DataInitService, useValue: mockDataInitService },
-        { provide: ReminderService, useValue: mockReminderService },
         { provide: UserInputWaitStateService, useValue: mockUserInputWaitState },
         { provide: SuperSyncStatusService, useValue: mockSuperSyncStatusService },
         { provide: SuperSyncWebSocketService, useValue: mockSuperSyncWsService },
@@ -445,6 +447,7 @@ describe('SyncWrapperService', () => {
       expect(mockSnackService.open).toHaveBeenCalledTimes(1);
       expect(mockMatDialog.open).toHaveBeenCalledWith(jasmine.any(Function), {
         data: { providerType: 'supersync', initialSetup: false },
+        autoFocus: DIALOG_AUTO_FOCUS_TYPING,
       });
     });
 
@@ -466,6 +469,7 @@ describe('SyncWrapperService', () => {
       // enter-password flow owns recovery for a peer-encrypted remote.
       expect(mockMatDialog.open).not.toHaveBeenCalledWith(jasmine.any(Function), {
         data: { providerType: 'supersync', initialSetup: false },
+        autoFocus: DIALOG_AUTO_FOCUS_TYPING,
       });
       expect(mockMatDialog.open).toHaveBeenCalledWith(
         DialogEnterEncryptionPasswordComponent,
@@ -674,6 +678,24 @@ describe('SyncWrapperService', () => {
       expect(mockSuperSyncWsService.disconnect).toHaveBeenCalled();
     });
 
+    it('should disconnect websocket when sync is disabled with SuperSync still selected', async () => {
+      configSubject.next(
+        createMockSyncConfig(SyncProviderId.SuperSync, { isEnabled: true }),
+      );
+      await Promise.resolve();
+      mockWsDownloadService.stop.calls.reset();
+      mockSuperSyncWsService.disconnect.calls.reset();
+
+      configSubject.next(
+        createMockSyncConfig(SyncProviderId.SuperSync, { isEnabled: false }),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(mockWsDownloadService.stop).toHaveBeenCalled();
+      expect(mockSuperSyncWsService.disconnect).toHaveBeenCalled();
+    });
+
     it('should close the websocket only after the presence stop frame flushed', async () => {
       const presence = TestBed.inject(
         TrackingPresenceService,
@@ -726,6 +748,7 @@ describe('SyncWrapperService', () => {
       expect(mockSuperSyncWsService.connect).toHaveBeenCalledWith(
         'https://sync.example.com',
         'token-123',
+        mockProvider as any,
       );
       expect(mockWsDownloadService.start).toHaveBeenCalled();
     });
@@ -736,6 +759,31 @@ describe('SyncWrapperService', () => {
       await Promise.resolve();
 
       expect(mockProviderManager.getProviderById).not.toHaveBeenCalled();
+    });
+
+    it('should no-op connectWebSocket when sync is disabled with SuperSync still selected', async () => {
+      const mockProvider = {
+        getWebSocketParams: jasmine.createSpy().and.returnValue(
+          Promise.resolve({
+            baseUrl: 'https://sync.example.com',
+            accessToken: 'token-123',
+          }),
+        ),
+      };
+      mockProviderManager.getProviderById.and.returnValue(
+        Promise.resolve(mockProvider as unknown as SyncProviderBase<SyncProviderId>),
+      );
+      configSubject.next(
+        createMockSyncConfig(SyncProviderId.SuperSync, { isEnabled: false }),
+      );
+
+      await service.connectWebSocket();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(mockProvider.getWebSocketParams).not.toHaveBeenCalled();
+      expect(mockSuperSyncWsService.connect).not.toHaveBeenCalled();
+      expect(mockWsDownloadService.start).not.toHaveBeenCalled();
     });
 
     it('should no-op connectWebSocket when getWebSocketParams returns null', async () => {
@@ -1472,19 +1520,55 @@ describe('SyncWrapperService', () => {
       expect(mockSnackService.open).not.toHaveBeenCalled();
     });
 
+    // On auto-sync the CORS hint stays silent: on the web a dropped connection
+    // looks the same (#12000). show-setup-hint.spec.ts covers that case.
     it('should handle PotentialCorsError with snack message', async () => {
       mockSyncService.downloadRemoteOps.and.returnValue(
         Promise.reject(new PotentialCorsError('https://example.com')),
       );
 
-      const result = await service.sync();
+      const result = await service.sync(true);
 
       expect(result).toBe('HANDLED_ERROR');
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
       expect(mockSnackService.open).toHaveBeenCalledWith(
         jasmine.objectContaining({
           type: 'ERROR',
         }),
       );
+    });
+
+    describe('untrusted WebDAV server certificate (#2855)', () => {
+      const certError = (): WebDavNativeRequestError =>
+        new WebDavNativeRequestError(
+          'SSL certificate error: Trust anchor for certification path not found.',
+          'SSL_CERT_ERROR',
+        );
+
+      it('sets ERROR status and shows the certificate hint on a manual sync', async () => {
+        mockSyncService.downloadRemoteOps.and.returnValue(Promise.reject(certError()));
+
+        const result = await service.sync(true);
+
+        expect(result).toBe('HANDLED_ERROR');
+        expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
+        expect(mockSnackService.open).toHaveBeenCalledWith(
+          jasmine.objectContaining({
+            msg: T.F.SYNC.S.ERROR_UNTRUSTED_CERTIFICATE_ANDROID,
+            type: 'ERROR',
+          }),
+        );
+      });
+
+      it('sets ERROR status without a snack on an automatic sync', async () => {
+        mockSyncService.downloadRemoteOps.and.returnValue(Promise.reject(certError()));
+
+        const result = await service.sync();
+
+        expect(result).toBe('HANDLED_ERROR');
+        expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
+        expect(mockSnackService.open).not.toHaveBeenCalled();
+      });
     });
 
     it('should handle OperationIntegrityError with a calm ERROR snack, not the password dialog', async () => {
@@ -2143,18 +2227,6 @@ describe('SyncWrapperService', () => {
           actionFn: jasmine.any(Function),
         }),
       );
-    });
-
-    it('should handle SyncAlreadyInProgressError silently', async () => {
-      mockSyncService.downloadRemoteOps.and.returnValue(
-        Promise.reject(new SyncAlreadyInProgressError()),
-      );
-
-      const result = await service.sync();
-
-      expect(result).toBe('HANDLED_ERROR');
-      // Should NOT show snack for this error
-      expect(mockSnackService.open).not.toHaveBeenCalled();
     });
 
     it('should handle JsonParseError with force-overwrite action and corrupted-data message (#5574, #4616)', async () => {
@@ -2972,6 +3044,30 @@ describe('SyncWrapperService', () => {
       expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
       expect(mockSnackService.open).not.toHaveBeenCalled();
     });
+
+    // Disable Encryption reads this to tell the stop apart from other failures.
+    it('should record that the sync stopped on a plaintext remote', async () => {
+      mockProviderManager.isRemoteRejectedAsUnencrypted = false;
+      mockSyncService.downloadRemoteOps.and.rejectWith(
+        new PlaintextWhenEncryptionExpectedError({
+          isCompressed: false,
+          modelVersion: 1,
+        }),
+      );
+
+      expect(await service.sync(true)).toBe('HANDLED_ERROR');
+
+      expect(mockProviderManager.isRemoteRejectedAsUnencrypted).toBe(true);
+    });
+
+    it('should not record a plaintext remote for another sync error', async () => {
+      mockProviderManager.isRemoteRejectedAsUnencrypted = false;
+      mockSyncService.downloadRemoteOps.and.rejectWith(new Error('network down'));
+
+      await service.sync(true);
+
+      expect(mockProviderManager.isRemoteRejectedAsUnencrypted).toBe(false);
+    });
   });
 
   describe('isSyncInProgressSync()', () => {
@@ -3364,7 +3460,6 @@ describe('SyncWrapperService', () => {
           { provide: MatDialog, useValue: mockMatDialog },
           { provide: SnackService, useValue: mockSnackService },
           { provide: DataInitService, useValue: mockDataInitService },
-          { provide: ReminderService, useValue: mockReminderService },
           { provide: UserInputWaitStateService, useValue: mockUserInputWaitState },
           { provide: SuperSyncStatusService, useValue: signalMockSuperSyncStatusService },
           {
@@ -3508,7 +3603,6 @@ describe('SyncWrapperService', () => {
           { provide: MatDialog, useValue: mockMatDialog },
           { provide: SnackService, useValue: mockSnackService },
           { provide: DataInitService, useValue: mockDataInitService },
-          { provide: ReminderService, useValue: mockReminderService },
           { provide: UserInputWaitStateService, useValue: mockUserInputWaitState },
           { provide: SuperSyncStatusService, useValue: signalMockSuperSyncStatusService },
           {

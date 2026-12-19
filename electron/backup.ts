@@ -14,14 +14,9 @@ import { IPC } from './shared-with-frontend/ipc-events.const';
 import { LocalBackupMeta } from '../src/app/imex/local-backup/local-backup.model';
 import * as path from 'path';
 import { error, log } from 'electron-log/main';
-import type { AppDataCompleteLegacy } from '../src/app/imex/sync/sync.model';
-import type { AppDataComplete } from '../src/app/op-log/model/model-config';
 import { getBackupTimestamp } from './shared-with-frontend/get-backup-timestamp';
 import { isPathInsideDir } from './file-path-guard';
-import {
-  DEFAULT_MAX_BACKUP_FILES,
-  selectBackupFilesToDelete,
-} from './shared-with-frontend/backup-file-cleanup.util';
+import { selectBackupFilesToDelete } from './shared-with-frontend/backup-file-cleanup.util';
 
 /**
  * Resolved at use time, not import time: this module is imported before
@@ -37,9 +32,9 @@ const getBackupDir = (): string => path.join(app.getPath('userData'), `backups`)
  * pointed at them. Display-oriented but not inert: `BACKUP_LOAD_DATA` below
  * also accepts it as an allow-listed read root.
  *
- * shortcut: the package family name is hardcoded and nothing in CI would notice
- * it drifting (the appx config lives in the WIN_STORE_ELECTRON_BUILDER_YML
- * secret); drift just fails the probe and we show getBackupDir(). Verified against
+ * shortcut: the package family name is hardcoded and nothing in CI ties it to
+ * `appx.identityName` in build/electron-builder.appx.yaml; drift just fails the
+ * probe and we show getBackupDir(). Verified against
  * the shipped v18.15.1 appx on 2026-07-21 — it is `<Identity Name>_<PublisherId>`,
  * PublisherId being base32(SHA-256(UTF-16LE Publisher)[0..8]), so any release
  * artifact re-checks it without a Windows machine.
@@ -132,38 +127,55 @@ const listBackupFiles = (): LocalBackupMeta[] => {
       log(`Skipping unreadable backup file ${name}`);
     }
   }
-  return files.sort((a, b) => b.created - a.created);
+  // Match retention's tie-breaker so it keeps the file used for comparison.
+  return files.sort((a, b) => b.created - a.created || b.name.localeCompare(a.name));
+};
+
+/**
+ * Whether today's newest backup file already holds exactly this snapshot.
+ * Use the filename date, like retention, to preserve daily backup coverage.
+ * Read the file rather than caching so deleted or damaged backups are replaced.
+ */
+const isNewestBackup = (backup: string, timestamp: string): boolean => {
+  const newest = listBackupFiles()[0];
+  if (!newest || !newest.name.startsWith(timestamp.slice(0, 10))) {
+    return false;
+  }
+  try {
+    return readFileSync(newest.path, 'utf8') === backup;
+  } catch {
+    return false;
+  }
 };
 
 interface BackupDataArgs {
-  data: AppDataCompleteLegacy | AppDataComplete;
+  /**
+   * The snapshot as JSON, serialized in the renderer: this handler runs on the
+   * thread that handles input for every window, and deserializing plus
+   * stringifying a large snapshot here froze the whole app for ~0.5 s per backup.
+   */
+  data: string;
   maxBackupFiles?: number | null;
 }
-
-const isBackupDataArgs = (arg: unknown): arg is BackupDataArgs =>
-  !!arg &&
-  typeof arg === 'object' &&
-  'data' in arg &&
-  typeof (arg as { data?: unknown }).data === 'object';
 
 // eslint-disable-next-line prefer-arrow/prefer-arrow-functions
 function backupData(
   ev: IpcMainInvokeEvent,
-  dataOrArgs: AppDataCompleteLegacy | BackupDataArgs,
+  { data: backup, maxBackupFiles }: BackupDataArgs,
 ): void {
   const backupDir = getBackupDir();
   if (!existsSync(backupDir)) {
     mkdirSync(backupDir);
   }
-  const filePath = `${backupDir}/${getBackupTimestamp()}.json`;
-  const data = isBackupDataArgs(dataOrArgs) ? dataOrArgs.data : dataOrArgs;
-  const maxBackupFiles = isBackupDataArgs(dataOrArgs)
-    ? dataOrArgs.maxBackupFiles
-    : DEFAULT_MAX_BACKUP_FILES;
+  const timestamp = getBackupTimestamp();
+  const filePath = `${backupDir}/${timestamp}.json`;
 
   try {
-    const backup = JSON.stringify(data);
-    writeFileSync(filePath, backup);
+    // An idle app still backs up every 5 minutes. Writing the same snapshot
+    // again on the same day would push older backups out of the retention window.
+    if (!isNewestBackup(backup, timestamp)) {
+      writeFileSync(filePath, backup);
+    }
     cleanupOldBackups(maxBackupFiles);
   } catch (e) {
     log('Error while backing up');

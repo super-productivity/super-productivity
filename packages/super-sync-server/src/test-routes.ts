@@ -6,7 +6,10 @@
  */
 import { FastifyInstance } from 'fastify';
 import { Prisma } from '@prisma/client';
-import { SuperSyncOperationSchema, type SuperSyncOperation } from '@sp/shared-schema';
+import {
+  SuperSyncOperationSchema,
+  type SuperSyncOperation,
+} from '@sp/shared-schema/supersync-http-contract';
 import * as bcrypt from 'bcryptjs';
 import * as jwt from 'jsonwebtoken';
 import { prisma } from './db';
@@ -459,6 +462,40 @@ export const testRoutes = async (fastify: FastifyInstance): Promise<void> => {
       });
       Logger.info(`[TEST] Expired ${count} capture leases for user ${userId}`);
       return reply.send({ expired: count });
+    },
+  );
+
+  /**
+   * Sets a user's storage quota, so a test can fill an account without
+   * uploading the 100 MB default.
+   */
+  fastify.post<{ Params: { userId: string }; Body: { storageQuotaBytes: number } }>(
+    '/user/:userId/storage-quota',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['storageQuotaBytes'],
+          properties: { storageQuotaBytes: { type: 'integer', minimum: 0 } },
+        },
+      },
+      config: { rateLimit: false },
+    },
+    async (request, reply) => {
+      const userId = parseInt(request.params.userId, 10);
+      if (isNaN(userId)) {
+        return reply.status(400).send({ error: 'Invalid userId' });
+      }
+      const { storageQuotaBytes } = request.body;
+      const { count } = await prisma.user.updateMany({
+        where: { id: userId },
+        data: { storageQuotaBytes: BigInt(storageQuotaBytes) },
+      });
+      if (count === 0) {
+        return reply.status(404).send({ error: 'User not found' });
+      }
+      Logger.info(`[TEST] Set storage quota of user ${userId} to ${storageQuotaBytes}`);
+      return reply.send({ storageQuotaBytes });
     },
   );
 

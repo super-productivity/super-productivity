@@ -33,6 +33,17 @@ class CaptureInboxTest {
     }
 
     @Test
+    fun storesTheProjectOfAProjectWidgetQuickAddOnly() {
+        val inbox = inbox()
+        inbox.add("Today", "widget", createdAt = 1_000)
+        inbox.add("Project", "widget", createdAt = 2_000, projectId = "p1")
+
+        val pending = JSONArray(inbox.pendingJson())
+        assertFalse(pending.getJSONObject(0).has("projectId"))
+        assertEquals("p1", pending.getJSONObject(1).getString("projectId"))
+    }
+
+    @Test
     fun acknowledgeRemovesOnlyThatEntryAndIsIdempotent() {
         val inbox = inbox()
         val a = inbox.add("A", "overlay")
@@ -101,6 +112,20 @@ class CaptureInboxTest {
         inbox.add("Buy milk", "overlay", 5, id)
         inbox.add("Buy milk", "overlay", 5, id)
         assertEquals(1, JSONArray(inbox.pendingJson()).length())
+    }
+
+    @Test
+    fun widgetQuickAddIsATrimmedTitleCaptureNotAShare() {
+        val inbox = inbox()
+        val id = inbox.add("  Call Anna @tomorrow ", CaptureInbox.SOURCE_WIDGET)
+
+        val captures = JSONArray(inbox.pendingJson())
+        assertEquals(1, captures.length())
+        val entry = captures.getJSONObject(0)
+        assertEquals(id, entry.getString("id"))
+        assertEquals("Call Anna @tomorrow", entry.getString("title"))
+        assertEquals("widget", entry.getString("source"))
+        assertEquals(0, JSONArray(inbox.pendingSharesJson()).length())
     }
 
     private fun share(text: String = "https://example.com/a") =

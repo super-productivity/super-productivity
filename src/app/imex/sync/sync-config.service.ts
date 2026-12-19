@@ -214,7 +214,9 @@ export class SyncConfigService {
       // If no provider is active, return base config with empty encryption key
       if (!currentProviderCfg) {
         return from(
-          fetch('/assets/sync-config-default-override.json')
+          // Relative, so it resolves against <base href>: the web app bundled
+          // into a SuperSync server lives under /app/ (#9400).
+          fetch('assets/sync-config-default-override.json')
             .then((res) => {
               if (!res.ok) {
                 throw new Error(`HTTP ${res.status}`);
@@ -281,7 +283,7 @@ export class SyncConfigService {
     // Cache the latest emission across all subscribers (refCount:false) so a
     // dialog opened later from the header — when the settings page is not
     // mounted — can replay without re-running combineLatest and re-fetching
-    // /assets/sync-config-default-override.json.
+    // assets/sync-config-default-override.json.
     shareReplay({ bufferSize: 1, refCount: false }),
   );
 

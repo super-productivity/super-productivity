@@ -11,6 +11,7 @@ import {
 import {
   AuthFailSPError,
   ClientUpdateRequiredSPError,
+  InvalidDataSPError,
   MissingCredentialsSPError,
   NetworkUnavailableSPError,
 } from '../../src/errors';
@@ -501,6 +502,54 @@ describe('SuperSyncProvider', () => {
         baseUrl: SUPER_SYNC_DEFAULT_BASE_URL,
         accessToken: 'test-access-token',
       });
+    });
+  });
+
+  describe('getWebSocketTicket', () => {
+    it('POSTs with the token in the header and returns the ticket', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(okResponse({ ticket: 'tkt.sig', expiresInMs: 30000 }));
+
+      expect(await provider.getWebSocketTicket('client/1')).toBe('tkt.sig');
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('https://sync.example.com/api/sync/ws-ticket?clientId=client%2F1');
+      expect(url).not.toContain('test-access-token');
+      expect(options.method).toBe('POST');
+      expect(options.body).toBe('{}');
+      expect((options.headers as Headers).get('Authorization')).toBe(
+        'Bearer test-access-token',
+      );
+    });
+
+    it('returns null on a server without tickets (404)', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(errorResponse(404, 'Not Found', ''));
+
+      expect(await provider.getWebSocketTicket('client-1')).toBeNull();
+    });
+
+    it('throws AuthFailSPError on 401', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(errorResponse(401, 'Unauthorized', ''));
+
+      await expect(provider.getWebSocketTicket('client-1')).rejects.toBeInstanceOf(
+        AuthFailSPError,
+      );
+    });
+
+    it('throws InvalidDataSPError when the response has no ticket', async () => {
+      const { provider, cfgStore, fetchMock } = buildProvider();
+      cfgStore.load.mockResolvedValue(testConfig);
+      fetchMock.mockResolvedValue(okResponse({}));
+
+      await expect(provider.getWebSocketTicket('client-1')).rejects.toBeInstanceOf(
+        InvalidDataSPError,
+      );
     });
   });
 
@@ -2198,6 +2247,60 @@ describe('SuperSyncProvider', () => {
         expect(serialized).not.toContain('sync.example.com');
         expect(serialized).not.toContain('hostname mismatch');
       }
+    });
+
+    /**
+     * #10219: on Android, CapacitorHttp rejects with an `Error` whose `.code` is
+     * the Java exception class (`SSLHandshakeException`, …) and whose name is
+     * plain "Error". The class name is the only safe detail that tells a
+     * certificate failure from anything else, so it must reach the log and the
+     * message; the hostname in `.message` must still not.
+     */
+    it('keeps the native error code of a foreign native error (Android exception class)', async () => {
+      const ctx = buildProvider({ isNativePlatform: true });
+      const { logger, spy } = createLoggerSpy();
+      ctx.deps.logger = logger;
+      ctx.cfgStore.load.mockResolvedValue(testConfig);
+      const androidError = Object.assign(
+        new Error('Trust anchor for certification path not found: sync.example.com'),
+        { code: 'SSLHandshakeException' },
+      );
+      ctx.nativeHttpExecutor.mockRejectedValue(androidError);
+
+      let caught: Error | undefined;
+      try {
+        await ctx.provider.uploadOps([createMockOperation()], 'client-1');
+      } catch (e) {
+        caught = e as Error;
+      }
+      expect(caught?.message).toBe(
+        'SuperSync native request failed: SSLHandshakeException',
+      );
+      expect(JSON.stringify(spy.error.mock.calls)).toContain(
+        '"errorCode":"SSLHandshakeException"',
+      );
+      expect(JSON.stringify(spy.error.mock.calls)).not.toContain('sync.example.com');
+      expect(caught!.message).not.toContain('sync.example.com');
+    });
+
+    it('ignores a native error code that is not a plain identifier', async () => {
+      const ctx = buildProvider({ isNativePlatform: true });
+      const { logger, spy } = createLoggerSpy();
+      ctx.deps.logger = logger;
+      ctx.cfgStore.load.mockResolvedValue(testConfig);
+      const oddError = Object.assign(new Error('boom'), {
+        code: 'refused by sync.example.com',
+      });
+      ctx.nativeHttpExecutor.mockRejectedValue(oddError);
+
+      let caught: Error | undefined;
+      try {
+        await ctx.provider.uploadOps([createMockOperation()], 'client-1');
+      } catch (e) {
+        caught = e as Error;
+      }
+      expect(caught?.message).toBe('SuperSync native request failed: Error');
+      expect(JSON.stringify(spy.error.mock.calls)).not.toContain('sync.example.com');
     });
 
     /**

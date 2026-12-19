@@ -48,6 +48,7 @@ describe('OnboardingHintService', () => {
   let savedLs: Record<string, string | null>;
   let startQuickTour: jasmine.Spy;
   let isQuickTourActive: WritableSignal<boolean>;
+  let routerNavigate: jasmine.Spy;
 
   const setTasks = (tasks: Task[]): void => {
     store.overrideSelector(
@@ -129,6 +130,7 @@ describe('OnboardingHintService', () => {
     activeWorkContextId$ = new BehaviorSubject<string | null>('TODAY');
     startQuickTour = jasmine.createSpy('start');
     isQuickTourActive = signal(false);
+    routerNavigate = jasmine.createSpy('navigate').and.resolveTo(true);
 
     TestBed.configureTestingModule({
       providers: [
@@ -157,7 +159,10 @@ describe('OnboardingHintService', () => {
         },
         { provide: TaskService, useValue: { selectedTaskId } },
         { provide: TaskFocusService, useValue: { isTaskContextMenuOpen } },
-        { provide: Router, useValue: { events: routerEvents$ } },
+        {
+          provide: Router,
+          useValue: { events: routerEvents$, navigate: routerNavigate },
+        },
         { provide: WorkContextService, useValue: { activeWorkContextId$ } },
         { provide: LOCAL_ACTIONS, useValue: localActions$ },
         {
@@ -282,6 +287,17 @@ describe('OnboardingHintService', () => {
       expect(service.currentStep()).toBe('create-task');
     });
 
+    it('import link ends guidance and opens Settings → Import/Export', () => {
+      const service = createService();
+      service.openImport();
+
+      expect(service.currentStep()).toBeNull();
+      expect(OnboardingHintService.isOnboardingInProgress()).toBeFalse();
+      expect(routerNavigate).toHaveBeenCalledWith(['/config'], {
+        queryParams: { tab: 5, section: 'IMEX_YEAH' },
+      });
+    });
+
     it('reports onboarding as finished once a tip is closed', () => {
       const service = createService();
       expect(OnboardingHintService.isOnboardingInProgress()).toBeTrue();
@@ -389,7 +405,7 @@ describe('OnboardingHintService', () => {
       const service = createService();
       addFirstTask();
       service.showMeMore();
-      expect(startQuickTour).toHaveBeenCalledOnceWith('task-1');
+      expect(startQuickTour).toHaveBeenCalledOnceWith('task-1', false);
       expect(service.currentStep()).toBeNull();
       expect(OnboardingHintService.isOnboardingInProgress()).toBeFalse();
     });
@@ -399,7 +415,7 @@ describe('OnboardingHintService', () => {
       addFirstTask();
       navigateTo('/config');
       service.showMeMore();
-      expect(startQuickTour).toHaveBeenCalledOnceWith('task-1');
+      expect(startQuickTour).toHaveBeenCalledOnceWith('task-1', false);
     });
 
     it('No thanks names the way back, then ends without a tour', () => {
@@ -454,6 +470,19 @@ describe('OnboardingHintService', () => {
       expect(service.currentStep()).toBeNull();
       isMobileSideNavOpen.set(false);
       expect(service.currentStep()).toBe('task-swipe-left');
+    });
+
+    it('tells the tour that the swipe menu was already learned', () => {
+      const service = createPhoneService();
+      addFirstTask([EXAMPLE_TASK]);
+      isTaskContextMenuOpen.set(true);
+      TestBed.tick();
+      isTaskContextMenuOpen.set(false);
+      TestBed.tick();
+      expect(service.currentStep()).toBe('today-and-inbox');
+
+      service.showMeMore();
+      expect(startQuickTour).toHaveBeenCalledOnceWith('task-1', true);
     });
 
     it('introduces swipe left, then Today and the Inbox', () => {
@@ -528,9 +557,17 @@ describe('OnboardingHintService', () => {
     });
   });
 
-  it('never auto-closes the composer on desktop layouts', () => {
+  // The composer's backdrop hides the new task and holds back its tip.
+  it('auto-closes the composer once after the first desktop task', () => {
     const service = createService();
     addFirstTask();
+    expect(service.shouldAutoCloseFirstTaskComposer('task-1')).toBeTrue();
+    expect(service.shouldAutoCloseFirstTaskComposer('task-1')).toBeFalse();
+  });
+
+  it('keeps the composer open when the first desktop task has no tip', () => {
+    const service = createService();
+    addFirstTask([], 'task-1', { projectId: 'work' });
     expect(service.shouldAutoCloseFirstTaskComposer('task-1')).toBeFalse();
   });
 });

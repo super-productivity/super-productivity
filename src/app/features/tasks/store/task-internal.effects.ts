@@ -27,6 +27,7 @@ import {
 import { DateService } from '../../../core/date/date.service';
 import { filterOutTodayTag } from '../../../root-store/meta/task-shared-meta-reducers/task-shared-helpers';
 import { fastArrayCompare } from '../../../util/fast-array-compare';
+import { IN_PROGRESS_TAG } from '../../tag/tag.const';
 
 @Injectable()
 export class TaskInternalEffects {
@@ -364,9 +365,24 @@ export class TaskInternalEffects {
       if (isLastSelectable) {
         nextId = state.lastCurrentTaskId;
       } else {
-        const selectable =
-          flattenToSelectable(todaysTaskIds).find(filterUndoneNotCurrent);
-        nextId = Array.isArray(selectable) ? selectable[0] : selectable;
+        const selectableIds = flattenToSelectable(todaysTaskIds);
+        const isInProgress = (id: string): boolean => {
+          const task = entities[id];
+          if (!task) {
+            return false;
+          }
+          if (task.tagIds?.includes(IN_PROGRESS_TAG.id)) {
+            return true;
+          }
+          const parent = task.parentId ? entities[task.parentId] : undefined;
+          return (
+            !!parent && !parent.isDone && !!parent.tagIds?.includes(IN_PROGRESS_TAG.id)
+          );
+        };
+        nextId =
+          selectableIds.find((id) => filterUndoneNotCurrent(id) && isInProgress(id)) ??
+          selectableIds.find(filterUndoneNotCurrent) ??
+          null;
       }
     }
 

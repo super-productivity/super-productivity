@@ -1,9 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { DateTimeFormatService } from './date-time-format.service';
+import { DateTimeFormatService, SYSTEM_USES_24H_CLOCK } from './date-time-format.service';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { DEFAULT_GLOBAL_CONFIG } from '../../features/config/default-global-config.const';
 import { DateAdapter, MatNativeDateModule } from '@angular/material/core';
 import {
+  DateTimeLocale,
   DateTimeLocales,
   DEFAULT_FIRST_DAY_OF_WEEK,
   LanguageCode,
@@ -12,6 +13,7 @@ import { GlobalConfigState } from '../../features/config/global-config.model';
 import { CustomDateAdapter } from './custom-date-adapter';
 import { TranslateService } from '@ngx-translate/core';
 import { LanguageService } from '../language/language.service';
+import { formatMonthDay } from '../../util/format-month-day.util';
 
 describe('DateTimeFormatService', () => {
   let service: DateTimeFormatService;
@@ -36,7 +38,7 @@ describe('DateTimeFormatService', () => {
         { provide: DateAdapter, useClass: CustomDateAdapter },
         {
           provide: TranslateService,
-          useValue: { currentLang: 'en', defaultLang: 'en' },
+          useValue: { getCurrentLang: () => 'en', getFallbackLang: () => 'en' },
         },
         provideMockStore({
           initialState: {
@@ -58,7 +60,7 @@ describe('DateTimeFormatService', () => {
         { provide: DateAdapter, useClass: CustomDateAdapter },
         {
           provide: TranslateService,
-          useValue: { currentLang: 'en', defaultLang: 'en' },
+          useValue: { getCurrentLang: () => 'en', getFallbackLang: () => 'en' },
         },
         provideMockStore({
           initialState: {
@@ -263,7 +265,7 @@ describe('DateTimeFormatService', () => {
           { provide: DateAdapter, useClass: CustomDateAdapter },
           {
             provide: TranslateService,
-            useValue: { currentLang: 'en', defaultLang: 'en' },
+            useValue: { getCurrentLang: () => 'en', getFallbackLang: () => 'en' },
           },
           provideMockStore({
             initialState: {
@@ -306,6 +308,12 @@ describe('DateTimeFormatService', () => {
       expect(service.is24HourFormat()).toBe(true);
     });
 
+    it('shows compact month/day dates month first (#11348)', () => {
+      const christmas = new Date(2026, 11, 25);
+      expect(formatMonthDay(christmas, service.monthDayLocale())).toBe('12/25');
+      expect(formatMonthDay(new Date(2026, 0, 5), service.monthDayLocale())).toBe('1/5');
+    });
+
     it('exposes the UI language as textLocale, tracking language changes', () => {
       // Spelled-out weekday/month names must not render in Swedish under the
       // sv sentinel (#8987 follow-up); textLocale resolves to the UI language.
@@ -331,8 +339,8 @@ describe('DateTimeFormatService', () => {
           {
             provide: TranslateService,
             useValue: {
-              currentLang: 'fr',
-              defaultLang: 'en',
+              getCurrentLang: () => 'fr',
+              getFallbackLang: () => 'en',
             },
           },
           provideMockStore({
@@ -396,7 +404,7 @@ describe('DateTimeFormatService', () => {
           { provide: DateAdapter, useClass: CustomDateAdapter },
           {
             provide: TranslateService,
-            useValue: { currentLang, defaultLang: 'en' },
+            useValue: { getCurrentLang: () => currentLang, getFallbackLang: () => 'en' },
           },
           provideMockStore({
             initialState: {
@@ -456,6 +464,195 @@ describe('DateTimeFormatService', () => {
     });
   });
 
+  describe('UI language vs browser locale (#8565)', () => {
+    const TIME_FORMAT: Intl.DateTimeFormatOptions = {
+      hour: 'numeric',
+      minute: 'numeric',
+    };
+    const testDate = new Date(2000, 11, 31, 14, 0, 0);
+
+    const setup = (opts: {
+      dateTimeLocale: string | null;
+      uiLang: string;
+      browserCulture: string;
+    }): DateTimeFormatService => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [MatNativeDateModule],
+        providers: [
+          DateTimeFormatService,
+          { provide: DateAdapter, useClass: CustomDateAdapter },
+          {
+            provide: TranslateService,
+            useValue: {
+              getCurrentLang: () => opts.uiLang,
+              getFallbackLang: () => 'en',
+              getBrowserCultureLang: () => opts.browserCulture,
+            },
+          },
+          provideMockStore({
+            initialState: {
+              globalConfig: {
+                ...DEFAULT_GLOBAL_CONFIG,
+                localization: {
+                  ...DEFAULT_GLOBAL_CONFIG.localization,
+                  dateTimeLocale: opts.dateTimeLocale,
+                },
+              },
+            },
+          }),
+        ],
+      });
+      dateAdapter = TestBed.inject(DateAdapter);
+      const s = TestBed.inject(DateTimeFormatService);
+      s.setUiLanguage(opts.uiLang);
+      TestBed.flushEffects();
+      return s;
+    };
+
+    it('follows a German UI over an en-US browser when no locale is set', () => {
+      const s = setup({ dateTimeLocale: null, uiLang: 'de', browserCulture: 'en-US' });
+
+      expect(s.currentLocale()).toBe('de');
+      expect(s.is24HourFormat()).toBe(true);
+      // short syntax reads @3/1 in the displayed order
+      expect(s.dateInputLocale().isDayFirst).toBe(true);
+      expect(dateAdapter.format(testDate, TIME_FORMAT)).toBe('14:00');
+    });
+
+    it('keeps day-first compact dates for a Swedish UI that did not pick ISO (#11348)', () => {
+      const s = setup({ dateTimeLocale: null, uiLang: 'sv', browserCulture: 'en-US' });
+
+      expect(s.currentLocale()).toBe(DateTimeLocales.sv);
+      expect(formatMonthDay(new Date(2026, 11, 25), s.monthDayLocale())).toBe('25/12');
+    });
+
+    // English is also the UI LanguageService falls back to for untranslated
+    // (da) and auto-switched (ru, ja) browser languages
+    [
+      { browserCulture: 'da-DK', locale: 'da-dk' },
+      { browserCulture: 'ru-RU', locale: 'ru-ru' },
+      { browserCulture: 'ja', locale: 'ja' },
+    ].forEach(({ browserCulture, locale }) => {
+      it(`keeps a ${browserCulture} browser locale for an English UI`, () => {
+        const s = setup({ dateTimeLocale: null, uiLang: 'en', browserCulture });
+
+        expect(s.currentLocale()).toBe(locale as DateTimeLocale);
+        expect(s.is24HourFormat()).toBe(true);
+        expect(dateAdapter.format(testDate, TIME_FORMAT)).not.toContain('PM');
+      });
+    });
+
+    // fa: Persian calendar and digits; ar: RTL marks in the date pattern
+    ['fa', 'ar'].forEach((uiLang) => {
+      it(`keeps the browser locale for a "${uiLang}" UI it cannot read dates in`, () => {
+        const s = setup({ dateTimeLocale: null, uiLang, browserCulture: 'de-DE' });
+
+        expect(s.currentLocale()).toBe('de-de' as DateTimeLocale);
+        expect(s.dateFormat().raw).toBe('dd.MM.yyyy');
+      });
+    });
+
+    it('keeps a regional UI language as is', () => {
+      const s = setup({ dateTimeLocale: null, uiLang: 'pt-br', browserCulture: 'en-US' });
+
+      expect(s.currentLocale()).toBe('pt-br');
+    });
+
+    it('keeps the browser region when it matches the UI language', () => {
+      const s = setup({ dateTimeLocale: null, uiLang: 'en', browserCulture: 'en-GB' });
+
+      expect(s.currentLocale()).toBe('en-gb');
+      expect(s.is24HourFormat()).toBe(true);
+    });
+
+    it('keeps an en-US browser 12h for an English UI when no locale is set', () => {
+      const s = setup({ dateTimeLocale: null, uiLang: 'en', browserCulture: 'en-US' });
+
+      expect(s.currentLocale()).toBe('en-us');
+      expect(s.is24HourFormat()).toBe(false);
+    });
+
+    it('renders 24h for ISO 8601 with an English UI', () => {
+      const s = setup({
+        dateTimeLocale: DateTimeLocales.sv,
+        uiLang: 'en',
+        browserCulture: 'en-US',
+      });
+
+      expect(s.is24HourFormat()).toBe(true);
+      expect(dateAdapter.format(testDate, TIME_FORMAT)).toBe('14:00');
+    });
+
+    it('renders 24h for ISO 8601 with a German UI', () => {
+      const s = setup({
+        dateTimeLocale: DateTimeLocales.sv,
+        uiLang: 'de',
+        browserCulture: 'en-US',
+      });
+
+      expect(s.is24HourFormat()).toBe(true);
+      expect(dateAdapter.format(testDate, TIME_FORMAT)).toBe('14:00');
+    });
+
+    it('keeps an explicit 12h locale over a German UI', () => {
+      const s = setup({
+        dateTimeLocale: DateTimeLocales.en_us,
+        uiLang: 'de',
+        browserCulture: 'de-DE',
+      });
+
+      expect(s.currentLocale()).toBe(DateTimeLocales.en_us);
+      expect(s.is24HourFormat()).toBe(false);
+      expect(dateAdapter.format(testDate, TIME_FORMAT)).toBe('2:00 PM');
+    });
+  });
+
+  describe('useNativeTimeInput (#8565)', () => {
+    const setup = (
+      dateTimeLocale: string,
+      isSystem24h: boolean,
+    ): DateTimeFormatService => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [MatNativeDateModule],
+        providers: [
+          DateTimeFormatService,
+          { provide: DateAdapter, useClass: CustomDateAdapter },
+          { provide: SYSTEM_USES_24H_CLOCK, useValue: isSystem24h },
+          {
+            provide: TranslateService,
+            useValue: { getCurrentLang: () => 'en', getFallbackLang: () => 'en' },
+          },
+          provideMockStore({
+            initialState: {
+              globalConfig: {
+                ...DEFAULT_GLOBAL_CONFIG,
+                localization: { ...DEFAULT_GLOBAL_CONFIG.localization, dateTimeLocale },
+              },
+            },
+          }),
+        ],
+      });
+      const s = TestBed.inject(DateTimeFormatService);
+      TestBed.flushEffects();
+      return s;
+    };
+
+    it('keeps the native input when it already shows the configured clock', () => {
+      expect(setup(DateTimeLocales.en_us, false).useNativeTimeInput()).toBe(true);
+      expect(setup(DateTimeLocales.sv, true).useNativeTimeInput()).toBe(true);
+    });
+
+    it('drops the native input when ISO 24h is set on a 12h system', () => {
+      expect(setup(DateTimeLocales.sv, false).useNativeTimeInput()).toBe(false);
+    });
+
+    it('drops the native input when 12h is set on a 24h system', () => {
+      expect(setup(DateTimeLocales.en_us, true).useNativeTimeInput()).toBe(false);
+    });
+  });
+
   describe('LanguageService wiring keeps the dateTimeLocale override (#8565)', () => {
     const TIME_FORMAT: Intl.DateTimeFormatOptions = {
       hour: 'numeric',
@@ -478,8 +675,8 @@ describe('DateTimeFormatService', () => {
           {
             provide: TranslateService,
             useValue: {
-              currentLang: 'en',
-              defaultLang: 'en',
+              getCurrentLang: () => 'en',
+              getFallbackLang: () => 'en',
               use: () => {},
               getBrowserCultureLang: () => undefined,
               getBrowserLang: () => undefined,
@@ -524,7 +721,7 @@ describe('DateTimeFormatService', () => {
           { provide: DateAdapter, useClass: CustomDateAdapter },
           {
             provide: TranslateService,
-            useValue: { currentLang: 'en', defaultLang: 'en' },
+            useValue: { getCurrentLang: () => 'en', getFallbackLang: () => 'en' },
           },
           provideMockStore({
             initialState: {

@@ -13,7 +13,6 @@ import {
   PlannerCalendarNavComponent,
 } from './planner-calendar-nav.component';
 import { parseDbDateStr } from '../../../util/parse-db-date-str';
-import { getWeekRange } from '../../../util/get-week-range';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { getWeekdaysMin } from '../../../util/get-weekdays-min';
 
@@ -113,13 +112,9 @@ describe('PlannerCalendarNavComponent', () => {
     });
 
     it('should start the grid from the week containing today', () => {
-      const weeks = component.weeks();
-      const firstDateStr = weeks[0][0].dateStr;
-      const firstDate = parseDbDateStr(firstDateStr);
-      const todayDate = parseDbDateStr('2026-02-16');
-      const weekRange = getWeekRange(todayDate, 1);
-
-      expect(firstDate.getTime()).toBe(weekRange.start.getTime());
+      // Today (2026-02-16) is a Monday and the week starts on Monday, so the grid
+      // must start on today itself, not a week earlier (#12035, east of UTC).
+      expect(component.weeks()[0][0].dateStr).toBe('2026-02-16');
     });
 
     it('should mark today correctly using todayDateStr signal', () => {
@@ -311,10 +306,10 @@ describe('PlannerCalendarNavComponent', () => {
       expect(component['_availableForRows']()).toBe(178);
     });
 
-    // The route enter animation (warpRoute) starts the view at scale(1.2) and
-    // the first measurement lands while it is in flight. Read through
-    // getBoundingClientRect that reported 227px of room where there were 178 —
-    // a whole extra row, and the handle ended up below the route content.
+    // The route enter animation (warpRoute) transforms the view and the first
+    // measurement lands while it is in flight. When that was a scale(1.2) zoom,
+    // getBoundingClientRect reported 227px of room where there were 178 — a
+    // whole extra row, and the handle ended up below the route content.
     it('should measure the same while an ancestor is being scaled', () => {
       plannerEl.style.height = '300px';
       plannerEl.style.overflow = 'hidden';

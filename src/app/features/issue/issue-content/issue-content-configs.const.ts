@@ -6,11 +6,10 @@ import {
   IssueContentConfig,
 } from './issue-content.model';
 import { JIRA_ISSUE_CONTENT_CONFIG } from '../providers/jira/jira-issue-content.const';
-import { GITLAB_ISSUE_CONTENT_CONFIG } from '../providers/gitlab/gitlab-issue-content.const';
-import { CALDAV_ISSUE_CONTENT_CONFIG } from '../providers/caldav/caldav-issue-content.const';
+// GitLab is now a plugin — content config lives in the plugin's issueDisplay
 // Gitea is now a plugin — content config lives in the plugin's issueDisplay
 // Redmine is now a plugin — content config lives in the plugin's issueDisplay
-import { OPEN_PROJECT_ISSUE_CONTENT_CONFIG } from '../providers/open-project/open-project-issue-content.const';
+// OpenProject is now a plugin — content config lives in the plugin's issueDisplay
 // Trello is now a plugin — content config lives in the plugin's issueDisplay
 // Linear is now a plugin — content config lives in the plugin's issueDisplay
 // Azure DevOps is now a plugin — content config lives in the plugin's issueDisplay
@@ -24,10 +23,7 @@ export const ISSUE_CONTENT_CONFIGS: Record<
   BuiltInIssueProviderKey,
   IssueContentConfig<any>
 > = {
-  GITLAB: GITLAB_ISSUE_CONTENT_CONFIG,
   JIRA: JIRA_ISSUE_CONTENT_CONFIG,
-  CALDAV: CALDAV_ISSUE_CONTENT_CONFIG,
-  OPEN_PROJECT: OPEN_PROJECT_ISSUE_CONTENT_CONFIG,
   PLAINSPACE: PLAINSPACE_ISSUE_CONTENT_CONFIG,
   ICAL: {
     issueType: 'ICAL',

@@ -1,5 +1,4 @@
 import { effect, inject, Injectable, Injector } from '@angular/core';
-import { ImexViewService } from '../../imex/imex-meta/imex-view.service';
 import { TranslateService } from '@ngx-translate/core';
 import { LocalBackupService } from '../../imex/local-backup/local-backup.service';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
@@ -34,7 +33,7 @@ import { Store } from '@ngrx/store';
 import { selectSyncConfig } from '../../features/config/store/global-config.reducer';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { selectEnabledIssueProviders } from '../../features/issue/store/issue-provider.selectors';
-import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
+import { isInternetNeeded } from './needs-internet.util';
 import { IPC } from '../../../../electron/shared-with-frontend/ipc-events.const';
 import { environment } from '../../../environments/environment';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
@@ -44,11 +43,13 @@ import { alertDialog } from '../../util/native-dialogs';
 import { DataInitStateService } from '../data-init/data-init-state.service';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { OnboardingHintService } from '../../features/onboarding/onboarding-hint.service';
-import { LocalRestApiHandlerService } from '../electron/local-rest-api-handler.service';
+import { LocalRestApiRouterService } from '../electron/local-rest-api-router.service';
 import { CustomThemeService } from '../theme/custom-theme.service';
 import { UpdateCheckService } from '../update-check/update-check.service';
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { JiraElectronBridgeService } from '../../features/issue/providers/jira/jira-electron-bridge.service';
+import { MatDialog } from '@angular/material/dialog';
+import { openSyncSettingsDialog } from '../../imex/sync/open-sync-settings-dialog';
 
 const w = window as Window & { productivityTips?: string[][]; randomIndex?: number };
 
@@ -67,7 +68,6 @@ const APPLY_THEME_TIMEOUT_MS = 500;
   providedIn: 'root',
 })
 export class StartupService {
-  private _imexMetaService = inject(ImexViewService);
   private _translateService = inject(TranslateService);
   private _localBackupService = inject(LocalBackupService);
   private _globalConfigService = inject(GlobalConfigService);
@@ -90,6 +90,7 @@ export class StartupService {
   private _injector = inject(Injector);
   private _customThemeService = inject(CustomThemeService);
   private _jiraElectronBridge = inject(JiraElectronBridgeService);
+  private _matDialog = inject(MatDialog);
 
   constructor() {
     // Claim the privileged Jira IPC capability here, in trusted startup code,
@@ -199,7 +200,7 @@ export class StartupService {
     }, DEFERRED_INIT_DELAY_MS);
 
     if (IS_ELECTRON) {
-      this._injector.get(LocalRestApiHandlerService).init();
+      this._injector.get(LocalRestApiRouterService).init();
 
       window.ea.on(IPC.TRANSFER_SETTINGS_REQUESTED, () =>
         this._sendCurrentSettingsToElectronAfterDataLoad(),
@@ -429,13 +430,9 @@ export class StartupService {
       this._store.select(selectSyncConfig),
       this._store.select(selectEnabledIssueProviders),
     ]).pipe(
-      map(([syncConfig, enabledIssueProviders]) => {
-        const hasCloudSync =
-          syncConfig.syncProvider !== null &&
-          syncConfig.syncProvider !== SyncProviderId.LocalFile;
-        const hasIssueProviders = enabledIssueProviders.length > 0;
-        return hasCloudSync || hasIssueProviders;
-      }),
+      map(([syncConfig, enabledIssueProviders]) =>
+        isInternetNeeded(syncConfig, enabledIssueProviders.length),
+      ),
     );
 
     combineLatest([isOnline$, needsInternet$]).subscribe(([isOnline, needsInternet]) => {
@@ -482,7 +479,14 @@ export class StartupService {
             !OnboardingHintService.isOnboardingInProgress()
           ) {
             Log.warn('Persistence not allowed');
-            this._snackService.open({ msg: T.GLOBAL_SNACK.PERSISTENCE_DISALLOWED });
+            // WARNING keeps it up long enough to read and reach the action.
+            this._snackService.open({
+              type: 'WARNING',
+              msg: T.GLOBAL_SNACK.PERSISTENCE_DISALLOWED,
+              actionStr: T.GLOBAL_SNACK.PERSISTENCE_DISALLOWED_SET_UP_SYNC,
+              actionFn: () =>
+                openSyncSettingsDialog(this._matDialog, this._globalConfigService.sync()),
+            });
           }
         });
       })

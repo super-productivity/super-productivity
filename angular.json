@@ -27,7 +27,7 @@
               "base": ".tmp/angular-dist"
             },
             "index": "src/index.html",
-            "polyfills": ["src/polyfills.ts"],
+            "polyfills": ["./src/polyfills"],
             "tsConfig": "src/tsconfig.app.json",
             "preserveSymlinks": true,
             "assets": [
@@ -35,7 +35,12 @@
               "src/assets",
               "src/manifest.json",
               "src/static",
-              "src/sw.js"
+              "src/sw.js",
+              {
+                "glob": "types.ts",
+                "input": "packages/plugin-api/src",
+                "output": "assets/plugin-api"
+              }
             ],
             "styles": ["src/styles.scss"],
             "scripts": [],
@@ -52,8 +57,7 @@
               "stacktrace-gps",
               "error-stack-parser",
               "chrono-node",
-              "dayjs",
-              "query-string"
+              "dayjs"
             ],
             "externalDependencies": ["marked-katex-extension"]
           },
@@ -77,7 +81,7 @@
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "5.5mb",
+                  "maximumWarning": "5.6mb",
                   "maximumError": "6mb"
                 },
                 {
@@ -114,7 +118,7 @@
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "5.5mb",
+                  "maximumWarning": "5.6mb",
                   "maximumError": "6mb"
                 },
                 {
@@ -148,7 +152,7 @@
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "5.5mb",
+                  "maximumWarning": "5.6mb",
                   "maximumError": "6mb"
                 },
                 {

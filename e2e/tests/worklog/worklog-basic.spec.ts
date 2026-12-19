@@ -65,7 +65,7 @@ test.describe('Worklog', () => {
       .locator('.task-summary-table tr')
       .filter({ hasText: taskName });
     await expect(worklogRow.locator('td.title button')).toBeVisible();
-    await expect(worklogRow.locator('td.worked .value-wrapper')).toHaveText('0:10');
+    await expect(worklogRow.locator('td.worked .value-wrapper')).toHaveText('10m');
 
     // Correct the archived duration through the real inline editor
     const durationEditor = worklogRow.locator('td.worked inline-input');
@@ -73,7 +73,7 @@ test.describe('Worklog', () => {
     const durationInput = durationEditor.locator('input.duration-input');
     await durationInput.fill('20m');
     await durationInput.press('Enter');
-    await expect(worklogRow.locator('td.worked .value-wrapper')).toHaveText('0:20');
+    await expect(worklogRow.locator('td.worked .value-wrapper')).toHaveText('20m');
 
     // The corrected archive value survives hydration
     await waitForStatePersistence(page);
@@ -88,12 +88,13 @@ test.describe('Worklog', () => {
         .locator('.task-summary-table tr')
         .filter({ hasText: taskName })
         .locator('td.worked .value-wrapper'),
-    ).toHaveText('0:20');
+    ).toHaveText('20m');
 
     // The persisted correction is also the value exported to CSV
     await page
-      .locator('history .month-title button[aria-label="Export data"]')
+      .locator('history .month-title')
       .first()
+      .getByRole('button', { name: /^Export data/ })
       .click();
     const exportDialog = page.locator('dialog-worklog-export');
     const previewRow = exportDialog.locator('table tr').filter({ hasText: taskName });
@@ -119,6 +120,22 @@ test.describe('Worklog', () => {
     expect(csvRow?.replace(/^\d{4}-\d{2}-\d{2}/, 'DATE')).toBe(
       `DATE; - ; - ;0:20;"${taskName}"`,
     );
+
+    await page.keyboard.press('Escape');
+    await durationEditor.click();
+    await durationInput.fill('30m');
+    // Moving focus to the title saves the edit on blur. Open the details in
+    // the same turn, while History still displays the old archive row, and
+    // restore from there.
+    await worklogRow.locator('td.title button').evaluate((button: HTMLButtonElement) => {
+      button.focus();
+      button.click();
+    });
+    await expect(worklogRow.locator('td.worked .value-wrapper')).toHaveText('30m');
+    await page.locator('.e2e-restore-archived-task').click();
+    await page.locator('dialog-confirm [e2e="confirmBtn"]').click();
+    await expect(taskPage.getUndoneTasks().filter({ hasText: taskName })).toBeVisible();
+    await expect(task.locator('.time-val').first()).toHaveText('30m');
   });
 
   test('should navigate to worklog from side menu', async ({ page, workViewPage }) => {
@@ -133,7 +150,7 @@ test.describe('Worklog', () => {
     await contextBtn.click({ button: 'right' });
 
     const historyBtn = page
-      .locator('work-context-menu button, .mat-mdc-menu-content button')
+      .locator('.mat-mdc-menu-content button')
       .filter({ hasText: 'History' })
       .first();
     await expect(historyBtn).toBeVisible();

@@ -20,6 +20,10 @@ import { OperationWriteFlushService } from '../../op-log/sync/operation-write-fl
 import { selectTaskEntities } from '../tasks/store/task.selectors';
 import { TaskService } from '../tasks/task.service';
 import { DEFAULT_TASK } from '../tasks/task.model';
+import { WorkContextType } from '../work-context/work-context.model';
+import { TODAY_TAG } from '../tag/tag.const';
+import { selectProjectFeatureState } from '../project/store/project.selectors';
+import { Project } from '../project/project.model';
 
 describe('AndroidCaptureImportService', () => {
   const id = '7DCC80FA-577A-4D99-B16E-15D4B8787B62';
@@ -49,7 +53,12 @@ describe('AndroidCaptureImportService', () => {
               }
             : null,
         },
-        provideMockStore({ selectors: [{ selector: selectTaskEntities, value: {} }] }),
+        provideMockStore({
+          selectors: [
+            { selector: selectTaskEntities, value: {} },
+            { selector: selectProjectFeatureState, value: { ids: [], entities: {} } },
+          ],
+        }),
         { provide: TaskService, useValue: taskService },
         {
           provide: DataInitStateService,
@@ -80,16 +89,31 @@ describe('AndroidCaptureImportService', () => {
       ],
     });
     store = TestBed.inject(MockStore);
+    spyOn(store, 'dispatch');
     service = TestBed.inject(AndroidCaptureImportService);
   };
 
-  const entries = (...list: { id: string; title: string }[]): string =>
+  const addedTasks = (): ReturnType<typeof TaskSharedActions.addTask>[] =>
+    (store.dispatch as jasmine.Spy).calls
+      .allArgs()
+      .map((args) => args[0] as ReturnType<typeof TaskSharedActions.addTask>)
+      .filter((action) => action.type === TaskSharedActions.addTask.type);
+
+  const entries = (
+    ...list: { id: string; title: string; projectId?: string | null }[]
+  ): string =>
     JSON.stringify(list.map((e, i) => ({ v: 1, ...e, createdAt: i, source: 'overlay' })));
 
   beforeEach(() => {
     pending = entries({ id, title: 'Buy milk #shop' });
     acknowledge = jasmine.createSpy('acknowledgeCapture').and.returnValue(true);
-    taskService = jasmine.createSpyObj('TaskService', ['add']);
+    taskService = jasmine.createSpyObj('TaskService', ['createNewTaskWithDefaults']);
+    taskService.createNewTaskWithDefaults.and.callFake(({ title, id: taskId }) => ({
+      ...DEFAULT_TASK,
+      id: taskId as string,
+      title: title as string,
+      projectId: INBOX_PROJECT.id,
+    }));
     flush = jasmine.createSpyObj('Flush', ['flushPendingWrites']);
     flush.flushPendingWrites.and.resolveTo();
     capture = jasmine.createSpyObj('Capture', ['hasUnrecoveredPersistFailure']);
@@ -109,13 +133,72 @@ describe('AndroidCaptureImportService', () => {
   it('waits for data load, creates the task with the capture id, then acknowledges', async () => {
     const imported = service.importPending();
     await Promise.resolve();
-    expect(taskService.add).not.toHaveBeenCalled();
+    expect(addedTasks()).toEqual([]);
     loaded.next(true);
     expect(await imported).toBe(1);
-    // Same as the in-app add bar (short syntax on), only the id is fixed.
-    expect(taskService.add).toHaveBeenCalledOnceWith('Buy milk #shop', false, { id });
+    // As if typed into Today's add bar (short syntax on), only the id is
+    // fixed: the import runs on whatever screen the app resumes on.
+    expect(taskService.createNewTaskWithDefaults).toHaveBeenCalledOnceWith({
+      title: 'Buy milk #shop',
+      id,
+      workContextType: WorkContextType.TAG,
+      workContextId: TODAY_TAG.id,
+    });
+    expect(addedTasks().length).toBe(1);
+    const action = addedTasks()[0];
+    expect(action.task.id).toBe(id);
+    expect(action.task.title).toBe('Buy milk #shop');
+    expect(action.workContextId).toBe(TODAY_TAG.id);
+    expect(action.workContextType).toBe(WorkContextType.TAG);
+    expect(action.isIgnoreShortSyntax).toBeUndefined();
     expect(flush.flushPendingWrites).toHaveBeenCalled();
     expect(acknowledge).toHaveBeenCalledOnceWith(id);
+  });
+
+  describe('quick add from a project widget', () => {
+    const setProjects = (...projects: Partial<Project>[]): void => {
+      store.overrideSelector(selectProjectFeatureState, {
+        ids: projects.map((p) => p.id as string),
+        entities: Object.fromEntries(projects.map((p) => [p.id, p as Project])),
+      } as ReturnType<typeof selectProjectFeatureState>);
+      store.refreshState();
+    };
+
+    beforeEach(() => loaded.next(true));
+
+    it('files the task in the widget project', async () => {
+      setProjects({ id: 'p1', isArchived: false });
+      pending = entries({ id, title: 'Draft intro', projectId: 'p1' });
+
+      expect(await service.importPending()).toBe(1);
+      expect(taskService.createNewTaskWithDefaults).toHaveBeenCalledOnceWith({
+        title: 'Draft intro',
+        id,
+        workContextType: WorkContextType.PROJECT,
+        workContextId: 'p1',
+      });
+      expect(addedTasks()[0].workContextId).toBe('p1');
+      expect(addedTasks()[0].workContextType).toBe(WorkContextType.PROJECT);
+      expect(acknowledge).toHaveBeenCalledOnceWith(id);
+    });
+
+    it('falls back to Today when the project is gone or archived', async () => {
+      setProjects({ id: 'archived', isArchived: true });
+      pending = entries(
+        { id, title: 'Gone', projectId: 'deleted' },
+        { id: id2, title: 'Archived', projectId: 'archived' },
+      );
+
+      expect(await service.importPending()).toBe(2);
+      expect(addedTasks().map((a) => a.workContextId)).toEqual([
+        TODAY_TAG.id,
+        TODAY_TAG.id,
+      ]);
+      expect(addedTasks().map((a) => a.workContextType)).toEqual([
+        WorkContextType.TAG,
+        WorkContextType.TAG,
+      ]);
+    });
   });
 
   it('does not acknowledge until the task write has completed', async () => {
@@ -130,7 +213,7 @@ describe('AndroidCaptureImportService', () => {
     for (let i = 0; i < 10; i++) {
       await Promise.resolve();
     }
-    expect(taskService.add).toHaveBeenCalledTimes(1);
+    expect(addedTasks().length).toBe(1);
     expect(acknowledge).not.toHaveBeenCalled();
     finish();
     await imported;
@@ -151,7 +234,7 @@ describe('AndroidCaptureImportService', () => {
     store.refreshState();
     loaded.next(true);
     expect(await service.importPending()).toBe(0);
-    expect(taskService.add).not.toHaveBeenCalled();
+    expect(addedTasks()).toEqual([]);
     expect(acknowledge).toHaveBeenCalledWith(id);
   });
 
@@ -162,7 +245,7 @@ describe('AndroidCaptureImportService', () => {
     // The user may delete the task before the retry; the receipt still covers it.
     acknowledge.and.returnValue(true);
     expect(await service.importPending()).toBe(0);
-    expect(taskService.add).toHaveBeenCalledTimes(1);
+    expect(addedTasks().length).toBe(1);
     expect(acknowledge).toHaveBeenCalledTimes(2);
     expect(localStorage.getItem(ANDROID_CAPTURE_RECEIPTS_KEY)).toBe('[]');
   });
@@ -174,10 +257,10 @@ describe('AndroidCaptureImportService', () => {
     for (let i = 0; i < 10; i++) {
       await Promise.resolve();
     }
-    expect(taskService.add).not.toHaveBeenCalled();
+    expect(addedTasks()).toEqual([]);
     syncWindow.next(false);
     await imported;
-    expect(taskService.add).toHaveBeenCalledTimes(1);
+    expect(addedTasks().length).toBe(1);
   });
 
   it('imports several captures in order and skips malformed entries', async () => {
@@ -189,14 +272,14 @@ describe('AndroidCaptureImportService', () => {
     ]);
     loaded.next(true);
     expect(await service.importPending()).toBe(2);
-    expect(taskService.add.calls.allArgs().map((a) => a[0])).toEqual(['First', 'Second']);
+    expect(addedTasks().map((a) => a.task.title)).toEqual(['First', 'Second']);
   });
 
   it('fails without acknowledging when the native inbox cannot be read', async () => {
     pending = null;
     loaded.next(true);
     await expectAsync(service.importPending()).toBeRejected();
-    expect(taskService.add).not.toHaveBeenCalled();
+    expect(addedTasks()).toEqual([]);
     expect(acknowledge).not.toHaveBeenCalled();
   });
 
@@ -231,7 +314,6 @@ describe('AndroidCaptureImportService', () => {
       shares = JSON.stringify(list);
       TestBed.resetTestingModule();
       setup();
-      spyOn(store, 'dispatch');
       loaded.next(true);
     };
     const addedTask = (): ReturnType<typeof TaskSharedActions.addTask> =>
@@ -268,7 +350,6 @@ describe('AndroidCaptureImportService', () => {
         }),
       ]);
       expect(acknowledge).toHaveBeenCalledOnceWith(shareId);
-      expect(taskService.add).not.toHaveBeenCalled();
     });
 
     it('keeps shared text as notes, beyond the server limit', async () => {
@@ -303,7 +384,10 @@ describe('AndroidCaptureImportService', () => {
       reset([share({ title: 'Shared', notes: 'Shared' })]);
       pending = entries({ id, title: 'Typed' });
       expect(await service.importPending()).toBe(2);
-      expect(taskService.add).toHaveBeenCalledOnceWith('Typed', false, { id });
+      expect(addedTasks().map((a) => [a.task.title, !!a.isIgnoreShortSyntax])).toEqual([
+        ['Typed', false],
+        ['Shared', true],
+      ]);
       expect(acknowledge.calls.allArgs()).toEqual([[id], [shareId]]);
     });
 

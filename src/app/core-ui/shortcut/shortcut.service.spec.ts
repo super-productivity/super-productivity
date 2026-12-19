@@ -16,6 +16,8 @@ import { DialogAddNoteComponent } from '../../features/note/dialog-add-note/dial
 import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.component';
 import { DialogFullscreenMarkdownComponent } from '../../ui/dialog-fullscreen-markdown/dialog-fullscreen-markdown.component';
 import { OverlayContainer } from '@angular/cdk/overlay';
+import { TaskViewCustomizerService } from '../../features/task-view-customizer/task-view-customizer.service';
+import { SearchPanelService } from '../../features/search/search-panel.service';
 import { signal } from '@angular/core';
 import { Observable, of, Subject } from 'rxjs';
 
@@ -29,6 +31,8 @@ describe('ShortcutService', () => {
   let mockMatDialog: any;
   let mockPluginBridgeService: any;
   let mockLayoutService: any;
+  let mockTaskViewCustomizerService: { requestOpenMenu: jasmine.Spy };
+  let mockSearchPanelService: { open: jasmine.Spy };
 
   beforeEach(() => {
     mockMatDialog = {
@@ -42,6 +46,12 @@ describe('ShortcutService', () => {
       handleTogglePlayFallback: jasmine
         .createSpy('handleTogglePlayFallback')
         .and.returnValue(false),
+    };
+    mockTaskViewCustomizerService = {
+      requestOpenMenu: jasmine.createSpy('requestOpenMenu'),
+    };
+    mockSearchPanelService = {
+      open: jasmine.createSpy('open').and.resolveTo(),
     };
     mockRouter = {
       navigate: jasmine.createSpy('navigate'),
@@ -62,6 +72,7 @@ describe('ShortcutService', () => {
           showSearchBar: 'Shift+F',
           showHelp: '?',
           [PLUGIN_SHORTCUT_CFG_KEY]: 'Ctrl+Shift+U',
+          toggleTaskViewCustomizerPanel: 'C',
         },
       }),
       appFeatures: signal({
@@ -86,15 +97,8 @@ describe('ShortcutService', () => {
         { provide: SyncWrapperService, useValue: {} },
         { provide: Store, useValue: { dispatch: jasmine.createSpy('dispatch') } },
         { provide: PluginBridgeService, useValue: mockPluginBridgeService },
-        {
-          provide: OverlayContainer,
-          useValue: {
-            getContainerElement: () => ({
-              querySelector: () => null,
-              children: [],
-            }),
-          },
-        },
+        { provide: TaskViewCustomizerService, useValue: mockTaskViewCustomizerService },
+        { provide: SearchPanelService, useValue: mockSearchPanelService },
       ],
     });
 
@@ -102,6 +106,39 @@ describe('ShortcutService', () => {
   });
 
   describe('handleKeyDown', () => {
+    it('preserves the selection when a menu has handled Escape from a task row', async () => {
+      const row = document.createElement('task');
+      const escape = (): KeyboardEvent => {
+        const ev = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+        Object.defineProperty(ev, 'target', { value: row });
+        return ev;
+      };
+      const menuEscape = escape();
+      menuEscape.preventDefault();
+      await service.handleKeyDown(menuEscape);
+      expect(mockTaskShortcutService.handleTaskShortcuts).not.toHaveBeenCalled();
+
+      const container = TestBed.inject(OverlayContainer).getContainerElement();
+      container.innerHTML = `
+        <div class="cdk-global-overlay-wrapper">
+          <div class="cdk-overlay-pane"><mat-snack-bar-container></mat-snack-bar-container></div>
+        </div>`;
+      const rowEscape = escape();
+      await service.handleKeyDown(rowEscape);
+      expect(mockTaskShortcutService.handleTaskShortcuts).toHaveBeenCalledOnceWith(
+        rowEscape,
+      );
+    });
+
+    it('should open the header filter menu on the filter shortcut', async () => {
+      const ev = new KeyboardEvent('keydown', { key: 'c', code: 'KeyC' });
+      Object.defineProperty(ev, 'target', { value: document.body });
+
+      await service.handleKeyDown(ev);
+
+      expect(mockTaskViewCustomizerService.requestOpenMenu).toHaveBeenCalledTimes(1);
+    });
+
     it('should NOT navigate to schedule if TaskShortcutService handled Shift+S', () => {
       mockTaskShortcutService.handleTaskShortcuts.and.returnValue(true);
       const ev = new KeyboardEvent('keydown', {
@@ -177,7 +214,7 @@ describe('ShortcutService', () => {
       expect(mockRouter.navigate).not.toHaveBeenCalled();
     });
 
-    it('should navigate to search when Shift+F is pressed and search is enabled', () => {
+    it('should open the search panel when Shift+F is pressed and search is enabled', () => {
       mockConfigService.appFeatures.set({
         isFocusModeEnabled: true,
         isSchedulerEnabled: true,
@@ -194,10 +231,10 @@ describe('ShortcutService', () => {
       service.handleKeyDown(ev);
 
       expect(mockTaskShortcutService.handleTaskShortcuts).toHaveBeenCalledWith(ev);
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/search']);
+      expect(mockSearchPanelService.open).toHaveBeenCalled();
     });
 
-    it('should NOT navigate to search when search is disabled', () => {
+    it('should NOT open the search panel when search is disabled', () => {
       mockConfigService.appFeatures.set({
         isFocusModeEnabled: true,
         isSchedulerEnabled: true,
@@ -212,7 +249,7 @@ describe('ShortcutService', () => {
 
       service.handleKeyDown(ev);
 
-      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      expect(mockSearchPanelService.open).not.toHaveBeenCalled();
     });
 
     // Ctrl+Shift+U is the combo PLUGIN_SHORTCUT_CFG_KEY is bound to above.

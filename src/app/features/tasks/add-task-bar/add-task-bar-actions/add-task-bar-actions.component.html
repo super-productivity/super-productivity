@@ -58,28 +58,33 @@
     }
   }
 
-  @if (state().deadlineDate) {
+  @if (state().deadlineDate || !isHideDeadlineBtn()) {
     <button
       mat-button
-      class="action-btn deadline-chip"
+      class="action-btn"
       data-test="add-task-bar-deadline-btn"
       (click)="openDeadlineDialog()"
-      [class.has-value]="true"
+      [class.has-value]="state().deadlineDate"
+      [class.deadline-chip]="state().deadlineDate"
     >
       <mat-icon>{{ state().deadlineTime ? 'alarm' : 'flag' }}</mat-icon>
-      <span>{{ deadlineDateDisplay() }}</span>
+      <span>{{
+        deadlineDateDisplay() || (T.F.TASK.ADD_TASK_BAR.DEADLINE_BUTTON | translate)
+      }}</span>
     </button>
 
-    <button
-      mat-button
-      class="clear-btn"
-      data-test="add-task-bar-clear-deadline-btn"
-      (click)="clearDeadlineWithSyntax(); $event.stopPropagation()"
-      [matTooltip]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_DEADLINE | translate"
-      matTooltipPosition="above"
-    >
-      <mat-icon>close</mat-icon>
-    </button>
+    @if (state().deadlineDate) {
+      <button
+        mat-button
+        class="clear-btn"
+        data-test="add-task-bar-clear-deadline-btn"
+        (click)="clearDeadlineWithSyntax(); $event.stopPropagation()"
+        [matTooltip]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_DEADLINE | translate"
+        matTooltipPosition="above"
+      >
+        <mat-icon>close</mat-icon>
+      </button>
+    }
   }
 
   @if (!isHideTagBtn() && allTags().length) {
@@ -134,6 +139,44 @@
         <mat-icon>close</mat-icon>
       </button>
     }
+  }
+
+  <button
+    #priorityMenuTrigger
+    mat-button
+    class="action-btn"
+    data-test="add-task-bar-priority-btn"
+    [matMenuTriggerFor]="priorityMenu"
+    [class.has-value]="state().priority"
+    [class.menu-open]="isPriorityMenuOpen()"
+    (click)="onPriorityMenuClick()"
+  >
+    @if (state().priority; as priority) {
+      <task-priority-indicator
+        [priority]="priority"
+        aria-hidden="true"
+      ></task-priority-indicator>
+    } @else {
+      <mat-icon>priority_high</mat-icon>
+    }
+    @if (state().priority; as priority) {
+      <span>{{ PRIORITY_LABEL_KEY[priority] | translate }}</span>
+    } @else {
+      <span>{{ T.F.TASK.CMP.PRIORITY | translate }}</span>
+    }
+  </button>
+
+  @if (state().priority) {
+    <button
+      mat-button
+      class="clear-btn"
+      data-test="add-task-bar-clear-priority-btn"
+      (click)="clearPriority(); $event.stopPropagation()"
+      [matTooltip]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_PRIORITY | translate"
+      matTooltipPosition="above"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
   }
 
   <button
@@ -235,6 +278,24 @@
       </button>
     }
   </div>
+</mat-menu>
+
+<mat-menu #priorityMenu="matMenu">
+  @for (level of PRIORITY_LEVELS; track level) {
+    <button
+      mat-menu-item
+      role="menuitemradio"
+      [attr.aria-checked]="state().priority === level"
+      (click)="selectPriority(level)"
+    >
+      <task-priority-indicator
+        matMenuItemIcon
+        [priority]="level"
+        aria-hidden="true"
+      ></task-priority-indicator>
+      <span>{{ PRIORITY_LABEL_KEY[level] | translate }}</span>
+    </button>
+  }
 </mat-menu>
 
 <mat-menu #estimateMenu="matMenu">

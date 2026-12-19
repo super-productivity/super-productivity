@@ -17,6 +17,7 @@ import { isOnline } from '../../../../util/is-online';
 import { IS_ELECTRON } from '../../../../app.constants';
 import { selectPlainspaceProviderForProject } from '../../store/issue-provider.selectors';
 import { PlainspaceAccountService } from '../../../plainspace/plainspace-account.service';
+import { PlainspaceDefaultHostService } from '../../../plainspace/plainspace-default-host.service';
 import {
   PlainspaceConnectDialogComponent,
   PlainspaceConnectDialogData,
@@ -26,6 +27,7 @@ import {
   PlainspaceSpaceChoice,
   PlainspaceSpacePickerDialogComponent,
 } from '../../../plainspace/space-picker-dialog/plainspace-space-picker-dialog.component';
+import { DIALOG_AUTO_FOCUS_TYPING } from '../../../../util/dialog-auto-focus';
 
 /**
  * Provisions Plainspace sharing for a project: ensures the user is signed in,
@@ -42,6 +44,7 @@ export class PlainspaceShareService {
   private _store = inject(Store);
   private _plainspaceApiService = inject(PlainspaceApiService);
   private _accountService = inject(PlainspaceAccountService);
+  private _defaultHostService = inject(PlainspaceDefaultHostService);
   private _snackService = inject(SnackService);
   private _matDialog = inject(MatDialog);
 
@@ -223,11 +226,16 @@ export class PlainspaceShareService {
       return true;
     }
     const data: PlainspaceConnectDialogData = {
-      host: DEFAULT_PLAINSPACE_CFG.host,
+      host: await this._defaultHostService.getDefaultHost(),
       spaceName: title,
     };
     const connected = await firstValueFrom(
-      this._matDialog.open(PlainspaceConnectDialogComponent, { data }).afterClosed(),
+      this._matDialog
+        .open(PlainspaceConnectDialogComponent, {
+          data,
+          autoFocus: DIALOG_AUTO_FOCUS_TYPING,
+        })
+        .afterClosed(),
     );
     return connected || null;
   }

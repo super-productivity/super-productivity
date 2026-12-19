@@ -83,9 +83,10 @@ const validateOperations = (
  * Generate batch operations to sync markdown tasks to Super Productivity
  */
 export const generateTaskOperations = (
-  mdTasks: ParsedTask[],
+  parsedTasks: ParsedTask[],
   spTasks: Task[],
   projectId: string,
+  unparsedRows: ParsedTask[] = [],
 ): BatchOperation[] => {
   const operations: BatchOperation[] = [];
 
@@ -102,6 +103,17 @@ export const generateTaskOperations = (
       spByTitle.set(task.title, task);
     }
   });
+
+  // An unparsed row keeps its task as it is in the app, only in the row's place.
+  const keptRows = unparsedRows.flatMap((row) => {
+    const spTask = row.id ? spById.get(row.id) : undefined;
+    return spTask
+      ? [{ ...row, title: spTask.title, completed: spTask.isDone, notes: spTask.notes }]
+      : [];
+  });
+  const mdTasks = keptRows.length
+    ? [...parsedTasks, ...keptRows].sort((a, b) => a.line - b.line)
+    : parsedTasks;
 
   // Build MD maps and check for duplicates
   const duplicateIds = new Set<string>();
@@ -189,9 +201,11 @@ export const generateTaskOperations = (
         }
 
         // Handle notes
-        const mdNotes = mdTask.notes || '';
-        if ((spTask.notes || '') !== mdNotes) {
-          updates.notes = mdNotes;
+        if (!mdTask.preserveNotes) {
+          const mdNotes = mdTask.notes || '';
+          if ((spTask.notes || '') !== mdNotes) {
+            updates.notes = mdNotes;
+          }
         }
 
         // Handle parent relationship
@@ -248,9 +262,11 @@ export const generateTaskOperations = (
           updates.isDone = mdTask.completed;
         }
 
-        const mdNotes = mdTask.notes || '';
-        if ((spTask.notes || '') !== mdNotes) {
-          updates.notes = mdNotes;
+        if (!mdTask.preserveNotes) {
+          const mdNotes = mdTask.notes || '';
+          if ((spTask.notes || '') !== mdNotes) {
+            updates.notes = mdNotes;
+          }
         }
 
         // Handle parent relationship

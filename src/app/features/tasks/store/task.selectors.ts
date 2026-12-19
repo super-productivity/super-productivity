@@ -25,6 +25,7 @@ import { getTimeConflictTaskIds } from '../util/get-time-conflict-task-ids';
 import { getEndOfTodayTime, isInLaterTodayWindow } from '../util/later-today-window';
 import {
   getLogicalTodayStartMs,
+  isTaskDeadlineMissedUnplanned,
   isTaskOverdueByThreshold,
 } from '../util/is-task-overdue';
 
@@ -79,18 +80,6 @@ export const flattenTasks = (tasksIN: TaskWithSubTasks[]): TaskWithSubTasks[] =>
 const { selectEntities, selectAll } = taskAdapter.getSelectors();
 export const selectTaskFeatureState = createFeatureSelector<TaskState>(TASK_FEATURE_NAME);
 export const selectTaskEntities = createSelector(selectTaskFeatureState, selectEntities);
-export const selectTaskEntitiesInActiveProjects = createSelector(
-  selectTaskEntities,
-  selectArchivedProjectIds,
-  (entities, archivedIds): Record<string, Task | undefined> =>
-    archivedIds.size === 0
-      ? entities
-      : Object.fromEntries(
-          Object.entries(entities).filter(
-            ([, t]) => !t || !t.projectId || !archivedIds.has(t.projectId),
-          ),
-        ),
-);
 export const selectCurrentTaskId = createSelector(
   selectTaskFeatureState,
   (state) => state.currentTaskId,
@@ -192,6 +181,8 @@ export interface SchedulingSnapshot {
   readonly deadlineWithTime: number | null;
   readonly parentId: string | null;
   readonly subTaskIds: string[];
+  // Regular-tag membership (selectActiveWorkContext); TODAY_TAG is virtual.
+  readonly tagIds: string[];
 }
 
 export interface SnapshotStructureEntry {
@@ -211,7 +202,8 @@ const _schedulingSnapEqual = (a: SchedulingSnapshot, b: SchedulingSnapshot): boo
   a.deadlineDay === b.deadlineDay &&
   a.deadlineWithTime === b.deadlineWithTime &&
   a.parentId === b.parentId &&
-  fastArrayCompare(a.subTaskIds, b.subTaskIds);
+  fastArrayCompare(a.subTaskIds, b.subTaskIds) &&
+  fastArrayCompare(a.tagIds, b.tagIds);
 
 // Builds a scheduling snapshot from an ordered task array. A per-id cache keyed
 // on the task entity ref lets an unchanged task reuse its exact previous `snap`
@@ -248,6 +240,7 @@ const createSchedulingSnapshotProjector = (): ((
           deadlineWithTime: task.deadlineWithTime ?? null,
           parentId: task.parentId ?? null,
           subTaskIds: task.subTaskIds,
+          tagIds: task.tagIds,
         };
         snap = cached && _schedulingSnapEqual(cached.snap, built) ? cached.snap : built;
         cache.set(task.id, { taskRef: task, snap });
@@ -518,45 +511,96 @@ export const selectOverdueTasksOnToday = createSelector(
   },
 );
 
+// Today's overdue panel: plan-date overdue tasks plus unplanned tasks whose
+// deadline passed (#9589) — those have no dueDay, so nothing else surfaces them
+// in Today. Derived only; nothing is written, so a pile of old deadlines stays
+// in the collapsible panel instead of being moved into Today.
+const selectOverdueTaskIdsForToday = createSelector(
+  selectTaskSchedulingSnapshot,
+  selectTodayStr,
+  selectStartOfNextDayDiffMs,
+  (snapshot, todayStr, startOfNextDayDiffMs): string[] => {
+    const todayStartMs = getLogicalTodayStartMs(todayStr, startOfNextDayDiffMs);
+    const ids: string[] = [];
+    // built lazily: only needed for missed-deadline subtasks, which are rare
+    let byId: Map<string, SchedulingSnapshot> | undefined;
+    for (const snap of snapshot) {
+      if (isTaskOverdueByThreshold(snap, todayStr, todayStartMs)) {
+        ids.push(snap.id);
+        continue;
+      }
+      // Done tasks must not enter the set: selectOverdueTasksWithSubTasks would
+      // then hide their undone overdue subtasks as "nested under the parent".
+      if (snap.isDone || !isTaskDeadlineMissedUnplanned(snap, todayStr, todayStartMs)) {
+        continue;
+      }
+      if (snap.parentId) {
+        byId ??= new Map(snapshot.map((s) => [s.id, s]));
+        const parent = byId.get(snap.parentId);
+        // A planned parent wins: the subtask already shows nested under it, and
+        // listing it here would let "Add all to My Day" plan it a second time.
+        if (parent && (parent.dueDay || parent.dueWithTime)) {
+          continue;
+        }
+      }
+      ids.push(snap.id);
+    }
+    return ids;
+  },
+);
+
+// Chronological sort key for the overdue list: dueWithTime takes priority over
+// dueDay (start of that day); unplanned missed-deadline tasks sort by their
+// deadline the same way. Pre-computed so the comparator stays allocation-free.
+const _overdueSortKey = (snap: SchedulingSnapshot): number => {
+  const isPlanned = !!(snap.dueWithTime || snap.dueDay);
+  const sortWithTime = isPlanned ? snap.dueWithTime : snap.deadlineWithTime;
+  const sortDay = isPlanned ? snap.dueDay : snap.deadlineDay;
+  if (sortWithTime) {
+    return sortWithTime;
+  }
+  if (!sortDay) {
+    return 0;
+  }
+  // Use dateStrToUtcDate to avoid timezone issues.
+  const startOfDueDay = dateStrToUtcDate(sortDay);
+  startOfDueDay.setHours(0, 0, 0, 0);
+  const startOfDueDayMs = startOfDueDay.getTime();
+  // A calendar-invalid dueDay (e.g. 2024-02-30 passes the lexical isDBDateStr
+  // guard in selectOverdueTasks) parses to NaN, which would poison the sort
+  // comparator; pin such tasks to the front instead.
+  return Number.isNaN(startOfDueDayMs) ? 0 : startOfDueDayMs;
+};
+
+// Filter + order read only scheduling fields, so they are decided on the
+// snapshot (skipped on a timeSpent tick) and re-mapped to live entities below.
+// Only top-level tasks, or subtasks whose parent is not overdue (no duplicates).
+const selectOverdueStructure = createSelector(
+  selectOverdueTaskIdsForToday,
+  selectTaskSchedulingSnapshotRecord,
+  (ids, snapById): SnapshotStructureEntry[] => {
+    const overdueIdSet = new Set(ids);
+    return ids
+      .map((id) => snapById[id])
+      .filter(
+        (snap) => (!snap.parentId || !overdueIdSet.has(snap.parentId)) && !snap.isDone,
+      )
+      .map((snap) => ({
+        entry: { id: snap.id, subTaskIds: snap.subTaskIds },
+        sortKey: _overdueSortKey(snap),
+      }))
+      .sort((a, b) => a.sortKey - b.sortKey)
+      .map((w) => w.entry);
+  },
+);
+
 // Note: With the virtual TODAY_TAG architecture, overdue tasks (dueDay < today)
 // can never be on today's list (dueDay === today), so we don't filter by TODAY_TAG.taskIds.
-// We only filter out subtasks whose parent is also overdue (to avoid duplicates).
+const _overdueWithSubTasksMapper = createStableWithSubTasksMapper();
 export const selectOverdueTasksWithSubTasks = createSelector(
-  selectOverdueTasks,
-  selectTaskFeatureState,
-  (overdueTasks, taskState): TaskWithSubTasks[] => {
-    const overdueIdSet = new Set(overdueTasks.map((task) => task.id));
-    return overdueTasks
-      .filter(
-        (task) =>
-          // Only show top-level tasks, or subtasks whose parent is not overdue
-          (!task.parentId || !overdueIdSet.has(task.parentId)) && !task.isDone,
-      )
-      .map((task) => {
-        // Pre-compute a chronological sort key so the comparator stays allocation-free
-        // (parsing dueDay inside .sort() costs O(n log n) Date objects).
-        // dueWithTime takes priority over dueDay; dueDay counts as start of that day.
-        // Use dateStrToUtcDate to avoid timezone issues.
-        let sortKey = 0;
-        if (task.dueWithTime) {
-          sortKey = task.dueWithTime;
-        } else if (task.dueDay) {
-          const startOfDueDay = dateStrToUtcDate(task.dueDay);
-          startOfDueDay.setHours(0, 0, 0, 0);
-          const startOfDueDayMs = startOfDueDay.getTime();
-          // A calendar-invalid dueDay (e.g. 2024-02-30 passes the lexical isDBDateStr
-          // guard in selectOverdueTasks) parses to NaN, which would poison the sort
-          // comparator; pin such tasks to the front instead.
-          sortKey = Number.isNaN(startOfDueDayMs) ? 0 : startOfDueDayMs;
-        }
-        return {
-          task: mapSubTasksToTask(task as Task, taskState) as TaskWithSubTasks,
-          sortKey,
-        };
-      })
-      .sort((a, b) => a.sortKey - b.sortKey)
-      .map((t) => t.task);
-  },
+  selectOverdueStructure,
+  selectTaskEntities,
+  _overdueWithSubTasksMapper,
 );
 
 export const selectSelectedTaskId = createSelector(
@@ -724,9 +768,9 @@ export const selectLaterTodayTasksWithSubTasks = createSelector(
   _laterTodayWithSubTasksMapper,
 );
 
-export const selectAllDoneIds = createSelector(
+export const selectOpenTaskIds = createSelector(
   selectTaskSchedulingSnapshot,
-  (snapshot): string[] => snapshot.filter((s) => s.isDone).map((s) => s.id),
+  (snapshot) => new Set(snapshot.filter((task) => !task.isDone).map((task) => task.id)),
 );
 
 // DYNAMIC SELECTORS
@@ -787,69 +831,84 @@ export const selectTasksByIdFactory = (ids: string[]): MemoizedSelector<object, 
     ids ? ids.map((id) => state.entities[id]).filter((task): task is Task => !!task) : [],
   );
 
+export type TaskWithSubTasksCache = Map<
+  string,
+  { task: Task; subTasks: Task[]; result: TaskWithSubTasks }
+>;
+
+/**
+ * The tasks for `ids` with their subtask entities, skipping unknown ids. Reuses
+ * the cached `TaskWithSubTasks` object of a task whose entity and subtask refs
+ * are unchanged, so rows that didn't change keep their object (and don't
+ * re-render). Prunes cache entries for ids no longer requested.
+ */
+export const mapIdsToTasksWithSubTasks = (
+  ids: readonly string[],
+  entities: TaskState['entities'],
+  cache: TaskWithSubTasksCache,
+): TaskWithSubTasks[] => {
+  const result: TaskWithSubTasks[] = [];
+  const seen = new Set<string>();
+  for (const id of ids) {
+    const task = entities[id];
+    // Same filtering as the legacy selector: drop missing/deleted entities.
+    if (!task) {
+      continue;
+    }
+    seen.add(id);
+
+    // Resolve current subtask entities (same shaping as mapSubTasksToTask).
+    const subTasks: Task[] = [];
+    for (const subTaskId of task.subTaskIds) {
+      const subTask = entities[subTaskId];
+      if (subTask) {
+        subTasks.push(subTask);
+      } else {
+        devError('Task data not found for ' + subTaskId);
+      }
+    }
+
+    const cached = cache.get(id);
+    if (
+      cached &&
+      cached.task === task &&
+      cached.subTasks.length === subTasks.length &&
+      cached.subTasks.every((st, i) => st === subTasks[i])
+    ) {
+      // Nothing referentially changed → reuse the exact previous object.
+      result.push(cached.result);
+    } else {
+      const built: TaskWithSubTasks = { ...task, subTasks };
+      cache.set(id, { task, subTasks, result: built });
+      result.push(built);
+    }
+  }
+  // Prune entries for ids no longer requested so the cache can't grow
+  // unbounded, including a long-lived cache across id-sets.
+  if (cache.size > seen.size) {
+    for (const key of cache.keys()) {
+      if (!seen.has(key)) {
+        cache.delete(key);
+      }
+    }
+  }
+  return result;
+};
+
 export const selectTasksWithSubTasksByIdsFactory = (
   ids: string[],
-): MemoizedSelector<object, TaskWithSubTasks[]> => {
-  // Per-selector-instance (per-subscription) cache keyed by task id. Because it
-  // lives in this closure it is naturally isolated from other subscribers and
-  // GC'd with the selector. On a tick where only one task's entity ref changed,
-  // every other task returns its identical previous `TaskWithSubTasks` object.
-  const cache = new Map<
-    string,
-    { task: Task; subTasks: Task[]; result: TaskWithSubTasks }
-  >();
-  return createSelector(
-    selectTaskFeatureState,
-    (state: TaskState): TaskWithSubTasks[] => {
-      const result: TaskWithSubTasks[] = [];
-      const seen = new Set<string>();
-      for (const id of ids) {
-        const task = state.entities[id];
-        // Same filtering as the legacy selector: drop missing/deleted entities.
-        if (!task) {
-          continue;
-        }
-        seen.add(id);
-
-        // Resolve current subtask entities (same shaping as mapSubTasksToTask).
-        const subTasks: Task[] = [];
-        for (const subTaskId of task.subTaskIds) {
-          const subTask = state.entities[subTaskId];
-          if (subTask) {
-            subTasks.push(subTask);
-          } else {
-            devError('Task data not found for ' + subTaskId);
-          }
-        }
-
-        const cached = cache.get(id);
-        if (
-          cached &&
-          cached.task === task &&
-          cached.subTasks.length === subTasks.length &&
-          cached.subTasks.every((st, i) => st === subTasks[i])
-        ) {
-          // Nothing referentially changed → reuse the exact previous object.
-          result.push(cached.result);
-        } else {
-          const built: TaskWithSubTasks = { ...task, subTasks };
-          cache.set(id, { task, subTasks, result: built });
-          result.push(built);
-        }
-      }
-      // Prune entries for ids no longer requested so the cache can't grow
-      // unbounded if the id-set is ever mutated in place.
-      if (cache.size > seen.size) {
-        for (const key of cache.keys()) {
-          if (!seen.has(key)) {
-            cache.delete(key);
-          }
-        }
-      }
-      return result;
-    },
+  // Defaults to a per-selector-instance (per-subscription) cache keyed by task
+  // id, GC'd with the selector. On a tick where only one task's entity ref
+  // changed, every other task returns its identical previous
+  // `TaskWithSubTasks` object. A list stream that re-mints the selector per
+  // id-set passes one long-lived cache, so adding or reordering a task keeps
+  // the other rows' objects too. Entries are only reused when the task and
+  // subtask refs are identical, so a shared cache can't serve stale data.
+  cache: TaskWithSubTasksCache = new Map(),
+): MemoizedSelector<object, TaskWithSubTasks[]> =>
+  createSelector(selectTaskFeatureState, (state: TaskState): TaskWithSubTasks[] =>
+    mapIdsToTasksWithSubTasks(ids, state.entities, cache),
   );
-};
 
 /**
  * The task plus its subtasks, or `undefined` when the id is unknown.
@@ -879,6 +938,14 @@ export const selectMainTasksWithoutTag = createSelector(
   (tasks: Task[], props: { tagId: string }): Task[] =>
     tasks.filter(
       (task) => !!task && !task.parentId && !task.tagIds.includes(props.tagId),
+    ),
+);
+
+export const selectMainTasksWithoutProject = createSelector(
+  selectAllTasksInActiveProjects,
+  (tasks: Task[], props: { projectId: string }): Task[] =>
+    tasks.filter(
+      (task) => !!task && !task.parentId && task.projectId !== props.projectId,
     ),
 );
 
@@ -918,17 +985,17 @@ export const selectTasksDueAndOverdueForDay = createSelector(
   },
 );
 
-export const selectTasksWithDueTimeForRange = createSelector(
+// Automatic day planning must use the same logical-day membership as Today.
+// A calendar-midnight range also picks up overdue early-morning tasks from
+// the previous logical day and can erase their schedule when moving them.
+export const selectTasksWithDueTimeForDay = createSelector(
   selectAllTasksInActiveProjects,
-  (tasks: Task[], props: { start: number; end: number }): TaskWithDueTime[] => {
-    return tasks.filter(
-      (task) =>
-        !!task &&
-        typeof task.dueWithTime === 'number' &&
-        task.dueWithTime >= props.start &&
-        task.dueWithTime <= props.end,
-    ) as TaskWithDueTime[];
-  },
+  selectStartOfNextDayDiffMs,
+  (tasks: Task[], offsetMs: number, props: { day: string }): TaskWithDueTime[] =>
+    tasks.filter(
+      (task): task is TaskWithDueTime =>
+        !!task.dueWithTime && isTodayWithOffset(task.dueWithTime, props.day, offsetMs),
+    ),
 );
 
 export const selectAllTasksWithDueTime = createSelector(
@@ -962,12 +1029,12 @@ export const selectAllTasksWithDueTimeSorted = createSelector(
 
 // NOTE: selectTimeConflictTaskIds intentionally keeps consuming the PUBLIC
 // selectAllTasksWithDueTimeSorted (LIVE refs) rather than the snapshot decision:
-// getTimeConflictTaskIds → getTimeLeftForTask READS `timeSpent`, so a tracked
-// due-time task's shrinking time-left can genuinely change conflicts each tick.
+// Live task refs let conflict warnings follow remaining duration and the running slot.
 // The live re-map yields a new array (with the tracked task's live ref) only when
 // a due-time member actually changed, so conflicts recompute exactly when needed.
 export const selectTimeConflictTaskIds = createSelector(
   selectAllTasksWithDueTimeSorted,
+  selectCurrentTaskId,
   getTimeConflictTaskIds,
 );
 
@@ -1048,6 +1115,26 @@ export const selectAllRepeatableTaskWithSubTasks = createSelector(
   selectAllTasksWithSubTasks,
   (tasks: TaskWithSubTasks[]) => {
     return tasks.filter((task) => !!task && !!task.repeatCfgId);
+  },
+);
+
+/**
+ * Sorted ids of repeat configs that still have an undone live instance. A
+ * `waitForCompletion` config creates no new copy while one is open.
+ * shortcut: live tasks only; creation also checks archived undone copies, which
+ * are rare (archive holds done tasks) — read the archive if spurious alarms show up.
+ */
+export const selectRepeatCfgIdsWithUndoneInstance = createSelector(
+  selectTaskFeatureState,
+  (state: TaskState): string[] => {
+    const cfgIds = new Set<string>();
+    for (const id of state.ids as string[]) {
+      const task = state.entities[id];
+      if (task?.repeatCfgId && !task.isDone) {
+        cfgIds.add(task.repeatCfgId);
+      }
+    }
+    return [...cfgIds].sort();
   },
 );
 

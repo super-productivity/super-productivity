@@ -3,6 +3,40 @@ import { AssistantAccessScope } from '../shared-with-frontend/assistant-access.m
 import { McpToolDefinition, McpToolResult } from './mcp-protocol';
 
 /**
+ * A tool's title and behaviour hints. A tool is open-world when it can reach
+ * an issue tracker: an integration the user set up acts on a captured task as
+ * on one added by hand, so capture is not, but starting a task can run issue
+ * start actions (e.g. Jira transitions), so that is. A tool that edits
+ * existing tasks would be too: two-way issue sync pushes those edits to linked
+ * issues. A write is destructive when it can overwrite something; one that
+ * only adds is not.
+ */
+export const describeTool = (
+  title: string,
+  hints: {
+    readOnly: boolean;
+    destructive: boolean;
+    idempotent: boolean;
+    openWorld?: boolean;
+  },
+): Pick<McpToolDefinition, 'title' | 'annotations'> => ({
+  title,
+  annotations: {
+    title,
+    readOnlyHint: hints.readOnly,
+    destructiveHint: hints.destructive,
+    idempotentHint: hints.idempotent,
+    openWorldHint: hints.openWorld ?? false,
+  },
+});
+
+export const READ_ONLY_HINTS = {
+  readOnly: true,
+  destructive: false,
+  idempotent: true,
+} as const;
+
+/**
  * What every assistant tool is built from: the renderer bridge, results,
  * argument validation, field projections and size caps. The tools themselves
  * live in mcp-tools.ts.
@@ -103,6 +137,26 @@ export const optionalId = (
   }
   if (typeof value !== 'string' || !ID_PATTERN.test(value)) {
     return new Error(`${key} must be an id`);
+  }
+  return value;
+};
+
+export const optionalIdList = (
+  args: Record<string, unknown>,
+  key: string,
+  max: number,
+): string[] | undefined | Error => {
+  const value = args[key];
+  if (value === undefined) {
+    return undefined;
+  }
+  if (
+    !Array.isArray(value) ||
+    value.length > max ||
+    !value.every((id) => typeof id === 'string' && ID_PATTERN.test(id)) ||
+    new Set(value).size !== value.length
+  ) {
+    return new Error(`${key} must be a list of up to ${max} distinct ids`);
   }
   return value;
 };

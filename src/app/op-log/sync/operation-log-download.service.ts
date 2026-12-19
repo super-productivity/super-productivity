@@ -38,6 +38,7 @@ import { SuperSyncStatusService } from './super-sync-status.service';
 import { DownloadResult } from '../core/types/sync-results.types';
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
 import { SyncProviderManager } from '../sync-providers/provider-manager.service';
+import { SyncCatchUpProgressService } from './sync-catch-up-progress.service';
 
 /**
  * True when this client's vector clock already accounts for `op`: an author's
@@ -169,6 +170,7 @@ export class OperationLogDownloadService implements OnDestroy {
   private superSyncStatusService = inject(SuperSyncStatusService);
   private clientIdProvider = inject(CLIENT_ID_PROVIDER);
   private providerManager = inject(SyncProviderManager);
+  private catchUpProgress = inject(SyncCatchUpProgressService);
 
   /** Track if we've already warned about clock drift this session */
   private hasWarnedClockDrift = false;
@@ -433,6 +435,7 @@ export class OperationLogDownloadService implements OnDestroy {
       let sinceSeq = resumeFrom ? resumeFrom.sinceSeq : lastServerSeq;
       let hasResetForGap = false;
       let iterationCount = 0;
+      let isCatchUpReported = false;
       // Run-level password evidence for the failure log: ops decrypted on
       // earlier pages of THIS run prove the key even when nothing in a later
       // failing batch decrypts (e.g. a single corrupt op on the final page).
@@ -698,6 +701,12 @@ export class OperationLogDownloadService implements OnDestroy {
         // Convert to Operation format
         const newOps = syncOps.map((op) => syncOpToOperation(op));
         allNewOps.push(...newOps);
+        if (!isCatchUpReported) {
+          // After decryption, so a device without its password sees only that
+          // prompt. Ends when sync goes idle (SyncCatchUpDialogService).
+          this.catchUpProgress.begin(response.latestSeq - sinceSeq);
+          isCatchUpReported = true;
+        }
 
         // Update cursors. A page that claims more data must advance the cursor;
         // otherwise accepting the accumulated prefix would silently skip the

@@ -3,8 +3,12 @@ const API_BASE = '/api';
 // State
 const state = {
   token: null,
-  email: localStorage.getItem('supersync_email') || '',
+  email: '',
 };
+
+// Earlier versions kept the email in localStorage; drop it, because remembering it
+// is a convenience that would need consent under TDDDG §25.
+localStorage.removeItem('supersync_email');
 
 // DOM Elements
 const loginForm = document.getElementById('login-form');
@@ -31,18 +35,20 @@ const loginMagicLinkBtn = document.getElementById('login-magic-link-btn');
 const registerPasskeyBtn = document.getElementById('register-passkey-btn');
 const registerMagicLinkBtn = document.getElementById('register-magic-link-btn');
 
-// Email inputs (synced across forms)
+// Email inputs (synced across forms). A server without SMTP renders only the
+// login field (as a name) and none of the tabs, email links or register form, so
+// every element below that only exists for email sign-up is wired with `?.`.
 const emailInputs = [
   document.getElementById('login-email'),
   document.getElementById('register-email'),
   document.getElementById('lost-passkey-email'),
-];
+].filter(Boolean);
 
 // --- Event Listeners ---
 
 // Tab switching
-tabLoginBtn.addEventListener('click', () => switchTab('login'));
-tabRegisterBtn.addEventListener('click', () => switchTab('register'));
+tabLoginBtn?.addEventListener('click', () => switchTab('login'));
+tabRegisterBtn?.addEventListener('click', () => switchTab('register'));
 
 // Token area - select all on click
 tokenArea.addEventListener('click', () => tokenArea.select());
@@ -67,14 +73,14 @@ accountSettingsBtn.addEventListener('click', showAccountSettings);
 backToTokenBtn.addEventListener('click', showTokenDisplay);
 
 // Show lost passkey form
-showLostPasskeyBtn.addEventListener('click', () => {
+showLostPasskeyBtn?.addEventListener('click', () => {
   loginForm.classList.remove('active');
   lostPasskeyForm.classList.add('active');
   hideMessage();
 });
 
 // Back to login from lost passkey
-backToLoginFromPasskeyBtn.addEventListener('click', () => {
+backToLoginFromPasskeyBtn?.addEventListener('click', () => {
   lostPasskeyForm.classList.remove('active');
   loginForm.classList.add('active');
   hideMessage();
@@ -84,21 +90,19 @@ backToLoginFromPasskeyBtn.addEventListener('click', () => {
 loginPasskeyBtn.addEventListener('click', loginWithPasskey);
 
 // Magic link login button
-loginMagicLinkBtn.addEventListener('click', requestMagicLink);
+loginMagicLinkBtn?.addEventListener('click', requestMagicLink);
 
 // Passkey register button
-registerPasskeyBtn.addEventListener('click', registerWithPasskey);
+registerPasskeyBtn?.addEventListener('click', registerWithPasskey);
 
 // Magic link register button
-registerMagicLinkBtn.addEventListener('click', registerWithMagicLink);
+registerMagicLinkBtn?.addEventListener('click', registerWithMagicLink);
 
 // Email input sync - when any email input changes, update all others
 emailInputs.forEach((input) => {
   input.addEventListener('input', (e) => {
     const newEmail = e.target.value;
     state.email = newEmail;
-    // Save to localStorage for persistence across page reloads
-    localStorage.setItem('supersync_email', newEmail);
     // Sync to other inputs
     emailInputs.forEach((otherInput) => {
       if (otherInput !== e.target) {
@@ -109,7 +113,7 @@ emailInputs.forEach((input) => {
 });
 
 // Lost passkey form submit
-lostPasskeyForm.addEventListener('submit', async (e) => {
+lostPasskeyForm?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const email = document.getElementById('lost-passkey-email').value;
 
@@ -163,6 +167,11 @@ function switchTab(tab) {
 }
 
 function showToken(token) {
+  // Signing in a new device (connect.js): never show the long-lived token.
+  if (CONNECT_REQUEST_ID) {
+    showConnectPanel(token, { showMessage, logout });
+    return;
+  }
   state.token = token;
   tokenArea.value = token;
   authForms.classList.add('hidden');
@@ -405,10 +414,16 @@ function setLoading(isLoading) {
 // --- Passkey Functions ---
 
 async function loginWithPasskey() {
-  const email = document.getElementById('login-email').value;
+  const loginInput = document.getElementById('login-email');
+  const email = loginInput.value;
 
   if (!email) {
-    showMessage('Please enter your email address', 'error');
+    showMessage(
+      loginInput.type === 'email'
+        ? 'Please enter your email address'
+        : 'Please enter your name',
+      'error',
+    );
     return;
   }
 
@@ -522,7 +537,7 @@ async function registerWithPasskey() {
     const verifyRes = await fetch(`${API_BASE}/register/passkey/verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, credential }),
+      body: JSON.stringify({ email, credential, r: CONNECT_REQUEST_ID }),
     });
 
     const verifyData = await verifyRes.json();
@@ -532,9 +547,15 @@ async function registerWithPasskey() {
     }
 
     // Success - show message and prompt to verify email
+    // #9032: the same short code appears on the email confirmation page, so
+    // the owner can tell their link from one staged by someone else.
+    const codeHint = verifyData.matchCode
+      ? ` Your registration code: ${verifyData.matchCode} — only confirm the verification link that shows this code.`
+      : '';
     showMessage(
-      verifyData.message ||
-        'Registration successful! Please check your email to verify your account.',
+      (verifyData.message ||
+        'Registration successful! Please check your email to verify your account.') +
+        codeHint,
       'success',
     );
 
@@ -544,7 +565,8 @@ async function registerWithPasskey() {
       document.getElementById('login-email').value = email;
       showMessage(
         'Important: You must click the verification link in your email BEFORE logging in. ' +
-          'Login will NOT work until your email is verified.',
+          'Login will NOT work until your email is verified.' +
+          codeHint,
         'success',
       );
     }, 3000);
@@ -584,7 +606,7 @@ async function registerWithMagicLink() {
       headers: { 'Content-Type': 'application/json' },
       // JSON.stringify omits undefined-valued properties, so an instance with no legal
       // pages simply sends { email }.
-      body: JSON.stringify({ email, termsAccepted }),
+      body: JSON.stringify({ email, termsAccepted, r: CONNECT_REQUEST_ID }),
     });
 
     const data = await res.json();
@@ -627,15 +649,6 @@ async function registerWithMagicLink() {
   }
 })();
 
-// Initialize email inputs from saved state
-(function initEmailInputs() {
-  if (state.email) {
-    emailInputs.forEach((input) => {
-      input.value = state.email;
-    });
-  }
-})();
-
 // --- Magic Link Functions ---
 
 async function requestMagicLink() {
@@ -653,7 +666,7 @@ async function requestMagicLink() {
     const res = await fetch(`${API_BASE}/login/magic-link`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email, r: CONNECT_REQUEST_ID }),
     });
 
     const data = await res.json();

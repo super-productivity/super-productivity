@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialogRef } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 
 import { DialogPleaseRateComponent } from './dialog-please-rate.component';
 import { RateDialogResult } from './rate-dialog-state';
@@ -25,12 +25,11 @@ describe('DialogPleaseRateComponent', () => {
     mockDialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogPleaseRateComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
+      imports: [DialogPleaseRateComponent, NoopAnimationsModule],
+      providers: [
+        provideTranslateService(),
+        { provide: MatDialogRef, useValue: mockDialogRef },
       ],
-      providers: [{ provide: MatDialogRef, useValue: mockDialogRef }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(DialogPleaseRateComponent);

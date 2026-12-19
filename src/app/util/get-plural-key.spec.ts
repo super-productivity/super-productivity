@@ -7,8 +7,8 @@ describe('getPluralKey', () => {
     translations: Record<string, unknown>,
   ): { ts: TranslateService; store: TranslateStore } => ({
     ts: {
-      currentLang,
-      defaultLang: 'en',
+      getCurrentLang: () => currentLang,
+      getFallbackLang: () => 'en',
     } as unknown as TranslateService,
     store: {
       getTranslations: (lang: string) => translations[lang] || {},
@@ -147,7 +147,7 @@ describe('getPluralKey', () => {
       );
     });
 
-    it('should use defaultLang when currentLang is empty', () => {
+    it('should use the fallback language when the current language is empty', () => {
       const { ts, store } = setup('', {
         en: {
           PDS: {

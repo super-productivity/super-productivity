@@ -3,6 +3,7 @@ import {
   CaptureOAuthClientsSchema,
   DEFAULT_CAPTURE_OAUTH_CLIENTS,
 } from './capture/capture-oauth-clients';
+import { CaptureReviewAccess, parseCaptureReviewAccess } from './capture/capture-review';
 import { isIP } from 'net';
 import * as path from 'path';
 import { Logger } from './logger';
@@ -88,6 +89,19 @@ export interface PrivacyConfig {
 export const isConsentRequired = (config: ServerConfig): boolean => !!config.privacy;
 
 /**
+ * Whether the config allows a server that sends no email: owner setup code,
+ * invite links and passkeys instead of email sign-up, magic links and email
+ * recovery (#10591). Only the precondition: `resolvePrivateInstall` also keeps
+ * email mode while email accounts exist, so a lost SMTP_HOST fails closed.
+ *
+ * Derived like `isConsentRequired`: without SMTP no email flow can finish, so
+ * there is nothing a separate setting could add. TEST_MODE keeps the email flows
+ * because it verifies accounts without sending mail.
+ */
+export const isPrivateInstall = (config: ServerConfig): boolean =>
+  !config.smtp && !config.testMode?.enabled;
+
+/**
  * Which peers may set X-Forwarded-* so req.ip resolves to the real client IP
  * instead of the proxy's. Two proxy-addr ranges, one per place the reverse
  * proxy can sit: 'loopback' (127.0.0.1/8, ::1/128) for host networking or a
@@ -147,6 +161,12 @@ export interface ServerConfig {
    * Should point to the reverse-proxied address users can access.
    */
   publicUrl: string;
+  /**
+   * Plainspace server running next to this one (self-host stack), advertised to
+   * the app at GET /api/server-info so "Collaborate on Plainspace" uses it
+   * instead of plainspace.org. `null` = none.
+   */
+  plainspaceUrl: string | null;
   cors: {
     enabled: boolean;
     allowedOrigins?: CorsOrigin[];
@@ -184,6 +204,12 @@ export interface ServerConfig {
   captureConnectorEnabled: boolean;
   captureOAuthClients: CaptureOAuthClient[];
   /**
+   * A reusable consent-page code for connector directory reviewers, bound to
+   * one demo account. Off unless CAPTURE_REVIEW_EMAIL and CAPTURE_REVIEW_CODE
+   * are both set.
+   */
+  captureReview?: CaptureReviewAccess;
+  /**
    * Test mode configuration. When enabled, provides endpoints for E2E testing.
    * NEVER enable in production!
    */
@@ -212,6 +238,7 @@ const DEFAULT_CONFIG: ServerConfig = {
   host: '0.0.0.0',
   dataDir: './data',
   publicUrl: 'http://localhost:1900',
+  plainspaceUrl: null,
   cors: {
     enabled: true,
     allowedOrigins: DEFAULT_CORS_ORIGINS,
@@ -219,6 +246,24 @@ const DEFAULT_CONFIG: ServerConfig = {
   trustProxy: SERVER_TRUST_PROXY,
   captureConnectorEnabled: false,
   captureOAuthClients: DEFAULT_CAPTURE_OAUTH_CLIENTS,
+};
+
+/**
+ * The app stores the advertised address as its Plainspace host and builds
+ * `{host}/api/...` and `{host}/{slug}` from it, so only a bare https origin
+ * works. Empty = not configured (compose passes `PLAINSPACE_URL=` then).
+ */
+const parsePlainspaceUrl = (raw: string | undefined): string | null => {
+  const trimmed = raw?.trim().replace(/\/+$/, '');
+  if (!trimmed) {
+    return null;
+  }
+  if (!/^https:\/\/[^/?#\s]+$/i.test(trimmed)) {
+    throw new Error(
+      `PLAINSPACE_URL must be an https:// origin without a path (got '${trimmed}')`,
+    );
+  }
+  return trimmed;
 };
 
 /**
@@ -290,6 +335,8 @@ export const loadConfigFromEnv = (
     throw new Error('PUBLIC_URL must use HTTPS in production');
   }
 
+  config.plainspaceUrl = parsePlainspaceUrl(process.env.PLAINSPACE_URL);
+
   if (process.env.CAPTURE_OAUTH_CLIENTS) {
     config.captureOAuthClients = CaptureOAuthClientsSchema.parse(
       JSON.parse(process.env.CAPTURE_OAUTH_CLIENTS),
@@ -297,6 +344,18 @@ export const loadConfigFromEnv = (
   }
   if (process.env.CAPTURE_CONNECTOR_ENABLED !== undefined) {
     config.captureConnectorEnabled = process.env.CAPTURE_CONNECTOR_ENABLED === 'true';
+  }
+  const captureReview = parseCaptureReviewAccess(
+    process.env.CAPTURE_REVIEW_EMAIL,
+    process.env.CAPTURE_REVIEW_CODE,
+  );
+  if (captureReview) {
+    config.captureReview = captureReview;
+    if (!config.captureConnectorEnabled) {
+      Logger.warn(
+        'CAPTURE_REVIEW_EMAIL/CODE are set but CAPTURE_CONNECTOR_ENABLED is not true; the reviewer code has no effect.',
+      );
+    }
   }
 
   // CORS configuration

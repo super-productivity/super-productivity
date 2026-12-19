@@ -12,6 +12,7 @@ import { getDbDateStr } from '../../../util/get-db-date-str';
 import { AsyncPipe } from '@angular/common';
 import { MsToStringPipe } from '../../../ui/duration/ms-to-string.pipe';
 import { TranslatePipe } from '@ngx-translate/core';
+// eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { TagComponent } from '../../tag/tag/tag.component';
 
 interface TagWithTimeSpent {
@@ -43,7 +44,8 @@ export class TasksByTagComponent {
       // NOTE: the order is like the ones in the menu
       const mappedTags = allTags
         .filter((tag) => tagIds.includes(tag.id))
-        .map((tag) => this._mapToTagWithTasks(tag));
+        .map((tag) => this._mapToTagWithTasks(tag))
+        .filter((tagWithTime) => tagWithTime.timeSpentToday > 0);
       return mappedTags.sort((a, b) => b.timeSpentToday - a.timeSpentToday);
     }),
   );

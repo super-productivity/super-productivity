@@ -30,19 +30,15 @@ At 6-char client IDs, a 20-entry clock is ~333 bytes — negligible bandwidth. A
 
 ## 2. Core Operations
 
-Three operations — compare, merge, and prune (`limitVectorClockSize`) — are implemented in the generic sync-core package (`packages/sync-core/src/vector-clock.ts`), used by both client and server. Two operations — initialize and increment — are client-only (`src/app/core/util/vector-clock.ts`), which also wraps the shared operations with null-handling and logging.
-
-### Create
-
-```typescript
-initializeVectorClock(clientId) → { [clientId]: 0 }
-```
+Three operations — compare, merge, and prune (`limitVectorClockSize`) — are implemented in the generic sync-core package (`packages/sync-core/src/vector-clock.ts`), used by both client and server. Increment is client-only (`src/app/core/util/vector-clock.ts`), which also wraps the shared operations with null-handling and logging.
 
 ### Increment
 
 ```typescript
 incrementVectorClock(clock, clientId) → { ...clock, [clientId]: clock[clientId] + 1 }
 ```
+
+A missing clock or a missing entry counts as 0, so there is no separate create step: a client's first op sets its own entry to 1 on top of whatever the clock already holds (`{ [clientId]: 1 }` only when the clock is empty).
 
 Throws on overflow (approaching `MAX_SAFE_INTEGER`). The only recovery is a `SYNC_IMPORT` to reset clocks.
 
@@ -201,6 +197,7 @@ When the server rejects an operation:
 2. `SupersededOperationResolverService.resolveSupersededLocalOps()`:
    - Merges the global clock + all superseded ops' clocks + snapshot clock + extra clocks from force download
      (the forced seq-0 download collects clocks from every re-fetched op, but does not _deliver_ ops that sit behind the persisted cursor AND are covered by the local clock — compaction may have pruned them from the local log, and re-applying a pruned `SYNC_IMPORT` would otherwise resurface it as a new incoming import; the cursor half keeps ops blocked on a newer schema version retryable, since this merge can cover them before they were ever applied)
+   - The forced download is skipped when the local clock already equals or dominates every rejection's `existingClock`: nothing is missing, and the download would skip each named op as re-delivered anyway (on a long history it is a full re-download a mobile sync rarely finishes)
    - An interrupted forced download (e.g. mobile network cut on backgrounding) resumes from an in-memory checkpoint instead of seq 0. It only covers pages that delivered **no** new op, is keyed on client id + `configEpoch`, and is dropped on a gap reset or completion
    - Calls `mergeAndIncrementClocks()` — **no client-side pruning!**
    - Creates new LWW Update ops with the merged clock
@@ -444,7 +441,7 @@ Rules that must hold for the system to be correct. Use these to verify implement
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | Core algorithms (compare, merge, prune)                     | `packages/sync-core/src/vector-clock.ts`                                     |
 | Compatibility re-export for existing shared-schema imports  | (removed — imports now target `@sp/sync-core` directly)                      |
-| Client wrappers (null handling, logging, validation)        | `src/app/core/util/vector-clock.ts`                                          |
+| Client wrappers (null handling, logging) and increment      | `src/app/core/util/vector-clock.ts`                                          |
 | Global clock management, entity frontier                    | `src/app/op-log/sync/vector-clock.service.ts`                                |
 | Operation capture (no pruning, atomic clock update)         | `src/app/op-log/capture/operation-log.effects.ts`                            |
 | Clock persistence                                           | `src/app/op-log/persistence/operation-log-store.service.ts`                  |

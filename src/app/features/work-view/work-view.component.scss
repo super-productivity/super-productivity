@@ -62,6 +62,64 @@ h2 {
   }
 }
 
+.team-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-half) var(--s);
+  padding-block-end: var(--s-half);
+  border-block-end: var(--task-separator);
+
+  h2 {
+    margin: 0;
+    font-size: var(--font-size-md);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .team-menu-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s);
+    min-block-size: var(--s5);
+    padding: 0 var(--s-half);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible,
+    &[aria-expanded='true'] {
+      background: var(--state-hover);
+    }
+
+    mat-icon {
+      font-size: var(--font-size-lg);
+      inline-size: 1em;
+      block-size: 1em;
+      color: var(--text-color-muted);
+    }
+  }
+
+  compact-segmented-control {
+    margin-inline-start: auto;
+  }
+}
+
+.team-section-title,
+.team-list-message {
+  margin: var(--s) 0;
+  color: var(--text-color-muted);
+  font-size: var(--font-size-sm);
+}
+
+.team-section-title {
+  font-weight: var(--font-weight-semibold);
+}
+
 .status-bar {
   display: flex;
   align-items: center;
@@ -170,6 +228,32 @@ finish-day-btn,
   task-list ::ng-deep > .task-list-inner {
     min-height: 50px;
   }
+
+  // Inert until a task drag. CDK marks a connected list `.cdk-drop-list-receiving`
+  // at drag start (before `elementFromPoint`), then `.cdk-drop-list-dragging`
+  // once the item enters it. Pointer events stay off otherwise, so the section
+  // menu and the title drag handle keep working. `pointer-events` is not
+  // inherited, so the inner list needs its own `none`.
+  .collapsed-section-drop-target {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    margin: 0 !important;
+    padding: 0;
+    pointer-events: none;
+
+    ::ng-deep > .task-list-inner {
+      height: 100%;
+      min-height: 0;
+      padding: 0;
+      pointer-events: none;
+
+      &.cdk-drop-list-receiving,
+      &.cdk-drop-list-dragging {
+        pointer-events: auto;
+      }
+    }
+  }
 }
 
 .today {
@@ -219,33 +303,120 @@ finish-day-btn,
   }
 }
 
+.empty-welcome {
+  padding: var(--s7) var(--s2) 0;
+  text-wrap: balance;
+
+  > .welcome-illu {
+    display: block;
+    width: 200px;
+    height: auto;
+    // bottom margin collapses with the heading's, and vanishes with the drawing on short screens
+    margin: 0 auto var(--s3);
+    fill: none;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+
+    @media (width < $layout-xs) {
+      width: 168px;
+    }
+  }
+
+  .glow {
+    fill: color-mix(in srgb, var(--color-warning) 10%, transparent);
+  }
+
+  .sun {
+    fill: color-mix(in srgb, var(--color-warning) 22%, transparent);
+  }
+
+  .sun,
+  .rays {
+    stroke: var(--color-warning);
+  }
+
+  .horizon {
+    stroke: var(--c-primary);
+  }
+
+  .reflection {
+    stroke: color-mix(in srgb, var(--c-primary) 60%, transparent);
+  }
+
+  .hill {
+    fill: color-mix(in srgb, var(--c-primary) 10%, transparent);
+  }
+
+  .hill,
+  .pole {
+    stroke: var(--c-primary);
+  }
+
+  // round caps turn zero-length dashes into dots: the steps up the hill
+  .trail {
+    stroke: color-mix(in srgb, var(--c-primary) 80%, transparent);
+    stroke-dasharray: 0 5;
+  }
+
+  .flag,
+  .moon {
+    fill: color-mix(in srgb, var(--color-warning) 22%, transparent);
+    stroke: var(--color-warning);
+  }
+
+  .stars {
+    stroke: color-mix(in srgb, var(--color-warning) 70%, transparent);
+  }
+
+  // size, weight and tracking come from the global h2
+  h2 {
+    margin: var(--s2) 0 var(--s);
+  }
+
+  // secondary to the heading, at a comfortable measure
+  p {
+    max-width: 420px;
+    margin: 0 auto;
+    color: var(--text-color-muted);
+    line-height: var(--line-height-normal);
+  }
+
+  @media (max-height: 520px) {
+    > .welcome-illu {
+      display: none;
+    }
+  }
+}
+
+// Keep the action clear of the onboarding tip above the phone navigation.
+@media (width < $layout-xs) and (height < $layout-xs) {
+  .work-view-header:empty:has(+ .task-list-wrapper .empty-welcome) {
+    min-height: 0;
+  }
+
+  .empty-welcome {
+    padding-top: 0;
+  }
+}
+
+@media (width < $layout-xs) and (height <= $layout-xxs) {
+  .no-tasks-illu-wrapper.empty-welcome {
+    margin-bottom: var(--s);
+
+    h2 {
+      margin-top: 0;
+    }
+
+    p {
+      display: none;
+    }
+  }
+}
+
 .no-tasks-illu-wrapper {
   position: relative;
   margin-bottom: var(--s4);
-
-  img {
-    width: 500px;
-    display: block;
-    margin: auto;
-    border-radius: 8px;
-    max-width: 100%;
-  }
-
-  .no-tasks-label {
-    font-size: 17px;
-    @include center;
-    text-align: center;
-    font-weight: 400;
-    color: var(--text-color);
-
-    @include darkTheme() {
-      color: var(--text-color-most-intense);
-      font-weight: 500;
-      text-shadow:
-        0 0 2px black,
-        0 0 5px black;
-    }
-  }
 }
 
 // Unified collapsible section styles
@@ -297,13 +468,10 @@ finish-day-btn,
   margin-bottom: var(--s3);
 }
 
-// Section header layout: title left, actions right.
-.section-container {
-  // Style the action-slot menu trigger only — narrow scope avoids leaking
-  // resets into <task-list> descendants. The collapsible projects content
-  // via `[actions]`, which lands inside `.collapsible-header`; the next
-  // selector matches an icon-button that's a direct child of that header.
-  ::ng-deep > collapsible > .collapsible-header > button[mat-icon-button] {
+// Header icon buttons (section/group "+" and menu) stay hidden until the
+// header is hovered or focused, so long lists don't fill up with icons.
+@mixin header-buttons-on-hover($buttons) {
+  ::ng-deep #{$buttons} {
     background: transparent;
     box-shadow: none;
     color: var(--text-color-muted);
@@ -315,15 +483,32 @@ finish-day-btn,
   // Reveal on hover/focus on devices with hover capability.
   &:hover,
   &:focus-within {
-    ::ng-deep > collapsible > .collapsible-header > button[mat-icon-button] {
+    ::ng-deep #{$buttons} {
       opacity: 1;
     }
   }
 
   // Touch-only devices have no hover — keep controls always visible.
   :host-context(.isTouchOnly) & {
-    ::ng-deep > collapsible > .collapsible-header > button[mat-icon-button] {
+    ::ng-deep #{$buttons} {
       opacity: 1;
     }
   }
+}
+
+// Section header layout: title left, actions right. Narrow scope avoids
+// leaking resets into <task-list> descendants: the collapsible projects
+// `[actions]` into `.collapsible-header`, so only its direct icon-buttons match.
+.section-container {
+  @include header-buttons-on-hover(
+    '> collapsible > .collapsible-header > button[mat-icon-button]'
+  );
+}
+
+collapsible.is-group {
+  @include header-buttons-on-hover('> .collapsible-header > button[mat-icon-button]');
+}
+
+.inline-add-task-bar {
+  margin: var(--s);
 }

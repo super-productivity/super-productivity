@@ -11,7 +11,7 @@ import { ApplicationRef } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { EMPTY, firstValueFrom, of } from 'rxjs';
 import { filter } from 'rxjs/operators';
-import { TranslateModule, TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, provideTranslateService } from '@ngx-translate/core';
 import { PluginBridgeService } from '../../plugins/plugin-bridge.service';
 
 import { MainHeaderComponent } from './main-header.component';
@@ -268,7 +268,6 @@ describe('MainHeaderComponent layout', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [
-        TranslateModule.forRoot(),
         HeaderLayoutHostComponent,
         OverflowingRowHostComponent,
         DragHandleHostComponent,
@@ -276,6 +275,7 @@ describe('MainHeaderComponent layout', () => {
         TitleFloorHostComponent,
       ],
       providers: [
+        provideTranslateService(),
         { provide: Store, useValue: { select: () => EMPTY, dispatch: () => undefined } },
         {
           provide: TrackingPresenceService,
@@ -508,8 +508,9 @@ describe('MainHeaderComponent action placement', () => {
     };
 
     TestBed.configureTestingModule({
-      imports: [MainHeaderComponent, TranslateModule.forRoot()],
+      imports: [MainHeaderComponent],
       providers: [
+        provideTranslateService(),
         {
           provide: ElementRef,
           useValue: {
@@ -1085,12 +1086,12 @@ describe('MainHeaderComponent action placement', () => {
       expect(component.isSyncIconSpinning()).toBe(false);
     });
 
-    it('spins the sync glyph while syncing, even with nothing left to upload', () => {
+    it('shows a distinct spinning glyph while syncing, even with nothing left to upload', () => {
       readySync({ isSyncInProgress: true, hasNoPendingOps: true });
 
       component = createComponent();
 
-      expect(component.syncIcon()).toBe('sync_ring');
+      expect(component.syncIcon()).toBe('sync_in_progress');
       expect(component.isSyncIconSpinning()).toBe(true);
     });
 

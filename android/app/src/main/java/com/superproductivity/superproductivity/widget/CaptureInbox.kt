@@ -10,8 +10,9 @@ import java.util.UUID
 
 /**
  * Durable on-device inbox for tasks captured natively: Android shares
- * ([addShare]) and title-only captures left by the removed startup quick-add
- * overlay of an older app version ([add]).
+ * ([addShare]) and title-only captures ([add]) from the widget's quick add
+ * ([QuickAddActivity]) or left by the removed startup quick-add overlay of an
+ * older app version.
  *
  * One JSON file per capture: writes return only after the file is fsynced and
  * renamed into place, reads never delete, and the app acknowledges an entry
@@ -36,6 +37,7 @@ class CaptureInbox(private val dir: File) {
         source: String,
         createdAt: Long = System.currentTimeMillis(),
         id: String = UUID.randomUUID().toString(),
+        projectId: String? = null,
     ): String {
         val trimmed = title.trim()
         require(trimmed.isNotEmpty()) { "Blank capture title" }
@@ -50,6 +52,9 @@ class CaptureInbox(private val dir: File) {
                 .put("title", trimmed)
                 .put("source", source)
                 .put("createdAt", createdAt)
+            // Quick add from a project widget: the app files it there if that
+            // project is still usable, else in Today like any other quick add.
+            if (projectId != null) json.put("projectId", projectId)
             write(id, json)
         }
         return id
@@ -212,6 +217,7 @@ class CaptureInbox(private val dir: File) {
     companion object {
         const val VERSION = 1
         const val SOURCE_SHARE = "share"
+        const val SOURCE_WIDGET = "widget"
         private const val KEY_UPLOAD = "upload"
         private const val UPLOAD_PENDING = "pending"
         private const val KEY_SENDING_AT = "sendingAt"

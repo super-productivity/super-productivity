@@ -1,6 +1,12 @@
-import { signal, WritableSignal } from '@angular/core';
+import {
+  createComponent,
+  EnvironmentInjector,
+  Injector,
+  signal,
+  WritableSignal,
+} from '@angular/core';
+import { VIEW_TASK_LIST, ViewTaskListHost } from '../view-task-list.token';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { Location } from '@angular/common';
 import { MatDialog, MatDialogState } from '@angular/material/dialog';
 import { Store } from '@ngrx/store';
 import { BehaviorSubject, of } from 'rxjs';
@@ -23,6 +29,7 @@ import {
   TaskWithSubTasks,
 } from '../task.model';
 import { TaskService } from '../task.service';
+import { TaskSchedulingService } from '../task-scheduling.service';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { TaskComponent } from './task.component';
 import { SnackService } from '../../../core/snack/snack.service';
@@ -37,6 +44,7 @@ describe('TaskComponent shortcut handling', () => {
   let fixture: import('@angular/core/testing').ComponentFixture<TaskComponent>;
   let component: TaskComponent;
   let taskServiceSpy: jasmine.SpyObj<TaskService>;
+  let taskSchedulingServiceSpy: jasmine.SpyObj<TaskSchedulingService>;
   let taskDuplicateServiceSpy: jasmine.SpyObj<TaskDuplicateService>;
   let addSubtaskInputServiceSpy: jasmine.SpyObj<AddSubtaskInputService>;
   let storeSpy: jasmine.SpyObj<Store>;
@@ -90,7 +98,6 @@ describe('TaskComponent shortcut handling', () => {
         'pauseCurrent',
         'getByIdWithSubTaskData$',
         'focusTaskById',
-        'scheduleTask',
         'markIssueUpdatesAsRead',
       ],
       {
@@ -100,6 +107,9 @@ describe('TaskComponent shortcut handling', () => {
         timeConflictTaskIds: signal<Set<string>>(new Set<string>()),
       },
     );
+    taskSchedulingServiceSpy = jasmine.createSpyObj('TaskSchedulingService', [
+      'scheduleTask',
+    ]);
     // Default: any parent lookup returns an empty-subTasks shell.
     // Individual specs may override via .and.returnValue(of({...})).
     taskServiceSpy.getByIdWithSubTaskData$.and.callFake((id: string) =>
@@ -150,6 +160,7 @@ describe('TaskComponent shortcut handling', () => {
         },
 
         { provide: TaskService, useValue: taskServiceSpy },
+        { provide: TaskSchedulingService, useValue: taskSchedulingServiceSpy },
         { provide: TaskDuplicateService, useValue: taskDuplicateServiceSpy },
         {
           provide: TaskRepeatCfgService,
@@ -221,6 +232,7 @@ describe('TaskComponent shortcut handling', () => {
           useValue: jasmine.createSpyObj('GlobalTrackingIntervalService', [], {
             todayDateStr: signal('2026-05-05'),
             clockTimestamp: signal(new Date(2026, 4, 5, 12).getTime()),
+            clockMinute: signal(Math.floor(new Date(2026, 4, 5, 12).getTime() / 60000)),
           }),
         },
         {
@@ -257,6 +269,31 @@ describe('TaskComponent shortcut handling', () => {
     fixture.componentRef.setInput('isBacklog', false);
   });
 
+  describe('focused component lifetime', () => {
+    it('releases a focused component when its row is destroyed', () => {
+      const focus = TestBed.inject(TaskFocusService);
+      focus.lastFocusedTaskComponent.set(component);
+
+      fixture.destroy();
+
+      expect(focus.lastFocusedTaskComponent()).toBeNull();
+    });
+
+    it('keeps a newer focused copy of the same task when the old row is destroyed', () => {
+      const newer = TestBed.createComponent(TaskComponent);
+      newer.componentRef.setInput('task', createSubTask(''));
+      newer.componentRef.setInput('isInSubTaskList', true);
+      newer.componentRef.setInput('isBacklog', false);
+      const focus = TestBed.inject(TaskFocusService);
+      focus.lastFocusedTaskComponent.set(newer.componentInstance);
+
+      fixture.destroy();
+
+      expect(focus.lastFocusedTaskComponent()).toBe(newer.componentInstance);
+      newer.destroy();
+    });
+  });
+
   describe('scheduled-date badge colors', () => {
     beforeEach(() => {
       const dateService = TestBed.inject(DateService) as jasmine.SpyObj<DateService>;
@@ -285,6 +322,7 @@ describe('TaskComponent shortcut handling', () => {
       });
       expect(component.scheduledDateColor()).toBe('');
       (clock.clockTimestamp as WritableSignal<number>).set(scheduled);
+      (clock.clockMinute as WritableSignal<number>).set(scheduled / 60000);
       expect(component.scheduledDateColor()).toBe('overdue');
     });
 
@@ -302,6 +340,7 @@ describe('TaskComponent shortcut handling', () => {
       currentId.set('top-1');
       expect(component.scheduledDateColor()).toBe('');
       (clock.clockTimestamp as WritableSignal<number>).set(scheduled + 1);
+      (clock.clockMinute as WritableSignal<number>).set(scheduled / 60000);
       expect(component.scheduledDateColor()).toBe('');
       currentId.set(null);
       expect(component.scheduledDateColor()).toBe('overdue');
@@ -380,13 +419,6 @@ describe('TaskComponent shortcut handling', () => {
   // reintroduce the resize/back data loss (#8434): the helper always disables
   // closeOnNavigation.
   it('opens the fullscreen notes editor through the nav-persisting helper', () => {
-    // The helper subscribes to the real Location to close-on-navigation; with
-    // the suite's `destroyAfterEach: false` an un-torn-down subscription would
-    // outlive this spec and fire on a later test's popstate (#8434). Stub
-    // `subscribe` so no global listener leaks past this spec.
-    spyOn(TestBed.inject(Location), 'subscribe').and.returnValue({
-      unsubscribe: () => {},
-    } as never);
     const matDialog = TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>;
     matDialog.open.and.returnValue({
       afterClosed: () => of(),
@@ -656,9 +688,9 @@ describe('TaskComponent shortcut handling', () => {
 
       await component.scheduleTaskTomorrow();
 
-      // Should call taskService.scheduleTask instead of dispatching planTaskForDay
+      // Should call taskSchedulingService.scheduleTask instead of dispatching planTaskForDay
       // June 2nd at 10:00:00
-      expect(taskServiceSpy.scheduleTask).toHaveBeenCalledWith(
+      expect(taskSchedulingServiceSpy.scheduleTask).toHaveBeenCalledWith(
         timedTask as any,
         new Date('2026-06-02T10:00:00').getTime(),
         jasmine.any(String),
@@ -1039,6 +1071,72 @@ describe('TaskComponent shortcut handling', () => {
       component.onToggleDetailPanelBtnClick();
 
       expect(taskServiceSpy.setSelectedId).toHaveBeenCalledWith(null);
+    });
+  });
+
+  describe('inside a view (VIEW_TASK_LIST)', () => {
+    const createInView = (
+      host: Partial<ViewTaskListHost>,
+    ): { component: TaskComponent; destroy: () => void } => {
+      const ref = createComponent(TaskComponent, {
+        environmentInjector: TestBed.inject(EnvironmentInjector),
+        elementInjector: Injector.create({
+          providers: [{ provide: VIEW_TASK_LIST, useValue: host }],
+        }),
+      });
+      ref.setInput('task', createTopLevelTask('In a view'));
+      return { component: ref.instance, destroy: () => ref.destroy() };
+    };
+
+    it('reorders the view, not the list that was open before', () => {
+      const moveRow = jasmine.createSpy('moveRow');
+      const { component: inView, destroy } = createInView({
+        isRow: () => true,
+        moveRow,
+      });
+
+      inView.moveTaskUp();
+      inView.moveTaskToBottom();
+
+      expect(moveRow.calls.allArgs()).toEqual([
+        ['top-1', 'up'],
+        ['top-1', 'bottom'],
+      ]);
+      expect(taskServiceSpy.moveUp).not.toHaveBeenCalled();
+      destroy();
+    });
+
+    it('refocuses a row that stays, not one that left for another section', fakeAsync(() => {
+      const { component: inView, destroy } = createInView({
+        isRow: () => true,
+        moveRow: (_id: string, to: string) => to === 'down',
+      });
+      const focusSelf = spyOn(inView, 'focusSelf');
+
+      inView.moveTaskUp();
+      tick(20);
+      expect(focusSelf).toHaveBeenCalledTimes(2);
+
+      focusSelf.calls.reset();
+      inView.moveTaskDown();
+      tick(20);
+      expect(focusSelf).not.toHaveBeenCalled();
+      destroy();
+    }));
+
+    it('never treats the view as the Today list and has no backlog key', () => {
+      const { component: inView, destroy } = createInView({ isRow: () => true });
+      expect(inView.isTodayListActive()).toBeFalse();
+      expect(inView.isInView).toBeTrue();
+      destroy();
+    });
+
+    it("hides the column's required tags, and nothing extra outside a view", () => {
+      const tagsToHide = signal(['required']);
+      const { component: inView, destroy } = createInView({ tagsToHide });
+      expect(inView.viewTagsToHide()).toEqual(['required']);
+      destroy();
+      expect(component.viewTagsToHide()).toBeUndefined();
     });
   });
 });

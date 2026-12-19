@@ -1,57 +1,70 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, InjectionToken } from '@angular/core';
 import { createEffect } from '@ngrx/effects';
-import { debounceTime, distinctUntilChanged, map, switchMap, tap } from 'rxjs/operators';
-import { combineLatest, Observable, timer } from 'rxjs';
+import {
+  debounceTime,
+  distinctUntilChanged,
+  filter,
+  map,
+  switchMap,
+  tap,
+} from 'rxjs/operators';
+import {
+  combineLatest,
+  EMPTY,
+  from,
+  identity,
+  merge,
+  MonoTypeOperatorFunction,
+  Observable,
+  of,
+  timer,
+} from 'rxjs';
 import { SnackService } from '../../../core/snack/snack.service';
 import { Log } from '../../../core/log';
 import { DateService } from '../../../core/date/date.service';
 import { generateNotificationId } from '../../android/android-notification-id.util';
-import { hasTypedReminderActions } from '../../android/android-interface';
+import {
+  androidInterface,
+  hasTypedReminderActions,
+} from '../../android/android-interface';
+import { iosInterface } from '../../ios/ios-interface';
+import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
+import { IS_IOS_NATIVE } from '../../../util/is-native-platform';
 import { Store } from '@ngrx/store';
 import {
   selectAllTasksWithReminder,
   selectAllTasksWithDeadlineReminder,
+  selectRepeatCfgIdsWithUndoneInstance,
   selectUndoneTasksWithDueDayNoReminder,
 } from '../../tasks/store/task.selectors';
 import { CapacitorReminderService } from '../../../core/platform/capacitor-reminder.service';
 import { CapacitorPlatformService } from '../../../core/platform/capacitor-platform.service';
+import { IOS_REMINDER_BUDGET } from '../../../core/platform/ios-reminder-budget';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { ReminderConfig } from '../../config/global-config.model';
+import { selectActiveTaskRepeatCfgs } from '../../task-repeat-cfg/store/task-repeat-cfg.selectors';
 import {
-  selectActiveTaskRepeatCfgs,
-  selectTaskRepeatCfgsForExactDay,
-} from '../../task-repeat-cfg/store/task-repeat-cfg.selectors';
-import { TaskRepeatCfg } from '../../task-repeat-cfg/task-repeat-cfg.model';
-import { getRepeatableTaskId } from '../../task-repeat-cfg/get-repeatable-task-id.util';
-import { isValidSplitTime } from '../../../util/is-valid-split-time';
-import { getRepeatDueWithTime } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
-import { remindOptionToMilliseconds } from '../../tasks/util/remind-option-to-milliseconds';
-import { getDbDateStr } from '../../../util/get-db-date-str';
+  getUpcomingRepeatReminders,
+  REPEAT_LOOKAHEAD_DAYS,
+  REPEAT_MAX_SCHEDULED,
+} from '../../task-repeat-cfg/get-upcoming-repeat-reminders';
 import { getDueDateNotificationOffsetMs } from '../due-date-notification-offset';
 import { SyncProviderId } from '../../../op-log/sync-providers/provider.const';
+import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
+import { LS } from '../../../core/persistence/storage-keys.const';
+import { loadArmedIds, loadArmedTriggers, saveArmed } from '../armed-reminder-store';
+import { Task } from '../../tasks/task.model';
 
 const DELAY_PERMISSIONS = 2000;
 const DELAY_SCHEDULE = 5000;
 
-// How many days ahead we pre-schedule recurring reminders for. Every
-// occurrence in this window is armed (up to REPEAT_MAX_SCHEDULED), because
-// nothing re-arms the next one while the app is closed: the native side only
-// shows alarms and restores them on reboot (#10781). Longer-period configs
-// (e.g. monthly) are picked up the next time the app is opened within this
-// window. See #7850.
-const REPEAT_LOOKAHEAD_DAYS = 14;
-
-// Upper bound on how many recurring reminders we pre-schedule in one pass.
-// iOS caps pending local notifications at 64 GLOBALLY (across every reminder
-// effect), silently dropping the rest, and it keeps the soonest-firing ones;
-// Android allows ~500 alarms per app. Over the cap we keep every config's next
-// occurrence before any config's second (then soonest first), so a weekly
-// config is never crowded out by daily ones, and leave headroom for the
-// live/due-date effects. Truncation is logged, never silent.
-// shortcut: one cap for both platforms, so with many timed daily configs the
-// app-closed coverage shrinks to 32 / configs days (e.g. 5 configs → ~6 days)
-// — raise it on Android only if users report gaps.
-const REPEAT_MAX_SCHEDULED = 32;
+// Lookahead and cap live in get-upcoming-repeat-reminders.ts so the Android
+// background worker can port the same function. iOS holds 64 pending
+// notifications per app, so one budget picks what is armed there, soonest
+// first across every reminder effect (see ios-reminder-budget.ts). Recurring
+// reminders are offered far enough ahead to fill its free slots: a daily
+// config alone fills the budget in this many days.
+const IOS_REPEAT_LOOKAHEAD_DAYS = IOS_REMINDER_BUDGET;
 
 // Settle window for the recurring-reminder scheduler. Instance creation
 // dispatches addTask → updateTaskRepeatCfg → scheduleTaskWithTime back-to-back,
@@ -61,6 +74,27 @@ const REPEAT_MAX_SCHEDULED = 32;
 // set" state and cancel an alarm that is about to graduate into a real instance.
 const REPEAT_RESCHEDULE_DEBOUNCE = 1000;
 
+/** Emits when the app returns to the foreground. A token so tests can drive it. */
+export const REMINDER_RESCHEDULE_ON_RESUME = new InjectionToken<Observable<unknown>>(
+  'REMINDER_RESCHEDULE_ON_RESUME',
+  {
+    providedIn: 'root',
+    factory: () =>
+      IS_ANDROID_WEB_VIEW
+        ? androidInterface.onResume$
+        : IS_IOS_NATIVE
+          ? iosInterface.onResume$
+          : EMPTY,
+  },
+);
+
+// Same tasks in the same order, equal in every field an effect schedules from.
+const isSameTaskFields =
+  (fields: readonly (keyof Task)[]) =>
+  (prev: Task[], curr: Task[]): boolean =>
+    prev.length === curr.length &&
+    prev.every((task, i) => fields.every((field) => task[field] === curr[i][field]));
+
 @Injectable()
 export class MobileNotificationEffects {
   private _snackService = inject(SnackService);
@@ -69,17 +103,24 @@ export class MobileNotificationEffects {
   private _platformService = inject(CapacitorPlatformService);
   private _globalConfigService = inject(GlobalConfigService);
   private _dateService = inject(DateService);
+  private _dataInitStateService = inject(DataInitStateService);
   // Single-shot guard so we don't spam the user with duplicate warnings.
   private _hasShownNotificationWarning = false;
-  // Track scheduled reminder IDs to cancel removed ones
-  private _scheduledReminderIds = new Set<string>();
+  // Track scheduled reminder IDs to cancel removed ones. Seeded from the
+  // previous run (see armed-reminder-store) so removals while closed cancel too.
+  private _scheduledReminderIds = loadArmedIds(LS.MOBILE_ARMED_REMINDER_IDS);
   // Track scheduled due-date notification IDs separately
-  private _scheduledDueDateIds = new Set<string>();
+  private _scheduledDueDateIds = loadArmedIds(LS.MOBILE_ARMED_DUE_DATE_IDS);
+  private _hasClearedStaleDueDateAlarms = false;
   // Track scheduled deadline reminders separately: taskId → triggerAtMs, so a
   // pending alarm can be told apart from one that already fired
-  private _scheduledDeadlineIds = new Map<string, number>();
-  // Track pre-scheduled recurring reminder IDs (the predicted task instance IDs)
-  private _scheduledRepeatReminderIds = new Set<string>();
+  private _scheduledDeadlineIds = loadArmedTriggers(LS.MOBILE_ARMED_DEADLINE_IDS);
+  // Track pre-scheduled recurring reminders (predicted task instance id →
+  // triggerAtMs), so an alarm that already fired is not cancelled — on Android
+  // that would dismiss its shown notification before the instance exists.
+  private _scheduledRepeatReminderIds = loadArmedTriggers(
+    LS.MOBILE_ARMED_REPEAT_REMINDER_IDS,
+  );
 
   // Narrowed cfg slice so the scheduling effects only re-run on reminder-config
   // changes, not on every unrelated global-config edit (theme, sync, etc.).
@@ -90,6 +131,29 @@ export class MobileNotificationEffects {
       map((c) => c?.reminder),
       distinctUntilChanged(),
     );
+
+  // Wait for hydration: with tracking seeded from the previous run, a pass over
+  // the still-empty store would cancel every armed alarm.
+  private _afterDataLoaded$: Observable<boolean> = timer(DELAY_SCHEDULE).pipe(
+    switchMap(() => this._dataInitStateService.isAllDataLoadedInitially$),
+  );
+
+  // Every pass runs again when the app comes back to the foreground with the
+  // notification permission granted. Android passes skip unchanged reminders
+  // (see _onScheduleFieldChange) and the recurring one reads only ids, so this
+  // is what retries a pass that lacked the permission (granted in system
+  // settings meanwhile) or failed, re-arms due-day alarms, which are local
+  // clock times, after a time-zone change, and moves the recurring lookahead
+  // forward. Without the permission a pass asks for it, and on Android the
+  // permission dialog itself pauses and resumes the app, so resume passes would
+  // keep asking; the state is read here without asking.
+  private _onStartAndResume$: Observable<unknown> = merge(
+    of(undefined),
+    inject(REMINDER_RESCHEDULE_ON_RESUME).pipe(
+      switchMap(() => from(this._reminderService.getPermissionState())),
+      filter((state) => state === 'granted'),
+    ),
+  );
 
   // Only SuperSync alarms run a stale-check GET on firing, so only SuperSync
   // users gain from the due-date offset — everyone else would just be delayed.
@@ -153,11 +217,14 @@ export class MobileNotificationEffects {
     this._platformService.isNative &&
     createEffect(
       () =>
-        timer(DELAY_SCHEDULE).pipe(
+        this._afterDataLoaded$.pipe(
           switchMap(() =>
             combineLatest([
-              this._store.select(selectAllTasksWithReminder),
+              this._store
+                .select(selectAllTasksWithReminder)
+                .pipe(this._onScheduleFieldChange(['id', 'remindAt', 'title'])),
               this._reminderCfg$,
+              this._onStartAndResume$,
             ]),
           ),
           tap(async ([tasksWithReminders, reminderCfg]) => {
@@ -235,6 +302,8 @@ export class MobileNotificationEffects {
             } catch (error) {
               Log.err(error);
               this._notifyPermissionIssue(error?.toString());
+            } finally {
+              saveArmed(LS.MOBILE_ARMED_REMINDER_IDS, this._scheduledReminderIds);
             }
           }),
         ),
@@ -271,19 +340,27 @@ export class MobileNotificationEffects {
     this._platformService.isNative &&
     createEffect(
       () =>
-        timer(DELAY_SCHEDULE).pipe(
+        this._afterDataLoaded$.pipe(
           switchMap(() =>
             combineLatest([
               this._store.select(selectActiveTaskRepeatCfgs),
-              this._store.select(selectAllTasksWithReminder),
+              // Only the ids are read. Unfiltered, every 1 Hz tracking tick
+              // resets the debounce below, so it rarely fires while tracking.
+              this._store
+                .select(selectAllTasksWithReminder)
+                .pipe(distinctUntilChanged(isSameTaskFields(['id']))),
               this._reminderCfg$,
+              this._store
+                .select(selectRepeatCfgIdsWithUndoneInstance)
+                .pipe(distinctUntilChanged((a, b) => a.join() === b.join())),
+              this._onStartAndResume$,
             ]),
           ),
           debounceTime(REPEAT_RESCHEDULE_DEBOUNCE),
-          tap(async ([cfgs, tasksWithReminders, reminderCfg]) => {
+          tap(async ([cfgs, tasksWithReminders, reminderCfg, openCfgIds]) => {
             try {
               if (reminderCfg?.disableReminders) {
-                for (const previousId of this._scheduledRepeatReminderIds) {
+                for (const previousId of this._scheduledRepeatReminderIds.keys()) {
                   await this._reminderService.cancelReminder(
                     generateNotificationId(previousId),
                   );
@@ -292,8 +369,26 @@ export class MobileNotificationEffects {
                 return;
               }
 
-              const upcoming = this._getUpcomingRepeatReminders(cfgs, Date.now());
-              const currentIds = new Set(upcoming.map((u) => u.taskId));
+              const now = Date.now();
+              const isIOS = this._platformService.isIOS();
+              const upcoming = getUpcomingRepeatReminders(
+                cfgs,
+                now,
+                this._dateService.getStartOfNextDayDiffMs(),
+                {
+                  lookaheadDays: isIOS
+                    ? IOS_REPEAT_LOOKAHEAD_DAYS
+                    : REPEAT_LOOKAHEAD_DAYS,
+                  maxScheduled: isIOS ? IOS_REMINDER_BUDGET : REPEAT_MAX_SCHEDULED,
+                  soonestFirst: isIOS,
+                  armableWaitCfgIds: new Set(
+                    (cfgs || [])
+                      .filter((c) => c.waitForCompletion && !openCfgIds.includes(c.id))
+                      .map((c) => c.id),
+                  ),
+                },
+              );
+              const current = new Map(upcoming.map((u) => [u.taskId, u.triggerAtMs]));
 
               // IDs whose real instance already exists with a live reminder.
               // scheduleNotifications$ owns those alarms under the SAME
@@ -304,8 +399,21 @@ export class MobileNotificationEffects {
                 (tasksWithReminders || []).map((t) => t.id),
               );
 
-              for (const previousId of this._scheduledRepeatReminderIds) {
-                if (!currentIds.has(previousId) && !liveReminderIds.has(previousId)) {
+              // `rpt_<cfgId>_` of each active config: an id minus its
+              // YYYY-MM-DD suffix tells whether its config still exists.
+              const activeIdPrefixes = new Set((cfgs || []).map((c) => `rpt_${c.id}_`));
+              for (const [previousId, triggerAtMs] of this._scheduledRepeatReminderIds) {
+                // A fired alarm of an existing config is left alone (its
+                // instance takes over); one of a deleted config is cancelled,
+                // as a native snooze may have re-armed it under the same id.
+                const isPendingOrOrphaned =
+                  triggerAtMs > now ||
+                  !activeIdPrefixes.has(previousId.slice(0, -'YYYY-MM-DD'.length));
+                if (
+                  isPendingOrOrphaned &&
+                  !current.has(previousId) &&
+                  !liveReminderIds.has(previousId)
+                ) {
                   await this._reminderService.cancelReminder(
                     generateNotificationId(previousId),
                   );
@@ -334,13 +442,18 @@ export class MobileNotificationEffects {
                 });
               }
 
-              this._scheduledRepeatReminderIds = currentIds;
+              this._scheduledRepeatReminderIds = current;
 
               Log.log('MobileEffects: scheduled repeat reminders', {
                 count: upcoming.length,
               });
             } catch (error) {
               Log.err(error);
+            } finally {
+              saveArmed(
+                LS.MOBILE_ARMED_REPEAT_REMINDER_IDS,
+                this._scheduledRepeatReminderIds,
+              );
             }
           }),
         ),
@@ -357,17 +470,24 @@ export class MobileNotificationEffects {
     this._platformService.isNative &&
     createEffect(
       () =>
-        timer(DELAY_SCHEDULE).pipe(
+        this._afterDataLoaded$.pipe(
           switchMap(() =>
             combineLatest([
-              this._store.select(selectUndoneTasksWithDueDayNoReminder),
+              this._store
+                .select(selectUndoneTasksWithDueDayNoReminder)
+                .pipe(this._onScheduleFieldChange(['id', 'dueDay', 'title'])),
               this._reminderCfg$,
               this._isSuperSyncActive$,
+              this._onStartAndResume$,
             ]),
           ),
           tap(async ([tasks, reminderCfg, isSuperSyncActive]) => {
             try {
-              const notifyOnDueDate = reminderCfg?.notifyOnDueDate ?? true;
+              // Opt-in: one notification per planned task fires at the same hour, which
+              // rang phones once per Today task every morning (2026 survey #88).
+              // The legacy `notifyOnDueDate` is deliberately not read: its old
+              // default-on value is still stored on installs that never chose it.
+              const isNotifyOnPlannedDay = reminderCfg?.isNotifyOnPlannedDay ?? false;
               const disableReminders = reminderCfg?.disableReminders ?? false;
               const dueDateHour = Math.floor(
                 Math.max(0, Math.min(23, reminderCfg?.dueDateNotificationHour ?? 9)),
@@ -375,7 +495,15 @@ export class MobileNotificationEffects {
 
               // If disabled (by master switch or per-category), cancel previously
               // scheduled due-date notifications and short-circuit.
-              if (disableReminders || !notifyOnDueDate) {
+              if (disableReminders || !isNotifyOnPlannedDay) {
+                // The persisted tracked set misses alarms armed by builds that kept
+                // it in-memory only (e.g. under the old default-on); native alarms
+                // outlive the app, so those would still fire. Ids are
+                // deterministic: cancel them once per run.
+                if (!this._hasClearedStaleDueDateAlarms && tasks?.length) {
+                  tasks.forEach((t) => this._scheduledDueDateIds.add(t.id));
+                  this._hasClearedStaleDueDateAlarms = true;
+                }
                 for (const previousId of this._scheduledDueDateIds) {
                   const notificationId = generateNotificationId(previousId + '_dueday');
                   await this._reminderService.cancelReminder(notificationId);
@@ -441,6 +569,8 @@ export class MobileNotificationEffects {
               });
             } catch (error) {
               Log.err(error);
+            } finally {
+              saveArmed(LS.MOBILE_ARMED_DUE_DATE_IDS, this._scheduledDueDateIds);
             }
           }),
         ),
@@ -461,11 +591,14 @@ export class MobileNotificationEffects {
     this._platformService.isNative &&
     createEffect(
       () =>
-        timer(DELAY_SCHEDULE).pipe(
+        this._afterDataLoaded$.pipe(
           switchMap(() =>
             combineLatest([
-              this._store.select(selectAllTasksWithDeadlineReminder),
+              this._store
+                .select(selectAllTasksWithDeadlineReminder)
+                .pipe(this._onScheduleFieldChange(['id', 'deadlineRemindAt', 'title'])),
               this._reminderCfg$,
+              this._onStartAndResume$,
             ]),
           ),
           tap(async ([tasks, reminderCfg]) => {
@@ -537,6 +670,8 @@ export class MobileNotificationEffects {
               });
             } catch (error) {
               Log.err(error);
+            } finally {
+              saveArmed(LS.MOBILE_ARMED_DEADLINE_IDS, this._scheduledDeadlineIds);
             }
           }),
         ),
@@ -546,89 +681,20 @@ export class MobileNotificationEffects {
     );
 
   /**
-   * For each active timed recurring config, find its upcoming occurrences within
-   * the lookahead window that still need a reminder, and compute their
-   * deterministic task ids + native trigger times.
-   *
-   * Reuses selectTaskRepeatCfgsForExactDay's projector per day so the
-   * isPaused / already-created / deletedInstanceDates / archived-project guards
-   * stay in lockstep with the instance-creation path. Time computation mirrors
-   * TaskRepeatCfgService exactly so the pre-scheduled trigger matches the one
-   * the real instance would get.
+   * The task selectors return a new array on every store change, the 1 Hz
+   * time-tracking tick included. On Android each scheduleReminder call re-arms
+   * a native alarm and writes the alarm store to disk, so there an effect only
+   * re-runs when a field it schedules from changes, or on resume
+   * (_onStartAndResume$). iOS keeps re-asking on every change: its budget talks
+   * to iOS only about what changed, and each pass refills the slots that fired
+   * reminders left (ios-reminder-budget.ts).
    */
-  private _getUpcomingRepeatReminders(
-    activeCfgs: TaskRepeatCfg[],
-    now: number,
-  ): { taskId: string; triggerAtMs: number; title: string }[] {
-    const result: {
-      taskId: string;
-      triggerAtMs: number;
-      title: string;
-      // 0 for a config's next occurrence, 1 for the one after, …
-      rank: number;
-    }[] = [];
-    const countByCfgId = new Map<string, number>();
-
-    // Anchor each day at noon to keep the per-day timestamp clear of DST /
-    // midnight edges; getDbDateStr/getRepeatDueWithTime only use the date.
-    const baseDay = new Date(now);
-    baseDay.setHours(12, 0, 0, 0);
-
-    for (let dayOffset = 0; dayOffset <= REPEAT_LOOKAHEAD_DAYS; dayOffset++) {
-      const day = new Date(baseDay);
-      day.setDate(baseDay.getDate() + dayOffset);
-      const dayMs = day.getTime();
-
-      const dueCfgs = selectTaskRepeatCfgsForExactDay.projector(activeCfgs, {
-        dayDate: dayMs,
-      });
-
-      for (const cfg of dueCfgs) {
-        const cfgId = cfg.id as string;
-        // waitForCompletion: the next instance only exists once the current one
-        // is completed, so its occurrence cannot be reliably pre-scheduled.
-        if (cfg.waitForCompletion) {
-          continue;
-        }
-        if (!isValidSplitTime(cfg.startTime) || !cfg.remindAt) {
-          continue;
-        }
-
-        const dueMs = getRepeatDueWithTime(
-          cfg.startTime,
-          dayMs,
-          this._dateService.getStartOfNextDayDiffMs(),
-        );
-        const triggerAtMs = remindOptionToMilliseconds(dueMs, cfg.remindAt);
-        if (typeof triggerAtMs !== 'number' || triggerAtMs <= now) {
-          continue;
-        }
-
-        const rank = countByCfgId.get(cfgId) ?? 0;
-        countByCfgId.set(cfgId, rank + 1);
-        result.push({
-          taskId: getRepeatableTaskId(cfgId, getDbDateStr(dayMs)),
-          triggerAtMs,
-          title: cfg.title || '',
-          rank,
-        });
-      }
-    }
-
-    // Over the cap, keep each config's nearer occurrences first, soonest first
-    // within a rank (see REPEAT_MAX_SCHEDULED). Sort explicitly so the cap is
-    // deterministic.
-    result.sort((a, b) => a.rank - b.rank || a.triggerAtMs - b.triggerAtMs);
-    if (result.length > REPEAT_MAX_SCHEDULED) {
-      Log.log('MobileEffects: capping pre-scheduled repeat reminders', {
-        total: result.length,
-        cap: REPEAT_MAX_SCHEDULED,
-      });
-    }
-
-    return result
-      .slice(0, REPEAT_MAX_SCHEDULED)
-      .map(({ taskId, triggerAtMs, title }) => ({ taskId, triggerAtMs, title }));
+  private _onScheduleFieldChange(
+    fields: readonly (keyof Task)[],
+  ): MonoTypeOperatorFunction<Task[]> {
+    return this._platformService.isAndroid()
+      ? distinctUntilChanged(isSameTaskFields(fields))
+      : identity;
   }
 
   private _notifyPermissionIssue(message?: string): void {

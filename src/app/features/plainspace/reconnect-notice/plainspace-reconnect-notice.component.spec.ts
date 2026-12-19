@@ -1,11 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatDialog } from '@angular/material/dialog';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { PlainspaceReconnectNoticeComponent } from './plainspace-reconnect-notice.component';
 import { PlainspaceConnectionStateService } from '../../issue/providers/plainspace/plainspace-connection-state.service';
 import { PlainspaceConnectDialogComponent } from '../connect-dialog/plainspace-connect-dialog.component';
 import { IssueProviderPlainspace } from '../../issue/issue.model';
+import { DIALOG_AUTO_FOCUS_TYPING } from '../../../util/dialog-auto-focus';
 
 describe('PlainspaceReconnectNoticeComponent', () => {
   let fixture: ComponentFixture<PlainspaceReconnectNoticeComponent>;
@@ -21,8 +22,8 @@ describe('PlainspaceReconnectNoticeComponent', () => {
   beforeEach(async () => {
     matDialog = jasmine.createSpyObj('MatDialog', ['open']);
     await TestBed.configureTestingModule({
-      imports: [PlainspaceReconnectNoticeComponent, TranslateModule.forRoot()],
-      providers: [{ provide: MatDialog, useValue: matDialog }],
+      imports: [PlainspaceReconnectNoticeComponent],
+      providers: [provideTranslateService(), { provide: MatDialog, useValue: matDialog }],
     }).compileComponents();
     state = TestBed.inject(PlainspaceConnectionStateService);
     fixture = TestBed.createComponent(PlainspaceReconnectNoticeComponent);
@@ -43,6 +44,7 @@ describe('PlainspaceReconnectNoticeComponent', () => {
     button()!.click();
     expect(matDialog.open).toHaveBeenCalledWith(PlainspaceConnectDialogComponent, {
       data: { host: 'https://plainspace.example', replacedToken: 'pat_old' },
+      autoFocus: DIALOG_AUTO_FOCUS_TYPING,
     });
   });
 

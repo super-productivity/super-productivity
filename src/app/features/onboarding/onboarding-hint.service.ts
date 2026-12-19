@@ -20,6 +20,8 @@ import { TaskFocusService } from '../tasks/task-focus.service';
 import { selectTaskEntities } from '../tasks/store/task.selectors';
 import { WorkContextService } from '../work-context/work-context.service';
 import { QuickTourService } from './quick-tour.service';
+import { SETTINGS_SYNC_BACKUP_TAB_INDEX } from '../config/settings-search.util';
+import { IMEX_FORM } from '../config/form-cfgs/imex-form.const';
 
 export type OnboardingStep =
   | 'create-task'
@@ -88,6 +90,7 @@ export class OnboardingHintService {
   });
 
   readonly firstTaskId = signal<string | null>(null);
+  readonly isAwaitingFirstTask = computed(() => this._phase() === 'await-first-task');
 
   /** Row the swipe hints point at: the first task while undone, else any undone task. */
   readonly swipeTargetTaskId = computed(() => {
@@ -240,13 +243,16 @@ export class OnboardingHintService {
   }
 
   /**
-   * On phones the composer covers the task list; close it after the first real
-   * task so the swipe tips next to it become visible. Later tasks keep it open.
+   * The composer and its backdrop cover the task list; close it after the first
+   * real task so the user sees it land, next to its tip. Only when a tip follows
+   * (a first task created elsewhere ends guidance); later tasks keep it open
+   * for rapid adding.
    */
   shouldAutoCloseFirstTaskComposer(taskId: string): boolean {
+    const phase = this._phase();
     if (
       this._isFirstTaskComposerAutoCloseUsed ||
-      this._phase() !== 'task-swipe-left' ||
+      (phase !== 'task-swipe-left' && phase !== 'today-and-inbox') ||
       this.firstTaskId() !== taskId
     ) {
       return false;
@@ -269,7 +275,19 @@ export class OnboardingHintService {
   showMeMore(): void {
     const taskId = this.firstTaskId();
     this._markDone();
-    this._quickTourService.start(taskId);
+    this._quickTourService.start(taskId, this._wasTaskMenuOpened);
+  }
+
+  /**
+   * "Or import from another app": someone switching brings their own list, so a
+   * throwaway first task would only be in the way. Guidance ends here; the
+   * imported tasks replace what the tips would have explained.
+   */
+  openImport(): void {
+    this._markDone();
+    void this._router.navigate(['/config'], {
+      queryParams: { tab: SETTINGS_SYNC_BACKUP_TAB_INDEX, section: IMEX_FORM.key },
+    });
   }
 
   /** No thanks: say where the tour lives, then go. */

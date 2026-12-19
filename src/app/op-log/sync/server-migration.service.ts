@@ -22,6 +22,10 @@ import { DialogServerMigrationConfirmComponent } from './dialog-server-migration
 import { hasMeaningfulStateData } from '../validation/has-meaningful-state-data.util';
 import { AppDataComplete, MODEL_CONFIGS } from '../model/model-config';
 import { OperationWriteFlushService } from './operation-write-flush.service';
+import {
+  mayHealRejectedSuperSyncFullState,
+  recordRejectedSuperSyncFullStateHeal,
+} from './super-sync-rejected-full-state-heal';
 
 const MEANINGFUL_ENTITY_STATE_KEYS = new Set(['task', 'project', 'tag', 'note']);
 
@@ -131,7 +135,7 @@ export class ServerMigrationService {
       return;
     }
 
-    if (await this._skipOrThrowForOutstandingServerMigration()) {
+    if (await this._skipOrThrowForOutstandingServerMigration(syncProvider)) {
       return;
     }
 
@@ -209,7 +213,10 @@ export class ServerMigrationService {
   ): Promise<ServerMigrationOutcome> {
     const isServerMigration =
       (options?.syncImportReason ?? 'SERVER_MIGRATION') === 'SERVER_MIGRATION';
-    if (isServerMigration && (await this._skipOrThrowForOutstandingServerMigration())) {
+    if (
+      isServerMigration &&
+      (await this._skipOrThrowForOutstandingServerMigration(syncProvider))
+    ) {
       return { kind: 'reused_pending' };
     }
 
@@ -242,7 +249,10 @@ export class ServerMigrationService {
       // Another tab may have appended the same multi-megabyte migration op
       // while this tab was probing the server or waiting for confirmation.
       // Re-check inside the cross-tab operation-log barrier before snapshotting.
-      if (isServerMigration && (await this._skipOrThrowForOutstandingServerMigration())) {
+      if (
+        isServerMigration &&
+        (await this._skipOrThrowForOutstandingServerMigration(syncProvider))
+      ) {
         return { kind: 'reused_pending' };
       }
 
@@ -353,8 +363,13 @@ export class ServerMigrationService {
         syncImportReason: options?.syncImportReason ?? 'SERVER_MIGRATION',
       };
 
-      // Append to operation log - will be uploaded via snapshot endpoint
-      await this.opLogStore.append(op, 'local');
+      // Append to operation log - will be uploaded via snapshot endpoint.
+      // The rebasing append also advances the stored vector clock; a plain
+      // append left it behind, so this device's next op reused the import's
+      // clock and peers that had applied the import skipped it (#11651).
+      await this.opLogStore.appendMixedSourceBatchSkipDuplicates([
+        { ops: [op], source: 'local' },
+      ]);
 
       OpLog.normal(
         'ServerMigrationService: Created SYNC_IMPORT operation for server migration. ' +
@@ -365,7 +380,9 @@ export class ServerMigrationService {
     });
   }
 
-  private async _skipOrThrowForOutstandingServerMigration(): Promise<boolean> {
+  private async _skipOrThrowForOutstandingServerMigration(
+    syncProvider: OperationSyncCapable,
+  ): Promise<boolean> {
     const entries = await this.opLogStore.getOpsAfterSeq(0);
     const existing = [...entries]
       .reverse()
@@ -381,6 +398,30 @@ export class ServerMigrationService {
       return false;
     }
     if (existing.rejectedAt) {
+      // #11344: a file-based remote never rejects a snapshot on its merits, so
+      // this rejection is a misclassified upload error from an older version.
+      // Seed again from the current state, which includes every later local
+      // change. The callers still check the remote first: an empty one gets
+      // the new snapshot, a seeded one goes through the usual confirmation.
+      // The new full-state op also releases the upload barrier.
+      if (syncProvider.providerMode === 'fileSnapshotOps') {
+        OpLog.warn(
+          `ServerMigrationService: Previous server-migration snapshot ${existing.op.id} ` +
+            'was rejected by a file-based provider; seeding again from current state.',
+        );
+        return false;
+      }
+      // #11671: the rejection may be a misclassified upload error from a
+      // version before v20.1.0. Seed again once per device; a genuine
+      // rejection of the new snapshot then stops here as before.
+      if (mayHealRejectedSuperSyncFullState(existing.op.id)) {
+        recordRejectedSuperSyncFullStateHeal(existing.op.id);
+        OpLog.warn(
+          `ServerMigrationService: Previous server-migration snapshot ${existing.op.id} ` +
+            'was rejected, possibly by an older version; seeding again from current state.',
+        );
+        return false;
+      }
       throw new Error(
         'A previous server-migration snapshot was rejected; refusing to create another snapshot.',
       );

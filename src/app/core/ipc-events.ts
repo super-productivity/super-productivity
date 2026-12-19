@@ -1,8 +1,13 @@
 import { ipcEvent$, ipcEventReplay$ } from '../util/ipc-event';
 import { IPC } from '../../../electron/shared-with-frontend/ipc-events.const';
+import { normalizeOpenTaskId } from '../../../electron/shared-with-frontend/open-task-url';
 import { map, filter } from 'rxjs/operators';
 import { EMPTY, Observable } from 'rxjs';
 import { IS_ELECTRON } from '../app.constants';
+import {
+  AppUriQuickAction,
+  parseAppUriQuickAction,
+} from './app-uri-actions/parse-app-uri-quick-action';
 
 export interface AddTaskFromAppUriPayload {
   title: string;
@@ -102,3 +107,25 @@ export const ipcCompleteTaskFromAppUri$: Observable<CompleteTaskFromAppUriPayloa
         filter((data): data is CompleteTaskFromAppUriPayload => data !== null),
       )
     : EMPTY;
+
+/** The task id of a `superproductivity://open-task?id=` link (desktop only). */
+export const parseOpenTaskFromAppUriPayload = (data: unknown): string | null =>
+  data && typeof data === 'object'
+    ? normalizeOpenTaskId((data as { taskId?: unknown }).taskId)
+    : null;
+
+// Replayed for the same cold-launch reason as `ipcAddTaskFromAppUri$`.
+export const ipcOpenTaskFromAppUri$: Observable<string> = IS_ELECTRON
+  ? ipcEventReplay$(IPC.OPEN_TASK_FROM_APP_URI).pipe(
+      map(([data]) => parseOpenTaskFromAppUriPayload(data)),
+      filter((taskId): taskId is string => taskId !== null),
+    )
+  : EMPTY;
+
+// Replayed for the same cold-launch reason as `ipcAddTaskFromAppUri$`.
+export const ipcAppUriQuickAction$: Observable<AppUriQuickAction> = IS_ELECTRON
+  ? ipcEventReplay$(IPC.APP_URI_QUICK_ACTION).pipe(
+      map(([url]) => (typeof url === 'string' ? parseAppUriQuickAction(url) : null)),
+      filter((action): action is AppUriQuickAction => action !== null),
+    )
+  : EMPTY;

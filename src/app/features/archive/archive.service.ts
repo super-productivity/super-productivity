@@ -24,8 +24,10 @@ import { LOCK_NAMES } from '../../op-log/core/operation-log.const';
 
 /**
  * Maps tasks to archive format by:
- * - Setting isDone=true
+ * - Setting isDone=true on root tasks; subtasks keep their own isDone so an
+ *   undone subtask of a done parent is restored undone (#11720)
  * - Computing doneOn from task.doneOn, parent.doneOn, or fallback to now
+ *   (undone subtasks keep no doneOn)
  * - Clearing reminder/scheduling fields
  */
 const mapTasksToArchiveFormat = (
@@ -34,6 +36,15 @@ const mapTasksToArchiveFormat = (
   logPrefix: string,
 ): Task[] => {
   return flatTasks.map((task: Task) => {
+    const archiveFields = {
+      reminderId: undefined,
+      dueWithTime: undefined,
+      dueDay: undefined,
+      _hideSubTasksMode: undefined,
+    };
+    if (task.parentId && !task.isDone) {
+      return { ...task, ...archiveFields, isDone: false, doneOn: undefined };
+    }
     let doneOn: number;
     if (task.isDone && task.doneOn) {
       doneOn = task.doneOn;
@@ -50,15 +61,7 @@ const mapTasksToArchiveFormat = (
     } else {
       doneOn = now;
     }
-    return {
-      ...task,
-      reminderId: undefined,
-      isDone: true,
-      dueWithTime: undefined,
-      dueDay: undefined,
-      _hideSubTasksMode: undefined,
-      doneOn,
-    };
+    return { ...task, ...archiveFields, isDone: true, doneOn };
   });
 };
 
@@ -278,10 +281,6 @@ export class ArchiveService {
     // IMPORTANT: We use `newArchiveYoung` directly instead of reloading from DB
     // to avoid a race condition where the archive could change between save and load.
 
-    // Store original state for potential rollback
-    const originalArchiveYoung = newArchiveYoung;
-    const originalArchiveOld = archiveOld;
-
     const newSorted = sortTimeTrackingAndTasksFromArchiveYoungToOld({
       archiveYoung: newArchiveYoung,
       archiveOld,
@@ -289,48 +288,14 @@ export class ArchiveService {
       now,
     });
 
-    try {
-      await this._archiveDbAdapter.saveArchiveYoung({
-        ...newSorted.archiveYoung,
-        lastTimeTrackingFlush: now,
-      });
-
-      await this._archiveDbAdapter.saveArchiveOld({
-        ...newSorted.archiveOld,
-        lastTimeTrackingFlush: now,
-      });
-    } catch (e) {
-      // Attempt rollback: restore BOTH archiveYoung and archiveOld to original state
-      Log.err('[ArchiveService] Archive flush failed, attempting rollback...', e);
-      const rollbackErrors: Error[] = [];
-
-      // Rollback archiveYoung
-      try {
-        await this._archiveDbAdapter.saveArchiveYoung(originalArchiveYoung);
-      } catch (rollbackErr) {
-        rollbackErrors.push(rollbackErr as Error);
-      }
-
-      // Rollback archiveOld
-      try {
-        await this._archiveDbAdapter.saveArchiveOld(originalArchiveOld);
-      } catch (rollbackErr) {
-        rollbackErrors.push(rollbackErr as Error);
-      }
-
-      if (rollbackErrors.length > 0) {
-        Log.err(
-          '[ArchiveService] Archive flush rollback FAILED - archive may be inconsistent',
-          rollbackErrors,
-        );
-      } else {
-        Log.log('[ArchiveService] Archive flush rollback successful');
-      }
-
-      // Don't dispatch action if flush failed - prevents op-log pollution
-      // and ensures remote clients don't try to apply a failed operation
-      throw e;
-    }
+    // One IndexedDB transaction: with two separate writes, closing the app
+    // between them dropped the moved tasks and worklog days from both archives.
+    // If it throws, nothing was written and the action is not dispatched, so
+    // remote clients never apply a flush that failed here.
+    await this._archiveDbAdapter.saveArchivesAtomic(
+      { ...newSorted.archiveYoung, lastTimeTrackingFlush: now },
+      { ...newSorted.archiveOld, lastTimeTrackingFlush: now },
+    );
 
     Log.log(
       '______________________\nFLUSHED ALL FROM ARCHIVE YOUNG TO OLD (via ArchiveService)\n_______________________',

@@ -89,6 +89,16 @@ describe('legal pages', () => {
       }
     });
 
+    it('does not call end-to-end encryption optional', () => {
+      // The server rejects unencrypted uploads (violatesE2eeGate, #9457).
+      const template = fs.readFileSync(
+        path.join(TEMPLATE_DIR, 'privacy.template.html'),
+        'utf-8',
+      );
+      expect(template).not.toMatch(/E2EE[^<]*optional/);
+      expect(template).not.toContain('If you enable E2EE');
+    });
+
     it('keeps our commercial roadmap off the landing page', () => {
       const template = fs.readFileSync(
         path.join(TEMPLATE_DIR, 'index.template.html'),
@@ -273,6 +283,27 @@ describe('legal pages', () => {
       expect(index).not.toContain('OPTIONAL:');
     });
 
+    it('links the web app only when the bundled image ships it', async () => {
+      const { createServer } = await importServer();
+      const appDir = path.join(PUBLIC_DIR, 'app');
+      // A leftover copy would make the first assertion pass for the wrong reason.
+      expect(fs.existsSync(appDir)).toBe(false);
+
+      createServer({ dataDir: makeDataDir() });
+      expect(fs.readFileSync(INDEX_OUTPUT, 'utf-8')).not.toContain('href="/app/"');
+
+      fs.mkdirSync(appDir);
+      try {
+        fs.writeFileSync(path.join(appDir, 'index.html'), '<!doctype html>');
+        createServer({ dataDir: makeDataDir() });
+        const index = fs.readFileSync(INDEX_OUTPUT, 'utf-8');
+        expect(index).toContain('href="/app/"');
+        expect(index).not.toContain('OPTIONAL:');
+      } finally {
+        fs.rmSync(appDir, { recursive: true, force: true });
+      }
+    });
+
     it('renders the controller and keeps the consent notice when configured', async () => {
       setFullPrivacyEnv();
       const { createServer } = await importServer();
@@ -309,6 +340,37 @@ describe('legal pages', () => {
       // States what Art. 28 requires, not that the operator has signed one — we cannot
       // verify that on their behalf.
       expect(privacy).toMatch(/Art\. 28\s+GDPR requires a Data Processing Agreement/);
+    });
+
+    it('describes AI assistant connections only when the connector is enabled', async () => {
+      setFullPrivacyEnv();
+      const { createServer } = await importServer();
+      createServer({ dataDir: makeDataDir() });
+      const withoutCapture = fs.readFileSync(PRIVACY_OUTPUT, 'utf-8');
+      for (const capturePart of [
+        'AI Assistant Connections',
+        'AI Assistant Connection Data',
+        'Receiving tasks from AI assistants',
+        'aggregate counting of AI assistant connections',
+        'You connect an AI assistant: its provider receives',
+      ]) {
+        expect(withoutCapture).not.toContain(capturePart);
+      }
+      expect(withoutCapture).not.toContain('OPTIONAL:');
+
+      process.env.CAPTURE_CONNECTOR_ENABLED = 'true';
+      createServer({ dataDir: makeDataDir() });
+      const withCapture = fs.readFileSync(PRIVACY_OUTPUT, 'utf-8');
+      expect(withCapture).toContain('AI Assistant Connections');
+      expect(withCapture).toContain('AI Assistant Connection Data');
+      expect(withCapture).toContain('Receiving tasks from AI assistants');
+      expect(withCapture).toContain('<strong>45 days</strong>');
+      // Art. 13(1)(e): the assistant's provider is a recipient (Section 9).
+      expect(withCapture).toMatch(/You connect an AI assistant: its provider\s+receives/);
+      // Art. 21(4): the objection route is named, not only referenced.
+      expect(withCapture).toMatch(/object[\s\S]{0,200}mailto:operator@example\.test/);
+      expect(withCapture).not.toContain('{{');
+      expect(withCapture).not.toContain('OPTIONAL:');
     });
 
     it('does not link Terms when the operator supplied none', async () => {
@@ -422,6 +484,51 @@ describe('legal pages', () => {
       createServer({ dataDir: makeDataDir() });
 
       expect(fs.existsSync(PRIVACY_OUTPUT)).toBe(false);
+    });
+  });
+
+  // Here, not in its own file: every test of index.html writes the same file.
+  describe('index.html without SMTP (#10591)', () => {
+    const importServer = async () => await import('../src/server');
+    const PRIVATE_PARTS = [
+      'setup-form',
+      'invite-form',
+      'invites-section',
+      'private-install.js',
+    ];
+    const EMAIL_PARTS = ['register-form', 'login-magic-link-btn', 'lost-passkey-form'];
+
+    it('offers owner setup and invites instead of email sign-up', async () => {
+      delete process.env.SMTP_HOST;
+      const { createServer } = await importServer();
+      createServer({ dataDir: makeDataDir() });
+
+      const index = fs.readFileSync(INDEX_OUTPUT, 'utf-8');
+      for (const part of PRIVATE_PARTS) expect(index).toContain(part);
+      for (const part of EMAIL_PARTS) expect(index).not.toContain(part);
+      expect(index).not.toContain('OPTIONAL:');
+    });
+
+    it('keeps the email page unchanged when SMTP is configured', async () => {
+      process.env.SMTP_HOST = 'smtp.example.test';
+      const { createServer } = await importServer();
+      createServer({ dataDir: makeDataDir() });
+
+      const index = fs.readFileSync(INDEX_OUTPUT, 'utf-8');
+      for (const part of EMAIL_PARTS) expect(index).toContain(part);
+      for (const part of PRIVATE_PARTS) expect(index).not.toContain(part);
+      expect(index).not.toContain('OPTIONAL:');
+    });
+
+    it('asks invited people for consent where legal pages exist', async () => {
+      delete process.env.SMTP_HOST;
+      setFullPrivacyEnv();
+      const { createServer } = await importServer();
+      createServer({ dataDir: makeDataDir() });
+
+      const index = fs.readFileSync(INDEX_OUTPUT, 'utf-8');
+      const inviteForm = index.slice(index.indexOf('id="invite-form"'));
+      expect(inviteForm).toContain('register-terms');
     });
   });
 });

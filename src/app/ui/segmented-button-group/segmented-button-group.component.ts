@@ -8,7 +8,7 @@ import {
   output,
   viewChildren,
 } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 
@@ -23,7 +23,7 @@ export interface SegmentedButtonOption {
 @Component({
   selector: 'segmented-button-group',
   standalone: true,
-  imports: [TranslateModule, MatIconModule, MatTooltip],
+  imports: [TranslatePipe, MatIconModule, MatTooltip],
   templateUrl: './segmented-button-group.component.html',
   styleUrls: ['./segmented-button-group.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
