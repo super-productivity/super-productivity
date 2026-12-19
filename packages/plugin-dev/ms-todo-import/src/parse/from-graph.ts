@@ -25,8 +25,10 @@ export interface RawTask {
   body?: { content?: string; contentType?: string } | null;
   createdDateTime?: string; // in UTC
   lastModifiedDateTime?: String; // in UTC
+  completedDateTime: { dateTime: String; timeZone: String } | null;
   dueDateTime?: { dateTime?: string; timeZone?: string } | null;
   recurrence?: RawRecurrence | null;
+  reminderDateTime?: { dateTime?: string; timeZone?: string } | null;
   categories?: string[];
   checklistItems?: RawChecklistItem[];
   isReminderOn?: boolean;
@@ -175,12 +177,16 @@ const parseRepeat = (
   dueDay: string | null,
   description: string,
   strings: ParseStrings,
-): { repeat: MsTodoTask['repeat']; ruleNote: string | null } => {
+  isDone: boolean,
+): {
+  repeat: MsTodoTask['repeat'];
+  ruleNote: string | null;
+} => {
   if (!raw.recurrence) {
     return { repeat: null, ruleNote: null };
   }
   const ruleNote = strings.repeats(describeRecurrence(raw.recurrence));
-  const schedule = dueDay ? mapRecurrence(raw.recurrence, dueDay) : null;
+  const schedule = !isDone && dueDay ? mapRecurrence(raw.recurrence, dueDay) : null;
   if (!schedule) {
     return { repeat: null, ruleNote };
   }
@@ -200,7 +206,8 @@ const parseTask = (
   const title = clamp(asStr(raw.title).trim() || strings.untitledTask, MAX_TITLE_LEN);
   const dueDay = parseDueDay(raw.dueDateTime);
   const description = bodyToText(raw.body);
-  const { repeat, ruleNote } = parseRepeat(raw, dueDay, description, strings);
+  const isDone = raw.status === 'completed';
+  const { repeat, ruleNote } = parseRepeat(raw, dueDay, description, strings, isDone);
   const notes = clamp(
     [description, ruleNote].filter(Boolean).join('\n\n'),
     MAX_NOTES_LEN,
@@ -217,7 +224,7 @@ const parseTask = (
     parentExtId: null,
     title: title.value,
     notes: notes.value,
-    isDone: raw.status === 'completed',
+    isDone,
     categories: categories.map((c) => c.value),
     isImportant: raw.importance === 'high',
     dueDay,

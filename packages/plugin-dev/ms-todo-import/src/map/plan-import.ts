@@ -183,7 +183,7 @@ export const planImport = (
         followUp.tagTitles = titlesForTask;
         titlesForTask.forEach((title) => tagTitles.add(title));
       }
-      if (t.repeat) {
+      if (t.repeat && !t.isDone) {
         followUp.repeat = t.repeat;
       }
       if (followUp.dueDay || followUp.remindAt || followUp.tagTitles || followUp.repeat) {
