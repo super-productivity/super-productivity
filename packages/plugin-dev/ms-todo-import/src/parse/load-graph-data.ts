@@ -3,6 +3,9 @@ import { RawGraphData, RawList, RawTask } from './from-graph';
 
 export const GRAPH_ORIGIN = 'https://graph.microsoft.com';
 const LISTS_URL = `${GRAPH_ORIGIN}/v1.0/me/todo/lists`;
+// `/lists` can end early without an `@odata.nextLink` on accounts with many
+// lists (#12506); a first delta round pages through all of them
+const LISTS_DELTA_URL = `${LISTS_URL}/delta`;
 // written out rather than URLSearchParams: Graph documents literal `$` options
 // and `%20` spaces, and `+` is not reliably read as a space in `$filter`
 const TASKS_QUERY = "$filter=status%20ne%20'completed'&$expand=checklistItems";
@@ -96,7 +99,7 @@ const getAllPages = async <T>(
  * Reads all lists and their open tasks (with steps) in sequence — one list at
  * a time keeps well under Graph's per-mailbox throttling limits.
  *
- * @see https://learn.microsoft.com/graph/api/todo-list-lists
+ * @see https://learn.microsoft.com/graph/api/todotasklist-delta
  * @see https://learn.microsoft.com/graph/api/todotasklist-list-tasks
  */
 export const loadGraphData = async (
@@ -104,7 +107,7 @@ export const loadGraphData = async (
   token: string,
   { sleep = defaultSleep }: LoadGraphOptions = {},
 ): Promise<RawGraphData> => {
-  const lists = await getAllPages<RawList>(api, token, LISTS_URL, sleep);
+  const lists = await getAllPages<RawList>(api, token, LISTS_DELTA_URL, sleep);
   const tasksByListId: Record<string, RawTask[]> = {};
   for (const list of lists) {
     if (!list.id) {

@@ -17,14 +17,18 @@ const fakeApi = (pages: Record<string, unknown>) => {
 };
 
 const LISTS = 'https://graph.microsoft.com/v1.0/me/todo/lists';
+const LISTS_DELTA = `${LISTS}/delta`;
 // the form Microsoft documents: literal $ options, %20 for spaces
 const TASKS_QUERY = "$filter=status%20ne%20'completed'&$expand=checklistItems";
 
 describe('loadGraphData', () => {
   it('reads every list page and every task page with the bearer token', async () => {
     const { api, urls, headers } = fakeApi({
-      [LISTS]: { value: [{ id: 'A' }], '@odata.nextLink': `${LISTS}?$skip=1` },
-      [`${LISTS}?$skip=1`]: { value: [{ id: 'B/2' }] },
+      [LISTS_DELTA]: {
+        value: [{ id: 'A' }],
+        '@odata.nextLink': `${LISTS_DELTA}?$skiptoken=1`,
+      },
+      [`${LISTS_DELTA}?$skiptoken=1`]: { value: [{ id: 'B/2' }] },
       [`${LISTS}/A/tasks?${TASKS_QUERY}`]: {
         value: [{ id: 't1' }],
         '@odata.nextLink': `${LISTS}/A/tasks?$skip=1`,
@@ -45,9 +49,44 @@ describe('loadGraphData', () => {
     ).toBe(true);
   });
 
+  // #12506: for some accounts `/me/todo/lists` ends after one page with no
+  // `@odata.nextLink`, while `/me/todo/lists/delta` pages through every list
+  it('reads all 106 lists when the plain list endpoint stops at 50', async () => {
+    const lists = Array.from({ length: 106 }, (_, i) => ({ id: `L${i}` }));
+    const deltaPage = (n: number): string => `${LISTS}/delta?$skiptoken=p${n}`;
+    const api = {
+      request: jest.fn(async (url: string) => {
+        if (url === LISTS) {
+          return { value: lists.slice(0, 50) };
+        }
+        if (url === `${LISTS}/delta`) {
+          return { value: lists.slice(0, 50), '@odata.nextLink': deltaPage(2) };
+        }
+        if (url === deltaPage(2)) {
+          return { value: lists.slice(50, 100), '@odata.nextLink': deltaPage(3) };
+        }
+        if (url === deltaPage(3)) {
+          return {
+            value: lists.slice(100),
+            '@odata.deltaLink': `${LISTS}/delta?$deltatoken=d`,
+          };
+        }
+        if (/\/lists\/L\d+\/tasks\?/.test(url)) {
+          return { value: [] };
+        }
+        throw new Error(`unexpected ${url}`);
+      }),
+    } as unknown as Parameters<typeof loadGraphData>[0];
+
+    const data = await loadGraphData(api, 'tok');
+
+    expect(data.lists).toHaveLength(106);
+    expect(Object.keys(data.tasksByListId)).toHaveLength(106);
+  });
+
   it('refuses to send the token to a next page outside Graph', async () => {
     const { api, urls } = fakeApi({
-      [LISTS]: {
+      [LISTS_DELTA]: {
         value: [],
         '@odata.nextLink': 'https://graph.microsoft.com.evil.example/x',
       },
@@ -55,7 +94,7 @@ describe('loadGraphData', () => {
     await expect(loadGraphData(api, 'tok')).rejects.toThrow(
       'outside graph.microsoft.com',
     );
-    expect(urls).toEqual([LISTS]);
+    expect(urls).toEqual([LISTS_DELTA]);
   });
 
   describe('transient failures', () => {
@@ -70,7 +109,7 @@ describe('loadGraphData', () => {
         if (remaining.length) {
           throw remaining.shift();
         }
-        if (url !== LISTS) {
+        if (url !== LISTS_DELTA) {
           throw new Error(`unexpected ${url}`);
         }
         return { value: [] };
