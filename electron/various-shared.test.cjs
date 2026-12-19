@@ -262,8 +262,24 @@ test('showOrFocus keeps a visible maximized window maximized without restoring i
 
   showOrFocus(win);
 
-  assert.deepEqual(win.calls, ['show', 'maximize']);
+  assert.deepEqual(win.calls, ['show']);
   assert.equal(win.isMaximized(), true);
+});
+
+test('showOrFocus preserves a visible resized window despite a stale maximized flag (#12342)', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  mockIsMac = true;
+  mockWasMaximizedBeforeHide = true;
+  const { showOrFocus } = loadModule();
+  const win = makeWin({ visible: true, minimized: false, focused: false });
+
+  showOrFocus(win);
+  t.mock.timers.tick(60);
+
+  assert.equal(win.isMaximized(), false);
+  assert.ok(!win.calls.includes('maximize'));
+  assert.ok(win.calls.includes('show'));
+  assert.ok(win.calls.includes('focus'));
 });
 
 test('showOrFocus preserves a hidden maximized window when restore clears the saved flag', () => {
