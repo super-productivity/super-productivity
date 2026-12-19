@@ -57,6 +57,13 @@ describe('TagTaskPageComponent', () => {
     expect(cmp.doneTasks().map((t) => t.id)).toEqual(['D']);
   });
 
+  it('keeps an open nested subtask in the open list when its middle task is done', () => {
+    const cmp = setUp([row('G'), row('X')], [row('M', true)]);
+
+    expect(cmp.undoneTasks().map((t) => t.id)).toEqual(['G', 'X']);
+    expect(cmp.doneTasks().map((t) => t.id)).toEqual(['M']);
+  });
+
   it('shows a nested subtask only under its middle task in Later today', () => {
     const cmp = setUp([row('G'), row('X')], [], {
       isTodayList: true,

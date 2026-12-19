@@ -25,29 +25,27 @@ export class TagTaskPageComponent {
     initialValue: [],
   });
   // A sub-subtask renders inside its middle task's row, which may sit in the
-  // other list (e.g. an undone middle task with a done child) or, on Today, in
-  // the Later today panel, so both lists drop rows whose middle task is in any.
+  // other list or, on Today, in the Later today panel. An open one whose middle
+  // task is done also keeps its own row, so open work never sits only under Done.
   // The selector may hold a panel row whose start just passed; that row is
   // back in the main list then, so the scope stays the same.
-  private _allRows = computed(() => [
+  private _openRows = computed(() => [
     ...this._undoneTasks(),
-    ...this._doneTasks(),
     ...(this._workContextService.isTodayListSignal() ? this._laterTodayRows() : []),
   ]);
 
   backlogTasks = toSignal(this._workContextService.backlogTasks$, { initialValue: [] });
   doneTasks = computed(() =>
-    filterOutNestedRows(
-      this._doneTasks(),
-      this._nestedTaskService.targetById(),
-      this._allRows(),
-    ),
+    filterOutNestedRows(this._doneTasks(), this._nestedTaskService.targetById(), [
+      ...this._openRows(),
+      ...this._doneTasks(),
+    ]),
   );
   undoneTasks = computed(() =>
     filterOutNestedRows(
       this._undoneTasks(),
       this._nestedTaskService.targetById(),
-      this._allRows(),
+      this._openRows(),
     ),
   );
 }
