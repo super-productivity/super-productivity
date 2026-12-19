@@ -28,6 +28,9 @@ import { isDeadlineOverdue } from '../../tasks/util/is-deadline-overdue';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { DateService } from '../../../core/date/date.service';
 import { T } from '../../../t.const';
+import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
+import { isDBDateStr } from '../../../util/get-db-date-str';
+import { getDiffInDays } from '../../../util/get-diff-in-days';
 import { BOARD_PANEL } from './board-panel.token';
 
 /**
@@ -107,5 +110,22 @@ export class BoardPanelCardsComponent {
         )
       : isDeadlineOverdue(task, this._trackingInterval.todayDateStr());
     return isOverdue ? 'overdue' : '';
+  }
+
+  /** Whole logical days until a future deadline; 0 when there is nothing to add. */
+  deadlineDaysLeft(task: TaskCopy): number {
+    if (task.isDone) return 0;
+    // `todayStr(date)` does not apply the start-of-next-day offset itself.
+    const deadlineDay = task.deadlineWithTime
+      ? this._dateService.todayStr(
+          task.deadlineWithTime - this._dateService.getStartOfNextDayDiffMs(),
+        )
+      : task.deadlineDay;
+    if (!deadlineDay || !isDBDateStr(deadlineDay)) return 0;
+    const daysLeft = getDiffInDays(
+      dateStrToUtcDate(this.todayDateStr()),
+      dateStrToUtcDate(deadlineDay),
+    );
+    return Math.max(daysLeft, 0);
   }
 }
