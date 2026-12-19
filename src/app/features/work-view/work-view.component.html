@@ -747,7 +747,10 @@
                   ></task-list>
                 }
                 <div class="finish-day-button-wrapper">
-                  @if (hasDoneTasks() && (!isOnTodayList() || !isFinishDayEnabled())) {
+                  @if (
+                    hasArchivableDoneTasks() &&
+                    (!isOnTodayList() || !isFinishDayEnabled())
+                  ) {
                     <button
                       class="e2e-move-done-to-archive"
                       mat-stroked-button
