@@ -54,6 +54,10 @@ mat-dialog-actions {
   padding-top: var(--s);
 }
 
+.project-field {
+  width: 100%;
+}
+
 :host ::ng-deep .collapsible-title {
   flex-grow: 0 !important;
   font-weight: bold;

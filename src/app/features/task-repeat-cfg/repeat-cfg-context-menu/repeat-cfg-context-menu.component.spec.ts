@@ -1,4 +1,4 @@
-import { Component, ElementRef, viewChild } from '@angular/core';
+import { Component, ElementRef, signal, viewChild } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, flush } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
@@ -12,6 +12,11 @@ import { DEFAULT_TASK_REPEAT_CFG, TaskRepeatCfg } from '../task-repeat-cfg.model
 import { DialogEditTaskRepeatCfgComponent } from '../dialog-edit-task-repeat-cfg/dialog-edit-task-repeat-cfg.component';
 import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confirm.component';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
+import { ProjectService } from '../../project/project.service';
+import { DEFAULT_PROJECT } from '../../project/project.const';
+import { Project } from '../../project/project.model';
+import { MenuTreeService } from '../../menu-tree/menu-tree.service';
+import { TaskMoveToProjectService } from '../../tasks/task-move-to-project.service';
 
 @Component({
   standalone: true,
@@ -55,6 +60,14 @@ describe('RepeatCfgContextMenuComponent', () => {
   let matDialog: jasmine.SpyObj<MatDialog>;
   let repeatCfgService: jasmine.SpyObj<TaskRepeatCfgService>;
   let writeService: jasmine.SpyObj<TaskRepeatCfgWriteService>;
+  let moveToProjectService: jasmine.SpyObj<TaskMoveToProjectService>;
+  let projectsSignal: ReturnType<typeof signal<Project[]>>;
+
+  const project = (id: string, title: string): Project => ({
+    ...DEFAULT_PROJECT,
+    id,
+    title,
+  });
 
   const openMenu = (): void => {
     fixture.componentInstance
@@ -85,6 +98,11 @@ describe('RepeatCfgContextMenuComponent', () => {
     repeatCfgService.detachTaskRepeatCfgInstance.and.resolveTo();
     writeService = jasmine.createSpyObj('TaskRepeatCfgWriteService', ['update']);
     writeService.update.and.resolveTo({ ok: true, value: undefined });
+    moveToProjectService = jasmine.createSpyObj('TaskMoveToProjectService', [
+      'moveRepeatCfgToProject',
+    ]);
+    moveToProjectService.moveRepeatCfgToProject.and.resolveTo(true);
+    projectsSignal = signal<Project[]>([]);
 
     TestBed.configureTestingModule({
       imports: [HostComponent, NoopAnimationsModule],
@@ -93,6 +111,12 @@ describe('RepeatCfgContextMenuComponent', () => {
         { provide: MatDialog, useValue: matDialog },
         { provide: TaskRepeatCfgService, useValue: repeatCfgService },
         { provide: TaskRepeatCfgWriteService, useValue: writeService },
+        { provide: ProjectService, useValue: { listInTreeOrder: projectsSignal } },
+        {
+          provide: MenuTreeService,
+          useValue: { projectFolderMap: signal(new Map<string, string>()) },
+        },
+        { provide: TaskMoveToProjectService, useValue: moveToProjectService },
         { provide: DateService, useValue: { todayStr: () => '2026-12-18' } },
         { provide: DateTimeFormatService, useValue: { currentLocale: () => 'en-US' } },
       ],
@@ -261,6 +285,73 @@ describe('RepeatCfgContextMenuComponent', () => {
       expect(repeatCfgService.detachTaskRepeatCfgInstance).toHaveBeenCalledOnceWith(
         'cfg1',
         '2026-12-20',
+      );
+    }));
+  });
+
+  describe('move to project', () => {
+    it('hides the move item when no other projects exist', () => {
+      projectsSignal.set([project('p1', 'Inbox')]);
+      createHost({ projectId: 'p1' });
+      openMenu();
+      expect(menuItemLabels()).toEqual([
+        'edit G.EDIT',
+        'pause F.TASK_REPEAT.PAUSE',
+        'delete_forever G.DELETE',
+      ]);
+    });
+
+    it('shows Move to project and lists only other projects when projectId is set', fakeAsync(() => {
+      projectsSignal.set([project('p1', 'Inbox'), project('p2', 'Work')]);
+      createHost({ projectId: 'p1' });
+      openMenu();
+      expect(menuItemLabels()).toContain('forward F.TASK.CMP.MOVE_TO_OTHER_PROJECT');
+
+      clickMenuItem('forward F.TASK.CMP.MOVE_TO_OTHER_PROJECT');
+      fixture.detectChanges();
+      flush();
+      const panels = document.querySelectorAll('.mat-mdc-menu-panel');
+      const submenuItems = Array.from(
+        panels[panels.length - 1].querySelectorAll('[mat-menu-item]'),
+      ).map((el) => el.textContent?.trim() ?? '');
+      expect(submenuItems).toEqual(['Work']);
+    }));
+
+    it('shows Add to a project and lists all projects when projectId is null', fakeAsync(() => {
+      projectsSignal.set([project('p1', 'Inbox'), project('p2', 'Work')]);
+      createHost({ projectId: null });
+      openMenu();
+      expect(menuItemLabels()).toContain('forward F.TASK.CMP.ADD_TO_PROJECT');
+
+      clickMenuItem('forward F.TASK.CMP.ADD_TO_PROJECT');
+      fixture.detectChanges();
+      flush();
+      const panels = document.querySelectorAll('.mat-mdc-menu-panel');
+      const submenuItems = Array.from(
+        panels[panels.length - 1].querySelectorAll('[mat-menu-item]'),
+      ).map((el) => el.textContent?.trim() ?? '');
+      expect(submenuItems).toEqual(['Inbox', 'Work']);
+    }));
+
+    it('moves the series when a target project is clicked', fakeAsync(() => {
+      projectsSignal.set([project('p1', 'Inbox'), project('p2', 'Work')]);
+      createHost({ projectId: 'p1' });
+      openMenu();
+
+      clickMenuItem('forward F.TASK.CMP.MOVE_TO_OTHER_PROJECT');
+      fixture.detectChanges();
+      flush();
+      const panels = document.querySelectorAll('.mat-mdc-menu-panel');
+      const workItem = Array.from(
+        panels[panels.length - 1].querySelectorAll<HTMLElement>('[mat-menu-item]'),
+      ).find((el) => el.textContent?.trim() === 'Work');
+      expect(workItem).toBeDefined();
+      workItem!.click();
+      flush();
+
+      expect(moveToProjectService.moveRepeatCfgToProject).toHaveBeenCalledOnceWith(
+        'cfg1',
+        'p2',
       );
     }));
   });
