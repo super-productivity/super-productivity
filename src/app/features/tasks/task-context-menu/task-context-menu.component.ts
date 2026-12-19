@@ -21,6 +21,7 @@ export class TaskContextMenuComponent {
 
   task = input.required<TaskWithSubTasks | Task>();
   isAdvancedControls = input<boolean>(false);
+  showCompletionAction = input(false);
 
   readonly isOpen = signal(false);
 
