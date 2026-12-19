@@ -39,6 +39,12 @@
       @if (note.projectId) {
         <button
           mat-icon-button
+          [attr.aria-label]="
+            (note.isPinnedToToday
+              ? T.F.NOTE.NOTE_CMP.UNPIN_FROM_TODAY
+              : T.F.NOTE.NOTE_CMP.PIN_TO_TODAY
+            ) | translate
+          "
           (click)="togglePinToToday()"
         >
           @if (!note.isPinnedToToday) {
