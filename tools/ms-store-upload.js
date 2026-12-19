@@ -236,6 +236,14 @@ const fillReleaseNotes = async (page, notes) => {
   await openModule(page, 'Store listings');
   await page.getByRole('link', { name: LISTING_LANGUAGE, exact: true }).click();
   const field = page.locator('textarea#releaseNotes');
+  // Partner Center sometimes answers with "Unexpected error … try again later"
+  // (seen 2026-12); nothing is typed yet, so one reload is safe.
+  await field.waitFor().catch(async (err) => {
+    console.log(
+      `No release notes field at ${page.url()}; reloading once. (${err.message})`,
+    );
+    await page.reload();
+  });
   await field.fill(notes);
   await saveAndReturn(page, page.locator('button[name=save_button]'), 'release notes');
 };
