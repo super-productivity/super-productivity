@@ -42,18 +42,29 @@
 >
   @let firstSubtaskSource =
     acceptsFirstSubtaskTarget() ? dropListService.firstSubtaskDrag()?.sourceId : null;
+  @let firstSubtaskHover =
+    firstSubtaskSource ? dropListService.firstSubtaskHover() : null;
   @for (task of filteredTasks(); track trackByFn($index, task); let i = $index) {
+    @let isFirstSubtaskCandidate =
+      !!firstSubtaskSource &&
+      firstSubtaskSource !== task.id &&
+      !task.parentId &&
+      !task.subTaskIds?.length;
     <task
       [isInSubTaskList]="isSubTaskList()"
       [isBacklog]="isBacklog()"
       [task]="task"
+      [attr.data-first-subtask-candidate]="isFirstSubtaskCandidate ? task.id : null"
       [showFirstSubtaskTarget]="
-        !!firstSubtaskSource &&
-        firstSubtaskSource !== task.id &&
-        !task.parentId &&
-        !task.subTaskIds?.length
+        isFirstSubtaskCandidate &&
+        firstSubtaskHover?.row === taskDrag.element.nativeElement
+      "
+      [class.is-first-subtask-hovered]="
+        isFirstSubtaskCandidate &&
+        firstSubtaskHover?.row === taskDrag.element.nativeElement
       "
       cdkDrag
+      #taskDrag="cdkDrag"
       [cdkDragStartDelay]="dragDelayForTouch()"
       [cdkDragLockAxis]="isXs() ? 'y' : ''"
       [cdkDragDisabled]="listModelId() === 'LATER_TODAY' || isTouchSelectionMode()"

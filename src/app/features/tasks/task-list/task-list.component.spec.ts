@@ -10,7 +10,11 @@ import { IssueService } from '../../issue/issue.service';
 import { TaskViewCustomizerService } from '../../task-view-customizer/task-view-customizer.service';
 import { NO_TAG_GROUP_ID } from '../../task-view-customizer/types';
 import { ScheduleExternalDragService } from '../../schedule/schedule-week/schedule-external-drag.service';
-import { DropListService } from '../../../core-ui/drop-list/drop-list.service';
+import {
+  DropListService,
+  FirstSubtaskDragSession,
+  FirstSubtaskHover,
+} from '../../../core-ui/drop-list/drop-list.service';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { BehaviorSubject, of } from 'rxjs';
 import { signal } from '@angular/core';
@@ -28,11 +32,10 @@ describe('TaskListComponent', () => {
   let sectionServiceMock: jasmine.SpyObj<SectionService>;
   let dropListServiceMock: Pick<
     DropListService,
-    'firstSubtaskDrag' | 'firstSubtaskHit'
+    'firstSubtaskDrag' | 'firstSubtaskHit' | 'firstSubtaskHover'
   > & {
     dropLists: BehaviorSubject<CdkDropList[]>;
     registerDropList: jasmine.Spy;
-    renderFirstSubtaskTargets: jasmine.Spy;
     unregisterDropList: jasmine.Spy;
     activeDragPointer: jasmine.Spy;
     setActiveDragPointer: jasmine.Spy;
@@ -70,11 +73,11 @@ describe('TaskListComponent', () => {
       'removeTaskFromSection',
     ]);
     dropListServiceMock = {
-      firstSubtaskDrag: signal<{ sourceId: string } | null>(null),
+      firstSubtaskDrag: signal<FirstSubtaskDragSession | null>(null),
+      firstSubtaskHover: signal<FirstSubtaskHover | null>(null),
       firstSubtaskHit: null,
       dropLists: new BehaviorSubject<CdkDropList[]>([]),
       registerDropList: jasmine.createSpy('registerDropList'),
-      renderFirstSubtaskTargets: jasmine.createSpy('renderFirstSubtaskTargets'),
       unregisterDropList: jasmine.createSpy('unregisterDropList'),
       activeDragPointer: jasmine.createSpy('activeDragPointer').and.returnValue(null),
       setActiveDragPointer: jasmine.createSpy('setActiveDragPointer'),
@@ -741,17 +744,43 @@ describe('TaskListComponent', () => {
     });
   });
 
-  it('pauses sorting over the first-subtask strip and resumes outside it', () => {
-    const target = document.createElement('span');
+  it('shows the overlay for the hovered row and pauses sorting only inside the strip', () => {
+    const row = document.createElement('div');
+    row.dataset['firstSubtaskCandidate'] = 'parent';
+    const target = document.createElement('div');
     target.dataset['firstSubtaskDropTarget'] = 'parent';
-    dropListServiceMock.firstSubtaskDrag.set({ sourceId: 'source' });
-    dropListServiceMock.activeDragPointer.and.returnValue({ x: 100, y: 50 });
-    const hitTest = spyOn(document, 'elementFromPoint').and.returnValue(target);
+    row.appendChild(target);
+    const hitTest = spyOn(document, 'elementFromPoint').and.returnValue(row);
+    const source = { id: 'source' } as TaskWithSubTasks;
+    component.onDragStarted(source, { source: { _dragRef: {} } } as never);
+    const move = (): void => {
+      window.dispatchEvent(
+        new PointerEvent('pointermove', { clientX: 100, clientY: 60 }),
+      );
+    };
 
+    move();
+    expect(dropListServiceMock.firstSubtaskHover()?.row).toBe(row);
+    expect(component.sortPredicate()).toBe(true);
+
+    hitTest.and.returnValue(target);
+    move();
+    expect(dropListServiceMock.firstSubtaskHover()?.row).toBe(row);
     expect(component.sortPredicate()).toBe(false);
 
-    hitTest.and.returnValue(null);
+    // The same task can appear more than once in a grouped-by-tag list.
+    const otherRow = document.createElement('div');
+    otherRow.dataset['firstSubtaskCandidate'] = 'parent';
+    hitTest.and.returnValue(otherRow);
+    move();
+    expect(dropListServiceMock.firstSubtaskHover()?.row).toBe(otherRow);
     expect(component.sortPredicate()).toBe(true);
+
+    hitTest.and.returnValue(null);
+    move();
+    expect(dropListServiceMock.firstSubtaskHover()).toBeNull();
+    component.onDragEnded();
+    expect(dropListServiceMock.firstSubtaskHover()).toBeNull();
   });
 
   // _move() routes drag drops to the correct dispatch path. The crux of the
