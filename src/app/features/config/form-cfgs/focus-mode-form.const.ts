@@ -16,6 +16,28 @@ export const FOCUS_MODE_FORM_CFG: ConfigFormSection<FocusModeConfig> = {
       },
     },
     {
+      key: 'autoSelectNextTask',
+      type: 'select',
+      templateOptions: {
+        label: T.GCF.FOCUS_MODE.L_AUTO_SELECT_NEXT_TASK,
+        options: [
+          { label: T.GCF.FOCUS_MODE.AUTO_SELECT_TASK_OFF, value: 'off' },
+          { label: T.GCF.FOCUS_MODE.AUTO_SELECT_TASK_BY_DUE_TIME, value: 'byDueTime' },
+          { label: T.GCF.FOCUS_MODE.AUTO_SELECT_TASK_BY_PRIORITY, value: 'byPriority' },
+        ],
+      },
+    },
+    {
+      key: 'isAutoStartOnFocusOpen',
+      type: 'checkbox',
+      hideExpression: "!model.autoSelectNextTask || model.autoSelectNextTask === 'off'",
+      // keep the choice when switching the criterion off and on again
+      resetOnHide: false,
+      templateOptions: {
+        label: T.GCF.FOCUS_MODE.L_AUTO_START_ON_FOCUS_OPEN,
+      },
+    },
+    {
       key: 'focusModeSound',
       type: 'select',
       templateOptions: {

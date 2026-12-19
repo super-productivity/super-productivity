@@ -11,6 +11,7 @@ import {
   selectTaskEntities,
   selectTaskFeatureState,
   selectTaskSchedulingSnapshotRecord,
+  selectUndoneOverdue,
 } from '../../tasks/store/task.selectors';
 import { Task, TaskWithDueTime, TaskWithSubTasks } from '../../tasks/task.model';
 import { devError } from '../../../util/dev-error';
@@ -401,6 +402,22 @@ export const selectUndoneTodayTaskIds = createSelector(
     // selectTodayTaskIds already uses board-style pattern
     return todayTaskIds.filter((taskId) => taskState.entities[taskId]?.isDone === false);
   },
+);
+
+/**
+ * Undone candidates for focus-mode auto-select: overdue tasks first
+ * (chronologically sorted by selectOverdueTasks), then today's undone
+ * top-level tasks in Today-list order. All are due "next" by definition;
+ * the consumer's ranking (focus-mode-auto-select.ts) picks among them.
+ */
+export const selectAutoSelectTaskCandidates = createSelector(
+  selectUndoneOverdue,
+  selectUndoneTodayTaskIds,
+  selectMapOfAllTasksInActiveProjects,
+  (overdue, todayIds, taskById): Task[] => [
+    ...overdue,
+    ...todayIds.map((id) => taskById.get(id)).filter((t): t is Task => !!t),
+  ],
 );
 
 /**
