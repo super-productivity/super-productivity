@@ -31,6 +31,8 @@ const MENU_STUB_OVERRIDE = {
   remove: { imports: [RepeatCfgContextMenuComponent] },
   add: { imports: [RepeatCfgContextMenuStubComponent] },
 };
+import { TaskCopy } from '../../tasks/task.model';
+import { getScheduledTaskInterval } from '../../tasks/util/get-scheduled-task-interval';
 
 const makeCalendarScheduleEvent = (isReferenceCalendar: boolean): ScheduleEvent => ({
   id: 'cal-1',
@@ -56,14 +58,22 @@ const makeTaskScheduleEvent = (overlap?: ScheduleEvent['overlap']): ScheduleEven
   startHours: 10,
   timeLeftInHours: 1,
   overlap,
-  data: { id: 'task-1', title: 'Task', timeEstimate: 3600000 } as any,
+  data: {
+    id: 'task-1',
+    title: 'Task',
+    timeEstimate: 3600000,
+    timeSpent: 0,
+    subTaskIds: [],
+  } as any,
 });
 
 describe('ScheduleEventComponent – isReferenceCalendar', () => {
   let fixture: ComponentFixture<ScheduleEventComponent>;
   let component: ScheduleEventComponent;
+  let currentTaskId: string | null;
 
   beforeEach(async () => {
+    currentTaskId = null;
     await TestBed.configureTestingModule({
       imports: [ScheduleEventComponent, DragDropModule],
       providers: [
@@ -75,6 +85,7 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
           useValue: {
             setSelectedId: jasmine.createSpy('setSelectedId'),
             remove: jasmine.createSpy('remove'),
+            currentTaskId: () => currentTaskId,
           },
         },
         {
@@ -404,7 +415,12 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         expect(component._resizeHeight()).toBe('');
       });
 
-      it('should save the dragged duration even before the new height is rendered', () => {
+      // Rows are 10px in this grid: 5 minutes each. The drag distance may depend
+      // on the height the block starts at.
+      const resizeBy = (
+        getDeltaY: (startHeight: number) => number,
+        event = makeTaskScheduleEvent(),
+      ): MockStore => {
         const gridContainer = document.createElement('div');
         gridContainer.classList.add('grid-container');
         spyOn(gridContainer, 'getBoundingClientRect').and.returnValue({
@@ -418,21 +434,95 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
 
         const store = TestBed.inject(MockStore);
         spyOn(store, 'dispatch');
-        const handle = getHandle();
+        fixture.componentRef.setInput('event', event);
+        fixture.detectChanges();
+        const deltaY = getDeltaY(fixture.nativeElement.offsetHeight);
+        const handle = fixture.nativeElement.querySelector('.resize-handle');
         handle.dispatchEvent(
           new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
         );
-        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 220 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 100 + deltaY }));
         document.dispatchEvent(new MouseEvent('mouseup'));
+        return store;
+      };
 
+      const expectSavedEstimate = (store: MockStore, minutes: number): void =>
         expect(store.dispatch).toHaveBeenCalledWith(
           TaskSharedActions.updateTask({
-            task: {
-              id: 'task-1',
-              changes: { timeEstimate: 7200000 },
-            },
+            task: { id: 'task-1', changes: { timeEstimate: minutes * 60000 } },
           }),
         );
+
+      it('should save the dragged duration even before the new height is rendered', () => {
+        expectSavedEstimate(
+          resizeBy(() => 120),
+          120,
+        );
+      });
+
+      // With 75 minutes spent on a 1-hour estimate, no time is left and the
+      // block is drawn at its minimum height.
+      const makeOverrunTaskEvent = (
+        type = SVEType.Task,
+        changes: Partial<TaskCopy> = {},
+      ): ScheduleEvent => {
+        const event = makeTaskScheduleEvent();
+        const task: TaskCopy = {
+          ...(event.data as TaskCopy),
+          timeSpent: 75 * 60000,
+          ...changes,
+        };
+        return {
+          ...event,
+          type,
+          style: 'grid-column: 2;  grid-row: 121 / span 1',
+          timeLeftInHours: 0,
+          data: task,
+        };
+      };
+
+      it('should leave an overrun task the dropped length as its time left', () => {
+        // dropped 54px tall: with the 6px gap below it, six 10px rows
+        const store = resizeBy((startHeight) => 54 - startHeight, makeOverrunTaskEvent());
+        expectSavedEstimate(store, 75 + 30);
+      });
+
+      it('should leave an overrun task alone when its block is dragged shorter', () => {
+        const store = resizeBy(() => -10, makeOverrunTaskEvent());
+        expect(store.dispatch).not.toHaveBeenCalled();
+      });
+
+      it('should count time left the grid floors below one row as no row', () => {
+        // 2m45s left: whole minutes make 2, which rounds to no row
+        const event = {
+          ...makeOverrunTaskEvent(SVEType.Task, { timeSpent: 57.25 * 60000 }),
+          timeLeftInHours: 2 / 60,
+        };
+        const store = resizeBy((startHeight) => 54 - startHeight, event);
+        expectSavedEstimate(store, 57.25 + 30);
+      });
+
+      it('should give the tracked task past its booked end the dropped length from now', () => {
+        const now = new Date(2026, 6, 15, 12).getTime();
+        jasmine.clock().install();
+        jasmine.clock().mockDate(new Date(now));
+        try {
+          currentTaskId = 'task-1';
+          // booked two hours ago for one hour: its block sits at its booked end
+          const dueWithTime = now - 7200000;
+          const event = makeOverrunTaskEvent(SVEType.ScheduledTask, { dueWithTime });
+          const store = resizeBy((startHeight) => 54 - startHeight, event);
+          expectSavedEstimate(store, 120 + 30);
+
+          const { start, end } = getScheduledTaskInterval(
+            { ...(event.data as TaskCopy), dueWithTime, timeEstimate: 150 * 60000 },
+            'task-1',
+            now,
+          );
+          expect(end - start).toBe(30 * 60000);
+        } finally {
+          jasmine.clock().uninstall();
+        }
       });
     });
   });
