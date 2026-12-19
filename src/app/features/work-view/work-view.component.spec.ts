@@ -1747,7 +1747,7 @@ describe('WorkViewComponent', () => {
     const renderEmptyList = async (
       activeWorkContext: { id: string; type: string },
       tasks: { done?: TaskWithSubTasks[]; undone?: TaskWithSubTasks[] } = {},
-    ): Promise<string> => {
+    ): Promise<HTMLElement> => {
       configureWorkViewTestBed({
         activeWorkContext,
         hasTasksToWorkOn: false,
@@ -1761,46 +1761,49 @@ describe('WorkViewComponent', () => {
       fixture.componentRef.setInput('doneTasks', tasks.done ?? []);
       fixture.componentRef.setInput('backlogTasks', []);
       fixture.detectChanges();
-      return (fixture.nativeElement as HTMLElement).textContent ?? '';
+      return fixture.nativeElement as HTMLElement;
     };
 
     it('welcomes an empty project with its own heading', async () => {
-      const text = await renderEmptyList({ id: 'p1', type: 'PROJECT' });
-      expect(text).toContain(T.WW.EMPTY_PROJECT_TITLE);
-      expect(text).toContain(T.WW.EMPTY_HINT_PROJECT);
-      expect(text).not.toContain(T.WW.NO_PLANNED_TASKS);
+      const view = await renderEmptyList({ id: 'p1', type: 'PROJECT' });
+      expect(view.textContent).toContain(T.WW.EMPTY_PROJECT_TITLE);
+      expect(view.textContent).toContain(T.WW.EMPTY_HINT_PROJECT);
+      expect(view.textContent).not.toContain(T.WW.NO_PLANNED_TASKS);
     });
 
     it('keeps the all-done state for a project whose tasks are done', async () => {
-      const text = await renderEmptyList(
+      const view = await renderEmptyList(
         { id: 'p1', type: 'PROJECT' },
         { done: [buildTask('d1')] },
       );
-      expect(text).toContain(T.WW.NO_PLANNED_TASK_ALL_DONE);
-      expect(text).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
+      expect(view.textContent).toContain(T.WW.NO_PLANNED_TASK_ALL_DONE);
+      expect(view.textContent).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
+      expect(view.querySelector('.welcome-illu .moon')).not.toBeNull();
     });
 
     it('skips the project welcome while an open parent is still listed', async () => {
       // hasTasksToWorkOn() excludes a parent whose subtasks are all done, but it stays on screen
       const parent = buildTask('parent', [{ ...buildTask('child'), isDone: true }]);
-      const text = await renderEmptyList(
+      const view = await renderEmptyList(
         { id: 'p1', type: 'PROJECT' },
         { undone: [parent] },
       );
-      expect(text).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
-      expect(text).toContain(T.WW.NO_PLANNED_TASKS);
+      expect(view.textContent).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
+      expect(view.textContent).toContain(T.WW.NO_PLANNED_TASKS);
     });
 
     it('keeps the plain empty state for the Inbox', async () => {
-      const text = await renderEmptyList({ id: INBOX_PROJECT.id, type: 'PROJECT' });
-      expect(text).toContain(T.WW.NO_INBOX_TASKS);
-      expect(text).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
+      const view = await renderEmptyList({ id: INBOX_PROJECT.id, type: 'PROJECT' });
+      expect(view.textContent).toContain(T.WW.NO_INBOX_TASKS);
+      expect(view.textContent).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
+      expect(view.querySelector('.welcome-illu')).toBeNull();
     });
 
     it('keeps the plain empty state for tags', async () => {
-      const text = await renderEmptyList({ id: 't1', type: 'TAG' });
-      expect(text).toContain(T.WW.NO_PLANNED_TASKS);
-      expect(text).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
+      const view = await renderEmptyList({ id: 't1', type: 'TAG' });
+      expect(view.textContent).toContain(T.WW.NO_PLANNED_TASKS);
+      expect(view.textContent).not.toContain(T.WW.EMPTY_PROJECT_TITLE);
+      expect(view.querySelector('.welcome-illu')).toBeNull();
     });
 
     const setup = async (

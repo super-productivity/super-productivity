@@ -27,3 +27,4 @@ inlining
 Coolify
 Dokploy
 Portainer
+Plainspace

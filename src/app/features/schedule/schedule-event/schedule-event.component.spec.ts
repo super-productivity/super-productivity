@@ -1,5 +1,6 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
-import { Component, NO_ERRORS_SCHEMA } from '@angular/core';
+import { Component, input, NO_ERRORS_SCHEMA } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { CdkDrag, CdkDragStart, DragDropModule } from '@angular/cdk/drag-drop';
 import { provideTranslateService } from '@ngx-translate/core';
@@ -16,6 +17,20 @@ import { isTouchActive } from '../../../util/input-intent';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { T } from '../../../t.const';
 import { DateService } from '../../../core/date/date.service';
+import { RepeatCfgContextMenuComponent } from '../../task-repeat-cfg/repeat-cfg-context-menu/repeat-cfg-context-menu.component';
+
+// The real menu pulls in the whole repeat-cfg service tree; it has its own spec.
+@Component({ selector: 'repeat-cfg-context-menu', template: '' })
+class RepeatCfgContextMenuStubComponent {
+  readonly repeatCfg = input<TaskRepeatCfg>();
+  readonly triggerEl = input<HTMLElement>();
+  readonly targetDate = input<string>();
+}
+
+const MENU_STUB_OVERRIDE = {
+  remove: { imports: [RepeatCfgContextMenuComponent] },
+  add: { imports: [RepeatCfgContextMenuStubComponent] },
+};
 
 const makeCalendarScheduleEvent = (isReferenceCalendar: boolean): ScheduleEvent => ({
   id: 'cal-1',
@@ -80,7 +95,9 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         { provide: DateService, useValue: { todayStr: () => '2026-07-15' } },
       ],
       schemas: [NO_ERRORS_SCHEMA],
-    }).compileComponents();
+    })
+      .overrideComponent(ScheduleEventComponent, MENU_STUB_OVERRIDE)
+      .compileComponents();
 
     fixture = TestBed.createComponent(ScheduleEventComponent);
     component = fixture.componentInstance;
@@ -202,6 +219,37 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
         );
         matDialog.open.calls.reset();
       }
+    });
+
+    it("attaches the series' menu to a preview, for the preview's day", () => {
+      const repeatCfg = { id: 'rc1' } as TaskRepeatCfg;
+      fixture.componentRef.setInput('event', {
+        id: 'rc1_2026-07-30',
+        type: SVEType.RepeatProjectionSplitContinued,
+        style: '',
+        startHours: 10,
+        timeLeftInHours: 1,
+        plannedForDay: '2026-07-30',
+        sourceOccurrenceDate: '2026-07-29',
+        data: repeatCfg,
+      } as ScheduleEvent);
+      fixture.detectChanges();
+
+      const menu = fixture.debugElement.query(
+        By.directive(RepeatCfgContextMenuStubComponent),
+      ).componentInstance as RepeatCfgContextMenuStubComponent;
+      expect(menu.repeatCfg()).toBe(repeatCfg);
+      expect(menu.triggerEl()).toBe(fixture.nativeElement);
+      expect(menu.targetDate()).toBe('2026-07-29');
+    });
+
+    it('attaches no series menu to a task', () => {
+      fixture.componentRef.setInput('event', makeTaskScheduleEvent());
+      fixture.detectChanges();
+
+      expect(
+        fixture.debugElement.query(By.directive(RepeatCfgContextMenuStubComponent)),
+      ).toBeNull();
     });
 
     const setProjection = (
@@ -599,7 +647,9 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
           },
         ],
         schemas: [NO_ERRORS_SCHEMA],
-      }).compileComponents();
+      })
+        .overrideComponent(ScheduleEventComponent, MENU_STUB_OVERRIDE)
+        .compileComponents();
 
       const f = TestBed.createComponent(ScheduleEventComponent);
       const event = { ...makeTaskScheduleEvent(), startHours: 14 };
@@ -660,7 +710,9 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
           { provide: DateService, useValue: { todayStr: () => '2026-07-15' } },
         ],
         schemas: [NO_ERRORS_SCHEMA],
-      }).compileComponents();
+      })
+        .overrideComponent(ScheduleEventComponent, MENU_STUB_OVERRIDE)
+        .compileComponents();
 
       const f = TestBed.createComponent(ScheduleEventComponent);
       f.componentRef.setInput('event', event);
@@ -762,7 +814,9 @@ describe('ScheduleEventComponent – clickable affordance', () => {
         },
       ],
       schemas: [NO_ERRORS_SCHEMA],
-    }).compileComponents();
+    })
+      .overrideComponent(ScheduleEventComponent, MENU_STUB_OVERRIDE)
+      .compileComponents();
   });
 
   const cursorFor = (type: SVEType): string => {

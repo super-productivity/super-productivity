@@ -1,0 +1,5 @@
+Show overdue tasks or tasks with a specific tag in the Android widget. Alarm-style reminders now keep ringing until you respond.
+
+Pause recurring tasks until a date you choose, search without leaving your current view and track streaks for habits you want to avoid.
+
+Super Productivity now supports Hebrew and right-to-left layouts. We also fixed sync issues that could overwrite tracked time and note edits.

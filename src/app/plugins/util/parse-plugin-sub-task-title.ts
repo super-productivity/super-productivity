@@ -6,10 +6,11 @@ import { ShortSyntaxConfig } from '../../features/config/global-config.model';
 /**
  * Mirrors MarkdownPasteService._parseTimeProps: respects the user's
  * shortSyntax.isEnableDue config, returns the cleaned title and any parsed
- * time fields. Used for subtasks created via the plugin API, which opt out of
- * the ShortSyntaxEffects pipeline (isIgnoreShortSyntax) to parse time only and
- * keep tags/project inherited from the parent. A plugin that asks to keep the
- * title verbatim skips the time parsing too.
+ * time fields. Time is parsed synchronously so `timeEstimate` is set on
+ * creation; the rest of the short syntax is applied by `ShortSyntaxEffects`
+ * on `addSubTask` unless `isIgnoreShortSyntax` is set (same as
+ * `MarkdownPasteService`). A plugin that asks to keep the title verbatim skips
+ * the time parsing too.
  */
 export const parsePluginSubTaskTitle = (
   originalTitle: string,

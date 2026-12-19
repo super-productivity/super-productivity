@@ -20,8 +20,8 @@ android {
         minSdkVersion 24
         targetSdkVersion 36
         compileSdk 36
-        versionCode 20_03_02_9000
-        versionName "20.3.2"
+        versionCode 20_04_00_9000
+        versionName "20.4.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
