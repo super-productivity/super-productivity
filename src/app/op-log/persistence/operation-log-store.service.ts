@@ -21,8 +21,6 @@ import {
   BACKUP_KEY,
   CATCH_UP_LEDGER_META_KEY,
   FULL_STATE_OPS_META_KEY,
-  LEGACY_TERMINAL_REMOTE_FAILURES_MIGRATION_META_KEY,
-  LEGACY_TERMINAL_REMOTE_FAILURES_MIGRATION_VERSION,
   RAW_REBUILD_INCOMPLETE_META_KEY,
   RAW_REBUILD_RECOVERY_META_KEY,
   OPS_INDEXES,
@@ -70,7 +68,6 @@ import { CompactOperation } from './compact/compact-operation.types';
 import { isCompactOperation, encodeOperation } from './compact/operation-codec.service';
 import {
   CatchUpLedgerEntry,
-  LegacyTerminalRemoteFailuresMigrationEntry,
   RawRebuildIncompleteEntry,
   RawRebuildRecoveryEntry,
   ReplayAnchorSnapshot,
@@ -89,6 +86,10 @@ import {
   rebasePendingLocalOpsInTx,
 } from './rebase-pending-local-ops.util';
 import { acknowledgeOperations } from './acknowledge-operations.util';
+import {
+  recoverLegacyTerminalRemoteFailuresInTx,
+  stampLegacyPendingOriginalSeqInTx,
+} from './legacy-op-log-migrations.util';
 
 export interface MixedSourceOperationBatch {
   ops: readonly Operation[];
@@ -381,7 +382,7 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
   private _buildStoredEntry(
     op: Operation,
     source: 'local' | 'remote',
-    options?: { pendingApply?: boolean },
+    options?: { pendingApply?: boolean; originalSeq?: number },
   ): Omit<StoredOperationLogEntry, 'seq'> {
     return {
       op: encodeOperation(op),
@@ -390,6 +391,7 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
       syncedAt: source === 'remote' ? Date.now() : undefined,
       applicationStatus:
         source === 'remote' ? (options?.pendingApply ? 'pending' : 'applied') : undefined,
+      ...(options?.originalSeq !== undefined ? { originalSeq: options.originalSeq } : {}),
     };
   }
 
@@ -768,7 +770,7 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
   async appendBatchSkipDuplicates(
     ops: Operation[],
     source: 'local' | 'remote' = 'local',
-    options?: { pendingApply?: boolean },
+    options?: { pendingApply?: boolean; originalSeq?: number },
   ): Promise<{ seqs: number[]; writtenOps: Operation[]; skippedCount: number }> {
     return this._appendBatchSkipDuplicates(ops, source, options, false);
   }
@@ -944,7 +946,7 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
   private async _appendBatchSkipDuplicates(
     ops: Operation[],
     source: 'local' | 'remote',
-    options: { pendingApply?: boolean } | undefined,
+    options: { pendingApply?: boolean; originalSeq?: number } | undefined,
     advanceSnapshotFrontier: boolean,
   ): Promise<{ seqs: number[]; writtenOps: Operation[]; skippedCount: number }> {
     if (ops.length === 0) {
@@ -1757,46 +1759,30 @@ export class OperationLogStoreService implements RemoteOperationApplyStorePort<O
    */
   async recoverLegacyTerminalRemoteFailures(): Promise<number> {
     await this._ensureInit();
-    let recoveredCount = 0;
-    await this._adapter.transaction(
+    return this._adapter.transaction(
       [STORE_NAMES.OPS, STORE_NAMES.META],
       'readwrite',
-      async (tx) => {
-        const migration = await tx.get<LegacyTerminalRemoteFailuresMigrationEntry>(
-          STORE_NAMES.META,
-          LEGACY_TERMINAL_REMOTE_FAILURES_MIGRATION_META_KEY,
-        );
-        if (
-          (migration?.version ?? 0) >= LEGACY_TERMINAL_REMOTE_FAILURES_MIGRATION_VERSION
-        ) {
-          return;
-        }
-
-        const entries = await tx.getAll<StoredOperationLogEntry>(STORE_NAMES.OPS);
-        for (const entry of entries) {
-          if (
-            entry.source === 'remote' &&
-            entry.rejectedAt !== undefined &&
-            entry.applicationStatus === undefined &&
-            (entry.retryCount ?? 0) >= 4
-          ) {
-            entry.rejectedAt = undefined;
-            entry.applicationStatus = 'failed';
-            await tx.put(STORE_NAMES.OPS, entry);
-            recoveredCount++;
-          }
-        }
-
-        await tx.put(
-          STORE_NAMES.META,
-          {
-            version: LEGACY_TERMINAL_REMOTE_FAILURES_MIGRATION_VERSION,
-          } satisfies LegacyTerminalRemoteFailuresMigrationEntry,
-          LEGACY_TERMINAL_REMOTE_FAILURES_MIGRATION_META_KEY,
-        );
-      },
+      (tx) => recoverLegacyTerminalRemoteFailuresInTx(tx),
     );
-    return recoveredCount;
+  }
+
+  /**
+   * One-time upgrade migration (#12383): stamps `originalSeq: 0` on any
+   * pre-existing active pending local ops so rows moved by v20.0.0 before
+   * `originalSeq` tracking shipped still force a full scan on their first
+   * post-upgrade `reissueCrossedPendingReorders()`.
+   */
+  async stampLegacyPendingOriginalSeq(): Promise<number> {
+    await this._ensureInit();
+    const stampedCount = await this._adapter.transaction(
+      [STORE_NAMES.OPS, STORE_NAMES.META],
+      'readwrite',
+      (tx) => stampLegacyPendingOriginalSeqInTx(tx),
+    );
+    if (stampedCount > 0) {
+      this._invalidateUnsyncedCache();
+    }
+    return stampedCount;
   }
 
   /**
