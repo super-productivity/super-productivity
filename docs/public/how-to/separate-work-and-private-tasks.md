@@ -42,9 +42,13 @@ The tag's view in the side menu lists its tasks from every project.
 
 ## See only one side in Today
 
+> [!NOTE]
+> Not released yet: The project folder filter ships in the first stable release after v20.3.2.
+
 1. Open **Today**.
 2. Click **Open filter/group/sort menu** in the header, or press `C`.
 3. Choose one of these:
+   - **Filter By → Folder → Work** shows open tasks from projects in `Work` and its subfolders.
    - **Group By → Project** shows work and private tasks under their project names.
    - **Filter By → Project**, then type part of a project name, shows only the projects whose name contains it.
 
@@ -62,7 +66,7 @@ Its tasks still appear in Today, and you can still move tasks into it or pick it
 ## Check the result
 
 The side menu shows the folders `Work` and `Private` with their projects.
-Today lists the tasks of both, grouped or filtered the way you chose.
+Check that Today groups open tasks by project or shows only the open tasks that match your filter.
 
 ## Related
 

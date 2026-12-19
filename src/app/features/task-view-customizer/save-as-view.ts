@@ -9,7 +9,11 @@ import { DEFAULT_PANEL_CFG } from '../boards/boards.const';
 import { criteriaToPanelFields, withPanelSortKey } from '../boards/boards.util';
 import { TODAY_TAG } from '../tag/tag.const';
 import { WorkContextType } from '../work-context/work-context.model';
-import { filterToCriteria, SORT_OPTION_TO_KEY } from './filter-to-criteria';
+import {
+  filterToCriteria,
+  ProjectFolderFilter,
+  SORT_OPTION_TO_KEY,
+} from './filter-to-criteria';
 import {
   FILTER_OPTION_TYPE,
   FilterOption,
@@ -56,6 +60,7 @@ export const buildViewFromList = (opts: {
   groupType: GROUP_OPTION_TYPE | null;
   /** In sidebar order, without Today. */
   tags: readonly { id: string; title: string }[];
+  folders?: readonly ProjectFolderFilter[];
   projects: readonly { id: string; title: string }[];
   /** The translated title of the last section of a tag-grouped view. */
   otherSectionTitle: string;
@@ -66,10 +71,7 @@ export const buildViewFromList = (opts: {
   const hints: string[] = [];
   const isToday = list.type === WorkContextType.TAG && list.id === TODAY_TAG.id;
   const isTagList = list.type === WorkContextType.TAG && !isToday;
-  const criteria = filterToCriteria(opts.filter, {
-    tags: opts.tags,
-    projects: opts.projects,
-  });
+  const criteria = filterToCriteria(opts.filter, opts);
   const isFiltered = !!criteria && !criteria.isNoMatch;
   // "Today" names a day's list, not what a saved view shows.
   const title = isToday ? (isFiltered ? (opts.filterTitle ?? '') : '') : list.title;
@@ -228,6 +230,7 @@ export const getFilterTitle = (
   filter: FilterOption,
   lookups: {
     tags: readonly { id: string; title: string }[];
+    folders?: readonly ProjectFolderFilter[];
     projects: readonly { id: string; title: string }[];
   },
   translate: (key: string) => string,
@@ -246,6 +249,9 @@ export const getFilterTitle = (
       .join(', ');
   if (filter.type === FILTER_OPTION_TYPE.tag && criteria.includedTagIds?.length) {
     return titles(criteria.includedTagIds, lookups.tags);
+  }
+  if (filter.type === FILTER_OPTION_TYPE.folder) {
+    return lookups.folders?.find((folder) => folder.id === filter.preset)?.path ?? '';
   }
   if (filter.type === FILTER_OPTION_TYPE.project) {
     return titles(criteria.projectIds, lookups.projects);
