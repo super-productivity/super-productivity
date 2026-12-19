@@ -268,6 +268,15 @@ export const isHandledError = (err: unknown): boolean => {
 const GITHUB_NEW_ISSUE_URL =
   'https://github.com/super-productivity/super-productivity/issues/new';
 
+const getGithubEnvironmentVersion = (): string =>
+  `SP${getAppVersionStr()} (${IS_ELECTRON ? 'Electron' : 'Browser'})`;
+
+export const getGithubBugReportUrl = (): string => {
+  const params = new URLSearchParams({ template: 'bug_report.yml' });
+  params.set('environment-version', getGithubEnvironmentVersion());
+  return `${GITHUB_NEW_ISSUE_URL}?${params.toString()}`;
+};
+
 export const getGithubErrorUrl = (
   title: string,
   stackTrace?: string,
@@ -277,86 +286,35 @@ export const getGithubErrorUrl = (
   const params = new URLSearchParams({
     template: 'internal_error_report.yml',
     title: '💥 ' + title,
-    'environment-version': `SP${getAppVersionStr()} (${IS_ELECTRON ? 'Electron' : 'Browser'})`,
-    'console-output': getGithubIssueErrorMarkdown(
-      stackTrace,
-      origErr,
-      isHideActionsBeforeError,
-    ),
   });
+  params.set('environment-version', getGithubEnvironmentVersion());
+  params.set(
+    'console-output',
+    getGithubIssueConsoleOutput(stackTrace, origErr, isHideActionsBeforeError),
+  );
   return `${GITHUB_NEW_ISSUE_URL}?${params.toString()}`;
 };
 
-const getGithubIssueErrorMarkdown = (
+const getGithubIssueConsoleOutput = (
   stacktrace?: string,
   origErr?: Error | unknown,
   isHideActionsBeforeError = false,
 ): string => {
-  const code = '```';
-  let txt = `### Steps to Reproduce
-<!-- !!! Please provide an unambiguous set of steps to reproduce this bug! !!! -->
-1.
-2.
-3.
+  const additionalLog =
+    typeof origErr === 'object' && origErr && 'additionalLog' in origErr
+      ? String(origErr.additionalLog)
+      : undefined;
+  const actionLog = isHideActionsBeforeError
+    ? undefined
+    : getBeforeLastErrorActionLog().join('\n');
 
-### Additional Console Output
-<!-- Is there any output if you press Ctrl+Shift+i (Cmd+Alt+i for mac) in the console tab? If so please post it here. -->
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-### URL
-${window.location.href}
-
-${typeof origErr === 'object' && origErr && 'additionalLog' in origErr ? `### AL\n${origErr.additionalLog}` : ''}
-
-### Meta Info
-${getSimpleMeta()}
-`;
-
-  if (stacktrace) {
-    txt += `
-
-### Stacktrace
-${code}
-${stacktrace}
-${code}
-`;
-  }
-
-  if (!isHideActionsBeforeError) {
-    txt += `
-
-### Actions Before Error
-${code}
-${getBeforeLastErrorActionLog().join(' \n')}
-${code}`;
-  }
-
-  return txt;
+  return [
+    `URL: ${window.location.href}`,
+    getSimpleMeta(),
+    additionalLog,
+    stacktrace,
+    actionLog,
+  ]
+    .filter((line): line is string => !!line)
+    .join('\n');
 };

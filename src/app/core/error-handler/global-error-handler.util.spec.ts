@@ -1,5 +1,6 @@
 import {
   _cleanHtml,
+  getGithubBugReportUrl,
   getGithubErrorUrl,
   getSimpleMeta,
   logAdvancedStacktrace,
@@ -23,9 +24,33 @@ describe('global-error-handler.util', () => {
     it('should include stacktrace in console-output form field when provided', () => {
       const url = getGithubErrorUrl('Error', 'at function1\nat function2');
       const params = new URL(url).searchParams;
-      expect(params.get('console-output')).toContain('function1');
+      const consoleOutput = params.get('console-output')!;
+      expect(consoleOutput).toContain('URL:');
+      expect(consoleOutput).toContain('META:');
+      expect(consoleOutput).toContain('at function1\nat function2');
+      expect(consoleOutput).not.toMatch(/###|<!--|```/);
       expect(params.get('environment-version')).toContain('SP');
       expect(params.has('body')).toBe(false);
+    });
+
+    it('should include the version in the bug report form field', () => {
+      const params = new URL(getGithubBugReportUrl()).searchParams;
+
+      expect(params.get('template')).toBe('bug_report.yml');
+      expect(params.get('environment-version')).toContain('SP');
+    });
+
+    it('should include additional error logs in plain text', () => {
+      const url = getGithubErrorUrl(
+        'Error',
+        undefined,
+        { additionalLog: 'additional diagnostic text' },
+        true,
+      );
+      const consoleOutput = new URL(url).searchParams.get('console-output')!;
+
+      expect(consoleOutput).toContain('additional diagnostic text');
+      expect(consoleOutput).not.toMatch(/###|<!--|```/);
     });
 
     it('should use internal error report template', () => {
