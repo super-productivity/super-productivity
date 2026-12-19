@@ -165,6 +165,30 @@ describe('ScheduleWeekDragService', () => {
         }),
       );
     });
+
+    it('should plan for the column day when shift-dropping over a timed block', () => {
+      const sourceEl = createScheduleEventElement('source', SVEType.ScheduledTask);
+      const targetEl = createScheduleEventElement('target', SVEType.ScheduledTask);
+      const colEl = document.createElement('div');
+      colEl.classList.add('col');
+      colEl.setAttribute('data-day', '2026-03-24');
+      spyOn(document, 'elementsFromPoint').and.returnValue([targetEl, colEl]);
+
+      service.setShiftMode(true);
+      service.handleDragReleased(
+        createReleaseEvent(createTaskEvent({ id: 'source' }), sourceEl),
+      );
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: PlannerActions.planTaskForDay.type,
+          day: '2026-03-24',
+        }),
+      );
+      expect(dispatchSpy).not.toHaveBeenCalledWith(
+        jasmine.objectContaining({ type: PlannerActions.moveBeforeTask.type }),
+      );
+    });
   });
 
   describe('tray drops', () => {

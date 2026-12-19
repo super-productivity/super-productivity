@@ -257,8 +257,11 @@ export class ScheduleWeekDragService {
     const targetTaskId = scheduleEventTarget
       ? scheduleEventTarget.id.replace(T_ID_PREFIX, '')
       : '';
+    // A timed block has no day to move before it (moveBeforeTask would clear the
+    // dragged task's time and give it no day), so only untimed blocks count.
     const canMoveBefore =
       !!scheduleEventTarget &&
+      isReorderTarget(scheduleEventTarget) &&
       sourceTaskId.length > 0 &&
       targetTaskId.length > 0 &&
       sourceTaskId !== targetTaskId;
@@ -567,13 +570,7 @@ export class ScheduleWeekDragService {
     } else {
       this._dragPreviewContext.set(null);
       // Extract task ID from hovered schedule event element
-      const isTaskElement =
-        targetEl.classList.contains(SVEType.Task) ||
-        targetEl.classList.contains(SVEType.SplitTask) ||
-        targetEl.classList.contains(SVEType.SplitTaskPlannedForDay) ||
-        targetEl.classList.contains(SVEType.TaskPlannedForDay);
-
-      if (isTaskElement && targetEl.id.startsWith(T_ID_PREFIX)) {
+      if (isReorderTarget(targetEl) && targetEl.id.startsWith(T_ID_PREFIX)) {
         const taskId = targetEl.id.replace(T_ID_PREFIX, '');
         this._dragOverTaskId.set(taskId);
         this._dragPreviewContext.set({ kind: 'shift-task', taskId });
@@ -588,13 +585,7 @@ export class ScheduleWeekDragService {
     }
     if (prevEl !== targetEl) {
       this._prevDragOverEl = targetEl;
-      if (
-        targetEl.classList.contains(SVEType.Task) ||
-        targetEl.classList.contains(SVEType.SplitTask) ||
-        targetEl.classList.contains(SVEType.SplitTaskPlannedForDay) ||
-        targetEl.classList.contains(SVEType.TaskPlannedForDay) ||
-        targetEl.classList.contains('col')
-      ) {
+      if (isReorderTarget(targetEl) || targetEl.classList.contains('col')) {
         targetEl.classList.add(DRAG_OVER_CLASS);
       }
     }
@@ -995,6 +986,13 @@ export class ScheduleWeekDragService {
     }
   }
 }
+
+// The schedule events a Shift drop can move a task before: tasks without a time.
+const isReorderTarget = (el: HTMLElement): boolean =>
+  el.classList.contains(SVEType.Task) ||
+  el.classList.contains(SVEType.SplitTask) ||
+  el.classList.contains(SVEType.SplitTaskPlannedForDay) ||
+  el.classList.contains(SVEType.TaskPlannedForDay);
 
 /**
  * Length of what a drop moves. A calendar event crossing midnight is rendered as
