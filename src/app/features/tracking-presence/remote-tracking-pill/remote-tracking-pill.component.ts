@@ -6,6 +6,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { T } from '../../../t.const';
 import { TrackingPresenceService } from '../tracking-presence.service';
 import { selectTaskEntities } from '../../tasks/store/task.selectors';
+import { TaskService } from '../../tasks/task.service';
 import { fadeAnimation } from '../../../ui/animations/fade.ani';
 import { ShortTimePipe } from '../../../ui/pipes/short-time.pipe';
 
@@ -42,6 +43,18 @@ import { ShortTimePipe } from '../../../ui/pipes/short-time.pipe';
             }
           </div>
         </div>
+        @if (canContinueHere()) {
+          <button
+            type="button"
+            class="continue-btn"
+            (click)="continueHere()"
+            [attr.aria-label]="T.F.TRACKING_PRESENCE.D.CONTINUE_HERE | translate"
+            matTooltip="{{ T.F.TRACKING_PRESENCE.D.CONTINUE_HERE | translate }}"
+            matTooltipPosition="below"
+          >
+            <mat-icon>play_arrow</mat-icon>
+          </button>
+        }
         @if (v.showStop) {
           <button
             type="button"
@@ -127,6 +140,7 @@ import { ShortTimePipe } from '../../../ui/pipes/short-time.pipe';
         text-overflow: ellipsis;
       }
 
+      .continue-btn,
       .stop-btn {
         appearance: none;
         border: none;
@@ -150,12 +164,18 @@ export class RemoteTrackingPillComponent {
 
   private _presenceService = inject(TrackingPresenceService);
   private _store = inject(Store);
+  private _taskService = inject(TaskService);
   private _translateService = inject(TranslateService);
 
   private _taskEntities = this._store.selectSignal(selectTaskEntities);
 
   /** Shared view-model — staleness/label/Stop rules live in the service. */
   readonly view = this._presenceService.remoteSessionView;
+
+  readonly canContinueHere = computed(() => {
+    const taskId = this.view()?.session.payload.taskId;
+    return !!(taskId && this._taskEntities()?.[taskId]);
+  });
 
   readonly taskTitle = computed(() => {
     const taskId = this.view()?.session.payload.taskId;
@@ -169,6 +189,14 @@ export class RemoteTrackingPillComponent {
       this._translateService.instant(T.F.TRACKING_PRESENCE.CHIP.FALLBACK_TASK)
     );
   });
+
+  continueHere(): void {
+    const taskId = this.view()?.session.payload.taskId;
+    if (!taskId || !this._taskEntities()?.[taskId]) {
+      return;
+    }
+    this._taskService.setCurrentId(taskId);
+  }
 
   stopRemote(): void {
     this._presenceService.requestRemoteStop();
