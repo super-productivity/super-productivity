@@ -29,6 +29,7 @@ import { first } from 'rxjs/operators';
 import { getTimeLeftForTask } from '../../../util/get-time-left-for-task';
 import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
 import { DateService } from '../../../core/date/date.service';
+import { getPointerPosition } from '../../../util/get-pointer-position';
 
 interface PointerPosition {
   x: number;
@@ -181,6 +182,13 @@ export class ScheduleWeekDragService {
       cloneEl.remove();
       this._dragCloneEl = null;
     }
+
+    // The drag's first move event comes only with the next pointer move. Until
+    // then the hidden block would leave a gap: show its preview right away.
+    const pointer = getPointerPosition(ev.event);
+    if (pointer) {
+      this._handlePointerMove(pointer);
+    }
   }
 
   handleDragMoved(ev: CdkDragMove<ScheduleEvent>): void {
@@ -191,10 +199,13 @@ export class ScheduleWeekDragService {
     // Disable pointer events on the dragged element so elementFromPoint
     // can detect what's underneath it, not the drag preview itself.
     ev.source.element.nativeElement.style.pointerEvents = 'none';
-    const pointer: PointerPosition = {
+    this._handlePointerMove({
       x: ev.pointerPosition.x,
       y: ev.pointerPosition.y,
-    };
+    });
+  }
+
+  private _handlePointerMove(pointer: PointerPosition): void {
     const targetEl = this._updatePointerCaches(pointer);
     if (!targetEl) {
       return;

@@ -196,7 +196,8 @@ describe('ScheduleWeekDragService', () => {
         },
       }) as ScheduleEvent;
 
-    // drags to the pointer and returns the release
+    // drags to the pointer and returns the release. The drag starts 4h further
+    // down in the column, so the move has to replace the start's preview.
     const dragTo = (
       event: ScheduleEvent,
       elementsAtPoint: HTMLElement[],
@@ -207,8 +208,15 @@ describe('ScheduleWeekDragService', () => {
         element: { nativeElement: document.createElement('div') },
         reset: jasmine.createSpy('reset'),
       };
-      spyOn(document, 'elementsFromPoint').and.returnValue(elementsAtPoint);
-      service.handleDragStarted({ source } as unknown as CdkDragStart<ScheduleEvent>);
+      const fourHoursPx = 4 * FH;
+      const start = { x: pointer.x, y: pointer.y + fourHoursPx };
+      spyOn(document, 'elementsFromPoint').and.callFake((_x: number, y: number) =>
+        y === start.y ? [col] : elementsAtPoint,
+      );
+      service.handleDragStarted({
+        source,
+        event: new MouseEvent('mousemove', { clientX: start.x, clientY: start.y }),
+      } as unknown as CdkDragStart<ScheduleEvent>);
       service.handleDragMoved({
         source,
         pointerPosition: pointer,
@@ -360,6 +368,41 @@ describe('ScheduleWeekDragService', () => {
       });
     });
 
+    it('shows the preview where a drag starts, before the pointer moves on', () => {
+      const dueWithTime = new Date(2026, 0, 5, 10, 0).getTime();
+      const source = {
+        data: createTaskEvent({ id: 'timed', dueWithTime }),
+        element: { nativeElement: document.createElement('div') },
+      };
+      spyOn(document, 'elementsFromPoint').and.returnValue([col]);
+
+      service.handleDragStarted({
+        source,
+        event: new MouseEvent('mousemove', { clientX: 50, clientY: 126 }),
+      } as unknown as CdkDragStart<ScheduleEvent>);
+
+      // 30min block centred on the pointer: its top edge is 3 rows above y=126
+      expect(source.element.nativeElement.style.opacity).toBe('0');
+      expect(service.dragPreviewStyle()).toBe(
+        'grid-row: 124 / span 6; grid-column: 2 / span 1',
+      );
+      expect(service.dragPreviewContext()).toEqual({
+        kind: 'time',
+        timestamp: new Date(2026, 0, 5, 10, 15).getTime(),
+      });
+
+      // the first move event at the same pointer leaves the preview where it is
+      const startStyle = service.dragPreviewStyle();
+      const startContext = service.dragPreviewContext();
+      service.handleDragMoved({
+        source,
+        pointerPosition: { x: 50, y: 126 },
+      } as unknown as CdkDragMove<ScheduleEvent>);
+
+      expect(service.dragPreviewStyle()).toBe(startStyle);
+      expect(service.dragPreviewContext()).toEqual(startContext);
+    });
+
     it('schedules a chip at the time it is dropped on', () => {
       // 1h chip centred on the pointer: its top edge is 6 rows above y=126, at 10:00
       dragTo(createTrayChipEvent({}), [col], { x: 50, y: 126 })();
@@ -444,6 +487,7 @@ describe('ScheduleWeekDragService', () => {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
         },
+        event: new MouseEvent('mousemove', { clientX: 125, clientY: 120 }),
       } as unknown as any);
       service.handleDragMoved({
         source: {
@@ -471,6 +515,7 @@ describe('ScheduleWeekDragService', () => {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
         },
+        event: new MouseEvent('mousemove', { clientX: 125, clientY: 120 }),
       } as unknown as any);
       service.handleDragMoved({
         source: {
@@ -494,6 +539,7 @@ describe('ScheduleWeekDragService', () => {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
         },
+        event: new MouseEvent('mousemove', { clientX: 125, clientY: 120 }),
       } as unknown as any);
       service.handleDragMoved({
         source: {
@@ -522,6 +568,7 @@ describe('ScheduleWeekDragService', () => {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
         },
+        event: new MouseEvent('mousemove', { clientX: 125, clientY: 120 }),
       } as unknown as any);
       service.handleDragMoved({
         source: {
@@ -565,6 +612,7 @@ describe('ScheduleWeekDragService', () => {
           data: event,
           element: { nativeElement: sourceEl },
         },
+        event: new MouseEvent('mousemove', { clientX: 125, clientY: 120 }),
       } as unknown as any);
       service.handleDragMoved({
         source: {
