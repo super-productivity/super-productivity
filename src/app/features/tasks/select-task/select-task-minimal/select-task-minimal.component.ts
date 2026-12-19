@@ -9,6 +9,7 @@ import {
   OnDestroy,
   OnInit,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import {
@@ -34,6 +35,11 @@ import {
   selectStartableTasksActiveContextFirst,
   selectTrackableTasksActiveContextFirst,
 } from '../../../work-context/store/work-context.selectors';
+import { MentionConfig, MentionModule } from '../../../../ui/mentions';
+import { MentionConfigService } from '../../mention-config.service';
+
+// Its caller, the schedule, sets the time, so only tags and projects are offered.
+const MENTION_TRIGGERS: ReadonlySet<string | undefined> = new Set(['#', '+']);
 
 @Component({
   selector: 'select-task-minimal',
@@ -45,6 +51,7 @@ import {
     MatOption,
     AsyncPipe,
     ReactiveFormsModule,
+    MentionModule,
   ],
   providers: [
     {
@@ -88,6 +95,23 @@ export class SelectTaskMinimalComponent
   readonly autocompleteTrigger = viewChild(MatAutocompleteTrigger);
 
   private _isAutocompleteOpen = false;
+
+  // Set from MentionDirective's (listShownChange), which emits synchronously
+  // inside its keydown listener, so before onKeyDown runs. While it is shown,
+  // the task list stays empty, so Enter can't pick an existing task instead.
+  readonly isMentionListShown = signal(false);
+  // Whether the list was shown when the current key arrived. A key that picks a
+  // suggestion or closes the list hides it before onKeyDown runs.
+  private _wasMentionListShown = false;
+
+  readonly mentionCfg$: Observable<MentionConfig> = inject(
+    MentionConfigService,
+  ).mentionConfig$.pipe(
+    map((cfg) => ({
+      ...cfg,
+      mentions: cfg.mentions?.filter((m) => MENTION_TRIGGERS.has(m.triggerChar)),
+    })),
+  );
 
   ngOnInit(): void {
     // Use the same task selection logic as the original SelectTaskComponent
@@ -200,7 +224,26 @@ export class SelectTaskMinimalComponent
     this.blurred.emit();
   }
 
+  onMentionListShownChange(isShown: boolean): void {
+    this.isMentionListShown.set(isShown);
+    if (isShown) {
+      this._wasMentionListShown = true;
+    }
+  }
+
   onKeyDown(event: KeyboardEvent): void {
+    // MentionDirective's host listener runs first and stops the propagation of
+    // a key the suggestion list used (Enter picks, Escape closes the list); it
+    // must not also create the task or close the editor. defaultPrevented
+    // can't tell: the autocomplete prevents every Escape. The directive also
+    // stops keys such as Escape while it searches with no list shown (#zzz with
+    // no matching tag); those still act on the editor.
+    const isUsedByMentionList = event.cancelBubble && this._wasMentionListShown;
+    this._wasMentionListShown = this.isMentionListShown();
+    if (isUsedByMentionList) {
+      return;
+    }
+
     if (event.key === 'Enter' && this._isAutocompleteOpen) {
       event.preventDefault();
       const trigger = this.autocompleteTrigger();
