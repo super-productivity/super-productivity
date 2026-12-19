@@ -110,3 +110,37 @@ test('drops lines about Linux desktop environments', () => {
 
   assert.equal(buildMsStoreReleaseNotes(markdown), '• The app starts faster.');
 });
+
+test('drops the whole section when its heading names only other platforms', () => {
+  const markdown = [
+    '### Tasks',
+    '',
+    '- Restore an archived task.',
+    '',
+    '### Android widgets',
+    '',
+    '- Choose a project for each widget.',
+    '',
+    '### iOS & Android',
+    '',
+    '- Larger touch targets.',
+    '',
+    '### Import',
+    '',
+    '- Start an import from the first tip.',
+  ].join('\n');
+
+  assert.equal(
+    buildMsStoreReleaseNotes(markdown),
+    'Tasks\n\n• Restore an archived task.\n\nImport\n\n• Start an import from the first tip.',
+  );
+});
+
+test('keeps a mixed heading with its bullets that name no other platform', () => {
+  const markdown = '### Sync and Android\n\n- Sync keeps both changes.\n- On Android, x.';
+
+  assert.equal(
+    buildMsStoreReleaseNotes(markdown),
+    'Sync and Android\n\n• Sync keeps both changes.',
+  );
+});

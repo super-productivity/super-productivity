@@ -41,23 +41,28 @@ const isHeading = (line) => /^\s*#{1,6}\s/.test(line);
 const isPlainHeading = (lines, i) =>
   !lines[i].startsWith('• ') && (i === 0 || lines[i - 1].trim() === '');
 
-// Drops the "Contributors" section: GitHub handles mean nothing in the Store.
-const dropContributors = (lines) => {
-  let inContributors = false;
-  return lines.filter((line) => {
-    if (isHeading(line)) {
-      inContributors = /contributors/i.test(line);
-    }
-    return !inContributors;
-  });
-};
-
 const mentionsOnlyOtherPlatforms = (line) =>
   !/\bwindows\b/i.test(line) && NON_WINDOWS_PATTERNS.some((re) => re.test(line));
 
-// Drops lines that only concern other platforms, then the headings they emptied.
-const dropNonWindowsLines = (lines) =>
-  dropEmptyHeadings(lines.filter((line) => !mentionsOnlyOtherPlatforms(line)));
+// GitHub handles mean nothing in the Store. A mixed heading such as "Sync and
+// Android" is kept, because its other bullets still concern Windows users.
+const isUnwantedHeading = (line) =>
+  /contributors/i.test(line) ||
+  line.split(/,|&|\band\b/i).every(mentionsOnlyOtherPlatforms);
+
+// Drops unwanted sections whole (their bullets would otherwise end up under the
+// previous heading), other-platform lines, then the headings they emptied.
+const dropIrrelevantLines = (lines) => {
+  let inUnwantedSection = false;
+  const kept = lines.filter((line) => {
+    if (isHeading(line)) {
+      inUnwantedSection = isUnwantedHeading(line);
+      return !inUnwantedSection;
+    }
+    return !inUnwantedSection && !mentionsOnlyOtherPlatforms(line);
+  });
+  return dropEmptyHeadings(kept);
+};
 
 // Keeps whole lines while they fit, then drops a heading the cut left bare; a
 // lone over-long first line is hard-cut. Counts UTF-16 units (.length) because
@@ -91,7 +96,7 @@ const buildMsStoreReleaseNotes = (markdown) => {
   // GitHub returns release bodies with CRLF; "\r" lines would defeat the
   // blank-line collapsing in toPlainText.
   const normalized = stripEmoji(markdown.replace(/\r\n?/g, '\n'));
-  const lines = dropNonWindowsLines(dropContributors(normalized.split('\n')));
+  const lines = dropIrrelevantLines(normalized.split('\n'));
   // Backticks render literally in the plain-text Store field.
   return fitWholeLines(toPlainText(lines.join('\n')).replace(/`/g, ''));
 };
