@@ -69,6 +69,7 @@ test.describe('Nested subtask editing', () => {
 
     // The combo does nothing while the title is being edited.
     await sub('B').locator('task-title').click();
+    await expect(sub('B').locator('task-title textarea')).toBeFocused();
     await page.keyboard.press(INDENT);
     await page.keyboard.press('Escape');
     await expect(nestedIn('A')).toHaveCount(0);
@@ -85,6 +86,7 @@ test.describe('Nested subtask editing', () => {
     // C's row above is now A (B sits inside A), so C joins A's group.
     await pressOn(sub('C'), INDENT);
     await expect(titlesIn(nestedIn('A'), p)).toHaveText([end('B'), end('C')]);
+    await expect(sub('C')).toBeFocused();
 
     // A task with nested children, or a nested one, can't go deeper.
     await pressOn(sub('A'), INDENT);
@@ -94,6 +96,11 @@ test.describe('Nested subtask editing', () => {
 
     await pressOn(sub('B'), OUTDENT);
     await expect(titlesIn(nestedIn('A'), p)).toHaveText([end('C')]);
+    // The old row is gone by now and must not have kept the focus.
+    await expect(page.locator(`task#${await sub('B').getAttribute('id')}`)).toHaveCount(
+      1,
+    );
+    await expect(sub('B')).toBeFocused();
 
     await flushPendingWrites(page);
     await page.reload();
@@ -169,10 +176,12 @@ test.describe('Nested subtask editing', () => {
 
     await clickMenuItem(page, sub('Y'), 'Nest under the task above');
     await expect(titlesIn(taskPage.getSubTasks(sub('M')), p)).toHaveText([end('Y')]);
+    await expect(sub('Y')).toBeFocused();
 
     await clickMenuItem(page, sub('Y'), 'Move out of the nested group');
     await expect(taskPage.getSubTasks(sub('M'))).toHaveCount(0);
     await expect(titlesIn(page, p)).toHaveText([end('Parent'), end('M'), end('Y')]);
+    await expect(sub('Y')).toBeFocused();
   });
 
   test('moves rows up and down in the displayed order', async ({

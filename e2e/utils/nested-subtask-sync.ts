@@ -103,6 +103,8 @@ export const addFamily = async (
 /** Nests the row under the level-2 row displayed above it. */
 export const indent = async (client: Client, title: string): Promise<void> => {
   const row = rowOf(client, title);
+  // count() doesn't wait, and a just-added row isn't matched while it animates in.
+  await row.waitFor();
   const before = await row.locator('xpath=ancestor::task').count();
   await row.focus();
   await row.press(INDENT);

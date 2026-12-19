@@ -83,6 +83,45 @@ test.describe('Actions on a family with nested subtasks', () => {
     expect(timeR).toBe(timeM + timeG + timeX);
   });
 
+  test('shows the sub-subtasks time on a middle task without its own', async ({
+    page,
+    workViewPage: workView,
+    testPrefix: p,
+  }) => {
+    const client = { page, workView };
+    await workView.waitForTaskList();
+    await addFamily(client, `R-${p}`, [`M-${p}`, `G-${p} 20m/1h`]);
+    const time = ownTime(rowOf(client, `M-${p}`));
+    await expect(time).toBeHidden();
+
+    await indent(client, `G-${p}`);
+    await expect(time).toBeVisible();
+    await expect(time).toContainText('20m');
+  });
+
+  test('adds a subtask from a tracked sub-subtask shown under its collapsed family', async ({
+    page,
+    workViewPage: workView,
+    testPrefix: p,
+  }) => {
+    const client = { page, workView };
+    await workView.waitForTaskList();
+    await addFamily(client, `R-${p}`, [`M-${p}`, `G-${p}`]);
+    await indent(client, `G-${p}`);
+    await rowOf(client, `G-${p}`).press('y');
+    await expect(rowOf(client, `G-${p}`)).toHaveClass(/isCurrent/);
+    await rowOf(client, `R-${p}`).locator('.toggle-sub-tasks-btn').first().click();
+    // A collapsed family keeps showing the tracked task, without its middle task.
+    await expectOutline(client, p, ['R', '  G']);
+
+    await rowOf(client, `G-${p}`).press('a');
+    const input = page.locator('.e2e-add-subtask-input');
+    await expect(input).toBeFocused();
+    await input.fill(`N-${p}`);
+    await input.press('Enter');
+    await expectOutline(client, p, ['R', '  M', '    G', '  N']);
+  });
+
   test('keeps the sub-subtasks when the middle task is deleted, and undo nests them again', async ({
     page,
     workViewPage: workView,
@@ -97,7 +136,11 @@ test.describe('Actions on a family with nested subtasks', () => {
     await deleteRow(client, `M-${p}`);
     await expectOutline(client, p, ['R', '  G', '  X']);
 
-    await page.locator('snack-custom button', { hasText: 'Undo' }).click();
+    // Clicking before the snack starts to scale in misses the button: it moves
+    // between mouse down and up. Once that runs, click() waits for it to end.
+    const undo = page.locator('snack-custom button', { hasText: 'Undo' });
+    await page.locator('.mat-snack-bar-container-enter', { has: undo }).waitFor();
+    await undo.click();
     await expectOutline(client, p, ['R', '  M', '    G', '  X']);
   });
 
@@ -176,6 +219,46 @@ test.describe('Actions on a family with nested subtasks', () => {
     await scheduleToday(page, rowOf(client, `M-${p}`));
     await openToday();
     await expectOutline(client, p, ['M', '  G']);
+
+    // Once M is done, G stays open work of its own instead of sitting under Done.
+    await rowOf(client, `M-${p}`).focus();
+    await rowOf(client, `M-${p}`).press('d');
+    const openList = page.locator('task-list.tour-undoneList');
+    await expect(openList.locator('task')).toHaveCount(1);
+    await expect(openList.locator('task')).toContainText(`G-${p}`);
+    await expect(openList.locator('task')).toBeVisible();
+  });
+
+  test('moving a sub-subtask past its group on Today keeps the order of its family', async ({
+    page,
+    workViewPage: workView,
+    testPrefix: p,
+  }) => {
+    const client = { page, workView };
+    await openInbox(client);
+    await addFamily(client, `R-${p}`, [`A-${p}`, `M-${p}`, `G-${p}`]);
+    await indent(client, `G-${p}`);
+    await workView.addTask(`S-${p}`);
+    for (const name of ['M', 'G', 'S']) {
+      await scheduleToday(page, rowOf(client, `${name}-${p}`));
+    }
+    await page.goto('/#/tag/TODAY/tasks');
+    await page.waitForURL(/TODAY/);
+    await expectOutline(client, p, ['M', '  G', 'S']);
+    const rowTitles = page.locator('task-list.tour-undoneList task task-title');
+    const inOrder = (...names: string[]): string[] => names.map((n) => `${n}-${p}`);
+    await expect(rowTitles).toContainText(inOrder('M', 'G', 'S'));
+
+    // M shows on its own here, so it moves past S, not among its siblings in R.
+    await rowOf(client, `G-${p}`).press('Control+Shift+ArrowDown');
+    await expect(rowTitles).toContainText(inOrder('S', 'M', 'G'));
+    await rowOf(client, `G-${p}`).press('Control+Shift+ArrowUp');
+    await expect(rowTitles).toContainText(inOrder('M', 'G', 'S'));
+
+    await openInbox(client);
+    await expect(rowOf(client, `R-${p}`).locator('task task-title')).toContainText(
+      inOrder('A', 'M', 'G'),
+    );
   });
 
   test('hiding done subtasks keeps a done middle task with an open sub-subtask', async ({
@@ -197,5 +280,22 @@ test.describe('Actions on a family with nested subtasks', () => {
 
     await rowOf(client, `G-${p}`).press('d');
     await expectOutline(client, p, ['R', '  X']);
+  });
+
+  test('collapses a family in one step when only a sub-subtask is done', async ({
+    page,
+    workViewPage: workView,
+    testPrefix: p,
+  }) => {
+    const client = { page, workView };
+    await workView.waitForTaskList();
+    await addFamily(client, `R-${p}`, [`M-${p}`, `G-${p}`, `X-${p}`]);
+    await indent(client, `G-${p}`);
+    await rowOf(client, `G-${p}`).press('d');
+    await expect(rowOf(client, `G-${p}`)).toHaveClass(/isDone/);
+
+    // Hiding done rows of R would hide none: G is hidden by M's own button.
+    await rowOf(client, `R-${p}`).locator('.toggle-sub-tasks-btn').first().click();
+    await expectOutline(client, p, ['R']);
   });
 });
