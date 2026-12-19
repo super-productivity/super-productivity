@@ -48,7 +48,7 @@ const mentionsOnlyOtherPlatforms = (line) =>
 // Android" is kept, because its other bullets still concern Windows users.
 const isUnwantedHeading = (line) =>
   /contributors/i.test(line) ||
-  line.split(/,|&|\band\b/i).every(mentionsOnlyOtherPlatforms);
+  line.split(/,\s*and\b|,|&|\band\b/i).every(mentionsOnlyOtherPlatforms);
 
 // Drops unwanted sections whole (their bullets would otherwise end up under the
 // previous heading), other-platform lines, then the headings they emptied.

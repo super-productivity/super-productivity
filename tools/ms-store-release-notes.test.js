@@ -144,3 +144,10 @@ test('keeps a mixed heading with its bullets that name no other platform', () =>
     'Sync and Android\n\n• Sync keeps both changes.',
   );
 });
+
+test('drops a section for a comma-and list of other platforms', () => {
+  const markdown =
+    '### Android, iOS, and Linux\n\n- Larger touch targets.\n\n### Fixes\n\n- Faster start.';
+
+  assert.equal(buildMsStoreReleaseNotes(markdown), 'Fixes\n\n• Faster start.');
+});
