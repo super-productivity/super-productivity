@@ -345,6 +345,10 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
      device re-sends the plan's `dueDay` from state when no remote op writes it
      (`survivingLocalFields`). Before, the opaque plan dropped the whole group,
      so only the planning device kept the due day.
+     #12609 (2026-12-19): when a remote op does write it, e.g. because both
+     devices track the same unplanned task, only the plan is dropped. The edits
+     beside it that survived the winner still re-send; before, a rename stayed
+     on the losing device.
 7. **Time on a remote win:** ~~local-win direction only, for now.~~ Replaced
    on 2026-10-01 ([#10393](https://github.com/super-productivity/super-productivity/issues/10393#issuecomment-5936659621)):
    a pending time delta survives a remote win whose winner writes no time

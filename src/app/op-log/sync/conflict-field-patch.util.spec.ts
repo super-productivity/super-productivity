@@ -872,6 +872,22 @@ describe('conflict-field-patch.util', () => {
           ),
         ).toBeUndefined();
       });
+
+      it('re-sends only the surviving edit when the remote side also plans the task (#12609)', () => {
+        const remotePlan = op({
+          id: 'r',
+          actionType: '[Task Shared] planTasksForToday' as ActionType,
+          entityIds: ['task-1'],
+          payload: { taskIds: ['task-1'], today: '2026-11-20' },
+        });
+        expect(
+          survivingLocalFields(
+            conflictOf([edit({ title: 'mine' }, { id: 'l' }), plan], [remotePlan]),
+            { id: 'task-1', title: 'mine', dueDay: '2026-11-20' },
+            'task',
+          ),
+        ).toEqual({ title: 'mine' });
+      });
     });
 
     it('leaves a delete winner to the whole-entity path', () => {
