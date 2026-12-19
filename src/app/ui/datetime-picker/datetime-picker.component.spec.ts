@@ -81,6 +81,68 @@ describe('DateTimePickerComponent', () => {
     });
   });
 
+  it('should attach one ISO week number per calendar row and remove them when disabled', fakeAsync(() => {
+    globalConfigServiceMock.localization.set({
+      weekNumberSystem: 'iso',
+      firstDayOfWeek: 1,
+    });
+    // August 2026: the 1st is a Saturday, so the first row starts Mon Jul 27
+    // which is ISO week 31 of 2026.
+    fixture.componentRef.setInput('selectedDate', new Date(2026, 7, 4));
+    fixture.detectChanges();
+    tick();
+
+    const rows = Array.from(
+      fixture.nativeElement.querySelectorAll('.mat-calendar-body tr[role="row"]'),
+    ) as HTMLElement[];
+    expect(rows.length).toBeGreaterThan(0);
+    const numbers = rows.map((row) =>
+      row.querySelector(':scope > .wk-cell')?.textContent?.trim(),
+    );
+    expect(numbers[0]).toBe('31');
+    const rowCells = (row: HTMLElement): number =>
+      row.querySelectorAll(':scope > .wk-cell').length;
+    // every row has exactly one cell, and weeks increase by one per row
+    numbers.forEach((num, i) => {
+      expect(rowCells(rows[i])).toBe(1);
+      if (i > 0) expect(Number(num)).toBe(Number(numbers[i - 1]) + 1);
+    });
+    expect(
+      fixture.nativeElement.querySelector('.mat-calendar-table-header .wk-cell')
+        ?.textContent,
+    ).toBeTruthy();
+
+    // month change reuses rows: count stays consistent, no duplicates
+    fixture.componentRef.setInput('selectedDate', new Date(2026, 1, 10));
+    fixture.detectChanges();
+    tick();
+    const febRows = Array.from(
+      fixture.nativeElement.querySelectorAll('.mat-calendar-body tr[role="row"]'),
+    ) as HTMLElement[];
+    febRows.forEach((row) => expect(rowCells(row)).toBe(1));
+
+    // a month whose 1st falls in the first columns of the grid: June 2026
+    // starts on a Monday, so the first row begins on the 1st itself
+    fixture.componentRef.setInput('selectedDate', new Date(2026, 5, 10));
+    fixture.detectChanges();
+    tick();
+    const junRows = Array.from(
+      fixture.nativeElement.querySelectorAll('.mat-calendar-body tr[role="row"]'),
+    ) as HTMLElement[];
+    const junNumbers = junRows.map((row) =>
+      row.querySelector(':scope > .wk-cell')?.textContent?.trim(),
+    );
+    // Mon Jun 1 2026 is ISO week 23 of 2026
+    expect(junNumbers[0]).toBe('23');
+    junRows.forEach((row) => expect(rowCells(row)).toBe(1));
+
+    // disabling removes every week cell
+    globalConfigServiceMock.localization.set({ weekNumberSystem: null });
+    fixture.detectChanges();
+    tick();
+    expect(fixture.nativeElement.querySelectorAll('.wk-cell').length).toBe(0);
+  }));
+
   it('should emit dateSelected when a date is selected on the calendar', () => {
     spyOn(component.dateSelected, 'emit');
     const testDate = new Date();

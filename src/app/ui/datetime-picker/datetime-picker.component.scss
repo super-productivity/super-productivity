@@ -212,3 +212,32 @@
     cursor: pointer;
   }
 }
+
+// Week numbers: each cell is attached to its week's <tr> by the component and
+// hangs outside the table's left edge, so it shares the row's percentage-driven
+// height at any picker width. The gutter is reserved with logical padding (RTL-safe).
+::ng-deep {
+  mat-calendar.sp-week-numbers {
+    padding-inline-start: 32px;
+  }
+
+  .mat-calendar-table tr {
+    position: relative; // containing block for the absolutely positioned wk-cell
+  }
+
+  td.wk-cell,
+  th.wk-cell {
+    position: absolute;
+    inset-inline-start: -32px;
+    top: 0;
+    bottom: 0;
+    width: 32px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    line-height: 1;
+    color: var(--text-color-muted);
+  }
+}
