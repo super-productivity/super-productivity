@@ -2263,6 +2263,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "מעביר את כפתורי הפעולה של הכותרת לרצועה אנכית בקצה הימני של החלון. שולחן עבודה בלבד.",
       "START_OF_NEXT_DAY": "שעת ההתחלה של היום הבא",
       "START_OF_NEXT_DAY_HINT": "הזמן שבו היום שלך מתחיל (פורמט: HH:mm, למשל 02:30)",
+      "TASK_CARD_OPACITY": "אטימות כרטיס המשימה",
       "THEME": "ערכת נושא",
       "THEME_EXPERIMENTAL": "ערכת נושא (ניסיוני)",
       "THEME_INSTALL_BUTTON": "התקן ערכת נושא…",

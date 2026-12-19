@@ -2895,6 +2895,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "將標頭動作按鈕移到視窗右側的垂直列中。僅限桌面版。",
       "START_OF_NEXT_DAY": "下一天的開始時間",
       "START_OF_NEXT_DAY_HINT": "您希望從哪個時間（小時）開始計算下一天已開始。預設為午夜，即 0。",
+      "TASK_CARD_OPACITY": "任務卡片透明度",
       "THEME": "主題",
       "THEME_EXPERIMENTAL": "主題（實驗性）",
       "THEME_INSTALL_BUTTON": "安裝主題…",

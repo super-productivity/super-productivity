@@ -2889,6 +2889,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "Déplace les boutons d'action de l'en-tête dans une bande verticale sur le bord droit de la fenêtre. Version de bureau uniquement.",
       "START_OF_NEXT_DAY": "Heure de début le jour suivant",
       "START_OF_NEXT_DAY_HINT": "À partir de quelle heure souhaitez-vous considérer que le jour suivant commence. Par défaut, minuit correspond à 0 heure.",
+      "TASK_CARD_OPACITY": "Opacité de la carte de tâche",
       "THEME": "Thème",
       "THEME_EXPERIMENTAL": "Thème (expérimental)",
       "THEME_INSTALL_BUTTON": "Installer un thème…",

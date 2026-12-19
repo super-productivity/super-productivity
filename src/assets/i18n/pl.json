@@ -2891,6 +2891,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "Przenosi przyciski działań nagłówka na pionowy pasek przy prawej krawędzi okna. Tylko wersja komputerowa.",
       "START_OF_NEXT_DAY": "Godzina rozpoczęcia następnego dnia",
       "START_OF_NEXT_DAY_HINT": "Godzina (godz.), o której rozpoczyna się następny dzień. Domyślnie jest to północ, czyli „0”.",
+      "TASK_CARD_OPACITY": "Krycie karty zadania",
       "THEME": "Motyw",
       "THEME_EXPERIMENTAL": "Motyw (eksperymentalny)",
       "THEME_INSTALL_BUTTON": "Zainstaluj motyw…",

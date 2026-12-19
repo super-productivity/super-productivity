@@ -4,6 +4,8 @@ import { FormlyMaterialModule } from '@ngx-formly/material';
 import { FormlyMatToggleModule } from '@ngx-formly/material/toggle';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideTranslateService } from '@ngx-translate/core';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatSelectHarness } from '@angular/material/select/testing';
 import { ConfigFormComponent } from './config-form.component';
 import { FormlySlideToggleComponent } from '../../../ui/formly-slide-toggle/formly-slide-toggle.component';
 
@@ -73,6 +75,34 @@ describe('ConfigFormComponent', () => {
 
     expect(document.activeElement).toBe(toggle);
     expect(saved[0]).toEqual({ isA: true, isB: false });
+  });
+
+  it('allows selecting and displays a null-valued System default option', async () => {
+    fixture.componentRef.setInput('cfg', { lng: 'en' });
+    fixture.componentRef.setInput('formCfg', [
+      {
+        key: 'lng',
+        type: 'select',
+        templateOptions: {
+          label: 'Language',
+          options: [
+            { label: 'System default', value: null },
+            { label: 'English', value: 'en' },
+          ],
+        },
+      },
+    ]);
+    await settle();
+
+    const select =
+      await TestbedHarnessEnvironment.loader(fixture).getHarness(MatSelectHarness);
+    await select.open();
+    const systemDefault = await select.getOptions({ text: 'System default' });
+    await systemDefault[0].click();
+    await settle();
+
+    expect(await select.getValueText()).toBe('System default');
+    expect(saved[saved.length - 1]).toEqual({ lng: null });
   });
 
   describe('with a required text field', () => {

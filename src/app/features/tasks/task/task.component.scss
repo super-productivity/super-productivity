@@ -43,7 +43,7 @@
     box-shadow: none !important;
     height: auto !important;
     min-height: 36px;
-    padding-bottom: 0 !important;
+    padding-bottom: 8px !important;
   }
 
   // 標籤列 (如 Inbox)：增加底部間距避免貼邊裁切
@@ -69,7 +69,7 @@
     min-width: 0 !important;
     height: 24px !important;
     min-height: 0 !important;
-    margin: -2px 0 6px !important; // 保持與底部邊框的呼吸空間
+    margin: -12px 0 6px !important; // 保持與底部邊框的呼吸空間
     padding: 2px 6px !important;
     border-radius: 6px !important;
     display: inline-flex !important;
@@ -111,6 +111,8 @@
   // 4. 展開後的子任務清單
   // ==========================================
   .sub-tasks {
+    margin-bottom: var(--s-quarter);
+
     // 隱藏原本正中央的「v + 2 subtasks」橫幅
     task-list ::ng-deep .done-task-box {
       display: none !important;

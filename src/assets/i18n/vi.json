@@ -2889,6 +2889,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "Di chuyển các nút thao tác ở đầu trang vào một dải dọc ở cạnh phải cửa sổ. Chỉ dành cho máy tính.",
       "START_OF_NEXT_DAY": "Thời gian bắt đầu của ngày tiếp theo",
       "START_OF_NEXT_DAY_HINT": "Thời gian ngày của bạn bắt đầu (Định dạng: HH:mm, ví dụ: 02:30)",
+      "TASK_CARD_OPACITY": "Độ mờ của thẻ công việc",
       "THEME": "Chủ đề",
       "THEME_EXPERIMENTAL": "Chủ đề (thử nghiệm)",
       "THEME_INSTALL_BUTTON": "Cài đặt chủ đề...",

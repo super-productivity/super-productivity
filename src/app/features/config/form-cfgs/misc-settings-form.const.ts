@@ -20,7 +20,7 @@ export const MISC_SETTINGS_FORM_CFG: ConfigFormSection<MiscConfig> = {
       key: 'taskCardOpacity',
       type: 'slider',
       templateOptions: {
-        label: '任務框架透明度',
+        label: T.GCF.MISC.TASK_CARD_OPACITY,
         min: 0,
         max: 100,
         step: 5,

@@ -59,6 +59,9 @@ const ALLOWLIST = new Set([
   '--safe-area-inset-bottom',
   '--safe-area-inset-left',
   '--safe-area-inset-right',
+  // src/app/app.component.ts
+  '--custom-task-opacity',
+  '--custom-task-blur',
   // src/app/ui/material-icons-loader.service.ts
   '--android-webview-icon-scale',
 

@@ -2891,6 +2891,7 @@
       "IS_VERTICAL_ACTION_BAR_HINT": "Verplaatst de actieknoppen uit de kop naar een verticale strook aan de rechterrand van het venster. Alleen desktop.",
       "START_OF_NEXT_DAY": "Starttijd van de volgende dag",
       "START_OF_NEXT_DAY_HINT": "Het tijdstip waarop je dag begint (Formaat: HH:mm, bijv. 02:30)",
+      "TASK_CARD_OPACITY": "Transparantie van de taakkaart",
       "THEME": "Thema",
       "THEME_EXPERIMENTAL": "Thema (experimenteel)",
       "THEME_INSTALL_BUTTON": "Thema installeren",
