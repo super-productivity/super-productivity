@@ -85,3 +85,76 @@ test('keeps a long release body within 1500 characters', () => {
   assert.ok([...text].length <= 1500, `got ${[...text].length} chars`);
   assert.ok(text.endsWith('chars.'), 'ends on a whole line');
 });
+
+test('drops Snap package lines but keeps "snap" used as a verb', () => {
+  const markdown = [
+    '- Prevent two Snap revisions from opening the same local database.',
+    '- Run `sudo snap install superproductivity`.',
+    '- Fixed Snap packaging.',
+    '- Tasks no longer snap back after dragging.',
+  ].join('\n');
+
+  assert.equal(
+    buildMsStoreReleaseNotes(markdown),
+    '• Tasks no longer snap back after dragging.',
+  );
+});
+
+test('drops lines about Linux desktop environments', () => {
+  const markdown = [
+    '- Add ext-idle-notify backend for Wayland idle detection.',
+    '- Restored the custom title bar on GNOME X11.',
+    '- The tray menu opens on KDE.',
+    '- The app starts faster.',
+  ].join('\n');
+
+  assert.equal(buildMsStoreReleaseNotes(markdown), '• The app starts faster.');
+});
+
+test('drops the whole section when its heading names only other platforms', () => {
+  const markdown = [
+    '### Tasks',
+    '',
+    '- Restore an archived task.',
+    '',
+    '### Android widgets',
+    '',
+    '- Choose a project for each widget.',
+    '',
+    '### iOS & Android',
+    '',
+    '- Larger touch targets.',
+    '',
+    '### Import',
+    '',
+    '- Start an import from the first tip.',
+  ].join('\n');
+
+  assert.equal(
+    buildMsStoreReleaseNotes(markdown),
+    'Tasks\n\n• Restore an archived task.\n\nImport\n\n• Start an import from the first tip.',
+  );
+});
+
+test('keeps a mixed heading with its bullets that name no other platform', () => {
+  const markdown = '### Sync and Android\n\n- Sync keeps both changes.\n- On Android, x.';
+
+  assert.equal(
+    buildMsStoreReleaseNotes(markdown),
+    'Sync and Android\n\n• Sync keeps both changes.',
+  );
+});
+
+test('drops a section for a comma-and list of other platforms', () => {
+  const markdown =
+    '### Android, iOS, and Linux\n\n- Larger touch targets.\n\n### Fixes\n\n- Faster start.';
+
+  assert.equal(buildMsStoreReleaseNotes(markdown), 'Fixes\n\n• Faster start.');
+});
+
+test('drops the "Full Changelog" link when no Contributors section precedes it', () => {
+  const markdown =
+    '### Fixes\n\n- Faster start.\n\n**Full Changelog**: https://example.com/compare/v1...v2';
+
+  assert.equal(buildMsStoreReleaseNotes(markdown), 'Fixes\n\n• Faster start.');
+});
