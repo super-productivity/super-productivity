@@ -3547,6 +3547,7 @@
     "PLUGIN_DIALOG_TITLE": "Plugin Message",
     "PLUGIN_ID_RESERVED": "Plugin ID \"{{pluginId}}\" is reserved for a built-in plugin",
     "PLUGIN_INSTALLED": "Plugin \"{{name}}\" installed",
+    "PLUGINS_INSTALLED": "{{count}} plugins installed",
     "PLUGIN_JS_NOT_FOUND": "Plugin JavaScript file (plugin.js) not found in ZIP file",
     "PROJECT_DOES_NOT_EXIST": "Project does not exist",
     "PROJECT_NAVIGATION_BLOCKED": "Could not open the project right now",

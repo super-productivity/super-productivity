@@ -437,61 +437,94 @@ export class PluginManagementComponent {
 
   async onFileSelected(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const files = Array.from(input.files ?? []);
+    // Cleared right away, so that picking the same files again fires `change`.
+    input.value = '';
 
-    if (!file) {
+    if (files.length === 0 || this.isUploading()) {
       return;
     }
 
+    this.uploadError.set(null);
+    this.isUploading.set(true);
+    const isBatch = files.length > 1;
+    const installed: PluginInstance[] = [];
+    const errors: string[] = [];
+
+    try {
+      // One at a time: every plugin gets its own risk warning, and a failed or
+      // declined one doesn't stop the rest.
+      for (const [index, file] of files.entries()) {
+        try {
+          const plugin = await this._installZipFile(
+            file,
+            isBatch ? `${file.name} (${index + 1}/${files.length})` : undefined,
+          );
+          if (plugin) {
+            installed.push(plugin);
+          }
+        } catch (error) {
+          PluginLog.err('Failed to load plugin from ZIP:', error);
+          const msg =
+            error instanceof Error
+              ? error.message
+              : this._translateService.instant(T.PLUGINS.FAILED_TO_INSTALL);
+          errors.push(isBatch ? `${file.name}: ${msg}` : msg);
+          this.uploadError.set(errors.join('\n'));
+        }
+      }
+    } finally {
+      this.isUploading.set(false);
+    }
+
+    this._reportInstalledZips(installed);
+  }
+
+  /** Resolves to null when the user declines the risk warning. */
+  private async _installZipFile(
+    file: File,
+    heading?: string,
+  ): Promise<PluginInstance | null> {
     if (!file.name.endsWith('.zip')) {
-      this.uploadError.set(
-        this._translateService.instant(T.PLUGINS.PLEASE_SELECT_ZIP_FILE),
-      );
-      return;
+      throw new Error(this._translateService.instant(T.PLUGINS.PLEASE_SELECT_ZIP_FILE));
     }
 
     if (file.size > MAX_PLUGIN_ZIP_SIZE) {
-      this.uploadError.set(
+      throw new Error(
         this._translateService.instant(T.PLUGINS.FILE_TOO_LARGE, {
           maxSize: this.maxPluginSizeMB,
           fileSize: (file.size / 1024 / 1024).toFixed(1),
         }),
       );
-      return;
     }
 
-    this.uploadError.set(null);
-    if (!(await this._confirmInstall(file))) {
-      input.value = '';
+    if (!(await this._confirmInstall(file, heading))) {
+      return null;
+    }
+    return this._pluginService.loadPluginFromZip(file);
+  }
+
+  private _reportInstalledZips(installed: PluginInstance[]): void {
+    if (installed.length === 0) {
       return;
     }
+    this._revealInstalledPlugin(installed[installed.length - 1].manifest.id);
 
-    this.isUploading.set(true);
-
-    try {
-      const plugin = await this._pluginService.loadPluginFromZip(file);
-      // A plugin whose code fails at load time still resolves, with `error`
-      // set and its row showing the failure; only a clean load gets a snack.
-      this._revealInstalledPlugin(plugin.manifest.id);
-      if (!plugin.error) {
-        this._snackService.open({
-          type: 'SUCCESS',
-          msg: T.PLUGINS.PLUGIN_INSTALLED,
-          translateParams: { name: plugin.manifest.name },
-        });
-      }
-
-      // Clear the input
-      input.value = '';
-    } catch (error) {
-      PluginLog.err('Failed to load plugin from ZIP:', error);
-      this.uploadError.set(
-        error instanceof Error
-          ? error.message
-          : this._translateService.instant(T.PLUGINS.FAILED_TO_INSTALL),
-      );
-    } finally {
-      this.isUploading.set(false);
+    // A plugin whose code fails at load time still resolves, with `error`
+    // set and its row showing the failure; only a clean load is announced.
+    const clean = installed.filter((plugin) => !plugin.error);
+    if (clean.length === 1) {
+      this._snackService.open({
+        type: 'SUCCESS',
+        msg: T.PLUGINS.PLUGIN_INSTALLED,
+        translateParams: { name: clean[0].manifest.name },
+      });
+    } else if (clean.length > 1) {
+      this._snackService.open({
+        type: 'SUCCESS',
+        msg: T.PLUGINS.PLUGINS_INSTALLED,
+        translateParams: { count: clean.length },
+      });
     }
   }
 
@@ -657,11 +690,12 @@ export class PluginManagementComponent {
     }
   }
 
-  private _confirmInstall(file: Blob): Promise<boolean> {
+  private _confirmInstall(file: Blob, heading?: string): Promise<boolean> {
     return confirmPluginInstall(file, {
       matDialog: this._dialog,
       translateService: this._translateService,
       pluginStates: this._pluginService.pluginStates(),
+      heading,
     });
   }
 

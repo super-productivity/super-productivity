@@ -1,6 +1,6 @@
 import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { Router } from '@angular/router';
 import { Store } from '@ngrx/store';
@@ -282,6 +282,70 @@ describe('PluginManagementComponent', () => {
     const message: string = openSpy.calls.mostRecent().args[1].data.message;
     expect(message).toContain(T.PLUGINS.RISK_DATA_ACCESS);
     expect(message).toContain(T.PLUGINS.DATA_SHARING.NOT_DECLARED);
+  });
+
+  describe('installing several ZIP files at once', () => {
+    const filesEvent = (...names: string[]): Event => {
+      const input = document.createElement('input');
+      Object.defineProperty(input, 'files', {
+        value: names.map((name) => new File(['zip'], name)),
+      });
+      return { target: input } as unknown as Event;
+    };
+    const installByFileName = (file: File): Promise<unknown> =>
+      file.name.startsWith('broken')
+        ? Promise.reject(new Error('bad zip'))
+        : Promise.resolve({ manifest: { id: file.name, name: file.name } });
+
+    beforeEach(() => loadPluginFromZipSpy.and.callFake(installByFileName));
+
+    it('asks about each file by name and reports how many were installed', async () => {
+      const openSpy = stubConfirmDialog(true);
+
+      await component.onFileSelected(filesEvent('one.zip', 'two.zip'));
+
+      const messages: string[] = openSpy.calls
+        .allArgs()
+        .map((args) => args[1].data.message);
+      expect(messages.length).toBe(2);
+      expect(messages[0]).toContain('<strong>one.zip (1/2)</strong>');
+      expect(messages[1]).toContain('<strong>two.zip (2/2)</strong>');
+      expect(loadPluginFromZipSpy).toHaveBeenCalledTimes(2);
+      expect(snackOpenSpy).toHaveBeenCalledOnceWith({
+        type: 'SUCCESS',
+        msg: T.PLUGINS.PLUGINS_INSTALLED,
+        translateParams: { count: 2 },
+      });
+      expect(component.highlightedPluginId()).toBe('two.zip');
+      expect(component.isUploading()).toBe(false);
+    });
+
+    it('installs the rest when one fails, naming the failed file', async () => {
+      stubConfirmDialog(true);
+
+      await component.onFileSelected(filesEvent('broken.zip', 'notes.txt', 'good.zip'));
+
+      expect(component.uploadError()).toBe(
+        `broken.zip: bad zip\nnotes.txt: ${T.PLUGINS.PLEASE_SELECT_ZIP_FILE}`,
+      );
+      expect(snackOpenSpy).toHaveBeenCalledOnceWith({
+        type: 'SUCCESS',
+        msg: T.PLUGINS.PLUGIN_INSTALLED,
+        translateParams: { name: 'good.zip' },
+      });
+    });
+
+    it('skips a declined file and installs the others', async () => {
+      stubConfirmDialog(true).and.returnValues(
+        { afterClosed: () => of(false) } as MatDialogRef<unknown>,
+        { afterClosed: () => of(true) } as MatDialogRef<unknown>,
+      );
+
+      await component.onFileSelected(filesEvent('one.zip', 'two.zip'));
+
+      expect(loadPluginFromZipSpy).toHaveBeenCalledTimes(1);
+      expect(loadPluginFromZipSpy.calls.mostRecent().args[0].name).toBe('two.zip');
+    });
   });
 
   const baseManifest: PluginManifest = {
