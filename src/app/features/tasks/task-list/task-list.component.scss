@@ -58,10 +58,38 @@
 
 // Reads as a quiet section label (like the work view header labels), not as
 // another task row.
+//
+// A plain button, one line tall, so one hidden subtask does not cost about as
+// much height as showing it. Touch keeps a finger-sized target (#12433).
 .expand-tasks-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-half);
+  min-height: 24px;
+  padding: 0 var(--s2);
+  border: 0;
+  border-radius: var(--task-border-radius);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+
+  @include interactiveHighlight {
+    background: var(--state-hover);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  @include touchPrimaryDevice {
+    min-height: 40px;
+  }
+
   // No extra opacity: --text-color-muted is already ~0.66 alpha, and multiplying
   // the two dropped this 12px label below the 4.5:1 contrast minimum.
   mat-icon {
+    order: -1;
     font-size: 18px;
     width: 18px;
     height: 18px;
