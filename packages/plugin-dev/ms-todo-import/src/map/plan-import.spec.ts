@@ -110,7 +110,7 @@ describe('planImport', () => {
     }
   });
 
-  it('emits follow-ups only for tasks with a due day, reminder, tags or a repeat', () => {
+  it('emits follow-ups for task creation timestamps, due days, reminder, tags or repeats', () => {
     const repeat = {
       schedule: { quickSetting: 'DAILY' as const },
       notesWithRule: 'Repeats: every day',
@@ -118,21 +118,22 @@ describe('planImport', () => {
     const plan = planImport(
       model({
         tasks: [
-          task({ extId: 'plain' }),
-          task({ extId: 'due', dueDay: '2026-12-01' }),
-          task({ extId: 'rep', dueDay: '2026-12-02', repeat }),
-          task({ extId: 'rem', dueDay: '2026-12-03', remindAt: REMIND_AT }),
-          task({ extId: 'rem-only', remindAt: REMIND_AT }),
+          task({ extId: 'plain', created: 1 }),
+          task({ extId: 'due', created: 2, dueDay: '2026-12-01' }),
+          task({ extId: 'rep', created: 3, dueDay: '2026-12-02', repeat }),
+          task({ extId: 'rem', created: 4, dueDay: '2026-12-03', remindAt: REMIND_AT }),
+          task({ extId: 'rem-only', created: 5, remindAt: REMIND_AT }),
         ],
       }),
       NO_TAG,
     );
     expect(plan.projects[0].followUps).toEqual([
-      { tempId: 'temp-due', dueDay: '2026-12-01' },
-      { tempId: 'temp-rep', dueDay: '2026-12-02', repeat },
+      { tempId: 'temp-plain', created: 1 },
+      { tempId: 'temp-due', created: 2, dueDay: '2026-12-01' },
+      { tempId: 'temp-rep', created: 3, dueDay: '2026-12-02', repeat },
       // the due day stays as the fallback for a reminder that passes meanwhile
-      { tempId: 'temp-rem', remindAt: REMIND_AT, dueDay: '2026-12-03' },
-      { tempId: 'temp-rem-only', remindAt: REMIND_AT },
+      { tempId: 'temp-rem', created: 4, remindAt: REMIND_AT, dueDay: '2026-12-03' },
+      { tempId: 'temp-rem-only', created: 5, remindAt: REMIND_AT },
     ]);
   });
 

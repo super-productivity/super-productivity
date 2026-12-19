@@ -24,6 +24,7 @@ export const MICROSOFT_TODO_TAG_TITLE = 'microsoft-todo';
 
 export interface TaskFollowUp {
   tempId: string;
+  created?: number;
   dueDay?: string;
   /**
    * timestamp (ms): scheduled for and reminded at this time, in place of
@@ -184,6 +185,9 @@ export const planImport = (
       if (t.remindAt) {
         followUp.remindAt = t.remindAt;
       }
+      if (t.created !== undefined) {
+        followUp.created = t.created;
+      }
       if (t.dueDay) {
         followUp.dueDay = t.dueDay;
       }
@@ -199,7 +203,13 @@ export const planImport = (
       if (t.repeat && !t.isDone) {
         followUp.repeat = t.repeat;
       }
-      if (followUp.dueDay || followUp.remindAt || followUp.tagTitles || followUp.repeat) {
+      if (
+        followUp.created !== undefined ||
+        followUp.dueDay ||
+        followUp.remindAt ||
+        followUp.tagTitles ||
+        followUp.repeat
+      ) {
         followUps.push(followUp);
       }
     }

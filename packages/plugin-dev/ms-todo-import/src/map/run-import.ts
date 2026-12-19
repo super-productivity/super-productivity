@@ -159,6 +159,9 @@ const importProject = async (
       continue;
     }
     const updates: Partial<Task> = {};
+    if (followUp.created !== undefined) {
+      updates.created = followUp.created;
+    }
     // checked again here: a reminder that passed while the preview was open
     // would fire at once — the burst the parser keeps out
     if (followUp.remindAt && followUp.remindAt > now()) {
