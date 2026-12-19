@@ -2,10 +2,10 @@ import { PLAINSPACE_PROJECT_ROWS } from '../../plainspace/plainspace-shared-task
 import { TaskMultiDragService } from '../task-multi-drag.service';
 import { TaskGroupDragPreviewComponent } from '../task-group-drag-preview/task-group-drag-preview.component';
 import {
-  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   forwardRef,
   inject,
   input,
@@ -18,6 +18,8 @@ import { TaskService } from '../task.service';
 import { isWontDoTask } from '../util/is-wont-do-task';
 import { expandFadeFastAnimation } from '../../../ui/animations/expand.ani';
 import { filterDoneTasks } from '../filter-done-tasks.pipe';
+import { NestedTaskService } from '../nested-task.service';
+import { filterOutNestedRows, isHiddenAsDone } from '../../../util/nested-task';
 import { T } from '../../../t.const';
 import { taskListAnimation } from './task-list-ani';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -123,7 +125,7 @@ export interface DropModelDataForList {
     forwardRef(() => TaskComponent),
   ],
 })
-export class TaskListComponent implements OnDestroy, AfterViewInit {
+export class TaskListComponent implements OnDestroy {
   private readonly _projectRows = inject(PLAINSPACE_PROJECT_ROWS, { optional: true });
   readonly multiDrag = inject(TaskMultiDragService);
   private _taskService = inject(TaskService);
@@ -136,6 +138,7 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
   private _dateService = inject(DateService);
   private _ngZone = inject(NgZone);
   dropListService = inject(DropListService);
+  private readonly _nestedTaskService = inject(NestedTaskService);
   private _layoutService = inject(LayoutService);
   protected readonly dragDelayForTouch = dragDelayForTouch;
   private readonly _taskMultiSelectService = inject(TaskMultiSelectService);
@@ -167,6 +170,10 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
   noTasksMsg = input<string | undefined>(undefined);
   isBacklog = input(false);
   isSubTaskList = input(false);
+  // A middle task's display-only group (`nestedUnderId`). It connects to no other
+  // list in either direction: a drop into it would make the middle task a stored
+  // parent, i.e. a stored third level. Its reorders move within the stored parent.
+  isNestedList = input(false);
   // Collapsed section headers render no rows, so a drop has no predecessor
   // and would insert at the start. When set, that drop is anchored after this
   // task instead (the section's last task id — the drop appends).
@@ -192,17 +199,28 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
 
   filteredTasks = computed<TaskWithSubTasks[]>(() => {
     const tasks = this._tasksInScope();
+    // Nested children render inside their middle task's row, not as rows here.
+    // Flat panels (overdue, later today) can list a middle task and its child both.
+    const targetById = this._nestedTaskService.targetById();
     if (this.listId() === 'PARENT') {
-      return tasks;
+      // A view counts and moves every row it passes in, so it stays flat.
+      return this.isInView ? tasks : filterOutNestedRows(tasks, targetById);
     }
     const isHideDone = this.isHideDone();
     const isHideAll = this.isHideAll();
     const currentId = this.currentTaskId() || null;
-    return filterDoneTasks(tasks, currentId, isHideDone, isHideAll);
+    const visible = isHideDone
+      ? tasks.filter((task) => !this._isHiddenAsDone(task))
+      : filterDoneTasks(tasks, currentId, false, isHideAll);
+    return filterOutNestedRows(visible, targetById);
   });
 
   doneTasksLength = computed(() => {
-    return this._tasksInScope().filter((task) => task.isDone).length;
+    const rows = filterOutNestedRows(
+      this._tasksInScope(),
+      this._nestedTaskService.targetById(),
+    );
+    return rows.filter((task) => this._isHiddenAsDone(task)).length;
   });
   allTasksLength = computed(() => this._tasksInScope().length);
 
@@ -211,13 +229,19 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
 
   T: typeof T = T;
 
-  ngAfterViewInit(): void {
-    this.dropListService.registerDropList(this.dropList()!, this.listId() === 'SUB');
-  }
+  // Follows isNestedList: the detail panel keeps this instance when switching
+  // between a stored parent and a middle task. Nested lists never take drops.
+  private readonly _dropListRegistration = effect((onCleanup) => {
+    const dropList = this.dropList();
+    if (!dropList || this.isNestedList()) {
+      return;
+    }
+    this.dropListService.registerDropList(dropList, this.listId() === 'SUB');
+    onCleanup(() => this.dropListService.unregisterDropList(dropList));
+  });
 
   ngOnDestroy(): void {
     this._clearDragPointerTracking?.();
-    this.dropListService.unregisterDropList(this.dropList()!);
     this._scheduleExternalDragService.setActiveTask(null);
     this.dropListService.setActiveDragPointer(null);
   }
@@ -439,6 +463,15 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
     }
     const listEl = element.closest<HTMLElement>('.task-list-inner');
     if (listEl?.dataset['listId'] === 'SUB') {
+      // A SUB list inside another one is a middle task's nested list, which
+      // sits in the middle task's row: anywhere over it is over that row of
+      // the enclosing stored list, not a convert-to-main dead-band.
+      const storedListEl = listEl.parentElement?.closest<HTMLElement>(
+        '.task-list-inner[data-list-id="SUB"]',
+      );
+      if (storedListEl) {
+        return { listModelId: storedListEl.dataset['id'] ?? '', isOverRow: true };
+      }
       const listModelId = listEl.dataset['id'] ?? '';
       // A `task` ancestor only counts as a row of *this* list — the enclosing
       // parent task is also a `task`, but its nearest list is the top-level one.
@@ -456,9 +489,10 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
       return { listModelId, isOverRow: isLeadingPad };
     }
     // Leading-strip fallback: the `.sub-tasks` wrapper extends visually above
-    // the cdkDropList element. Each wrapper holds exactly one SUB list (the
-    // two-level nesting cap is enforced by `canApplyConvertToSubTask`), so
-    // the descendant query is unambiguous.
+    // the cdkDropList element. Each wrapper's own SUB list comes first in
+    // document order (a middle task's nested list sits inside one of its rows;
+    // the stored two-level cap is enforced by `canApplyConvertToSubTask`), so
+    // the first descendant match is the wrapper's own list.
     const wrapper = element.closest<HTMLElement>('.sub-tasks');
     if (wrapper) {
       const subListEl = wrapper.querySelector<HTMLElement>(
@@ -570,6 +604,24 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
       draggedTaskId: draggedTask.id,
       newIds: newIds.map((t) => t.id),
     });
+
+    if (this.isNestedList()) {
+      // Only reorders within this list; group drags aren't supported here.
+      const storedParentId = draggedTask.parentId;
+      if (srcListData !== targetListData || !storedParentId || this._isListGroupDrag()) {
+        return;
+      }
+      this.dropListService.blockAniTrigger$.next();
+      this._move(
+        draggedTask.id,
+        storedParentId,
+        storedParentId,
+        'SUB',
+        'SUB',
+        newIds.map((t) => t.id),
+      );
+      return;
+    }
 
     // Grouped-by-tag view: dropping a task into a *different* tag group
     // reassigns its tags and places it at the drop slot. `groupTagId` is defined
@@ -975,6 +1027,10 @@ export class TaskListComponent implements OnDestroy, AfterViewInit {
       targetTagId,
     ];
     this._taskService.updateTags(task, nextTagIds);
+  }
+
+  private _isHiddenAsDone(task: TaskWithSubTasks): boolean {
+    return isHiddenAsDone(task, this._nestedTaskService.childrenById()[task.id]);
   }
 
   expandDoneTasks(): void {

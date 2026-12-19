@@ -1,3 +1,4 @@
+import { countDisplayRows } from '../../util/nested-task';
 import { nanoid } from 'nanoid';
 import typia from 'typia';
 import { distinctUntilChanged, first, map, take, withLatestFrom } from 'rxjs/operators';
@@ -1082,10 +1083,8 @@ export class TaskService {
     if (!task) {
       return;
     }
-    const subTasks = task.subTaskIds
-      .map((id) => entities[id])
-      .filter((t): t is Task => !!t);
-    const doneCount = subTasks.filter((t) => t.isDone).length;
+    // A middle task collapses its nested children (display-only third level).
+    const rows = countDisplayRows(task, entities);
     // Persist the resolved absolute value via updateTaskUi (replay-safe) rather
     // than a relative toggle command, so the collapse state survives a restart.
     // Replaying a relative command would recompute from live state and diverge
@@ -1093,8 +1092,8 @@ export class TaskService {
     this.updateUi(taskId, {
       _hideSubTasksMode: getNextHideSubTasksMode(
         task._hideSubTasksMode,
-        doneCount,
-        subTasks.length,
+        rows.hiddenAsDone,
+        rows.total,
         isShowLess,
         isEndless,
       ),

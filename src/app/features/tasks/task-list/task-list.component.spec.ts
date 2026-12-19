@@ -20,6 +20,8 @@ import { WorkContextType } from '../../work-context/work-context.model';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { Task, TaskWithSubTasks } from '../task.model';
 import { Section } from '../../section/section.model';
+import { signal } from '@angular/core';
+import { NestedTaskService } from '../nested-task.service';
 
 describe('TaskListComponent', () => {
   let component: TaskListComponent;
@@ -36,6 +38,11 @@ describe('TaskListComponent', () => {
     blockAniTrigger$: { next: jasmine.Spy };
   };
   let store: MockStore;
+  // Display-only nesting, set per test.
+  const nest = {
+    childrenById: signal<Record<string, Task[]>>({}),
+    targetById: signal<Record<string, string>>({}),
+  };
 
   type MockDragTask = Omit<Partial<Task>, 'parentId'> & {
     id: string;
@@ -140,9 +147,18 @@ describe('TaskListComponent', () => {
           useValue: dropListServiceMock,
         },
         { provide: SectionService, useValue: sectionServiceMock },
+        {
+          provide: NestedTaskService,
+          useValue: {
+            childrenById: nest.childrenById,
+            targetById: nest.targetById,
+          },
+        },
       ],
     }).compileComponents();
 
+    nest.childrenById.set({});
+    nest.targetById.set({});
     store = TestBed.inject(MockStore);
     spyOn(store, 'dispatch').and.callThrough();
 
@@ -444,6 +460,50 @@ describe('TaskListComponent', () => {
           const drag = subtaskDragFrom('parent1');
           const drop = createMockDrop('parent2', 'SUB');
           expect(component.enterPredicate(drag, drop)).toBe(true);
+        });
+      });
+
+      // A middle task's nested list sits inside its row of the stored list,
+      // so its padding is part of that row, not a dead-band before the next
+      // top-level task.
+      const withPointerInNestedListPad = (run: () => void): void => {
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = `
+          <div class="task-list-inner" data-list-id="SUB" data-id="parent2">
+            <task>
+              <div class="task-list-inner" data-list-id="SUB" data-id="middle">
+                <task></task>
+                <div id="hit"></div>
+              </div>
+            </task>
+          </div>
+        `;
+        document.body.appendChild(wrapper);
+        spyOn(document, 'elementFromPoint').and.returnValue(
+          wrapper.querySelector('#hit') as Element,
+        );
+        dropListServiceMock.activeDragPointer.and.returnValue({ x: 10, y: 20 });
+        try {
+          run();
+        } finally {
+          wrapper.remove();
+        }
+      };
+
+      it('should keep a subtask in its own list over a nested list padding inside it', () => {
+        withPointerInNestedListPad(() => {
+          const drag = subtaskDragFrom('parent2');
+          expect(component.enterPredicate(drag, createMockDrop('UNDONE'))).toBe(false);
+        });
+      });
+
+      it('should treat a nested list padding as a row of the enclosing foreign list (re-parent, not convert)', () => {
+        withPointerInNestedListPad(() => {
+          const drag = subtaskDragFrom('parent1');
+          expect(component.enterPredicate(drag, createMockDrop('UNDONE'))).toBe(false);
+          expect(component.enterPredicate(drag, createMockDrop('parent2', 'SUB'))).toBe(
+            true,
+          );
         });
       });
 
@@ -1501,6 +1561,228 @@ describe('TaskListComponent', () => {
 
       expect(taskService.updateTags).not.toHaveBeenCalled();
       expectReorderDispatched();
+    });
+  });
+
+  describe('nested subtasks (display-only third level)', () => {
+    const row = (id: string, extra: Partial<Task> = {}): TaskWithSubTasks =>
+      ({ id, parentId: 'R', isDone: false, subTasks: [], ...extra }) as TaskWithSubTasks;
+
+    const setSubList = (tasks: TaskWithSubTasks[], isNestedList = false): void => {
+      fixture.componentRef.setInput('listId', 'SUB');
+      fixture.componentRef.setInput('listModelId', isNestedList ? 'M' : 'R');
+      fixture.componentRef.setInput('isNestedList', isNestedList);
+      fixture.componentRef.setInput('tasks', tasks);
+    };
+
+    it('drops nested children from the stored parent list; they render under M', () => {
+      nest.targetById.set({ G: 'M' });
+      setSubList([row('M'), row('G'), row('X')]);
+
+      expect(component.filteredTasks().map((t) => t.id)).toEqual(['M', 'X']);
+    });
+
+    it('folds a nested child under its middle task in a flat panel (overdue, later today)', () => {
+      // Both M and G are overdue while R isn't, so the panel lists both on their own.
+      nest.targetById.set({ G: 'M' });
+      fixture.componentRef.setInput('listId', 'PARENT');
+      fixture.componentRef.setInput('listModelId', 'OVERDUE');
+      fixture.componentRef.setInput('tasks', [row('M'), row('G'), row('Y')]);
+
+      expect(component.filteredTasks().map((t) => t.id)).toEqual(['M', 'Y']);
+    });
+
+    it('keeps the rows of a view flat, as the view counts and moves them', () => {
+      (component as unknown as { isInView: boolean }).isInView = true;
+      nest.targetById.set({ G: 'M' });
+      fixture.componentRef.setInput('listId', 'PARENT');
+      fixture.componentRef.setInput('listModelId', 'VIEW');
+      fixture.componentRef.setInput('tasks', [row('M'), row('G')]);
+
+      expect(component.filteredTasks().map((t) => t.id)).toEqual(['M', 'G']);
+    });
+
+    it("keeps all rows of a middle task's nested list", () => {
+      nest.targetById.set({ G1: 'M', G2: 'M' });
+      setSubList([row('G1'), row('G2')], true);
+
+      expect(component.filteredTasks().map((t) => t.id)).toEqual(['G1', 'G2']);
+    });
+
+    it('hide done keeps a done middle task while a nested child is open', () => {
+      const g = row('G');
+      nest.targetById.set({ G: 'M' });
+      nest.childrenById.set({ M: [g] });
+      setSubList([row('M', { isDone: true }), g, row('D', { isDone: true })]);
+      fixture.componentRef.setInput('isHideDone', true);
+
+      expect(component.filteredTasks().map((t) => t.id)).toEqual(['M']);
+      expect(component.doneTasksLength()).toBe(1);
+    });
+
+    it('hide done hides a done middle task whose nested children are all done', () => {
+      const g = row('G', { isDone: true });
+      nest.targetById.set({ G: 'M' });
+      nest.childrenById.set({ M: [g] });
+      setSubList([row('M', { isDone: true }), g, row('X')]);
+      fixture.componentRef.setInput('isHideDone', true);
+
+      expect(component.filteredTasks().map((t) => t.id)).toEqual(['X']);
+      // M is counted; G sits under M, so it isn't a row of this list.
+      expect(component.doneTasksLength()).toBe(1);
+    });
+
+    it('a reorder inside a nested list moves the task within the stored parent', async () => {
+      // Stored R: [M, G1, X, G2]; M's nested list shows [G1, G2]. G2 dragged above G1.
+      nest.targetById.set({ G1: 'M', G2: 'M' });
+      setSubList([row('G1'), row('G2')], true);
+      const list = {
+        listId: 'SUB',
+        listModelId: 'M',
+        filteredTasks: [{ id: 'G1' }, { id: 'G2' }],
+      };
+
+      await component.drop({
+        previousContainer: { data: list },
+        container: { data: list },
+        item: { data: { id: 'G2', parentId: 'R' } },
+        previousIndex: 1,
+        currentIndex: 0,
+      } as unknown as Parameters<TaskListComponent['drop']>[0]);
+
+      // Expected stored order [G2, M, G1, X]: first of its group, so first of all.
+      expect(store.dispatch).toHaveBeenCalledWith(
+        moveSubTask({
+          taskId: 'G2',
+          srcTaskId: 'R',
+          targetTaskId: 'R',
+          afterTaskId: null,
+        }),
+      );
+    });
+
+    describe('drag isolation of a nested list', () => {
+      const nestedListData = {
+        listId: 'SUB',
+        listModelId: 'M',
+        filteredTasks: [{ id: 'G1' }, { id: 'G2' }],
+      };
+      const dropOnNested = (
+        item: object,
+        previousContainerData: object = nestedListData,
+      ): Promise<void> =>
+        component.drop({
+          previousContainer: { data: previousContainerData },
+          container: { data: nestedListData },
+          item: { data: item },
+          previousIndex: 1,
+          currentIndex: 0,
+        } as unknown as Parameters<TaskListComponent['drop']>[0]);
+
+      beforeEach(() => {
+        nest.targetById.set({ G1: 'M', G2: 'M' });
+        setSubList([row('G1'), row('G2')], true);
+      });
+
+      it('ignores a top-level task dropped in from another list', async () => {
+        await dropOnNested(
+          { id: 'T', parentId: null },
+          { listId: 'PARENT', listModelId: 'UNDONE', filteredTasks: [{ id: 'T' }] },
+        );
+
+        expect(store.dispatch).not.toHaveBeenCalled();
+      });
+
+      it('ignores a subtask of another parent dropped in from its list', async () => {
+        await dropOnNested(
+          { id: 'S', parentId: 'X' },
+          { listId: 'SUB', listModelId: 'X', filteredTasks: [{ id: 'S' }] },
+        );
+
+        expect(store.dispatch).not.toHaveBeenCalled();
+      });
+
+      it('ignores a multi-row drag', async () => {
+        spyOn(component.multiDrag, 'isListGroupDrag').and.returnValue(true);
+        const groupDrop = spyOn(component.multiDrag, 'drop').and.resolveTo();
+
+        await dropOnNested({ id: 'G2', parentId: 'R' });
+
+        expect(store.dispatch).not.toHaveBeenCalled();
+        expect(groupDrop).not.toHaveBeenCalled();
+      });
+    });
+
+    it('connects to no other list, unlike a stored subtask list', () => {
+      Object.assign(dropListServiceMock, { dropLists: of(['other-list']) });
+      const create = (isNestedList: boolean): ComponentFixture<TaskListComponent> => {
+        const f = TestBed.createComponent(TaskListComponent);
+        f.componentRef.setInput('listId', 'SUB');
+        f.componentRef.setInput('listModelId', isNestedList ? 'M' : 'R');
+        f.componentRef.setInput('isNestedList', isNestedList);
+        f.detectChanges();
+        return f;
+      };
+      const stored = create(false);
+      const nested = create(true);
+
+      expect(stored.componentInstance.dropList()!.connectedTo).toEqual(['other-list']);
+      expect(nested.componentInstance.dropList()!.connectedTo).toEqual([]);
+      stored.destroy();
+      nested.destroy();
+    });
+
+    it('does not register a nested list as a drop target', () => {
+      dropListServiceMock.registerDropList.calls.reset();
+      const nestedFixture = TestBed.createComponent(TaskListComponent);
+      nestedFixture.componentRef.setInput('listId', 'SUB');
+      nestedFixture.componentRef.setInput('listModelId', 'M');
+      nestedFixture.componentRef.setInput('isNestedList', true);
+      nestedFixture.detectChanges();
+
+      expect(dropListServiceMock.registerDropList).not.toHaveBeenCalled();
+      nestedFixture.destroy();
+      expect(dropListServiceMock.unregisterDropList).not.toHaveBeenCalledWith(
+        nestedFixture.componentInstance.dropList(),
+      );
+    });
+
+    // The detail panel keeps one list instance when switching from a stored
+    // parent to a middle task and back.
+    it('stops being a drop target as soon as it turns into a nested list', () => {
+      const listFixture = TestBed.createComponent(TaskListComponent);
+      listFixture.componentRef.setInput('listId', 'SUB');
+      listFixture.componentRef.setInput('listModelId', 'R');
+      listFixture.detectChanges();
+      const registered = listFixture.componentInstance.dropList();
+      expect(dropListServiceMock.registerDropList).toHaveBeenCalledWith(registered, true);
+
+      listFixture.componentRef.setInput('isNestedList', true);
+      listFixture.detectChanges();
+
+      expect(dropListServiceMock.unregisterDropList).toHaveBeenCalledOnceWith(registered);
+      listFixture.destroy();
+      expect(dropListServiceMock.unregisterDropList).toHaveBeenCalledTimes(1);
+    });
+
+    it('becomes a drop target when a nested list turns into a stored one', () => {
+      dropListServiceMock.registerDropList.calls.reset();
+      const listFixture = TestBed.createComponent(TaskListComponent);
+      listFixture.componentRef.setInput('listId', 'SUB');
+      listFixture.componentRef.setInput('listModelId', 'M');
+      listFixture.componentRef.setInput('isNestedList', true);
+      listFixture.detectChanges();
+
+      listFixture.componentRef.setInput('isNestedList', false);
+      listFixture.detectChanges();
+
+      const dropList = listFixture.componentInstance.dropList();
+      expect(dropListServiceMock.registerDropList).toHaveBeenCalledOnceWith(
+        dropList,
+        true,
+      );
+      listFixture.destroy();
+      expect(dropListServiceMock.unregisterDropList).toHaveBeenCalledWith(dropList);
     });
   });
 });

@@ -14,6 +14,8 @@ import { T } from '../../t.const';
 import { Log } from '../../core/log';
 import { LayoutService } from '../layout/layout.service';
 import { recordSearchNavDebug } from '../../util/search-nav-debug';
+import { NestedTaskService } from '../../features/tasks/nested-task.service';
+import { isHiddenAsDone } from '../../util/nested-task';
 import { Store } from '@ngrx/store';
 import { RootState } from '../../root-store/root-state';
 import {
@@ -40,6 +42,7 @@ export class NavigateToTaskService {
   private _snackService = inject(SnackService);
   private _dateService = inject(DateService);
   private _layoutService = inject(LayoutService);
+  private _nestedTaskService = inject(NestedTaskService);
   private _taskEntities = this._store.selectSignal(selectTaskEntities);
   private _currentTaskId = this._store.selectSignal(selectCurrentTaskId);
   private _projectState = this._store.selectSignal(selectProjectFeatureState);
@@ -282,6 +285,24 @@ export class NavigateToTaskService {
     if (parent?.id !== task.parentId) {
       return;
     }
+    // A sub-subtask renders inside its middle task's row, so the parent must
+    // reveal that row and the middle task the sub-subtask. Exception: a
+    // collapsed parent shows its tracked task as a flat row, nested or not
+    // (`TaskListComponent.filteredTasks`).
+    const middleId = this._nestedTaskService.targetById()[task.id];
+    const middle = middleId ? this._taskEntities()[middleId] : undefined;
+    const mode = parent._hideSubTasksMode;
+    const isFlatTrackedRow =
+      !!mode && mode !== HideSubTasksMode.HideDone && this._currentTaskId() === task.id;
+    if (!middle || isFlatTrackedRow) {
+      this._expandIfRowHidden(parent, task);
+      return;
+    }
+    this._expandIfRowHidden(parent, middle);
+    this._expandIfRowHidden(middle, task);
+  }
+
+  private _expandIfRowHidden(holder: Task, row: Task): void {
     // Mirrors `filterDoneTasks` together with the bindings that feed it
     // (`task.component.html`: isHideDone = mode === HideDone, isHideAll = !!mode,
     // and isHideDone wins): HideDone drops only done subtasks, any OTHER truthy
@@ -293,20 +314,20 @@ export class NavigateToTaskService {
     // out-of-enum values: the template hides those rows, but a strict enum check
     // would decide nothing was wrong and the reveal would fail exactly as it did
     // before this fix.
-    const mode = parent._hideSubTasksMode;
-    const isHiddenByParent =
+    const mode = holder._hideSubTasksMode;
+    const isHiddenByHolder =
       mode === HideSubTasksMode.HideDone
-        ? task.isDone
-        : !!mode && this._currentTaskId() !== task.id;
-    if (!isHiddenByParent) {
+        ? isHiddenAsDone(row, this._nestedTaskService.childrenById()[row.id])
+        : !!mode && this._currentTaskId() !== row.id;
+    if (!isHiddenByHolder) {
       return;
     }
     recordSearchNavDebug('navigateToTask:expandParent', {
-      taskId: task.id,
-      parentId: parent.id,
-      hideSubTasksMode: parent._hideSubTasksMode ?? null,
+      taskId: row.id,
+      parentId: holder.id,
+      hideSubTasksMode: holder._hideSubTasksMode ?? null,
     });
-    this._taskService.showSubTasks(parent.id);
+    this._taskService.showSubTasks(holder.id);
   }
 
   private _repairProjectMembership(taskId: string, targetProjectId: string): void {

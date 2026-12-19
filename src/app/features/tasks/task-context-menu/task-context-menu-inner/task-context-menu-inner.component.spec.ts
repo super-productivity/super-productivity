@@ -39,6 +39,7 @@ import { ESTIMATE_OPTIONS } from '../../add-task-bar/add-task-bar.const';
 import { PluginTaskContextMenuRegistryService } from '../../../../plugins/plugin-task-context-menu-registry.service';
 import { IssueSyncStateService } from '../../../issue/two-way-sync/issue-sync-state.service';
 import { PlainspaceHandoffService } from '../../../issue/providers/plainspace/plainspace-handoff.service';
+import { provideEmptyNestedTaskService } from '../../nested-task.test-helper';
 
 const projectInTreeOrder = (id: string, title: string): Project =>
   ({
@@ -110,6 +111,7 @@ describe('TaskContextMenuInnerComponent', () => {
       providers: [
         provideTranslateService(),
         provideMockStore(),
+        provideEmptyNestedTaskService(),
         { provide: TaskService, useValue: taskService },
         { provide: TaskArchiveOrchestratorService, useValue: taskArchiveOrchestrator },
         { provide: TaskDuplicateService, useValue: taskDuplicateService },
@@ -1308,6 +1310,25 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
     }));
 
+    it('keeps the focus on a re-rendered row while the old one animates out', fakeAsync(() => {
+      component.task = { ...DEFAULT_TASK, id: 'T1', projectId: 'P1' };
+      const [oldRow, newRow] = [0, 1].map(() => {
+        const row = document.createElement('div');
+        row.id = 't-T1';
+        row.tabIndex = 0;
+        document.body.appendChild(row);
+        return row;
+      });
+      newRow.focus();
+
+      component.focusRelatedTaskOrNext();
+      tick();
+
+      expect(document.activeElement).toBe(newRow);
+      oldRow.remove();
+      newRow.remove();
+    }));
+
     it('should restore external focus only after the root menu closes', fakeAsync(() => {
       component.task = {
         id: 'T1',
@@ -1360,7 +1381,9 @@ describe('TaskContextMenuInnerComponent', () => {
   });
 
   describe('addSubTask()', () => {
-    it('requests the inline subtask input for the parent task', () => {
+    // The item shows on a subtask since nesting: its own draft adds a
+    // sub-subtask under it, no longer a sibling.
+    it('requests the inline input of the task itself', () => {
       component.task = {
         id: 'SUB_ID',
         title: 'Subtask',
@@ -1371,7 +1394,7 @@ describe('TaskContextMenuInnerComponent', () => {
 
       component.addSubTask();
 
-      expect(addSubtaskInputService.requestOpen).toHaveBeenCalledWith('PARENT_ID');
+      expect(addSubtaskInputService.requestOpen).toHaveBeenCalledWith('SUB_ID');
     });
   });
 

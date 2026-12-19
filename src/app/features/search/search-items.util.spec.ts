@@ -112,6 +112,32 @@ describe('search-items.util', () => {
       expect(childItem?.scopeTagIds).toEqual(['tag-parent']);
     });
 
+    it('shows the middle task as parent of a nested subtask; tags stay on the parent', () => {
+      const r = createTask({
+        id: 'R',
+        title: 'Root',
+        tagIds: ['tag-parent'],
+        subTaskIds: ['M', 'G'],
+      });
+      const m = createTask({ id: 'M', title: 'Middle', parentId: 'R', tagIds: [] });
+      const g = createTask({ id: 'G', parentId: 'R', nestedUnderId: 'M', tagIds: [] });
+      const items = mapTasks([r, m, g], {
+        tags: [createTag({ id: 'tag-parent', title: 'Parent Tag' })],
+      });
+      const gItem = items.find((i) => i.id === 'G');
+      expect(gItem?.parentTitle).toBe('Middle');
+      expect(gItem?.parentId).toBe('R');
+      expect(gItem?.scopeTagIds).toEqual(['tag-parent']);
+    });
+
+    it('ignores nesting for archived tasks', () => {
+      const r = createTask({ id: 'R', title: 'Root', subTaskIds: ['M', 'G'] });
+      const m = createTask({ id: 'M', title: 'Middle', parentId: 'R' });
+      const g = createTask({ id: 'G', parentId: 'R', nestedUnderId: 'M' });
+      const items = mapTasks([r, m, g], { isArchive: true });
+      expect(items.find((i) => i.id === 'G')?.parentTitle).toBe('Root');
+    });
+
     it("prefers a subtask's own tag over its parent's (#7756)", () => {
       const parent = createTask({ id: 'p', tagIds: ['tag-parent'] });
       const child = createTask({ id: 'c', parentId: 'p', tagIds: ['tag-own'] });

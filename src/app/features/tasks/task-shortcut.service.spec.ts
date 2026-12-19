@@ -48,6 +48,8 @@ describe('TaskShortcutService', () => {
     taskScheduleDeadline: 'Shift+S',
     taskToggleDone: 'D',
     taskAddSubTask: 'A',
+    taskIndent: 'Alt+Shift+ArrowRight',
+    taskOutdent: 'Alt+Shift+ArrowLeft',
     taskDuplicate: 'Ctrl+D',
     taskAddAttachment: null,
     taskDelete: 'Backspace',
@@ -593,6 +595,42 @@ describe('TaskShortcutService', () => {
 
       expect(result).toBe(false);
       expect(mockTaskComponent.openContextMenu).not.toHaveBeenCalled();
+    });
+
+    it('indents and outdents subtasks, and leaves the arrow keys to top-level tasks', () => {
+      let task: { id: string; parentId?: string } = { id: 'focused-task-1' };
+      const mockTaskComponent = {
+        task: () => task,
+        indentTask: jasmine.createSpy('indentTask'),
+        outdentTask: jasmine.createSpy('outdentTask'),
+        handleArrowLeft: jasmine.createSpy('handleArrowLeft'),
+        handleArrowRight: jasmine.createSpy('handleArrowRight'),
+        taskContextMenu: () => undefined,
+      };
+      setFocusedTask('focused-task-1');
+      mockTaskFocusService.lastFocusedTaskComponent.set(mockTaskComponent);
+      const arrow = (key: string, init: KeyboardEventInit = {}): boolean =>
+        service.handleTaskShortcuts(createKeyboardEvent(key, key, init));
+
+      const altShift = { altKey: true, shiftKey: true };
+
+      arrow('ArrowRight', altShift);
+      arrow('ArrowLeft', altShift);
+      expect(mockTaskComponent.handleArrowRight).toHaveBeenCalledTimes(1);
+      expect(mockTaskComponent.handleArrowLeft).toHaveBeenCalledTimes(1);
+      expect(mockTaskComponent.indentTask).not.toHaveBeenCalled();
+      expect(mockTaskComponent.outdentTask).not.toHaveBeenCalled();
+
+      task = { id: 'focused-task-1', parentId: 'parent-1' };
+      expect(arrow('ArrowRight', altShift)).toBe(true);
+      expect(arrow('ArrowLeft', altShift)).toBe(true);
+      expect(mockTaskComponent.indentTask).toHaveBeenCalledTimes(1);
+      expect(mockTaskComponent.outdentTask).toHaveBeenCalledTimes(1);
+
+      arrow('ArrowRight');
+      arrow('ArrowLeft');
+      expect(mockTaskComponent.handleArrowRight).toHaveBeenCalledTimes(2);
+      expect(mockTaskComponent.handleArrowLeft).toHaveBeenCalledTimes(2);
     });
 
     it('should return false for non-togglePlay shortcuts when no focused task', () => {

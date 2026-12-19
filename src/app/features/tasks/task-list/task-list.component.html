@@ -24,7 +24,7 @@
 
 <div
   cdkDropList
-  [cdkDropListConnectedTo]="dropListService.dropLists | async"
+  [cdkDropListConnectedTo]="isNestedList() ? [] : (dropListService.dropLists | async)"
   [cdkDropListSortingDisabled]="isSortingDisabled()"
   [cdkDropListEnterPredicate]="enterPredicate"
   [cdkDropListData]="dropModelDataForList()"

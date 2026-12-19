@@ -17,6 +17,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { TaskService } from '../task.service';
+import { NestedTaskService } from '../nested-task.service';
 import { TaskSchedulingService } from '../task-scheduling.service';
 import { TaskDuplicateService } from '../task-duplicate.service';
 import { VIEW_TASK_LIST } from '../view-task-list.token';
@@ -28,6 +29,7 @@ import { first } from 'rxjs/operators';
 import {
   HideSubTasksMode,
   SubmitTrigger,
+  Task,
   TaskCopy,
   TaskDetailTargetPanel,
   TaskWithSubTasks,
@@ -165,7 +167,7 @@ const isInteractiveTarget = (target: EventTarget | null): boolean =>
     '[class.isSelected]': 'isSelected()',
     '[class.isMultiSelected]': 'isMultiSelected()',
     '[class.isTouchSelectionMode]': 'isTouchSelectionMode()',
-    '[class.hasNoSubTasks]': 'task().subTaskIds.length === 0',
+    '[class.hasNoSubTasks]': '!hasChildTasks()',
     '[class.isDragReady]': 'isDragReady()',
     '[class.isOverdue]': 'isOverdue()',
     '(contextmenu)': 'onHostContextMenu($event)',
@@ -202,6 +204,7 @@ const isInteractiveTarget = (target: EventTarget | null): boolean =>
 })
 export class TaskComponent implements OnDestroy, AfterViewInit {
   private readonly _taskService = inject(TaskService);
+  private readonly _nestedTaskService = inject(NestedTaskService);
   private readonly _taskSchedulingService = inject(TaskSchedulingService);
   private readonly _taskDuplicateService = inject(TaskDuplicateService);
   private readonly _matDialog = inject(MatDialog);
@@ -364,10 +367,47 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     return (t.timeEstimate && (t.timeSpent / t.timeEstimate) * 100) || 0;
   });
 
-  // Derived from the pair rather than rounded on its own — see the helper's doc. #9190
-  subTaskTimeLeft = computed<number>(() =>
-    getSubTaskTimeLeftForDisplay(this.task().subTasks),
+  // Display-only nested children of a middle task (a subtask other subtasks show
+  // under). Only a subtask can be one, so top-level rows never read the index.
+  readonly nestedSubTasks = computed<readonly Task[] | null>(() => {
+    const t = this.task();
+    const nested = t.parentId ? this._nestedTaskService.childrenById()[t.id] : undefined;
+    const view = this._viewTaskList;
+    if (!nested || !view) {
+      return nested ?? null;
+    }
+    // A view lists a matching middle task and its children as rows of their own.
+    const folded = view.isRow(t.id) ? [] : nested.filter((sub) => !view.isRow(sub.id));
+    return folded.length ? folded : null;
+  });
+
+  // Rows rendered below this task: its stored subtasks or its nested children.
+  // Never dispatched: delete, duplicate and estimate keep using `task()`.
+  readonly childTasks = computed<readonly Task[]>(() => {
+    const t = this.task();
+    return t.subTasks?.length ? t.subTasks : (this.nestedSubTasks() ?? t.subTasks ?? []);
+  });
+
+  readonly hasChildTasks = computed(() => this.childTasks().length > 0);
+
+  // Tasks summed for the parent-style time display. A stored parent's own time is
+  // already the sum of its subtasks; a middle task adds its own to its children's.
+  readonly sumTasks = computed<Task[]>(() => {
+    const t = this.task();
+    const nested = t.subTasks?.length ? null : this.nestedSubTasks();
+    return nested ? [t, ...nested] : t.subTasks;
+  });
+
+  // A middle task without time of its own still shows its children's total.
+  readonly hasNoTimeSpentOrEstimate = computed(
+    () =>
+      ![this.task(), ...(this.nestedSubTasks() ?? [])].some(
+        (t) => t.timeSpent || t.timeEstimate,
+      ),
   );
+
+  // Derived from the pair rather than rounded on its own — see the helper's doc. #9190
+  subTaskTimeLeft = computed<number>(() => getSubTaskTimeLeftForDisplay(this.sumTasks()));
 
   // Checklist progress derived from markdown checklist in task notes (null = no checklist)
   checklistProgress = computed<ChecklistProgress | null>(() =>
@@ -378,7 +418,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   subTaskProgress = computed<ChecklistProgress | null>(() => {
     const t = this.task();
     return t._hideSubTasksMode === HideSubTasksMode.HideAll
-      ? getSubTaskProgress(t.subTasks)
+      ? getSubTaskProgress(this.childTasks())
       : null;
   });
 
@@ -489,15 +529,24 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
 
   isProjectMenuLoaded = signal(false);
 
-  private _parentTitleEffect = effect((onCleanup) => {
+  // A nested child shown on its own (e.g. in Today) names its middle task, the
+  // parent it shows under everywhere else, not the stored parent.
+  private readonly _displayParentId = computed(() => {
     const t = this.task();
-    const isInSubTaskList = this.isInSubTaskList();
-    if (!t.parentId || isInSubTaskList) {
+    if (!t.parentId || this.isInSubTaskList()) {
+      return null;
+    }
+    return this._nestedTaskService.targetById()[t.id] ?? t.parentId;
+  });
+
+  private _parentTitleEffect = effect((onCleanup) => {
+    const parentId = this._displayParentId();
+    if (!parentId) {
       this._parentTaskTitle.set(null);
       return;
     }
     // Only subscribe when this task has a parentId and is NOT in a subtask list
-    const sub = this._taskService.getByIdLive$(t.parentId).subscribe((parent) => {
+    const sub = this._taskService.getByIdLive$(parentId).subscribe((parent) => {
       this._parentTaskTitle.set(parent?.title ?? null);
     });
     onCleanup(() => sub.unsubscribe());
@@ -899,14 +948,14 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   }
 
   moveTaskUp(): void {
-    if (this._moveViewRow('up')) return;
+    if (this._moveViewRow('up') || this._moveInNestedFamily(true)) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
       this._taskService.moveUp(id, parentId, isBacklog),
     );
   }
 
   moveTaskDown(): void {
-    if (this._moveViewRow('down')) return;
+    if (this._moveViewRow('down') || this._moveInNestedFamily(false)) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
       this._taskService.moveDown(id, parentId, isBacklog),
     );
@@ -924,6 +973,31 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     this._moveAndRefocus((id, parentId, isBacklog) =>
       this._taskService.moveToBottom(id, parentId, isBacklog),
     );
+  }
+
+  /** In a family with nesting, a subtask moves among its displayed neighbours. */
+  private _moveInNestedFamily(isUp: boolean): boolean {
+    if (
+      !this.isInSubTaskList() ||
+      !this._nestedTaskService.moveInDisplay(this.task().id, isUp, this.isBacklog())
+    ) {
+      return false;
+    }
+    setTimeout(() => this.focusSelf());
+    setTimeout(() => this.focusSelf(), 10);
+    return true;
+  }
+
+  indentTask(): void {
+    this._nestedTaskService.indent(this.task().id, this._isInDetailPanel());
+  }
+
+  outdentTask(): void {
+    this._nestedTaskService.outdent(this.task().id, this._isInDetailPanel());
+  }
+
+  private _isInDetailPanel(): boolean {
+    return !!(this._elementRef.nativeElement as HTMLElement).closest('task-detail-panel');
   }
 
   /**
@@ -974,7 +1048,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
 
   handleArrowLeft(): void {
     const t = this.task();
-    const hasSubTasks = t.subTasks && t.subTasks.length > 0;
+    const hasSubTasks = this.hasChildTasks();
 
     if (this.isSelected()) {
       this.hideDetailPanel();
@@ -997,7 +1071,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
 
   handleArrowRight(): void {
     const t = this.task();
-    const hasSubTasks = t.subTasks && t.subTasks.length > 0;
+    const hasSubTasks = this.hasChildTasks();
 
     if (hasSubTasks && t._hideSubTasksMode !== undefined) {
       this._taskService.toggleSubTaskMode(t.id, false, false);
@@ -1139,7 +1213,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   }
 
   estimateTime(): void {
-    if (this.task().subTaskIds?.length > 0) {
+    if (this.hasChildTasks()) {
       return;
     }
 
@@ -1167,7 +1241,12 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
 
   addSubTask(): void {
     const task = this.task();
-    const parentId = task.parentId || task.id;
+    // On a subtask this adds a sibling; in a nested group, one in the same group.
+    // The middle task's row opens that input. If it isn't on screen (a collapsed
+    // family still shows its tracked task), the stored parent's row does.
+    const middleId = this._nestedTaskService.targetById()[task.id];
+    const isMiddleShown = !!middleId && !!document.getElementById('t-' + middleId);
+    const parentId = isMiddleShown ? middleId : task.parentId || task.id;
     if (!task.parentId && task._hideSubTasksMode === HideSubTasksMode.HideAll) {
       this._taskService.showSubTasks(task.id);
     }
