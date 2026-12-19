@@ -190,7 +190,7 @@
     "release-notes:generate:codex": "cross-env SP_RELEASE_NOTES_AI=codex node ./tools/release-notes.js generate",
     "release-notes:generate:claude": "cross-env SP_RELEASE_NOTES_AI=claude node ./tools/release-notes.js generate",
     "release-notes:prepare-play-store": "node ./tools/release-notes.js prepare-play-store",
-    "release-notes:test": "node --test --test-reporter=dot tools/release-notes.test.js tools/prepare-appstore-release-notes.test.js tools/android-dev-version-code.test.js",
+    "release-notes:test": "node --test --test-reporter=dot tools/release-notes.test.js tools/prepare-appstore-release-notes.test.js tools/ms-store-release-notes.test.js tools/ms-store-upload.test.js tools/android-dev-version-code.test.js",
     "clean:translations": "node ./tools/clean-translations.js",
     "plugin-api:build": "cd packages/plugin-api && npm run build",
     "packages:test": "npm run sync-core:test && npm run shared-schema:test && npm run sync-providers:test",
@@ -205,7 +205,8 @@
     "plugins:build": "npm run plugin-api:build && npm run vite-plugin:build && cd packages/plugin-dev && npm run build:all",
     "plugins:build:silent": "npm run vite-plugin:build && cd packages/plugin-dev && npm run build:all:silent",
     "plugin-starter:check": "node tools/check-plugin-starter.js",
-    "screenshots:capture:play-e2": "SP_SCREENSHOTS_PLAY_E2=1 npx playwright test --config e2e/playwright.store-screenshots.config.ts --project=androidPhone --grep play-e2"
+    "screenshots:capture:play-e2": "SP_SCREENSHOTS_PLAY_E2=1 npx playwright test --config e2e/playwright.store-screenshots.config.ts --project=androidPhone --grep play-e2",
+    "release:ms-store": "node ./tools/ms-store-upload.js"
   },
   "dependencies": {
     "@capacitor/browser": "^8.0.5",
