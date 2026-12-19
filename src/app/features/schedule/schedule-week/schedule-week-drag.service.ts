@@ -18,6 +18,7 @@ import { GlobalConfigService } from '../../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
 import { calculateTimeFromYPosition } from '../schedule-utils';
 import { isTouchActive } from '../../../util/input-intent';
+import { getPointerPosition } from '../../../util/get-pointer-position';
 import type { DragPreviewContext } from './schedule-week-drag.types';
 import {
   isScheduleCalendarEvent,
@@ -29,6 +30,7 @@ import { first } from 'rxjs/operators';
 import { getTimeLeftForTask } from '../../../util/get-time-left-for-task';
 import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
 import { DateService } from '../../../core/date/date.service';
+import { ScheduleEdgeAutoScrollService } from './schedule-edge-auto-scroll.service';
 
 interface PointerPosition {
   x: number;
@@ -57,6 +59,7 @@ export class ScheduleWeekDragService {
   private readonly _globalConfigService = inject(GlobalConfigService);
   private readonly _calendarEventActions = inject(CalendarEventActionsService);
   private readonly _dateService = inject(DateService);
+  private readonly _edgeAutoScroll = inject(ScheduleEdgeAutoScrollService);
 
   private readonly _isShiftMode = signal(false);
   readonly isShiftMode: Signal<boolean> = this._isShiftMode.asReadonly();
@@ -96,6 +99,7 @@ export class ScheduleWeekDragService {
   private _lastDropScheduleEvent: HTMLElement | null = null;
   private _lastPointerPosition: PointerPosition | null = null;
   private _lastCalculatedTimestamp: number | null = null;
+  private _pressPointer: PointerPosition | null = null;
   private _shiftInfoTimeoutId: number | undefined;
   // Use accessors instead of direct references to prevent holding stale DOM nodes
   // between Angular re-renders. This ensures we always query the current DOM state.
@@ -103,6 +107,7 @@ export class ScheduleWeekDragService {
   private _daysToShowAccessor: (() => readonly string[]) | null = null;
 
   destroy(): void {
+    this._edgeAutoScroll.stop();
     this._clearShiftInfoTimeout();
     this._resetDragRelatedVars();
     this._gridContainerAccessor = null;
@@ -156,6 +161,14 @@ export class ScheduleWeekDragService {
     this._lastDropScheduleEvent = null;
     this._lastPointerPosition = null;
     this._lastCalculatedTimestamp = null;
+    // CDK starts the drag on a move, which can already be at the edge: the drag
+    // began where the block was pressed.
+    const movePointer = getPointerPosition(ev.event);
+    const pressPointer = this._pressPointer ?? movePointer;
+    this._pressPointer = null;
+    if (pressPointer) {
+      this._edgeAutoScroll.follow(pressPointer, this._refreshPreviewAfterScroll);
+    }
 
     // Show shift key tooltip on non-touch devices to educate users about the feature,
     // then auto-hide after 3 seconds to avoid cluttering the interface.
@@ -181,6 +194,16 @@ export class ScheduleWeekDragService {
       cloneEl.remove();
       this._dragCloneEl = null;
     }
+
+    // CDK reports no move for the event that started the drag.
+    if (movePointer) {
+      this._handlePointerMove(movePointer);
+    }
+  }
+
+  /** Notes where a block or tray chip was pressed, before a drag may start. */
+  handleDragPressed(ev: PointerEvent): void {
+    this._pressPointer = { x: ev.clientX, y: ev.clientY };
   }
 
   handleDragMoved(ev: CdkDragMove<ScheduleEvent>): void {
@@ -191,10 +214,14 @@ export class ScheduleWeekDragService {
     // Disable pointer events on the dragged element so elementFromPoint
     // can detect what's underneath it, not the drag preview itself.
     ev.source.element.nativeElement.style.pointerEvents = 'none';
-    const pointer: PointerPosition = {
+    this._handlePointerMove({
       x: ev.pointerPosition.x,
       y: ev.pointerPosition.y,
-    };
+    });
+  }
+
+  private _handlePointerMove(pointer: PointerPosition): void {
+    this._edgeAutoScroll.follow(pointer, this._refreshPreviewAfterScroll);
     const targetEl = this._updatePointerCaches(pointer);
     if (!targetEl) {
       return;
@@ -224,6 +251,7 @@ export class ScheduleWeekDragService {
   }
 
   handleDragReleased(ev: CdkDragRelease): void {
+    this._edgeAutoScroll.stop();
     const prevEl = this._prevDragOverEl;
     if (prevEl) {
       prevEl.classList.remove(DRAG_OVER_CLASS);
@@ -365,6 +393,11 @@ export class ScheduleWeekDragService {
 
     void this._calendarEventActions.moveToStartTime(calEv, scheduleTime).then(resetDrag);
   }
+
+  // The grid scrolls under the held block, at the edge or by the wheel.
+  private readonly _refreshPreviewAfterScroll = (): void => {
+    this.refreshPreviewForCurrentPointer();
+  };
 
   refreshPreviewForCurrentPointer(): void {
     if (!this._isDragging()) {

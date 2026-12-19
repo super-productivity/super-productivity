@@ -120,6 +120,11 @@
     }
   }
 
+  // Drawing a new block: dragging must not select the time labels.
+  &.is-creating-task {
+    user-select: none;
+  }
+
   // When dragging without shift key, disable pointer events on schedule-events
   // This prevents dropping tasks on other events (forces time-based scheduling)
   &.is-dragging:not(.isShiftKeyPressed) {

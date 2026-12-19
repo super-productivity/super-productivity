@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { CdkDragMove, CdkDragRelease, CdkDragStart } from '@angular/cdk/drag-drop';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { ScheduleWeekDragService } from './schedule-week-drag.service';
+import { ScheduleEdgeAutoScrollService } from './schedule-edge-auto-scroll.service';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { TaskCopy, TaskReminderOptionId } from '../../tasks/task.model';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
@@ -49,6 +50,7 @@ describe('ScheduleWeekDragService', () => {
     TestBed.configureTestingModule({
       providers: [
         ScheduleWeekDragService,
+        ScheduleEdgeAutoScrollService,
         provideMockStore(),
         {
           provide: CalendarEventActionsService,
@@ -208,7 +210,10 @@ describe('ScheduleWeekDragService', () => {
         reset: jasmine.createSpy('reset'),
       };
       spyOn(document, 'elementsFromPoint').and.returnValue(elementsAtPoint);
-      service.handleDragStarted({ source } as unknown as CdkDragStart<ScheduleEvent>);
+      service.handleDragStarted({
+        source,
+        event: new MouseEvent('mousemove'),
+      } as unknown as CdkDragStart<ScheduleEvent>);
       service.handleDragMoved({
         source,
         pointerPosition: pointer,
@@ -440,6 +445,7 @@ describe('ScheduleWeekDragService', () => {
       const sourceEl = document.createElement('schedule-event');
       setupCalendarGrid();
       service.handleDragStarted({
+        event: new MouseEvent('mousemove'),
         source: {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
@@ -467,6 +473,7 @@ describe('ScheduleWeekDragService', () => {
 
       service.setShiftMode(true);
       service.handleDragStarted({
+        event: new MouseEvent('mousemove'),
         source: {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
@@ -490,6 +497,7 @@ describe('ScheduleWeekDragService', () => {
       const releaseEvent = createReleaseEvent(createCalendarEvent(), sourceEl);
 
       service.handleDragStarted({
+        event: new MouseEvent('mousemove'),
         source: {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
@@ -518,6 +526,7 @@ describe('ScheduleWeekDragService', () => {
       setupCalendarGrid();
 
       service.handleDragStarted({
+        event: new MouseEvent('mousemove'),
         source: {
           data: createCalendarEvent(),
           element: { nativeElement: sourceEl },
@@ -561,6 +570,7 @@ describe('ScheduleWeekDragService', () => {
 
       const event = createCalendarEvent();
       service.handleDragStarted({
+        event: new MouseEvent('mousemove'),
         source: {
           data: event,
           element: { nativeElement: sourceEl },
@@ -780,6 +790,30 @@ describe('ScheduleWeekDragService', () => {
       const dispatchedAction = dispatchSpy.calls.mostRecent().args[0];
       // Task had schedule but no reminder, so remindAt should be undefined
       expect(dispatchedAction.remindAt).toBeUndefined();
+    });
+  });
+
+  describe('edge scroll', () => {
+    it('scrolls from where the block was pressed, and takes the start as a move', () => {
+      setupTestBed();
+      const follow = spyOn(TestBed.inject(ScheduleEdgeAutoScrollService), 'follow');
+
+      service.handleDragPressed(
+        new PointerEvent('pointerdown', { clientX: 40, clientY: 300 }),
+      );
+      // CDK starts the drag on a move, here one straight to the bottom edge.
+      service.handleDragStarted({
+        event: new MouseEvent('mousemove', { clientX: 40, clientY: 700 }),
+        source: {
+          data: { id: 'event-1' },
+          element: { nativeElement: document.createElement('schedule-event') },
+        },
+      } as unknown as CdkDragStart<ScheduleEvent>);
+
+      expect(follow.calls.allArgs()).toEqual([
+        [{ x: 40, y: 300 }, jasmine.any(Function)],
+        [{ x: 40, y: 700 }, jasmine.any(Function)],
+      ]);
     });
   });
 });

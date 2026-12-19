@@ -138,6 +138,7 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
   private _activeExternalTask: TaskWithSubTasks | null = null;
   private readonly _globalPointerEvents = ['mousemove', 'touchmove'] as const;
   private _isTrackingExternalDrag = false;
+  private _lastExternalDragPointer: { x: number; y: number } | null = null;
   // Capture phase: a task's swipe gesture (PanDirective) stops the propagation
   // of the touchmoves it claims, which hid a quick touch drag from the panel.
   private readonly _globalPointerListenerOptions = { passive: true, capture: true };
@@ -670,6 +671,7 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
     this._dragPointerOffsetY = null;
     this._lastKnownTopY = null;
     this._activeExternalTask = null;
+    this._lastExternalDragPointer = null;
     this._applySchedulePreviewStyling(false);
     this._cdr.markForCheck();
 
@@ -704,9 +706,22 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
   }
 
   private _onExternalDragMove = (ev: MouseEvent | TouchEvent): void => {
-    const activeTask = this._externalDragService.activeTask();
     const pointer = getPointerPosition(ev);
-    if (!activeTask || !pointer) {
+    if (pointer) {
+      this._handleExternalDragPointer(pointer);
+    }
+  };
+
+  // The day scrolls under the held task, at the edge or by the wheel.
+  private _onScrollDuringExternalDrag = (): void => {
+    if (this._lastExternalDragPointer) {
+      this._handleExternalDragPointer(this._lastExternalDragPointer);
+    }
+  };
+
+  private _handleExternalDragPointer(pointer: { x: number; y: number }): void {
+    const activeTask = this._externalDragService.activeTask();
+    if (!activeTask) {
       return;
     }
 
@@ -722,6 +737,11 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
       this._activeExternalTask = activeTask;
       this._ngZone.run(() => this._startScheduleMode());
     }
+    this._lastExternalDragPointer = pointer;
+    this.scheduleWeekComponent?.followExternalDrag(
+      pointer,
+      this._onScrollDuringExternalDrag,
+    );
     const previewRect = this._getDragPreviewRect();
 
     // Update time calculation continuously while dragging over the drop zone
@@ -752,7 +772,7 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
       }
       this._cdr.markForCheck();
     });
-  };
+  }
 
   // we're mutating the dom directly here to add some styling to the drag preview, since it is the most efficient way to do it
   private _applySchedulePreviewStyling(isEnable: boolean): void {
