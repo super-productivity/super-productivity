@@ -1,6 +1,11 @@
 import { compareVectorClocks, VectorClockComparison } from '../../core/util/vector-clock';
 import { uuidv7 } from '../../util/uuid-v7';
-import { ActionType, extractActionPayload, Operation } from '../core/operation.types';
+import {
+  ActionType,
+  extractActionPayload,
+  isMultiEntityPayload,
+  Operation,
+} from '../core/operation.types';
 import type { OperationLogStoreService } from '../persistence/operation-log-store.service';
 import { getOpEntityIds } from '../util/get-op-entity-ids.util';
 
@@ -8,6 +13,7 @@ import { getOpEntityIds } from '../util/get-op-entity-ids.util';
 interface Plan {
   dueDay?: unknown;
   dueWithTime?: unknown;
+  remindAt?: unknown;
 }
 
 type GetTask = (taskId: string) => Promise<unknown>;
@@ -39,6 +45,21 @@ const isDayPlan = (op: Operation): boolean =>
 
 const planOf = (op: Operation): Plan =>
   PLAN_BY_ACTION[op.actionType](extractActionPayload(op.payload));
+
+/**
+ * The op to write again. An appointment takes the reminder the task has now, or
+ * one that was dismissed since would come back on every device.
+ */
+const withCurrentReminder = (op: Operation, remindAt: unknown): Operation =>
+  isMultiEntityPayload(op.payload) && planOf(op).dueWithTime
+    ? {
+        ...op,
+        payload: {
+          ...op.payload,
+          actionPayload: { ...op.payload.actionPayload, remindAt },
+        },
+      }
+    : op;
 
 /** A plan for a day may leave a time on the task, so only its day is compared. */
 const isPlannedAs = (task: Plan, plan: Plan): boolean =>
@@ -126,7 +147,11 @@ export const findCrossedDayPlans = async (
           VectorClockComparison.CONCURRENT,
     );
     if (!isCrossed || !isNewest) continue;
-    crossed.push({ taskId, op, plans: [op, ...remotePlans].map(planOf) });
+    crossed.push({
+      taskId,
+      op: withCurrentReminder(op, task.remindAt),
+      plans: [op, ...remotePlans].map(planOf),
+    });
   }
   return crossed;
 };

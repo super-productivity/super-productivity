@@ -122,6 +122,29 @@ describe('findCrossedDayPlans (#12623)', () => {
     ]);
   });
 
+  it('writes an appointment again with the reminder the task has now', async () => {
+    const payload = {
+      actionPayload: { dueWithTime: 5000, remindAt: 5000 },
+      entityChanges: [],
+    };
+    const own = scheduleAt(5000, { payload, timestamp: 300 });
+    for (const remindAt of [undefined, 4000]) {
+      const [{ op }] = await findCrossedDayPlans(
+        [planForDay()],
+        {
+          getOpsAfterSeq: async () => [{ op: own, seq: 1 } as OperationLogEntry],
+          getVectorClock: async () => ({ clientC: 1 }),
+        },
+        'clientC',
+        async () => ({ dueWithTime: 5000, remindAt }),
+      );
+      expect(op).toEqual({
+        ...own,
+        payload: { actionPayload: { dueWithTime: 5000, remindAt }, entityChanges: [] },
+      });
+    }
+  });
+
   it('takes a task cleared from its time of day as planned for today', async () => {
     const payload = {
       actionPayload: { isLeaveInToday: true, today: TODAY },

@@ -15,6 +15,7 @@ type Edit =
   | 'planForToday'
   | 'setTime'
   | 'moveTime'
+  | 'dismissReminder'
   | 'clear'
   | 'rename'
   | 'track';
@@ -25,11 +26,11 @@ interface Scenario {
   /** Synced to both devices before they go offline. */
   before?: Step[];
   steps: Step[];
-  expected: { dueDay?: string; dueWithTime?: number };
+  expected: { dueDay?: string; dueWithTime?: number; remindAt?: number };
 }
 
 const onDay = (dueDay: string): Scenario['expected'] => ({ dueDay });
-const APPOINTED = { dueWithTime: APPOINTMENT };
+const APPOINTED = { dueWithTime: APPOINTMENT, remindAt: APPOINTMENT };
 const CLEARED = {};
 
 /**
@@ -62,7 +63,19 @@ const SCENARIOS: Scenario[] = [
       ['B', 'planForDay'],
       ['C', 'moveTime'],
     ],
-    expected: { dueWithTime: APPOINTMENT + 3600000 },
+    expected: {
+      dueWithTime: APPOINTMENT + 3600000,
+      remindAt: APPOINTMENT + 3600000,
+    },
+  },
+  {
+    name: 'a dismissed reminder of a newer appointment beside a day plan',
+    steps: [
+      ['B', 'planForDay'],
+      ['C', 'setTime'],
+      ['C', 'dismissReminder'],
+    ],
+    expected: { dueWithTime: APPOINTMENT },
   },
   {
     name: 'a newer clear beside a day plan',
@@ -145,6 +158,8 @@ describe('a day plan crossing another edit of the same task', () => {
             isMoveToBacklog: false,
           }),
         );
+      case 'dismissReminder':
+        return harness.dispatch(TaskSharedActions.dismissReminderOnly({ id: TASK_ID }));
       case 'clear':
         return harness.dispatch(
           TaskSharedActions.unscheduleTask({ id: TASK_ID, today: fuzzDay() }),
@@ -206,7 +221,7 @@ describe('a day plan crossing another edit of the same task', () => {
       );
       expect([dueDay ?? undefined, dueWithTime ?? undefined, remindAt ?? undefined])
         .withContext(device.name)
-        .toEqual([expected.dueDay, expected.dueWithTime, expected.dueWithTime]);
+        .toEqual([expected.dueDay, expected.dueWithTime, expected.remindAt]);
     }
     expect(harness.events).toEqual([]);
   };

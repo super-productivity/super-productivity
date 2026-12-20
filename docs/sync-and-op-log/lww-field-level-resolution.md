@@ -360,14 +360,17 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
      uploaded already. Re-declaring the op would make released clients lose a
      rename beside it, and a conflict row carries the whole task. An appointment
      and a cleared plan also declare `TASK` and are written again the same way
-     (#12634). These stay open there: two planner ops; short syntax with a day
+     (#12634), the appointment with the reminder the task had before the
+     download. These stay open there: two planner ops; short syntax with a day
      against a planner op, which also carries a title, a project and tags;
      `moveBeforeTask` (a drag in the week schedule), whose payload names a task
-     instead of a day; a plan that a conflict row carries because both devices
-     also edited the same field (e.g. both renamed the task); and a row or a
-     delete that leaves the task in an old day's `planner.days` list. The newest
-     plan wins also when it is automatic, be it from tracking or from the start of
-     a new day, or a snoozed reminder, which sends the time of the task again.
+     instead of a day; a plan that a conflict row carries because two devices
+     also edited the same field (e.g. both renamed the task, or one set a time
+     and a third cleared it); a time the task got shortly before a plan for
+     today, which the plan written again does not carry; and a row or a delete
+     that leaves the task in an old day's `planner.days` list. The newest plan
+     wins also when it is automatic, be it from tracking or from the start of a
+     new day, or a snoozed reminder, which sends the time of the task again.
 7. **Time on a remote win:** ~~local-win direction only, for now.~~ Replaced
    on 2026-10-01 ([#10393](https://github.com/super-productivity/super-productivity/issues/10393#issuecomment-5936659621)):
    a pending time delta survives a remote win whose winner writes no time
