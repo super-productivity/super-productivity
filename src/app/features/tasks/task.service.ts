@@ -37,6 +37,7 @@ import {
   updateTaskUi,
 } from './store/task.actions';
 import { getNextHideSubTasksMode } from './util/get-next-hide-sub-tasks-mode';
+import { withStoredSubTasks } from './util/with-stored-sub-tasks';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 import {
   selectAllTasks,
@@ -450,11 +451,11 @@ export class TaskService {
   }
 
   remove(task: TaskWithSubTasks): void {
-    this._taskTimeSync.clearOne(task.id);
-    // Clear via subTaskIds (always present) not subTasks: the keyboard-delete path
-    // passes a raw Task entity whose subTasks array is undefined (see #9280).
-    task.subTaskIds.forEach((id) => this._taskTimeSync.clearOne(id));
-    this._store.dispatch(TaskSharedActions.deleteTask({ task }));
+    // Go by subTaskIds, not subTasks: the keyboard-delete path passes the row's task,
+    // whose subTasks can be shortened (a view's done row) or undefined (see #9280).
+    [task.id, ...task.subTaskIds].forEach((id) => this._taskTimeSync.clearOne(id));
+    const fullTask = withStoredSubTasks(task, this._taskEntities());
+    this._store.dispatch(TaskSharedActions.deleteTask({ task: fullTask }));
   }
 
   removeMultipleTasks(taskIds: string[]): void {
