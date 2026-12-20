@@ -101,6 +101,30 @@ const scheduleAppointment = async (
   await dialog.waitFor({ state: 'hidden' });
 };
 
+/**
+ * Turns off reminder popups; the task keeps its reminder time. The reminder worker
+ * ignores the page's fake clock, so the appointment would be overdue by the real
+ * one and the popup would cover the sync button.
+ */
+const disableReminderPopups = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    type StoreLike = { dispatch: (action: unknown) => void };
+    const { store } = (window as unknown as { __e2eTestHelpers: { store: StoreLike } })
+      .__e2eTestHelpers;
+    store.dispatch({
+      type: '[Global Config] Update Global Config Section',
+      sectionKey: 'reminder',
+      sectionCfg: { disableReminders: true },
+      isSkipSnack: true,
+      meta: {
+        isPersistent: true,
+        entityType: 'GLOBAL_CONFIG',
+        entityId: 'reminder',
+        opType: 'UPD',
+      },
+    });
+  });
+
 /** Runs `start` and waits until the app has planned the tasks due on its new day. */
 const startDay = async (page: Page, start: () => Promise<unknown>): Promise<void> => {
   const dueTasksPlanned = page.waitForEvent('console', {
@@ -138,6 +162,8 @@ test.describe('@supersync #12072 timed task on its old planner day', () => {
         };
 
         const scheduler = await join('A', '2026-06-15T15:00:00');
+        // Synced, so the devices that join later get it too.
+        await disableReminderPopups(scheduler.page);
         await scheduler.workView.gotoInbox();
         await scheduler.workView.addTask(title);
         await planForTomorrow(scheduler, title);
