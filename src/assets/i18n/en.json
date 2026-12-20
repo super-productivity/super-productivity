@@ -3731,7 +3731,6 @@
   "WW": {
     "ADD_FIRST_TASK": "Add your first task",
     "ADD_MORE": "Add more",
-    "ADD_SCHEDULED_FOR_TOMORROW": "Add tasks planned for tomorrow ({{nr}})",
     "ADD_SECTION_TITLE": "Add Section",
     "SECTION_OPTIONS": "Section options",
     "DONE_TASKS": "Completed Tasks",
