@@ -54,6 +54,31 @@ test.describe('Nested subtasks in a list view', () => {
     await expectOutline(client, p, ['M']);
   });
 
+  test('promoting a subtask in a view after visiting Today does not plan it', async ({
+    page,
+    workViewPage: workView,
+    testPrefix: p,
+  }) => {
+    const client = { page, workView };
+    const [r, s, t] = ['R', 'S', 'T'].map((name) => `${name}-${p}`);
+    const openToday = async (): Promise<void> => {
+      await page.goto(page.url().replace(/#.*$/, '#/tag/TODAY/tasks'));
+      await page.waitForURL(/tag\/TODAY/);
+    };
+    await workView.waitForTaskList();
+    await openInbox(client);
+    await addFamily(client, r, [s]);
+    await openToday();
+    await workView.addTask(t);
+
+    await createView(page, { title: 'Everything', sections: [{}] });
+    await expect(page.locator('boards')).toBeVisible();
+    await clickTaskMenuItem(client, s, 'Convert to parent task');
+    await expectOutline(client, p, ['R', 'S', 'T']);
+    await openToday();
+    await expectOutline(client, p, ['T']);
+  });
+
   test('moves the family within the view at the edge of its subtasks', async ({
     page,
     workViewPage: workView,

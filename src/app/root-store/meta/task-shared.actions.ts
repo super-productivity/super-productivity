@@ -167,12 +167,23 @@ export const TaskSharedActions = createActionGroup({
     // Issue metadata for remote issue deletion still travels through
     // DeletedTaskIssueSidecarService. Task snapshots are persisted separately
     // so a concurrent winning update can recreate an entity after this delete.
-    deleteTasks: (taskProps: { taskIds: string[]; tasks?: Task[] }) => {
+    // `parentIdsKeepingSubTasks`: parents that keep a subtask outside this delete
+    // where it was dispatched. Like deleteTask's `hadSiblings`, it stops a
+    // receiver whose parent was emptied concurrently from copying time onto it.
+    deleteTasks: ({
+      parentIdsKeepingSubTasks,
+      ...taskProps
+    }: {
+      taskIds: string[];
+      tasks?: Task[];
+      parentIdsKeepingSubTasks?: string[];
+    }) => {
       const calendarAutoImportDismissals = getCalendarAutoImportDismissals(
         taskProps.tasks ?? [],
       );
       return {
         ...taskProps,
+        ...(parentIdsKeepingSubTasks?.length ? { parentIdsKeepingSubTasks } : {}),
         ...(calendarAutoImportDismissals.length > 0 && {
           calendarAutoImportDismissals,
         }),

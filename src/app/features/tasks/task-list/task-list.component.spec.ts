@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TaskListComponent } from './task-list.component';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { CdkDrag, CdkDropList } from '@angular/cdk/drag-drop';
+import { TaskPromotionService } from '../task-promotion.service';
 import { TaskService } from '../task.service';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { IssueService } from '../../issue/issue.service';
@@ -120,10 +121,16 @@ describe('TaskListComponent', () => {
         },
         provideMockStore({ initialState: {} }),
         {
+          provide: TaskPromotionService,
+          useValue: {
+            getPromotionTagIds: jasmine.createSpy('getPromotionTagIds'),
+            isTodayListOpen: jasmine.createSpy('isTodayListOpen').and.returnValue(false),
+          },
+        },
+        {
           provide: TaskService,
           useValue: {
             currentTaskId$: of(null),
-            getPromotionTagIds: jasmine.createSpy('getPromotionTagIds'),
             updateTags: jasmine.createSpy('updateTags'),
             addToToday: jasmine.createSpy('addToToday'),
           },
@@ -945,6 +952,19 @@ describe('TaskListComponent', () => {
       expect(dispatchedAction.task.parentId).toBe('parentA');
       expect(dispatchedAction.afterTaskId).toBe('before');
       expect(dispatchedAction.isDone).toBe(false);
+      expect(dispatchedAction.isPlanForToday).toBe(false);
+    });
+
+    it('plans a subtask dropped into a parent list for today only on the Today list', () => {
+      (
+        TestBed.inject(TaskPromotionService).isTodayListOpen as jasmine.Spy
+      ).and.returnValue(true);
+
+      callMove('sub1', 'parentA', 'UNDONE', 'SUB', 'PARENT', ['before', 'sub1']);
+
+      const dispatchedAction = (store.dispatch as jasmine.Spy).calls.mostRecent()
+        .args[0] as ReturnType<typeof TaskSharedActions.convertToMainTask>;
+      expect(dispatchedAction.isPlanForToday).toBe(true);
     });
 
     // A won't-do task is one whose `wontDoOn` equals its `doneOn`: a new stamp
@@ -1849,7 +1869,8 @@ describe('TaskListComponent', () => {
       });
 
       it('includes the active tag in the fallback tags on promotion out of a nested list', async () => {
-        const getTags = TestBed.inject(TaskService).getPromotionTagIds as jasmine.Spy;
+        const getTags = TestBed.inject(TaskPromotionService)
+          .getPromotionTagIds as jasmine.Spy;
         getTags.and.returnValue(['other', 'test-context']);
         const topLevel = {
           listId: 'PARENT',

@@ -14,6 +14,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { DropListModelSource, Task, TaskCopy, TaskWithSubTasks } from '../task.model';
+import { TaskPromotionService } from '../task-promotion.service';
 import { TaskService } from '../task.service';
 import { isWontDoTask } from '../util/is-wont-do-task';
 import { expandFadeFastAnimation } from '../../../ui/animations/expand.ani';
@@ -64,7 +65,6 @@ import { dragDelayForTouch, isTouchActive } from '../../../util/input-intent';
 import { performHapticFeedback } from '../../../util/haptic-feedback';
 import { DateService } from '../../../core/date/date.service';
 import { canDropTaskIntoSubTaskList } from '../util/can-convert-task-to-sub-task';
-import { TODAY_TAG } from '../../tag/tag.const';
 import { TaskMultiSelectService } from '../task-multi-select.service';
 import { VIEW_TASK_LIST } from '../view-task-list.token';
 
@@ -130,6 +130,7 @@ export class TaskListComponent implements OnDestroy {
   private readonly _projectRows = inject(PLAINSPACE_PROJECT_ROWS, { optional: true });
   readonly multiDrag = inject(TaskMultiDragService);
   private _taskService = inject(TaskService);
+  private _taskPromotionService = inject(TaskPromotionService);
   private _workContextService = inject(WorkContextService);
   private _store = inject(Store);
   private _sectionService = inject(SectionService);
@@ -882,13 +883,13 @@ export class TaskListComponent implements OnDestroy {
       const now = Date.now();
       const isDone = target === 'DONE';
       const parentTagIds =
-        draggedTask && this._taskService.getPromotionTagIds(draggedTask);
+        draggedTask && this._taskPromotionService.getPromotionTagIds(draggedTask);
       // A won't-do subtask keeps the stamp that marks it, so it stays won't do.
       const doneOn = draggedTask && isWontDoTask(draggedTask) ? draggedTask.doneOn : now;
       this._store.dispatch(
         TaskSharedActions.convertToMainTask({
           task: draggedTask ?? ({ id: taskId, parentId: src } as TaskWithSubTasks),
-          isPlanForToday: workContextId === TODAY_TAG.id,
+          isPlanForToday: this._taskPromotionService.isTodayListOpen(),
           ...(parentTagIds ? { parentTagIds } : {}),
           afterTaskId,
           isDone,

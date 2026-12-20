@@ -1,4 +1,4 @@
-import { countDisplayRows, getNestedPromotionTagIds } from '../../util/nested-task';
+import { countDisplayRows } from '../../util/nested-task';
 import { nanoid } from 'nanoid';
 import typia from 'typia';
 import { distinctUntilChanged, first, map, take, withLatestFrom } from 'rxjs/operators';
@@ -94,6 +94,7 @@ import {
 import { selectTimeTrackingState } from '../time-tracking/store/time-tracking.selectors';
 import { TaskArchiveService } from '../archive/task-archive.service';
 import { TODAY_TAG } from '../tag/tag.const';
+import { getParentIdsKeepingSubTasks } from './util/get-parent-ids-keeping-sub-tasks';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { isDBDateStr } from '../../util/get-db-date-str';
 import { INBOX_PROJECT } from '../project/project.const';
@@ -482,7 +483,13 @@ export class TaskService {
     this._timeBlockDeleteSidecar.set(
       tasks.filter((t) => !!t.dueWithTime).map((t) => t.id),
     );
-    this._store.dispatch(TaskSharedActions.deleteTasks({ taskIds, tasks }));
+    this._store.dispatch(
+      TaskSharedActions.deleteTasks({
+        taskIds,
+        tasks,
+        parentIdsKeepingSubTasks: getParentIdsKeepingSubTasks(taskIds, entities),
+      }),
+    );
   }
 
   update(id: string, changedFields: Partial<Task>, isIgnoreShortSyntax = false): void {
@@ -1095,28 +1102,6 @@ export class TaskService {
 
   hideSubTasks(id: string): void {
     this.updateUi(id, { _hideSubTasksMode: HideSubTasksMode.HideAll });
-  }
-
-  getPromotionTagIds(task: Task): string[] | undefined {
-    // Boards retain the previous work context. Only inherit a tag on its own list.
-    const id = this._workContextService.activeWorkContextId;
-    return id && id !== TODAY_TAG.id && this._router.url.startsWith(`/tag/${id}/tasks`)
-      ? getNestedPromotionTagIds(task, this._taskEntities(), id)
-      : undefined;
-  }
-
-  async convertToMainTask(task: Task): Promise<void> {
-    const parent = await this.getByIdOnce$(task.parentId as string).toPromise();
-    const now = Date.now();
-    this._store.dispatch(
-      TaskSharedActions.convertToMainTask({
-        task,
-        parentTagIds: this.getPromotionTagIds(task) ?? parent.tagIds,
-        isPlanForToday: this._workContextService.activeWorkContextId === TODAY_TAG.id,
-        today: this._dateService.todayStr(),
-        modified: now,
-      }),
-    );
   }
 
   // GLOBAL TASK MODEL STUFF

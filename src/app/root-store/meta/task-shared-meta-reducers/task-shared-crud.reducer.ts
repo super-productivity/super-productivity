@@ -474,8 +474,11 @@ const handleDeleteTask = (
 
 const handleDeleteTasks = (
   state: RootState,
-  taskIds: string[],
-  capturedCalendarAutoImportDismissals: unknown = [],
+  {
+    taskIds,
+    calendarAutoImportDismissals: capturedCalendarAutoImportDismissals = [],
+    parentIdsKeepingSubTasks,
+  }: ReturnType<typeof TaskSharedActions.deleteTasks>,
 ): RootState => {
   let updatedState = state;
 
@@ -509,8 +512,12 @@ const handleDeleteTasks = (
   //     siblings from each intermediate recalc, leaving the parent's timeSpent
   //     at 0 while timeSpentOnDay held the last subtask's entries.
   // Iteration follows the parent's subTaskIds order rather than the payload's,
-  // so every client replays the same "last" subtask.
+  // so every client replays the same "last" subtask. A parent recorded as kept
+  // was not emptied where the delete happened, so it never inherits time here.
   const allIdsSet = new Set(allIds);
+  const keptParentIds = new Set(
+    Array.isArray(parentIdsKeepingSubTasks) ? parentIdsKeepingSubTasks : [],
+  );
   const parentIdsHandled = new Set<string>();
   taskIds.forEach((id) => {
     const parentId = (state[TASK_FEATURE_NAME].entities[id] as Task | undefined)
@@ -529,7 +536,11 @@ const handleDeleteTasks = (
         const subTask = newTaskState.entities[subId] as Task | undefined;
         if (subTask) {
           newTaskState = taskAdapter.removeOne(subId, newTaskState);
-          newTaskState = removeTaskFromParentSideEffects(newTaskState, subTask, true);
+          newTaskState = removeTaskFromParentSideEffects(
+            newTaskState,
+            subTask,
+            !keptParentIds.has(parentId),
+          );
         }
       });
   });
@@ -1147,10 +1158,10 @@ const createActionHandlers = (state: RootState, action: Action): ActionHandlerMa
   [TaskSharedActions.deleteTask.type]: () =>
     handleDeleteTask(state, action as ReturnType<typeof TaskSharedActions.deleteTask>),
   [TaskSharedActions.deleteTasks.type]: () => {
-    const { taskIds, calendarAutoImportDismissals } = action as ReturnType<
-      typeof TaskSharedActions.deleteTasks
-    >;
-    return handleDeleteTasks(state, taskIds, calendarAutoImportDismissals);
+    return handleDeleteTasks(
+      state,
+      action as ReturnType<typeof TaskSharedActions.deleteTasks>,
+    );
   },
   [TaskSharedActions.restoreDeletedTask.type]: () => {
     return handleRestoreDeletedTask(

@@ -1,6 +1,7 @@
 import { TaskContextMenuInnerComponent } from './task-context-menu-inner.component';
 import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
 import { signal, WritableSignal } from '@angular/core';
+import { TaskPromotionService } from '../../task-promotion.service';
 import { TaskService } from '../../task.service';
 import { TaskArchiveOrchestratorService } from '../../task-archive-orchestrator.service';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
@@ -114,6 +115,10 @@ describe('TaskContextMenuInnerComponent', () => {
         provideMockStore(),
         provideEmptyNestedTaskService(),
         { provide: TaskService, useValue: taskService },
+        {
+          provide: TaskPromotionService,
+          useValue: jasmine.createSpyObj('TaskPromotionService', ['convertToMainTask']),
+        },
         { provide: TaskArchiveOrchestratorService, useValue: taskArchiveOrchestrator },
         { provide: TaskDuplicateService, useValue: taskDuplicateService },
         { provide: AddSubtaskInputService, useValue: addSubtaskInputService },

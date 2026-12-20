@@ -46,6 +46,7 @@ import {
   takeUntil,
 } from 'rxjs/operators';
 import { Project } from '../../../project/project.model';
+import { TaskPromotionService } from '../../task-promotion.service';
 import { TaskService } from '../../task.service';
 import { TaskSchedulingService } from '../../task-scheduling.service';
 import { findTaskFocusTarget } from '../../../../core-ui/layout/layout.service';
@@ -173,6 +174,7 @@ const getShownButtons = (row: Element | null | undefined): HTMLButtonElement[] =
 export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly _datePipe = inject(LocaleDatePipe);
   private readonly _taskService = inject(TaskService);
+  private readonly _taskPromotionService = inject(TaskPromotionService);
   private readonly _taskSchedulingService = inject(TaskSchedulingService);
   private readonly _matDialog = inject(MatDialog);
   private readonly _issueService = inject(IssueService);
@@ -816,7 +818,7 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   }
 
   convertToMainTask(): void {
-    this._taskService.convertToMainTask(this.task);
+    this._taskPromotionService.convertToMainTask(this.task);
   }
 
   onTagsUpdated(tagIds: string[]): void {
