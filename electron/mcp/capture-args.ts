@@ -79,13 +79,14 @@ export const validateCaptureSubtasks = (
     if (unknownKey !== undefined) {
       return `Unknown argument: subtasks[${i}].${unknownKey}`;
     }
-    const { title, notes, estimateMinutes } = record;
+    const { title, estimateMinutes } = record;
     if (typeof title !== 'string' || !title.trim() || title.length > MAX_TITLE_CHARS) {
       return `subtasks[${i}].title must be a non-empty string of at most ${MAX_TITLE_CHARS} characters`;
     }
+    const notes = typeof record.notes === 'string' ? record.notes : undefined;
     if (
-      notes !== undefined &&
-      (typeof notes !== 'string' || notes.length > MAX_NOTES_CHARS)
+      record.notes !== undefined &&
+      (notes === undefined || notes.length > MAX_NOTES_CHARS)
     ) {
       return `subtasks[${i}].notes must be a string of at most ${MAX_NOTES_CHARS} characters`;
     }
