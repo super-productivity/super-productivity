@@ -1,3 +1,5 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
 plugins {
 
     id "com.android.application"
@@ -192,6 +194,23 @@ tasks.withType(Test).configureEach {
     inputs.file(layout.buildDirectory.file('live-crypto-fixtures.tsv'))
         .withPathSensitivity(PathSensitivity.RELATIVE)
         .optional()
+}
+
+// Downloads what the debug test tasks need on top of assembleRelease, without
+// compiling anything. Run by build-android.yml to fill the CI Gradle cache.
+tasks.register('resolveTestDependencies') {
+    def testConfigurations = configurations.matching {
+        it.canBeResolved && (it.name ==~ /(play|fdroid)Debug(UnitTest|AndroidTest)?(Compile|Runtime)Classpath/
+                || it.name.startsWith('_internal-unified-test-platform'))
+    }
+    doLast {
+        testConfigurations.each { configuration ->
+            // External modules only: project artifacts would have to be built.
+            configuration.incoming.artifactView {
+                componentFilter { it instanceof ModuleComponentIdentifier }
+            }.files.files
+        }
+    }
 }
 
 apply from: 'capacitor.build.gradle'
