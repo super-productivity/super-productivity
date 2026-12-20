@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { waitForMenuSettled } from '../../utils/waits';
 
 /**
  * Bug: https://github.com/super-productivity/super-productivity/issues/12313
@@ -30,8 +31,9 @@ test.describe('Add subtask to Today when its parent is overdue (#12313)', () => 
     const doneSubTitle = `${testPrefix}-DoneSub12313`;
     const openSubTitle = `${testPrefix}-OpenSub12313`;
 
+    await page.goto('about:blank');
     await page.clock.install({ time: DAY_1 });
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     // Day 1: parent in Today with two subtasks, one of them done.
@@ -53,8 +55,7 @@ test.describe('Add subtask to Today when its parent is overdue (#12313)', () => 
       .locator('.mat-mdc-menu-content .quick-access .quick-option')
       .filter({ has: page.locator('mat-icon', { hasText: 'wb_sunny' }) })
       .first();
-    // Hovering waits until the menu is done opening and takes pointer input.
-    await todayBtn.hover();
+    await waitForMenuSettled(page);
 
     // Midnight passes, but no app timer has run since: the parent is overdue
     // while still in the stored Today order. Choose "Today" in that state.
