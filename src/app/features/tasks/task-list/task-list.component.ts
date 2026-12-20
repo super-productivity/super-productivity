@@ -2,6 +2,7 @@ import { PLAINSPACE_PROJECT_ROWS } from '../../plainspace/plainspace-shared-task
 import { TaskMultiDragService } from '../task-multi-drag.service';
 import { TaskGroupDragPreviewComponent } from '../task-group-drag-preview/task-group-drag-preview.component';
 import {
+  ApplicationRef,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -139,6 +140,7 @@ export class TaskListComponent implements OnDestroy {
   private _scheduleExternalDragService = inject(ScheduleExternalDragService);
   private _dateService = inject(DateService);
   private _ngZone = inject(NgZone);
+  private readonly _appRef = inject(ApplicationRef);
   dropListService = inject(DropListService);
   private readonly _nestedTaskService = inject(NestedTaskService);
   private _layoutService = inject(LayoutService);
@@ -554,6 +556,26 @@ export class TaskListComponent implements OnDestroy {
       }
     }
     return null;
+  }
+
+  /**
+   * CDK reports a drop while the browser draws a frame (when the drop animation
+   * ends), so zoneless change detection would render the new order one frame
+   * late: that frame shows the row back in its old slot, and the rows below
+   * start sliding back from their drag offset. Render the new order right away:
+   * every move path dispatches before its first await (a group drop awaits a
+   * timer after its moves), so render before waiting for `drop()` to finish.
+   */
+  async onDropListDropped(
+    ev: CdkDragDrop<
+      DropModelDataForList,
+      DropModelDataForList | string,
+      TaskWithSubTasks | SearchResultItem
+    >,
+  ): Promise<void> {
+    const done = this.drop(ev);
+    this._appRef.tick();
+    await done;
   }
 
   async drop(
