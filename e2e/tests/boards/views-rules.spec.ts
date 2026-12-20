@@ -141,6 +141,7 @@ test.describe('View rules', () => {
     await waitForMenuSettled(page);
     await expect(page.getByRole('menuitem', { name: 'Save as view…' })).toHaveCount(0);
     await page.getByRole('menuitem', { name: 'Sort', exact: true }).click();
+    await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(2);
     await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Name', exact: true }).click();
     await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(0);
