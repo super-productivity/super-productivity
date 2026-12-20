@@ -9,6 +9,10 @@ import { Task } from '../task.model';
  * know that task by now, so one of them may delete its last subtask at the same
  * time: whether the new one takes over the parent's time and estimate is
  * decided here, from what the user sees, and not again on each replay (#12604).
+ *
+ * shortcut: what the deleting device tracks or estimates on the parent after the
+ * delete is dropped there too, while other devices can keep it. Send the values
+ * the parent had here along, and inherit only the rest, if that ever matters.
  */
 export const createAddSubTaskAction = (
   store: Store,
