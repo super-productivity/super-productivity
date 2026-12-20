@@ -119,10 +119,13 @@ test.describe('Dragging tasks with a finger', () => {
     const dayPanel = page.locator('schedule-day-panel');
     await expect(dayPanel.locator('schedule-week')).toBeVisible();
     const scheduled = dayPanel.locator('schedule-event').filter({ hasText: title });
+    // The panel is as tall as the day and scrolled to the current time, so its own
+    // middle (noon) can be off screen; its scroll container never is.
+    const visibleDay = page.locator('.side-inner').filter({ has: dayPanel });
 
-    await dragWithFinger(page, [title, dayPanel], { isCancelled: true });
+    await dragWithFinger(page, [title, visibleDay], { isCancelled: true });
     await expect(scheduled).toHaveCount(0);
-    await dragWithFinger(page, [title, dayPanel]);
+    await dragWithFinger(page, [title, visibleDay]);
     await expect(scheduled).toHaveCount(1);
   });
 });
