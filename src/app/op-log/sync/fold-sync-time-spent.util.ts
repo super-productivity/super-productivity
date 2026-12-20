@@ -382,17 +382,11 @@ export const buildTimeAwareResolutionBatches = async ({
   );
   // A winner beside a local win of its entity stays after it: it must
   // override the snapshot, here and on replay.
-  const localWinKeys = new Set(
-    newLocalWinOps.flatMap((op) =>
-      getOpEntityIds(op).map((id) => `${op.entityType}:${id}`),
-    ),
-  );
+  const localWinKeys = new Set(newLocalWinOps.flatMap((op) => [...entityKeys(op)]));
   const { ordered, precedingOps, moved } = orderIncomingPrefix(
     nonConflictingOps,
     remoteWinsOps.filter(
-      (op) =>
-        !isFolded(op) &&
-        !getOpEntityIds(op).some((id) => localWinKeys.has(`${op.entityType}:${id}`)),
+      (op) => !isFolded(op) && ![...entityKeys(op)].some((key) => localWinKeys.has(key)),
     ),
     lastFoldedIndex + 1,
   );
