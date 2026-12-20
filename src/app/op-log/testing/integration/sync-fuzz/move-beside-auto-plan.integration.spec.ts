@@ -24,6 +24,8 @@ interface Order {
   isUploadRace?: boolean;
   /** The moved task has a subtask, and the timer runs on this one of the two. */
   trackedOfTwo?: 'parent' | 'subTask';
+  /** The tracking device moved the task too, before the mover did. */
+  trackerAlsoMoves?: boolean;
 }
 
 /**
@@ -67,6 +69,7 @@ describe('a project move beside time tracked on an unplanned task', () => {
     await harness.sync(mover);
 
     if (!isMoveNewer) await run(mover, ['moveTask', TASK_ID, TARGET_ID]);
+    if (order.trackerAlsoMoves) await run(tracker, ['moveTask', TASK_ID, 'p1']);
     await run(tracker, ['track', trackedId, 2000]);
     if (isMoveNewer) await run(mover, ['moveTask', TASK_ID, TARGET_ID]);
 
@@ -139,6 +142,18 @@ describe('a project move beside time tracked on an unplanned task', () => {
           }
         }
       }
+    }
+  }
+
+  for (const providerId of [undefined, SyncProviderId.Dropbox] as const) {
+    for (const moverSyncsFirst of [true, false]) {
+      it(`keeps the newer of two moves and the plan (${providerId ?? 'SuperSync'}, its mover syncs ${moverSyncsFirst ? 'first' : 'last'})`, () =>
+        expectNothingLost({
+          isMoveNewer: true,
+          moverSyncsFirst,
+          providerId,
+          trackerAlsoMoves: true,
+        }));
     }
   }
 

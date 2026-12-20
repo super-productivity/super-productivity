@@ -329,11 +329,13 @@ tasks), the readable edits beside it now re-send
 ([field-level resolution](lww-field-level-resolution.md)). The plan itself still
 follows decision 6; the other losses stay residue.
 
-A second narrowing (2026-12-20), reproduced the same way: a single-task project
-move on one side and a single-task plan for today on the other now both apply as
-they are, like the edits in decision 6's #11883 exception. It reads the move's
-target, not the plan's payload, so D3 stays closed. When one side holds both,
-the outcome stays residue.
+A second narrowing (2026-12-20, #12620), reproduced the same way: a single-task
+project move on one side and a single-task plan for today on the other now both
+apply as they are, like the edits in decision 6's #11883 exception. It reads the
+move's target, not the plan's payload, so D3 stays closed. When one side holds
+both, the outcome stays residue, and so does an older move that syncs after two
+devices tracked the task: the snapshot that settled their two plans names the old
+project.
 
 ## Missing evidence
 
