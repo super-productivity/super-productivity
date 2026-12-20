@@ -958,6 +958,23 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
         expect(runLaterToday(tasks, todayStr, 0, 'M')).toEqual([]);
       });
 
+      it('should keep a scheduled nested child when its tracked middle task is not in Today', () => {
+        // Nothing in the main list shows G, so hiding it here would lose it.
+        const tasks = family(
+          { dueDay: getDbDateStr(tomorrow) },
+          { dueWithTime: todayAt(14, 0) },
+        );
+
+        expect(runLaterToday(tasks, todayStr, 0, 'M').map((t) => t.id)).toEqual(['G']);
+      });
+
+      it('should exclude a scheduled nested child when the stored parent in Today shows it', () => {
+        const [root, middle, child] = family({}, { dueWithTime: todayAt(14, 0) });
+        const tasks = [{ ...root, dueDay: todayStr }, middle, child];
+
+        expect(runLaterToday(tasks, todayStr, 0, 'M')).toEqual([]);
+      });
+
       it('should ignore a nest link that does not show', () => {
         // M is nested itself, so G's link is a chain and G shows flat.
         const [, middle, child] = family(

@@ -286,7 +286,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       // handler from adding a second subtask when focus is on an in-panel row.
       ev.preventDefault();
       ev.stopPropagation();
-      this.addSubTask();
+      this.addSubTask(target.closest('task')?.id.replace('t-', ''));
     } else if (checkKeyCombo(ev, keys.taskAddSubTaskUnder) && !target.closest('task')) {
       // A focused row takes the shortcut itself, to add under that row.
       ev.preventDefault();
@@ -490,7 +490,7 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
   // a sub-subtask under it.
   isShowSubTasksPanel = computed(() => {
     const task = this.task();
-    return task && (!task.parentId || !this._nestedTaskService.targetById()[task.id]);
+    return task && (!task.parentId || this._nestedTaskService.canAddUnder(task.id));
   });
 
   // A middle task keeps its own estimate editable here: it stays trackable.
@@ -883,16 +883,19 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
     this.subtasksExpanded.update((expanded) => !expanded);
   }
 
-  addSubTask(): void {
-    const task = this.task();
+  addSubTask(focusedRowId?: string): void {
+    const { id, parentId } = this.task();
+    const nestedUnderId = this._nestedTaskService.targetById()[focusedRowId || id];
     // The shortcut keeps its meaning: on a subtask's own panel it adds a
-    // sibling under the parent (in a nested group, one in the same group),
-    // created directly as before the inline draft. The section's own button
-    // opens the draft instead.
-    if (task.parentId) {
-      const nestedUnderId = this._nestedTaskService.targetById()[task.id];
+    // sibling under the parent (on a nested task or row, one in the same
+    // group), created directly as before the inline draft. The section's own
+    // button opens the draft instead.
+    if (parentId || nestedUnderId) {
+      if (nestedUnderId) {
+        this._nestedTaskService.expandGroup(nestedUnderId);
+      }
       this.taskService.addSubTaskTo(
-        task.parentId,
+        parentId || id,
         nestedUnderId ? { nestedUnderId } : {},
       );
       return;

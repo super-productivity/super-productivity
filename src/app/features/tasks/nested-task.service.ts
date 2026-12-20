@@ -4,7 +4,12 @@ import { Store } from '@ngrx/store';
 import { SnackService } from '../../core/snack/snack.service';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { T } from '../../t.const';
-import { getDisplayedMove, getIndentTarget, IndentRefusal } from '../../util/nested-task';
+import {
+  canHoldNested,
+  getDisplayedMove,
+  getIndentTarget,
+  IndentRefusal,
+} from '../../util/nested-task';
 import { selectNestIndex } from './store/nested-task.selectors';
 import { moveSubTask } from './store/task.actions';
 import { selectTaskEntities } from './store/task.selectors';
@@ -37,24 +42,40 @@ export class NestedTaskService {
   /** Middle task id per nested child id. */
   readonly targetById = computed(() => this._index().targetById);
 
-  /** Whether an indent of `taskId` would nest it (menus show the item only then). */
-  canIndent(taskId: string): boolean {
-    const result = this._getIndentTarget(taskId);
+  /**
+   * Whether an indent of `taskId` would nest it (menus show the item only then).
+   * `origin` is the element the action comes from, here and below: the same task
+   * can be listed in the main list and in the detail panel.
+   */
+  canIndent(taskId: string, origin: HTMLElement): boolean {
+    const result = this._getIndentTarget(taskId, origin);
     return !!result && 'targetId' in result;
   }
 
-  /** Whether a subtask may go under `taskId`. Says why if it may not. */
+  /** Whether a subtask may go under `taskId`. */
+  canAddUnder(taskId: string): boolean {
+    return canHoldNested(taskId, this._entities());
+  }
+
+  /** Like canAddUnder(), but says why if it may not. */
   checkCanAddUnder(taskId: string): boolean {
-    if (!this.targetById()[taskId]) {
+    if (this.canAddUnder(taskId)) {
       return true;
     }
     this._showInfo(INDENT_REFUSAL_MSG.DEPTH);
     return false;
   }
 
+  /** Opens the group of a middle task, so a row that joins it is visible. */
+  expandGroup(middleId: string): void {
+    if (this._entities()[middleId]?._hideSubTasksMode === HideSubTasksMode.HideAll) {
+      this._taskService.showSubTasks(middleId);
+    }
+  }
+
   /** Nests `taskId` under the level-2 row above it, or says why it can't. */
-  indent(taskId: string, isInDetailPanel: boolean): void {
-    const result = this._getIndentTarget(taskId);
+  indent(taskId: string, origin: HTMLElement): void {
+    const result = this._getIndentTarget(taskId, origin);
     if (!result) {
       return;
     }
@@ -62,23 +83,18 @@ export class NestedTaskService {
       this._showInfo(INDENT_REFUSAL_MSG[result.refusal]);
       return;
     }
-    this._refocusRow(taskId, isInDetailPanel);
+    this._refocusRow(taskId, origin);
     this._dispatchLink(taskId, result.targetId);
-    // Keep the indented task visible: it now renders inside the target's group.
-    if (
-      this._entities()[result.targetId]?._hideSubTasksMode === HideSubTasksMode.HideAll
-    ) {
-      this._taskService.showSubTasks(result.targetId);
-    }
+    this.expandGroup(result.targetId);
   }
 
   /** Turns a nested child back into a level-2 row at its stored position. */
-  outdent(taskId: string, isInDetailPanel: boolean): void {
+  outdent(taskId: string, origin: HTMLElement): void {
     if (!this.targetById()[taskId]) {
       this._showInfo(T.F.TASK.S.OUTDENT_NOT_NESTED);
       return;
     }
-    this._refocusRow(taskId, isInDetailPanel);
+    this._refocusRow(taskId, origin);
     this._dispatchLink(taskId, null);
   }
 
@@ -131,16 +147,25 @@ export class NestedTaskService {
     }
   }
 
-  private _getIndentTarget(taskId: string): ReturnType<typeof getIndentTarget> {
+  private _getIndentTarget(
+    taskId: string,
+    origin: HTMLElement,
+  ): ReturnType<typeof getIndentTarget> {
     const entities = this._entities();
     const task = entities[taskId];
-    const parent = task?.parentId ? entities[task.parentId] : undefined;
-    // A collapsed family shows only its tracked subtask, so no row to nest under.
-    if (parent?._hideSubTasksMode === HideSubTasksMode.HideAll) {
-      return { refusal: 'FIRST' };
+    if (!task) {
+      return null;
     }
-    const isHideDone = parent?._hideSubTasksMode === HideSubTasksMode.HideDone;
-    return task ? getIndentTarget(task, entities, isHideDone) : null;
+    // Only what the list shows is "above": Today can list a subtask on its own or in
+    // another order, and "hide done" can hide the one before it.
+    const row = origin.closest('task') ?? document.getElementById('t-' + taskId);
+    const rows = Array.from(row?.closest('task-list')?.querySelectorAll('task') ?? []);
+    const rowsAbove = row ? rows.slice(0, rows.indexOf(row)) : [];
+    return getIndentTarget(
+      task,
+      entities,
+      rowsAbove.map((el) => el.id.replace('t-', '')),
+    );
   }
 
   private _isShownInSubTaskList(taskId: string): boolean {
@@ -162,11 +187,13 @@ export class NestedTaskService {
    * so focus the new one, in the same container (main list or detail panel).
    * The old row has the same id and stays in the DOM while it animates out.
    */
-  private _refocusRow(taskId: string, isInDetailPanel: boolean): void {
+  private _refocusRow(taskId: string, origin: HTMLElement): void {
+    const isInPanel = (el: HTMLElement): boolean => !!el.closest('task-detail-panel');
+    const isFromPanel = isInPanel(origin);
     const getRows = (): HTMLElement[] =>
       Array.from(
         document.querySelectorAll<HTMLElement>('#t-' + CSS.escape(taskId)),
-      ).filter((el) => !!el.closest('task-detail-panel') === isInDetailPanel);
+      ).filter((el) => isInPanel(el) === isFromPanel);
     const before = getRows();
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {

@@ -310,7 +310,7 @@
 
   <!-- The detail panel has its own Add subtask, estimate and tags (#11293). -->
   <!-- On a subtask, A adds a sibling, so it shows the key that adds under it. -->
-  @if (isAdvancedControls() && !isNested && !task.isDone && !isInDetailPanel) {
+  @if (isAdvancedControls() && canAddSubTask && !task.isDone && !isInDetailPanel) {
     <button
       (click)="addSubTask()"
       mat-menu-item

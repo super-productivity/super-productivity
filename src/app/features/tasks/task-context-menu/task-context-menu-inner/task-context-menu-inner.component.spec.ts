@@ -39,6 +39,7 @@ import { ESTIMATE_OPTIONS } from '../../add-task-bar/add-task-bar.const';
 import { PluginTaskContextMenuRegistryService } from '../../../../plugins/plugin-task-context-menu-registry.service';
 import { IssueSyncStateService } from '../../../issue/two-way-sync/issue-sync-state.service';
 import { PlainspaceHandoffService } from '../../../issue/providers/plainspace/plainspace-handoff.service';
+import { NestedTaskService } from '../../nested-task.service';
 import { provideEmptyNestedTaskService } from '../../nested-task.test-helper';
 
 const projectInTreeOrder = (id: string, title: string): Project =>
@@ -570,6 +571,28 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(keys).not.toContain(T.F.TASK.CMP.TOGGLE_TAGS);
       expect(keys).toContain(T.F.TASK.CMP.MOVE_TO_OTHER_PROJECT);
       expect(document.querySelector('.cdk-overlay-container .tag-line')).toBeNull();
+      closeMenus();
+    }));
+
+    it('offers no subtask where a link chain makes nesting impossible', fakeAsync(() => {
+      spyOn(TestBed.inject(NestedTaskService), 'canAddUnder').and.returnValue(false);
+      openMenu({ parentId: 'parent-1' });
+
+      expect(itemKeys(overlayItems())).not.toContain(T.F.TASK.CMP.ADD_SUB_TASK);
+      closeMenus();
+    }));
+
+    it('offers nesting by what is listed above the row it was opened from', fakeAsync(() => {
+      const canIndent = spyOn(
+        TestBed.inject(NestedTaskService),
+        'canIndent',
+      ).and.returnValue(true);
+      openMenu({ parentId: 'parent-1' });
+
+      expect(canIndent).toHaveBeenCalledOnceWith('task-1', fixture.nativeElement);
+      expect(overlayItems().map((el) => el.textContent)).toContain(
+        jasmine.stringContaining(T.F.TASK.CMP.INDENT),
+      );
       closeMenus();
     }));
 

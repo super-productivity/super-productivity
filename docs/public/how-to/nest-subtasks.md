@@ -33,6 +33,8 @@ If the main task is collapsed and shows only the nested subtask you track, `A` a
    - Focus it and press `Alt`+`Shift`+`ArrowRight`.
    - Or right-click it and click **Nest under the task above**.
 
+Both subtasks must be listed: on Today, for example, a subtask without the one above it has nothing to nest under.
+
 If the subtask above already holds nested subtasks, you can also drag the subtask between them.
 Dragging cannot create the first nested subtask.
 

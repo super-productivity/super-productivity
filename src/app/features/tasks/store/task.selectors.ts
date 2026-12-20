@@ -683,28 +683,6 @@ export const selectLaterTodayStructure = createSelector(
     const now = Date.now();
     const todayEndTime = getEndOfTodayTime(todayStr, startOfNextDayDiffMs);
 
-    // The tracked task is current, not upcoming: once you work on an
-    // appointment it belongs in the main list, even if it starts later. The
-    // whole subtree goes with it — a tracked SUBTASK takes its parent out,
-    // since the parent is the entry this panel would render, and a tracked
-    // PARENT takes its subtasks out, or a scheduled one would be left behind
-    // as a top-level entry with no parent context. A nest link counts the same
-    // way: a tracked sub-subtask takes its middle task out, and a tracked middle
-    // task its nested children.
-    const trackedSnap = currentTaskId ? snapById[currentTaskId] : undefined;
-    const trackedParentId = trackedSnap?.parentId;
-    const trackedMiddleId = trackedSnap && getNestTarget(trackedSnap, snapById);
-    const isTracked = (snap: SchedulingSnapshot): boolean =>
-      // guard: with nothing tracked both ids are null, which would match every
-      // top-level task on the parentId comparison
-      !!currentTaskId &&
-      (snap.id === currentTaskId ||
-        snap.id === trackedParentId ||
-        snap.parentId === currentTaskId ||
-        snap.id === trackedMiddleId ||
-        (snap.nestedUnderId === currentTaskId &&
-          getNestTarget(snap, snapById) === currentTaskId));
-
     // Helper to check if task is "in TODAY" via virtual tag pattern
     // Priority: dueWithTime takes precedence over dueDay (mutual exclusivity)
     const isInToday = (snap: SchedulingSnapshot): boolean => {
@@ -713,6 +691,35 @@ export const selectLaterTodayStructure = createSelector(
       }
       return snap.dueDay === todayStr;
     };
+
+    // The tracked task is current, not upcoming: once you work on an
+    // appointment it belongs in the main list, even if it starts later. The
+    // whole subtree goes with it — a tracked SUBTASK takes its parent out,
+    // since the parent is the entry this panel would render, and a tracked
+    // PARENT takes its subtasks out, or a scheduled one would be left behind
+    // as a top-level entry with no parent context. A nest link counts the same
+    // way: a tracked sub-subtask takes its middle task out, and a tracked middle
+    // task its nested children, if the main list shows it (itself or its parent
+    // is in Today). Otherwise they stay here, as when nothing is tracked.
+    const trackedSnap = currentTaskId ? snapById[currentTaskId] : undefined;
+    const trackedParentId = trackedSnap?.parentId;
+    const trackedMiddleId = trackedSnap && getNestTarget(trackedSnap, snapById);
+    const trackedParentSnap = trackedParentId ? snapById[trackedParentId] : undefined;
+    const isTrackedSubTaskListed =
+      !!trackedSnap &&
+      !!trackedParentSnap &&
+      (isInToday(trackedSnap) || isInToday(trackedParentSnap));
+    const isTracked = (snap: SchedulingSnapshot): boolean =>
+      // guard: with nothing tracked both ids are null, which would match every
+      // top-level task on the parentId comparison
+      !!currentTaskId &&
+      (snap.id === currentTaskId ||
+        snap.id === trackedParentId ||
+        snap.parentId === currentTaskId ||
+        snap.id === trackedMiddleId ||
+        (isTrackedSubTaskListed &&
+          snap.nestedUnderId === currentTaskId &&
+          getNestTarget(snap, snapById) === currentTaskId));
 
     // Helper to check if task is scheduled for later today
     const isScheduledLaterToday = (snap: SchedulingSnapshot): boolean =>

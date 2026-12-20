@@ -978,15 +978,11 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   }
 
   indentTask(): void {
-    this._nestedTaskService.indent(this.task().id, this._isInDetailPanel());
+    this._nestedTaskService.indent(this.task().id, this._elementRef.nativeElement);
   }
 
   outdentTask(): void {
-    this._nestedTaskService.outdent(this.task().id, this._isInDetailPanel());
-  }
-
-  private _isInDetailPanel(): boolean {
-    return !!(this._elementRef.nativeElement as HTMLElement).closest('task-detail-panel');
+    this._nestedTaskService.outdent(this.task().id, this._elementRef.nativeElement);
   }
 
   /**
@@ -1202,7 +1198,8 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   }
 
   estimateTime(): void {
-    if (this.hasChildTasks()) {
+    // A board can list a parent without its open subtasks: those are rows there.
+    if (this.task().subTaskIds?.length || this.hasChildTasks()) {
       return;
     }
 

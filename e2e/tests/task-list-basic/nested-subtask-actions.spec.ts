@@ -229,6 +229,37 @@ test.describe('Actions on a family with nested subtasks', () => {
     await expect(openList.locator('task')).toBeVisible();
   });
 
+  test('nests only under a subtask that is listed', async ({
+    page,
+    workViewPage: workView,
+    testPrefix: p,
+  }) => {
+    const client = { page, workView };
+    await openInbox(client);
+    await addFamily(client, `R-${p}`, [`M-${p}`, `X-${p}`]);
+    await scheduleToday(page, rowOf(client, `X-${p}`));
+    await page.goto('/#/tag/TODAY/tasks');
+    await page.waitForURL(/TODAY/);
+    await workView.waitForTaskList();
+    await expectOutline(client, p, ['X']);
+
+    await rowOf(client, `X-${p}`).press('Alt+Shift+ArrowRight');
+    await expect(page.getByText('There is no subtask above')).toBeVisible();
+
+    // The same where "hide done" hides the one above.
+    await openInbox(client);
+    await expectOutline(client, p, ['R', '  M', '  X']);
+    await rowOf(client, `M-${p}`).press('d');
+    await expect(rowOf(client, `M-${p}`)).toHaveClass(/isDone/);
+    await rowOf(client, `R-${p}`).locator('.toggle-sub-tasks-btn').first().click();
+    // The outline leaves a row out as soon as it starts to fade, so wait for its end.
+    await expect(page.locator('task.isDone')).toHaveCount(0);
+    await expectOutline(client, p, ['R', '  X']);
+    await rowOf(client, `X-${p}`).press('Alt+Shift+ArrowRight');
+    await rowOf(client, `R-${p}`).locator('.expand-tasks-btn').click();
+    await expectOutline(client, p, ['R', '  M', '  X']);
+  });
+
   test('moving a sub-subtask past its group on Today keeps the order of its family', async ({
     page,
     workViewPage: workView,

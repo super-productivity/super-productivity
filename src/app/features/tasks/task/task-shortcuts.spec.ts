@@ -1235,6 +1235,21 @@ describe('TaskComponent shortcut handling', () => {
       expect(matDialog.open).not.toHaveBeenCalled();
     });
 
+    // A board's done row leaves out an open subtask that is a row of its own.
+    it('does not open the estimate dialog on a parent whose subtasks are listed elsewhere', () => {
+      fixture.componentRef.setInput('task', {
+        ...createSubTask('Parent'),
+        parentId: undefined,
+        subTaskIds: ['open-1'],
+        subTasks: [],
+      });
+      const matDialog = TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>;
+
+      component.estimateTime();
+
+      expect(matDialog.open).not.toHaveBeenCalled();
+    });
+
     it('opens the estimate dialog with the canonical nested child', () => {
       nestedChildrenById.set({});
       fixture.componentRef.setInput('task', nestedChild);

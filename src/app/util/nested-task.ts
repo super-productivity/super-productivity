@@ -47,6 +47,18 @@ export const getNestTarget = <T extends NestLinkTask>(
   return target && !getCandidateTarget(target, entities) ? target.id : null;
 };
 
+/**
+ * Whether a link to `taskId` counts. Stricter than "shows flat": a task in a chain
+ * or cycle shows flat too, but has a candidate link of its own.
+ */
+export const canHoldNested = <T extends NestLinkTask>(
+  taskId: string,
+  entities: NestEntities<T>,
+): boolean => {
+  const task = entities[taskId];
+  return !task || !getCandidateTarget(task, entities);
+};
+
 /** Honored nested children of `taskId`, in the stored parent's subtask order. */
 export const nestedChildrenOf = <T extends NestLinkTask>(
   taskId: string,
@@ -191,36 +203,30 @@ const levelTwoIds = <T extends NestLinkTask>(
 ): string[] => storedIds.filter((id) => isLevelTwo(id, entities));
 
 /**
- * The middle task an indent nests `task` under: the level-2 row displayed
- * above it, so `isHideDone` skips the rows "hide done" hides. Refused where the
+ * The middle task an indent nests `task` under: the nearest level-2 sibling among
+ * `idsAbove`, the rows listed above it in display order. Refused where the
  * result would be a fourth level or a link that isn't honored, so an indent
  * never writes a link that shows flat. Null for a top-level task, which has no
  * level to nest into.
  */
-export const getIndentTarget = <T extends NestLinkTask & { readonly isDone: boolean }>(
+export const getIndentTarget = <T extends NestLinkTask>(
   task: T,
   entities: NestEntities<T>,
-  isHideDone: boolean,
+  idsAbove: readonly string[],
 ): { readonly targetId: string } | { readonly refusal: IndentRefusal } | null => {
-  const storedIds = task.parentId ? entities[task.parentId]?.subTaskIds : undefined;
-  if (!storedIds) {
+  if (!task.parentId) {
     return null;
   }
   if (getNestTarget(task, entities) || nestedChildrenOf(task.id, entities).length) {
     return { refusal: 'DEPTH' };
   }
-  const target = levelTwoIds(storedIds.slice(0, storedIds.indexOf(task.id)), entities)
-    .map((id) => entities[id] as T)
-    .filter(
-      (row) => !isHideDone || !isHiddenAsDone(row, nestedChildrenOf(row.id, entities)),
-    )
+  const targetId = idsAbove
+    .filter((id) => entities[id]?.parentId === task.parentId && isLevelTwo(id, entities))
     .pop();
-  if (!target) {
+  if (!targetId) {
     return { refusal: 'FIRST' };
   }
-  return getCandidateTarget(target, entities)
-    ? { refusal: 'DEPTH' }
-    : { targetId: target.id };
+  return canHoldNested(targetId, entities) ? { targetId } : { refusal: 'DEPTH' };
 };
 
 export type DisplayedMove =

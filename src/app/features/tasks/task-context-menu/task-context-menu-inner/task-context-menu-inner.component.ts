@@ -249,6 +249,7 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   hasChildTasks: boolean = false;
   /** A sub-subtask: shows under a sibling subtask (display-only third level). */
   isNested: boolean = false;
+  canAddSubTask: boolean = false;
   canIndent: boolean = false;
   /** A linked Plainspace task still assigned to me: it can be handed off. */
   isPlainspaceHandoff: boolean = false;
@@ -315,7 +316,7 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
       v.subTaskIds.length > 0 ||
       (!!v.parentId && !!this._nestedTaskService.childrenById()[v.id]);
     this.isNested = !!v.parentId && !!this._nestedTaskService.targetById()[v.id];
-    this.canIndent = !!v.parentId && this._nestedTaskService.canIndent(v.id);
+    this.canAddSubTask = this._nestedTaskService.canAddUnder(v.id);
     this.isPlainspaceHandoff =
       v.issueType === PLAINSPACE_TYPE &&
       !!v.issueId &&
@@ -359,6 +360,8 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
     this.isInTaskRow =
       !!host.closest('task, planner-task[data-task-selectable="true"]') &&
       !this.isInDetailPanel;
+    this.canIndent =
+      !!this.task.parentId && this._nestedTaskService.canIndent(this.task.id, host);
 
     setTimeout(() => {
       if (!this._isOpenedFromKeyboard) {
@@ -717,11 +720,11 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   }
 
   indentTask(): void {
-    this._nestedTaskService.indent(this.task.id, this.isInDetailPanel);
+    this._nestedTaskService.indent(this.task.id, this._elementRef.nativeElement);
   }
 
   outdentTask(): void {
-    this._nestedTaskService.outdent(this.task.id, this.isInDetailPanel);
+    this._nestedTaskService.outdent(this.task.id, this._elementRef.nativeElement);
   }
 
   async duplicate(): Promise<void> {

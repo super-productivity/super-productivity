@@ -75,7 +75,8 @@ const dragTo = async (
   }).toPass({ timeout: 8000 });
   await page.mouse.up();
   await expect(page.locator('.cdk-drag-preview, .cdk-drag-placeholder')).toHaveCount(0);
-  await expectOutline(client, runId, expected);
+  // Unlike expectOutline(), this also compares the order of the main tasks.
+  await expect.poll(() => previewOf(page, runId), { timeout: 15000 }).toEqual(expected);
 };
 
 test.describe('Dragging nested subtasks', () => {
@@ -192,6 +193,9 @@ test.describe('Dragging nested subtasks', () => {
       await page.mouse.move(box.x + 100, box.y + offsetY);
     };
     await jumpTo('G');
+    await expect(
+      rowOf(client, `M-${testPrefix}`).locator('.cdk-drag-placeholder'),
+    ).toHaveCount(1);
     // Still outlined now that another list holds the row.
     await expect(listOfR).toHaveClass(/cdk-drop-list-receiving/);
     await jumpTo('W');

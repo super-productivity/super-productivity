@@ -1453,6 +1453,20 @@ describe('TaskDetailPanelComponent add sub-task', () => {
     expect(subFixture.componentInstance.isShowSubTasksPanel()).toBeFalsy();
   });
 
+  it('shows no subtask section where a link chain makes nesting impossible', () => {
+    // Such a task shows flat, so it has no target, but can't hold a subtask.
+    spyOn(TestBed.inject(NestedTaskService), 'canAddUnder').and.returnValue(false);
+    const subFixture = TestBed.createComponent(TaskDetailPanelComponent);
+    subFixture.componentRef.setInput('task', {
+      id: 'G',
+      parentId: 'R',
+      subTasks: [],
+      tagIds: [],
+    } as unknown as TaskWithSubTasks);
+
+    expect(subFixture.componentInstance.isShowSubTasksPanel()).toBeFalsy();
+  });
+
   it('hides the input again when it is closed', () => {
     component.addSubTask();
     expect(component.isAddSubtaskInputVisible()).toBe(true);
@@ -1537,6 +1551,22 @@ describe('TaskDetailPanelComponent add sub-task', () => {
     expect(component.addSubTask).toHaveBeenCalled();
     expect(preventSpy).toHaveBeenCalled();
     expect(stopSpy).toHaveBeenCalled();
+  });
+
+  it('adds to the group of a focused nested row, not to the task of the panel', () => {
+    const nestedTaskService = TestBed.inject(NestedTaskService);
+    const { targetById } = nestedTaskService;
+    (targetById as WritableSignal<Record<string, string>>).set({ G: 'M' });
+    // M may be collapsed to G, its tracked row: the new one would be hidden.
+    const expandSpy = spyOn(nestedTaskService, 'expandGroup');
+    const row = document.createElement('task');
+    row.id = 't-G';
+
+    component.onKeydown(keydown('a', row));
+
+    expect(addSubTaskToSpy).toHaveBeenCalledOnceWith('P', { nestedUnderId: 'M' });
+    expect(expandSpy).toHaveBeenCalledOnceWith('M');
+    expect(component.isAddSubtaskInputVisible()).toBe(false);
   });
 
   describe('the shortcut that adds under the task', () => {

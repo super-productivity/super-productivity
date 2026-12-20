@@ -30,7 +30,16 @@ describe('NestedTaskService', () => {
     F: task({ id: 'F', parentId: 'Q', nestedUnderId: 'M' }),
   };
 
+  let list: HTMLElement;
+  const showRows = (...ids: string[]): void => {
+    list.innerHTML = ids.map((id) => `<task id="t-${id}"></task>`).join('');
+  };
+  const rowIn = (container: HTMLElement, id: string): HTMLElement =>
+    container.querySelector<HTMLElement>('#t-' + id)!;
+
   beforeEach(() => {
+    list = document.createElement('task-list');
+    document.body.appendChild(list);
     taskService = jasmine.createSpyObj('TaskService', [
       'moveUp',
       'moveDown',
@@ -57,8 +66,11 @@ describe('NestedTaskService', () => {
     spyOn(store, 'dispatch');
   });
 
+  afterEach(() => list.remove());
+
   it('indents under the level-2 row above and expands it', () => {
-    service.indent('X', false);
+    showRows('M', 'X', 'G');
+    service.indent('X', rowIn(list, 'X'));
     expect(store.dispatch).toHaveBeenCalledOnceWith(
       TaskSharedActions.updateTask({
         task: { id: 'X', changes: { nestedUnderId: 'M' } },
@@ -67,42 +79,62 @@ describe('NestedTaskService', () => {
     expect(taskService.showSubTasks).toHaveBeenCalledOnceWith('M');
   });
 
-  it('does not nest under a done row that "hide done" hides', () => {
-    store.overrideSelector(selectTaskEntities, {
-      R: task({
-        id: 'R',
-        subTaskIds: ['H', 'X'],
-        _hideSubTasksMode: HideSubTasksMode.HideDone,
-      }),
-      H: task({ id: 'H', parentId: 'R', isDone: true }),
-      X: task({ id: 'X', parentId: 'R' }),
-    });
-    store.refreshState();
-
-    expect(service.canIndent('X')).toBe(false);
+  it('expands a group only if it is collapsed', () => {
+    service.expandGroup('X');
+    expect(taskService.showSubTasks).not.toHaveBeenCalled();
+    service.expandGroup('M');
+    expect(taskService.showSubTasks).toHaveBeenCalledOnceWith('M');
   });
 
-  it('does not nest a tracked subtask under a row its collapsed family hides', () => {
-    store.overrideSelector(selectTaskEntities, {
-      R: task({
-        id: 'R',
-        subTaskIds: ['H', 'X'],
-        _hideSubTasksMode: HideSubTasksMode.HideAll,
-      }),
-      H: task({ id: 'H', parentId: 'R' }),
-      X: task({ id: 'X', parentId: 'R' }),
-    });
-    store.refreshState();
+  it('nests only under a row above it in the same list', () => {
+    // E.g. X alone on Today, or M hidden by "hide done" or a collapsed family.
+    showRows('X');
+    expect(service.canIndent('X', rowIn(list, 'X'))).toBe(false);
 
-    expect(service.canIndent('X')).toBe(false);
+    // Today has an order of its own.
+    showRows('X', 'M');
+    expect(service.canIndent('X', rowIn(list, 'X'))).toBe(false);
+
+    showRows('M', 'X');
+    expect(service.canIndent('X', rowIn(list, 'X'))).toBe(true);
+  });
+
+  it('looks above the row the action comes from, also if the task is listed twice', () => {
+    showRows('X');
+    const panel = document.createElement('task-detail-panel');
+    panel.innerHTML =
+      '<task-list><task id="t-M"></task><task id="t-X"></task></task-list>';
+    list.after(panel);
+
+    expect(service.canIndent('X', rowIn(list, 'X'))).toBe(false);
+    expect(service.canIndent('X', rowIn(panel, 'X'))).toBe(true);
+    panel.remove();
+
+    // The menu of the detail panel itself has no row: the listed one counts.
+    showRows('M', 'X');
+    expect(service.canIndent('X', panel)).toBe(true);
   });
 
   it('refuses an indent with a snack that says why', () => {
-    service.indent('M', false);
+    service.indent('M', list);
     expect(store.dispatch).not.toHaveBeenCalled();
     expect(snackService.open).toHaveBeenCalledOnceWith(
       jasmine.objectContaining({ msg: T.F.TASK.S.INDENT_DEPTH }),
     );
+  });
+
+  it('refuses a subtask under a flattened chain, where its link would not show', () => {
+    // Nested on two devices at once: G under M, M under X. G shows flat.
+    const chain = {
+      ...entities,
+      M: task({ id: 'M', parentId: 'R', nestedUnderId: 'X' }),
+    };
+    store.overrideSelector(selectTaskEntities, chain);
+    store.overrideSelector(selectNestIndex, createNestIndexBuilder<Task>()(chain));
+    store.refreshState();
+
+    expect(service.checkCanAddUnder('G')).toBe(false);
+    expect(service.checkCanAddUnder('X')).toBe(true);
   });
 
   it('allows a subtask under every task but a nested one, and says why', () => {
@@ -117,13 +149,13 @@ describe('NestedTaskService', () => {
   });
 
   it('outdents a nested child and refuses a task that is not nested', () => {
-    service.outdent('G', false);
+    service.outdent('G', list);
     expect(store.dispatch).toHaveBeenCalledOnceWith(
       TaskSharedActions.updateTask({
         task: { id: 'G', changes: { nestedUnderId: null } },
       }),
     );
-    service.outdent('X', false);
+    service.outdent('X', list);
     expect(store.dispatch).toHaveBeenCalledTimes(1);
     expect(snackService.open).toHaveBeenCalledOnceWith(
       jasmine.objectContaining({ msg: T.F.TASK.S.OUTDENT_NOT_NESTED }),
@@ -183,19 +215,10 @@ describe('NestedTaskService', () => {
   });
 
   describe('at the edge of a nested group', () => {
-    let list: HTMLElement;
-
     const showMiddleTaskIn = (className: string): void => {
       list.className = className;
       list.innerHTML = '<div id="t-M"><div class="sub-tasks"></div></div>';
     };
-
-    beforeEach(() => {
-      list = document.createElement('div');
-      document.body.appendChild(list);
-    });
-
-    afterEach(() => list.remove());
 
     it('moves the middle task among its siblings inside its family', () => {
       showMiddleTaskIn('sub-tasks');

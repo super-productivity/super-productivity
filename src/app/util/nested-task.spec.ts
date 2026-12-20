@@ -278,118 +278,107 @@ describe('nested-task', () => {
   });
 
   describe('getIndentTarget', () => {
-    type DoableTask = T & { readonly isDone: boolean };
-    const doableTree = (
-      ...tasks: (T & { readonly isDone?: boolean })[]
-    ): Record<string, DoableTask> =>
-      Object.fromEntries(tasks.map((task) => [task.id, { isDone: false, ...task }]));
-
     it('nests a level-2 task under the level-2 row above it', () => {
-      const e = doableTree(
+      const e = tree(
         { id: 'R', subTaskIds: ['M', 'X'] },
         { id: 'M', parentId: 'R' },
         { id: 'X', parentId: 'R' },
       );
-      expect(getIndentTarget(e['X'], e, false)).toEqual({ targetId: 'M' });
+      expect(getIndentTarget(e['X'], e, ['M'])).toEqual({ targetId: 'M' });
     });
 
     it('joins the group when the row above is a nested child', () => {
       // shows M > G, X: the row above X is G, so X joins M's group.
-      const e = doableTree(
+      const e = tree(
         { id: 'R', subTaskIds: ['M', 'G', 'X'] },
         { id: 'M', parentId: 'R' },
         { id: 'G', parentId: 'R', nestedUnderId: 'M' },
         { id: 'X', parentId: 'R' },
       );
-      expect(getIndentTarget(e['X'], e, false)).toEqual({ targetId: 'M' });
+      expect(getIndentTarget(e['X'], e, ['M', 'G'])).toEqual({ targetId: 'M' });
     });
 
     it('takes the displayed level-2 row, not a group stored in between', () => {
       // stored [M, Y, G, X] shows M > G, Y, X: X goes under Y.
-      const e = doableTree(
+      const e = tree(
         { id: 'R', subTaskIds: ['M', 'Y', 'G', 'X'] },
         { id: 'M', parentId: 'R' },
         { id: 'Y', parentId: 'R' },
         { id: 'G', parentId: 'R', nestedUnderId: 'M' },
         { id: 'X', parentId: 'R' },
       );
-      expect(getIndentTarget(e['X'], e, false)).toEqual({ targetId: 'Y' });
+      expect(getIndentTarget(e['X'], e, ['M', 'G', 'Y'])).toEqual({ targetId: 'Y' });
     });
 
-    it('skips a row that "hide done" hides', () => {
-      const e = doableTree(
+    it('follows the listed order, not the stored one', () => {
+      const e = tree(
+        { id: 'R', subTaskIds: ['M', 'Y', 'X', 'Z'] },
+        { id: 'M', parentId: 'R' },
+        { id: 'Y', parentId: 'R' },
+        { id: 'X', parentId: 'R' },
+        { id: 'Z', parentId: 'R' },
+        { id: 'S', subTaskIds: [] },
+      );
+      expect(getIndentTarget(e['X'], e, ['Y', 'M'])).toEqual({ targetId: 'M' });
+      expect(getIndentTarget(e['X'], e, ['Z'])).toEqual({ targetId: 'Z' });
+      // Today can list other main tasks in between.
+      expect(getIndentTarget(e['X'], e, ['M', 'S'])).toEqual({ targetId: 'M' });
+    });
+
+    it('skips a row that is not listed', () => {
+      const e = tree(
         { id: 'R', subTaskIds: ['A', 'H', 'X'] },
         { id: 'A', parentId: 'R' },
-        { id: 'H', parentId: 'R', isDone: true },
+        { id: 'H', parentId: 'R' },
         { id: 'X', parentId: 'R' },
       );
-      expect(getIndentTarget(e['X'], e, true)).toEqual({ targetId: 'A' });
-      expect(getIndentTarget(e['X'], e, false)).toEqual({ targetId: 'H' });
-    });
-
-    it('nests under a done row that its open nested child keeps visible', () => {
-      const e = doableTree(
-        { id: 'R', subTaskIds: ['A', 'D', 'G', 'X'] },
-        { id: 'A', parentId: 'R' },
-        { id: 'D', parentId: 'R', isDone: true },
-        { id: 'G', parentId: 'R', nestedUnderId: 'D' },
-        { id: 'X', parentId: 'R' },
-      );
-      expect(getIndentTarget(e['X'], e, true)).toEqual({ targetId: 'D' });
-    });
-
-    it('refuses a task with only hidden rows above it', () => {
-      const e = doableTree(
-        { id: 'R', subTaskIds: ['H', 'X'] },
-        { id: 'H', parentId: 'R', isDone: true },
-        { id: 'X', parentId: 'R' },
-      );
-      expect(getIndentTarget(e['X'], e, true)).toEqual({ refusal: 'FIRST' });
+      expect(getIndentTarget(e['X'], e, ['A'])).toEqual({ targetId: 'A' });
+      expect(getIndentTarget(e['X'], e, ['A', 'H'])).toEqual({ targetId: 'H' });
     });
 
     it('refuses a top-level task', () => {
-      const e = doableTree({ id: 'R', subTaskIds: [] });
-      expect(getIndentTarget(e['R'], e, false)).toBeNull();
+      const e = tree({ id: 'R', subTaskIds: [] });
+      expect(getIndentTarget(e['R'], e, [])).toBeNull();
     });
 
     it('refuses the first subtask', () => {
-      const e = doableTree(
+      const e = tree(
         { id: 'R', subTaskIds: ['X', 'M'] },
         { id: 'X', parentId: 'R' },
         { id: 'M', parentId: 'R' },
       );
-      expect(getIndentTarget(e['X'], e, false)).toEqual({ refusal: 'FIRST' });
+      expect(getIndentTarget(e['X'], e, [])).toEqual({ refusal: 'FIRST' });
     });
 
     it('refuses a fourth level: a nested child, or a task with nested children', () => {
-      const e = doableTree(
+      const e = tree(
         { id: 'R', subTaskIds: ['A', 'M', 'G'] },
         { id: 'A', parentId: 'R' },
         { id: 'M', parentId: 'R' },
         { id: 'G', parentId: 'R', nestedUnderId: 'M' },
       );
-      expect(getIndentTarget(e['G'], e, false)).toEqual({ refusal: 'DEPTH' });
-      expect(getIndentTarget(e['M'], e, false)).toEqual({ refusal: 'DEPTH' });
+      expect(getIndentTarget(e['G'], e, ['A', 'M'])).toEqual({ refusal: 'DEPTH' });
+      expect(getIndentTarget(e['M'], e, ['A'])).toEqual({ refusal: 'DEPTH' });
     });
 
     it('refuses when the row above has a link of its own, which would leave the new one inert', () => {
       // A and B point at each other (concurrent indents): both show flat.
-      const e = doableTree(
+      const e = tree(
         { id: 'R', subTaskIds: ['A', 'B', 'X'] },
         { id: 'A', parentId: 'R', nestedUnderId: 'B' },
         { id: 'B', parentId: 'R', nestedUnderId: 'A' },
         { id: 'X', parentId: 'R' },
       );
-      expect(getIndentTarget(e['X'], e, false)).toEqual({ refusal: 'DEPTH' });
+      expect(getIndentTarget(e['X'], e, ['A', 'B'])).toEqual({ refusal: 'DEPTH' });
     });
 
     it('overwrites an inert link of the task itself', () => {
-      const e = doableTree(
+      const e = tree(
         { id: 'R', subTaskIds: ['M', 'X'] },
         { id: 'M', parentId: 'R' },
         { id: 'X', parentId: 'R', nestedUnderId: 'gone' },
       );
-      expect(getIndentTarget(e['X'], e, false)).toEqual({ targetId: 'M' });
+      expect(getIndentTarget(e['X'], e, ['M'])).toEqual({ targetId: 'M' });
     });
   });
 
