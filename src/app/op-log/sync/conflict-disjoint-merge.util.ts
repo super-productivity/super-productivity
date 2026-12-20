@@ -579,8 +579,8 @@ export const rowFields = (op: Operation): string[] | undefined => {
 /**
  * The fields `op` writes on task `entityId`, or undefined when they are not
  * known: an op of another task, a `'replace'` or recreation LWW row, an opaque
- * action outside `OPAQUE_TASK_WRITES`, or any action but `updateTask` read as
- * fields.
+ * action outside `OPAQUE_TASK_WRITES`, or any action but `updateTask` and a
+ * single-task project move read as fields.
  */
 const knownTaskFieldWrites = (
   op: Operation,
@@ -615,6 +615,9 @@ const knownTaskFieldWrites = (
     return fields.length === 0
       ? undefined
       : Object.fromEntries(fields.map((field) => [field, 'set']));
+  }
+  if (projectMoveTarget(op, entityId) !== undefined) {
+    return { projectId: 'set' };
   }
   const opaque = OPAQUE_TASK_WRITES[op.actionType];
   if (opaque || op.actionType !== ActionType.TASK_SHARED_UPDATE) {
@@ -655,9 +658,10 @@ const isSameWriteOnly = (a: Set<TaskFieldWrite>, b: Set<TaskFieldWrite>): boolea
  * True when a single-task `planTasksForToday` crosses edits of other fields of
  * the same task, e.g. a done (#11883) with the reminder clears it emits, or a
  * rename (#12050). Either side may mix the auto-plan, `updateTask` edits,
- * single-task non-recreation `'patch'` LWW rows (by written/cleared keys only,
- * #12280), those reminder clears and `syncTimeSpent` deltas (starting the timer
- * plans an unscheduled task beside its delta, #12050), as long as every op's task
+ * single-task project moves (`projectId` only), single-task non-recreation
+ * `'patch'` LWW rows (by written/cleared keys only, #12280), those reminder
+ * clears and `syncTimeSpent` deltas (starting the timer plans an unscheduled
+ * task beside its delta, #12050), as long as every op's task
  * writes are known and no field is written by both sides, except fields both
  * only clear or only add to. Both sides then apply as they are, in either
  * order. Whole-entity LWW instead let the auto-plan's snapshot undo the done,

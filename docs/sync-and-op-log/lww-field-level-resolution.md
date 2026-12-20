@@ -349,6 +349,11 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
      devices track the same unplanned task, or the local plan covers several
      tasks, only the plan is dropped. The edits beside it that survived the
      winner still re-send; before, a rename stayed on the losing device.
+     A single-task `moveToOtherProject` is read the same way (2026-12-20): it
+     writes `projectId` only (`projectMoveTarget`, #11685), so a move and the
+     timer's auto-plan both apply as they are. Before, a later move dropped the
+     due day, on every device or on all but the planning one, and a later plan
+     undid the move on every device.
 7. **Time on a remote win:** ~~local-win direction only, for now.~~ Replaced
    on 2026-10-01 ([#10393](https://github.com/super-productivity/super-productivity/issues/10393#issuecomment-5936659621)):
    a pending time delta survives a remote win whose winner writes no time
@@ -481,8 +486,9 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   is newer (timestamp, then clientId), noise fields included; the old
   `(timestamp, localOps[0].clientId)` noise tiebreak is gone.
 - **Flat snapshots:** an overlapping patch, and a superseded patch, admit
-  only ops whose payload is an `{ id, changes }` update. `moveToOtherProject`
-  carries the full pre-move task, which would write the old `projectId` back.
+  only ops whose payload is an `{ id, changes }` update, or a single-task
+  `moveToOtherProject`, read as its target `projectId` only (#11685): its
+  payload is the full pre-move task, which would write the old `projectId` back.
 - **Aggregation:** an entity's conflicts (one per remote op) resolve together
   as one patch of both full sides (`aggregateEntityConflict`). When the patch
   is refused for any reason other than that no local field won (see "No

@@ -1,0 +1,142 @@
+import { addSubTask } from '../../../../features/tasks/store/task.actions';
+import { DEFAULT_TASK } from '../../../../features/tasks/task.model';
+import { SyncProviderId } from '../../../sync-providers/provider.const';
+import {
+  executeIntent,
+  fuzzDay,
+  Intent,
+  SETUP_INTENTS,
+  viewOf,
+} from './sync-fuzz-actions';
+import { FuzzDevice, SyncFuzzHarness } from './sync-fuzz-harness';
+
+const TASK_ID = 't3';
+const SUB_TASK_ID = 's1';
+const TARGET_ID = 'PX';
+
+interface Order {
+  isMoveNewer: boolean;
+  moverSyncsFirst: boolean;
+  providerId?: SyncProviderId.Dropbox;
+  /** The other device's upload lands between a device's download and upload. */
+  isUploadRace?: boolean;
+  /** The moved task has a subtask, and the timer runs on this one of the two. */
+  trackedOfTwo?: 'parent' | 'subTask';
+}
+
+/**
+ * One device moves a task to another project while another starts the timer on
+ * it. The task is not planned for today, so the timer also plans it
+ * (`planTasksForToday`). The plan could not be read beside a move, so the
+ * conflict fell back to whole-entity LWW: a newer move left the due day on the
+ * tracking device only, and a newer plan undid the move on every device.
+ */
+describe('a project move beside time tracked on an unplanned task', () => {
+  afterEach(() => SyncFuzzHarness.dispose());
+
+  const expectNothingLost = async (order: Order): Promise<void> => {
+    const { isMoveNewer, moverSyncsFirst, providerId } = order;
+    const trackedId = order.trackedOfTwo === 'subTask' ? SUB_TASK_ID : TASK_ID;
+    // Any options object selects the file transport, so SuperSync passes none.
+    const harness = await SyncFuzzHarness.create(providerId && { providerId });
+    const tracker = await harness.addDevice('C');
+    const mover = await harness.addDevice('B');
+    const run = async (device: FuzzDevice, intent: Intent): Promise<void> => {
+      harness.tick();
+      await harness.as(device, () => executeIntent(harness, intent));
+    };
+
+    for (const intent of SETUP_INTENTS) await run(tracker, intent);
+    await run(tracker, ['addProject', TARGET_ID]);
+    if (order.trackedOfTwo) {
+      harness.tick();
+      const task = {
+        ...DEFAULT_TASK,
+        id: SUB_TASK_ID,
+        title: 'sub task',
+        created: 1,
+        projectId: 'INBOX_PROJECT',
+      };
+      await harness.as(tracker, () =>
+        harness.dispatch(addSubTask({ task, parentId: TASK_ID })),
+      );
+    }
+    await harness.sync(tracker);
+    await harness.sync(mover);
+
+    if (!isMoveNewer) await run(mover, ['moveTask', TASK_ID, TARGET_ID]);
+    await run(tracker, ['track', trackedId, 2000]);
+    if (isMoveNewer) await run(mover, ['moveTask', TASK_ID, TARGET_ID]);
+
+    const devices = moverSyncsFirst ? [mover, tracker] : [tracker, mover];
+    if (order.isUploadRace) {
+      const { client } = devices[1];
+      const download = client.downloadOps.bind(client);
+      client.downloadOps = async (sinceSeq) => {
+        client.downloadOps = download;
+        return { ops: [], hasMore: false, latestSeq: sinceSeq };
+      };
+    }
+    for (let round = 0; round < 4; round++) {
+      harness.tick();
+      for (const device of devices) await harness.sync(device);
+    }
+    for (const device of devices) await harness.restart(device);
+    const fresh = await harness.addDevice('N');
+    await harness.sync(fresh);
+
+    for (const device of [...devices, fresh]) {
+      const { tasks, listedIn } = await harness.as(device, async () => {
+        const state = await harness.state();
+        const projects = (
+          state['projects'] as {
+            entities: Record<string, { id: string; taskIds: string[] }>;
+          }
+        ).entities;
+        return {
+          tasks: viewOf(state).tasks,
+          listedIn: Object.values(projects)
+            .filter((project) => project.taskIds.includes(TASK_ID))
+            .map((project) => project.id),
+        };
+      });
+      expect(tasks.find(({ id }) => id === trackedId))
+        .withContext(device.name)
+        .toEqual(
+          jasmine.objectContaining({
+            projectId: TARGET_ID,
+            dueDay: fuzzDay(),
+            timeSpent: 2000,
+            timeSpentOnDay: { [fuzzDay()]: 2000 },
+          }),
+        );
+      expect(
+        tasks
+          .filter(({ id }) => id === TASK_ID || id === SUB_TASK_ID)
+          .map(({ projectId }) => projectId),
+      )
+        .withContext(device.name)
+        .toEqual(order.trackedOfTwo ? [TARGET_ID, TARGET_ID] : [TARGET_ID]);
+      expect(listedIn).withContext(device.name).toEqual([TARGET_ID]);
+    }
+    expect(harness.events).toEqual([]);
+  };
+
+  for (const providerId of [undefined, SyncProviderId.Dropbox] as const) {
+    for (const isMoveNewer of [true, false]) {
+      for (const moverSyncsFirst of [true, false]) {
+        const order = `move ${isMoveNewer ? 'newer' : 'older'}, mover syncs ${moverSyncsFirst ? 'first' : 'last'}`;
+        it(`reaches every device (${providerId ?? 'SuperSync'}, ${order})`, () =>
+          expectNothingLost({ isMoveNewer, moverSyncsFirst, providerId }));
+        if (!providerId) {
+          it(`reaches every device when the first upload lands during the sync of the other device (${order})`, () =>
+            expectNothingLost({ isMoveNewer, moverSyncsFirst, isUploadRace: true }));
+          for (const trackedOfTwo of ['parent', 'subTask'] as const) {
+            it(`reaches every device with a subtask, ${trackedOfTwo} tracked (${order})`, () =>
+              expectNothingLost({ isMoveNewer, moverSyncsFirst, trackedOfTwo }));
+          }
+        }
+      }
+    }
+  }
+});

@@ -329,6 +329,11 @@ tasks), the readable edits beside it now re-send
 ([field-level resolution](lww-field-level-resolution.md)). The plan itself still
 follows decision 6; the other losses stay residue.
 
+A second narrowing (2026-12-20), reproduced the same way: a single-task project
+move beside a single-task plan for today now applies as it is, like the edits
+in decision 6's #11883 exception. It reads the move's target, not the plan's
+payload, so D3 stays closed.
+
 ## Missing evidence
 
 - Version spread per app version on SuperSync (#10397), to size the mixed-fleet
