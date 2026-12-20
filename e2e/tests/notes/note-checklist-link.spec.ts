@@ -1,4 +1,5 @@
 import { test, expect } from '../../fixtures/test.fixture';
+import { waitForMenuSettled } from '../../utils/waits';
 
 test.describe('Issue #7013 — link in checklist in project note', () => {
   test('unlocked note: link in checklist renders as <a> tag', async ({
@@ -46,6 +47,7 @@ test.describe('Issue #7013 — link in checklist in project note', () => {
     const lockBtn = page
       .locator('.mat-mdc-menu-content button')
       .filter({ has: page.locator('mat-icon:has-text("lock_open")') });
+    await waitForMenuSettled(page);
     await lockBtn.click();
 
     // Locked path should still linkify URLs via RenderLinksPipe

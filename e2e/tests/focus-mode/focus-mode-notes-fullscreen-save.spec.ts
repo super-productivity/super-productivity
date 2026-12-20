@@ -115,9 +115,10 @@ test.describe('Focus Mode - fullscreen notes save', () => {
     mode?: 'Pomodoro',
   ): Promise<void> => {
     // Install before the app bootstraps so its timers use the fake clock;
-    // the fixture already loaded the app, hence the reload.
+    // the fixture already loaded the app, so leave it first.
+    await page.goto('about:blank');
     await page.clock.install();
-    await page.reload();
+    await page.goto('/');
     await waitForAppReady(page);
     await startSessionInProgress(page, workViewPage, mode);
 

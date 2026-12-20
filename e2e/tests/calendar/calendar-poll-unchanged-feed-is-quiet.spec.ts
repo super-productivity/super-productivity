@@ -75,8 +75,9 @@ test('calendar poll writes nothing for an unchanged all-day event the user gave 
   };
 
   await workViewPage.waitForTaskList();
+  await page.goto('about:blank');
   await page.clock.install({ time: NOW });
-  await page.reload();
+  await page.goto('/');
   await workViewPage.waitForTaskList();
 
   await page.locator('.e2e-toggle-issue-provider-panel').click();

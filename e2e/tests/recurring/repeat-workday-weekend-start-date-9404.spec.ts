@@ -1,6 +1,7 @@
 import { type Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
 import { ensureGlobalAddTaskBarOpen } from '../../utils/element-helpers';
+import { waitForMenuSettled } from '../../utils/waits';
 
 /**
  * Bug: https://github.com/super-productivity/super-productivity/pull/9404
@@ -119,6 +120,7 @@ test.describe('Recurring Task - workday schedule on a weekend date (#9404)', () 
 
     const repeatButton = page.locator(REPEAT_BUTTON).first();
     await repeatButton.click();
+    await waitForMenuSettled(page);
     await page
       .locator('button[mat-menu-item]')
       .filter({ hasText: /Every Monday through Friday/i })

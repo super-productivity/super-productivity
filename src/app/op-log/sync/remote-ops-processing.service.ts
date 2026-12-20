@@ -42,6 +42,12 @@ import { BackupService } from '../backup/backup.service';
 import { RecoveryPointBannerService } from '../../imex/local-backup/recovery-point-banner.service';
 import { countAllTasks } from '../../imex/local-backup/backup-ring.util';
 import { SupersededOperationResolverService } from './superseded-operation-resolver.service';
+import {
+  CrossedDayPlan,
+  findCrossedDayPlans,
+  reissueCrossedDayPlans,
+} from './task-day-crossing.util';
+import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
 import { reclassifyDominatedTaskPatches } from './time-preserving-task-snapshot.util';
 
 /** The state that ends up applied when a batch carries several full-state ops. */
@@ -85,6 +91,7 @@ export class RemoteOpsProcessingService {
   private backupService = inject(BackupService);
   private recoveryPointBanner = inject(RecoveryPointBannerService);
   private rowlessCatchUp = inject(RowlessCatchUpService);
+  private clientIdProvider = inject(CLIENT_ID_PROVIDER);
   private injector = inject(Injector);
 
   /** Flag to show version-incompatibility warnings only once per session */
@@ -471,6 +478,12 @@ export class RemoteOpsProcessingService {
       );
       const { frontier: appliedFrontierByEntity, retainedOpsByEntity } =
         await this.vectorClockService.getEntityFrontierWithOps();
+      const crossedDayPlans = await findCrossedDayPlans(
+        validOps,
+        this.opLogStore,
+        await this.clientIdProvider.loadClientId(),
+        this._getTask,
+      );
       const conflictResult = await this.detectConflicts(
         validOps,
         appliedFrontierByEntity,
@@ -534,6 +547,8 @@ export class RemoteOpsProcessingService {
         await this.validateAfterSync(true); // Inside sp_op_log lock
       }
 
+      localWinOpsCreated += await this._reissueDayPlans(crossedDayPlans);
+
       // #10377: a pending reorder that crossed a competing order or a delete
       // applied above is reissued now, before it can upload stale.
       localWinOpsCreated += (
@@ -547,6 +562,27 @@ export class RemoteOpsProcessingService {
       isLocalUnsyncedImport: false,
       blockedByIncompatibleOp,
     };
+  }
+
+  private _getTask = (id: string): Promise<unknown> =>
+    this.conflictResolutionService.getCurrentEntityState('TASK', id);
+
+  /** #12623: caller holds the operation-log lock. */
+  private async _reissueDayPlans(crossed: CrossedDayPlan[]): Promise<number> {
+    const ops = await reissueCrossedDayPlans(crossed, this.opLogStore, this._getTask);
+    if (ops.length === 0) return 0;
+    OpLog.normal('RemoteOpsProcessingService: Wrote crossed day plans again', {
+      taskIds: ops.map((op) => op.entityId),
+      opIds: ops.map((op) => op.id),
+    });
+    try {
+      await this.operationApplier.applyOperations(ops, {
+        skipDeferredLocalActions: true,
+      });
+    } finally {
+      await processDeferredActionsAfterRemoteApply(this.injector, true);
+    }
+    return ops.length;
   }
 
   /**
