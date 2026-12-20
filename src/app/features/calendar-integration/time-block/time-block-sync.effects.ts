@@ -570,9 +570,9 @@ export class TimeBlockSyncEffects {
     task: Task,
     dueWithTime: number,
   ): Promise<void> {
-    // An imported task is already represented by its source calendar event.
-    // Writing a second, task-id-based time block to the same provider duplicates it.
-    if (task.issueId && task.issueProviderId === ctx.providerId) {
+    // A task created from a calendar event is already on a calendar; writing a
+    // task-id-based time block for it duplicates the meeting (#9206, #12524).
+    if (this._isCalendarEventTask(task, ctx)) {
       return;
     }
 

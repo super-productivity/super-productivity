@@ -16,6 +16,7 @@ import { markAutomaticDayPlanAction } from './automatic-day-plan-actions';
 import { TimeBlockDeleteSidecarService } from './time-block-delete-sidecar.service';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { selectEnabledIssueProviders } from '../../issue/store/issue-provider.selectors';
+import { ICAL_TYPE } from '../../issue/issue.const';
 import {
   DEFAULT_TASK,
   Task,
@@ -115,17 +116,39 @@ describe('TimeBlockSyncEffects', () => {
           provide: PluginIssueProviderRegistryService,
           useValue: {
             getConfigFields: () => configFields,
-            getProvider: (key: string) => ({
-              pluginId: 'google-calendar-provider',
-              definition: {
-                getHeaders: () => ({}),
-                timeBlock:
-                  key === provider.issueProviderKey || isCalendarPlugin
-                    ? timeBlockDef
-                    : undefined,
-              },
-              allowPrivateNetwork: false,
-            }),
+            getProvider: (key: string) => {
+              if (key === 'plugin:other-calendar') {
+                return {
+                  pluginId: 'other-calendar',
+                  useAgendaView: true,
+                  definition: {
+                    getHeaders: () => ({}),
+                  },
+                  allowPrivateNetwork: false,
+                };
+              }
+              if (key === 'plugin:linear-issue-provider') {
+                return {
+                  pluginId: 'linear-issue-provider',
+                  useAgendaView: false,
+                  definition: {
+                    getHeaders: () => ({}),
+                  },
+                  allowPrivateNetwork: false,
+                };
+              }
+              return {
+                pluginId: 'google-calendar-provider',
+                definition: {
+                  getHeaders: () => ({}),
+                  timeBlock:
+                    key === provider.issueProviderKey || isCalendarPlugin
+                      ? timeBlockDef
+                      : undefined,
+                },
+                allowPrivateNetwork: false,
+              };
+            },
           },
         },
         {
@@ -264,11 +287,11 @@ describe('TimeBlockSyncEffects', () => {
     flush();
   }));
 
-  it('still creates a time block for a task imported from a different provider', fakeAsync(() => {
+  it('does not create a time block for a task imported from an iCal calendar (#12524)', fakeAsync(() => {
     const task = createTask('task-1', {
-      issueId: 'other-calendar::event-1',
-      issueProviderId: 'ip-2',
-      issueType: 'plugin:google-calendar',
+      issueId: 'ical-uid-1',
+      issueProviderId: 'ical-1',
+      issueType: ICAL_TYPE,
     });
     getByIdOnce$Spy.and.returnValue(of(task));
 
@@ -281,13 +304,67 @@ describe('TimeBlockSyncEffects', () => {
     );
     tick(COALESCE_MS);
 
-    expect(upsertEventSpy).toHaveBeenCalledTimes(1);
+    expect(upsertEventSpy).not.toHaveBeenCalled();
+    expect(deleteEventSpy).not.toHaveBeenCalled();
     flush();
   }));
 
-  it('still deletes a legacy mirror when a same-provider task is deleted', fakeAsync(() => {
+  it('does not create a time block for a task imported from another calendar plugin (#12524)', fakeAsync(() => {
+    for (const issueType of ['plugin:other-calendar', 'plugin:google-calendar']) {
+      const task = createTask(`task-${issueType}`, {
+        issueId: 'other-calendar::event-1',
+        issueProviderId: 'ip-2',
+        issueType: issueType as Task['issueType'],
+      });
+      getByIdOnce$Spy.and.returnValue(of(task));
+
+      actions$.next(
+        TaskSharedActions.scheduleTaskWithTime({
+          task,
+          dueWithTime: task.dueWithTime!,
+          isMoveToBacklog: false,
+        }),
+      );
+      tick(COALESCE_MS);
+    }
+
+    expect(upsertEventSpy).not.toHaveBeenCalled();
+    expect(deleteEventSpy).not.toHaveBeenCalled();
+    flush();
+  }));
+
+  it('still creates a time block for a task imported from a non-calendar issue provider', fakeAsync(() => {
+    isCalendarPlugin = false;
+    const cases: Array<{ issueType: Task['issueType']; issueProviderId: string }> = [
+      { issueType: 'GITHUB', issueProviderId: 'gh-1' },
+      { issueType: 'CALDAV', issueProviderId: 'caldav-todo-1' },
+      { issueType: 'plugin:linear-issue-provider', issueProviderId: 'linear-1' },
+    ];
+    for (const { issueType, issueProviderId } of cases) {
+      const task = createTask(`task-${issueProviderId}`, {
+        issueId: 'issue-1',
+        issueProviderId,
+        issueType,
+      });
+      getByIdOnce$Spy.and.returnValue(of(task));
+
+      actions$.next(
+        TaskSharedActions.scheduleTaskWithTime({
+          task,
+          dueWithTime: task.dueWithTime!,
+          isMoveToBacklog: false,
+        }),
+      );
+      tick(COALESCE_MS);
+    }
+
+    expect(upsertEventSpy).toHaveBeenCalledTimes(cases.length);
+    flush();
+  }));
+
+  it('still deletes a legacy mirror when a same-provider or iCal task is deleted', fakeAsync(() => {
     const deleteSub = effects.deleteOnTaskDelete$.subscribe();
-    const task = {
+    const sameProviderTask = {
       ...createTask('task-1', {
         issueId: 'primary::event-1',
         issueProviderId: provider.id,
@@ -295,12 +372,21 @@ describe('TimeBlockSyncEffects', () => {
       }),
       subTasks: [],
     };
+    const icalTask = {
+      ...createTask('task-2', {
+        issueId: 'ical-uid-2',
+        issueProviderId: 'ical-1',
+        issueType: ICAL_TYPE,
+      }),
+      subTasks: [],
+    };
 
-    actions$.next(TaskSharedActions.deleteTask({ task }));
+    actions$.next(TaskSharedActions.deleteTask({ task: sameProviderTask }));
+    actions$.next(TaskSharedActions.deleteTask({ task: icalTask }));
     flushMicrotasks();
 
-    expect(deleteEventSpy).toHaveBeenCalledTimes(1);
-    expect(deleteEventSpy.calls.mostRecent().args[0]).toBe(task.id);
+    expect(deleteEventSpy).toHaveBeenCalledTimes(2);
+    expect(deleteEventSpy.calls.allArgs().map((a) => a[0])).toEqual(['task-1', 'task-2']);
     deleteSub.unsubscribe();
     flush();
   }));
@@ -572,6 +658,47 @@ describe('TimeBlockSyncEffects', () => {
     flushMicrotasks();
 
     expect(getByIdOnce$Spy).toHaveBeenCalledWith(task.id);
+    expect(upsertEventSpy).not.toHaveBeenCalled();
+    backfillSub.unsubscribe();
+    flush();
+  }));
+
+  it('does not backfill time blocks for tasks from iCal or other calendar plugins (#12524)', fakeAsync(() => {
+    const backfillSub = effects.backfillOnAutoTimeBlockEnabled$.subscribe();
+    const oneHourMs = 60 * 60 * 1000;
+    const dueWithTime = Date.now() + oneHourMs;
+    const icalTask = createTask('task-ical', {
+      dueWithTime,
+      issueId: 'ical-uid-1',
+      issueProviderId: 'ical-1',
+      issueType: ICAL_TYPE,
+    }) as TaskWithDueTime;
+    const otherCalTask = createTask('task-other-cal', {
+      dueWithTime,
+      issueId: 'other-cal::event-1',
+      issueProviderId: 'ip-2',
+      issueType: 'plugin:other-calendar',
+    }) as TaskWithDueTime;
+    const tasksById = new Map<string, Task>([
+      [icalTask.id, icalTask],
+      [otherCalTask.id, otherCalTask],
+    ]);
+    store.overrideSelector(selectAllTasksWithDueTimeSorted, [icalTask, otherCalTask]);
+    store.refreshState();
+    getByIdOnce$Spy.and.callFake((id: string) => of(tasksById.get(id)));
+
+    actions$.next(
+      IssueProviderActions.updateIssueProvider({
+        issueProvider: {
+          id: provider.id,
+          changes: { pluginConfig: { isAutoTimeBlock: true } },
+        },
+      }),
+    );
+    flushMicrotasks();
+
+    expect(getByIdOnce$Spy).toHaveBeenCalledWith(icalTask.id);
+    expect(getByIdOnce$Spy).toHaveBeenCalledWith(otherCalTask.id);
     expect(upsertEventSpy).not.toHaveBeenCalled();
     backfillSub.unsubscribe();
     flush();
