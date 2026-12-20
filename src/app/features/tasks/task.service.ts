@@ -23,7 +23,6 @@ import {
 } from './task.model';
 import { select, Store } from '@ngrx/store';
 import {
-  addSubTask,
   moveSubTask,
   moveSubTaskDown,
   moveSubTaskToBottom,
@@ -37,7 +36,9 @@ import {
   unsetCurrentTask,
   updateTaskUi,
 } from './store/task.actions';
+import { createAddSubTaskAction } from './util/create-add-sub-task-action';
 import { getNextHideSubTasksMode } from './util/get-next-hide-sub-tasks-mode';
+import { withStoredSubTasks } from './util/with-stored-sub-tasks';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 import {
   selectAllTasks,
@@ -452,12 +453,18 @@ export class TaskService {
   }
 
   remove(task: TaskWithSubTasks): void {
-    this._taskTimeSync.clearOne(task.id);
-    // Keyboard delete passes a raw Task without a subTasks array (#9280).
-    task.subTaskIds.forEach((id) => this._taskTimeSync.clearOne(id));
-    const parent = task.parentId ? this._taskEntities()[task.parentId] : undefined;
+    // Go by subTaskIds, not subTasks: the keyboard-delete path passes the row's task,
+    // whose subTasks can be shortened (a view's done row) or undefined (see #9280).
+    [task.id, ...task.subTaskIds].forEach((id) => this._taskTimeSync.clearOne(id));
+    const entities = this._taskEntities();
+    const parent = task.parentId ? entities[task.parentId] : undefined;
     const hadSiblings = !!parent && parent.subTaskIds.length > 1;
-    this._store.dispatch(TaskSharedActions.deleteTask({ task, hadSiblings }));
+    this._store.dispatch(
+      TaskSharedActions.deleteTask({
+        task: withStoredSubTasks(task, entities),
+        hadSiblings,
+      }),
+    );
   }
 
   removeMultipleTasks(taskIds: string[]): void {
@@ -795,12 +802,7 @@ export class TaskService {
     });
     TaskLog.log('addSubTaskTo', { taskId: task.id, parentId });
 
-    this._store.dispatch(
-      addSubTask({
-        task,
-        parentId,
-      }),
-    );
+    this._store.dispatch(createAddSubTaskAction(this._store, { task, parentId }));
 
     if (!task.title?.trim().length) {
       this.focusTaskById(task.id, true);

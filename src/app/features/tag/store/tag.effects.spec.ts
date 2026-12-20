@@ -21,6 +21,11 @@ import { PlannerService } from '../../planner/planner.service';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { WorkContextType } from '../../work-context/work-context.model';
 import { TaskWithDueDay } from '../../tasks/task.model';
+import { TASK_FEATURE_NAME } from '../../tasks/store/task.reducer';
+import { PROJECT_FEATURE_NAME } from '../../project/store/project.reducer';
+import { plannerFeatureKey } from '../../planner/store/planner.reducer';
+import { appStateFeatureKey } from '../../../root-store/app-state/app-state.reducer';
+import { TAG_FEATURE_NAME } from './tag.reducer';
 
 /**
  * Tests for TagEffects, specifically the selector-based effects.
@@ -286,6 +291,33 @@ describe('TagEffects', () => {
         );
         done();
       });
+    });
+
+    it("should not add a task timed for another day that is still in today's planner list (#12072)", () => {
+      const today = '2024-01-15';
+      const timed = {
+        ...createTask('timed'),
+        dueDay: undefined,
+        dueWithTime: new Date(2024, 0, 20, 10).getTime(),
+      };
+      store.resetSelectors();
+      store.setState({
+        [appStateFeatureKey]: { todayStr: today, startOfNextDayDiffMs: 0 },
+        [TASK_FEATURE_NAME]: {
+          ids: ['task-1', 'timed'],
+          entities: { ['task-1']: createTask('task-1'), timed },
+        },
+        [PROJECT_FEATURE_NAME]: { ids: [], entities: {} },
+        [TAG_FEATURE_NAME]: {
+          ids: [TODAY_TAG.id],
+          entities: { [TODAY_TAG.id]: { ...TODAY_TAG, taskIds: ['task-1'] } },
+        },
+        [plannerFeatureKey]: { days: { [today]: ['timed'] } },
+      });
+
+      const actions: unknown[] = [];
+      effects.preventParentAndSubTaskInTodayList$.subscribe((a) => actions.push(a));
+      expect(actions).toEqual([]);
     });
 
     it('should not dispatch when no changes needed', (done) => {

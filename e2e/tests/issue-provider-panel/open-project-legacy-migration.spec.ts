@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import { expect, test } from '../../fixtures/test.fixture';
 import { ImportPage } from '../../pages/import.page';
+import { waitForMenuSettled } from '../../utils/waits';
 
 type ProviderState = {
   issueProvider: { entities: Record<string, Record<string, unknown>> };
@@ -168,6 +169,7 @@ for (const isRestartedAfterImport of [true, false]) {
         timeout: 1000,
       });
     }).toPass({ timeout: 20000 });
+    await waitForMenuSettled(page);
     await updateItem.click();
     await expect(taskPage.getTaskByText('#5 Renamed work package')).toBeVisible();
     expect(authHeaders.length).toBeGreaterThan(0);

@@ -304,7 +304,7 @@ finish-day-btn,
 }
 
 .empty-welcome {
-  padding-top: var(--s7);
+  padding: var(--s7) var(--s2) 0;
   text-wrap: balance;
 
   > .welcome-illu {
@@ -359,21 +359,27 @@ finish-day-btn,
     stroke-dasharray: 0 5;
   }
 
-  .flag {
+  .flag,
+  .moon {
     fill: color-mix(in srgb, var(--color-warning) 22%, transparent);
     stroke: var(--color-warning);
   }
 
-  h2 {
-    margin: var(--s2) 0 var(--s);
-    font-size: var(--font-size-2xl);
-    font-weight: var(--font-weight-semibold);
-    line-height: var(--line-height-snug);
+  .stars {
+    stroke: color-mix(in srgb, var(--color-warning) 70%, transparent);
   }
 
+  // size, weight and tracking come from the global h2
+  h2 {
+    margin: var(--s2) 0 var(--s);
+  }
+
+  // secondary to the heading, at a comfortable measure
   p {
-    margin: 0;
-    color: var(--text-color);
+    max-width: 420px;
+    margin: 0 auto;
+    color: var(--text-color-muted);
+    line-height: var(--line-height-normal);
   }
 
   @media (max-height: 520px) {
@@ -411,30 +417,6 @@ finish-day-btn,
 .no-tasks-illu-wrapper {
   position: relative;
   margin-bottom: var(--s4);
-
-  img {
-    width: 500px;
-    display: block;
-    margin: auto;
-    border-radius: 8px;
-    max-width: 100%;
-  }
-
-  .no-tasks-label {
-    font-size: 17px;
-    @include center;
-    text-align: center;
-    font-weight: 400;
-    color: var(--text-color);
-
-    @include darkTheme() {
-      color: var(--text-color-most-intense);
-      font-weight: 500;
-      text-shadow:
-        0 0 2px black,
-        0 0 5px black;
-    }
-  }
 }
 
 // Unified collapsible section styles
@@ -525,12 +507,6 @@ finish-day-btn,
 
 collapsible.is-group {
   @include header-buttons-on-hover('> .collapsible-header > button[mat-icon-button]');
-}
-
-.empty-state-hint {
-  max-width: 420px;
-  margin: 0 auto var(--s2);
-  color: var(--text-color-muted);
 }
 
 .inline-add-task-bar {

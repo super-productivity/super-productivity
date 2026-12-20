@@ -459,6 +459,26 @@ describe('buildTimeAwareResolutionBatches: readable fields of nonconflicting ops
     ]);
   });
 
+  // A planner op declares PLANNER but writes the task's day (#12634).
+  it('keeps a remote plan of the task after the local win', async () => {
+    const estimate = taskUpdate(
+      'op-estimate',
+      { timeEstimate: 5 },
+      { clientId: 'C', vectorClock: { C: 1 } },
+    );
+    const plan: Operation = {
+      ...estimate,
+      id: 'op-plan',
+      actionType: ActionType.PLANNER_PLAN_TASK_FOR_DAY,
+      entityType: 'PLANNER',
+      vectorClock: { C: 2 },
+    };
+    const { batches } = await build([localWin()], [estimate], [plan]);
+
+    const ids = batches.flatMap(({ ops }) => ops.map(({ id }) => id));
+    expect(ids.slice(-2)).toEqual(['op-local-win', 'op-plan']);
+  });
+
   // Review of #10398, finding 1: the estimate edit is hoisted before the
   // snapshot and dominated by the notes edit's clock, but not carried.
   it('leaves the snapshot alone when an unfoldable op on the task comes before a plain edit', async () => {
@@ -745,6 +765,19 @@ describe('orderIncomingPrefix', () => {
     const { ordered } = orderIncomingPrefix([done, undone], [patch, rename]);
 
     expect(ids(ordered)).toEqual(['done', 'patch', 'undone', 'rename']);
+  });
+
+  // A planner op declares PLANNER but writes the task's day (#12623).
+  it('puts a winner after the older planner op of the same device and task', () => {
+    const plan: Operation = { ...taskOp('plan', { B: 1 }), entityType: 'PLANNER' };
+    const otherPlan: Operation = {
+      ...taskOp('other-plan', { B: 1 }, 'task-2'),
+      entityType: 'PLANNER',
+    };
+    const cleared = taskOp('cleared', { B: 2 });
+
+    expect(ids(remoteWinsInServerOrder([plan], [cleared]))).toEqual(['plan', 'cleared']);
+    expect(ids(remoteWinsInServerOrder([otherPlan], [cleared]))).toEqual(['cleared']);
   });
 
   it('keeps winners in place that dominate no incoming op', () => {

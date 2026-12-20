@@ -315,20 +315,36 @@
                     </button>
                   </div>
                 } @else {
-                  <div class="no-tasks-illu-wrapper">
-                    <div class="inline-block-container">
-                      <img
-                        class="show-light-only"
-                        src="assets/illu/horizon.svg"
-                        alt=""
-                      />
-                      <img
-                        class="show-dark-only"
-                        src="assets/illu/horizon-dark.svg"
-                        alt=""
-                      />
-                    </div>
-                    <h2 class="no-tasks-label">
+                  <div class="no-tasks-illu-wrapper empty-welcome">
+                    @if (isAllDone) {
+                      <!-- the night after the empty-Today sunrise; inline to follow the theme -->
+                      <svg
+                        class="welcome-illu"
+                        viewBox="0 26 200 68"
+                        width="200"
+                        height="68"
+                        aria-hidden="true"
+                        focusable="false"
+                      >
+                        <path
+                          class="moon"
+                          d="M98.8 32A18 18 0 1 0 117.1 55.6 15 15 0 0 1 98.8 32z"
+                        />
+                        <path
+                          class="stars"
+                          d="M68 40v8m-4-4h8M136 34v6m-3-3h6M146 54v4m-2-2h4"
+                        />
+                        <path
+                          class="horizon"
+                          d="M24 72h152"
+                        />
+                        <path
+                          class="reflection"
+                          d="M58 82h30m24 0h30"
+                        />
+                      </svg>
+                    }
+                    <h2>
                       @if (isAllDone) {
                         {{ T.WW.NO_PLANNED_TASK_ALL_DONE | translate }}
                       } @else if (isInbox()) {
@@ -337,11 +353,10 @@
                         {{ T.WW.NO_PLANNED_TASKS | translate }}
                       }
                     </h2>
+                    @if (hint) {
+                      <p>{{ hint | translate }}</p>
+                    }
                   </div>
-
-                  @if (hint) {
-                    <p class="empty-state-hint">{{ hint | translate }}</p>
-                  }
 
                   @if (!overdueTasks().length) {
                     <div class="btn-wrapper">

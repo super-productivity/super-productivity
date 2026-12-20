@@ -131,7 +131,9 @@ test.describe('24h datetime locale on a 12h browser (#8565)', () => {
     await input.fill('');
     await input.pressSequentially('09:00');
     await page.keyboard.press('ArrowDown'); // opens the list
-    await expect(page.locator('mat-option').first()).toBeVisible();
+    // The options are visible before the list highlights the current time; an
+    // arrow key pressed in between is overwritten by that highlight.
+    await expect(page.locator('mat-option.mat-mdc-option-active')).toHaveText('09:00');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
 

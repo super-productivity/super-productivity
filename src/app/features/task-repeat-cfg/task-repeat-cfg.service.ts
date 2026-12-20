@@ -40,7 +40,6 @@ import {
   selectTaskRepeatCfgById,
   selectTaskRepeatCfgByIdAllowUndefined,
   selectAllUnprocessedTaskRepeatCfgs,
-  selectTaskRepeatCfgsForExactDay,
 } from './store/task-repeat-cfg.selectors';
 import {
   getRepeatableSubTaskId,
@@ -67,11 +66,6 @@ export class TaskRepeatCfgService {
   taskRepeatCfgs$: Observable<TaskRepeatCfg[]> = this._store$.pipe(
     select(selectAllTaskRepeatCfgs),
   );
-
-  getRepeatableTasksForExactDay$(dayDate: number): Observable<TaskRepeatCfg[]> {
-    // ===> taskRepeatCfgs where calculated due date matches the specified day
-    return this._store$.select(selectTaskRepeatCfgsForExactDay, { dayDate });
-  }
 
   getAllUnprocessedRepeatableTasks$(dayDate: number): Observable<TaskRepeatCfg[]> {
     // ===> taskRepeatCfgs scheduled for today and not yet created already

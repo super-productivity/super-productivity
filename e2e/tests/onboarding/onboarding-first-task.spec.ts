@@ -258,6 +258,7 @@ test.describe('First-run onboarding', () => {
     await expect(playBtn).toBeFocused();
 
     await playBtn.click({ button: 'right' });
+    await waitForMenuSettled(page);
     await disableItem.click();
     await expect(playBtn).toHaveCount(0);
 
@@ -329,6 +330,7 @@ test.describe('First-run onboarding', () => {
     await expect(hint).toContainText('Click + to add your first task');
 
     await page.locator('magic-side-nav').getByText('Help', { exact: true }).click();
+    await waitForMenuSettled(page);
     await page.getByText('How to: Create a task', { exact: true }).click();
 
     const tourStep = page.locator('.shepherd-element');

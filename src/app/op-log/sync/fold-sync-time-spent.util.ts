@@ -121,9 +121,16 @@ const touchesTask = (op: Operation, taskId: string): boolean =>
   getOpEntityIds(op).includes(taskId) ||
   JSON.stringify(op.payload).includes(JSON.stringify(taskId));
 
-/** The `type:id` keys of the entities an op declares. */
-const entityKeys = (op: Operation): Set<string> =>
-  new Set(getOpEntityIds(op).map((id) => `${op.entityType}:${id}`));
+/**
+ * The `type:id` keys of the entities an op writes: those it declares, and the
+ * task of a planner op, which declares `PLANNER` but sets the task's day.
+ */
+const entityKeys = (op: Operation): Set<string> => {
+  const types = op.entityType === 'PLANNER' ? ['PLANNER', 'TASK'] : [op.entityType];
+  return new Set(
+    getOpEntityIds(op).flatMap((id) => types.map((type) => `${type}:${id}`)),
+  );
+};
 
 /**
  * #10423: the incoming prefix to persist ahead of the resolution's local rows,
@@ -375,17 +382,11 @@ export const buildTimeAwareResolutionBatches = async ({
   );
   // A winner beside a local win of its entity stays after it: it must
   // override the snapshot, here and on replay.
-  const localWinKeys = new Set(
-    newLocalWinOps.flatMap((op) =>
-      getOpEntityIds(op).map((id) => `${op.entityType}:${id}`),
-    ),
-  );
+  const localWinKeys = new Set(newLocalWinOps.flatMap((op) => [...entityKeys(op)]));
   const { ordered, precedingOps, moved } = orderIncomingPrefix(
     nonConflictingOps,
     remoteWinsOps.filter(
-      (op) =>
-        !isFolded(op) &&
-        !getOpEntityIds(op).some((id) => localWinKeys.has(`${op.entityType}:${id}`)),
+      (op) => !isFolded(op) && ![...entityKeys(op)].some((key) => localWinKeys.has(key)),
     ),
     lastFoldedIndex + 1,
   );

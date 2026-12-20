@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { waitForMenuSettled } from '../../utils/waits';
 
 // v20.0.0 moved GitLab to the plugin adapter, which deleted a linked task
 // without tracked time as soon as a refresh got a 404. GitLab also answers 404
@@ -60,6 +61,7 @@ test('plugin issue refresh 404 keeps the linked task until the user deletes it',
 
   isIssueMissing = true;
   await task.click({ button: 'right' });
+  await waitForMenuSettled(page);
   await page.getByRole('menuitem', { name: 'Update issue data' }).click();
 
   // The refresh has finished once the warning shows; the task must still be there.

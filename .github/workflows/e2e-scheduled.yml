@@ -36,8 +36,12 @@ on:
         type: boolean
         default: true
 
+  # Not on master: the PR gate (e2e-sync-pr.yml) covers sync changes before merge,
+  # and the nightly run covers merge combinations, WebDAV v3 and released clients.
+  # Before releasing same-day sync merges, dispatch this workflow on master with
+  # webdav_format=both.
   push:
-    branches: [master, release/*]
+    branches: [release/*]
     paths:
       - 'src/app/imex/sync/**'
       - 'src/app/op-log/**'
@@ -80,11 +84,11 @@ on:
 permissions:
   contents: read
 
-# Each run is ~200 runner minutes. Pushes to one branch share a group without
-# cancel-in-progress: the running run finishes and a newer push replaces the
-# queued one (shown as cancelled), so a merge burst tests only the running and
-# the newest commit, a superset of the skipped ones. Scheduled and manual runs
-# get their own group.
+# Each run is ~300 runner minutes (measured 2026-12). Pushes to one branch share
+# a group without cancel-in-progress: the running run finishes and a newer push
+# replaces the queued one (shown as cancelled), so a merge burst tests only the
+# running and the newest commit, a superset of the skipped ones. Scheduled and
+# manual runs get their own group.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
   cancel-in-progress: false

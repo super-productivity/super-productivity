@@ -2,21 +2,16 @@ import { TestBed } from '@angular/core/testing';
 import { AddTasksForTomorrowService } from './add-tasks-for-tomorrow.service';
 import { Store } from '@ngrx/store';
 import { TaskRepeatCfgService } from '../task-repeat-cfg/task-repeat-cfg.service';
-import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
-import { BehaviorSubject, of } from 'rxjs';
+import { of } from 'rxjs';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { TaskRepeatCfg } from '../task-repeat-cfg/task-repeat-cfg.model';
 import { TaskWithDueTime, TaskWithDueDay, TaskCopy } from '../tasks/task.model';
-import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import {
   selectAllTasksWithDueTime,
   selectTasksDueForDay,
   selectTaskSchedulingSnapshotRecord,
-  selectTasksWithDueTimeForDay,
 } from '../tasks/store/task.selectors';
-import { selectTodayTaskIds } from '../work-context/store/work-context.selectors';
 import { selectTodayStr } from '../../root-store/app-state/app-state.selectors';
-import { selectTasksForPlannerDay } from '../planner/store/planner.selectors';
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { DateService } from '../../core/date/date.service';
 
@@ -34,7 +29,6 @@ describe('AddTasksForTomorrowService', () => {
   let service: AddTasksForTomorrowService;
   let store: MockStore;
   let taskRepeatCfgServiceMock: jasmine.SpyObj<TaskRepeatCfgService>;
-  let globalTrackingIntervalServiceMock: { todayDateStr$: BehaviorSubject<string> };
   let dateServiceSpy: jasmine.SpyObj<DateService>;
 
   // Sample test data
@@ -141,32 +135,19 @@ describe('AddTasksForTomorrowService', () => {
   // Setup before each test
   beforeEach(() => {
     taskRepeatCfgServiceMock = jasmine.createSpyObj('TaskRepeatCfgService', [
-      'getRepeatableTasksForExactDay$',
       'getAllUnprocessedRepeatableTasks$',
       'createRepeatableTask',
     ]);
 
-    // Create behavior subjects to simulate observables
-    const todayDateStr$ = new BehaviorSubject<string>(todayStr);
-
-    globalTrackingIntervalServiceMock = {
-      todayDateStr$: todayDateStr$,
-    };
-
     // Configure mock return values
-    taskRepeatCfgServiceMock.getRepeatableTasksForExactDay$.and.returnValue(of([]));
     taskRepeatCfgServiceMock.getAllUnprocessedRepeatableTasks$.and.returnValue(of([]));
     taskRepeatCfgServiceMock.createRepeatableTask.and.returnValue(Promise.resolve());
 
     dateServiceSpy = jasmine.createSpyObj<DateService>('DateService', [
-      'getLogicalTomorrowMs',
       'getLogicalTodayDate',
       'todayStr',
       'getStartOfNextDayDiffMs',
     ]);
-    dateServiceSpy.getLogicalTomorrowMs.and.returnValue(
-      new Date('2026-04-18T00:00:00Z').getTime(),
-    );
     dateServiceSpy.getLogicalTodayDate.and.returnValue(new Date('2026-04-17T00:00:00Z'));
     dateServiceSpy.todayStr.and.returnValue(todayStr);
     dateServiceSpy.getStartOfNextDayDiffMs.and.returnValue(0);
@@ -175,10 +156,6 @@ describe('AddTasksForTomorrowService', () => {
       providers: [
         AddTasksForTomorrowService,
         { provide: TaskRepeatCfgService, useValue: taskRepeatCfgServiceMock },
-        {
-          provide: GlobalTrackingIntervalService,
-          useValue: globalTrackingIntervalServiceMock,
-        },
         { provide: DateService, useValue: dateServiceSpy },
         provideMockStore({
           initialState: {
@@ -197,214 +174,36 @@ describe('AddTasksForTomorrowService', () => {
     store = TestBed.inject(Store) as MockStore;
   });
 
-  describe('nrOfPlannerItemsForTomorrow$', () => {
-    it('should count repeatable tasks due tomorrow', (done) => {
-      taskRepeatCfgServiceMock.getRepeatableTasksForExactDay$.and.returnValue(
-        of([mockRepeatCfg, mockRepeatCfg2]),
-      );
-      store.overrideSelector(selectTasksWithDueTimeForDay, []);
-      store.overrideSelector(selectTasksDueForDay, []);
-      store.overrideSelector(selectTodayTaskIds, []);
+  // #12072: a sync conflict can leave a timed task in the planner list of the day
+  // it was planned for before. Runs on the real selectors.
+  describe('task still listed on an old planner day', () => {
+    const inAWeek = new Date(today);
+    inAWeek.setDate(inAWeek.getDate() + 7);
 
-      service.nrOfPlannerItemsForTomorrow$.subscribe((count) => {
-        expect(count).toBe(2);
-        done();
+    const listOnDay = (day: string, task: Partial<TaskCopy>): void => {
+      store.setState({
+        planner: { days: { [day]: [task.id] } },
+        tasks: { ids: [task.id], entities: { [task.id as string]: task } },
+        projects: { ids: [], entities: {} },
+        tag: { ids: [], entities: {} },
       });
+    };
+
+    beforeEach(() => {
+      dateServiceSpy.getLogicalTodayDate.and.returnValue(today);
     });
 
-    it('should count tasks with due time tomorrow', (done) => {
-      taskRepeatCfgServiceMock.getRepeatableTasksForExactDay$.and.returnValue(of([]));
-      store.overrideSelector(selectTasksWithDueTimeForDay, [mockTaskWithDueTimeTomorrow]);
-      store.overrideSelector(selectTasksDueForDay, []);
-      store.overrideSelector(selectTodayTaskIds, []);
-
-      service.nrOfPlannerItemsForTomorrow$.subscribe((count) => {
-        expect(count).toBe(1);
-        done();
+    it('should not plan a task for today that is timed for a later day', async () => {
+      listOnDay(todayStr, {
+        ...mockTaskWithDueTimeToday,
+        dueWithTime: inAWeek.getTime(),
+        remindAt: inAWeek.getTime(),
       });
-    });
-
-    it('should count tasks with due day tomorrow', (done) => {
-      taskRepeatCfgServiceMock.getRepeatableTasksForExactDay$.and.returnValue(of([]));
-      store.overrideSelector(selectTasksWithDueTimeForDay, []);
-      store.overrideSelector(selectTasksDueForDay, [mockTaskWithDueDayTomorrow]);
-      store.overrideSelector(selectTodayTaskIds, []);
-
-      service.nrOfPlannerItemsForTomorrow$.subscribe((count) => {
-        expect(count).toBe(1);
-        done();
-      });
-    });
-
-    it('should exclude tasks that are already in today list', (done) => {
-      taskRepeatCfgServiceMock.getRepeatableTasksForExactDay$.and.returnValue(of([]));
-      store.overrideSelector(selectTasksWithDueTimeForDay, [mockTaskWithDueTimeTomorrow]);
-      store.overrideSelector(selectTasksDueForDay, [mockTaskWithDueDayTomorrow]);
-      store.overrideSelector(selectTodayTaskIds, ['task1']); // task1 is already in today
-
-      service.nrOfPlannerItemsForTomorrow$.subscribe((count) => {
-        expect(count).toBe(1); // Only task2 should be counted
-        done();
-      });
-    });
-
-    it('should count all types of tasks combined', (done) => {
-      taskRepeatCfgServiceMock.getRepeatableTasksForExactDay$.and.returnValue(
-        of([mockRepeatCfg]),
-      );
-      store.overrideSelector(selectTasksWithDueTimeForDay, [mockTaskWithDueTimeTomorrow]);
-      store.overrideSelector(selectTasksDueForDay, [mockTaskWithDueDayTomorrow]);
-      store.overrideSelector(selectTodayTaskIds, []);
-
-      service.nrOfPlannerItemsForTomorrow$.subscribe((count) => {
-        expect(count).toBe(3); // 1 repeat + 1 due time + 1 due day
-        done();
-      });
-    });
-  });
-
-  describe('addAllDueTomorrow()', () => {
-    it('should create repeatable tasks for tomorrow but not dispatch if no tasks to move', async () => {
-      taskRepeatCfgServiceMock.getRepeatableTasksForExactDay$.and.returnValue(
-        of([mockRepeatCfg, mockRepeatCfg2]),
-      );
-
-      store.overrideSelector(selectTasksWithDueTimeForDay, []);
-      store.overrideSelector(selectTasksDueForDay, []);
-      // Empty planner day means no tasks to move to today
-      store.overrideSelector(
-        selectTasksForPlannerDay(getDbDateStr(tomorrow.getTime())),
-        [],
-      );
-      store.overrideSelector(selectTodayTaskIds, []);
       const dispatchSpy = spyOn(store, 'dispatch');
 
-      const result = await service.addAllDueTomorrow();
-
-      expect(taskRepeatCfgServiceMock.createRepeatableTask).toHaveBeenCalledTimes(2);
-      expect(taskRepeatCfgServiceMock.createRepeatableTask).toHaveBeenCalledWith(
-        mockRepeatCfg,
-        jasmine.any(Number),
-      );
-      expect(taskRepeatCfgServiceMock.createRepeatableTask).toHaveBeenCalledWith(
-        mockRepeatCfg2,
-        jasmine.any(Number),
-      );
-      // No dispatch since no tasks to move
-      expect(dispatchSpy).not.toHaveBeenCalled();
-      expect(result).toBeUndefined();
-    });
-
-    it('should add due tasks to today', async () => {
-      taskRepeatCfgServiceMock.getRepeatableTasksForExactDay$.and.returnValue(of([]));
-      store.overrideSelector(selectTasksWithDueTimeForDay, [mockTaskWithDueTimeTomorrow]);
-      store.overrideSelector(selectTasksDueForDay, [mockTaskWithDueDayTomorrow]);
-      store.overrideSelector(selectTasksForPlannerDay(getDbDateStr(tomorrow.getTime())), [
-        mockTaskWithDueTimeTomorrow,
-        mockTaskWithDueDayTomorrow,
-      ]);
-      store.overrideSelector(selectTodayTaskIds, []);
-      const dispatchSpy = spyOn(store, 'dispatch');
-
-      const result = await service.addAllDueTomorrow();
-
-      // The service may order tasks differently based on the sorting algorithm
-      expect(dispatchSpy).toHaveBeenCalled();
-      const actualCall = dispatchSpy.calls.first().args[0] as unknown as {
-        type: string;
-        taskIds: string[];
-      };
-      expect(actualCall.type).toBe('[Task Shared] planTasksForToday');
-      expect(actualCall.taskIds.length).toBe(2);
-      expect(actualCall.taskIds).toContain('task1');
-      expect(actualCall.taskIds).toContain('task2');
-      expect(result).toBe('ADDED');
-    });
-
-    it('should not dispatch action when no tasks due', async () => {
-      taskRepeatCfgServiceMock.getRepeatableTasksForExactDay$.and.returnValue(of([]));
-      store.overrideSelector(selectTasksWithDueTimeForDay, []);
-      store.overrideSelector(selectTasksDueForDay, []);
-      store.overrideSelector(
-        selectTasksForPlannerDay(getDbDateStr(tomorrow.getTime())),
-        [],
-      );
-      store.overrideSelector(selectTodayTaskIds, []);
-      const dispatchSpy = spyOn(store, 'dispatch');
-
-      const result = await service.addAllDueTomorrow();
+      await service.addAllDueToday();
 
       expect(dispatchSpy).not.toHaveBeenCalled();
-      expect(result).toBeUndefined();
-    });
-
-    it('should filter out tasks already in today list', async () => {
-      taskRepeatCfgServiceMock.getRepeatableTasksForExactDay$.and.returnValue(of([]));
-      store.overrideSelector(selectTasksWithDueTimeForDay, [mockTaskWithDueTimeTomorrow]);
-      store.overrideSelector(selectTasksDueForDay, [mockTaskWithDueDayTomorrow]);
-      store.overrideSelector(selectTasksForPlannerDay(getDbDateStr(tomorrow.getTime())), [
-        mockTaskWithDueTimeTomorrow,
-        mockTaskWithDueDayTomorrow,
-      ]);
-      store.overrideSelector(selectTodayTaskIds, ['task1']); // task1 already in today
-      const dispatchSpy = spyOn(store, 'dispatch');
-
-      const result = await service.addAllDueTomorrow();
-
-      expect(dispatchSpy).toHaveBeenCalledWith(
-        TaskSharedActions.planTasksForToday({
-          taskIds: ['task2'], // Only task2
-          today: todayStr,
-          startOfNextDayDiffMs: 0,
-        }),
-      );
-      expect(result).toBe('ADDED');
-    });
-
-    it('uses the logical tomorrow (offset-aware) when creating repeat tasks', async () => {
-      // Simulate a non-zero startOfNextDay offset: logical tomorrow differs
-      // from `Date.now() + 24h`. The service must read it from DateService,
-      // not recompute it inline.
-      const logicalTomorrow = new Date('2026-04-17T23:00:00Z').getTime();
-      dateServiceSpy.getLogicalTomorrowMs.and.returnValue(logicalTomorrow);
-
-      taskRepeatCfgServiceMock.getRepeatableTasksForExactDay$.and.returnValue(
-        of([mockRepeatCfg]),
-      );
-      store.overrideSelector(selectTasksWithDueTimeForDay, []);
-      store.overrideSelector(selectTasksDueForDay, []);
-      store.overrideSelector(
-        selectTasksForPlannerDay(getDbDateStr(tomorrow.getTime())),
-        [],
-      );
-      store.overrideSelector(selectTodayTaskIds, []);
-
-      await service.addAllDueTomorrow();
-
-      expect(taskRepeatCfgServiceMock.createRepeatableTask).toHaveBeenCalledWith(
-        mockRepeatCfg,
-        logicalTomorrow,
-      );
-    });
-
-    it('should not mutate the repeat cfg array it gets from the store', async () => {
-      // memoized selector output - nrOfPlannerItemsForTomorrow$ holds the same array
-      const cfgs = [
-        { ...mockRepeatCfg, id: 'second', order: 2 },
-        { ...mockRepeatCfg, id: 'first', order: 1 },
-      ];
-      taskRepeatCfgServiceMock.getRepeatableTasksForExactDay$.and.returnValue(of(cfgs));
-      store.overrideSelector(selectTasksWithDueTimeForDay, []);
-      store.overrideSelector(selectTasksDueForDay, []);
-      store.overrideSelector(
-        selectTasksForPlannerDay(getDbDateStr(tomorrow.getTime())),
-        [],
-      );
-      store.overrideSelector(selectTodayTaskIds, []);
-
-      await service.addAllDueTomorrow();
-
-      expect(cfgs.map((c) => c.id)).toEqual(['second', 'first']);
     });
   });
 
@@ -415,8 +214,6 @@ describe('AddTasksForTomorrowService', () => {
       );
       store.overrideSelector(selectAllTasksWithDueTime, []);
       store.overrideSelector(selectTasksDueForDay, []);
-      // Empty planner day means no tasks to move to today
-      store.overrideSelector(selectTasksForPlannerDay(getDbDateStr(today)), []);
       const dispatchSpy = spyOn(store, 'dispatch');
 
       const result = await service.addAllDueToday();
@@ -431,10 +228,6 @@ describe('AddTasksForTomorrowService', () => {
       taskRepeatCfgServiceMock.getAllUnprocessedRepeatableTasks$.and.returnValue(of([]));
       store.overrideSelector(selectAllTasksWithDueTime, [mockTaskWithDueTimeToday]);
       store.overrideSelector(selectTasksDueForDay, [mockTaskWithDueDayToday]);
-      store.overrideSelector(selectTasksForPlannerDay(getDbDateStr(today)), [
-        mockTaskWithDueTimeToday,
-        mockTaskWithDueDayToday,
-      ]);
       const dispatchSpy = spyOn(store, 'dispatch');
 
       const result = await service.addAllDueToday();
@@ -468,7 +261,6 @@ describe('AddTasksForTomorrowService', () => {
       );
       store.overrideSelector(selectAllTasksWithDueTime, []);
       store.overrideSelector(selectTasksDueForDay, []);
-      store.overrideSelector(selectTasksForPlannerDay(getDbDateStr(today)), []);
       const dispatchSpy = spyOn(store, 'dispatch');
 
       const result = await service.addAllDueToday();
@@ -511,7 +303,6 @@ describe('AddTasksForTomorrowService', () => {
       );
       store.overrideSelector(selectAllTasksWithDueTime, []);
       store.overrideSelector(selectTasksDueForDay, []);
-      store.overrideSelector(selectTasksForPlannerDay(getDbDateStr(today)), []);
 
       await service.addAllDueToday();
 
@@ -535,7 +326,6 @@ describe('AddTasksForTomorrowService', () => {
       taskRepeatCfgServiceMock.getAllUnprocessedRepeatableTasks$.and.returnValue(of([]));
       store.overrideSelector(selectAllTasksWithDueTime, []);
       store.overrideSelector(selectTasksDueForDay, []);
-      store.overrideSelector(selectTasksForPlannerDay(getDbDateStr(today)), []);
 
       await service.addAllDueToday();
 
@@ -554,7 +344,6 @@ describe('AddTasksForTomorrowService', () => {
       );
       store.overrideSelector(selectAllTasksWithDueTime, []);
       store.overrideSelector(selectTasksDueForDay, []);
-      store.overrideSelector(selectTasksForPlannerDay(getDbDateStr(today)), []);
 
       await service.addAllDueToday();
 

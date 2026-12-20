@@ -3619,7 +3619,6 @@
   },
   "WW": {
     "ADD_MORE": "添加更多",
-    "ADD_SCHEDULED_FOR_TOMORROW": "添加计划用于明天的任务（{{nr}}）",
     "ADD_SECTION_TITLE": "添加分区",
     "SECTION_OPTIONS": "分区选项",
     "DONE_TASKS": "已完成任务",

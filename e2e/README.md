@@ -155,8 +155,8 @@ need their own compose files, so unset `COMPOSE` or adapt it for those.
 Some SuperSync specs run unmodified published app bundles next to the current
 build. They skip unless `COMPAT_OLD_ASSETS` (and `COMPAT_NEW_ASSETS` for the
 upgrade spec) point at extracted bundles. The scheduled workflow's
-`E2E Tests (Released Clients)` job runs them on every nightly and sync-path push
-(and on manual dispatch unless `run_released_clients` is unchecked) and fails on
+`E2E Tests (Released Clients)` job runs them nightly and on sync-path pushes to
+`release/*` (and on manual dispatch unless `run_released_clients` is unchecked) and fails on
 any skipped test. It selects specs by the `@supersync released` title tag, so keep
 that tag on new released-client suites; the upgrade spec runs through its own
 config. Locally, use the same digest-pinned bundles from

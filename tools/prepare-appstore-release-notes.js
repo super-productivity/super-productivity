@@ -225,6 +225,7 @@ if (require.main === module) {
 
 module.exports = {
   EMOJI_PATTERN,
+  dropEmptyHeadings,
   MAX_CHARS,
   OTHER_PLATFORM_PATTERNS,
   buildAppStoreReleaseNotes,

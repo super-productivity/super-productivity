@@ -21,8 +21,9 @@ test.describe('Repeat Task - apply occurrence tag to series (#12135)', () => {
     const taskTitle = `${testPrefix}-RepeatTag`;
     const tagName = `${testPrefix}-SeriesTag`;
 
+    await page.goto('about:blank');
     await page.clock.setSystemTime(new Date('2026-06-15T10:00:00'));
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     await workViewPage.addTask(taskTitle);
@@ -65,8 +66,9 @@ test.describe('Repeat Task - apply occurrence tag to series (#12135)', () => {
     }) => {
       const taskTitle = `${testPrefix}-RepeatTime`;
 
+      await page.goto('about:blank');
       await page.clock.setSystemTime(new Date('2026-06-15T10:00:00'));
-      await page.reload();
+      await page.goto('/');
       await workViewPage.waitForTaskList();
 
       await workViewPage.addTask(taskTitle);

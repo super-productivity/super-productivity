@@ -55,7 +55,7 @@ Removing a task from Today clears its date and leaves the task in its project.
 | Planner  | The coming days, each with its planned tasks       | Which day do I do it?       | On          |
 | Schedule | A time grid by day, week, or month                 | At what time does it fit?   | Off         |
 
-A task planned for an earlier day and not done moves to **From previous days** at the top of Today.[^overdue]
+A task planned for an earlier day and not done moves to **From previous days**, below the main list in Today.[^overdue]
 [Today, Planner and Schedule compared](https://super-productivity.com/docs/explanation/planner-view/#today-planner-and-schedule-compared) describes the three views side by side.
 
 ## A task has a planned date and can have a deadline

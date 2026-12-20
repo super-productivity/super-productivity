@@ -19,19 +19,24 @@
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   box-sizing: border-box;
-  padding: var(--s3);
-  padding-top: 0;
-  gap: var(--s2);
-
-  @include mq(xs) {
-    gap: var(--s3);
-  }
+  padding: 0 var(--s3) var(--s3);
+  padding-inline-start: var(--s2);
 
   @include mq(xs, max) {
     display: block;
     width: 100%;
     max-width: 100%;
     padding: var(--s-half) var(--s2) var(--s2);
+  }
+}
+
+// Equal space on both sides of the day dividers. Padding instead of a grid gap,
+// since the columns clip their overflow and would cut off task shadows.
+.days > planner-day,
+.days > planner-day-overdue {
+  @include mq(xs) {
+    width: 276px;
+    padding-inline: var(--s2);
   }
 }
 
