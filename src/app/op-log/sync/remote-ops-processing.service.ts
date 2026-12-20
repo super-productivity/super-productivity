@@ -480,7 +480,7 @@ export class RemoteOpsProcessingService {
         await this.vectorClockService.getEntityFrontierWithOps();
       const crossedDayPlans = await findCrossedDayPlans(
         validOps,
-        retainedOpsByEntity,
+        this.opLogStore,
         await this.clientIdProvider.loadClientId(),
         this._getTask,
       );
@@ -569,8 +569,8 @@ export class RemoteOpsProcessingService {
 
   /** #12623: caller holds the operation-log lock. */
   private async _reissueDayPlans(crossed: CrossedDayPlan[]): Promise<number> {
-    if (crossed.length === 0) return 0;
     const ops = await reissueCrossedDayPlans(crossed, this.opLogStore, this._getTask);
+    if (ops.length === 0) return 0;
     try {
       await this.operationApplier.applyOperations(ops, {
         skipDeferredLocalActions: true,

@@ -1,4 +1,9 @@
-import { ActionType, Operation, OpType } from '../core/operation.types';
+import {
+  ActionType,
+  Operation,
+  OperationLogEntry,
+  OpType,
+} from '../core/operation.types';
 import { OperationLogStoreService } from '../persistence/operation-log-store.service';
 import { findCrossedDayPlans, reissueCrossedDayPlans } from './task-day-crossing.util';
 
@@ -40,14 +45,10 @@ const crossedIds = async (
   local: { ops?: Operation[]; dueDay?: string; clientId?: string } = {},
 ): Promise<string[]> => {
   const ops = local.ops ?? [planForDay()];
-  const byEntity = new Map<string, Operation[]>();
-  for (const op of ops) {
-    const key = `${op.entityType}:${op.entityId}`;
-    byEntity.set(key, [...(byEntity.get(key) ?? []), op]);
-  }
+  const entries = ops.map((op, seq) => ({ op, seq }) as OperationLogEntry);
   const crossed = await findCrossedDayPlans(
     remoteOps,
-    byEntity,
+    { getOpsAfterSeq: async () => entries },
     local.clientId ?? 'clientB',
     onDay(local.dueDay ?? OTHER_DAY),
   );
@@ -84,6 +85,13 @@ describe('findCrossedDayPlans (#12623)', () => {
   it('leaves a remote plan made with knowledge of the local one', async () => {
     const aware = planForToday({ vectorClock: { clientB: 1, clientC: 1 } });
     expect(await crossedIds([aware])).toEqual([]);
+  });
+
+  it('writes the plan again only once when the older one arrives twice', async () => {
+    const again = planForDay({ id: 'again', vectorClock: { clientB: 2, clientC: 1 } });
+    expect(await crossedIds([planForToday()], { ops: [planForDay(), again] })).toEqual(
+      [],
+    );
   });
 
   it('leaves it to the other device to write its own plan again', async () => {

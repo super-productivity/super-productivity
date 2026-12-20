@@ -2,13 +2,11 @@ import { compareVectorClocks, VectorClockComparison } from '../../core/util/vect
 import { uuidv7 } from '../../util/uuid-v7';
 import {
   ActionType,
-  EntityType,
   extractActionPayload,
   Operation,
   OpType,
 } from '../core/operation.types';
 import type { OperationLogStoreService } from '../persistence/operation-log-store.service';
-import { toEntityKey } from '../util/entity-key.util';
 import { getOpEntityIds } from '../util/get-op-entity-ids.util';
 
 /** Actions that put a task on a day, mapped to the payload field naming it. */
@@ -52,10 +50,13 @@ const isNewer = (a: Operation, b: Operation): boolean =>
  * declares `TASK`. Conflicts are found per declared entity, so the two never
  * meet and every device keeps the day it received last. Two plans of one
  * declared entity are left to regular conflict detection.
+ *
+ * Reads the whole log, not only the ops since the last snapshot: an app start
+ * saves one, and the older plan may arrive days after this one was uploaded.
  */
 export const findCrossedDayPlans = async (
   remoteOps: readonly Operation[],
-  opsByEntity: ReadonlyMap<string, Operation[]>,
+  store: Pick<OperationLogStoreService, 'getOpsAfterSeq'>,
   clientId: string | null,
   getTask: GetTask,
 ): Promise<CrossedDayPlan[]> => {
@@ -64,12 +65,15 @@ export const findCrossedDayPlans = async (
     const [taskId] = getOpEntityIds(op);
     remoteByTask.set(taskId, [...(remoteByTask.get(taskId) ?? []), op]);
   }
+  if (remoteByTask.size === 0) return [];
+  const allOwnPlans = (await store.getOpsAfterSeq(0))
+    .filter((entry) => !entry.rejectedAt && !entry.reducerRejectedAt)
+    .map((entry) => entry.op)
+    .filter((op) => op.clientId === clientId && isDayPlan(op));
 
   const crossed: CrossedDayPlan[] = [];
   for (const [taskId, remotePlans] of remoteByTask) {
-    const ownPlans = ['TASK', 'PLANNER']
-      .flatMap((type) => opsByEntity.get(toEntityKey(type as EntityType, taskId)) ?? [])
-      .filter((own) => own.clientId === clientId && isDayPlan(own));
+    const ownPlans = allOwnPlans.filter((own) => getOpEntityIds(own)[0] === taskId);
     if (ownPlans.length === 0) continue;
     const op = ownPlans.reduce((newest, own) => (isNewer(newest, own) ? newest : own));
     const day = dayOf(op);
@@ -99,9 +103,9 @@ export const findCrossedDayPlans = async (
  * and so loses a concurrent rename. The timestamp stays that of the user's
  * plan, so a newer one from a third device still wins.
  *
- * shortcut: plans older than the last compaction are not seen, as for every
- * crossing without pending ops (#9073), and a crash between applying the older
- * plan and this append leaves its day. Scan the log for both if it shows up.
+ * shortcut: a plan that compaction already removed from the log (kept for
+ * seven days) is not seen, and a crash between applying the older plan and this
+ * append leaves its day. Store the plan's clock on the task if it shows up.
  *
  * @returns the written ops, for the caller to apply
  */

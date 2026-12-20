@@ -349,15 +349,18 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
      devices track the same unplanned task, or the local plan covers several
      tasks, only the plan is dropped. The edits beside it that survived the
      winner still re-send; before, a rename stayed on the losing device.
-   #12623 (2026-12-20) covers the same auto-plan against a planner op
-   (`planTaskForDay`, `transferTask`). Both write `dueDay`, but the planner op
-   declares `PLANNER`, so the two never conflict and each device keeps the day
-   it received last. When an older one arrives, the device that made the newest
-   plan writes it again (`task-day-crossing.util.ts`), so it comes last on every
-   device and in the server's order. Re-declaring the op would make released
-   clients lose a rename beside it, and a conflict row carries the whole task.
-   Two planner ops, a timed schedule against a planner op, and a row that writes
-   `dueDay` without updating `planner.days` stay open.
+     #12623 (2026-12-20) covers the same auto-plan against a planner op
+     (`planTaskForDay`, `transferTask`). Both write `dueDay`, but the planner op
+     declares `PLANNER`, so the two never conflict and each device keeps the day
+     it received last. When an older one arrives, the device that made the newest
+     plan writes it again (`task-day-crossing.util.ts`), so it comes last on every
+     device and in the server's order. Until that device syncs, the others may show
+     the older day. `reissueCrossedPendingReorders` does not cover this: it compares
+     order arrays and only looks at pending ops, while the plan here may be
+     uploaded already. Re-declaring the op would make released clients lose a
+     rename beside it, and a conflict row carries the whole task. Two planner ops,
+     a timed schedule against a planner op, and a row that writes `dueDay` without
+     updating `planner.days` stay open.
 7. **Time on a remote win:** ~~local-win direction only, for now.~~ Replaced
    on 2026-10-01 ([#10393](https://github.com/super-productivity/super-productivity/issues/10393#issuecomment-5936659621)):
    a pending time delta survives a remote win whose winner writes no time

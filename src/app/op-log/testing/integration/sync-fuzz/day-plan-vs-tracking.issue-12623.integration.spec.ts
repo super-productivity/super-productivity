@@ -14,6 +14,7 @@ import { FuzzDevice, SyncFuzzHarness } from './sync-fuzz-harness';
 
 const TASK_ID = 't3';
 const SUB_TASK_ID = 'sub';
+const DAY_BEFORE = '2098-12-04';
 const OTHER_DAY = '2099-01-05';
 const LATER_DAY = '2099-02-06';
 
@@ -23,10 +24,14 @@ interface Order {
   providerId?: SyncProviderId.Dropbox;
   /** Drags the task onto the day in the planner instead of the context menu. */
   isDrag?: boolean;
+  /** The task has a day already; the tracker moves it to Today by hand. */
+  isPlannedBefore?: boolean;
   /** An edit of the same task beside the plan, which must survive it. */
   renameOn?: 'planner' | 'tracker';
   /** The tracker's upload lands between the planner's download and upload. */
   isUploadRace?: boolean;
+  /** The first device saves a snapshot, as an app start does, before the other syncs. */
+  isSnapshotBetween?: boolean;
 }
 
 /**
@@ -40,14 +45,30 @@ describe('#12623 a task planned for another day while another device tracks it',
   const taskOf = async (harness: SyncFuzzHarness, id = TASK_ID): Promise<Task> =>
     viewOf(await harness.state()).tasks.find((t) => t.id === id) as Task;
 
-  const dragToOtherDay = async (harness: SyncFuzzHarness): Promise<void> =>
-    harness.dispatch(
+  const dragToOtherDay = async (harness: SyncFuzzHarness): Promise<void> => {
+    const task = await taskOf(harness);
+    return harness.dispatch(
       PlannerActions.transferTask({
-        task: await taskOf(harness),
-        prevDay: '',
+        task,
+        prevDay: task.dueDay ?? '',
         newDay: OTHER_DAY,
         targetIndex: 0,
         today: fuzzDay(),
+      }),
+    );
+  };
+
+  const planForToday = (
+    harness: SyncFuzzHarness,
+    id = TASK_ID,
+    parentId?: string,
+  ): Promise<void> =>
+    harness.dispatch(
+      TaskSharedActions.planTasksForToday({
+        taskIds: [id],
+        today: fuzzDay(),
+        startOfNextDayDiffMs: 0,
+        parentTaskMap: { [id]: parentId },
       }),
     );
 
@@ -67,6 +88,38 @@ describe('#12623 a task planned for another day while another device tracks it',
     return Object.keys(days).filter((day) => days[day].includes(TASK_ID));
   };
 
+  const todayOrderOf = async (harness: SyncFuzzHarness): Promise<string[]> => {
+    const { entities } = (await harness.state())['tag'] as {
+      entities: Record<string, { taskIds: string[] }>;
+    };
+    return entities['TODAY'].taskIds;
+  };
+
+  const syncRounds = async (
+    harness: SyncFuzzHarness,
+    devices: FuzzDevice[],
+  ): Promise<void> => {
+    for (let round = 0; round < 3; round++) {
+      harness.tick();
+      for (const device of devices) await harness.sync(device);
+    }
+  };
+
+  /** Further syncs write nothing: no device keeps answering another one. */
+  const expectSettled = async (
+    harness: SyncFuzzHarness,
+    devices: FuzzDevice[],
+  ): Promise<void> => {
+    const uploaded = harness.wire.latestSeq;
+    await syncRounds(harness, devices);
+    expect(harness.wire.latestSeq).withContext('ops uploaded').toBe(uploaded);
+    for (const device of devices) {
+      expect(await harness.pendingOpCount(device))
+        .withContext(device.name)
+        .toBe(0);
+    }
+  };
+
   const expectNewestDayEverywhere = async (order: Order): Promise<void> => {
     const { isPlanNewer, plannerSyncsFirst, providerId, renameOn } = order;
     // Any options object selects the file transport, so SuperSync passes none.
@@ -79,10 +132,19 @@ describe('#12623 a task planned for another day while another device tracks it',
     };
 
     for (const intent of SETUP_INTENTS) await run(tracker, intent);
+    if (order.isPlannedBefore) {
+      await harness.as(tracker, () => planFor(harness, DAY_BEFORE));
+    }
     await harness.sync(tracker);
     await harness.sync(planner);
 
-    const track = (): Promise<void> => run(tracker, ['track', TASK_ID, 2000]);
+    const track = async (): Promise<void> => {
+      await run(tracker, ['track', TASK_ID, 2000]);
+      // Tracking leaves a planned task on its day.
+      if (order.isPlannedBefore) {
+        await harness.as(tracker, () => planForToday(harness));
+      }
+    };
     if (isPlanNewer) await track();
     harness.tick();
     await harness.as(planner, () =>
@@ -102,15 +164,21 @@ describe('#12623 a task planned for another day while another device tracks it',
         return { ops: [], hasMore: false, latestSeq: sinceSeq };
       };
     }
-    for (let round = 0; round < 4; round++) {
-      harness.tick();
-      for (const device of devices) await harness.sync(device);
+    if (order.isSnapshotBetween) {
+      await harness.sync(devices[0]);
+      await harness.compact(devices[0]);
     }
+    await syncRounds(harness, devices);
+    await expectSettled(harness, devices);
     for (const device of devices) await harness.restart(device);
     const fresh = await harness.addDevice('N');
     await harness.sync(fresh);
 
+    const todayOrder = await harness.as(fresh, () => todayOrderOf(harness));
     for (const device of [...devices, fresh]) {
+      expect(await harness.as(device, () => todayOrderOf(harness)))
+        .withContext(`Today order on ${device.name}`)
+        .toEqual(todayOrder);
       const { dueDay, timeSpent, title } = await harness.as(device, () =>
         taskOf(harness),
       );
@@ -141,6 +209,12 @@ describe('#12623 a task planned for another day while another device tracks it',
       it(`keeps the newest day when the task was dragged in the planner (${name})`, () =>
         expectNewestDayEverywhere({ ...order, isDrag: true }));
 
+      it(`keeps the newest day when the task was dragged from another day (${name})`, () =>
+        expectNewestDayEverywhere({ ...order, isDrag: true, isPlannedBefore: true }));
+
+      it(`keeps the newest day when the first device saved a snapshot since (${name})`, () =>
+        expectNewestDayEverywhere({ ...order, isSnapshotBetween: true }));
+
       it(`keeps a rename beside the plan (${name})`, () =>
         expectNewestDayEverywhere({ ...order, renameOn: 'planner' }));
 
@@ -157,16 +231,6 @@ describe('#12623 a task planned for another day while another device tracks it',
         isUploadRace: true,
       }));
   }
-
-  const syncRounds = async (
-    harness: SyncFuzzHarness,
-    devices: FuzzDevice[],
-  ): Promise<void> => {
-    for (let round = 0; round < 3; round++) {
-      harness.tick();
-      for (const device of devices) await harness.sync(device);
-    }
-  };
 
   /** Crosses an older plan on one device with a newer plan for today. */
   const crossWithThirdDevice = async (options: {
@@ -188,15 +252,6 @@ describe('#12623 a task planned for another day while another device tracks it',
       harness.tick();
       await harness.as(device, fn);
     };
-    const planForToday = (taskId: string, parentId?: string): Promise<void> =>
-      harness.dispatch(
-        TaskSharedActions.planTasksForToday({
-          taskIds: [taskId],
-          today: fuzzDay(),
-          startOfNextDayDiffMs: 0,
-          parentTaskMap: { [taskId]: parentId },
-        }),
-      );
 
     for (const intent of SETUP_INTENTS) {
       await on(tracker, () => executeIntent(harness, intent));
@@ -206,12 +261,12 @@ describe('#12623 a task planned for another day while another device tracks it',
         const task = { ...(await taskOf(harness)), id, title: id };
         await harness.dispatch(addSubTask({ task, parentId: TASK_ID }));
       });
-      await on(tracker, () => planForToday(TASK_ID));
+      await on(tracker, () => planForToday(harness));
     }
     for (const device of [tracker, planner, observer]) await harness.sync(device);
 
     await on(planner, () => planFor(harness, OTHER_DAY, id));
-    await on(tracker, () => planForToday(id, isSubTask ? TASK_ID : undefined));
+    await on(tracker, () => planForToday(harness, id, isSubTask ? TASK_ID : undefined));
     const devices = options.plannerSyncsFirst ? [planner, tracker] : [tracker, planner];
     await syncRounds(harness, devices);
     if (options.laterPlanOn) {
@@ -220,6 +275,7 @@ describe('#12623 a task planned for another day while another device tracks it',
       await syncRounds(harness, devices);
     }
     await syncRounds(harness, [observer, ...devices]);
+    await expectSettled(harness, [observer, ...devices]);
     const fresh = await harness.addDevice('N');
     await harness.sync(fresh);
 
