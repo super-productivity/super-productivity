@@ -573,10 +573,11 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   overlapping ones. Since #12609 a subtask row, patch or replacement, also
   updates its parent's totals (`syncParentTotals`), for both parents when it
   moves the subtask. The parent's time follows the sum of its subtasks, per
-  day. A total that was above that sum before the row is never lowered: it
-  holds time tracked on the parent itself (a row can bring back a subtask that
-  was deleted before), or the parent's own row arrived first and already counts
-  this one, as after rounding. Limits:
+  day. A total that was above that sum before the row is never lowered, for
+  one of two reasons. Either it holds time tracked on the parent itself: a row
+  can bring back a subtask that was deleted before. Or the parent's own row
+  arrived first and already counts this one: rounding at the end of the day
+  writes both. Limits:
   - A total that is already wrong, on a released client or after updating, is
     not repaired by itself, and later time deltas only add to it. If it is too
     low, the next row that writes the time of one of its subtasks corrects it
