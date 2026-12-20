@@ -38,6 +38,24 @@ const planForToday = (over: Partial<Operation> = {}): Operation => ({
   ...over,
 });
 
+/** An appointment another device made. */
+const scheduleAt = (dueWithTime: number, over: Partial<Operation> = {}): Operation => ({
+  ...planForToday(),
+  id: 'appointment',
+  actionType: ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+  payload: { actionPayload: { dueWithTime }, entityChanges: [] },
+  ...over,
+});
+
+/** Another device took the task off its day. */
+const unschedule = (over: Partial<Operation> = {}): Operation => ({
+  ...planForToday(),
+  id: 'cleared',
+  actionType: ActionType.TASK_SHARED_UNSCHEDULE,
+  payload: { actionPayload: { today: TODAY }, entityChanges: [] },
+  ...over,
+});
+
 const onDay = (dueDay?: string) => async (): Promise<unknown> => ({ dueDay });
 
 const crossedIds = async (
@@ -45,6 +63,7 @@ const crossedIds = async (
   local: {
     ops?: Operation[];
     dueDay?: string;
+    dueWithTime?: number;
     clientId?: string;
     entry?: Partial<OperationLogEntry>;
   } = {},
@@ -53,11 +72,16 @@ const crossedIds = async (
   const entries = ops.map(
     (op, seq) => ({ op, seq, ...local.entry }) as OperationLogEntry,
   );
+  const clientId = local.clientId ?? 'clientB';
+  const { dueDay = OTHER_DAY, dueWithTime } = local;
   const crossed = await findCrossedDayPlans(
     remoteOps,
-    { getOpsAfterSeq: async () => entries },
-    local.clientId ?? 'clientB',
-    onDay(local.dueDay ?? OTHER_DAY),
+    {
+      getOpsAfterSeq: async () => entries,
+      getVectorClock: async () => ({ [clientId]: ops.length }),
+    },
+    clientId,
+    async () => ({ dueDay: dueDay || undefined, dueWithTime }),
   );
   return crossed.map(({ op }) => op.id);
 };
@@ -71,6 +95,53 @@ describe('findCrossedDayPlans (#12623)', () => {
     const local = {
       ops: [planForToday({ timestamp: 300 })],
       dueDay: TODAY,
+      clientId: 'clientC',
+    };
+    expect(await crossedIds([planForDay()], local)).toEqual(['today']);
+  });
+
+  it('finds a plan for a day crossed by an older appointment or a cleared plan', async () => {
+    for (const older of [
+      scheduleAt(5000),
+      scheduleAt(5000, { actionType: ActionType.TASK_SHARED_RESCHEDULE_WITH_TIME }),
+      unschedule(),
+    ]) {
+      expect(await crossedIds([older])).toEqual(['plan']);
+    }
+  });
+
+  it('finds an appointment or a cleared plan crossed by an older plan for a day', async () => {
+    const own = { clientId: 'clientC', dueDay: '' };
+    const appointment = scheduleAt(5000, { timestamp: 300 });
+    expect(
+      await crossedIds([planForDay()], { ...own, ops: [appointment], dueWithTime: 5000 }),
+    ).toEqual(['appointment']);
+    const cleared = unschedule({ timestamp: 300 });
+    expect(await crossedIds([planForDay()], { ...own, ops: [cleared] })).toEqual([
+      'cleared',
+    ]);
+  });
+
+  it('takes a task cleared from its time of day as planned for today', async () => {
+    const payload = {
+      actionPayload: { isLeaveInToday: true, today: TODAY },
+      entityChanges: [],
+    };
+    const local = {
+      ops: [unschedule({ payload, timestamp: 300 })],
+      clientId: 'clientC',
+    };
+    expect(await crossedIds([planForDay()], { ...local, dueDay: TODAY })).toEqual([
+      'cleared',
+    ]);
+    expect(await crossedIds([planForDay()], { ...local, dueDay: '' })).toEqual([]);
+  });
+
+  it('finds a plan for today that kept the time of the task', async () => {
+    const local = {
+      ops: [planForToday({ timestamp: 300 })],
+      dueDay: TODAY,
+      dueWithTime: 5000,
       clientId: 'clientC',
     };
     expect(await crossedIds([planForDay()], local)).toEqual(['today']);
@@ -115,13 +186,16 @@ describe('findCrossedDayPlans (#12623)', () => {
     }
   });
 
-  it('reads the log only for a task the download moves to another day', async () => {
+  it('reads the log only for a task moved without knowing every op from here', async () => {
     const getOpsAfterSeq = jasmine.createSpy().and.resolveTo([]);
+    const store = { getOpsAfterSeq, getVectorClock: async () => ({ clientB: 7 }) };
     const find = (op: Operation, dueDay?: string): Promise<unknown> =>
-      findCrossedDayPlans([op], { getOpsAfterSeq }, 'clientB', onDay(dueDay));
+      findCrossedDayPlans([op], store, 'clientB', onDay(dueDay));
     await find(planForToday({ actionType: ActionType.TASK_SHARED_UPDATE }), OTHER_DAY);
-    await find(planForToday(), undefined);
+    await find(unschedule(), undefined);
     await find(planForToday(), TODAY);
+    await find(planForToday({ vectorClock: { clientB: 7, clientC: 1 } }), OTHER_DAY);
+    await findCrossedDayPlans([planForToday()], store, 'clientB', async () => undefined);
     expect(getOpsAfterSeq).not.toHaveBeenCalled();
     await find(planForToday(), OTHER_DAY);
     expect(getOpsAfterSeq).toHaveBeenCalledTimes(1);
@@ -152,7 +226,8 @@ describe('findCrossedDayPlans (#12623)', () => {
 });
 
 describe('reissueCrossedDayPlans (#12623)', () => {
-  const crossed = [{ taskId: 't1', op: planForDay(), days: [OTHER_DAY, TODAY] }];
+  const plans = [{ dueDay: OTHER_DAY }, { dueDay: TODAY }];
+  const crossed = [{ taskId: 't1', op: planForDay(), plans }];
   let store: jasmine.SpyObj<OperationLogStoreService>;
 
   beforeEach(() => {
@@ -172,6 +247,18 @@ describe('reissueCrossedDayPlans (#12623)', () => {
     expect(
       store.appendMixedSourceBatchSkipDuplicates.calls.mostRecent().args[0][0].source,
     ).toBe('local');
+  });
+
+  it('writes the plan again over an older appointment or a cleared plan', async () => {
+    for (const [older, task] of [
+      [{ dueWithTime: 5000 }, { dueWithTime: 5000 }],
+      [{}, { dueDay: undefined, dueWithTime: undefined }],
+    ]) {
+      const over = [{ ...crossed[0], plans: [{ dueDay: OTHER_DAY }, older] }];
+      expect((await reissueCrossedDayPlans(over, store, async () => task)).length).toBe(
+        1,
+      );
+    }
   });
 
   it('writes nothing when something else moved or removed the task', async () => {

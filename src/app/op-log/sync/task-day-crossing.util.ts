@@ -4,32 +4,47 @@ import { ActionType, extractActionPayload, Operation } from '../core/operation.t
 import type { OperationLogStoreService } from '../persistence/operation-log-store.service';
 import { getOpEntityIds } from '../util/get-op-entity-ids.util';
 
-/** Actions that put a task on a day, mapped to the payload field naming it. */
-const DAY_FIELD_BY_ACTION: Readonly<Record<string, string>> = {
-  [ActionType.PLANNER_PLAN_TASK_FOR_DAY]: 'day',
-  [ActionType.PLANNER_TRANSFER_TASK]: 'newDay',
-  [ActionType.TASK_SHARED_PLAN_FOR_TODAY]: 'today',
-};
+/** Where a task is planned: on a day, at a time, or nowhere (neither is set). */
+interface Plan {
+  dueDay?: unknown;
+  dueWithTime?: unknown;
+}
 
-type DueDay = string | null | undefined;
 type GetTask = (taskId: string) => Promise<unknown>;
+
+/** Actions that plan a task or clear its plan, mapped to the plan they write. */
+const PLAN_BY_ACTION: Readonly<
+  Record<string, (payload: Record<string, unknown>) => Plan>
+> = {
+  [ActionType.PLANNER_PLAN_TASK_FOR_DAY]: ({ day }) => ({ dueDay: day }),
+  [ActionType.PLANNER_TRANSFER_TASK]: ({ newDay }) => ({ dueDay: newDay }),
+  [ActionType.TASK_SHARED_PLAN_FOR_TODAY]: ({ today }) => ({ dueDay: today }),
+  [ActionType.TASK_SHARED_SCHEDULE_WITH_TIME]: ({ dueWithTime }) => ({ dueWithTime }),
+  [ActionType.TASK_SHARED_RESCHEDULE_WITH_TIME]: ({ dueWithTime }) => ({ dueWithTime }),
+  [ActionType.TASK_SHARED_UNSCHEDULE]: ({ isLeaveInToday, today }) => ({
+    dueDay: isLeaveInToday ? today : undefined,
+  }),
+};
 
 /** A plan made on this device that older ones from elsewhere will overwrite. */
 export interface CrossedDayPlan {
   taskId: string;
   op: Operation;
-  /** The days the task may be on once nothing but the older plans applied. */
-  days: readonly DueDay[];
+  /** Where the task may be once nothing but the older plans applied. */
+  plans: readonly Plan[];
 }
 
 const isDayPlan = (op: Operation): boolean =>
-  op.actionType in DAY_FIELD_BY_ACTION && getOpEntityIds(op).length === 1;
+  op.actionType in PLAN_BY_ACTION && getOpEntityIds(op).length === 1;
 
-const dayOf = (op: Operation): DueDay =>
-  extractActionPayload(op.payload)[DAY_FIELD_BY_ACTION[op.actionType]] as DueDay;
+const planOf = (op: Operation): Plan =>
+  PLAN_BY_ACTION[op.actionType](extractActionPayload(op.payload));
 
-const getDueDay = async (getTask: GetTask, taskId: string): Promise<DueDay> =>
-  ((await getTask(taskId)) as { dueDay?: DueDay } | undefined)?.dueDay;
+/** A plan for a day may leave a time on the task, so only its day is compared. */
+const isPlannedAs = (task: Plan, plan: Plan): boolean =>
+  plan.dueDay
+    ? task.dueDay === plan.dueDay
+    : !task.dueDay && (task.dueWithTime || null) === (plan.dueWithTime || null);
 
 /** Same order on every device, also for two ops of the same millisecond. */
 const isNewer = (a: Operation, b: Operation): boolean =>
@@ -38,7 +53,7 @@ const isNewer = (a: Operation, b: Operation): boolean =>
 /** This device's newest day plan of each task, leaving out refused ones. */
 const getNewestOwnPlans = async (
   store: Pick<OperationLogStoreService, 'getOpsAfterSeq'>,
-  clientId: string | null,
+  clientId: string,
 ): Promise<Map<string, Operation>> => {
   const newestByTask = new Map<string, Operation>();
   for (const entry of await store.getOpsAfterSeq(0)) {
@@ -53,21 +68,23 @@ const getNewestOwnPlans = async (
 };
 
 /**
- * Finds the days planned on this device that a concurrent older plan in the
- * download will overwrite (#12623).
+ * Finds the plans made on this device that a concurrent older one in the
+ * download will overwrite (#12623). Clearing a plan counts as one.
  *
- * Planner ops declare `PLANNER`, the plan for today that time tracking adds
- * declares `TASK`. Conflicts are found per declared entity, so the two never
- * meet and every device keeps the day it received last. Two plans of one
- * declared entity are left to regular conflict detection.
+ * Planner ops declare `PLANNER`. The plan for today that time tracking adds, an
+ * appointment and a cleared plan declare `TASK`. Conflicts are found per
+ * declared entity, so the two never meet and every device keeps the plan it
+ * received last. Two plans of one declared entity are left to regular conflict
+ * detection.
  *
  * Reads the whole log, not only the ops since the last snapshot: an app start
  * saves one, and the older plan may arrive days after this one was uploaded.
- * That is slow on a long log, so only for a task the download moves.
+ * That is slow on a long log, so only for a task that another device moved
+ * without knowing everything this one did.
  */
 export const findCrossedDayPlans = async (
   remoteOps: readonly Operation[],
-  store: Pick<OperationLogStoreService, 'getOpsAfterSeq'>,
+  store: Pick<OperationLogStoreService, 'getOpsAfterSeq' | 'getVectorClock'>,
   clientId: string | null,
   getTask: GetTask,
 ): Promise<CrossedDayPlan[]> => {
@@ -76,23 +93,31 @@ export const findCrossedDayPlans = async (
     const [taskId] = getOpEntityIds(op);
     remoteByTask.set(taskId, [...(remoteByTask.get(taskId) ?? []), op]);
   }
-  const moved: { taskId: string; day: DueDay; remotePlans: Operation[] }[] = [];
+  if (!clientId || remoteByTask.size === 0) return [];
+
+  const ownCounter = (await store.getVectorClock())?.[clientId] ?? 0;
+  const moved: { taskId: string; task: Plan; remotePlans: Operation[] }[] = [];
   for (const [taskId, remotePlans] of remoteByTask) {
-    const day = await getDueDay(getTask, taskId);
-    if (day && remotePlans.some((remote) => dayOf(remote) !== day)) {
-      moved.push({ taskId, day, remotePlans });
-    }
+    const task = (await getTask(taskId)) as Plan | undefined;
+    if (!task) continue;
+    const isMoved = remotePlans.some(
+      (remote) =>
+        (remote.vectorClock[clientId] ?? 0) < ownCounter &&
+        !isPlannedAs(task, planOf(remote)),
+    );
+    if (isMoved) moved.push({ taskId, task, remotePlans });
   }
   if (moved.length === 0) return [];
 
   const newestOwnPlans = await getNewestOwnPlans(store, clientId);
   const crossed: CrossedDayPlan[] = [];
-  for (const { taskId, day, remotePlans } of moved) {
+  for (const { taskId, task, remotePlans } of moved) {
     const op = newestOwnPlans.get(taskId);
     // Changed again since: the plan no longer says where the task belongs.
-    if (!op || dayOf(op) !== day) continue;
+    if (!op || !isPlannedAs(task, planOf(op))) continue;
     const isCrossed = remotePlans.some(
-      (remote) => remote.entityType !== op.entityType && dayOf(remote) !== day,
+      (remote) =>
+        remote.entityType !== op.entityType && !isPlannedAs(task, planOf(remote)),
     );
     const isNewest = remotePlans.every(
       (remote) =>
@@ -101,7 +126,7 @@ export const findCrossedDayPlans = async (
           VectorClockComparison.CONCURRENT,
     );
     if (!isCrossed || !isNewest) continue;
-    crossed.push({ taskId, op, days: [day, ...remotePlans.map(dayOf)] });
+    crossed.push({ taskId, op, plans: [op, ...remotePlans].map(planOf) });
   }
   return crossed;
 };
@@ -127,9 +152,10 @@ export const reissueCrossedDayPlans = async (
   getTask: GetTask,
 ): Promise<Operation[]> => {
   const ops: Operation[] = [];
-  for (const { taskId, op, days } of crossed) {
-    // Something else in the download may have moved the task as well.
-    if (!days.includes(await getDueDay(getTask, taskId))) continue;
+  for (const { taskId, op, plans } of crossed) {
+    const task = (await getTask(taskId)) as Plan | undefined;
+    // Something else in the download may have moved or removed the task as well.
+    if (!task || !plans.some((plan) => isPlannedAs(task, plan))) continue;
     ops.push({ ...op, id: uuidv7() });
   }
   if (ops.length === 0) return [];
