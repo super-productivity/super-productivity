@@ -22,6 +22,10 @@ import {
   TASK_FEATURE_NAME,
   taskAdapter,
 } from '../../../features/tasks/store/task.reducer';
+import {
+  reCalcTimeEstimateForParentIfParent,
+  reCalcTimeSpentForParentIfParent,
+} from '../../../features/tasks/store/task.reducer.util';
 import { Task } from '../../../features/tasks/task.model';
 import { INBOX_PROJECT } from '../../../features/project/project.const';
 import { RECREATE_FALLBACK } from '../../../op-log/core/recreate-fallback.const';
@@ -346,6 +350,40 @@ const syncParentSubTaskIds = (
     ...state,
     [TASK_FEATURE_NAME]: taskState,
   };
+};
+
+/**
+ * Recalculates the totals a parent stores for its subtasks. The task reducers
+ * keep them in step for ordinary edits, but an LWW row writes only the subtask,
+ * so every receiver kept the old totals (#12609).
+ *
+ * As in those reducers, tracked time alone does not change a parent's estimate:
+ * recalculating it here would part receivers from the device that tracked.
+ */
+const syncParentTotals = (
+  state: RootState,
+  oldTask: Partial<Task> | undefined,
+  newTask: Partial<Task>,
+): RootState => {
+  const isMoved = oldTask?.parentId !== newTask.parentId;
+  const isTimeWritten = isMoved || oldTask?.timeSpentOnDay !== newTask.timeSpentOnDay;
+  const isEstimateChanged =
+    isMoved ||
+    oldTask?.timeEstimate !== newTask.timeEstimate ||
+    oldTask?.isDone !== newTask.isDone;
+
+  let taskState = state[TASK_FEATURE_NAME];
+  for (const parentId of new Set([oldTask?.parentId, newTask.parentId])) {
+    // A parent deleted before the row arrived is a benign race.
+    if (!parentId || taskState.entities[parentId]?.id !== parentId) continue;
+    if (isTimeWritten) {
+      taskState = reCalcTimeSpentForParentIfParent(parentId, taskState);
+    }
+    if (isEstimateChanged) {
+      taskState = reCalcTimeEstimateForParentIfParent(parentId, taskState);
+    }
+  }
+  return { ...state, [TASK_FEATURE_NAME]: taskState };
 };
 
 /**
@@ -1137,6 +1175,7 @@ export const lwwUpdateMetaReducer: MetaReducer = (
         oldParentId,
         newParentId,
       );
+      updatedState = syncParentTotals(updatedState, existingEntity, updatedEntity);
     }
 
     return reducer(updatedState, action);

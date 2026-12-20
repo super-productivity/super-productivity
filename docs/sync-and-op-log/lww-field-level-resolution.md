@@ -569,8 +569,13 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   shape keeps #10379's loss. Disjoint merges patched clears before and still
   do.
 - **Derived fields:** apart from `doneOn`, a patch sets fields, not their
-  reducer side effects (e.g. a subtask estimate's parent total). This
-  predates PR 1 for disjoint merges and now covers overlapping ones.
+  reducer side effects. This predates PR 1 for disjoint merges and now covers
+  overlapping ones. Since #12609 a subtask row, patch or replacement, also
+  recalculates its parent's totals (`syncParentTotals`), for both parents when
+  it moves the subtask. Released clients without that keep the old totals until
+  something local recalculates them. A parent's estimate can still differ
+  without any row: tracking time does not recalculate it, so it depends on the
+  order in which time and estimate edits arrive.
 - **A time delta beside a resolution row:** a pending side of only
   `syncTimeSpent` deltas does not conflict with a single-task LWW `'patch'`
   row whose payload and `clearedFields` hold no `timeSpent`/`timeSpentOnDay`
