@@ -1,11 +1,6 @@
 import { compareVectorClocks, VectorClockComparison } from '../../core/util/vector-clock';
 import { uuidv7 } from '../../util/uuid-v7';
-import {
-  ActionType,
-  extractActionPayload,
-  Operation,
-  OpType,
-} from '../core/operation.types';
+import { ActionType, extractActionPayload, Operation } from '../core/operation.types';
 import type { OperationLogStoreService } from '../persistence/operation-log-store.service';
 import { getOpEntityIds } from '../util/get-op-entity-ids.util';
 
@@ -28,9 +23,7 @@ export interface CrossedDayPlan {
 }
 
 const isDayPlan = (op: Operation): boolean =>
-  op.actionType in DAY_FIELD_BY_ACTION &&
-  op.opType !== OpType.Delete &&
-  getOpEntityIds(op).length === 1;
+  op.actionType in DAY_FIELD_BY_ACTION && getOpEntityIds(op).length === 1;
 
 const dayOf = (op: Operation): DueDay =>
   extractActionPayload(op.payload)[DAY_FIELD_BY_ACTION[op.actionType]] as DueDay;

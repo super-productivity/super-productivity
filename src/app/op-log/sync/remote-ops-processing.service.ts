@@ -571,6 +571,10 @@ export class RemoteOpsProcessingService {
   private async _reissueDayPlans(crossed: CrossedDayPlan[]): Promise<number> {
     const ops = await reissueCrossedDayPlans(crossed, this.opLogStore, this._getTask);
     if (ops.length === 0) return 0;
+    OpLog.normal('RemoteOpsProcessingService: Wrote crossed day plans again', {
+      taskIds: ops.map((op) => op.entityId),
+      opIds: ops.map((op) => op.id),
+    });
     try {
       await this.operationApplier.applyOperations(ops, {
         skipDeferredLocalActions: true,
