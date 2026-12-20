@@ -2,6 +2,7 @@ import { test, expect } from '../../fixtures/test.fixture';
 import type { Locator, Page } from '@playwright/test';
 import * as path from 'path';
 import { waitForPluginManagementInit } from '../../helpers/plugin-test.helpers';
+import { waitForMenuSettled } from '../../utils/waits';
 
 const FILE_INPUT = 'plugin-management input[type="file"][accept=".zip"]';
 const TEST_PLUGIN_ZIP = path.resolve(__dirname, '../../../src/assets/test-plugin.zip');
@@ -69,6 +70,7 @@ test.describe.serial('Plugin Upload', () => {
 
     // Remove it through the row's "more actions" menu
     await row.getByRole('button', { name: 'More actions' }).click();
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Remove' }).click();
     const confirmDialog = page.locator('dialog-confirm');
     await confirmDialog.locator('button[e2e="confirmBtn"]').click();
@@ -88,6 +90,7 @@ test.describe.serial('Plugin Upload', () => {
     // The button sits in the menu of the Community tab's header row
     const removeAll = async (): Promise<void> => {
       await page.locator('plugin-management .community-menu-btn').click();
+      await waitForMenuSettled(page);
       await page.getByRole('menuitem', { name: 'Remove all uploaded plugins' }).click();
     };
     const confirmDialog = page.locator('dialog-confirm');

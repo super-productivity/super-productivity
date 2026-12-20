@@ -38,8 +38,9 @@ test.describe('Recurring Task - Move Start Date Earlier (#7423)', () => {
     const taskTitle = `${testPrefix}-MoveStartEarlier7423`;
 
     // Fix today to Friday, May 1, 2026 so calendar interactions are deterministic.
+    await page.goto('about:blank');
     await page.clock.setFixedTime(FIXED_TODAY);
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     // 1. Create the task and open its detail panel.
