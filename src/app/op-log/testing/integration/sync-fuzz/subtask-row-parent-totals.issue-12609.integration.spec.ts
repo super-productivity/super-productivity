@@ -1,5 +1,6 @@
 import { addSubTask, moveSubTask } from '../../../../features/tasks/store/task.actions';
-import { DEFAULT_TASK } from '../../../../features/tasks/task.model';
+import { DEFAULT_TASK, Task } from '../../../../features/tasks/task.model';
+import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
 import {
   executeIntent,
   fuzzDay,
@@ -14,6 +15,9 @@ const OTHER_PARENT = 't2';
 const SUB = 's4';
 const SIBLING = 's5';
 const ESTIMATE = 20000;
+/** Steps that `executeIntent` lacks, because its own setup has no subtasks. */
+type Step = Intent | ['moveSubTask'] | ['deleteSubTask', string];
+
 /** Tracked on `SUB` before the devices part, so a move carries time too. */
 const BASE = 1000;
 
@@ -27,8 +31,8 @@ interface Totals {
 interface Crossing {
   name: string;
   /** What each device does offline, the older side first. */
-  older: (Intent | 'move')[];
-  newer: (Intent | 'move')[];
+  older: Step[];
+  newer: Step[];
   expected: Record<string, Totals>;
 }
 
@@ -58,13 +62,45 @@ const CROSSINGS: Crossing[] = [
   {
     name: 'renamed, then moved to another parent elsewhere',
     older: [RENAME],
-    newer: ['move'],
+    newer: [['moveSubTask']],
     expected: {
       [PARENT]: { timeSpent: 0, timeEstimate: ESTIMATE },
       [OTHER_PARENT]: { timeSpent: BASE, timeEstimate: ESTIMATE - BASE },
     },
   },
+  {
+    // Each row brings one back below a parent that has its own time now.
+    name: 'all subtasks deleted and the parent tracked, then both renamed elsewhere',
+    older: [
+      ['deleteSubTask', SIBLING],
+      ['deleteSubTask', SUB],
+      ['track', PARENT, 4000],
+    ],
+    newer: [RENAME, ['renameTask', SIBLING, 'renamed too']],
+    expected: { [PARENT]: { timeSpent: BASE + 4000 } },
+  },
 ];
+
+const runStep = async (harness: SyncFuzzHarness, step: Step): Promise<void> => {
+  if (step[0] === 'moveSubTask') {
+    await harness.dispatch(
+      moveSubTask({
+        taskId: SUB,
+        srcTaskId: PARENT,
+        targetTaskId: OTHER_PARENT,
+        afterTaskId: null,
+      }),
+    );
+  } else if (step[0] === 'deleteSubTask') {
+    const { tasks } = viewOf(await harness.state());
+    const task = tasks.find(({ id }) => id === step[1]) as Task;
+    await harness.dispatch(
+      TaskSharedActions.deleteTask({ task: { ...task, subTasks: [] } }),
+    );
+  } else {
+    await executeIntent(harness, step);
+  }
+};
 
 /**
  * #12609, subtask case: the winning side of such a crossing uploads the whole
@@ -81,26 +117,10 @@ describe('#12609 parent totals of a subtask synced as an LWW row', () => {
     const harness = await SyncFuzzHarness.create();
     const older = await harness.addDevice('C');
     const newer = await harness.addDevice('B');
-    const run = async (
-      device: FuzzDevice,
-      intents: readonly (Intent | 'move')[],
-    ): Promise<void> => {
-      for (const intent of intents) {
+    const run = async (device: FuzzDevice, steps: readonly Step[]): Promise<void> => {
+      for (const step of steps) {
         harness.tick();
-        await harness.as(device, async () => {
-          if (intent !== 'move') {
-            await executeIntent(harness, intent);
-            return;
-          }
-          await harness.dispatch(
-            moveSubTask({
-              taskId: SUB,
-              srcTaskId: PARENT,
-              targetTaskId: OTHER_PARENT,
-              afterTaskId: null,
-            }),
-          );
-        });
+        await harness.as(device, () => runStep(harness, step));
       }
     };
 

@@ -26,7 +26,8 @@ import {
   reCalcTimeEstimateForParentIfParent,
   reCalcTimeSpentForParentIfParent,
 } from '../../../features/tasks/store/task.reducer.util';
-import { Task } from '../../../features/tasks/task.model';
+import { Task, TaskState, TimeSpentOnDay } from '../../../features/tasks/task.model';
+import { calcTotalTimeSpent } from '../../../features/tasks/util/calc-total-time-spent';
 import { INBOX_PROJECT } from '../../../features/project/project.const';
 import { RECREATE_FALLBACK } from '../../../op-log/core/recreate-fallback.const';
 import { OpLog } from '../../../core/log';
@@ -352,38 +353,72 @@ const syncParentSubTaskIds = (
   };
 };
 
+const getSubTaskTimeOnDay = (parentId: string, taskState: TaskState): TimeSpentOnDay =>
+  reCalcTimeSpentForParentIfParent(parentId, taskState).entities[parentId]
+    ?.timeSpentOnDay ?? {};
+
 /**
- * Recalculates the totals a parent stores for its subtasks. The task reducers
- * keep them in step for ordinary edits, but an LWW row writes only the subtask,
- * so every receiver kept the old totals (#12609).
+ * Moves a parent's time from the subtask sum `before` a row to the sum `after`
+ * it. A stored total above `before` is never lowered: it holds time tracked on
+ * the parent itself, or the parent's own row arrived first and already counts
+ * this one. Adding the difference on top would count that row twice.
+ */
+const getParentTimeOnDay = (
+  stored: TimeSpentOnDay,
+  before: TimeSpentOnDay,
+  after: TimeSpentOnDay,
+): TimeSpentOnDay => {
+  const timeSpentOnDay: Record<string, number> = {};
+  for (const day of new Set([...Object.keys(stored), ...Object.keys(after)])) {
+    const isAbove = (stored[day] ?? 0) > (before[day] ?? 0);
+    const total = Math.max(after[day] ?? 0, isAbove ? stored[day] : 0);
+    if (total > 0) timeSpentOnDay[day] = total;
+  }
+  return timeSpentOnDay;
+};
+
+/**
+ * Updates the totals a parent stores for its subtasks. The task reducers keep
+ * them in step for ordinary edits, but an LWW row writes only the subtask, so
+ * every receiver kept the old totals (#12609).
  *
  * As in those reducers, tracked time alone does not change a parent's estimate:
  * recalculating it here would part receivers from the device that tracked.
  */
 const syncParentTotals = (
-  state: RootState,
-  oldTask: Partial<Task> | undefined,
-  newTask: Partial<Task>,
+  before: RootState,
+  after: RootState,
+  taskId: string,
 ): RootState => {
-  const isMoved = oldTask?.parentId !== newTask.parentId;
-  const isTimeWritten = isMoved || oldTask?.timeSpentOnDay !== newTask.timeSpentOnDay;
+  const tasksBefore = before[TASK_FEATURE_NAME];
+  let taskState = after[TASK_FEATURE_NAME];
+  const oldTask = tasksBefore.entities[taskId];
+  const newTask = taskState.entities[taskId];
+  const isMoved = oldTask?.parentId !== newTask?.parentId;
+  const isTimeWritten = isMoved || oldTask?.timeSpentOnDay !== newTask?.timeSpentOnDay;
   const isEstimateChanged =
     isMoved ||
-    oldTask?.timeEstimate !== newTask.timeEstimate ||
-    oldTask?.isDone !== newTask.isDone;
+    oldTask?.timeEstimate !== newTask?.timeEstimate ||
+    oldTask?.isDone !== newTask?.isDone;
 
-  let taskState = state[TASK_FEATURE_NAME];
-  for (const parentId of new Set([oldTask?.parentId, newTask.parentId])) {
+  for (const parentId of new Set([oldTask?.parentId, newTask?.parentId])) {
+    const parent = parentId ? taskState.entities[parentId] : undefined;
     // A parent deleted before the row arrived is a benign race.
-    if (!parentId || taskState.entities[parentId]?.id !== parentId) continue;
+    if (!parentId || parent?.id !== parentId) continue;
     if (isTimeWritten) {
-      taskState = reCalcTimeSpentForParentIfParent(parentId, taskState);
+      const timeSpentOnDay = getParentTimeOnDay(
+        parent.timeSpentOnDay ?? {},
+        getSubTaskTimeOnDay(parentId, tasksBefore),
+        getSubTaskTimeOnDay(parentId, taskState),
+      );
+      const changes = { timeSpentOnDay, timeSpent: calcTotalTimeSpent(timeSpentOnDay) };
+      taskState = taskAdapter.updateOne({ id: parentId, changes }, taskState);
     }
     if (isEstimateChanged) {
       taskState = reCalcTimeEstimateForParentIfParent(parentId, taskState);
     }
   }
-  return { ...state, [TASK_FEATURE_NAME]: taskState };
+  return { ...after, [TASK_FEATURE_NAME]: taskState };
 };
 
 /**
@@ -1175,7 +1210,7 @@ export const lwwUpdateMetaReducer: MetaReducer = (
         oldParentId,
         newParentId,
       );
-      updatedState = syncParentTotals(updatedState, existingEntity, updatedEntity);
+      updatedState = syncParentTotals(rootState, updatedState, entityId);
     }
 
     return reducer(updatedState, action);
