@@ -31,7 +31,7 @@ test.describe('Repeat Task - Day Change (#6230)', () => {
   }) => {
     const taskTitle = `${testPrefix}-DailyRepeat6230`;
 
-    // 1. Set clock to 23:55 on Day X and reload so the app boots with our clock.
+    // 1. Set clock to 23:55 on Day X before loading, so the app boots with our clock.
     //    setSystemTime (not setFixedTime) so Date.now() keeps advancing — the
     //    effect chain's debounceTime relies on a moving clock.
     await page.goto('about:blank');

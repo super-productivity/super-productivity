@@ -21,7 +21,7 @@ test.describe('Issue #5594: First repeat occurrence should not always be today',
   }) => {
     const taskTitle = `${testPrefix}-WeeklyRepeat5594`;
 
-    // 1. Set clock to Saturday 2026-06-13 and reload so the app boots on that day
+    // 1. Set clock to Saturday 2026-06-13 before loading, so the app boots on it
     await page.goto('about:blank');
     await page.clock.setFixedTime(new Date('2026-06-13T10:00:00'));
     await page.goto('/');
