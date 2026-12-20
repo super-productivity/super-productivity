@@ -51,6 +51,7 @@ Reflect.deleteProperty(pixel5TestOptions, 'defaultBrowserType');
 
 const openQuickTourFromHelp = async (page: Page): Promise<void> => {
   await page.locator('magic-side-nav').getByText('Help', { exact: true }).click();
+  await waitForMenuSettled(page);
   await page.getByText('Quick tour', { exact: true }).click();
 };
 
@@ -210,6 +211,7 @@ test.describe('Quick tour', () => {
     await expect(hint).toHaveCount(0, { timeout: 5000 });
 
     await page.locator('magic-side-nav').getByText('Help', { exact: true }).click();
+    await waitForMenuSettled(page);
     await page.getByText('How to: Create a task', { exact: true }).click();
     const tourStep = page.locator('.shepherd-element');
     await expect(tourStep).toContainText('Create a task');
@@ -341,6 +343,7 @@ test.describe('Quick tour', () => {
       await expect(page.locator('add-task-bar.global')).toBeHidden();
       await page.locator('.tour-navMenuBtn').tap();
       await page.getByText('Help', { exact: true }).first().tap();
+      await waitForMenuSettled(page);
       await page.getByText('Quick tour', { exact: true }).tap();
       await expect(hint).toContainText('Swipe a task left for its menu');
       await expect(hint).toContainText('1 of 4');
