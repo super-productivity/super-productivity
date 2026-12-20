@@ -193,6 +193,10 @@ test.describe('@supersync Last subtask deleted while another device adds one (#1
         const live = await readAll();
         console.log(`[#12604] ${uploadOrder}: ${JSON.stringify(live)}`);
         expect(live).toEqual({ A: live.A, B: live.A, C: live.A });
+        // The deleted subtask's time and estimate are dropped everywhere, and the
+        // new subtask had none: agreeing on any other value is wrong too.
+        const none: Times = { timeSpent: 0, timeSpentOnDay: {}, timeEstimate: 0 };
+        expect(live.A).toEqual({ parent: none, added: none });
 
         // Replaying the stored log must not bring the difference back.
         for (const client of clients) {
