@@ -4,11 +4,13 @@ import { SyncProviderId } from '../../../sync-providers/provider.const';
 import {
   executeIntent,
   fuzzDay,
+  FuzzStep,
   Intent,
   SETUP_INTENTS,
   viewOf,
 } from './sync-fuzz-actions';
 import { FuzzDevice, SyncFuzzHarness } from './sync-fuzz-harness';
+import { runFuzz } from './sync-fuzz-runner';
 
 const TASK_ID = 't3';
 const SUB_TASK_ID = 's1';
@@ -139,4 +141,29 @@ describe('a project move beside time tracked on an unplanned task', () => {
       }
     }
   }
+
+  /** The run ends with a full sync and checks every device and a fresh one. */
+  const expectNoFailures = async (steps: FuzzStep[]): Promise<void> => {
+    const { failures } = await runFuzz({ steps });
+    expect(failures.filter(({ orderOnly }) => !orderOnly)).toEqual([]);
+  };
+
+  // B's move cannot be re-sent as it is, so a server rejection would replace the
+  // whole task on every device, with B's tracked time only.
+  it('keeps the time of both devices when one of them also moves the task', () =>
+    expectNoFailures([
+      { d: 'A', a: ['renameTask', TASK_ID, 'renamed'], s: 1 },
+      { d: 'B', a: ['moveTask', TASK_ID, 'p1'] },
+      { d: 'A', a: ['track', TASK_ID, 2000] },
+      { d: 'B', a: ['track', TASK_ID, 1000], s: 1 },
+    ]));
+
+  // A's re-sent snapshot is built before C's move of the same download applies.
+  it('keeps the move on every device when the third device re-sends the task', () =>
+    expectNoFailures([
+      { d: 'C', a: ['moveTask', TASK_ID, 'p2'], s: 1 },
+      { d: 'B', a: ['track', TASK_ID, 2000] },
+      { d: 'B', a: ['moveTask', TASK_ID, 'p2'], s: 1 },
+      { d: 'A', a: ['track', TASK_ID, 5000] },
+    ]));
 });

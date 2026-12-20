@@ -353,7 +353,9 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
      writes `projectId` only (`projectMoveTarget`, #11685), so a move and the
      timer's auto-plan both apply as they are. Before, a later move dropped the
      due day, on every device or on all but the planning one, and a later plan
-     undid the move on every device.
+     undid the move on every device. A side that holds both the plan and a move
+     stays on whole-entity LWW: a rejected move cannot be re-sent as it is, and
+     the fallback snapshot would erase time another device tracked meanwhile.
 7. **Time on a remote win:** ~~local-win direction only, for now.~~ Replaced
    on 2026-10-01 ([#10393](https://github.com/super-productivity/super-productivity/issues/10393#issuecomment-5936659621)):
    a pending time delta survives a remote win whose winner writes no time
@@ -495,8 +497,9 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   echo"), they are still planned one remote op at a time, so a
   local side can beat an older opaque op with a snapshot and lose to a newer
   op of the same task, which applies after the snapshot. The snapshot carries
-  that winner's plain fields (`title`, `notes`) and so the post-batch value
-  (#10438, `buildTimeAwareResolutionBatches`). Any other winner leaves it
+  that winner's plain fields (`title`, `notes`) or, for a single-task move, its
+  target `projectId`, and so the post-batch value (#10438,
+  `buildTimeAwareResolutionBatches`). Any other winner leaves it
   unchanged, and so does a winner beside an incoming plain edit of the task:
   their order on this device is not fixed, so that crossing can still diverge
   (residual, as before #10438).

@@ -804,6 +804,12 @@ describe('conflict-disjoint-merge.util', () => {
         expect(commutes([planOp()], [planOp({ id: 'other-plan' }), move()])).toBe(false);
       });
 
+      it('is false when one side both moves and plans the task', () => {
+        const rename = update({ title: 'x' });
+        expect(commutes([planOp(), move()], [rename])).toBe(false);
+        expect(commutes([rename], [move(), planOp()])).toBe(false);
+      });
+
       it('is false for a move of several tasks, of another task, or without a target', () => {
         const bulk = move('P-new', { entityIds: ['task-1', 'task-2'] });
         expect(commutes([planOp()], [bulk])).toBe(false);

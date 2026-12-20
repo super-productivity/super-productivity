@@ -663,7 +663,8 @@ const isSameWriteOnly = (a: Set<TaskFieldWrite>, b: Set<TaskFieldWrite>): boolea
  * clears and `syncTimeSpent` deltas (starting the timer plans an unscheduled
  * task beside its delta, #12050), as long as every op's task
  * writes are known and no field is written by both sides, except fields both
- * only clear or only add to. Both sides then apply as they are, in either
+ * only clear or only add to. A side that both plans and moves the task is the
+ * one exception (see below). Both sides then apply as they are, in either
  * order. Whole-entity LWW instead let the auto-plan's snapshot undo the done,
  * or dropped the auto-plan on every device but its own: the auto-plan is
  * opaque, so neither side could be re-sent as fields (#10393 decision 6,
@@ -683,6 +684,17 @@ export const isPlanForTodayBesideDisjointUpdates = (params: {
       (op) => op.actionType === ActionType.TASK_SHARED_PLAN_FOR_TODAY,
     )
   ) {
+    return false;
+  }
+  // A side that plans AND moves the task stays on LWW. Its plan usually comes
+  // from the timer, so it holds tracked time too. A server rejection cannot
+  // re-send a move as it is (`CROSS_ENTITY_TASK_FIELDS`), and the whole-task
+  // snapshot sent instead carries absolute time, which erases the time another
+  // device tracked meanwhile.
+  const plansAndMoves = (ops: Operation[]): boolean =>
+    ops.some((op) => op.actionType === ActionType.TASK_SHARED_PLAN_FOR_TODAY) &&
+    ops.some((op) => projectMoveTarget(op, entityId) !== undefined);
+  if (plansAndMoves(localOps) || plansAndMoves(remoteOps)) {
     return false;
   }
   const local = sideTaskFieldWrites(localOps, payloadKey, entityId);

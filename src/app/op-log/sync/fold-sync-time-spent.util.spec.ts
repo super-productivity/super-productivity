@@ -296,6 +296,50 @@ describe('buildTimeAwareResolutionBatches: readable fields of nonconflicting ops
     expect(snapshot.vectorClock).toEqual({ A: 2, B: 3 });
   });
 
+  it('carries the target of a project move, not its full pre-move task', async () => {
+    const move = (
+      targetProjectId: string,
+      taskId = 'task-1',
+      extra: Partial<Operation> = {},
+    ): Operation =>
+      taskUpdate(
+        'op-move',
+        {},
+        {
+          actionType: ActionType.TASK_SHARED_MOVE_TO_PROJECT,
+          payload: {
+            actionPayload: {
+              task: { id: taskId, title: 'stale', projectId: 'P-old' },
+              targetProjectId,
+            },
+            entityChanges: [],
+          },
+          ...extra,
+        },
+      );
+    const snapshot = localWin('replace', {
+      id: 'task-1',
+      title: 'T',
+      projectId: 'P-old',
+    });
+
+    const moveBefore = move('P-between', 'task-1', { id: 'op-move-before' });
+    for (const moves of [[move('P-new')], [moveBefore, move('P-new')]]) {
+      const { batches } = await build([snapshot], moves);
+      expect(
+        (localBatchOps(batches)[0].payload as { actionPayload: unknown }).actionPayload,
+      ).toEqual({ id: 'task-1', title: 'T', projectId: 'P-new' });
+    }
+
+    // Without a target, for several tasks, or with another task in the payload,
+    // the move stays opaque.
+    const bulkMove = move('P-new', 'task-1', { entityIds: ['task-1', 'task-2'] });
+    for (const opaque of [move(''), bulkMove, move('P-new', 'task-2')]) {
+      const { batches: untouched } = await build([snapshot], [opaque]);
+      expect(localBatchOps(untouched)).toEqual([snapshot]);
+    }
+  });
+
   it('carries a clear, and lets the later of two edits win a field', async () => {
     const first = taskUpdate('op-1', { notes: 'first', title: 'renamed' });
     const clear = taskUpdate('op-2', {}, { clearedFields: ['notes'] });
