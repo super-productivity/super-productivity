@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { waitForMenuSettled } from '../../utils/waits';
 
 /**
  * Basic e2e coverage for the Sections feature.
@@ -46,9 +47,8 @@ test.describe('Sections', () => {
   const clickAddSection = async (
     page: import('@playwright/test').Page,
   ): Promise<void> => {
-    const menu = page.getByRole('menu');
-    await expect(menu).not.toHaveClass(/mat-menu-panel-animating/);
-    await menu.getByRole('menuitem', { name: 'Add Section' }).click();
+    await waitForMenuSettled(page);
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Add Section' }).click();
   };
 
   /** Fill the dialog-prompt input and submit. */
@@ -266,6 +266,7 @@ test.describe('Sections', () => {
 
     // Open the section's per-section menu and click Edit.
     await section.getByRole('button', { name: 'Section options', exact: true }).click();
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Edit' }).click();
 
     const dialog = page.locator('mat-dialog-container');
@@ -294,6 +295,7 @@ test.describe('Sections', () => {
     await expect(section).toBeVisible();
 
     await section.getByRole('button', { name: 'Section options', exact: true }).click();
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Delete' }).click();
 
     const confirm = page.locator('dialog-confirm');

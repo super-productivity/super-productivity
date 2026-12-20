@@ -38,8 +38,9 @@ test.describe('Recurring task - missed scheduled day (#4559)', () => {
     const taskTitle = `${testPrefix}-MissedFirst4559`;
 
     // 1. Boot on Jun 1, 2026 — the 1st of the month.
+    await page.goto('about:blank');
     await page.clock.setSystemTime(new Date('2026-06-01T10:00:00'));
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     // 2. Add a task and open the repeat dialog.

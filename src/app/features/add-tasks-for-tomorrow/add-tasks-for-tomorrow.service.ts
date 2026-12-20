@@ -20,7 +20,6 @@ import {
   selectTodayTaskIds,
   selectTodayTaskIdsForDay,
 } from '../work-context/store/work-context.selectors';
-import { selectTasksForPlannerDay } from '../planner/store/planner.selectors';
 import { TaskLog } from '../../core/log';
 import { isTodayWithOffset } from '../../util/is-today.util';
 
@@ -100,18 +99,7 @@ export class AddTasksForTomorrowService {
       ),
     );
 
-    // we do this to keep the order of the tasks in planner
-    const tomorrowTasksFromPlanner = await firstValueFrom(
-      this._store.select(selectTasksForPlannerDay(getDbDateStr(tomorrow))).pipe(first()),
-    );
-
-    const allDue = tomorrowTasksFromPlanner;
-
-    [...dueWithTime, ...dueWithDay].forEach((task) => {
-      if (!allDue.find((t) => t.id === task.id)) {
-        allDue.push(task);
-      }
-    });
+    const allDue = this._mergeDue(dueWithTime, dueWithDay);
 
     const todaysTaskIds = await firstValueFrom(
       this._store.select(selectTodayTaskIds).pipe(first()),
@@ -203,21 +191,7 @@ export class AddTasksForTomorrowService {
       ]).pipe(first()),
     );
 
-    // Get today from planner instead of tomorrow
-    // const daysFromPlanner = await this._plannerService.days$.pipe(first()).toPromise();
-    // const todayFromPlanner = daysFromPlanner.find((d) => d.dayDate === todayStr);
-    // const todayTasksFromPlanner = todayFromPlanner?.tasks || [];
-    const todayTasksFromPlanner = await firstValueFrom(
-      this._store.select(selectTasksForPlannerDay(todayStr)).pipe(first()),
-    );
-
-    const allDue = todayTasksFromPlanner;
-
-    [...dueWithTime, ...dueWithDay].forEach((task) => {
-      if (!allDue.find((t) => t.id === task.id)) {
-        allDue.push(task);
-      }
-    });
+    const allDue = this._mergeDue(dueWithTime, dueWithDay);
 
     // Captured day, not the store's: planning a timed task that only looks
     // missing by the store's stale day would erase its reminder.
@@ -249,6 +223,17 @@ export class AddTasksForTomorrowService {
     if (allDueSorted.length) {
       return 'ADDED';
     }
+  }
+
+  // Only the task's own date makes it due. `planner.days` can still list it under
+  // an old day after a sync conflict, and planning it from there erased its new
+  // time and reminder (#12072).
+  private _mergeDue(
+    dueWithTime: TaskWithDueTime[],
+    dueWithDay: TaskWithDueDay[],
+  ): TaskCopy[] {
+    const timedIds = new Set(dueWithTime.map((t) => t.id));
+    return [...dueWithTime, ...dueWithDay.filter((t) => !timedIds.has(t.id))];
   }
 
   private _movePlannedTasksToToday(
