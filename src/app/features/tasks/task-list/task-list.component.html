@@ -24,11 +24,12 @@
 
 <div
   cdkDropList
-  [cdkDropListConnectedTo]="isNestedList() ? [] : (dropListService.dropLists | async)"
+  [cdkDropListConnectedTo]="dropListService.dropLists | async"
   [cdkDropListSortingDisabled]="isSortingDisabled()"
   [cdkDropListEnterPredicate]="enterPredicate"
   [cdkDropListData]="dropModelDataForList()"
   (cdkDropListDropped)="drop($event)"
+  (cdkDropListExited)="dropListService.startMarkingDropTargets()"
   [attr.data-list-id]="listId()"
   [@taskList]="
     (dropListService.isBlockAniAfterDrop$ | async)

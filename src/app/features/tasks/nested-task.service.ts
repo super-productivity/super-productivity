@@ -43,6 +43,15 @@ export class NestedTaskService {
     return !!result && 'targetId' in result;
   }
 
+  /** Whether a subtask may go under `taskId`. Says why if it may not. */
+  checkCanAddUnder(taskId: string): boolean {
+    if (!this.targetById()[taskId]) {
+      return true;
+    }
+    this._showInfo(INDENT_REFUSAL_MSG.DEPTH);
+    return false;
+  }
+
   /** Nests `taskId` under the level-2 row above it, or says why it can't. */
   indent(taskId: string, isInDetailPanel: boolean): void {
     const result = this._getIndentTarget(taskId);
@@ -50,11 +59,7 @@ export class NestedTaskService {
       return;
     }
     if ('refusal' in result) {
-      this._snackService.open({
-        type: 'CUSTOM',
-        ico: 'info',
-        msg: INDENT_REFUSAL_MSG[result.refusal],
-      });
+      this._showInfo(INDENT_REFUSAL_MSG[result.refusal]);
       return;
     }
     this._refocusRow(taskId, isInDetailPanel);
@@ -70,11 +75,7 @@ export class NestedTaskService {
   /** Turns a nested child back into a level-2 row at its stored position. */
   outdent(taskId: string, isInDetailPanel: boolean): void {
     if (!this.targetById()[taskId]) {
-      this._snackService.open({
-        type: 'CUSTOM',
-        ico: 'info',
-        msg: T.F.TASK.S.OUTDENT_NOT_NESTED,
-      });
+      this._showInfo(T.F.TASK.S.OUTDENT_NOT_NESTED);
       return;
     }
     this._refocusRow(taskId, isInDetailPanel);
@@ -112,6 +113,24 @@ export class NestedTaskService {
     return true;
   }
 
+  /** Whether the stored parent lists `ids` in this order already. */
+  isStoredOrder(parentId: string, ids: readonly string[]): boolean {
+    const listed = new Set(ids);
+    const stored = this._entities()[parentId]?.subTaskIds.filter((id) => listed.has(id));
+    return !!stored && stored.join() === ids.join();
+  }
+
+  /**
+   * Shows `taskId` under `nestedUnderId`, or flat for null. Compares with the stored
+   * link, not with where the task shows: a move to another parent leaves the link
+   * inert, and it would count again once its middle task follows there.
+   */
+  setNestTarget(taskId: string, nestedUnderId: string | null): void {
+    if ((this._entities()[taskId]?.nestedUnderId ?? null) !== nestedUnderId) {
+      this._dispatchLink(taskId, nestedUnderId);
+    }
+  }
+
   private _getIndentTarget(taskId: string): ReturnType<typeof getIndentTarget> {
     const entities = this._entities();
     const task = entities[taskId];
@@ -126,6 +145,10 @@ export class NestedTaskService {
 
   private _isShownInSubTaskList(taskId: string): boolean {
     return !!document.getElementById('t-' + taskId)?.parentElement?.closest('.sub-tasks');
+  }
+
+  private _showInfo(msg: string): void {
+    this._snackService.open({ type: 'CUSTOM', ico: 'info', msg });
   }
 
   private _dispatchLink(taskId: string, nestedUnderId: string | null): void {

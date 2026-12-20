@@ -1,0 +1,278 @@
+import { expect, test } from '../../fixtures/test.fixture';
+import type { Locator, Page } from '@playwright/test';
+import {
+  addFamily,
+  expectOutline,
+  indent,
+  openInbox,
+  rowOf,
+} from '../../utils/nested-subtask-sync';
+import { scheduleToday } from '../../utils/schedule-task-helper';
+import { startTaskDrag } from '../../utils/task-multi-drag';
+import type { WorkViewPage } from '../../pages/work-view.page';
+
+interface Client {
+  page: Page;
+  workView: WorkViewPage;
+}
+
+/** `[row, where the pointer is in that row's own line (0 top … 1 bottom)]` */
+type Aim = [title: string, at: number];
+
+/**
+ * What the list shows during a drag: rows by their position on screen (CDK
+ * moves them with transforms), the dragged row at its placeholder. CDK parks
+ * the real dragged row off screen to the left.
+ */
+const previewOf = (page: Page, runId: string): Promise<string[]> =>
+  page.evaluate((suffix) => {
+    const rows = [...document.querySelectorAll('task:not(.ng-animating)')].filter(
+      (row) => !row.closest('task-detail-panel, .cdk-drag-preview'),
+    );
+    return rows
+      .map((row) => ({
+        title: row.querySelector('task-title')?.textContent?.trim() ?? '',
+        box: row.getBoundingClientRect(),
+        depth: [...document.querySelectorAll('task')].filter(
+          (other) => other !== row && other.contains(row),
+        ).length,
+      }))
+      .filter(({ title, box }) => title.endsWith(suffix) && box.left > -100)
+      .sort((a, b) => a.box.top - b.box.top)
+      .map(
+        ({ title, depth }) =>
+          '  '.repeat(depth) + title.slice(0, -suffix.length).split('-').pop(),
+      );
+  }, `-${runId}`);
+
+/** Drags a row onto a spot of another one and drops it where `expected` shows it. */
+const dragTo = async (
+  client: Client,
+  runId: string,
+  source: string,
+  [target, at]: Aim,
+  expected: string[],
+): Promise<void> => {
+  const { page } = client;
+  await startTaskDrag(
+    page,
+    rowOf(client, `${source}-${runId}`).locator('done-toggle').first(),
+  );
+  let seen: string[] = [];
+  // Lists shift while the row passes over them, so aim again at the live row.
+  await expect(async () => {
+    const line = rowOf(client, `${target}-${runId}`).locator('.first-line').first();
+    const box = await line.boundingBox();
+    if (!box) throw new Error('Missing drop target');
+    const halfWidth = box.width / 2;
+    const offsetY = box.height * at;
+    const x = box.x + Math.min(120, halfWidth);
+    const y = box.y + offsetY;
+    await page.mouse.move(x, y, { steps: 15 });
+    await page.mouse.move(x + 1, y, { steps: 2 });
+    seen = await previewOf(page, runId);
+    expect(seen).toEqual(expected);
+  }).toPass({ timeout: 8000 });
+  await page.mouse.up();
+  await expect(page.locator('.cdk-drag-preview, .cdk-drag-placeholder')).toHaveCount(0);
+  await expectOutline(client, runId, expected);
+};
+
+test.describe('Dragging nested subtasks', () => {
+  const setUp = async (client: Client, id: (name: string) => string): Promise<void> => {
+    await client.workView.waitForTaskList();
+    await addFamily(client, id('R'), ['W', 'M', 'G', 'H', 'X'].map(id));
+    await indent(client, id('G'));
+    await indent(client, id('H'));
+  };
+
+  const CASES: [name: string, source: string, aim: Aim, expected: string[]][] = [
+    [
+      'reorders inside a group',
+      'H',
+      ['G', 0.2],
+      ['R', '  W', '  M', '    H', '    G', '  X'],
+    ],
+    [
+      'takes a row out of its group, above it',
+      'G',
+      ['W', 0.8],
+      ['R', '  W', '  G', '  M', '    H', '  X'],
+    ],
+    [
+      'takes a row out of its group, below it',
+      'G',
+      ['X', 0.2],
+      ['R', '  W', '  M', '    H', '  G', '  X'],
+    ],
+    [
+      'takes a row into a group from below',
+      'X',
+      ['H', 0.2],
+      ['R', '  W', '  M', '    G', '    X', '    H'],
+    ],
+    [
+      'takes a row from below to the end of a group',
+      'X',
+      ['H', 0.8],
+      ['R', '  W', '  M', '    G', '    H', '    X'],
+    ],
+    [
+      'takes a row into a group from above',
+      'W',
+      ['G', 0.2],
+      ['R', '  M', '    W', '    G', '    H', '  X'],
+    ],
+    [
+      'moves a group as a whole',
+      'M',
+      ['X', 0.8],
+      ['R', '  W', '  X', '  M', '    G', '    H'],
+    ],
+  ];
+  for (const [name, source, aim, expected] of CASES) {
+    test(name, async ({ page, workViewPage, testPrefix }) => {
+      const client = { page, workView: workViewPage };
+      await setUp(client, (n) => `${n}-${testPrefix}`);
+      await dragTo(client, testPrefix, source, aim, expected);
+    });
+  }
+
+  test('moves rows between groups, main tasks and the top level', async ({
+    page,
+    workViewPage,
+    testPrefix,
+  }) => {
+    const client = { page, workView: workViewPage };
+    const id = (name: string): string => `${name}-${testPrefix}`;
+    const drag = (source: string, aim: Aim, expected: string[]): Promise<void> =>
+      dragTo(client, testPrefix, source, aim, expected);
+    await workViewPage.waitForTaskList();
+    await addFamily(client, id('R'), ['M', 'G', 'N', 'H'].map(id));
+    await indent(client, id('G'));
+    await indent(client, id('H'));
+    // New main tasks go to the top of the list.
+    await addFamily(client, id('Q'), ['S'].map(id));
+    await workViewPage.addTask(id('T'));
+
+    await test.step('to another group', () =>
+      drag('G', ['H', 0.8], ['T', 'Q', '  S', 'R', '  M', '  N', '    H', '    G']));
+    await test.step('a group does not nest; it goes next to the other one', () =>
+      drag('N', ['M', 0.2], ['T', 'Q', '  S', 'R', '  N', '    H', '    G', '  M']));
+    await test.step('a nested row to another main task', () =>
+      drag('H', ['S', 0.8], ['T', 'Q', '  S', '  H', 'R', '  N', '    G', '  M']));
+    await test.step('a main task into a group', () =>
+      drag('T', ['G', 0.8], ['Q', '  S', '  H', 'R', '  N', '    G', '    T', '  M']));
+    await test.step('a group to another main task', () =>
+      drag('N', ['H', 0.8], ['Q', '  S', '  H', '  N', '    G', '    T', 'R', '  M']));
+    await test.step('a nested row to the top level', () =>
+      drag('G', ['Q', 0.1], ['G', 'Q', '  S', '  H', '  N', '    T', 'R', '  M']));
+  });
+
+  test('keeps outlining where the row can go while it changes lists', async ({
+    page,
+    workViewPage,
+    testPrefix,
+  }) => {
+    const client = { page, workView: workViewPage };
+    const lineOf = (name: string): Locator =>
+      rowOf(client, `${name}-${testPrefix}`).locator('.first-line').first();
+    await setUp(client, (n) => `${n}-${testPrefix}`);
+    await addFamily(client, `Q-${testPrefix}`, [`S-${testPrefix}`]);
+    const listOfR = rowOf(client, `R-${testPrefix}`).locator('.task-list-inner').first();
+    await startTaskDrag(page, lineOf('S').locator('done-toggle'));
+    // Outlined as a place to drop, although the row is still over its own list.
+    await expect(listOfR).toHaveClass(/cdk-drop-list-receiving/);
+
+    // Single jumps, so the row crosses no main task, where every list takes it.
+    const jumpTo = async (name: string): Promise<void> => {
+      const box = await lineOf(name).boundingBox();
+      if (!box) throw new Error('Missing drop target');
+      const offsetY = box.height * 0.8;
+      await page.mouse.move(box.x + 100, box.y + offsetY);
+    };
+    await jumpTo('G');
+    // Still outlined now that another list holds the row.
+    await expect(listOfR).toHaveClass(/cdk-drop-list-receiving/);
+    await jumpTo('W');
+    await page.mouse.up();
+
+    await expect(page.locator('.cdk-drag-preview, .cdk-drag-placeholder')).toHaveCount(0);
+    await expect(rowOf(client, `S-${testPrefix}`)).toBeVisible();
+    await expectOutline(client, testPrefix, [
+      'Q',
+      'R',
+      '  S',
+      '  W',
+      '  M',
+      '    G',
+      '    H',
+      '  X',
+    ]);
+  });
+
+  test('moves subtasks shown as rows of their own on Today into a main task', async ({
+    page,
+    workViewPage,
+    testPrefix,
+  }) => {
+    const client = { page, workView: workViewPage };
+    const id = (name: string): string => `${name}-${testPrefix}`;
+    await workViewPage.waitForTaskList();
+    await openInbox(client);
+    await addFamily(client, id('R'), ['W', 'M', 'G'].map(id));
+    await indent(client, id('G'));
+    await addFamily(client, id('Q'), ['S'].map(id));
+    for (const name of ['Q', 'W', 'M', 'G']) {
+      await scheduleToday(page, rowOf(client, id(name)));
+    }
+    await page.goto(page.url().replace(/#.*$/, '#/tag/TODAY/tasks'));
+    await expectOutline(client, testPrefix, ['Q', '  S', 'W', 'M', '  G']);
+
+    await dragTo(client, testPrefix, 'W', ['S', 0.2], ['Q', '  W', '  S', 'M', '  G']);
+    await dragTo(
+      client,
+      testPrefix,
+      'M',
+      ['S', 0.8],
+      ['Q', '  W', '  S', '  M', '    G'],
+    );
+
+    await openInbox(client);
+    await expectOutline(client, testPrefix, ['Q', '  W', '  S', '  M', '    G', 'R']);
+  });
+
+  test('reorders a group in the details of its middle task', async ({
+    page,
+    workViewPage,
+    taskPage,
+    testPrefix,
+  }) => {
+    const client = { page, workView: workViewPage };
+    await setUp(client, (n) => `${n}-${testPrefix}`);
+    // The middle of the whole row is over its nested rows.
+    await taskPage.openTaskDetail(
+      rowOf(client, `M-${testPrefix}`).locator('.first-line').first(),
+    );
+    await page.locator('task-detail-panel').getByText('Subtasks (2)').click();
+    const rows = page.locator('task-detail-panel task');
+    await expect(rows).toHaveCount(2);
+
+    await startTaskDrag(page, rows.nth(1).locator('done-toggle'));
+    await expect(async () => {
+      const box = await rows.first().boundingBox();
+      if (!box) throw new Error('Missing drop target');
+      await page.mouse.move(box.x + 60, box.y + 5, { steps: 15 });
+      // The placeholder is a clone of the dragged row, so find it by its place.
+      const placeholder = await page
+        .locator('task-detail-panel .cdk-drag-placeholder')
+        .boundingBox({ timeout: 500 });
+      expect(placeholder?.y).toBeLessThanOrEqual(box.y);
+    }).toPass({ timeout: 8000 });
+    await page.mouse.up();
+
+    await expect(page.locator('.cdk-drag-preview, .cdk-drag-placeholder')).toHaveCount(0);
+    await expectOutline(client, testPrefix, ['R', '  W', '  M', '    H', '    G', '  X']);
+    await expect(rows.first()).toContainText(`H-${testPrefix}`);
+  });
+});

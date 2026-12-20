@@ -20,12 +20,14 @@ describe('NestedTaskService', () => {
   let taskService: jasmine.SpyObj<TaskService>;
   let snackService: jasmine.SpyObj<SnackService>;
 
-  // stored [M, X, G] shows M > G, X; M is collapsed.
+  // stored [M, X, G] shows M > G, X; M is collapsed. F's link is inert: it moved to Q.
   const entities: Record<string, Task> = {
     R: task({ id: 'R', subTaskIds: ['M', 'X', 'G'] }),
     M: task({ id: 'M', parentId: 'R', _hideSubTasksMode: HideSubTasksMode.HideAll }),
     X: task({ id: 'X', parentId: 'R' }),
     G: task({ id: 'G', parentId: 'R', nestedUnderId: 'M' }),
+    Q: task({ id: 'Q', subTaskIds: ['F'] }),
+    F: task({ id: 'F', parentId: 'Q', nestedUnderId: 'M' }),
   };
 
   beforeEach(() => {
@@ -103,6 +105,17 @@ describe('NestedTaskService', () => {
     );
   });
 
+  it('allows a subtask under every task but a nested one, and says why', () => {
+    expect(service.checkCanAddUnder('R')).toBe(true);
+    expect(service.checkCanAddUnder('M')).toBe(true);
+    expect(snackService.open).not.toHaveBeenCalled();
+
+    expect(service.checkCanAddUnder('G')).toBe(false);
+    expect(snackService.open).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ msg: T.F.TASK.S.INDENT_DEPTH }),
+    );
+  });
+
   it('outdents a nested child and refuses a task that is not nested', () => {
     service.outdent('G', false);
     expect(store.dispatch).toHaveBeenCalledOnceWith(
@@ -114,6 +127,44 @@ describe('NestedTaskService', () => {
     expect(store.dispatch).toHaveBeenCalledTimes(1);
     expect(snackService.open).toHaveBeenCalledOnceWith(
       jasmine.objectContaining({ msg: T.F.TASK.S.OUTDENT_NOT_NESTED }),
+    );
+  });
+
+  it('compares an order with the stored one, ignoring unlisted subtasks', () => {
+    expect(service.isStoredOrder('R', ['M', 'G'])).toBe(true);
+    expect(service.isStoredOrder('R', ['M', 'X', 'G'])).toBe(true);
+    expect(service.isStoredOrder('R', ['G', 'M'])).toBe(false);
+    // N isn't a subtask of R yet.
+    expect(service.isStoredOrder('R', ['M', 'N'])).toBe(false);
+  });
+
+  it('links a dropped task only if its stored link differs', () => {
+    service.setNestTarget('G', 'M');
+    service.setNestTarget('X', null);
+    expect(store.dispatch).not.toHaveBeenCalled();
+
+    service.setNestTarget('G', null);
+    service.setNestTarget('X', 'M');
+    expect((store.dispatch as jasmine.Spy).calls.allArgs()).toEqual([
+      [
+        TaskSharedActions.updateTask({
+          task: { id: 'G', changes: { nestedUnderId: null } },
+        }),
+      ],
+      [
+        TaskSharedActions.updateTask({
+          task: { id: 'X', changes: { nestedUnderId: 'M' } },
+        }),
+      ],
+    ]);
+  });
+
+  it('clears the inert link of a task dropped flat, so it cannot count again', () => {
+    service.setNestTarget('F', null);
+    expect(store.dispatch).toHaveBeenCalledOnceWith(
+      TaskSharedActions.updateTask({
+        task: { id: 'F', changes: { nestedUnderId: null } },
+      }),
     );
   });
 

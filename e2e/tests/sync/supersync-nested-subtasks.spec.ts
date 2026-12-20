@@ -36,6 +36,21 @@ interface Crossing {
   expected: string[];
 }
 
+/** Adds a sub-subtask through the menu of its middle task. */
+const addUnder = async (
+  client: SimulatedE2EClient,
+  middle: string,
+  title: string,
+): Promise<void> => {
+  await clickTaskMenuItem(client, middle, 'Add subtask');
+  const draft = client.page.locator('.e2e-add-subtask-input');
+  await draft.fill(title);
+  await draft.press('Enter');
+  await client.page.keyboard.press('Escape');
+  await expect(draft).toHaveCount(0);
+  await expect(rowOf(client, title)).toHaveCount(1);
+};
+
 const CROSSINGS: Crossing[] = [
   {
     // Nest G under M vs delete M.
@@ -47,15 +62,7 @@ const CROSSINGS: Crossing[] = [
   {
     // Add a sub-subtask to M vs delete M.
     families: { R2: ['M2', 'X2'] },
-    nest: async (client, id) => {
-      await clickTaskMenuItem(client, id('M2'), 'Add subtask');
-      const draft = client.page.locator('.e2e-add-subtask-input');
-      await draft.fill(id('N2'));
-      await draft.press('Enter');
-      await client.page.keyboard.press('Escape');
-      await expect(draft).toHaveCount(0);
-      await expect(rowOf(client, id('N2'))).toHaveCount(1);
-    },
+    nest: (client, id) => addUnder(client, id('M2'), id('N2')),
     crossing: (client, id) => deleteRow(client, id('M2')),
     expected: ['R2', '  X2', '  N2'],
   },
@@ -79,6 +86,17 @@ const CROSSINGS: Crossing[] = [
     nest: (client, id) => indent(client, id('G5')),
     crossing: (client, id) => dragRowInto(client, id('M5'), id('S5')),
     expected: ['R5', '  G5', 'S5', '  M5', '  Y5'],
+  },
+  {
+    // Drag M with its group to another task vs add a sub-subtask to M.
+    families: { R6: ['M6', 'G6', 'H6'], S6: ['Y6'] },
+    nest: async (client, id) => {
+      await indent(client, id('G6'));
+      await indent(client, id('H6'));
+      await dragRowInto(client, id('M6'), id('S6'));
+    },
+    crossing: (client, id) => addUnder(client, id('M6'), id('N6')),
+    expected: ['R6', '  N6', 'S6', '  M6', '    G6', '    H6', '  Y6'],
   },
 ];
 
