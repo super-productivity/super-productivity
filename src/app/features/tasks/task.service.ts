@@ -452,10 +452,11 @@ export class TaskService {
 
   remove(task: TaskWithSubTasks): void {
     this._taskTimeSync.clearOne(task.id);
-    // Clear via subTaskIds (always present) not subTasks: the keyboard-delete path
-    // passes a raw Task entity whose subTasks array is undefined (see #9280).
+    // Keyboard delete passes a raw Task without a subTasks array (#9280).
     task.subTaskIds.forEach((id) => this._taskTimeSync.clearOne(id));
-    this._store.dispatch(TaskSharedActions.deleteTask({ task }));
+    const parent = task.parentId ? this._taskEntities()[task.parentId] : undefined;
+    const hadSiblings = !!parent && parent.subTaskIds.length > 1;
+    this._store.dispatch(TaskSharedActions.deleteTask({ task, hadSiblings }));
   }
 
   removeMultipleTasks(taskIds: string[]): void {
@@ -1097,9 +1098,9 @@ export class TaskService {
   }
 
   getPromotionTagIds(task: Task): string[] | undefined {
-    const { activeWorkContextType: type, activeWorkContextId: id } =
-      this._workContextService;
-    return type === WorkContextType.TAG && id && id !== TODAY_TAG.id
+    // Boards retain the previous work context. Only inherit a tag on its own list.
+    const id = this._workContextService.activeWorkContextId;
+    return id && id !== TODAY_TAG.id && this._router.url.startsWith(`/tag/${id}/tasks`)
       ? getNestedPromotionTagIds(task, this._taskEntities(), id)
       : undefined;
   }

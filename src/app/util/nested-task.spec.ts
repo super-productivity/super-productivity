@@ -208,6 +208,44 @@ describe('nested-task', () => {
       expect(index.targetById).toEqual({ G1: 'M', G2: 'M' });
     });
 
+    it('shares the stored order across groups and refreshes it after a reorder', () => {
+      const build = createNestIndexBuilder<T>();
+      const ids = Array.from({ length: 500 }, (_, i) => 'G' + i);
+      const e = tree(
+        { id: 'R', subTaskIds: ['M', 'X', ...ids] },
+        { id: 'M', parentId: 'R' },
+        { id: 'X', parentId: 'R' },
+        ...ids.map((id, i) => ({ id, parentId: 'R', nestedUnderId: i % 2 ? 'M' : 'X' })),
+      );
+      const first = build(e);
+      const reversed = ids.slice().reverse();
+      const stored = ['M', 'X', ...reversed];
+      let reads = 0;
+      const second = build({
+        ...e,
+        R: {
+          id: 'R',
+          get subTaskIds(): string[] {
+            reads++;
+            return stored;
+          },
+        },
+      });
+      expect(second.childrenById['M'].map((t) => t.id)).toEqual(
+        reversed.filter((id) => e[id].nestedUnderId === 'M'),
+      );
+      expect(second.targetById).toBe(first.targetById);
+      expect(reads).toBe(1);
+    });
+
+    it('keeps unlisted children first and uses the first position of duplicate ids', () => {
+      const e = base();
+      e['R'] = { id: 'R', subTaskIds: ['M', 'G2', 'G1', 'G2'] };
+      e['G3'] = { id: 'G3', parentId: 'R', nestedUnderId: 'M' };
+      const index = createNestIndexBuilder<T>()(e);
+      expect(index.childrenById['M'].map((t) => t.id)).toEqual(['G3', 'G2', 'G1']);
+    });
+
     it('keeps identities when an unrelated task changes', () => {
       const build = createNestIndexBuilder<T>();
       const e = base();
@@ -261,6 +299,37 @@ describe('nested-task', () => {
     it('counts the rows of a top-level task without the nested ones', () => {
       expect(count('R')).toEqual({ total: 2, hiddenAsDone: 0 });
       expect(count('R', ['X'])).toEqual({ total: 2, hiddenAsDone: 1 });
+    });
+
+    it('counts a large flat family without rereading the sibling list for every row', () => {
+      const ids = Array.from({ length: 500 }, (_, i) => 'S' + i);
+      let reads = 0;
+      const root = {
+        id: 'R',
+        isDone: false,
+        get subTaskIds(): string[] {
+          reads++;
+          return ids;
+        },
+      };
+      const e = {
+        R: root,
+        ...Object.fromEntries(ids.map((id) => [id, { id, parentId: 'R', isDone: true }])),
+      };
+      expect(countDisplayRows(root, e)).toEqual({
+        total: ids.length,
+        hiddenAsDone: ids.length,
+      });
+      expect(reads).toBeLessThanOrEqual(2);
+    });
+
+    it('checks a stale row against its own parent for open nested children', () => {
+      const e = family(['M']);
+      e['R'] = { ...e['R'], subTaskIds: ['M'] };
+      e['P'] = { id: 'P', isDone: false, subTaskIds: ['M', 'G'] };
+      e['M'] = { ...e['M'], parentId: 'P' };
+      e['G'] = { ...e['G'], parentId: 'P' };
+      expect(countDisplayRows(e['R'], e)).toEqual({ total: 1, hiddenAsDone: 0 });
     });
 
     it('does not count a done nested child under an open middle task', () => {

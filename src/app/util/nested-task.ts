@@ -118,12 +118,13 @@ export const filterOutNestedRows = <T extends { readonly id: string }>(
   return kept.length === rows.length ? rows : kept;
 };
 
-const indexOfInParent = <T extends NestLinkTask>(
-  task: T,
-  entities: NestEntities<T>,
-): number => {
-  const siblingIds = task.parentId ? entities[task.parentId]?.subTaskIds : undefined;
-  return siblingIds ? siblingIds.indexOf(task.id) : -1;
+const siblingPositions = (ids: readonly string[]): Map<string, number> => {
+  const positions = new Map<string, number>();
+  // Match indexOf even if the stored list contains duplicates.
+  for (let i = ids.length - 1; i >= 0; i--) {
+    positions.set(ids[i], i);
+  }
+  return positions;
 };
 
 const isSameList = <T>(a: readonly T[] | undefined, b: readonly T[]): boolean =>
@@ -150,10 +151,17 @@ export const createNestIndexBuilder = <T extends NestLinkTask>(): ((
       }
     }
     const childrenById: Record<string, readonly T[]> = {};
+    const positionsByParent = new Map<string, Map<string, number>>();
     for (const targetId of Object.keys(grouped)) {
-      const group = grouped[targetId].sort(
-        (a, b) => indexOfInParent(a, entities) - indexOfInParent(b, entities),
-      );
+      const group = grouped[targetId];
+      const parentId = group[0].parentId;
+      if (group.length > 1 && parentId) {
+        const positions =
+          positionsByParent.get(parentId) ??
+          siblingPositions(entities[parentId]?.subTaskIds ?? []);
+        positionsByParent.set(parentId, positions);
+        group.sort((a, b) => (positions.get(a.id) ?? -1) - (positions.get(b.id) ?? -1));
+      }
       const prevGroup = prev.childrenById[targetId];
       childrenById[targetId] = isSameList(prevGroup, group) ? prevGroup : group;
     }
@@ -201,9 +209,21 @@ export const countDisplayRows = <T extends NestLinkTask & { readonly isDone: boo
   const rows = stored.length
     ? stored.filter((child) => !getNestTarget(child, entities))
     : nestedChildrenOf(task.id, entities);
-  const hidden = rows.filter((row) =>
-    isHiddenAsDone(row, nestedChildrenOf(row.id, entities)),
-  );
+  // Scan each stored sibling list once, even if rows have stale parent links.
+  const childrenById: Record<string, T[]> = Object.create(null);
+  for (const parentId of new Set(rows.map((row) => row.parentId))) {
+    if (!parentId) {
+      continue;
+    }
+    for (const id of entities[parentId]?.subTaskIds ?? []) {
+      const child = entities[id];
+      const targetId = child?.parentId === parentId && getNestTarget(child, entities);
+      if (targetId) {
+        (childrenById[targetId] ??= []).push(child);
+      }
+    }
+  }
+  const hidden = rows.filter((row) => isHiddenAsDone(row, childrenById[row.id]));
   return { total: rows.length, hiddenAsDone: hidden.length };
 };
 

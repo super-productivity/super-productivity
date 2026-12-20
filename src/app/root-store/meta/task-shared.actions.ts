@@ -147,12 +147,19 @@ export const TaskSharedActions = createActionGroup({
       } satisfies PersistentActionMeta,
     }),
 
-    deleteTask: (taskProps: { task: TaskWithSubTasks }) => ({
-      ...taskProps,
+    deleteTask: ({
+      task,
+      hadSiblings,
+    }: {
+      task: TaskWithSubTasks;
+      hadSiblings?: boolean;
+    }) => ({
+      task,
+      ...(hadSiblings && { hadSiblings }),
       meta: {
         isPersistent: true,
         entityType: 'TASK',
-        entityId: taskProps.task.id,
+        entityId: task.id,
         opType: OpType.Delete,
       } satisfies PersistentActionMeta,
     }),

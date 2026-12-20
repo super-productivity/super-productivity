@@ -204,9 +204,13 @@ export const archiveAndRestore = async (
   const entry = page.locator('.task-summary-table tr', { hasText: root });
   const rowRestore = entry.locator('button', { hasText: 'settings_backup_restore' });
   await expect(entry).toBeVisible();
-  if (!(await rowRestore.isVisible())) await entry.locator('.task-title').click();
+  const restoreFromDetails = !(await rowRestore.isVisible());
+  if (restoreFromDetails) await entry.locator('.task-title').click();
   await rowRestore.or(page.locator('.e2e-restore-archived-task')).click();
   await page.getByRole('button', { name: 'Do it!' }).click();
+  // The details dialog navigates to the restored task. Let that navigation
+  // finish before opening the Inbox, or it can override the Inbox route.
+  if (restoreFromDetails) await page.waitForURL(/\/tasks\b/);
   await openInbox(client);
   await expect(rowOf(client, root)).toHaveCount(1);
 };

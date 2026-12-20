@@ -459,8 +459,14 @@ export const executeIntent = async (
       const [, id] = intent;
       const t = task(id);
       if (!t || t.subTaskIds.length) return undefined;
-      if (t.parentId && task(t.parentId)?.subTaskIds.length === 1) return undefined;
-      await run(TaskSharedActions.deleteTask({ task: { ...t, subTasks: [] } }));
+      const parent = t.parentId ? task(t.parentId) : undefined;
+      if (parent?.subTaskIds.length === 1) return undefined;
+      await run(
+        TaskSharedActions.deleteTask({
+          task: { ...t, subTasks: [] },
+          hadSiblings: !!parent && parent.subTaskIds.length > 1,
+        }),
+      );
       return [];
     }
     case 'archiveTask': {

@@ -157,9 +157,14 @@ test.describe('@supersync released device beside nested subtasks', () => {
       await archiveAndRestore(released, id('R5'), [id('M5'), id('G5')]);
       await released.sync.syncAndWait();
       await current.sync.syncAndWait();
+
+      // Released readers must still apply a delete carrying the hadSiblings marker.
+      await deleteRow(current, id('X2'));
+      await current.sync.syncAndWait();
+      await released.sync.syncAndWait();
       await openInbox(current);
 
-      const moved = ['R2', '  G2', '  X2', 'R3', '  G3', 'S3', '  M3', '  Y3'];
+      const moved = ['R2', '  G2', 'R3', '  G3', 'S3', '  M3', '  Y3'];
       const converted = ['R4', '  G4', 'M4'];
       const nested = ['R1', '  M1', '    G1', 'R5', '  M5', '    G5'];
       const onCurrent = [...nested, ...moved, ...converted];

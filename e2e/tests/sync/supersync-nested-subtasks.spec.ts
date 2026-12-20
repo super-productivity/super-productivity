@@ -59,6 +59,7 @@ interface StoredRow {
   title: string;
   parentId?: string;
   timeSpent: number;
+  timeSpentOnDay: Record<string, number>;
   timeEstimate: number;
 }
 
@@ -138,6 +139,22 @@ const CROSSINGS: Crossing[] = [
     crossing: (client, id) => deleteRow(client, id('X7')),
     expected: ['R7', '  G7', 'S7', '  M7', '  Y7'],
   },
+  {
+    // G8 has a sibling when deleted, even if the move arrives first. Only
+    // deleting the actual last child (X9) should leave its time on the parent.
+    families: { R8: ['M8'], S8: ['Y8'], R9: [] },
+    prepare: async (client, id) => {
+      await client.workView.addSubTask(rowOf(client, id('R8')), id('G8') + ' 1h/2h');
+      await indent(client, id('G8'));
+      await client.workView.addSubTask(rowOf(client, id('R9')), id('X9') + ' 1h/2h');
+    },
+    nest: (client, id) => dragRowInto(client, id('M8'), id('S8')),
+    crossing: async (client, id) => {
+      await deleteRow(client, id('G8'));
+      await deleteRow(client, id('X9'));
+    },
+    expected: ['R8', 'S8', '  M8', '  Y8', 'R9'],
+  },
 ];
 
 test.describe('@supersync nested subtasks', () => {
@@ -169,10 +186,13 @@ test.describe('@supersync nested subtasks', () => {
         }
         await nesting.sync.syncAndWait();
         const other = await join('B');
-        const timedSibling = (await readFamilies(other)).find(
-          (task) => task.title === id('X7'),
-        );
-        expect(timedSibling).toMatchObject({ timeSpent: 3600000, timeEstimate: 7200000 });
+        const before = await readFamilies(other);
+        for (const name of ['X7', 'G8', 'X9']) {
+          expect(before.find((task) => task.title === id(name))).toMatchObject({
+            timeSpent: 3600000,
+            timeEstimate: 7200000,
+          });
+        }
         for (const client of clients) await blockBackgroundSync(client);
 
         const editAll = async (edit: 'nest' | 'crossing'): Promise<void> => {
@@ -192,8 +212,17 @@ test.describe('@supersync nested subtasks', () => {
         const checkResult = async (client: SimulatedE2EClient): Promise<void> => {
           await expectOutline(client, testRunId, expected);
           const state = await readFamilies(client);
-          const root = state.find((task) => task.title.endsWith(id('R7')));
-          expect(root).toMatchObject({ timeSpent: 0, timeEstimate: 0 });
+          for (const name of ['R7', 'R8']) {
+            const root = state.find((task) => task.title.endsWith(id(name)));
+            expect(root).toMatchObject({ timeSpent: 0, timeEstimate: 0 });
+            expect(root?.timeSpentOnDay).toEqual({});
+          }
+          expect(state.find((task) => task.title.endsWith(id('R9')))).toMatchObject({
+            timeSpent: 3600000,
+            timeSpentOnDay: before.find((task) => task.title === id('X9'))
+              ?.timeSpentOnDay,
+            timeEstimate: 7200000,
+          });
           const children = new Set(state.filter((t) => t.parentId).map((t) => t.id));
           expect(state.some((t) => t.parentId && children.has(t.parentId))).toBe(false);
         };

@@ -25,12 +25,7 @@ import {
 } from '../../../features/tasks/store/task.reducer.util';
 import { Tag } from '../../../features/tag/tag.model';
 import { Project } from '../../../features/project/project.model';
-import {
-  DEFAULT_TASK,
-  Task,
-  TaskState,
-  TaskWithSubTasks,
-} from '../../../features/tasks/task.model';
+import { DEFAULT_TASK, Task, TaskState } from '../../../features/tasks/task.model';
 import { calcTotalTimeSpent } from '../../../features/tasks/util/calc-total-time-spent';
 import { IN_PROGRESS_TAG, TODAY_TAG } from '../../../features/tag/tag.const';
 import { unique } from '../../../util/unique';
@@ -445,14 +440,19 @@ const updateCalendarAutoImportDismissals = (
     : taskState;
 };
 
-const handleDeleteTask = (state: RootState, task: TaskWithSubTasks): RootState => {
+const handleDeleteTask = (
+  state: RootState,
+  { task, hadSiblings }: ReturnType<typeof TaskSharedActions.deleteTask>,
+): RootState => {
   let updatedState = state;
 
   // Delete task from task state using helper
   updatedState = {
     ...updatedState,
     [TASK_FEATURE_NAME]: updateCalendarAutoImportDismissals(
-      deleteTaskHelper(updatedState[TASK_FEATURE_NAME], task),
+      // A concurrent move can leave this child last only on the receiving device.
+      // Unmarked deletes keep the original last-child time transfer.
+      deleteTaskHelper(updatedState[TASK_FEATURE_NAME], task, !hadSiblings),
       getCalendarAutoImportDismissals([task, ...(task.subTasks ?? [])]),
       true,
     ),
@@ -1144,10 +1144,8 @@ const createActionHandlers = (state: RootState, action: Action): ActionHandlerMa
     >;
     return handleConvertToSubTask(state, taskId, targetParentId, afterTaskId);
   },
-  [TaskSharedActions.deleteTask.type]: () => {
-    const { task } = action as ReturnType<typeof TaskSharedActions.deleteTask>;
-    return handleDeleteTask(state, task);
-  },
+  [TaskSharedActions.deleteTask.type]: () =>
+    handleDeleteTask(state, action as ReturnType<typeof TaskSharedActions.deleteTask>),
   [TaskSharedActions.deleteTasks.type]: () => {
     const { taskIds, calendarAutoImportDismissals } = action as ReturnType<
       typeof TaskSharedActions.deleteTasks

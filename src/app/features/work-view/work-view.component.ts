@@ -270,9 +270,16 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   );
 
   // TODO refactor all to signals
-  overdueTasks = toSignal(this._store.select(selectOverdueTasksWithSubTasks), {
-    initialValue: [],
-  });
+  private _overdueTaskCandidates = toSignal(
+    this._store.select(selectOverdueTasksWithSubTasks),
+    { initialValue: [] as TaskWithSubTasks[] },
+  );
+  overdueTasks = computed(() =>
+    filterOutNestedRows(
+      this._overdueTaskCandidates(),
+      this._nestedTaskService.targetById(),
+    ),
+  );
   private _laterTodayTaskCandidates = toSignal(
     this._store.select(selectLaterTodayTasksWithSubTasks),
     { initialValue: [] as TaskWithSubTasks[] },
@@ -899,7 +906,8 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   addAllOverdueToMyDay(): void {
-    const overdueTasks = this.overdueTasks();
+    // A nested child shares a row with its middle task but has its own due date.
+    const overdueTasks = this._overdueTaskCandidates();
     this._store.dispatch(
       TaskSharedActions.planTasksForToday({
         taskIds: overdueTasks.map((t) => t.id),

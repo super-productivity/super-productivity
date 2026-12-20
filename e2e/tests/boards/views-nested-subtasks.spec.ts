@@ -29,6 +29,31 @@ test.describe('Nested subtasks in a list view', () => {
     await expectOutline(client, p, ['R', '  M', '    G']);
   });
 
+  test('promoting a nested child in a view ignores the previously visited tag', async ({
+    page,
+    workViewPage: workView,
+    tagPage,
+    testPrefix: p,
+  }) => {
+    const client = { page, workView };
+    const [r, m, g] = ['R', 'M', 'G'].map((name) => `${name}-${p}`);
+    await workView.waitForTaskList();
+    await tagPage.createTag('Red');
+    await openInbox(client);
+    await addFamily(client, r, [`${m} #Red`, g]);
+    await indent(client, g);
+    const red = tagPage.tagsGroup.getByText('Red', { exact: true }).first();
+    await red.click();
+    await expectOutline(client, p, ['M', '  G']);
+
+    await createView(page, { title: 'Everything', sections: [{}] });
+    await expect(page.locator('boards')).toBeVisible();
+    await clickTaskMenuItem(client, g, 'Convert to parent task');
+    await expectOutline(client, p, ['R', '  M', 'G']);
+    await red.click();
+    await expectOutline(client, p, ['M']);
+  });
+
   test('moves the family within the view at the edge of its subtasks', async ({
     page,
     workViewPage: workView,

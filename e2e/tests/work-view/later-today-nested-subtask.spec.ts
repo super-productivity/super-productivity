@@ -52,6 +52,46 @@ const goToToday = async (page: Page, workViewPage: WorkViewPage): Promise<void> 
   await workViewPage.waitForTaskList();
 };
 
+const groupByPriority = async (page: Page): Promise<void> => {
+  await page.locator('.task-filter-btn').click();
+  await page.locator('.mat-mdc-menu-item', { hasText: 'Group By' }).click();
+  await page.locator('.mat-mdc-menu-item', { hasText: 'Priority' }).last().click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('High', { exact: true })).toBeVisible();
+};
+
+test('groups an overdue family once and adds both tasks to Today', async ({
+  page,
+  workViewPage,
+  taskPage,
+  testPrefix: p,
+}) => {
+  // Install the clock before the app starts its RxJS timers.
+  await page.goto('about:blank');
+  await page.clock.setFixedTime(new Date('2026-03-16T12:00:00'));
+  const { middle, child } = await setUpFamily({ workViewPage, taskPage }, p);
+  await scheduleToday(page, middle);
+  await scheduleToday(page, child);
+  await page.clock.setFixedTime(new Date('2026-03-17T12:00:00'));
+  await goToToday(page, workViewPage);
+
+  const overdue = page.locator('.overdue-tasks');
+  await expect(overdue).toBeVisible({ timeout: 30000 });
+  await groupByPriority(page);
+  await expect(
+    overdue.getByText('From previous days (1)', { exact: true }),
+  ).toBeVisible();
+  await expect(overdue.locator('task-title', { hasText: `${p}-Child` })).toHaveCount(1);
+
+  await overdue.getByRole('button', { name: 'Add to Today' }).click();
+  await expect(overdue).toBeHidden();
+  await expect(
+    page.locator('task-list[listModelId="UNDONE"] task task task-title', {
+      hasText: `${p}-Child`,
+    }),
+  ).toBeVisible();
+});
+
 test.describe('Later Today: nested subtasks', () => {
   test('a tracked sub-subtask moves its middle task to the main list', async ({
     page,
@@ -131,12 +171,7 @@ test.describe('Later Today: nested subtasks', () => {
     await scheduleToday(page, child, getFutureTimeToday());
     await goToToday(page, workViewPage);
 
-    await page.locator('.task-filter-btn').click();
-    await page.locator('.mat-mdc-menu-item', { hasText: 'Group By' }).click();
-    await page.locator('.mat-mdc-menu-item', { hasText: 'Priority' }).last().click();
-    await page.keyboard.press('Escape');
-
-    await expect(page.getByText('High', { exact: true })).toBeVisible();
+    await groupByPriority(page);
     await expect(page.getByText('Later Today (1)', { exact: true })).toBeVisible();
     await expect(page.locator('task-title', { hasText: `${p}-Child` })).toHaveCount(1);
   });

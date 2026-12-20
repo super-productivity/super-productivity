@@ -1238,6 +1238,46 @@ describe('taskSharedCrudMetaReducer', () => {
         } as TaskWithSubTasks,
       });
 
+    it('transfers the last child’s time only if the delete did not record siblings', () => {
+      const time = {
+        timeSpentOnDay: { '2026-09-08': 50 },
+        timeSpent: 50,
+        timeEstimate: 80,
+      };
+      const child = {
+        ...createMockTask({ id: 'child', parentId: 'parent', ...time }),
+        subTasks: [],
+      };
+      const parent = createMockTask({ id: 'parent', subTaskIds: ['child'], ...time });
+      const state = createStateWithExistingTasks(['parent'], [], [], []);
+      state[TASK_FEATURE_NAME] = {
+        ...state[TASK_FEATURE_NAME],
+        ids: ['parent', 'child'],
+        entities: { parent, child },
+      };
+
+      const replay = (
+        action: ReturnType<typeof TaskSharedActions.deleteTask>,
+      ): Task | undefined => {
+        metaReducer(state, action);
+        const result = mockReducer.calls.mostRecent().args[0] as RootState;
+        return result[TASK_FEATURE_NAME].entities['parent'];
+      };
+      expect(replay(TaskSharedActions.deleteTask({ task: child }))).toEqual(
+        jasmine.objectContaining({ subTaskIds: [], ...time }),
+      );
+      expect(
+        replay(TaskSharedActions.deleteTask({ task: child, hadSiblings: true })),
+      ).toEqual(
+        jasmine.objectContaining({
+          subTaskIds: [],
+          timeSpentOnDay: {},
+          timeSpent: 0,
+          timeEstimate: 0,
+        }),
+      );
+    });
+
     it('should remove task from project taskIds and backlogTaskIds', () => {
       const testState = createStateWithExistingTasks(
         ['task1', 'other-task'],
