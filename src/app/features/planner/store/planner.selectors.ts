@@ -85,18 +85,6 @@ export const selectAllTasksDueToday = createSelector(
   },
 );
 
-// eslint-disable-next-line @typescript-eslint/explicit-function-return-type
-export const selectTasksForPlannerDay = (day: string) => {
-  return createSelector(
-    selectPlannerState,
-    selectAllTasksInActiveProjects,
-    (plannerState, activeTasks) => {
-      const dayIds = new Set(plannerState.days[day] || []);
-      return activeTasks.filter((t) => dayIds.has(t.id)) as TaskCopy[];
-    },
-  );
-};
-
 export const selectPlannerDays = (
   dayDates: string[],
   taskRepeatCfgs: TaskRepeatCfg[],
