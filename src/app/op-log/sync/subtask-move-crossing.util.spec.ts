@@ -10,6 +10,8 @@ import {
 import {
   createFinalOps,
   createRowsForSubtasksMovedIntoDeletedTask,
+  findLostRows,
+  findWaitingRows,
 } from './subtask-move-crossing.util';
 
 const payload = (actionPayload: Record<string, unknown>): Operation['payload'] => ({
@@ -235,5 +237,42 @@ describe('createFinalOps (#12633)', () => {
 
   it('writes nothing for a subtask the download deleted', async () => {
     expect(await opsFor([], { r1 })).toEqual([]);
+  });
+});
+
+describe('rows that wait for upload (#12633)', () => {
+  const entry = (op: Operation, rejectedAt?: number): OperationLogEntry =>
+    ({ op, seq: 1, rejectedAt }) as OperationLogEntry;
+
+  it('finds the pending rows that bring a subtask back', async () => {
+    const [row] = await rowsFor({ nonConflicting: [deleteOp()] });
+    const { payload: rowPayload } = row as { payload: Record<string, unknown> };
+    const { recreatesEntityAfterDelete, ...plainPayload } = rowPayload;
+    expect(recreatesEntityAfterDelete).toBeTrue();
+    const mainTask = { ...rowPayload, actionPayload: { id: 'r1', title: 'r1' } };
+    const pending = [
+      moveOp(),
+      { ...row, id: 'plain', payload: plainPayload },
+      { ...row, id: 'main', payload: mainTask },
+      row,
+    ];
+    const getUnsynced = async (): Promise<OperationLogEntry[]> =>
+      pending.map((op) => entry(op));
+    expect((await findWaitingRows({ getUnsynced })).map(({ id }) => id)).toEqual([
+      row.id,
+    ]);
+  });
+
+  it('returns only those that lost in the meantime', async () => {
+    const log: Record<string, OperationLogEntry> = {
+      kept: entry(moveOp({ id: 'kept' })),
+      lost: entry(moveOp({ id: 'lost' }), 300),
+    };
+    const getOpById = async (id: string): Promise<OperationLogEntry | undefined> =>
+      log[id];
+    const rows = ['kept', 'lost', 'gone'].map((id) => moveOp({ id }));
+    expect((await findLostRows(rows, { getOpById })).map(({ id }) => id)).toEqual([
+      'lost',
+    ]);
   });
 });

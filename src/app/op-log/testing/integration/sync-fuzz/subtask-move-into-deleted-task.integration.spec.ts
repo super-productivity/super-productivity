@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { DEFAULT_TASK, Task } from '../../../../features/tasks/task.model';
 import { addSubTask, moveSubTask } from '../../../../features/tasks/store/task.actions';
 import { DEFAULT_PROJECT } from '../../../../features/project/project.const';
@@ -8,6 +9,8 @@ import {
 } from '../../../../features/time-tracking/store/time-tracking.actions';
 import { WorkContextType } from '../../../../features/work-context/work-context.model';
 import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
+import { OperationLogSyncService } from '../../../sync/operation-log-sync.service';
+import { SyncSessionValidationService } from '../../../sync/sync-session-validation.service';
 import { FuzzDevice, SyncFuzzHarness } from './sync-fuzz-harness';
 
 /**
@@ -40,6 +43,11 @@ interface Scenario {
    * mover gets it together with the delete. Use with `onlyFirst: 'mover'`.
    */
   deleterLater?: Step;
+  /**
+   * Like `deleterLater`, but the mover already has the delete then and was cut off
+   * before it could upload.
+   */
+  deleterMeanwhile?: Step;
   /** The mover's later steps run after the delete instead of before it. */
   isMoverLast?: boolean;
   /** The mover's moves; s1 from r1 to q1 if not set. */
@@ -74,6 +82,16 @@ describe('subtask moved into a concurrently deleted task (#12633)', () => {
               (t.projectId === INBOX ? '' : ` in ${t.projectId}`),
           ]),
       ),
+    );
+
+  const downloadOnly = (device: FuzzDevice): Promise<void> =>
+    harness.as(device, () =>
+      TestBed.inject(SyncSessionValidationService).withSession(async () => {
+        await TestBed.inject(OperationLogSyncService).downloadRemoteOps(device.client, {
+          isNeverSynced: false,
+          keepDecryptedPrefix: true,
+        });
+      }),
     );
 
   const addMain = (id: string): Promise<void> =>
@@ -258,16 +276,40 @@ describe('subtask moved into a concurrently deleted task (#12633)', () => {
         ['r1/s3']: 's3 open ',
       },
     },
-    {
-      name: 'the deleter tracks time on the subtask later',
-      onlyFirst: 'mover',
-      deleterLater: () => track('s1', 1000),
-      expected: {
-        ...kept,
-        r1: 'r1 open s2,s3,s1 1000ms',
-        ['r1/s1']: 's1 open  1000ms',
+    ...(['deleterLater', 'deleterMeanwhile'] as const).flatMap((when): Scenario[] => [
+      {
+        name: `the deleter tracks time on the subtask (${when})`,
+        onlyFirst: 'mover',
+        [when]: () => track('s1', 1000),
+        expected: {
+          ...kept,
+          r1: 'r1 open s2,s3,s1 1000ms',
+          ['r1/s1']: 's1 open  1000ms',
+        },
       },
-    },
+      {
+        name: `the deleter renames the subtask (${when})`,
+        onlyFirst: 'mover',
+        [when]: () => update('s1', { title: 'new' }),
+        expected: { ...kept, ['r1/s1']: 'new open ' },
+      },
+      {
+        name: `the deleter reorders the subtask (${when})`,
+        onlyFirst: 'mover',
+        [when]: () => move('s1', 'r1', 'r1'),
+        expected: { ...kept, r1: 'r1 open s1,s2,s3' },
+      },
+      {
+        name: `the deleter deletes the subtask (${when})`,
+        onlyFirst: 'mover',
+        [when]: () => deleteOne('s1'),
+        expected: {
+          r1: 'r1 open s2,s3',
+          ['r1/s2']: 's2 open ',
+          ['r1/s3']: 's3 open ',
+        },
+      },
+    ]),
     {
       name: 'the deleter plans the subtask later',
       onlyFirst: 'mover',
@@ -280,22 +322,6 @@ describe('subtask moved into a concurrently deleted task (#12633)', () => {
           }),
         ),
       expected: { ...kept, ['r1/s1']: `s1 open  due ${DAY}` },
-    },
-    {
-      name: 'the deleter reorders the subtask later',
-      onlyFirst: 'mover',
-      deleterLater: () => move('s1', 'r1', 'r1'),
-      expected: { ...kept, r1: 'r1 open s1,s2,s3' },
-    },
-    {
-      name: 'the deleter deletes the subtask later',
-      onlyFirst: 'mover',
-      deleterLater: () => deleteOne('s1'),
-      expected: {
-        r1: 'r1 open s2,s3',
-        ['r1/s2']: 's2 open ',
-        ['r1/s3']: 's3 open ',
-      },
     },
     ...(['deleterThen', 'deleterLater'] as const).map((when) => ({
       name: `the old parent changes its project (${when})`,
@@ -354,6 +380,11 @@ describe('subtask moved into a concurrently deleted task (#12633)', () => {
           for (const device of order) await harness.sync(device);
           if (round === 0 && scenario.deleterLater) {
             await onDeleter(scenario.deleterLater);
+            await harness.sync(deleter);
+          }
+          if (round === 0 && scenario.deleterMeanwhile) {
+            await downloadOnly(mover);
+            await onDeleter(scenario.deleterMeanwhile);
             await harness.sync(deleter);
           }
         }

@@ -5,6 +5,7 @@ import {
   ActionType,
   ConflictResult,
   extractActionPayload,
+  isLwwUpdatePayload,
   Operation,
   OpType,
 } from '../core/operation.types';
@@ -187,6 +188,33 @@ export const createRowsForSubtasksMovedIntoDeletedTask = async (
     );
   }
   return rows;
+};
+
+/** Rows that bring a subtask back and were written by an earlier download, but not uploaded. */
+export const findWaitingRows = async (
+  store: Pick<OperationLogStoreService, 'getUnsynced'>,
+): Promise<Operation[]> =>
+  (await store.getUnsynced())
+    .map(({ op }) => op)
+    .filter(
+      ({ entityType, payload }) =>
+        entityType === 'TASK' &&
+        isLwwUpdatePayload(payload) &&
+        payload.recreatesEntityAfterDelete === true &&
+        !!(extractActionPayload(payload) as Partial<Task>).parentId,
+    );
+
+/**
+ * The waiting rows that lost to an edit in this download. The device that made
+ * the edit never saw the subtask go, so nothing else would tell a new device to
+ * bring it back.
+ */
+export const findLostRows = async (
+  waitingRows: readonly Operation[],
+  store: Pick<OperationLogStoreService, 'getOpById'>,
+): Promise<Operation[]> => {
+  const entries = await Promise.all(waitingRows.map(({ id }) => store.getOpById(id)));
+  return entries.flatMap((entry) => (entry?.rejectedAt ? [entry.op] : []));
 };
 
 /**

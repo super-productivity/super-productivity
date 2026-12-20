@@ -50,6 +50,8 @@ import {
 import {
   createFinalOps,
   createRowsForSubtasksMovedIntoDeletedTask,
+  findLostRows,
+  findWaitingRows,
 } from './subtask-move-crossing.util';
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
 import { reclassifyDominatedTaskPatches } from './time-preserving-task-snapshot.util';
@@ -495,6 +497,7 @@ export class RemoteOpsProcessingService {
         retainedOpsByEntity,
       );
       const { nonConflicting, conflicts } = conflictResult;
+      const waitingRows = await findWaitingRows(this.opLogStore);
       const putBackRows = await this._putBackMovedSubtasks(conflictResult, clientId);
 
       // ─────────────────────────────────────────────────────────────────────────
@@ -554,7 +557,10 @@ export class RemoteOpsProcessingService {
       }
 
       localWinOpsCreated += await this._reissueDayPlans(crossedDayPlans);
-      localWinOpsCreated += await this._replacePutBackRows(putBackRows, validOps);
+      localWinOpsCreated += await this._replacePutBackRows(
+        [...putBackRows, ...(await findLostRows(waitingRows, this.opLogStore))],
+        validOps,
+      );
 
       // #10377: a pending reorder that crossed a competing order or a delete
       // applied above is reissued now, before it can upload stale.
