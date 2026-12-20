@@ -1,10 +1,13 @@
 /**
- * The optional scheduling, deadline and estimate fields of `create_task`,
- * validated with the same
- * rules and messages as the hosted capture tool
- * (packages/super-sync-server/src/capture/create-task.tool.ts), which the main
- * process cannot import.
+ * The optional scheduling, deadline and estimate fields of `create_task`
+ * are validated with the same rules and messages as the hosted capture
+ * tool (packages/super-sync-server/src/capture/create-task.tool.ts), which
+ * the main process cannot import. The `subtasks` field follows the shape of
+ * the hosted capture proposal (#12007) with the same limits as the other
+ * capture fields.
  */
+
+import { MAX_NOTES_CHARS, MAX_TITLE_CHARS, byteLength } from './mcp-tool-kit';
 
 export const DUE_DATE_PATTERN = '^\\d{4}-\\d{2}-\\d{2}$';
 export const DUE_TIME_PATTERN = '^([01]\\d|2[0-3]):[0-5]\\d$';
@@ -30,6 +33,77 @@ interface CaptureScheduleArgs {
   deadlineTime?: string;
   estimateMinutes?: number;
 }
+
+/** Matches the hosted capture proposal (#12007): up to 20 direct children. */
+export const SUBTASKS_MAX = 20;
+
+/**
+ * A budget for the serialized `subtasks` array. 20 × 8 KiB notes would far
+ * exceed the MCP HTTP layer's request cap, and the transport 413s with no
+ * field-level error; this keeps a capture the validator accepts small enough
+ * to actually arrive.
+ */
+export const SUBTASKS_MAX_BYTES = 16 * 1024;
+
+export interface CaptureSubtaskArgs {
+  title: string;
+  notes?: string;
+  estimateMinutes?: number;
+}
+
+const SUBTASK_KEYS = ['title', 'notes', 'estimateMinutes'];
+
+/**
+ * The optional `subtasks` of `create_task`: direct children created together
+ * with the parent, never nested further. Each is a non-empty title with
+ * optional notes and estimate, like the hosted capture proposal (#12007).
+ */
+export const validateCaptureSubtasks = (
+  value: unknown,
+): CaptureSubtaskArgs[] | undefined | string => {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length === 0) {
+    return 'subtasks must be a non-empty list of objects, or omitted';
+  }
+  if (value.length > SUBTASKS_MAX) {
+    return `subtasks must hold at most ${SUBTASKS_MAX} entries`;
+  }
+  const subtasks: CaptureSubtaskArgs[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const entry = value[i];
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      return `subtasks[${i}] must be an object`;
+    }
+    const record = entry as Record<string, unknown>;
+    const unknownKey = Object.keys(record).find((key) => !SUBTASK_KEYS.includes(key));
+    if (unknownKey !== undefined) {
+      return `Unknown argument: subtasks[${i}].${unknownKey}`;
+    }
+    const { title, notes, estimateMinutes } = record;
+    if (typeof title !== 'string' || !title.trim() || title.length > MAX_TITLE_CHARS) {
+      return `subtasks[${i}].title must be a non-empty string of at most ${MAX_TITLE_CHARS} characters`;
+    }
+    if (
+      notes !== undefined &&
+      (typeof notes !== 'string' || notes.length > MAX_NOTES_CHARS)
+    ) {
+      return `subtasks[${i}].notes must be a string of at most ${MAX_NOTES_CHARS} characters`;
+    }
+    const estimate = validateEstimate(estimateMinutes);
+    if (typeof estimate === 'string') {
+      return `subtasks[${i}].${estimate}`;
+    }
+    subtasks.push({
+      title,
+      ...(notes !== undefined ? { notes } : {}),
+      ...(estimate !== undefined ? { estimateMinutes: estimate } : {}),
+    });
+  }
+  if (byteLength(subtasks) > SUBTASKS_MAX_BYTES) {
+    return `subtasks are too large; keep their combined titles and notes under ${SUBTASKS_MAX_BYTES} characters`;
+  }
+  return subtasks;
+};
 
 const DUE_DATE_RE = new RegExp(DUE_DATE_PATTERN);
 const DUE_TIME_RE = new RegExp(DUE_TIME_PATTERN);

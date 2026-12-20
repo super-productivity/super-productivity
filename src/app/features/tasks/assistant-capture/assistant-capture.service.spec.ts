@@ -16,6 +16,7 @@ import { GlobalConfigService } from '../../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
 import { DateService } from '../../../core/date/date.service';
 import { addTaskRepeatCfgToTask } from '../../task-repeat-cfg/store/task-repeat-cfg.actions';
+import { addSubTask } from '../store/task.actions';
 import { selectAllTagIds } from '../../tag/store/tag.reducer';
 
 describe('AssistantCaptureService', () => {
@@ -291,6 +292,56 @@ describe('AssistantCaptureService', () => {
     expect(action.startTime).toBe('07:05');
     expect(action.remindAt).toBe(DEFAULT_GLOBAL_CONFIG.reminder.defaultTaskRemindOption);
   });
+
+  it('creates subtasks with the task, literally and with their own estimates', async () => {
+    // The parent is the first createNewTaskWithDefaults call; the children
+    // follow in order and get their additional fields merged in.
+    let n = 0;
+    taskService.createNewTaskWithDefaults.and.callFake(
+      ({ title, additional }) =>
+        (n++ === 0
+          ? { ...DEFAULT_TASK, id: 'new-task', title }
+          : { ...DEFAULT_TASK, ...additional, id: `sub-${n - 1}`, title }) as Task,
+    );
+    config.cfg = () => ({
+      ...DEFAULT_GLOBAL_CONFIG,
+      timeTracking: {
+        ...DEFAULT_GLOBAL_CONFIG.timeTracking,
+        defaultEstimateSubTasks: 900000,
+      },
+    });
+
+    const result = await service.capture({
+      title: 'x',
+      subtasks: [
+        { title: 'Step #one', estimateMinutes: 30 },
+        { title: 'Step two', notes: 'as captured' },
+      ],
+    });
+
+    expect(result).toEqual({ status: 'created', id: 'new-task' });
+    // Titles are trimmed but never parsed for short syntax, like the parent's.
+    expect(taskService.createNewTaskWithDefaults).toHaveBeenCalledTimes(3);
+    expect(dispatchSpy).toHaveBeenCalledTimes(3);
+    const add = dispatchSpy.calls.argsFor(0)[0];
+    expect(add.type).toBe(TaskSharedActions.addTask.type);
+    expect(dispatchSpy.calls.argsFor(1)[0].type).toBe(addSubTask.type);
+    expect(dispatchSpy.calls.argsFor(2)[0].type).toBe(addSubTask.type);
+    const [first, second] = [
+      dispatchSpy.calls.argsFor(1)[0],
+      dispatchSpy.calls.argsFor(2)[0],
+    ];
+    expect(first.parentId).toBe('new-task');
+    expect(first.isIgnoreShortSyntax).toBe(true);
+    expect(first.task.title).toBe('Step #one');
+    // The given estimate and the subtask default both go into the creation op,
+    // like the parent's estimate, so no second back-fill op is dispatched.
+    expect(first.task.timeEstimate).toBe(1800000);
+    expect(second.task.title).toBe('Step two');
+    expect(second.task.notes).toBe('as captured');
+    expect(second.task.timeEstimate).toBe(900000);
+    expect(writeFlush.flushPendingWrites).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('parseAssistantCaptureInput', () => {
@@ -358,6 +409,50 @@ describe('parseAssistantCaptureInput', () => {
         .withContext(JSON.stringify(tagIds))
         .toBeUndefined();
     }
+  });
+
+  it('accepts subtasks and trims their titles', () => {
+    expect(
+      parseAssistantCaptureInput({
+        title: 'a',
+        subtasks: [{ title: '  s  ' }, { title: 't', notes: 'n', estimateMinutes: 5 }],
+      }),
+    ).toEqual({
+      title: 'a',
+      subtasks: [{ title: 's' }, { title: 't', notes: 'n', estimateMinutes: 5 }],
+    });
+  });
+
+  it('rejects malformed subtasks instead of dropping them', () => {
+    for (const subtasks of [
+      'x',
+      [],
+      Array.from({ length: 21 }, () => ({ title: 's' })),
+      [{ title: 'a', dueDay: '2026-11-02' }],
+      [{ notes: 'no title' }],
+      [{ title: 'a', notes: 1 }],
+      [{ title: 'a', estimateMinutes: 0 }],
+      ['a'],
+      // Within every per-entry cap, but over the combined budget.
+      [
+        { title: 'a', notes: 'x'.repeat(8192) },
+        { title: 'b', notes: 'y'.repeat(8192) },
+      ],
+    ]) {
+      expect(parseAssistantCaptureInput({ title: 'a', subtasks }))
+        .withContext(JSON.stringify(subtasks).slice(0, 60))
+        .toBeUndefined();
+    }
+  });
+
+  it('rejects subtasks combined with repeat, like a deadline', () => {
+    expect(
+      parseAssistantCaptureInput({
+        title: 'a',
+        subtasks: [{ title: 's' }],
+        repeat: { cycle: 'daily' },
+      }),
+    ).toBeUndefined();
   });
 
   it('rejects invalid scheduling fields instead of dropping them', () => {

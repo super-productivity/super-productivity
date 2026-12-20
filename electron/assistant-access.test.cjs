@@ -530,6 +530,85 @@ test('create_task rejects invalid deadlines and estimates before forwarding', as
   }
 });
 
+test('create_task forwards subtasks with the capture', async () => {
+  const { forward, calls } = fakeForward({
+    '/assistant/capture': () => ({
+      status: 200,
+      body: { ok: true, data: { status: 'created', id: 'new1' } },
+    }),
+  });
+  const args = {
+    title: 'Ship the release',
+    subtasks: [
+      { title: 'Update the changelog', notes: 'keep it short' },
+      { title: 'Tag the build', estimateMinutes: 30 },
+    ],
+  };
+  const result = await tools.runTool(
+    'create_task',
+    args,
+    () => ['tasks:capture'],
+    forward,
+  );
+  assert.equal(result.isError, undefined);
+  assert.deepEqual(result.structuredContent, { id: 'new1', status: 'created' });
+  assert.deepEqual(calls[0].body, args);
+});
+
+test('create_task rejects invalid subtasks before forwarding', async () => {
+  const cases = [
+    [{ subtasks: 'x' }, 'subtasks must be a non-empty list of objects, or omitted'],
+    [{ subtasks: [] }, 'subtasks must be a non-empty list of objects, or omitted'],
+    [
+      { subtasks: Array.from({ length: 21 }, () => ({ title: 's' })) },
+      'subtasks must hold at most 20 entries',
+    ],
+    [{ subtasks: [{ title: 'a' }, 'b'] }, 'subtasks[1] must be an object'],
+    [
+      { subtasks: [{ title: 'a', dueDate: '2026-11-02' }] },
+      'Unknown argument: subtasks[0].dueDate',
+    ],
+    [
+      { subtasks: [{ notes: 'no title' }] },
+      'subtasks[0].title must be a non-empty string of at most 500 characters',
+    ],
+    [
+      { subtasks: [{ title: 'a', notes: 'x'.repeat(8193) }] },
+      'subtasks[0].notes must be a string of at most 8192 characters',
+    ],
+    [
+      { subtasks: [{ title: 'a', estimateMinutes: 0 }] },
+      'subtasks[0].estimateMinutes must be a whole number from 1 to 10080',
+    ],
+    // Each note is within its own cap, but the serialized array is too large
+    // for the MCP HTTP layer to accept.
+    [
+      {
+        subtasks: Array.from({ length: 20 }, () => ({
+          title: 's',
+          notes: 'x'.repeat(900),
+        })),
+      },
+      'subtasks are too large; keep their combined titles and notes under 16384 characters',
+    ],
+    [
+      { subtasks: [{ title: 'a' }], repeat: { cycle: 'daily' } },
+      'subtasks cannot be combined with repeat',
+    ],
+  ];
+  for (const [extra, message] of cases) {
+    const { forward, calls } = fakeForward();
+    const result = await tools.runTool(
+      'create_task',
+      { title: 'x', ...extra },
+      () => ['tasks:capture'],
+      forward,
+    );
+    assert.equal(result.content[0].text, `INVALID_ARGUMENTS: ${message}`, message);
+    assert.equal(calls.length, 0);
+  }
+});
+
 test('create_task forwards tagIds', async () => {
   const { forward, calls } = fakeForward({
     '/assistant/capture': () => ({

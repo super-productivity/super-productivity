@@ -12,7 +12,9 @@ import {
   REPEAT_CYCLES,
   REPEAT_EVERY_MAX,
   REPEAT_WEEKDAYS,
+  SUBTASKS_MAX,
   validateCaptureSchedule,
+  validateCaptureSubtasks,
 } from './capture-args';
 import {
   DEFAULT_LIST_LIMIT,
@@ -361,7 +363,10 @@ const createTask: ToolSpec = {
       'Pass tagIds (ids from list_tags) to add existing tags. ' +
       'Pass dueDate (and optionally dueTime) to schedule the task, and repeat to make it recurring. ' +
       'Pass deadlineDate (and optionally deadlineTime) when the work is due, and estimateMinutes ' +
-      'for how long it takes. Retrying after an error can create a duplicate.',
+      'for how long it takes. Pass subtasks to create up to ' +
+      `${SUBTASKS_MAX} direct children together with the task, each a title with optional ` +
+      'notes and estimateMinutes. ' +
+      'Retrying after an error can create a duplicate.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -438,6 +443,31 @@ const createTask: ToolSpec = {
           minimum: 1,
           maximum: ESTIMATE_MINUTES_MAX,
         },
+        subtasks: {
+          type: 'array',
+          description:
+            `Optional direct children of the new task, created with it: up to ${SUBTASKS_MAX}, ` +
+            'each an object with a title, and optional notes and estimateMinutes. They land ' +
+            'in the Inbox with the task, cannot be nested further, and cannot be combined ' +
+            'with repeat. Their combined titles and notes must stay small (16 KiB).',
+          minItems: 1,
+          maxItems: SUBTASKS_MAX,
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string', minLength: 1, maxLength: MAX_TITLE_CHARS },
+              notes: { type: 'string', maxLength: MAX_NOTES_CHARS },
+              estimateMinutes: {
+                type: 'integer',
+                description: `Optional estimate for this subtask in whole minutes, 1 to ${ESTIMATE_MINUTES_MAX}.`,
+                minimum: 1,
+                maximum: ESTIMATE_MINUTES_MAX,
+              },
+            },
+            required: ['title'],
+            additionalProperties: false,
+          },
+        },
       },
       required: ['title'],
       additionalProperties: false,
@@ -454,6 +484,7 @@ const createTask: ToolSpec = {
       'deadlineDate',
       'deadlineTime',
       'estimateMinutes',
+      'subtasks',
     ]);
     if (unknownArg) {
       return invalid(unknownArg);
@@ -482,6 +513,16 @@ const createTask: ToolSpec = {
     if (typeof schedule === 'string') {
       return invalid(schedule);
     }
+    const subtasks = validateCaptureSubtasks(args.subtasks);
+    if (typeof subtasks === 'string') {
+      return invalid(subtasks);
+    }
+    // A repeat config snapshots the task's subtasks when it is created, so
+    // captured subtasks would silently vanish from later occurrences; reject
+    // the combination like deadlineDate, which later occurrences cannot keep.
+    if (subtasks?.length && schedule.repeat) {
+      return invalid('subtasks cannot be combined with repeat');
+    }
 
     let reply: RendererReply;
     try {
@@ -493,6 +534,7 @@ const createTask: ToolSpec = {
           ...(notes ? { notes } : {}),
           ...(tagIds?.length ? { tagIds } : {}),
           ...schedule,
+          ...(subtasks?.length ? { subtasks } : {}),
         },
         source: 'mcp',
         timeoutMs: ASSISTANT_CAPTURE_TIMEOUT_MS,

@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { TaskService } from '../task.service';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
+import { addSubTask } from '../store/task.actions';
 import { WorkContextType } from '../../work-context/work-context.model';
 import { INBOX_PROJECT } from '../../project/project.const';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
@@ -35,11 +36,23 @@ import { TODAY_TAG } from '../../tag/tag.const';
 
 export const MAX_CAPTURE_TITLE_LENGTH = 500;
 export const MAX_CAPTURE_NOTES_LENGTH = 8 * 1024;
+/** Matches the hosted capture proposal (#12007): up to 20 direct children. */
+export const MAX_CAPTURE_SUBTASKS = 20;
+/** A char mirror of the main process' serialized-subtasks byte budget. */
+export const MAX_CAPTURE_SUBTASKS_CHARS = 16 * 1024;
+
+export interface CaptureSubtaskInput {
+  title: string;
+  notes?: string;
+  /** Whole minutes; replaces the subtask default estimate. */
+  estimateMinutes?: number;
+}
 
 export interface AssistantCaptureInput extends CaptureDue, CaptureDeadline {
   title: string;
   notes?: string;
   tagIds?: string[];
+  subtasks?: CaptureSubtaskInput[];
   repeat?: CaptureRepeat;
   /** Whole minutes; replaces the default estimate. */
   estimateMinutes?: number;
@@ -49,6 +62,7 @@ const INPUT_KEYS = [
   'title',
   'notes',
   'tagIds',
+  'subtasks',
   'dueDate',
   'dueTime',
   'repeat',
@@ -56,6 +70,8 @@ const INPUT_KEYS = [
   'deadlineTime',
   'estimateMinutes',
 ];
+
+const SUBTASK_KEYS = ['title', 'notes', 'estimateMinutes'];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -69,7 +85,60 @@ const parseTagIds = (value: unknown): string[] | undefined =>
     : undefined;
 
 /**
- * Accepts exactly `{title, notes?, tagIds?, dueDate?, dueTime?, repeat?, deadlineDate?,
+ * The subtasks the main process already validated, re-checked like every
+ * other field: up to {@link MAX_CAPTURE_SUBTASKS} direct children, each a
+ * non-empty title with optional notes and estimate.
+ */
+const parseSubtasks = (value: unknown): CaptureSubtaskInput[] | undefined => {
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    value.length > MAX_CAPTURE_SUBTASKS
+  ) {
+    return undefined;
+  }
+  const subtasks: CaptureSubtaskInput[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry) || Object.keys(entry).some((k) => !SUBTASK_KEYS.includes(k))) {
+      return undefined;
+    }
+    const { title, notes, estimateMinutes } = entry;
+    if (
+      typeof title !== 'string' ||
+      !title.trim() ||
+      title.length > MAX_CAPTURE_TITLE_LENGTH
+    ) {
+      return undefined;
+    }
+    if (
+      notes !== undefined &&
+      (typeof notes !== 'string' || notes.length > MAX_CAPTURE_NOTES_LENGTH)
+    ) {
+      return undefined;
+    }
+    const estimate = parseEstimateMinutes(estimateMinutes);
+    if (estimateMinutes !== undefined && !estimate) {
+      return undefined;
+    }
+    subtasks.push({
+      title: title.trim(),
+      ...(notes ? { notes } : {}),
+      ...(estimate ? { estimateMinutes: estimate } : {}),
+    });
+  }
+  // A char mirror of the main process' serialized budget, so what passes
+  // there always passes here too.
+  if (
+    subtasks.reduce((sum, sub) => sum + sub.title.length + (sub.notes?.length ?? 0), 0) >
+    MAX_CAPTURE_SUBTASKS_CHARS
+  ) {
+    return undefined;
+  }
+  return subtasks;
+};
+
+/**
+ * Accepts exactly `{title, notes?, tagIds?, subtasks?, dueDate?, dueTime?, repeat?, deadlineDate?,
  * deadlineTime?, estimateMinutes?}` within the limits the main process enforces. Unlike the hosted import, an invalid
  * scheduling field rejects the whole request: the caller is still there to
  * fix it. The main process is the strict gate; `parseCaptureRepeat` here still
@@ -96,6 +165,7 @@ export const parseAssistantCaptureInput = (
     return undefined;
   }
   const tagIds = parseTagIds(body.tagIds);
+  const subtasks = parseSubtasks(body.subtasks);
   const dueDay = parseDueDay(dueDate);
   const time = parseDueTime(dueTime);
   const repeat = parseCaptureRepeat(body.repeat);
@@ -105,6 +175,7 @@ export const parseAssistantCaptureInput = (
   const estimate = parseEstimateMinutes(estimateMinutes);
   if (
     (body.tagIds !== undefined && !tagIds) ||
+    (body.subtasks !== undefined && !subtasks) ||
     (dueDate !== undefined && !dueDay) ||
     (dueTime !== undefined && (!dueDay || !time)) ||
     (body.repeat !== undefined && !repeat) ||
@@ -112,6 +183,9 @@ export const parseAssistantCaptureInput = (
     (deadlineTime !== undefined && (!deadlineDay || !deadlineClock)) ||
     // A repeat config has no deadline, so later occurrences could not keep it.
     (deadlineDay && repeat) ||
+    // A repeat config snapshots the subtasks when it is created, so later
+    // occurrences would silently lose them; reject like deadlineDay above.
+    (subtasks?.length && repeat) ||
     (estimateMinutes !== undefined && !estimate)
   ) {
     return undefined;
@@ -120,6 +194,7 @@ export const parseAssistantCaptureInput = (
     title: title.trim(),
     ...(notes ? { notes } : {}),
     ...(tagIds?.length ? { tagIds } : {}),
+    ...(subtasks?.length ? { subtasks } : {}),
     ...(dueDay ? { dueDay } : {}),
     ...(time ? { dueTime: time } : {}),
     ...(repeat ? { repeat } : {}),
@@ -137,8 +212,9 @@ export const parseAssistantCaptureInput = (
  * no tag from a tag view, no Today date, no default project; only the tags the
  * caller names — and its title is
  * never parsed for short syntax, because it is untrusted input. One user intent
- * is one `addTask` op; a recurring capture adds the add-task bar's
- * `addTaskRepeatCfgToTask`, as the hosted capture import does.
+ * is one `addTask` op, plus one `addSubTask` op per requested subtask, all
+ * flushed before "created" is claimed; a recurring capture adds the add-task
+ * bar's `addTaskRepeatCfgToTask`, as the hosted capture import does.
  *
  * "created" is only claimed after the write was flushed and no persist failure
  * appeared meanwhile. The persist-failure flag is global and sticky, so a
@@ -213,6 +289,30 @@ export class AssistantCaptureService {
         })
       : undefined;
 
+    // Subtasks are built here too, like the repeat config: all tasks exist
+    // before the first dispatch, so a throw cannot leave half a capture
+    // behind a definite-failure reply. Each estimate goes into the creation
+    // op, like the parent's, so the internal effect does not back-fill it
+    // with a second persistent updateTask; without an explicit estimate the
+    // subtask default applies, as for one added by hand.
+    const defaultSubEstimate =
+      this._globalConfig.cfg()?.timeTracking.defaultEstimateSubTasks || 0;
+    const subTasks = (input.subtasks ?? []).map((sub) =>
+      this._taskService.createNewTaskWithDefaults({
+        title: sub.title,
+        additional: {
+          ...(sub.notes ? { notes: sub.notes } : {}),
+          ...(sub.estimateMinutes
+            ? { timeEstimate: sub.estimateMinutes * 60000 }
+            : defaultSubEstimate > 0
+              ? { timeEstimate: defaultSubEstimate }
+              : {}),
+        },
+        workContextType: WorkContextType.PROJECT,
+        workContextId: INBOX_PROJECT.id,
+      }),
+    );
+
     TaskLog.log('assistantCapture', { taskId: task.id });
 
     this._store.dispatch(
@@ -242,6 +342,13 @@ export class AssistantCaptureService {
           startTime: repeatCfg.startTime,
           remindAt: repeatCfg.remindAt,
         }),
+      );
+    }
+    for (const subTask of subTasks) {
+      // Literal titles like the parent's: short syntax never runs on
+      // captured text. One addSubTask op per child, as when added by hand.
+      this._store.dispatch(
+        addSubTask({ task: subTask, parentId: task.id, isIgnoreShortSyntax: true }),
       );
     }
 
