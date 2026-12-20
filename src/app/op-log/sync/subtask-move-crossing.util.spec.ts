@@ -7,7 +7,10 @@ import {
   OperationLogEntry,
   OpType,
 } from '../core/operation.types';
-import { createRowsForSubtasksMovedIntoDeletedTask } from './subtask-move-crossing.util';
+import {
+  createFinalOps,
+  createRowsForSubtasksMovedIntoDeletedTask,
+} from './subtask-move-crossing.util';
 
 const payload = (actionPayload: Record<string, unknown>): Operation['payload'] => ({
   actionPayload,
@@ -43,7 +46,8 @@ const deleteOp = (over: Partial<Operation> = {}): Operation => ({
   ...over,
 });
 
-const oldBulkDelete = (over: Partial<Operation> = {}): Operation =>
+/** A bulk delete as uploaded: without the data of the deleted tasks. */
+const bulkDelete = (over: Partial<Operation> = {}): Operation =>
   deleteOp({
     actionType: ActionType.TASK_SHARED_DELETE_MULTIPLE,
     entityIds: ['q1'],
@@ -99,6 +103,34 @@ describe('createRowsForSubtasksMovedIntoDeletedTask (#12633)', () => {
     expect(extractActionPayload(rows[0].payload)['parentId']).toBe('r1');
   });
 
+  it('goes back past a task that is deleted as well', async () => {
+    const first = moveOp({
+      payload: payload({ taskId: 's1', srcTaskId: 'r1', targetTaskId: 'x1' }),
+      vectorClock: { clientA: 4 },
+    });
+    const second = moveOp({
+      payload: payload({ taskId: 's1', srcTaskId: 'x1', targetTaskId: 'q1' }),
+    });
+    const rows = await rowsFor(
+      { nonConflicting: [deleteOp(), deleteOp({ id: 'delete2', entityId: 'x1' })] },
+      { ops: [first, second], tasks: { ...TASKS, x1: { id: 'x1', subTaskIds: [] } } },
+    );
+    expect(extractActionPayload(rows[0].payload)['parentId']).toBe('r1');
+  });
+
+  it('ignores a later reorder inside the new parent', async () => {
+    const reorder = moveOp({
+      payload: payload({ taskId: 's1', srcTaskId: 'q1', targetTaskId: 'q1' }),
+      vectorClock: { clientA: 6 },
+      timestamp: 150,
+    });
+    const rows = await rowsFor(
+      { nonConflicting: [deleteOp()] },
+      { ops: [moveOp(), reorder] },
+    );
+    expect(extractActionPayload(rows[0].payload)['parentId']).toBe('r1');
+  });
+
   it('sees a delete that was written again with a clock covering the move', async () => {
     const rewritten = deleteOp({ vectorClock: { clientA: 6, clientB: 2 } });
     expect((await rowsFor({ nonConflicting: [rewritten] })).length).toBe(1);
@@ -118,16 +150,12 @@ describe('createRowsForSubtasksMovedIntoDeletedTask (#12633)', () => {
     const single = deleteOp({
       payload: payload({ task: { id: 'q1', subTaskIds: ['y1', 's1'] } }),
     });
-    const bulk = oldBulkDelete({
-      payload: payload({ taskIds: ['q1'], tasks: [{ id: 'q1' }, { id: 's1' }] }),
-    });
     expect(await rowsFor({ nonConflicting: [single] })).toEqual([]);
-    expect(await rowsFor({ nonConflicting: [bulk] })).toEqual([]);
   });
 
-  it('goes by the clock alone for a bulk delete without task data', async () => {
-    const knowing = oldBulkDelete({ vectorClock: { clientA: 5, clientB: 1 } });
-    expect((await rowsFor({ nonConflicting: [oldBulkDelete()] })).length).toBe(1);
+  it('goes by the clock alone for a bulk delete', async () => {
+    const knowing = bulkDelete({ vectorClock: { clientA: 5, clientB: 1 } });
+    expect((await rowsFor({ nonConflicting: [bulkDelete()] })).length).toBe(1);
     expect(await rowsFor({ nonConflicting: [knowing] })).toEqual([]);
   });
 
@@ -142,11 +170,70 @@ describe('createRowsForSubtasksMovedIntoDeletedTask (#12633)', () => {
     ];
     expect(await rowsFor({ conflicts: conflict(300) })).toEqual([]);
     expect((await rowsFor({ conflicts: conflict(150) })).length).toBe(1);
+    // The client id decides a tie, and the delete may win it.
+    expect((await rowsFor({ conflicts: conflict(200) })).length).toBe(1);
   });
 
-  it('writes nothing for a move of another device or if the old parent is gone', async () => {
+  it('writes nothing for a move of another device or if the old parent cannot take it', async () => {
     const remote = { nonConflicting: [deleteOp()] };
     expect(await rowsFor(remote, { ops: [moveOp({ clientId: 'clientC' })] })).toEqual([]);
     expect(await rowsFor(remote, { tasks: { ...TASKS, r1: undefined } })).toEqual([]);
+    const r1 = { ...TASKS['r1'], parentId: 'x1' };
+    expect(await rowsFor(remote, { tasks: { ...TASKS, r1 } })).toEqual([]);
+  });
+});
+
+describe('createFinalOps (#12633)', () => {
+  const edit = (entityId: string, timestamp: number): Operation =>
+    moveOp({ actionType: ActionType.TASK_SHARED_UPDATE, entityId, timestamp });
+
+  const r1 = { id: 'r1', projectId: 'p1', subTaskIds: ['s2', 's1'] };
+  const live = { ...TASKS['s1'], title: 'new', parentId: 'r1', projectId: 'p1' };
+  const opsFor = (
+    remoteOps: Operation[],
+    tasks: Record<string, Partial<Task>> = { r1, s1: live },
+  ): Promise<Operation[]> =>
+    createFinalOps([moveOp()], remoteOps, async (id) => tasks[id]);
+
+  it('writes the live subtask and then its place among its siblings', async () => {
+    const [row, place] = await opsFor([]);
+    expect(extractActionPayload(row.payload)).toEqual(
+      jasmine.objectContaining({ title: 'new', parentId: 'r1', projectId: 'p1' }),
+    );
+    // Without it, a device that replays move and delete would not recreate s1.
+    expect(row.payload).toEqual(
+      jasmine.objectContaining({ recreatesEntityAfterDelete: true }),
+    );
+    expect([place.actionType, place.opType, place.entityId]).toEqual([
+      ActionType.TASK_MOVE_SUB,
+      OpType.Move,
+      's1',
+    ]);
+    expect(extractActionPayload(place.payload)).toEqual({
+      taskId: 's1',
+      srcTaskId: 'r1',
+      targetTaskId: 'r1',
+      afterTaskId: 's2',
+    });
+    expect(place.id).not.toBe(row.id);
+  });
+
+  it('puts a subtask without earlier siblings first', async () => {
+    const [, place] = await opsFor([], { r1: { ...r1, subTaskIds: ['s1'] }, s1: live });
+    expect(extractActionPayload(place.payload)['afterTaskId']).toBeNull();
+  });
+
+  it('dates both like the newest edit of the subtask they contain', async () => {
+    const times = async (remoteOps: Operation[]): Promise<number[]> =>
+      (await opsFor(remoteOps)).map(({ timestamp }) => timestamp);
+    expect(await times([edit('s1', 300), edit('s1', 250), edit('s2', 400)])).toEqual([
+      300, 300,
+    ]);
+    // The move itself is from 100.
+    expect(await times([edit('s1', 50)])).toEqual([100, 100]);
+  });
+
+  it('writes nothing for a subtask the download deleted', async () => {
+    expect(await opsFor([], { r1 })).toEqual([]);
   });
 });

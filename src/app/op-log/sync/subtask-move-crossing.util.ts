@@ -1,3 +1,4 @@
+import { uuidv7 } from '../../util/uuid-v7';
 import { compareVectorClocks, VectorClockComparison } from '../../core/util/vector-clock';
 import type { Task } from '../../features/tasks/task.model';
 import {
@@ -5,6 +6,7 @@ import {
   ConflictResult,
   extractActionPayload,
   Operation,
+  OpType,
 } from '../core/operation.types';
 import type { OperationLogStoreService } from '../persistence/operation-log-store.service';
 import { isTaskDeleteOp } from '../apply/bulk-archive-filter.util';
@@ -13,9 +15,10 @@ import { markLwwDeleteRecreation } from './conflict-resolution.util';
 import { createLWWUpdateOp } from './lww-update-op.util';
 
 type GetTask = (taskId: string) => Promise<unknown>;
-type Crossing = { taskId: string; parentId: string; deleteOp: Operation };
+type DeletedTask = { parentId: string; deleteOp: Operation };
+type Crossing = DeletedTask & { taskId: string };
 type MovePayload = { srcTaskId: string; targetTaskId: string };
-type DeletePayload = { task?: Task; tasks?: Task[] };
+type DeletePayload = { task?: Task };
 
 const isConcurrent = (a: Operation, b: Operation): boolean =>
   compareVectorClocks(a.vectorClock, b.vectorClock) === VectorClockComparison.CONCURRENT;
@@ -23,43 +26,47 @@ const isConcurrent = (a: Operation, b: Operation): boolean =>
 const isBefore = (a: Operation, b: Operation): boolean =>
   compareVectorClocks(a.vectorClock, b.vectorClock) === VectorClockComparison.LESS_THAN;
 
-/** Task deletes that will apply: no local edit of the same task is newer. */
-const getEffectiveDeletes = ({
-  nonConflicting,
-  conflicts,
-}: ConflictResult): Operation[] => [
-  ...nonConflicting.filter(isTaskDeleteOp),
-  ...conflicts.flatMap(({ localOps, remoteOps }) =>
-    remoteOps.filter(
-      (op) =>
-        isTaskDeleteOp(op) && localOps.every((local) => local.timestamp < op.timestamp),
-    ),
-  ),
-];
+const newest = (ops: readonly Operation[]): number =>
+  Math.max(...ops.map(({ timestamp }) => timestamp));
+
+/**
+ * The tasks that remote deletes may remove here: all but those a newer local
+ * edit keeps, which is decided per task, not per bulk delete. The client id
+ * decides a tie; a row too many only moves the subtask back.
+ */
+const findDeletedTasks = (
+  remoteOps: readonly Operation[],
+  conflicts: ConflictResult['conflicts'],
+): DeletedTask[] => {
+  const kept = new Set(
+    conflicts
+      .filter(({ localOps, remoteOps: ops }) => newest(localOps) > newest(ops))
+      .map(({ entityId }) => entityId),
+  );
+  return remoteOps.filter(isTaskDeleteOp).flatMap((deleteOp) =>
+    getOpEntityIds(deleteOp)
+      .filter((id) => !kept.has(id))
+      .map((parentId) => ({ parentId, deleteOp })),
+  );
+};
 
 /** The deleted tasks and the subtasks the deleting device knew them to have. */
 const getNamedTaskIds = (deleteOp: Operation): Set<string> => {
-  const { task, tasks } = extractActionPayload(deleteOp.payload) as DeletePayload;
-  return new Set([
-    ...getOpEntityIds(deleteOp),
-    ...(task?.subTaskIds ?? []),
-    ...(tasks ?? []).map(({ id }) => id),
-  ]);
+  const { task } = extractActionPayload(deleteOp.payload) as DeletePayload;
+  return new Set([...getOpEntityIds(deleteOp), ...(task?.subTaskIds ?? [])]);
 };
 
 /** Subtasks the delete takes along here although the deleting device named none of them. */
 const findUnnamedSubtasks = async (
-  deletes: readonly Operation[],
+  deletedTasks: readonly DeletedTask[],
   getTask: GetTask,
 ): Promise<Crossing[]> => {
   const found: Crossing[] = [];
-  for (const deleteOp of deletes) {
+  for (const { parentId, deleteOp } of deletedTasks) {
     const named = getNamedTaskIds(deleteOp);
-    for (const parentId of getOpEntityIds(deleteOp)) {
-      const parent = (await getTask(parentId)) as Task | undefined;
-      for (const taskId of parent?.subTaskIds ?? []) {
-        if (!named.has(taskId)) found.push({ taskId, parentId, deleteOp });
-      }
+    const parent = (await getTask(parentId)) as Task | undefined;
+    for (const taskId of parent?.subTaskIds ?? []) {
+      if (!named.has(taskId)) found.push({ taskId, parentId, deleteOp });
     }
   }
   return found;
@@ -77,11 +84,11 @@ const isDeleteUnawareOfMove = (
   remoteOps: readonly Operation[],
 ): boolean => {
   if (isConcurrent(move, deleteOp)) return true;
-  // A bulk delete from an old release lists no subtasks, so it proves nothing.
-  const { task, tasks } = extractActionPayload(deleteOp.payload) as DeletePayload;
+  // A bulk delete is uploaded without its tasks, so it proves nothing.
+  const { task } = extractActionPayload(deleteOp.payload) as DeletePayload;
   const taskId = getOpEntityIds(move)[0];
   return (
-    (!!task || !!tasks) &&
+    !!task &&
     !remoteOps.some(
       (op) =>
         getOpEntityIds(op).includes(taskId) &&
@@ -91,70 +98,142 @@ const isDeleteUnawareOfMove = (
   );
 };
 
+const createRow = (
+  task: Task,
+  { clientId, vectorClock }: Operation,
+  timestamp: number,
+): Operation =>
+  markLwwDeleteRecreation(
+    createLWWUpdateOp('TASK', task.id, task, clientId, vectorClock, timestamp),
+  );
+
+/** This device's moves of subtasks to another parent, newest first. */
+const getOwnMoves = async (
+  store: Pick<OperationLogStoreService, 'getOpsAfterSeq'>,
+  clientId: string,
+): Promise<Operation[]> =>
+  // The whole log, not only the ops since the last snapshot: an app start saves
+  // one, and the delete may arrive days after the move was uploaded.
+  (await store.getOpsAfterSeq(0))
+    .map(({ op }) => op)
+    .filter((op) => {
+      if (op.clientId !== clientId || op.actionType !== ActionType.TASK_MOVE_SUB) {
+        return false;
+      }
+      const { srcTaskId, targetTaskId } = extractActionPayload(op.payload) as MovePayload;
+      // Reordering subtasks inside one task is the same action.
+      return srcTaskId !== targetTaskId;
+    })
+    .reverse();
+
 /**
  * Finds subtasks this device moved into a task that another device deleted
  * without knowing of the move, and returns rows that put them back under the
- * task they came from. Write and apply them before the delete.
+ * task they came from. Write and apply them before the delete, and replace them
+ * with `createFinalOps` after it.
  *
  * The move declares only the subtask and the delete only the task. Conflicts
  * are found per declared entity, so the two never meet: here the delete would
  * take the subtask along, while the deleting device ignores the move and keeps
  * the subtask where it was (#12633).
  *
- * The row recreates the subtask, so it also brings it back on a device that
- * replays the move and then the delete, on releases without this fix too. Its
- * timestamp is that of the move, so a newer edit of the subtask still wins.
- *
- * shortcut: only the moving device writes the row, from its own log. A move
- * that compaction already removed is not seen.
+ * shortcut: only the moving device writes the row, from its own log. It does not
+ * see a move that compaction removed, nor a bulk delete that won a conflict and
+ * was written again. Covering those needs the deleting device to write the row.
  */
 export const createRowsForSubtasksMovedIntoDeletedTask = async (
-  conflictResult: ConflictResult,
+  { nonConflicting, conflicts }: ConflictResult,
   store: Pick<OperationLogStoreService, 'getOpsAfterSeq'>,
   clientId: string | null,
   getTask: GetTask,
 ): Promise<Operation[]> => {
-  const crossings = await findUnnamedSubtasks(
-    getEffectiveDeletes(conflictResult),
-    getTask,
-  );
+  // A bulk delete that conflicts on several tasks is listed once per task.
+  const remoteOps = [
+    ...new Set([
+      ...nonConflicting,
+      ...conflicts.flatMap((conflict) => conflict.remoteOps),
+    ]),
+  ];
+  const deletedTasks = findDeletedTasks(remoteOps, conflicts);
+  const crossings = await findUnnamedSubtasks(deletedTasks, getTask);
   if (!clientId || crossings.length === 0) return [];
 
-  // The whole log, not only the ops since the last snapshot: an app start saves
-  // one, and the delete may arrive days after the move was uploaded.
-  const ownMoves = new Map<string, Operation>();
-  for (const { op } of await store.getOpsAfterSeq(0)) {
-    if (op.clientId === clientId && op.actionType === ActionType.TASK_MOVE_SUB) {
-      ownMoves.set(getOpEntityIds(op)[0], op);
-    }
-  }
-
-  const remoteOps = [
-    ...conflictResult.nonConflicting,
-    ...conflictResult.conflicts.flatMap((conflict) => conflict.remoteOps),
-  ];
+  const deletedIds = new Set(deletedTasks.map(({ parentId }) => parentId));
+  const ownMoves = await getOwnMoves(store, clientId);
   const rows: Operation[] = [];
   for (const { taskId, parentId, deleteOp } of crossings) {
-    const move = ownMoves.get(taskId);
-    if (!move) continue;
-    const { srcTaskId, targetTaskId } = extractActionPayload(move.payload) as MovePayload;
-    const isCrossed =
-      targetTaskId === parentId && isDeleteUnawareOfMove(deleteOp, move, remoteOps);
+    const moves = ownMoves.filter((op) => getOpEntityIds(op)[0] === taskId);
+    const payloads = moves.map((op) => extractActionPayload(op.payload) as MovePayload);
+    if (
+      payloads[0]?.targetTaskId !== parentId ||
+      !isDeleteUnawareOfMove(deleteOp, moves[0], remoteOps)
+    ) {
+      continue;
+    }
+    // It may have come through another task that is deleted here too.
+    const sourceId = payloads
+      .map(({ srcTaskId }) => srcTaskId)
+      .find((id) => !deletedIds.has(id));
+    const source = sourceId && ((await getTask(sourceId)) as Task | undefined);
     const task = (await getTask(taskId)) as Task | undefined;
-    const source = (await getTask(srcTaskId)) as Task | undefined;
-    if (!isCrossed || !task || !source || source.parentId) continue;
+    // A task that became a subtask itself can't have subtasks again.
+    if (!task || !source || source.parentId) continue;
     rows.push(
-      markLwwDeleteRecreation(
-        createLWWUpdateOp(
-          'TASK',
-          taskId,
-          { ...task, parentId: source.id, projectId: source.projectId },
-          clientId,
-          move.vectorClock,
-          move.timestamp,
-        ),
+      createRow(
+        { ...task, parentId: source.id, projectId: source.projectId },
+        moves[0],
+        moves[0].timestamp,
       ),
     );
   }
   return rows;
+};
+
+/**
+ * The ops to upload: the subtasks as the download left them. A row from before
+ * it would compete with the edits in the same download. If it lost to one, it
+ * would never reach the server, and a new device would not get the subtask.
+ *
+ * The row recreates the subtask, so it also brings it back on a device that
+ * replays the move and then the delete, on releases without this fix too. It is
+ * dated like the newest edit it contains, so a newer one still wins.
+ *
+ * The deleting device kept the subtask in its old place among its siblings; here
+ * it was added last. The move after the row gives every device the same order.
+ */
+export const createFinalOps = async (
+  rows: readonly Operation[],
+  remoteOps: readonly Operation[],
+  getTask: GetTask,
+): Promise<Operation[]> => {
+  const finalOps: Operation[] = [];
+  for (const row of rows) {
+    const taskId = getOpEntityIds(row)[0];
+    const task = (await getTask(taskId)) as Task | undefined;
+    // The download may have deleted the subtask itself.
+    if (!task) continue;
+    const edits = remoteOps.filter((op) => getOpEntityIds(op).includes(taskId));
+    const finalRow = createRow(task, row, newest([row, ...edits]));
+    finalOps.push(finalRow);
+
+    const parent = task.parentId && ((await getTask(task.parentId)) as Task | undefined);
+    if (!parent) continue;
+    const afterTaskId = parent.subTaskIds[parent.subTaskIds.indexOf(taskId) - 1] ?? null;
+    finalOps.push({
+      ...finalRow,
+      id: uuidv7(),
+      actionType: ActionType.TASK_MOVE_SUB,
+      opType: OpType.Move,
+      payload: {
+        actionPayload: {
+          taskId,
+          srcTaskId: parent.id,
+          targetTaskId: parent.id,
+          afterTaskId,
+        },
+        entityChanges: [],
+      },
+    });
+  }
+  return finalOps;
 };

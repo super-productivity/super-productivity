@@ -162,7 +162,8 @@ for (const first of ['mover', 'deleter'] as const) {
     baseURL,
     testRunId,
   }) => {
-    // The mover's delete reducer reports the subtask the delete did not name.
+    // A new device replays the move before the delete, whose reducer reports the
+    // subtask the delete did not name. The rows after it bring the subtask back.
     allowDevErrorsInCurrentTest(/\[deleteTaskHelper\] Found 1 orphan subtask/);
     const clients: SimulatedE2EClient[] = [];
     try {

@@ -47,7 +47,10 @@ import {
   findCrossedDayPlans,
   reissueCrossedDayPlans,
 } from './task-day-crossing.util';
-import { createRowsForSubtasksMovedIntoDeletedTask } from './subtask-move-crossing.util';
+import {
+  createFinalOps,
+  createRowsForSubtasksMovedIntoDeletedTask,
+} from './subtask-move-crossing.util';
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
 import { reclassifyDominatedTaskPatches } from './time-preserving-task-snapshot.util';
 
@@ -477,6 +480,8 @@ export class RemoteOpsProcessingService {
         options?.fenceEpoch,
         'remote-ops apply',
       );
+      const { frontier: appliedFrontierByEntity, retainedOpsByEntity } =
+        await this.vectorClockService.getEntityFrontierWithOps();
       const clientId = await this.clientIdProvider.loadClientId();
       const crossedDayPlans = await findCrossedDayPlans(
         validOps,
@@ -484,19 +489,13 @@ export class RemoteOpsProcessingService {
         clientId,
         this._getTask,
       );
-      const detectConflicts = async (): Promise<ConflictResult> => {
-        const { frontier, retainedOpsByEntity } =
-          await this.vectorClockService.getEntityFrontierWithOps();
-        return this.detectConflicts(validOps, frontier, retainedOpsByEntity);
-      };
-      let conflictResult = await detectConflicts();
-      const movedSubtaskRows = await this._putBackMovedSubtasks(conflictResult, clientId);
-      if (movedSubtaskRows > 0) {
-        localWinOpsCreated += movedSubtaskRows;
-        // The rows are local edits too: an op on the same subtask now meets them.
-        conflictResult = await detectConflicts();
-      }
+      const conflictResult = await this.detectConflicts(
+        validOps,
+        appliedFrontierByEntity,
+        retainedOpsByEntity,
+      );
       const { nonConflicting, conflicts } = conflictResult;
+      const putBackRows = await this._putBackMovedSubtasks(conflictResult, clientId);
 
       // ─────────────────────────────────────────────────────────────────────────
       // STEP 5: Handle Results - Auto-Resolve Conflicts with LWW
@@ -543,7 +542,7 @@ export class RemoteOpsProcessingService {
               : {}),
           },
         );
-        localWinOpsCreated += lwwResult.localWinOpsCreated;
+        localWinOpsCreated = lwwResult.localWinOpsCreated;
       } else if (nonConflicting.length > 0) {
         // ───────────────────────────────────────────────────────────────────────
         // STEP 6: No Conflicts - Apply directly and validate
@@ -555,6 +554,7 @@ export class RemoteOpsProcessingService {
       }
 
       localWinOpsCreated += await this._reissueDayPlans(crossedDayPlans);
+      localWinOpsCreated += await this._replacePutBackRows(putBackRows, validOps);
 
       // #10377: a pending reorder that crossed a competing order or a delete
       // applied above is reissued now, before it can upload stale.
@@ -584,21 +584,41 @@ export class RemoteOpsProcessingService {
   private async _putBackMovedSubtasks(
     conflictResult: ConflictResult,
     clientId: string | null,
-  ): Promise<number> {
-    const ops = await createRowsForSubtasksMovedIntoDeletedTask(
+  ): Promise<Operation[]> {
+    const rows = await createRowsForSubtasksMovedIntoDeletedTask(
       conflictResult,
       this.opLogStore,
       clientId,
       this._getTask,
     );
-    if (ops.length === 0) return 0;
+    const written = await this._appendLocalOps(rows);
+    await this._applyWrittenOps(
+      written,
+      'Put subtasks back that were moved into a deleted task',
+    );
+    return written;
+  }
+
+  /** #12633: the final ops hold what is already live here, so there is nothing to apply. */
+  private async _replacePutBackRows(
+    rows: Operation[],
+    remoteOps: Operation[],
+  ): Promise<number> {
+    if (rows.length === 0) return 0;
+    const written = await this._appendLocalOps(
+      await createFinalOps(rows, remoteOps, this._getTask),
+    );
+    // Not in the same transaction: the resolver may have rejected a row already.
+    await this.opLogStore.markRejected(rows.map(({ id }) => id));
+    return written.length;
+  }
+
+  private async _appendLocalOps(ops: Operation[]): Promise<Operation[]> {
+    if (ops.length === 0) return [];
     const { written } = await this.opLogStore.appendMixedSourceBatchSkipDuplicates([
       { ops, source: 'local' },
     ]);
-    return this._applyWrittenOps(
-      written.map((entry) => entry.op),
-      'Put subtasks back that were moved into a deleted task',
-    );
+    return written.map((entry) => entry.op);
   }
 
   private async _applyWrittenOps(ops: Operation[], logMessage: string): Promise<number> {
