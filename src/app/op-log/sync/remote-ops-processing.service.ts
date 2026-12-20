@@ -42,6 +42,7 @@ import { BackupService } from '../backup/backup.service';
 import { RecoveryPointBannerService } from '../../imex/local-backup/recovery-point-banner.service';
 import { countAllTasks } from '../../imex/local-backup/backup-ring.util';
 import { SupersededOperationResolverService } from './superseded-operation-resolver.service';
+import { dropOutdatedDayPlans } from './task-day-crossing.util';
 import { reclassifyDominatedTaskPatches } from './time-preserving-task-snapshot.util';
 
 /** The state that ends up applied when a batch carries several full-state ops. */
@@ -889,8 +890,13 @@ export class RemoteOpsProcessingService {
 
     // PERF: Process in batches and yield to event loop to prevent UI hangs
     const CONFLICT_CHECK_BATCH_SIZE = 100;
-    for (let i = 0; i < remoteOps.length; i++) {
-      const remoteOp = remoteOps[i];
+    const opsToCheck = dropOutdatedDayPlans(
+      remoteOps,
+      retainedOpsByEntity,
+      localPendingOpsByEntity,
+    );
+    for (let i = 0; i < opsToCheck.length; i++) {
+      const remoteOp = opsToCheck[i];
       const result = await this.conflictResolutionService.checkOpForConflicts(remoteOp, {
         localPendingOpsByEntity,
         appliedFrontierByEntity,
@@ -907,7 +913,7 @@ export class RemoteOpsProcessingService {
       }
 
       // Yield to event loop after each batch to keep UI responsive
-      if ((i + 1) % CONFLICT_CHECK_BATCH_SIZE === 0 && i + 1 < remoteOps.length) {
+      if ((i + 1) % CONFLICT_CHECK_BATCH_SIZE === 0 && i + 1 < opsToCheck.length) {
         await new Promise((resolve) => setTimeout(resolve, 0));
       }
     }

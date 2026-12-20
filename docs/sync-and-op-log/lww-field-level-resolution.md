@@ -349,6 +349,13 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
      devices track the same unplanned task, or the local plan covers several
      tasks, only the plan is dropped. The edits beside it that survived the
      winner still re-send; before, a rename stayed on the losing device.
+     #12623 (2026-12-20): a planner op (`planTaskForDay`, `transferTask`)
+     writes the same `dueDay` but declares `PLANNER`, so it never conflicted
+     with the plan and the devices ended with each other's day. Such ops write
+     nothing but the day, so the older one is dropped before conflict detection
+     (`dropOutdatedDayPlans`), without a row. Two planner ops, a timed schedule
+     against a planner op, and a row that writes `dueDay` without updating
+     `planner.days` stay open.
 7. **Time on a remote win:** ~~local-win direction only, for now.~~ Replaced
    on 2026-10-01 ([#10393](https://github.com/super-productivity/super-productivity/issues/10393#issuecomment-5936659621)):
    a pending time delta survives a remote win whose winner writes no time
