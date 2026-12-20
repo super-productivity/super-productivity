@@ -420,6 +420,13 @@ export interface Task {
   // Additional fields for internal use (plugins can read but shouldn't modify)
   timeSpentOnDay?: { [key: string]: number };
   doneOn?: number | null;
+  /**
+   * Set when the task was finished as "won't do" instead of completed: the
+   * `doneOn` of that finish. It only counts while the task is done and the value
+   * equals `doneOn`; a stale value left behind after reopening does not. Read-only:
+   * `updateTask` rejects it.
+   */
+  wontDoOn?: number | null;
   attachments?: any[];
   remindAt?: number | null;
   dueDay?: string | null;
