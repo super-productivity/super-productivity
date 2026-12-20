@@ -22,7 +22,6 @@ import {
 } from './task.model';
 import { select, Store } from '@ngrx/store';
 import {
-  addSubTask,
   moveSubTask,
   moveSubTaskDown,
   moveSubTaskToBottom,
@@ -36,6 +35,7 @@ import {
   unsetCurrentTask,
   updateTaskUi,
 } from './store/task.actions';
+import { createAddSubTaskAction } from './util/create-add-sub-task-action';
 import { getNextHideSubTasksMode } from './util/get-next-hide-sub-tasks-mode';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 import {
@@ -794,12 +794,7 @@ export class TaskService {
     });
     TaskLog.log('addSubTaskTo', { taskId: task.id, parentId });
 
-    this._store.dispatch(
-      addSubTask({
-        task,
-        parentId,
-      }),
-    );
+    this._store.dispatch(createAddSubTaskAction(this._store, { task, parentId }));
 
     if (!task.title?.trim().length) {
       this.focusTaskById(task.id, true);

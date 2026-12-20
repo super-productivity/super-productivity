@@ -593,6 +593,19 @@ describe('TaskService', () => {
       expect(id).toBeTruthy();
     });
 
+    it('should keep a further subtask from taking over the parent times', () => {
+      store.overrideSelector(selectTaskEntities, {
+        ['parent-1']: createMockTask('parent-1', { subTaskIds: ['existing'] }),
+      });
+      store.refreshState();
+
+      service.addSubTaskTo('parent-1', { title: 'Subtask' });
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        jasmine.objectContaining({ type: addSubTask.type, isIgnoreParentTimes: true }),
+      );
+    });
+
     it('should not focus the new subtask when it already has a title', () => {
       spyOn(service, 'focusTaskById');
 
