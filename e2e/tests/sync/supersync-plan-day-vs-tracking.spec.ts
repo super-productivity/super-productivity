@@ -13,7 +13,7 @@ import {
 } from '../../utils/supersync-helpers';
 import { scheduleTaskViaDetailPanel } from '../../utils/schedule-task-helper';
 import { blockBackgroundSync } from '../../utils/time-preserving-resolution-helpers';
-import { waitForAppReady } from '../../utils/waits';
+import { waitForAppReady, waitForMenuSettled } from '../../utils/waits';
 
 /**
  * Planning a task for another day is an op of the PLANNER entity although it
@@ -88,6 +88,7 @@ const pickDate = async (
 ): Promise<void> => {
   const { dueDay } = await readPlan(client, title);
   await getTaskElement(client, title).click({ button: 'right' });
+  await waitForMenuSettled(client.page);
   await client.page
     .locator('.mat-mdc-menu-panel')
     .first()
