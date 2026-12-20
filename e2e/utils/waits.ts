@@ -236,6 +236,9 @@ export const flushPendingWrites = async (page: Page): Promise<void> => {
  * the resulting `mouseenter` and closes the one we just opened, which is how the
  * "Toggle Tags" submenu got replaced by the estimate submenu mid-test (#9880).
  *
+ * In the panel's first frame the animation is pending and `transform` still reads
+ * `none`, so the running animations are checked too.
+ *
  * On touch contexts it also waits out the touch guard, which silently drops
  * taps on a menu item within 300ms of its panel opening (#4436, see
  * `mat-menu-touch-monkey-patch.ts`). The panel animation can settle inside that
@@ -256,6 +259,7 @@ export const waitForMenuSettled = async (page: Page, timeout = 5000): Promise<vo
           const openTime = Number(panel.getAttribute('data-menu-open-time') ?? 0);
           return (
             (transform === 'none' || transform === 'matrix(1, 0, 0, 1, 0, 0)') &&
+            panel.getAnimations().length === 0 &&
             Date.now() - openTime >= 300
           );
         })

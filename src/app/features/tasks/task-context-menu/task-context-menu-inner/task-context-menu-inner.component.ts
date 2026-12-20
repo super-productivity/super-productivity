@@ -93,6 +93,7 @@ import { selectTodayTaskIds } from '../../../work-context/store/work-context.sel
 import { DateService } from '../../../../core/date/date.service';
 import { MenuTouchFixDirective } from '../menu-touch-fix.directive';
 import { TaskLog } from '../../../../core/log';
+import { toFixedPosition } from '../../../../util/to-fixed-position';
 import { isTouchEventInstance } from '../../../../util/is-touch-event.util';
 import { TaskFocusService } from '../../task-focus.service';
 import { DEFAULT_GLOBAL_CONFIG } from 'src/app/features/config/default-global-config.const';
@@ -231,6 +232,11 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
   readonly contextMenuTrigger = viewChild('contextMenuTriggerEl', {
     read: MatMenuTrigger,
   });
+
+  private readonly _contextMenuTriggerElRef = viewChild.required<
+    unknown,
+    ElementRef<HTMLElement>
+  >('contextMenuTriggerEl', { read: ElementRef });
 
   readonly contextMenu = viewChild('contextMenu', { read: MatMenu });
 
@@ -381,7 +387,6 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
       if (!isTouchActive() && (ev instanceof MouseEvent || isTouchEventInstance(ev))) {
         const clientX = 'touches' in ev ? ev.touches[0].clientX : ev.clientX;
         const clientY = 'touches' in ev ? ev.touches[0].clientY : ev.clientY;
-        this.contextMenuPosition.x = clientX + 10 + 'px';
         const rawY = clientY - 48;
         const safeAreaTop =
           parseInt(
@@ -390,7 +395,12 @@ export class TaskContextMenuInnerComponent implements OnInit, AfterViewInit, OnD
             ),
             10,
           ) || 0;
-        this.contextMenuPosition.y = Math.max(rawY, safeAreaTop) + 'px';
+        const { x, y } = toFixedPosition(this._contextMenuTriggerElRef().nativeElement, {
+          x: clientX + 10,
+          y: Math.max(rawY, safeAreaTop),
+        });
+        this.contextMenuPosition.x = x + 'px';
+        this.contextMenuPosition.y = y + 'px';
       }
     }
 

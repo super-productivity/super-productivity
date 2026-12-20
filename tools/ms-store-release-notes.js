@@ -1,5 +1,5 @@
 // Derive the plain-text "What's new in this version" for the Microsoft Store
-// (Partner Center) from a GitHub release body.
+// (Partner Center) from the release notes markdown (build/release-notes.md).
 //
 // Partner Center caps the field at 1500 characters (textarea#releaseNotes
 // maxlength, checked 2026-12). Store users run the Windows build, so lines that
@@ -93,12 +93,12 @@ const fitWholeLines = (text, maxChars = MAX_CHARS) => {
 };
 
 /**
- * Converts a GitHub release body (markdown) to Partner Center "What's new" text.
+ * Converts release notes markdown to Partner Center "What's new" text.
  * @param {string} markdown
  * @returns {string} plain text, at most MAX_CHARS UTF-16 units
  */
 const buildMsStoreReleaseNotes = (markdown) => {
-  // GitHub returns release bodies with CRLF; "\r" lines would defeat the
+  // A Windows checkout (autocrlf) yields CRLF; "\r" lines would defeat the
   // blank-line collapsing in toPlainText.
   const normalized = stripEmoji(markdown.replace(/\r\n?/g, '\n'));
   const lines = dropIrrelevantLines(normalized.split('\n'));
