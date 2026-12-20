@@ -6,6 +6,7 @@ import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { T } from '../../t.const';
 import {
   canHoldNested,
+  DisplayedMove,
   getDisplayedMove,
   getIndentTarget,
   IndentRefusal,
@@ -115,11 +116,19 @@ export class NestedTaskService {
   moveInDisplay(
     taskId: string,
     direction: 'up' | 'down',
-    where: { isBacklog: boolean; view: ViewTaskListHost | null },
+    where: { origin: HTMLElement; isBacklog: boolean; view: ViewTaskListHost | null },
   ): 'MOVED' | 'LEFT_SECTION' | null {
     const isUp = direction === 'up';
     const isHidden = (id: string): boolean => this._isHiddenInFamily(id);
-    const move = getDisplayedMove(taskId, { isUp, isHidden }, this._entities());
+    // A collapsed list shows only the tracked row. It moves the task it actually
+    // sits under, which can be the main task even for a nested child.
+    const holder = where.origin.parentElement?.closest<HTMLElement>('task');
+    const holderId = holder && toTaskId(holder);
+    const entities = this._entities();
+    const move: DisplayedMove | null =
+      holderId && entities[holderId]?._hideSubTasksMode === HideSubTasksMode.HideAll
+        ? { kind: 'moveShownUnder', shownUnderId: holderId }
+        : getDisplayedMove(taskId, { isUp, isHidden }, entities);
     if (!move) {
       return null;
     }
@@ -127,8 +136,9 @@ export class NestedTaskService {
       const id = move.shownUnderId;
       // A middle task shown on its own (Today without its parent) moves in that
       // list, not among its hidden siblings.
-      if (isInSubTaskList(document.getElementById('t-' + id))) {
-        return this.moveInDisplay(id, direction, where);
+      const row = holder ?? document.getElementById('t-' + id);
+      if (row && isInSubTaskList(row)) {
+        return this.moveInDisplay(id, direction, { ...where, origin: row });
       }
       // In a view the work context is still the list that was open before.
       const view = where.view ?? this._viewTaskListRegistry.hostForRow(id);

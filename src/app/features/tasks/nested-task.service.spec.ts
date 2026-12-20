@@ -75,7 +75,12 @@ describe('NestedTaskService', () => {
     direction: 'up' | 'down',
     where: { isBacklog?: boolean; view?: ViewTaskListHost } = {},
   ): ReturnType<NestedTaskService['moveInDisplay']> =>
-    service.moveInDisplay(taskId, direction, { isBacklog: false, view: null, ...where });
+    service.moveInDisplay(taskId, direction, {
+      origin: rowIn(list, taskId) ?? list,
+      isBacklog: false,
+      view: null,
+      ...where,
+    });
 
   it('indents under the level-2 row above and expands it', () => {
     showRows('M', 'X', 'G');
@@ -226,15 +231,35 @@ describe('NestedTaskService', () => {
   describe('at the edge of a nested group', () => {
     const showMiddleTaskIn = (className: string): void => {
       list.className = className;
-      list.innerHTML = '<div id="t-M"><div class="sub-tasks"></div></div>';
+      list.innerHTML =
+        '<task id="t-M"><div class="sub-tasks"><task id="t-G"></task></div></task>';
     };
 
-    it('moves the middle task among its siblings inside its family', () => {
+    it('moves the collapsed middle task past X, skipping a hidden nested sibling', () => {
+      store.overrideSelector(selectTaskEntities, {
+        ...entities,
+        R: task({ id: 'R', subTaskIds: ['M', 'X', 'G', 'H'] }),
+        H: task({ id: 'H', parentId: 'R', nestedUnderId: 'M' }),
+      });
+      store.refreshState();
       showMiddleTaskIn('sub-tasks');
       expect(move('G', 'down')).toBe('MOVED');
       expect(store.dispatch).toHaveBeenCalledOnceWith(
         moveSubTask({ taskId: 'M', srcTaskId: 'R', targetTaskId: 'R', afterTaskId: 'X' }),
       );
+    });
+
+    it('moves the collapsed main task when only its tracked middle task shows', () => {
+      store.overrideSelector(selectTaskEntities, {
+        ...entities,
+        R: { ...entities.R!, _hideSubTasksMode: HideSubTasksMode.HideAll },
+      });
+      store.refreshState();
+      list.innerHTML =
+        '<task id="t-R"><div class="sub-tasks"><task id="t-M"></task></div></task>';
+      expect(move('M', 'down')).toBe('MOVED');
+      expect(taskService.moveDown).toHaveBeenCalledOnceWith('R', undefined, false);
+      expect(store.dispatch).not.toHaveBeenCalled();
     });
 
     it('moves a middle task shown on its own in that list, not among hidden siblings', () => {

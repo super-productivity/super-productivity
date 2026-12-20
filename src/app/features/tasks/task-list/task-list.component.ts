@@ -227,6 +227,13 @@ export class TaskListComponent implements OnDestroy {
   allTasksLength = computed(() => this._tasksInScope().length);
 
   readonly dropList = viewChild(CdkDropList);
+  protected isDraggingMiddleTask = false;
+  // The detail panel and the main list can show the same parent's subtasks.
+  protected readonly isDragParent = computed(
+    () =>
+      this.listId() === 'SUB' &&
+      this._scheduleExternalDragService.activeTask()?.parentId === this.listModelId(),
+  );
   private _clearDragPointerTracking: (() => void) | undefined;
 
   T: typeof T = T;
@@ -263,6 +270,7 @@ export class TaskListComponent implements OnDestroy {
   }
 
   onDragStarted(task: TaskWithSubTasks, event: CdkDragStart): void {
+    this.isDraggingMiddleTask = !!task.parentId && this._hasNestedChildren(task.id);
     // On touch, drag starts after a long-press delay; confirm the pickup.
     if (isTouchActive()) {
       performHapticFeedback('longPress');
@@ -283,6 +291,7 @@ export class TaskListComponent implements OnDestroy {
   }
 
   onDragEnded(): void {
+    this.isDraggingMiddleTask = false;
     this.multiDrag.finish();
     this._clearDragPointerTracking?.();
     this._scheduleExternalDragService.setActiveTask(null);
@@ -516,14 +525,16 @@ export class TaskListComponent implements OnDestroy {
       // first-child re-parent strip the `.sub-tasks` fallback claims and the
       // placeholder is where the drop lands, so both count as a row; only the
       // TRAILING pad is a convert-to-main dead-band (see method doc).
-      const rowBottoms = Array.from(
-        listEl.querySelectorAll<HTMLElement>(':scope > task'),
-        (row) => row.getBoundingClientRect().bottom,
-      );
+      // The last row and the placeholder slide past one another. Their
+      // animated bounds can briefly leave a gap that is still inside the list.
+      const isEmpty = !listEl.querySelector(':scope > task');
+      const contentBottom =
+        listEl.getBoundingClientRect().bottom -
+        parseFloat(getComputedStyle(listEl).paddingBottom);
       return {
         listModelId,
-        isOverRow: pointer.y < Math.max(...rowBottoms),
-        isEmpty: !rowBottoms.length,
+        isOverRow: !isEmpty && pointer.y < contentBottom,
+        isEmpty,
         enclosingListModelId,
       };
     }
@@ -762,14 +773,12 @@ export class TaskListComponent implements OnDestroy {
         orderedIds,
         task,
       );
-    } else if (srcParentId !== targetParentId) {
-      // The group moves along with its middle task, each row after the previous one.
-      const nestedIds = (childrenById()[task.id] ?? []).map((child) => child.id);
-      const moveTo = (id: string, ids: string[]): void =>
-        this._move(id, srcParentId, targetParentId, 'SUB', 'SUB', ids);
-      moveTo(task.id, orderedIds);
-      nestedIds.forEach((id, i) => moveTo(id, [nestedIds[i - 1] ?? task.id, id]));
-    } else if (!this._nestedTaskService.isStoredOrder(targetParentId, orderedIds)) {
+    } else if (
+      srcParentId !== targetParentId ||
+      !this._nestedTaskService.isStoredOrder(targetParentId, orderedIds)
+    ) {
+      // Only move the dragged row. Moving its siblings one op at a time can
+      // empty the parent while another device is adding or deleting a child.
       this._move(task.id, srcParentId, targetParentId, 'SUB', 'SUB', orderedIds, task);
     }
     this._nestedTaskService.setNestTarget(task.id, nestedUnderId);
@@ -872,12 +881,15 @@ export class TaskListComponent implements OnDestroy {
       const afterTaskId = getAnchorFromDragDrop(taskId, newOrderedIds);
       const now = Date.now();
       const isDone = target === 'DONE';
+      const parentTagIds =
+        draggedTask && this._taskService.getPromotionTagIds(draggedTask);
       // A won't-do subtask keeps the stamp that marks it, so it stays won't do.
       const doneOn = draggedTask && isWontDoTask(draggedTask) ? draggedTask.doneOn : now;
       this._store.dispatch(
         TaskSharedActions.convertToMainTask({
           task: draggedTask ?? ({ id: taskId, parentId: src } as TaskWithSubTasks),
-          isPlanForToday: this._workContextService.activeWorkContextId === TODAY_TAG.id,
+          isPlanForToday: workContextId === TODAY_TAG.id,
+          ...(parentTagIds ? { parentTagIds } : {}),
           afterTaskId,
           isDone,
           today: this._dateService.todayStr(),

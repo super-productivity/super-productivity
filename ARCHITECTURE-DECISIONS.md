@@ -630,11 +630,11 @@ in selectors and the UI. `parentId` never points to a subtask.
 
 **Accepted costs**:
 
-- Actions on a middle task don't reach the subtasks shown under it. Deleting or
-  converting it leaves them as ordinary subtasks; tracking it tracks only itself.
-  Dragging it to another task takes them along, as one move per task. Like any
-  dragged subtask, each of them then competes with an edit of the same task on another
-  device, and the later one wins.
+- Moving a middle task to another main task, deleting it or promoting it leaves its
+  nested children as ordinary subtasks of their original parent. Moving the whole
+  group one row at a time can empty that parent during a concurrent add or delete,
+  leaving a hidden third level or different time totals across devices.
+  Tracking the middle task tracks only that task.
 - Repeat templates and duplicates don't keep nesting.
 
 **Implementation**:

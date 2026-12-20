@@ -30,6 +30,8 @@
   [cdkDropListData]="dropModelDataForList()"
   (cdkDropListDropped)="drop($event)"
   (cdkDropListExited)="dropListService.startMarkingDropTargets()"
+  [class.dragging-middle-task]="isDraggingMiddleTask"
+  [class.drag-parent]="isDragParent()"
   [attr.data-list-id]="listId()"
   [@taskList]="
     (dropListService.isBlockAniAfterDrop$ | async)

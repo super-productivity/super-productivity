@@ -964,6 +964,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     const result =
       this.isInSubTaskList() &&
       this._nestedTaskService.moveInDisplay(this.task().id, direction, {
+        origin: this._elementRef.nativeElement,
         isBacklog: this.isBacklog(),
         view: this._viewTaskList,
       });

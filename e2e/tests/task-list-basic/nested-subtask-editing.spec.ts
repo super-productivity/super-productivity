@@ -1,5 +1,6 @@
 import { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
+import { addFamily, indent, openInbox } from '../../utils/nested-subtask-sync';
 import { flushPendingWrites } from '../../utils/waits';
 
 // Phase 1b: every way to create or undo a third level from the UI — the
@@ -253,6 +254,27 @@ test.describe('Nested subtask editing', () => {
     await expect(taskPage.getSubTasks(sub('M'))).toHaveCount(0);
     await expect(titlesIn(page, p)).toHaveText([end('Parent'), end('M'), end('Y')]);
     await expect(sub('Y')).toBeFocused();
+  });
+
+  test('moves the collapsed main task from its tracked nested child', async ({
+    page,
+    workViewPage: workView,
+    testPrefix: p,
+  }) => {
+    const client = { page, workView };
+    await openInbox(client);
+    await workView.addTask(`${p}-Other`);
+    await addFamily(client, `${p}-Parent`, [`${p}-M`, `${p}-G`]);
+    await indent(client, `${p}-G`);
+    const child = rowOf(page, `${p}-G`);
+    await pressOn(child, 'y');
+    await expect(child).toHaveClass(/isCurrent/);
+    await rowOf(page, `${p}-Parent`).locator('.toggle-sub-tasks-btn').first().click();
+    await expect(titlesIn(page, p)).toHaveText([end('Parent'), end('G'), end('Other')]);
+
+    await pressOn(child, 'Control+Shift+ArrowDown');
+    await expect(titlesIn(page, p)).toHaveText([end('Other'), end('Parent'), end('G')]);
+    await expect(child).toBeFocused();
   });
 
   test('moves rows up and down in the displayed order', async ({

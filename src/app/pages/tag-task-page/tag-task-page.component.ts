@@ -41,6 +41,9 @@ export class TagTaskPageComponent {
       ...this._doneTasks(),
     ]),
   );
+  // A completed tagged child can render under an open task and still be
+  // eligible for "Move completed tasks to archive".
+  hasNestedDoneTasks = computed(() => this._doneTasks().length > this.doneTasks().length);
   undoneTasks = computed(() =>
     filterOutNestedRows(
       this._undoneTasks(),

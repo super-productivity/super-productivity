@@ -51,11 +51,12 @@ Change **Add subtask under the focused task**, **Nest subtask under the one abov
 
 ## Know what stays behind
 
-Nested subtasks belong to the main task, so an action on the subtask above them does not take them along:
+Nested subtasks belong to the main task.
 
-- **Deleting or converting** that subtask leaves its nested subtasks in place, as ordinary subtasks.
-  Dragging it between main tasks converts it too.
-  Only dragging it to the subtasks of another main task takes its nested subtasks along.
+- **Moving** the subtask above them within the same main task moves the group together.
+  If you drag it to another main task, its nested subtasks stay behind as ordinary subtasks.
+- **Deleting or converting** the subtask above them also leaves them in place as ordinary subtasks.
+  Dragging it between main tasks converts it to a main task.
 - **Tracking time** on it tracks that subtask only.
   Its row shows its own time plus the time of its nested subtasks.
   Its details keep its own time and estimate editable.

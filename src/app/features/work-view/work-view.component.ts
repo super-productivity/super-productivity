@@ -111,6 +111,7 @@ import {
 } from '../tasks/util/later-today-window';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 import { fastArrayCompare } from '../../util/fast-array-compare';
+import { filterOutNestedRows } from '../../util/nested-task';
 import { CollapsibleComponent } from '../../ui/collapsible/collapsible.component';
 import { SnackService } from '../../core/snack/snack.service';
 import { GlobalConfigService } from '../config/global-config.service';
@@ -323,9 +324,19 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
         this._startOfNextDayDiffMs(),
       );
       const now = Date.now();
-      return this._laterTodayTaskCandidates().filter((task) =>
+      const upcoming = this._laterTodayTaskCandidates().filter((task) =>
         isLaterTodayEntryUpcoming(task, now, endOfTodayTime),
       );
+      if (!upcoming.length || !this.isOnTodayList()) {
+        return upcoming;
+      }
+      // Fold across both open lists before counts and grouping can separate
+      // a nested child from its middle task. A filtered-out middle task
+      // cannot show the child, so keep its own upcoming row in that case.
+      return filterOutNestedRows(upcoming, this._nestedTaskService.targetById(), [
+        ...upcoming,
+        ...this.customizedUndoneTasks().list,
+      ]);
     },
     { equal: fastArrayCompare },
   );
@@ -344,7 +355,8 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
   backlogTasks = input.required<TaskWithSubTasks[]>();
   isShowBacklog = input<boolean>(false);
 
-  hasDoneTasks = computed(() => this.doneTasks().length > 0);
+  hasNestedDoneTasks = input(false);
+  hasDoneTasks = computed(() => this.doneTasks().length > 0 || this.hasNestedDoneTasks());
 
   // Only when the list is truly empty: overdue, later-today or backlog tasks
   // on screen would contradict a sentence telling the user to add tasks.

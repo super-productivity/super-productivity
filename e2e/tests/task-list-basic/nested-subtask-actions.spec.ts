@@ -144,7 +144,7 @@ test.describe('Actions on a family with nested subtasks', () => {
     await expectOutline(client, p, ['R', '  M', '    G', '  X']);
   });
 
-  test('a dragged middle task takes its group along, a converted one leaves it', async ({
+  test('moving or promoting a middle task leaves its children as ordinary subtasks', async ({
     page,
     workViewPage: workView,
     testPrefix: p,
@@ -159,11 +159,11 @@ test.describe('Actions on a family with nested subtasks', () => {
     await expectOutline(client, p, ['R', '  M', '    G', '  N', '    H', ...other]);
 
     await dragRowInto(client, `M-${p}`, `Other-${p}`);
-    const otherWithM = ['Other', '  M', '    G', '  Y'];
-    await expectOutline(client, p, ['R', '  N', '    H', ...otherWithM]);
+    const otherWithM = ['Other', '  M', '  Y'];
+    await expectOutline(client, p, ['R', '  G', '  N', '    H', ...otherWithM]);
 
     await clickTaskMenuItem(client, `N-${p}`, 'Convert to parent task');
-    await expectOutline(client, p, ['R', '  H', 'N', ...otherWithM]);
+    await expectOutline(client, p, ['R', '  G', '  H', 'N', ...otherWithM]);
   });
 
   test('duplicates the family with ordinary subtasks', async ({

@@ -1,4 +1,4 @@
-import { countDisplayRows } from '../../util/nested-task';
+import { countDisplayRows, getNestedPromotionTagIds } from '../../util/nested-task';
 import { nanoid } from 'nanoid';
 import typia from 'typia';
 import { distinctUntilChanged, first, map, take, withLatestFrom } from 'rxjs/operators';
@@ -1096,13 +1096,21 @@ export class TaskService {
     this.updateUi(id, { _hideSubTasksMode: HideSubTasksMode.HideAll });
   }
 
+  getPromotionTagIds(task: Task): string[] | undefined {
+    const { activeWorkContextType: type, activeWorkContextId: id } =
+      this._workContextService;
+    return type === WorkContextType.TAG && id && id !== TODAY_TAG.id
+      ? getNestedPromotionTagIds(task, this._taskEntities(), id)
+      : undefined;
+  }
+
   async convertToMainTask(task: Task): Promise<void> {
     const parent = await this.getByIdOnce$(task.parentId as string).toPromise();
     const now = Date.now();
     this._store.dispatch(
       TaskSharedActions.convertToMainTask({
         task,
-        parentTagIds: parent.tagIds,
+        parentTagIds: this.getPromotionTagIds(task) ?? parent.tagIds,
         isPlanForToday: this._workContextService.activeWorkContextId === TODAY_TAG.id,
         today: this._dateService.todayStr(),
         modified: now,

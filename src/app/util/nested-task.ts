@@ -47,6 +47,28 @@ export const getNestTarget = <T extends NestLinkTask>(
   return target && !getCandidateTarget(target, entities) ? target.id : null;
 };
 
+type TaggedNestTask = NestLinkTask & { readonly tagIds: readonly string[] };
+
+/**
+ * An untagged child can be on a tag page solely through its middle task.
+ * Keep that tag alongside the stored parent's usual fallback on promotion.
+ */
+export const getNestedPromotionTagIds = (
+  task: TaggedNestTask,
+  entities: NestEntities<TaggedNestTask>,
+  tagId: string,
+): string[] | undefined => {
+  if (!task.parentId || task.tagIds.length) {
+    return;
+  }
+  const middleId = getNestTarget(task, entities);
+  if (!middleId || !entities[middleId]?.tagIds.includes(tagId)) {
+    return;
+  }
+  const inherited = entities[task.parentId]?.tagIds ?? [];
+  return inherited.includes(tagId) ? undefined : [...inherited, tagId];
+};
+
 /**
  * Whether a link to `taskId` counts. Stricter than "shows flat": a task in a chain
  * or cycle shows flat too, but has a candidate link of its own.

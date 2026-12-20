@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/supersync.fixture';
+import { dropTaskDrag, startTaskDrag } from '../../utils/task-multi-drag';
 import {
   addFamily,
   blockBackgroundSync,
@@ -29,8 +30,9 @@ import {
 type Edit = (client: SimulatedE2EClient, id: (name: string) => string) => Promise<void>;
 
 interface Crossing {
-  /** Top-level task → its subtasks, all ordinary before the crossing. */
+  /** Top-level task → its stored subtasks. */
   families: Record<string, string[]>;
+  prepare?: Edit;
   nest: Edit;
   crossing: Edit;
   expected: string[];
@@ -50,6 +52,28 @@ const addUnder = async (
   await expect(draft).toHaveCount(0);
   await expect(rowOf(client, title)).toHaveCount(1);
 };
+
+// The displayed outline alone cannot prove storage depth or parent totals.
+interface StoredRow {
+  id: string;
+  title: string;
+  parentId?: string;
+  timeSpent: number;
+  timeEstimate: number;
+}
+
+const readFamilies = (client: SimulatedE2EClient): Promise<StoredRow[]> =>
+  client.page.evaluate(() => {
+    type Root = { tasks: { entities: Record<string, StoredRow> } };
+    type Store = { subscribe: (fn: (s: Root) => void) => { unsubscribe: () => void } };
+    const { store } = (window as unknown as { __e2eTestHelpers: { store: Store } })
+      .__e2eTestHelpers;
+    let tasks: StoredRow[] = [];
+    store
+      .subscribe((state) => (tasks = Object.values(state.tasks.entities)))
+      .unsubscribe();
+    return tasks;
+  });
 
 const CROSSINGS: Crossing[] = [
   {
@@ -88,15 +112,31 @@ const CROSSINGS: Crossing[] = [
     expected: ['R5', '  G5', 'S5', '  M5', '  Y5'],
   },
   {
-    // Drag M with its group to another task vs add a sub-subtask to M.
-    families: { R6: ['M6', 'G6', 'H6'], S6: ['Y6'] },
+    // Moving M used to empty R, allowing it to be dropped under Q while
+    // another device added N to R. This left N three levels deep and hidden.
+    families: { R6: ['M6', 'G6'], S6: ['Y6'], Q6: ['Z6'] },
+    prepare: (client, id) => indent(client, id('G6')),
     nest: async (client, id) => {
-      await indent(client, id('G6'));
-      await indent(client, id('H6'));
       await dragRowInto(client, id('M6'), id('S6'));
+      const { page } = client;
+      await startTaskDrag(page, rowOf(client, id('R6')).locator('done-toggle').first());
+      await dropTaskDrag(page, rowOf(client, id('Z6')));
+      await expect(page.locator('.cdk-drag-placeholder')).toHaveCount(0);
     },
     crossing: (client, id) => addUnder(client, id('M6'), id('N6')),
-    expected: ['R6', '  N6', 'S6', '  M6', '    G6', '    H6', '  Y6'],
+    expected: ['R6', '  G6', '  N6', 'S6', '  M6', '  Y6', 'Q6', '  Z6'],
+  },
+  {
+    // Deleting X while the whole group moved away left one device with
+    // the deleted task's tracked time and estimate on the empty parent.
+    families: { R7: ['M7', 'G7'], S7: ['Y7'] },
+    prepare: async (client, id) => {
+      await indent(client, id('G7'));
+      await client.workView.addSubTask(rowOf(client, id('R7')), id('X7') + ' 1h/2h');
+    },
+    nest: (client, id) => dragRowInto(client, id('M7'), id('S7')),
+    crossing: (client, id) => deleteRow(client, id('X7')),
+    expected: ['R7', '  G7', 'S7', '  M7', '  Y7'],
   },
 ];
 
@@ -121,13 +161,18 @@ test.describe('@supersync nested subtasks', () => {
       const config = getSuperSyncConfig(await createTestUser(testRunId));
       try {
         const nesting = await join('A');
-        for (const { families } of CROSSINGS) {
+        for (const { families, prepare } of CROSSINGS) {
           for (const [root, subTasks] of Object.entries(families)) {
             await addFamily(nesting, id(root), subTasks.map(id));
           }
+          await prepare?.(nesting, id);
         }
         await nesting.sync.syncAndWait();
         const other = await join('B');
+        const timedSibling = (await readFamilies(other)).find(
+          (task) => task.title === id('X7'),
+        );
+        expect(timedSibling).toMatchObject({ timeSpent: 3600000, timeEstimate: 7200000 });
         for (const client of clients) await blockBackgroundSync(client);
 
         const editAll = async (edit: 'nest' | 'crossing'): Promise<void> => {
@@ -144,13 +189,21 @@ test.describe('@supersync nested subtasks', () => {
         await second.sync.syncAndWait();
 
         const expected = CROSSINGS.flatMap((c) => c.expected);
-        for (const client of clients) {
+        const checkResult = async (client: SimulatedE2EClient): Promise<void> => {
           await expectOutline(client, testRunId, expected);
+          const state = await readFamilies(client);
+          const root = state.find((task) => task.title.endsWith(id('R7')));
+          expect(root).toMatchObject({ timeSpent: 0, timeEstimate: 0 });
+          const children = new Set(state.filter((t) => t.parentId).map((t) => t.id));
+          expect(state.some((t) => t.parentId && children.has(t.parentId))).toBe(false);
+        };
+        for (const client of clients) {
+          await checkResult(client);
           await client.page.reload();
           await client.workView.waitForTaskList();
-          await expectOutline(client, testRunId, expected);
+          await checkResult(client);
         }
-        await expectOutline(await join('C'), testRunId, expected);
+        await checkResult(await join('C'));
         for (const client of clients) await expectNoRepair(client);
       } finally {
         for (const client of clients) await closeClient(client);

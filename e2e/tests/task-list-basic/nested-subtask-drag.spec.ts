@@ -2,6 +2,7 @@ import { expect, test } from '../../fixtures/test.fixture';
 import type { Locator, Page } from '@playwright/test';
 import {
   addFamily,
+  clickTaskMenuItem,
   expectOutline,
   indent,
   openInbox,
@@ -37,7 +38,9 @@ const previewOf = (page: Page, runId: string): Promise<string[]> =>
           (other) => other !== row && other.contains(row),
         ).length,
       }))
-      .filter(({ title, box }) => title.endsWith(suffix) && box.left > -100)
+      .filter(
+        ({ title, box }) => title.endsWith(suffix) && box.left > -100 && box.height > 0,
+      )
       .sort((a, b) => a.box.top - b.box.top)
       .map(
         ({ title, depth }) =>
@@ -65,25 +68,30 @@ const holdOver = async (
     y = box.y + offsetY;
     await page.mouse.move(x, y, { steps: 15 });
     await page.mouse.move(x + 1, y, { steps: 2 });
-    expect(await previewOf(page, runId)).toEqual(expected);
+    // Let the rows finish sliding into place before aiming at them again.
+    await expect.poll(() => previewOf(page, runId), { timeout: 500 }).toEqual(expected);
   }).toPass({ timeout: 8000 });
   return y;
 };
 
-/** Drags a row onto a spot of another one and drops it where `expected` shows it. */
+/** Children left behind reappear in the original list when the drag ends. */
 const dragTo = async (
   client: Client,
   runId: string,
   source: string,
   aim: Aim,
   expected: string[],
+  preview?: string[],
 ): Promise<void> => {
   const { page } = client;
   await startTaskDrag(
     page,
     rowOf(client, `${source}-${runId}`).locator('done-toggle').first(),
   );
-  await holdOver(client, runId, aim, expected);
+  await holdOver(client, runId, aim, preview ?? expected);
+  if (preview) {
+    await expect(page.locator('.cdk-drag-preview task:visible')).toHaveCount(0);
+  }
   await page.mouse.up();
   await expect(page.locator('.cdk-drag-preview, .cdk-drag-placeholder')).toHaveCount(0);
   // Unlike expectOutline(), this also compares the order of the main tasks.
@@ -175,10 +183,41 @@ test.describe('Dragging nested subtasks', () => {
       drag('H', ['S', 0.8], ['T', 'Q', '  S', '  H', 'R', '  N', '    G', '  M']));
     await test.step('a main task into a group', () =>
       drag('T', ['G', 0.8], ['Q', '  S', '  H', 'R', '  N', '    G', '    T', '  M']));
-    await test.step('a group to another main task', () =>
-      drag('N', ['H', 0.8], ['Q', '  S', '  H', '  N', '    G', '    T', 'R', '  M']));
     await test.step('a nested row to the top level', () =>
-      drag('G', ['Q', 0.1], ['G', 'Q', '  S', '  H', '  N', '    T', 'R', '  M']));
+      drag('G', ['Q', 0.1], ['G', 'Q', '  S', '  H', 'R', '  N', '    T', '  M']));
+    await test.step('a middle task to another main task', () =>
+      dragTo(
+        client,
+        testPrefix,
+        'N',
+        ['H', 0.8],
+        ['G', 'Q', '  S', '  H', '  N', 'R', '  M', '  T'],
+        ['G', 'Q', '  S', '  H', '  N', 'R', '  M'],
+      ));
+  });
+
+  test('promoting an untagged nested child keeps it on the middle task’s tag page', async ({
+    page,
+    workViewPage,
+    tagPage,
+    testPrefix,
+  }) => {
+    const client = { page, workView: workViewPage };
+    const id = (name: string): string => `${name}-${testPrefix}`;
+    await workViewPage.waitForTaskList();
+    await tagPage.createTag('Red');
+    await openInbox(client);
+    await addFamily(client, id('R'), [id('M') + ' #Red', id('G'), id('H')]);
+    await workViewPage.addTask(id('T') + ' #Red');
+    await indent(client, id('G'));
+    await indent(client, id('H'));
+    await tagPage.tagsGroup.getByText('Red', { exact: true }).first().click();
+    await expectOutline(client, testPrefix, ['T', 'M', '  G', '  H']);
+    await dragTo(client, testPrefix, 'G', ['T', 0.1], ['G', 'T', 'M', '  H']);
+    await clickTaskMenuItem(client, id('H'), 'Convert to parent task');
+    await expectOutline(client, testPrefix, ['G', 'T', 'M', 'H']);
+    await page.reload();
+    await expectOutline(client, testPrefix, ['G', 'T', 'M', 'H']);
   });
 
   test.describe('in a list that scrolls', () => {
@@ -286,11 +325,12 @@ test.describe('Dragging nested subtasks', () => {
       testPrefix,
       'M',
       ['S', 0.8],
-      ['Q', '  W', '  S', '  M', '    G'],
+      ['Q', '  W', '  S', '  M', 'G'],
+      ['Q', '  W', '  S', '  M'],
     );
 
     await openInbox(client);
-    await expectOutline(client, testPrefix, ['Q', '  W', '  S', '  M', '    G', 'R']);
+    await expectOutline(client, testPrefix, ['Q', '  W', '  S', '  M', 'R', '  G']);
   });
 
   test('reorders a group in the details of its middle task', async ({
@@ -357,5 +397,19 @@ test.describe('Dragging nested subtasks', () => {
 
     await expect(page.locator('.cdk-drag-preview, .cdk-drag-placeholder')).toHaveCount(0);
     await expectOutline(client, testPrefix, ['R', '  M', '    G', '    H', '  W', '  X']);
+
+    // Both lists belong to R. Moving M between them keeps the group intact.
+    const middle = page.locator('task-detail-panel task').filter({ hasText: id('M') });
+    await startTaskDrag(page, middle.locator('done-toggle').first());
+    const group = ['  M', '    G', '    H'];
+    await holdOver(
+      client,
+      testPrefix,
+      ['X', 0.1],
+      ['R', ...group, '  W', ...group, '  X'],
+    );
+    await expect(page.locator('.cdk-drag-preview task:visible')).toHaveCount(2);
+    await page.mouse.up();
+    await expectOutline(client, testPrefix, ['R', '  W', ...group, '  X']);
   });
 });

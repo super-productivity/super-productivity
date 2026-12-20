@@ -123,6 +123,7 @@ describe('TaskListComponent', () => {
           provide: TaskService,
           useValue: {
             currentTaskId$: of(null),
+            getPromotionTagIds: jasmine.createSpy('getPromotionTagIds'),
             updateTags: jasmine.createSpy('updateTags'),
             addToToday: jasmine.createSpy('addToToday'),
           },
@@ -470,7 +471,7 @@ describe('TaskListComponent', () => {
       // hit element is the list itself, as it is over the padding and over the
       // placeholder of the dragged row (CDK hides that from hit-tests).
       const withPointerInNestedList = (
-        where: 'row' | 'trailingPad' | 'emptied',
+        where: 'row' | 'trailingPad' | 'emptied' | 'sliding',
         run: () => void,
       ): void => {
         const wrapper = document.createElement('div');
@@ -485,13 +486,15 @@ describe('TaskListComponent', () => {
         `;
         document.body.appendChild(wrapper);
         const nestedEl = wrapper.querySelector('[data-id="middle"]') as HTMLElement;
-        const bottom = (
-          nestedEl.querySelector('task') ?? nestedEl
-        ).getBoundingClientRect().bottom;
+        const row = nestedEl.querySelector<HTMLElement>('task') ?? nestedEl;
+        const bottom = row.getBoundingClientRect().bottom;
+        if (where === 'sliding') {
+          row.style.transform = 'translateY(-20px)';
+        }
         spyOn(document, 'elementFromPoint').and.returnValue(nestedEl);
         dropListServiceMock.activeDragPointer.and.returnValue({
           x: 10,
-          y: where === 'row' ? bottom - 10 : bottom + 4,
+          y: where === 'row' || where === 'sliding' ? bottom - 10 : bottom + 4,
         });
         try {
           run();
@@ -513,6 +516,12 @@ describe('TaskListComponent', () => {
           expect(acceptingLists(subtaskDragFrom('parent1'))).toEqual(['middle']);
           expect(acceptingLists(subtaskDragFrom('parent2'))).toEqual(['middle']);
           expect(acceptingLists(subtaskDragFrom('middle'))).toEqual(['middle']);
+        });
+      });
+
+      it('keeps the last slot while the row slides past the placeholder', () => {
+        withPointerInNestedList('sliding', () => {
+          expect(acceptingLists(subtaskDragFrom('parent1'))).toEqual(['middle']);
         });
       });
 
@@ -1830,18 +1839,34 @@ describe('TaskListComponent', () => {
         expect(nest.setNestTarget).toHaveBeenCalledOnceWith('S', 'M');
       });
 
-      it('takes the group along when its middle task moves to another parent', async () => {
+      it('moves only the middle task when it changes parents', async () => {
         const listOfQ = { ...listOfR, listModelId: 'Q', filteredTasks: rows('S', 'U') };
 
         await dropTask(row('M'), listOfR, listOfQ, 1);
 
-        // The links name M, so they hold again once all three are in Q.
-        expect(dispatched()).toEqual([
-          move('M', 'R', 'Q', 'S'),
-          move('G1', 'R', 'Q', 'M'),
-          move('G2', 'R', 'Q', 'G1'),
-        ]);
+        expect(dispatched()).toEqual([move('M', 'R', 'Q', 'S')]);
         expect(nest.setNestTarget).toHaveBeenCalledOnceWith('M', null);
+      });
+
+      it('includes the active tag in the fallback tags on promotion out of a nested list', async () => {
+        const getTags = TestBed.inject(TaskService).getPromotionTagIds as jasmine.Spy;
+        getTags.and.returnValue(['other', 'test-context']);
+        const topLevel = {
+          listId: 'PARENT',
+          listModelId: 'UNDONE',
+          filteredTasks: rows('M'),
+        };
+
+        const child = row('G1', { tagIds: [], nestedUnderId: 'M' });
+        await dropTask(child, listOfM, topLevel, 0);
+
+        expect(getTags).toHaveBeenCalledOnceWith(child);
+        expect(dispatched()).toEqual([
+          jasmine.objectContaining({
+            type: TaskSharedActions.convertToMainTask.type,
+            parentTagIds: ['other', 'test-context'],
+          }),
+        ]);
       });
 
       it('turns a top-level task into a subtask of the stored parent, linked to the group', async () => {

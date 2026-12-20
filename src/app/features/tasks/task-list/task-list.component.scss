@@ -83,6 +83,27 @@
   border-top: 2px solid var(--c-accent);
 }
 
+// CDK measures the placeholder as it enters a list. Hide children that stay
+// behind before that measurement, including in the floating clone on body.
+// Moving between top-level groups on Today keeps the same parent.
+::ng-deep
+  body:has(.dragging-middle-task):has(
+    [data-list-id='SUB']:not(.drag-parent) > .cdk-drag-placeholder
+  ),
+::ng-deep
+  body:has(.dragging-middle-task[data-list-id='SUB']):has(
+    [data-list-id='PARENT'] > .cdk-drag-placeholder
+  ) {
+  task.cdk-drag-preview {
+    height: auto !important;
+  }
+
+  task.cdk-drag-placeholder .sub-tasks,
+  task.cdk-drag-preview .sub-tasks {
+    display: none;
+  }
+}
+
 .cdk-drag-placeholder,
 .cdk-drag-preview {
   border-radius: var(--task-border-radius);

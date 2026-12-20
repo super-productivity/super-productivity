@@ -4,6 +4,7 @@ import {
   filterOutNestedRows,
   getDisplayedMove,
   getIndentTarget,
+  getNestedPromotionTagIds,
   getNestTarget,
   isHiddenAsDone,
   NestLinkTask,
@@ -122,6 +123,30 @@ describe('nested-task', () => {
         { id: 'G', parentId: 'R', nestedUnderId: 'M' },
       );
       expect(getNestTarget(e['G'], e)).toBe('M');
+    });
+  });
+
+  describe('getNestedPromotionTagIds', () => {
+    const child = { id: 'G', parentId: 'R', nestedUnderId: 'M', tagIds: [] };
+    const entities = {
+      R: { id: 'R', tagIds: ['blue'] },
+      M: { id: 'M', parentId: 'R', tagIds: ['red', 'blue'] },
+      G: child,
+    };
+
+    it('adds only the active tag from the middle task to the stored parent tags', () => {
+      expect(getNestedPromotionTagIds(child, entities, 'red')).toEqual(['blue', 'red']);
+    });
+
+    it('leaves normal inheritance in place for existing, unrelated and stale tags', () => {
+      expect(getNestedPromotionTagIds(child, entities, 'blue')).toBeUndefined();
+      expect(getNestedPromotionTagIds(child, entities, 'green')).toBeUndefined();
+      expect(
+        getNestedPromotionTagIds({ ...child, tagIds: ['own'] }, entities, 'red'),
+      ).toBeUndefined();
+      expect(
+        getNestedPromotionTagIds({ ...child, parentId: 'S' }, entities, 'red'),
+      ).toBeUndefined();
     });
   });
 

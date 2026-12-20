@@ -55,6 +55,7 @@ describe('TagTaskPageComponent', () => {
 
     expect(cmp.undoneTasks().map((t) => t.id)).toEqual(['M']);
     expect(cmp.doneTasks().map((t) => t.id)).toEqual(['D']);
+    expect(cmp.hasNestedDoneTasks()).toBeTrue();
   });
 
   it('keeps an open nested subtask in the open list when its middle task is done', () => {
@@ -62,6 +63,7 @@ describe('TagTaskPageComponent', () => {
 
     expect(cmp.undoneTasks().map((t) => t.id)).toEqual(['G', 'X']);
     expect(cmp.doneTasks().map((t) => t.id)).toEqual(['M']);
+    expect(cmp.hasNestedDoneTasks()).toBeFalse();
   });
 
   it('shows a nested subtask only under its middle task in Later today', () => {

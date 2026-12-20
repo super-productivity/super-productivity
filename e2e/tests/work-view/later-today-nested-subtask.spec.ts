@@ -5,8 +5,8 @@ import { TaskPage } from '../../pages/task.page';
 import { scheduleToday } from '../../utils/schedule-task-helper';
 
 // Nested subtasks plan §9 item 3: on Today, a family whose root is not in
-// Today and whose middle task starts later today. The middle task's row (and
-// the sub-subtask inside it) belongs to one list at a time.
+// Today. The middle task's row (and the sub-subtask inside it) belongs to one
+// list at a time.
 
 const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
 const INDENT = 'Alt+Shift+ArrowRight';
@@ -25,18 +25,16 @@ const getFutureTimeToday = (): string => {
 
 /**
  * Root (in the Inbox, not in Today) with Middle and Child, Child nested under
- * Middle, and Middle scheduled later today. Returns the Child row locator.
+ * Middle. Give Middle a distinct priority so grouping would split the two.
  */
 const setUpFamily = async (
-  page: Page,
   { workViewPage, taskPage }: { workViewPage: WorkViewPage; taskPage: TaskPage },
   prefix: string,
-): Promise<{ child: Locator }> => {
-  await page.goto('/#/project/INBOX_PROJECT/tasks');
-  await workViewPage.waitForTaskList();
+): Promise<{ middle: Locator; child: Locator }> => {
+  await workViewPage.gotoInbox();
   await workViewPage.addTask(`${prefix}-Root`);
   const root = taskPage.getTaskByText(`${prefix}-Root`).first();
-  await workViewPage.addSubTask(root, `${prefix}-Middle`);
+  await workViewPage.addSubTask(root, `${prefix}-Middle p1`);
   await workViewPage.addSubTask(root, `${prefix}-Child`);
   const subTasks = taskPage.getSubTasks(root);
   const middle = subTasks.filter({ hasText: `${prefix}-Middle` }).first();
@@ -45,12 +43,12 @@ const setUpFamily = async (
   await child.focus();
   await child.press(INDENT);
   await expect(taskPage.getSubTasks(middle)).toHaveCount(1);
-  await scheduleToday(page, middle, getFutureTimeToday());
-  return { child };
+  return { middle, child };
 };
 
 const goToToday = async (page: Page, workViewPage: WorkViewPage): Promise<void> => {
   await page.goto('/#/tag/TODAY/tasks');
+  await expect(page.locator('page-title .page-title-text')).toHaveText('Today');
   await workViewPage.waitForTaskList();
 };
 
@@ -62,7 +60,8 @@ test.describe('Later Today: nested subtasks', () => {
     testPrefix,
   }) => {
     const p = testPrefix;
-    await setUpFamily(page, { workViewPage, taskPage }, p);
+    const { middle } = await setUpFamily({ workViewPage, taskPage }, p);
+    await scheduleToday(page, middle, getFutureTimeToday());
     await goToToday(page, workViewPage);
 
     const panel = page.locator('task-list[listModelId="LATER_TODAY"]');
@@ -89,7 +88,8 @@ test.describe('Later Today: nested subtasks', () => {
     testPrefix,
   }) => {
     const p = testPrefix;
-    const { child } = await setUpFamily(page, { workViewPage, taskPage }, p);
+    const { middle, child } = await setUpFamily({ workViewPage, taskPage }, p);
+    await scheduleToday(page, middle, getFutureTimeToday());
     await scheduleToday(page, child);
     await goToToday(page, workViewPage);
 
@@ -98,5 +98,46 @@ test.describe('Later Today: nested subtasks', () => {
     await expect(middleInPanel.first()).toBeVisible({ timeout: 10000 });
     await expect(page.locator('task-title', { hasText: `${p}-Child` })).toHaveCount(1);
     await expect(taskPage.getSubTasks(middleInPanel.first())).toHaveCount(1);
+  });
+
+  test('an upcoming child stays under its middle task in the main list', async ({
+    page,
+    workViewPage,
+    taskPage,
+    testPrefix: p,
+  }) => {
+    const { middle, child } = await setUpFamily({ workViewPage, taskPage }, p);
+    await scheduleToday(page, middle);
+    await scheduleToday(page, child, getFutureTimeToday());
+    await goToToday(page, workViewPage);
+
+    await expect(page.locator('task-title', { hasText: `${p}-Child` })).toHaveCount(1);
+    await expect(
+      page.locator('task-list[listModelId="UNDONE"] task task task-title', {
+        hasText: `${p}-Child`,
+      }),
+    ).toBeVisible();
+    await expect(page.locator('task-list[listModelId="LATER_TODAY"]')).toHaveCount(0);
+  });
+
+  test('groups and counts a nested family once in Later Today', async ({
+    page,
+    workViewPage,
+    taskPage,
+    testPrefix: p,
+  }) => {
+    const { middle, child } = await setUpFamily({ workViewPage, taskPage }, p);
+    await scheduleToday(page, middle, getFutureTimeToday());
+    await scheduleToday(page, child, getFutureTimeToday());
+    await goToToday(page, workViewPage);
+
+    await page.locator('.task-filter-btn').click();
+    await page.locator('.mat-mdc-menu-item', { hasText: 'Group By' }).click();
+    await page.locator('.mat-mdc-menu-item', { hasText: 'Priority' }).last().click();
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByText('High', { exact: true })).toBeVisible();
+    await expect(page.getByText('Later Today (1)', { exact: true })).toBeVisible();
+    await expect(page.locator('task-title', { hasText: `${p}-Child` })).toHaveCount(1);
   });
 });
