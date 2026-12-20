@@ -121,9 +121,16 @@ const touchesTask = (op: Operation, taskId: string): boolean =>
   getOpEntityIds(op).includes(taskId) ||
   JSON.stringify(op.payload).includes(JSON.stringify(taskId));
 
-/** The `type:id` keys of the entities an op declares. */
-const entityKeys = (op: Operation): Set<string> =>
-  new Set(getOpEntityIds(op).map((id) => `${op.entityType}:${id}`));
+/**
+ * The `type:id` keys of the entities an op writes: those it declares, and the
+ * task of a planner op, which declares `PLANNER` but sets the task's day.
+ */
+const entityKeys = (op: Operation): Set<string> => {
+  const types = op.entityType === 'PLANNER' ? ['PLANNER', 'TASK'] : [op.entityType];
+  return new Set(
+    getOpEntityIds(op).flatMap((id) => types.map((type) => `${type}:${id}`)),
+  );
+};
 
 /**
  * #10423: the incoming prefix to persist ahead of the resolution's local rows,

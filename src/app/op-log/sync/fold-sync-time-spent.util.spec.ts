@@ -747,6 +747,19 @@ describe('orderIncomingPrefix', () => {
     expect(ids(ordered)).toEqual(['done', 'patch', 'undone', 'rename']);
   });
 
+  // A planner op declares PLANNER but writes the task's day (#12623).
+  it('puts a winner after the older planner op of the same device and task', () => {
+    const plan: Operation = { ...taskOp('plan', { B: 1 }), entityType: 'PLANNER' };
+    const otherPlan: Operation = {
+      ...taskOp('other-plan', { B: 1 }, 'task-2'),
+      entityType: 'PLANNER',
+    };
+    const cleared = taskOp('cleared', { B: 2 });
+
+    expect(ids(remoteWinsInServerOrder([plan], [cleared]))).toEqual(['plan', 'cleared']);
+    expect(ids(remoteWinsInServerOrder([otherPlan], [cleared]))).toEqual(['cleared']);
+  });
+
   it('keeps winners in place that dominate no incoming op', () => {
     const concurrent = taskOp('concurrent', { A: 1 });
     const otherTask = taskOp('other-task', { B: 1 }, 'task-2');
