@@ -349,6 +349,23 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
      devices track the same unplanned task, or the local plan covers several
      tasks, only the plan is dropped. The edits beside it that survived the
      winner still re-send; before, a rename stayed on the losing device.
+     #12623 (2026-12-20) covers the same auto-plan against a planner op
+     (`planTaskForDay`, `transferTask`). Both write `dueDay`, but the planner op
+     declares `PLANNER`, so the two never conflict and each device keeps the day
+     it received last. When an older one arrives, the device that made the newest
+     plan writes it again (`task-day-crossing.util.ts`), so it comes last on every
+     device and in the server's order. Until that device syncs, the others may show
+     the older day. `reissueCrossedPendingReorders` does not cover this: it compares
+     order arrays and only looks at pending ops, while the plan here may be
+     uploaded already. Re-declaring the op would make released clients lose a
+     rename beside it, and a conflict row carries the whole task. These
+     stay open: two planner ops; a timed schedule, an unschedule or short syntax
+     with a day against a planner op; `moveBeforeTask` (a drag in the week
+     schedule), whose payload names a task instead of a day; a plan for today that
+     a conflict row carries because the tracking device and any other one also
+     edited the same field (e.g. both renamed the task); and a row or a delete
+     that leaves the task in an old day's `planner.days` list. The newest plan wins
+     also when it is automatic, be it from tracking or from the start of a new day.
 7. **Time on a remote win:** ~~local-win direction only, for now.~~ Replaced
    on 2026-10-01 ([#10393](https://github.com/super-productivity/super-productivity/issues/10393#issuecomment-5936659621)):
    a pending time delta survives a remote win whose winner writes no time
