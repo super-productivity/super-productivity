@@ -29,6 +29,10 @@ test('archives the only completed tagged child while it is nested under an open 
 
   // Archiving a tagged subtask removes its tag and keeps it in its family.
   await workViewPage.gotoInbox();
+  // Until the tag page has animated out, its Middle row is in the page too;
+  // Root shows only in the Inbox, so it proves the Inbox rows are there.
+  await expect(rowOf(client, 'Root')).toHaveCount(1);
+  await expect(middle).toHaveCount(1);
   await expect(middle.locator('task-title', { hasText: 'Child' })).toBeVisible();
   await expect(child).toHaveClass(/isDone/);
   await expect(tagPage.getTagOnTask(child, 'Red')).toHaveCount(0);
