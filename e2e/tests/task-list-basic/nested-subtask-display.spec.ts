@@ -1,5 +1,6 @@
 import { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../fixtures/test.fixture';
+import { addFamily, indent, openInbox, rowOf } from '../../utils/nested-subtask-sync';
 import { flushPendingWrites } from '../../utils/waits';
 
 // A subtask whose `nestedUnderId` points at a sibling renders inside that
@@ -74,5 +75,29 @@ test.describe('Nested subtask display', () => {
     await middle.focus();
     await page.keyboard.press('ArrowLeft');
     await expect(page.locator('task-title', { hasText: childTitle })).toBeHidden();
+  });
+
+  test('keeps the title readable when a nested row with badges gets narrow', async ({
+    page,
+    workViewPage,
+    testPrefix,
+  }) => {
+    const client = { page, workView: workViewPage };
+    const [root, middle, child] = ['R', 'M', 'G'].map((n) => `${n}-${testPrefix}`);
+    await workViewPage.waitForTaskList();
+    await openInbox(client);
+    await addFamily(client, root, [middle, `${child} 120h 30m/240h 30m @tomorrow 5pm`]);
+    await indent(client, child);
+    const row = rowOf(client, child);
+    await expect(row.locator('.time-val')).toHaveCount(2);
+    await expect(row.locator('.schedule-btn')).toBeVisible();
+
+    // Wider than a phone, but the open side nav leaves the row only ~260px.
+    await page.setViewportSize({ width: 640, height: 900 });
+    const widthOf = async (el: Locator): Promise<number> =>
+      (await el.boundingBox())?.width ?? 0;
+    await expect.poll(() => widthOf(row)).toBeLessThan(300);
+    // Beside the badges the title had 81px, about ten characters a line.
+    await expect.poll(() => widthOf(row.locator('task-title'))).toBeGreaterThan(110);
   });
 });

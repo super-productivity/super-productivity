@@ -10,6 +10,9 @@
   margin-left: var(--s);
   margin-right: var(--s-half);
   align-items: stretch;
+  // only takes effect where even a full line is too narrow for all badges
+  flex-wrap: wrap;
+  justify-content: flex-end;
 
   //@include verySmallMainContainer {
   //  flex-direction: column-reverse;
