@@ -172,16 +172,12 @@ export const dragRowInto = async (
   await expect(list.locator('task').first()).toContainText(source);
 };
 
-/** Deletes one row by keyboard, confirming if the app asks. */
+/** Deletes one row by keyboard. The app asks first by default, released clients too. */
 export const deleteRow = async (client: Client, title: string): Promise<void> => {
   const row = rowOf(client, title);
   await row.focus();
   await row.press('Backspace');
-  const confirm = client.page.locator('mat-dialog-actions button', { hasText: 'Delete' });
-  await expect(confirm.or(client.page.locator('snack-custom')).first()).toBeVisible();
-  if (await confirm.isVisible()) {
-    await confirm.click();
-  }
+  await client.page.locator('mat-dialog-actions button', { hasText: 'Delete' }).click();
   await expect(row).toHaveCount(0);
 };
 
