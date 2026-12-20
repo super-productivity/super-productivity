@@ -87,7 +87,10 @@ const pickDate = async (
   button: 'Today' | 'Tomorrow' | 'Clear',
 ): Promise<void> => {
   const { dueDay } = await readPlan(client, title);
-  await getTaskElement(client, title).click({ button: 'right' });
+  const task = getTaskElement(client, title);
+  // The Today list still shows the task while the Inbox opens.
+  await expect(task).toHaveCount(1);
+  await task.click({ button: 'right' });
   await waitForMenuSettled(client.page);
   await client.page
     .locator('.mat-mdc-menu-panel')
