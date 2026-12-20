@@ -872,6 +872,41 @@ describe('conflict-field-patch.util', () => {
           ),
         ).toBeUndefined();
       });
+
+      const planOf = (taskIds: string[]): Operation =>
+        op({
+          id: 'r',
+          actionType: '[Task Shared] planTasksForToday' as ActionType,
+          entityIds: taskIds,
+          payload: { taskIds, today: '2026-11-20' },
+        });
+      const collidingWinners: [string, Operation][] = [
+        ['plans the task', planOf(['task-1'])],
+        ['plans several tasks', planOf(['task-1', 'task-2'])],
+        ['sets another due day', edit({ dueDay: '2026-11-21' }, { id: 'r' })],
+      ];
+      for (const [winner, remoteOp] of collidingWinners) {
+        it(`re-sends only the surviving edit when the remote side ${winner} (#12609)`, () => {
+          expect(
+            survivingLocalFields(
+              conflictOf([edit({ title: 'mine' }, { id: 'l' }), plan], [remoteOp]),
+              { id: 'task-1', title: 'mine', dueDay: '2026-11-21' },
+              'task',
+            ),
+          ).toEqual({ title: 'mine' });
+        });
+      }
+
+      it('re-sends only the surviving edit beside a local plan of several tasks (#12609)', () => {
+        const bulkPlan = { ...planOf(['task-1', 'task-2']), id: 'p' };
+        expect(
+          survivingLocalFields(
+            conflictOf([edit({ title: 'mine' }, { id: 'l' }), bulkPlan], [notes]),
+            { id: 'task-1', title: 'mine', notes: 'n', dueDay: '2026-11-20' },
+            'task',
+          ),
+        ).toEqual({ title: 'mine' });
+      });
     });
 
     it('leaves a delete winner to the whole-entity path', () => {

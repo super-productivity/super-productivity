@@ -345,6 +345,27 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
      device re-sends the plan's `dueDay` from state when no remote op writes it
      (`survivingLocalFields`). Before, the opaque plan dropped the whole group,
      so only the planning device kept the due day.
+     #12609 (2026-12-19): when a remote op does write it, e.g. because both
+     devices track the same unplanned task, or the local plan covers several
+     tasks, only the plan is dropped. The edits beside it that survived the
+     winner still re-send; before, a rename stayed on the losing device.
+     #12623 (2026-12-20) covers the same auto-plan against a planner op
+     (`planTaskForDay`, `transferTask`). Both write `dueDay`, but the planner op
+     declares `PLANNER`, so the two never conflict and each device keeps the day
+     it received last. When an older one arrives, the device that made the newest
+     plan writes it again (`task-day-crossing.util.ts`), so it comes last on every
+     device and in the server's order. Until that device syncs, the others may show
+     the older day. `reissueCrossedPendingReorders` does not cover this: it compares
+     order arrays and only looks at pending ops, while the plan here may be
+     uploaded already. Re-declaring the op would make released clients lose a
+     rename beside it, and a conflict row carries the whole task. These
+     stay open: two planner ops; a timed schedule, an unschedule or short syntax
+     with a day against a planner op; `moveBeforeTask` (a drag in the week
+     schedule), whose payload names a task instead of a day; a plan for today that
+     a conflict row carries because the tracking device and any other one also
+     edited the same field (e.g. both renamed the task); and a row or a delete
+     that leaves the task in an old day's `planner.days` list. The newest plan wins
+     also when it is automatic, be it from tracking or from the start of a new day.
 7. **Time on a remote win:** ~~local-win direction only, for now.~~ Replaced
    on 2026-10-01 ([#10393](https://github.com/super-productivity/super-productivity/issues/10393#issuecomment-5936659621)):
    a pending time delta survives a remote win whose winner writes no time
@@ -565,8 +586,31 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   shape keeps #10379's loss. Disjoint merges patched clears before and still
   do.
 - **Derived fields:** apart from `doneOn`, a patch sets fields, not their
-  reducer side effects (e.g. a subtask estimate's parent total). This
-  predates PR 1 for disjoint merges and now covers overlapping ones.
+  reducer side effects. This predates PR 1 for disjoint merges and now covers
+  overlapping ones. Since #12609 a subtask row, patch or replacement, also
+  updates its parent's totals (`syncParentTotals`), for both parents when it
+  moves the subtask. The parent's time follows the sum of its subtasks, per
+  day. A total that was above that sum before the row is never lowered, for
+  one of two reasons. Either it holds time tracked on the parent itself: a row
+  can bring back a subtask that was deleted before. Or the parent's own row
+  arrived first and already counts this one: rounding at the end of the day
+  writes both. Limits:
+  - A total that is already wrong, on a released client or after updating, is
+    not repaired by itself, and later time deltas only add to it. If it is too
+    low, the next row that writes the time of one of its subtasks corrects it
+    (updated clients only). Rounding, adding, moving or deleting a subtask
+    corrects it in either direction.
+  - A parent with time of its own beside its subtasks does not get a row's
+    difference added, while the device that tracked the time did add it.
+  - A parent's own replacement row still writes the totals it carries, so a
+    released client with a wrong total can hand it to updated ones.
+  - Moving a subtask to or from a task with time of its own replaces that
+    task's time with the sum of its subtasks on the device that moves it
+    (`moveSubTask`), while a device that gets the move as a row keeps the old
+    total. After a move away it still contains the moved subtask's time.
+  - A parent's estimate can still differ, with or without a row: tracking time
+    does not recalculate it, so it depends on the order in which time and
+    estimate edits arrive.
 - **A time delta beside a resolution row:** a pending side of only
   `syncTimeSpent` deltas does not conflict with a single-task LWW `'patch'`
   row whose payload and `clearedFields` hold no `timeSpent`/`timeSpentOnDay`
@@ -702,8 +746,11 @@ against any row; it now meets rows stamped at their fields' own, older times.
   re-emits (`_reemitSurvivingLocalFields`) the latest local timestamp. The
   fuzz latest-write oracle, which decides each field by its own latest write
   on each side, reports an older value one of their rows carried as
-  `older-write-won:`, like any other; no seed, pin or trace shows one yet
+  `older-write-won:`, like any other; no seed or pin shows one yet
   (decided on #10393: no separate signature until a real case exists).
+  A hand-written trace for #12609 does, unflagged by the oracle: A renames a
+  task, C renames it, A starts its timer, B tracks it too. Synced in the order
+  B, A, C, A's older title wins on every device.
 - **Pending local rows** keep whole-entity LWW, so a re-send that is still
   pending when another device's row arrives loses or wins as a whole.
 - **Failed re-send fallback:** when a re-send's reducer fails, the remote

@@ -3,6 +3,7 @@ import { openRecurDialog, saveRecurDialog } from '../../utils/recurring-task-hel
 import { startTaskDrag, dropTaskDrag } from '../../utils/task-multi-drag';
 import type { Locator, Page } from '@playwright/test';
 import type { WorkViewPage } from '../../pages/work-view.page';
+import { waitForMenuSettled } from '../../utils/waits';
 
 /**
  * Bug: https://github.com/super-productivity/super-productivity/issues/9728
@@ -64,8 +65,9 @@ test.describe('Recurring task inherited subtasks (#9728)', () => {
     const sub1 = `${testPrefix}-Step1`;
     const sub2 = `${testPrefix}-Step2`;
 
+    await page.goto('about:blank');
     await page.clock.setSystemTime(new Date('2026-06-15T23:55:00'));
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     // 1. A parent with two subtasks.
@@ -119,8 +121,9 @@ test.describe('Recurring task inherited subtasks (#9728)', () => {
     workViewPage: WorkViewPage,
     names: { parent: string; keep: string; drop: string },
   ): Promise<void> => {
+    await page.goto('about:blank');
     await page.clock.setSystemTime(new Date('2026-06-15T23:55:00'));
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     await workViewPage.addTask(names.parent);
@@ -137,6 +140,7 @@ test.describe('Recurring task inherited subtasks (#9728)', () => {
     const subTaskToDrop = page.locator(`.sub-tasks task:has-text("${names.drop}")`);
     // `.first()`: the still-open detail panel lists the subtask a second time.
     await subTaskToDrop.first().locator('task-title').click({ button: 'right' });
+    await waitForMenuSettled(page);
     await page.locator('.mat-mdc-menu-content button.color-warn').click();
     await page.locator('dialog-confirm button[e2e="confirmBtn"]').click();
     await expect(subTaskToDrop).toHaveCount(0);
@@ -178,8 +182,9 @@ test.describe('Recurring task inherited subtasks (#9728)', () => {
     const source = testPrefix + '-Source';
     const moved = testPrefix + '-Moved';
     const existing = testPrefix + '-Existing';
+    await page.goto('about:blank');
     await page.clock.setSystemTime(new Date('2026-06-15T23:55:00'));
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
     await workViewPage.addTask(source);
     await addSubtask(page, source, moved);
