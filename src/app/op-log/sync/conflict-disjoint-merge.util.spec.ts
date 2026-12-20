@@ -823,6 +823,10 @@ describe('conflict-disjoint-merge.util', () => {
         expect(
           commutes([planOp(), syncTimeSpentOp(), update({ title: 'x' })], [move()]),
         ).toBe(true);
+        // Without a move, the crossing commutes as before.
+        expect(
+          commutes([planOp(), syncTimeSpentOp(), tags], [update({ title: 'x' })]),
+        ).toBe(true);
       });
 
       it('is false when the local side tracks the task and clears its reminder', () => {
@@ -835,6 +839,9 @@ describe('conflict-disjoint-merge.util', () => {
           false,
         );
         expect(commutes([move()], [planOp(), syncTimeSpentOp(), done, clear])).toBe(true);
+        expect(
+          commutes([planOp(), syncTimeSpentOp(), done, clear], [update({ title: 'x' })]),
+        ).toBe(true);
       });
 
       it('is false for a move of several tasks, of another task, or without a target', () => {

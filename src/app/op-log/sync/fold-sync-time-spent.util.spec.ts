@@ -331,6 +331,17 @@ describe('buildTimeAwareResolutionBatches: readable fields of nonconflicting ops
       ).toEqual({ id: 'task-1', title: 'T', projectId: 'P-new' });
     }
 
+    // Beside a notes edit the snapshot carries both. A done toggle is no plain
+    // edit, so beside it the snapshot stays as it was, the move included.
+    const notes = taskUpdate('op-notes', { notes: 'from A' });
+    const { batches: withNotes } = await build([snapshot], [move('P-new'), notes]);
+    expect(
+      (localBatchOps(withNotes)[0].payload as { actionPayload: unknown }).actionPayload,
+    ).toEqual({ id: 'task-1', title: 'T', projectId: 'P-new', notes: 'from A' });
+    const done = taskUpdate('op-done', { isDone: false });
+    const { batches: withDone } = await build([snapshot], [move('P-new'), done]);
+    expect(localBatchOps(withDone)).toEqual([snapshot]);
+
     // Without a target, for several tasks, or with another task in the payload,
     // the move stays opaque.
     const bulkMove = move('P-new', 'task-1', { entityIds: ['task-1', 'task-2'] });
