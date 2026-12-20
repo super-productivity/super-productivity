@@ -2,7 +2,6 @@ import { Injector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { DateService } from '../../../../core/date/date.service';
-import { GlobalTrackingIntervalService } from '../../../../core/global-tracking-interval/global-tracking-interval.service';
 import { AddTasksForTomorrowService } from '../../../../features/add-tasks-for-tomorrow/add-tasks-for-tomorrow.service';
 import { PlannerActions } from '../../../../features/planner/store/planner.actions';
 import { TaskRepeatCfgService } from '../../../../features/task-repeat-cfg/task-repeat-cfg.service';
@@ -28,7 +27,6 @@ const startDay = async (day: string): Promise<void> => {
         provide: TaskRepeatCfgService,
         useValue: { getAllUnprocessedRepeatableTasks$: () => of([]) },
       },
-      { provide: GlobalTrackingIntervalService, useValue: { todayDateStr$: of(day) } },
       {
         provide: DateService,
         useValue: {

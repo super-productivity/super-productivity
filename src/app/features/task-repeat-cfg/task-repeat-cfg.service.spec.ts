@@ -23,7 +23,6 @@ import {
   selectAllTaskRepeatCfgs,
   selectAllUnprocessedTaskRepeatCfgs,
   selectTaskRepeatCfgByIdAllowUndefined,
-  selectTaskRepeatCfgsForExactDay,
 } from './store/task-repeat-cfg.selectors';
 import {
   DEFAULT_TASK,
@@ -139,22 +138,6 @@ describe('TaskRepeatCfgService', () => {
       store.refreshState();
 
       service.taskRepeatCfgs$.subscribe((configs) => {
-        expect(configs).toEqual(mockConfigs);
-        done();
-      });
-    });
-  });
-
-  describe('getRepeatableTasksForExactDay$', () => {
-    it('should return configs due for the specified day', (done) => {
-      const dayDate = new Date(2022, 0, 10).getTime();
-      const mockConfigs = [mockTaskRepeatCfg];
-
-      // Mock the selector to return our test data
-      store.overrideSelector(selectTaskRepeatCfgsForExactDay, mockConfigs);
-      store.refreshState();
-
-      service.getRepeatableTasksForExactDay$(dayDate).subscribe((configs) => {
         expect(configs).toEqual(mockConfigs);
         done();
       });
