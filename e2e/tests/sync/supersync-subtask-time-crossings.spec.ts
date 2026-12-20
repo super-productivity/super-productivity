@@ -21,6 +21,7 @@ const ESTIMATE = 600_000;
 type Task = {
   id: string;
   title: string;
+  parentId?: string;
   timeSpent: number;
   timeEstimate: number;
 };
@@ -30,7 +31,7 @@ type E2EStore = {
   };
   dispatch: (action: unknown) => void;
 };
-/** Task title without the test run id -> "time spent / estimate" in ms. */
+/** "Parent" or the subtask's short name -> "time spent / estimate" in ms. */
 type Times = Record<string, string>;
 
 /** The stored time and estimate of every task of this test. */
@@ -44,7 +45,7 @@ const readTimes = (page: Page, testRunId: string): Promise<Times> =>
       Object.values(entities)
         .filter((t) => t.title.includes(runId))
         .map((t): [string, string] => [
-          t.title.split('-')[0],
+          t.parentId ? t.title.split('-')[0] : 'Parent',
           `${t.timeSpent} / ${t.timeEstimate}`,
         ])
         .sort(([x], [y]) => x.localeCompare(y)),
