@@ -11,7 +11,10 @@ import {
   waitForTask,
   type SimulatedE2EClient,
 } from '../../utils/supersync-helpers';
-import { blockBackgroundSync } from '../../utils/time-preserving-resolution-helpers';
+import {
+  blockBackgroundSync,
+  scheduling,
+} from '../../utils/time-preserving-resolution-helpers';
 import { fillTimeInput } from '../../utils/time-input-helper';
 import { flushPendingWrites, waitForAppReady } from '../../utils/waits';
 
@@ -24,46 +27,6 @@ import { flushPendingWrites, waitForAppReady } from '../../utils/waits';
 
 const PLANNED_DAY = '2026-06-16';
 const APPOINTMENT = '2026-06-20T10:00:00';
-
-interface TaskSchedule {
-  dueDay: string | null;
-  dueWithTime: number | null;
-  remindAt: number | null;
-}
-
-const readSchedule = (
-  { page }: SimulatedE2EClient,
-  title: string,
-): Promise<TaskSchedule> =>
-  page.evaluate(
-    (name) =>
-      new Promise<TaskSchedule>((resolve, reject) => {
-        type Task = { title: string } & Partial<TaskSchedule>;
-        type Root = { tasks: { entities: Record<string, Task> } };
-        type StoreLike = {
-          subscribe: (next: (state: Root) => void) => { unsubscribe: () => void };
-        };
-        const { store } = (
-          window as unknown as { __e2eTestHelpers: { store: StoreLike } }
-        ).__e2eTestHelpers;
-        const subscription = store.subscribe((state) => {
-          window.setTimeout(() => subscription.unsubscribe());
-          const task = Object.values(state.tasks.entities).find((t) =>
-            t.title.includes(name),
-          );
-          if (!task) {
-            reject(new Error('Task not found'));
-            return;
-          }
-          resolve({
-            dueDay: task.dueDay ?? null,
-            dueWithTime: task.dueWithTime ?? null,
-            remindAt: task.remindAt ?? null,
-          });
-        });
-      }),
-    title,
-  );
 
 /** The task context menu's "Tomorrow" button. */
 const planForTomorrow = async (
@@ -78,8 +41,8 @@ const planForTomorrow = async (
     .getByRole('button', { name: 'Tomorrow', exact: true })
     .click();
   await expect
-    .poll(async () => (await readSchedule(client, title)).dueDay)
-    .toBe(PLANNED_DAY);
+    .poll(() => scheduling(client, title))
+    .toMatchObject({ dueDay: PLANNED_DAY });
 };
 
 /** The schedule dialog, with its default reminder at the start time. */
@@ -171,8 +134,8 @@ test.describe('@supersync #12072 timed task on its old planner day', () => {
         const renamer = await join('B', '2026-06-15T15:10:00');
         await renamer.workView.gotoInbox();
         await waitForTask(renamer.page, title);
-        const planned = { dueDay: PLANNED_DAY, dueWithTime: null, remindAt: null };
-        expect(await readSchedule(renamer, title)).toEqual(planned);
+        const planned = { dueDay: PLANNED_DAY };
+        expect(await scheduling(renamer, title)).toEqual(planned);
 
         const devices = [renamer, scheduler];
         for (const { page } of devices) await page.evaluate(blockBackgroundSync);
@@ -184,9 +147,9 @@ test.describe('@supersync #12072 timed task on its old planner day', () => {
           (d) => new Date(d).getTime(),
           APPOINTMENT,
         );
-        const timed: TaskSchedule = { dueDay: null, dueWithTime: at, remindAt: at };
-        await expect.poll(() => readSchedule(scheduler, title)).toEqual(timed);
-        expect(await readSchedule(renamer, title)).toEqual(planned);
+        const timed = { dueWithTime: at, remindAt: at };
+        await expect.poll(() => scheduling(scheduler, title)).toEqual(timed);
+        expect(await scheduling(renamer, title)).toEqual(planned);
 
         const syncAll = async (): Promise<void> => {
           const order = isRenameSyncedFirst ? devices : [...devices].reverse();
@@ -194,8 +157,8 @@ test.describe('@supersync #12072 timed task on its old planner day', () => {
             for (const device of order) await device.sync.syncAndWait();
           }
         };
-        const schedules = async (): Promise<TaskSchedule[]> =>
-          Promise.all(clients.map((client) => readSchedule(client, title)));
+        const schedules = (): Promise<unknown[]> =>
+          Promise.all(clients.map((client) => scheduling(client, title)));
         await syncAll();
         expect(await schedules()).toEqual([timed, timed]);
 
