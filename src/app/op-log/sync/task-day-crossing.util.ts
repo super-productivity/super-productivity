@@ -42,6 +42,23 @@ const getDueDay = async (getTask: GetTask, taskId: string): Promise<DueDay> =>
 const isNewer = (a: Operation, b: Operation): boolean =>
   a.timestamp > b.timestamp || (a.timestamp === b.timestamp && a.clientId > b.clientId);
 
+/** This device's newest day plan of each task, leaving out refused ones. */
+const getNewestOwnPlans = async (
+  store: Pick<OperationLogStoreService, 'getOpsAfterSeq'>,
+  clientId: string | null,
+): Promise<Map<string, Operation>> => {
+  const newestByTask = new Map<string, Operation>();
+  for (const entry of await store.getOpsAfterSeq(0)) {
+    const { op } = entry;
+    if (entry.rejectedAt || entry.reducerRejectedAt) continue;
+    if (op.clientId !== clientId || !isDayPlan(op)) continue;
+    const [taskId] = getOpEntityIds(op);
+    const newest = newestByTask.get(taskId);
+    if (!newest || !isNewer(newest, op)) newestByTask.set(taskId, op);
+  }
+  return newestByTask;
+};
+
 /**
  * Finds the days planned on this device that a concurrent older plan in the
  * download will overwrite (#12623).
@@ -53,6 +70,7 @@ const isNewer = (a: Operation, b: Operation): boolean =>
  *
  * Reads the whole log, not only the ops since the last snapshot: an app start
  * saves one, and the older plan may arrive days after this one was uploaded.
+ * That is slow on a long log, so only for a task the download moves.
  */
 export const findCrossedDayPlans = async (
   remoteOps: readonly Operation[],
@@ -65,18 +83,21 @@ export const findCrossedDayPlans = async (
     const [taskId] = getOpEntityIds(op);
     remoteByTask.set(taskId, [...(remoteByTask.get(taskId) ?? []), op]);
   }
-  if (remoteByTask.size === 0) return [];
-  const allOwnPlans = (await store.getOpsAfterSeq(0))
-    .filter((entry) => !entry.rejectedAt && !entry.reducerRejectedAt)
-    .map((entry) => entry.op)
-    .filter((op) => op.clientId === clientId && isDayPlan(op));
-
-  const crossed: CrossedDayPlan[] = [];
+  const moved: { taskId: string; day: DueDay; remotePlans: Operation[] }[] = [];
   for (const [taskId, remotePlans] of remoteByTask) {
-    const ownPlans = allOwnPlans.filter((own) => getOpEntityIds(own)[0] === taskId);
-    if (ownPlans.length === 0) continue;
-    const op = ownPlans.reduce((newest, own) => (isNewer(newest, own) ? newest : own));
-    const day = dayOf(op);
+    const day = await getDueDay(getTask, taskId);
+    if (day && remotePlans.some((remote) => dayOf(remote) !== day)) {
+      moved.push({ taskId, day, remotePlans });
+    }
+  }
+  if (moved.length === 0) return [];
+
+  const newestOwnPlans = await getNewestOwnPlans(store, clientId);
+  const crossed: CrossedDayPlan[] = [];
+  for (const { taskId, day, remotePlans } of moved) {
+    const op = newestOwnPlans.get(taskId);
+    // Changed again since: the plan no longer says where the task belongs.
+    if (!op || dayOf(op) !== day) continue;
     const isCrossed = remotePlans.some(
       (remote) => remote.entityType !== op.entityType && dayOf(remote) !== day,
     );
@@ -86,9 +107,7 @@ export const findCrossedDayPlans = async (
         compareVectorClocks(op.vectorClock, remote.vectorClock) ===
           VectorClockComparison.CONCURRENT,
     );
-    if (!day || !isCrossed || !isNewest) continue;
-    // Changed again since: the plan no longer says where the task belongs.
-    if ((await getDueDay(getTask, taskId)) !== day) continue;
+    if (!isCrossed || !isNewest) continue;
     crossed.push({ taskId, op, days: [day, ...remotePlans.map(dayOf)] });
   }
   return crossed;
@@ -103,9 +122,9 @@ export const findCrossedDayPlans = async (
  * and so loses a concurrent rename. The timestamp stays that of the user's
  * plan, so a newer one from a third device still wins.
  *
- * shortcut: a plan that compaction already removed from the log (kept for
- * seven days) is not seen, and a crash between applying the older plan and this
- * append leaves its day. Store the plan's clock on the task if it shows up.
+ * shortcut: a plan that compaction already removed from the log (after seven
+ * days, one when storage is full) is not seen, and a crash between applying the
+ * older plan and this append leaves its day. Store the plan's clock on the task if it shows up.
  *
  * @returns the written ops, for the caller to apply
  */

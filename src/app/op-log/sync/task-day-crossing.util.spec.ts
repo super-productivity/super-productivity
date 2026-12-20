@@ -42,10 +42,17 @@ const onDay = (dueDay?: string) => async (): Promise<unknown> => ({ dueDay });
 
 const crossedIds = async (
   remoteOps: Operation[],
-  local: { ops?: Operation[]; dueDay?: string; clientId?: string } = {},
+  local: {
+    ops?: Operation[];
+    dueDay?: string;
+    clientId?: string;
+    entry?: Partial<OperationLogEntry>;
+  } = {},
 ): Promise<string[]> => {
   const ops = local.ops ?? [planForDay()];
-  const entries = ops.map((op, seq) => ({ op, seq }) as OperationLogEntry);
+  const entries = ops.map(
+    (op, seq) => ({ op, seq, ...local.entry }) as OperationLogEntry,
+  );
   const crossed = await findCrossedDayPlans(
     remoteOps,
     { getOpsAfterSeq: async () => entries },
@@ -100,6 +107,24 @@ describe('findCrossedDayPlans (#12623)', () => {
 
   it('does not bring back a day the task has left since', async () => {
     expect(await crossedIds([planForToday()], { dueDay: '2027-02-06' })).toEqual([]);
+  });
+
+  it('ignores a plan that was refused', async () => {
+    for (const entry of [{ rejectedAt: 1 }, { reducerRejectedAt: 1 }]) {
+      expect(await crossedIds([planForToday()], { entry })).toEqual([]);
+    }
+  });
+
+  it('reads the log only for a task the download moves to another day', async () => {
+    const getOpsAfterSeq = jasmine.createSpy().and.resolveTo([]);
+    const find = (op: Operation, dueDay?: string): Promise<unknown> =>
+      findCrossedDayPlans([op], { getOpsAfterSeq }, 'clientB', onDay(dueDay));
+    await find(planForToday({ actionType: ActionType.TASK_SHARED_UPDATE }), OTHER_DAY);
+    await find(planForToday(), undefined);
+    await find(planForToday(), TODAY);
+    expect(getOpsAfterSeq).not.toHaveBeenCalled();
+    await find(planForToday(), OTHER_DAY);
+    expect(getOpsAfterSeq).toHaveBeenCalledTimes(1);
   });
 
   it('ignores plans for the same day, of another task or of one entity type', async () => {
