@@ -815,6 +815,28 @@ describe('conflict-disjoint-merge.util', () => {
         expect(commutes([planOp()], [syncTimeSpentOp(), move()])).toBe(true);
       });
 
+      it('is false when the local side plans or tracks the task and edits its tags', () => {
+        const tags = update({ tagIds: ['tag-1'] });
+        expect(commutes([planOp(), tags], [move()])).toBe(false);
+        expect(commutes([planOp(), syncTimeSpentOp(), tags], [move()])).toBe(false);
+        expect(commutes([move()], [planOp(), syncTimeSpentOp(), tags])).toBe(true);
+        expect(
+          commutes([planOp(), syncTimeSpentOp(), update({ title: 'x' })], [move()]),
+        ).toBe(true);
+      });
+
+      it('is false when the local side tracks the task and clears its reminder', () => {
+        const clear = op({
+          id: 'clear-reminder',
+          actionType: ActionType.TASK_SHARED_CLEAR_DEADLINE_REMINDER,
+          payload: { actionPayload: { id: 'task-1' }, entityChanges: [] },
+        });
+        expect(commutes([planOp(), syncTimeSpentOp(), done, clear], [move()])).toBe(
+          false,
+        );
+        expect(commutes([move()], [planOp(), syncTimeSpentOp(), done, clear])).toBe(true);
+      });
+
       it('is false for a move of several tasks, of another task, or without a target', () => {
         const bulk = move('P-new', { entityIds: ['task-1', 'task-2'] });
         expect(commutes([planOp()], [bulk])).toBe(false);

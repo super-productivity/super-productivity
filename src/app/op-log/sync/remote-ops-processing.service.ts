@@ -48,7 +48,7 @@ import {
   reissueCrossedDayPlans,
 } from './task-day-crossing.util';
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
-import { reclassifyDominatedTaskPatches } from './time-preserving-task-snapshot.util';
+import { reclassifyTaskConflicts } from './time-preserving-task-snapshot.util';
 
 /** The state that ends up applied when a batch carries several full-state ops. */
 const lastFullStateOp = (ops: Operation[]): Operation | undefined =>
@@ -947,7 +947,7 @@ export class RemoteOpsProcessingService {
         await new Promise((resolve) => setTimeout(resolve, 0));
       }
     }
-    return reclassifyDominatedTaskPatches(
+    return reclassifyTaskConflicts(
       remoteOps,
       nonConflicting,
       conflicts,

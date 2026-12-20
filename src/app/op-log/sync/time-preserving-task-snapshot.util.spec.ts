@@ -12,7 +12,7 @@ import {
   acceptedTimelessSnapshotCoveringLoser,
   isTimePreservingTaskSnapshot,
   preserveTaskSnapshotTimes,
-  reclassifyDominatedTaskPatches,
+  reclassifyTaskConflicts,
   supersededTaskSnapshotIds,
   timePreservingTaskIds,
 } from './time-preserving-task-snapshot.util';
@@ -328,7 +328,7 @@ describe('acceptedTimelessSnapshotCoveringLoser & own-snapshot retirement (#1228
   }
 });
 
-describe('reclassifyDominatedTaskPatches (#12280)', () => {
+describe('reclassifyTaskConflicts (#12280)', () => {
   const patchOp = (id: string, vectorClock: Record<string, number>): Operation =>
     op({
       id,
@@ -359,7 +359,7 @@ describe('reclassifyDominatedTaskPatches (#12280)', () => {
       remoteOps: [remoteSnap],
     };
 
-    const result = reclassifyDominatedTaskPatches(
+    const result = reclassifyTaskConflicts(
       [dominated, remoteSnap, newer],
       [dominated, newer],
       [snapConflict],
@@ -373,9 +373,78 @@ describe('reclassifyDominatedTaskPatches (#12280)', () => {
     ]);
   });
 
+  describe('a project move', () => {
+    const move = op({
+      id: 'move',
+      clientId: 'B',
+      actionType: ActionType.TASK_SHARED_MOVE_TO_PROJECT,
+      payload: {
+        actionPayload: { task: { id: 'task' }, targetProjectId: 'P-new' },
+        entityChanges: [],
+      },
+      vectorClock: { B: 3 },
+    });
+    const settledBy = (projectId: string): EntityConflict => ({
+      ...conflict,
+      remoteOps: [
+        op({
+          ...snapshot,
+          id: 'remote-snap',
+          clientId: 'C',
+          vectorClock: { B: 3, C: 1 },
+          payload: {
+            entityChanges: [],
+            actionPayload: { ...DEFAULT_TASK, id: 'task', projectId },
+            lwwUpdateMode: 'replace',
+          },
+        }),
+      ],
+    });
+    const reclassify = (
+      conflicts: EntityConflict[],
+      moveOp = move,
+      pending = localPending,
+    ): ReturnType<typeof reclassifyTaskConflicts> =>
+      reclassifyTaskConflicts(
+        [moveOp, ...conflicts.flatMap(({ remoteOps }) => remoteOps)],
+        [moveOp],
+        conflicts,
+        pending,
+      );
+
+    it('joins a conflict of its task that does not know of it, in server order', () => {
+      const result = reclassify([conflict]);
+      expect(result.nonConflicting).toEqual([]);
+      expect(result.conflicts.map((c) => c.remoteOps)).toEqual([
+        [move],
+        conflict.remoteOps,
+      ]);
+    });
+
+    it('joins a later snapshot that names another project', () => {
+      const result = reclassify([settledBy('P-other')]);
+      expect(result.nonConflicting).toEqual([]);
+      expect(result.conflicts.length).toBe(2);
+    });
+
+    it('stays apart from a later conflicting op that keeps its project', () => {
+      const earlierMove = { ...move, vectorClock: { B: 1 } };
+      expect(reclassify([conflict], earlierMove).nonConflicting).toEqual([earlierMove]);
+      expect(reclassify([settledBy('P-new')]).nonConflicting).toEqual([move]);
+    });
+
+    it('stays apart when only another task conflicts or nothing local crosses it', () => {
+      expect(reclassify([]).nonConflicting).toEqual([move]);
+      expect(reclassify([{ ...conflict, entityId: 'other' }]).nonConflicting).toEqual([
+        move,
+      ]);
+      expect(reclassify([conflict], move, new Map()).nonConflicting).toEqual([move]);
+    });
+  });
+
   it('leaves patches in nonConflicting when no conflicting snapshot dominates them', () => {
     const patch = patchOp('patch-only', { A: 5, B: 3 });
-    const result = reclassifyDominatedTaskPatches([patch], [patch], [], localPending);
+    const result = reclassifyTaskConflicts([patch], [patch], [], localPending);
     expect(result).toEqual({ nonConflicting: [patch], conflicts: [] });
   });
 });

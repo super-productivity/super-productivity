@@ -663,12 +663,13 @@ const isSameWriteOnly = (a: Set<TaskFieldWrite>, b: Set<TaskFieldWrite>): boolea
  * clears and `syncTimeSpent` deltas (starting the timer plans an unscheduled
  * task beside its delta, #12050), as long as every op's task
  * writes are known and no field is written by both sides, except fields both
- * only clear or only add to. Local ops that move the task and also
- * plan or track it are the one exception (see below). Both sides then apply as
- * they are, in either order. Whole-entity LWW instead let the auto-plan's snapshot
- * undo the done, or dropped the auto-plan on every device but its own: the
- * auto-plan is opaque, so neither side could be re-sent as fields (#10393
- * decision 6, narrowed for these crossings).
+ * only clear or only add to. Beside a move, local ops that plan or track the
+ * task and also hold an edit that cannot be re-sent alone are the one exception
+ * (see below). Both sides then apply as they are, in either order. Whole-entity
+ * LWW instead let the auto-plan's snapshot undo the done, or dropped the
+ * auto-plan on every device but its own: the auto-plan is opaque, so neither
+ * side could be re-sent as fields (#10393 decision 6, narrowed for these
+ * crossings).
  */
 export const isPlanForTodayBesideDisjointUpdates = (params: {
   localOps: Operation[];
@@ -686,18 +687,25 @@ export const isPlanForTodayBesideDisjointUpdates = (params: {
   ) {
     return false;
   }
-  // A move pending beside a plan or tracked time stays on LWW (a plan usually
-  // comes from the timer, so it brings time). A server rejection cannot re-send a
-  // move as it is (`CROSS_ENTITY_TASK_FIELDS`), and the whole-task snapshot sent
-  // instead carries absolute time, which erases the time another device tracked
+  // With a move on either side, a plan or tracked time pending beside a write of
+  // `CROSS_ENTITY_TASK_FIELDS` (the move itself, tags) or beside an op without
+  // readable changes (a reminder clear, a `'patch'` row) stays on LWW (a plan
+  // usually comes from the timer, so it brings time). A server rejection cannot
+  // re-send such an op as it is, and the whole-task snapshot sent instead
+  // carries absolute time, which erases the time another device tracked
   // meanwhile. Remote ops are already published, so they need no such check.
+  const localEdits = localOps.filter(
+    (op) => op.actionType !== ActionType.TASK_SHARED_PLAN_FOR_TODAY,
+  );
   if (
-    localOps.some((op) => projectMoveTarget(op, entityId) !== undefined) &&
-    localOps.some(
-      (op) =>
-        op.actionType === ActionType.TASK_SHARED_PLAN_FOR_TODAY ||
-        op.actionType === ActionType.TIME_TRACKING_SYNC_TIME_SPENT,
-    )
+    [...localOps, ...remoteOps].some(
+      (op) => projectMoveTarget(op, entityId) !== undefined,
+    ) &&
+    (localEdits.length < localOps.length ||
+      localEdits.some(
+        (op) => op.actionType === ActionType.TIME_TRACKING_SYNC_TIME_SPENT,
+      )) &&
+    touchesCrossEntityTaskFields(localEdits, payloadKey, entityId)
   ) {
     return false;
   }

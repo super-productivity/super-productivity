@@ -353,10 +353,15 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
      writes `projectId` only (`projectMoveTarget`, #11685), so a move and the
      timer's auto-plan both apply as they are. Before, a later move dropped the
      due day, on every device or on all but the planning one, and a later plan
-     undid the move on every device. While a device has its own move pending
-     beside a plan or tracked time, it stays on whole-entity LWW: a rejected move
-     cannot be re-sent as it is, and the fallback snapshot would erase time
-     another device tracked meanwhile.
+     undid the move on every device. Beside a move on either side, a device that
+     plans or tracks the task and also moves it, edits its tags, or holds an op
+     without readable changes (a done that clears a reminder, a `'patch'` row)
+     stays on whole-entity LWW: after a rejection these cannot be re-sent as they
+     are, and the fallback snapshot would erase time another device tracked
+     meanwhile. A
+     waived move also joins another conflict of the same task
+     (`reclassifyTaskConflicts`, decision 5a below), so it can still be undone
+     when both devices tracked the task.
      #12623 (2026-12-20) covers the same auto-plan against a planner op
      (`planTaskForDay`, `transferTask`). Both write `dueDay`, but the planner op
      declares `PLANNER`, so the two never conflict and each device keeps the day
@@ -475,7 +480,11 @@ read which top-level keys a single-task, non-recreation `'patch'` row writes or
 clears (`knownTaskFieldWrites`), counting every key as `'set'`. Never values,
 never merge rows, never build an op from a row. A waived row that a conflicting
 whole-task resolution snapshot in the same download batch already causally
-dominates stays a conflict (`reclassifyDominatedTaskPatches`). The read reaches
+dominates stays a conflict (`reclassifyTaskConflicts`). Since 2026-12-20
+(#12620) so does a waived single-task project move that no conflicting op of the
+task dominates, or that a dominating whole-task snapshot replaced with another
+project. That compares one value, the snapshot's `projectId`, with the move's
+target; `'patch'` rows are still read by key only. The read reaches
 every caller of the check, not only conflict detection: the superseded-op
 rebase checks (`rebaseCommutingTimeDeltaRejections`, for the ops after a
 rejected auto-plan group and the row it crossed) and the remote-win re-send of
@@ -487,7 +496,7 @@ Known residual gaps:
 - The re-send carries only the plan's `dueDay`. Its clears of `remindAt` and
   `dueWithTime` are not re-sent, so another device may keep a reminder the
   planning device cleared.
-- `reclassifyDominatedTaskPatches` reads only this device's pending ops, so the
+- `reclassifyTaskConflicts` reads only this device's pending ops, so the
   no-pending crossing (#9073) is unchanged.
 - Released clients without these checks still resolve these crossings by
   whole-entity LWW in a mixed fleet.
