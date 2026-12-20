@@ -25,6 +25,7 @@ import {
   toSavedBoard,
   toStoredTitle,
   VIEW_RULE_ORDER,
+  VIEW_RULE_OPTIONS,
   withoutRule,
   withPlannedDateChoice,
   withRuleAdded,
@@ -246,8 +247,75 @@ describe('planned date select', () => {
   });
 
   it('round-trips each option through the select', () => {
-    for (const choice of [PLANNED_HAS_DATE, PLANNED_NO_DATE, 'overdue', 'nextMonth']) {
+    for (const choice of [
+      PLANNED_HAS_DATE,
+      PLANNED_NO_DATE,
+      'overdue',
+      'todayOrOverdueOrUnscheduled',
+      'nextMonth',
+    ]) {
       expect(getPlannedDateChoice(withPlannedDateChoice(panel(), choice))).toBe(choice);
+    }
+  });
+
+  it('offers the new preset only for planned dates', () => {
+    expect(VIEW_RULE_OPTIONS.plannedDate).toContain({
+      value: 'todayOrOverdueOrUnscheduled',
+      label: T.F.BOARDS.FORM.DUE_STATE_TODAY_OR_OVERDUE_OR_UNSCHEDULED,
+    });
+    expect(
+      VIEW_RULE_OPTIONS.deadline.some((o) => o.value === 'todayOrOverdueOrUnscheduled'),
+    ).toBeFalse();
+  });
+
+  it('saves and reopens the new preset from any earlier scheduled state', () => {
+    const choice = 'todayOrOverdueOrUnscheduled';
+    for (const previous of [
+      panel(),
+      panel({ scheduledState: BoardPanelCfgScheduledState.NotScheduled }),
+      panel({ scheduledState: BoardPanelCfgScheduledState.Scheduled, dueState: 'today' }),
+    ]) {
+      const saved = save(withRuleValue(previous, 'plannedDate', choice));
+      expect(saved.dueState).toBe(choice);
+      expect(saved.scheduledState).toBe(BoardPanelCfgScheduledState.All);
+      const reopened = toEditorModel({ id: 'b', title: 'B', cols: 2, panels: [saved] })
+        .panels[0];
+      expect(getRuleValue(reopened, 'plannedDate')).toBe(choice);
+      expect(save(reopened)).toEqual(saved);
+    }
+  });
+
+  it('can replace or remove the new preset', () => {
+    const preset = withRuleValue(panel(), 'plannedDate', 'todayOrOverdueOrUnscheduled');
+    const dated = save(withRuleValue(preset, 'plannedDate', 'todayOrOverdue'));
+    expect(dated.dueState).toBe('todayOrOverdue');
+    expect(dated.scheduledState).toBe(BoardPanelCfgScheduledState.Scheduled);
+    for (const [choice, state] of [
+      [PLANNED_HAS_DATE, BoardPanelCfgScheduledState.Scheduled],
+      [PLANNED_NO_DATE, BoardPanelCfgScheduledState.NotScheduled],
+    ] as const) {
+      const saved = save(withRuleValue(preset, 'plannedDate', choice));
+      expect('dueState' in saved).toBeFalse();
+      expect(saved.scheduledState).toBe(state);
+    }
+    expect(save(withoutRule(preset, 'plannedDate'))).toEqual(save(panel()));
+  });
+
+  it('shows a narrower scheduled state set by a released client', () => {
+    for (const [state, choice] of [
+      [BoardPanelCfgScheduledState.Scheduled, PLANNED_HAS_DATE],
+      [BoardPanelCfgScheduledState.NotScheduled, PLANNED_NO_DATE],
+    ] as const) {
+      const stored = panel({
+        dueState: 'todayOrOverdueOrUnscheduled',
+        scheduledState: state,
+      });
+      expect(getPlannedDateChoice(stored)).toBe(choice);
+      const model = toEditorModel({ id: 'b', title: 'B', cols: 1, panels: [stored] })
+        .panels[0];
+      expect('dueState' in model).toBeFalse();
+      expect(getPlannedDateChoice(model)).toBe(choice);
+      expect(save(model).scheduledState).toBe(state);
     }
   });
 });

@@ -661,9 +661,22 @@ describe('doesTaskMatchPanel', () => {
       expect(match(mkTask(), mkPanel({ dueState: 'nextFullMoon' }))).toBe(true);
     });
 
-    it('never matches an undated task when set', () => {
+    it('does not match an undated task with a rule requiring a date', () => {
       expect(match(mkTask(), mkPanel({ dueState: 'today' }))).toBe(false);
       expect(match(mkTask(), mkPanel({ dueState: 'overdue' }))).toBe(false);
+    });
+
+    it('matches today, overdue or unscheduled tasks while applying other filters', () => {
+      const panel = mkPanel({
+        dueState: 'todayOrOverdueOrUnscheduled',
+        scheduledState: BoardPanelCfgScheduledState.All,
+        includedTagIds: ['a'],
+      });
+      expect(match(mkTask({ tagIds: ['a'] }), panel)).toBeTrue();
+      expect(match(mkTask({ tagIds: ['a'], dueDay: '2026-10-30' }), panel)).toBeTrue();
+      expect(match(mkTask({ tagIds: ['a'], dueDay: '2026-10-29' }), panel)).toBeTrue();
+      expect(match(mkTask({ tagIds: ['a'], dueDay: '2026-10-31' }), panel)).toBeFalse();
+      expect(match(mkTask(), panel)).toBeFalse();
     });
 
     it('today / tomorrow / next7Days compare the due day', () => {
@@ -788,6 +801,15 @@ describe('withDueStateImpliesScheduled', () => {
     const out = withDueStateImpliesScheduled(board([{ dueState: 'future' }]));
     expect(out.panels[0].scheduledState).toBe(BoardPanelCfgScheduledState.All);
   });
+
+  it('does not imply scheduled for the rule including unscheduled tasks', () => {
+    const all = {
+      dueState: 'todayOrOverdueOrUnscheduled',
+      scheduledState: BoardPanelCfgScheduledState.All,
+    };
+    const input = board([all]);
+    expect(withDueStateImpliesScheduled(input)).toEqual(input);
+  });
 });
 
 describe('getCalendarDateForDueDay', () => {
@@ -901,6 +923,35 @@ describe('panelToCriteria: rules added for views', () => {
   it('reads an empty project list as all projects, like released clients', () => {
     expect(panelToCriteria(panel({ projectIds: [] })).projectIds).toBeUndefined();
     expect(panelToCriteria(panel({ projectIds: [''] })).projectIds).toBeUndefined();
+  });
+
+  it('uses the new date rule only for planned dates', () => {
+    const criteria = panelToCriteria(
+      panel({
+        dueState: 'todayOrOverdueOrUnscheduled',
+        deadlineState: 'todayOrOverdueOrUnscheduled',
+        scheduledState: BoardPanelCfgScheduledState.All,
+      }),
+    );
+    expect(criteria.plannedDate).toBe('todayOrOverdueOrUnscheduled');
+    expect(criteria.scheduled).toBeUndefined();
+    expect(criteria.deadline).toBeUndefined();
+  });
+
+  it('respects narrower scheduled states next to the new rule from a released client', () => {
+    for (const [state, scheduled] of [
+      [BoardPanelCfgScheduledState.Scheduled, 'scheduled'],
+      [BoardPanelCfgScheduledState.NotScheduled, 'unscheduled'],
+    ] as const) {
+      const criteria = panelToCriteria(
+        panel({
+          dueState: 'todayOrOverdueOrUnscheduled',
+          scheduledState: state,
+        }),
+      );
+      expect(criteria.plannedDate).toBeUndefined();
+      expect(criteria.scheduled).toBe(scheduled);
+    }
   });
 
   it('ignores values it does not know (written by a newer client)', () => {
@@ -1036,6 +1087,23 @@ describe('normalizeBoardForSave', () => {
     expect(out.panels[1].scheduledState).toBe(BoardPanelCfgScheduledState.Scheduled);
   });
 
+  it('preserves the new rule with All and drops it after a narrower legacy edit', () => {
+    const dueState = 'todayOrOverdueOrUnscheduled';
+    const out = normalizeBoardForSave(
+      board([
+        { dueState, scheduledState: BoardPanelCfgScheduledState.All },
+        { dueState, scheduledState: BoardPanelCfgScheduledState.Scheduled },
+        { dueState, scheduledState: BoardPanelCfgScheduledState.NotScheduled },
+      ]),
+    );
+    expect(out.panels[0].dueState).toBe(dueState);
+    expect(out.panels[0].scheduledState).toBe(BoardPanelCfgScheduledState.All);
+    expect('dueState' in out.panels[1]).toBeFalse();
+    expect(out.panels[1].scheduledState).toBe(BoardPanelCfgScheduledState.Scheduled);
+    expect('dueState' in out.panels[2]).toBeFalse();
+    expect(out.panels[2].scheduledState).toBe(BoardPanelCfgScheduledState.NotScheduled);
+  });
+
   it('drops Formly nulls before they reach an op', () => {
     const out = normalizeBoardForSave(board([{ deadlineState: null as any }]));
     expect('deadlineState' in out.panels[0]).toBeFalse();
@@ -1108,6 +1176,15 @@ describe('criteriaToPanelFields', () => {
     );
     // A column can't say "matches nothing"; callers handle isNoMatch first.
     expect(criteriaToPanelFields({ isNoMatch: true }).projectIds).toBeUndefined();
+  });
+
+  it('round-trips the rule including unscheduled tasks with the All fallback', () => {
+    const fields = criteriaToPanelFields({ plannedDate: 'todayOrOverdueOrUnscheduled' });
+    expect(fields.dueState).toBe('todayOrOverdueOrUnscheduled');
+    expect(fields.scheduledState).toBe(BoardPanelCfgScheduledState.All);
+    expect(panelToCriteria({ ...basePanel, ...fields }).plannedDate).toBe(
+      'todayOrOverdueOrUnscheduled',
+    );
   });
 });
 

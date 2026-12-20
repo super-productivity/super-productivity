@@ -213,6 +213,7 @@
         "DUE_STATE_NEXT_7_DAYS": "Next 7 days",
         "DUE_STATE_OVERDUE": "Overdue",
         "DUE_STATE_TODAY_OR_OVERDUE": "Today or overdue",
+        "DUE_STATE_TODAY_OR_OVERDUE_OR_UNSCHEDULED": "Today, overdue, or unscheduled",
         "ONLY_PARENT_TASKS": "Only parent tasks",
         "RULE_NOT_SET": "Not set",
         "SORT_BY": "Sort by",

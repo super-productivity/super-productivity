@@ -29,6 +29,14 @@ export const TASK_DATE_RULES: readonly TaskDateRule[] = [
   'none',
 ];
 
+/** Planned dates can also include unscheduled tasks along with today and overdue. */
+export type TaskPlannedDateRule = TaskDateRule | 'todayOrOverdueOrUnscheduled';
+
+export const TASK_PLANNED_DATE_RULES: readonly TaskPlannedDateRule[] = [
+  ...TASK_DATE_RULES,
+  'todayOrOverdueOrUnscheduled',
+];
+
 export type TaskMatchMode = 'all' | 'any';
 
 /**
@@ -53,7 +61,7 @@ export interface TaskCriteria {
   isParentOnly?: boolean;
   scheduled?: 'scheduled' | 'unscheduled';
   backlog?: 'only' | 'exclude';
-  plannedDate?: TaskDateRule;
+  plannedDate?: TaskPlannedDateRule;
   deadline?: TaskDateRule;
   /** `none`: no estimate; a number: at least that many ms. */
   estimate?: 'none' | number;

@@ -9,9 +9,11 @@ import {
 } from './task-criteria';
 import {
   TASK_DATE_RULES,
+  TASK_PLANNED_DATE_RULES,
   TaskCriteria,
   TaskCriteriaCtx,
   TaskMatchChanges,
+  TaskPlannedDateRule,
 } from './task-criteria.model';
 
 // Friday 2026-10-30; weeks start on Monday unless a test says otherwise.
@@ -93,12 +95,19 @@ describe('matchesTaskCriteria', () => {
   });
 
   describe('date rules (planned date)', () => {
-    const cases: [string, Partial<TaskCopy>, boolean][] = [
+    const cases: [TaskPlannedDateRule, Partial<TaskCopy>, boolean][] = [
       ['overdue', { dueDay: '2026-10-29' }, true],
       ['overdue', { dueDay: TODAY }, false],
       ['todayOrOverdue', { dueDay: '2026-10-01' }, true],
       ['todayOrOverdue', { dueWithTime: at(TODAY, 18) }, true],
       ['todayOrOverdue', { dueDay: '2026-10-31' }, false],
+      ['todayOrOverdueOrUnscheduled', {}, true],
+      ['todayOrOverdueOrUnscheduled', { dueDay: TODAY }, true],
+      ['todayOrOverdueOrUnscheduled', { dueDay: YESTERDAY }, true],
+      ['todayOrOverdueOrUnscheduled', { dueDay: '2026-10-31' }, false],
+      ['todayOrOverdueOrUnscheduled', { dueWithTime: at(TODAY, 18) }, true],
+      ['todayOrOverdueOrUnscheduled', { dueWithTime: at(YESTERDAY, 18) }, true],
+      ['todayOrOverdueOrUnscheduled', { dueWithTime: at('2026-10-31', 18) }, false],
       ['today', { dueDay: TODAY }, true],
       ['tomorrow', { dueDay: '2026-10-31' }, true],
       ['next7Days', { dueDay: '2026-11-05' }, true],
@@ -114,16 +123,41 @@ describe('matchesTaskCriteria', () => {
     ];
     cases.forEach(([rule, task, expected]) => {
       it(`${rule} ${JSON.stringify(task)} → ${expected}`, () => {
-        expect(matches(task, { plannedDate: rule as never })).toBe(expected);
+        expect(matches(task, { plannedDate: rule })).toBe(expected);
       });
     });
 
-    it('never matches an undated task with a date rule other than none', () => {
-      TASK_DATE_RULES.filter((rule) => rule !== 'none').forEach((rule) =>
+    it('matches an undated task only with a rule that includes unscheduled tasks', () => {
+      TASK_PLANNED_DATE_RULES.forEach((rule) =>
         expect(matches({}, { plannedDate: rule }))
           .withContext(rule)
-          .toBeFalse(),
+          .toBe(rule === 'none' || rule === 'todayOrOverdueOrUnscheduled'),
       );
+    });
+
+    it('uses the same logical day as today or overdue for the new rule', () => {
+      const ctx = ctxFor({ startOfNextDayDiffMs: 4 * HOUR });
+      const criteria: TaskCriteria = { plannedDate: 'todayOrOverdueOrUnscheduled' };
+      expect(matches({ dueWithTime: at('2026-10-31', 2) }, criteria, ctx)).toBeTrue();
+      expect(matches({ dueWithTime: at('2026-10-31', 4) }, criteria, ctx)).toBeFalse();
+    });
+
+    it('combines the new planned-date rule with other criteria', () => {
+      const criteria: TaskCriteria = {
+        plannedDate: 'todayOrOverdueOrUnscheduled',
+        includedTagIds: ['important'],
+        done: 'undone',
+      };
+      expect(matches({ tagIds: ['important'] }, criteria)).toBeTrue();
+      expect(matches({ tagIds: ['important'], isDone: true }, criteria)).toBeFalse();
+      expect(matches({ tagIds: ['other'], dueDay: TODAY }, criteria)).toBeFalse();
+      expect(
+        matches({ tagIds: ['important'], dueDay: '2026-10-31' }, criteria),
+      ).toBeFalse();
+      // An existing deadline alone is not a planned date.
+      expect(
+        matches({ tagIds: ['important'], deadlineDay: '2026-10-31' }, criteria),
+      ).toBeTrue();
     });
 
     it('uses the start of next day for timestamps', () => {
@@ -247,6 +281,19 @@ describe('getChangesToMatch', () => {
     ).toBeTrue();
   });
 
+  it('leaves matching tasks unchanged and replans future tasks for today', () => {
+    const criteria: TaskCriteria = { plannedDate: 'todayOrOverdueOrUnscheduled' };
+    expect(changesFor({}, criteria)).toEqual({});
+    expect(changesFor({ dueDay: TODAY }, criteria)).toEqual({});
+    expect(changesFor({ dueDay: YESTERDAY }, criteria)).toEqual({});
+    expect(changesFor({ dueDay: '2026-10-31' }, criteria)).toEqual({
+      scheduleDay: TODAY,
+    });
+    expect(changesFor({ dueWithTime: at('2026-10-31', 18) }, criteria)).toEqual({
+      scheduleDay: TODAY,
+    });
+  });
+
   it('sets a range deadline to its last day and today only for today rules', () => {
     expect(changesFor({}, { deadline: 'thisWeek' })?.deadlineDay).toBe('2026-11-01');
     expect(changesFor({}, { deadline: 'nextMonth' })?.deadlineDay).toBe('2026-11-30');
@@ -321,7 +368,7 @@ describe('getChangesToMatch', () => {
       { isDone: true, projectId: 'p2', deadlineWithTime: at('2026-12-01', 9) },
     ];
     const criteriaList: TaskCriteria[] = [
-      ...TASK_DATE_RULES.map((rule): TaskCriteria => ({ plannedDate: rule })),
+      ...TASK_PLANNED_DATE_RULES.map((rule): TaskCriteria => ({ plannedDate: rule })),
       ...TASK_DATE_RULES.map((rule): TaskCriteria => ({ deadline: rule })),
       { deadline: 'today', done: 'undone' },
       { deadline: 'thisWeek', plannedDate: 'nextWeek' },
@@ -375,6 +422,9 @@ describe('isCriteriaUnreachableForNewTasks', () => {
     expect(isCriteriaUnreachableForNewTasks({ estimate: 60000 })).toBeTrue();
     expect(isCriteriaUnreachableForNewTasks({ estimate: 'none' })).toBeFalse();
     expect(isCriteriaUnreachableForNewTasks({ plannedDate: 'today' })).toBeFalse();
+    expect(
+      isCriteriaUnreachableForNewTasks({ plannedDate: 'todayOrOverdueOrUnscheduled' }),
+    ).toBeFalse();
   });
 });
 
