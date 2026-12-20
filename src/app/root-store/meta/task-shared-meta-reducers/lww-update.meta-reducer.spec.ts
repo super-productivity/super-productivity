@@ -5013,6 +5013,49 @@ describe('lwwUpdateMetaReducer', () => {
       expect(applyRow({ title: 'New' }, 'patch', state)[PARENT]).toBe(before as Task);
     });
 
+    it('should count a subtask that the row recreates', () => {
+      const state = createState();
+      const taskState = state[TASK_FEATURE_NAME]!;
+      const parent = {
+        ...(taskState.entities[PARENT] as Task),
+        subTaskIds: [SIBLING],
+        timeSpent: 100,
+        timeSpentOnDay: { [DAY]: 100 },
+        timeEstimate: 900,
+      };
+      const withoutSub: Partial<RootState> = {
+        ...state,
+        [TASK_FEATURE_NAME]: {
+          ...taskState,
+          ids: [PARENT, SIBLING],
+          entities: { [PARENT]: parent, [SIBLING]: taskState.entities[SIBLING] },
+        },
+      };
+
+      const tasks = applyRow({}, 'replace', withoutSub);
+
+      expect(tasks[PARENT].subTaskIds).toContain(SUB);
+      expect(tasks[PARENT].timeSpent).toBe(300);
+      expect(tasks[PARENT].timeSpentOnDay).toEqual({ [DAY]: 300 });
+      expect(tasks[PARENT].timeEstimate).toBe(1700);
+    });
+
+    it('should drop a subtask that the row makes a main task', () => {
+      const tasks = applyRow({ parentId: undefined }, 'replace');
+
+      expect(tasks[SUB].parentId).toBeUndefined();
+      expect(tasks[PARENT].timeSpent).toBe(100);
+      expect(tasks[PARENT].timeEstimate).toBe(900);
+    });
+
+    it('should apply the row when its parent no longer exists', () => {
+      const tasks = applyRow({ parentId: 'deleted-parent', title: 'Moved' }, 'replace');
+
+      expect(tasks[SUB].title).toBe('Moved');
+      expect(tasks['deleted-parent']).toBeUndefined();
+      expect(tasks[PARENT].timeSpent).toBe(100);
+    });
+
     it('should recalculate both parents when the row moves the subtask', () => {
       const tasks = applyRow({ parentId: OTHER_PARENT }, 'replace');
 
