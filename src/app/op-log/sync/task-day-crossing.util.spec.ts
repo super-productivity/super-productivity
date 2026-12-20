@@ -1,13 +1,18 @@
 import { ActionType, Operation, OpType } from '../core/operation.types';
-import { dropOutdatedDayPlans } from './task-day-crossing.util';
+import { OperationLogStoreService } from '../persistence/operation-log-store.service';
+import { findCrossedDayPlans, reissueCrossedDayPlans } from './task-day-crossing.util';
 
+const TODAY = '2026-12-20';
+const OTHER_DAY = '2027-01-05';
+
+/** The plan this device (`clientB`) made in the planner. */
 const planForDay = (over: Partial<Operation> = {}): Operation => ({
   id: 'plan',
   actionType: ActionType.PLANNER_PLAN_TASK_FOR_DAY,
   opType: OpType.Update,
   entityType: 'PLANNER',
   entityId: 't1',
-  payload: {},
+  payload: { actionPayload: { day: OTHER_DAY }, entityChanges: [] },
   clientId: 'clientB',
   vectorClock: { clientB: 1 },
   timestamp: 200,
@@ -15,78 +20,135 @@ const planForDay = (over: Partial<Operation> = {}): Operation => ({
   ...over,
 });
 
+/** The plan for today another device added when tracking started. */
 const planForToday = (over: Partial<Operation> = {}): Operation => ({
   ...planForDay(),
   id: 'today',
   actionType: ActionType.TASK_SHARED_PLAN_FOR_TODAY,
   entityType: 'TASK',
+  payload: { actionPayload: { today: TODAY }, entityChanges: [] },
   clientId: 'clientC',
   vectorClock: { clientC: 1 },
   timestamp: 100,
   ...over,
 });
 
-const localPlans = (...ops: Operation[]): Map<string, Operation[]> =>
-  new Map([['PLANNER:t1', ops]]);
+const onDay = (dueDay?: string) => async (): Promise<unknown> => ({ dueDay });
 
-const droppedIds = (remoteOps: Operation[], local = localPlans()): string[] => {
-  const kept = dropOutdatedDayPlans(remoteOps, local);
-  return remoteOps.filter((op) => !kept.includes(op)).map((op) => op.id);
+const crossedIds = async (
+  remoteOps: Operation[],
+  local: { ops?: Operation[]; dueDay?: string; clientId?: string } = {},
+): Promise<string[]> => {
+  const ops = local.ops ?? [planForDay()];
+  const byEntity = new Map<string, Operation[]>();
+  for (const op of ops) {
+    const key = `${op.entityType}:${op.entityId}`;
+    byEntity.set(key, [...(byEntity.get(key) ?? []), op]);
+  }
+  const crossed = await findCrossedDayPlans(
+    remoteOps,
+    byEntity,
+    local.clientId ?? 'clientB',
+    onDay(local.dueDay ?? OTHER_DAY),
+  );
+  return crossed.map(({ op }) => op.id);
 };
 
-describe('dropOutdatedDayPlans (#12623)', () => {
-  it('drops a remote plan for today older than the local plan for another day', () => {
-    expect(droppedIds([planForToday()], localPlans(planForDay()))).toEqual(['today']);
+describe('findCrossedDayPlans (#12623)', () => {
+  it('finds a plan for another day crossed by an older plan for today', async () => {
+    expect(await crossedIds([planForToday()])).toEqual(['plan']);
   });
 
-  it('drops a remote plan for another day older than the local plan for today', () => {
-    const local = new Map([['TASK:t1', [planForToday({ timestamp: 300 })]]]);
-    expect(droppedIds([planForDay()], local)).toEqual(['plan']);
+  it('finds a plan for today crossed by an older plan for another day', async () => {
+    const local = {
+      ops: [planForToday({ timestamp: 300 })],
+      dueDay: TODAY,
+      clientId: 'clientC',
+    };
+    expect(await crossedIds([planForDay()], local)).toEqual(['today']);
   });
 
-  it('keeps the remote plan when it is the newer one', () => {
-    const remote = planForToday({ timestamp: 300 });
-    expect(droppedIds([remote], localPlans(planForDay()))).toEqual([]);
+  it('leaves a newer remote plan in place, also beside an older one', async () => {
+    const newer = planForToday({ id: 'newer', timestamp: 300 });
+    expect(await crossedIds([newer])).toEqual([]);
+    expect(await crossedIds([newer, planForToday()])).toEqual([]);
   });
 
-  it('drops the older of two plans that arrive together, in either order', () => {
-    expect(droppedIds([planForDay(), planForToday()])).toEqual(['today']);
-    // Applied in this order the newer one already lands last.
-    expect(droppedIds([planForToday(), planForDay()])).toEqual([]);
-  });
-
-  it('decides two plans of the same millisecond the same way on both devices', () => {
+  it('lets exactly one of two plans of the same millisecond win', async () => {
     const today = planForToday({ timestamp: 200 });
-    expect(droppedIds([today], localPlans(planForDay()))).toEqual([]);
-    expect(droppedIds([planForDay()], new Map([['TASK:t1', [today]]]))).toEqual(['plan']);
+    expect(await crossedIds([today])).toEqual([]);
+    const local = { ops: [today], dueDay: TODAY, clientId: 'clientC' };
+    expect(await crossedIds([planForDay()], local)).toEqual(['today']);
   });
 
-  it('keeps a plan made with knowledge of the newer-stamped one', () => {
-    const remote = planForToday({ vectorClock: { clientB: 1, clientC: 1 } });
-    expect(droppedIds([remote], localPlans(planForDay()))).toEqual([]);
+  it('leaves a remote plan made with knowledge of the local one', async () => {
+    const aware = planForToday({ vectorClock: { clientB: 1, clientC: 1 } });
+    expect(await crossedIds([aware])).toEqual([]);
   });
 
-  it('keeps ops that write more than one task or more than the day', () => {
-    const several = planForToday({ entityId: undefined, entityIds: ['t1', 't2'] });
-    const edit = planForToday({ actionType: ActionType.TASK_SHARED_UPDATE });
-    const schedule = planForToday({
-      actionType: ActionType.TASK_SHARED_SCHEDULE_WITH_TIME,
+  it('leaves it to the other device to write its own plan again', async () => {
+    expect(await crossedIds([planForToday()], { clientId: 'clientD' })).toEqual([]);
+  });
+
+  it('does not bring back a day the task has left since', async () => {
+    expect(await crossedIds([planForToday()], { dueDay: '2027-02-06' })).toEqual([]);
+  });
+
+  it('ignores plans for the same day, of another task or of one entity type', async () => {
+    const sameDay = planForToday({
+      payload: { actionPayload: { today: OTHER_DAY }, entityChanges: [] },
     });
-    expect(droppedIds([several, edit, schedule], localPlans(planForDay()))).toEqual([]);
-  });
-
-  it('leaves two ops of one declared entity to regular conflict detection', () => {
-    const remote = planForDay({
+    const otherTask = planForToday({ entityId: 't2' });
+    const sameType = planForDay({
       id: 'other',
+      payload: { actionPayload: { day: TODAY }, entityChanges: [] },
       clientId: 'clientC',
       vectorClock: { clientC: 1 },
       timestamp: 100,
     });
-    expect(droppedIds([remote], localPlans(planForDay()))).toEqual([]);
+    expect(await crossedIds([sameDay])).toEqual([]);
+    expect(await crossedIds([otherTask])).toEqual([]);
+    expect(await crossedIds([sameType])).toEqual([]);
   });
 
-  it('ignores a newer plan of another task', () => {
-    const remote = planForToday({ entityId: 't2' });
-    expect(droppedIds([remote], localPlans(planForDay()))).toEqual([]);
+  it('ignores ops that plan several tasks or write more than the day', async () => {
+    const several = planForToday({ entityId: undefined, entityIds: ['t1', 't2'] });
+    const edit = planForToday({ actionType: ActionType.TASK_SHARED_UPDATE });
+    expect(await crossedIds([several, edit])).toEqual([]);
+  });
+});
+
+describe('reissueCrossedDayPlans (#12623)', () => {
+  const crossed = [{ taskId: 't1', op: planForDay(), days: [OTHER_DAY, TODAY] }];
+  let store: jasmine.SpyObj<OperationLogStoreService>;
+
+  beforeEach(() => {
+    store = jasmine.createSpyObj('OperationLogStoreService', [
+      'appendMixedSourceBatchSkipDuplicates',
+    ]);
+    store.appendMixedSourceBatchSkipDuplicates.and.callFake(async ([batch]) => ({
+      written: batch.ops.map((op, seq) => ({ op, seq, source: batch.source })),
+      skippedCount: 0,
+    }));
+  });
+
+  it('writes the plan again as a new local op with the time of the original', async () => {
+    const ops = await reissueCrossedDayPlans(crossed, store, onDay(TODAY));
+    expect(ops).toEqual([{ ...planForDay(), id: jasmine.any(String) }]);
+    expect(ops[0].id).not.toBe('plan');
+    expect(
+      store.appendMixedSourceBatchSkipDuplicates.calls.mostRecent().args[0][0].source,
+    ).toBe('local');
+  });
+
+  it('writes nothing when something else moved or removed the task', async () => {
+    for (const getTask of [
+      onDay('2027-02-06'),
+      onDay(undefined),
+      async (): Promise<unknown> => undefined,
+    ]) {
+      expect(await reissueCrossedDayPlans(crossed, store, getTask)).toEqual([]);
+    }
+    expect(store.appendMixedSourceBatchSkipDuplicates).not.toHaveBeenCalled();
   });
 });
