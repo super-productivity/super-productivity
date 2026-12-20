@@ -353,10 +353,10 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
      writes `projectId` only (`projectMoveTarget`, #11685), so a move and the
      timer's auto-plan both apply as they are. Before, a later move dropped the
      due day, on every device or on all but the planning one, and a later plan
-     undid the move on every device. A side that moves the task and also plans or
-     tracks it stays on whole-entity LWW: a rejected move cannot be re-sent as it
-     is, and the fallback snapshot would erase time another device tracked
-     meanwhile.
+     undid the move on every device. While a device has its own move pending
+     beside a plan or tracked time, it stays on whole-entity LWW: a rejected move
+     cannot be re-sent as it is, and the fallback snapshot would erase time
+     another device tracked meanwhile.
 7. **Time on a remote win:** ~~local-win direction only, for now.~~ Replaced
    on 2026-10-01 ([#10393](https://github.com/super-productivity/super-productivity/issues/10393#issuecomment-5936659621)):
    a pending time delta survives a remote win whose winner writes no time

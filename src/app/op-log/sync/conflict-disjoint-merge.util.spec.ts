@@ -804,15 +804,15 @@ describe('conflict-disjoint-merge.util', () => {
         expect(commutes([planOp()], [planOp({ id: 'other-plan' }), move()])).toBe(false);
       });
 
-      it('is false when one side both moves and plans the task', () => {
+      it('is false when the local side both moves and plans the task', () => {
         const rename = update({ title: 'x' });
         expect(commutes([planOp(), move()], [rename])).toBe(false);
-        expect(commutes([rename], [move(), planOp()])).toBe(false);
+        expect(commutes([rename], [move(), planOp()])).toBe(true);
       });
 
-      it('is false when one side both moves and tracks the task', () => {
+      it('is false when the local side both moves and tracks the task', () => {
         expect(commutes([move(), syncTimeSpentOp()], [planOp()])).toBe(false);
-        expect(commutes([planOp()], [syncTimeSpentOp(), move()])).toBe(false);
+        expect(commutes([planOp()], [syncTimeSpentOp(), move()])).toBe(true);
       });
 
       it('is false for a move of several tasks, of another task, or without a target', () => {
