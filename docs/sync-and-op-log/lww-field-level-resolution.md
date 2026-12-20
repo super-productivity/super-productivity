@@ -571,11 +571,28 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
 - **Derived fields:** apart from `doneOn`, a patch sets fields, not their
   reducer side effects. This predates PR 1 for disjoint merges and now covers
   overlapping ones. Since #12609 a subtask row, patch or replacement, also
-  recalculates its parent's totals (`syncParentTotals`), for both parents when
-  it moves the subtask. Released clients without that keep the old totals until
-  something local recalculates them. A parent's estimate can still differ
-  without any row: tracking time does not recalculate it, so it depends on the
-  order in which time and estimate edits arrive.
+  updates its parent's totals (`syncParentTotals`), for both parents when it
+  moves the subtask. The parent's time follows the sum of its subtasks, per
+  day. A total that was above that sum before the row is never lowered: it
+  holds time tracked on the parent itself (a row can bring back a subtask that
+  was deleted before), or the parent's own row arrived first and already counts
+  this one, as after rounding. Limits:
+  - A total that is already wrong, on a released client or after updating, is
+    not repaired by itself, and later time deltas only add to it. If it is too
+    low, the next row that writes the time of one of its subtasks corrects it
+    (updated clients only). Rounding, adding, moving or deleting a subtask
+    corrects it in either direction.
+  - A parent with time of its own beside its subtasks does not get a row's
+    difference added, while the device that tracked the time did add it.
+  - A parent's own replacement row still writes the totals it carries, so a
+    released client with a wrong total can hand it to updated ones.
+  - Moving a subtask to or from a task with time of its own replaces that
+    task's time with the sum of its subtasks on the device that moves it
+    (`moveSubTask`), while a device that gets the move as a row keeps the old
+    total. After a move away it still contains the moved subtask's time.
+  - A parent's estimate can still differ, with or without a row: tracking time
+    does not recalculate it, so it depends on the order in which time and
+    estimate edits arrive.
 - **A time delta beside a resolution row:** a pending side of only
   `syncTimeSpent` deltas does not conflict with a single-task LWW `'patch'`
   row whose payload and `clearedFields` hold no `timeSpent`/`timeSpentOnDay`
