@@ -358,9 +358,14 @@ Decided by @johannesjo on 2026-09-30 ([#10393](https://github.com/super-producti
      the older day. `reissueCrossedPendingReorders` does not cover this: it compares
      order arrays and only looks at pending ops, while the plan here may be
      uploaded already. Re-declaring the op would make released clients lose a
-     rename beside it, and a conflict row carries the whole task. Two planner ops,
-     a timed schedule against a planner op, and a row that writes `dueDay` without
-     updating `planner.days` stay open.
+     rename beside it, and a conflict row carries the whole task. These
+     stay open: two planner ops; a timed schedule, an unschedule or short syntax
+     with a day against a planner op; `moveBeforeTask` (a drag in the week
+     schedule), whose payload names a task instead of a day; a plan for today that
+     a conflict row carries because the tracking device and any other one also
+     edited the same field (e.g. both renamed the task); and a row or a delete
+     that leaves the task in an old day's `planner.days` list. The newest plan wins
+     also when it is automatic, be it from tracking or from the start of a new day.
 7. **Time on a remote win:** ~~local-win direction only, for now.~~ Replaced
    on 2026-10-01 ([#10393](https://github.com/super-productivity/super-productivity/issues/10393#issuecomment-5936659621)):
    a pending time delta survives a remote win whose winner writes no time
