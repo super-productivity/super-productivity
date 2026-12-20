@@ -8,6 +8,7 @@ import { flushPendingWrites } from '../../utils/waits';
 
 const INDENT = 'Alt+Shift+ArrowRight';
 const OUTDENT = 'Alt+Shift+ArrowLeft';
+const ADD_UNDER = 'Alt+a';
 
 // Rows in the main list only: the detail panel repeats titles.
 const MAIN_TITLE = 'task-title:not(task-detail-panel *)';
@@ -158,6 +159,69 @@ test.describe('Nested subtask editing', () => {
     await expect(panel.locator('task task-title').filter({ hasText: p })).toHaveText([
       end('ByPanel'),
     ]);
+  });
+
+  test('adds under the focused task with Alt+A', async ({
+    page,
+    workViewPage,
+    taskPage,
+    testPrefix,
+  }) => {
+    const p = testPrefix;
+    await workViewPage.waitForTaskList();
+    await workViewPage.addTask(`${p}-Parent`);
+    const parent = taskPage.getTaskByText(`${p}-Parent`);
+    await workViewPage.addSubTask(parent, `${p}-M`);
+    await workViewPage.addSubTask(parent, `${p}-X`);
+    const sub = (name: string): Locator => rowOf(page, `${p}-${name}`);
+    const nestedInM = titlesIn(taskPage.getSubTasks(sub('M')), p);
+    const draft = page.locator('.e2e-add-subtask-input');
+
+    await pressOn(sub('M'), ADD_UNDER);
+    await fillDraft(page, `${p}-G1`);
+    await expect(nestedInM).toHaveText([end('G1')]);
+    // Cancelling the draft goes back to the row it was opened from.
+    await expect(sub('M')).toBeFocused();
+
+    // A fourth level isn't possible, so it says so and opens nothing.
+    await pressOn(sub('G1'), ADD_UNDER);
+    await expect(page.getByText('Tasks nest up to three levels')).toBeVisible();
+    await expect(draft).toHaveCount(0);
+
+    // On a main task it adds a subtask, the same as `A`.
+    await pressOn(sub('Parent'), ADD_UNDER);
+    await fillDraft(page, `${p}-Y`);
+    await expect(titlesIn(page, p)).toHaveText([
+      end('Parent'),
+      end('M'),
+      end('G1'),
+      end('X'),
+      end('Y'),
+    ]);
+
+    // Inside the details it adds to the task shown there...
+    const panel = page.locator('task-detail-panel');
+    // The middle of the whole row is over its nested rows.
+    await taskPage.openTaskDetail(sub('M').locator('.first-line').first());
+    await expect(panel.locator(':focus')).toBeVisible();
+    await page.keyboard.press(ADD_UNDER);
+    await fillDraft(page, `${p}-G2`);
+    await expect(nestedInM).toHaveText([end('G1'), end('G2')]);
+
+    // ...and on a subtask listed there, under that subtask.
+    await panel
+      .locator('task-detail-item')
+      .filter({ hasText: `${p}-Parent` })
+      .click();
+    await panel.getByText('Subtasks (5)').click();
+    const rowInPanel = panel
+      .locator('task')
+      .filter({ hasText: `${p}-M` })
+      .first();
+    await pressOn(rowInPanel, ADD_UNDER);
+    await expect(draft).toHaveCount(1);
+    await fillDraft(page, `${p}-G3`);
+    await expect(nestedInM).toHaveText([end('G1'), end('G2'), end('G3')]);
   });
 
   test('indents and outdents from the context menu', async ({

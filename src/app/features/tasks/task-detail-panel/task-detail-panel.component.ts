@@ -287,6 +287,13 @@ export class TaskDetailPanelComponent implements OnInit, AfterViewInit, OnDestro
       ev.preventDefault();
       ev.stopPropagation();
       this.addSubTask();
+    } else if (checkKeyCombo(ev, keys.taskAddSubTaskUnder) && !target.closest('task')) {
+      // A focused row takes the shortcut itself, to add under that row.
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (this._nestedTaskService.checkCanAddUnder(this.task().id)) {
+        this.openSubtaskInput();
+      }
     }
   }
 

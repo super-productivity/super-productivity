@@ -309,7 +309,7 @@
   }
 
   <!-- The detail panel has its own Add subtask, estimate and tags (#11293). -->
-  <!-- On a subtask, A adds a sibling, so only a top-level task shows the key. -->
+  <!-- On a subtask, A adds a sibling, so it shows the key that adds under it. -->
   @if (isAdvancedControls() && !isNested && !task.isDone && !isInDetailPanel) {
     <button
       (click)="addSubTask()"
@@ -319,9 +319,9 @@
         <mat-icon>playlist_add</mat-icon>
         {{ T.F.TASK.CMP.ADD_SUB_TASK | translate }}
       </span>
-      @if (!task.parentId) {
-        <span class="key-i">{{ kb.taskAddSubTask }}</span>
-      }
+      <span class="key-i">{{
+        task.parentId ? kb.taskAddSubTaskUnder : kb.taskAddSubTask
+      }}</span>
     </button>
   }
 

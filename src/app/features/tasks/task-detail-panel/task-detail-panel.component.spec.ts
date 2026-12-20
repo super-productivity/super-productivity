@@ -1273,11 +1273,16 @@ describe('TaskDetailPanelComponent add sub-task', () => {
   let component: TaskDetailPanelComponent;
   let addSubTaskToSpy: jasmine.Spy;
 
-  const keydown = (key: string, target: HTMLElement): KeyboardEvent => {
+  const keydown = (
+    key: string,
+    target: HTMLElement,
+    init: KeyboardEventInit = {},
+  ): KeyboardEvent => {
     const ev = new KeyboardEvent('keydown', {
       key,
       code: `Key${key.toUpperCase()}`,
       bubbles: true,
+      ...init,
     });
     Object.defineProperty(ev, 'target', { value: target, configurable: true });
     return ev;
@@ -1310,7 +1315,9 @@ describe('TaskDetailPanelComponent add sub-task', () => {
         {
           provide: GlobalConfigService,
           useValue: {
-            cfg: () => ({ keyboard: { taskAddSubTask: 'a' } }),
+            cfg: () => ({
+              keyboard: { taskAddSubTask: 'a', taskAddSubTaskUnder: 'Alt+A' },
+            }),
             misc: () => ({}),
             tasks: () => ({ isMarkdownFormattingInNotesEnabled: false }),
           },
@@ -1530,6 +1537,51 @@ describe('TaskDetailPanelComponent add sub-task', () => {
     expect(component.addSubTask).toHaveBeenCalled();
     expect(preventSpy).toHaveBeenCalled();
     expect(stopSpy).toHaveBeenCalled();
+  });
+
+  describe('the shortcut that adds under the task', () => {
+    const openSubtaskPanel = (): TaskDetailPanelComponent => {
+      const subFixture = TestBed.createComponent(TaskDetailPanelComponent);
+      subFixture.componentRef.setInput('task', {
+        id: 'SUB',
+        parentId: 'P',
+        subTasks: [],
+        tagIds: [],
+      } as unknown as TaskWithSubTasks);
+      return subFixture.componentInstance;
+    };
+
+    it('opens the draft in the panel of a subtask', () => {
+      const panel = openSubtaskPanel();
+      const ev = keydown('a', document.createElement('div'), { altKey: true });
+      const stopSpy = spyOn(ev, 'stopPropagation');
+
+      panel.onKeydown(ev);
+
+      expect(panel.isAddSubtaskInputVisible()).toBe(true);
+      expect(stopSpy).toHaveBeenCalled();
+      expect(addSubTaskToSpy).not.toHaveBeenCalled();
+    });
+
+    it('opens nothing where a subtask cannot hold another', () => {
+      spyOn(TestBed.inject(NestedTaskService), 'checkCanAddUnder').and.returnValue(false);
+      const panel = openSubtaskPanel();
+
+      panel.onKeydown(keydown('a', document.createElement('div'), { altKey: true }));
+
+      expect(panel.isAddSubtaskInputVisible()).toBe(false);
+    });
+
+    it('leaves it to a focused task row in the panel', () => {
+      const panel = openSubtaskPanel();
+      const ev = keydown('a', document.createElement('task'), { altKey: true });
+      const stopSpy = spyOn(ev, 'stopPropagation');
+
+      panel.onKeydown(ev);
+
+      expect(panel.isAddSubtaskInputVisible()).toBe(false);
+      expect(stopSpy).not.toHaveBeenCalled();
+    });
   });
 
   it('does not route the shortcut while typing in an input', () => {

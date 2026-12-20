@@ -48,6 +48,7 @@ describe('TaskShortcutService', () => {
     taskScheduleDeadline: 'Shift+S',
     taskToggleDone: 'D',
     taskAddSubTask: 'A',
+    taskAddSubTaskUnder: 'Alt+A',
     taskIndent: 'Alt+Shift+ArrowRight',
     taskOutdent: 'Alt+Shift+ArrowLeft',
     taskDuplicate: 'Ctrl+D',
@@ -595,6 +596,28 @@ describe('TaskShortcutService', () => {
 
       expect(result).toBe(false);
       expect(mockTaskComponent.openContextMenu).not.toHaveBeenCalled();
+    });
+
+    it('adds next to a subtask with A and under it with Alt+A', () => {
+      const mockTaskComponent = {
+        task: () => ({ id: 'focused-task-1', parentId: 'parent-1' }),
+        addSubTask: jasmine.createSpy('addSubTask'),
+        addSubTaskUnder: jasmine.createSpy('addSubTaskUnder'),
+        taskContextMenu: () => undefined,
+      };
+      setFocusedTask('focused-task-1');
+      mockTaskFocusService.lastFocusedTaskComponent.set(mockTaskComponent);
+
+      // macOS reports the typed character as the key, so only the code is an A.
+      const altA = createKeyboardEvent('å', 'KeyA', { altKey: true });
+      expect(service.handleTaskShortcuts(altA)).toBe(true);
+      expect(altA.defaultPrevented).toBe(true);
+      expect(mockTaskComponent.addSubTaskUnder).toHaveBeenCalledTimes(1);
+      expect(mockTaskComponent.addSubTask).not.toHaveBeenCalled();
+
+      expect(service.handleTaskShortcuts(createKeyboardEvent('a'))).toBe(true);
+      expect(mockTaskComponent.addSubTaskUnder).toHaveBeenCalledTimes(1);
+      expect(mockTaskComponent.addSubTask).toHaveBeenCalledTimes(1);
     });
 
     it('indents and outdents subtasks, and leaves the arrow keys to top-level tasks', () => {

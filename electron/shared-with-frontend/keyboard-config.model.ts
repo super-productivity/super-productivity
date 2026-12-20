@@ -33,6 +33,7 @@ export type KeyboardConfig = Readonly<{
   taskOpenEstimationDialog?: string | null;
   taskToggleDone?: string | null;
   taskAddSubTask?: string | null;
+  taskAddSubTaskUnder?: string | null;
   taskIndent?: string | null;
   taskOutdent?: string | null;
   taskDuplicate?: string | null;

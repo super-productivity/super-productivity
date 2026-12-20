@@ -2848,6 +2848,7 @@
       "SYSTEM_SHORTCUTS": "Global Shortcuts (system-wide)",
       "TASK_ADD_ATTACHMENT": "Attach file or link",
       "TASK_ADD_SUB_TASK": "Add subtask",
+      "TASK_ADD_SUB_TASK_UNDER": "Add subtask under the focused task",
       "TASK_DELETE": "Delete task",
       "TASK_DUPLICATE": "Duplicate task",
       "TASK_EDIT_TAGS": "Edit tags",

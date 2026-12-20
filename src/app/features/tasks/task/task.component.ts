@@ -495,18 +495,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
       // Consume the request so it isn't replayed (stealing focus) the next time
       // this row is re-created with the same id, e.g. navigating away and back.
       this._addSubtaskInputService.consume();
-      // Focus is still on the originating task here (the input isn't shown yet),
-      // so capture it now — once the input is focused, the parent row claims it.
-      this._subtaskInputOriginTaskId =
-        this._taskFocusService.focusedTaskId() ??
-        this._taskFocusService.lastFocusedTaskComponent()?.task().id ??
-        this.task().id;
-      const currentTask = this.task();
-      if (currentTask._hideSubTasksMode === HideSubTasksMode.HideAll) {
-        this._taskService.showSubTasks(currentTask.id);
-      }
-      this.isAddSubtaskInputVisible.set(true);
-      window.setTimeout(() => this.addSubtaskInput()?.focus());
+      this._openSubtaskInput();
     });
   });
 
@@ -1251,6 +1240,31 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
       this._taskService.showSubTasks(task.id);
     }
     this._addSubtaskInputService.requestOpen(parentId);
+  }
+
+  /**
+   * Adds under this task, where addSubTask() adds next to a subtask. Opens this
+   * row's own draft: the task may also have a row in the detail panel.
+   */
+  addSubTaskUnder(): void {
+    if (this._nestedTaskService.checkCanAddUnder(this.task().id)) {
+      this._openSubtaskInput();
+    }
+  }
+
+  private _openSubtaskInput(): void {
+    // Focus is still on the originating task here (the input isn't shown yet),
+    // so capture it now — once the input is focused, the parent row claims it.
+    this._subtaskInputOriginTaskId =
+      this._taskFocusService.focusedTaskId() ??
+      this._taskFocusService.lastFocusedTaskComponent()?.task().id ??
+      this.task().id;
+    const currentTask = this.task();
+    if (currentTask._hideSubTasksMode === HideSubTasksMode.HideAll) {
+      this._taskService.showSubTasks(currentTask.id);
+    }
+    this.isAddSubtaskInputVisible.set(true);
+    window.setTimeout(() => this.addSubtaskInput()?.focus());
   }
 
   duplicateTask(): void {

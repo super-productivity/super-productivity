@@ -184,6 +184,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     taskUnschedule: 'U',
     taskToggleDone: 'D',
     taskAddSubTask: 'A',
+    taskAddSubTaskUnder: 'Alt+A',
     taskIndent: 'Alt+Shift+ArrowRight',
     taskOutdent: 'Alt+Shift+ArrowLeft',
     taskDuplicate: 'Ctrl+D',

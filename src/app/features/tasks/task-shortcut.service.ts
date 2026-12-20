@@ -265,6 +265,11 @@ export class TaskShortcutService {
       ev.preventDefault();
       return true;
     }
+    if (checkKeyCombo(ev, keys.taskAddSubTaskUnder)) {
+      this._handleTaskShortcut(focusedTaskId, 'addSubTaskUnder');
+      ev.preventDefault();
+      return true;
+    }
     if (checkKeyCombo(ev, keys.taskDuplicate)) {
       this._handleTaskShortcut(focusedTaskId, 'duplicateTask');
       ev.preventDefault();
