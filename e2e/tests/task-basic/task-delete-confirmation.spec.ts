@@ -1,4 +1,5 @@
 import { test, expect } from '../../fixtures/test.fixture';
+import { waitForMenuSettled } from '../../utils/waits';
 
 /**
  * Tests for Issue #5942: Prevent Unintended Task Deletions via Backspace
@@ -16,6 +17,7 @@ test.describe('Task Delete Confirmation', () => {
 
     // Act: Right-click and select delete
     await page.locator('task').first().click({ button: 'right' });
+    await waitForMenuSettled(page);
     await page.locator('.mat-mdc-menu-content button.color-warn').click();
 
     // Assert: Confirmation dialog should appear (isConfirmBeforeTaskDelete defaults to true)
@@ -41,6 +43,7 @@ test.describe('Task Delete Confirmation', () => {
 
     // Act: Right-click, select delete, and confirm
     await page.locator('task').first().click({ button: 'right' });
+    await waitForMenuSettled(page);
     await page.locator('.mat-mdc-menu-content button.color-warn').click();
 
     // Wait for dialog and confirm
@@ -63,6 +66,7 @@ test.describe('Task Delete Confirmation', () => {
 
     // Act: Right-click, select delete, but cancel
     await page.locator('task').first().click({ button: 'right' });
+    await waitForMenuSettled(page);
     await page.locator('.mat-mdc-menu-content button.color-warn').click();
 
     // Wait for dialog and cancel
@@ -127,6 +131,7 @@ test.describe('Task Delete Confirmation', () => {
 
     // Act: Delete with confirmation
     await page.locator('task').first().click({ button: 'right' });
+    await waitForMenuSettled(page);
     await page.locator('.mat-mdc-menu-content button.color-warn').click();
 
     const confirmBtn = page.locator('[e2e="confirmBtn"]');

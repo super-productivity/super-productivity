@@ -78,10 +78,11 @@ test('keeps a 02:00 pick on the chosen day with a 04:00 day start', async ({
   workViewPage,
   taskPage,
 }) => {
+  await page.goto('about:blank');
   await page.clock.setSystemTime(
     await page.evaluate(() => new Date('2027-06-15T10:00:00').getTime()),
   );
-  await page.reload();
+  await page.goto('/');
   await workViewPage.waitForTaskList();
   await setDayStart(page, '04:00');
   await workViewPage.addTask(TITLE);
