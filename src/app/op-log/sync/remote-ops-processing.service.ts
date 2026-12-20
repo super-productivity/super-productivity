@@ -47,6 +47,7 @@ import {
   findCrossedDayPlans,
   reissueCrossedDayPlans,
 } from './task-day-crossing.util';
+import { createRowsForSubtasksMovedIntoDeletedTask } from './subtask-move-crossing.util';
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
 import { reclassifyDominatedTaskPatches } from './time-preserving-task-snapshot.util';
 
@@ -476,19 +477,25 @@ export class RemoteOpsProcessingService {
         options?.fenceEpoch,
         'remote-ops apply',
       );
-      const { frontier: appliedFrontierByEntity, retainedOpsByEntity } =
-        await this.vectorClockService.getEntityFrontierWithOps();
+      const clientId = await this.clientIdProvider.loadClientId();
       const crossedDayPlans = await findCrossedDayPlans(
         validOps,
         this.opLogStore,
-        await this.clientIdProvider.loadClientId(),
+        clientId,
         this._getTask,
       );
-      const conflictResult = await this.detectConflicts(
-        validOps,
-        appliedFrontierByEntity,
-        retainedOpsByEntity,
-      );
+      const detectConflicts = async (): Promise<ConflictResult> => {
+        const { frontier, retainedOpsByEntity } =
+          await this.vectorClockService.getEntityFrontierWithOps();
+        return this.detectConflicts(validOps, frontier, retainedOpsByEntity);
+      };
+      let conflictResult = await detectConflicts();
+      const movedSubtaskRows = await this._putBackMovedSubtasks(conflictResult, clientId);
+      if (movedSubtaskRows > 0) {
+        localWinOpsCreated += movedSubtaskRows;
+        // The rows are local edits too: an op on the same subtask now meets them.
+        conflictResult = await detectConflicts();
+      }
       const { nonConflicting, conflicts } = conflictResult;
 
       // ─────────────────────────────────────────────────────────────────────────
@@ -536,7 +543,7 @@ export class RemoteOpsProcessingService {
               : {}),
           },
         );
-        localWinOpsCreated = lwwResult.localWinOpsCreated;
+        localWinOpsCreated += lwwResult.localWinOpsCreated;
       } else if (nonConflicting.length > 0) {
         // ───────────────────────────────────────────────────────────────────────
         // STEP 6: No Conflicts - Apply directly and validate
@@ -570,8 +577,33 @@ export class RemoteOpsProcessingService {
   /** #12623: caller holds the operation-log lock. */
   private async _reissueDayPlans(crossed: CrossedDayPlan[]): Promise<number> {
     const ops = await reissueCrossedDayPlans(crossed, this.opLogStore, this._getTask);
+    return this._applyWrittenOps(ops, 'Wrote crossed day plans again');
+  }
+
+  /** #12633: before the delete of their new parent applies; caller holds the operation-log lock. */
+  private async _putBackMovedSubtasks(
+    conflictResult: ConflictResult,
+    clientId: string | null,
+  ): Promise<number> {
+    const ops = await createRowsForSubtasksMovedIntoDeletedTask(
+      conflictResult,
+      this.opLogStore,
+      clientId,
+      this._getTask,
+    );
     if (ops.length === 0) return 0;
-    OpLog.normal('RemoteOpsProcessingService: Wrote crossed day plans again', {
+    const { written } = await this.opLogStore.appendMixedSourceBatchSkipDuplicates([
+      { ops, source: 'local' },
+    ]);
+    return this._applyWrittenOps(
+      written.map((entry) => entry.op),
+      'Put subtasks back that were moved into a deleted task',
+    );
+  }
+
+  private async _applyWrittenOps(ops: Operation[], logMessage: string): Promise<number> {
+    if (ops.length === 0) return 0;
+    OpLog.normal(`RemoteOpsProcessingService: ${logMessage}`, {
       taskIds: ops.map((op) => op.entityId),
       opIds: ops.map((op) => op.id),
     });
