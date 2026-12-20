@@ -392,6 +392,17 @@ describe('nested-task', () => {
       { id: 'Y', parentId: 'R' },
       { id: 'G2', parentId: 'R', nestedUnderId: 'M' },
     );
+    const displayedMove = (
+      taskId: string,
+      isUp: boolean,
+      entities: typeof e,
+      hiddenIds: string[] = [],
+    ): ReturnType<typeof getDisplayedMove> =>
+      getDisplayedMove(
+        taskId,
+        { isUp, isHidden: (id) => hiddenIds.includes(id) },
+        entities,
+      );
     const reorder = (
       taskId: string,
       afterTaskId: string | null,
@@ -408,34 +419,58 @@ describe('nested-task', () => {
         { id: 'A', parentId: 'R' },
         { id: 'B', parentId: 'R' },
       );
-      expect(getDisplayedMove('B', true, flat)).toBeNull();
-      expect(getDisplayedMove('R', true, e)).toBeNull();
+      expect(displayedMove('B', true, flat)).toBeNull();
+      expect(displayedMove('R', true, e)).toBeNull();
+    });
+
+    it('moves the stored parent at the edge of a family without nesting', () => {
+      const flat = tree(
+        { id: 'R', subTaskIds: ['A', 'B'] },
+        { id: 'A', parentId: 'R' },
+        { id: 'B', parentId: 'R' },
+      );
+      const moveR = { kind: 'moveShownUnder', shownUnderId: 'R' } as const;
+      expect(displayedMove('A', true, flat)).toEqual(moveR);
+      expect(displayedMove('B', false, flat)).toEqual(moveR);
+    });
+
+    it('steps over hidden rows, at each level', () => {
+      // Shown: X, Y, with M hidden above them.
+      expect(displayedMove('Y', true, e, ['M'])).toEqual(reorder('Y', null));
+      expect(displayedMove('X', true, e, ['M'])).toEqual({
+        kind: 'moveShownUnder',
+        shownUnderId: 'R',
+      });
+      expect(displayedMove('G1', false, e, ['G2'])).toEqual({
+        kind: 'moveShownUnder',
+        shownUnderId: 'M',
+      });
     });
 
     it('swaps a nested child with its displayed group neighbour', () => {
       // G2 up: group [G2, G1] -> first of its group, so first of all.
-      expect(getDisplayedMove('G2', true, e)).toEqual(reorder('G2', null));
+      expect(displayedMove('G2', true, e)).toEqual(reorder('G2', null));
       // G1 down: group [G2, G1] -> right after G2.
-      expect(getDisplayedMove('G1', false, e)).toEqual(reorder('G1', 'G2'));
+      expect(displayedMove('G1', false, e)).toEqual(reorder('G1', 'G2'));
     });
 
     it('swaps a level-2 row with its displayed level-2 neighbour', () => {
       // Y up: level-2 [M, Y, X] -> right after M.
-      expect(getDisplayedMove('Y', true, e)).toEqual(reorder('Y', 'M'));
+      expect(displayedMove('Y', true, e)).toEqual(reorder('Y', 'M'));
       // M down: level-2 [X, M, Y] -> right after X.
-      expect(getDisplayedMove('M', false, e)).toEqual(reorder('M', 'X'));
+      expect(displayedMove('M', false, e)).toEqual(reorder('M', 'X'));
     });
 
     it('moves the stored parent when a level-2 row is at the edge', () => {
       const moveR = { kind: 'moveShownUnder', shownUnderId: 'R' } as const;
-      expect(getDisplayedMove('M', true, e)).toEqual(moveR);
-      expect(getDisplayedMove('Y', false, e)).toEqual(moveR);
+      expect(displayedMove('M', true, e)).toEqual(moveR);
+      expect(displayedMove('Y', false, e)).toEqual(moveR);
     });
 
     it('moves the middle task when a nested child is at the edge of its group', () => {
       const moveM = { kind: 'moveShownUnder', shownUnderId: 'M' } as const;
-      expect(getDisplayedMove('G2', false, e)).toEqual(moveM);
-      expect(getDisplayedMove('G1', true, e)).toEqual(moveM);
+      expect(displayedMove('G2', false, e)).toEqual(moveM);
+      expect(displayedMove('G1', true, e)).toEqual(moveM);
     });
   });
 });

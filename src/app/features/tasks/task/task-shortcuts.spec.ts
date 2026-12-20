@@ -131,7 +131,7 @@ describe('TaskComponent shortcut handling', () => {
     );
     addSubtaskInputServiceSpy = jasmine.createSpyObj<AddSubtaskInputService>(
       'AddSubtaskInputService',
-      ['requestOpen', 'consume'],
+      ['requestOpen'],
       {
         openRequest: signal(null),
       },
@@ -190,7 +190,11 @@ describe('TaskComponent shortcut handling', () => {
         { provide: Store, useValue: storeSpy },
         {
           provide: NestedTaskService,
-          useValue: { childrenById: nestedChildrenById, targetById: signal({}) },
+          useValue: {
+            childrenById: nestedChildrenById,
+            targetById: signal({}),
+            moveInDisplay: () => null,
+          },
         },
         {
           provide: SnackService,
@@ -1130,6 +1134,30 @@ describe('TaskComponent shortcut handling', () => {
       inView.moveTaskDown();
       tick(20);
       expect(focusSelf).not.toHaveBeenCalled();
+      destroy();
+    }));
+
+    it('moves a subtask at the edge of its list through the view', fakeAsync(() => {
+      const moveInDisplay = spyOn(TestBed.inject(NestedTaskService), 'moveInDisplay');
+      const host = { isRow: () => false };
+      const { component: inView, destroy } = createInView(host, createSubTask('Sub'));
+      spyOn(inView, 'isInSubTaskList').and.returnValue(true);
+      const focusSelf = spyOn(inView, 'focusSelf');
+
+      moveInDisplay.and.returnValue('MOVED');
+      inView.moveTaskUp();
+      tick(20);
+      expect(moveInDisplay.calls.mostRecent().args[2].view).toBe(
+        host as unknown as ViewTaskListHost,
+      );
+      expect(focusSelf).toHaveBeenCalledTimes(2);
+
+      focusSelf.calls.reset();
+      moveInDisplay.and.returnValue('LEFT_SECTION');
+      inView.moveTaskDown();
+      tick(20);
+      expect(focusSelf).not.toHaveBeenCalled();
+      expect(taskServiceSpy.moveDown).not.toHaveBeenCalled();
       destroy();
     }));
 

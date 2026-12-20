@@ -24,10 +24,16 @@ interface DropListRefLike {
  * last read decides whether a drop counts, after the rows have moved back. CDK
  * keeps the list that holds the item up to date itself, also while it scrolls.
  *
+ * `beforeLookup` runs first: CDK also looks again when a list scrolled under a
+ * pointer that stays put.
+ *
  * CDK-internals dependency (validated against @angular/cdk 22.3.2): the members of
  * `DropListRefLike`. Re-verify on a CDK upgrade.
  */
-export const applyListPositionPatch = (dropList: CdkDropList): void => {
+export const applyListPositionPatch = (
+  dropList: CdkDropList,
+  beforeLookup: () => void,
+): void => {
   const ref = (dropList as unknown as { _dropListRef?: DropListRefLike })._dropListRef;
   // From the prototype, so a list that registers again isn't patched twice.
   const findSibling: FindSiblingFn | undefined =
@@ -37,6 +43,7 @@ export const applyListPositionPatch = (dropList: CdkDropList): void => {
     return;
   }
   ref._getSiblingContainerFromPosition = (item, x, y) => {
+    beforeLookup();
     for (const list of [ref, ...ref._siblings]) {
       if (!list.isDragging()) {
         list._domRect = list._container.getBoundingClientRect();

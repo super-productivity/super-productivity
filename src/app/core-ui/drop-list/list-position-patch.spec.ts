@@ -47,7 +47,7 @@ describe('applyListPositionPatch', () => {
     const source = list._dropListRef;
     const target = fixture.componentInstance.target()._dropListRef;
     source.connectedTo([target]);
-    applyListPositionPatch(list);
+    applyListPositionPatch(list, () => undefined);
     return {
       source,
       target,
@@ -94,7 +94,7 @@ describe('applyListPositionPatch', () => {
   it('leaves a list alone when CDK renamed its internals', () => {
     const list = { _dropListRef: {} } as unknown as CdkDropList;
 
-    expect(() => applyListPositionPatch(list)).not.toThrow();
+    expect(() => applyListPositionPatch(list, () => undefined)).not.toThrow();
     expect(Object.keys(list._dropListRef)).toEqual([]);
   });
 });

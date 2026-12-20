@@ -45,20 +45,15 @@ const previewOf = (page: Page, runId: string): Promise<string[]> =>
       );
   }, `-${runId}`);
 
-/** Drags a row onto a spot of another one and drops it where `expected` shows it. */
-const dragTo = async (
+/** Holds the dragged row over a spot of another one until `expected` shows; returns that y. */
+const holdOver = async (
   client: Client,
   runId: string,
-  source: string,
   [target, at]: Aim,
   expected: string[],
-): Promise<void> => {
+): Promise<number> => {
   const { page } = client;
-  await startTaskDrag(
-    page,
-    rowOf(client, `${source}-${runId}`).locator('done-toggle').first(),
-  );
-  let seen: string[] = [];
+  let y = 0;
   // Lists shift while the row passes over them, so aim again at the live row.
   await expect(async () => {
     const line = rowOf(client, `${target}-${runId}`).locator('.first-line').first();
@@ -67,12 +62,28 @@ const dragTo = async (
     const halfWidth = box.width / 2;
     const offsetY = box.height * at;
     const x = box.x + Math.min(120, halfWidth);
-    const y = box.y + offsetY;
+    y = box.y + offsetY;
     await page.mouse.move(x, y, { steps: 15 });
     await page.mouse.move(x + 1, y, { steps: 2 });
-    seen = await previewOf(page, runId);
-    expect(seen).toEqual(expected);
+    expect(await previewOf(page, runId)).toEqual(expected);
   }).toPass({ timeout: 8000 });
+  return y;
+};
+
+/** Drags a row onto a spot of another one and drops it where `expected` shows it. */
+const dragTo = async (
+  client: Client,
+  runId: string,
+  source: string,
+  aim: Aim,
+  expected: string[],
+): Promise<void> => {
+  const { page } = client;
+  await startTaskDrag(
+    page,
+    rowOf(client, `${source}-${runId}`).locator('done-toggle').first(),
+  );
+  await holdOver(client, runId, aim, expected);
   await page.mouse.up();
   await expect(page.locator('.cdk-drag-preview, .cdk-drag-placeholder')).toHaveCount(0);
   // Unlike expectOutline(), this also compares the order of the main tasks.
@@ -168,6 +179,42 @@ test.describe('Dragging nested subtasks', () => {
       drag('N', ['H', 0.8], ['Q', '  S', '  H', '  N', '    G', '    T', 'R', '  M']));
     await test.step('a nested row to the top level', () =>
       drag('G', ['Q', 0.1], ['G', 'Q', '  S', '  H', '  N', '    T', 'R', '  M']));
+  });
+
+  test.describe('in a list that scrolls', () => {
+    test.use({ viewport: { width: 1280, height: 480 } });
+
+    test('follows a list that scrolls under a pointer held still', async ({
+      page,
+      workViewPage,
+      testPrefix,
+    }) => {
+      const client = { page, workView: workViewPage };
+      const id = (name: string): string => `${name}-${testPrefix}`;
+      await workViewPage.waitForTaskList();
+      const below = ['D', 'C', 'B', 'A'];
+      for (const name of below) {
+        await workViewPage.addTask(id(name));
+      }
+      await setUp(client, id);
+      await addFamily(client, id('Q'), [id('S')]);
+
+      const source = rowOf(client, id('S')).locator('done-toggle').first();
+      await startTaskDrag(page, source);
+      const rest = [...below].reverse();
+      const inGroup = ['Q', 'R', '  W', '  M', '    S', '    G', '    H', '  X', ...rest];
+      const y = await holdOver(client, testPrefix, ['G', 0.2], inGroup);
+
+      const x = await rowOf(client, id('X')).locator('.first-line').boundingBox();
+      if (!x) throw new Error('Missing row');
+      const lowerPart = x.height * 0.8;
+      await page.mouse.wheel(0, x.y + lowerPart - y);
+      // Not the list the row came from: CDK takes it back there without asking.
+      const afterX = ['Q', 'R', '  W', '  M', '    G', '    H', '  X', '  S', ...rest];
+      await expect.poll(() => previewOf(page, testPrefix)).toEqual(afterX);
+      await page.mouse.up();
+      await expect.poll(() => previewOf(page, testPrefix)).toEqual(afterX);
+    });
   });
 
   test('keeps outlining where the row can go while it changes lists', async ({
@@ -278,5 +325,37 @@ test.describe('Dragging nested subtasks', () => {
     await expect(page.locator('.cdk-drag-preview, .cdk-drag-placeholder')).toHaveCount(0);
     await expectOutline(client, testPrefix, ['R', '  W', '  M', '    H', '    G', '  X']);
     await expect(rows.first()).toContainText(`H-${testPrefix}`);
+  });
+
+  test('drops a row of the details panel where the main list shows it', async ({
+    page,
+    workViewPage,
+    taskPage,
+    testPrefix,
+  }) => {
+    const client = { page, workView: workViewPage };
+    const id = (name: string): string => `${name}-${testPrefix}`;
+    await setUp(client, id);
+    const lineOf = (name: string): Locator =>
+      rowOf(client, id(name)).locator('.first-line').first();
+    await taskPage.openTaskDetail(lineOf('R'));
+    await page.locator('task-detail-panel').getByText('Subtasks (').click();
+    const copy = page.locator('task-detail-panel task').filter({ hasText: id('W') });
+    await expect(copy).toHaveCount(1);
+
+    await startTaskDrag(page, copy.locator('done-toggle'));
+    await expect(async () => {
+      const box = await lineOf('X').boundingBox();
+      if (!box) throw new Error('Missing drop target');
+      await page.mouse.move(box.x + 60, box.y + 5, { steps: 15 });
+      await page.mouse.move(box.x + 61, box.y + 5, { steps: 2 });
+      // The main list keeps its own W until the drop.
+      const shown = ['R', '  W', '  M', '    G', '    H', '  W', '  X'];
+      expect(await previewOf(page, testPrefix)).toEqual(shown);
+    }).toPass({ timeout: 8000 });
+    await page.mouse.up();
+
+    await expect(page.locator('.cdk-drag-preview, .cdk-drag-placeholder')).toHaveCount(0);
+    await expectOutline(client, testPrefix, ['R', '  M', '    G', '    H', '  W', '  X']);
   });
 });

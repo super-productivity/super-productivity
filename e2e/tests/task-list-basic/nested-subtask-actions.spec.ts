@@ -252,12 +252,52 @@ test.describe('Actions on a family with nested subtasks', () => {
     await rowOf(client, `M-${p}`).press('d');
     await expect(rowOf(client, `M-${p}`)).toHaveClass(/isDone/);
     await rowOf(client, `R-${p}`).locator('.toggle-sub-tasks-btn').first().click();
-    // The outline leaves a row out as soon as it starts to fade, so wait for its end.
-    await expect(page.locator('task.isDone')).toHaveCount(0);
     await expectOutline(client, p, ['R', '  X']);
     await rowOf(client, `X-${p}`).press('Alt+Shift+ArrowRight');
     await rowOf(client, `R-${p}`).locator('.expand-tasks-btn').click();
     await expectOutline(client, p, ['R', '  M', '  X']);
+  });
+
+  test('adding next to a subtask whose parent is not listed opens nothing later', async ({
+    page,
+    workViewPage: workView,
+    testPrefix: p,
+  }) => {
+    const client = { page, workView };
+    await openInbox(client);
+    await addFamily(client, `R-${p}`, [`M-${p}`]);
+    await scheduleToday(page, rowOf(client, `M-${p}`));
+    await page.goto('/#/tag/TODAY/tasks');
+    await page.waitForURL(/TODAY/);
+    await expectOutline(client, p, ['M']);
+    await rowOf(client, `M-${p}`).press('a');
+
+    await openInbox(client);
+    await expectOutline(client, p, ['R', '  M']);
+    await rowOf(client, `M-${p}`).press('a');
+    const draft = page.locator('.e2e-add-subtask-input');
+    await expect(draft).toBeFocused();
+    await draft.press('Escape');
+    await expect(draft).toHaveCount(0);
+  });
+
+  test('moves a subtask past the done ones that are hidden', async ({
+    page,
+    workViewPage: workView,
+    testPrefix: p,
+  }) => {
+    const client = { page, workView };
+    await openInbox(client);
+    await addFamily(client, `R-${p}`, [`A-${p}`, `M-${p}`, `B-${p}`]);
+    await rowOf(client, `M-${p}`).press('d');
+    await expect(rowOf(client, `M-${p}`)).toHaveClass(/isDone/);
+    await rowOf(client, `R-${p}`).locator('.toggle-sub-tasks-btn').first().click();
+    await expectOutline(client, p, ['R', '  A', '  B']);
+
+    const subTitles = rowOf(client, `R-${p}`).locator('task task-title');
+    await rowOf(client, `B-${p}`).press('Control+Shift+ArrowUp');
+    await expect(subTitles).toContainText([`B-${p}`, `A-${p}`]);
+    await expect(subTitles).toHaveCount(2);
   });
 
   test('moving a sub-subtask past its group on Today keeps the order of its family', async ({

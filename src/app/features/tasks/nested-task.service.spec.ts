@@ -10,6 +10,8 @@ import { moveSubTask } from './store/task.actions';
 import { selectTaskEntities } from './store/task.selectors';
 import { HideSubTasksMode, Task } from './task.model';
 import { TaskService } from './task.service';
+import { ViewTaskListRegistry } from './view-task-list-registry.service';
+import { ViewTaskListHost } from './view-task-list.token';
 
 const task = (partial: Partial<Task> & { id: string }): Task =>
   ({ subTaskIds: [], ...partial }) as Task;
@@ -67,6 +69,13 @@ describe('NestedTaskService', () => {
   });
 
   afterEach(() => list.remove());
+
+  const move = (
+    taskId: string,
+    direction: 'up' | 'down',
+    where: { isBacklog?: boolean; view?: ViewTaskListHost } = {},
+  ): ReturnType<NestedTaskService['moveInDisplay']> =>
+    service.moveInDisplay(taskId, direction, { isBacklog: false, view: null, ...where });
 
   it('indents under the level-2 row above and expands it', () => {
     showRows('M', 'X', 'G');
@@ -202,14 +211,14 @@ describe('NestedTaskService', () => {
 
   it('reorders among displayed neighbours', () => {
     // level-2 rows [M, X]: X up goes before M.
-    expect(service.moveInDisplay('X', true, false)).toBe(true);
+    expect(move('X', 'up')).toBe('MOVED');
     expect(store.dispatch).toHaveBeenCalledOnceWith(
       moveSubTask({ taskId: 'X', srcTaskId: 'R', targetTaskId: 'R', afterTaskId: null }),
     );
   });
 
   it('moves the stored parent at the edge of the displayed rows', () => {
-    expect(service.moveInDisplay('X', false, true)).toBe(true);
+    expect(move('X', 'down', { isBacklog: true })).toBe('MOVED');
     expect(taskService.moveDown).toHaveBeenCalledOnceWith('R', undefined, true);
     expect(store.dispatch).not.toHaveBeenCalled();
   });
@@ -222,7 +231,7 @@ describe('NestedTaskService', () => {
 
     it('moves the middle task among its siblings inside its family', () => {
       showMiddleTaskIn('sub-tasks');
-      expect(service.moveInDisplay('G', false, false)).toBe(true);
+      expect(move('G', 'down')).toBe('MOVED');
       expect(store.dispatch).toHaveBeenCalledOnceWith(
         moveSubTask({ taskId: 'M', srcTaskId: 'R', targetTaskId: 'R', afterTaskId: 'X' }),
       );
@@ -230,14 +239,116 @@ describe('NestedTaskService', () => {
 
     it('moves a middle task shown on its own in that list, not among hidden siblings', () => {
       showMiddleTaskIn('');
-      expect(service.moveInDisplay('G', false, false)).toBe(true);
+      expect(move('G', 'down')).toBe('MOVED');
       expect(taskService.moveDown).toHaveBeenCalledOnceWith('M', undefined, false);
       expect(store.dispatch).not.toHaveBeenCalled();
     });
   });
 
+  describe('with "hide done" on', () => {
+    // R lists [M, N, X, Y]; the done N is hidden.
+    const withDone = {
+      ...entities,
+      R: task({
+        id: 'R',
+        subTaskIds: ['M', 'N', 'X', 'Y'],
+        _hideSubTasksMode: HideSubTasksMode.HideDone,
+      }),
+      N: task({ id: 'N', parentId: 'R', isDone: true }),
+      Y: task({ id: 'Y', parentId: 'R', isDone: true }),
+    };
+    beforeEach(() => {
+      store.overrideSelector(selectTaskEntities, withDone);
+      store.refreshState();
+    });
+
+    it('moves past the hidden rows, not among them', () => {
+      expect(move('X', 'up')).toBe('MOVED');
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        moveSubTask({
+          taskId: 'X',
+          srcTaskId: 'R',
+          targetTaskId: 'R',
+          afterTaskId: null,
+        }),
+      );
+      // Only the hidden Y is below X.
+      expect(move('X', 'down')).toBe('MOVED');
+      expect(taskService.moveDown).toHaveBeenCalledOnceWith('R', undefined, false);
+    });
+
+    it('still counts a done middle task that holds an open one', () => {
+      store.overrideSelector(selectTaskEntities, {
+        ...withDone,
+        M: { ...entities.M!, isDone: true },
+      });
+      store.refreshState();
+      expect(move('X', 'up')).toBe('MOVED');
+      expect(taskService.moveUp).not.toHaveBeenCalled();
+      expect(store.dispatch).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not nest under a row that is still fading out', () => {
+      list.className = 'sub-tasks';
+      list.innerHTML = ['M', 'N', 'X'].map((id) => `<task id="t-${id}"></task>`).join('');
+      service.indent('X', rowIn(list, 'X'));
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        TaskSharedActions.updateTask({
+          task: { id: 'X', changes: { nestedUnderId: 'M' } },
+        }),
+      );
+    });
+
+    it('nests under a done row that a list shows on its own', () => {
+      showRows('N', 'Y');
+      expect(service.canIndent('Y', rowIn(list, 'Y'))).toBe(true);
+    });
+  });
+
+  describe('at the edge of a family in a view', () => {
+    const viewShowing = (
+      id: string,
+      isLeaving = false,
+    ): jasmine.SpyObj<ViewTaskListHost> => {
+      const host = jasmine.createSpyObj<ViewTaskListHost>('host', ['isRow', 'moveRow']);
+      host.isRow.and.callFake((rowId) => rowId === id);
+      host.moveRow.and.returnValue(isLeaving);
+      return host;
+    };
+    const expectNoListMoved = (): void => {
+      expect(taskService.moveDown).not.toHaveBeenCalled();
+      expect(store.dispatch).not.toHaveBeenCalled();
+    };
+
+    it('moves the main task in the view, not in the list open before', () => {
+      const view = viewShowing('R');
+      expect(move('X', 'down', { view })).toBe('MOVED');
+      expect(view.moveRow).toHaveBeenCalledOnceWith('R', 'down');
+      expectNoListMoved();
+    });
+
+    it('does so for a family without nesting too', () => {
+      const view = viewShowing('Q');
+      expect(move('F', 'down', { view })).toBe('MOVED');
+      expect(view.moveRow).toHaveBeenCalledOnceWith('Q', 'down');
+      expectNoListMoved();
+    });
+
+    it('says when the main task left for another section', () => {
+      expect(move('X', 'down', { view: viewShowing('R', true) })).toBe('LEFT_SECTION');
+    });
+
+    it('finds the open view from the details panel', () => {
+      const view = viewShowing('R');
+      TestBed.inject(ViewTaskListRegistry).set(view, [view]);
+      expect(move('X', 'down')).toBe('MOVED');
+      expect(view.moveRow).toHaveBeenCalledOnceWith('R', 'down');
+      expectNoListMoved();
+    });
+  });
+
   it('leaves top-level tasks to the stored-order move', () => {
-    expect(service.moveInDisplay('R', true, false)).toBe(false);
+    expect(move('R', 'up')).toBeNull();
     expect(store.dispatch).not.toHaveBeenCalled();
   });
 });

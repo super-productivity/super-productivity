@@ -43,7 +43,6 @@ import { moveSubTask } from '../store/task.actions';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { WorkContextService } from '../../work-context/work-context.service';
 import { Store } from '@ngrx/store';
-import { moveItemBeforeItem } from '../../../util/move-item-before-item';
 import {
   DragPointer,
   DropListService,
@@ -566,7 +565,8 @@ export class TaskListComponent implements OnDestroy {
       return;
     }
 
-    if (this.multiDrag.isCancelled()) {
+    // CDK also drops when the system takes the touch over (a call, a gesture).
+    if (this.multiDrag.isCancelled() || ev.event?.type === 'touchcancel') {
       return;
     }
 
@@ -600,38 +600,17 @@ export class TaskListComponent implements OnDestroy {
       ? [...targetListData.filteredTasks]
       : targetTask && targetTask.id !== draggedTask.id
         ? (() => {
-            const currentDraggedIndex = targetListData.filteredTasks.findIndex(
-              (t) => t.id === draggedTask.id,
+            const result = targetListData.filteredTasks.filter(
+              (t) => t.id !== draggedTask.id,
             );
-            const currentTargetIndex = targetListData.filteredTasks.findIndex(
-              (t) => t.id === targetTask.id,
-            );
-
-            // If dragging from a different list or new item, use target index
+            const targetIndex = result.findIndex((t) => t.id === targetTask.id);
+            // Dragged down within its list, a task lands after the target. From
+            // another list it lands before it, also from another copy of this list
+            // (the details panel repeats it).
             const isDraggingDown =
-              currentDraggedIndex !== -1 && currentDraggedIndex < currentTargetIndex;
-
-            if (isDraggingDown) {
-              // When dragging down, place AFTER the target item
-              const filtered = targetListData.filteredTasks.filter(
-                (t) => t.id !== draggedTask.id,
-              );
-              const targetIndexInFiltered = filtered.findIndex(
-                (t) => t.id === targetTask.id,
-              );
-              const result = [...filtered];
-              result.splice(targetIndexInFiltered + 1, 0, draggedTask);
-              return result;
-            } else {
-              // When dragging up or from another list, place BEFORE the target item
-              return [
-                ...moveItemBeforeItem(
-                  targetListData.filteredTasks,
-                  draggedTask,
-                  targetTask as TaskWithSubTasks,
-                ),
-              ];
-            }
+              srcListData === targetListData && targetIndex < ev.currentIndex;
+            result.splice(isDraggingDown ? targetIndex + 1 : targetIndex, 0, draggedTask);
+            return result;
           })()
         : [
             ...targetListData.filteredTasks.filter((t) => t.id !== draggedTask.id),

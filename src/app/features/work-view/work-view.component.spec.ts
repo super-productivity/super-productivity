@@ -558,7 +558,6 @@ describe('WorkViewComponent', () => {
       const requests = TestBed.inject(AddSubtaskInputService);
       requests.requestOpen('normal-parent');
       fixture.detectChanges();
-      expect(requests.openRequest()).toBe('normal-parent');
       expect(root.querySelector('add-subtask-input')).toBeNull();
 
       TestBed.inject(TaskFocusService).focusedTaskId.set('focused-child');

@@ -239,15 +239,15 @@ export type DisplayedMove =
   | { readonly kind: 'moveShownUnder'; readonly shownUnderId: string };
 
 /**
- * Move up/down among displayed neighbours inside a family that has nesting.
- * Null leaves the move to the stored-order path (no nesting, or not a
- * subtask), so families without nesting keep emitting the same ops. At the
- * edge of its rows a task moves what it shows under (its middle task or the
- * stored parent), as a first subtask moves its parent today.
+ * Move up/down among displayed neighbours inside a family. Null leaves the move
+ * to the stored-order path: the task is no subtask, or nothing is nested or
+ * hidden, so such a family keeps emitting the same ops. At the edge of its rows
+ * a task moves what it shows under (its middle task or the stored parent).
+ * `isHidden` tells which subtasks "hide done" leaves out.
  */
 export const getDisplayedMove = <T extends NestLinkTask>(
   taskId: string,
-  isUp: boolean,
+  { isUp, isHidden }: { isUp: boolean; isHidden: (id: string) => boolean },
   entities: NestEntities<T>,
 ): DisplayedMove | null => {
   const task = entities[taskId];
@@ -257,16 +257,18 @@ export const getDisplayedMove = <T extends NestLinkTask>(
     return null;
   }
   const targetId = getNestTarget(task, entities);
-  const rows = targetId
-    ? nestedChildrenOf(targetId, entities).map((child) => child.id)
-    : levelTwoIds(storedIds, entities);
-  if (!targetId && rows.length === storedIds.length) {
-    return null;
-  }
+  const rows = (
+    targetId
+      ? nestedChildrenOf(targetId, entities).map((child) => child.id)
+      : levelTwoIds(storedIds, entities)
+  ).filter((id) => id === taskId || !isHidden(id));
   const i = rows.indexOf(taskId);
   const j = isUp ? i - 1 : i + 1;
   if (i === -1 || j < 0 || j >= rows.length) {
     return { kind: 'moveShownUnder', shownUnderId: targetId ?? parentId };
+  }
+  if (rows.length === storedIds.length) {
+    return null;
   }
   // Right after its new displayed predecessor, as a drop is anchored.
   const afterTaskId = (isUp ? rows[i - 2] : rows[i + 1]) ?? null;

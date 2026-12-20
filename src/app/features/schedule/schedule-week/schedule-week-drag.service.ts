@@ -251,8 +251,10 @@ export class ScheduleWeekDragService {
     nativeEl.style.pointerEvents = '';
 
     const sourceEvent = ev.source.data;
-    const task = this._pluckTaskFromEvent(sourceEvent);
-    const calEv = this._pluckMovableCalendarEvent(sourceEvent);
+    // CDK also releases when the system takes the touch over (a call, a gesture).
+    const movedEvent = ev.event?.type === 'touchcancel' ? null : sourceEvent;
+    const task = this._pluckTaskFromEvent(movedEvent);
+    const calEv = this._pluckMovableCalendarEvent(movedEvent);
     const sourceTaskId = nativeEl.id.replace(T_ID_PREFIX, '');
     const targetTaskId = scheduleEventTarget
       ? scheduleEventTarget.id.replace(T_ID_PREFIX, '')

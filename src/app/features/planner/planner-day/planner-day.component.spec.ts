@@ -231,6 +231,13 @@ describe('PlannerDayComponent side nav drag (#11210)', () => {
     );
   });
 
+  it('leaves the card where it was when the system takes the touch over', () => {
+    const ev = { ...sameListDrop(), event: new Event('touchcancel') };
+    component.drop('TODO', [task], ev as CdkDragDrop<string, string, TaskCopy>);
+
+    expect(store.dispatch).not.toHaveBeenCalled();
+  });
+
   describe('with a selected group', () => {
     const otherList = { data: '2026-05-10' };
     const groupDropEvent = (

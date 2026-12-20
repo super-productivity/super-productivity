@@ -62,10 +62,10 @@ export class DropListService {
    * Memoises a sub-task-list hit-test for one pointer position. During a drag
    * CDK consults several connected lists' `enterPredicate`s per pointer move,
    * each running the same `document.elementFromPoint` for the identical coords.
-   * A stationary pointer can't move the DOM (CDK only re-sorts on movement), so
-   * caching by exact coords is safe and collapses those to a single hit-test.
-   * The single-entry cache is keyed by coords (a moved pointer simply misses)
-   * and cleared when the drag ends (`setActiveDragPointer(null)`).
+   * The single-entry cache is keyed by coords (a moved pointer simply misses) and
+   * collapses those to a single hit-test. It is cleared before each of CDK's
+   * lookups, as auto-scroll moves the lists under a stationary pointer
+   * (`registerDropList()`), and when the drag ends (`setActiveDragPointer(null)`).
    */
   hitTestPointerSubTaskList(
     x: number,
@@ -112,7 +112,9 @@ export class DropListService {
     // strategy per drag, so the patch lives on the shared prototype but applies
     // only to registered task-list containers. See midpoint-sort-patch header.
     applyMidpointSortPatch(dropList);
-    applyListPositionPatch(dropList);
+    applyListPositionPatch(dropList, () => {
+      this._pointerHit = null;
+    });
     if (isSubTaskList) {
       this._list.unshift(dropList);
     } else {

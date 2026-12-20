@@ -29,6 +29,60 @@ test.describe('Nested subtasks in a list view', () => {
     await expectOutline(client, p, ['R', '  M', '    G']);
   });
 
+  test('moves the family within the view at the edge of its subtasks', async ({
+    page,
+    workViewPage: workView,
+    testPrefix: p,
+  }) => {
+    const client = { page, workView };
+    const [r, x, q] = ['R', 'X', 'Q'].map((name) => `${name}-${p}`);
+    await workView.waitForTaskList();
+    await addFamily(client, r, [x]);
+    await workView.addTask(q);
+
+    await createView(page, { title: 'Everything', sections: [{}] });
+    await expect(page.locator('boards')).toBeVisible();
+    await expectOutline(client, p, ['R', '  X', 'Q']);
+    const mine = page.locator('board-panel task:not(task task)').filter({ hasText: p });
+    const isFirst = (await mine.first().innerText()).includes(r);
+
+    const order = (familyFirst: boolean): RegExp[] =>
+      (familyFirst ? [r, q] : [q, r]).map((title) => new RegExp(title));
+    await rowOf(client, x).press(`Control+Shift+Arrow${isFirst ? 'Down' : 'Up'}`);
+    await expect(mine).toContainText(order(!isFirst));
+    await rowOf(client, x).press(`Control+Shift+Arrow${isFirst ? 'Up' : 'Down'}`);
+    await expect(mine).toContainText(order(isFirst));
+  });
+
+  test('moves the family to the next section at the edge of its subtasks', async ({
+    page,
+    workViewPage: workView,
+    testPrefix: p,
+  }) => {
+    const client = { page, workView };
+    const [r, x] = ['R', 'X'].map((name) => `${name}-${p}`);
+    await workView.waitForTaskList();
+    await workView.addTask(`${r} p1`);
+    await workView.addSubTask(rowOf(client, r), x);
+
+    await createView(page, {
+      title: 'Priorities',
+      sections: [
+        { title: 'High', rules: [{ rule: 'Priority', value: 'High' }] },
+        { title: 'Low', rules: [{ rule: 'Priority', value: 'Low' }] },
+      ],
+    });
+    const [high, low] = [0, 1].map((i) => page.locator('boards board-panel').nth(i));
+    await expectOutline(client, p, ['R', '  X']);
+    await expect(high.locator('task')).toHaveCount(2);
+
+    await rowOf(client, x).press('Control+Shift+ArrowDown');
+    await expect(low.locator('task task')).toContainText(x);
+    await expect(high.locator('task')).toHaveCount(0);
+    // The main task moved, so it has the focus and the next press moves it on.
+    await expect(rowOf(client, r)).toBeFocused();
+  });
+
   test('counts and moves a middle task and its sub-subtask as separate rows', async ({
     page,
     workViewPage: workView,

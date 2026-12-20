@@ -491,12 +491,7 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
       return;
     }
 
-    window.setTimeout(() => {
-      // Consume the request so it isn't replayed (stealing focus) the next time
-      // this row is re-created with the same id, e.g. navigating away and back.
-      this._addSubtaskInputService.consume();
-      this._openSubtaskInput();
-    });
+    window.setTimeout(() => this._openSubtaskInput());
   });
 
   // Lazy-loaded project list - only fetched when project menu opens
@@ -937,14 +932,14 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
   }
 
   moveTaskUp(): void {
-    if (this._moveViewRow('up') || this._moveInNestedFamily(true)) return;
+    if (this._moveViewRow('up') || this._moveInFamily('up')) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
       this._taskService.moveUp(id, parentId, isBacklog),
     );
   }
 
   moveTaskDown(): void {
-    if (this._moveViewRow('down') || this._moveInNestedFamily(false)) return;
+    if (this._moveViewRow('down') || this._moveInFamily('down')) return;
     this._moveAndRefocus((id, parentId, isBacklog) =>
       this._taskService.moveDown(id, parentId, isBacklog),
     );
@@ -964,16 +959,21 @@ export class TaskComponent implements OnDestroy, AfterViewInit {
     );
   }
 
-  /** In a family with nesting, a subtask moves among its displayed neighbours. */
-  private _moveInNestedFamily(isUp: boolean): boolean {
-    if (
-      !this.isInSubTaskList() ||
-      !this._nestedTaskService.moveInDisplay(this.task().id, isUp, this.isBacklog())
-    ) {
+  /** A subtask moves among its displayed neighbours, then its family moves. */
+  private _moveInFamily(direction: 'up' | 'down'): boolean {
+    const result =
+      this.isInSubTaskList() &&
+      this._nestedTaskService.moveInDisplay(this.task().id, direction, {
+        isBacklog: this.isBacklog(),
+        view: this._viewTaskList,
+      });
+    if (!result) {
       return false;
     }
-    setTimeout(() => this.focusSelf());
-    setTimeout(() => this.focusSelf(), 10);
+    if (result === 'MOVED') {
+      setTimeout(() => this.focusSelf());
+      setTimeout(() => this.focusSelf(), 10);
+    }
     return true;
   }
 

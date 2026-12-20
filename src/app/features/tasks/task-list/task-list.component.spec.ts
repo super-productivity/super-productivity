@@ -1223,6 +1223,51 @@ describe('TaskListComponent', () => {
         currentIndex: opts.currentIndex,
       }) as unknown as Parameters<TaskListComponent['drop']>[0];
 
+    it('changes nothing when the system cancels the touch', async () => {
+      const list: ListData = {
+        listId: 'SUB',
+        listModelId: 'p1',
+        filteredTasks: [{ id: 's1' }, { id: 's2' }],
+      };
+      await component.drop({
+        ...dropEvent({
+          previous: list,
+          target: list,
+          dragged: { id: 's1', parentId: 'p1' },
+          currentIndex: 1,
+        }),
+        event: new Event('touchcancel'),
+      } as unknown as Parameters<TaskListComponent['drop']>[0]);
+
+      expect(store.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('drops in front of the row below when the same list is shown twice', async () => {
+      // The details panel repeats the list: its copy of s1 goes between s2 and s3.
+      const listOfP1 = (): ListData => ({
+        listId: 'SUB',
+        listModelId: 'p1',
+        filteredTasks: [{ id: 's1' }, { id: 's2' }, { id: 's3' }],
+      });
+      await component.drop(
+        dropEvent({
+          previous: listOfP1(),
+          target: listOfP1(),
+          dragged: { id: 's1', parentId: 'p1' },
+          currentIndex: 2,
+        }),
+      );
+
+      expect(store.dispatch).toHaveBeenCalledOnceWith(
+        moveSubTask({
+          taskId: 's1',
+          srcTaskId: 'p1',
+          targetTaskId: 'p1',
+          afterTaskId: 's2',
+        }),
+      );
+    });
+
     it('dispatches convertToSubTask when a top-level task is dropped into a subtask list', async () => {
       await component.drop(
         dropEvent({

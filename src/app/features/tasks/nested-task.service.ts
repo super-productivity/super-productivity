@@ -9,17 +9,25 @@ import {
   getDisplayedMove,
   getIndentTarget,
   IndentRefusal,
+  isHiddenAsDone,
 } from '../../util/nested-task';
 import { selectNestIndex } from './store/nested-task.selectors';
 import { moveSubTask } from './store/task.actions';
 import { selectTaskEntities } from './store/task.selectors';
 import { HideSubTasksMode } from './task.model';
 import { TaskService } from './task.service';
+import { ViewTaskListRegistry } from './view-task-list-registry.service';
+import { ViewTaskListHost } from './view-task-list.token';
 
 const INDENT_REFUSAL_MSG: Record<IndentRefusal, string> = {
   FIRST: T.F.TASK.S.INDENT_FIRST,
   DEPTH: T.F.TASK.S.INDENT_DEPTH,
 };
+
+const toTaskId = (row: HTMLElement): string => row.id.replace('t-', '');
+
+const isInSubTaskList = (row: HTMLElement | null): boolean =>
+  !!row?.parentElement?.closest('.sub-tasks');
 
 /**
  * Display-only third task level: one shared subscription to the nest index,
@@ -32,6 +40,7 @@ export class NestedTaskService {
   private readonly _store = inject(Store);
   private readonly _taskService = inject(TaskService);
   private readonly _snackService = inject(SnackService);
+  private readonly _viewTaskListRegistry = inject(ViewTaskListRegistry);
   private readonly _index = toSignal(this._store.select(selectNestIndex), {
     requireSync: true,
   });
@@ -99,23 +108,35 @@ export class NestedTaskService {
   }
 
   /**
-   * Moves a subtask among its displayed neighbours. False leaves the move to
-   * the stored-order path, which families without nesting keep using.
+   * Moves a subtask among its displayed neighbours. Null leaves the move to the
+   * stored-order path. `view` is the view column the row is in, if any.
+   * LEFT_SECTION: the family moved to another section, which focuses it.
    */
-  moveInDisplay(taskId: string, isUp: boolean, isBacklog: boolean): boolean {
-    const move = getDisplayedMove(taskId, isUp, this._entities());
+  moveInDisplay(
+    taskId: string,
+    direction: 'up' | 'down',
+    where: { isBacklog: boolean; view: ViewTaskListHost | null },
+  ): 'MOVED' | 'LEFT_SECTION' | null {
+    const isUp = direction === 'up';
+    const isHidden = (id: string): boolean => this._isHiddenInFamily(id);
+    const move = getDisplayedMove(taskId, { isUp, isHidden }, this._entities());
     if (!move) {
-      return false;
+      return null;
     }
     if (move.kind === 'moveShownUnder') {
       const id = move.shownUnderId;
       // A middle task shown on its own (Today without its parent) moves in that
       // list, not among its hidden siblings.
-      if (this._isShownInSubTaskList(id)) {
-        return this.moveInDisplay(id, isUp, isBacklog);
+      if (isInSubTaskList(document.getElementById('t-' + id))) {
+        return this.moveInDisplay(id, direction, where);
+      }
+      // In a view the work context is still the list that was open before.
+      const view = where.view ?? this._viewTaskListRegistry.hostForRow(id);
+      if (view) {
+        return view.moveRow(id, direction) ? 'LEFT_SECTION' : 'MOVED';
       }
       const moveInList = isUp ? this._taskService.moveUp : this._taskService.moveDown;
-      moveInList.call(this._taskService, id, undefined, isBacklog);
+      moveInList.call(this._taskService, id, undefined, where.isBacklog);
     } else {
       this._store.dispatch(
         moveSubTask({
@@ -126,7 +147,7 @@ export class NestedTaskService {
         }),
       );
     }
-    return true;
+    return 'MOVED';
   }
 
   /** Whether the stored parent lists `ids` in this order already. */
@@ -157,19 +178,30 @@ export class NestedTaskService {
       return null;
     }
     // Only what the list shows is "above": Today can list a subtask on its own or in
-    // another order, and "hide done" can hide the one before it.
-    const row = origin.closest('task') ?? document.getElementById('t-' + taskId);
-    const rows = Array.from(row?.closest('task-list')?.querySelectorAll('task') ?? []);
-    const rowsAbove = row ? rows.slice(0, rows.indexOf(row)) : [];
-    return getIndentTarget(
-      task,
-      entities,
-      rowsAbove.map((el) => el.id.replace('t-', '')),
+    // another order, and "hide done" can hide the one before it. A row it hides
+    // stays in the DOM while it fades out.
+    const row =
+      origin.closest<HTMLElement>('task') ?? document.getElementById('t-' + taskId);
+    const rows = Array.from(
+      row?.closest('task-list')?.querySelectorAll<HTMLElement>('task') ?? [],
     );
+    const idsAbove = (row ? rows.slice(0, rows.indexOf(row)) : [])
+      .filter((el) => !isInSubTaskList(el) || !this._isHiddenInFamily(toTaskId(el)))
+      .map(toTaskId);
+    return getIndentTarget(task, entities, idsAbove);
   }
 
-  private _isShownInSubTaskList(taskId: string): boolean {
-    return !!document.getElementById('t-' + taskId)?.parentElement?.closest('.sub-tasks');
+  /** Whether "hide done" leaves `taskId` out of the subtask list it belongs to. */
+  private _isHiddenInFamily(taskId: string): boolean {
+    const entities = this._entities();
+    const task = entities[taskId];
+    const holderId = this.targetById()[taskId] ?? task?.parentId;
+    return (
+      !!task &&
+      !!holderId &&
+      entities[holderId]?._hideSubTasksMode === HideSubTasksMode.HideDone &&
+      isHiddenAsDone(task, this.childrenById()[taskId])
+    );
   }
 
   private _showInfo(msg: string): void {

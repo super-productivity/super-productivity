@@ -576,7 +576,6 @@ export class WorkViewComponent implements OnInit, OnChanges, OnDestroy {
           parent.subTasks.find((child) => child.id === focusedId) ?? parent.subTasks[0];
         const wasOpen = this.localSubtaskDraft()?.parentId === parentId;
         this.localSubtaskDraft.set({ parentId, originTaskId: origin.id });
-        this._addSubtaskInputService.consume();
         if (wasOpen) this._localSubtaskInput()?.focus();
       });
     });

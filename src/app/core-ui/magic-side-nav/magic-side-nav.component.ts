@@ -801,6 +801,8 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
   }
 
   private _handlePointerUp(event: MouseEvent | TouchEvent): void {
+    // The system took over the touch (a call, a gesture): nothing was dropped.
+    if (event.type === 'touchcancel') return;
     const ids = [...this._multiDrag.ids()];
     if (ids.length > 1) {
       if (this._multiDrag.isCancelled()) return;
