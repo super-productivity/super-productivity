@@ -5,7 +5,7 @@ import {
   attachPageErrorCollector,
   installDevErrorDialogHandler,
 } from '../../utils/runtime-errors';
-import { waitForStatePersistence } from '../../utils/waits';
+import { waitForMenuSettled, waitForStatePersistence } from '../../utils/waits';
 
 // Up to the inline icon, whose ligature name is part of the text content.
 const INBOX_TIP = 'Tasks without a project of your own go to';
@@ -82,6 +82,7 @@ test.describe('Quick tour', () => {
 
     // 2: add a subtask from the task's menu.
     await task.click({ button: 'right' });
+    await waitForMenuSettled(page);
     await page.getByRole('menuitem', { name: 'Add subtask' }).click();
     const subtaskInput = page.locator('.e2e-add-subtask-input');
     await subtaskInput.fill('Tour subtask');

@@ -7,8 +7,9 @@ test('a disabled GitHub provider stops updating its linked tasks', async ({
 }) => {
   test.setTimeout(120000);
   // The fake clock must precede Angular bootstrap so RxJS timers use it.
+  await page.goto('about:blank');
   await page.clock.install();
-  await page.reload();
+  await page.goto('/');
   await workViewPage.waitForTaskList();
   let backlogPolls = 0;
   let updatePolls = 0;

@@ -29,8 +29,9 @@ test.describe('Daily Summary', () => {
     page,
     workViewPage,
   }) => {
+    await page.goto('about:blank');
     await page.clock.setSystemTime(WEDNESDAY);
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
     await workViewPage.addTask('untracked summary task');
 

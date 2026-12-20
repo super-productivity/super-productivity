@@ -258,6 +258,7 @@ test.describe('First-run onboarding', () => {
     await expect(playBtn).toBeFocused();
 
     await playBtn.click({ button: 'right' });
+    await waitForMenuSettled(page);
     await disableItem.click();
     await expect(playBtn).toHaveCount(0);
 

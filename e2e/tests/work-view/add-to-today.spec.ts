@@ -1,6 +1,6 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { expectTaskVisible } from '../../utils/assertions';
-import { waitForStatePersistence } from '../../utils/waits';
+import { waitForMenuSettled, waitForStatePersistence } from '../../utils/waits';
 
 test.describe('Add to Today - Subtask Support', () => {
   test('should add subtask to Today when parent is NOT in Today', async ({
@@ -187,15 +187,12 @@ test.describe('Add to Today - Subtask Support', () => {
     // Right-click on subtask to open context menu
     await subtask.click({ button: 'right' });
 
-    // Wait for context menu to appear
-    await page.waitForTimeout(200);
-
     // Click the sun icon (first button in quick-access) to add to today
     // The context menu has icon buttons at the top - sun icon is for "today"
     const todayQuickAccessBtn = page
       .locator('.mat-mdc-menu-content .quick-access button')
       .first();
-    await todayQuickAccessBtn.waitFor({ state: 'visible', timeout: 3000 });
+    await waitForMenuSettled(page);
     await todayQuickAccessBtn.click();
 
     // Wait for state update
