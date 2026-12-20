@@ -1,5 +1,10 @@
 import { addSubTask } from '../../../../features/tasks/store/task.actions';
-import { DEFAULT_TASK } from '../../../../features/tasks/task.model';
+import { DEFAULT_TASK, Task } from '../../../../features/tasks/task.model';
+import {
+  syncTimeSpent,
+  TimeTrackingActions,
+} from '../../../../features/time-tracking/store/time-tracking.actions';
+import { TaskSharedActions } from '../../../../root-store/meta/task-shared.actions';
 import { SyncProviderId } from '../../../sync-providers/provider.const';
 import {
   executeIntent,
@@ -172,6 +177,74 @@ describe('a project move beside time tracked on an unplanned task', () => {
       { d: 'A', a: ['track', TASK_ID, 2000] },
       { d: 'B', a: ['track', TASK_ID, 1000], s: 1 },
     ]));
+
+  // With the auto-plan off, the mover tracks time without planning the task.
+  it('keeps the time of a third device when the mover tracks without a plan', async () => {
+    const harness = await SyncFuzzHarness.create();
+    const tracker = await harness.addDevice('A');
+    const mover = await harness.addDevice('B');
+    const planner = await harness.addDevice('C');
+    const run = (device: FuzzDevice, fn: () => Promise<unknown>): Promise<unknown> => {
+      harness.tick();
+      return harness.as(device, fn);
+    };
+    const track = (device: FuzzDevice, duration: number): Promise<unknown> =>
+      run(device, async () => {
+        const { entities } = (await harness.state())['tasks'] as {
+          entities: Record<string, Task>;
+        };
+        const date = fuzzDay();
+        await harness.dispatch(
+          TimeTrackingActions.addTimeSpent({
+            task: entities[TASK_ID],
+            date,
+            duration,
+            isFromTrackingReminder: false,
+          }),
+        );
+        await harness.dispatch(syncTimeSpent({ taskId: TASK_ID, date, duration }));
+      });
+
+    for (const intent of [...SETUP_INTENTS, ['addProject', TARGET_ID] as Intent]) {
+      await run(tracker, () => executeIntent(harness, intent));
+    }
+    for (const device of [tracker, mover, planner]) await harness.sync(device);
+
+    await run(mover, () => executeIntent(harness, ['moveTask', TASK_ID, TARGET_ID]));
+    await track(tracker, 4000);
+    await track(mover, 1000);
+    await run(planner, () =>
+      harness.dispatch(
+        TaskSharedActions.planTasksForToday({
+          taskIds: [TASK_ID],
+          today: fuzzDay(),
+          startOfNextDayDiffMs: 0,
+        }),
+      ),
+    );
+    for (let round = 0; round < 4; round++) {
+      harness.tick();
+      for (const device of [planner, mover, tracker]) await harness.sync(device);
+    }
+
+    const fresh = await harness.addDevice('N');
+    await harness.sync(fresh);
+    for (const device of [tracker, mover, planner, fresh]) {
+      const { tasks } = await harness.as(device, async () =>
+        viewOf(await harness.state()),
+      );
+      expect(tasks.find(({ id }) => id === TASK_ID))
+        .withContext(device.name)
+        .toEqual(
+          jasmine.objectContaining({
+            projectId: TARGET_ID,
+            dueDay: fuzzDay(),
+            timeSpent: 5000,
+            timeSpentOnDay: { [fuzzDay()]: 5000 },
+          }),
+        );
+    }
+  });
 
   // A's re-sent snapshot is built before C's move of the same download applies.
   it('keeps the move on every device when the third device re-sends the task', () =>
