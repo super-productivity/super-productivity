@@ -3619,7 +3619,6 @@
   },
   "WW": {
     "ADD_MORE": "新增更多",
-    "ADD_SCHEDULED_FOR_TOMORROW": "新增明天計劃的工作（{{nr}}）",
     "ADD_SECTION_TITLE": "新增區段",
     "SECTION_OPTIONS": "區段選項",
     "DONE_TASKS": "已完成工作",

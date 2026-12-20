@@ -3611,7 +3611,6 @@
   },
   "WW": {
     "ADD_MORE": "더 추가하기",
-    "ADD_SCHEDULED_FOR_TOMORROW": "내일 예정된 작업 추가 ({{nr}})",
     "ADD_SECTION_TITLE": "섹션 추가",
     "SECTION_OPTIONS": "섹션 옵션",
     "DONE_TASKS": "완료된 작업",
