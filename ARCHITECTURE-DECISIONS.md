@@ -620,16 +620,21 @@ in selectors and the UI. `parentId` never points to a subtask.
 - Released clients don't age out (record 8), and their reducers assume two levels.
   With `parentId` three deep they lose the third level when they restore an archived
   or deleted task, and they diverge on project moves.
-- Each nesting action is one existing op on one task: `updateTask` to nest or un-nest,
-  `addSubTask` to create. No reducer, action type, schema version or conflict path is
-  new, and a released client stores the field and shows an ordinary subtask.
+- Nesting uses existing ops on one task each: `updateTask` to nest or un-nest,
+  `addSubTask` to create. A drag that changes both place and level emits a move and a
+  link; losing one of them costs only the place or the grouping. No reducer, action
+  type, schema version or conflict path is new, and a released client stores the field
+  and shows an ordinary subtask.
 - A link that no longer makes sense (target deleted, moved or itself nested) is ignored
   on read. No cleanup op is needed, so none can race.
 
 **Accepted costs**:
 
-- Actions on a middle task don't reach the subtasks shown under it. Deleting, moving or
+- Actions on a middle task don't reach the subtasks shown under it. Deleting or
   converting it leaves them as ordinary subtasks; tracking it tracks only itself.
+  Dragging it to another task takes them along, as one move per task. Like any
+  dragged subtask, each of them then competes with an edit of the same task on another
+  device, and the later one wins.
 - Repeat templates and duplicates don't keep nesting.
 
 **Implementation**:

@@ -58,7 +58,7 @@ Researched December 2026 (sources at the end).
 
 - a hard cap of three levels;
 - keyboard indent and outdent;
-- the whole tree moves with its top-level task (a middle task's group follows it from Phase 2);
+- the whole tree moves with its top-level task (a middle task's group follows it when it is dragged to another top-level task; other group operations are Phase 2);
 - collapse per task.
 
 **We deliberately don't take:**
@@ -83,11 +83,11 @@ Researched December 2026 (sources at the end).
 **Non-goals (v1)**
 
 - More than three levels.
-- Operations on a middle task's whole group: moving it, promoting it to the top level or deleting it together with its sub-subtasks, and play on a middle task starting a sub-subtask. Each needs its own design (Phase 2, §6.2).
+- Operations on a middle task's whole group, except dragging it to another top-level task (§7.3): promoting it to the top level or deleting it together with its sub-subtasks, and play on a middle task starting a sub-subtask. Each needs its own design (Phase 2, §6.2).
 - Keyboard indent of a top-level task and keyboard outdent to the top level. The existing drag and "Convert to main task" stay as they are (§7.2).
 - Nesting inside repeat templates (§8.3).
 - Level-3 awareness in the worklog, exports, planner, schedule and boards. They show a sub-subtask as a subtask of its top-level task, as today. A list view renders task rows, so it keeps the nesting inside a listed top-level task; a middle task or sub-subtask that is a row of its own there stays flat, because the view counts and moves its rows.
-- Drag across levels (Phase 2).
+- Drag that creates a group: dropping onto a subtask without nested children, or dropping a multi-selection into a subtask list.
 - Integrations that write level 3 (Phase 3, optional).
 
 ## 5. Data model
@@ -149,18 +149,21 @@ Every op must be applied identically by released reducers. Because the stored tr
 | Outdent level 3 → 2 | `updateTask(G, { nestedUnderId: null })`; G shows at its stored position | same |
 | Add a sub-subtask to M | `addSubTask` with parent R and `task.nestedUnderId = M`; appended to `R.subTaskIds`, so it shows last in M's group | an ordinary subtask of R |
 | Reorder inside a group or among level-2 rows (drag, move up/down) | `moveSubTask` with `srcTaskId = targetTaskId = R`; the new client turns the displayed position into an `afterTaskId` anchor, because the stored neighbour may belong to another group | unchanged |
-| Delete M, move M to another task, or convert M to a top-level task | the existing op on M only. M's nested children stay subtasks of R; their links go inert and they show as ordinary subtasks | unchanged |
+| Drag G into, out of or between groups, also to another top-level task Q | `moveSubTask(G, R → Q)` if the parent or the stored position changes, then `updateTask(G, { nestedUnderId })` if the level changes. The same two ops the shortcuts emit one after the other | an ordinary subtask at the same stored position |
+| Drag a top-level task T into a group | the existing `convertToSubTask`, then `updateTask(T, { nestedUnderId: M })` | an ordinary subtask of R |
+| Drag M to another top-level task Q | one `moveSubTask` for M and one for each nested child, in order. The links stay valid, because every task of the group changes to the same parent | ordinary subtasks of Q |
+| Delete M, or convert M to a top-level task (menu or drag) | the existing op on M only. M's nested children stay subtasks of R; their links go inert and they show as ordinary subtasks | unchanged |
 | Delete, archive, restore, tag delete, project move or delete, short syntax of R | unchanged | unchanged: the whole stored tree goes along |
 | Duplicate R | existing op; the copies have no link and start flat | unchanged |
 | Track time on any task, including M | unchanged; time rolls up to the stored parent | unchanged |
 
-**Why every v1 action is one existing op on one task.** Revision 3 moved, promoted and deleted M's group with op sequences. The second review round showed three problems, verified in code:
+**Why v1 actions stay this small.** Each one is an existing op on one task, or a short sequence of them in which losing any op costs only grouping or position (revised on 2026-12-19 for drags). Revision 3 moved, promoted and deleted M's group with op sequences. The second review round showed three problems, verified in code:
 
 - **Promotion erases M's own time.** `convertToMainTask(M)` followed by `moveSubTask(G → M)` makes `moveSubTask` recompute M's time and estimate from its new stored children (`task.reducer.ts`, `reCalcTimesForParentIfParent`), so M's own tracked time and estimate are overwritten.
 - **A lost promotion rebuilds a stored third level.** Released `moveSubTask` only checks that the target exists and that no cycle forms. If the promotion loses a conflict, G still moves under M while M stays under R.
 - **Group delete needs more than it looks.** The undo meta-reducer keeps one payload (`undo-task-delete.meta-reducer.ts:42`), `restoreDeletedTask` doesn't recompute the parent's totals, and the trash restores each task separately.
 
-Group operations come back in Phase 2 with their own design and review. In v1 the leftover sub-subtasks are visible, complete and can be indented again.
+Promoting or deleting a whole group comes back in Phase 2 with its own design and review. Dragging M to another top-level task has none of the three problems, since no task becomes a stored parent: if one of its ops loses a conflict, that child stays an ordinary subtask of R. The moves compete with other devices as `moveSubTask` always does: a rename of the same task made elsewhere at the same time is lost if the move is later (checked on 2026-12-19 with a plain subtask, same result). A dragged group exposes every task in it to that, not only M. Sub-subtasks left behind by a delete or a conversion are visible, complete and can be indented again.
 
 ### 6.3 What a released device does with a nested tree
 
@@ -169,7 +172,7 @@ Group operations come back in Phase 2 with their own design and review. In v1 th
 | Shows R | sub-subtasks appear as ordinary subtasks, in `R.subTaskIds` order | cosmetic |
 | Starts play on R | starts R's first open direct child, possibly M; time lands on M itself, counts toward R, and shows in M's total on new devices | none |
 | Deletes, moves or converts M | M's nested children stay as ordinary subtasks of R, the same as on new clients in v1 | none |
-| Moves G to another task and later back | the old link becomes valid again; G is nested under M again | cosmetic. New clients don't clear the field when they move G either: that would need a second op per move to prevent a rare, harmless re-nesting. |
+| Moves G to another task and later back | the old link becomes valid again; G is nested under M again | cosmetic. A drag on a new client clears the link, because its row would otherwise jump into M's group when M follows to the same task |
 | Edits G while a new device indents or outdents G | the outcome depends on which edit wins and on the resolving client's version. Current clients merge disjoint field edits, so both survive; an older client's whole-task copy can bring back an earlier nesting or drop the new one | low: grouping only |
 | Deletes, archives or restores R | the whole tree goes along, as today | none |
 
@@ -246,6 +249,7 @@ The canonical selectors that these effects read (`tag.effects.ts`, `work-context
 ### 7.2 Keyboard and creation
 
 - **"Add subtask" (`A`) keeps its meaning.** On a top-level task it adds a child; on a subtask it adds a sibling, as today (principle 5).
+- **New: `Alt+A` adds under the focused task** (decided on 2026-12-20; optional keyboard field `taskAddSubTaskUnder`). On a subtask it opens the same draft as the context menu's "Add subtask", on a top-level task it does the same as `A`, and on a nested subtask it says that tasks nest up to three levels.
 - **New: indent and outdent.** These are two new optional keyboard fields (sync rule 11). The proposed default is **`Alt+Shift+→` / `Alt+Shift+←`**: no shortcut is bound to it today. The expand and collapse branches take the arrow keys with any modifier, so the combo did open and close a task by accident of that check. On a top-level task it still does; on a subtask it now nests. The obvious alternatives are taken:
   - `Ctrl+Shift+←/→` is the planner's "move one day". The planner's key handler returns early when any configured task shortcut matches, so binding it would silently break that shortcut. Boards also document it for "move to the adjacent panel".
   - Tab / Shift+Tab move keyboard focus and stay free for accessibility.
@@ -258,14 +262,19 @@ The canonical selectors that these effects read (`tag.effects.ts`, `work-context
   - Why not between the top level and level 2: that would go through `convertToSubTask`, which first shipped in v18.9.0, so v18.0–v18.8 can't apply it; and the drag path's `convertToMainTask` omits `parentTagIds`, which v18.0.0 expects. The existing drag and "Convert to main task" stay unchanged; the shortcuts don't widen that surface.
   - A refusal shows a short snack that says why.
 - **Move up / move down** (existing shortcuts) on a subtask move it among its displayed neighbours. Today `TaskService` uses the stored neighbours (`task.service.ts:613-620, 666-673`); the new client maps the displayed move to an anchor in `R.subTaskIds` (§6.2). Past the edge of its group, a sub-subtask moves its middle task, as a first subtask moves its parent today: among M's siblings inside the family, or in the list when M shows on its own (Today without R).
-- **Context menu and detail panel:** "Add subtask" on a level-2 task creates a level-3 child. Today that menu item only shows when `!task.parentId` (`task-context-menu-inner.component.html:312`), so the condition changes. On a subtask the item shows no key hint, because `A` adds a sibling there. "Indent" and "Outdent" items cover restructuring.
+- **Context menu and detail panel:** "Add subtask" on a level-2 task creates a level-3 child. Today that menu item only shows when `!task.parentId` (`task-context-menu-inner.component.html:312`), so the condition changes. On a subtask the item shows `Alt+A`, because `A` adds a sibling there. "Indent" and "Outdent" items cover restructuring.
 
 ### 7.3 Drag and drop
 
-- **v1:** dragging inside a group, or among R's level-2 rows, reorders: `moveSubTask` with `srcTaskId = targetTaskId = R`, anchored as in §6.2.
-- **Nested lists are isolated in both directions**, including the detail panel's subtask list. Today a subtask can be dropped into any other subtask list, and the drop dispatches `moveSubTask` with that list's model id as the new parent (`task-list.component.ts:348-361, 933-938`). A nested list identified by M would make M a stored parent, which is the stored third level this plan rejects. So a nested list accepts drops only from its own group, no other list connects to it, and its reorders map to R. Unit tests cover outbound drops, inbound drops and multi-drag.
+- **Inside a list:** dragging inside a group, or among R's level-2 rows, reorders: `moveSubTask` with `srcTaskId = targetTaskId = R`, anchored as in §6.2.
+- **Across levels** (changed on 2026-12-19; nested lists were isolated before): a subtask or a top-level task can be dropped into any group that is shown, and a nested row can be dropped among any level-2 rows or at the top level. A nested list is identified by M, so its drops must never use that id as the stored parent: `_moveIntoSubTaskList` resolves the stored parent first and writes the link separately.
+- **Where a drop lands:** over a row of the group, it joins the group. As in other subtask lists, it enters before that row and moves after it with the next pointer movement in the row's lower half. Over the pad below the last row, it becomes a level-2 row right after M. A top-level task dropped on that pad joins the group at its end, as it does on the pad of any subtask list. A task with nested children of its own never joins a group (fourth level); the group counts as part of M's row for it.
+- **M dragged to another top-level task** takes its group along. M dragged to the top level doesn't (§6.2), the same as "Convert to parent task".
+- **Finding the list under the pointer:** the drag library measures lists at drag start and when the row changes lists. A list inside a row shifts when that row makes room, so a tall group could never enter the subtasks of the task it had just passed. `list-position-patch.ts` measures the lists on each pointer move instead. It applies to every task list, nested or not.
+- **Rows of their own:** a subtask that Today, a tag list, Overdue or a board shows without its main task can be dropped into another main task's subtasks and moves there. Before, such a drop did nothing.
+- **Not covered:** creating the first nested child by dropping onto a row, and dropping a multi-selection into a subtask list.
+- **First place in a group:** it has no displayed predecessor, so the task goes to the start of `R.subTaskIds`, as for "Move up". If it is moved out of the group later, it shows as R's first subtask, not next to M.
 - The existing top-level → subtask-list path (`convertToSubTask`) is unchanged; `canApplyConvertToSubTask` already refuses a target that has a parent.
-- **Phase 2:** dragging into and out of groups. Each such drag emits `moveSubTask` plus `updateTask`.
 
 ### 7.4 Mobile
 
@@ -280,17 +289,17 @@ Indent and outdent through the context menu. No new gestures.
 | Plugin and REST writes | reject the field in plugin updates (`REJECTED_UPDATE_FIELDS`, like `wontDoOn`); REST input drops it, since it isn't in `ALLOWED_TASK_FIELDS` (also like `wontDoOn`) | S | 1a |
 | Selectors | memoized nested-children map; display totals for middle tasks; display parent for G | S–M | 1a |
 | "Is a parent" checks | grep and decide each site (§7.1) | M | 1a |
-| Task list, task component | grouped rendering; canonical and display inputs kept apart; parent look for a middle task; depth-aware add; nested-list drag isolation | M | 1a |
+| Task list, task component | grouped rendering; canonical and display inputs kept apart; parent look for a middle task; depth-aware add | M | 1a |
 | Today and tag lists, search, hide done | display-only nesting rule; totals count each task once; G shows M's title; a done M with open nested children stays visible | S | 1a |
 | Navigate to task | expand R, then M | S | 1a |
 | Release-gate tooling | pinned bundle for v20.4.0; matrix job (§10); sync fuzz seeds real subtask families with nest and unnest intents and compares nesting, relationships, daily time, estimates and archive contents | M | 1b |
 | Indent, outdent, add sub-subtask, move up/down | keyboard fields with a default binding, context menu, detail panel, displayed-neighbour reorder | M | 1b |
-| Group operations on M (move, promote, delete with one undo) | own design and review; the revision 3 op sequences are unsafe (§6.2) | M–L | 2 |
+| Group operations on M (promote, delete with one undo) | own design and review; the revision 3 op sequences are unsafe (§6.2) | M–L | 2 |
 | Play on M starts a nested child | one resolver at every start site (§6.5) | M | 2 |
 | Duplicate keeps nesting | preallocate the copies' ids and remap the links | S | 2 |
 | Bulk selection | bulk actions on M include its nested children | S | 2 |
 | Markdown paste and export | three levels | S | 2 |
-| Drag across levels | §7.3 | M | 2 |
+| Drag across levels | §7.3 | M | 1b |
 | Integrations (sync-md nesting, CalDAV #7307, importers, field in the REST and plugin API) | on demand | M | 3 |
 
 ### 8.1 Not changed
@@ -322,8 +331,10 @@ Indent and outdent through the context menu. No new gestures.
     | Collapse a top-level task          | 26–130 ms    | 35–68 ms     | 42–120 ms          |
     | Expand a top-level task            | 42–64 ms     | 56–116 ms    | 58–122 ms          |
     | Collapse / expand a middle task    | –            | –            | 50–72 / 44–85 ms   |
+    | Drag a subtask, script per move    | 6–16 ms      | 10–18 ms     | 13–16 ms           |
+    | Drag a main task, script per move  | 0.4–0.8 ms   | 0.7–1.8 ms   | 2.1–2.3 ms         |
 
-    The three runs shared the machine, so differences below about 2× in scroll, collapse and expand are noise. The tracking cost is real: a CPU profile puts 12 ms per second into rebuilding the nest index for 7,500 links and most of the rest into re-checking the visible rows. Without links the rebuild is a 1.7 ms scan. Left as is, because it grows with the number of links and 7,500 is far above real use.
+    The three runs shared the machine, so differences below about 2× in scroll, collapse and expand are noise. The tracking cost is real: a CPU profile puts 12 ms per second into rebuilding the nest index for 7,500 links and most of the rest into re-checking the visible rows. Without links the rebuild is a 1.7 ms scan. Left as is, because it grows with the number of links and 7,500 is far above real use. The drag rows were measured on 2026-12-20. The same build with and without `list-position-patch.ts` differs by 0.2 ms per pointer move, and the frame rate is the same; measuring only the lists under the pointer was slower.
 - **Repeat templates** never store the field.
   - With "inherit subtasks" on and auto-update on (the default), the newest instance's stored subtasks become the template. A sub-subtask is therefore copied to later instances as an ordinary subtask, without nesting.
   - Repeat cleanup compares an instance with its template without looking at nesting, so an indent-only change doesn't protect an otherwise matching instance from cleanup. This is the same as for any subtask change that leaves the template match intact.
@@ -333,7 +344,7 @@ Indent and outdent through the context menu. No new gestures.
 
 Sync PR rule: at most five open, so PRs are staged.
 
-**Phase 1a: read path (1 PR).** Model field, helpers, sync snapshot field lists, plugin rejection and REST drop, selectors, the parent flag at every "is a parent" site, grouped rendering, display totals, the Today display rule, the parent title, navigation and drag isolation. No released or published client can create nesting until Phase 1b ships, so the field can't arrive through sync yet, and master stays safe to auto-publish.
+**Phase 1a: read path (1 PR).** Model field, helpers, sync snapshot field lists, plugin rejection and REST drop, selectors, the parent flag at every "is a parent" site, grouped rendering, display totals, the Today display rule, the parent title and navigation. No released or published client can create nesting until Phase 1b ships, so the field can't arrive through sync yet, and master stays safe to auto-publish.
 - Verify: unit specs with hand-written trees, including every inert case (§10); captured delete, duplicate and estimate payloads use canonical objects; `frozen-state.spec.ts` green; existing task-list E2E unchanged.
 
 **Phase 1b: write path and entry points (2 PRs).**
@@ -354,7 +365,7 @@ Sync PR rule: at most five open, so PRs are staged.
 - The timed add-vs-delete case (§6.6) has been reproduced or ruled out, and if real, has its own issue. Done: #12604.
 - Full CI is green.
 
-**Phase 2:** group operations on a middle task (own design and review), play starting a nested child, duplicate and bulk actions that carry nesting, drag across levels, markdown paste and export with three levels.
+**Phase 2:** group operations on a middle task (own design and review), play starting a nested child, duplicate and bulk actions that carry nesting, markdown paste and export with three levels.
 
 **Phase 3 (optional, on demand):** integrations.
 
@@ -367,12 +378,13 @@ Rough size for Phase 1: about 1.5k lines including tests and gate tooling, 3 PRs
   - grouping, including interleaved stored order (`[M, X, G]`);
   - display totals from hand-worked examples. Example: M has 10 min of its own, G1 has 20 and G2 has 15, so M shows 45 min, and R's stored total is 45 min plus X;
   - captured payloads: delete, duplicate and the estimate dialog receive canonical task objects;
-  - drag isolation: outbound, inbound, multi-drag.
+  - drag across levels: each source and target, the refused fourth level, multi-drag.
 - **Integration:** a nesting edit crossing a remote `updateTasks` behaves exactly like a title edit, in both directions (§6.6).
 - **E2E (browser):**
   - create, indent, outdent and collapse;
   - track time on M and on G;
-  - delete, move and convert M: its sub-subtasks stay as ordinary subtasks;
+  - delete and convert M: its sub-subtasks stay as ordinary subtasks; drag M to another task: they go along;
+  - drag into, out of and between groups, and between a group and the top level;
   - duplicate R: the copy is flat;
   - Today display with M and G scheduled on their own;
   - "hide done" with a done M and an open G.
@@ -440,7 +452,7 @@ New code for the max-depth check goes into a new small service, because `task.se
 ## 14. Decisions for the maintainer
 
 1. **Adopt revision 4:** the third level is recorded on the child, and it ships without waiting for the version floor. Older devices show sub-subtasks as normal subtasks. Recommendation: yes.
-2. **Middle tasks in v1:** deleting, moving or converting a middle task leaves its sub-subtasks behind as normal subtasks, and play on a middle task tracks that task. Group behavior comes in Phase 2. Recommendation: yes; the designs that move the group along can lose tracked time or break older devices (§6.2).
+2. **Middle tasks in v1:** deleting or converting a middle task leaves its sub-subtasks behind as normal subtasks (since 2026-12-19, dragging it to another top-level task takes them along), and play on a middle task tracks that task. Group behavior comes in Phase 2. Recommendation: yes; the designs that move the group along can lose tracked time or break older devices (§6.2).
 3. **Keyboard:** `A` on a subtask keeps adding a sibling. Indent and outdent between levels 2 and 3 use `Alt+Shift+→` / `Alt+Shift+←` by default. Recommendation: keep `A`, and bind the default unless Phase 1b finds a conflict.
 4. **Repeat templates stay one level** in v1; a repeating task copies sub-subtasks as normal subtasks. Recommendation: keep.
 5. **Tell #2657** that core nesting is planned, before the plugin contributor builds the tree-view plugin. This is a public comment, so it's yours to post.

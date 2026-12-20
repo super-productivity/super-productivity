@@ -17,7 +17,7 @@ Tasks nest up to three levels: a task, its subtasks, and the subtasks nested und
 
 ## Add a subtask under a subtask
 
-1. Right-click the subtask and click **Add subtask**.
+1. Focus the subtask and press `Alt`+`A`, or right-click it and click **Add subtask**.
 2. Type the title and press `Enter`.
 
 The new task appears indented below the subtask.
@@ -33,21 +33,27 @@ If the main task is collapsed and shows only the nested subtask you track, `A` a
    - Focus it and press `Alt`+`Shift`+`ArrowRight`.
    - Or right-click it and click **Nest under the task above**.
 
+If the subtask above already holds nested subtasks, you can also drag the subtask between them.
+Dragging cannot create the first nested subtask.
+
 A subtask that holds nested subtasks cannot be nested itself.
 Move its nested subtasks out first.
 
 ## Move a nested subtask out
 
 Focus it and press `Alt`+`Shift`+`ArrowLeft`, or right-click it and click **Move out of the nested group**.
+Or drag it to the place you want: between the subtasks of any main task, or between main tasks to make it one.
 
 To use other keys, open **Settings**, then the keyboard shortcuts.
-Change **Nest subtask under the one above** and **Move nested subtask out of its group**.
+Change **Add subtask under the focused task**, **Nest subtask under the one above** and **Move nested subtask out of its group**.
 
 ## Know what stays behind
 
 Nested subtasks belong to the main task, so an action on the subtask above them does not take them along:
 
-- **Deleting, moving or converting** that subtask leaves its nested subtasks in place, as ordinary subtasks.
+- **Deleting or converting** that subtask leaves its nested subtasks in place, as ordinary subtasks.
+  Dragging it between main tasks converts it too.
+  Only dragging it to the subtasks of another main task takes its nested subtasks along.
 - **Tracking time** on it tracks that subtask only.
   Its row shows its own time plus the time of its nested subtasks.
   Its details keep its own time and estimate editable.
@@ -55,8 +61,6 @@ Nested subtasks belong to the main task, so an action on the subtask above them 
 
 Nesting is not copied when you duplicate the main task or when a repeating task creates its next instance.
 The copies are ordinary subtasks.
-
-Dragging changes the order within a group, not the level.
 
 ## Use an older app version on another device
 
