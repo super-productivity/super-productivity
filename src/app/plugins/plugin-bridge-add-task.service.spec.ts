@@ -45,7 +45,14 @@ describe('PluginBridgeService.addTask() — subtask creation', () => {
     store: jasmine.SpyObj<Store>;
     taskService: jasmine.SpyObj<TaskService>;
   } => {
-    const storeSpy = jasmine.createSpyObj('Store', ['select', 'dispatch']);
+    const storeSpy = jasmine.createSpyObj('Store', [
+      'select',
+      'selectSignal',
+      'dispatch',
+    ]);
+    storeSpy.selectSignal.and.returnValue(
+      signal({ ['parent-1']: { subTaskIds: ['existing'] } }),
+    );
     const taskServiceSpy = jasmine.createSpyObj('TaskService', [
       'allTasks$',
       'createNewTaskWithDefaults',
@@ -172,6 +179,7 @@ describe('PluginBridgeService.addTask() — subtask creation', () => {
     expect(dispatched.task.title).toBe('subtask1');
     expect(dispatched.task.timeEstimate).toBe(15 * 60 * 1000);
     expect(dispatched.parentId).toBe('parent-1');
+    expect(dispatched.isIgnoreParentTimes).toBe(true);
   });
 
   it('leaves a non-time title untouched', async () => {

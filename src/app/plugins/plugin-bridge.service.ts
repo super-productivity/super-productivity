@@ -47,7 +47,7 @@ import { PluginHooksService } from './plugin-hooks';
 import { TaskService } from '../features/tasks/task.service';
 import { TaskMoveToProjectService } from '../features/tasks/task-move-to-project.service';
 import { getDomFocusedTaskId } from '../features/tasks/get-dom-focused-task-id';
-import { addSubTask } from '../features/tasks/store/task.actions';
+import { createAddSubTaskAction } from '../features/tasks/util/create-add-sub-task-action';
 import { selectTaskFeatureState } from '../features/tasks/store/task.selectors';
 import { parsePluginSubTaskTitle } from './util/parse-plugin-sub-task-title';
 import { GlobalConfigService } from '../features/config/global-config.service';
@@ -988,7 +988,7 @@ export class PluginBridgeService implements OnDestroy {
 
       // Dispatch the addSubTask action which properly updates parent's subTaskIds
       this._store.dispatch(
-        addSubTask({
+        createAddSubTaskAction(this._store, {
           task: newTask,
           parentId: taskData.parentId,
           isIgnoreShortSyntax: !!taskData.isIgnoreShortSyntax,

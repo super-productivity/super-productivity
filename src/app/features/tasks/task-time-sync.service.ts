@@ -81,13 +81,14 @@ export class TaskTimeSyncService {
    * What happened to a parent's time when this action gave it its first
    * subtasks. The first op that attached a child, at its position in a remote
    * bulk, decides, like the reducers do. The subtask inherited the time only
-   * when that op is an `addSubTask` without time of its own; the creation
-   * payload counts, because later remote additive deltas replace the inherited
-   * map, and explicit pasted time must never receive the parent's pending
-   * batch. A later sibling, such as one an undone delete brings back, changes
-   * nothing about that. A child attached by an op not checked here may have
-   * come first, so then nothing inherits. When no op that recalculates the
-   * parent attached a child, the parent keeps its time and its batch.
+   * when that op is an `addSubTask` without time of its own and without
+   * `isIgnoreParentTimes`; the creation payload counts, because later remote
+   * additive deltas replace the inherited map, and explicit pasted time must
+   * never receive the parent's pending batch. A later sibling, such as one an
+   * undone delete brings back, changes nothing about that. A child attached by
+   * an op not checked here may have come first, so then nothing inherits. When
+   * no op that recalculates the parent attached a child, the parent keeps its
+   * time and its batch.
    */
   private _getFirstSubTaskOutcome(
     action: Action,
@@ -104,12 +105,17 @@ export class TaskTimeSyncService {
     const attached: { childId: string; inherits: boolean; recalculates: boolean }[] = [];
     for (const candidate of actions) {
       if (candidate.type === addSubTask.type) {
-        const { task, parentId: target } = candidate as ReturnType<typeof addSubTask>;
+        const {
+          task,
+          parentId: target,
+          isIgnoreParentTimes,
+        } = candidate as ReturnType<typeof addSubTask>;
         if (target === parentId) {
           attached.push({
             childId: task.id,
             inherits:
               attached.length === 0 &&
+              !isIgnoreParentTimes &&
               Object.keys(task.timeSpentOnDay || {}).length === 0,
             recalculates: true,
           });
