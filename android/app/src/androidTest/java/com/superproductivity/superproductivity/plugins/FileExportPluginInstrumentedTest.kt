@@ -36,17 +36,16 @@ class FileExportPluginInstrumentedTest {
                 scenario.recreate()
                 scenario.onActivity { assertSmallState(it, id) }
             }
-            val target = File(staged.parentFile!!.parentFile, "export-test-${UUID.randomUUID()}.pdf")
-            try {
-                scenario.onActivity { activity ->
-                    val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", target)
-                    deliverResult(activity, ActivityResult(Activity.RESULT_OK, Intent().setData(uri)))
-                }
-                await { !staged.exists() }
-                assertArrayEquals(bytes, target.readBytes())
-            } finally {
-                target.delete()
-            }
+            assertExportedBytes(scenario, staged, bytes)
+        }
+    }
+
+    @Test
+    fun htmlExportPreservesUtf8() {
+        val bytes = "<html>Пример отчёта</html>".toByteArray(Charsets.UTF_8)
+        withPendingExport(bytes, "text/html", "report.html") { scenario, _, staged ->
+            scenario.recreate()
+            assertExportedBytes(scenario, staged, bytes)
         }
     }
 
@@ -69,7 +68,11 @@ class FileExportPluginInstrumentedTest {
         check: (ActivityScenario<CapacitorMainActivity>, String, File) -> Unit,
     ) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val monitor = instrumentation.addMonitor(IntentFilter(Intent.ACTION_CREATE_DOCUMENT), null, true)
+        val filter = IntentFilter(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            addDataType(mimeType)
+        }
+        val monitor = instrumentation.addMonitor(filter, null, true)
         var staged: File? = null
         try {
             ActivityScenario.launch(CapacitorMainActivity::class.java).use { scenario ->
@@ -97,6 +100,24 @@ class FileExportPluginInstrumentedTest {
         } finally {
             instrumentation.removeMonitor(monitor)
             staged?.delete()
+        }
+    }
+
+    private fun assertExportedBytes(
+        scenario: ActivityScenario<CapacitorMainActivity>,
+        staged: File,
+        bytes: ByteArray,
+    ) {
+        val target = File(staged.parentFile!!.parentFile, "export-test-${UUID.randomUUID()}.tmp")
+        try {
+            scenario.onActivity { activity ->
+                val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", target)
+                deliverResult(activity, ActivityResult(Activity.RESULT_OK, Intent().setData(uri)))
+            }
+            await { !staged.exists() }
+            assertArrayEquals(bytes, target.readBytes())
+        } finally {
+            target.delete()
         }
     }
 
