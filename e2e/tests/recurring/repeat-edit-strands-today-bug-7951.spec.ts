@@ -41,8 +41,9 @@ test.describe('Recurring Task - Edit must not strand today (#7951)', () => {
     const taskTitle = `${testPrefix}-EditStrands7951`;
 
     // Fix today to Tuesday, June 16 2026 so both Daily and Mon-Fri include today.
+    await page.goto('about:blank');
     await page.clock.setFixedTime(FIXED_TODAY);
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     // 1. Create the task and open its detail panel.

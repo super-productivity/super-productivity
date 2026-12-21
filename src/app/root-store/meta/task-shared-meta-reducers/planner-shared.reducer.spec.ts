@@ -60,7 +60,7 @@ describe('plannerSharedMetaReducer', () => {
 
     it('should remove task from planner.days[today] when moving from today to different day', () => {
       // This test ensures that tasks are removed from planner.days[today] when transferred away,
-      // preventing AddTasksForTomorrowService from finding stale tasks and re-adding them to today.
+      // so that the planner doesn't keep listing them under today.
       const todayStr = getDbDateStr();
       const testState = createStateWithExistingTasks([], [], [], ['task1', 'other-task']);
       // Set up planner.days[today] to contain the task

@@ -111,6 +111,24 @@ To add another device, repeat these steps on it and enter the same encryption pa
 To invite another person, open **Account Settings** on the server page and create an invite link.
 For invite rules and lost passkeys, see [Running without SMTP](https://github.com/super-productivity/super-productivity/blob/master/packages/super-sync-server/README.md#running-without-smtp).
 
+## Add Plainspace for shared lists
+
+The same stack can run your own [Plainspace](https://github.com/super-productivity/plainspace), the server behind **Collaborate on Plainspace**.
+It needs a second public hostname that points at this host and an SMTP server for sign-in emails.
+Add this to `.env` and run `docker compose up -d` again:
+
+```bash
+COMPOSE_PROFILES=plainspace
+PLAINSPACE_DOMAIN=team.example.com
+PLAINSPACE_SMTP_HOST=smtp.example.com
+PLAINSPACE_SMTP_FROM=noreply@example.com
+```
+
+Apps that sync with this server then sign in to your Plainspace instead of `plainspace.org`.
+Plainspace creates its keys on first start.
+Back up the `plainspace-keys` and `db-secrets` volumes with the others: without the keys, the stored email addresses cannot be read.
+For every setting, see [Plainspace for collaboration](https://github.com/super-productivity/super-productivity/blob/master/packages/super-sync-server/README.md#plainspace-for-collaboration).
+
 ## Use your existing reverse proxy
 
 If another proxy already serves ports 80 and 443, leave out the bundled Caddy and let your proxy forward to SuperSync.

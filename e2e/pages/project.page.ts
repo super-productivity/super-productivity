@@ -1,6 +1,7 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { BasePage } from './base.page';
 import { fillMarkdownEditor, markdownEditor } from '../utils/markdown-editor';
+import { waitForMenuSettled } from '../utils/waits';
 
 export const isProjectTasksRoute = (url: string): boolean =>
   /\/#\/project\/[^/]+\/tasks(?:[/?#]|$)/.test(url);
@@ -495,6 +496,8 @@ export class ProjectPage extends BasePage {
             try {
               await menuAddNote.waitFor({ state: 'visible', timeout: 2000 });
 
+              await waitForMenuSettled(this.page);
+
               await menuAddNote.click({ force: true });
 
               dialogOpened = true;
@@ -637,6 +640,7 @@ export class ProjectPage extends BasePage {
       .filter({ hasText: /delete/i })
       .first();
     await deleteBtn.waitFor({ state: 'visible', timeout: 3000 });
+    await waitForMenuSettled(this.page);
     await deleteBtn.click();
 
     // Handle confirmation dialog
@@ -678,6 +682,7 @@ export class ProjectPage extends BasePage {
     await this.page
       .locator('.mat-mdc-menu-content')
       .waitFor({ state: 'visible', timeout: 3000 });
+    await waitForMenuSettled(this.page);
   }
 
   /** The archived-projects row for a project, matched by its prefixed title. */

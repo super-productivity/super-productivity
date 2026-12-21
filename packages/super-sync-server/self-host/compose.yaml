@@ -20,6 +20,25 @@
 # everyone else. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and SMTP_FROM for
 # email sign-up instead, and ALLOWED_EMAILS, or anyone may register.
 #
+# Plainspace (shared task lists for collaborating in Super Productivity) runs
+# in the same stack when switched on. Put these in `.env` and run
+# `docker compose up -d` again:
+#
+#   COMPOSE_PROFILES=plainspace
+#   PLAINSPACE_DOMAIN=team.example.com
+#   PLAINSPACE_SMTP_HOST=... PLAINSPACE_SMTP_USER=... PLAINSPACE_SMTP_PASS=...
+#   PLAINSPACE_SMTP_FROM=noreply@example.com
+#
+# PLAINSPACE_DOMAIN must be a public DNS name pointing at this host (it gets a
+# Let's Encrypt certificate; invitations are links people open from anywhere).
+# Plainspace needs SMTP for invitations and sign-in. Each PLAINSPACE_SMTP_*
+# falls back to SMTP_*; the separate names keep SuperSync a private install.
+# The SuperSync server tells the app about Plainspace, so
+# "Collaborate on Plainspace" signs in here instead of plainspace.org.
+# It generates its keys on first start into the `plainspace-keys` volume;
+# its database password lives in `db-secrets`. Losing `plainspace-keys` makes
+# every stored email address unreadable: back it up with the others.
+#
 # Secrets are generated on first start and kept in the stack's volumes:
 # - the Postgres password in `db-secrets` (written by the one-shot `secrets`
 #   service, read via files; it never appears in an environment variable you set),
@@ -42,8 +61,9 @@ x-logging: &default-logging
     max-file: '3'
 
 services:
-  # Generates the Postgres password once and hands each consumer a copy only it
-  # can read (SuperSync runs as uid 1001). Runs on every `up` (idempotent) and exits. Uses the Postgres image
+  # Checks the Plainspace settings, generates the Postgres passwords once and
+  # hands each consumer a copy only it can read (SuperSync runs as uid 1001,
+  # Plainspace as 10001). Runs on every `up` (idempotent) and exits. Uses the Postgres image
   # so the stack pulls nothing extra.
   secrets:
     image: ${POSTGRES_IMAGE:-postgres:16-alpine}
@@ -51,6 +71,31 @@ services:
     command:
       - |
         set -eu
+        # SuperSync advertises PLAINSPACE_DOMAIN to every app; without the
+        # profile nothing answers there and sign-ins fail. Checked here, not in
+        # tls-setup, so it also holds behind your own proxy.
+        if [ -n "$$PLAINSPACE_DOMAIN" ]; then
+        	# Compose trims spaces in the list ("a, plainspace" enables it).
+        	case ",$$(echo "$$COMPOSE_PROFILES" | tr -d ' ')," in
+        	*,plainspace,* | *,\*,*) ;;
+        	*)
+        		echo "ERROR: PLAINSPACE_DOMAIN is set but Plainspace is not enabled. Add COMPOSE_PROFILES=plainspace to .env (needed even with --profile plainspace), or clear PLAINSPACE_DOMAIN." >&2
+        		exit 1
+        		;;
+        	esac
+        fi
+        case ",$$(echo "$$COMPOSE_PROFILES" | tr -d ' ')," in
+        *,plainspace,* | *,\*,*)
+        	if [ -z "$$PLAINSPACE_DOMAIN" ]; then
+        		echo "ERROR: the plainspace profile is on, but PLAINSPACE_DOMAIN is not set." >&2
+        		exit 1
+        	fi
+        	if [ -z "$$PLAINSPACE_SMTP_HOST" ] || [ -z "$$PLAINSPACE_SMTP_FROM" ]; then
+        		echo "ERROR: Plainspace sends invitations and sign-in links by email. Set PLAINSPACE_SMTP_HOST, PLAINSPACE_SMTP_FROM (and PLAINSPACE_SMTP_USER, PLAINSPACE_SMTP_PASS)." >&2
+        		exit 1
+        	fi
+        	;;
+        esac
         umask 077
         master=/secrets/.db-password
         if [ ! -s "$$master" ]; then
@@ -71,8 +116,30 @@ services:
         install -o "$$pg_uid" -g "$$pg_uid" -m 0400 "$$master" /secrets/postgres/db-password
         install -d -o 1001 -g 1001 -m 0700 /secrets/supersync
         install -o 1001 -g 1001 -m 0400 "$$master" /secrets/supersync/db-password
+        # Plainspace's database password, in the same volume so the check above
+        # also covers it. Created even without the profile: one small file.
+        ps_master=/secrets/.plainspace-db-password
+        if [ ! -s "$$ps_master" ]; then
+          od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$$ps_master.tmp"
+          [ -s "$$ps_master.tmp" ] || { echo "ERROR: could not generate a password." >&2; exit 1; }
+          mv "$$ps_master.tmp" "$$ps_master"
+        fi
+        # Plainspace's containers get only their copies, in a volume of their
+        # own rebuilt on every `up` (no backup needed): its database runs as the
+        # same uid as SuperSync's and must not see SuperSync's password. The
+        # Plainspace image runs as uid 10001.
+        install -d -o "$$pg_uid" -g "$$pg_uid" -m 0700 /plainspace-secrets/postgres
+        install -o "$$pg_uid" -g "$$pg_uid" -m 0400 "$$ps_master" /plainspace-secrets/postgres/db-password
+        install -d -o 10001 -g 10001 -m 0700 /plainspace-secrets/app
+        install -o 10001 -g 10001 -m 0400 "$$ps_master" /plainspace-secrets/app/db-password
+    environment:
+      - PLAINSPACE_DOMAIN=${PLAINSPACE_DOMAIN:-}
+      - PLAINSPACE_SMTP_HOST=${PLAINSPACE_SMTP_HOST:-${SMTP_HOST:-}}
+      - PLAINSPACE_SMTP_FROM=${PLAINSPACE_SMTP_FROM:-${SMTP_FROM:-}}
+      - COMPOSE_PROFILES=${COMPOSE_PROFILES:-}
     volumes:
       - db-secrets:/secrets
+      - plainspace-db-password:/plainspace-secrets
       - postgres-data:/var/lib/postgresql/data:ro
     network_mode: none
     restart: 'no'
@@ -81,7 +148,8 @@ services:
     cap_drop:
       - ALL
     cap_add:
-      # chown the copies to the postgres and supersync (1001) users, and
+      # chown the copies to the postgres, supersync (1001) and Plainspace
+      # (10001) users, and
       # read/replace them later although they no longer belong to root.
       - CHOWN
       - DAC_OVERRIDE
@@ -117,6 +185,8 @@ services:
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASS=${SMTP_PASS:-}
       - SMTP_FROM=${SMTP_FROM:-}
+      # Advertised to the app (GET /api/server-info); empty = plainspace.org.
+      - PLAINSPACE_URL=${PLAINSPACE_DOMAIN:+https://${PLAINSPACE_DOMAIN}}
       # Keep V8's heap well below mem_limit so GC runs before the cgroup OOM kill.
       - NODE_OPTIONS=--max-old-space-size=${SUPERSYNC_MAX_OLD_SPACE_MB:-256}
     volumes:
@@ -253,6 +323,32 @@ services:
         	exit 1
         	;;
         esac
+
+        # Plainspace always uses a public certificate: the own CA can only sign
+        # for SUPERSYNC_DOMAIN, and invitations go to people on other networks.
+        ps_domain=$$(printf '%s' "$${PLAINSPACE_DOMAIN:-}" | tr 'A-Z' 'a-z')
+        if [ -n "$$ps_domain" ]; then
+        	# Lowercase is required, not fixed up: APP_URL and the address the
+        	# app is told about are built from the raw value.
+        	if [ "$$ps_domain" != "$$PLAINSPACE_DOMAIN" ]; then
+        		echo "ERROR: PLAINSPACE_DOMAIN must be lowercase (got '$$PLAINSPACE_DOMAIN')." >&2
+        		exit 1
+        	fi
+        	case "$$ps_domain" in
+        	*:* | */* | *.)
+        		echo "ERROR: PLAINSPACE_DOMAIN must be a hostname without scheme, port or trailing dot (got '$$PLAINSPACE_DOMAIN')." >&2
+        		exit 1
+        		;;
+        	esac
+        	if [ "$$ps_domain" = "$$domain" ]; then
+        		echo "ERROR: PLAINSPACE_DOMAIN must differ from SUPERSYNC_DOMAIN; give Plainspace its own name, e.g. team.$$domain." >&2
+        		exit 1
+        	fi
+        	if needs_internal_ca "$$ps_domain"; then
+        		echo "ERROR: PLAINSPACE_DOMAIN must be a public DNS name pointing at this host (got '$$PLAINSPACE_DOMAIN'); Plainspace gets a Let's Encrypt certificate." >&2
+        		exit 1
+        	fi
+        fi
         state=/data/supersync
         mkdir -p "$$state"
         printf '%s\n' "$$mode" > "$$state/tls-mode"
@@ -316,6 +412,7 @@ services:
     environment:
       - SUPERSYNC_DOMAIN=${SUPERSYNC_DOMAIN:-localhost}
       - SUPERSYNC_TLS=${SUPERSYNC_TLS:-auto}
+      - PLAINSPACE_DOMAIN=${PLAINSPACE_DOMAIN:-}
     volumes:
       - caddy-data:/data
     network_mode: none
@@ -442,6 +539,30 @@ services:
         	/etc/caddy/Caddyfile.new > /etc/caddy/Caddyfile
         rm /etc/caddy/Caddyfile.new
 
+        # Plainspace sets its own security headers. Public certificate only; the
+        # name was checked by tls-setup. Until the plainspace profile runs, this
+        # site answers 502.
+        ps_domain=$$(printf '%s' "$$PLAINSPACE_DOMAIN" | tr 'A-Z' 'a-z')
+        if [ -n "$$ps_domain" ]; then
+        	cat >> /etc/caddy/Caddyfile <<EOF
+
+        $$ps_domain {
+        	reverse_proxy plainspace:3000
+        	header -Server
+        	encode gzip zstd
+        	log {
+        		output stdout
+        		format filter {
+        			wrap console
+        			request>uri regexp "[?].*\$$" "?REDACTED"
+        			request>headers>Referer delete
+        		}
+        	}
+        }
+        EOF
+        	echo "Plainspace: https://$$ps_domain (Let's Encrypt; ports 80 and 443 must be reachable from the internet)."
+        fi
+
         case "$$domain" in
         *[!0-9.]*) is_ip= ;;
         *) is_ip=1 ;;
@@ -517,6 +638,7 @@ services:
       - SUPERSYNC_DOMAIN=${SUPERSYNC_DOMAIN:-localhost}
       - SUPERSYNC_PUBLIC_URL=${PUBLIC_URL:-https://${SUPERSYNC_DOMAIN:-localhost}}
       - SUPERSYNC_HTTP_PORT=${SUPERSYNC_HTTP_PORT:-80}
+      - PLAINSPACE_DOMAIN=${PLAINSPACE_DOMAIN:-}
       # Unused by the script, but a change recreates Caddy, which then reads
       # the mode tls-setup chose anew.
       - SUPERSYNC_TLS=${SUPERSYNC_TLS:-auto}
@@ -549,6 +671,93 @@ services:
         condition: service_started
     networks:
       - internal
+      - plainspace-proxy
+    logging: *default-logging
+
+  # --- Plainspace (profile `plainspace`, see the header) ---
+
+  # Plainspace generates its own keys on first boot into the `plainspace-keys`
+  # volume and refuses to start when they are missing but its database has
+  # data. The `plainspace` image is pinned to a release; to update, pick a newer
+  # vX.Y.Z tag from its GHCR package, run smoke-test.sh, and change it there.
+  plainspace-postgres:
+    profiles: ['plainspace']
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    restart: unless-stopped
+    command: >
+      postgres -c shared_buffers=32MB -c max_connections=30
+      -c idle_in_transaction_session_timeout=300000 -c huge_pages=off
+    environment:
+      - POSTGRES_USER=plainspace
+      - POSTGRES_DB=plainspace
+      - POSTGRES_PASSWORD_FILE=/run/plainspace-secrets/postgres/db-password
+    volumes:
+      - plainspace-postgres-data:/var/lib/postgresql/data
+      - plainspace-db-password:/run/plainspace-secrets:ro
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >
+          pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" &&
+          psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c "SELECT 1" > /dev/null 2>&1
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    init: true
+    stop_grace_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${PLAINSPACE_POSTGRES_MEM_LIMIT:-192m}
+    networks:
+      - plainspace
+    logging: *default-logging
+
+  plainspace:
+    profiles: ['plainspace']
+    image: ${PLAINSPACE_IMAGE:-ghcr.io/super-productivity/plainspace-app:v0.1.0}
+    restart: unless-stopped
+    # The image's entrypoint generates missing keys into /keys, migrates, then
+    # serves. Secrets reach the process only, never the container config.
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DATABASE_URL=postgres://plainspace@plainspace-postgres:5432/plainspace
+      - PGPASSWORD_FILE=/run/plainspace-secrets/app/db-password
+      - APP_URL=https://${PLAINSPACE_DOMAIN:-}
+      - VAPID_SUBJECT=https://${PLAINSPACE_DOMAIN:-}
+      # One hop: the bundled Caddy (or your own proxy).
+      - TRUST_PROXY=1
+      # PLAINSPACE_SMTP_* first, so SuperSync can stay a private install (any
+      # SMTP_HOST switches it to email sign-up).
+      - SMTP_HOST=${PLAINSPACE_SMTP_HOST:-${SMTP_HOST:-}}
+      - SMTP_PORT=${PLAINSPACE_SMTP_PORT:-${SMTP_PORT:-587}}
+      - SMTP_SECURE=${PLAINSPACE_SMTP_SECURE:-${SMTP_SECURE:-false}}
+      - SMTP_USER=${PLAINSPACE_SMTP_USER:-${SMTP_USER:-}}
+      - SMTP_PASS=${PLAINSPACE_SMTP_PASS:-${SMTP_PASS:-}}
+      - FROM_EMAIL=${PLAINSPACE_SMTP_FROM:-${SMTP_FROM:-}}
+      - CONTACT_EMAIL=${PLAINSPACE_CONTACT_EMAIL:-${PLAINSPACE_SMTP_FROM:-${SMTP_FROM:-}}}
+    volumes:
+      - plainspace-keys:/keys
+      - plainspace-db-password:/run/plainspace-secrets:ro
+    depends_on:
+      plainspace-postgres:
+        condition: service_healthy
+    # The image's HEALTHCHECK probes http://127.0.0.1:3000/health.
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: ${PLAINSPACE_MEM_LIMIT:-512m}
+    # Not on `internal`: Plainspace has no business reaching SuperSync's
+    # database; Caddy reaches it over `plainspace-proxy`.
+    networks:
+      - plainspace
+      - plainspace-proxy
     logging: *default-logging
 
 volumes:
@@ -557,6 +766,13 @@ volumes:
   db-secrets:
   caddy-data:
   caddy-config:
+  plainspace-keys:
+  plainspace-postgres-data:
+  plainspace-db-password:
 
 networks:
   internal:
+  # Plainspace and its database only.
+  plainspace:
+  # Caddy and Plainspace only.
+  plainspace-proxy:

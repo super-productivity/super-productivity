@@ -92,6 +92,7 @@ describe('PlannerDayComponent', () => {
           useValue: {
             currentLocale: signal('en'),
             isoTextLocale: signal('en'),
+            monthDayLocale: signal('en-US'),
           },
         },
       ],
@@ -174,7 +175,11 @@ describe('PlannerDayComponent side nav drag (#11210)', () => {
         { provide: LayoutService, useValue: { isXs: signal(false) } },
         {
           provide: DateTimeFormatService,
-          useValue: { currentLocale: signal('en-US'), isoTextLocale: signal(null) },
+          useValue: {
+            currentLocale: signal('en-US'),
+            isoTextLocale: signal(null),
+            monthDayLocale: signal('en-US'),
+          },
         },
       ],
     });

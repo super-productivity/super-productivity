@@ -3615,7 +3615,6 @@
   },
   "WW": {
     "ADD_MORE": "Добавить еще",
-    "ADD_SCHEDULED_FOR_TOMORROW": "Добавить задачи, запланированные на завтра ({{nr}})",
     "ADD_SECTION_TITLE": "Добавить раздел",
     "SECTION_OPTIONS": "Параметры раздела",
     "DONE_TASKS": "Выполненные задачи",

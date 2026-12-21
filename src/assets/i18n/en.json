@@ -2343,8 +2343,10 @@
         "WEEKDAY": "Weekday",
         "WEEKDAY_REQUIRED": "Select at least one weekday"
       },
+      "PAUSE": "Pause",
       "PAUSE_ALL": "Pause all",
       "PREVIEW_HINT": "Preview of a recurring task: it can't be moved. To move only this day, click it and select \"Separate task\".",
+      "RESUME": "Resume",
       "RESUMES_ON": "Resumes on {{date}}",
       "SNACK_REPEAT_DIALOG_FAIL": "Could not open the recurring task dialog. To set it up, open the task's schedule and select Repeat.",
       "SNACK_REMINDER_THIS_OCCURRENCE": "Only this occurrence has a reminder {{reminder}}",
@@ -3017,7 +3019,7 @@
       "NOTIFY_ON_DUE_DATE": "Show notifications for tasks planned for today",
       "TITLE": "Reminders",
       "USE_ALARM_STYLE_REMINDERS": "Use alarm-style reminders",
-      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "When enabled, reminders use louder alarm sounds and more intrusive notifications. On desktop, a bell rings until you act on the reminder (at most 10 minutes) and the window comes to the front. On Android, the alarm sound plays once; change it in the app's notification settings under \"Reminders (Alarm)\". Recommended for critical reminders."
+      "USE_ALARM_STYLE_REMINDERS_DESCRIPTION": "When enabled, reminders use louder alarm sounds and more intrusive notifications. On desktop, a bell rings until you act on the reminder (at most 10 minutes) and the window comes to the front. On Android, the alarm sound repeats until you act on the reminder (for about 10 minutes at most); change the sound in the app's notification settings under \"Reminders (Alarm)\". Recommended for critical reminders."
     },
     "SCHEDULE": {
       "HELP": "Shows how your planned tasks play out over time. Open it from <a href='#/schedule'>Schedule</a> in the menu.",
@@ -3729,7 +3731,6 @@
   "WW": {
     "ADD_FIRST_TASK": "Add your first task",
     "ADD_MORE": "Add more",
-    "ADD_SCHEDULED_FOR_TOMORROW": "Add tasks planned for tomorrow ({{nr}})",
     "ADD_SECTION_TITLE": "Add Section",
     "SECTION_OPTIONS": "Section options",
     "DONE_TASKS": "Completed Tasks",

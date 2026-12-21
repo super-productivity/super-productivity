@@ -4,6 +4,7 @@
   list (#11100, same as #10015). Hover tooltips are unaffected.
 -->
 <div
+  #row
   (click)="editTaskRepeatCfg()"
   [matTooltip]="nextDueTooltip()"
   matTooltipTouchGestures="off"
@@ -23,3 +24,7 @@
     {{ repeatInfoText() }}
   </div>
 </div>
+<repeat-cfg-context-menu
+  [repeatCfg]="repeatCfg()"
+  [triggerEl]="row"
+></repeat-cfg-context-menu>

@@ -1,5 +1,6 @@
 import { expect, test } from '../../fixtures/test.fixture';
 import { ensureGlobalAddTaskBarOpen } from '../../utils/element-helpers';
+import { waitForMenuSettled } from '../../utils/waits';
 
 const ADD_TASK_BAR = 'add-task-bar.global';
 const PRIORITY_BUTTON = `${ADD_TASK_BAR} [data-test="add-task-bar-priority-btn"]`;
@@ -23,6 +24,7 @@ test.describe('Add Task Bar priority', () => {
     await expect(priorityButton).toContainText('Medium');
 
     await priorityButton.click();
+    await waitForMenuSettled(page);
     await page.getByRole('menuitemradio', { name: 'High' }).click();
 
     await expect(priorityButton).toContainText('High');

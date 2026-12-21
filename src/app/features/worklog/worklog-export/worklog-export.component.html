@@ -208,6 +208,16 @@
   align="end"
   mat-dialog-actions
 >
+  @if (isShowClose()) {
+    <button
+      (click)="onCloseClick()"
+      mat-button
+      type="button"
+    >
+      {{ T.G.CLOSE | translate }}
+    </button>
+  }
+
   @if (isShowAsText) {
     <button
       (click)="copyToClipboard()"
@@ -228,14 +238,4 @@
     <mat-icon>file_download</mat-icon>
     {{ T.F.WORKLOG.EXPORT.SAVE_TO_FILE | translate }}
   </a>
-
-  @if (isShowClose()) {
-    <button
-      (click)="onCloseClick()"
-      mat-button
-      type="button"
-    >
-      {{ T.G.CLOSE | translate }}
-    </button>
-  }
 </div>

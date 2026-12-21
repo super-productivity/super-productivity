@@ -169,7 +169,11 @@ describe('TaskContextMenuInnerComponent', () => {
         { provide: LocaleDatePipe, useValue: {} },
         {
           provide: DateTimeFormatService,
-          useValue: { currentLocale: () => 'en-US', textLocale: () => 'en-US' },
+          useValue: {
+            currentLocale: () => 'en-US',
+            textLocale: () => 'en-US',
+            monthDayLocale: () => 'en-US',
+          },
         },
         {
           provide: DateAdapter,
@@ -1049,14 +1053,16 @@ describe('TaskContextMenuInnerComponent', () => {
       expect(component.quickDates[1].dayStr).toMatch(/^Mon .*17/);
     });
 
-    it('names the weekday in the UI language under ISO 8601', () => {
-      // ISO 8601 resolves the date locale to the `sv` sentinel (#8987).
+    it('names the weekday in the UI language, month first, under ISO 8601', () => {
+      // ISO 8601 resolves the date locale to the `sv` sentinel (#8987), whose
+      // compact dates are day-first; ISO users get month-first ones (#11348).
       Object.assign(TestBed.inject(DateTimeFormatService), {
         currentLocale: () => 'sv',
         textLocale: () => 'en-US',
+        monthDayLocale: () => 'en-US',
       });
       component.ngOnInit();
-      expect(component.quickDates[1].dayStr).toMatch(/^Mon /);
+      expect(component.quickDates[1].dayStr).toBe('Mon 6/17');
     });
 
     it('presses only Tomorrow when next week starts tomorrow', () => {
@@ -1224,6 +1230,21 @@ describe('TaskContextMenuInnerComponent', () => {
 
       expect(taskService.remove).not.toHaveBeenCalled();
     }));
+  });
+
+  // A page is transformed while it animates in, and then holds the menu's
+  // `position: fixed` trigger: the menu opened off by the side nav's width.
+  it('opens next to the pointer inside a transformed ancestor', () => {
+    const hostEl = fixture.nativeElement as HTMLElement;
+    hostEl.style.cssText =
+      'position: fixed; left: 60px; top: 30px; transform: translateY(8px)';
+    fixture.detectChanges();
+
+    component.open(new MouseEvent('contextmenu', { clientX: 100, clientY: 200 }));
+    fixture.detectChanges();
+
+    const { x, y } = hostEl.querySelector(':scope > div')!.getBoundingClientRect();
+    expect({ x, y }).toEqual({ x: 110, y: 152 });
   });
 
   describe('getElementById for task ID lookup', () => {
