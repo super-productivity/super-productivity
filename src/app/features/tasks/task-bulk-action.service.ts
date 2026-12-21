@@ -29,7 +29,6 @@ import {
 import { DialogDeadlineComponent } from './dialog-deadline/dialog-deadline.component';
 import { T } from '../../t.const';
 import { getDbDateStr } from '../../util/get-db-date-str';
-import { getDateTimeFromClockString } from '../../util/get-date-time-from-clock-string';
 import { isValidSplitTime } from '../../util/is-valid-split-time';
 import { combineDateAndTime } from '../../util/combine-date-and-time';
 import { getRepeatDueWithTime } from '../task-repeat-cfg/store/get-repeat-due-with-time.util';
@@ -98,6 +97,9 @@ export class TaskBulkActionService {
   private readonly _datePipe = inject(LocaleDatePipe);
 
   private readonly _taskEntities = this._store.selectSignal(selectTaskEntities);
+
+  /** A touch-mode tag toggle is waiting for the bulk menu to close (#11943). */
+  private _isFinishPendingOnMenuClose = false;
 
   /** See TaskMultiSelectService.isBulkFeedbackSuppressed. */
   readonly isFeedbackSuppressed = this._multiSelect.isBulkFeedbackSuppressed;
@@ -326,6 +328,15 @@ export class TaskBulkActionService {
     if (!affected.length) {
       return;
     }
+    // The tag menu stays open so several tags can be toggled. Ending a touch
+    // selection now would remove the bar and the trigger the bulk menu hangs
+    // on, closing it and stranding the open tag submenu (#11943). So the
+    // selection ends when the bulk menu closes. Set before the await, in case
+    // the menu closes while the updates run.
+    const isTouchSelection = this._multiSelect.isTouchSelectionMode();
+    if (isTouchSelection) {
+      this._isFinishPendingOnMenuClose = true;
+    }
     await this._runSuppressed(() =>
       affected.forEach((t) =>
         this._taskService.updateTags(
@@ -334,6 +345,22 @@ export class TaskBulkActionService {
         ),
       ),
     );
+    if (!isTouchSelection) {
+      this._finish();
+    }
+  }
+
+  /** The selection ended before the bulk menu closed: nothing is left to end. */
+  onSelectionEnded(): void {
+    this._isFinishPendingOnMenuClose = false;
+  }
+
+  /** The bulk menu closed: end a touch selection that a tag toggle kept open. */
+  onBulkMenuClosed(): void {
+    if (!this._isFinishPendingOnMenuClose) {
+      return;
+    }
+    this._isFinishPendingOnMenuClose = false;
     this._finish();
   }
 
@@ -532,47 +559,39 @@ export class TaskBulkActionService {
       await this.removeDeadline();
       return;
     }
-    await this._runSuppressed(() => {
-      tasks.forEach((task) => {
-        if (pick.time && isValidSplitTime(pick.time)) {
-          const deadlineWithTime = getDateTimeFromClockString(
-            pick.time,
-            pick.date as Date,
-          );
-          const deadlineRemindAt =
-            pick.remindOption && pick.remindOption !== TaskReminderOptionId.DoNotRemind
-              ? remindOptionToMilliseconds(deadlineWithTime, pick.remindOption)
-              : undefined;
-          this._store.dispatch(
-            TaskSharedActions.setDeadline({
-              taskId: task.id,
-              deadlineWithTime,
-              deadlineRemindAt,
-              ...getDeadlineAutoPlanFields(
-                this._dateService,
-                undefined,
-                deadlineWithTime,
-              ),
-            }),
-          );
-        } else {
-          const deadlineDay = getDbDateStr(pick.date as Date);
-          this._store.dispatch(
-            TaskSharedActions.setDeadline({
-              taskId: task.id,
-              deadlineDay,
-              ...getDeadlineAutoPlanFields(this._dateService, deadlineDay),
-            }),
-          );
-        }
-      });
-    });
-    const date =
+    const deadlineWithTime =
       pick.time && isValidSplitTime(pick.time)
-        ? this._datePipe.transform(
-            getDateTimeFromClockString(pick.time, pick.date as Date),
-            'short',
+        ? getRepeatDueWithTime(
+            pick.time,
+            pick.date,
+            this._dateService.getStartOfNextDayDiffMs(),
           )
+        : undefined;
+    const deadline =
+      deadlineWithTime !== undefined
+        ? {
+            deadlineWithTime,
+            deadlineRemindAt:
+              pick.remindOption && pick.remindOption !== TaskReminderOptionId.DoNotRemind
+                ? remindOptionToMilliseconds(deadlineWithTime, pick.remindOption)
+                : undefined,
+          }
+        : { deadlineDay: getDbDateStr(pick.date) };
+    const autoPlan = getDeadlineAutoPlanFields(
+      this._dateService,
+      deadline.deadlineDay,
+      deadlineWithTime,
+    );
+    await this._runSuppressed(() =>
+      tasks.forEach((task) =>
+        this._store.dispatch(
+          TaskSharedActions.setDeadline({ taskId: task.id, ...deadline, ...autoPlan }),
+        ),
+      ),
+    );
+    const date =
+      deadlineWithTime !== undefined
+        ? this._datePipe.transform(deadlineWithTime, 'short')
         : this._datePipe.transform(pick.date, 'shortDate');
     this._snack('DEADLINE_SET', tasks.length, { date: date || '' }, 'flag');
     this._finish();

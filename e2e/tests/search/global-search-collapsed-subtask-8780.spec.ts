@@ -1,5 +1,7 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { searchFor, searchResult } from '../../utils/search-helpers';
 import type { Page } from '@playwright/test';
+import { waitForMenuSettled } from '../../utils/waits';
 
 /**
  * REPRODUCTION of #8780 — the case the reporter's debug trace actually shows.
@@ -15,12 +17,6 @@ import type { Page } from '@playwright/test';
  * resolver (#8801/#9052) and passes on every shipped build.
  */
 
-const openGlobalSearch = async (page: Page): Promise<void> => {
-  await page.keyboard.press('Shift+F');
-  await expect(page).toHaveURL(/\/#\/search$/);
-  await expect(page.locator('search-page')).toBeVisible();
-};
-
 /**
  * Turns on "Group By: Project" and collapses every resulting group, entirely
  * through the real UI. Driving the menu rather than seeding localStorage keeps
@@ -31,9 +27,11 @@ const groupByProjectAndCollapseAll = async (page: Page): Promise<void> => {
   await page.locator('.task-filter-btn').click();
   const groupByItem = page.locator('.mat-mdc-menu-item', { hasText: 'Group By' });
   await expect(groupByItem).toBeVisible();
+  await waitForMenuSettled(page);
   await groupByItem.click();
   const projectOption = page.locator('.mat-mdc-menu-item', { hasText: 'Project' }).last();
   await expect(projectOption).toBeVisible();
+  await waitForMenuSettled(page);
   await projectOption.click();
   await page.keyboard.press('Escape');
 
@@ -80,11 +78,8 @@ test.describe('Global Search — collapsed parent (#8780)', () => {
     // out of view. If this fails the rest of the test proves nothing.
     await expect(subTaskRow).toHaveCount(0);
 
-    await openGlobalSearch(page);
-    await page.locator('search-page .search-field input').fill(subTaskName);
-    const result = page
-      .locator('search-page mat-list-item')
-      .filter({ hasText: subTaskName });
+    await searchFor(page, subTaskName);
+    const result = searchResult(page, subTaskName);
     await expect(result).toHaveCount(1);
     await result.click();
 
@@ -123,11 +118,8 @@ test.describe('Global Search — collapsed parent (#8780)', () => {
     // Precondition: the collapsed group unmounted the row entirely.
     await expect(taskRow).toHaveCount(0);
 
-    await openGlobalSearch(page);
-    await page.locator('search-page .search-field input').fill(taskName);
-    const result = page
-      .locator('search-page mat-list-item')
-      .filter({ hasText: taskName });
+    await searchFor(page, taskName);
+    const result = searchResult(page, taskName);
     await expect(result).toHaveCount(1);
     await result.click();
 

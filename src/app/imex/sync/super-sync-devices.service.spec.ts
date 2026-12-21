@@ -11,6 +11,7 @@ describe('SuperSyncDevicesService', () => {
   let syncWrapper: jasmine.SpyObj<SyncWrapperService>;
   let getDevices: jasmine.Spy;
   let signOutAllOtherDevices: jasmine.Spy;
+  let ownClientId: string;
 
   const setUpProvider = (id: SyncProviderId | null): void => {
     providerManager.getActiveProvider.and.returnValue(
@@ -19,6 +20,7 @@ describe('SuperSyncDevicesService', () => {
   };
 
   beforeEach(() => {
+    ownClientId = 'E_mine11';
     getDevices = jasmine.createSpy('getDevices');
     signOutAllOtherDevices = jasmine.createSpy('signOutAllOtherDevices');
     providerManager = jasmine.createSpyObj('SyncProviderManager', [
@@ -37,7 +39,7 @@ describe('SuperSyncDevicesService', () => {
         { provide: SyncWrapperService, useValue: syncWrapper },
         {
           provide: ClientIdService,
-          useValue: { loadClientId: () => Promise.resolve('E_mine11') },
+          useValue: { loadClientId: () => Promise.resolve(ownClientId) },
         },
       ],
     });
@@ -55,10 +57,22 @@ describe('SuperSyncDevicesService', () => {
       ],
     });
 
-    const result = await service.getDevices();
+    const result = await service.getDevices('E');
 
     expect(result.map((d) => d.platform)).toEqual(['E', 'A', 'I', 'B']);
     expect(result.map((d) => d.isCurrentDevice)).toEqual([true, false, false, false]);
+  });
+
+  it('should label the current device by the platform it runs on, not its id prefix', async () => {
+    // A desktop install first set up on v17.0.0-v18.16.x keeps the B_ id
+    // that range minted on every platform (#11590).
+    ownClientId = 'B_mine11';
+    getDevices.and.resolveTo({ devices: [{ clientId: 'B_mine11', lastSeenAt: 1 }] });
+
+    const [device] = await service.getDevices('E');
+
+    expect(device.platform).toBe('E');
+    expect(device.isCurrentDevice).toBe(true);
   });
 
   it('should keep legacy PFAPI Electron ids, which share the prefix format', async () => {

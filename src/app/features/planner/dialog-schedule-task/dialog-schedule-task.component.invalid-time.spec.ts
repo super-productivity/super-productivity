@@ -3,7 +3,11 @@ import { of } from 'rxjs';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule, TranslateService, TranslateStore } from '@ngx-translate/core';
+import {
+  TranslateService,
+  TranslateStore,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { DateAdapter } from '@angular/material/core';
 import { DialogScheduleTaskComponent } from './dialog-schedule-task.component';
 import { TaskCopy } from '../../tasks/task.model';
@@ -74,12 +78,9 @@ describe('DialogScheduleTaskComponent — malformed selectedTime', () => {
     spyOn(DialogScheduleTaskComponent.prototype, 'ngAfterViewInit').and.stub();
 
     await TestBed.configureTestingModule({
-      imports: [
-        DialogScheduleTaskComponent,
-        NoopAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [DialogScheduleTaskComponent, NoopAnimationsModule],
       providers: [
+        provideTranslateService(),
         provideMockStore({
           initialState: {},
           selectors: [

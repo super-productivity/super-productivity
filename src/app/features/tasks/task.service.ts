@@ -2,13 +2,14 @@ import { nanoid } from 'nanoid';
 import typia from 'typia';
 import { distinctUntilChanged, first, map, take, withLatestFrom } from 'rxjs/operators';
 import { computed, effect, inject, Injectable, untracked } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { merge, Observable } from 'rxjs';
 import {
   findTaskFocusTarget,
   REPLACEMENT_TASK_ID_PREFIX,
 } from '../../core-ui/layout/layout.service';
 import { pageHidden$ } from '../../util/page-hidden';
+import { RepeatSeriesOfferService } from '../task-repeat-cfg/repeat-series-offer.service';
 import {
   DEFAULT_TASK,
   DropListModelSource,
@@ -21,7 +22,6 @@ import {
 } from './task.model';
 import { select, Store } from '@ngrx/store';
 import {
-  addSubTask,
   moveSubTask,
   moveSubTaskDown,
   moveSubTaskToBottom,
@@ -35,7 +35,9 @@ import {
   unsetCurrentTask,
   updateTaskUi,
 } from './store/task.actions';
+import { createAddSubTaskAction } from './util/create-add-sub-task-action';
 import { getNextHideSubTasksMode } from './util/get-next-hide-sub-tasks-mode';
+import { withStoredSubTasks } from './util/with-stored-sub-tasks';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
 import {
   selectAllTasks,
@@ -110,6 +112,7 @@ import { TaskTimeSyncService } from './task-time-sync.service';
 export class TaskService {
   private readonly _store = inject<Store<RootState>>(Store);
   private readonly _workContextService = inject(WorkContextService);
+  private readonly _repeatSeriesOffer = inject(RepeatSeriesOfferService);
   private readonly _imexMetaService = inject(ImexViewService);
   private readonly _timeTrackingService = inject(GlobalTrackingIntervalService);
   private readonly _dateService = inject(DateService);
@@ -159,10 +162,6 @@ export class TaskService {
   selectedTask$: Observable<TaskWithSubTasks | null> = this._store.pipe(
     select(selectSelectedTask),
     // NOTE: we can't use share here, as we need the last emitted value
-  );
-
-  firstStartableTask = computed(
-    () => this._workContextService.startableTasksForActiveContext()[0],
   );
 
   taskDetailPanelTargetPanel$: Observable<TaskDetailTargetPanel | null | undefined> =
@@ -238,10 +237,10 @@ export class TaskService {
         }
       });
 
-    // Flush when the task stops or changes, and when the page is hidden (tab/app switch)
-    merge(this.currentTaskId$, pageHidden$()).subscribe(() => {
-      this._flushAccumulatedTimeSpent();
-    });
+    // Flush after the task stops or changes (with its cause) and when the page is hidden
+    merge(this._taskTimeSync.taskChange$, pageHidden$())
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this._flushAccumulatedTimeSpent());
 
     effect(() => {
       if (!this.isTimeTrackingEnabled() && untracked(this.currentTaskId) != null) {
@@ -452,11 +451,11 @@ export class TaskService {
   }
 
   remove(task: TaskWithSubTasks): void {
-    this._taskTimeSync.clearOne(task.id);
-    // Clear via subTaskIds (always present) not subTasks: the keyboard-delete path
-    // passes a raw Task entity whose subTasks array is undefined (see #9280).
-    task.subTaskIds.forEach((id) => this._taskTimeSync.clearOne(id));
-    this._store.dispatch(TaskSharedActions.deleteTask({ task }));
+    // Go by subTaskIds, not subTasks: the keyboard-delete path passes the row's task,
+    // whose subTasks can be shortened (a view's done row) or undefined (see #9280).
+    [task.id, ...task.subTaskIds].forEach((id) => this._taskTimeSync.clearOne(id));
+    const fullTask = withStoredSubTasks(task, this._taskEntities());
+    this._store.dispatch(TaskSharedActions.deleteTask({ task: fullTask }));
   }
 
   removeMultipleTasks(taskIds: string[]): void {
@@ -516,16 +515,16 @@ export class TaskService {
     );
   }
 
+  /**
+   * A user's tag edit; the one place that offers it to a repeating series, so
+   * every tag UI gets the offer. Tag writes that only track this copy's state
+   * (series sync, move to the current list, board columns) bypass it.
+   */
   updateTags(task: Task, newTagIds: string[]): void {
+    this._repeatSeriesOffer.offerTagChange(task, newTagIds);
+    const changes = { tagIds: unique(newTagIds) };
     this._store.dispatch(
-      TaskSharedActions.updateTask({
-        task: {
-          id: task.id,
-          changes: {
-            tagIds: unique(newTagIds),
-          },
-        },
-      }),
+      TaskSharedActions.updateTask({ task: { id: task.id, changes } }),
     );
   }
 
@@ -796,12 +795,7 @@ export class TaskService {
     });
     TaskLog.log('addSubTaskTo', { taskId: task.id, parentId });
 
-    this._store.dispatch(
-      addSubTask({
-        task,
-        parentId,
-      }),
-    );
+    this._store.dispatch(createAddSubTaskAction(this._store, { task, parentId }));
 
     if (!task.title?.trim().length) {
       this.focusTaskById(task.id, true);
@@ -937,7 +931,10 @@ export class TaskService {
           }),
         );
       } else {
-        this.updateTags(task, [this._workContextService.activeWorkContextId as string]);
+        // a move, not a tag edit: no series offer (and its own snack would replace one)
+        this.update(task.id, {
+          tagIds: [this._workContextService.activeWorkContextId as string],
+        });
       }
     } else {
       if (!('subTasks' in task)) {

@@ -132,11 +132,7 @@ const escapeIcalText = (text: string): string =>
 
 /** Unescape iCal property values */
 const unescapeIcalText = (text: string): string =>
-  text
-    .replace(/\\n/gi, '\n')
-    .replace(/\\,/g, ',')
-    .replace(/\\;/g, ';')
-    .replace(/\\{2}/g, '\\');
+  text.replace(/\\([\\;,nN])/g, (_, c: string) => (c === 'n' || c === 'N' ? '\n' : c));
 
 /** Fold long iCal lines at 75 octets (RFC 5545 Section 3.1) */
 const _encoder = new TextEncoder();
@@ -1314,16 +1310,16 @@ PluginAPI.registerIssueProvider({
     {
       key: 'isAutoTimeBlock',
       type: 'checkbox' as const,
-      label: 'Auto time blocking',
+      label: 'Add scheduled tasks to calendar',
       description:
-        'When you schedule a task to a specific time, automatically create a matching event in the CalDAV calendar. Rescheduling, completing, or deleting the task updates the event.',
+        'When a task gets a specific time (a meeting, for example), create a matching event in the CalDAV calendar. Rescheduling the task moves the event, completing it marks the event [DONE], and unscheduling or deleting the task deletes the event.',
     },
     {
       key: 'timeBlockCalendarId',
       type: 'select' as const,
-      label: 'Time block calendar',
+      label: 'Calendar for scheduled tasks',
       description:
-        'Which calendar to create time block events in. Use "Load Calendars" above to populate this list.',
+        'Which calendar to create the events in. Use "Load Calendars" above to populate this list.',
       required: false,
       showIf: 'isAutoTimeBlock',
       options: [],

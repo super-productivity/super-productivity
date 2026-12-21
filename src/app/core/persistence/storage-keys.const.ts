@@ -121,6 +121,9 @@ export enum LS {
   REPEAT_CFGS_HIDDEN = 'REPEAT_CFGS_HIDDEN',
   // Plainspace account/identity — local-only, never synced (device identity).
   PLAINSPACE_ACCOUNT = 'SUP_PLAINSPACE_ACCOUNT',
+  // Last Plainspace address the user's own SuperSync server advertised, used
+  // while that server is unreachable. Device-local, never synced.
+  PLAINSPACE_ADVERTISED_HOST = 'SUP_PLAINSPACE_ADVERTISED_HOST',
   // Recently deleted trash — device-local, never synced.
   RECENTLY_DELETED_EMPTIED_AT = 'SUP_RECENTLY_DELETED_EMPTIED_AT',
 
@@ -140,6 +143,9 @@ export enum LS {
   // Destination of the phone bottom nav's second slot. Device-local, never
   // synced: the bar only exists on narrow screens.
   BOTTOM_NAV_SLOT = 'SUP_BOTTOM_NAV_SLOT',
+  // Destination the phone bottom nav's panels button was swapped for; unset
+  // while it shows the panels. Device-local like BOTTOM_NAV_SLOT.
+  BOTTOM_NAV_PANELS_SLOT = 'SUP_BOTTOM_NAV_PANELS_SLOT',
 
   // Task view customizer
   TASK_VIEW_CUSTOMIZER_BY_CONTEXT = 'SUP_TASK_VIEW_CUSTOMIZER_BY_CONTEXT',

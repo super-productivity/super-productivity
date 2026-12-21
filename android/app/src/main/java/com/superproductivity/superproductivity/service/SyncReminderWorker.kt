@@ -90,7 +90,7 @@ class SyncReminderWorker(
                 // cursor still advances: re-enabling them in the app reschedules
                 // every reminder from its full state, so nothing is lost.
                 if (!reminderSettings.isDisabled) {
-                    for (reminder in result.remindersToSchedule) {
+                    for (reminder in result.remindersToArm(System.currentTimeMillis())) {
                         scheduleReminderFromSync(applicationContext, reminder, reminderSettings.useAlarmStyle)
                         protectedRepeatIds.add(reminder.taskId)
                         totalScheduled++

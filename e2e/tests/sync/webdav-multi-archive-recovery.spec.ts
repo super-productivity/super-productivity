@@ -109,7 +109,8 @@ test.describe('@webdav overlapping bulk archive recovery (#10102)', () => {
           await local.page.goto('/#/tag/TODAY/history');
           await local.page.locator('history .week-row .day-toggle').first().click();
           const row = local.page.locator('.task-summary-table tr', { hasText: title });
-          await row.getByRole('button', { name: 'Restore task from archive' }).click();
+          await row.locator('td.title button').click();
+          await local.page.locator('.e2e-restore-archived-task').click();
           await local.page.getByRole('button', { name: 'Do it!' }).click();
           await expect(local.page.locator('task', { hasText: title })).toBeVisible();
         }

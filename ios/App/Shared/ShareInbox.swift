@@ -37,6 +37,35 @@ enum ShareInbox {
             .compactMap { try? JSONDecoder().decode(SharedCapture.self, from: Data(contentsOf: $0)) }
     }
 
+    /// The extension's UI strings in the app's current language. The app owns
+    /// the translations (`F.IOS_SHARE` in `src/assets/i18n/*.json`) and writes
+    /// them here once its saved settings load and on a language change; the
+    /// extension bundles only `en.json` as the fallback. A plain file rather
+    /// than App Group `UserDefaults`, which would need a required-reason
+    /// privacy manifest in the extension. Kept outside `directory()`, whose
+    /// files are captures.
+    static func saveStrings(_ strings: [String: String]) throws {
+        try JSONEncoder().encode(strings).write(to: stringsFile(), options: .atomic)
+    }
+
+    static func savedStrings() -> [String: String] {
+        guard let file = try? stringsFile(),
+              let data = try? Data(contentsOf: file),
+              let strings = try? JSONDecoder().decode([String: String].self, from: data) else {
+            return [:]
+        }
+        return strings.filter { !$0.value.isEmpty }
+    }
+
+    private static func stringsFile() throws -> URL {
+        guard let container = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: group
+        ) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        return container.appendingPathComponent("share-extension-strings.json")
+    }
+
     static func acknowledge(id: String) throws {
         // IDs cross the JS bridge and become filenames; restrict to our UUIDs.
         guard let uuid = UUID(uuidString: id) else { throw CocoaError(.fileReadInvalidFileName) }

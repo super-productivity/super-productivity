@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { ScannedActionsSubject } from '@ngrx/store';
 import { TaskService } from './task.service';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { WorkContextService } from '../work-context/work-context.service';
@@ -28,10 +29,12 @@ import { signal } from '@angular/core';
 import { DeletedTaskIssueSidecarService } from '../issue/two-way-sync/deleted-task-issue-sidecar.service';
 import { TaskTimeSyncService } from './task-time-sync.service';
 import { selectTaskEntities } from './store/task.selectors';
+import { RepeatSeriesOfferService } from '../task-repeat-cfg/repeat-series-offer.service';
 
 describe('TaskService', () => {
   let service: TaskService;
   let store: MockStore;
+  let repeatSeriesOfferSpy: jasmine.SpyObj<RepeatSeriesOfferService>;
   let deletedTaskIssueSidecar: DeletedTaskIssueSidecarService;
   let taskTimeSync: TaskTimeSyncService;
   let tickSubject: Subject<{ duration: number; date: string }>;
@@ -65,7 +68,6 @@ describe('TaskService', () => {
       undoneTaskIds$: of([]),
       undoneBacklogTaskIds$: of([]),
       startableTasksForActiveContext$: of([]),
-      startableTasksForActiveContext: signal([]),
       activeWorkContext$: of({
         id: 'test-project',
         type: WorkContextType.PROJECT,
@@ -122,9 +124,14 @@ describe('TaskService', () => {
       isDataImportInProgress$: of(false),
     });
 
+    repeatSeriesOfferSpy = jasmine.createSpyObj('RepeatSeriesOfferService', [
+      'offerTagChange',
+    ]);
+
     TestBed.configureTestingModule({
       providers: [
         TaskService,
+        ScannedActionsSubject,
         provideMockStore({
           initialState: {
             tasks: {
@@ -152,6 +159,7 @@ describe('TaskService', () => {
         { provide: GlobalConfigService, useValue: globalConfigServiceSpy },
         { provide: TaskFocusService, useValue: taskFocusServiceSpy },
         { provide: ImexViewService, useValue: imexViewServiceSpy },
+        { provide: RepeatSeriesOfferService, useValue: repeatSeriesOfferSpy },
       ],
     });
 
@@ -323,6 +331,28 @@ describe('TaskService', () => {
       expect(clearOneSpy).toHaveBeenCalledWith('subtask-1');
     });
 
+    // The payload also feeds "Recently deleted" and the calendar effects, so a
+    // row listing only some subtasks must not shorten it.
+    it('should dispatch all stored subtasks when the row lists only some', () => {
+      const doneSub = createMockTask('done-sub', { parentId: 'parent', isDone: true });
+      const openSub = createMockTask('open-sub', { parentId: 'parent' });
+      const parent = createMockTask('parent', { subTaskIds: ['done-sub', 'open-sub'] });
+      store.overrideSelector(selectTaskEntities, {
+        parent,
+        ['done-sub']: doneSub,
+        ['open-sub']: openSub,
+      });
+      store.refreshState();
+
+      service.remove(createMockTaskWithSubTasks(parent, [doneSub]));
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.deleteTask({
+          task: { ...parent, subTasks: [doneSub, openSub] },
+        }),
+      );
+    });
+
     // Regression: deleting a sub-task via keyboard shortcut (Backspace) passes the
     // raw Task entity, which has no `subTasks` array — remove() must not throw. #9280
     it('should still dispatch when removing a sub-task without a subTasks array', () => {
@@ -469,6 +499,41 @@ describe('TaskService', () => {
         }),
       );
     });
+
+    it('should offer the edit to the repeat series before dispatching', () => {
+      const task = createMockTask('task-1');
+      repeatSeriesOfferSpy.offerTagChange.and.callFake(() =>
+        expect(store.dispatch).not.toHaveBeenCalled(),
+      );
+
+      service.updateTags(task, ['tag-1']);
+
+      expect(repeatSeriesOfferSpy.offerTagChange).toHaveBeenCalledOnceWith(task, [
+        'tag-1',
+      ]);
+    });
+  });
+
+  describe('moveToCurrentWorkContext', () => {
+    // a move, not a tag edit of the occurrence
+    it('should retag without offering to the repeat series', () => {
+      const workContextService = TestBed.inject(WorkContextService);
+      const getter = (
+        prop: 'activeWorkContextType' | 'activeWorkContextId',
+      ): jasmine.Spy =>
+        Object.getOwnPropertyDescriptor(workContextService, prop)!.get as jasmine.Spy;
+      getter('activeWorkContextType').and.returnValue(WorkContextType.TAG);
+      getter('activeWorkContextId').and.returnValue('tag-x');
+
+      service.moveToCurrentWorkContext(createMockTask('task-1', { tagIds: ['a'] }));
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { tagIds: ['tag-x'] } },
+        }),
+      );
+      expect(repeatSeriesOfferSpy.offerTagChange).not.toHaveBeenCalled();
+    });
   });
 
   describe('removeTagsForAllTask', () => {
@@ -548,6 +613,19 @@ describe('TaskService', () => {
         }),
       );
       expect(id).toBeTruthy();
+    });
+
+    it('should keep a further subtask from taking over the parent times', () => {
+      store.overrideSelector(selectTaskEntities, {
+        ['parent-1']: createMockTask('parent-1', { subTaskIds: ['existing'] }),
+      });
+      store.refreshState();
+
+      service.addSubTaskTo('parent-1', { title: 'Subtask' });
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        jasmine.objectContaining({ type: addSubTask.type, isIgnoreParentTimes: true }),
+      );
     });
 
     it('should not focus the new subtask when it already has a title', () => {

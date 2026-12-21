@@ -14,6 +14,7 @@ import { parseTimeSpentChanges } from './short-syntax';
 import { GlobalConfigService } from '../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../config/default-global-config.const';
 import { Task } from './task.model';
+import { createAddSubTaskAction } from './util/create-add-sub-task-action';
 
 // Anchored at line start: ATX header (#…) or list-item marker (-/* with
 // optional checkbox). One-shot regex that bails before invoking the full
@@ -177,7 +178,12 @@ export class MarkdownPasteService {
             ...timeProps,
           },
         });
-        this._store.dispatch(addSubTask({ task: subTask, parentId: selectedTaskId }));
+        this._store.dispatch(
+          createAddSubTaskAction(this._store, {
+            task: subTask,
+            parentId: selectedTaskId,
+          }),
+        );
       }
     } else {
       // Create as parent tasks (simple list without nesting).

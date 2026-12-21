@@ -45,6 +45,13 @@ export interface UpcomingRepeatReminderLimits {
    * config's nearer occurrences first.
    */
   soonestFirst: boolean;
+  /**
+   * `waitForCompletion` configs with no open instance. Only these get an alarm,
+   * and only for their next occurrence: that copy is created on the next app
+   * open, and the one after it waits for that copy to be done (#10781).
+   * Omitted → no `waitForCompletion` config is armed (Android background worker).
+   */
+  armableWaitCfgIds?: ReadonlySet<string>;
 }
 
 /**
@@ -88,11 +95,6 @@ export const getUpcomingRepeatReminders = (
 
     for (const cfg of dueCfgs) {
       const cfgId = cfg.id as string;
-      // waitForCompletion: the next instance only exists once the current one
-      // is completed, so its occurrence cannot be reliably pre-scheduled.
-      if (cfg.waitForCompletion) {
-        continue;
-      }
       if (!isValidSplitTime(cfg.startTime) || !cfg.remindAt) {
         continue;
       }
@@ -100,6 +102,14 @@ export const getUpcomingRepeatReminders = (
       const dueMs = getRepeatDueWithTime(cfg.startTime, dayMs, startOfNextDayDiffMs);
       const triggerAtMs = remindOptionToMilliseconds(dueMs, cfg.remindAt);
       if (typeof triggerAtMs !== 'number' || triggerAtMs <= now) {
+        continue;
+      }
+      // waitForCompletion: only the next occurrence is certain, and only once
+      // no copy is open (see armableWaitCfgIds).
+      if (
+        cfg.waitForCompletion &&
+        (!limits.armableWaitCfgIds?.has(cfgId) || countByCfgId.has(cfgId))
+      ) {
         continue;
       }
 

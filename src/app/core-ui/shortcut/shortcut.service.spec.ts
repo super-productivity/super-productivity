@@ -17,6 +17,7 @@ import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.c
 import { DialogFullscreenMarkdownComponent } from '../../ui/dialog-fullscreen-markdown/dialog-fullscreen-markdown.component';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { TaskViewCustomizerService } from '../../features/task-view-customizer/task-view-customizer.service';
+import { SearchPanelService } from '../../features/search/search-panel.service';
 import { signal } from '@angular/core';
 import { Observable, of, Subject } from 'rxjs';
 
@@ -31,6 +32,7 @@ describe('ShortcutService', () => {
   let mockPluginBridgeService: any;
   let mockLayoutService: any;
   let mockTaskViewCustomizerService: { requestOpenMenu: jasmine.Spy };
+  let mockSearchPanelService: { open: jasmine.Spy };
 
   beforeEach(() => {
     mockMatDialog = {
@@ -47,6 +49,9 @@ describe('ShortcutService', () => {
     };
     mockTaskViewCustomizerService = {
       requestOpenMenu: jasmine.createSpy('requestOpenMenu'),
+    };
+    mockSearchPanelService = {
+      open: jasmine.createSpy('open').and.resolveTo(),
     };
     mockRouter = {
       navigate: jasmine.createSpy('navigate'),
@@ -93,6 +98,7 @@ describe('ShortcutService', () => {
         { provide: Store, useValue: { dispatch: jasmine.createSpy('dispatch') } },
         { provide: PluginBridgeService, useValue: mockPluginBridgeService },
         { provide: TaskViewCustomizerService, useValue: mockTaskViewCustomizerService },
+        { provide: SearchPanelService, useValue: mockSearchPanelService },
       ],
     });
 
@@ -208,7 +214,7 @@ describe('ShortcutService', () => {
       expect(mockRouter.navigate).not.toHaveBeenCalled();
     });
 
-    it('should navigate to search when Shift+F is pressed and search is enabled', () => {
+    it('should open the search panel when Shift+F is pressed and search is enabled', () => {
       mockConfigService.appFeatures.set({
         isFocusModeEnabled: true,
         isSchedulerEnabled: true,
@@ -225,10 +231,10 @@ describe('ShortcutService', () => {
       service.handleKeyDown(ev);
 
       expect(mockTaskShortcutService.handleTaskShortcuts).toHaveBeenCalledWith(ev);
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/search']);
+      expect(mockSearchPanelService.open).toHaveBeenCalled();
     });
 
-    it('should NOT navigate to search when search is disabled', () => {
+    it('should NOT open the search panel when search is disabled', () => {
       mockConfigService.appFeatures.set({
         isFocusModeEnabled: true,
         isSchedulerEnabled: true,
@@ -243,7 +249,7 @@ describe('ShortcutService', () => {
 
       service.handleKeyDown(ev);
 
-      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      expect(mockSearchPanelService.open).not.toHaveBeenCalled();
     });
 
     // Ctrl+Shift+U is the combo PLUGIN_SHORTCUT_CFG_KEY is bound to above.

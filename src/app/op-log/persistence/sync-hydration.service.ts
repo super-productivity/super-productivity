@@ -20,7 +20,6 @@ import { AppDataComplete } from '../model/model-config';
 import { selectSyncConfig } from '../../features/config/store/global-config.reducer';
 import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
-import { ArchiveDbAdapter } from '../../core/persistence/archive-db-adapter.service';
 import { ArchiveModel } from '../../features/time-tracking/time-tracking.model';
 import { normalizeGlobalConfigStartOfNextDay } from '../../features/config/normalize-start-of-next-day-config';
 import {
@@ -74,7 +73,6 @@ export class SyncHydrationService {
   private validateStateService = inject(ValidateStateService);
   private sessionValidation = inject(SyncSessionValidationService);
   private snackService = inject(SnackService);
-  private archiveDbAdapter = inject(ArchiveDbAdapter);
   private lockService = inject(LockService);
   private taskTimeSyncService = inject(TaskTimeSyncService);
 
@@ -272,8 +270,9 @@ export class SyncHydrationService {
           snapshotIncludedOps: hooks?.snapshotIncludedOps ?? [],
           ...(rejectOpIds.length ? { rejectOpIds } : {}),
           ...(keepOpIds.length ? { keepOpIds } : {}),
-          ...(downloadedArchiveYoung ? { archiveYoung: downloadedArchiveYoung } : {}),
-          ...(downloadedArchiveOld ? { archiveOld: downloadedArchiveOld } : {}),
+          // Store the repaired archives the file supplied, matching the loaded state (#12190).
+          ...(downloadedArchiveYoung ? { archiveYoung: dataToLoad.archiveYoung } : {}),
+          ...(downloadedArchiveOld ? { archiveOld: dataToLoad.archiveOld } : {}),
         });
         if (downloadedArchiveYoung || downloadedArchiveOld) {
           hooks?.afterArchiveReplacement?.();

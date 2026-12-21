@@ -267,6 +267,10 @@ export const syncNativeElapsedTimeForTask = async (
   deps: NativeElapsedSyncDeps,
   taskId: string,
   nativeTrackingData?: NativeTrackingData,
+  // Set where the task just stopped being the current one: if it is gone now,
+  // it was deleted (here or by a synced op), not lost, so there is nothing to
+  // credit and nothing to warn about.
+  { isTaskDeletionExpected = false }: { isTaskDeletionExpected?: boolean } = {},
 ): Promise<boolean> => {
   const nativeData = nativeTrackingData ?? deps.getNativeTrackingData();
   // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
@@ -289,6 +293,10 @@ export const syncNativeElapsedTimeForTask = async (
 
     // Get the task to find its current timeSpent
     const task = await deps.getTaskOnce(taskId);
+    if (!task && isTaskDeletionExpected) {
+      DroidLog.log('Task was deleted, nothing to sync', { taskId });
+      return false;
+    }
     if (!task) {
       DroidLog.err('Task not found for sync - data may be corrupted', { taskId });
       deps.showWarning('Time tracking sync failed - task not found');
@@ -406,7 +414,11 @@ export class AndroidForegroundTrackingEffects {
             // Also sync when focus mode just started (to capture time tracked before focus mode)
             const focusModeJustStarted = isFocusModeActive && !wasFocusModeActive;
             if (prevTask && (!wasFocusModeActive || focusModeJustStarted)) {
-              this._syncElapsedTimeForTask(prevTask.id);
+              // Deleting the tracked task also unsets it as current, so the task
+              // may be gone: a warning here would replace the delete's Undo snack.
+              this._syncElapsedTimeForTask(prevTask.id, undefined, {
+                isTaskDeletionExpected: true,
+              });
             }
 
             // Don't show tracking notification when focus mode is active
@@ -849,6 +861,7 @@ export class AndroidForegroundTrackingEffects {
   private _syncElapsedTimeForTask(
     taskId: string,
     nativeTrackingData?: NativeTrackingData,
+    opts?: { isTaskDeletionExpected?: boolean },
   ): Promise<boolean> {
     return syncNativeElapsedTimeForTask(
       {
@@ -867,6 +880,7 @@ export class AndroidForegroundTrackingEffects {
       },
       taskId,
       nativeTrackingData,
+      opts,
     );
   }
 }

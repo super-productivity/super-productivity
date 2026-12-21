@@ -102,8 +102,9 @@ export const createSyncFolder = async (
 ): Promise<void> => {
   const mkcolUrl = `${baseUrl}${folderName}`;
   console.log(`Creating WebDAV folder: ${mkcolUrl}`);
-  const sendMkcol = (): Promise<APIResponse> =>
-    request.fetch(mkcolUrl, {
+  let response: APIResponse;
+  try {
+    response = await request.fetch(mkcolUrl, {
       method: 'MKCOL',
       headers: {
         Authorization:
@@ -113,22 +114,11 @@ export const createSyncFolder = async (
           ).toString('base64'),
       },
     });
-  let response: APIResponse;
-  try {
-    response = await sendMkcol();
-  } catch (firstError) {
-    console.warn(`MKCOL transport error, retrying once: ${String(firstError)}`);
-    // Retry once on a transport error: a pooled keep-alive socket the server
-    // already closed fails with "socket hang up" (scheduled run 46035451588).
-    // Safe to repeat because an existing folder (405) counts as success.
-    try {
-      response = await sendMkcol();
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      throw new Error(
-        `Error creating WebDAV folder "${folderName}" at ${mkcolUrl}: ${message}`,
-      );
-    }
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    throw new Error(
+      `Error creating WebDAV folder "${folderName}" at ${mkcolUrl}: ${message}`,
+    );
   }
   if (!response.ok() && response.status() !== 405) {
     throw new Error(
