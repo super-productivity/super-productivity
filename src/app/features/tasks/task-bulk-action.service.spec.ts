@@ -239,6 +239,45 @@ describe('TaskBulkActionService', () => {
     });
   });
 
+  describe('markWontDo', () => {
+    it("finishes each undone task as won't do, subtasks first and the tracked task last", async () => {
+      currentTaskId.set('tracked');
+      select([
+        t('tracked'),
+        t('parent'),
+        t('sub', { parentId: 'parent' }),
+        t('done', { isDone: true }),
+      ]);
+
+      await service.markWontDo();
+
+      const calls = taskService.update.calls.allArgs();
+      expect(calls.map(([id]) => id)).toEqual(['sub', 'parent', 'tracked']);
+      calls.forEach(([, changes]) => {
+        expect(changes.isDone).toBeTrue();
+        expect(changes.doneOn).toEqual(jasmine.any(Number));
+        // a won't-do finish is a done task whose wontDoOn equals its doneOn
+        expect(changes.wontDoOn).toBe(changes.doneOn);
+      });
+      expect(taskService.setDone).not.toHaveBeenCalled();
+      expect(snackService.open).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          msg: 'F.TASK.MULTI_SELECT.S.WONT_DO.OTHER',
+          translateParams: { count: 3 },
+        }),
+      );
+    });
+
+    it('does nothing when everything is already done', async () => {
+      select([t('a', { isDone: true })]);
+      await service.markWontDo();
+      expect(taskService.update).not.toHaveBeenCalled();
+      expect(snackService.open).toHaveBeenCalledWith(
+        jasmine.objectContaining({ msg: T.F.TASK.MULTI_SELECT.S.NOTHING_TO_DO }),
+      );
+    });
+  });
+
   describe('toggleDone', () => {
     it('marks all undone when every task is done', async () => {
       select([t('a', { isDone: true }), t('b', { isDone: true })]);

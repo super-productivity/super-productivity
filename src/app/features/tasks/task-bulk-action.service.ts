@@ -1,5 +1,6 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { Store } from '@ngrx/store';
+import { getWontDoChanges } from './util/is-wont-do-task';
 import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
 import { first } from 'rxjs/operators';
@@ -153,6 +154,25 @@ export class TaskBulkActionService {
     );
     await this._playDoneSoundOnce();
     this._snack('DONE', tasks.length, {}, 'check');
+    this._finish(focusTargetId);
+  }
+
+  /** Finishes the undone tasks as "won't do", like the single-task menu entry. */
+  async markWontDo(): Promise<void> {
+    const tasks = orderForMarkDone(
+      this._resolveInVisualOrder().filter((t) => !t.isDone),
+      this._taskService.currentTaskId(),
+    );
+    if (!tasks.length) {
+      this._snackNothingToDo();
+      return;
+    }
+    const focusTargetId = this._getFocusTargetAfterRemoval();
+    const changes = getWontDoChanges(Date.now());
+    await this._runSuppressed(() =>
+      tasks.forEach((t) => this._taskService.update(t.id, changes)),
+    );
+    this._snack('WONT_DO', tasks.length, {}, 'block');
     this._finish(focusTargetId);
   }
 
