@@ -14,3 +14,9 @@
     box-shadow: none;
   }
 }
+
+:host.isEmptySubTaskDropTarget:not(.cdk-drag-placeholder) .inner-wrapper {
+  outline: 2px dashed var(--c-accent);
+  outline-offset: -2px;
+  border-radius: var(--task-border-radius);
+}
