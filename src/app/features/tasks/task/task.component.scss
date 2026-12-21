@@ -14,3 +14,38 @@
     box-shadow: none;
   }
 }
+
+:host.is-first-subtask-hovered {
+  // The strip may overlap the next row while remaining outside the layout.
+  z-index: var(--z-drag-over-msg);
+}
+
+.first-subtask-drop-target {
+  // Keep CDK's sorting rectangles stable when the strip appears.
+  position: absolute;
+  inset-inline-start: var(--s3);
+  inset-inline-end: var(--s);
+  top: 100%;
+  z-index: var(--z-drag-over-msg);
+  min-height: var(--s3);
+  display: flex;
+  align-items: center;
+  padding-inline: var(--s);
+  background: var(--surface-floating);
+  color: var(--c-primary);
+
+  @include mq(xs) {
+    inset-inline-start: var(--s5);
+  }
+
+  &:hover {
+    background: color-mix(in srgb, var(--c-primary) 12%, var(--surface-floating));
+    box-shadow: var(--whiteframe-shadow-3dp);
+  }
+
+  mat-icon {
+    width: var(--s2);
+    height: var(--s2);
+    font-size: var(--s2);
+  }
+}

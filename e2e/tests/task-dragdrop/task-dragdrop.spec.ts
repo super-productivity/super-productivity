@@ -1,6 +1,192 @@
 import { Locator } from '@playwright/test';
 import { test, expect } from '../../fixtures/test.fixture';
 import { WorkViewPage } from '../../pages/work-view.page';
+import { startTaskDrag } from '../../utils/task-multi-drag';
+import { seedInboxTasks } from '../../utils/view-helpers';
+
+test('nests a task and then reparents it using first-subtask targets', async ({
+  page,
+  workViewPage,
+}) => {
+  await workViewPage.waitForTaskList();
+  await workViewPage.addTask('First parent');
+  await workViewPage.addTask('Second parent');
+  await workViewPage.addTask('Dragged child');
+
+  const row = (title: string): Locator =>
+    page
+      .locator('task')
+      .filter({ has: page.locator('task-title', { hasText: title }) })
+      .first();
+  const targets = page.locator('[data-first-subtask-drop-target]');
+  const hoverParent = async (title: string): Promise<void> => {
+    const parent = row(title);
+    const target = parent.locator('[data-first-subtask-drop-target]');
+    await expect
+      .poll(async () => {
+        const bounds = await parent.locator('.first-line').first().boundingBox();
+        if (!bounds) return false;
+        const halfHeight = bounds.height / 2;
+        // Approach via the handle so a previously visible strip cannot obstruct it.
+        await page.mouse.move(bounds.x + 12, bounds.y + halfHeight);
+        return target.isVisible();
+      })
+      .toBe(true);
+    await expect(targets).toHaveCount(1);
+  };
+
+  const dropOnParent = async (title: string): Promise<void> => {
+    const parent = row(title);
+    const initialHeight = (await parent.boundingBox())!.height;
+    await hoverParent(title);
+    const target = parent.locator('[data-first-subtask-drop-target]');
+    const parentTitleBounds = (await parent
+      .locator('.first-line')
+      .first()
+      .boundingBox())!;
+    const targetBounds = (await target.boundingBox())!;
+    expect(targetBounds.height).toBeGreaterThanOrEqual(24);
+    expect(targetBounds.width).toBeGreaterThan(parentTitleBounds.width / 2);
+    expect(targetBounds.y).toBeGreaterThanOrEqual(
+      parentTitleBounds.y + parentTitleBounds.height,
+    );
+    expect((await parent.boundingBox())!.height).toBe(initialHeight);
+    await expect(target).toHaveCSS('outline-style', 'dashed');
+
+    // Moving from the row into its overlay keeps that same target visible.
+    await expect
+      .poll(async () => {
+        const bounds = await target.boundingBox();
+        if (!bounds) return false;
+        const halfHeight = bounds.height / 2;
+        const x = bounds.x + 12;
+        const y = bounds.y + halfHeight;
+        await page.mouse.move(x, y);
+        return target.evaluate(
+          (element, point) =>
+            element.contains(
+              document
+                .elementsFromPoint(point.x, point.y)
+                .find(
+                  (candidate) =>
+                    !candidate.closest('.cdk-drag-preview, .cdk-drag-placeholder'),
+                ) ?? null,
+            ),
+          { x, y },
+        );
+      })
+      .toBe(true);
+    await expect(targets).toHaveCount(1);
+    await page.mouse.up();
+    await expect(targets).toHaveCount(0);
+  };
+
+  await expect(targets).toHaveCount(0);
+  await startTaskDrag(page, row('Dragged child').locator('done-toggle').first());
+  await expect(targets).toHaveCount(0);
+  await hoverParent('Second parent');
+  await dropOnParent('First parent');
+  const originalChild = row('First parent')
+    .locator('.sub-tasks task')
+    .filter({ hasText: 'Dragged child' });
+  await expect(originalChild).toHaveCount(1);
+
+  await startTaskDrag(page, originalChild.locator('done-toggle').first());
+  await dropOnParent('Second parent');
+  await expect(originalChild).toHaveCount(0);
+  await expect(
+    row('Second parent').locator('.sub-tasks task').filter({ hasText: 'Dragged child' }),
+  ).toHaveCount(1);
+});
+
+test('short downward and upward drags reorder a row by one slot', async ({
+  page,
+  workViewPage,
+}) => {
+  await page.goto('/#/project/INBOX_PROJECT/tasks');
+  await workViewPage.waitForTaskList();
+  await seedInboxTasks(page, ['A', 'B', 'C', 'D', 'E', 'F']);
+
+  const rows = page.locator('.task-list-inner[data-list-id="PARENT"] > task');
+  await expect(rows).toHaveCount(6);
+  const titles = rows.locator('task-title');
+  const initialOrder = await titles.allTextContents();
+  const reordered = [
+    initialOrder[0],
+    initialOrder[1],
+    initialOrder[3],
+    initialOrder[2],
+    initialOrder[4],
+    initialOrder[5],
+  ];
+  const dragOneSlot = async (
+    source: Locator,
+    destinationRow: Locator,
+    destinationFraction: number,
+  ): Promise<void> => {
+    await source.scrollIntoViewIfNeeded();
+    const sourceBounds = (await source.boundingBox())!;
+    // Capture the destination before pickup to catch any drag-start layout shift.
+    const destination = (await destinationRow.boundingBox())!;
+    const sourceHalfWidth = sourceBounds.width / 2;
+    const destinationOffset = destination.height * destinationFraction;
+
+    await startTaskDrag(page, source);
+    await page.mouse.move(
+      sourceBounds.x + sourceHalfWidth,
+      destination.y + destinationOffset,
+      { steps: 10 },
+    );
+    await page.mouse.up();
+  };
+
+  await dragOneSlot(rows.nth(2).locator('done-toggle'), rows.nth(3), 0.75);
+  await expect(titles).toHaveText(reordered);
+
+  // The main row also has sorting space on either side of its midpoint.
+  await dragOneSlot(rows.nth(3).locator('.first-line'), rows.nth(2), 0.35);
+  await expect(titles).toHaveText(initialOrder);
+  await dragOneSlot(rows.nth(2).locator('.first-line'), rows.nth(3), 0.65);
+  await expect(titles).toHaveText(reordered);
+});
+
+test('first-subtask targets leave sorting usable in a 500-task list', async ({
+  page,
+  workViewPage,
+}) => {
+  await page.goto('/#/project/INBOX_PROJECT/tasks');
+  await workViewPage.waitForTaskList();
+  await seedInboxTasks(
+    page,
+    Array.from({ length: 500 }, (_, i) => 'Large list ' + i),
+  );
+
+  const rows = page.locator('.task-list-inner[data-list-id="PARENT"] > task');
+  const targets = page.locator('[data-first-subtask-drop-target]');
+  await expect(rows).toHaveCount(500);
+  await expect(targets).toHaveCount(0);
+  const first = await rows.nth(0).locator('task-title').innerText();
+  const second = await rows.nth(1).locator('task-title').innerText();
+  const firstTitle = page.locator('task-title').getByText(first, { exact: true });
+  const firstRow = rows.filter({ has: firstTitle });
+  const bounds = (await firstRow.boundingBox())!;
+
+  await startTaskDrag(page, rows.nth(1).locator('done-toggle'));
+  const hoverY = bounds.height * 0.75;
+  await page.mouse.move(bounds.x + 12, bounds.y + hoverY);
+  await expect(firstRow.locator('[data-first-subtask-drop-target]')).toBeVisible();
+  await expect(targets).toHaveCount(1);
+  expect((await firstRow.boundingBox())!.height).toBe(bounds.height);
+  const halfWidth = bounds.width / 2;
+  await page.mouse.move(bounds.x + halfWidth, bounds.y + 2, { steps: 15 });
+  expect(await targets.count()).toBeLessThanOrEqual(1);
+  await page.mouse.up();
+
+  await expect(rows.nth(0).locator('task-title')).toHaveText(second);
+  await expect(rows).toHaveCount(500);
+  await expect(targets).toHaveCount(0);
+  expect((await firstRow.boundingBox())!.height).toBe(bounds.height);
+});
 
 test.describe('Drag Task to change project and labels', () => {
   let workViewPage: WorkViewPage;
