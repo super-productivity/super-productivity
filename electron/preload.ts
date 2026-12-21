@@ -187,7 +187,7 @@ const ea: ElectronAPI = {
 
   openPath: (path: string) => _send('OPEN_PATH', path),
   openExternalUrl: (url: string) => _send('OPEN_EXTERNAL', url),
-  saveFileDialog: (filename: string, data: string) =>
+  saveFileDialog: (filename: string, data: string | Uint8Array) =>
     _invoke('SAVE_FILE_DIALOG', { filename, data }) as Promise<{
       success: boolean;
       path?: string;

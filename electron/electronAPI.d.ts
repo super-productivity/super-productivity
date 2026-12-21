@@ -144,7 +144,7 @@ export interface ElectronAPI {
 
   saveFileDialog(
     filename: string,
-    data: string,
+    data: string | Uint8Array,
   ): Promise<{ success: boolean; path?: string }>;
 
   shareNative(payload: {

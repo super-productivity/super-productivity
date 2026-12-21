@@ -68,7 +68,6 @@ const PLUGIN_API_MEMBERS: Record<keyof PluginAPIInterface, true> = {
   deleteSecret: true,
   request: true,
   downloadFile: true,
-  saveFileToDevice: true,
   executeNodeScript: true,
   dispatchAction: true,
   isWindowFocused: true,
