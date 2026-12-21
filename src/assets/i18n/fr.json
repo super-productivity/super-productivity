@@ -3613,7 +3613,6 @@
   },
   "WW": {
     "ADD_MORE": "Ajouter plus",
-    "ADD_SCHEDULED_FOR_TOMORROW": "Ajouter des tâches prévues pour demain ({{nr}})",
     "ADD_SECTION_TITLE": "Ajouter une section",
     "SECTION_OPTIONS": "Options de la section",
     "DONE_TASKS": "Tâches terminées",

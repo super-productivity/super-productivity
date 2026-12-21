@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { waitForMenuSettled } from '../../utils/waits';
 
 test('group header "+" adds a task into that group, expanding it first', async ({
   page,
@@ -19,7 +20,10 @@ test('group header "+" adds a task into that group, expanding it first', async (
   await page.goto('/#/tag/TODAY/tasks');
   await workViewPage.waitForTaskList();
   await page.locator('.task-filter-btn').click();
+  await waitForMenuSettled(page);
   await page.locator('.mat-mdc-menu-item', { hasText: 'Group By' }).click();
+  await expect(page.locator('.mat-mdc-menu-panel')).toHaveCount(2);
+  await waitForMenuSettled(page);
   await page.locator('.mat-mdc-menu-item', { hasText: 'Project' }).last().click();
   await page.keyboard.press('Escape');
 

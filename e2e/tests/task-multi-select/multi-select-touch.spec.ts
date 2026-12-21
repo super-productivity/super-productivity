@@ -127,6 +127,7 @@ test.describe('Task multi-select (touch)', () => {
     await bar.getByRole('button', { name: 'Actions' }).tap();
     await waitForMenuSettled(page);
     await page.locator('.mat-mdc-menu-content button', { hasText: 'Toggle tags' }).tap();
+    await expect(panels).toHaveCount(2);
     await waitForMenuSettled(page);
     const tagButton = (title: string): Locator =>
       page.locator('.mat-mdc-menu-content button', { hasText: title });
@@ -200,6 +201,7 @@ test.describe('Task multi-select (touch)', () => {
     await bar.getByRole('button', { name: 'Actions' }).tap();
     await waitForMenuSettled(page);
     await page.locator('.mat-mdc-menu-content button', { hasText: 'Toggle tags' }).tap();
+    await expect(panels).toHaveCount(2);
     await waitForMenuSettled(page);
 
     // The tag is removed from both tasks, so they leave the view, the selection

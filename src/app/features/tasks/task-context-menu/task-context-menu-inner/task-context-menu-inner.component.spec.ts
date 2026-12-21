@@ -1232,6 +1232,21 @@ describe('TaskContextMenuInnerComponent', () => {
     }));
   });
 
+  // A page is transformed while it animates in, and then holds the menu's
+  // `position: fixed` trigger: the menu opened off by the side nav's width.
+  it('opens next to the pointer inside a transformed ancestor', () => {
+    const hostEl = fixture.nativeElement as HTMLElement;
+    hostEl.style.cssText =
+      'position: fixed; left: 60px; top: 30px; transform: translateY(8px)';
+    fixture.detectChanges();
+
+    component.open(new MouseEvent('contextmenu', { clientX: 100, clientY: 200 }));
+    fixture.detectChanges();
+
+    const { x, y } = hostEl.querySelector(':scope > div')!.getBoundingClientRect();
+    expect({ x, y }).toEqual({ x: 110, y: 152 });
+  });
+
   describe('getElementById for task ID lookup', () => {
     it('registers its close callback when opened and clears it when closed', () => {
       const closeMenu = jasmine.createSpy('closeMenu');

@@ -331,6 +331,28 @@ describe('TaskService', () => {
       expect(clearOneSpy).toHaveBeenCalledWith('subtask-1');
     });
 
+    // The payload also feeds "Recently deleted" and the calendar effects, so a
+    // row listing only some subtasks must not shorten it.
+    it('should dispatch all stored subtasks when the row lists only some', () => {
+      const doneSub = createMockTask('done-sub', { parentId: 'parent', isDone: true });
+      const openSub = createMockTask('open-sub', { parentId: 'parent' });
+      const parent = createMockTask('parent', { subTaskIds: ['done-sub', 'open-sub'] });
+      store.overrideSelector(selectTaskEntities, {
+        parent,
+        ['done-sub']: doneSub,
+        ['open-sub']: openSub,
+      });
+      store.refreshState();
+
+      service.remove(createMockTaskWithSubTasks(parent, [doneSub]));
+
+      expect(store.dispatch).toHaveBeenCalledWith(
+        TaskSharedActions.deleteTask({
+          task: { ...parent, subTasks: [doneSub, openSub] },
+        }),
+      );
+    });
+
     // Regression: deleting a sub-task via keyboard shortcut (Backspace) passes the
     // raw Task entity, which has no `subTasks` array — remove() must not throw. #9280
     it('should still dispatch when removing a sub-task without a subTasks array', () => {

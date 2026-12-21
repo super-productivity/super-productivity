@@ -29,8 +29,9 @@ test.describe('Recurring Task - preserve past dueDay (#7344)', () => {
     const taskTitle = `${testPrefix}-Preserve7344`;
 
     // 1. Boot on April 1, 2026 and create a task — it gets dueDay = 2026-04-01.
+    await page.goto('about:blank');
     await page.clock.setFixedTime(new Date('2026-04-01T10:00:00'));
-    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
     await workViewPage.waitForTaskList();
 
     await workViewPage.addTask(taskTitle);

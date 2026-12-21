@@ -1279,7 +1279,7 @@ The `lwwUpdateMetaReducer` handles LWW Update actions (created when the local si
 | **Singleton**   | GLOBAL_CONFIG, TIME_TRACKING, MENU_TREE, WORK_CONTEXT | Entire feature state replaced with the winning data                             |
 | **Unsupported** | Map, array, virtual patterns                          | Logged as warning; not supported for LWW                                        |
 
-For **adapter entities**, the meta-reducer also syncs relationships (e.g., `project.taskIds` when `projectId` changes, `tag.taskIds` when `tagIds` changes, `TODAY_TAG.taskIds` when `dueDay` changes, `parent.subTaskIds` when `parentId` changes).
+For **adapter entities**, the meta-reducer also syncs relationships (e.g., `project.taskIds` when `projectId` changes, `tag.taskIds` when `tagIds` changes, `TODAY_TAG.taskIds` when `dueDay` changes, `parent.subTaskIds` when `parentId` changes) and updates a parent's time and estimate totals when a subtask row writes their inputs (#12609).
 
 **Key file:** `src/app/root-store/meta/task-shared-meta-reducers/lww-update.meta-reducer.ts`
 
