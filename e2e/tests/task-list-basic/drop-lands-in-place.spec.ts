@@ -6,7 +6,12 @@ import { selectDragTasks, startTaskDrag } from '../../utils/task-multi-drag';
 type Frame = { isDragging: boolean; tops: Record<string, number> };
 
 // Samples every frame, so a row that is drawn in a wrong place for even one
-// frame after the drop shows up; a final-state assertion can't see that.
+// frame after the drop shows up; a final-state assertion can't see that. A
+// sample is read in a ResizeObserver callback: those run after every
+// requestAnimationFrame callback (where zoneless change detection renders) and
+// after layout, right before the frame is painted. A sample read in a
+// requestAnimationFrame callback can run before that render and report a jump
+// that is never painted.
 const recordFrames = (page: Page): Promise<void> =>
   page.evaluate(() => {
     const w = window as unknown as { __dropFrames: Frame[] };
@@ -21,9 +26,24 @@ const recordFrames = (page: Page): Promise<void> =>
       });
       const isDragging = !!document.querySelector('.cdk-drag-preview');
       w.__dropFrames.push({ isDragging, tops });
-      if (w.__dropFrames.length < 90) requestAnimationFrame(sample);
     };
-    requestAnimationFrame(sample);
+    // Resized every frame, so the observer reports once per frame.
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;top:0;left:0;height:1px;pointer-events:none';
+    document.body.append(probe);
+    const observer = new ResizeObserver(() => {
+      sample();
+      if (w.__dropFrames.length >= 90) {
+        observer.disconnect();
+        probe.remove();
+      }
+    });
+    const resize = (): void => {
+      probe.style.width = probe.style.width === '1px' ? '2px' : '1px';
+      if (w.__dropFrames.length < 90) requestAnimationFrame(resize);
+    };
+    resize();
+    observer.observe(probe);
   });
 
 /**
@@ -72,9 +92,9 @@ const expectLandsInPlace = ([shown, ...after]: Frame[], dragged: string): void =
   }
 };
 
-// Zoneless change detection used to render a drop one frame late: that frame
-// showed the row back in its old place, and the rows below then slid back from
-// their drag offset.
+// A drop must show the new order from its first painted frame: no frame with
+// the row back in its old place, and no rows sliding back from their drag
+// offset.
 test.describe('Dropping a task', () => {
   test('draws every row in its new place from the first frame', async ({
     page,
