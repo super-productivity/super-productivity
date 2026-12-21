@@ -91,7 +91,18 @@ describe('liveMarkdown interactions', () => {
 
   //test for tooltip on links while focused
   it('shows a platform-specific tooltip on links while focused', () => {
-    mount('[docs](https://example.com)');
+    const linkHint = `${IS_MAC ? 'Cmd' : 'Ctrl'}+click to open link`;
+
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    view = new EditorView({
+      parent: host,
+      state: EditorState.create({
+        doc: '[docs](https://example.com)',
+        extensions: [liveMarkdown({ linkHint })],
+      }),
+    });
+
     const initialLink = view.contentDOM.querySelector('.cm-md-link');
     expect(initialLink?.getAttribute('title')).toBeNull();
 
@@ -101,9 +112,8 @@ describe('liveMarkdown interactions', () => {
     });
 
     expect(view.hasFocus).toBeTrue();
+
     const focusedLink = view.contentDOM.querySelector('.cm-md-link');
-    expect(focusedLink?.getAttribute('title')).toBe(
-      `${IS_MAC ? 'Cmd' : 'Ctrl'}+click to open link`,
-    );
+    expect(focusedLink?.getAttribute('title')).toBe(linkHint);
   });
 });

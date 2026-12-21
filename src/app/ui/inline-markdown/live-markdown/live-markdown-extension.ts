@@ -198,6 +198,10 @@ const linkOpen = (): Extension => {
  * Returning null leaves the image unrendered.
  */
 export type ResolveImageSrc = (src: string) => Promise<string | null>;
+export type LiveMarkdownOptions = {
+  resolveImageSrc?: ResolveImageSrc;
+  linkHint?: string;
+};
 
 /**
  * Renders `![alt](src)` inline. Only reached for a src that passed
@@ -285,7 +289,7 @@ const lineFor = (cls: string): Decoration => {
 
 const buildDecorations = (
   view: EditorView,
-  resolveImageSrc: ResolveImageSrc | undefined,
+  options: LiveMarkdownOptions,
 ): DecorationSet => {
   const { doc } = view.state;
   const revealedLines = revealedLinesFor(doc, view.state.selection.ranges, view.hasFocus);
@@ -311,7 +315,7 @@ const buildDecorations = (
               image.alt,
               image.width,
               image.height,
-              resolveImageSrc,
+              options.resolveImageSrc,
             ),
           }).range(from, to),
         ];
@@ -327,9 +331,7 @@ const buildDecorations = (
               ? lineFor(cls!)
               : markFor(
                   cls!,
-                  cls === LINK_CLASS && view.hasFocus
-                    ? `${IS_MAC ? 'Cmd' : 'Ctrl'}+click to open link`
-                    : undefined,
+                  cls === LINK_CLASS && view.hasFocus ? options.linkHint : undefined,
                 );
       return [dec.range(from, to)];
     }),
@@ -343,13 +345,13 @@ const buildDecorations = (
  * itself is never rewritten — every decoration is view-only, so the text that
  * round-trips to `task.notes` is byte-for-byte what the user typed.
  */
-const liveMarkdownPlugin = (resolveImageSrc: ResolveImageSrc | undefined): Extension =>
+const liveMarkdownPlugin = (options: LiveMarkdownOptions): Extension =>
   ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
 
       constructor(view: EditorView) {
-        this.decorations = buildDecorations(view, resolveImageSrc);
+        this.decorations = buildDecorations(view, options);
       }
 
       update(update: ViewUpdate): void {
@@ -365,16 +367,16 @@ const liveMarkdownPlugin = (resolveImageSrc: ResolveImageSrc | undefined): Exten
           update.focusChanged ||
           syntaxTree(update.startState) !== syntaxTree(update.state)
         ) {
-          this.decorations = buildDecorations(update.view, resolveImageSrc);
+          this.decorations = buildDecorations(update.view, options);
         }
       }
     },
     { decorations: (plugin) => plugin.decorations },
   );
 
-export const liveMarkdown = (resolveImageSrc?: ResolveImageSrc): Extension => [
+export const liveMarkdown = (options: LiveMarkdownOptions = {}): Extension => [
   markdownLanguage,
-  liveMarkdownPlugin(resolveImageSrc),
+  liveMarkdownPlugin(options),
   taskCheckboxToggle,
   linkOpen(),
 ];

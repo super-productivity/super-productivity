@@ -25,6 +25,9 @@ import {
   TextTransform,
 } from './live-markdown-commands';
 import { DateService } from '../../../core/date/date.service';
+import { TranslateService } from '@ngx-translate/core';
+import { T } from '../../../t.const';
+import { MOD } from '../../dialog-fullscreen-markdown/markdown-shortcuts.const';
 
 /**
  * Obsidian-style markdown editor: the document stays raw markdown while the
@@ -44,6 +47,7 @@ import { DateService } from '../../../core/date/date.service';
 })
 export class LiveMarkdownEditorComponent {
   private readonly _dateService = inject(DateService);
+  private readonly _translateService = inject(TranslateService);
 
   readonly model = input<string>('');
   readonly placeholderTxt = input<string>('');
@@ -176,7 +180,12 @@ export class LiveMarkdownEditorComponent {
           history(),
           EditorView.lineWrapping,
           cmPlaceholder(this.placeholderTxt()),
-          liveMarkdown(this.resolveImageSrc()),
+          liveMarkdown({
+            resolveImageSrc: this.resolveImageSrc(),
+            linkHint: this._translateService.instant(T.F.NOTE.LINK_HINT, {
+              mod: MOD,
+            }),
+          }),
           liveMarkdownTheme,
           EditorView.contentAttributes.of(this._contentAttributes()),
           // Ours first: the markdown bindings must win over the defaults for
