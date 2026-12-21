@@ -660,7 +660,11 @@ holds the rules; `ConflictLocalWinOpsService._tryCreateFieldPatch` builds the op
   (`orderIncomingPrefix`). A planner op counts as an op of its task there:
   otherwise a plan was applied after the same device's later clear or
   appointment when that one won a conflict, and the old day came back
-  (#12634). A winner beside a local win of its entity keeps its place after the
+  (#12634). A subtask that is deleted, moved or converted counts as a write of
+  the parent it leaves: otherwise the delete of a parent's last subtask was
+  applied before the ops that emptied the parent, and its time was lost
+  (#12666). A winner also stays behind the earlier winners it dominates. A
+  winner beside a local win that declares its entity keeps its place after the
   local win, which it must override on replay.
 - **A winner that also tracks time:** a remote `syncTimeSpent` refuses the
   patch only where it reaches the conflict. Beside a readable local side it is

@@ -780,6 +780,84 @@ describe('orderIncomingPrefix', () => {
     expect(ids(remoteWinsInServerOrder([otherPlan], [cleared]))).toEqual(['cleared']);
   });
 
+  // Each op declares only its subtask but also writes the parent (#12666).
+  it('puts a subtask delete after what the same device took from the parent before', () => {
+    const withPayload = (
+      op: Operation,
+      actionType: ActionType,
+      actionPayload: Record<string, unknown>,
+    ): Operation => ({
+      ...op,
+      actionType,
+      payload: { actionPayload, entityChanges: [] },
+    });
+    const deleteOp = (op: Operation, parentId: string): Operation =>
+      withPayload(op, ActionType.TASK_SHARED_DELETE, {
+        task: { id: op.entityId, parentId },
+      });
+    const last = deleteOp(taskOp('last', { B: 2 }, 'sub-1'), 'parent');
+    const earlier = taskOp('earlier', { B: 1 }, 'sub-2');
+
+    for (const fromSameParent of [
+      deleteOp(earlier, 'parent'),
+      withPayload(earlier, ActionType.TASK_SHARED_CONVERT_TO_MAIN, {
+        task: { id: 'sub-2', parentId: 'parent' },
+      }),
+      withPayload(earlier, ActionType.TASK_MOVE_SUB, {
+        taskId: 'sub-2',
+        srcTaskId: 'parent',
+        targetTaskId: 'other',
+        afterTaskId: null,
+      }),
+    ]) {
+      expect(ids(remoteWinsInServerOrder([fromSameParent], [last])))
+        .withContext(fromSameParent.actionType)
+        .toEqual(['earlier', 'last']);
+    }
+    expect(ids(remoteWinsInServerOrder([deleteOp(earlier, 'other')], [last]))).toEqual([
+      'last',
+    ]);
+  });
+
+  it('stays total on a malformed payload', () => {
+    const first = taskOp('first', { B: 1 });
+    for (const actionType of [ActionType.TASK_SHARED_DELETE, ActionType.TASK_MOVE_SUB]) {
+      for (const payload of [null, undefined, { actionPayload: null }]) {
+        const winner = { ...taskOp('winner', { B: 2 }), actionType, payload };
+        expect(ids(remoteWinsInServerOrder([first], [winner]))).toEqual([
+          'first',
+          'winner',
+        ]);
+      }
+    }
+  });
+
+  // Only the delete writes the parent, so only it is moved by the parent's op.
+  it('keeps a recreated subtask after its delete when the delete is moved', () => {
+    const parentEdit = taskOp('parent-edit', { B: 1 }, 'parent');
+    const deleted: Operation = {
+      ...taskOp('deleted', { B: 2 }, 'sub-1'),
+      actionType: ActionType.TASK_SHARED_DELETE,
+      payload: {
+        actionPayload: { task: { id: 'sub-1', parentId: 'parent' } },
+        entityChanges: [],
+      },
+    };
+    const recreated = taskOp('recreated', { B: 2, C: 1 }, 'sub-1');
+
+    expect(ids(remoteWinsInServerOrder([parentEdit], [deleted, recreated]))).toEqual([
+      'parent-edit',
+      'deleted',
+      'recreated',
+    ]);
+
+    // Here the parent's edit came after the delete, which goes first of all.
+    const laterEdit = taskOp('later-edit', { B: 3 }, 'parent');
+    const { ordered, moved } = orderIncomingPrefix([laterEdit], [deleted, recreated], 1);
+    expect(ids(ordered)).toEqual(['deleted', 'recreated', 'later-edit']);
+    expect([...moved]).toEqual([deleted, recreated]);
+  });
+
   it('keeps winners in place that dominate no incoming op', () => {
     const concurrent = taskOp('concurrent', { A: 1 });
     const otherTask = taskOp('other-task', { B: 1 }, 'task-2');
