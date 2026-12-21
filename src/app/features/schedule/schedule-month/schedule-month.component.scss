@@ -1,5 +1,9 @@
 @use 'angular-material-css-vars' as mat-css-vars;
+@use '@angular/cdk' as cdk;
 @use '../../../../styles/_globals.scss' as *;
+@use '../schedule-deadline' as schedule-deadline;
+
+@include cdk.a11y-visually-hidden();
 
 .month-grid-container {
   display: grid;
@@ -66,40 +70,8 @@
   max-width: 100%;
   overflow: hidden;
 
-  :host[style*='--nr-of-weeks: 3'] & {
-    min-height: 120px;
-  }
-
-  :host[style*='--nr-of-weeks: 4'] & {
-    min-height: 100px;
-  }
-
-  :host[style*='--nr-of-weeks: 5'] & {
-    min-height: 85px;
-  }
-
-  :host[style*='--nr-of-weeks: 6'] & {
-    min-height: 70px;
-  }
-
   @include mq(xs, max) {
     min-height: 50px;
-
-    :host[style*='--nr-of-weeks: 3'] & {
-      min-height: 80px;
-    }
-
-    :host[style*='--nr-of-weeks: 4'] & {
-      min-height: 65px;
-    }
-
-    :host[style*='--nr-of-weeks: 5'] & {
-      min-height: 55px;
-    }
-
-    :host[style*='--nr-of-weeks: 6'] & {
-      min-height: 50px;
-    }
   }
 
   &.other-month {
@@ -158,6 +130,18 @@
   }
 }
 
+.deadline-badge {
+  @include schedule-deadline.badge(var(--bg));
+}
+
+.deadline-badge .deadline-icon {
+  @include schedule-deadline.badge-icon;
+}
+
+.deadline-count {
+  @include schedule-deadline.badge-count(var(--bg));
+}
+
 .month-day-events {
   flex: 1;
   padding: var(--s-half);
@@ -170,40 +154,6 @@
   @include mq(xs, max) {
     padding: var(--s-quarter);
     max-height: calc(100% - 25px);
-  }
-
-  :host[style*='--nr-of-weeks: 3'] & .month-event:nth-child(n + 8) {
-    display: none;
-  }
-
-  :host[style*='--nr-of-weeks: 4'] & .month-event:nth-child(n + 6) {
-    display: none;
-  }
-
-  :host[style*='--nr-of-weeks: 5'] & .month-event:nth-child(n + 4) {
-    display: none;
-  }
-
-  :host[style*='--nr-of-weeks: 6'] & .month-event:nth-child(n + 3) {
-    display: none;
-  }
-
-  @include mq(xs, max) {
-    :host[style*='--nr-of-weeks: 3'] & .month-event:nth-child(n + 4) {
-      display: none;
-    }
-
-    :host[style*='--nr-of-weeks: 4'] & .month-event:nth-child(n + 3) {
-      display: none;
-    }
-
-    :host[style*='--nr-of-weeks: 5'] & .month-event:nth-child(n + 2) {
-      display: none;
-    }
-
-    :host[style*='--nr-of-weeks: 6'] & .month-event:nth-child(n + 2) {
-      display: none;
-    }
   }
 
   .month-event:nth-child(n + 4) {
@@ -219,18 +169,10 @@
       }
     }
   }
+}
 
-  &::after {
-    content: attr(data-more-events);
-    display: none;
-    font-size: 10px;
-    color: rgba(0, 0, 0, 0.54);
-    padding: var(--s-quarter);
-
-    @include darkTheme() {
-      color: rgba(255, 255, 255, 0.54);
-    }
-  }
+.month-more-events {
+  display: none;
 }
 
 .month-event {
@@ -251,12 +193,14 @@
       padding: 1px var(--s-quarter);
     }
 
-    // Hover effect
-    &:hover {
-      opacity: 0.8;
-      transform: scale(1.02);
-      transition: var(--transition-standard);
-    }
+    // Hover comes from schedule-event (deeper fill). A scale blurred the
+    // 11px text and a fade lowered its contrast.
+  }
+
+  // The start time and fill already mark a calendar event; the icon only
+  // took title width from a narrow chip.
+  ::ng-deep schedule-event.CalendarEvent .ico-wrapper {
+    display: none;
   }
 }
 
@@ -270,11 +214,26 @@
     min-height: 60px;
   }
 
-  .month-day-events .month-event:nth-child(n + 3) {
-    display: none;
+  .month-day-events {
+    overflow-y: hidden;
+
+    .month-event:nth-child(n + 2) {
+      display: none;
+    }
   }
 
-  ::ng-deep schedule-event .ico-wrapper {
+  .month-more-events {
+    display: block;
+    padding: 0 var(--s-quarter);
+    color: var(--text-color-muted);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    white-space: nowrap;
+  }
+
+  // A phone column is ~50px wide: the title gets all of it.
+  :host ::ng-deep schedule-event .ico-wrapper,
+  :host ::ng-deep schedule-event .event-time {
     display: none;
   }
 }

@@ -190,6 +190,59 @@ describe('CalDAV Calendar Plugin', () => {
       expect(result.start_dateTime).toBe('2026-03-20T10:00:00.000Z');
       expect(result.duration_ms).toBe(2 * 60 * 60 * 1000 + 30 * 60 * 1000);
     });
+
+    // Regression for #8564: the "+ add to schedule" flow passes the
+    // PluginSearchResult shape (epoch-ms `start`/`duration`, `isAllDay` flag),
+    // not the iCal-string shape getById returns. This used to throw
+    // `n.slice is not a function` inside parseIcalDateTime.
+    it('should handle numeric (PluginSearchResult) timed event without throwing', () => {
+      const startMs = Date.UTC(2026, 2, 20, 12, 0, 0);
+      const issue = {
+        id: 'e1',
+        title: 'Meeting',
+        body: 'notes',
+        start: startMs,
+        dueWithTime: startMs,
+        duration: 30 * 60 * 1000,
+        isAllDay: false,
+      };
+
+      const result = definition.extractSyncValues!(issue as any);
+
+      expect(result.start_dateTime).toBe('2026-03-20T12:00:00.000Z');
+      expect(result.start_date).toBeUndefined();
+      expect(result.duration_ms).toBe(30 * 60 * 1000);
+      expect(result.summary).toBe('Meeting');
+    });
+
+    it('should handle numeric (PluginSearchResult) all-day event', () => {
+      // All-day occurrences are stamped at local midnight.
+      const startMs = new Date(2026, 2, 20, 0, 0, 0).getTime();
+      const issue = {
+        id: 'e1',
+        title: 'Holiday',
+        body: '',
+        start: startMs,
+        duration: 0,
+        isAllDay: true,
+      };
+
+      const result = definition.extractSyncValues!(issue as any);
+
+      expect(result.start_date).toBe('2026-03-20');
+      expect(result.start_dateTime).toBeUndefined();
+      expect(result.duration_ms).toBe(0);
+    });
+
+    it('should not throw or seed a corrupt baseline on a non-finite numeric start', () => {
+      const issue = { id: 'e1', title: 'Broken', body: '', start: NaN, isAllDay: false };
+
+      const result = definition.extractSyncValues!(issue as any);
+
+      expect(result.start_dateTime).toBeUndefined();
+      expect(result.start_date).toBeUndefined();
+      expect(result.duration_ms).toBe(0);
+    });
   });
 
   describe('updateIssue', () => {
@@ -433,6 +486,88 @@ describe('CalDAV Calendar Plugin', () => {
     });
   });
 
+  describe('iCloud partition event URLs', () => {
+    const config = {
+      serverUrl: 'https://caldav.icloud.com/',
+    };
+    const calendarHref = 'https://p148-caldav.icloud.com/123456/calendars/work/';
+    const eventHref = '/123456/calendars/work/event.ics';
+    const issueId = `${calendarHref}::${eventHref}`;
+    const eventUrl = `https://p148-caldav.icloud.com${eventHref}`;
+    const ical = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:event',
+      'DTSTART:20260320T100000Z',
+      'DTEND:20260320T110000Z',
+      'SUMMARY:Partition event',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    const makeHttp = () => ({
+      get: vi.fn().mockResolvedValue(ical),
+      put: vi.fn(),
+      delete: vi.fn(),
+    });
+
+    it('gets the event from its partition host', async () => {
+      const http = makeHttp();
+
+      await definition.getById!(issueId, config as any, http as any);
+
+      expect(http.get).toHaveBeenCalledWith(eventUrl, { responseType: 'text' });
+    });
+
+    it('preserves escaped backslashes and decodes text escapes in event fields', async () => {
+      const http = makeHttp();
+      http.get.mockResolvedValue(
+        [
+          'BEGIN:VEVENT',
+          String.raw`SUMMARY:C:\\new\\notes`,
+          String.raw`DESCRIPTION:C:\\Next\\,\\;\nline\Nend\,\;`,
+          'END:VEVENT',
+        ].join('\r\n'),
+      );
+
+      const event = await definition.getById!(issueId, config as any, http as any);
+
+      expect(event.title).toBe(String.raw`C:\new\notes`);
+      expect(event.body).toBe(String.raw`C:\Next\,\;` + '\nline\nend,;');
+    });
+
+    it('links to the event on its partition host', () => {
+      expect(definition.getIssueLink!(issueId, config as any)).toBe(eventUrl);
+    });
+
+    it('updates the event on its partition host', async () => {
+      const http = makeHttp();
+
+      await definition.updateIssue!(
+        issueId,
+        { summary: 'Updated' },
+        config as any,
+        http as any,
+      );
+
+      expect(http.get).toHaveBeenCalledWith(eventUrl, { responseType: 'text' });
+      expect(http.put).toHaveBeenCalledWith(
+        eventUrl,
+        expect.any(String),
+        expect.any(Object),
+      );
+    });
+
+    it('deletes the event from its partition host', async () => {
+      const http = makeHttp();
+
+      await definition.deleteIssue!(issueId, config as any, http as any);
+
+      expect(http.delete).toHaveBeenCalledWith(eventUrl, { responseType: 'text' });
+    });
+  });
+
   describe('getHeaders', () => {
     it('should return Basic auth header', async () => {
       const headers = await definition.getHeaders({
@@ -511,6 +646,196 @@ END:VCALENDAR</cal:calendar-data>
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('skips time-block events Super Productivity wrote itself (#9830)', async () => {
+      // When the time-block calendar is also a read calendar, the REPORT returns
+      // the mirror of each scheduled task; it must not show up as a second entry.
+      const withOwnTimeBlock = NEXTCLOUD_REPORT_RESPONSE.replace(
+        '</d:multistatus>',
+        `  <d:response>
+    <d:href>/remote.php/dav/calendars/admin/personal/sp-task1%40super-productivity.ics</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:getetag>"def456"</d:getetag>
+        <cal:calendar-data>BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:sp-task1@super-productivity
+DTSTART:20260320T120000Z
+DTEND:20260320T130000Z
+SUMMARY:Scheduled task
+END:VEVENT
+END:VCALENDAR</cal:calendar-data>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+</d:multistatus>`,
+      );
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-03-15T00:00:00Z'));
+      try {
+        const mockHttp = { request: vi.fn().mockResolvedValue(withOwnTimeBlock) };
+        const cfg = {
+          serverUrl: 'https://example.com/dav',
+          readCalendarIds: ['/remote.php/dav/calendars/admin/personal/'],
+        } as any;
+
+        const events = await definition.getNewIssuesForBacklog!(cfg, mockHttp as any);
+        expect(events.map((e) => e.title)).toEqual(['Test Meeting']);
+
+        const found = await definition.searchIssues('task', cfg, mockHttp as any);
+        expect(found).toEqual([]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('returns successful calendar events when another selected calendar fails', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-03-15T00:00:00Z'));
+      const pluginLog = (globalThis as any).PluginAPI.log;
+      pluginLog.warn.mockClear();
+      try {
+        const mockHttp = {
+          get: vi.fn(),
+          post: vi.fn(),
+          put: vi.fn(),
+          patch: vi.fn(),
+          delete: vi.fn(),
+          request: vi.fn(async (_method: string, url: string) => {
+            if (url.endsWith('/broken/')) {
+              throw Object.assign(new Error('Forbidden'), { status: 403 });
+            }
+            return NEXTCLOUD_REPORT_RESPONSE;
+          }),
+        };
+
+        const events = await definition.getNewIssuesForBacklog!(
+          {
+            serverUrl: 'https://example.com/dav',
+            username: 'admin',
+            password: 'pass',
+            readCalendarIds: [
+              '/remote.php/dav/calendars/admin/personal/',
+              '/remote.php/dav/calendars/admin/broken/',
+            ],
+          } as any,
+          mockHttp as any,
+        );
+
+        expect(events).toHaveLength(1);
+        expect(events[0].title).toBe('Test Meeting');
+        expect(pluginLog.warn).toHaveBeenCalledWith(
+          '[CalDAV] Failed to query calendar 2/2 (HTTP 403)',
+        );
+        expect(pluginLog.warn).not.toHaveBeenCalledWith(
+          expect.stringContaining('/remote.php/dav/calendars/admin/broken/'),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('rejects partial results for ambiguous failures so the host keeps its cache', async () => {
+      const failure = Object.assign(new Error('Bad gateway'), { status: 502 });
+      const mockHttp = {
+        request: vi.fn(async (_method: string, url: string) => {
+          if (url.endsWith('/unavailable/')) throw failure;
+          return NEXTCLOUD_REPORT_RESPONSE;
+        }),
+      };
+
+      await expect(
+        definition.getNewIssuesForBacklog!(
+          {
+            serverUrl: 'https://example.com/dav',
+            readCalendarIds: ['/calendars/work/', '/calendars/unavailable/'],
+          } as any,
+          mockHttp as any,
+        ),
+      ).rejects.toBe(failure);
+    });
+
+    it('returns events from every successfully queried calendar', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-03-15T00:00:00Z'));
+      try {
+        const mockHttp = {
+          request: vi.fn().mockResolvedValue(NEXTCLOUD_REPORT_RESPONSE),
+        };
+
+        const events = await definition.getNewIssuesForBacklog!(
+          {
+            serverUrl: 'https://example.com/dav',
+            username: 'admin',
+            password: 'pass',
+            readCalendarIds: ['/calendars/work/', '/calendars/personal/'],
+          } as any,
+          mockHttp as any,
+        );
+
+        expect(events).toHaveLength(2);
+        expect(events.map((event) => event.id)).toEqual(
+          expect.arrayContaining([
+            expect.stringContaining('/calendars/work/::'),
+            expect.stringContaining('/calendars/personal/::'),
+          ]),
+        );
+        expect(mockHttp.request).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('queries a discovered iCloud calendar on its partition host', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-03-15T00:00:00Z'));
+      try {
+        const request = vi.fn().mockResolvedValue(NEXTCLOUD_REPORT_RESPONSE);
+        const events = await definition.getNewIssuesForBacklog!(
+          {
+            serverUrl: 'https://caldav.icloud.com/',
+            username: 'user@icloud.com',
+            password: 'app-password',
+            readCalendarIds: ['https://p148-caldav.icloud.com/123456/calendars/home/'],
+          } as any,
+          { request } as any,
+        );
+
+        expect(events).toHaveLength(1);
+        expect(request).toHaveBeenCalledWith(
+          'REPORT',
+          'https://p148-caldav.icloud.com/123456/calendars/home/',
+          expect.any(String),
+          expect.objectContaining({ responseType: 'text' }),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('still rejects when every selected calendar fails', async () => {
+      const pluginLog = (globalThis as any).PluginAPI.log;
+      pluginLog.warn.mockClear();
+      const failure = Object.assign(new Error('Bad request'), { status: 400 });
+      const mockHttp = {
+        request: vi.fn().mockRejectedValue(failure),
+      };
+
+      await expect(
+        definition.getNewIssuesForBacklog!(
+          {
+            serverUrl: 'https://example.com/dav',
+            username: 'admin',
+            password: 'pass',
+            readCalendarIds: ['/calendars/one/', '/calendars/two/'],
+          } as any,
+          mockHttp as any,
+        ),
+      ).rejects.toBe(failure);
+      expect(pluginLog.warn).toHaveBeenCalledTimes(2);
     });
 
     // Regression coverage for issue #7492 — recurring CalDAV events parsed as one event.
@@ -705,7 +1030,7 @@ END:VCALENDAR`;
         expect(events.length).toBe(52);
       });
 
-      it('keeps an in-progress event visible (rangeStart anchored to UTC midnight)', async () => {
+      it('keeps an in-progress event visible (rangeStart anchored to start of day)', async () => {
         // Pin "now" to mid-morning so a 09:00 → 10:00 meeting is in progress.
         vi.setSystemTime(new Date('2026-01-15T09:30:00Z'));
 
@@ -750,6 +1075,32 @@ END:VCALENDAR`;
         // resolves correctly.
         expect(events.length).toBe(8);
       });
+
+      it('caps a high-frequency unbounded RRULE with far-past DTSTART instead of spinning', async () => {
+        // FREQ=MINUTELY anchored two years before the window would step through
+        // ~1.05M pre-window occurrences one-by-one. The pre-window skip branch
+        // (`!overlapsRange(...) → continue`) doesn't count toward the emitted cap,
+        // so without an absolute bound this pins the thread at 100% CPU (the app
+        // freeze). MAX_ITERATIONS_PER_EVENT must stop it.
+        const ics = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:minutely-uid
+DTSTART:20240101T100000Z
+DTEND:20240101T101500Z
+RRULE:FREQ=MINUTELY
+SUMMARY:Runaway Minutely
+END:VEVENT
+END:VCALENDAR`;
+
+        const events = await callBacklog(ics, 'minutely.ics');
+
+        // Pre-fix the iterator reaches the window and emits (100 = the
+        // getNewIssuesForBacklog maxResults cap); with the bound in place it
+        // never gets there, so 0 is proof the cap fired. The generous timeout
+        // is only a backstop against the pre-fix multi-second spin.
+        expect(events.length).toBe(0);
+      }, 10000);
     });
 
     describe('parseCompoundId / toCompoundId (W2 — server-controlled href safety)', () => {
@@ -809,6 +1160,394 @@ END:VCALENDAR</cal:calendar-data>
         } as any);
         expect(link).toContain('event::1234567890123');
       });
+    });
+
+    // Follow-up to #10200: the REPORT window (and the client-side occurrence
+    // filter) started at UTC midnight, so outside UTC an event from earlier in
+    // the user's local day dropped out mid-day. The window must start at the
+    // user's LOCAL start of day (or 2h ago, if earlier). Each case pins TZ for
+    // this process, so the result is the same on CI (UTC) and locally.
+    describe('query window start (time-range)', () => {
+      afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllEnvs();
+      });
+
+      const toIcal = (iso: string): string =>
+        iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+
+      const fetchWindow = async (ics: string) => {
+        const mockHttp = {
+          get: vi.fn(),
+          post: vi.fn(),
+          put: vi.fn(),
+          patch: vi.fn(),
+          delete: vi.fn(),
+          request: vi.fn().mockResolvedValue(`<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>/remote.php/dav/calendars/admin/personal/earlier.ics</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:getetag>"e1"</d:getetag>
+        <cal:calendar-data>${ics}</cal:calendar-data>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+</d:multistatus>`),
+        };
+        const events = await definition.getNewIssuesForBacklog!(
+          {
+            serverUrl: 'https://example.com/dav',
+            username: 'admin',
+            password: 'pass',
+            readCalendarIds: ['/remote.php/dav/calendars/admin/personal/'],
+            syncRangeWeeks: '2',
+          } as any,
+          mockHttp as any,
+        );
+        return { events, mockHttp };
+      };
+
+      it.each([
+        {
+          label: 'UTC: 15:00-16:00 meeting, polled at 16:05',
+          tz: 'UTC',
+          offsetMin: 0,
+          now: '2026-05-14T16:05:00Z',
+          eventStart: '2026-05-14T15:00:00Z',
+          eventEnd: '2026-05-14T16:00:00Z',
+          expectedStart: '20260514T000000Z',
+        },
+        {
+          // UTC midnight equals the event's end, so a UTC anchor drops it.
+          label: 'America/Los_Angeles: 16:00-17:00 meeting, polled at 17:01',
+          tz: 'America/Los_Angeles',
+          offsetMin: 420,
+          now: '2026-05-15T00:01:00Z',
+          eventStart: '2026-05-14T23:00:00Z',
+          eventEnd: '2026-05-15T00:00:00Z',
+          expectedStart: '20260514T070000Z',
+        },
+        {
+          // The meeting is still running, but it started before UTC midnight.
+          label: 'America/Los_Angeles: 16:30-17:30 meeting in progress, polled at 17:01',
+          tz: 'America/Los_Angeles',
+          offsetMin: 420,
+          now: '2026-05-15T00:01:00Z',
+          eventStart: '2026-05-14T23:30:00Z',
+          eventEnd: '2026-05-15T00:30:00Z',
+          expectedStart: '20260514T070000Z',
+        },
+        {
+          // UTC midnight falls between the event's end and the poll.
+          label: 'Australia/Brisbane: 08:00-09:00 meeting, polled at 10:01',
+          tz: 'Australia/Brisbane',
+          offsetMin: -600,
+          now: '2026-05-15T00:01:00Z',
+          eventStart: '2026-05-14T22:00:00Z',
+          eventEnd: '2026-05-14T23:00:00Z',
+          expectedStart: '20260514T140000Z',
+        },
+        {
+          // Local midnight is after the event's start; the 2h lookback keeps it.
+          label: 'America/Los_Angeles: 23:00-23:30 meeting, polled at 00:30 next day',
+          tz: 'America/Los_Angeles',
+          offsetMin: 420,
+          now: '2026-05-15T07:30:00Z',
+          eventStart: '2026-05-15T06:00:00Z',
+          eventEnd: '2026-05-15T06:30:00Z',
+          expectedStart: '20260515T053000Z',
+        },
+      ])(
+        'keeps an event from earlier: $label',
+        async ({ tz, offsetMin, now, eventStart, eventEnd, expectedStart }) => {
+          vi.stubEnv('TZ', tz);
+          vi.useFakeTimers();
+          vi.setSystemTime(new Date(now));
+          // Guard: fail loudly if the runtime ignored the TZ override.
+          expect(new Date(now).getTimezoneOffset()).toBe(offsetMin);
+          const ics = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:earlier-uid
+DTSTART:${toIcal(eventStart)}
+DTEND:${toIcal(eventEnd)}
+SUMMARY:Earlier Meeting
+END:VEVENT
+END:VCALENDAR`;
+          const { events, mockHttp } = await fetchWindow(ics);
+
+          expect(events.map((e) => e.title)).toEqual(['Earlier Meeting']);
+          const body = mockHttp.request.mock.calls[0][2] as string;
+          expect(body).toContain(`<c:time-range start="${expectedStart}"`);
+        },
+      );
+
+      // CalDAV time-range matches by overlap, so the server returns an event
+      // that began before the window but is still running; the client-side
+      // filter must keep it too (like the Google provider's end-time filter).
+      // Window start at 02:30 UTC is 00:00 UTC (local midnight < now - 2h).
+      it.each([
+        {
+          label: 'single event from yesterday evening',
+          vevents: `BEGIN:VEVENT
+UID:overnight-uid
+DTSTART:20260514T200000Z
+DTEND:20260515T030000Z
+SUMMARY:Overnight
+END:VEVENT`,
+        },
+        {
+          label: 'recurring occurrence from yesterday evening',
+          vevents: `BEGIN:VEVENT
+UID:overnight-rrule-uid
+DTSTART:20260510T200000Z
+DTEND:20260511T030000Z
+RRULE:FREQ=DAILY;COUNT=5
+SUMMARY:Overnight
+END:VEVENT`,
+        },
+        {
+          label: 'overridden occurrence from yesterday evening',
+          vevents: `BEGIN:VEVENT
+UID:overnight-ex-uid
+DTSTART:20260512T200000Z
+DTEND:20260513T030000Z
+RRULE:FREQ=DAILY;COUNT=3
+SUMMARY:Overnight
+END:VEVENT
+BEGIN:VEVENT
+UID:overnight-ex-uid
+RECURRENCE-ID:20260514T200000Z
+DTSTART:20260514T210000Z
+DTEND:20260515T033000Z
+SUMMARY:Overnight
+END:VEVENT`,
+        },
+      ])('keeps an in-progress $label', async ({ vevents }) => {
+        vi.stubEnv('TZ', 'UTC');
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-05-15T02:30:00Z'));
+        const { events } = await fetchWindow(
+          `BEGIN:VCALENDAR\nVERSION:2.0\n${vevents}\nEND:VCALENDAR`,
+        );
+
+        expect(events.map((e) => e.title)).toEqual(['Overnight']);
+      });
+
+      it('drops an event that ended before the window', async () => {
+        vi.stubEnv('TZ', 'UTC');
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-05-15T02:30:00Z'));
+        const { events } = await fetchWindow(`BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:ended-uid
+DTSTART:20260514T200000Z
+DTEND:20260515T000000Z
+SUMMARY:Ended
+END:VEVENT
+END:VCALENDAR`);
+
+        expect(events).toEqual([]);
+      });
+    });
+  });
+
+  // Issue #7492 follow-up: an expanded RRULE occurrence (`#occ=<ms>` id) maps
+  // back to the shared master `.ics`. Write paths must NOT silently mutate the
+  // whole series, and getById must report the occurrence's own time.
+  describe('per-occurrence write safety (issue #7492)', () => {
+    const cfg = {
+      serverUrl: 'https://cloud.example.com',
+      username: 'user',
+      password: 'pass',
+      writeCalendarId: '/dav/calendars/user/default/',
+    };
+    const calHref = '/dav/calendars/user/default/';
+    const eventHref = '/dav/calendars/user/default/weekly.ics';
+    const occId = (ms: number): string => `${calHref}::${eventHref}#occ=${ms}`;
+    const masterId = `${calHref}::${eventHref}`;
+
+    const timedMaster = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:weekly-uid',
+      'DTSTART:20260105T100000Z',
+      'DTEND:20260105T110000Z',
+      'RRULE:FREQ=WEEKLY;COUNT=4',
+      'SUMMARY:Weekly Standup',
+      'LAST-MODIFIED:20260101T090000Z',
+      'SEQUENCE:0',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    const allDayMaster = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:weekly-allday-uid',
+      'DTSTART;VALUE=DATE:20260105',
+      'DTEND;VALUE=DATE:20260106',
+      'RRULE:FREQ=WEEKLY;COUNT=4',
+      'SUMMARY:Weekly Holiday',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    let mockHttp: any;
+    beforeEach(() => {
+      mockHttp = {
+        get: vi.fn().mockResolvedValue(timedMaster),
+        post: vi.fn(),
+        put: vi.fn(),
+        patch: vi.fn(),
+        delete: vi.fn(),
+        request: vi.fn(),
+      };
+    });
+
+    it('updateIssue refuses a single occurrence and writes nothing', async () => {
+      const err: any = await definition.updateIssue!(
+        occId(Date.parse('2026-01-12T10:00:00Z')),
+        { summary: 'Changed' },
+        cfg as any,
+        mockHttp as any,
+      )
+        .then(() => null)
+        .catch((e) => e);
+      expect(err).toBeInstanceOf(Error);
+      expect(String(err.message)).toMatch(/single occurrence/i);
+      // Marker tells the host's two-way sync this is an expected limitation, not
+      // a failure, so editing the task stays silent (issue #7492).
+      expect(err.isExpectedSyncSkip).toBe(true);
+      // Guard runs before any network I/O — the master is never touched.
+      expect(mockHttp.get).not.toHaveBeenCalled();
+      expect(mockHttp.put).not.toHaveBeenCalled();
+    });
+
+    it('deleteIssue refuses a single occurrence and deletes nothing', async () => {
+      const err: any = await definition.deleteIssue!(
+        occId(Date.parse('2026-01-12T10:00:00Z')),
+        cfg as any,
+        mockHttp as any,
+      )
+        .then(() => null)
+        .catch((e) => e);
+      expect(err).toBeInstanceOf(Error);
+      expect(String(err.message)).toMatch(/single occurrence/i);
+      expect(err.isExpectedSyncSkip).toBe(true);
+      expect(mockHttp.delete).not.toHaveBeenCalled();
+    });
+
+    it('updateIssue still writes a non-occurrence (no #occ=) event', async () => {
+      await definition.updateIssue!(
+        masterId,
+        { summary: 'Changed' },
+        cfg as any,
+        mockHttp as any,
+      );
+      expect(mockHttp.put).toHaveBeenCalledTimes(1);
+    });
+
+    it('getById re-anchors a timed occurrence to its own start/end', async () => {
+      const occMs = Date.parse('2026-01-19T10:00:00Z');
+      const issue: any = await definition.getById!(
+        occId(occMs),
+        cfg as any,
+        mockHttp as any,
+      );
+      expect(issue.start).toBe('20260119T100000Z');
+      expect(issue.end).toBe('20260119T110000Z');
+      // Must NOT collapse onto the master's first (Jan 5) instance.
+      expect(issue.start).not.toBe('20260105T100000Z');
+      // And it round-trips through the two-way-sync extractor to the right instant.
+      const vals = definition.extractSyncValues!(issue);
+      expect(vals.start_dateTime).toBe('2026-01-19T10:00:00.000Z');
+      expect(vals.duration_ms).toBe(60 * 60 * 1000);
+    });
+
+    it('getById re-anchors an all-day occurrence to its own date', async () => {
+      mockHttp.get = vi.fn().mockResolvedValue(allDayMaster);
+      // ical.js represents an all-day occurrence as local midnight, matching
+      // the value the expander stamps into the id.
+      const occMs = new Date(2026, 0, 19).getTime();
+      const issue: any = await definition.getById!(
+        occId(occMs),
+        cfg as any,
+        mockHttp as any,
+      );
+      expect(issue.start).toBe('20260119');
+      expect(issue.startParams).toBe('VALUE=DATE');
+      expect(issue.end).toBe('20260120');
+      const vals = definition.extractSyncValues!(issue);
+      expect(vals.start_date).toBe('2026-01-19');
+    });
+
+    it('getById returns the master start for a non-occurrence id', async () => {
+      const issue: any = await definition.getById!(masterId, cfg as any, mockHttp as any);
+      expect(issue.start).toBe('20260105T100000Z');
+    });
+
+    it('getById re-anchors a TZID-master occurrence to the right instant', async () => {
+      const tzidMaster = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'BEGIN:VEVENT',
+        'UID:weekly-tzid-uid',
+        'DTSTART;TZID=America/New_York:20260105T090000',
+        'DTEND;TZID=America/New_York:20260105T100000',
+        'RRULE:FREQ=WEEKLY;COUNT=4',
+        'SUMMARY:Weekly NY Standup',
+        'END:VEVENT',
+        'END:VCALENDAR',
+      ].join('\r\n');
+      mockHttp.get = vi.fn().mockResolvedValue(tzidMaster);
+      // Jan 19 2026 09:00 in America/New_York (EST, UTC-5) = 14:00Z.
+      const occMs = Date.parse('2026-01-19T14:00:00Z');
+      const issue: any = await definition.getById!(
+        occId(occMs),
+        cfg as any,
+        mockHttp as any,
+      );
+      // The occurrence instant is preserved as UTC, regardless of the runner's TZ.
+      expect(issue.start).toBe('20260119T140000Z');
+      expect(issue.end).toBe('20260119T150000Z');
+      const vals = definition.extractSyncValues!(issue);
+      expect(vals.start_dateTime).toBe('2026-01-19T14:00:00.000Z');
+      // Duration comes from the TZID-resolved master (09:00->10:00 = 1h), not a
+      // timezone-skewed value.
+      expect(vals.duration_ms).toBe(60 * 60 * 1000);
+    });
+
+    it('getById re-anchors a floating-time master occurrence and preserves duration', async () => {
+      const floatingMaster = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'BEGIN:VEVENT',
+        'UID:weekly-floating-uid',
+        'DTSTART:20260105T090000',
+        'DTEND:20260105T103000',
+        'RRULE:FREQ=WEEKLY;COUNT=4',
+        'SUMMARY:Weekly Floating Standup',
+        'END:VEVENT',
+        'END:VCALENDAR',
+      ].join('\r\n');
+      mockHttp.get = vi.fn().mockResolvedValue(floatingMaster);
+      const occMs = Date.parse('2026-01-19T09:00:00Z');
+      const issue: any = await definition.getById!(
+        occId(occMs),
+        cfg as any,
+        mockHttp as any,
+      );
+      expect(issue.start).toBe('20260119T090000Z');
+      expect(issue.end).toBe('20260119T103000Z');
+      const vals = definition.extractSyncValues!(issue);
+      expect(vals.duration_ms).toBe(90 * 60 * 1000);
     });
   });
 
@@ -945,6 +1684,502 @@ END:VCALENDAR</cal:calendar-data>
         definition.timeBlock!.deleteEvent('task-1', cfg as any, mockHttp as any),
       ).rejects.toBeDefined();
       expect(mockHttp.delete).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('timeBlock.logWorkSession', () => {
+    const session = {
+      taskId: 'task-1',
+      title: 'Write report',
+      start: new Date('2026-05-14T09:00:00Z').getTime(),
+      end: new Date('2026-05-14T09:45:00Z').getTime(),
+    };
+    let mockHttp: { get: any; post: any; put: any; patch: any; delete: any };
+
+    beforeEach(() => {
+      mockHttp = {
+        get: vi.fn(),
+        post: vi.fn(),
+        put: vi.fn().mockResolvedValue(''),
+        patch: vi.fn(),
+        delete: vi.fn(),
+      };
+    });
+
+    it('PUTs an event with the session start and end to the tracked time calendar', async () => {
+      const cfg = {
+        serverUrl: 'https://dav.example.com/',
+        writeCalendarId: 'https://dav.example.com/default/',
+        workSessionCalendarId: 'https://dav.example.com/worked/',
+      };
+
+      await definition.timeBlock!.logWorkSession!(session, cfg as any, mockHttp as any);
+
+      expect(mockHttp.put).toHaveBeenCalledTimes(1);
+      const [url, body] = mockHttp.put.mock.calls[0];
+      expect(url.startsWith('https://dav.example.com/worked/')).toBe(true);
+      expect(body).toContain('SUMMARY:Write report');
+      expect(body).toContain('DTSTART:20260514T090000Z');
+      expect(body).toContain('DTEND:20260514T094500Z');
+    });
+
+    it('falls back to the default calendar for new events', async () => {
+      const cfg = {
+        serverUrl: 'https://dav.example.com/',
+        writeCalendarId: 'https://dav.example.com/default/',
+      };
+
+      await definition.timeBlock!.logWorkSession!(session, cfg as any, mockHttp as any);
+
+      expect(
+        mockHttp.put.mock.calls[0][0].startsWith('https://dav.example.com/default/'),
+      ).toBe(true);
+    });
+
+    it('writes a separate event for each session of the same task', async () => {
+      const cfg = {
+        serverUrl: 'https://dav.example.com/',
+        writeCalendarId: 'https://dav.example.com/default/',
+      };
+      const later = {
+        ...session,
+        start: session.end + 60_000,
+        end: session.end + 3_600_000,
+      };
+
+      await definition.timeBlock!.logWorkSession!(session, cfg as any, mockHttp as any);
+      await definition.timeBlock!.logWorkSession!(later, cfg as any, mockHttp as any);
+
+      expect(mockHttp.put.mock.calls[0][0]).not.toBe(mockHttp.put.mock.calls[1][0]);
+    });
+
+    it('rejects when no calendar is configured', async () => {
+      await expect(
+        definition.timeBlock!.logWorkSession!(
+          session,
+          { serverUrl: 'https://dav.example.com/' } as any,
+          mockHttp as any,
+        ),
+      ).rejects.toThrow();
+      expect(mockHttp.put).not.toHaveBeenCalled();
+    });
+  });
+
+  // Regression coverage for issue #8259 — CalDAV servers advertise a root or
+  // principal URL, not the calendar-home, so a plain Depth:1 PROPFIND there
+  // lists no <calendar> resources and the config dropdowns stayed empty.
+  describe('calendar discovery / loadOptions (issue #8259)', () => {
+    const getLoadOptions = (): NonNullable<
+      (typeof definition.configFields)[number]['loadOptions']
+    > => {
+      const field = definition.configFields.find((f) => f.key === 'readCalendarIds');
+      if (!field?.loadOptions) throw new Error('readCalendarIds.loadOptions missing');
+      return field.loadOptions;
+    };
+
+    /** Multistatus listing the user's calendars (one VEVENT, one VTODO-only). */
+    const CALENDAR_LIST_XML = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>/remote.php/dav/calendars/admin/</d:href>
+    <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/remote.php/dav/calendars/admin/personal/</d:href>
+    <d:propstat><d:prop>
+      <d:displayname>Personal</d:displayname>
+      <d:resourcetype><d:collection/><cal:calendar/></d:resourcetype>
+      <cal:supported-calendar-component-set><cal:comp name="VEVENT"/></cal:supported-calendar-component-set>
+    </d:prop></d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/remote.php/dav/calendars/admin/tasks/</d:href>
+    <d:propstat><d:prop>
+      <d:displayname>Tasks</d:displayname>
+      <d:resourcetype><d:collection/><cal:calendar/></d:resourcetype>
+      <cal:supported-calendar-component-set><cal:comp name="VTODO"/></cal:supported-calendar-component-set>
+    </d:prop></d:propstat>
+  </d:response>
+</d:multistatus>`;
+
+    /** Depth:1 on a root/principal collection — no <calendar> resources. */
+    const NON_CALENDAR_COLLECTION_XML = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>/remote.php/dav/</d:href>
+    <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/remote.php/dav/calendars/</d:href>
+    <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat>
+  </d:response>
+</d:multistatus>`;
+
+    const PRINCIPAL_XML = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>/remote.php/dav/</d:href>
+    <d:propstat><d:prop>
+      <d:current-user-principal><d:href>/remote.php/dav/principals/users/admin/</d:href></d:current-user-principal>
+    </d:prop></d:propstat>
+  </d:response>
+</d:multistatus>`;
+
+    const HOME_SET_XML = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>/remote.php/dav/principals/users/admin/</d:href>
+    <d:propstat><d:prop>
+      <cal:calendar-home-set><d:href>/remote.php/dav/calendars/admin/</d:href></cal:calendar-home-set>
+    </d:prop></d:propstat>
+  </d:response>
+</d:multistatus>`;
+
+    /** Route PROPFIND responses by URL + Depth; 404 anything unmapped. */
+    const makeHttp = (
+      routes: Record<string, string>,
+    ): { request: any } & Record<string, any> => ({
+      get: vi.fn(),
+      post: vi.fn(),
+      put: vi.fn(),
+      patch: vi.fn(),
+      delete: vi.fn(),
+      request: vi.fn(
+        async (
+          _method: string,
+          url: string,
+          _body: unknown,
+          opts: any,
+        ): Promise<string> => {
+          const depth = opts?.headers?.Depth;
+          const res = routes[`${url}|${depth}`];
+          if (res === undefined) {
+            throw Object.assign(new Error(`no route for ${url} depth=${depth}`), {
+              status: 404,
+            });
+          }
+          return res;
+        },
+      ),
+    });
+
+    it('returns [] without any request when credentials are incomplete', async () => {
+      const http = makeHttp({});
+      const result = await getLoadOptions()(
+        { serverUrl: 'https://nc.example.com/remote.php/dav' } as any,
+        http as any,
+      );
+      expect(result).toEqual([]);
+      expect(http.request).not.toHaveBeenCalled();
+    });
+
+    it('uses the entered URL directly when it is already a calendar-home (back-compat)', async () => {
+      const http = makeHttp({
+        'https://nc.example.com/remote.php/dav/calendars/admin/|1': CALENDAR_LIST_XML,
+      });
+      const result = await getLoadOptions()(
+        {
+          serverUrl: 'https://nc.example.com/remote.php/dav/calendars/admin/',
+          username: 'admin',
+          password: 'pass',
+        } as any,
+        http as any,
+      );
+      expect(result).toEqual([
+        { label: 'Personal', value: '/remote.php/dav/calendars/admin/personal/' },
+      ]);
+      // No discovery bootstrap needed — a single Depth:1 PROPFIND.
+      expect(http.request).toHaveBeenCalledTimes(1);
+    });
+
+    it('accepts absent component sets but filters empty and VTODO-only sets', async () => {
+      const componentVariants = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>/calendars/implicit/</d:href>
+    <d:propstat><d:prop>
+      <d:displayname>Implicit event support</d:displayname>
+      <d:resourcetype><d:collection/><cal:calendar/></d:resourcetype>
+    </d:prop></d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/calendars/missing/</d:href>
+    <d:propstat><d:prop>
+      <d:displayname>Missing component property</d:displayname>
+      <d:resourcetype><d:collection/><cal:calendar/></d:resourcetype>
+    </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+    <d:propstat><d:prop>
+      <cal:supported-calendar-component-set/>
+    </d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/calendars/empty/</d:href>
+    <d:propstat><d:prop>
+      <d:displayname>Invalid empty component set</d:displayname>
+      <d:resourcetype><d:collection/><cal:calendar/></d:resourcetype>
+      <cal:supported-calendar-component-set/>
+    </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/calendars/todo/</d:href>
+    <d:propstat><d:prop>
+      <d:displayname>Tasks only</d:displayname>
+      <d:resourcetype><d:collection/><cal:calendar/></d:resourcetype>
+      <cal:supported-calendar-component-set><cal:comp name="VTODO"/></cal:supported-calendar-component-set>
+    </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>
+</d:multistatus>`;
+      const http = makeHttp({
+        'https://cal.example.com/home/|1': componentVariants,
+      });
+
+      const result = await getLoadOptions()(
+        {
+          serverUrl: 'https://cal.example.com/home/',
+          username: 'user',
+          password: 'pass',
+        } as any,
+        http as any,
+      );
+
+      expect(result).toEqual([
+        { label: 'Implicit event support', value: '/calendars/implicit/' },
+        { label: 'Missing component property', value: '/calendars/missing/' },
+      ]);
+    });
+
+    it('discovers calendars from a Nextcloud root URL via principal + calendar-home-set', async () => {
+      const http = makeHttp({
+        // Step 1: Depth:1 on the root lists only non-calendar collections.
+        'https://nc.example.com/remote.php/dav/|1': NON_CALENDAR_COLLECTION_XML,
+        // Step 2: Depth:0 on the root yields the current-user-principal.
+        'https://nc.example.com/remote.php/dav/|0': PRINCIPAL_XML,
+        // Step 3: Depth:0 on the principal yields the calendar-home-set.
+        'https://nc.example.com/remote.php/dav/principals/users/admin/|0': HOME_SET_XML,
+        // Step 4: Depth:1 on the calendar-home enumerates the calendars.
+        'https://nc.example.com/remote.php/dav/calendars/admin/|1': CALENDAR_LIST_XML,
+      });
+      const result = await getLoadOptions()(
+        {
+          serverUrl: 'https://nc.example.com/remote.php/dav',
+          username: 'admin',
+          password: 'pass',
+        } as any,
+        http as any,
+      );
+      expect(result).toEqual([
+        { label: 'Personal', value: '/remote.php/dav/calendars/admin/personal/' },
+      ]);
+    });
+
+    it('discovers calendars when calendar-home-set is advertised at the entered URL', async () => {
+      const HOME_AT_ROOT_XML = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>/dav/</d:href>
+    <d:propstat><d:prop>
+      <cal:calendar-home-set><d:href>/remote.php/dav/calendars/admin/</d:href></cal:calendar-home-set>
+    </d:prop></d:propstat>
+  </d:response>
+</d:multistatus>`;
+      const http = makeHttp({
+        'https://nc.example.com/dav/|1': NON_CALENDAR_COLLECTION_XML,
+        'https://nc.example.com/dav/|0': HOME_AT_ROOT_XML,
+        'https://nc.example.com/remote.php/dav/calendars/admin/|1': CALENDAR_LIST_XML,
+      });
+      const result = await getLoadOptions()(
+        {
+          serverUrl: 'https://nc.example.com/dav',
+          username: 'admin',
+          password: 'pass',
+        } as any,
+        http as any,
+      );
+      expect(result).toEqual([
+        { label: 'Personal', value: '/remote.php/dav/calendars/admin/personal/' },
+      ]);
+    });
+
+    it('follows iCloud discovery to its HTTPS partition host and keeps that origin', async () => {
+      const iCloudPrincipal = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+  <d:response><d:propstat><d:prop>
+    <d:current-user-principal><d:href>/123456/principal/</d:href></d:current-user-principal>
+  </d:prop></d:propstat></d:response>
+</d:multistatus>`;
+      const iCloudHome = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+  <d:response><d:propstat><d:prop>
+    <cal:calendar-home-set><d:href>https://p148-caldav.icloud.com/123456/calendars/</d:href></cal:calendar-home-set>
+  </d:prop></d:propstat></d:response>
+</d:multistatus>`;
+      const iCloudCalendars = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+  <d:response><d:href>/123456/calendars/home/</d:href><d:propstat><d:prop>
+    <d:displayname>Home</d:displayname>
+    <d:resourcetype><d:collection/><cal:calendar/></d:resourcetype>
+    <cal:supported-calendar-component-set><cal:comp name="VEVENT"/></cal:supported-calendar-component-set>
+  </d:prop></d:propstat></d:response>
+</d:multistatus>`;
+      const http = makeHttp({
+        'https://caldav.icloud.com/|0': iCloudPrincipal,
+        'https://caldav.icloud.com/123456/principal/|0': iCloudHome,
+        'https://p148-caldav.icloud.com/123456/calendars/|1': iCloudCalendars,
+      });
+
+      const result = await getLoadOptions()(
+        {
+          serverUrl: 'https://caldav.icloud.com/',
+          username: 'user@icloud.com',
+          password: 'app-password',
+        } as any,
+        http as any,
+      );
+
+      expect(result).toEqual([
+        {
+          label: 'Home',
+          value: 'https://p148-caldav.icloud.com/123456/calendars/home/',
+        },
+      ]);
+      expect(http.request.mock.calls.map((call: unknown[]) => call[1])).toEqual([
+        'https://caldav.icloud.com/',
+        'https://caldav.icloud.com/',
+        'https://caldav.icloud.com/123456/principal/',
+        'https://p148-caldav.icloud.com/123456/calendars/',
+      ]);
+    });
+
+    it('uses an already-known iCloud partition calendar home directly', async () => {
+      const iCloudCalendars = CALENDAR_LIST_XML.split(
+        '/remote.php/dav/calendars/admin/',
+      ).join('/123456/calendars/');
+      const http = makeHttp({
+        'https://p148-caldav.icloud.com/123456/calendars/|1': iCloudCalendars,
+      });
+
+      const result = await getLoadOptions()(
+        {
+          serverUrl: 'https://p148-caldav.icloud.com/123456/calendars/',
+          username: 'user@icloud.com',
+          password: 'app-password',
+        } as any,
+        http as any,
+      );
+
+      expect(result).toEqual([
+        { label: 'Personal', value: '/123456/calendars/personal/' },
+      ]);
+      expect(http.request).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns [] when neither calendars nor a principal can be resolved', async () => {
+      const EMPTY_PROPS_XML = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>/remote.php/dav/</d:href>
+    <d:propstat><d:prop/></d:propstat>
+  </d:response>
+</d:multistatus>`;
+      const http = makeHttp({
+        'https://nc.example.com/remote.php/dav/|1': NON_CALENDAR_COLLECTION_XML,
+        'https://nc.example.com/remote.php/dav/|0': EMPTY_PROPS_XML,
+      });
+      const result = await getLoadOptions()(
+        {
+          serverUrl: 'https://nc.example.com/remote.php/dav',
+          username: 'admin',
+          password: 'pass',
+        } as any,
+        http as any,
+      );
+      expect(result).toEqual([]);
+    });
+
+    it('falls back to discovery when the entered URL rejects a Depth:1 PROPFIND', async () => {
+      const http = makeHttp({
+        // No '|1' route for the root → Depth:1 throws (e.g. 403/405); bootstrap runs.
+        'https://nc.example.com/remote.php/dav/|0': PRINCIPAL_XML,
+        'https://nc.example.com/remote.php/dav/principals/users/admin/|0': HOME_SET_XML,
+        'https://nc.example.com/remote.php/dav/calendars/admin/|1': CALENDAR_LIST_XML,
+      });
+      const result = await getLoadOptions()(
+        {
+          serverUrl: 'https://nc.example.com/remote.php/dav',
+          username: 'admin',
+          password: 'pass',
+        } as any,
+        http as any,
+      );
+      expect(result).toEqual([
+        { label: 'Personal', value: '/remote.php/dav/calendars/admin/personal/' },
+      ]);
+    });
+
+    it('refuses a cross-origin calendar-home-set href without sending a credentialed request to it (SSRF guard)', async () => {
+      const CROSS_ORIGIN_HOME_XML = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>/remote.php/dav/</d:href>
+    <d:propstat><d:prop>
+      <cal:calendar-home-set><d:href>https://evil.example.com/dav/calendars/admin/</d:href></cal:calendar-home-set>
+    </d:prop></d:propstat>
+  </d:response>
+</d:multistatus>`;
+      const http = makeHttp({
+        'https://nc.example.com/remote.php/dav/|1': NON_CALENDAR_COLLECTION_XML,
+        'https://nc.example.com/remote.php/dav/|0': CROSS_ORIGIN_HOME_XML,
+      });
+      // resolveHref rejects the off-origin href → discovery throws rather than
+      // issuing a credentialed PROPFIND to the attacker-controlled host.
+      await expect(
+        getLoadOptions()(
+          {
+            serverUrl: 'https://nc.example.com/remote.php/dav',
+            username: 'admin',
+            password: 'pass',
+          } as any,
+          http as any,
+        ),
+      ).rejects.toThrow();
+      // Every request must have stayed on the entered server origin — no
+      // credentialed PROPFIND escaped to the attacker-named host.
+      const calledOrigins = http.request.mock.calls.map(
+        (c: unknown[]) => new URL(c[1] as string).origin,
+      );
+      expect(calledOrigins.every((o: string) => o === 'https://nc.example.com')).toBe(
+        true,
+      );
+    });
+
+    it.each([
+      'http://p148-caldav.icloud.com/123456/calendars/',
+      'https://p148-caldav.icloud.com:8443/123456/calendars/',
+      'https://calendar.icloud.com/123456/calendars/',
+      'https://p148-caldav.icloud.com.evil.example/123456/calendars/',
+    ])('refuses an invalid iCloud partition home %s', async (homeUrl) => {
+      const advertisedHome = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+  <d:response><d:propstat><d:prop>
+    <cal:calendar-home-set><d:href>${homeUrl}</d:href></cal:calendar-home-set>
+  </d:prop></d:propstat></d:response>
+</d:multistatus>`;
+      const http = makeHttp({
+        'https://caldav.icloud.com/|1': NON_CALENDAR_COLLECTION_XML,
+        'https://caldav.icloud.com/|0': advertisedHome,
+      });
+
+      await expect(
+        getLoadOptions()(
+          {
+            serverUrl: 'https://caldav.icloud.com/',
+            username: 'user@icloud.com',
+            password: 'app-password',
+          } as any,
+          http as any,
+        ),
+      ).rejects.toThrow('[CalDAV] Refusing cross-origin href');
+      expect(http.request).toHaveBeenCalledTimes(2);
     });
   });
 });

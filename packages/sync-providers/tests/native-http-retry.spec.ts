@@ -25,6 +25,25 @@ const baseConfig: NativeHttpRequestConfig = {
 const noopLogger = createMockSyncLogger;
 
 describe('isTransientNetworkError', () => {
+  // A browser's fetch rejects with a bare TypeError when the request got no
+  // answer (offline, DNS, CORS). Since the PWA worker passes that through
+  // (#12000), Dropbox/OneDrive must treat it as a network failure.
+  describe('browser fetch failures', () => {
+    it.each([
+      ['Chromium', 'Failed to fetch'],
+      ['Safari', 'Load failed'],
+      ['Firefox', 'NetworkError when attempting to fetch resource.'],
+    ])('returns true for the %s fetch TypeError', (_browser, message) => {
+      expect(isTransientNetworkError(new TypeError(message))).toBe(true);
+    });
+
+    it('returns false for an unrelated TypeError', () => {
+      expect(
+        isTransientNetworkError(new TypeError('Cannot read properties of undefined')),
+      ).toBe(false);
+    });
+  });
+
   describe('iOS error.code detection (NSURLErrorDomain)', () => {
     it('returns true for NSURLErrorDomain code', () => {
       const error = Object.assign(new Error('Some localized message'), {
@@ -67,6 +86,27 @@ describe('isTransientNetworkError', () => {
         code: 'ConnectException',
       });
       expect(isTransientNetworkError(error)).toBe(true);
+    });
+
+    it('returns true for custom WebDavHttp NETWORK_ERROR', () => {
+      const error = Object.assign(new Error('connection reset'), {
+        code: 'NETWORK_ERROR',
+      });
+      expect(isTransientNetworkError(error)).toBe(true);
+    });
+
+    it('returns true for custom WebDavHttp TIMEOUT_ERROR', () => {
+      const error = Object.assign(new Error('request took too long'), {
+        code: 'TIMEOUT_ERROR',
+      });
+      expect(isTransientNetworkError(error)).toBe(true);
+    });
+
+    it('returns false for custom WebDavHttp SSL_ERROR', () => {
+      const error = Object.assign(new Error('certificate rejected'), {
+        code: 'SSL_ERROR',
+      });
+      expect(isTransientNetworkError(error)).toBe(false);
     });
   });
 
@@ -329,10 +369,14 @@ describe('executeNativeRequestWithRetry', () => {
       .fn<NativeHttpExecutor>()
       .mockRejectedValueOnce(transientError)
       .mockResolvedValueOnce(successResponse);
+    const config: NativeHttpRequestConfig = {
+      ...baseConfig,
+      url: 'https://user:secret@example.com:8443/private/sync.json?token=abc#frag',
+    };
     const { delay } = collectDelays();
     const logger = noopLogger();
 
-    await executeNativeRequestWithRetry(baseConfig, {
+    await executeNativeRequestWithRetry(config, {
       executor,
       label: 'Test',
       logger,
@@ -343,13 +387,18 @@ describe('executeNativeRequestWithRetry', () => {
     const [message, meta] = (logger.warn as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(message).toContain('Test transient network error');
     expect(meta).toMatchObject({
-      url: baseConfig.url,
+      url: 'example.com:8443',
       attempt: 1,
       maxRetries: 2,
       delayMs: 1500,
       errorName: 'Error',
       errorCode: 'NSURLErrorDomain',
     });
+    expect(JSON.stringify(meta)).not.toContain('user');
+    expect(JSON.stringify(meta)).not.toContain('secret');
+    expect(JSON.stringify(meta)).not.toContain('private');
+    expect(JSON.stringify(meta)).not.toContain('token');
+    expect(JSON.stringify(meta)).not.toContain('frag');
   });
 
   it('does not retry when maxRetries is 0', async () => {

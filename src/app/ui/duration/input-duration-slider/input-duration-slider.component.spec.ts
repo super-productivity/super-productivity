@@ -1,72 +1,169 @@
-// Component tests for moment.js replacement
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { provideTranslateService } from '@ngx-translate/core';
+import { InputDurationSliderComponent } from './input-duration-slider.component';
 
-describe('InputDurationSliderComponent moment replacement', () => {
-  describe('setValueFromRotation', () => {
-    it('should calculate hours from milliseconds', () => {
-      // Test cases to ensure we maintain the same behavior
-      const testCases = [
-        { ms: 0, expectedHours: 0 },
-        { ms: 3600000, expectedHours: 1 }, // 1 hour
-        { ms: 7200000, expectedHours: 2 }, // 2 hours
-        { ms: 5400000, expectedHours: 1 }, // 1.5 hours -> floor to 1
-        { ms: 9000000, expectedHours: 2 }, // 2.5 hours -> floor to 2
-      ];
+describe('InputDurationSliderComponent', () => {
+  let component: InputDurationSliderComponent;
+  let fixture: ComponentFixture<InputDurationSliderComponent>;
 
-      testCases.forEach(({ ms, expectedHours }) => {
-        const hours = Math.floor(ms / (1000 * 60 * 60));
-        expect(hours).toBe(expectedHours);
-      });
+  const MINUTE = 60 * 1000;
+  const HOUR = 60 * MINUTE;
+  const FIFTEEN_MINUTES = 15 * MINUTE;
+  const THIRTY_MINUTES = 30 * MINUTE;
+  const FIFTY_FIVE_MINUTES = 55 * MINUTE;
+  const ONE_HOUR_AND_FIFTEEN_MINUTES = HOUR + FIFTEEN_MINUTES;
+  const ONE_HOUR_AND_THIRTY_MINUTES = HOUR + THIRTY_MINUTES;
+  const ONE_HOUR_AND_FIFTY_FIVE_MINUTES = HOUR + FIFTY_FIVE_MINUTES;
+
+  const handleEl = (): HTMLElement =>
+    fixture.nativeElement.querySelector('.handle-wrapper') as HTMLElement;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [InputDurationSliderComponent, NoopAnimationsModule],
+      providers: [provideTranslateService()],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(InputDurationSliderComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+  });
+
+  it('should not throw when destroyed before its first change detection', () => {
+    const unrendered = TestBed.createComponent(InputDurationSliderComponent);
+
+    expect(() => unrendered.destroy()).not.toThrow();
+  });
+
+  it('should update handle rotation, minutes, and hour dots from a millisecond value', () => {
+    component.setRotationFromValue(ONE_HOUR_AND_THIRTY_MINUTES);
+
+    expect(component.minutesBefore()).toBe(30);
+    expect(component.dots().length).toBe(1);
+    expect(handleEl().style.transform).toBe('rotate(180deg)');
+  });
+
+  it('should clamp invalid input values to zero when syncing rotation', () => {
+    component.setRotationFromValue(Number.NaN);
+
+    expect(component.minutesBefore()).toBe(0);
+    expect(component.dots().length).toBe(0);
+    expect(handleEl().style.transform).toBe('rotate(0deg)');
+  });
+
+  it('should emit the model value represented by a new rotation', () => {
+    const emittedValues: number[] = [];
+    const sub = component.modelChange.subscribe((value) => emittedValues.push(value));
+
+    component._model.set(HOUR);
+    component.minutesBefore.set(0);
+
+    component.setValueFromRotation(90);
+
+    expect(component._model()).toBe(ONE_HOUR_AND_FIFTEEN_MINUTES);
+    expect(component.minutesBefore()).toBe(15);
+    expect(component.dots().length).toBe(1);
+    expect(handleEl().style.transform).toBe('rotate(90deg)');
+    expect(emittedValues).toEqual([ONE_HOUR_AND_FIFTEEN_MINUTES]);
+
+    sub.unsubscribe();
+  });
+
+  it('should roll over to the next hour when rotation crosses backward over zero', () => {
+    const emittedValues: number[] = [];
+    const sub = component.modelChange.subscribe((value) => emittedValues.push(value));
+
+    component._model.set(ONE_HOUR_AND_FIFTY_FIVE_MINUTES);
+    component.minutesBefore.set(55);
+
+    component.setValueFromRotation(0);
+
+    expect(component._model()).toBe(2 * HOUR);
+    expect(component.minutesBefore()).toBe(0);
+    expect(component.dots().length).toBe(2);
+    expect(handleEl().style.transform).toBe('rotate(0deg)');
+    expect(emittedValues).toEqual([2 * HOUR]);
+
+    sub.unsubscribe();
+  });
+
+  describe('Enter handling (blurOnEnter)', () => {
+    // Guards the #7586 regression: blurring on Enter cancels a host form's
+    // implicit submit, so it must stay opt-in or the time-estimate dialogs
+    // can no longer be saved with Enter.
+    const pressEnter = (): { preventDefault: jasmine.Spy; blur: jasmine.Spy } => {
+      const ev = { preventDefault: jasmine.createSpy('preventDefault') };
+      const inputEl = { blur: jasmine.createSpy('blur') };
+      component.onEnterKey(
+        ev as unknown as KeyboardEvent,
+        inputEl as unknown as HTMLInputElement,
+      );
+      return { preventDefault: ev.preventDefault, blur: inputEl.blur };
+    };
+
+    it('does nothing by default so the host form can submit on Enter', () => {
+      const { preventDefault, blur } = pressEnter();
+      expect(preventDefault).not.toHaveBeenCalled();
+      expect(blur).not.toHaveBeenCalled();
+    });
+
+    it('commits and blurs on Enter when opted in', () => {
+      fixture.componentRef.setInput('blurOnEnter', true);
+      fixture.detectChanges();
+      const { preventDefault, blur } = pressEnter();
+      expect(preventDefault).toHaveBeenCalled();
+      expect(blur).toHaveBeenCalled();
     });
   });
 
-  describe('setRotationFromValue', () => {
-    it('should calculate minutes from milliseconds', () => {
-      const testCases = [
-        { ms: 0, expectedMinutes: 0 },
-        { ms: 60000, expectedMinutes: 1 }, // 1 minute
-        { ms: 3600000, expectedMinutes: 0 }, // 1 hour, 0 minutes
-        { ms: 3660000, expectedMinutes: 1 }, // 1 hour, 1 minute
-        { ms: 5400000, expectedMinutes: 30 }, // 1.5 hours
-        { ms: 7260000, expectedMinutes: 1 }, // 2 hours, 1 minute
-      ];
+  describe('flexible increment (hybrid drag)', () => {
+    // Apply a single drag tick at the given raw pointer angle and return the
+    // value emitted by modelChange.
+    const drag = (degrees: number): number => {
+      let emitted = Number.NaN;
+      const sub = component.modelChange.subscribe((v) => (emitted = v));
+      component.setValueFromRotation(degrees);
+      sub.unsubscribe();
+      return emitted;
+    };
 
-      testCases.forEach(({ ms, expectedMinutes }) => {
-        const totalMinutes = Math.floor(ms / (1000 * 60));
-        const minutes = totalMinutes % 60;
-        expect(minutes).toBe(expectedMinutes);
-      });
+    beforeEach(() => {
+      fixture.componentRef.setInput('useFlexibleIncrement', true);
+      fixture.detectChanges();
     });
 
-    it('should calculate total hours from milliseconds', () => {
-      const testCases = [
-        { ms: 0, expectedHours: 0 },
-        { ms: 3600000, expectedHours: 1 }, // 1 hour
-        { ms: 5400000, expectedHours: 1.5 }, // 1.5 hours
-        { ms: 7200000, expectedHours: 2 }, // 2 hours
-      ];
-
-      testCases.forEach(({ ms, expectedHours }) => {
-        const hours = ms / (1000 * 60 * 60);
-        expect(hours).toBe(expectedHours);
-      });
+    it('Mode A (<1h): 5-min snap at 1° = 1/6 min', () => {
+      component.setRotationFromValue(THIRTY_MINUTES); // raw angle 180, accumulator 30
+      // +30° at 1/6 min/° = +5 min
+      expect(drag(210)).toBe(35 * MINUTE);
+      expect(component._model()).toBe(35 * MINUTE);
     });
-  });
 
-  describe('duration to milliseconds', () => {
-    it('should convert hours and minutes to milliseconds', () => {
-      const testCases = [
-        { hours: 0, minutes: 0, expectedMs: 0 },
-        { hours: 1, minutes: 0, expectedMs: 3600000 },
-        { hours: 0, minutes: 30, expectedMs: 1800000 },
-        { hours: 1, minutes: 30, expectedMs: 5400000 },
-        { hours: 2, minutes: 15, expectedMs: 8100000 },
-      ];
+    it('Mode B (≥1h): 15-min snap at 1° = 1 min', () => {
+      component.setRotationFromValue(ONE_HOUR_AND_FIFTEEN_MINUTES); // raw angle 15, accumulator 75
+      // +15° at 1 min/° = +15 min
+      expect(drag(30)).toBe(ONE_HOUR_AND_THIRTY_MINUTES);
+    });
 
-      testCases.forEach(({ hours, minutes, expectedMs }) => {
-        // eslint-disable-next-line no-mixed-operators
-        const ms = hours * 60 * 60 * 1000 + minutes * 60 * 1000;
-        expect(ms).toBe(expectedMs);
-      });
+    it('anchors exactly to 1h when crossing the A→B boundary', () => {
+      component.setRotationFromValue(FIFTY_FIVE_MINUTES); // raw angle 330, accumulator 55
+      // a forward drag whose rounded value reaches ≥60 snaps to exactly 60
+      expect(drag(355)).toBe(HOUR);
+      expect(component._model()).toBe(HOUR);
+    });
+
+    it('anchors to 55min crossing the B→A boundary (−delta via ±180° wrap)', () => {
+      component.setRotationFromValue(HOUR); // raw angle 0, accumulator 60
+      // 0° → 350° is a −10° move across the seam, not +350°
+      expect(drag(350)).toBe(FIFTY_FIVE_MINUTES);
+      expect(component._model()).toBe(FIFTY_FIVE_MINUTES);
+    });
+
+    it('reads a seam-crossing drag as a small forward delta (+wrap)', () => {
+      component.setRotationFromValue(FIFTY_FIVE_MINUTES); // raw angle 330, accumulator 55
+      // 330° → 10° is a +40° move across the seam, not −320°
+      expect(drag(10)).toBe(HOUR);
     });
   });
 });

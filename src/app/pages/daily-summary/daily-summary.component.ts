@@ -18,7 +18,7 @@ import { MatIcon } from '@angular/material/icon';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatTab, MatTabGroup } from '@angular/material/tabs';
 import { MatTooltip } from '@angular/material/tooltip';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { combineLatest, from, merge, Observable, Subject } from 'rxjs';
 import {
@@ -37,7 +37,6 @@ import {
 import { DateService } from 'src/app/core/date/date.service';
 
 import { EntityState } from '@ngrx/entity';
-import { Action } from '@ngrx/store';
 import { TranslatePipe, TranslateService, TranslateStore } from '@ngx-translate/core';
 
 import { IS_ELECTRON } from '../../app.constants';
@@ -52,31 +51,42 @@ import { SimpleCounterService } from '../../features/simple-counter/simple-count
 import { TODAY_TAG } from '../../features/tag/tag.const';
 import { TaskSummaryTablesComponent } from '../../features/tasks/task-summary-tables/task-summary-tables.component';
 import { Task, TaskWithSubTasks } from '../../features/tasks/task.model';
+import { isCompletedTask } from '../../features/tasks/util/is-wont-do-task';
 import { TaskService } from '../../features/tasks/task.service';
+import { TaskArchiveOrchestratorService } from '../../features/tasks/task-archive-orchestrator.service';
 import { TasksByTagComponent } from '../../features/tasks/tasks-by-tag/tasks-by-tag.component';
 import { TaskArchiveService } from '../../features/archive/task-archive.service';
 import { WorkContextType } from '../../features/work-context/work-context.model';
 import { WorkContextService } from '../../features/work-context/work-context.service';
 import { WorklogWeekComponent } from '../../features/worklog/worklog-week/worklog-week.component';
 import { WorklogService } from '../../features/worklog/worklog.service';
+import { SYNC_WAIT_TIMEOUT_MS } from '../../imex/sync/sync.const';
 import { SyncWrapperService } from '../../imex/sync/sync-wrapper.service';
+import { OperationWriteFlushService } from '../../op-log/sync/operation-write-flush.service';
 import { T } from '../../t.const';
 import { expandAnimation } from '../../ui/animations/expand.ani';
 import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.component';
 import { MsToClockStringPipe } from '../../ui/duration/ms-to-clock-string.pipe';
 import { InlineInputComponent } from '../../ui/inline-input/inline-input.component';
 import { InlineMarkdownComponent } from '../../ui/inline-markdown/inline-markdown.component';
+import { LocaleDatePipe } from '../../ui/pipes/locale-date.pipe';
 import { MomentFormatPipe } from '../../ui/pipes/moment-format.pipe';
+import { ShortTimePipe } from '../../ui/pipes/short-time.pipe';
 import { getPluralKey } from '../../util/get-plural-key';
 import { shareReplayUntil } from '../../util/share-replay-until';
 import { unToggleCheckboxesInMarkdownTxt } from '../../util/untoggle-checkboxes-in-markdown-txt';
 import { PlanTasksTomorrowComponent } from './plan-tasks-tomorrow/plan-tasks-tomorrow.component';
+import { PlanTasksNextWeekComponent } from './plan-tasks-next-week/plan-tasks-next-week.component';
+import { isFinishWeekScope } from './finish-week.util';
 import {
   SimpleCounterSummaryItem,
   SimpleCounterSummaryItemComponent,
 } from './simple-counter-summary-item/simple-counter-summary-item.component';
 import { MetricService } from '../../features/metric/metric.service';
 import { isWithinYesterdayMargin } from './is-include-yesterday.util';
+
+const FINISH_DAY_SYNC_WAIT_TIMEOUT_MS = 30000;
+export const FINISH_DAY_FINAL_SYNC_TIMEOUT_MS = SYNC_WAIT_TIMEOUT_MS;
 
 @Component({
   selector: 'daily-summary',
@@ -91,10 +101,12 @@ import { isWithinYesterdayMargin } from './is-include-yesterday.util';
     MatTab,
     MatProgressSpinner,
     PlanTasksTomorrowComponent,
+    PlanTasksNextWeekComponent,
     MatButton,
     MatTooltip,
     AsyncPipe,
     MomentFormatPipe,
+    ShortTimePipe,
     MsToClockStringPipe,
     TranslatePipe,
     TaskSummaryTablesComponent,
@@ -104,6 +116,8 @@ import { isWithinYesterdayMargin } from './is-include-yesterday.util';
     InlineMarkdownComponent,
     MatIconButton,
     SimpleCounterSummaryItemComponent,
+    RouterLink,
+    LocaleDatePipe,
   ],
   animations: [expandAnimation],
 })
@@ -112,6 +126,7 @@ export class DailySummaryComponent implements OnInit, OnDestroy, AfterViewInit {
   private readonly _confettiService = inject(ConfettiService);
   readonly workContextService = inject(WorkContextService);
   private readonly _taskService = inject(TaskService);
+  private readonly _taskArchiveOrchestrator = inject(TaskArchiveOrchestratorService);
   private readonly _router = inject(Router);
   private readonly _matDialog = inject(MatDialog);
   private readonly _snackService = inject(SnackService);
@@ -119,6 +134,7 @@ export class DailySummaryComponent implements OnInit, OnDestroy, AfterViewInit {
   private readonly _worklogService = inject(WorklogService);
   private readonly _activatedRoute = inject(ActivatedRoute);
   private readonly _syncWrapperService = inject(SyncWrapperService);
+  private readonly _operationWriteFlushService = inject(OperationWriteFlushService);
   private readonly _beforeFinishDayService = inject(BeforeFinishDayService);
   private readonly _simpleCounterService = inject(SimpleCounterService);
   private readonly _dateService = inject(DateService);
@@ -132,6 +148,11 @@ export class DailySummaryComponent implements OnInit, OnDestroy, AfterViewInit {
   readonly isIncludeYesterday: boolean;
   selectedTabIndex: number = 0;
   isForToday: boolean = true;
+  // `?scope=week` lets people who review on the weekend open the week version
+  readonly isFinishWeek: boolean = isFinishWeekScope(
+    this._dateService.getLogicalTodayDate(),
+    this._activatedRoute.snapshot.queryParamMap.get('scope'),
+  );
 
   // TODO remove one?
   dayStr: string = this._dateService.todayStr();
@@ -160,13 +181,16 @@ export class DailySummaryComponent implements OnInit, OnDestroy, AfterViewInit {
   simpleCounterSummaryItems: Signal<SimpleCounterSummaryItem[]> = computed(() => {
     return this._enabledSimpleCounters().map((sc) => ({
       ...sc,
-      streakDuration: getSimpleCounterStreakDuration(sc),
+      streakDuration: getSimpleCounterStreakDuration(
+        sc,
+        this._dateService.getStartOfNextDayDiffMs(),
+      ),
     }));
   });
 
   tasksWorkedOnOrDoneOrRepeatableFlat$: Observable<Task[]> = this.dayStr$.pipe(
     switchMap((dayStr) => this._getDailySummaryTasksFlat$(dayStr)),
-    shareReplay(1),
+    shareReplay({ bufferSize: 1, refCount: true }),
   );
 
   isArchiveLoaded = signal(false);
@@ -192,7 +216,7 @@ export class DailySummaryComponent implements OnInit, OnDestroy, AfterViewInit {
   focusSessionDuration$ = this.focusSessionSummary$.pipe(map((summary) => summary.total));
 
   nrOfDoneTasks$: Observable<number> = this.tasksWorkedOnOrDoneOrRepeatableFlat$.pipe(
-    map((tasks) => tasks && tasks.filter((task) => !!task.isDone).length),
+    map((tasks) => tasks && tasks.filter(isCompletedTask).length),
   );
 
   totalNrOfTasks$: Observable<number> = this.tasksWorkedOnOrDoneOrRepeatableFlat$.pipe(
@@ -257,8 +281,6 @@ export class DailySummaryComponent implements OnInit, OnDestroy, AfterViewInit {
     map((cfg) => cfg && cfg.isEnableIdleTimeTracking),
   );
 
-  actionsToExecuteBeforeFinishDay: Action[] = [{ type: 'FINISH_DAY' }];
-
   cfg = toSignal(this.cfg$);
   dailySummaryNoteTxt = linkedSignal(() => this.cfg()?.dailySummaryNote?.txt);
 
@@ -316,7 +338,10 @@ export class DailySummaryComponent implements OnInit, OnDestroy, AfterViewInit {
 
     this.tasksWorkedOnOrDoneOrRepeatableFlat$
       .pipe(
-        first((tasks) => tasks.length > 0),
+        // decide once on the full list: done tasks can be archive-only (e.g. after an
+        // earlier Finish Day), and no confetti for a day with nothing done
+        first((tasks) => this.isArchiveLoaded() && tasks.length > 0),
+        filter((tasks) => tasks.some(isCompletedTask)),
         takeUntil(this._onDestroy$),
       )
       .subscribe(() => {
@@ -336,11 +361,11 @@ export class DailySummaryComponent implements OnInit, OnDestroy, AfterViewInit {
 
   async finishDay(): Promise<void> {
     try {
-      await this._beforeFinishDayService.executeActions();
+      await this._beforeFinishDayService.executeActions(this.dayStr);
       // Wait for any ongoing sync to complete before archiving to avoid DB lock errors.
       // Use a 30-second timeout to prevent hanging indefinitely if sync is stuck.
       await this._syncWrapperService.afterCurrentSyncDoneOrSyncDisabled$
-        .pipe(first(), timeout(30000))
+        .pipe(first(), timeout(FINISH_DAY_SYNC_WAIT_TIMEOUT_MS))
         .toPromise()
         .catch((err) => {
           // Log timeout but continue - better to proceed than to block the user
@@ -375,6 +400,10 @@ export class DailySummaryComponent implements OnInit, OnDestroy, AfterViewInit {
       if (isConfirm === undefined) {
         return;
       } else if (isConfirm === true) {
+        // shutdownNow quits without the before-close holds, so the running
+        // stopwatch time since the last batch is persisted here instead.
+        this._simpleCounterService.flushAccumulatedTime();
+        this._simpleCounterService.turnOffAll();
         await this._moveDoneToArchive();
         this._finishDayForGood(() => {
           window.ea.shutdownNow();
@@ -455,11 +484,12 @@ export class DailySummaryComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   private async _moveDoneToArchive(): Promise<void> {
-    const doneTasks = await this.workContextService.doneTasks$.pipe(take(1)).toPromise();
+    const doneTasks = await this.workContextService.doneTasksToArchive$
+      .pipe(take(1))
+      .toPromise();
     Log.log('[DailySummary] Moving done tasks to archive:', {
       count: doneTasks.length,
       taskIds: doneTasks.map((t) => t.id),
-      tasks: doneTasks,
     });
 
     if (doneTasks.length === 0) {
@@ -471,7 +501,7 @@ export class DailySummaryComponent implements OnInit, OnDestroy, AfterViewInit {
     const parentTaskCount = doneTasks.filter((task) => !task.parentId).length;
 
     // Actually wait for the archive operation to complete
-    await this._taskService.moveToArchive(doneTasks);
+    await this._taskArchiveOrchestrator.moveToArchive(doneTasks);
     Log.log('[DailySummary] Archive operation completed');
 
     // Show snackbar notification
@@ -485,17 +515,54 @@ export class DailySummaryComponent implements OnInit, OnDestroy, AfterViewInit {
       translateParams: { count: parentTaskCount },
       type: 'SUCCESS',
       ico: 'archive',
+      // archived tasks leave every list; History is where they can be viewed and restored
+      actionStr: T.MH.HISTORY,
+      actionFn: () => this._router.navigate(['/active/history']),
     });
   }
 
   private async _finishDayForGood(cb?: () => void): Promise<void> {
     const cfg = this.configService.cfg();
     const syncCfg = cfg?.sync;
-    if (syncCfg?.isEnabled) {
-      await this._syncWrapperService.sync();
+    let isLocalStateFlushed = false;
+    try {
+      await this._operationWriteFlushService.flushPendingWrites();
+      isLocalStateFlushed = true;
+      if (syncCfg?.isEnabled) {
+        await this._runFinalSyncBeforeFinishDay();
+      }
+    } catch (err) {
+      Log.warn(
+        '[DailySummary] Final persistence or sync before finishing day failed:',
+        err,
+      );
+      this._snackService.open({
+        msg: T.F.SYNC.S.FINISH_DAY_SYNC_ERROR,
+        type: 'ERROR',
+      });
+    } finally {
+      if (isLocalStateFlushed && cb) {
+        cb();
+      }
     }
-    if (cb) {
-      cb();
+  }
+
+  private async _runFinalSyncBeforeFinishDay(): Promise<void> {
+    let syncTimeoutId: number | undefined;
+    try {
+      await Promise.race([
+        this._syncWrapperService.sync(),
+        new Promise<never>((_, reject) => {
+          syncTimeoutId = window.setTimeout(
+            () => reject(new Error('Finish day final sync timed out')),
+            FINISH_DAY_FINAL_SYNC_TIMEOUT_MS,
+          );
+        }),
+      ]);
+    } finally {
+      if (syncTimeoutId !== undefined) {
+        window.clearTimeout(syncTimeoutId);
+      }
     }
   }
 
@@ -600,7 +667,7 @@ export class DailySummaryComponent implements OnInit, OnDestroy, AfterViewInit {
             flatTasks.push(pt);
             flatTasks = flatTasks.concat(subTasks);
           }
-        } else if (_isWorkedOnDoneOrDueToday(pt) || pt.repeatCfgId) {
+        } else if (_isWorkedOnDoneOrDueToday(pt)) {
           flatTasks.push(pt);
         }
       });

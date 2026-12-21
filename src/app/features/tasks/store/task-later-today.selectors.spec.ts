@@ -1,6 +1,49 @@
-import { selectLaterTodayTasksWithSubTasks } from './task.selectors';
-import { Task, TaskState } from '../task.model';
+import { selectLaterTodayStructure, SchedulingSnapshot } from './task.selectors';
+import { Task, TaskWithSubTasks } from '../task.model';
 import { getDbDateStr } from '../../../util/get-db-date-str';
+
+// SPAP-20: selectLaterTodayTasksWithSubTasks was split into a snapshot-based
+// decision (selectLaterTodayStructure → ordered {id, subTaskIds}) + a live-entity
+// re-map. This helper reproduces the old single-projector output shape from a raw
+// task array so the existing behavioral assertions below stay unchanged.
+const runLaterToday = (
+  tasks: (Task | undefined)[],
+  todayStr: string,
+  offset: number = 0,
+  currentTaskId: string | null = null,
+): TaskWithSubTasks[] => {
+  const snapshot: SchedulingSnapshot[] = tasks
+    .filter((t): t is Task => !!t)
+    .map((t) => ({
+      id: t.id,
+      isDone: t.isDone,
+      dueDay: t.dueDay ?? null,
+      dueWithTime: t.dueWithTime ?? null,
+      deadlineDay: t.deadlineDay ?? null,
+      deadlineWithTime: t.deadlineWithTime ?? null,
+      parentId: t.parentId ?? null,
+      subTaskIds: t.subTaskIds,
+      tagIds: t.tagIds,
+    }));
+  const structure = selectLaterTodayStructure.projector(
+    snapshot,
+    todayStr,
+    offset,
+    currentTaskId,
+  );
+  const entities: Record<string, Task | undefined> = {};
+  tasks.forEach((t) => {
+    if (t) {
+      entities[t.id] = t;
+    }
+  });
+  return structure.map(
+    (e): TaskWithSubTasks => ({
+      ...(entities[e.id] as Task),
+      subTasks: e.subTaskIds.map((id) => entities[id]).filter((t): t is Task => !!t),
+    }),
+  );
+};
 
 describe('selectLaterTodayTasksWithSubTasks', () => {
   const now = new Date();
@@ -21,21 +64,6 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
     const date = new Date(now);
     date.setHours(hours, minutes, 0, 0);
     return date.getTime();
-  };
-
-  // Helper to create TaskState from array of tasks
-  const createTaskState = (tasks: Task[]): TaskState => {
-    const entities = tasks.reduce((acc, task) => ({ ...acc, [task.id]: task }), {});
-    const ids = tasks.map((t) => t.id);
-    return {
-      entities,
-      ids,
-      currentTaskId: null,
-      selectedTaskId: null,
-      lastCurrentTaskId: null,
-      taskDetailTargetPanel: 'Default' as any,
-      isDataLoaded: true,
-    } as TaskState;
   };
 
   const createMockTask = (overrides: Partial<Task>): Task =>
@@ -166,11 +194,7 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
 
   it('should select tasks scheduled for later today', () => {
     // Virtual tag pattern: tasks are "in TODAY" because of dueDay or dueWithTime for today
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(mockAllTasks),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(mockAllTasks, todayStr, 0);
 
     const taskIds = result.map((t) => t.id);
     // The result includes main tasks and their subtasks (for display purposes)
@@ -191,44 +215,28 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
   });
 
   it('should not include tasks scheduled for earlier today', () => {
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(mockAllTasks),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(mockAllTasks, todayStr, 0);
 
     const taskIds = result.map((t) => t.id);
     expect(taskIds).not.toContain('EARLIER_TODAY');
   });
 
   it('should not include tasks scheduled for tomorrow', () => {
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(mockAllTasks),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(mockAllTasks, todayStr, 0);
 
     const taskIds = result.map((t) => t.id);
     expect(taskIds).not.toContain('TOMORROW_TASK');
   });
 
   it('should not include unscheduled tasks', () => {
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(mockAllTasks),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(mockAllTasks, todayStr, 0);
 
     const taskIds = result.map((t) => t.id);
     expect(taskIds).not.toContain('UNSCHEDULED_TODAY');
   });
 
   it('should not include done tasks', () => {
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(mockAllTasks),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(mockAllTasks, todayStr, 0);
 
     const taskIds = result.map((t) => t.id);
     expect(taskIds).not.toContain('DONE_LATER_TODAY');
@@ -257,22 +265,14 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
       dueDay: tomorrowStr,
     });
 
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState([...mockAllTasks, taskForTomorrow]),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday([...mockAllTasks, taskForTomorrow], todayStr, 0);
 
     const taskIds = result.map((t) => t.id);
     expect(taskIds).not.toContain('SCHEDULED_FOR_TOMORROW');
   });
 
   it('should include parent tasks with all their subtasks (not as separate items)', () => {
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(mockAllTasks),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(mockAllTasks, todayStr, 0);
 
     const parentIndex = result.findIndex((t) => t.id === 'PARENT_LATER');
     expect(parentIndex).toBeGreaterThan(-1);
@@ -297,11 +297,7 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
     });
 
     const tasksWithCurrent = [...mockAllTasks, taskAtCurrentTime];
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(tasksWithCurrent),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(tasksWithCurrent, todayStr, 0);
 
     // Task scheduled at exactly current time should be included
     const taskIds = result.map((t) => t.id);
@@ -322,11 +318,7 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
     });
 
     const tasksWithMidnight = [...mockAllTasks, taskAtMidnight];
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(tasksWithMidnight),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(tasksWithMidnight, todayStr, 0);
 
     const taskIds = result.map((t) => t.id);
     expect(taskIds).toContain('MIDNIGHT_TASK');
@@ -346,21 +338,13 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
       }),
     ];
 
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(noMatchingTasks),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(noMatchingTasks, todayStr, 0);
 
     expect(result.length).toBe(0);
   });
 
   it('should return empty array when todayStr is null', () => {
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(mockAllTasks),
-      null as any,
-      0,
-    );
+    const result = runLaterToday(mockAllTasks, null as any, 0);
 
     expect(result.length).toBe(0);
   });
@@ -384,11 +368,7 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
 
     const mockTasks = [parentWithScheduledSubtask, scheduledSubtask];
 
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(mockTasks),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(mockTasks, todayStr, 0);
 
     // Should include parent (because it has scheduled subtask) - not the subtask as separate item
     expect(result.length).toBe(1);
@@ -416,11 +396,7 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
 
     const mockTasks = [parentTask, scheduledSubtask];
 
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(mockTasks),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(mockTasks, todayStr, 0);
 
     const taskIds = result.map((t) => t.id);
     // Parent SHOULD be included because it has scheduled subtask
@@ -471,11 +447,7 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
 
     const mockTasks = [parent1, sub1, parent2, sub2];
 
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(mockTasks),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(mockTasks, todayStr, 0);
 
     // Should be sorted by earliest time: Parent 1 (has subtask at 2 PM), then Parent 2 (has subtask at 3 PM)
     expect(result.length).toBe(2);
@@ -516,11 +488,7 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
 
     const mockTasks = [parentUnscheduled, subUnscheduled, subPast];
 
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(mockTasks),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(mockTasks, todayStr, 0);
 
     // Should not include any tasks
     expect(result.length).toBe(0);
@@ -545,11 +513,7 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
 
     const mockTasks = [parentTask, subtask];
 
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(mockTasks),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(mockTasks, todayStr, 0);
 
     const taskIds = result.map((t) => t.id);
     // Only parent should appear as top-level
@@ -593,16 +557,32 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
 
     const mockTasks = [parentNotToday, orphanedSubtask];
 
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(mockTasks),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(mockTasks, todayStr, 0);
 
     // Only orphaned subtask should appear (parent is for tomorrow)
     expect(result.length).toBe(1);
     expect(result[0].id).toBe('SUB_IN_TODAY');
     expect(result[0].subTasks?.length).toBe(0);
+  });
+
+  it('should surface orphaned subtask scheduled for later today when its parent is missing from state entirely (corrupt sync)', () => {
+    // Simulates a corrupt sync state: a subtask exists in taskState.ids but its
+    // parent entity is completely absent. The selector must surface it as a
+    // top-level item rather than silently dropping it.
+    const orphanedSubtask = createMockTask({
+      id: 'ORPHANED_SUB',
+      title: 'Orphaned subtask scheduled for later today',
+      dueWithTime: todayAt(14, 0),
+      parentId: 'MISSING_PARENT',
+      dueDay: todayStr,
+    });
+
+    // Parent 'MISSING_PARENT' is absent from state entirely —
+    // only the subtask exists in the flat task list.
+    const result = runLaterToday([orphanedSubtask], todayStr, 0);
+
+    expect(result.length).toBe(1);
+    expect(result[0].id).toBe('ORPHANED_SUB');
   });
 
   it('should include parent with mixed scheduled/unscheduled subtasks', () => {
@@ -632,11 +612,7 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
 
     const mockTasks = [parentTask, scheduledSubtask, unscheduledSubtask];
 
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(mockTasks),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(mockTasks, todayStr, 0);
 
     // Parent should be included because it has a scheduled subtask
     expect(result.length).toBe(1);
@@ -649,10 +625,40 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
     expect(subTaskIds).toContain('SUB_UNSCHEDULED_M');
   });
 
-  // TODO: This test expects multi-level hierarchy support which is not currently implemented
-  // The current implementation only considers direct parent-child relationships
-  xit('should handle complex hierarchy with multiple levels', () => {
-    // This tests that we only look at direct parent-child relationships
+  it('should order subtasks by parent subTaskIds, not by store insertion order (#9614)', () => {
+    // Reordering subtasks (drag & drop / move up / down) only updates
+    // parent.subTaskIds - the entity insertion order in the store never changes.
+    // The Later Today panel must follow subTaskIds like every other list.
+    const parentTask = createMockTask({
+      id: 'PARENT_REORDERED',
+      title: 'Parent with reordered subtasks',
+      dueWithTime: todayAt(22, 0),
+      dueDay: todayStr,
+      subTaskIds: ['SUB_R2', 'SUB_R1'], // user moved SUB_R2 to the top
+    });
+
+    const subR1 = createMockTask({
+      id: 'SUB_R1',
+      title: 'Subtask created first',
+      parentId: 'PARENT_REORDERED',
+      dueDay: todayStr,
+    });
+
+    const subR2 = createMockTask({
+      id: 'SUB_R2',
+      title: 'Subtask created second',
+      parentId: 'PARENT_REORDERED',
+      dueDay: todayStr,
+    });
+
+    // Store insertion order (creation order): SUB_R1 before SUB_R2
+    const result = runLaterToday([parentTask, subR1, subR2], todayStr, 0);
+
+    expect(result.length).toBe(1);
+    expect(result[0].subTasks?.map((st) => st.id)).toEqual(['SUB_R2', 'SUB_R1']);
+  });
+
+  it('should expose scheduled nested subtasks as top-level when their direct parent is not included', () => {
     const grandparent = createMockTask({
       id: 'GRANDPARENT',
       title: 'Grandparent',
@@ -680,18 +686,11 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
 
     const mockTasks = [grandparent, parent, child];
 
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(mockTasks),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(mockTasks, todayStr, 0);
 
-    // Only grandparent should appear as top-level
-    // (because it has descendant with scheduled task)
     expect(result.length).toBe(1);
-    expect(result[0].id).toBe('GRANDPARENT');
-    expect(result[0].subTasks?.length).toBe(1);
-    expect(result[0].subTasks?.[0].id).toBe('PARENT_MIDDLE');
+    expect(result[0].id).toBe('CHILD_SCHEDULED');
+    expect(result[0].subTasks).toEqual([]);
   });
 
   it('should include task with dueWithTime for today but no dueDay (virtual tag pattern)', () => {
@@ -704,11 +703,7 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
       dueDay: undefined, // No dueDay set - this was the bug scenario
     });
 
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState([taskWithTimeOnly]),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday([taskWithTimeOnly], todayStr, 0);
 
     // Task should be included because dueWithTime is for today
     expect(result.length).toBe(1);
@@ -744,11 +739,7 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
 
     const mockTasks = [parentTask, doneSubtask, notDoneSubtask];
 
-    const result = selectLaterTodayTasksWithSubTasks.projector(
-      createTaskState(mockTasks),
-      todayStr,
-      0,
-    );
+    const result = runLaterToday(mockTasks, todayStr, 0);
 
     // Parent should be included
     expect(result.length).toBe(1);
@@ -791,11 +782,7 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
         dueDay: null,
       });
 
-      const result = selectLaterTodayTasksWithSubTasks.projector(
-        createTaskState([taskAt2amFeb16]),
-        feb15Str,
-        FOUR_HOURS_MS,
-      );
+      const result = runLaterToday([taskAt2amFeb16], feb15Str, FOUR_HOURS_MS);
 
       expect(result.length).toBe(1);
       expect(result[0].id).toBe('TASK_2AM_FEB16');
@@ -812,11 +799,7 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
         dueDay: null,
       });
 
-      const result = selectLaterTodayTasksWithSubTasks.projector(
-        createTaskState([taskAt5amFeb16]),
-        feb15Str,
-        FOUR_HOURS_MS,
-      );
+      const result = runLaterToday([taskAt5amFeb16], feb15Str, FOUR_HOURS_MS);
 
       expect(result.length).toBe(0);
     });
@@ -833,11 +816,7 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
         dueDay: null,
       });
 
-      const result = selectLaterTodayTasksWithSubTasks.projector(
-        createTaskState([taskAt359amFeb16]),
-        feb15Str,
-        FOUR_HOURS_MS,
-      );
+      const result = runLaterToday([taskAt359amFeb16], feb15Str, FOUR_HOURS_MS);
 
       expect(result.length).toBe(1);
       expect(result[0].id).toBe('TASK_359AM_FEB16');
@@ -855,11 +834,7 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
         dueDay: null,
       });
 
-      const result = selectLaterTodayTasksWithSubTasks.projector(
-        createTaskState([taskAt401amFeb16]),
-        feb15Str,
-        FOUR_HOURS_MS,
-      );
+      const result = runLaterToday([taskAt401amFeb16], feb15Str, FOUR_HOURS_MS);
 
       expect(result.length).toBe(0);
     });
@@ -873,11 +848,7 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
         dueDay: feb15Str,
       });
 
-      const result = selectLaterTodayTasksWithSubTasks.projector(
-        createTaskState([taskAt3pmFeb15]),
-        feb15Str,
-        FOUR_HOURS_MS,
-      );
+      const result = runLaterToday([taskAt3pmFeb15], feb15Str, FOUR_HOURS_MS);
 
       expect(result.length).toBe(1);
       expect(result[0].id).toBe('TASK_3PM_FEB15');
@@ -892,13 +863,78 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
         dueDay: feb15Str,
       });
 
-      const result = selectLaterTodayTasksWithSubTasks.projector(
-        createTaskState([taskAt8amFeb15]),
-        feb15Str,
-        FOUR_HOURS_MS,
-      );
+      const result = runLaterToday([taskAt8amFeb15], feb15Str, FOUR_HOURS_MS);
 
       expect(result.length).toBe(0);
+    });
+  });
+  describe('currently tracked task', () => {
+    it('should exclude the tracked task even when it starts later today', () => {
+      const appointment = createMockTask({
+        id: 'APPOINTMENT',
+        title: 'Meeting at 2 PM',
+        dueWithTime: todayAt(14, 0),
+      });
+      const other = createMockTask({
+        id: 'OTHER',
+        title: 'Call at 6 PM',
+        dueWithTime: todayAt(18, 0),
+      });
+
+      const result = runLaterToday([appointment, other], todayStr, 0, 'APPOINTMENT');
+
+      expect(result.map((t) => t.id)).toEqual(['OTHER']);
+    });
+
+    it('should exclude the parent when one of its subtasks is tracked', () => {
+      const parent = createMockTask({
+        id: 'PARENT',
+        title: 'Parent',
+        dueDay: todayStr,
+        subTaskIds: ['SUB'],
+      });
+      const sub = createMockTask({
+        id: 'SUB',
+        title: 'Sub at 2 PM',
+        parentId: 'PARENT',
+        dueWithTime: todayAt(14, 0),
+      });
+
+      expect(runLaterToday([parent, sub], todayStr, 0).map((t) => t.id)).toEqual([
+        'PARENT',
+      ]);
+      expect(runLaterToday([parent, sub], todayStr, 0, 'SUB')).toEqual([]);
+    });
+
+    it('should exclude a scheduled subtask when its parent is tracked', () => {
+      const parent = createMockTask({
+        id: 'PARENT',
+        title: 'Parent',
+        dueDay: todayStr,
+        subTaskIds: ['SUB'],
+      });
+      const sub = createMockTask({
+        id: 'SUB',
+        title: 'Sub at 2 PM',
+        parentId: 'PARENT',
+        dueWithTime: todayAt(14, 0),
+      });
+
+      // Without the parent, the subtask would be promoted to a top-level entry
+      // with no parent context while the parent sits in the main list.
+      expect(runLaterToday([parent, sub], todayStr, 0, 'PARENT')).toEqual([]);
+    });
+
+    it('should keep everything else when nothing is tracked', () => {
+      const appointment = createMockTask({
+        id: 'APPOINTMENT',
+        title: 'Meeting at 2 PM',
+        dueWithTime: todayAt(14, 0),
+      });
+
+      const result = runLaterToday([appointment], todayStr, 0, null);
+
+      expect(result.map((t) => t.id)).toEqual(['APPOINTMENT']);
     });
   });
 });

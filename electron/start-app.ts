@@ -1,7 +1,16 @@
 import { initIpcInterfaces } from './ipc-handler';
 import { initPluginOAuth } from './plugin-oauth';
+import { initCertTrust } from './cert-trust';
 import electronLog, { info, log, warn } from 'electron-log/main';
-import { App, app, BrowserWindow, globalShortcut, ipcMain, powerMonitor } from 'electron';
+import {
+  App,
+  app,
+  BrowserWindow,
+  globalShortcut,
+  ipcMain,
+  powerMonitor,
+  session,
+} from 'electron';
 import { join } from 'path';
 import { initDebug } from './debug';
 import electronDl from 'electron-dl';
@@ -9,23 +18,33 @@ import { IPC } from './shared-with-frontend/ipc-events.const';
 import { initBackupAdapter } from './backup';
 import { initLocalFileSyncAdapter } from './local-file-sync';
 import { initFullScreenBlocker } from './full-screen-blocker';
+import { initLauncherShortcuts } from './launcher-shortcuts';
 import { CONFIG } from './CONFIG';
 import { lazySetInterval } from './shared-with-frontend/lazy-set-interval';
 import { initIndicator } from './indicator';
 import { quitApp, showOrFocus } from './various-shared';
-import { createWindow, getWin } from './main-window';
+import { closeWinAndQuit, createWindow, getIsAppReady } from './main-window';
 import { IdleTimeHandler } from './idle-time-handler';
 import { destroyTaskWidget } from './task-widget/task-widget';
 import {
   initializeProtocolHandling,
   processPendingProtocolUrls,
 } from './protocol-handler';
-import { getIsQuiting, setIsQuiting, setIsLocked } from './shared-state';
-import { clearStaleLevelDbLocks } from './clear-stale-idb-locks';
+import { getIsQuiting } from './shared-state';
+import { initPowerMonitorHandlers } from './power-monitor-handlers';
 import { evaluateGpuStartupGuard } from './gpu-startup-guard';
+import { START_MINIMIZED_ARG } from './start-minimized';
 import * as fs from 'fs';
 
 const ICONS_FOLDER = __dirname + '/assets/icons/';
+const APP_DISPLAY_NAME = 'Super Productivity';
+// Filename of the .desktop entry electron-builder installs, i.e.
+// `${linux.executableName}.desktop`. The `.desktop` suffix is required and is
+// what Electron's own default uses: `Browser::SetAsDefaultProtocolClient` hands
+// this value straight to `g_desktop_app_info_new()`, which wants a desktop-file
+// id, while the window identity strips the suffix itself. Coupled to the
+// desktop entry by `tools/verify-linux-wm-class.test.js`.
+const LINUX_DESKTOP_NAME = 'superproductivity.desktop';
 const IS_MAC = process.platform === 'darwin';
 // const DESKTOP_ENV = process.env.DESKTOP_SESSION;
 // const IS_GNOME = DESKTOP_ENV === 'gnome' || DESKTOP_ENV === 'gnome-xorg';
@@ -35,7 +54,7 @@ let isShowDevTools: boolean = IS_DEV;
 let customUrl: string;
 let isDisableTray = false;
 let forceDarkTray = false;
-let wasUserDataDirSet = false;
+let isStartMinimized = false;
 
 if (IS_DEV) {
   log('Starting in DEV Mode!!!');
@@ -111,6 +130,11 @@ export const startApp = (): void => {
       log('Force dark mode for tray icon');
     }
 
+    if (val && val.includes(START_MINIMIZED_ARG)) {
+      isStartMinimized = true;
+      log('Start minimized');
+    }
+
     if (val && val.includes('--user-data-dir=')) {
       const customUserDir = val
         .replace('--user-data-dir=', '')
@@ -118,7 +142,6 @@ export const startApp = (): void => {
         .replace(/[\/\\]+$/, ''); // Remove trailing slashes
       log('Using custom directory for user data', customUserDir);
       app.setPath('userData', customUserDir);
-      wasUserDataDirSet = true;
     }
 
     if (val && val.includes('--custom-url=')) {
@@ -131,25 +154,28 @@ export const startApp = (): void => {
     }
   });
 
-  // TODO remove at one point in the future and only leave the directory setting part
-  // Special handling for snaps, since default user folder will cause problems when updating
-  if (
-    !wasUserDataDirSet &&
-    process.platform === 'linux' &&
-    process.env.SNAP &&
-    process.env.SNAP_USER_COMMON
-  ) {
-    // COPY LEGACY SNAP DATA TO COMMON DIRECTORY
-    // -----------------------------------------
-    const appName = app.getName();
-    const commonDir = process.env.SNAP_USER_COMMON;
-    const newPath = join(commonDir, '.config', appName);
+  // On snap, main.ts already moved userData to the common dir, before the
+  // single-instance lock (#11049).
 
-    // SET COMMON DIRECTORY AS USER DATA DIRECTORY
-    // -------------------------------------------
-    // set userDa dir to common data to avoid the data being accessed by the update process
-    app.setPath('userData', newPath);
-    app.setAppLogsPath();
+  if (process.platform === 'linux') {
+    // Pin the .desktop filename rather than letting Electron infer it. Since
+    // Electron 42 the XDG app id derived from this value sets BOTH the X11
+    // WM_CLASS and the Wayland app_id — `native_window_views.cc` uses
+    // `GetXdgAppId().value_or(Browser::GetName())`, so the app id wins and
+    // `setName` below no longer reaches the window identity. Electron's own
+    // inference (`lib/browser/init.ts`) slugifies the app name, which happens to
+    // produce the same value today but would become `super-productivity` the
+    // moment a `productName` is added to package.json, detaching every window
+    // from `superproductivity.desktop`. Must run before the first window is
+    // created. #9674, #9450.
+    app.setDesktopName(LINUX_DESKTOP_NAME);
+
+    // Preserve the historical userData path based on package.json `name`, while
+    // exposing a human-readable app name to Linux desktop environments (#8640).
+    // Safe for the window identity because of the pin above.
+    const userDataPath = app.getPath('userData');
+    app.setPath('userData', userDataPath);
+    app.setName(APP_DISPLAY_NAME);
   }
 
   // Defense-in-depth against GPU init failures on confined Linux packages
@@ -201,16 +227,7 @@ export const startApp = (): void => {
     });
   }
 
-  // Allow invalid certificates for self-hosted services (Jira, GitLab, Redmine, etc.)
-  // WARNING: This bypasses certificate validation for ALL URLs. Many users rely on
-  // self-signed certificates for their self-hosted integrations, so removing this
-  // would be a breaking change. The trade-off is reduced TLS security in exchange
-  // for compatibility with self-hosted servers.
-  appIN.on('certificate-error', (event, webContents, url, err, certificate, callback) => {
-    warn(`Certificate error for ${url}: ${err}`);
-    event.preventDefault();
-    callback(true);
-  });
+  initCertTrust(appIN);
 
   // APP EVENT LISTENERS
   // -------------------
@@ -269,10 +286,35 @@ export const startApp = (): void => {
     }
   });
 
+  // Chromium's spellchecker downloads dictionaries from Google
+  // (redirector.gvt1.com), which is what #5314 observed in a firewall log and
+  // what the "offline-first with zero data collection" promise rules out.
+  //
+  // Two layers, because they fail differently. This one covers every window on
+  // the default session — which is all of them — including any added later, so
+  // a new window is safe by default. Each window ALSO sets `spellcheck: false`,
+  // which is what still holds if this call is skipped, or if a future window
+  // opts into its own session. Must run before the first window is created.
+  appIN.on('ready', () => {
+    try {
+      // `?.` keeps the benign case quiet: a build without Electron's builtin
+      // spellchecker has no method and nothing to disable.
+      session.defaultSession.setSpellCheckerEnabled?.(false);
+    } catch (e) {
+      // Anything else reaching here means the call was available and failed, so
+      // this layer is off and only the per-window flags are holding — say so
+      // rather than swallowing it. Never rethrow: an exception escaping
+      // `emit('ready')` skips every window-creating listener registered after
+      // this one and `uncaughtException` exits 333, i.e. no app at all over a
+      // dictionary fetch.
+      warn('Could not disable the session spellchecker (#5314)', e);
+    }
+  });
   appIN.on('ready', () => createMainWin());
   appIN.on('ready', () => initBackupAdapter());
   appIN.on('ready', () => initLocalFileSyncAdapter());
   appIN.on('ready', () => initFullScreenBlocker(IS_DEV));
+  appIN.on('ready', () => initLauncherShortcuts(appIN, () => mainWin));
 
   if (!isDisableTray) {
     appIN.on('ready', createIndicator);
@@ -292,7 +334,6 @@ export const startApp = (): void => {
     // Initialize idle time handler
     idleTimeHandler = new IdleTimeHandler();
 
-    let suspendStart: number;
     // Prevent overlapping async idle checks.
     // lazySetInterval schedules the next tick regardless of whether the previous
     // check finished. Our idle detection on Wayland may spawn external commands
@@ -366,51 +407,7 @@ export const startApp = (): void => {
     }, CONFIG.IDLE_PING_INTERVAL);
     // --------END IDLE HANDLING---------
 
-    // Track whether window was visible before suspend/lock so we only
-    // restore keyboard focus for windows that were actually in use.
-    // Using showOrFocus() unconditionally would surface hidden/minimized
-    // windows on every wake/unlock — a UX regression.
-    let wasVisibleBeforeSuspend = false;
-
-    powerMonitor.on('suspend', () => {
-      log('powerMonitor: System suspend detected');
-      wasVisibleBeforeSuspend = mainWin.isVisible() && !mainWin.isMinimized();
-      setIsLocked(true);
-      suspendStart = Date.now();
-      mainWin.webContents.send(IPC.SUSPEND);
-    });
-
-    powerMonitor.on('lock-screen', () => {
-      log('powerMonitor: Screen lock detected');
-      wasVisibleBeforeSuspend = mainWin.isVisible() && !mainWin.isMinimized();
-      setIsLocked(true);
-      suspendStart = Date.now();
-      mainWin.webContents.send(IPC.SUSPEND);
-    });
-
-    powerMonitor.on('resume', () => {
-      const idleTime = Date.now() - suspendStart;
-      log(`powerMonitor: System resume detected. Idle time: ${idleTime}ms`);
-      setIsLocked(false);
-      sendIdleMsgIfOverMin(idleTime);
-      mainWin.webContents.send(IPC.RESUME);
-      // Restore keyboard focus only if window was visible before suspend (electron#20464)
-      if (wasVisibleBeforeSuspend) {
-        showOrFocus(mainWin);
-      }
-    });
-
-    powerMonitor.on('unlock-screen', () => {
-      const idleTime = Date.now() - suspendStart;
-      log(`powerMonitor: Screen unlock detected. Idle time: ${idleTime}ms`);
-      setIsLocked(false);
-      sendIdleMsgIfOverMin(idleTime);
-      mainWin.webContents.send(IPC.RESUME);
-      // Restore keyboard focus only if window was visible before lock (electron#20464)
-      if (wasVisibleBeforeSuspend) {
-        showOrFocus(mainWin);
-      }
-    });
+    initPowerMonitorHandlers(powerMonitor, () => mainWin, sendIdleMsgIfOverMin);
   });
 
   appIN.on('will-quit', () => {
@@ -430,14 +427,7 @@ export const startApp = (): void => {
       // which manages the before-close callback flow (sync, finish-day, etc.)
       // and sets isQuiting=true before re-quitting.
       event.preventDefault();
-      const win = getWin();
-      if (win && !win.isDestroyed()) {
-        win.close();
-      } else {
-        // No window to close — set flag and re-trigger quit directly.
-        setIsQuiting(true);
-        app.quit();
-      }
+      closeWinAndQuit(quitApp);
       return;
     }
     // isQuiting=true: all before-close IPC work is complete — safe to clean up.
@@ -492,7 +482,10 @@ export const startApp = (): void => {
     initIndicator({
       app,
       showApp,
-      quitApp,
+      // Same path as the app menu's Quit: run the before-close work (sync,
+      // finish-day) first. Calling quitApp() directly set isQuiting, so the
+      // close handler skipped the pending before-close ids (#11049).
+      quitApp: () => closeWinAndQuit(quitApp),
       ICONS_FOLDER,
       forceDarkTray,
     });
@@ -500,24 +493,28 @@ export const startApp = (): void => {
 
   // eslint-disable-next-line prefer-arrow/prefer-arrow-functions
   async function createMainWin(): Promise<void> {
-    // Remove stale LevelDB LOCK files before the renderer opens IndexedDB.
-    // Orphaned locks from unclean session shutdowns block the backing store open.
-    await clearStaleLevelDbLocks(app.getPath('userData'));
-
     mainWin = await createWindow({
       app,
       IS_DEV,
       ICONS_FOLDER,
       quitApp,
       customUrl,
+      isStartMinimized,
     });
 
     initPluginOAuth(mainWin);
 
-    // Process any pending protocol URLs after window is created
-    setTimeout(() => {
-      processPendingProtocolUrls(mainWin);
-    }, 1000);
+    // Process pending protocol URLs once the renderer has fully booted
+    // (signaled via IPC.APP_READY, which Angular init fires) rather than
+    // guessing with a fixed timer — cold-start boot time varies with
+    // machine load and OS disk caching, and a URL delivered before the
+    // renderer subscribes would otherwise race app startup.
+    const win = mainWin;
+    if (getIsAppReady()) {
+      processPendingProtocolUrls(win);
+    } else {
+      ipcMain.once(IPC.APP_READY, () => processPendingProtocolUrls(win));
+    }
   }
 
   // eslint-disable-next-line prefer-arrow/prefer-arrow-functions

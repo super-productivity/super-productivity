@@ -1,43 +1,38 @@
 <collapsible
+  (isExpandedChange)="isExpandedChange.emit($event)"
   [isExpanded]="isExpanded"
   [isIconBefore]="true"
-  [title]="section?.title | translate"
+  [title]="$safeNavigationMigration(section?.title) | translate"
 >
   <!--[icon]="section?.icon"-->
 
-  @if (section?.help || section?.helpArr) {
-    <help-section>
-      @if (section?.help) {
-        <div [innerHtml]="section?.help | translate"></div>
-      }
-      @if (section?.helpArr) {
-        @for (helpSection of section?.helpArr; track trackByIndex($index, helpSection)) {
-          @if (helpSection.h) {
-            <div class="mat-caption">{{ helpSection.h | translate }}</div>
-          }
-          @if (helpSection.p) {
-            <p [innerHTML]="helpSection.p | translate"></p>
-          }
-          @if (helpSection.p2) {
-            <p [innerHTML]="helpSection.p2 | translate"></p>
-          }
-          @if (helpSection.p3) {
-            <p [innerHTML]="helpSection.p3 | translate"></p>
-          }
-          @if (helpSection.p4) {
-            <p [innerHTML]="helpSection.p4 | translate"></p>
-          }
-        }
-      }
+  <!-- Own @if: content projection only moves a block with a single root element into [actions]. -->
+  @if (section?.help) {
+    <help-toggle-btn
+      actions
+      class="help-toggle"
+      [(isOpen)]="isShowHelp"
+    />
+  }
+  @if (section?.help) {
+    <help-section
+      [isShowHelp]="isShowHelp()"
+      [docsUrl]="section?.docsUrl"
+    >
+      <div [innerHtml]="$safeNavigationMigration(section?.help) | translate"></div>
     </help-section>
   }
   <div class="form-wrapper {{ section?.key }}">
+    @if (section?.key === 'reminder' && !cfg?.['disableReminders']) {
+      <!-- Users look here when reminders arrive late (#10424); no hint once they opted out -->
+      <exact-alarm-hint />
+    }
     @if (section?.items && !section?.customSection) {
       <config-form
         (save)="onSave($event)"
         [cfg]="cfg"
-        [formCfg]="section?.items"
-        [sectionKey]="section?.key"
+        [formCfg]="$safeNavigationMigration(section?.items)"
+        [sectionKey]="$safeNavigationMigration(section?.key)"
       ></config-form>
     }
 
@@ -45,5 +40,43 @@
       #customForm
       class="custom-form"
     ></ng-template>
+
+    @for (action of rowActions(); track action.label) {
+      <button
+        class="action-row"
+        type="button"
+        (click)="onAction(action)"
+        [disabled]="isActionPending(action)"
+      >
+        @if (action.icon) {
+          <mat-icon
+            class="action-row__icon"
+            aria-hidden="true"
+            >{{ action.icon }}</mat-icon
+          >
+        }
+        <span class="action-row__label">{{ action.label | translate }}</span>
+        <mat-icon aria-hidden="true">chevron_right</mat-icon>
+      </button>
+    }
+
+    @if (buttonActions().length) {
+      <div class="section-actions">
+        @for (action of buttonActions(); track action.label) {
+          <button
+            (click)="onAction(action)"
+            [disabled]="isActionPending(action)"
+            color="primary"
+            mat-stroked-button
+            type="button"
+          >
+            @if (action.icon) {
+              <mat-icon>{{ action.icon }}</mat-icon>
+            }
+            {{ action.label | translate }}
+          </button>
+        }
+      </div>
+    }
   </div>
 </collapsible>

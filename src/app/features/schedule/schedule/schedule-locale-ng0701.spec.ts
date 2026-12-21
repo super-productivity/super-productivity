@@ -2,12 +2,13 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { formatDate } from '@angular/common';
 import { signal } from '@angular/core';
 import { of } from 'rxjs';
-import { provideMockStore } from '@ngrx/store/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
+import { provideTranslateService } from '@ngx-translate/core';
 import { DateAdapter } from '@angular/material/core';
 import { MatDialog } from '@angular/material/dialog';
 
 import { ScheduleComponent } from './schedule.component';
+import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
 import { TaskService } from '../../tasks/task.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
 import { ScheduleService } from '../schedule.service';
@@ -15,6 +16,7 @@ import { GlobalTrackingIntervalService } from '../../../core/global-tracking-int
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DateTimeLocales } from '../../../core/locale.constants';
 import { safeFormatDate } from '../../../util/safe-format-date';
+import { selectUndoneDeadlineTasksByDay } from '../../planner/store/planner.selectors';
 
 /**
  * Regression guard for issue #7383 (NG0701 on /schedule).
@@ -60,6 +62,7 @@ describe('issue #7383 — NG0701 race on /schedule', () => {
 
       mockLayoutService = jasmine.createSpyObj('LayoutService', [], {
         selectedTimeView: signal('month'),
+        isXs: signal(false),
       });
 
       mockScheduleService = jasmine.createSpyObj('ScheduleService', [
@@ -100,15 +103,36 @@ describe('issue #7383 — NG0701 race on /schedule', () => {
       });
 
       await TestBed.configureTestingModule({
-        imports: [ScheduleComponent, TranslateModule.forRoot()],
+        imports: [ScheduleComponent],
         providers: [
+          provideTranslateService(),
           provideMockStore({
             initialState: { issueProvider: { ids: [], entities: {} } },
+            selectors: [{ selector: selectUndoneDeadlineTasksByDay, value: {} }],
           }),
           { provide: TaskService, useValue: mockTaskService },
           { provide: LayoutService, useValue: mockLayoutService },
           { provide: ScheduleService, useValue: mockScheduleService },
           { provide: MatDialog, useValue: jasmine.createSpyObj('MatDialog', ['open']) },
+          {
+            // ScheduleComponent's children (schedule-week/schedule-event) eagerly
+            // inject the root-provided CalendarEventActionsService, whose real DI
+            // chain pulls in IssueService → SnackService → LOCAL_ACTIONS (needs NgRx
+            // Actions, which provideMockStore does not supply). Without a mock the
+            // deferred CD pass after the test hits NG0201 and the async error kills
+            // the whole Karma session. Mock it to keep the injector self-contained.
+            provide: CalendarEventActionsService,
+            useValue: jasmine.createSpyObj('CalendarEventActionsService', [
+              'hasEventUrl',
+              'isPluginEvent',
+              'canMoveEvent',
+              'openEventLink',
+              'reschedule',
+              'createAsTask',
+              'hideForever',
+              'deleteEvent',
+            ]),
+          },
           {
             provide: GlobalTrackingIntervalService,
             useValue: mockGlobalTrackingIntervalService,
@@ -123,6 +147,11 @@ describe('issue #7383 — NG0701 race on /schedule', () => {
 
       fixture = TestBed.createComponent(ScheduleComponent);
       component = fixture.componentInstance;
+    });
+
+    afterEach(() => {
+      fixture.destroy();
+      TestBed.inject(MockStore).resetSelectors();
     });
 
     it('does NOT throw when zh-cn locale data is not yet registered (regression guard for #7383)', () => {

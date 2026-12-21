@@ -5,6 +5,10 @@
  * test infrastructure after the migration to Prisma.
  */
 import { vi, beforeEach } from 'vitest';
+import {
+  isEntityArrayBranchQuery,
+  entityArrayBranchRows,
+} from './sync.service.test-state';
 
 // In-memory storage for test data
 interface TestData {
@@ -106,12 +110,29 @@ vi.mock('../src/db', () => {
       return true;
     }
 
+    if (
+      Array.isArray(where.OR) &&
+      !where.OR.some((alternative: any) => matchesWhere(op, alternative))
+    ) {
+      return false;
+    }
+
     if (where.userId !== undefined && op.userId !== where.userId) return false;
     if (where.id !== undefined && op.id !== where.id) return false;
     if (where.entityType !== undefined && op.entityType !== where.entityType) {
       return false;
     }
     if (where.entityId !== undefined && op.entityId !== where.entityId) return false;
+    // entity_ids @> ARRAY[id]. No production caller uses this via the typed API any
+    // more — detectConflictForEntity's array branch is raw SQL (see the $queryRaw
+    // mock below) — but keep the matcher generic so this shim stays a faithful
+    // stand-in for Prisma's filter semantics.
+    if (
+      where.entityIds?.has !== undefined &&
+      !(Array.isArray(op.entityIds) && op.entityIds.includes(where.entityIds.has))
+    ) {
+      return false;
+    }
     if (where.clientId !== undefined) {
       if (typeof where.clientId === 'object' && where.clientId !== null) {
         if (where.clientId.not !== undefined && op.clientId === where.clientId.not) {
@@ -139,6 +160,12 @@ vi.mock('../src/db', () => {
       return false;
     }
     if (typeof where.opType === 'string' && op.opType !== where.opType) {
+      return false;
+    }
+    if (where.repairBaseServerSeq === null && op.repairBaseServerSeq != null) {
+      return false;
+    }
+    if (where.repairBaseServerSeq?.not === null && op.repairBaseServerSeq == null) {
       return false;
     }
     if (
@@ -208,6 +235,16 @@ vi.mock('../src/db', () => {
             return { count };
           }),
           findUnique: vi.fn().mockImplementation(async (args: any) => {
+            // (user_id, server_seq) compound unique — used by the conflict lookup's
+            // array branch to fetch the winning row once its max serverSeq is known.
+            const compound = args.where?.userId_serverSeq;
+            if (compound) {
+              const match = Array.from(testData.operations.values()).find(
+                (op: any) =>
+                  op.userId === compound.userId && op.serverSeq === compound.serverSeq,
+              );
+              return applySelect(match, args.select) || null;
+            }
             // Check if operation with given ID exists
             return (
               applySelect(testData.operations.get(args.where?.id), args.select) || null
@@ -287,7 +324,22 @@ vi.mock('../src/db', () => {
           }),
           update: vi.fn().mockResolvedValue({}),
         },
-        $queryRaw: vi.fn().mockResolvedValue([{ total: BigInt(0) }]),
+        // Every raw query issued inside the transaction must be recognised here and
+        // anything unknown must THROW. A tolerant default is how the array branch
+        // stayed silently stubbed out: conflict.ts reads an unrecognised row via
+        // `arrayBranchRows[0]?.maxSeq ?? null`, i.e. as "no match", so the branch
+        // disappears instead of failing.
+        $queryRaw: vi
+          .fn()
+          .mockImplementation(async (strings: any, ...params: unknown[]) => {
+            // Single-entity conflict lookup, array branch (raw SQL since the fix for
+            // the full-history scan).
+            if (isEntityArrayBranchQuery(strings)) {
+              return entityArrayBranchRows(testData.operations, params);
+            }
+            const sql = Array.isArray(strings) ? strings.join('') : String(strings);
+            throw new Error(`Unmocked raw query in tx: ${sql}`);
+          }),
         // The upload transaction writes the storage counter atomically via
         // $executeRaw to keep the data write and the counter delta in a single
         // commit. Default mock is a no-op; specs that care about counter
@@ -357,6 +409,8 @@ vi.mock('../src/auth', () => ({
     .mockResolvedValue({ valid: true, userId: 1, email: 'test@test.com' }),
   VERIFICATION_TOKEN_EXPIRY_MS: 24 * 60 * 60 * 1000,
   MAX_VERIFICATION_RESEND_COUNT: 20,
+  verifyEmail: vi.fn().mockResolvedValue(true),
+  getVerificationPreview: vi.fn().mockResolvedValue(null),
 }));
 
 // Reset test data before each test

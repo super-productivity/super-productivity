@@ -1,6 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  HostListener,
   inject,
   OnDestroy,
   viewChildren,
@@ -16,30 +18,57 @@ import {
 } from '@angular/material/dialog';
 import { Task, TaskWithReminderData } from '../task.model';
 import { TaskService } from '../task.service';
-import { BehaviorSubject, combineLatest, Observable, Subscription } from 'rxjs';
+import { BehaviorSubject, combineLatest, Observable, of, Subscription } from 'rxjs';
 import { ReminderService } from '../../reminder/reminder.service';
-import { first, map, switchMap, takeWhile } from 'rxjs/operators';
+import { distinctUntilChanged, first, map, switchMap, takeWhile } from 'rxjs/operators';
 import { T } from '../../../t.const';
 import { standardListAnimation } from '../../../ui/animations/standard-list.ani';
-import { getTomorrow } from '../../../util/get-tomorrow';
 import { ProjectService } from '../../project/project.service';
+// eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { DialogScheduleTaskComponent } from '../../planner/dialog-schedule-task/dialog-schedule-task.component';
 import { MatIcon } from '@angular/material/icon';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
+import { MatDivider } from '@angular/material/divider';
+import { SplitButtonComponent } from '../../../ui/split-button/split-button.component';
 import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
 import { LocaleDatePipe } from 'src/app/ui/pipes/locale-date.pipe';
 import { LocalDateStrPipe } from 'src/app/ui/pipes/local-date-str.pipe';
 import { TranslatePipe } from '@ngx-translate/core';
+// eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { TagListComponent } from '../../tag/tag-list/tag-list.component';
 import { Store } from '@ngrx/store';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { PlannerActions } from '../../planner/store/planner.actions';
 import { getDbDateStr } from '../../../util/get-db-date-str';
+import { getLogicalDayOfTimestamp } from '../../task-repeat-cfg/store/get-repeat-due-with-time.util';
 import { selectTodayTaskIds } from '../../work-context/store/work-context.selectors';
 import { DateService } from '../../../core/date/date.service';
+import { MatTooltip } from '@angular/material/tooltip';
+import { GlobalConfigService } from '../../config/global-config.service';
+import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confirm.component';
+import {
+  getTaskDeleteConfirmData,
+  isTaskDeleteConfirmRequired,
+} from '../util/get-task-delete-confirm';
+import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
+import { IssueSyncStateService } from '../../issue/two-way-sync/issue-sync-state.service';
 
 const MINUTES_TO_MILLISECONDS = 1000 * 60;
+
+export const shouldShowDeadlineScheduleHint = (
+  task: Pick<TaskWithReminderData, 'isDeadlineReminder' | 'dueWithTime' | 'dueDay'>,
+  todayStr: string,
+  now: number = Date.now(),
+): boolean => {
+  if (!task.isDeadlineReminder) {
+    return false;
+  }
+  if (typeof task.dueWithTime === 'number') {
+    return task.dueWithTime > now;
+  }
+  return typeof task.dueDay === 'string' && task.dueDay > todayStr;
+};
 
 @Component({
   selector: 'dialog-view-task-reminder',
@@ -57,12 +86,15 @@ const MINUTES_TO_MILLISECONDS = 1000 * 60;
     MatMenuItem,
     MatDialogActions,
     MatButton,
+    MatDivider,
+    SplitButtonComponent,
     AsyncPipe,
     NgTemplateOutlet,
     TranslatePipe,
     TagListComponent,
     LocaleDatePipe,
     LocalDateStrPipe,
+    MatTooltip,
   ],
 })
 export class DialogViewTaskRemindersComponent implements OnDestroy {
@@ -75,9 +107,17 @@ export class DialogViewTaskRemindersComponent implements OnDestroy {
   private _store = inject(Store);
   private _reminderService = inject(ReminderService);
   private _dateService = inject(DateService);
+  private _globalConfigService = inject(GlobalConfigService);
+  private readonly _issueSyncState = inject(IssueSyncStateService);
+  private _elementRef = inject(ElementRef);
+  private _dateTimeFormatService = inject(DateTimeFormatService);
   data = inject<{
     reminders: TaskWithReminderData[];
   }>(MAT_DIALOG_DATA);
+
+  // Exposed so the template can pass the reactive locale to the now-pure
+  // `localeDate` pipe, preserving re-render on a locale change.
+  readonly locale = this._dateTimeFormatService.currentLocale;
 
   T: typeof T = T;
   isDisableControls: boolean = false;
@@ -109,9 +149,10 @@ export class DialogViewTaskRemindersComponent implements OnDestroy {
       ),
     ),
   );
+  todayTaskIds$: Observable<string[]> = this._store.select(selectTodayTaskIds);
   isSingleOnToday$: Observable<boolean> = combineLatest([
     this.tasks$,
-    this._store.select(selectTodayTaskIds),
+    this.todayTaskIds$,
   ]).pipe(
     map(
       ([tasks, todayTaskIds]) =>
@@ -128,11 +169,30 @@ export class DialogViewTaskRemindersComponent implements OnDestroy {
   overdueThreshold = Date.now() - 30 * 60 * 1000; // 30 minutes
 
   private _subs: Subscription = new Subscription();
+  // Latches once a delete has been confirmed so a second trigger is a no-op.
+  private _isDeleteTriggered = false;
   // Track dismissed reminder IDs to prevent stale data from worker re-triggering them
   private _dismissedReminderIds = new Set<string>();
+  // Reminders we have observed as still-valid in the store at least once. We only
+  // auto-dismiss a reminder that was confirmed present and then disappeared (e.g.
+  // cleared/completed/deleted on another device and synced in). A reminder that is
+  // already absent at open time is never confirmed, so it is never dropped — this
+  // preserves the open-time relaxation that fixed the worker/store snapshot race.
+  private _confirmedPresentIds = new Set<string>();
+  // remindAt per shown reminder, captured from worker emissions so a passive
+  // dismiss can be recorded against the exact occurrence (taskId + remindAt) in
+  // the ReminderService UI cooldown.
+  private _remindAtById = new Map<string, number>(
+    this.data.reminders
+      .filter((r) => typeof r.reminderData?.remindAt === 'number')
+      .map((r): [string, number] => [r.id, r.reminderData!.remindAt]),
+  );
   // Stored separately so it can be cancelled eagerly when the dialog begins closing,
   // preventing race conditions where a worker tick updates a mid-animation dialog.
   private _onRemindersActiveSub: Subscription = Subscription.EMPTY;
+  // Cancelled eagerly on close for the same reason as _onRemindersActiveSub: a store
+  // emission mid-animation must not reconcile a dialog that is being torn down.
+  private _storeReconcileSub: Subscription = Subscription.EMPTY;
 
   constructor() {
     this._onRemindersActiveSub = this._reminderService.onRemindersActive$.subscribe(
@@ -144,6 +204,12 @@ export class DialogViewTaskRemindersComponent implements OnDestroy {
           filtered
             .filter((r) => r.isDeadlineReminder)
             .forEach((r) => this._deadlineReminderTaskIds.add(r.id));
+          // Keep occurrence remindAt in sync for the destroy-time UI cooldown.
+          filtered.forEach((r) => {
+            if (typeof r.reminderData?.remindAt === 'number') {
+              this._remindAtById.set(r.id, r.reminderData.remindAt);
+            }
+          });
           // Update isAllDeadline dynamically (W7)
           this.isAllDeadline = filtered.every((r) => r.isDeadlineReminder);
           this.taskIds$.next(filtered.map((r) => r.id));
@@ -153,6 +219,40 @@ export class DialogViewTaskRemindersComponent implements OnDestroy {
       },
     );
     this._subs.add(this._onRemindersActiveSub);
+
+    // Watch the live store so reminders that disappear while the dialog is open —
+    // e.g. dismissed, completed or deleted on another device and then synced in —
+    // are removed from the list and the dialog is closed once nothing is left.
+    // The worker only ever signals reminders that ARE active, never that one is
+    // gone, so without this a synced-away reminder would keep the dialog open.
+    this._storeReconcileSub = this.taskIds$
+      .pipe(
+        switchMap((taskIds) =>
+          taskIds.length ? this._taskService.getByIdsLive$(taskIds) : of([] as Task[]),
+        ),
+        // getByIdsLive$ emits a fresh array on every task mutation app-wide; only
+        // reconcile when something we care about on the watched tasks changes.
+        distinctUntilChanged((prev, curr) => {
+          if (prev.length !== curr.length) {
+            return false;
+          }
+          return prev.every((p, i) => {
+            const c = curr[i];
+            if (!p || !c) {
+              return p === c;
+            }
+            return (
+              p.id === c.id &&
+              p.isDone === c.isDone &&
+              p.remindAt === c.remindAt &&
+              p.deadlineRemindAt === c.deadlineRemindAt
+            );
+          });
+        }),
+      )
+      .subscribe((tasks) => this._reconcileWithStore(tasks));
+    this._subs.add(this._storeReconcileSub);
+
     this._subs.add(
       this.isMultiple$.subscribe((isMultiple) => (this.isMultiple = isMultiple)),
     );
@@ -170,6 +270,24 @@ export class DialogViewTaskRemindersComponent implements OnDestroy {
         this._store.dispatch(TaskSharedActions.clearDeadlineReminder({ taskId }));
       }
     });
+    // Scheduled (non-deadline) reminders are intentionally NOT cleared on a
+    // passive dismiss — they should re-nudge later. But re-showing them on the
+    // very next worker tick (~10s) re-grabs the screen and freezes the app. Put
+    // them in a short in-memory UI cooldown instead, so the modal stays closed
+    // long enough to use the app while the reminder itself stays active.
+    this.taskIds$
+      .getValue()
+      .filter(
+        (taskId) =>
+          !this._deadlineReminderTaskIds.has(taskId) &&
+          !this._dismissedReminderIds.has(taskId),
+      )
+      .forEach((taskId) => {
+        const remindAt = this._remindAtById.get(taskId);
+        if (typeof remindAt === 'number') {
+          this._reminderService.suppressReminderUiAfterDismiss(taskId, remindAt);
+        }
+      });
     this._subs.unsubscribe();
   }
 
@@ -249,7 +367,7 @@ export class DialogViewTaskRemindersComponent implements OnDestroy {
     this._store.dispatch(
       PlannerActions.planTaskForDay({
         task,
-        day: getDbDateStr(getTomorrow()),
+        day: getDbDateStr(this._dateService.getLogicalTomorrowMs()),
         isShowSnack: true,
       }),
     );
@@ -282,12 +400,76 @@ export class DialogViewTaskRemindersComponent implements OnDestroy {
     );
   }
 
+  deleteTask(task: TaskWithReminderData): void {
+    // Guard against deleting the same task twice (mirrors the task context menu).
+    if (this._isDeleteTriggered) {
+      return;
+    }
+    const isConfirmBeforeDelete =
+      this._globalConfigService.cfg()?.tasks?.isConfirmBeforeDelete ?? true;
+    const isNoLongerListed = this._issueSyncState.isMissing(task.id);
+    if (isTaskDeleteConfirmRequired(task, isConfirmBeforeDelete, isNoLongerListed)) {
+      this._subs.add(
+        this._matDialog
+          .open(DialogConfirmComponent, {
+            data: getTaskDeleteConfirmData(task, undefined, isNoLongerListed),
+          })
+          .afterClosed()
+          .subscribe((isConfirm) => {
+            if (isConfirm) {
+              this._deleteTask(task);
+            }
+          }),
+      );
+    } else {
+      this._deleteTask(task);
+    }
+  }
+
+  private _deleteTask(task: TaskWithReminderData): void {
+    this._isDeleteTriggered = true;
+    // The reminder list only holds reminder data, so resolve the full task with
+    // its subtasks first — deleting a parent must also remove its subtasks.
+    this._subs.add(
+      this._taskService.getByIdWithSubTaskData$(task.id).subscribe((taskWithSubTasks) => {
+        // The task may have vanished from the store between confirm and resolve
+        // (e.g. synced away), so skip — the store reconcile sub already handles
+        // closing the dialog in that case.
+        if (!taskWithSubTasks) {
+          return;
+        }
+        this._taskService.remove(taskWithSubTasks);
+        this._removeTaskFromList(task.id);
+      }),
+    );
+  }
+
   hasDeadlineTasks(tasks: TaskWithReminderData[]): boolean {
     return tasks.some((t) => t.isDeadlineReminder);
   }
 
   hasScheduleTasks(tasks: TaskWithReminderData[]): boolean {
     return tasks.some((t) => !t.isDeadlineReminder);
+  }
+
+  isEarlyScheduleReminder(task: TaskWithReminderData): boolean {
+    if (task.isDeadlineReminder) return false;
+    const day =
+      typeof task.dueWithTime === 'number'
+        ? getLogicalDayOfTimestamp(
+            task.dueWithTime,
+            this._dateService.getStartOfNextDayDiffMs(),
+          )
+        : task.dueDay;
+    return !!day && day > this._dateService.todayStr();
+  }
+
+  hasOnlyEarlyScheduleReminders(tasks: TaskWithReminderData[]): boolean {
+    return tasks.length > 0 && tasks.every((task) => this.isEarlyScheduleReminder(task));
+  }
+
+  shouldShowDeadlineScheduleHint(task: TaskWithReminderData): boolean {
+    return shouldShowDeadlineScheduleHint(task, this._dateService.todayStr());
   }
 
   trackById(i: number, task: Task): string {
@@ -426,6 +608,57 @@ export class DialogViewTaskRemindersComponent implements OnDestroy {
     this._finalizeBulkAction();
   }
 
+  private _reconcileWithStore(tasks: Task[]): void {
+    const taskById = new Map(
+      tasks.filter((task): task is Task => !!task).map((task) => [task.id, task]),
+    );
+    const currentIds = this.taskIds$.getValue();
+
+    const isReminderStillValid = (id: string): boolean => {
+      const task = taskById.get(id);
+      if (!task || task.isDone) {
+        return false;
+      }
+      // A reminder is still "present" as long as its timestamp exists; clearing it
+      // (unschedule / dismiss / remove deadline) is what marks it as gone. We do not
+      // treat a future-rescheduled timestamp as gone — that reminder still exists and
+      // the worker will fire it again later.
+      const remindAt = this._deadlineReminderTaskIds.has(id)
+        ? task.deadlineRemindAt
+        : task.remindAt;
+      return typeof remindAt === 'number';
+    };
+
+    // Confirm presence first so a later disappearance can be detected. A reminder
+    // that is absent on the very first pass (worker snapshot briefly ahead of the
+    // store) is never confirmed here and therefore never auto-dismissed.
+    currentIds.forEach((id) => {
+      if (isReminderStillValid(id)) {
+        this._confirmedPresentIds.add(id);
+      }
+    });
+
+    const goneIds = currentIds.filter(
+      (id) => this._confirmedPresentIds.has(id) && !isReminderStillValid(id),
+    );
+    if (goneIds.length === 0) {
+      return;
+    }
+
+    // Mark as dismissed so a worker tick cannot re-add them and ngOnDestroy does not
+    // re-clear an already-cleared deadline reminder.
+    goneIds.forEach((id) => this._dismissedReminderIds.add(id));
+    const remainingIds = currentIds.filter((id) => !goneIds.includes(id));
+    if (remainingIds.length === 0) {
+      this._close();
+    } else {
+      this.isAllDeadline = remainingIds.every((id) =>
+        this._deadlineReminderTaskIds.has(id),
+      );
+      this.taskIds$.next(remainingIds);
+    }
+  }
+
   private _clearDeadlineReminder(task: TaskWithReminderData): void {
     this._store.dispatch(
       TaskSharedActions.clearDeadlineReminder({
@@ -438,16 +671,144 @@ export class DialogViewTaskRemindersComponent implements OnDestroy {
     if (this._matDialogRef.getState() !== MatDialogState.OPEN) {
       return;
     }
-    // Stop listening for new reminders immediately so a worker tick during the
-    // close animation cannot update the view while it is being torn down.
+    // Stop listening for new reminders and store changes immediately so a worker
+    // tick or store emission during the close animation cannot update the view
+    // while it is being torn down.
     this._onRemindersActiveSub.unsubscribe();
+    this._storeReconcileSub.unsubscribe();
     this._menuTriggers().forEach((trigger) => {
       trigger.closeMenu();
     });
     this._matDialogRef.close();
   }
 
+  @HostListener('keydown', ['$event'])
+  onKeyDown(ev: KeyboardEvent): void {
+    if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(ev.key)) {
+      const activeEl = document.activeElement as HTMLElement;
+      if (!activeEl) return;
+
+      const taskRow = activeEl.closest('.task') as HTMLElement;
+      const wrapButtons = activeEl.closest('.wrap-buttons') as HTMLElement;
+
+      if (!taskRow && !wrapButtons) return;
+
+      const allRows = this._getTaskRows();
+      const footerButtons = this._getFooterButtons();
+
+      if (taskRow) {
+        const rowIndex = allRows.indexOf(taskRow);
+        const buttonsInRow = this._getFocusableButtons(taskRow);
+        const btnIndex = buttonsInRow.indexOf(activeEl as HTMLButtonElement);
+
+        if (ev.key === 'ArrowDown') {
+          const nextRow = allRows[rowIndex + 1];
+          if (nextRow) {
+            ev.preventDefault();
+            const nextButtons = this._getFocusableButtons(nextRow);
+            (nextButtons[btnIndex] || nextButtons[0])?.focus();
+          } else if (footerButtons.length > 0) {
+            ev.preventDefault();
+            footerButtons[0].focus();
+          }
+        } else if (ev.key === 'ArrowUp') {
+          const prevRow = allRows[rowIndex - 1];
+          if (prevRow) {
+            ev.preventDefault();
+            const prevButtons = this._getFocusableButtons(prevRow);
+            (prevButtons[btnIndex] || prevButtons[0])?.focus();
+          }
+        } else if (ev.key === 'ArrowRight') {
+          if (btnIndex < buttonsInRow.length - 1) {
+            ev.preventDefault();
+            buttonsInRow[btnIndex + 1]?.focus();
+          }
+        } else if (ev.key === 'ArrowLeft') {
+          if (btnIndex > 0) {
+            ev.preventDefault();
+            buttonsInRow[btnIndex - 1]?.focus();
+          }
+        }
+      } else if (wrapButtons) {
+        const btnIndex = footerButtons.indexOf(activeEl as HTMLButtonElement);
+
+        if (ev.key === 'ArrowUp') {
+          if (allRows.length > 0) {
+            ev.preventDefault();
+            const lastRow = allRows[allRows.length - 1];
+            const lastRowButtons = this._getFocusableButtons(lastRow);
+            // Try to match horizontal position if possible, otherwise last button
+            (
+              lastRowButtons[btnIndex] || lastRowButtons[lastRowButtons.length - 1]
+            )?.focus();
+          }
+        } else if (ev.key === 'ArrowRight') {
+          if (btnIndex < footerButtons.length - 1) {
+            ev.preventDefault();
+            footerButtons[btnIndex + 1].focus();
+          }
+        } else if (ev.key === 'ArrowLeft') {
+          if (btnIndex > 0) {
+            ev.preventDefault();
+            footerButtons[btnIndex - 1].focus();
+          }
+        }
+      }
+    }
+  }
+
+  private _getFocusableButtons(container: HTMLElement): HTMLButtonElement[] {
+    if (!container) return [];
+    return (
+      Array.from(container.querySelectorAll('button')) as HTMLButtonElement[]
+    ).filter((btn) => !btn.disabled && btn.offsetWidth > 0);
+  }
+
+  // Scope DOM lookups to this dialog's host. `.task` / `.wrap-buttons` are not
+  // unique across the app (many dialogs use `.wrap-buttons`) and a reminder can
+  // open on top of another dialog, so a global query could target the wrong one.
+  private _getTaskRows(): HTMLElement[] {
+    return Array.from(
+      (this._elementRef.nativeElement as HTMLElement).querySelectorAll('.task'),
+    );
+  }
+
+  private _getFooterButtons(): HTMLButtonElement[] {
+    return this._getFocusableButtons(
+      (this._elementRef.nativeElement as HTMLElement).querySelector(
+        '.wrap-buttons',
+      ) as HTMLElement,
+    );
+  }
+
   private _removeTaskFromList(taskId: string): void {
+    const activeEl = document.activeElement as HTMLElement;
+    let rowIndex = -1;
+    let btnIndex = -1;
+
+    if (activeEl?.closest('.task')) {
+      const taskRow = activeEl.closest('.task') as HTMLElement;
+      rowIndex = this._getTaskRows().indexOf(taskRow);
+      btnIndex = this._getFocusableButtons(taskRow).indexOf(
+        activeEl as HTMLButtonElement,
+      );
+    } else {
+      // Menu action: focus is in the menu overlay, not the row. Fall back to the
+      // row's snooze button (the menu trigger) so the next-row focus lands on the
+      // equivalent control, regardless of which actions are hidden/disabled.
+      const taskRow = (this._elementRef.nativeElement as HTMLElement).querySelector(
+        `.task[data-id="${taskId}"]`,
+      ) as HTMLElement | null;
+      if (taskRow) {
+        rowIndex = this._getTaskRows().indexOf(taskRow);
+        const rowButtons = this._getFocusableButtons(taskRow);
+        const snoozeBtn = taskRow.querySelector(
+          'button[aria-haspopup="menu"]',
+        ) as HTMLButtonElement | null;
+        btnIndex = snoozeBtn ? rowButtons.indexOf(snoozeBtn) : 0;
+      }
+    }
+
     // Track dismissed ID to prevent stale data from worker re-adding it
     this._dismissedReminderIds.add(taskId);
     const newTaskIds = this.taskIds$.getValue().filter((id) => id !== taskId);
@@ -455,6 +816,21 @@ export class DialogViewTaskRemindersComponent implements OnDestroy {
       this._close();
     } else {
       this.taskIds$.next(newTaskIds);
+
+      if (rowIndex !== -1) {
+        // Wait for DOM update
+        setTimeout(() => {
+          const remainingRows = this._getTaskRows();
+          const nextRow = remainingRows[rowIndex] || remainingRows[rowIndex - 1];
+          if (nextRow) {
+            const buttons = this._getFocusableButtons(nextRow);
+            (buttons[btnIndex] || buttons[0])?.focus();
+          } else {
+            // Focus first footer button if no rows left
+            this._getFooterButtons()[0]?.focus();
+          }
+        });
+      }
     }
   }
 

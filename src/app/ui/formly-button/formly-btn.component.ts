@@ -19,7 +19,6 @@ export class FormlyBtnComponent extends FieldType<FormlyFieldConfig> {
       const r = this.to.onClick(this.field, this.form, this.model);
       if (r && 'then' in r) {
         r.then((v) => {
-          Log.log('update', v, this);
           this.formControl.setValue(v);
           this.form.markAsDirty();
         }).catch((err) => {

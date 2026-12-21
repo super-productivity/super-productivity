@@ -2,6 +2,7 @@ import { SVEType } from './schedule.const';
 import { TaskCopy, TaskWithDueTime } from '../tasks/task.model';
 import { TaskRepeatCfg } from '../task-repeat-cfg/task-repeat-cfg.model';
 import { CalendarIntegrationEvent } from '../calendar-integration/calendar-integration.model';
+import { oneDayInMilliseconds } from '../../util/month-time-conversion';
 
 export interface ScheduleEvent {
   id: string;
@@ -9,11 +10,13 @@ export interface ScheduleEvent {
   style: string;
   startHours: number;
   timeLeftInHours: number;
-  dayOfMonth?: number;
   plannedForDay?: string;
+  sourceOccurrenceDate?: string;
   data?: SVE['data'];
   overlap?: { count: number; offset: number };
   isBeyondBudget?: boolean;
+  // dragged from the tray, where the task has no slot in the grid yet
+  isInTray?: boolean;
 }
 
 export interface ScheduleDay {
@@ -21,6 +24,19 @@ export interface ScheduleDay {
   entries: SVE[];
   beyondBudgetTasks: TaskCopy[];
   isToday: boolean;
+  // only set in tray mode (ScheduleConfig.untimedTaskPlacement === 'tray')
+  tray?: ScheduleDayTray;
+}
+
+/** What a day holds without a time while untimed tasks are kept out of the grid. */
+export interface ScheduleDayTray {
+  tasks: TaskCopy[];
+  // untimed repeating tasks due that day whose instance does not exist yet
+  repeatCfgs: TaskRepeatCfg[];
+  plannedMs: number;
+  // Work time left that day minus plannedMs (negative = over). Undefined while
+  // work hours are off: there is no capacity to compare against.
+  freeMs?: number;
 }
 
 interface SVEBase {
@@ -29,6 +45,7 @@ interface SVEBase {
   start: number;
   duration: number;
   plannedForDay?: string;
+  sourceOccurrenceDate?: string;
   isBeyondBudget?: boolean;
 }
 
@@ -79,16 +96,9 @@ export interface ScheduleFromCalendarEvent extends CalendarIntegrationEvent {
   icon?: string;
 }
 
-export interface ScheduleCustomEvent extends Omit<
-  ScheduleFromCalendarEvent,
-  'calProviderId'
-> {
-  icon: string;
-}
-
 interface SVECalendarEvent extends SVEBase {
   type: SVEType.CalendarEvent;
-  data: ScheduleCustomEvent;
+  data: ScheduleFromCalendarEvent;
 }
 
 export interface ScheduleWorkStartEndCfg {
@@ -138,6 +148,25 @@ export interface ScheduleCalendarMapEntry {
   items: ScheduleFromCalendarEvent[];
 }
 
+export const isScheduleCalendarEvent = (
+  event: ScheduleEvent | null,
+): event is ScheduleEvent & {
+  type: SVEType.CalendarEvent;
+  data: ScheduleFromCalendarEvent;
+} =>
+  event?.type === SVEType.CalendarEvent &&
+  !!event.data &&
+  typeof (event.data as { issueProviderKey?: unknown }).issueProviderKey === 'string';
+
+/**
+ * Whether a calendar event should be treated as all-day. Some providers expose
+ * all-day events as 24h timed events, so a >= one-day duration counts too.
+ * Shared by the planner and the work-view "Later Today" section so they classify
+ * events identically.
+ */
+export const isAllDayCalendarEvent = (calEv: ScheduleFromCalendarEvent): boolean =>
+  calEv.isAllDay === true || calEv.duration >= oneDayInMilliseconds;
+
 // -----------------
 // BlockedBlocks
 export enum BlockedBlockType {
@@ -164,6 +193,7 @@ export interface BlockedBlockEntryScheduledRepeatProjection {
     | BlockedBlockType.ScheduledRepeatProjection
     | BlockedBlockType.ScheduledRepeatProjectionSplit;
   data: TaskRepeatCfg;
+  sourceOccurrenceDate?: string;
 }
 
 export interface BlockedBlockEntryCalendarEvent {

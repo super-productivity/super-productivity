@@ -183,6 +183,33 @@ describe('taskSharedSchedulingMetaReducer', () => {
         testState,
       );
     });
+
+    it('should use the captured day when replaying on a different day', () => {
+      const testState = createStateWithExistingTasks([], [], [], ['task1']);
+      testState[appStateFeatureKey] = {
+        ...testState[appStateFeatureKey],
+        todayStr: '2024-06-15',
+      };
+      const action = {
+        ...TaskSharedActions.unscheduleTask({
+          id: 'task1',
+          isLeaveInToday: true,
+        }),
+        today: '2024-06-14',
+      };
+
+      metaReducer(testState, action);
+
+      expectStateUpdate(
+        expectTaskUpdate('task1', {
+          dueDay: '2024-06-14',
+          dueWithTime: undefined,
+        }),
+        action,
+        mockReducer,
+        testState,
+      );
+    });
   });
 
   describe('dismissReminderOnly action', () => {
@@ -229,6 +256,85 @@ describe('taskSharedSchedulingMetaReducer', () => {
   });
 
   describe('planTasksForToday action', () => {
+    // conflict-disjoint-merge.util.ts admits this op as writing no time field
+    // (TIMELESS_OPAQUE_TASK_ACTIONS, #10378): a time delta commutes with it.
+    it('never writes the time fields of the tasks it plans', () => {
+      const today = getDbDateStr();
+      const timeSpentOnDay = { [today]: 3000, '2024-06-01': 5000 };
+      const timed = { timeSpent: 8000, timeSpentOnDay };
+      const testState = createStateWithExistingTasks([], [], [], ['in-today']);
+      const tasks = [
+        createMockTask({ id: 'unscheduled', ...timed }),
+        createMockTask({ id: 'other-day', dueDay: '2024-06-20', ...timed }),
+        createMockTask({ id: 'timed', dueWithTime: Date.now() + 86400000, ...timed }),
+        createMockTask({ id: 'in-today', dueDay: today, remindAt: 1, ...timed }),
+      ];
+      for (const task of tasks) {
+        testState[TASK_FEATURE_NAME].entities[task.id] = task;
+        if (!(testState[TASK_FEATURE_NAME].ids as string[]).includes(task.id)) {
+          (testState[TASK_FEATURE_NAME].ids as string[]).push(task.id);
+        }
+      }
+      for (const isClearScheduledTime of [false, true]) {
+        const action = TaskSharedActions.planTasksForToday({
+          taskIds: tasks.map((task) => task.id),
+          parentTaskMap: {},
+          isClearScheduledTime,
+        });
+        metaReducer(testState, action);
+        const next = mockReducer.calls.mostRecent().args[0] as RootState;
+        expect(next).not.toBe(testState);
+        for (const task of tasks) {
+          const planned = next[TASK_FEATURE_NAME].entities[task.id] as Task;
+          expect(planned.dueDay).withContext(task.id).toBe(today);
+          expect(planned.timeSpent).withContext(task.id).toBe(8000);
+          expect(planned.timeSpentOnDay).withContext(task.id).toEqual(timeSpentOnDay);
+        }
+      }
+    });
+
+    // conflict-disjoint-merge.util.ts lets an updateTask of any other field
+    // commute with this op (PLAN_FOR_TODAY_TASK_FIELDS, #11883).
+    it('writes no task field but dueDay, remindAt and dueWithTime', () => {
+      const today = getDbDateStr();
+      const testState = createStateWithExistingTasks([], [], [], ['in-today']);
+      const tasks = [
+        createMockTask({ id: 'unscheduled', isDone: true, doneOn: 1, title: 'A' }),
+        createMockTask({ id: 'other-day', dueDay: '2024-06-20', remindAt: 1 }),
+        createMockTask({ id: 'timed', dueWithTime: Date.now() + 86400000, remindAt: 1 }),
+        createMockTask({ id: 'in-today', dueDay: today, remindAt: 1 }),
+      ];
+      for (const task of tasks) {
+        testState[TASK_FEATURE_NAME].entities[task.id] = task;
+        if (!(testState[TASK_FEATURE_NAME].ids as string[]).includes(task.id)) {
+          (testState[TASK_FEATURE_NAME].ids as string[]).push(task.id);
+        }
+      }
+      for (const isClearScheduledTime of [false, true]) {
+        metaReducer(
+          testState,
+          TaskSharedActions.planTasksForToday({
+            taskIds: tasks.map((task) => task.id),
+            parentTaskMap: {},
+            isClearScheduledTime,
+          }),
+        );
+        const next = mockReducer.calls.mostRecent().args[0] as RootState;
+        for (const task of tasks) {
+          const planned = next[TASK_FEATURE_NAME].entities[task.id] as Task;
+          const keys = new Set([...Object.keys(task), ...Object.keys(planned)]);
+          const changed = [...keys].filter(
+            (key) => planned[key as keyof Task] !== task[key as keyof Task],
+          );
+          expect(
+            changed.filter((key) => !['dueDay', 'remindAt', 'dueWithTime'].includes(key)),
+          )
+            .withContext(task.id)
+            .toEqual([]);
+        }
+      }
+    });
+
     it('should add new tasks to the top of Today tag', () => {
       const testState = createStateWithExistingTasks([], [], [], ['existing-task']);
       // Add task entities that will be planned for today
@@ -275,6 +381,10 @@ describe('taskSharedSchedulingMetaReducer', () => {
 
     it('should handle parentTaskMap filtering', () => {
       const testState = createStateWithExistingTasks([], [], [], ['parent-task']);
+      testState[TASK_FEATURE_NAME].entities['parent-task'] = createMockTask({
+        id: 'parent-task',
+        dueDay: getDbDateStr(),
+      });
       // Add task entities for subtask1 and task2
       testState[TASK_FEATURE_NAME].entities['subtask1'] = createMockTask({
         id: 'subtask1',
@@ -327,6 +437,7 @@ describe('taskSharedSchedulingMetaReducer', () => {
       // Create parent and subtask entities
       testState[TASK_FEATURE_NAME].entities['parent-task'] = createMockTask({
         id: 'parent-task',
+        dueDay: getDbDateStr(),
       });
       testState[TASK_FEATURE_NAME].entities['subtask1'] = createMockTask({
         id: 'subtask1',
@@ -354,6 +465,7 @@ describe('taskSharedSchedulingMetaReducer', () => {
       // Create parent tasks and subtasks
       testState[TASK_FEATURE_NAME].entities['parent1'] = createMockTask({
         id: 'parent1',
+        dueDay: getDbDateStr(),
       });
       testState[TASK_FEATURE_NAME].entities['parent2'] = createMockTask({
         id: 'parent2',
@@ -382,6 +494,73 @@ describe('taskSharedSchedulingMetaReducer', () => {
         mockReducer,
         testState,
       );
+    });
+
+    // #12313: the overdue cleanup (localRemoveOverdueFromToday) is local-only
+    // and runs after sync, so TODAY_TAG.taskIds can still hold yesterday's
+    // parent. Only the parent's schedule decides whether it is in Today.
+    it('should add subtask when its overdue parent is still in the Today order (#12313)', () => {
+      const yesterday = '2024-06-14';
+      const testState = createStateWithExistingTasks([], [], [], ['parent-task']);
+      testState[TASK_FEATURE_NAME].entities['parent-task'] = createMockTask({
+        id: 'parent-task',
+        dueDay: yesterday,
+        subTaskIds: ['done-sub', 'subtask1'],
+      });
+      testState[TASK_FEATURE_NAME].entities['done-sub'] = createMockTask({
+        id: 'done-sub',
+        parentId: 'parent-task',
+        isDone: true,
+      });
+      testState[TASK_FEATURE_NAME].entities['subtask1'] = createMockTask({
+        id: 'subtask1',
+        parentId: 'parent-task',
+      });
+      testState[TASK_FEATURE_NAME].ids.push('done-sub', 'subtask1');
+
+      const action = TaskSharedActions.planTasksForToday({
+        taskIds: ['subtask1'],
+        today: getDbDateStr(),
+        startOfNextDayDiffMs: 0,
+        parentTaskMap: { subtask1: 'parent-task' },
+      });
+
+      metaReducer(testState, action);
+      const updatedState = mockReducer.calls.mostRecent().args[0];
+      expect(updatedState[TASK_FEATURE_NAME].entities.subtask1.dueDay).toBe(
+        getDbDateStr(),
+      );
+      expect(updatedState[TAG_FEATURE_NAME].entities.TODAY.taskIds).toEqual([
+        'subtask1',
+        'parent-task',
+      ]);
+      // The overdue parent itself is left alone.
+      expect(updatedState[TASK_FEATURE_NAME].entities['parent-task'].dueDay).toBe(
+        yesterday,
+      );
+    });
+
+    it('should NOT add subtask when its parent is timed for today', () => {
+      const testState = createStateWithExistingTasks([], [], [], []);
+      testState[TASK_FEATURE_NAME].entities['parent-task'] = createMockTask({
+        id: 'parent-task',
+        dueWithTime: Date.now() + 3600000,
+      });
+      testState[TASK_FEATURE_NAME].entities['subtask1'] = createMockTask({
+        id: 'subtask1',
+        parentId: 'parent-task',
+      });
+      testState[TASK_FEATURE_NAME].ids.push('parent-task', 'subtask1');
+
+      const action = TaskSharedActions.planTasksForToday({
+        taskIds: ['subtask1'],
+        today: getDbDateStr(),
+        startOfNextDayDiffMs: 0,
+        parentTaskMap: { subtask1: 'parent-task' },
+      });
+
+      const result = metaReducer(testState, action);
+      expect(result).toBe(testState);
     });
 
     it('should skip non-existent task IDs (sync scenario)', () => {
@@ -1029,6 +1208,40 @@ describe('taskSharedSchedulingMetaReducer', () => {
       metaReducer(baseState, action);
 
       expect(mockReducer).toHaveBeenCalledWith(baseState, action);
+    });
+  });
+
+  describe('ordering-only invariant for conflict resolution (#9426)', () => {
+    // ConflictResolutionService rejects conflicted multi-entity rows of these
+    // actions outright (ORDERING_ONLY_MULTI_ACTIONS): lossless ONLY while
+    // their handlers never touch task-entity fields — Today MEMBERSHIP is
+    // derived from task.dueDay/dueWithTime (ADR #2), so dropping the row loses
+    // at most list ordering. If one of these cases fails, the action changed
+    // semantics: remove it from the allowlist in conflict-resolution.service.ts
+    // (or give it a preserve path) BEFORE shipping the reducer change.
+    it('moveTaskInTodayTagList must leave the task feature state untouched', () => {
+      const testState = createStateWithExistingTasks([], [], [], ['task1', 'task2']);
+      const action = TaskSharedActions.moveTaskInTodayTagList({
+        toTaskId: 'task1',
+        fromTaskId: 'task2',
+      });
+
+      metaReducer(testState, action);
+
+      const updatedState = mockReducer.calls.mostRecent().args[0];
+      expect(updatedState[TASK_FEATURE_NAME]).toBe(testState[TASK_FEATURE_NAME]);
+    });
+
+    it('removeTasksFromTodayTag must leave the task feature state untouched', () => {
+      const testState = createStateWithExistingTasks([], [], [], ['task1', 'task2']);
+      const action = TaskSharedActions.removeTasksFromTodayTag({
+        taskIds: ['task1'],
+      });
+
+      metaReducer(testState, action);
+
+      const updatedState = mockReducer.calls.mostRecent().args[0];
+      expect(updatedState[TASK_FEATURE_NAME]).toBe(testState[TASK_FEATURE_NAME]);
     });
   });
 });

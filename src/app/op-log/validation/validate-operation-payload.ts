@@ -5,6 +5,7 @@ import {
   OpType,
   isMultiEntityPayload,
   EntityChange,
+  ActionType,
 } from '../core/operation.types';
 import {
   getPayloadKey,
@@ -14,6 +15,7 @@ import {
 import { isValidEntityId } from './is-valid-entity-id';
 import type { SyncLogMeta } from '@sp/sync-core';
 import { OP_LOG_SYNC_LOGGER } from '../core/sync-logger.adapter';
+import { isValidDBDateStr } from '../../util/get-db-date-str';
 
 /**
  * Result of validating an operation payload.
@@ -201,11 +203,34 @@ const validateCreatePayload = (
  * Expects payload to contain entity ID and changes, or a task/entity with changes.
  */
 const validateUpdatePayload = (
-  entityType: EntityType,
+  op: Operation,
   payload: unknown,
 ): PayloadValidationResult => {
+  const entityType = op.entityType;
   const p = payload as Record<string, unknown>;
   const warnings: string[] = [];
+
+  if (op.actionType === ActionType.TIME_TRACKING_SYNC_TIME_SPENT) {
+    const taskId = p['taskId'];
+    const date = p['date'];
+    const duration = p['duration'];
+    if (!isValidEntityId(taskId) || taskId !== op.entityId) {
+      return {
+        success: false,
+        error: 'syncTimeSpent taskId must match the operation entityId',
+      };
+    }
+    if (typeof date !== 'string' || !isValidDBDateStr(date)) {
+      return { success: false, error: 'syncTimeSpent date must be a valid YYYY-MM-DD' };
+    }
+    if (typeof duration !== 'number' || !Number.isFinite(duration) || duration < 0) {
+      return {
+        success: false,
+        error: 'syncTimeSpent duration must be a finite non-negative number',
+      };
+    }
+    return { success: true };
+  }
 
   // TIME_TRACKING uses action-payload capture with specific shapes
   // that don't match standard entity update patterns (see operation-capture.service.ts)
@@ -221,9 +246,14 @@ const validateUpdatePayload = (
     // Fall through to standard validation if unknown TIME_TRACKING shape
   }
 
-  // TASK time tracking updates use a special shape: { taskId, date, duration }
-  // This comes from syncTimeSpent action (see time-tracking.actions.ts)
-  if (entityType === 'TASK' && 'taskId' in p && 'date' in p && 'duration' in p) {
+  // convertToSubTask uses a compact intent shape rather than { task: { changes } }.
+  // afterTaskId is the placement anchor: a task id or null (prepend).
+  if (
+    entityType === 'TASK' &&
+    isValidEntityId(p['taskId']) &&
+    isValidEntityId(p['targetParentId']) &&
+    (p['afterTaskId'] === null || typeof p['afterTaskId'] === 'string')
+  ) {
     return { success: true };
   }
 
@@ -464,6 +494,12 @@ const validateEntityChanges = (
       }
       // Create should have an id in changes
       const changesObj = change.changes as Record<string, unknown>;
+      // NOTE (#9256): like sync-core's convertLocalDeleteRemoteUpdatesToLww, this
+      // still classifies "is a singleton" by `entityId === '*'` — a composite-id
+      // singleton (TIME_TRACKING, GLOBAL_CONFIG, MENU_TREE) would be treated as an
+      // adapter here. Harmless today: it only appends a warning string, and LWW ops
+      // always carry `entityChanges: []`. Switch to a storage-pattern check
+      // (isLwwPayloadIdCanonical) if this ever gates acceptance.
       if (!changesObj.id && !isSingletonEntityId(change.entityId)) {
         warnings.push(`EntityChange[${i}] CREATE changes missing 'id' field`);
       }
@@ -598,7 +634,7 @@ export const validateOperationPayload = (op: Operation): PayloadValidationResult
       break;
 
     case OpType.Update:
-      result = validateUpdatePayload(op.entityType, actionPayload);
+      result = validateUpdatePayload(op, actionPayload);
       break;
 
     case OpType.Delete:

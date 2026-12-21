@@ -58,6 +58,7 @@ import { TaskInternalEffects } from '../features/tasks/store/task-internal.effec
 import { TaskRelatedModelEffects } from '../features/tasks/store/task-related-model.effects';
 import { TaskReminderEffects } from '../features/tasks/store/task-reminder.effects';
 import { TaskUiEffects } from '../features/tasks/store/task-ui.effects';
+import { RecentlyDeletedEffects } from '../features/tasks/recently-deleted/recently-deleted.effects';
 import { ShortSyntaxEffects } from '../features/tasks/store/short-syntax.effects';
 import { IS_ELECTRON } from '../app.constants';
 import { TaskElectronEffects } from '../features/tasks/store/task-electron.effects';
@@ -69,18 +70,25 @@ import { AndroidEffects } from '../features/android/store/android.effects';
 import { AndroidFocusModeEffects } from '../features/android/store/android-focus-mode.effects';
 import { AndroidForegroundTrackingEffects } from '../features/android/store/android-foreground-tracking.effects';
 import { AndroidSyncBridgeEffects } from '../features/android/store/android-sync-bridge.effects';
+import { AndroidTimeEstimateEffects } from '../features/android/store/android-time-estimate.effects';
+import {
+  IS_WIDGET_PLATFORM,
+  WidgetEffects,
+} from '../features/widget/store/widget.effects';
 import { MobileNotificationEffects } from '../features/mobile/store/mobile-notification.effects';
-import { IS_NATIVE_PLATFORM } from '../util/is-native-platform';
-import { NextcloudDeckIssueEffects } from '../features/issue/providers/nextcloud-deck/nextcloud-deck-issue.effects';
+import { IS_IOS_NATIVE, IS_NATIVE_PLATFORM } from '../util/is-native-platform';
+import { IosBackgroundTrackingEffects } from '../features/ios/store/ios-background-tracking.effects';
 import { CalendarIntegrationEffects } from '../features/calendar-integration/store/calendar-integration.effects';
 import { TimeBlockSyncEffects } from '../features/calendar-integration/time-block/time-block-sync.effects';
+import { WorkSessionLogEffects } from '../features/calendar-integration/time-block/work-session-log.effects';
 import { ElectronEffects } from '../core/electron/electron.effects';
 import { DropboxEffects } from '../imex/sync/dropbox/store/dropbox.effects';
 import { FinishDayBeforeCloseEffects } from '../features/finish-day-before-close/finish-day-before-close.effects';
-import { GitlabIssueEffects } from '../features/issue/providers/gitlab/gitlab-issue.effects';
 import { JiraIssueEffects } from '../features/issue/providers/jira/jira-issue.effects';
-import { OpenProjectEffects } from '../features/issue/providers/open-project/open-project.effects';
-import { RedmineEffects } from '../features/issue/providers/redmine/redmine.effects';
+import { PluginTimeTrackingEffects } from '../plugins/issue-provider/plugin-time-tracking.effects';
+import { PluginIssueTransitionEffects } from '../plugins/issue-provider/plugin-issue-transition.effects';
+import { MigratedProviderPluginEnableEffects } from '../plugins/issue-provider/migrated-provider-plugin-enable.effects';
+import { PluginFinishDayWorklogEffects } from '../plugins/issue-provider/plugin-finish-day-worklog.effects';
 import { ReminderCountdownEffects } from '../features/reminder/store/reminder-countdown.effects';
 import { SyncEffects } from '../imex/sync/sync.effects';
 import { boardsFeature } from '../features/boards/store/boards.reducer';
@@ -105,10 +113,12 @@ import {
   REMINDER_FEATURE_NAME,
   reminderReducer,
 } from '../features/reminder/store/reminder.reducer';
+import { PluginOAuthLifecycleEffects } from '../plugins/oauth/plugin-oauth-lifecycle.effects';
+import { ReducerFailureSnackEffects } from './meta/reducer-failure-snack.effects';
 @NgModule({
   declarations: [],
   imports: [
-    EffectsModule.forFeature([OperationLogEffects]),
+    EffectsModule.forFeature([OperationLogEffects, ReducerFailureSnackEffects]),
 
     StoreModule.forFeature(appStateFeature),
     EffectsModule.forFeature([AppStateEffects]),
@@ -155,6 +165,7 @@ import {
       TaskRelatedModelEffects,
       TaskReminderEffects,
       TaskUiEffects,
+      RecentlyDeletedEffects,
       ShortSyntaxEffects,
       TaskDueEffects,
       ...(IS_ELECTRON ? [TaskElectronEffects] : []),
@@ -183,26 +194,30 @@ import {
             AndroidFocusModeEffects,
             AndroidForegroundTrackingEffects,
             AndroidSyncBridgeEffects,
+            AndroidTimeEstimateEffects,
           ]
         : []),
     ]),
+    EffectsModule.forFeature([...(IS_WIDGET_PLATFORM ? [WidgetEffects] : [])]),
+    EffectsModule.forFeature([...(IS_IOS_NATIVE ? [IosBackgroundTrackingEffects] : [])]),
     EffectsModule.forFeature([
       ...(IS_NATIVE_PLATFORM ? [MobileNotificationEffects] : []),
     ]),
     EffectsModule.forFeature([IssueTwoWaySyncEffects]),
-    EffectsModule.forFeature([NextcloudDeckIssueEffects]),
     EffectsModule.forFeature([CalendarIntegrationEffects]),
     EffectsModule.forFeature([TimeBlockSyncEffects]),
+    EffectsModule.forFeature([WorkSessionLogEffects]),
     EffectsModule.forFeature([ElectronEffects]),
     EffectsModule.forFeature([DropboxEffects]),
     EffectsModule.forFeature([FinishDayBeforeCloseEffects]),
-    EffectsModule.forFeature([GitlabIssueEffects]),
     EffectsModule.forFeature([JiraIssueEffects]),
-    EffectsModule.forFeature([OpenProjectEffects]),
-    EffectsModule.forFeature([RedmineEffects]),
+    EffectsModule.forFeature([PluginTimeTrackingEffects]),
+    EffectsModule.forFeature([PluginIssueTransitionEffects]),
+    EffectsModule.forFeature([MigratedProviderPluginEnableEffects]),
+    EffectsModule.forFeature([PluginFinishDayWorklogEffects]),
     EffectsModule.forFeature([ReminderCountdownEffects]),
     EffectsModule.forFeature([SyncEffects]),
-    EffectsModule.forFeature([PluginHooksEffects]),
+    EffectsModule.forFeature([PluginHooksEffects, PluginOAuthLifecycleEffects]),
   ],
 })
 export class FeatureStoresModule {}

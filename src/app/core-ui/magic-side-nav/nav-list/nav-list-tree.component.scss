@@ -31,7 +31,15 @@
 
   // Show additional buttons on focus/hover (desktop)
   //&:focus-within .additional-btns,
-  &:hover .additional-btns {
+  @include hoverWithPointer {
+    .additional-btns {
+      visibility: visible;
+      pointer-events: auto;
+    }
+  }
+
+  // The quick tour points at a + without a hover to reveal it.
+  .additional-btn.onboarding-pulse {
     visibility: visible;
     pointer-events: auto;
   }
@@ -89,8 +97,7 @@
     padding: var(--s-half) !important;
   }
 
-  &:focus,
-  &:hover {
+  @include interactiveHighlight {
     background-color: var(--sidenav-hover-bg);
     color: var(--sidenav-text-hover);
   }
@@ -116,7 +123,7 @@
   height: 2px;
   background: var(--c-primary);
   border-radius: 1px;
-  transition: opacity 0.2s ease;
+  transition: opacity var(--transition-duration-m) ease;
 
   // Circle at the start of the line
   &::before {
@@ -127,9 +134,38 @@
     width: 8px;
     height: 8px;
     background: var(--c-primary);
-    border: 2px solid var(--background-color);
+    border: 2px solid var(--bg);
     border-radius: 50%;
     box-shadow: 0 0 0 1px var(--c-primary);
+  }
+}
+
+.nav-icon {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  line-height: 1;
+  margin-right: var(--s-half);
+  color: var(--c-primary);
+
+  &.nav-icon-emoji {
+    color: inherit;
+    font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+    font-size: 16px;
+    font-feature-settings: normal;
+    font-variation-settings: normal;
+    text-transform: none;
+    letter-spacing: normal;
+    overflow-wrap: normal;
+    white-space: nowrap;
+    direction: ltr;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 }
 
@@ -170,7 +206,7 @@
         border-radius: var(--card-border-radius);
         border: 2px dashed transparent;
         pointer-events: none;
-        transition: border-color 0.2s ease;
+        transition: border-color var(--transition-duration-m) ease;
       }
 
       &.drop-target-active::before {
@@ -190,9 +226,20 @@
   }
 }
 
+// Secondary text colour, so the link does not compete with the projects above
+// it. Hover and active states keep their own tokens.
+.archived-projects-link {
+  --sidenav-text: var(--sidenav-text-secondary);
+  // Not a tree row, so it takes the top-level rows' indent itself and moves
+  // with them when the panel collapses (see `.item` in tree-dnd).
+  transition: padding-left
+    var(--sidenav-transition-duration, var(--transition-duration-m))
+    var(--sidenav-transition-timing, var(--ani-standard-timing));
+}
+
 // Drag performance optimizations - keep these for smooth drag operations
 .drag-active .nav-child-item:not(.dragging) {
-  transition: transform 200ms cubic-bezier(0.25, 0.8, 0.25, 1);
+  transition: transform var(--transition-duration-m) var(--ani-standard-timing);
   will-change: transform;
 }
 

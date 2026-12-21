@@ -3,8 +3,8 @@ import { app } from 'electron';
 import * as path from 'path';
 import { error, log } from 'electron-log/main';
 
-// Lazy getter: userData path can be changed by start-app.ts (--user-data-dir, Snap)
-// before any store function is called, so we must not cache it at import time.
+// Lazy getter: userData moves after import (Snap in main.ts, --user-data-dir in
+// start-app.ts), so we must not cache it at import time.
 const getDataPath = (): string => path.join(app.getPath('userData'), 'simpleSettings');
 
 type SimpleStoreData = { [key: string]: unknown };
@@ -24,13 +24,31 @@ const _quarantineCorruptStore = async (): Promise<void> => {
   }
 };
 
+const _moveIntoPlace = async (tmpPath: string, dataPath: string): Promise<void> => {
+  try {
+    await fs.rename(tmpPath, dataPath);
+  } catch (e: unknown) {
+    if ((e as NodeJS.ErrnoException).code !== 'EXDEV') {
+      throw e;
+    }
+    // The Microsoft Store (MSIX) build virtualizes AppData, where renaming within
+    // the same directory can fail with EXDEV (#12377). Copy instead (not atomic).
+    await fs.copyFile(tmpPath, dataPath);
+    try {
+      await fs.rm(tmpPath, { force: true });
+    } catch {
+      // Best effort cleanup only.
+    }
+  }
+};
+
 const _writeStoreAtomically = async (json: string): Promise<void> => {
   const dataPath = getDataPath();
   const tmpPath = _getTmpDataPath();
 
   try {
     await fs.writeFile(tmpPath, json, { encoding: 'utf8' });
-    await fs.rename(tmpPath, dataPath);
+    await _moveIntoPlace(tmpPath, dataPath);
   } catch (e: unknown) {
     const nodeErr = e as NodeJS.ErrnoException;
     try {
@@ -45,7 +63,7 @@ const _writeStoreAtomically = async (json: string): Promise<void> => {
       log('simpleSettings is a directory, removing for file-based storage');
       await fs.rm(dataPath, { recursive: true });
       await fs.writeFile(tmpPath, json, { encoding: 'utf8' });
-      await fs.rename(tmpPath, dataPath);
+      await _moveIntoPlace(tmpPath, dataPath);
     } else {
       error('Failed to save simple store:', e);
       throw e;

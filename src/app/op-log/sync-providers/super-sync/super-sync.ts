@@ -1,20 +1,29 @@
-import { CapacitorHttp } from '@capacitor/core';
 import {
   PROVIDER_ID_SUPER_SYNC,
   SUPER_SYNC_DEFAULT_BASE_URL,
   SuperSyncProvider as PackageSuperSyncProvider,
   type SuperSyncDeps,
 } from '@sp/sync-providers/super-sync';
-import type { NativeHttpResponse } from '@sp/sync-providers/http';
+import type { SuperSyncImportReason, SuperSyncOpType } from '@sp/shared-schema';
+import { OpType, type SyncImportReason } from '../../core/operation.types';
 import { OP_LOG_SYNC_LOGGER } from '../../core/sync-logger.adapter';
 import { SyncCredentialStore } from '../credential-store.service';
 import { APP_PROVIDER_PLATFORM_INFO } from '../platform/app-provider-platform-info';
 import { APP_WEB_FETCH } from '../platform/app-web-fetch';
+import { APP_NATIVE_HTTP_EXECUTOR } from '../platform/capacitor-http-options';
 import { SyncProviderId } from '../provider.const';
+import { getAppSemver } from '../../../util/get-app-version-str';
+import { BUNDLED_SYNC_SERVER_BASE_URL } from '../../../features/config/bundled-sync-server.util';
 import {
+  validateCaptureClaimResponse,
+  validateCaptureGrantsResponse,
+  validateCaptureTokenResponse,
+  validateCaptureConnectCodeResponse,
   validateDeleteAllDataResponse,
+  validateDevicesResponse,
   validateOpDownloadResponse,
   validateOpUploadResponse,
+  validateReplaceTokenResponse,
   validateRestorePointsResponse,
   validateRestoreSnapshotResponse,
   validateSnapshotUploadResponse,
@@ -27,6 +36,23 @@ type AssertSuperSyncId = SyncProviderId.SuperSync extends typeof PROVIDER_ID_SUP
   : never;
 const _idCheck: AssertSuperSyncId = true;
 void _idCheck;
+
+// Type-level parity between the two op vocabularies. `@sp/sync-core` may not
+// import shared-schema (lint-enforced), so its `OpType` enum duplicates
+// `SUPER_SYNC_OP_TYPES` by hand; the app imports both, so it is the one place
+// that can fail the BUILD when they drift instead of surfacing the drift as a
+// runtime "unknown opType" block on every other device (#8764). Both
+// directions are checked: a value added to one side only breaks compilation.
+type MutuallyAssignable<A, B> = [A] extends [B]
+  ? [B] extends [A]
+    ? true
+    : never
+  : never;
+const _opTypeParity: MutuallyAssignable<`${OpType}`, SuperSyncOpType> = true;
+void _opTypeParity;
+const _importReasonParity: MutuallyAssignable<SyncImportReason, SuperSyncImportReason> =
+  true;
+void _importReasonParity;
 
 export type { SuperSyncPrivateCfg } from '@sp/sync-providers/super-sync';
 /**
@@ -58,6 +84,12 @@ export const createSuperSyncProvider = (): PackageSuperSyncProvider => {
     validateRestorePoints: validateRestorePointsResponse,
     validateRestoreSnapshot: validateRestoreSnapshotResponse,
     validateDeleteAllData: validateDeleteAllDataResponse,
+    validateDevices: validateDevicesResponse,
+    validateReplaceToken: validateReplaceTokenResponse,
+    validateCaptureClaim: validateCaptureClaimResponse,
+    validateCaptureGrants: validateCaptureGrantsResponse,
+    validateCaptureConnectCode: validateCaptureConnectCodeResponse,
+    validateCaptureToken: validateCaptureTokenResponse,
   };
 
   const deps: SuperSyncDeps = {
@@ -67,14 +99,15 @@ export const createSuperSyncProvider = (): PackageSuperSyncProvider => {
     credentialStore: new SyncCredentialStore(
       SyncProviderId.SuperSync,
     ) as SuperSyncDeps['credentialStore'],
-    nativeHttpExecutor: (httpCfg) =>
-      CapacitorHttp.request(httpCfg) as unknown as Promise<NativeHttpResponse>,
+    nativeHttpExecutor: APP_NATIVE_HTTP_EXECUTOR,
     storage: localStoragePort,
     responseValidators,
     // Host owns the SP-specific fallback. The package itself is
     // framework-agnostic and never implicitly assumes the SP-hosted
-    // server URL.
-    defaultBaseUrl: SUPER_SYNC_DEFAULT_BASE_URL,
+    // server URL. The web app bundled into a SuperSync server falls back to
+    // that server instead (#9400).
+    defaultBaseUrl: BUNDLED_SYNC_SERVER_BASE_URL ?? SUPER_SYNC_DEFAULT_BASE_URL,
+    appVersion: getAppSemver(),
   };
   return new PackageSuperSyncProvider(deps);
 };

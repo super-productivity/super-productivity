@@ -12,11 +12,16 @@ import { ImportPage } from '../../pages/import.page';
 /**
  * SuperSync Import Conflict Dialog E2E Tests
  *
- * These tests verify the user-facing dialog that appears when ALL remote
- * operations are filtered due to a local SYNC_IMPORT. This happens when:
- * 1. User imports/restores data locally (creates SYNC_IMPORT)
- * 2. Other clients have been creating changes without knowledge of that import
- * 3. On sync, all remote ops are filtered as CONCURRENT with the import
+ * These tests cover the user-facing dialog (`dialog-sync-import-conflict`) for
+ * a SYNC_IMPORT that conflicts with other work. Two paths are covered here:
+ *
+ * - First sync (tests 1-4): a device that imports a backup and then syncs
+ *   with an account that already has data. It gets the first-sync layout
+ *   (`sync-first-choice`: use the account's data or replace it). On SuperSync
+ *   this holds even for a device that synced before: a file import is a new
+ *   sync baseline (new clientId, fresh clock), so the full
+ *   LOCAL_IMPORT_FILTERS_REMOTE message is not shown (#11468).
+ * - Incoming import (last two tests): another device's SYNC_IMPORT arrives.
  *
  * The dialog offers three options:
  * - USE_LOCAL: Push local state to server (forceUploadLocalState)
@@ -32,7 +37,10 @@ import { ImportPage } from '../../pages/import.page';
 
 test.describe('@supersync @import-conflict Sync Import Conflict Dialog', () => {
   /**
-   * Scenario: Dialog appears when all remote ops are filtered by local import
+   * Scenario: first sync of a never-synced device that holds a local import
+   *
+   * B imports before it ever syncs, so its first sync shows the first-sync
+   * layout.
    *
    * Setup: Client A and B with shared SuperSync account
    *
@@ -44,9 +52,9 @@ test.describe('@supersync @import-conflict Sync Import Conflict Dialog', () => {
    * Verify:
    * - Dialog appears on Client B
    * - Dialog shows correct filtered op count
-   * - Dialog has all three buttons
+   * - Dialog offers both first-sync choices and Cancel (B never synced)
    */
-  test('Dialog appears when all remote ops are filtered by local import', async ({
+  test('First sync with a local import on a never-synced device shows the first-sync choice', async ({
     browser,
     baseURL,
     testRunId,
@@ -109,20 +117,18 @@ test.describe('@supersync @import-conflict Sync Import Conflict Dialog', () => {
       await expect(dialog).toBeVisible({ timeout: 15000 });
       console.log('[Conflict Dialog] Dialog appeared');
 
-      // Verify dialog title
+      // B has never synced, so the dialog shows its first-sync layout (2b).
       const dialogTitle = dialog.locator('h1');
-      await expect(dialogTitle).toContainText('Sync Conflict');
+      await expect(dialogTitle).toContainText('This device already has data');
       console.log('[Conflict Dialog] ✓ Dialog title is correct');
 
-      // Verify dialog has all three buttons
+      // Verify dialog offers both choices and Cancel
       const cancelButton = dialog.getByRole('button', { name: /cancel/i });
-      const useRemoteButton = dialog.getByRole('button', { name: /server/i });
-      const useLocalButton = dialog.getByRole('button', { name: /my data/i });
-
       await expect(cancelButton).toBeVisible();
-      await expect(useRemoteButton).toBeVisible();
-      await expect(useLocalButton).toBeVisible();
-      console.log('[Conflict Dialog] ✓ All three buttons are visible');
+      await expect(clientB.sync.firstSyncUseAccountRadio).toBeVisible();
+      await expect(clientB.sync.firstSyncReplaceAccountRadio).toBeVisible();
+      await expect(clientB.sync.firstSyncSubmitBtn).toBeVisible();
+      console.log('[Conflict Dialog] ✓ Both choices and Cancel are visible');
 
       // Close dialog by clicking Cancel
       await cancelButton.click();
@@ -137,7 +143,7 @@ test.describe('@supersync @import-conflict Sync Import Conflict Dialog', () => {
   });
 
   /**
-   * Scenario: USE_LOCAL pushes local imported state to server
+   * Scenario: first sync with a local import (never-synced device), keep the import
    *
    * Actions:
    * 1. Client A creates task "Task-A-Remote" and syncs
@@ -149,7 +155,7 @@ test.describe('@supersync @import-conflict Sync Import Conflict Dialog', () => {
    * - After USE_LOCAL, Client B keeps imported tasks (no Task-A-Remote)
    * - After sync, Client A receives B's imported state (loses Task-A-Remote)
    */
-  test('USE_LOCAL pushes local imported state to server', async ({
+  test('First sync with a local import: replacing the account pushes the imported state', async ({
     browser,
     baseURL,
     testRunId,
@@ -204,12 +210,9 @@ test.describe('@supersync @import-conflict Sync Import Conflict Dialog', () => {
       const dialog = clientB.page.locator('dialog-sync-import-conflict');
       await expect(dialog).toBeVisible({ timeout: 15000 });
 
-      // Click "Use My Data" button
-      const useLocalButton = dialog.getByRole('button', { name: /my data/i });
-      await useLocalButton.click();
-
-      // Wait for dialog to close and sync to complete
-      await expect(dialog).not.toBeVisible({ timeout: 10000 });
+      // Click "Use My Data" (the page object also answers the native confirm).
+      await clientB.sync.chooseSyncImportUseLocal();
+      await expect(dialog).not.toBeVisible();
       await clientB.page.waitForTimeout(2000);
       console.log('[USE_LOCAL] Client B chose USE_LOCAL');
 
@@ -248,7 +251,7 @@ test.describe('@supersync @import-conflict Sync Import Conflict Dialog', () => {
   });
 
   /**
-   * Scenario: USE_REMOTE discards local import and downloads server state
+   * Scenario: first sync with a local import (never-synced device), use the account
    *
    * Actions:
    * 1. Client A creates task "Task-A-Remote" and syncs
@@ -259,7 +262,7 @@ test.describe('@supersync @import-conflict Sync Import Conflict Dialog', () => {
    * - After USE_REMOTE, Client B has A's task (Task-A-Remote)
    * - Client B does NOT have imported tasks
    */
-  test('USE_REMOTE discards local import and downloads server state', async ({
+  test('First sync with a local import: using the account discards the import', async ({
     browser,
     baseURL,
     testRunId,
@@ -314,12 +317,9 @@ test.describe('@supersync @import-conflict Sync Import Conflict Dialog', () => {
       const dialog = clientB.page.locator('dialog-sync-import-conflict');
       await expect(dialog).toBeVisible({ timeout: 15000 });
 
-      // Click "Use Server Data" button
-      const useRemoteButton = dialog.getByRole('button', { name: /server/i });
-      await useRemoteButton.click();
-
-      // Wait for dialog to close and sync to complete
-      await expect(dialog).not.toBeVisible({ timeout: 10000 });
+      // Click "Use Server Data" (the page object also answers the native confirm).
+      await clientB.sync.chooseSyncImportUseRemote();
+      await expect(dialog).not.toBeVisible();
 
       // Wait for sync to fully complete after USE_REMOTE (downloads server state)
       // This is more reliable than a fixed timeout as it waits for actual sync completion
@@ -353,7 +353,7 @@ test.describe('@supersync @import-conflict Sync Import Conflict Dialog', () => {
   });
 
   /**
-   * Scenario: CANCEL aborts sync without making changes
+   * Scenario: first sync with a local import (never-synced device), Cancel
    *
    * Actions:
    * 1. Client A creates task "Task-A-Remote" and syncs
@@ -364,7 +364,7 @@ test.describe('@supersync @import-conflict Sync Import Conflict Dialog', () => {
    * - Client B still has imported tasks (unchanged)
    * - Client A still has original task (server unchanged)
    */
-  test('CANCEL aborts sync without making changes', async ({
+  test('First sync with a local import: Cancel aborts without changes', async ({
     browser,
     baseURL,
     testRunId,
@@ -586,6 +586,145 @@ test.describe('@supersync @import-conflict Sync Import Conflict Dialog', () => {
       );
 
       console.log('[Silent Accept] ✓ Silent acceptance test PASSED!');
+    } finally {
+      if (clientA) await closeClient(clientA);
+      if (clientB) await closeClient(clientB);
+    }
+  });
+
+  /**
+   * Reconvergence guard: an incoming SYNC_IMPORT that conflicts with a LOCAL PENDING op
+   * shows the conflict dialog; cancelling it must leave the client able to recover —
+   * the next sync RE-OFFERS the import and the user can adopt it (USE_REMOTE) to
+   * reconverge. No existing spec covers this scenario (the CANCEL test above is the
+   * local-import path; the silent-accept test below has no pending op).
+   *
+   * SCOPE / what this does and does NOT verify (related to #8304, but not a fix
+   * regression for it): the app syncs download-first, so in this deterministic flow the
+   * incoming SYNC_IMPORT is intercepted by Client B's DOWNLOAD phase, which already
+   * persisted lastServerSeq correctly before #8304 — so this test passes with or
+   * without that fix. #8304's actual bug is on the UPLOAD-piggyback path. A held
+   * download in supersync-conflict-gate-non-task-work.spec.ts forces that interleave,
+   * but does not combine it with CANCEL and re-offer. This test is the real-server
+   * end-to-end guard for the download-path cancel→re-offer→reconverge contract.
+   *
+   * Actions:
+   * 1. Clients A and B sync a shared baseline task.
+   * 2. Client B creates a NEW local task and does NOT sync it (meaningful pending op).
+   * 3. Client A imports a backup → SYNC_IMPORT lands on the server.
+   * 4. Client B syncs → conflict dialog → CANCEL.
+   * 5. Client B syncs AGAIN → conflict dialog appears AGAIN (re-offered, not lost).
+   * 6. Client B chooses USE_REMOTE → reconverges to the imported state.
+   */
+  test('CANCEL of an incoming SYNC_IMPORT (with a local pending op) re-offers it and reconverges', async ({
+    browser,
+    baseURL,
+    testRunId,
+  }) => {
+    test.slow();
+
+    const uniqueId = Date.now();
+    let clientA: SimulatedE2EClient | null = null;
+    let clientB: SimulatedE2EClient | null = null;
+
+    try {
+      const user = await createTestUser(testRunId);
+      const syncConfig = getSuperSyncConfig(user);
+
+      // ============ PHASE 1: Both clients sync a shared baseline task ============
+      console.log('[#8304] Phase 1: Both clients sync a shared baseline task');
+
+      clientA = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
+      await clientA.sync.setupSuperSync(syncConfig);
+
+      clientB = await createSimulatedClient(browser, baseURL!, 'B', testRunId);
+      await clientB.sync.setupSuperSync(syncConfig);
+
+      const sharedTask = `Shared-Task-${uniqueId}`;
+      await clientA.workView.addTask(sharedTask);
+      await clientA.sync.syncAndWait();
+      await clientB.sync.syncAndWait();
+      await waitForTask(clientB.page, sharedTask);
+      console.log('[#8304] Both clients synced shared baseline task');
+
+      // ============ PHASE 2: Client B creates a pending (unsynced) local op ============
+      console.log('[#8304] Phase 2: Client B creates a pending local task (no sync)');
+
+      const bPendingTask = `B-Pending-${uniqueId}`;
+      await clientB.workView.addTask(bPendingTask);
+      await waitForTask(clientB.page, bPendingTask);
+      // Deliberately do NOT sync B — this leaves a meaningful pending op so the
+      // incoming SYNC_IMPORT produces a conflict dialog rather than silent accept.
+
+      // ============ PHASE 3: Client A imports a backup and pushes it ============
+      console.log('[#8304] Phase 3: Client A imports backup and pushes SYNC_IMPORT');
+
+      const importPage = new ImportPage(clientA.page);
+      await importPage.navigateToImportPage();
+      const backupPath = ImportPage.getFixturePath('test-backup.json');
+      await importPage.importBackupFile(backupPath);
+      await clientA.page.goto(clientA.page.url(), {
+        waitUntil: 'domcontentloaded',
+        timeout: 30000,
+      });
+      await clientA.page.waitForLoadState('networkidle');
+      // A's local SYNC_IMPORT conflicts with A's previously-synced ops; USE_LOCAL pushes.
+      await clientA.sync.syncAndWait({ useLocal: true });
+      console.log('[#8304] Client A pushed SYNC_IMPORT to server');
+
+      // ============ PHASE 4: Client B syncs and CANCELS the conflict dialog ============
+      console.log('[#8304] Phase 4: Client B syncs → conflict dialog → CANCEL');
+
+      // Click sync directly (not syncAndWait) so the dialog is not auto-dismissed.
+      await clientB.sync.syncBtn.click();
+      const dialog = clientB.page.locator('dialog-sync-import-conflict');
+      await expect(dialog).toBeVisible({ timeout: 20000 });
+      // The dialog names the local change the user is about to lose.
+      await expect(dialog.locator('.local-changes')).toContainText(bPendingTask);
+      await dialog.getByRole('button', { name: /cancel/i }).click();
+      await expect(dialog).not.toBeVisible({ timeout: 5000 });
+      console.log('[#8304] Client B cancelled the dialog');
+
+      // ============ PHASE 5: B unchanged — still has its pending + baseline, no import ============
+      console.log('[#8304] Phase 5: Verify Client B state is unchanged after cancel');
+
+      await clientB.page.goto('/#/work-view');
+      await clientB.page.waitForLoadState('networkidle');
+      await waitForTask(clientB.page, bPendingTask);
+      await waitForTask(clientB.page, sharedTask);
+      const importedOnBAfterCancel = clientB.page.locator(
+        'task:has-text("E2E Import Test - Active Task With Subtask")',
+      );
+      await expect(importedOnBAfterCancel).not.toBeVisible({ timeout: 5000 });
+      console.log('[#8304] ✓ Client B unchanged (import not applied, pending op intact)');
+
+      // ============ PHASE 6: #8304 KEY — next sync RE-OFFERS the SYNC_IMPORT ============
+      console.log('[#8304] Phase 6: Client B syncs again → dialog must re-appear');
+
+      // If a cancel had advanced the server cursor past A's SYNC_IMPORT (the class of
+      // defect #8304 fixes on the upload path), the next download would skip it and NO
+      // dialog would appear — Client B would be permanently diverged. The dialog
+      // re-appearing proves the import was re-fetched.
+      await clientB.sync.syncBtn.click();
+      await expect(dialog).toBeVisible({ timeout: 20000 });
+      console.log('[#8304] ✓ SYNC_IMPORT was re-offered on the next sync (not lost)');
+
+      // ============ PHASE 7: Adopt server data → reconverge ============
+      console.log('[#8304] Phase 7: Client B chooses USE_REMOTE to reconverge');
+
+      await clientB.sync.chooseSyncImportUseRemote();
+      await expect(dialog).not.toBeVisible();
+      await clientB.sync.waitForSyncToComplete();
+
+      await clientB.page.goto('/#/work-view');
+      await clientB.page.waitForLoadState('networkidle');
+      await waitForTask(clientB.page, 'E2E Import Test - Active Task With Subtask');
+      // USE_REMOTE discards B's local-only pending op in favour of the imported state.
+      const pendingAfterAdopt = clientB.page.locator(`task:has-text("${bPendingTask}")`);
+      await expect(pendingAfterAdopt).not.toBeVisible({ timeout: 5000 });
+      console.log('[#8304] ✓ Client B reconverged on the imported state');
+
+      console.log('[#8304] ✓ Cancel-reconvergence test PASSED!');
     } finally {
       if (clientA) await closeClient(clientA);
       if (clientB) await closeClient(clientB);

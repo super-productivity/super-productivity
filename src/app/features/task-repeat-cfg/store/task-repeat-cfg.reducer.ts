@@ -12,11 +12,24 @@ import { createReducer, on } from '@ngrx/store';
 import { loadAllData } from '../../../root-store/meta/load-all-data.action';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { adapter } from './task-repeat-cfg.selectors';
+import { applyClearedFields } from '../../../util/cleared-update-fields';
 
 export { TASK_REPEAT_CFG_FEATURE_NAME } from './task-repeat-cfg.selectors';
 
 export const { selectIds, selectEntities, selectAll, selectTotal } =
   adapter.getSelectors();
+
+/**
+ * `isPaused` and `resumeOnDay` change together. Released clients and older
+ * callers write `isPaused` alone; a resume day left from an earlier pause would
+ * then end their new pause at once (it lies in the past), so such a write
+ * clears it. Done here, not by each writer, so replaying their ops gives the
+ * same state on every current client (#4865).
+ */
+const withPausePair = <C extends Partial<TaskRepeatCfg>>(changes: C): C =>
+  'isPaused' in changes && !('resumeOnDay' in changes)
+    ? { ...changes, resumeOnDay: undefined }
+    : changes;
 
 export const initialTaskRepeatCfgState: TaskRepeatCfgState = adapter.getInitialState({
   // additional entity state properties
@@ -63,8 +76,16 @@ export const taskRepeatCfgReducer = createReducer<TaskRepeatCfgState>(
   on(addTaskRepeatCfgToTask, (state, { taskRepeatCfg }) =>
     adapter.addOne(taskRepeatCfg, state),
   ),
-  on(updateTaskRepeatCfg, (state, { taskRepeatCfg }) =>
-    adapter.updateOne(taskRepeatCfg, state),
+  on(updateTaskRepeatCfg, (state, { taskRepeatCfg, clearedFields }) =>
+    // Restore keys that JSON serialization dropped from a replayed op's
+    // changes (`{ someField: undefined }`) — see issue #9776.
+    adapter.updateOne(
+      {
+        id: taskRepeatCfg.id as string,
+        changes: withPausePair(applyClearedFields(taskRepeatCfg.changes, clearedFields)),
+      },
+      state,
+    ),
   ),
   on(upsertTaskRepeatCfg, (state, { taskRepeatCfg }) =>
     adapter.upsertOne(taskRepeatCfg, state),

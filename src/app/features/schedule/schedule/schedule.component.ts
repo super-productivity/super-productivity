@@ -4,22 +4,40 @@ import {
   Component,
   computed,
   effect,
+  ElementRef,
   inject,
+  Signal,
   signal,
+  viewChild,
+  viewChildren,
 } from '@angular/core';
-import { fromEvent } from 'rxjs';
+import { combineLatest, fromEvent } from 'rxjs';
 import { select, Store } from '@ngrx/store';
-import { selectCalendarProviders } from '../../issue/store/issue-provider.selectors';
+import {
+  selectCalendarProviders,
+  selectEnabledIssueProviders,
+} from '../../issue/store/issue-provider.selectors';
 import { HiddenCalendarProvidersService } from '../../calendar-integration/hidden-calendar-providers.service';
-import { getIssueProviderTooltip } from '../../issue/mapping-helper/get-issue-provider-tooltip';
-import { IssueProvider } from '../../issue/issue.model';
+import { selectUndoneDeadlineTasksByDay } from '../../planner/store/planner.selectors';
+import {
+  getIssueProviderTooltip,
+  sanitizeIcalUrlForDisplay,
+} from '../../issue/mapping-helper/get-issue-provider-tooltip';
+import { getCalendarProviderColor } from '../../issue/mapping-helper/get-calendar-provider-color';
+import {
+  IssueProvider,
+  IssueProviderPluginType,
+  isPluginIssueProvider,
+} from '../../issue/issue.model';
+import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
 import {
   MatMenu,
   MatMenuContent,
   MatMenuItem,
   MatMenuTrigger,
 } from '@angular/material/menu';
-import { debounceTime, map, startWith } from 'rxjs/operators';
+import { debounceTime, distinctUntilChanged, map, startWith } from 'rxjs/operators';
+import { fastArrayCompare } from '../../../util/fast-array-compare';
 import { safeFormatDate } from '../../../util/safe-format-date';
 import { TaskService } from '../../tasks/task.service';
 import { LayoutService } from '../../../core-ui/layout/layout.service';
@@ -31,6 +49,7 @@ import { LS } from 'src/app/core/persistence/storage-keys.const';
 import { selectTimelineWorkStartEndHours } from '../../config/store/global-config.reducer';
 import { FH } from '../schedule.const';
 import { mapScheduleDaysToScheduleEvents } from '../map-schedule-data/map-schedule-days-to-schedule-events';
+import { mapScheduleDaysToTrays } from '../map-schedule-data/with-schedule-day-tray';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ScheduleWeekComponent } from '../schedule-week/schedule-week.component';
 import { ScheduleMonthComponent } from '../schedule-month/schedule-month.component';
@@ -43,12 +62,26 @@ import { DEFAULT_FIRST_DAY_OF_WEEK } from '../../../core/locale.constants';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
 import { getWeekNumber } from '../../../util/get-week-number';
 import { parseDbDateStr } from '../../../util/parse-db-date-str';
+import { anchorContextNow } from '../anchor-context-now';
+import {
+  SwipePagerComponent,
+  SwipePagerPageDirective,
+} from '../../../ui/swipe-pager/swipe-pager.component';
+import {
+  ScheduleDayPage,
+  scheduleDayPageKey,
+  shiftDayStr,
+  toScheduleDayPage,
+} from '../schedule-day-page';
+import { DateService } from '../../../core/date/date.service';
 
 @Component({
   selector: 'schedule',
   imports: [
     ScheduleWeekComponent,
     ScheduleMonthComponent,
+    SwipePagerComponent,
+    SwipePagerPageDirective,
     MatIconButton,
     MatIcon,
     MatTooltip,
@@ -76,15 +109,33 @@ export class ScheduleComponent {
   private _globalTrackingIntervalService = inject(GlobalTrackingIntervalService);
   private _globalConfigService = inject(GlobalConfigService);
   private _dateTimeFormatService = inject(DateTimeFormatService);
+  private _dateService = inject(DateService);
   private _translate = inject(TranslateService);
   private _hiddenCalendarProviders = inject(HiddenCalendarProvidersService);
+  private _elRef = inject<ElementRef<HTMLElement>>(ElementRef);
+  private _pluginIssueProviderRegistry = inject(PluginIssueProviderRegistryService);
 
   readonly hiddenCalendarProviderIds = this._hiddenCalendarProviders.hiddenProviderIds;
   readonly enabledCalendarProviders = toSignal(
-    this._store
-      .select(selectCalendarProviders)
-      .pipe(map((ps) => ps.filter((p) => p.isEnabled))),
-    { initialValue: [] },
+    combineLatest([
+      this._store
+        .select(selectCalendarProviders)
+        .pipe(distinctUntilChanged(fastArrayCompare)),
+      combineLatest([
+        this._store.select(selectEnabledIssueProviders),
+        this._pluginIssueProviderRegistry.registrationChanges$,
+      ]).pipe(
+        map(([providers]) =>
+          providers.filter(
+            (p): p is IssueProviderPluginType =>
+              isPluginIssueProvider(p.issueProviderKey) &&
+              this._pluginIssueProviderRegistry.getUseAgendaView(p.issueProviderKey),
+          ),
+        ),
+        distinctUntilChanged(fastArrayCompare),
+      ),
+    ]).pipe(map(([ical, plugin]): IssueProvider[] => [...ical, ...plugin])),
+    { initialValue: [] as IssueProvider[] },
   );
   // Show the button with multiple providers, OR with a single provider that
   // is currently hidden — otherwise the user has no UI to re-enable the only
@@ -95,14 +146,40 @@ export class ScheduleComponent {
     const hidden = this.hiddenCalendarProviderIds();
     return providers.some((p) => hidden.includes(p.id));
   });
-  readonly calProviderLabel = (p: IssueProvider): string => getIssueProviderTooltip(p);
+  // Plugin labels come from the first non-secret config string, which may be a
+  // URL (credentials in the path) or an opaque scheme; reuse the iCal sanitizer
+  // so neither is rendered verbatim.
+  readonly calProviderLabel = (p: IssueProvider): string => {
+    const icalName = p.issueProviderKey === 'ICAL' ? p.name?.trim() : undefined;
+    if (icalName) return icalName;
+    const raw = getIssueProviderTooltip(p);
+    if (!/^[a-z][a-z0-9+.-]*:\S/i.test(raw)) return raw;
+    const sanitized = sanitizeIcalUrlForDisplay(raw);
+    return sanitized === 'iCal' && p.issueProviderKey !== 'ICAL'
+      ? p.issueProviderKey
+      : sanitized;
+  };
+  // Materialized once per provider-list change; method calls inside the menu
+  // @for would re-run the hash and URL parsing on every change detection.
+  readonly calProviderRows = computed(() => {
+    const calendarColors = this.scheduleService.calendarColorByProviderId();
+    return this.enabledCalendarProviders().map((p) => ({
+      id: p.id,
+      color: getCalendarProviderColor(p, calendarColors.get(p.id)),
+      label: this.calProviderLabel(p),
+    }));
+  });
 
   toggleCalProvider(providerId: string): void {
     this._hiddenCalendarProviders.toggle(providerId);
   }
 
+  private _scrollWrapper = viewChild<ElementRef<HTMLElement>>('scrollWrapper');
+
   private _currentTimeViewMode = computed(() => this.layoutService.selectedTimeView());
   isMonthView = computed(() => this._currentTimeViewMode() === 'month');
+  isDayView = computed(() => this._currentTimeViewMode() === 'day');
+  isWeekView = computed(() => this._currentTimeViewMode() === 'week');
 
   // Navigation state - null = viewing today, Date = viewing selected date
   private _selectedDate = signal<Date | null>(null);
@@ -110,9 +187,20 @@ export class ScheduleComponent {
   // True when today falls within the currently displayed range.
   // Disables the "today" reset button and suppresses navigation jumps.
   isViewingToday = computed(() => {
-    if (this._selectedDate() === null) return true;
+    const selectedDate = this._selectedDate();
+    if (selectedDate === null) return true;
     const todayStr = this._todayDateStr();
-    return todayStr ? this.daysToShow().includes(todayStr) : false;
+    if (!todayStr) return false;
+    if (this.isMonthView()) {
+      // Compare the month, not the grid: the grid's padding days can include
+      // today while showing the next month, which locked navigation (#10451)
+      const today = parseDbDateStr(todayStr);
+      return (
+        selectedDate.getFullYear() === today.getFullYear() &&
+        selectedDate.getMonth() === today.getMonth()
+      );
+    }
+    return this.daysToShow().includes(todayStr);
   });
 
   protected _todayDateStr = toSignal(this._globalTrackingIntervalService.todayDateStr$);
@@ -136,27 +224,13 @@ export class ScheduleComponent {
   });
 
   private _daysToShowCount = computed(() => {
-    const size = this._windowSize();
     const selectedView = this._currentTimeViewMode();
-    const width = size.width;
-    const height = size.height;
 
-    if (selectedView === 'month') {
-      const availableHeight = height - SCHEDULE_CONSTANTS.MONTH_VIEW.HEADER_OFFSET;
-      const minHeightPerWeek =
-        width < SCHEDULE_CONSTANTS.BREAKPOINTS.TABLET
-          ? SCHEDULE_CONSTANTS.MONTH_VIEW.MIN_HEIGHT_PER_WEEK_MOBILE
-          : SCHEDULE_CONSTANTS.MONTH_VIEW.MIN_HEIGHT_PER_WEEK_DESKTOP;
-      const maxWeeks = Math.floor(availableHeight / minHeightPerWeek);
+    if (selectedView === 'day') return 1;
 
-      if (maxWeeks < SCHEDULE_CONSTANTS.MONTH_VIEW.MIN_WEEKS) {
-        return SCHEDULE_CONSTANTS.MONTH_VIEW.MIN_WEEKS;
-      } else if (maxWeeks > SCHEDULE_CONSTANTS.MONTH_VIEW.MAX_WEEKS) {
-        return SCHEDULE_CONSTANTS.MONTH_VIEW.MAX_WEEKS;
-      } else {
-        return maxWeeks;
-      }
-    }
+    // Month view derives its own count from the displayed month, in `daysToShow`
+    // below: it needs `selectedDate` and `firstDayOfWeek`, neither of which is
+    // read here.
 
     // Week view: always 7 days
     return 7;
@@ -170,9 +244,16 @@ export class ScheduleComponent {
     this._todayDateStr();
 
     if (selectedView === 'month') {
+      // Rows follow the month, never the window height. Deriving them from
+      // available space is what #9449 was filed for: a day left out of
+      // `daysToShow` gets no events computed at all, so a task on it vanished
+      // rather than merely being clipped. 4-6 rows spans every
+      // month/firstDayOfWeek pair, and `weeksToShow` carries the same number
+      // into the grid's `--nr-of-weeks`, so the tracks follow the days.
+      const firstDayOfWeek = this.firstDayOfWeek();
       return this.scheduleService.getMonthDaysToShow(
-        count,
-        this.firstDayOfWeek(),
+        this.scheduleService.getMonthWeeksToShow(firstDayOfWeek, selectedDate),
+        firstDayOfWeek,
         selectedDate,
       );
     }
@@ -189,11 +270,28 @@ export class ScheduleComponent {
   private _isVeryCompact = computed(
     () => this._windowSize().width < SCHEDULE_CONSTANTS.BREAKPOINTS.XXS,
   );
+  private _isTablet = computed(
+    () => this._windowSize().width < SCHEDULE_CONSTANTS.BREAKPOINTS.TABLET,
+  );
 
   headerTitle = computed(() => {
     const days = this.daysToShow();
     if (!days.length) return '';
-    const locale = this._dateTimeFormatService.currentLocale();
+    const locale = this._dateTimeFormatService.textLocale();
+    const isIsoLocale = this._dateTimeFormatService.isoTextLocale() !== null;
+
+    if (this.isDayView()) {
+      // On tablet width and below the full date clips, so drop to month + day
+      // (the weekday still shows in the day-column header).
+      const dayOpts: Intl.DateTimeFormatOptions = this._isTablet()
+        ? { month: 'short', day: 'numeric' }
+        : { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' };
+      if (isIsoLocale) {
+        dayOpts.calendar = 'gregory';
+        dayOpts.numberingSystem = 'latn';
+      }
+      return new Intl.DateTimeFormat(locale, dayOpts).format(parseDbDateStr(days[0]));
+    }
 
     if (this.isMonthView()) {
       const mid = parseDbDateStr(days[Math.floor(days.length / 2)]);
@@ -222,18 +320,32 @@ export class ScheduleComponent {
     return cfg !== null && cfg !== undefined ? cfg : DEFAULT_FIRST_DAY_OF_WEEK;
   });
 
-  // Calculate context-aware "now" based on selected date
-  // When viewing a future week, use the start of that week as reference time
+  // Calculate context-aware "now" anchored to the first displayed day
+  // When viewing a future range, use the start of that range as reference time
   private _contextNow = computed(() => {
-    const selectedDate = this._selectedDate();
-    if (selectedDate === null) {
+    // Date.now() is not reactive and computeds cache, so without a time-varying
+    // dependency the reference would freeze at whatever instant this last ran.
+    // Same 2-min tick currentTimeRow and scheduleDays already refresh on.
+    this.scheduleService.scheduleRefreshTick();
+
+    // contextNow anchors dayDates[0] (`startTime = i == 0 ? now` in
+    // create-schedule-days), so it has to stay inside that day. Day 0 is not
+    // always the selected date: month view pads the grid back to the start of
+    // the week containing the 1st, so its first cell usually sits in the
+    // previous month, and deriving the anchor from the selected date stamped
+    // that cell with a timestamp from a different day. The bounds therefore
+    // come from daysToShow()[0] itself, via the same helper
+    // create-schedule-days resolves day bounds with. Testing where the wall
+    // clock sits within that day - rather than comparing day strings - lets
+    // the view self-correct once it drifts under a midnight rollover (a day
+    // picked as "tomorrow" becomes today while the view stays put), and can
+    // never hand the mapper a now past day 0's end, which would push every
+    // entry out of the column.
+    const firstDay = this.daysToShow()[0];
+    if (!firstDay) {
       return Date.now();
     }
-
-    // Viewing a different date - use that date's midnight as reference
-    const contextDate = new Date(selectedDate);
-    contextDate.setHours(0, 0, 0, 0);
-    return contextDate.getTime();
+    return anchorContextNow(firstDay, Date.now());
   });
 
   scheduleDays = computed(() => {
@@ -242,13 +354,20 @@ export class ScheduleComponent {
       contextNow: this._contextNow(),
       realNow: Date.now(),
       currentTaskId: this.taskService.currentTaskId() ?? null,
+      isAutoPlacementOnly: this.isMonthView(),
     });
   });
+  trays = computed(() => mapScheduleDaysToTrays(this.scheduleDays()));
 
   private _eventsAndBeyondBudget = computed(() => {
     const days = this.scheduleDays();
     return mapScheduleDaysToScheduleEvents(days, FH);
   });
+
+  deadlineTasksByDay = toSignal(
+    this._store.pipe(select(selectUndoneDeadlineTasksByDay)),
+    { initialValue: {} },
+  );
 
   private _workStartEndHours = toSignal(
     this._store.pipe(select(selectTimelineWorkStartEndHours)),
@@ -269,12 +388,7 @@ export class ScheduleComponent {
   beyondBudget = computed(() => this._eventsAndBeyondBudget().beyondBudgetDays);
   monthEvents = computed(() => this.events().concat(...this.beyondBudget()));
 
-  currentTimeRow = computed(() => {
-    // Only show current time indicator when viewing today
-    if (!this.isViewingToday()) {
-      return null;
-    }
-
+  nowRow = computed(() => {
     // Trigger re-computation every 2 minutes
     this.scheduleService.scheduleRefreshTick();
     const now = new Date();
@@ -284,6 +398,89 @@ export class ScheduleComponent {
     const hoursToday = hours + minutes / 60;
     return Math.round(hoursToday * FH);
   });
+
+  // Only show current time indicator when viewing today
+  currentTimeRow = computed(() => (this.isViewingToday() ? this.nowRow() : null));
+
+  // Day view pages through days by swiping (SwipePagerComponent). Neighbouring
+  // days are only computed once the pager is warm: when idle on a touch device,
+  // on first touch, or when the prev/next buttons animate through it.
+  isPagerWarm = signal(false);
+  readonly dayPageKey = scheduleDayPageKey;
+  private _dayPager = viewChild(SwipePagerComponent);
+  // the week view's schedule-week, or one per rendered page of the day pager
+  private _scheduleWeeks = viewChildren(ScheduleWeekComponent);
+  private _scheduleWeekEls = viewChildren(ScheduleWeekComponent, {
+    read: ElementRef<HTMLElement>,
+  });
+
+  currentDayPage = computed<ScheduleDayPage | undefined>(() => {
+    const day = this.daysToShow()[0];
+    return day ? toScheduleDayPage(day, this.scheduleDays()) : undefined;
+  });
+  // Like goToPreviousPeriod, never pages into the past.
+  prevDayPage = this._createDayPage(
+    computed(() => {
+      const day = this.daysToShow()[0];
+      return day && this.isDayView() && this.isPagerWarm() && !this.isViewingToday()
+        ? shiftDayStr(day, -1)
+        : undefined;
+    }),
+  );
+  nextDayPage = this._createDayPage(
+    computed(() => {
+      const day = this.daysToShow()[0];
+      return day && this.isDayView() && this.isPagerWarm()
+        ? shiftDayStr(day, 1)
+        : undefined;
+    }),
+  );
+
+  onDayPagerNavigate(page: ScheduleDayPage): void {
+    // Like goToPreviousPeriod, landing on (logical) today is the "today" mode.
+    const today = this._todayDateStr();
+    this._selectedDate.set(today && page.day > today ? parseDbDateStr(page.day) : null);
+  }
+
+  // The nav buttons slide the day view like a swipe does.
+  navigatePrevious(): void {
+    const pager = this._dayPager();
+    if (this.isDayView() && pager) {
+      pager.go(-1);
+    } else {
+      this.goToPreviousPeriod();
+    }
+  }
+
+  navigateNext(): void {
+    const pager = this._dayPager();
+    if (this.isDayView() && pager) {
+      pager.go(1);
+    } else {
+      this.goToNextPeriod();
+    }
+  }
+
+  // Same inputs as scheduleDays for a single day, anchored to the day the same
+  // way _contextNow is. Only the "now" for today's page can differ, by up to
+  // the 2-minute refresh tick that _contextNow is cached for.
+  private _createDayPage(
+    day: Signal<string | undefined>,
+  ): Signal<ScheduleDayPage | undefined> {
+    return computed(() => {
+      const d = day();
+      if (!d) {
+        return undefined;
+      }
+      const scheduleDays = this.scheduleService.createScheduleDaysWithContext({
+        daysToShow: [d],
+        contextNow: anchorContextNow(d, Date.now()),
+        realNow: Date.now(),
+        currentTaskId: this.taskService.currentTaskId() ?? null,
+      });
+      return toScheduleDayPage(d, scheduleDays);
+    });
+  }
 
   goToPreviousPeriod(): void {
     // Never navigate into the past — the displayed range must include today or later
@@ -305,8 +502,9 @@ export class ScheduleComponent {
       previousPeriod.setDate(currentDate.getDate() - daysToSkip);
       previousPeriod.setHours(0, 0, 0, 0);
 
-      // If going back would land on or before today, snap to "today view" (null)
-      const todayMidnight = new Date();
+      // If going back would land on or before today, snap to "today view" (null).
+      // Today is the logical day the today view shows, as in goToNextPeriod.
+      const todayMidnight = this._dateService.getLogicalTodayDate();
       todayMidnight.setHours(0, 0, 0, 0);
       if (previousPeriod.getTime() <= todayMidnight.getTime()) {
         this._selectedDate.set(null);
@@ -317,7 +515,7 @@ export class ScheduleComponent {
   }
 
   goToNextPeriod(): void {
-    const currentDate = this._selectedDate() || new Date();
+    const currentDate = this._selectedDate() || this._dateService.getLogicalTodayDate();
     const selectedView = this._currentTimeViewMode();
 
     if (selectedView === 'month') {
@@ -353,47 +551,75 @@ export class ScheduleComponent {
     this.isHScrolled.set(el.scrollLeft > 0);
   }
 
-  // Scroll a target element into view inside the scroll-wrapper, but pull
-  // horizontally back by the sticky time column's width (+ a bit extra) so
-  // the target doesn't end up sitting under the time column.
-  private _scrollIntoViewWithTimeColumnOffset(elementId: string): void {
-    const element = document.getElementById(elementId);
-    const scrollContainer = element?.closest('.scroll-wrapper') as HTMLElement | null;
-    if (!element || !scrollContainer) return;
-
-    const timeCol = scrollContainer.querySelector(
-      'schedule-week .time-column-bg, schedule-week .filler',
-    );
-    // `.filler` is `display:none` in side-panel mode, so a 0-width hit
-    // here means we matched the hidden one — fall back to the default.
-    const timeColWidth = timeCol?.getBoundingClientRect().width || 48;
-    const EXTRA_PX = 12;
-
-    const elRect = element.getBoundingClientRect();
-    const containerRect = scrollContainer.getBoundingClientRect();
-    const targetTop = scrollContainer.scrollTop + elRect.top - containerRect.top;
-    const targetLeft =
-      scrollContainer.scrollLeft +
-      elRect.left -
-      containerRect.left -
-      timeColWidth -
-      EXTRA_PX;
-
-    scrollContainer.scrollTo({
-      top: Math.max(0, targetTop),
-      left: Math.max(0, targetLeft),
+  // The month grid is taller than the wrapper on a short window, so a scroll
+  // position carried over from week view clamps to the bottom and opens the
+  // month with its first row above the viewport (#9463 review). scrollTo is
+  // safe here where _scrollAnchorToTop's measured offsets would not be, since
+  // a fixed origin is independent of the warpRoute transform.
+  private _resetScrollWrapper(): void {
+    this._scrollWrapper()?.nativeElement.scrollTo({
+      top: 0,
+      left: 0,
       behavior: 'instant',
     });
   }
 
-  selectTimeView(view: 'week' | 'month'): void {
+  // Scroll one of the schedule's time anchors to the top of the scroll-wrapper.
+  //
+  // The framing (lead above the target, and clearance for the sticky time
+  // column and week header) lives in CSS as scroll-padding on .scroll-wrapper,
+  // next to the row-height and column-width variables it is derived from.
+  //
+  // scrollIntoView is used rather than scrollTo with measured offsets because
+  // it resolves the target in layout coordinates: the route enter animation
+  // (warpRoute) transforms this view and the scroll runs on a setTimeout(0), so
+  // anything measured from getBoundingClientRect() while that is in flight is
+  // off by the animation's current transform.
+  //
+  // The lookup is scoped to this component's own element: the right panel
+  // embeds a second schedule-week that renders its own #current-time. The day
+  // view's swipe pager renders neighbouring days too; those are inert.
+  private _scrollAnchorToTop(elementId: string): void {
+    const element = Array.from(
+      this._elRef.nativeElement.querySelectorAll<HTMLElement>(`#${elementId}`),
+    ).find((el) => !el.closest('[inert]'));
+
+    if (!element) {
+      return;
+    }
+    // The tray makes the sticky header taller than the scroll-padding allows
+    // for; a scroll margin on the target adds the difference in the same
+    // scroll, so it is still clamped at the end of the day. offsetHeight is a
+    // layout value: the enter animation's transform does not skew it.
+    const weekIndex = this._scheduleWeekEls().findIndex((ref) =>
+      ref.nativeElement.contains(element),
+    );
+    const trayHeight =
+      this._scheduleWeeks()[weekIndex]?.getVisibleTrayEl()?.offsetHeight ?? 0;
+    element.style.scrollMarginTop = `${trayHeight}px`;
+    element.scrollIntoView({ block: 'start', inline: 'start', behavior: 'instant' });
+  }
+
+  openDayView(day: string): void {
+    // same rule as onDayPagerNavigate: (logical) today is the "today" mode
+    const today = this._todayDateStr();
+    this._selectedDate.set(today && day > today ? parseDbDateStr(day) : null);
+    this.selectTimeView('day');
+  }
+
+  selectTimeView(view: 'week' | 'month' | 'day'): void {
     this.layoutService.selectedTimeView.set(view);
     localStorage.setItem(LS.SELECTED_TIME_VIEW, view);
   }
 
-  private getTimeView(): 'week' | 'month' {
+  private getTimeView(): 'week' | 'month' | 'day' {
     const preservedView = localStorage.getItem(LS.SELECTED_TIME_VIEW);
-    return preservedView === 'month' ? 'month' : 'week';
+    if (preservedView === 'month') return 'month';
+    if (preservedView === 'day') return 'day';
+    if (preservedView === 'week') return 'week';
+    // No saved choice yet: a phone fits under three of the week's seven columns,
+    // so it starts on one readable day instead.
+    return this.layoutService.isXs() ? 'day' : 'week';
   }
 
   constructor() {
@@ -401,8 +627,18 @@ export class ScheduleComponent {
 
     effect(() => {
       if (this.isMonthView() === false) {
-        // scroll to work start whenever view is switched to work-week
-        setTimeout(() => this._scrollIntoViewWithTimeColumnOffset('work-start'));
+        // prefer the current time when it is visible (today is in range),
+        // otherwise fall back to work start. NOTE: the signal read must stay
+        // inside the setTimeout so it is untracked — otherwise currentTimeRow's
+        // 2-minute refresh tick would re-run this effect and yank the scroll
+        // position while the user is reading the schedule.
+        setTimeout(() =>
+          this._scrollAnchorToTop(
+            this.currentTimeRow() !== null ? 'current-time' : 'work-start',
+          ),
+        );
+      } else {
+        setTimeout(() => this._resetScrollWrapper());
       }
     });
   }

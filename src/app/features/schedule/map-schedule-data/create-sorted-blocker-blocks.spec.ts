@@ -1,11 +1,12 @@
 import { createSortedBlockerBlocks } from './create-sorted-blocker-blocks';
-import { TaskReminderOptionId } from '../../tasks/task.model';
+import { DEFAULT_TASK, TaskReminderOptionId } from '../../tasks/task.model';
 import { getDateTimeFromClockString } from '../../../util/get-date-time-from-clock-string';
 import {
   DEFAULT_TASK_REPEAT_CFG,
   TaskRepeatCfg,
 } from '../../task-repeat-cfg/task-repeat-cfg.model';
 import { getDbDateStr } from '../../../util/get-db-date-str';
+import { findSpringForwardSunday } from '../../tasks/dst.test-helper';
 import { BlockedBlockType, ScheduleCalendarMapEntry } from '../schedule.model';
 /* eslint-disable @typescript-eslint/naming-convention */
 
@@ -963,6 +964,213 @@ describe('createBlockerBlocks()', () => {
       expect(r[0].entries[0].type).toBe(BlockedBlockType.ScheduledRepeatProjection);
       expect(r[0].start).toEqual(getDateTimeFromClockString('10:00', oneWeekFromNow));
     });
+
+    it('places a start time before the day boundary on the late night of its day (#3378)', () => {
+      const now = new Date(2026, 5, 10, 12).getTime();
+      const cfg: TaskRepeatCfg = {
+        ...DUMMY_REPEATABLE_TASK,
+        id: 'R_LATE',
+        startTime: '02:00',
+        defaultEstimate: hours(1),
+        repeatCycle: 'DAILY',
+      };
+      // concrete instance for logical 2026-06-11, due 02:00 on the 12th
+      const instance = {
+        ...BASE_REMINDER_TASK('02:00'),
+        id: 'late-instance',
+        repeatCfgId: 'R_LATE',
+        dueWithTime: new Date(2026, 5, 12, 2).getTime(),
+      };
+
+      const r = createSortedBlockerBlocks(
+        [instance],
+        [cfg],
+        [],
+        undefined,
+        undefined,
+        now,
+        3,
+        undefined,
+        hours(5),
+      );
+
+      const projectionStarts = r
+        .flatMap((b) => b.entries)
+        .filter((e) => e.type === BlockedBlockType.ScheduledRepeatProjection)
+        .map((e) => e.start);
+      expect(projectionStarts).toEqual([new Date(2026, 5, 13, 2).getTime()]);
+    });
+
+    it('shows only the concrete repeat instance just after day start on a spring-forward day', () => {
+      const transition = findSpringForwardSunday(2026);
+      if (!transition) {
+        pending('This timezone has no spring-forward transition');
+        return;
+      }
+      const { sunday, missingHour } = transition;
+      const dayStartHour = missingHour + 2;
+      const startTime = `${String(dayStartHour).padStart(2, '0')}:30`;
+      const due = new Date(sunday);
+      due.setHours(dayStartHour, 30);
+      const previousDay = new Date(sunday);
+      previousDay.setDate(previousDay.getDate() - 1);
+      previousDay.setHours(12);
+      const cfg: TaskRepeatCfg = {
+        ...DUMMY_REPEATABLE_TASK,
+        repeatCycle: 'DAILY',
+        startTime,
+      };
+      const instance = {
+        ...BASE_REMINDER_TASK(startTime),
+        repeatCfgId: cfg.id,
+        dueWithTime: due.getTime(),
+      };
+
+      const entries = createSortedBlockerBlocks(
+        [instance],
+        [cfg],
+        [],
+        undefined,
+        undefined,
+        previousDay.getTime(),
+        3,
+        undefined,
+        hours(dayStartHour),
+      ).flatMap((block) => block.entries);
+
+      expect(entries.filter((e) => e.start === due.getTime()).map((e) => e.type)).toEqual(
+        [BlockedBlockType.ScheduledTask],
+      );
+      expect(
+        entries.some((e) => e.type === BlockedBlockType.ScheduledRepeatProjection),
+      ).toBeTrue();
+    });
+
+    it('keeps a repeat instance in the skipped hour on its original logical day', () => {
+      const transition = findSpringForwardSunday(2026);
+      if (!transition) {
+        pending('This timezone has no spring-forward transition');
+        return;
+      }
+      const { sunday, missingHour } = transition;
+      const startTime = `${String(missingHour).padStart(2, '0')}:30`;
+      const dayStartOffset = hours(missingHour + 1);
+      const due = new Date(sunday);
+      due.setHours(missingHour, 30);
+      const followingNight = new Date(sunday);
+      followingNight.setDate(followingNight.getDate() + 1);
+      followingNight.setHours(missingHour, 30);
+      const friday = new Date(sunday);
+      friday.setDate(friday.getDate() - 2);
+      friday.setHours(12);
+      const cfg: TaskRepeatCfg = {
+        ...DUMMY_REPEATABLE_TASK,
+        repeatCycle: 'DAILY',
+        startTime,
+        defaultEstimate: minutes(30),
+      };
+      const getProjectionStarts = (dueWithTime: number): number[] =>
+        createSortedBlockerBlocks(
+          [{ ...BASE_REMINDER_TASK(startTime), repeatCfgId: cfg.id, dueWithTime }],
+          [cfg],
+          [],
+          undefined,
+          undefined,
+          friday.getTime(),
+          3,
+          undefined,
+          dayStartOffset,
+        )
+          .flatMap((block) => block.entries)
+          .filter((entry) => entry.type === BlockedBlockType.ScheduledRepeatProjection)
+          .map((entry) => entry.start);
+
+      // The configured 02:30 moves to 03:30 in Berlin. It still occupies Saturday's slot.
+      expect(getProjectionStarts(due.getTime())).toEqual([followingNight.getTime()]);
+      // After a manual move to 04:30 on Sunday, Saturday's slot is open again.
+      expect(getProjectionStarts(due.getTime() + hours(1))).toEqual([due.getTime()]);
+    });
+
+    it('projects the next logical day while still before the day boundary (#3378)', () => {
+      // 01:00 on the 11th is still logical 2026-06-10; ScheduleService anchors
+      // now to the start of the viewed logical day and passes the wall clock
+      const realNow = new Date(2026, 5, 11, 1).getTime();
+      const now = new Date(2026, 5, 10).getTime();
+      const cfg: TaskRepeatCfg = {
+        ...DUMMY_REPEATABLE_TASK,
+        id: 'R_LATE',
+        startTime: '02:00',
+        defaultEstimate: hours(1),
+        repeatCycle: 'DAILY',
+        // creating the 06-10 instance moved the cursor
+        lastTaskCreationDay: '2026-06-10',
+      };
+      // concrete instance for logical 2026-06-10, due 02:00 on the 11th
+      const instance = {
+        ...BASE_REMINDER_TASK('02:00'),
+        id: 'late-instance',
+        repeatCfgId: 'R_LATE',
+        dueWithTime: new Date(2026, 5, 11, 2).getTime(),
+      };
+
+      const r = createSortedBlockerBlocks(
+        [instance],
+        [cfg],
+        [],
+        undefined,
+        undefined,
+        now,
+        3,
+        realNow,
+        hours(5),
+      );
+
+      const projectionStarts = r
+        .flatMap((b) => b.entries)
+        .filter((e) => e.type === BlockedBlockType.ScheduledRepeatProjection)
+        .map((e) => e.start);
+      // the late nights of logical 06-11 and 06-12; 06-13 02:00 lies past the
+      // view, which createScheduleDays ignores
+      expect(projectionStarts).toEqual([
+        new Date(2026, 5, 12, 2).getTime(),
+        new Date(2026, 5, 13, 2).getTime(),
+      ]);
+    });
+
+    it('projects the late night of the day before a future view (#3378)', () => {
+      const realNow = new Date(2026, 5, 10, 12).getTime();
+      const viewStart = new Date(2026, 5, 20).getTime();
+      const cfg: TaskRepeatCfg = {
+        ...DUMMY_REPEATABLE_TASK,
+        id: 'R_LATE',
+        startTime: '02:00',
+        defaultEstimate: hours(1),
+        repeatCycle: 'DAILY',
+      };
+
+      const r = createSortedBlockerBlocks(
+        [],
+        [cfg],
+        [],
+        undefined,
+        undefined,
+        viewStart,
+        2,
+        realNow,
+        hours(5),
+      );
+
+      const projectionStarts = r
+        .flatMap((b) => b.entries)
+        .filter((e) => e.type === BlockedBlockType.ScheduledRepeatProjection)
+        .map((e) => e.start);
+      // 06-20 02:00 is the late night of logical 06-19, just before the view
+      expect(projectionStarts).toEqual([
+        new Date(2026, 5, 20, 2).getTime(),
+        new Date(2026, 5, 21, 2).getTime(),
+        new Date(2026, 5, 22, 2).getTime(),
+      ]);
+    });
   });
 
   describe('icalEventMap', () => {
@@ -1138,6 +1346,78 @@ describe('createBlockerBlocks()', () => {
       const r = createSortedBlockerBlocks(fakeTasks, [], [], undefined, undefined, 0);
       expect(r.length).toEqual(1);
       expect(r[0].entries.length).toEqual(1);
+    });
+
+    it('keeps the booked end time as time is tracked on a scheduled task', () => {
+      const start = getDateTimeFromClockString('14:00', 0);
+      const task = {
+        ...DEFAULT_TASK,
+        id: 'S1',
+        projectId: 'test-project',
+        dueWithTime: start,
+        timeEstimate: hours(1),
+      };
+
+      const [beforeTracking] = createSortedBlockerBlocks(
+        [task],
+        [],
+        [],
+        undefined,
+        undefined,
+        start,
+      );
+      const [duringTracking] = createSortedBlockerBlocks(
+        [{ ...task, timeSpent: minutes(10) }],
+        [],
+        [],
+        undefined,
+        undefined,
+        start + minutes(10),
+        undefined,
+        undefined,
+        undefined,
+        task.id,
+      );
+
+      expect(beforeTracking.entries[0].end).toBe(start + hours(1));
+      expect(duringTracking.entries[0].start).toBe(start + minutes(10));
+      expect(duringTracking.entries[0].end).toBe(start + hours(1));
+    });
+
+    it('uses the full estimate for the running slot even with work from an earlier day', () => {
+      const start = new Date(2026, 3, 15, 14).getTime();
+      const task = {
+        ...DEFAULT_TASK,
+        id: 'S1',
+        projectId: 'test-project',
+        dueWithTime: start,
+        timeEstimate: hours(1),
+        timeSpent: minutes(20),
+        timeSpentOnDay: { '2026-04-14': minutes(20) },
+      };
+      const [beforeTracking] = createSortedBlockerBlocks(
+        [task],
+        [],
+        [],
+        undefined,
+        undefined,
+        start,
+      );
+      const [duringTracking] = createSortedBlockerBlocks(
+        [task],
+        [],
+        [],
+        undefined,
+        undefined,
+        start,
+        undefined,
+        undefined,
+        undefined,
+        task.id,
+      );
+
+      expect(beforeTracking.entries[0].end).toBe(start + minutes(40));
+      expect(duringTracking.entries[0].end).toBe(start + hours(1));
     });
 
     it('should keep non-overlapping blocks separate', () => {

@@ -26,6 +26,7 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { TranslatePipe } from '@ngx-translate/core';
 import { AppDataComplete } from '../../op-log/model/model-config';
 import { BackupService } from '../../op-log/backup/backup.service';
+import { LocalDraftService } from '../../core/draft/local-draft.service';
 import { IS_NATIVE_PLATFORM } from '../../util/is-native-platform';
 import { ImportEncryptionHandlerService } from '../sync/import-encryption-handler.service';
 import { first } from 'rxjs/operators';
@@ -41,8 +42,15 @@ import {
 } from '../dialog-confirm-url-import/dialog-confirm-url-import.component';
 import { Log } from '../../core/log';
 import { DialogArchiveCompressionComponent } from '../../features/archive/dialog-archive-compression/dialog-archive-compression.component';
-import { DataValidationFailedError } from '../../op-log/core/errors/sync-errors';
+import { DialogBackupsListComponent } from '../local-backup/dialog-backups-list/dialog-backups-list.component';
+import { BackupRepairFailedError } from '../../op-log/core/errors/sync-errors';
 import { alertDialog } from '../../util/native-dialogs';
+import { PluginService } from '../../plugins/plugin.service';
+import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
+
+const TODOIST_IMPORT_PLUGIN_ID = 'todoist-import';
+const TICKTICK_IMPORT_PLUGIN_ID = 'ticktick-import';
+const MS_TODO_IMPORT_PLUGIN_ID = 'ms-todo-import';
 
 @Component({
   selector: 'file-imex',
@@ -55,13 +63,16 @@ export class FileImexComponent implements OnInit {
   private _snackService = inject(SnackService);
   private _router = inject(Router);
   private _backupService = inject(BackupService);
+  private _localDraftService = inject(LocalDraftService);
   private _activatedRoute = inject(ActivatedRoute);
   private _matDialog = inject(MatDialog);
   private _http = inject(HttpClient);
   private _importEncryptionHandler = inject(ImportEncryptionHandlerService);
+  private _pluginService = inject(PluginService);
 
   readonly fileInputRef = viewChild<ElementRef>('fileInput');
   T: typeof T = T;
+  readonly IS_NATIVE_PLATFORM = IS_NATIVE_PLATFORM;
 
   ngOnInit(): void {
     this._activatedRoute.queryParams.pipe(first()).subscribe((params) => {
@@ -159,6 +170,7 @@ export class FileImexComponent implements OnInit {
   openUrlImportDialog(): void {
     this._matDialog
       .open(DialogImportFromUrlComponent, {
+        autoFocus: DIALOG_AUTO_FOCUS_TYPING,
         width: '500px', // Or any other appropriate width
       })
       .afterClosed()
@@ -233,6 +245,10 @@ export class FileImexComponent implements OnInit {
         true,
       );
 
+      // The notes were just replaced wholesale, so every draft's
+      // baseContent refers to content that no longer exists.
+      this._localDraftService.deleteAllDrafts();
+
       // Handle encryption state change if needed (e.g., import has different encryption settings)
       // This ensures server data is wiped and fresh snapshot is uploaded with correct encryption
       const encryptionResult =
@@ -248,11 +264,10 @@ export class FileImexComponent implements OnInit {
     } catch (e) {
       Log.err('Import process failed', e);
 
-      if (e instanceof DataValidationFailedError) {
+      if (e instanceof BackupRepairFailedError) {
         this._snackService.open({
           type: 'ERROR',
-          msg: `Import failed: ${e.message}`,
-          isSkipTranslate: true,
+          msg: T.FILE_IMEX.S_ERR_IMPORT_UNREPAIRABLE,
         });
       } else {
         this._snackService.open({
@@ -296,5 +311,49 @@ export class FileImexComponent implements OnInit {
       width: '500px',
       maxWidth: '90vw',
     });
+  }
+
+  /** Lives here so every platform (incl. web, which has no automatic backups) can reach the recovery ring. */
+  openBackupsList(): void {
+    this._matDialog.open(DialogBackupsListComponent, { restoreFocus: true });
+  }
+
+  openTodoistImport(): Promise<void> {
+    return this._openImportPlugin(
+      TODOIST_IMPORT_PLUGIN_ID,
+      T.FILE_IMEX.S_ERR_TODOIST_IMPORT_OPEN,
+    );
+  }
+
+  openTickTickImport(): Promise<void> {
+    return this._openImportPlugin(
+      TICKTICK_IMPORT_PLUGIN_ID,
+      T.FILE_IMEX.S_ERR_TICKTICK_IMPORT_OPEN,
+    );
+  }
+
+  openMsTodoImport(): Promise<void> {
+    return this._openImportPlugin(
+      MS_TODO_IMPORT_PLUGIN_ID,
+      T.FILE_IMEX.S_ERR_MS_TODO_IMPORT_OPEN,
+    );
+  }
+
+  private async _openImportPlugin(pluginId: string, errorMsg: string): Promise<void> {
+    try {
+      if (!this._pluginService.isInitialized()) {
+        await this._pluginService.initializePlugins();
+      }
+      // In-memory activation only (not persisted): the importer is a one-time
+      // tool and should be dormant again after a restart.
+      const instance = await this._pluginService.activatePlugin(pluginId, true);
+      if (!instance) {
+        throw new Error('Plugin activation returned no instance');
+      }
+      await this._router.navigate(['/plugins', pluginId, 'index']);
+    } catch (e) {
+      Log.err('Failed to open importer', { pluginId }, e);
+      this._snackService.open({ type: 'ERROR', msg: errorMsg });
+    }
   }
 }

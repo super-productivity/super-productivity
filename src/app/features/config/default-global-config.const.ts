@@ -1,7 +1,15 @@
 import { environment } from '../../../environments/environment';
+import { DEFAULT_FOCUS_MODE_SOUND_VOLUME } from '../focus-mode/focus-mode.model';
+import {
+  HAS_OFFICIAL_ONEDRIVE_CLIENT_ID,
+  OFFICIAL_ONEDRIVE_CLIENT_ID,
+} from '../../imex/sync/onedrive-auth-mode.const';
 
 import { TaskReminderOptionId } from '../tasks/task.model';
 import { GlobalConfigState } from './global-config.model';
+import { INBOX_PROJECT } from '../project/project.const';
+import { DEFAULT_MAX_BACKUP_FILES } from '../../../../electron/shared-with-frontend/backup-file-cleanup.util';
+import { BUNDLED_SYNC_SERVER_BASE_URL } from './bundled-sync-server.util';
 
 const minute = 60 * 1000;
 const defaultTaskNotesTemplate = `**How can I best achieve it now?**
@@ -25,7 +33,6 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     isSyncIconEnabled: true,
     isSearchEnabled: true,
     isDonatePageEnabled: true,
-    isEnableUserProfiles: false,
     isHabitsEnabled: true,
     isFinishDayEnabled: true,
   },
@@ -39,27 +46,44 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     isAutoAddWorkedOnToToday: true,
     isAutoMarkParentAsDone: false,
     isTrayShowCurrent: true,
-    defaultProjectId: null,
+    defaultProjectId: INBOX_PROJECT.id,
     isMarkdownFormattingInNotesEnabled: true,
     notesTemplate: defaultTaskNotesTemplate,
+    priorityIconPreset: 'chevrons',
   },
   misc: {
     isConfirmBeforeExit: false,
     isConfirmBeforeExitWithoutFinishDay: true,
     isMinimizeToTray: false,
-    isLocalRestApiEnabled: false,
+    isHideNavTaskCount: false,
+    isShowDueTaskBadge: false,
+    isCheckForUpdates: true,
     isTrayShowCurrentCountdown: true,
     startOfNextDay: 0,
     startOfNextDayTime: '00:00',
     isDisableAnimations: false,
-    isDisableCelebration: false,
+    isVerticalActionBar: false,
+    // Confetti is attention-grabbing, so it ships off and stays opt-in
+    // (product principle: less noise, more depth). Existing installs keep
+    // their persisted value.
+    isDisableCelebration: true,
+    // NOTE: isUseCustomWindowTitleBar is intentionally NOT defaulted here. A
+    // persisted default would be pushed to Electron on every launch and override
+    // a legacy `isUseObsidianStyleHeader` choice. Its effective default is resolved
+    // at read time (main-window.ts / global-theme.service.ts: defaults on, forced
+    // off only on GNOME+Wayland) and the settings checkbox is seeded display-only
+    // in misc-settings-form (#7891).
     isShowProductivityTipLonger: false,
     customTheme: 'default',
     defaultStartPage: 0,
+    backgroundImageDark: null,
+    backgroundImageLight: null,
   },
   shortSyntax: {
     isEnableProject: true,
     isEnableDue: true,
+    isEnableDeadline: false,
+    isEnablePriority: true,
     isEnableTag: true,
     urlBehavior: 'keep',
   },
@@ -68,6 +92,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
   },
   idle: {
     isOnlyOpenIdleWhenCurrentTask: false,
+    isSuppressIdleDuringFocusMode: true,
     isEnableIdleTimeTracking: true,
     minIdleTime: 5 * minute,
   },
@@ -93,8 +118,10 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
   },
   focusMode: {
     isSkipPreparation: false,
+    isShowPreparation: false,
     isPlayTick: false,
     focusModeSound: 'off',
+    focusModeSoundVolume: DEFAULT_FOCUS_MODE_SOUND_VOLUME,
     isPauseTrackingDuringBreak: true,
     autoStartFocusOnPlay: false,
     isManualBreakStart: false,
@@ -119,6 +146,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     globalToggleTaskStart: null,
     globalAddNote: null,
     globalAddTask: null,
+    globalToggleTaskWidget: null,
     addNewTask: 'Shift+A',
     addNewProject: 'Shift+P',
     addNewNote: 'Alt+N',
@@ -126,12 +154,14 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     toggleTaskViewCustomizerPanel: 'C',
     toggleIssuePanel: 'P',
     focusSideNav: 'Shift+D',
+    toggleSideNavMode: 'Ctrl+B',
     showHelp: '?',
     showSearchBar: 'Shift+F',
     toggleBacklog: 'B',
     goToFocusMode: 'F',
     goToWorkView: 'W',
     goToScheduledView: 'Shift+S',
+    goToPlanner: 'Shift+L',
     goToTimeline: 'Shift+T',
     // goToDailyAgenda: null,
     // goToFocusMode: 'Shift+F',
@@ -139,7 +169,6 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     zoomIn: 'Ctrl++',
     zoomOut: 'Ctrl+-',
     zoomDefault: 'Ctrl+0',
-    saveNote: 'Ctrl+S',
     triggerSync: 'Ctrl+S',
     taskEditTitle: null,
     taskToggleDetailPanelOpen: 'I',
@@ -147,9 +176,15 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     taskOpenNotesFullscreen: null,
     taskOpenEstimationDialog: 'T',
     taskSchedule: 'S',
+    taskScheduleToday: 'Shift+T',
+    taskScheduleTomorrow: null,
+    taskScheduleNextWeek: null,
+    taskScheduleNextMonth: null,
+    taskScheduleDeadline: 'Shift+S',
     taskUnschedule: 'U',
     taskToggleDone: 'D',
     taskAddSubTask: 'A',
+    taskDuplicate: 'Ctrl+D',
     taskAddAttachment: 'L',
     taskDelete: 'Backspace',
     taskMoveToProject: 'E',
@@ -161,14 +196,15 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     moveTaskToTop: 'Ctrl+Alt+ArrowUp',
     moveTaskToBottom: 'Ctrl+Alt+ArrowDown',
     moveToBacklog: 'Shift+B',
-    moveToTodaysTasks: 'Shift+T',
     expandSubTasks: null,
     collapseSubTasks: null,
     togglePlay: 'Y',
     taskEditTags: 'G',
+    taskToggleSelect: 'X',
   },
   localBackup: {
     isEnabled: true,
+    maxBackupFiles: DEFAULT_MAX_BACKUP_FILES,
   },
   sound: {
     volume: 75,
@@ -194,7 +230,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     defaultTaskRemindOption: TaskReminderOptionId.AtStart, // The hard-coded default prior to this changeable setting
     isFocusWindow: false,
     useAlarmStyleReminders: false,
-    notifyOnDueDate: true,
+    isNotifyOnPlannedDay: false,
     dueDateNotificationHour: 9,
   },
   schedule: {
@@ -211,6 +247,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     // TODO maybe enable later if it works well
     isCompressionEnabled: false,
     isEncryptionEnabled: false,
+    // Absent: join the remote format; empty folders get EMPTY_FOLDER_SYNC_FORMAT.
     encryptKey: null,
     syncProvider: null,
     syncInterval: minute,
@@ -224,9 +261,12 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
     },
 
     superSync: {
-      baseUrl: environment.production
-        ? 'https://sync.super-productivity.com'
-        : 'http://localhost:1901',
+      // The web app bundled into a SuperSync server syncs with that server (#9400).
+      baseUrl:
+        BUNDLED_SYNC_SERVER_BASE_URL ??
+        (environment.production
+          ? 'https://sync.super-productivity.com'
+          : 'http://localhost:1901'),
       userName: null,
       password: null,
       accessToken: null,
@@ -243,6 +283,13 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfigState = {
       userName: null,
       password: null,
       syncFolderPath: 'super-productivity',
+    },
+
+    oneDrive: {
+      useCustomApp: !HAS_OFFICIAL_ONEDRIVE_CLIENT_ID,
+      clientId: OFFICIAL_ONEDRIVE_CLIENT_ID,
+      tenantId: 'common',
+      syncFolderPath: 'Super Productivity',
     },
   },
 } as const;

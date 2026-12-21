@@ -55,14 +55,14 @@ describe('Race Condition Integration Tests', () => {
   });
 
   describe('Flush polling race conditions', () => {
-    it('should handle rapid queue operations during flush', async () => {
-      // Simulate the scenario where actions are enqueued rapidly
-      // while we're polling for the queue to drain
-      const enqueueCount = 10;
+    it('should handle rapid pending operations during flush', async () => {
+      // Simulate the scenario where actions are captured rapidly
+      // while we're polling for the pending counter to drain
+      const captureCount = 10;
 
-      // Start with some operations in the queue (simulating real capture)
-      for (let i = 0; i < enqueueCount; i++) {
-        captureService.enqueue({
+      // Start with some operations pending (simulating real capture)
+      for (let i = 0; i < captureCount; i++) {
+        captureService.incrementPending({
           type: `[Task] Test Action ${i}`,
           meta: {
             entityType: 'TASK' as any,
@@ -71,42 +71,42 @@ describe('Race Condition Integration Tests', () => {
         } as any);
       }
 
-      // Verify initial queue state
-      expect(captureService.getQueueSize()).toBe(enqueueCount);
+      // Verify initial pending state
+      expect(captureService.getPendingCount()).toBe(captureCount);
 
-      // Drain the queue (simulating the effect processing)
-      for (let i = 0; i < enqueueCount; i++) {
-        captureService.dequeue();
+      // Drain the counter (simulating the effect processing)
+      for (let i = 0; i < captureCount; i++) {
+        captureService.decrementPending();
       }
 
-      // Queue should now be empty
-      expect(captureService.getQueueSize()).toBe(0);
+      // Counter should now be empty
+      expect(captureService.getPendingCount()).toBe(0);
     });
 
-    it('should correctly report queue size during concurrent enqueue/dequeue', async () => {
-      // Test that queue size is consistent under concurrent operations
+    it('should correctly report pending count during concurrent capture/process', async () => {
+      // Test that the pending count is consistent under concurrent operations
       const iterations = 100;
-      let maxObservedSize = 0;
+      let maxObservedCount = 0;
 
       for (let i = 0; i < iterations; i++) {
-        // Enqueue
-        captureService.enqueue({
+        // Capture
+        captureService.incrementPending({
           type: `[Task] Concurrent Action ${i}`,
           meta: { entityType: 'TASK' as any, entityId: `task-${i}` },
         } as any);
 
-        const size = captureService.getQueueSize();
-        maxObservedSize = Math.max(maxObservedSize, size);
+        const count = captureService.getPendingCount();
+        maxObservedCount = Math.max(maxObservedCount, count);
 
-        // Dequeue immediately (simulating rapid processing)
-        captureService.dequeue();
+        // Process immediately (simulating rapid processing)
+        captureService.decrementPending();
       }
 
-      // Queue should be empty at the end
-      expect(captureService.getQueueSize()).toBe(0);
+      // Counter should be empty at the end
+      expect(captureService.getPendingCount()).toBe(0);
 
-      // At some point we should have seen items in the queue
-      expect(maxObservedSize).toBeGreaterThan(0);
+      // At some point we should have seen pending items
+      expect(maxObservedCount).toBeGreaterThan(0);
     });
   });
 
@@ -220,9 +220,15 @@ describe('Race Condition Integration Tests', () => {
       let fastCompleted = false;
       let slowStarted = false;
 
+      // Resolves the moment the slow callback actually begins executing, so the
+      // test never relies on a fixed delay being long enough under load.
+      let signalSlowStarted!: () => void;
+      const slowStartedPromise = new Promise<void>((r) => (signalSlowStarted = r));
+
       // First request holds the lock for a while
       const slowRequest = lockService.request(lockName, async () => {
         slowStarted = true;
+        signalSlowStarted();
         await new Promise((r) => setTimeout(r, 100));
       });
 
@@ -232,11 +238,12 @@ describe('Race Condition Integration Tests', () => {
       });
 
       // Wait for slow to start
-      await new Promise((r) => setTimeout(r, 20));
+      await slowStartedPromise;
       expect(slowStarted).toBe(true);
 
-      // Fast should not have completed yet
-      // (it's waiting for the lock)
+      // Fast must not have completed yet: it is queued behind the lock the slow
+      // request still holds.
+      expect(fastCompleted).toBe(false);
 
       // Wait for both to complete
       await Promise.all([slowRequest, fastRequest]);

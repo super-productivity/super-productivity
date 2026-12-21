@@ -1,7 +1,8 @@
 @let t = task();
 <swipe-block
   [isDone]="t.isDone"
-  [canSwipe]="!taskTitleEditEl?.isEditing()"
+  [canSwipe]="!taskTitleEditEl?.isEditing() && !isTouchSelectionMode()"
+  (swipeStart)="onSwipeStart()"
   (swipeRight)="toggleTaskDone()"
   (swipeRightTriggered)="onSwipeRightTriggered($event)"
   (swipeLeft)="openContextMenu()"
@@ -18,14 +19,28 @@
         class="title-and-left-btns-wrapper"
         (click)="titleBarClick($event)"
       >
-        <done-toggle
-          [isDone]="t.isDone"
-          [isCurrent]="isCurrent()"
-          [showDoneAnimation]="showDoneAnimation()"
-          [showUndoneAnimation]="showUndoneAnimation()"
-          (toggled)="toggleTaskDone()"
-          [attr.aria-label]="T.F.TASK.CMP.TOGGLE_DONE | translate"
-        ></done-toggle>
+        @if (isTouchSelectionMode()) {
+          <!-- Selection ring, not a checkmark: a check means done. -->
+          <div
+            class="select-ring"
+            [class.isOn]="isMultiSelected()"
+            aria-hidden="true"
+          ></div>
+        } @else {
+          <done-toggle
+            [isDone]="t.isDone"
+            [isWontDo]="isWontDo()"
+            [isMultiSelectAware]="true"
+            [isCurrent]="isCurrent()"
+            [showDoneAnimation]="showDoneAnimation()"
+            [showUndoneAnimation]="showUndoneAnimation()"
+            (toggled)="toggleTaskDone()"
+            [attr.aria-label]="
+              (isWontDo() ? T.F.TASK.CMP.TOGGLE_DONE_WONT_DO : T.F.TASK.CMP.TOGGLE_DONE)
+                | translate
+            "
+          ></done-toggle>
+        }
 
         <div class="title-and-tags-wrapper">
           @if (!isInSubTaskList() && t.parentId) {
@@ -35,8 +50,10 @@
           }
 
           <task-title
+            (click)="clearSelectionOnTitleClick($event)"
             [resetToLastExternalValueTrigger]="t"
             [style.pointer-events]="isTouchActive() && t.title.length ? 'none' : 'auto'"
+            [readonly]="isTouchSelectionMode()"
             #taskTitleEditEl
             (valueEdited)="updateTaskTitleIfChanged($event)"
             [value]="t.title"
@@ -44,9 +61,13 @@
           ></task-title>
 
           @if (t.tagIds?.length || t.projectId || t.repeatCfgId || t.issueId) {
+            <!-- In a view, chips follow the view (like its cards), not the
+                 stale active context: project shown, required tags hidden. -->
             <tag-list
               [task]="t"
               [isShowProjectTagNever]="isInSubTaskList()"
+              [isShowProjectTagAlways]="isInView && !isInSubTaskList()"
+              [tagsToHide]="viewTagsToHide()"
             ></tag-list>
           }
         </div>
@@ -54,7 +75,14 @@
 
       <div class="all-controls-wrapper">
         <div
-          (click)="estimateTime()"
+          (click)="onTimeWrapperClick($event)"
+          (keydown.enter)="estimateTime()"
+          (keydown.space)="$event.preventDefault(); estimateTime()"
+          [attr.role]="!t.subTasks?.length ? 'button' : null"
+          [attr.tabindex]="!t.subTasks?.length ? 0 : null"
+          [attr.aria-label]="
+            !t.subTasks?.length ? (T.F.TASK.CMP.ESTIMATE | translate) : null
+          "
           [class.hasNoTimeSpentOrEstimate]="!t.timeSpent && !t.timeEstimate"
           [class.isEditable]="!t.subTasks?.length"
           class="time-wrapper"
@@ -63,19 +91,16 @@
             <div class="time">
               @if (t.timeSpent) {
                 <div class="time-val">
-                  <span [innerHTML]="t.timeSpent | msToString"></span>
+                  <span>{{ t.timeSpent | msToString }}</span>
                 </div>
                 <div class="separator">/</div>
               }
-              <div
-                [innerHTML]="t.timeEstimate | msToString"
-                class="time-val"
-              ></div>
+              <div class="time-val">{{ t.timeEstimate | msToString }}</div>
             </div>
           }
           @if (t.subTasks?.length) {
             @let subTaskTimeSpent = t.subTasks | subTaskTotalTimeSpent;
-            @if (t.timeEstimate || subTaskTimeSpent) {
+            @if (subTaskTimeLeft() || subTaskTimeSpent) {
               <div class="time">
                 <div class="time-val">
                   <mat-icon
@@ -83,12 +108,12 @@
                     style="margin-top: -6px"
                     >functions
                   </mat-icon>
-                  <span [innerHTML]="subTaskTimeSpent | msToString"></span>
+                  <span>{{ subTaskTimeSpent | msToString }}</span>
                 </div>
                 <div class="separator">/</div>
                 <div class="time-val">
                   <mat-icon inline="true">hourglass_empty</mat-icon>
-                  {{ t.timeEstimate | msToString }}
+                  {{ subTaskTimeLeft() | msToString }}
                 </div>
               </div>
             }
@@ -131,7 +156,7 @@
                   : (T.F.TASK.CMP.EDIT_SCHEDULED | translate)
               "
               class="ico-btn schedule-btn"
-              [color]="isOverdue() ? 'warn' : ''"
+              [attr.data-scheduled-date-color]="scheduledDateColor()"
               mat-icon-button
             >
               <mat-icon>alarm</mat-icon>
@@ -154,7 +179,7 @@
                   : (T.F.TASK.CMP.EDIT_SCHEDULED | translate)
               "
               class="ico-btn schedule-btn"
-              [color]="isOverdue() ? 'warn' : ''"
+              [attr.data-scheduled-date-color]="scheduledDateColor()"
               mat-icon-button
             >
               @if (isScheduledToday()) {
@@ -181,7 +206,7 @@
                   : (T.F.TASK.CMP.EDIT_SCHEDULED | translate)
               "
               class="ico-btn schedule-btn"
-              [color]="isOverdue() ? 'warn' : ''"
+              [attr.data-scheduled-date-color]="scheduledDateColor()"
               mat-icon-button
             >
               @if (isScheduledToday()) {
@@ -196,6 +221,17 @@
               </div>
             </button>
           }
+          @if (hasTimeConflict()) {
+            <!-- Decorative: MatIcon forces aria-hidden, and the adjacent schedule
+                 button already exposes the conflict to assistive tech. Tooltip is
+                 a mouse-only nicety. -->
+            <mat-icon
+              class="time-conflict-ico"
+              [matTooltip]="T.F.TASK.CMP.TIME_CONFLICT | translate"
+              matTooltipPosition="above"
+              >priority_high</mat-icon
+            >
+          }
           @if (hasDeadline()) {
             <button
               (click)="openDeadlineDialog()"
@@ -207,23 +243,47 @@
               mat-icon-button
             >
               <mat-icon>flag</mat-icon>
-              <div class="time-badge">
-                @if (t.deadlineWithTime) {
-                  {{ t.deadlineWithTime | shortPlannedAt }}
-                } @else if (t.deadlineDay) {
+              @if (t.deadlineWithTime) {
+                <div
+                  class="time-badge"
+                  [innerHTML]="t.deadlineWithTime | shortPlannedAt"
+                ></div>
+              } @else if (t.deadlineDay) {
+                <div class="time-badge">
                   {{
                     t.deadlineDay
                       | localDateStr: globalTrackingIntervalService.todayDateStr()
                   }}
-                }
-              </div>
+                </div>
+              }
+            </button>
+          }
+
+          <!-- Stands in for the notes icon; like it, yields to the close (X) button -->
+          @if (!isShowCloseButton() && checklistProgress(); as cp) {
+            <button
+              (click)="openNotesPanel()"
+              [matTooltip]="
+                T.F.TASK.CMP.CHECKLIST_PROGRESS
+                  | translate: { done: cp.done, total: cp.total }
+              "
+              [attr.aria-label]="
+                T.F.TASK.CMP.CHECKLIST_PROGRESS
+                  | translate: { done: cp.done, total: cp.total }
+              "
+              [class.isComplete]="cp.done === cp.total"
+              class="ico-btn checklist-progress-btn"
+              mat-icon-button
+            >
+              <mat-icon>{{ cp.done === cp.total ? 'check_box' : 'checklist' }}</mat-icon>
+              <div class="progress-badge">{{ cp.done }}/{{ cp.total }}</div>
             </button>
           }
 
           <div>
             @if (isShowToggleButton()) {
               <button
-                (click)="toggleShowDetailPanel()"
+                (click)="onToggleDetailPanelBtnClick($event)"
                 title="{{ T.F.TASK.CMP.TOGGLE_DETAIL_PANEL | translate }}  {{
                   kb.taskToggleDetailPanelOpen
                     ? '[' + kb.taskToggleDetailPanelOpen + ']'
@@ -243,6 +303,9 @@
             }
           </div>
         </div>
+        @if (t.priority; as p) {
+          <task-priority-indicator [priority]="p"></task-priority-indicator>
+        }
       </div>
     </div>
 
@@ -252,34 +315,62 @@
         [progress]="progress()"
       ></progress-bar>
     }
-    @if (t.subTasks?.length) {
+    @if (t.subTasks?.length || isAddSubtaskInputVisible()) {
       <div class="sub-tasks">
-        <button
-          (click)="toggleSubTaskMode()"
-          [title]="T.F.TASK.CMP.TOGGLE_SUB_TASK_VISIBILITY | translate"
-          class="toggle-sub-tasks-btn ico-btn mat-elevation-z2"
-          color=""
-          mat-mini-fab
-        >
-          @if (t._hideSubTasksMode === ShowSubTasksMode.HideAll) {
-            <mat-icon>add</mat-icon>
-          } @else {
-            <mat-icon
-              [class.isHideDoneTasks]="t._hideSubTasksMode === ShowSubTasksMode.HideDone"
-              >remove
-            </mat-icon>
-          }
-        </button>
-        <task-list
-          [@expandInOnly]
-          [isHideAll]="!!t._hideSubTasksMode"
-          [isHideDone]="t._hideSubTasksMode === ShowSubTasksMode.HideDone"
-          [isSubTaskList]="true"
-          [listModelId]="t.id"
-          [parentId]="t.id"
-          [tasks]="t.subTasks"
-          listId="SUB"
-        ></task-list>
+        @if (t.subTasks?.length) {
+          @let sp = subTaskProgress();
+          <button
+            (click)="toggleSubTaskMode()"
+            [title]="
+              sp
+                ? (T.F.TASK.CMP.SUB_TASK_PROGRESS
+                  | translate: { done: sp.done, total: sp.total })
+                : (T.F.TASK.CMP.TOGGLE_SUB_TASK_VISIBILITY | translate)
+            "
+            [attr.aria-label]="
+              sp
+                ? (T.F.TASK.CMP.SUB_TASK_PROGRESS
+                  | translate: { done: sp.done, total: sp.total })
+                : null
+            "
+            class="toggle-sub-tasks-btn ico-btn mat-elevation-z2"
+            color=""
+            mat-mini-fab
+          >
+            @if (t._hideSubTasksMode === ShowSubTasksMode.HideAll) {
+              <mat-icon>add</mat-icon>
+              @if (sp) {
+                <div class="progress-badge sub-task-progress-badge">
+                  {{ sp.done }}/{{ sp.total }}
+                </div>
+              }
+            } @else {
+              <mat-icon
+                [class.isHideDoneTasks]="
+                  t._hideSubTasksMode === ShowSubTasksMode.HideDone
+                "
+                >remove
+              </mat-icon>
+            }
+          </button>
+          <task-list
+            [@expandInOnly]
+            [isHideAll]="!!t._hideSubTasksMode"
+            [isHideDone]="t._hideSubTasksMode === ShowSubTasksMode.HideDone"
+            [isSubTaskList]="true"
+            [listModelId]="t.id"
+            [parentId]="t.id"
+            [tasks]="t.subTasks"
+            listId="SUB"
+          ></task-list>
+        }
+        @if (isAddSubtaskInputVisible()) {
+          <add-subtask-input
+            [@expandFade]
+            [parentId]="t.id"
+            (closed)="onAddSubtaskInputClosed($event)"
+          ></add-subtask-input>
+        }
       </div>
     }
     @if (isDragOver) {
@@ -319,12 +410,13 @@
             (click)="moveTaskToProject(project.id)"
             mat-menu-item
           >
-            <mat-icon
-              [style.color]="project.theme.primary"
-              class="tag-ico"
-              >{{ project.icon || 'list' }}</mat-icon
-            >
-            {{ project.title }}
+            <select-option-row
+              [title]="project.title"
+              [icon]="project.icon"
+              [defaultIcon]="DEFAULT_PROJECT_ICON"
+              [color]="$safeNavigationMigration(project.theme?.primary)"
+              [folderPath]="projectFolderMap().get(project.id)"
+            ></select-option-row>
           </button>
         }
       }

@@ -1,4 +1,4 @@
-import { TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
 import { ImmediateUploadService } from './immediate-upload.service';
 import { SyncProviderManager } from '../sync-providers/provider-manager.service';
 import { OperationLogSyncService } from './operation-log-sync.service';
@@ -6,8 +6,18 @@ import { SyncProviderId } from '../sync-providers/provider.const';
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
 import { SyncWrapperService } from '../../imex/sync/sync-wrapper.service';
 import { SyncSessionValidationService } from './sync-session-validation.service';
+import { SyncCycleGuardService } from './sync-cycle-guard.service';
+import { WrappedProviderService } from '../sync-providers/wrapped-provider.service';
+import { SyncEpochChangedError } from '../core/errors/sync-errors';
 import { BehaviorSubject } from 'rxjs';
 import { RejectedOpInfo } from '../core/types/sync-results.types';
+import { SnackService } from '../../core/snack/snack.service';
+import {
+  ForceUploadFailedError,
+  ForceUploadPendingOpsError,
+  IncompleteRemoteOperationsError,
+} from '../core/errors/sync-errors';
+import { T } from '../../t.const';
 
 describe('ImmediateUploadService', () => {
   let service: ImmediateUploadService;
@@ -15,7 +25,9 @@ describe('ImmediateUploadService', () => {
   let mockSyncService: jasmine.SpyObj<OperationLogSyncService>;
   let mockDataInitStateService: { isAllDataLoadedInitially$: BehaviorSubject<boolean> };
   let mockSyncWrapperService: { isEncryptionOperationInProgress: boolean };
+  let mockSnackService: jasmine.SpyObj<SnackService>;
   let mockProvider: any;
+  let originalOnLineDescriptor: PropertyDescriptor | undefined;
 
   const completedResult = (
     overrides: Partial<{
@@ -25,6 +37,8 @@ describe('ImmediateUploadService', () => {
       permanentRejectionCount: number;
       hasMorePiggyback: boolean;
       rejectedOps: RejectedOpInfo[];
+      encryptionRequiredKeyMissing: boolean;
+      blockedByRejectedFullState: boolean;
     }> = {},
   ): {
     kind: 'completed';
@@ -34,6 +48,8 @@ describe('ImmediateUploadService', () => {
     permanentRejectionCount: number;
     hasMorePiggyback: boolean;
     rejectedOps: RejectedOpInfo[];
+    encryptionRequiredKeyMissing?: boolean;
+    blockedByRejectedFullState?: boolean;
   } => ({
     kind: 'completed',
     uploadedCount: 0,
@@ -46,6 +62,17 @@ describe('ImmediateUploadService', () => {
   });
 
   beforeEach(() => {
+    // Pin navigator.onLine = true so _canUpload()'s isOnline() guard isn't at
+    // the mercy of other specs that mutate the navigator (e.g., the keyboard
+    // layout spec replaces the whole object). isOnline() reads navigator.onLine
+    // directly, so a leaked false here silently disables the upload pipeline
+    // and surfaces as "uploadPendingOps was never called".
+    originalOnLineDescriptor = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+    Object.defineProperty(navigator, 'onLine', {
+      value: true,
+      configurable: true,
+    });
+
     // SuperSync provider - supports operation sync and immediate upload
     mockProvider = {
       id: SyncProviderId.SuperSync,
@@ -82,6 +109,11 @@ describe('ImmediateUploadService', () => {
     mockSyncWrapperService = {
       isEncryptionOperationInProgress: false,
     };
+    mockSnackService = jasmine.createSpyObj('SnackService', [
+      'open',
+      'hasPendingPersistentAction',
+    ]);
+    mockSnackService.hasPendingPersistentAction.and.returnValue(false);
 
     TestBed.configureTestingModule({
       providers: [
@@ -90,14 +122,32 @@ describe('ImmediateUploadService', () => {
         { provide: OperationLogSyncService, useValue: mockSyncService },
         { provide: DataInitStateService, useValue: mockDataInitStateService },
         { provide: SyncWrapperService, useValue: mockSyncWrapperService },
+        { provide: SnackService, useValue: mockSnackService },
+        {
+          // Pass-through: the real service would wrap the provider in the
+          // #9074 epoch-guard delegate; identity keeps existing expectations.
+          provide: WrappedProviderService,
+          useValue: {
+            getOperationSyncCapable: (p: unknown) => Promise.resolve(p),
+          },
+        },
       ],
     });
 
     service = TestBed.inject(ImmediateUploadService);
+    // The cycle guard is a root singleton; reset it so a prior test that left
+    // it claimed (e.g. an assertion threw before guard.end()) can't poison this
+    // one. Mirrors SyncSessionValidationService's per-test reset.
+    TestBed.inject(SyncCycleGuardService)._resetForTest();
   });
 
   afterEach(() => {
     service.ngOnDestroy();
+    if (originalOnLineDescriptor) {
+      Object.defineProperty(navigator, 'onLine', originalOnLineDescriptor);
+    } else {
+      delete (navigator as { onLine?: boolean }).onLine;
+    }
   });
 
   describe('checkmark (IN_SYNC) behavior', () => {
@@ -108,9 +158,150 @@ describe('ImmediateUploadService', () => {
 
       service.initialize();
       service.trigger();
-      tick(2100); // Debounce (2000ms) + processing
+      tick(2000); // Drive debounce
+      flush(); // Drain the await chain inside withSession()
 
       expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('IN_SYNC');
+    }));
+
+    it('should report UNKNOWN_OR_CHANGED when the initial upload lacks a mandatory encryption key', fakeAsync(() => {
+      mockSyncService.uploadPendingOps.and.resolveTo(
+        completedResult({
+          uploadedCount: 1,
+          encryptionRequiredKeyMissing: true,
+        }),
+      );
+
+      service.initialize();
+      service.trigger();
+      tick(2000);
+      flush();
+
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith(
+        'UNKNOWN_OR_CHANGED',
+      );
+      expect(mockProviderManager.setSyncStatus).not.toHaveBeenCalledWith('IN_SYNC');
+    }));
+
+    it('should report ERROR when the initial upload is blocked by a rejected full-state boundary', fakeAsync(() => {
+      mockSyncService.uploadPendingOps.and.resolveTo(
+        completedResult({
+          uploadedCount: 0,
+          blockedByRejectedFullState: true,
+        }),
+      );
+
+      service.initialize();
+      service.trigger();
+      tick(2000);
+      flush();
+
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
+      expect(mockProviderManager.setSyncStatus).not.toHaveBeenCalledWith('IN_SYNC');
+    }));
+
+    it('should report incomplete remote application as a sticky translated error', fakeAsync(() => {
+      mockSyncService.uploadPendingOps.and.rejectWith(
+        new IncompleteRemoteOperationsError(new Error('archive failed')),
+      );
+
+      service.initialize();
+      service.trigger();
+      tick(2000);
+      flush();
+
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
+      expect(mockSnackService.open).toHaveBeenCalledWith({
+        msg: T.F.SYNC.S.INCOMPLETE_REMOTE_OPERATIONS,
+        type: 'ERROR',
+        config: { duration: 0 },
+      });
+    }));
+
+    it('should preserve an existing persistent recovery action for incomplete remote work', fakeAsync(() => {
+      mockSnackService.hasPendingPersistentAction.and.returnValue(true);
+      mockSyncService.uploadPendingOps.and.rejectWith(
+        new IncompleteRemoteOperationsError(new Error('archive failed')),
+      );
+
+      service.initialize();
+      service.trigger();
+      tick(2000);
+      flush();
+
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
+      expect(mockSnackService.open).not.toHaveBeenCalled();
+    }));
+
+    it('should surface a force-upload failure raised by conflict resolution', fakeAsync(() => {
+      mockSyncService.uploadPendingOps.and.rejectWith(new ForceUploadFailedError());
+
+      service.initialize();
+      service.trigger();
+      tick(2000);
+      flush();
+
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
+      expect(mockSnackService.open).toHaveBeenCalledWith({
+        msg: T.F.SYNC.S.FORCE_UPLOAD_FAILED,
+        type: 'ERROR',
+      });
+    }));
+
+    it('should keep sync pending when force upload leaves unresolved ops', fakeAsync(() => {
+      mockSyncService.uploadPendingOps.and.rejectWith(new ForceUploadPendingOpsError());
+
+      service.initialize();
+      service.trigger();
+      tick(2000);
+      flush();
+
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith(
+        'UNKNOWN_OR_CHANGED',
+      );
+      expect(mockSnackService.open).not.toHaveBeenCalled();
+    }));
+
+    it('should report UNKNOWN_OR_CHANGED when a local-win follow-up lacks a mandatory encryption key', fakeAsync(() => {
+      mockSyncService.uploadPendingOps.and.returnValues(
+        Promise.resolve(completedResult({ uploadedCount: 1, localWinOpsCreated: 1 })),
+        Promise.resolve(
+          completedResult({
+            uploadedCount: 0,
+            encryptionRequiredKeyMissing: true,
+          }),
+        ),
+      );
+
+      service.initialize();
+      service.trigger();
+      tick(2000);
+      flush();
+
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith(
+        'UNKNOWN_OR_CHANGED',
+      );
+      expect(mockProviderManager.setSyncStatus).not.toHaveBeenCalledWith('IN_SYNC');
+    }));
+
+    it('should report ERROR when a local-win follow-up reaches a rejected full-state barrier', fakeAsync(() => {
+      mockSyncService.uploadPendingOps.and.returnValues(
+        Promise.resolve(completedResult({ uploadedCount: 1, localWinOpsCreated: 1 })),
+        Promise.resolve(
+          completedResult({
+            uploadedCount: 0,
+            blockedByRejectedFullState: true,
+          }),
+        ),
+      );
+
+      service.initialize();
+      service.trigger();
+      tick(2000);
+      flush();
+
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
+      expect(mockProviderManager.setSyncStatus).not.toHaveBeenCalledWith('IN_SYNC');
     }));
 
     it('should NOT show checkmark when piggybacked ops exist', fakeAsync(() => {
@@ -120,7 +311,8 @@ describe('ImmediateUploadService', () => {
 
       service.initialize();
       service.trigger();
-      tick(2100);
+      tick(2000);
+      flush();
 
       // Piggybacked ops are processed internally by syncService.uploadPendingOps()
       // ImmediateUploadService should NOT show checkmark when there are piggybacked ops
@@ -134,7 +326,8 @@ describe('ImmediateUploadService', () => {
 
       service.initialize();
       service.trigger();
-      tick(2100);
+      tick(2000);
+      flush();
 
       expect(mockProviderManager.setSyncStatus).not.toHaveBeenCalled();
     }));
@@ -154,6 +347,19 @@ describe('ImmediateUploadService', () => {
       expect(mockProviderManager.setSyncStatus).not.toHaveBeenCalled();
     });
 
+    it('should report ERROR when piggyback processing is blocked by an incompatible op', fakeAsync(() => {
+      mockSyncService.uploadPendingOps.and.resolveTo({
+        kind: 'blocked_incompatible',
+      });
+
+      service.initialize();
+      service.trigger();
+      tick(2000);
+      flush();
+
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
+    }));
+
     it('should NOT show checkmark when piggybacked ops exist (multiple)', fakeAsync(() => {
       mockSyncService.uploadPendingOps.and.returnValue(
         Promise.resolve(completedResult({ uploadedCount: 5, piggybackedOpsCount: 3 })),
@@ -161,10 +367,95 @@ describe('ImmediateUploadService', () => {
 
       service.initialize();
       service.trigger();
-      tick(2100);
+      tick(2000);
+      flush();
 
       // Piggybacked ops are processed internally, no checkmark shown
       expect(mockProviderManager.setSyncStatus).not.toHaveBeenCalled();
+    }));
+
+    it('should report ERROR when the local-win follow-up is blocked', fakeAsync(() => {
+      mockSyncService.uploadPendingOps.and.returnValues(
+        Promise.resolve(completedResult({ uploadedCount: 1, localWinOpsCreated: 1 })),
+        Promise.resolve({ kind: 'blocked_incompatible' }),
+      );
+
+      service.initialize();
+      service.trigger();
+      tick(2000);
+      flush();
+
+      expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
+      expect(mockProviderManager.setSyncStatus).not.toHaveBeenCalledWith('IN_SYNC');
+    }));
+
+    it('should not show a checkmark when the local-win follow-up is cancelled', fakeAsync(() => {
+      mockSyncService.uploadPendingOps.and.returnValues(
+        Promise.resolve(completedResult({ uploadedCount: 1, localWinOpsCreated: 1 })),
+        Promise.resolve({ kind: 'cancelled' }),
+      );
+
+      service.initialize();
+      service.trigger();
+      tick(2000);
+      flush();
+
+      expect(mockProviderManager.setSyncStatus).not.toHaveBeenCalled();
+    }));
+
+    it('should defer the checkmark when the local-win follow-up receives piggybacked ops', fakeAsync(() => {
+      mockSyncService.uploadPendingOps.and.returnValues(
+        Promise.resolve(completedResult({ uploadedCount: 1, localWinOpsCreated: 1 })),
+        Promise.resolve(completedResult({ uploadedCount: 1, piggybackedOpsCount: 1 })),
+      );
+
+      service.initialize();
+      service.trigger();
+      tick(2000);
+      flush();
+
+      expect(mockProviderManager.setSyncStatus).not.toHaveBeenCalled();
+    }));
+  });
+
+  // #8309: the immediate-upload side channel must not interleave with another
+  // sync cycle (main sync, force flow, or WS download). It claims the in-tab
+  // SyncCycleGuard synchronously at the start of _performUpload and skips if a
+  // cycle is already active.
+  describe('sync-cycle guard (#8309)', () => {
+    it('skips the upload when another sync cycle is active', fakeAsync(() => {
+      const guard = TestBed.inject(SyncCycleGuardService);
+      // Simulate another cycle holding the guard (e.g. a WS download).
+      expect(guard.tryBegin()).toBe(true);
+
+      mockSyncService.uploadPendingOps.and.returnValue(
+        Promise.resolve(completedResult({ uploadedCount: 1 })),
+      );
+
+      service.initialize();
+      service.trigger();
+      tick(2000);
+      flush();
+
+      expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
+
+      guard.end();
+    }));
+
+    it('releases the guard after the upload so a later cycle can run', fakeAsync(() => {
+      const guard = TestBed.inject(SyncCycleGuardService);
+      mockSyncService.uploadPendingOps.and.returnValue(
+        Promise.resolve(completedResult({ uploadedCount: 1 })),
+      );
+
+      service.initialize();
+      service.trigger();
+      tick(2000);
+      flush();
+
+      expect(mockSyncService.uploadPendingOps).toHaveBeenCalledTimes(1);
+      // Guard was released in the finally — a subsequent cycle can claim it.
+      expect(guard.isActive).toBe(false);
     }));
   });
 
@@ -185,7 +476,8 @@ describe('ImmediateUploadService', () => {
 
       service.initialize();
       service.trigger();
-      tick(2100);
+      tick(2000);
+      flush();
 
       expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
       expect(mockProviderManager.setSyncStatus).not.toHaveBeenCalledWith('IN_SYNC');
@@ -200,7 +492,8 @@ describe('ImmediateUploadService', () => {
 
       service.initialize();
       service.trigger();
-      tick(2100);
+      tick(2000);
+      flush();
 
       expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
       expect(mockProviderManager.setSyncStatus).not.toHaveBeenCalledWith('IN_SYNC');
@@ -223,7 +516,8 @@ describe('ImmediateUploadService', () => {
 
       service.initialize();
       service.trigger();
-      tick(2100);
+      tick(2000);
+      flush();
 
       expect(mockSyncService.uploadPendingOps).toHaveBeenCalledTimes(2);
       expect(mockProviderManager.setSyncStatus).toHaveBeenCalledWith('ERROR');
@@ -244,7 +538,8 @@ describe('ImmediateUploadService', () => {
 
       service.initialize();
       service.trigger();
-      tick(2100);
+      tick(2000);
+      flush();
 
       // After withSession's entry-reset and a clean upload, the latch is
       // back to false and IN_SYNC is reported normally.
@@ -262,7 +557,8 @@ describe('ImmediateUploadService', () => {
 
       service.initialize();
       service.trigger();
-      tick(2100);
+      tick(2000);
+      flush();
 
       // Validation failure is structural state corruption — surface it
       // even though the upload itself threw. Transient errors with no
@@ -282,7 +578,8 @@ describe('ImmediateUploadService', () => {
 
       service.initialize();
       service.trigger();
-      tick(2100);
+      tick(2000);
+      flush();
 
       expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
     }));
@@ -296,9 +593,27 @@ describe('ImmediateUploadService', () => {
 
       service.initialize();
       service.trigger();
-      tick(2100);
+      tick(2000);
+      flush();
 
       expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
+    }));
+
+    it('should silently abandon the cycle when the sync epoch changes mid-upload (#9074)', fakeAsync(() => {
+      // A provider switch / encryption op mid-flight surfaces as
+      // SyncEpochChangedError from a fenced write — the stale cycle must skip
+      // silently (no ERROR status), not retry.
+      mockSyncService.uploadPendingOps.and.callFake(() =>
+        Promise.reject(new SyncEpochChangedError(0, 1, 'provider.uploadOps')),
+      );
+
+      service.initialize();
+      service.trigger();
+      tick(2000);
+      flush();
+
+      expect(mockSyncService.uploadPendingOps).toHaveBeenCalled();
+      expect(mockProviderManager.setSyncStatus).not.toHaveBeenCalledWith('ERROR');
     }));
 
     it('should handle fresh client (syncService returns null)', fakeAsync(() => {
@@ -310,7 +625,8 @@ describe('ImmediateUploadService', () => {
 
       service.initialize();
       service.trigger();
-      tick(2100);
+      tick(2000);
+      flush();
 
       // Upload was called, but returned blocked_fresh_client - no checkmark shown
       expect(mockSyncService.uploadPendingOps).toHaveBeenCalled();
@@ -325,7 +641,8 @@ describe('ImmediateUploadService', () => {
 
       service.initialize();
       service.trigger();
-      tick(2100);
+      tick(2000);
+      flush();
 
       expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
     }));
@@ -339,7 +656,8 @@ describe('ImmediateUploadService', () => {
 
       service.initialize();
       service.trigger();
-      tick(2100);
+      tick(2000);
+      flush();
 
       expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
     }));
@@ -352,7 +670,8 @@ describe('ImmediateUploadService', () => {
 
       service.initialize();
       service.trigger();
-      tick(2100);
+      tick(2000);
+      flush();
 
       expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
     }));
@@ -365,7 +684,8 @@ describe('ImmediateUploadService', () => {
 
       service.initialize();
       service.trigger();
-      tick(2100);
+      tick(2000);
+      flush();
 
       expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
     }));
@@ -386,7 +706,8 @@ describe('ImmediateUploadService', () => {
       service.trigger();
       service.trigger();
 
-      tick(2100);
+      tick(2000);
+      flush();
 
       // Should only upload once despite 5 triggers
       expect(mockSyncService.uploadPendingOps).toHaveBeenCalledTimes(1);
@@ -405,7 +726,8 @@ describe('ImmediateUploadService', () => {
 
       // Trigger upload - should work because service auto-initialized
       service.trigger();
-      tick(2100);
+      tick(2000);
+      flush();
 
       expect(mockSyncService.uploadPendingOps).toHaveBeenCalledTimes(1);
     }));
@@ -418,7 +740,8 @@ describe('ImmediateUploadService', () => {
       // Data not loaded (still false)
       // Trigger upload - should NOT work because service not initialized
       service.trigger();
-      tick(2100);
+      tick(2000);
+      flush();
 
       expect(mockSyncService.uploadPendingOps).not.toHaveBeenCalled();
     }));
@@ -442,7 +765,8 @@ describe('ImmediateUploadService', () => {
       tick();
 
       // Wait for debounce - queued triggers should result in one upload
-      tick(2100);
+      tick(2000);
+      flush();
 
       // Should upload once (debounce coalesces multiple triggers)
       expect(mockSyncService.uploadPendingOps).toHaveBeenCalledTimes(1);

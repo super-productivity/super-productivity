@@ -11,7 +11,7 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LayoutService } from '../../layout/layout.service';
 import { T } from '../../../t.const';
-import { KeyboardConfig } from '../../../features/config/keyboard-config.model';
+import { KeyboardConfig } from '@sp/keyboard-config';
 import { GlobalConfigService } from '../../../features/config/global-config.service';
 
 @Component({
@@ -22,7 +22,6 @@ import { GlobalConfigService } from '../../../features/config/global-config.serv
     @if (isScheduleDayPanelEnabled()) {
       <button
         class="panel-btn e2e-toggle-schedule-day-panel"
-        [disabled]="!isRouteWithSidePanel()"
         [class.isActive]="isShowScheduleDayPanel()"
         (click)="layoutService.toggleScheduleDayPanel()"
         mat-icon-button
@@ -35,7 +34,6 @@ import { GlobalConfigService } from '../../../features/config/global-config.serv
     @if (isIssuesPanelEnabled()) {
       <button
         class="panel-btn e2e-toggle-issue-provider-panel"
-        [disabled]="!isRouteWithSidePanel()"
         [class.isActive]="isShowIssuePanel()"
         (click)="layoutService.toggleAddTaskPanel()"
         mat-icon-button
@@ -50,7 +48,6 @@ import { GlobalConfigService } from '../../../features/config/global-config.serv
     @if (isProjectNotesEnabled()) {
       <button
         class="panel-btn e2e-toggle-notes-btn"
-        [disabled]="!isRouteWithSidePanel()"
         [class.isActive]="isShowNotes()"
         (click)="layoutService.toggleNotes()"
         mat-icon-button
@@ -70,39 +67,30 @@ import { GlobalConfigService } from '../../../features/config/global-config.serv
 
       .panel-btn {
         position: relative;
-        transition: all 0.2s ease;
+        transition: all var(--transition-duration-m) ease;
         overflow: visible !important;
 
         .mat-icon {
-          transition: transform 0.2s ease;
+          transition: transform var(--transition-duration-m) ease;
           display: block;
         }
 
         &.isActive {
-          box-shadow: 0px -2px 3px 0px var(--separator-alpha);
-          background-color: transparent;
+          box-shadow: none;
+          color: var(--brand);
+          background-color: var(--state-selected);
 
           &::after {
             border-radius: 4px;
           }
 
           .mat-icon {
-            transform: rotate(45deg);
+            transform: none;
           }
         }
 
-        &:hover:not(.isActive):not(:disabled) {
-          background-color: var(--hover-color, rgba(0, 0, 0, 0.04));
-        }
-
-        &:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-          background: transparent !important;
-        }
-
-        &:disabled::after {
-          background: transparent !important;
+        &:hover:not(.isActive) {
+          background-color: var(--state-hover);
         }
       }
     `,
@@ -115,7 +103,6 @@ export class DesktopPanelButtonsComponent {
   private readonly _configService = inject(GlobalConfigService);
 
   readonly kb = input<KeyboardConfig | null>();
-  readonly isRouteWithSidePanel = input.required<boolean>();
   readonly isShowScheduleDayPanel = input.required<boolean>();
   readonly isShowIssuePanel = input.required<boolean>();
   readonly isShowNotes = input.required<boolean>();
@@ -124,7 +111,7 @@ export class DesktopPanelButtonsComponent {
     () => this._configService.appFeatures().isIssuesPanelEnabled,
   );
   readonly isScheduleDayPanelEnabled = computed(
-    () => this._configService.appFeatures().isScheduleDayPanelEnabled,
+    () => this._configService.appFeatures().isSchedulerEnabled,
   );
   readonly isProjectNotesEnabled = computed(
     () => this._configService.appFeatures().isProjectNotesEnabled,

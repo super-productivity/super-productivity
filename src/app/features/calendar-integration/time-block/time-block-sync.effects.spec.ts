@@ -1,3 +1,7 @@
+import { MatDialog } from '@angular/material/dialog';
+import { PluginBridgeService } from '../../../plugins/plugin-bridge.service';
+import { DialogEditIssueProviderComponent } from '../../issue/dialog-edit-issue-provider/dialog-edit-issue-provider.component';
+import { T } from '../../../t.const';
 import { TestBed, fakeAsync, tick, flush, flushMicrotasks } from '@angular/core/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
@@ -31,6 +35,8 @@ describe('TimeBlockSyncEffects', () => {
   let store: MockStore;
   let provider: TestProvider;
   let bulkDeleteSidecarIds: string[];
+  let oauthTokensSpy: jasmine.Spy;
+  let configFields: Array<{ type: string }>;
 
   const createTask = (id: string, partial: Partial<Task> = {}): Task => ({
     ...DEFAULT_TASK,
@@ -57,6 +63,8 @@ describe('TimeBlockSyncEffects', () => {
       pluginConfig: { isAutoTimeBlock: true },
     };
     bulkDeleteSidecarIds = [];
+    oauthTokensSpy = jasmine.createSpy('restoreAndCheckOAuthTokens').and.resolveTo(true);
+    configFields = [{ type: 'oauthButton' }];
 
     TestBed.configureTestingModule({
       providers: [
@@ -68,11 +76,18 @@ describe('TimeBlockSyncEffects', () => {
             { selector: selectAllTasksWithDueTimeSorted, value: [] },
           ],
         }),
+        { provide: MatDialog, useValue: jasmine.createSpyObj('MatDialog', ['open']) },
+        {
+          provide: PluginBridgeService,
+          useValue: { restoreAndCheckOAuthTokens: oauthTokensSpy },
+        },
         { provide: TaskService, useValue: { getByIdOnce$: getByIdOnce$Spy } },
         {
           provide: PluginIssueProviderRegistryService,
           useValue: {
+            getConfigFields: () => configFields,
             getProvider: () => ({
+              pluginId: 'google-calendar-provider',
               definition: {
                 getHeaders: () => ({}),
                 timeBlock: {
@@ -111,6 +126,63 @@ describe('TimeBlockSyncEffects', () => {
     sub?.unsubscribe();
   });
 
+  it('offers Connect for missing provider credentials and opens that provider settings', async () => {
+    let actionFn: () => Promise<void> = async () => undefined;
+    // The dialog is imported lazily, and a dynamic import() does not resolve
+    // under fakeAsync, so only the debounced part runs in the fake zone.
+    fakeAsync(() => {
+      oauthTokensSpy.and.resolveTo(false);
+      upsertEventSpy.and.rejectWith(new Error('Not authenticated'));
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { title: 'New' } },
+        }),
+      );
+      tick(COALESCE_MS);
+
+      const snack = (TestBed.inject(SnackService).open as jasmine.Spy).calls.mostRecent()
+        .args[0];
+      expect(snack.actionStr).toEqual(jasmine.any(String));
+      expect(oauthTokensSpy).toHaveBeenCalledOnceWith(
+        'google-calendar-provider',
+        provider.id,
+      );
+      actionFn = snack.actionFn;
+      flush();
+    })();
+
+    await actionFn();
+    expect(TestBed.inject(MatDialog).open).toHaveBeenCalledOnceWith(
+      DialogEditIssueProviderComponent,
+      {
+        restoreFocus: true,
+        data: { issueProvider: provider },
+      },
+    );
+  });
+
+  for (const hasOAuth of [true, false]) {
+    it(`keeps the plain error for ${hasOAuth ? 'an authenticated' : 'a non-OAuth'} provider`, fakeAsync(() => {
+      if (!hasOAuth) configFields = [];
+      upsertEventSpy.and.rejectWith(new Error('API failure'));
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'task-1', changes: { title: 'New' } },
+        }),
+      );
+      tick(COALESCE_MS);
+
+      expect(TestBed.inject(SnackService).open).toHaveBeenCalledOnceWith({
+        type: 'ERROR',
+        msg: T.F.CALENDARS.S.TIME_BLOCK_ERROR,
+        translateParams: { errTxt: 'API failure' },
+      });
+      expect(TestBed.inject(MatDialog).open).not.toHaveBeenCalled();
+      if (!hasOAuth) expect(oauthTokensSpy).not.toHaveBeenCalled();
+      flush();
+    }));
+  }
+
   it('coalesces a burst of changes for one task into a single upsert', fakeAsync(() => {
     const task = createTask('task-1');
     actions$.next(
@@ -133,6 +205,69 @@ describe('TimeBlockSyncEffects', () => {
 
     expect(upsertEventSpy).toHaveBeenCalledTimes(1);
     expect(upsertEventSpy.calls.mostRecent().args[0]).toBe('task-1');
+    flush();
+  }));
+
+  it('does not create a time-block mirror for a task imported from the same provider (#9206)', fakeAsync(() => {
+    const task = createTask('task-1', {
+      issueId: 'primary::event-1',
+      issueProviderId: provider.id,
+      issueType: 'plugin:google-calendar',
+    });
+    getByIdOnce$Spy.and.returnValue(of(task));
+
+    actions$.next(
+      TaskSharedActions.scheduleTaskWithTime({
+        task,
+        dueWithTime: task.dueWithTime!,
+        isMoveToBacklog: false,
+      }),
+    );
+    tick(COALESCE_MS);
+
+    expect(upsertEventSpy).not.toHaveBeenCalled();
+    expect(deleteEventSpy).not.toHaveBeenCalled();
+    flush();
+  }));
+
+  it('still creates a time block for a task imported from a different provider', fakeAsync(() => {
+    const task = createTask('task-1', {
+      issueId: 'other-calendar::event-1',
+      issueProviderId: 'ip-2',
+      issueType: 'plugin:google-calendar',
+    });
+    getByIdOnce$Spy.and.returnValue(of(task));
+
+    actions$.next(
+      TaskSharedActions.scheduleTaskWithTime({
+        task,
+        dueWithTime: task.dueWithTime!,
+        isMoveToBacklog: false,
+      }),
+    );
+    tick(COALESCE_MS);
+
+    expect(upsertEventSpy).toHaveBeenCalledTimes(1);
+    flush();
+  }));
+
+  it('still deletes a legacy mirror when a same-provider task is deleted', fakeAsync(() => {
+    const deleteSub = effects.deleteOnTaskDelete$.subscribe();
+    const task = {
+      ...createTask('task-1', {
+        issueId: 'primary::event-1',
+        issueProviderId: provider.id,
+        issueType: 'plugin:google-calendar',
+      }),
+      subTasks: [],
+    };
+
+    actions$.next(TaskSharedActions.deleteTask({ task }));
+    flushMicrotasks();
+
+    expect(deleteEventSpy).toHaveBeenCalledTimes(1);
+    expect(deleteEventSpy.calls.mostRecent().args[0]).toBe(task.id);
+    deleteSub.unsubscribe();
     flush();
   }));
 
@@ -378,6 +513,36 @@ describe('TimeBlockSyncEffects', () => {
     flush();
   }));
 
+  it('does not backfill a time-block mirror for a same-provider task', fakeAsync(() => {
+    const backfillSub = effects.backfillOnAutoTimeBlockEnabled$.subscribe();
+    const oneHourMs = 60 * 60 * 1000;
+    const dueWithTime = Date.now() + oneHourMs;
+    const task = createTask('task-1', {
+      dueWithTime,
+      issueId: 'primary::event-1',
+      issueProviderId: provider.id,
+      issueType: 'plugin:google-calendar',
+    }) as TaskWithDueTime;
+    store.overrideSelector(selectAllTasksWithDueTimeSorted, [task]);
+    store.refreshState();
+    getByIdOnce$Spy.and.returnValue(of(task));
+
+    actions$.next(
+      IssueProviderActions.updateIssueProvider({
+        issueProvider: {
+          id: provider.id,
+          changes: { pluginConfig: { isAutoTimeBlock: true } },
+        },
+      }),
+    );
+    flushMicrotasks();
+
+    expect(getByIdOnce$Spy).toHaveBeenCalledWith(task.id);
+    expect(upsertEventSpy).not.toHaveBeenCalled();
+    backfillSub.unsubscribe();
+    flush();
+  }));
+
   it('uses the provider config captured when a queued delete is observed', fakeAsync(() => {
     const deleteSub = effects.deleteOnUnschedule$.subscribe();
     provider.pluginConfig = {
@@ -414,6 +579,79 @@ describe('TimeBlockSyncEffects', () => {
     deleteSub.unsubscribe();
     flush();
   }));
+
+  describe('event duration', () => {
+    const triggerUpsertForTask = (task: Task): void => {
+      getByIdOnce$Spy.and.callFake(() => of(task));
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: task.id, changes: { isDone: task.isDone } },
+        }),
+      );
+      tick(COALESCE_MS);
+    };
+
+    const lastDurationMs = (): number =>
+      upsertEventSpy.calls.mostRecent().args[1].durationMs;
+
+    it('uses the remaining estimate (estimate - spent) for an active task', fakeAsync(() => {
+      triggerUpsertForTask(
+        createTask('task-1', {
+          timeEstimate: 60 * 60 * 1000,
+          timeSpent: 51 * 60 * 1000,
+          isDone: false,
+        }),
+      );
+      expect(lastDurationMs()).toBe(9 * 60 * 1000);
+      flush();
+    }));
+
+    it('reflects the actual time spent when a task is done (estimate > spent)', fakeAsync(() => {
+      // Regression for #7949 scenario A: must not shrink to estimate - spent.
+      triggerUpsertForTask(
+        createTask('task-1', {
+          timeEstimate: 60 * 60 * 1000,
+          timeSpent: 51 * 60 * 1000,
+          isDone: true,
+        }),
+      );
+      expect(lastDurationMs()).toBe(51 * 60 * 1000);
+      flush();
+    }));
+
+    it('reflects the actual time spent when a done task overran its estimate (spent > estimate)', fakeAsync(() => {
+      // Regression for #7949 scenario B: must not collapse to the 30min default.
+      triggerUpsertForTask(
+        createTask('task-1', {
+          timeEstimate: 30 * 60 * 1000,
+          timeSpent: 50 * 60 * 1000,
+          isDone: true,
+        }),
+      );
+      expect(lastDurationMs()).toBe(50 * 60 * 1000);
+      flush();
+    }));
+
+    it('falls back to the estimate for a done task with no tracked time', fakeAsync(() => {
+      triggerUpsertForTask(
+        createTask('task-1', {
+          timeEstimate: 45 * 60 * 1000,
+          timeSpent: 0,
+          isDone: true,
+        }),
+      );
+      expect(lastDurationMs()).toBe(45 * 60 * 1000);
+      flush();
+    }));
+
+    it('falls back to the 30min default for a done task with no estimate and no tracked time', fakeAsync(() => {
+      triggerUpsertForTask(
+        createTask('task-1', { timeEstimate: 0, timeSpent: 0, isDone: true }),
+      );
+      expect(lastDurationMs()).toBe(30 * 60 * 1000);
+      flush();
+    }));
+  });
 
   it('caps bulk-delete HTTP fan-out so it does not burst rate limits', fakeAsync(() => {
     const bulkSub = effects.deleteOnBulkTaskDelete$.subscribe();

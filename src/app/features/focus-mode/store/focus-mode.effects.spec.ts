@@ -1,6 +1,7 @@
-import { TestBed } from '@angular/core/testing';
+import { Provider } from '@angular/core';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
-import { BehaviorSubject, Observable, of } from 'rxjs';
+import { BehaviorSubject, Observable, of, Subject, Subscription } from 'rxjs';
 import { FocusModeEffects } from './focus-mode.effects';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { FocusModeStrategyFactory } from '../focus-mode-strategies';
@@ -11,23 +12,48 @@ import { MetricService } from '../../metric/metric.service';
 import { FocusModeStorageService } from '../focus-mode-storage.service';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { TakeABreakService } from '../../take-a-break/take-a-break.service';
+import { NotifyService } from '../../../core/notify/notify.service';
+import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../../util/is-android-web-view';
+import { CapacitorPlatformService } from '../../../core/platform/capacitor-platform.service';
+import { BannerId } from '../../../core/banner/banner.model';
+import { T } from '../../../t.const';
 import * as actions from './focus-mode.actions';
 import * as selectors from './focus-mode.selectors';
-import { FocusModeMode, FocusScreen, TimerState } from '../focus-mode.model';
+import {
+  FocusMainUIState,
+  FocusModeMode,
+  FocusScreen,
+  TimerState,
+} from '../focus-mode.model';
+import { focusModeReducer } from './focus-mode.reducer';
 import { unsetCurrentTask, setCurrentTask } from '../../tasks/store/task.actions';
 import { openIdleDialog } from '../../idle/store/idle.actions';
-import { selectLastCurrentTask, selectTaskById } from '../../tasks/store/task.selectors';
+import {
+  selectLastCurrentTask,
+  selectTaskById,
+  selectTaskEntities,
+} from '../../tasks/store/task.selectors';
 import {
   selectFocusModeConfig,
+  selectSoundConfig,
   selectIsFocusModeEnabled,
   selectPomodoroConfig,
 } from '../../config/store/global-config.reducer';
 import { updateGlobalConfigSection } from '../../config/store/global-config.actions';
 import { take, toArray } from 'rxjs/operators';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
+import { DEFAULT_TASK } from '../../tasks/task.model';
+import { IS_ELECTRON_TOKEN } from '../../../app.constants';
+import { Action } from '@ngrx/store';
+import { FocusModeLocalSettingsService } from '../../config/focus-mode-local-settings.service';
+import { UiHelperService } from '../../ui-helper/ui-helper.service';
 
 describe('FocusModeEffects', () => {
   let actions$: Observable<any>;
+  let takeABreakServiceMock: {
+    otherNoBreakTIme$: BehaviorSubject<number>;
+    resetTimer: jasmine.Spy;
+  };
   let effects: FocusModeEffects;
   let store: MockStore;
   let strategyFactoryMock: any;
@@ -36,6 +62,7 @@ describe('FocusModeEffects', () => {
   let metricServiceMock: any;
   let bannerServiceMock: any;
   let hydrationStateServiceMock: any;
+  let notifyServiceMock: any;
   let currentTaskId$: BehaviorSubject<string | null>;
 
   const createMockTimer = (overrides: Partial<TimerState> = {}): TimerState => ({
@@ -46,6 +73,16 @@ describe('FocusModeEffects', () => {
     purpose: null,
     ...overrides,
   });
+
+  const collectEmissions = <T>(
+    source$: Observable<T>,
+  ): { emitted: T[]; subscription: Subscription } => {
+    const emitted: T[] = [];
+    const subscription = source$.subscribe((action) => {
+      emitted.push(action);
+    });
+    return { emitted, subscription };
+  };
 
   beforeEach(() => {
     currentTaskId$ = new BehaviorSubject<string | null>(null);
@@ -85,8 +122,13 @@ describe('FocusModeEffects', () => {
         .and.returnValue(false),
     };
 
-    const takeABreakServiceMock = {
+    takeABreakServiceMock = {
       otherNoBreakTIme$: new BehaviorSubject<number>(0),
+      resetTimer: jasmine.createSpy('resetTimer'),
+    };
+
+    notifyServiceMock = {
+      notify: jasmine.createSpy('notify').and.resolveTo(undefined),
     };
 
     TestBed.configureTestingModule({
@@ -113,7 +155,14 @@ describe('FocusModeEffects', () => {
             },
             { selector: selectPomodoroConfig, value: { duration: 25 * 60 * 1000 } },
             { selector: selectIsFocusModeEnabled, value: true },
+            { selector: selectSoundConfig, value: { volume: 75 } },
             { selector: selectLastCurrentTask, value: null },
+            {
+              selector: selectTaskEntities,
+              value: {
+                ['test-paused-task-id']: { ...DEFAULT_TASK, id: 'test-paused-task-id' },
+              },
+            },
           ],
         }),
         { provide: FocusModeStrategyFactory, useValue: strategyFactoryMock },
@@ -127,6 +176,9 @@ describe('FocusModeEffects', () => {
         },
         { provide: HydrationStateService, useValue: hydrationStateServiceMock },
         { provide: TakeABreakService, useValue: takeABreakServiceMock },
+        { provide: NotifyService, useValue: notifyServiceMock },
+        { provide: IS_ANDROID_WEB_VIEW_TOKEN, useValue: false },
+        { provide: IS_ELECTRON_TOKEN, useValue: true },
         {
           provide: GlobalTrackingIntervalService,
           useValue: {
@@ -142,6 +194,21 @@ describe('FocusModeEffects', () => {
 
   afterEach(() => {
     store.resetSelectors();
+  });
+
+  describe('resetBreakTimerOnBreakStart$', () => {
+    // #6064 / #9305: must go through resetTimer(), not otherNoBreakTIme$.next(0).
+    // The latter only zeroes the counter and skips the reminder teardown, so the
+    // "take a break" banner stays up and the lock-screen / fullscreen-blocker
+    // subjects stay latched at `true` for the rest of the session.
+    it('resets the break timer via resetTimer() when a break starts', (done) => {
+      actions$ = of(actions.startBreak({}));
+
+      effects.resetBreakTimerOnBreakStart$.subscribe(() => {
+        expect(takeABreakServiceMock.resetTimer).toHaveBeenCalledTimes(1);
+        done();
+      });
+    });
   });
 
   describe('syncDurationWithMode$', () => {
@@ -403,20 +470,57 @@ describe('FocusModeEffects', () => {
           });
       });
 
-      it('should NOT dispatch startBreak when isManualBreakStart is enabled', (done) => {
+      it('should dispatch both unsetCurrentTask and startBreak with pausedTaskId when isPauseTrackingDuringBreak is true and task is active', (done) => {
         actions$ = of(actions.incrementCycle());
         store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
         store.overrideSelector(selectors.selectCurrentCycle, 1);
         store.overrideSelector(selectFocusModeConfig, {
           isSkipPreparation: false,
           isManualBreakStart: true,
+          isPauseTrackingDuringBreak: true,
         });
+        currentTaskId$.next('task-123');
         store.refreshState();
 
         effects.autoStartBreakOnSessionComplete$
           .pipe(toArray())
           .subscribe((actionsArr) => {
-            expect(actionsArr.length).toBe(0);
+            expect(actionsArr.length).toBe(2);
+            expect(actionsArr[0]).toEqual(unsetCurrentTask());
+            expect(actionsArr[1]).toEqual(
+              actions.startBreak({
+                duration: 5 * 60 * 1000,
+                isLongBreak: false,
+                pausedTaskId: 'task-123',
+              }),
+            );
+            done();
+          });
+      });
+
+      it('should NOT dispatch unsetCurrentTask and should dispatch startBreak with pausedTaskId undefined when isPauseTrackingDuringBreak is false and task is active', (done) => {
+        actions$ = of(actions.incrementCycle());
+        store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
+        store.overrideSelector(selectors.selectCurrentCycle, 1);
+        store.overrideSelector(selectFocusModeConfig, {
+          isSkipPreparation: false,
+          isManualBreakStart: true,
+          isPauseTrackingDuringBreak: false,
+        });
+        currentTaskId$.next('task-123');
+        store.refreshState();
+
+        effects.autoStartBreakOnSessionComplete$
+          .pipe(toArray())
+          .subscribe((actionsArr) => {
+            expect(actionsArr.length).toBe(1);
+            expect(actionsArr[0]).toEqual(
+              actions.startBreak({
+                duration: 5 * 60 * 1000,
+                isLongBreak: false,
+                pausedTaskId: undefined,
+              }),
+            );
             done();
           });
       });
@@ -631,14 +735,22 @@ describe('FocusModeEffects', () => {
       });
     });
 
-    describe('offerFlowtimeBreakOnSessionEnd$', () => {
-      it('should dispatch offerFlowtimeBreak when mode is Flowtime, timer is work, and breakInfo is present', (done) => {
+    describe('autoStartFlowtimeBreakOnSessionEnd$', () => {
+      // The break must auto-start WITHOUT pausing itself. completeFocusSession is
+      // dispatched with isManual:FALSE so stopTrackingOnSessionEnd$ defers (it would
+      // otherwise enqueue unsetCurrentTask AFTER startBreak, making
+      // syncTrackingStopToSession$ pause the just-started break). The unset is done
+      // here, explicitly BEFORE startBreak, mirroring autoStartBreakOnSessionComplete$.
+      it('should complete (isManual:false), unset task, then startBreak when pause-tracking is on', (done) => {
         actions$ = of(actions.endFlowtimeSession({ pausedTaskId: 'task-123' }));
         store.overrideSelector(selectors.selectMode, FocusModeMode.Flowtime);
         store.overrideSelector(
           selectors.selectTimer,
           createMockTimer({ purpose: 'work', elapsed: 1500000 }),
         );
+        store.overrideSelector(selectFocusModeConfig, {
+          isPauseTrackingDuringBreak: true,
+        } as any);
         store.refreshState();
 
         strategyFactoryMock.getStrategy.and.returnValue({
@@ -646,19 +758,61 @@ describe('FocusModeEffects', () => {
           getBreakDuration: () => ({ duration: 300000, isLong: false }),
         });
 
-        effects.offerFlowtimeBreakOnSessionEnd$.pipe(take(1)).subscribe((action) => {
-          expect(action).toEqual(
-            actions.offerFlowtimeBreak({
-              duration: 300000,
-              isLongBreak: false,
-              pausedTaskId: 'task-123',
-            }),
-          );
-          done();
-        });
+        effects.autoStartFlowtimeBreakOnSessionEnd$
+          .pipe(toArray())
+          .subscribe((actionsArr) => {
+            expect(actionsArr.length).toBe(3);
+            expect(actionsArr[0]).toEqual(
+              actions.completeFocusSession({ isManual: false }),
+            );
+            expect(actionsArr[1]).toEqual(unsetCurrentTask());
+            expect(actionsArr[2]).toEqual(
+              actions.startBreak({
+                duration: 300000,
+                isLongBreak: false,
+                pausedTaskId: 'task-123',
+              }),
+            );
+            done();
+          });
       });
 
-      it('should dispatch completeFocusSession when mode is Flowtime, timer is work, but breakInfo is null', (done) => {
+      it('should complete (isManual:false) then startBreak without unsetting when pause-tracking is off', (done) => {
+        actions$ = of(actions.endFlowtimeSession({ pausedTaskId: 'task-123' }));
+        store.overrideSelector(selectors.selectMode, FocusModeMode.Flowtime);
+        store.overrideSelector(
+          selectors.selectTimer,
+          createMockTimer({ purpose: 'work', elapsed: 1500000 }),
+        );
+        store.overrideSelector(selectFocusModeConfig, {
+          isPauseTrackingDuringBreak: false,
+        } as any);
+        store.refreshState();
+
+        strategyFactoryMock.getStrategy.and.returnValue({
+          shouldStartBreakAfterSession: true,
+          getBreakDuration: () => ({ duration: 300000, isLong: false }),
+        });
+
+        effects.autoStartFlowtimeBreakOnSessionEnd$
+          .pipe(toArray())
+          .subscribe((actionsArr) => {
+            expect(actionsArr.length).toBe(2);
+            expect(actionsArr[0]).toEqual(
+              actions.completeFocusSession({ isManual: false }),
+            );
+            expect(actionsArr[1]).toEqual(
+              actions.startBreak({
+                duration: 300000,
+                isLongBreak: false,
+                pausedTaskId: undefined,
+              }),
+            );
+            done();
+          });
+      });
+
+      it('should dispatch only completeFocusSession when mode is Flowtime, timer is work, but breakInfo is null', (done) => {
         actions$ = of(actions.endFlowtimeSession({ pausedTaskId: 'task-123' }));
         store.overrideSelector(selectors.selectMode, FocusModeMode.Flowtime);
         store.overrideSelector(
@@ -672,10 +826,15 @@ describe('FocusModeEffects', () => {
           getBreakDuration: () => null,
         });
 
-        effects.offerFlowtimeBreakOnSessionEnd$.pipe(take(1)).subscribe((action) => {
-          expect(action).toEqual(actions.completeFocusSession({ isManual: true }));
-          done();
-        });
+        effects.autoStartFlowtimeBreakOnSessionEnd$
+          .pipe(toArray())
+          .subscribe((actionsArr) => {
+            expect(actionsArr.length).toBe(1);
+            expect(actionsArr[0]).toEqual(
+              actions.completeFocusSession({ isManual: true }),
+            );
+            done();
+          });
       });
 
       it('should skip effect if mode is not Flowtime', (done) => {
@@ -687,7 +846,7 @@ describe('FocusModeEffects', () => {
         );
         store.refreshState();
 
-        effects.offerFlowtimeBreakOnSessionEnd$
+        effects.autoStartFlowtimeBreakOnSessionEnd$
           .pipe(toArray())
           .subscribe((actionsArr) => {
             expect(actionsArr.length).toBe(0);
@@ -782,7 +941,7 @@ describe('FocusModeEffects', () => {
 
       // Bug #6726 fix: Don't override user's task switch during break
       it('should NOT dispatch setCurrentTask when pausedTaskId exists but a different task is already being tracked', (done) => {
-        const pausedTaskId = 'original-task-id';
+        const pausedTaskId = 'test-paused-task-id';
         currentTaskId$.next('different-task-id');
         actions$ = of(actions.completeBreak({ pausedTaskId }));
 
@@ -868,7 +1027,7 @@ describe('FocusModeEffects', () => {
 
     // Bug #6726 fix: Don't override user's task switch during break
     it('should NOT dispatch setCurrentTask when pausedTaskId exists but a different task is already being tracked', (done) => {
-      const pausedTaskId = 'original-task-id';
+      const pausedTaskId = 'test-paused-task-id';
       currentTaskId$.next('different-task-id');
       actions$ = of(actions.skipBreak({ pausedTaskId }));
       store.overrideSelector(selectors.selectMode, FocusModeMode.Countdown);
@@ -892,6 +1051,42 @@ describe('FocusModeEffects', () => {
     });
   });
 
+  for (const isDeleted of [false, true]) {
+    it(`does not reopen a ${isDeleted ? 'deleted' : 'done'} task when a break ends`, (done) => {
+      const id = 'test-paused-task-id';
+      store.overrideSelector(
+        selectTaskEntities,
+        isDeleted
+          ? {}
+          : {
+              [id]: { ...DEFAULT_TASK, id, projectId: 'INBOX', isDone: true },
+            },
+      );
+      actions$ = of(actions.completeBreak({ pausedTaskId: id }));
+      effects.resumeTrackingOnBreakComplete$.pipe(toArray()).subscribe((result) => {
+        expect(result).toEqual([]);
+        done();
+      });
+    });
+
+    it(`does not reopen a ${isDeleted ? 'deleted' : 'done'} task when a break is skipped`, (done) => {
+      const id = 'test-paused-task-id';
+      store.overrideSelector(
+        selectTaskEntities,
+        isDeleted
+          ? {}
+          : {
+              [id]: { ...DEFAULT_TASK, id, projectId: 'INBOX', isDone: true },
+            },
+      );
+      actions$ = of(actions.skipBreak({ pausedTaskId: id }));
+      effects.skipBreak$.pipe(toArray()).subscribe((result) => {
+        expect(result).toEqual([actions.startFocusSession({ duration: 25 * 60 * 1000 })]);
+        done();
+      });
+    });
+  }
+
   describe('cancelSession$', () => {
     it('should dispatch unsetCurrentTask when session is cancelled', (done) => {
       actions$ = of(actions.cancelFocusSession());
@@ -899,36 +1094,6 @@ describe('FocusModeEffects', () => {
       effects.cancelSession$.subscribe((action) => {
         expect(action).toEqual(unsetCurrentTask());
         done();
-      });
-    });
-  });
-
-  describe('stopTrackingOnExitBreakToPlanning$', () => {
-    it('should dispatch unsetCurrentTask when a task is being tracked', (done) => {
-      actions$ = of(actions.exitBreakToPlanning({ pausedTaskId: null }));
-      store.overrideSelector(selectFocusModeConfig, {} as any);
-      store.refreshState();
-      currentTaskId$.next('task-123');
-
-      effects.stopTrackingOnExitBreakToPlanning$.subscribe((action) => {
-        expect(action).toEqual(unsetCurrentTask());
-        done();
-      });
-    });
-
-    it('should not dispatch when no task is being tracked', (done) => {
-      actions$ = of(actions.exitBreakToPlanning({ pausedTaskId: null }));
-      store.overrideSelector(selectFocusModeConfig, {} as any);
-      store.refreshState();
-      currentTaskId$.next(null);
-
-      const result: any[] = [];
-      effects.stopTrackingOnExitBreakToPlanning$.subscribe({
-        next: (action) => result.push(action),
-        complete: () => {
-          expect(result.length).toBe(0);
-          done();
-        },
       });
     });
   });
@@ -961,22 +1126,6 @@ describe('FocusModeEffects', () => {
       expect(metricServiceMock.logFocusSession).toHaveBeenCalledWith(25 * 60 * 1000);
     });
 
-    it('should call metricService.logFocusSession with duration on offerFlowtimeBreak', () => {
-      actions$ = of(
-        actions.offerFlowtimeBreak({
-          duration: 5 * 60 * 1000,
-          isLongBreak: false,
-          pausedTaskId: 'task-123',
-        }),
-      );
-      store.overrideSelector(selectors.selectLastSessionDuration, 25 * 60 * 1000);
-      store.refreshState();
-
-      effects.logFocusSession$.subscribe();
-
-      expect(metricServiceMock.logFocusSession).toHaveBeenCalledWith(25 * 60 * 1000);
-    });
-
     it('should NOT log when duration is 0', () => {
       actions$ = of(actions.completeFocusSession({ isManual: false }));
       store.overrideSelector(selectors.selectLastSessionDuration, 0);
@@ -987,6 +1136,236 @@ describe('FocusModeEffects', () => {
       expect(metricServiceMock.logFocusSession).not.toHaveBeenCalled();
     });
   });
+
+  describe('surfaceSessionDoneOnCompletion$', () => {
+    // The effect is non-dispatching (dispatch:false); it has side effects only
+    // (notify + banner). Subscribing drives the tap; `complete` fires after the
+    // single `of(...)` action, by which point the side effects have run.
+    const run = (done: DoneFn, assertFn: () => void): void => {
+      effects.surfaceSessionDoneOnCompletion$.subscribe({
+        complete: () => {
+          assertFn();
+          done();
+        },
+      });
+    };
+
+    const expectExcluded = (done: DoneFn): void =>
+      run(done, () => {
+        expect(notifyServiceMock.notify).not.toHaveBeenCalled();
+        expect(bannerServiceMock.open).not.toHaveBeenCalled();
+      });
+
+    it('should banner + notify when Countdown auto-completes with the overlay hidden and app unfocused', (done) => {
+      spyOn(document, 'hasFocus').and.returnValue(false);
+      actions$ = of(actions.completeFocusSession({ isManual: false }));
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Countdown);
+      store.overrideSelector(selectors.selectLastSessionDuration, 25 * 60 * 1000);
+      store.overrideSelector(selectors.selectIsOverlayShown, false);
+      store.refreshState();
+
+      run(done, () => {
+        expect(notifyServiceMock.notify).toHaveBeenCalledTimes(1);
+        expect(
+          notifyServiceMock.notify.calls.mostRecent().args[0].translateParams,
+        ).toEqual({ duration: '25m' });
+        expect(bannerServiceMock.open).toHaveBeenCalledTimes(1);
+        expect(bannerServiceMock.open.calls.mostRecent().args[0].id).toBe(
+          BannerId.FocusModeSessionDone,
+        );
+      });
+    });
+
+    it('banner action opens the overlay (it does not itself start a session)', (done) => {
+      spyOn(document, 'hasFocus').and.returnValue(true);
+      actions$ = of(actions.completeFocusSession({ isManual: false }));
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Countdown);
+      store.overrideSelector(selectors.selectLastSessionDuration, 25 * 60 * 1000);
+      store.overrideSelector(selectors.selectIsOverlayShown, false);
+      store.refreshState();
+      const dispatchSpy = spyOn(store, 'dispatch');
+
+      run(done, () => {
+        const banner = bannerServiceMock.open.calls.mostRecent().args[0];
+        expect(banner.action.label).toBe(T.F.FOCUS_MODE.SESSION_COMPLETED_BANNER_ACTION);
+        banner.action.fn();
+        expect(dispatchSpy).toHaveBeenCalledWith(actions.showFocusOverlay());
+      });
+    });
+
+    it('should banner but NOT notify when the overlay is hidden and the app is focused', (done) => {
+      spyOn(document, 'hasFocus').and.returnValue(true);
+      actions$ = of(actions.completeFocusSession({ isManual: false }));
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Countdown);
+      store.overrideSelector(selectors.selectLastSessionDuration, 25 * 60 * 1000);
+      store.overrideSelector(selectors.selectIsOverlayShown, false);
+      store.refreshState();
+
+      run(done, () => {
+        expect(notifyServiceMock.notify).not.toHaveBeenCalled();
+        expect(bannerServiceMock.open).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('should NOT banner when the overlay is already shown (SessionDone is already visible)', (done) => {
+      spyOn(document, 'hasFocus').and.returnValue(true);
+      actions$ = of(actions.completeFocusSession({ isManual: false }));
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Countdown);
+      store.overrideSelector(selectors.selectLastSessionDuration, 25 * 60 * 1000);
+      store.overrideSelector(selectors.selectIsOverlayShown, true);
+      store.refreshState();
+
+      run(done, () => {
+        expect(bannerServiceMock.open).not.toHaveBeenCalled();
+        expect(notifyServiceMock.notify).not.toHaveBeenCalled();
+      });
+    });
+
+    it('should notify (overlay shown, app unfocused) without a banner', (done) => {
+      spyOn(document, 'hasFocus').and.returnValue(false);
+      actions$ = of(actions.completeFocusSession({ isManual: false }));
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Countdown);
+      store.overrideSelector(selectors.selectLastSessionDuration, 25 * 60 * 1000);
+      store.overrideSelector(selectors.selectIsOverlayShown, true);
+      store.refreshState();
+
+      run(done, () => {
+        expect(notifyServiceMock.notify).toHaveBeenCalledTimes(1);
+        expect(bannerServiceMock.open).not.toHaveBeenCalled();
+      });
+    });
+
+    it('should NOT fire on manual end (user-initiated, not silent)', (done) => {
+      actions$ = of(actions.completeFocusSession({ isManual: true }));
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Countdown);
+      store.refreshState();
+      expectExcluded(done);
+    });
+
+    it('should NOT fire for Pomodoro (it transitions into a surfaced break, not a silent stop)', (done) => {
+      actions$ = of(actions.completeFocusSession({ isManual: false }));
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
+      store.refreshState();
+      expectExcluded(done);
+    });
+
+    it('should NOT fire for Flowtime (it only ever stops on explicit user action)', (done) => {
+      actions$ = of(actions.completeFocusSession({ isManual: false }));
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Flowtime);
+      store.refreshState();
+      expectExcluded(done);
+    });
+  });
+
+  // Self-contained module: the platform (IS_ANDROID_WEB_VIEW_TOKEN === true, or
+  // CapacitorPlatformService.isIOS()) is read when FocusModeEffects is
+  // constructed, so it can't reuse the shared beforeEach instance (built as web).
+  const NATIVE_COMPLETION_PLATFORMS: {
+    name: string;
+    reason: string;
+    providers: Provider[];
+  }[] = [
+    {
+      name: 'Android',
+      reason: 'native posts the completion notification',
+      providers: [{ provide: IS_ANDROID_WEB_VIEW_TOKEN, useValue: true }],
+    },
+    {
+      name: 'iOS',
+      reason: 'the completion notification is scheduled up front',
+      providers: [
+        { provide: IS_ANDROID_WEB_VIEW_TOKEN, useValue: false },
+        { provide: CapacitorPlatformService, useValue: { isIOS: () => true } },
+      ],
+    },
+  ];
+  NATIVE_COMPLETION_PLATFORMS.forEach(
+    ({ name, reason, providers: platformProviders }) => {
+      describe(`surfaceSessionDoneOnCompletion$ on ${name}`, () => {
+        let nativeEffects: FocusModeEffects;
+        let nativeNotify: jasmine.Spy;
+        let nativeBannerOpen: jasmine.Spy;
+
+        beforeEach(() => {
+          TestBed.resetTestingModule();
+          nativeNotify = jasmine.createSpy('notify').and.resolveTo(undefined);
+          nativeBannerOpen = jasmine.createSpy('open');
+          TestBed.configureTestingModule({
+            providers: [
+              FocusModeEffects,
+              provideMockActions(() => actions$),
+              provideMockStore({
+                selectors: [
+                  { selector: selectors.selectMode, value: FocusModeMode.Countdown },
+                  {
+                    selector: selectors.selectLastSessionDuration,
+                    value: 25 * 60 * 1000,
+                  },
+                  { selector: selectors.selectIsOverlayShown, value: false },
+                ],
+              }),
+              {
+                provide: FocusModeStrategyFactory,
+                useValue: { getStrategy: () => ({}) },
+              },
+              {
+                provide: GlobalConfigService,
+                useValue: { sound: () => ({ volume: 0 }) },
+              },
+              {
+                provide: TaskService,
+                useValue: { currentTaskId$: new BehaviorSubject<string | null>(null) },
+              },
+              {
+                provide: BannerService,
+                useValue: { open: nativeBannerOpen, dismiss: () => {} },
+              },
+              { provide: MetricService, useValue: { logFocusSession: () => {} } },
+              { provide: FocusModeStorageService, useValue: {} },
+              {
+                provide: HydrationStateService,
+                useValue: { isApplyingRemoteOps: () => false },
+              },
+              {
+                provide: TakeABreakService,
+                useValue: {
+                  otherNoBreakTIme$: new BehaviorSubject<number>(0),
+                  resetTimer: jasmine.createSpy('resetTimer'),
+                },
+              },
+              { provide: NotifyService, useValue: { notify: nativeNotify } },
+              {
+                provide: GlobalTrackingIntervalService,
+                useValue: { todayStr$: new BehaviorSubject<string>('2024-01-19') },
+              },
+              ...platformProviders,
+            ],
+          });
+          nativeEffects = TestBed.inject(FocusModeEffects);
+        });
+
+        // This describe builds its OWN MockStore, so the outer `afterEach` (which
+        // resets the shared instance) does not clear the overrides above and they
+        // would leak into later spec files.
+        afterEach(() => {
+          TestBed.inject(MockStore).resetSelectors();
+        });
+
+        it(`should banner but NOT notify on ${name} (${reason})`, (done) => {
+          spyOn(document, 'hasFocus').and.returnValue(false);
+          actions$ = of(actions.completeFocusSession({ isManual: false }));
+
+          nativeEffects.surfaceSessionDoneOnCompletion$.subscribe({
+            complete: () => {
+              expect(nativeNotify).not.toHaveBeenCalled();
+              expect(nativeBannerOpen).toHaveBeenCalledTimes(1);
+              done();
+            },
+          });
+        });
+      });
+    },
+  );
 
   describe('syncTrackingStartToSession$', () => {
     it('should dispatch startFocusSession when autoStartFocusOnPlay is on and task is selected on Main screen (overlay hidden)', (done) => {
@@ -1017,13 +1396,14 @@ describe('FocusModeEffects', () => {
     });
 
     // Bug #7384 fix preserved: when the user is inside the focus-mode overlay
-    // (preparation screen visible) and `isSkipPreparation` is OFF, the effect
-    // must NOT auto-start the session — the user should click 'Start' manually
-    // to see the rocket animation.
-    it('should NOT dispatch when overlay is shown and isSkipPreparation is false (issue #7384)', (done) => {
+    // and has opted into the preparation screen (`isShowPreparation` ON), the
+    // effect must NOT auto-start the session — the user should click 'Start'
+    // manually to see the rocket countdown.
+    it('should NOT dispatch when overlay is shown and isShowPreparation is true (issue #7384)', (done) => {
       store.overrideSelector(selectFocusModeConfig, {
         autoStartFocusOnPlay: true,
         isSkipPreparation: false,
+        isShowPreparation: true,
       });
       store.overrideSelector(selectors.selectTimer, createMockTimer());
       store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
@@ -1084,9 +1464,14 @@ describe('FocusModeEffects', () => {
 
       effects = TestBed.inject(FocusModeEffects);
 
+      const { emitted, subscription } = collectEmissions(
+        effects.syncTrackingStartToSession$,
+      );
       currentTaskId$.next('task-123');
 
       setTimeout(() => {
+        expect(emitted).toEqual([]);
+        subscription.unsubscribe();
         done();
       }, 50);
     });
@@ -1102,10 +1487,14 @@ describe('FocusModeEffects', () => {
 
       effects = TestBed.inject(FocusModeEffects);
 
+      const { emitted, subscription } = collectEmissions(
+        effects.syncTrackingStartToSession$,
+      );
       currentTaskId$.next('task-123');
 
       setTimeout(() => {
-        // Should not start new session when on SessionDone screen
+        expect(emitted).toEqual([]);
+        subscription.unsubscribe();
         done();
       }, 50);
     });
@@ -1121,10 +1510,14 @@ describe('FocusModeEffects', () => {
 
       effects = TestBed.inject(FocusModeEffects);
 
+      const { emitted, subscription } = collectEmissions(
+        effects.syncTrackingStartToSession$,
+      );
       currentTaskId$.next('task-123');
 
       setTimeout(() => {
-        // Should not start new session when on Break screen
+        expect(emitted).toEqual([]);
+        subscription.unsubscribe();
         done();
       }, 50);
     });
@@ -1168,10 +1561,14 @@ describe('FocusModeEffects', () => {
 
       effects = TestBed.inject(FocusModeEffects);
 
+      const { emitted, subscription } = collectEmissions(
+        effects.syncTrackingStartToSession$,
+      );
       currentTaskId$.next('task-123');
 
       setTimeout(() => {
-        // Should not start session when focus mode feature is disabled
+        expect(emitted).toEqual([]);
+        subscription.unsubscribe();
         done();
       }, 50);
     });
@@ -1299,6 +1696,9 @@ describe('FocusModeEffects', () => {
 
       effects = TestBed.inject(FocusModeEffects);
 
+      const { emitted, subscription } = collectEmissions(
+        effects.syncTrackingStopToSession$,
+      );
       currentTaskId$.next('task-123');
 
       setTimeout(() => {
@@ -1306,6 +1706,8 @@ describe('FocusModeEffects', () => {
       }, 10);
 
       setTimeout(() => {
+        expect(emitted).toEqual([]);
+        subscription.unsubscribe();
         done();
       }, 50);
     });
@@ -1353,6 +1755,9 @@ describe('FocusModeEffects', () => {
 
       effects = TestBed.inject(FocusModeEffects);
 
+      const { emitted, subscription } = collectEmissions(
+        effects.syncTrackingStopToSession$,
+      );
       currentTaskId$.next('task-123');
 
       setTimeout(() => {
@@ -1361,6 +1766,8 @@ describe('FocusModeEffects', () => {
       }, 10);
 
       setTimeout(() => {
+        expect(emitted).toEqual([]);
+        subscription.unsubscribe();
         done();
       }, 50);
     });
@@ -1378,6 +1785,9 @@ describe('FocusModeEffects', () => {
 
       effects = TestBed.inject(FocusModeEffects);
 
+      const { emitted, subscription } = collectEmissions(
+        effects.syncTrackingStopToSession$,
+      );
       currentTaskId$.next('task-123');
 
       setTimeout(() => {
@@ -1385,7 +1795,8 @@ describe('FocusModeEffects', () => {
       }, 10);
 
       setTimeout(() => {
-        // Should not pause session when focus mode feature is disabled
+        expect(emitted).toEqual([]);
+        subscription.unsubscribe();
         done();
       }, 50);
     });
@@ -1408,6 +1819,9 @@ describe('FocusModeEffects', () => {
 
       effects = TestBed.inject(FocusModeEffects);
 
+      const { emitted, subscription } = collectEmissions(
+        effects.syncTrackingStopToSession$,
+      );
       currentTaskId$.next('task-123');
 
       setTimeout(() => {
@@ -1415,7 +1829,8 @@ describe('FocusModeEffects', () => {
       }, 10);
 
       setTimeout(() => {
-        // Effect should NOT fire during sync - this prevents the freeze bug
+        expect(emitted).toEqual([]);
+        subscription.unsubscribe();
         done();
       }, 50);
     });
@@ -1779,6 +2194,64 @@ describe('FocusModeEffects', () => {
       });
     });
 
+    for (const purpose of ['work', 'break'] as const) {
+      it(`should NOT reopen a paused task completed during a paused ${purpose}`, (done) => {
+        const startedState = focusModeReducer(
+          undefined,
+          purpose === 'work'
+            ? actions.startFocusSession({ duration: 25 * 60 * 1000 })
+            : actions.startBreak({ duration: 5 * 60 * 1000 }),
+        );
+        const pausedState = focusModeReducer(
+          startedState,
+          actions.pauseFocusSession({ pausedTaskId: 'task-123' }),
+        );
+        const resumeAction = actions.unPauseFocusSession();
+        const resumedState = focusModeReducer(pausedState, resumeAction);
+        store.overrideSelector(selectFocusModeConfig, {
+          isPauseTrackingDuringBreak: false,
+          isSkipPreparation: false,
+        });
+        store.overrideSelector(selectors.selectTimer, resumedState.timer);
+        store.overrideSelector(selectors.selectPausedTaskId, resumedState.pausedTaskId);
+        store.overrideSelector(selectTaskById, {
+          ...DEFAULT_TASK,
+          id: 'task-123',
+          projectId: 'INBOX',
+          title: 'Test Task',
+          isDone: true,
+        });
+        currentTaskId$.next(null);
+        store.refreshState();
+
+        actions$ = of(resumeAction);
+
+        effects.syncSessionResumeToTracking$
+          .pipe(toArray())
+          .subscribe((actionsArr: Action[]) => {
+            const resultingState = actionsArr.reduce(focusModeReducer, resumedState);
+            if (purpose === 'work') {
+              expect(actionsArr).toEqual([
+                actions.selectFocusTask(),
+                actions.showFocusOverlay(),
+              ]);
+              expect(resultingState.timer.isRunning).toBe(false);
+              expect(resultingState.timer.purpose).toBeNull();
+              expect(resultingState.mainState).toBe(FocusMainUIState.Preparation);
+              expect(resultingState.currentScreen).toBe(FocusScreen.Main);
+              expect(resultingState.isOverlayShown).toBe(true);
+            } else {
+              expect(actionsArr).toEqual([]);
+              expect(resultingState.timer.isRunning).toBe(true);
+              expect(resultingState.timer.purpose).toBe('break');
+              expect(resultingState.currentScreen).toBe(FocusScreen.Break);
+              expect(resultingState.isOverlayShown).toBe(false);
+            }
+            done();
+          });
+      });
+    }
+
     it('should NOT dispatch when no pausedTaskId', (done) => {
       store.overrideSelector(selectFocusModeConfig, {
         isSkipPreparation: false,
@@ -1909,6 +2382,63 @@ describe('FocusModeEffects', () => {
   });
 
   describe('syncSessionStartToTracking$', () => {
+    it('should switch tracking to the explicitly selected focus task when the session starts', (done) => {
+      store.overrideSelector(selectors.selectPausedTaskId, 'paused-task');
+      store.overrideSelector(selectLastCurrentTask, null);
+      store.overrideSelector(selectTaskById, {
+        ...DEFAULT_TASK,
+        id: 'selected-task',
+        title: 'Selected Focus Task',
+        isDone: false,
+        projectId: '',
+      });
+      currentTaskId$.next('previously-tracked-task');
+      store.refreshState();
+
+      actions$ = of(
+        actions.startFocusSession({
+          duration: 25 * 60 * 1000,
+          taskId: 'selected-task',
+        }),
+      );
+
+      effects.syncSessionStartToTracking$.pipe(toArray()).subscribe((emitted) => {
+        expect(emitted).toEqual([setCurrentTask({ id: 'selected-task' })]);
+        done();
+      });
+    });
+
+    [null, 'previously-tracked-task'].forEach((currentTaskId) => {
+      it(`should reject an explicitly selected done task without changing ${
+        currentTaskId ? 'different' : 'empty'
+      } tracking`, (done) => {
+        store.overrideSelector(selectors.selectPausedTaskId, null);
+        store.overrideSelector(selectLastCurrentTask, null);
+        store.overrideSelector(selectTaskById, {
+          ...DEFAULT_TASK,
+          id: 'done-selected-task',
+          title: 'Done Selected Focus Task',
+          isDone: true,
+          projectId: '',
+        });
+        currentTaskId$.next(currentTaskId);
+        store.refreshState();
+
+        actions$ = of(
+          actions.startFocusSession({
+            duration: 25 * 60 * 1000,
+            taskId: 'done-selected-task',
+          }),
+        );
+
+        effects.syncSessionStartToTracking$.pipe(toArray()).subscribe((emitted) => {
+          const emittedTypes: string[] = emitted.map((action) => action.type);
+          expect(emittedTypes).toEqual([actions.selectFocusTask.type]);
+          done();
+        });
+      });
+    });
+
     it('should dispatch setCurrentTask when session starts with pausedTaskId and no current task', (done) => {
       store.overrideSelector(selectFocusModeConfig, {
         isSkipPreparation: false,
@@ -1990,8 +2520,8 @@ describe('FocusModeEffects', () => {
 
       actions$ = of(actions.startFocusSession({ duration: 25 * 60 * 1000 }));
 
-      effects.syncSessionStartToTracking$.subscribe((action) => {
-        expect(action.type).toEqual('[FocusMode] Show Overlay');
+      effects.syncSessionStartToTracking$.pipe(toArray()).subscribe((result) => {
+        expect(result).toEqual([actions.selectFocusTask(), actions.showFocusOverlay()]);
         done();
       });
     });
@@ -2045,8 +2575,8 @@ describe('FocusModeEffects', () => {
 
       actions$ = of(actions.startFocusSession({ duration: 25 * 60 * 1000 }));
 
-      effects.syncSessionStartToTracking$.subscribe((action) => {
-        expect(action.type).toEqual('[FocusMode] Show Overlay');
+      effects.syncSessionStartToTracking$.pipe(toArray()).subscribe((result) => {
+        expect(result).toEqual([actions.selectFocusTask(), actions.showFocusOverlay()]);
         done();
       });
     });
@@ -2129,9 +2659,14 @@ describe('FocusModeEffects', () => {
 
       effects = TestBed.inject(FocusModeEffects);
 
-      // Wait a bit to ensure no action is dispatched
+      const { emitted, subscription } = collectEmissions(
+        effects.detectSessionCompletion$,
+      );
+
       setTimeout(() => {
-        done(); // If no emission occurred, test passes
+        expect(emitted).toEqual([]);
+        subscription.unsubscribe();
+        done();
       }, 50);
     });
 
@@ -2150,7 +2685,13 @@ describe('FocusModeEffects', () => {
 
       effects = TestBed.inject(FocusModeEffects);
 
+      const { emitted, subscription } = collectEmissions(
+        effects.detectSessionCompletion$,
+      );
+
       setTimeout(() => {
+        expect(emitted).toEqual([]);
+        subscription.unsubscribe();
         done();
       }, 50);
     });
@@ -2170,7 +2711,13 @@ describe('FocusModeEffects', () => {
 
       effects = TestBed.inject(FocusModeEffects);
 
+      const { emitted, subscription } = collectEmissions(
+        effects.detectSessionCompletion$,
+      );
+
       setTimeout(() => {
+        expect(emitted).toEqual([]);
+        subscription.unsubscribe();
         done();
       }, 50);
     });
@@ -2190,7 +2737,42 @@ describe('FocusModeEffects', () => {
 
       effects = TestBed.inject(FocusModeEffects);
 
+      const { emitted, subscription } = collectEmissions(
+        effects.detectSessionCompletion$,
+      );
+
       setTimeout(() => {
+        expect(emitted).toEqual([]);
+        subscription.unsubscribe();
+        done();
+      }, 50);
+    });
+
+    // #7856: after a native timer-complete ends the session (createIdleTimer ->
+    // purpose null), a following resume tick must NOT make this effect dispatch a
+    // SECOND completeFocusSession. Guards the no-double-completion race invariant.
+    it('should NOT dispatch when the session is already idle (purpose null)', (done) => {
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({
+          isRunning: false,
+          purpose: null,
+          duration: 0,
+          elapsed: 0,
+        }),
+      );
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
+      store.refreshState();
+
+      effects = TestBed.inject(FocusModeEffects);
+
+      const { emitted, subscription } = collectEmissions(
+        effects.detectSessionCompletion$,
+      );
+
+      setTimeout(() => {
+        expect(emitted).toEqual([]);
+        subscription.unsubscribe();
         done();
       }, 50);
     });
@@ -2214,9 +2796,41 @@ describe('FocusModeEffects', () => {
 
       effects = TestBed.inject(FocusModeEffects);
 
+      const { emitted, subscription } = collectEmissions(
+        effects.detectSessionCompletion$,
+      );
+
       setTimeout(() => {
-        done(); // If no emission occurred, test passes
+        expect(emitted).toEqual([]);
+        subscription.unsubscribe();
+        done();
       }, 50);
+    });
+
+    // Bug #7707: dragging the timer down to 0 (or starting a non-Flowtime session
+    // with duration 0) must still reach the SessionDone screen. The reducer flips
+    // isRunning to false on the next tick; this effect must then dispatch
+    // completeFocusSession even though duration is 0.
+    it('should dispatch completeFocusSession when duration is 0 (Bug #7707)', (done) => {
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({
+          isRunning: false,
+          purpose: 'work',
+          duration: 0,
+          elapsed: 60 * 1000, // user focused for 1 min, then dragged duration to 0
+        }),
+      );
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
+      store.overrideSelector(selectors.selectIsOvertimeEnabled, false);
+      store.refreshState();
+
+      effects = TestBed.inject(FocusModeEffects);
+
+      effects.detectSessionCompletion$.pipe(take(1)).subscribe((action) => {
+        expect(action).toEqual(actions.completeFocusSession({ isManual: false }));
+        done();
+      });
     });
 
     // Bug #6206 updated: with overtime, isManualBreakStart=true causes the timer to keep
@@ -2317,13 +2931,15 @@ describe('FocusModeEffects', () => {
 
   describe('detectBreakTimeUp$', () => {
     it('should call notification when break timer completes', (done) => {
+      const breakDuration = 5 * 60 * 1000;
       store.overrideSelector(
         selectors.selectTimer,
         createMockTimer({
           isRunning: false,
           purpose: 'break',
-          duration: 5 * 60 * 1000,
-          elapsed: 5 * 60 * 1000,
+          startedAt: Date.now() - breakDuration,
+          duration: breakDuration,
+          elapsed: breakDuration,
         }),
       );
       store.refreshState();
@@ -2358,110 +2974,52 @@ describe('FocusModeEffects', () => {
         done();
       }, 50);
     });
-  });
 
-  describe('storePausedTaskOnManualBreakSession$ (Bug #5954)', () => {
-    it('should dispatch setPausedTaskId when session completes with manual break start and pause tracking enabled', (done) => {
-      actions$ = of(actions.completeFocusSession({ isManual: false }));
-      store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
-      store.overrideSelector(selectFocusModeConfig, {
-        isSkipPreparation: false,
-        isManualBreakStart: true,
-        isPauseTrackingDuringBreak: true,
-      });
-      currentTaskId$.next('task-123');
+    // Regression: reducer drops the `duration > 0` completion guard, so a
+    // break with duration=0 stops immediately. The effect must match — without
+    // this, the break ends silently with no notification.
+    it('should notify when a duration=0 break stops', (done) => {
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({
+          isRunning: false,
+          purpose: 'break',
+          startedAt: Date.now() - 1000,
+          duration: 0,
+          elapsed: 0,
+        }),
+      );
       store.refreshState();
 
-      effects.storePausedTaskOnManualBreakSession$.pipe(take(1)).subscribe((action) => {
-        expect(action.type).toBe('[FocusMode] Set Paused Task Id');
-        expect((action as any).pausedTaskId).toBe('task-123');
+      effects = TestBed.inject(FocusModeEffects);
+      const notifyUserSpy = spyOn(effects as any, '_notifyUser');
+
+      effects.detectBreakTimeUp$.pipe(take(1)).subscribe(() => {
+        expect(notifyUserSpy).toHaveBeenCalled();
         done();
       });
     });
 
-    it('should NOT dispatch setPausedTaskId when isManualBreakStart is false', (done) => {
-      actions$ = of(actions.completeFocusSession({ isManual: false }));
-      store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
-      store.overrideSelector(selectFocusModeConfig, {
-        isSkipPreparation: false,
-        isManualBreakStart: false, // Not manual break
-        isPauseTrackingDuringBreak: true,
-      });
-      currentTaskId$.next('task-123');
+    it('should NOT notify for an unstarted duration=0 break offer', (done) => {
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({
+          isRunning: false,
+          purpose: 'break',
+          startedAt: null,
+          duration: 0,
+          elapsed: 0,
+        }),
+      );
       store.refreshState();
 
-      effects.storePausedTaskOnManualBreakSession$
-        .pipe(toArray())
-        .subscribe((actionsArr) => {
-          expect(actionsArr.length).toBe(0);
-          done();
-        });
-    });
+      effects = TestBed.inject(FocusModeEffects);
+      const notifyUserSpy = spyOn(effects as any, '_notifyUser');
 
-    // Bug #5974 fix: Store pausedTaskId even when isPauseTrackingDuringBreak is false
-    // This allows tracking to resume if user manually stops tracking before starting break
-    it('should dispatch setPausedTaskId when isPauseTrackingDuringBreak is false', (done) => {
-      actions$ = of(actions.completeFocusSession({ isManual: false }));
-      store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
-      store.overrideSelector(selectFocusModeConfig, {
-        isSkipPreparation: false,
-        isManualBreakStart: true,
-        isPauseTrackingDuringBreak: false, // Don't pause tracking
-      });
-      currentTaskId$.next('task-123');
-      store.refreshState();
-
-      effects.storePausedTaskOnManualBreakSession$.pipe(take(1)).subscribe((action) => {
-        expect(action.type).toEqual(actions.setPausedTaskId.type);
-        expect(action.pausedTaskId).toBe('task-123');
+      setTimeout(() => {
+        expect(notifyUserSpy).not.toHaveBeenCalled();
         done();
-      });
-    });
-
-    it('should NOT dispatch setPausedTaskId when no current task', (done) => {
-      actions$ = of(actions.completeFocusSession({ isManual: false }));
-      store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
-      store.overrideSelector(selectFocusModeConfig, {
-        isSkipPreparation: false,
-        isManualBreakStart: true,
-        isPauseTrackingDuringBreak: true,
-      });
-      currentTaskId$.next(null); // No current task
-      store.refreshState();
-
-      effects.storePausedTaskOnManualBreakSession$
-        .pipe(toArray())
-        .subscribe((actionsArr) => {
-          expect(actionsArr.length).toBe(0);
-          done();
-        });
-    });
-
-    it('should NOT dispatch setPausedTaskId for Flowtime mode (no breaks)', (done) => {
-      // For Flowtime, shouldStartBreakAfterSession is false
-      strategyFactoryMock.getStrategy.and.returnValue({
-        initialSessionDuration: 0,
-        shouldStartBreakAfterSession: false,
-        shouldAutoStartNextSession: false,
-        getBreakDuration: () => null,
-      });
-
-      actions$ = of(actions.completeFocusSession({ isManual: false }));
-      store.overrideSelector(selectors.selectMode, FocusModeMode.Flowtime);
-      store.overrideSelector(selectFocusModeConfig, {
-        isSkipPreparation: false,
-        isManualBreakStart: true,
-        isPauseTrackingDuringBreak: true,
-      });
-      currentTaskId$.next('task-123');
-      store.refreshState();
-
-      effects.storePausedTaskOnManualBreakSession$
-        .pipe(toArray())
-        .subscribe((actionsArr) => {
-          expect(actionsArr.length).toBe(0);
-          done();
-        });
+      }, 50);
     });
   });
 
@@ -2513,8 +3071,8 @@ describe('FocusModeEffects', () => {
 
         actions$ = of(actions.startFocusSession({ duration: 25 * 60 * 1000 }));
 
-        effects.syncSessionStartToTracking$.subscribe((action) => {
-          expect(action.type).toEqual('[FocusMode] Show Overlay');
+        effects.syncSessionStartToTracking$.pipe(toArray()).subscribe((result) => {
+          expect(result).toEqual([actions.selectFocusTask(), actions.showFocusOverlay()]);
           done();
         });
       });
@@ -2534,6 +3092,9 @@ describe('FocusModeEffects', () => {
 
         effects = TestBed.inject(FocusModeEffects);
 
+        const { emitted, subscription } = collectEmissions(
+          effects.syncTrackingStopToSession$,
+        );
         currentTaskId$.next('task-123');
 
         setTimeout(() => {
@@ -2541,7 +3102,8 @@ describe('FocusModeEffects', () => {
         }, 10);
 
         setTimeout(() => {
-          // Should not dispatch when break timer is already paused
+          expect(emitted).toEqual([]);
+          subscription.unsubscribe();
           done();
         }, 50);
       });
@@ -2615,42 +3177,268 @@ describe('FocusModeEffects', () => {
         });
       });
     });
+  });
+  // The OS progress bar (taskbar/dock) has exactly one writer at a time: a
+  // *timed* session owns it and task-electron.effects stands down. When the
+  // session releases it (cancel/pause), nothing else clears the bar - the task
+  // writer only wakes on setCurrentTask, and focus mode dispatches
+  // unsetCurrentTask - so this effect must clear it on the handoff itself.
+  describe('setTaskBarProgress$', () => {
+    let actionsSubject: Subject<Action>;
+    let setProgressBarSpy: jasmine.Spy;
+    const NO_PROGRESS = { progress: -1, progressBarMode: 'none' };
+    const runningCountdown = createMockTimer({
+      isRunning: true,
+      purpose: 'work',
+      duration: 25 * 60 * 1000,
+      elapsed: 5 * 60 * 1000,
+    });
+    const runningFlowtime = createMockTimer({
+      isRunning: true,
+      purpose: 'work',
+      duration: 0,
+      elapsed: 5 * 60 * 1000,
+    });
 
-    describe('storePausedTaskOnManualBreakSession$ edge cases', () => {
-      it('should store pausedTaskId correctly for later resumption', (done) => {
-        actions$ = of(actions.completeFocusSession({ isManual: false }));
+    const setTimer = (timer: TimerState): void => {
+      store.overrideSelector(selectors.selectTimer, timer);
+      store.refreshState();
+    };
+
+    // The writer throttles to 500ms; step past it so every action reaches it.
+    const dispatch = (action: Action): void => {
+      actionsSubject.next(action);
+      tick(600);
+    };
+
+    beforeEach(() => {
+      actionsSubject = new Subject<Action>();
+      actions$ = actionsSubject;
+      setProgressBarSpy = jasmine.createSpy('setProgressBar');
+      (window as any).ea = { setProgressBar: setProgressBarSpy };
+    });
+
+    afterEach(() => {
+      delete (window as any).ea;
+    });
+
+    it('should publish normal progress while a countdown session runs', fakeAsync(() => {
+      setTimer(runningCountdown);
+      const sub = effects.setTaskBarProgress$.subscribe();
+
+      dispatch(actions.tick());
+      sub.unsubscribe();
+
+      expect(setProgressBarSpy).toHaveBeenCalledOnceWith({
+        progress: 0.2,
+        progressBarMode: 'normal',
+      });
+    }));
+
+    it('should clear the bar exactly once when a countdown session is cancelled', fakeAsync(() => {
+      setTimer(runningCountdown);
+      const sub = effects.setTaskBarProgress$.subscribe();
+      dispatch(actions.tick());
+      setProgressBarSpy.calls.reset();
+
+      setTimer(createMockTimer({ isRunning: false, purpose: null }));
+      dispatch(actions.cancelFocusSession());
+      // Anything after the release (e.g. a stray tick) must not re-clear.
+      dispatch(actions.tick());
+      sub.unsubscribe();
+
+      expect(setProgressBarSpy).toHaveBeenCalledOnceWith(NO_PROGRESS);
+    }));
+
+    it('should clear the bar when a countdown session is paused', fakeAsync(() => {
+      setTimer(runningCountdown);
+      const sub = effects.setTaskBarProgress$.subscribe();
+      dispatch(actions.tick());
+      setProgressBarSpy.calls.reset();
+
+      setTimer({ ...runningCountdown, isRunning: false });
+      dispatch(actions.pauseFocusSession({}));
+      sub.unsubscribe();
+
+      expect(setProgressBarSpy).toHaveBeenCalledOnceWith(NO_PROGRESS);
+    }));
+
+    // Flowtime owns nothing, so the task writer publishes instead; clearing on
+    // every tick would fight it and make the bar flicker.
+    it('should never write while a Flowtime session ticks', fakeAsync(() => {
+      setTimer(runningFlowtime);
+      const sub = effects.setTaskBarProgress$.subscribe();
+
+      dispatch(actions.tick());
+      dispatch(actions.tick());
+      dispatch(actions.tick());
+      sub.unsubscribe();
+
+      expect(setProgressBarSpy).not.toHaveBeenCalled();
+    }));
+  });
+
+  // #10476: a session or break ending must not steal focus from the app the
+  // user is typing or drawing in; the sound, flash and progress bar are enough.
+  describe('_notifyUser', () => {
+    let eaMock: jasmine.SpyObj<{
+      showOrFocus: () => void;
+      flashFrame: () => void;
+      setProgressBar: (args: unknown) => void;
+    }>;
+
+    beforeEach(() => {
+      globalConfigServiceMock.sound.and.returnValue({ volume: 0 });
+      eaMock = jasmine.createSpyObj('ea', [
+        'showOrFocus',
+        'flashFrame',
+        'setProgressBar',
+      ]);
+      (window as any).ea = eaMock;
+    });
+
+    afterEach(() => {
+      delete (window as any).ea;
+    });
+
+    it('should flash the frame and fill the progress bar without focusing the window', () => {
+      (effects as any)._notifyUser();
+
+      expect(eaMock.showOrFocus).not.toHaveBeenCalled();
+      expect(eaMock.flashFrame).toHaveBeenCalled();
+      expect(eaMock.setProgressBar).toHaveBeenCalledWith({
+        progress: 1,
+        progressBarMode: 'normal',
+      });
+    });
+
+    it('should hide the progress bar when asked to', () => {
+      (effects as any)._notifyUser(true);
+
+      expect(eaMock.showOrFocus).not.toHaveBeenCalled();
+      expect(eaMock.setProgressBar).toHaveBeenCalledWith({
+        progress: 1,
+        progressBarMode: 'none',
+      });
+    });
+
+    // #11094: users who miss the flash (or have no taskbar, e.g. tiling WMs)
+    // can opt back into raising the window on this device.
+    describe('with "bring window to front" enabled', () => {
+      let localSettings: FocusModeLocalSettingsService;
+
+      beforeEach(() => {
+        localSettings = TestBed.inject(FocusModeLocalSettingsService);
+        localSettings.update({ isFocusWindowOnSessionEnd: true });
+      });
+
+      afterEach(() => {
+        localSettings.update({ isFocusWindowOnSessionEnd: false });
+        localStorage.removeItem('sp_focus_mode_local_settings');
+      });
+
+      let raiseSpy: jasmine.Spy;
+
+      beforeEach(() => {
+        raiseSpy = spyOn(TestBed.inject(UiHelperService), 'focusAppAfterNotification');
+      });
+
+      it('should raise the window once when the work timer ends the session', (done) => {
+        store.overrideSelector(
+          selectors.selectTimer,
+          createMockTimer({
+            isRunning: false,
+            purpose: 'work',
+            duration: 25 * 60 * 1000,
+            elapsed: 25 * 60 * 1000,
+          }),
+        );
         store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
-        store.overrideSelector(selectFocusModeConfig, {
-          isManualBreakStart: true,
-          isPauseTrackingDuringBreak: true,
-          isSkipPreparation: false,
-        });
-        currentTaskId$.next('important-task-123');
+        store.overrideSelector(selectors.selectIsOvertimeEnabled, false);
         store.refreshState();
 
-        effects.storePausedTaskOnManualBreakSession$.pipe(take(1)).subscribe((action) => {
-          expect(action.type).toEqual('[FocusMode] Set Paused Task Id');
-          expect((action as any).pausedTaskId).toBe('important-task-123');
+        effects.detectSessionCompletion$.pipe(take(1)).subscribe(() => {
+          expect(raiseSpy).toHaveBeenCalledOnceWith({ isReminder: true });
           done();
         });
       });
 
-      it('should work with sync disabled but manual break start and pause tracking enabled', (done) => {
-        actions$ = of(actions.completeFocusSession({ isManual: false }));
-        store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
-        store.overrideSelector(selectFocusModeConfig, {
-          isManualBreakStart: true,
-          isPauseTrackingDuringBreak: true,
-          isSkipPreparation: false,
-        });
-        currentTaskId$.next('task-123');
+      it('should raise the window when the break timer runs out, keeping the flash', (done) => {
+        const breakDuration = 5 * 60 * 1000;
+        store.overrideSelector(
+          selectors.selectTimer,
+          createMockTimer({
+            isRunning: false,
+            purpose: 'break',
+            startedAt: Date.now() - breakDuration,
+            duration: breakDuration,
+            elapsed: breakDuration,
+          }),
+        );
         store.refreshState();
 
-        // Should still dispatch since it only checks isManualBreakStart and isPauseTrackingDuringBreak
-        effects.storePausedTaskOnManualBreakSession$.pipe(take(1)).subscribe((action) => {
-          expect(action.type).toEqual('[FocusMode] Set Paused Task Id');
+        effects.detectBreakTimeUp$.pipe(take(1)).subscribe(() => {
+          expect(raiseSpy).toHaveBeenCalledOnceWith({ isReminder: true });
+          expect(eaMock.flashFrame).toHaveBeenCalled();
           done();
         });
+      });
+
+      // The session end already raised it; the startBreak that follows
+      // (notifyOnBreakStart$ -> _notifyUser(true)) must not raise again.
+      it('should not raise again from the plain notification (e.g. break start)', () => {
+        (effects as any)._notifyUser(true);
+
+        expect(raiseSpy).not.toHaveBeenCalled();
+        expect(eaMock.flashFrame).toHaveBeenCalled();
+      });
+
+      // The user is in the app; a raise would blur the field they type in.
+      it('should not raise on a completion the user dispatched', (done) => {
+        actions$ = of(actions.completeFocusSession({ isManual: true }));
+
+        effects.notifyOnSessionComplete$.subscribe({
+          complete: () => {
+            expect(raiseSpy).not.toHaveBeenCalled();
+            expect(eaMock.flashFrame).toHaveBeenCalled();
+            done();
+          },
+        });
+      });
+
+      it('should not raise when the user ends the break', (done) => {
+        actions$ = of(actions.completeBreak({ pausedTaskId: null }));
+
+        effects.notifyOnBreakComplete$.subscribe({
+          complete: () => {
+            expect(raiseSpy).not.toHaveBeenCalled();
+            done();
+          },
+        });
+      });
+    });
+
+    it('should not raise the window on a timer-driven end while the option is off', (done) => {
+      const raiseSpy = spyOn(
+        TestBed.inject(UiHelperService),
+        'focusAppAfterNotification',
+      );
+      store.overrideSelector(
+        selectors.selectTimer,
+        createMockTimer({
+          isRunning: false,
+          purpose: 'work',
+          duration: 25 * 60 * 1000,
+          elapsed: 25 * 60 * 1000,
+        }),
+      );
+      store.overrideSelector(selectors.selectMode, FocusModeMode.Pomodoro);
+      store.overrideSelector(selectors.selectIsOvertimeEnabled, false);
+      store.refreshState();
+
+      effects.detectSessionCompletion$.pipe(take(1)).subscribe(() => {
+        expect(raiseSpy).not.toHaveBeenCalled();
+        done();
       });
     });
   });

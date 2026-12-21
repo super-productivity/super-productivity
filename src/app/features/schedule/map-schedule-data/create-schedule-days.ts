@@ -14,12 +14,13 @@ import {
   SVEEntryForNextDay,
 } from '../schedule.model';
 import { getDateTimeFromClockString } from '../../../util/get-date-time-from-clock-string';
+import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { SCHEDULE_TASK_MIN_DURATION_IN_MS, SVEType } from '../schedule.const';
 import { createViewEntriesForDay } from './create-view-entries-for-day';
 import { msLeftToday } from '../../../util/ms-left-today';
 import { getTasksWithinAndBeyondBudget } from './get-tasks-within-and-beyond-budget';
 import { dateStrToUtcDate } from '../../../util/date-str-to-utc-date';
-import { selectTaskRepeatCfgsForExactDay } from '../../task-repeat-cfg/store/task-repeat-cfg.selectors';
+import { getTaskRepeatCfgsForExactDayCached } from '../../task-repeat-cfg/store/get-task-repeat-cfgs-for-exact-day-cached.util';
 import { Log } from '../../../core/log';
 
 type ScheduleFlowTask = TaskWithoutReminder | TaskWithPlannedForDayIndication;
@@ -33,8 +34,11 @@ export const createScheduleDays = (
   workStartEndCfg: ScheduleWorkStartEndCfg | undefined,
   now: number,
   realNow?: number, // Actual current time for determining "current week"
+  // Date.getDay() numbers (0 = Sunday) that work overflowing an earlier day
+  // skips (#9418). Empty = flow onto every day.
+  weekendDays: number[] = [],
 ): ScheduleDay[] => {
-  let viewEntriesPushedToNextDay: SVEEntryForNextDay[];
+  let viewEntriesPushedToNextDay: SVEEntryForNextDay[] = [];
   let flowTasksLeftAfterDay: ScheduleFlowTask[] = nonScheduledTasks.map((task) => {
     if (task.timeEstimate === 0 && task.timeSpent === 0) {
       return {
@@ -74,6 +78,15 @@ export const createScheduleDays = (
     }
   }
 
+  // Hoisted out of the day loop: a corrupt `workStart` (possible because an
+  // imported/synced `schedule` config is never per-field defaulted or healed --
+  // see createBlockerBlocksForWorkStartEnd) would otherwise throw "Invalid clock
+  // string" here and take the whole Schedule panel down (#5358). Skipping it
+  // just means the day starts at `now`, as when no work start/end is set.
+  // Not a devError: createSortedBlockerBlocks already reports the same cfg.
+  const isWorkStartTimeUsable =
+    !!workStartEndCfg && isValidSplitTime(workStartEndCfg.startTime);
+
   const v: ScheduleDay[] = dayDates.map((dayDate, i) => {
     const nextDayStartDate = dateStrToUtcDate(dayDate);
     nextDayStartDate.setHours(24, 0, 0, 0);
@@ -86,8 +99,14 @@ export const createScheduleDays = (
     const isInCurrentWeek =
       dayStartTime >= todayStart && dayStartTime < currentWeekEndTime;
 
+    // Only entries pushed past an earlier day's end (untimed repeat
+    // projections split by blockers) wait for the next work day. Work put on
+    // this day (dueDay, planner, repeats due) still lands, and nothing is
+    // pushed into day 0, so today's tasks never vanish on a weekend.
+    const isDayOff = weekendDays.includes(dayStartDate.getDay());
+
     let startTime = i == 0 ? now : dayStartTime;
-    if (workStartEndCfg) {
+    if (workStartEndCfg && isWorkStartTimeUsable) {
       const startTimeToday = getDateTimeFromClockString(
         workStartEndCfg.startTime,
         dateStrToUtcDate(dayDate),
@@ -97,11 +116,14 @@ export const createScheduleDays = (
       }
     }
 
-    const nonScheduledRepeatCfgsDueOnDay = selectTaskRepeatCfgsForExactDay.projector(
+    // Which cfgs are due is a property of the calendar day, not of where the
+    // clock happens to sit. Anchoring this on startTime (which is `now` for
+    // i === 0) only agrees with dayDate while day 0 contains now -- an
+    // invariant month view breaks, since its day 0 is the first grid cell and
+    // usually lands in the previous month.
+    const nonScheduledRepeatCfgsDueOnDay = getTaskRepeatCfgsForExactDayCached(
       unScheduledTaskRepeatCfgs,
-      {
-        dayDate: startTime,
-      },
+      dayStartTime,
     );
 
     const blockerBlocksForDay = blockerBlocksDayMap[dayDate] || [];
@@ -154,13 +176,29 @@ export const createScheduleDays = (
       (task) => !isDayAssignedTask(task),
     );
 
+    // Suppress an untimed repeat projection on a day that already has a concrete
+    // instance of the same cfg — otherwise the schedule shows the real task AND
+    // its projection (#7853). This is the untimed counterpart of the guard in
+    // create-sorted-blocker-blocks.ts for timed projections; the projection is a
+    // placeholder for "an instance will exist", so it is redundant once one does.
+    const concreteRepeatCfgIdsForDay = new Set(
+      flowTasksForDay.map((task) => task.repeatCfgId).filter((id): id is string => !!id),
+    );
+    const repeatCfgsToProjectForDay = concreteRepeatCfgIdsForDay.size
+      ? nonScheduledRepeatCfgsDueOnDay.filter(
+          (cfg) => !concreteRepeatCfgIdsForDay.has(cfg.id),
+        )
+      : nonScheduledRepeatCfgsDueOnDay;
+
+    const entriesCarriedPastDayOff = isDayOff ? viewEntriesPushedToNextDay : [];
+
     viewEntries = createViewEntriesForDay(
       dayDate,
       startTime,
-      nonScheduledRepeatCfgsDueOnDay,
+      repeatCfgsToProjectForDay,
       within,
       blockerBlocksForDay,
-      viewEntriesPushedToNextDay,
+      isDayOff ? [] : viewEntriesPushedToNextDay,
     );
     beyondBudgetTasks = dayAssignedBeyondBudgetTasks;
     // For the current week (days within 7 days from today), include all tasks including unscheduled ones
@@ -178,7 +216,7 @@ export const createScheduleDays = (
     ]);
 
     const viewEntriesToRenderForDay: SVE[] = [];
-    viewEntriesPushedToNextDay = [];
+    viewEntriesPushedToNextDay = [...entriesCarriedPastDayOff];
     viewEntries.forEach((entry) => {
       const taskId = getEntryTaskId(entry);
       if (taskId && overBudgetTaskIds.has(taskId)) {
@@ -241,8 +279,15 @@ export const createScheduleDays = (
         ) {
           viewEntriesPushedToNextDay.push(entry);
         } else {
-          Log.log('entry Start:', new Date(entry.start), { entry });
-          Log.err('Entry start time after next day start', entry);
+          // `entry.data` carries content for most SVE variants (a TaskCopy, a
+          // TaskRepeatCfg, a calendar event) — log ids and the timing fields
+          // this branch is actually about, never the entry itself.
+          Log.err('Entry start time after next day start', {
+            entryId: entry.id,
+            entryType: entry.type,
+            start: entry.start,
+            duration: entry.duration,
+          });
         }
       } else {
         viewEntriesToRenderForDay.push(normalizeDayAssignedEntry(entry));
@@ -374,7 +419,7 @@ const uniqueTasksById = <T extends ScheduleFlowTask>(tasks: T[]): T[] => {
   });
 };
 
-const getBudgetLeftForDay = (
+export const getBudgetLeftForDay = (
   blockerBlocksForDay: BlockedBlock[],
   nowIfToday?: number,
 ): number => {

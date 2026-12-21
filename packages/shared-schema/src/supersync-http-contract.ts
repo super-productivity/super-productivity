@@ -1,37 +1,35 @@
 import { z } from 'zod';
+import {
+  SUPER_SYNC_CLIENT_ID_REGEX,
+  SUPER_SYNC_MAX_CLIENT_ID_LENGTH,
+  SUPER_SYNC_MAX_OPS_PER_UPLOAD,
+  SUPER_SYNC_MAX_ENTITY_IDS_PER_OP,
+  SUPER_SYNC_OP_TYPES,
+  SUPER_SYNC_IMPORT_REASONS,
+  SUPER_SYNC_SNAPSHOT_REASONS,
+  SUPER_SYNC_SNAPSHOT_OP_TYPES,
+  SUPER_SYNC_ERROR_CODES,
+} from './supersync-http-constants';
 
-export const SUPER_SYNC_CLIENT_ID_REGEX = /^[a-zA-Z0-9_-]+$/;
-export const SUPER_SYNC_MAX_CLIENT_ID_LENGTH = 255;
-export const SUPER_SYNC_MAX_OPS_PER_UPLOAD = 100;
-export const SUPER_SYNC_MAX_ENTITY_IDS_PER_OP = 1000;
+// Re-exported so this module stays the complete contract for server and tests.
+export {
+  SUPER_SYNC_CLIENT_ID_REGEX,
+  SUPER_SYNC_MAX_CLIENT_ID_LENGTH,
+  SUPER_SYNC_MAX_OPS_PER_UPLOAD,
+  SUPER_SYNC_MAX_ENTITY_IDS_PER_OP,
+  SUPER_SYNC_OP_TYPES,
+  SUPER_SYNC_IMPORT_REASONS,
+  SUPER_SYNC_SNAPSHOT_REASONS,
+  SUPER_SYNC_SNAPSHOT_OP_TYPES,
+  SUPER_SYNC_ERROR_CODES,
+} from './supersync-http-constants';
+export type { SuperSyncErrorCode } from './supersync-http-constants';
 
-export const SUPER_SYNC_OP_TYPES = [
-  'CRT',
-  'UPD',
-  'DEL',
-  'MOV',
-  'BATCH',
-  'SYNC_IMPORT',
-  'BACKUP_IMPORT',
-  'REPAIR',
-] as const;
-
-export const SUPER_SYNC_IMPORT_REASONS = [
-  'PASSWORD_CHANGED',
-  'FILE_IMPORT',
-  'BACKUP_RESTORE',
-  'FORCE_UPLOAD',
-  'SERVER_MIGRATION',
-  'REPAIR',
-] as const;
-
-export const SUPER_SYNC_SNAPSHOT_REASONS = ['initial', 'recovery', 'migration'] as const;
-
-export const SUPER_SYNC_SNAPSHOT_OP_TYPES = [
-  'SYNC_IMPORT',
-  'BACKUP_IMPORT',
-  'REPAIR',
-] as const;
+// Upload-only fields must be loose enough to reach per-operation validation,
+// but still bounded so one invalid item cannot amplify logs/responses or make
+// semantic validation walk an arbitrarily large identifier collection.
+const SUPER_SYNC_MAX_INVALID_FIELD_TRANSPORT_LENGTH = 4096;
+const SUPER_SYNC_MAX_INVALID_ENTITY_IDS_TRANSPORT = SUPER_SYNC_MAX_ENTITY_IDS_PER_OP * 2;
 
 /**
  * Constrains client-generated dedup keys to URL-safe chars so they can be
@@ -69,40 +67,97 @@ export const SuperSyncOperationSchema = z.object({
   payload: z.unknown(),
   vectorClock: SuperSyncVectorClockSchema,
   timestamp: z.number(),
-  schemaVersion: z.number(),
+  schemaVersion: z.number().int().min(1).max(100),
+  /** Optional (absent on old clients) — readers must sniff the payload type
+   * instead of relying on it (android `SuperSyncBackgroundProvider` does). */
   isPayloadEncrypted: z.boolean().optional(),
   syncImportReason: z.enum(SUPER_SYNC_IMPORT_REASONS).optional(),
+  /** Server cursor proven to be included in a causally accepted REPAIR snapshot. */
+  repairBaseServerSeq: z.number().int().min(0).optional(),
+});
+
+// Upload requests are envelopes for independently validated operations. Keep
+// structural types and fields that ValidationService does not handle strict,
+// but defer semantic operation validation to the server so one malformed op
+// cannot reject and stall every valid sibling in the batch. Download/response
+// schemas stay structurally strict but keep their VOCABULARY fields loose —
+// see SuperSyncOperationResponseSchema.
+const SuperSyncUploadOperationSchema = SuperSyncOperationSchema.extend({
+  id: z.string().max(SUPER_SYNC_MAX_INVALID_FIELD_TRANSPORT_LENGTH),
+  clientId: z.string().max(SUPER_SYNC_MAX_INVALID_FIELD_TRANSPORT_LENGTH),
+  opType: z.string().max(SUPER_SYNC_MAX_INVALID_FIELD_TRANSPORT_LENGTH),
+  entityType: z.string().max(SUPER_SYNC_MAX_INVALID_FIELD_TRANSPORT_LENGTH),
+  entityId: z.string().max(SUPER_SYNC_MAX_INVALID_FIELD_TRANSPORT_LENGTH).optional(),
+  entityIds: z
+    .array(z.string().max(SUPER_SYNC_MAX_INVALID_FIELD_TRANSPORT_LENGTH))
+    .max(SUPER_SYNC_MAX_INVALID_ENTITY_IDS_TRANSPORT)
+    .optional(),
+  vectorClock: z.record(z.string(), z.unknown()),
+  schemaVersion: z.number(),
 });
 
 export const SuperSyncUploadOpsRequestSchema = z.object({
-  ops: z.array(SuperSyncOperationSchema).min(1).max(SUPER_SYNC_MAX_OPS_PER_UPLOAD),
+  ops: z.array(SuperSyncUploadOperationSchema).min(1).max(SUPER_SYNC_MAX_OPS_PER_UPLOAD),
   clientId: SuperSyncClientIdSchema,
   lastKnownServerSeq: z.number().optional(),
   requestId: SuperSyncRequestIdSchema.optional(),
-  isCleanSlate: z.boolean().optional(),
 });
 
 export const SuperSyncDownloadOpsQuerySchema = z.object({
   sinceSeq: z.coerce.number().int().min(0),
   limit: z.coerce.number().int().min(1).max(1000).optional(),
   excludeClient: SuperSyncClientIdSchema.optional(),
+  /**
+   * Bare semver of the calling app (`18.22.0`), recorded per device for the
+   * server's checkpoint gate (#9962). A query parameter rather than a header
+   * so browser clients need no new CORS allowance from older servers, which
+   * strip it as an unknown key. Loosely typed on purpose: the server drops a
+   * malformed value instead of failing the download.
+   */
+  appVersion: z.string().optional(),
 });
 
-export const SuperSyncUploadSnapshotRequestSchema = z.object({
-  state: z.unknown(),
-  clientId: SuperSyncClientIdSchema,
-  reason: z.enum(SUPER_SYNC_SNAPSHOT_REASONS),
-  vectorClock: SuperSyncVectorClockSchema,
-  schemaVersion: z.number().optional(),
-  isPayloadEncrypted: z.boolean().optional(),
-  syncImportReason: z.enum(SUPER_SYNC_IMPORT_REASONS).optional(),
-  opId: z.string().uuid().optional(),
-  isCleanSlate: z.boolean().optional(),
-  snapshotOpType: z.enum(SUPER_SYNC_SNAPSHOT_OP_TYPES).optional(),
-  requestId: SuperSyncRequestIdSchema.optional(),
-});
+export const SuperSyncUploadSnapshotRequestSchema = z
+  .object({
+    state: z.unknown(),
+    clientId: SuperSyncClientIdSchema,
+    reason: z.enum(SUPER_SYNC_SNAPSHOT_REASONS),
+    vectorClock: SuperSyncVectorClockSchema,
+    schemaVersion: z.number().int().min(1).max(100).optional(),
+    isPayloadEncrypted: z.boolean().optional(),
+    syncImportReason: z.enum(SUPER_SYNC_IMPORT_REASONS).optional(),
+    opId: z.string().uuid().optional(),
+    isCleanSlate: z.boolean().optional(),
+    snapshotOpType: z.enum(SUPER_SYNC_SNAPSHOT_OP_TYPES).optional(),
+    repairBaseServerSeq: z.number().int().min(0).optional(),
+    requestId: SuperSyncRequestIdSchema.optional(),
+  })
+  .superRefine((request, context) => {
+    if (request.isCleanSlate && !request.opId) {
+      context.addIssue({
+        code: 'custom',
+        path: ['opId'],
+        message: 'opId is required for clean-slate snapshot idempotency',
+      });
+    }
+  });
 
-export const SuperSyncOperationResponseSchema = SuperSyncOperationSchema.passthrough();
+/**
+ * Vocabulary fields (`opType`, `syncImportReason`, restore-point `type`) are
+ * loose strings on the RESPONSE side, mirroring `errorCode`: a client must
+ * never reject a whole download page because a newer server relayed a value
+ * this client does not know yet. One unknown op would otherwise wedge every
+ * not-yet-updated device with a generic parse error, before the schema-version
+ * "update your app" path could run (#8764). Unknown values are handled per op
+ * after parsing (the receiver blocks at that op and keeps its cursor); the
+ * strict enums stay on the REQUEST side, where the server validates per op.
+ */
+const SUPER_SYNC_MAX_VOCABULARY_TRANSPORT_LENGTH = 255;
+
+export const SuperSyncOperationResponseSchema = SuperSyncOperationSchema.extend({
+  opType: z.string().min(1).max(SUPER_SYNC_MAX_VOCABULARY_TRANSPORT_LENGTH),
+  syncImportReason: z.string().max(SUPER_SYNC_MAX_VOCABULARY_TRANSPORT_LENGTH).optional(),
+}).passthrough();
 
 export const SuperSyncServerOperationSchema = z
   .object({
@@ -129,6 +184,7 @@ export const SuperSyncUploadOpsResponseSchema = z
     newOps: z.array(SuperSyncServerOperationSchema).optional(),
     latestSeq: z.number(),
     hasMorePiggyback: z.boolean().optional(),
+    deduplicated: z.boolean().optional(),
   })
   .passthrough();
 
@@ -138,9 +194,15 @@ export const SuperSyncDownloadOpsResponseSchema = z
     hasMore: z.boolean(),
     latestSeq: z.number(),
     gapDetected: z.boolean().optional(),
-    latestSnapshotSeq: z.number().optional(),
     snapshotVectorClock: SuperSyncVectorClockSchema.optional(),
     serverTime: z.number().optional(),
+    // Capability flags are plain booleans: a `literal(true)` would turn a
+    // server that ever reports `false` into a page-wide parse failure.
+    capabilities: z
+      .object({
+        causalRepairSnapshots: z.boolean().optional(),
+      })
+      .optional(),
   })
   .passthrough();
 
@@ -157,6 +219,7 @@ export const SuperSyncSnapshotUploadResponseSchema = z
     accepted: z.boolean(),
     serverSeq: z.number().optional(),
     error: z.string().optional(),
+    errorCode: z.string().optional(),
   })
   .passthrough();
 
@@ -170,11 +233,41 @@ export const SuperSyncStatusResponseSchema = z
   })
   .passthrough();
 
+export const SuperSyncDeviceSchema = z
+  .object({
+    clientId: SuperSyncClientIdSchema,
+    /** Unix ms of the device's last sync activity (upload or download). */
+    lastSeenAt: z.number(),
+  })
+  .passthrough();
+
+export const SuperSyncDevicesResponseSchema = z
+  .object({
+    devices: z.array(SuperSyncDeviceSchema),
+  })
+  .passthrough();
+
+/**
+ * Response of `POST /api/replace-token`: a fresh JWT for the calling client.
+ * Issuing it bumps the account's `tokenVersion`, signing out every other device.
+ */
+// Only `token` is validated: it is the only field the client consumes, and
+// requiring more would turn a benign server-side response change into a
+// hard sign-out failure.
+export const SuperSyncReplaceTokenResponseSchema = z
+  .object({
+    token: z.string().min(1),
+  })
+  .passthrough();
+
 export const SuperSyncRestorePointSchema = z
   .object({
     serverSeq: z.number(),
     timestamp: z.number(),
-    type: z.enum(SUPER_SYNC_SNAPSHOT_OP_TYPES),
+    // Loose on purpose (see SuperSyncOperationResponseSchema); the client
+    // keeps unknown types — the dialog renders them generically and restore
+    // works by serverSeq.
+    type: z.string().max(SUPER_SYNC_MAX_VOCABULARY_TRANSPORT_LENGTH),
     clientId: z.string(),
     description: z.string().optional(),
   })
@@ -191,6 +284,54 @@ export const SuperSyncRestoreSnapshotResponseSchema = SuperSyncSnapshotResponseS
 export const SuperSyncDeleteAllDataResponseSchema = z
   .object({
     success: z.boolean(),
+  })
+  .passthrough();
+
+/**
+ * Agent task capture (`/api/capture/*`). Only fields the app consumes are
+ * required; the rest pass through (see SuperSyncReplaceTokenResponseSchema).
+ * `status` stays a loose string so a newer server status reads as "nothing
+ * to do" instead of a validation failure.
+ */
+export const SuperSyncCaptureItemSchema = z
+  .object({
+    itemId: z.string().min(1),
+    taskId: z.string().min(1),
+    ciphertext: z.string().min(1),
+    createdAt: z.number(),
+  })
+  .passthrough();
+
+export const SuperSyncCaptureClaimResponseSchema = z
+  .object({
+    status: z.string(),
+    items: z.array(SuperSyncCaptureItemSchema).optional(),
+  })
+  .passthrough();
+
+export const SuperSyncCaptureGrantSchema = z
+  .object({
+    id: z.string().min(1),
+    clientName: z.string(),
+    createdAt: z.number(),
+    lastUsedAt: z.number().nullable(),
+    expiresAt: z.number(),
+    pendingCount: z.number(),
+  })
+  .passthrough();
+
+export const SuperSyncCaptureGrantsResponseSchema = z
+  .object({
+    grants: z.array(SuperSyncCaptureGrantSchema),
+    // Optional: older servers do not send it.
+    otherPendingCount: z.number().optional(),
+  })
+  .passthrough();
+
+export const SuperSyncCaptureTokenResponseSchema = z
+  .object({
+    token: z.string().min(1),
+    grant: SuperSyncCaptureGrantSchema,
   })
   .passthrough();
 
@@ -216,6 +357,11 @@ export type SuperSyncSnapshotUploadResponse = z.infer<
   typeof SuperSyncSnapshotUploadResponseSchema
 >;
 export type SuperSyncStatusResponse = z.infer<typeof SuperSyncStatusResponseSchema>;
+export type SuperSyncDevice = z.infer<typeof SuperSyncDeviceSchema>;
+export type SuperSyncDevicesResponse = z.infer<typeof SuperSyncDevicesResponseSchema>;
+export type SuperSyncReplaceTokenResponse = z.infer<
+  typeof SuperSyncReplaceTokenResponseSchema
+>;
 export type SuperSyncRestorePoint = z.infer<typeof SuperSyncRestorePointSchema>;
 export type SuperSyncRestorePointsResponse = z.infer<
   typeof SuperSyncRestorePointsResponseSchema
@@ -225,4 +371,25 @@ export type SuperSyncRestoreSnapshotResponse = z.infer<
 >;
 export type SuperSyncDeleteAllDataResponse = z.infer<
   typeof SuperSyncDeleteAllDataResponseSchema
+>;
+export type SuperSyncCaptureItem = z.infer<typeof SuperSyncCaptureItemSchema>;
+export type SuperSyncCaptureClaimResponse = z.infer<
+  typeof SuperSyncCaptureClaimResponseSchema
+>;
+export type SuperSyncCaptureGrant = z.infer<typeof SuperSyncCaptureGrantSchema>;
+export type SuperSyncCaptureGrantsResponse = z.infer<
+  typeof SuperSyncCaptureGrantsResponseSchema
+>;
+export type SuperSyncCaptureTokenResponse = z.infer<
+  typeof SuperSyncCaptureTokenResponseSchema
+>;
+
+export const SuperSyncCaptureConnectCodeResponseSchema = z
+  .object({
+    code: z.string().regex(/^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/),
+    expiresAt: z.number().int().positive(),
+  })
+  .loose();
+export type SuperSyncCaptureConnectCodeResponse = z.infer<
+  typeof SuperSyncCaptureConnectCodeResponseSchema
 >;

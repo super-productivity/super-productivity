@@ -1,38 +1,17 @@
 import { JiraIssue, JiraIssueReduced } from './providers/jira/jira-issue.model';
 import { JiraCfg } from './providers/jira/jira.model';
-import { GitlabCfg } from './providers/gitlab/gitlab.model';
-import { GitlabIssue } from './providers/gitlab/gitlab-issue.model';
-import { CaldavIssue, CaldavIssueReduced } from './providers/caldav/caldav-issue.model';
-import { CaldavCfg } from './providers/caldav/caldav.model';
-import { OpenProjectCfg } from './providers/open-project/open-project.model';
-import {
-  OpenProjectWorkPackage,
-  OpenProjectWorkPackageReduced,
-} from './providers/open-project/open-project-issue.model';
-import { GiteaCfg } from './providers/gitea/gitea.model';
-import { GiteaIssue } from './providers/gitea/gitea-issue.model';
-import { RedmineCfg } from './providers/redmine/redmine.model';
-import { RedmineIssue } from './providers/redmine/redmine-issue.model';
-import { TrelloCfg } from './providers/trello/trello.model';
-import { TrelloIssue, TrelloIssueReduced } from './providers/trello/trello-issue.model';
-import { LinearCfg } from './providers/linear/linear.model';
-import { LinearIssue, LinearIssueReduced } from './providers/linear/linear-issue.model';
+// CalDAV, GitLab, OpenProject and Redmine are now plugins — no built-in Cfg/Issue types needed
+// Trello is now a plugin — no built-in Cfg/Issue types needed
 import { EntityState } from '@ngrx/entity';
 import {
   CalendarProviderCfg,
   ICalIssue,
   ICalIssueReduced,
 } from './providers/calendar/calendar.model';
-import { AzureDevOpsCfg } from './providers/azure-devops/azure-devops.model';
-import {
-  AzureDevOpsIssue,
-  AzureDevOpsIssueReduced,
-} from './providers/azure-devops/azure-devops-issue/azure-devops-issue.model';
-import { NextcloudDeckCfg } from './providers/nextcloud-deck/nextcloud-deck.model';
-import {
-  NextcloudDeckIssue,
-  NextcloudDeckIssueReduced,
-} from './providers/nextcloud-deck/nextcloud-deck-issue.model';
+// Azure DevOps is now a plugin — no built-in Cfg/Issue types needed
+// Nextcloud Deck is now a plugin — no built-in Cfg/Issue types needed
+import { PlainspaceCfg } from './providers/plainspace/plainspace.model';
+import { PlainspaceIssue } from './providers/plainspace/plainspace-issue.model';
 import {
   PluginIssue,
   PluginSearchResult,
@@ -42,22 +21,26 @@ export interface BaseIssueProviderCfg {
   isEnabled: boolean;
 }
 
-// Built-in issue provider keys (strict union for type safety)
-export type BuiltInIssueProviderKey =
-  | 'JIRA'
-  | 'GITLAB'
-  | 'CALDAV'
-  | 'ICAL'
-  | 'OPEN_PROJECT'
-  | 'GITEA'
-  | 'TRELLO'
-  | 'REDMINE'
-  | 'LINEAR'
-  | 'AZURE_DEVOPS'
-  | 'NEXTCLOUD_DECK';
+// Built-in issue provider keys (strict union for type safety).
+// NOTE: adding a key here is forward-compatible for OLDER clients only because
+// `isForwardCompatibleProviderKeyError` (op-log/validation/validation-fn.ts) tolerates
+// unknown provider-key values during sync validation. Without that, an older build's
+// typia validator would treat a synced task/provider using the new key as corruption.
+export type BuiltInIssueProviderKey = 'JIRA' | 'ICAL' | 'PLAINSPACE';
 
 // Keys migrated from built-in to plugin — still valid as IssueProviderKey
-export type MigratedIssueProviderKey = 'GITHUB' | 'CLICKUP';
+export type MigratedIssueProviderKey =
+  | 'GITHUB'
+  | 'CLICKUP'
+  | 'GITEA'
+  | 'LINEAR'
+  | 'TRELLO'
+  | 'AZURE_DEVOPS'
+  | 'REDMINE'
+  | 'NEXTCLOUD_DECK'
+  | 'GITLAB'
+  | 'OPEN_PROJECT'
+  | 'CALDAV';
 
 // Plugin issue provider keys use a 'plugin:' prefix to avoid collision
 export type PluginIssueProviderKey = `plugin:${string}`;
@@ -76,39 +59,29 @@ export const isPluginIssueProvider = (
 
 const BUILT_IN_KEYS: ReadonlySet<string> = new Set<BuiltInIssueProviderKey>([
   'JIRA',
-  'GITLAB',
-  'CALDAV',
   'ICAL',
-  'OPEN_PROJECT',
-  'GITEA',
-  'TRELLO',
-  'REDMINE',
-  'LINEAR',
-  'AZURE_DEVOPS',
-  'NEXTCLOUD_DECK',
+  'PLAINSPACE',
 ]);
 
 const MIGRATED_KEYS: ReadonlySet<string> = new Set<MigratedIssueProviderKey>([
   'GITHUB',
   'CLICKUP',
+  'GITEA',
+  'LINEAR',
+  'TRELLO',
+  'AZURE_DEVOPS',
+  'REDMINE',
+  'NEXTCLOUD_DECK',
+  'GITLAB',
+  'OPEN_PROJECT',
+  'CALDAV',
 ]);
 
 export const isValidIssueProviderKey = (key: string): key is IssueProviderKey => {
   return BUILT_IN_KEYS.has(key) || MIGRATED_KEYS.has(key) || key.startsWith('plugin:');
 };
 
-export type IssueIntegrationCfg =
-  | JiraCfg
-  | GitlabCfg
-  | CaldavCfg
-  | CalendarProviderCfg
-  | OpenProjectCfg
-  | GiteaCfg
-  | TrelloCfg
-  | RedmineCfg
-  | LinearCfg
-  | AzureDevOpsCfg
-  | NextcloudDeckCfg;
+export type IssueIntegrationCfg = JiraCfg | CalendarProviderCfg | PlainspaceCfg;
 
 export enum IssueLocalState {
   OPEN = 'OPEN',
@@ -119,74 +92,30 @@ export enum IssueLocalState {
 export interface IssueIntegrationCfgs {
   // should be the same as key IssueProviderKey
   JIRA?: JiraCfg;
-  GITLAB?: GitlabCfg;
-  CALDAV?: CaldavCfg;
   CALENDAR?: CalendarProviderCfg;
-  OPEN_PROJECT?: OpenProjectCfg;
-  TRELLO?: TrelloCfg;
-  GITEA?: GiteaCfg;
-  REDMINE?: RedmineCfg;
-  LINEAR?: LinearCfg;
-  AZURE_DEVOPS?: AzureDevOpsCfg;
-  NEXTCLOUD_DECK?: NextcloudDeckCfg;
+  PLAINSPACE?: PlainspaceCfg;
 }
 
-export type IssueData =
-  | JiraIssue
-  | GitlabIssue
-  | CaldavIssue
-  | ICalIssue
-  | OpenProjectWorkPackage
-  | GiteaIssue
-  | RedmineIssue
-  | TrelloIssue
-  | LinearIssue
-  | AzureDevOpsIssue
-  | NextcloudDeckIssue
-  | PluginIssue;
+export type IssueData = JiraIssue | ICalIssue | PlainspaceIssue | PluginIssue;
 
 export type IssueDataReduced =
   | JiraIssueReduced
-  | GitlabIssue
-  | OpenProjectWorkPackageReduced
-  | CaldavIssueReduced
   | ICalIssueReduced
-  | GiteaIssue
-  | RedmineIssue
-  | TrelloIssueReduced
-  | LinearIssueReduced
-  | AzureDevOpsIssueReduced
-  | NextcloudDeckIssueReduced
+  | PlainspaceIssue
   | PluginSearchResult;
 
 export type IssueDataReducedMap = {
   [K in IssueProviderKey]: K extends 'JIRA'
     ? JiraIssueReduced
-    : K extends 'GITLAB'
-      ? GitlabIssue
-      : K extends 'CALDAV'
-        ? CaldavIssueReduced
-        : K extends 'ICAL'
-          ? ICalIssueReduced
-          : K extends 'OPEN_PROJECT'
-            ? OpenProjectWorkPackageReduced
-            : K extends 'GITEA'
-              ? GiteaIssue
-              : K extends 'TRELLO'
-                ? TrelloIssueReduced
-                : K extends 'REDMINE'
-                  ? RedmineIssue
-                  : K extends 'LINEAR'
-                    ? LinearIssueReduced
-                    : K extends 'AZURE_DEVOPS'
-                      ? AzureDevOpsIssueReduced
-                      : K extends 'NEXTCLOUD_DECK'
-                        ? NextcloudDeckIssueReduced
-                        : K extends MigratedIssueProviderKey
-                          ? PluginSearchResult
-                          : K extends PluginIssueProviderKey
-                            ? PluginSearchResult
-                            : never;
+    : K extends 'ICAL'
+      ? ICalIssueReduced
+      : K extends 'PLAINSPACE'
+        ? PlainspaceIssue
+        : K extends MigratedIssueProviderKey
+          ? PluginSearchResult
+          : K extends PluginIssueProviderKey
+            ? PluginSearchResult
+            : never;
 };
 
 // TODO: add issue model to the IssueDataReducedMap
@@ -242,44 +171,66 @@ export interface IssueProviderGithub extends IssueProviderBase {
   pluginConfig: Record<string, unknown>;
 }
 
-export interface IssueProviderGitlab extends IssueProviderBase, GitlabCfg {
+export interface IssueProviderGitlab extends IssueProviderBase {
   issueProviderKey: 'GITLAB';
+  pluginId: string;
+  pluginConfig: Record<string, unknown>;
 }
 
-export interface IssueProviderCaldav extends IssueProviderBase, CaldavCfg {
+export interface IssueProviderCaldav extends IssueProviderBase {
   issueProviderKey: 'CALDAV';
+  pluginId: string;
+  pluginConfig: Record<string, unknown>;
 }
 
-export interface IssueProviderOpenProject extends IssueProviderBase, OpenProjectCfg {
+export interface IssueProviderOpenProject extends IssueProviderBase {
   issueProviderKey: 'OPEN_PROJECT';
+  pluginId: string;
+  pluginConfig: Record<string, unknown>;
 }
 
-export interface IssueProviderGitea extends IssueProviderBase, GiteaCfg {
+export interface IssueProviderGitea extends IssueProviderBase {
   issueProviderKey: 'GITEA';
+  pluginId: string;
+  pluginConfig: Record<string, unknown>;
 }
 
-export interface IssueProviderRedmine extends IssueProviderBase, RedmineCfg {
+export interface IssueProviderRedmine extends IssueProviderBase {
   issueProviderKey: 'REDMINE';
+  pluginId: string;
+  pluginConfig: Record<string, unknown>;
 }
 
 export interface IssueProviderCalendar extends IssueProviderBase, CalendarProviderCfg {
   issueProviderKey: 'ICAL';
 }
 
-export interface IssueProviderTrello extends IssueProviderBase, TrelloCfg {
+export interface IssueProviderTrello extends IssueProviderBase {
   issueProviderKey: 'TRELLO';
+  pluginId: string;
+  pluginConfig: Record<string, unknown>;
 }
 
-export interface IssueProviderLinear extends IssueProviderBase, LinearCfg {
+export interface IssueProviderLinear extends IssueProviderBase {
   issueProviderKey: 'LINEAR';
+  pluginId: string;
+  pluginConfig: Record<string, unknown>;
 }
 
-export interface IssueProviderAzureDevOps extends IssueProviderBase, AzureDevOpsCfg {
+export interface IssueProviderAzureDevOps extends IssueProviderBase {
   issueProviderKey: 'AZURE_DEVOPS';
+  pluginId: string;
+  pluginConfig: Record<string, unknown>;
 }
 
-export interface IssueProviderNextcloudDeck extends IssueProviderBase, NextcloudDeckCfg {
+export interface IssueProviderNextcloudDeck extends IssueProviderBase {
   issueProviderKey: 'NEXTCLOUD_DECK';
+  pluginId: string;
+  pluginConfig: Record<string, unknown>;
+}
+
+export interface IssueProviderPlainspace extends IssueProviderBase, PlainspaceCfg {
+  issueProviderKey: 'PLAINSPACE';
 }
 
 export interface IssueProviderPluginType extends IssueProviderBase {
@@ -301,6 +252,7 @@ export type IssueProvider =
   | IssueProviderLinear
   | IssueProviderAzureDevOps
   | IssueProviderNextcloudDeck
+  | IssueProviderPlainspace
   | IssueProviderPluginType;
 
 export type IssueProviderTypeMap<T extends IssueProviderKey> = T extends 'JIRA'
@@ -327,8 +279,10 @@ export type IssueProviderTypeMap<T extends IssueProviderKey> = T extends 'JIRA'
                       ? IssueProviderAzureDevOps
                       : T extends 'NEXTCLOUD_DECK'
                         ? IssueProviderNextcloudDeck
-                        : T extends PluginIssueProviderKey
-                          ? IssueProviderPluginType
-                          : T extends MigratedIssueProviderKey
+                        : T extends 'PLAINSPACE'
+                          ? IssueProviderPlainspace
+                          : T extends PluginIssueProviderKey
                             ? IssueProviderPluginType
-                            : never;
+                            : T extends MigratedIssueProviderKey
+                              ? IssueProviderPluginType
+                              : never;

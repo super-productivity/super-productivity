@@ -1,5 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { SnackService } from '../../core/snack/snack.service';
+import { BackupRepairFailedError } from '../../op-log/core/errors/sync-errors';
 import { SyncProviderId } from '../../op-log/sync-providers/provider.const';
 import { SuperSyncProvider } from '@sp/sync-providers/super-sync';
 import {
@@ -10,6 +11,8 @@ import { AppDataComplete } from '../../op-log/model/model-config';
 import { T } from '../../t.const';
 import { SyncProviderManager } from '../../op-log/sync-providers/provider-manager.service';
 import { BackupService } from '../../op-log/backup/backup.service';
+import { LocalDraftService } from '../../core/draft/local-draft.service';
+import { SyncLog } from '../../core/log';
 
 /**
  * Service for restoring state from Super Sync server history.
@@ -20,18 +23,7 @@ export class SuperSyncRestoreService {
   private _snackService = inject(SnackService);
   private _providerManager = inject(SyncProviderManager);
   private _backupService = inject(BackupService);
-
-  /**
-   * Check if Super Sync restore is available.
-   * Returns true if Super Sync is the active provider and is ready.
-   */
-  async isAvailable(): Promise<boolean> {
-    const provider = this._getProvider();
-    if (!provider) {
-      return false;
-    }
-    return provider.isReady();
-  }
+  private _localDraftService = inject(LocalDraftService);
 
   /**
    * Get available restore points from the server.
@@ -66,6 +58,10 @@ export class SuperSyncRestoreService {
           true, // isForceConflict - gates page reload (isSkipReload=true overrides)
         );
 
+        // The notes were just replaced wholesale, so every draft's
+        // baseContent refers to content that no longer exists.
+        this._localDraftService.deleteAllDrafts();
+
         this._snackService.open({
           type: 'SUCCESS',
           msg: T.F.SYNC.S.RESTORE_SUCCESS,
@@ -81,7 +77,7 @@ export class SuperSyncRestoreService {
 
         if (isNetworkError && retryCount < MAX_RETRIES) {
           retryCount++;
-          console.warn(
+          SyncLog.warn(
             `Restore failed due to network error, retrying (${retryCount}/${MAX_RETRIES}):`,
             error,
           );
@@ -90,10 +86,19 @@ export class SuperSyncRestoreService {
           continue;
         }
 
-        console.error('Failed to restore from point:', error);
+        SyncLog.err('Failed to restore from point:', error);
+        // The server can't replay end-to-end-encrypted ops to reconstruct an
+        // earlier state, so it rejects the restore with a reason mentioning
+        // encryption (surfaced in the thrown error message). Show an actionable
+        // explanation instead of the generic "Failed to restore data". (#8107)
+        const isEncryptionBlocked = errorMsg.includes('encrypt');
         this._snackService.open({
           type: 'ERROR',
-          msg: T.F.SYNC.S.RESTORE_ERROR,
+          msg: isEncryptionBlocked
+            ? T.F.SYNC.S.RESTORE_ENCRYPTED
+            : error instanceof BackupRepairFailedError
+              ? T.FILE_IMEX.S_ERR_IMPORT_UNREPAIRABLE
+              : T.F.SYNC.S.RESTORE_ERROR,
         });
         throw error;
       }

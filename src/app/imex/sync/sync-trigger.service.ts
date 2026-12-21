@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, InjectionToken } from '@angular/core';
 import { EMPTY, fromEvent, merge, Observable, of, ReplaySubject, timer } from 'rxjs';
 import {
   auditTime,
@@ -21,14 +21,18 @@ import { GlobalConfigService } from '../../features/config/global-config.service
 import { isOnline$ } from '../../util/is-online';
 import {
   SYNC_BEFORE_GOING_TO_SLEEP_THROTTLE_TIME,
-  SYNC_DEFAULT_AUDIT_TIME,
   SYNC_MIN_INTERVAL,
 } from './sync.const';
 import { IdleService } from '../../features/idle/idle.service';
 import { IS_ELECTRON } from '../../app.constants';
 import { GlobalConfigState } from '../../features/config/global-config.model';
-import { IS_ANDROID_WEB_VIEW } from '../../util/is-android-web-view';
-import { androidInterface } from '../../features/android/android-interface';
+import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../util/is-android-web-view';
+import {
+  androidInterface,
+  AndroidInterface,
+} from '../../features/android/android-interface';
+import { iosInterface } from '../../features/ios/ios-interface';
+import { IS_IOS_NATIVE } from '../../util/is-native-platform';
 import { ipcResume$, ipcSuspend$ } from '../../core/ipc-events';
 import { IS_TOUCH_PRIMARY } from '../../util/is-mouse-primary';
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
@@ -41,6 +45,11 @@ const MAX_WAIT_FOR_INITIAL_SYNC = 8000;
 /** 15 minutes in milliseconds - throttle time for user activity sync checks */
 const USER_ACTIVITY_SYNC_THROTTLE_TIME = 15 * 60 * 1000;
 
+/** Android lifecycle events the sync triggers listen to; a token so specs can drive them. */
+export const SYNC_TRIGGER_ANDROID_EVENTS = new InjectionToken<
+  Pick<AndroidInterface, 'onResume$' | 'isInBackground$'>
+>('SYNC_TRIGGER_ANDROID_EVENTS', { providedIn: 'root', factory: () => androidInterface });
+
 @Injectable({
   providedIn: 'root',
 })
@@ -50,6 +59,8 @@ export class SyncTriggerService {
   private readonly _idleService = inject(IdleService);
   private readonly _syncWrapperService = inject(SyncWrapperService);
   private readonly _hydrationState = inject(HydrationStateService);
+  private readonly _isAndroidWebView = inject(IS_ANDROID_WEB_VIEW_TOKEN);
+  private readonly _androidEvents = inject(SYNC_TRIGGER_ANDROID_EVENTS);
 
   constructor() {
     // When sync is disabled, set initialSyncDone immediately so UI shows
@@ -65,8 +76,10 @@ export class SyncTriggerService {
     // dataInitState + config are ready). This handles the cold-start edge
     // case where a resume arrives before the trigger pipeline is wired.
     // The failsafe in `openSyncWindow()` cleans up if no sync follows.
-    if (IS_ANDROID_WEB_VIEW) {
-      androidInterface.onResume$.subscribe(() => this._hydrationState.openSyncWindow());
+    if (this._isAndroidWebView) {
+      this._androidEvents.onResume$.subscribe(() =>
+        this._hydrationState.openSyncWindow(),
+      );
     }
     if (IS_ELECTRON) {
       ipcResume$.subscribe(() => this._hydrationState.openSyncWindow());
@@ -154,11 +167,21 @@ export class SyncTriggerService {
   // Fires when the page becomes hidden (tab switch, app backgrounding, close).
   // Not throttled — a "last chance before close" trigger should always attempt a sync.
   // Electron uses execBeforeCloseService (IPC-level blocking close) instead.
-  private _visibilityHiddenTrigger$: Observable<string | never> = !IS_ELECTRON
-    ? fromEvent(document, 'visibilitychange').pipe(
-        filter(() => document.visibilityState === 'hidden'),
-        mapTo('I_VISIBILITY_HIDDEN'),
-      )
+  // iOS pushes inside its BackgroundTask budget (BackgroundExitSyncService via
+  // main.ts) instead: a request here is deferred and never runs once suspended.
+  private _visibilityHiddenTrigger$: Observable<string | never> =
+    !IS_ELECTRON && !IS_IOS_NATIVE
+      ? fromEvent(document, 'visibilitychange').pipe(
+          filter(() => document.visibilityState === 'hidden'),
+          mapTo('I_VISIBILITY_HIDDEN'),
+        )
+      : EMPTY;
+
+  // iOS had no resume trigger: ops other devices pushed while the app was
+  // suspended only arrived after the 15 min user-activity throttle. Not
+  // onResume$ (didBecomeActive): that also fires after Control Center.
+  private _iosResumeTrigger$: Observable<string | never> = IS_IOS_NATIVE
+    ? iosInterface.onWillEnterForeground$.pipe(throttleTime(10000), mapTo('I_RESUME_APP'))
     : EMPTY;
 
   // OTHER INITIAL SYNC STUFF
@@ -234,25 +257,29 @@ export class SyncTriggerService {
     shareReplay(1),
   );
 
-  getSyncTrigger$(
-    syncInterval: number = SYNC_DEFAULT_AUDIT_TIME,
-    useIntervalTimer = false,
-  ): Observable<unknown> {
-    const _immediateSyncTrigger$: Observable<string> = IS_ANDROID_WEB_VIEW
+  getSyncTrigger$(syncInterval: number, useIntervalTimer: boolean): Observable<unknown> {
+    const android = this._androidEvents;
+    const _immediateSyncTrigger$: Observable<string> = this._isAndroidWebView
       ? // ANDROID ONLY
         merge(
-          // to update in background for widget
-          androidInterface.isInBackground$.pipe(
+          // In background: update for the widget. In foreground, file-based
+          // providers only: pick up other devices' changes while the app stays
+          // open (#10685). startWith: no resume has to arrive first.
+          android.isInBackground$.pipe(
+            startWith(false),
             switchMap((isInBackground) =>
               isInBackground
                 ? timer(syncInterval, syncInterval).pipe(
                     mapTo('I_MOBILE_ONLY_BACKGROUND_TIMER'),
                   )
-                : EMPTY,
+                : useIntervalTimer
+                  ? timer(syncInterval, syncInterval).pipe(mapTo('I_INTERVAL_TIMER'))
+                  : EMPTY,
             ),
           ),
-          androidInterface.onResume$.pipe(throttleTime(10000), mapTo('I_RESUME_APP')),
-          androidInterface.onPause$.pipe(throttleTime(10000), mapTo('I_PAUSE_APP')),
+          android.onResume$.pipe(throttleTime(10000), mapTo('I_RESUME_APP')),
+          // Pause pushes via BackgroundExitSyncService (flushOnPause$) instead: a
+          // request here is deferred by the scheduler's floor and lost on suspension.
           this._isOnlineTrigger$,
         )
       : // EVERYTHING ELSE
@@ -263,6 +290,7 @@ export class SyncTriggerService {
           this._onIdleTrigger$,
           this._onElectronResumeTrigger$,
           this._visibilityHiddenTrigger$,
+          this._iosResumeTrigger$,
           // Periodic interval timer: fires every syncInterval ms to detect external file
           // changes (e.g. Syncthing on Linux) even without user activity.
           // Only for file-based providers — SuperSync uses WebSocket push and doesn't need polling.
@@ -275,6 +303,7 @@ export class SyncTriggerService {
       // once immediately
       _immediateSyncTrigger$.pipe(
         tap((v) => {
+          // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
           SyncLog.log('immediate sync trigger', v);
           // Open BEFORE the downstream debounceTime(100) so the resume → DAY_CHANGE
           // → TODAY_TAG repair cascade (which fires inside that 100ms) sees the
@@ -317,4 +346,33 @@ export class SyncTriggerService {
   isInitialSyncDoneSync(): boolean {
     return this._isInitialSyncDoneSync;
   }
+
+  /**
+   * The initial/after-enable gate as an edge — the exact observable mirror of
+   * {@link isInitialSyncDoneSync}, since `setInitialSyncDone()` is the only
+   * writer of both. For deferred work that must not start before the awaited
+   * initial path has opened the gate, and must be told the moment it does.
+   *
+   * NOT the same thing as the private `_isInitialSyncDone$`, which answers a
+   * different question ("may the UI show data yet?") and short-circuits to true
+   * for SuperSync and when initial sync is disabled.
+   *
+   * Emits on a `setInitialSyncDone()` call: replays the latest value to late
+   * subscribers, and emits nothing at all before the first flip (the gate reads
+   * closed via the getter until then).
+   *
+   * CAVEAT — this does NOT mean "the initial sync completed". The
+   * `MAX_WAIT_FOR_INITIAL_SYNC` (8s) failsafes inside
+   * `afterInitialSyncDoneAndDataLoadedInitially$` and `afterInitialSyncDoneStrict$`
+   * call `setInitialSyncDone(true)` from a `tap`, so a wall-clock timer opens
+   * this gate too — and both are subscribed live across the app, so the timers
+   * really are armed. The honest reading is "the gate is open", not "the initial
+   * sync landed": if the initial path hangs (e.g. the PWA update check, also 8s),
+   * the failsafe can open it first, a deferred background sync drains, and the
+   * later initial `sync()` bounces off `SyncCycleGuard.tryBegin()` and returns
+   * HANDLED_ERROR. Both paths call the same `sync()`, so the practical harm is
+   * low — but do not build a stronger invariant on this than it can carry.
+   */
+  readonly initialSyncGateOpen$: Observable<boolean> =
+    this._isInitialSyncDoneManual$.asObservable();
 }

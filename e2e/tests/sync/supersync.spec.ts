@@ -31,6 +31,10 @@ import {
   expectTaskCount,
 } from '../../utils/supersync-assertions';
 import { waitForAppReady } from '../../utils/waits';
+import {
+  expectArchivedNotLive,
+  getTaskIdByTitle,
+} from '../../utils/audit-archive-helpers';
 
 /**
  * SuperSync E2E Tests
@@ -308,14 +312,14 @@ test.describe('@supersync SuperSync E2E', () => {
    * Actions:
    * 1. Client A creates task, syncs
    * 2. Client B syncs (download)
-   * 3. Client A marks task done (no sync yet)
-   * 4. Client B adds notes to task (no sync yet)
+   * 3. Client A renames the task (no sync yet)
+   * 4. Client B marks the task done (no sync yet)
    * 5. Client A syncs
    * 6. Client B syncs
    *
-   * Expected: Conflict detected or auto-merged, final state consistent
+   * Expected: The disjoint title and completion changes are both preserved
    */
-  test('3.1 Concurrent edits handled gracefully', async ({
+  test('3.1 Concurrent disjoint task edits merge without field loss', async ({
     browser,
     baseURL,
     testRunId,
@@ -343,10 +347,11 @@ test.describe('@supersync SuperSync E2E', () => {
       await waitForTask(clientA.page, taskName);
       await waitForTask(clientB.page, taskName);
 
-      // Client A marks done (creates local op)
-      await markTaskDone(clientA, taskName);
+      // Client A changes the title while Client B changes a disjoint field.
+      const renamedTaskName = `${taskName}-renamed-by-A`;
+      await renameTask(clientA, taskName, renamedTaskName);
 
-      // Client B marks done too (concurrent edit)
+      // Client B has not seen the rename and marks the original task done.
       await markTaskDone(clientB, taskName);
 
       // Client A syncs first
@@ -358,11 +363,11 @@ test.describe('@supersync SuperSync E2E', () => {
       // Client A syncs again to converge
       await clientA.sync.syncAndWait();
 
-      // Verify both clients have consistent state
+      // Verify both independent fields survived conflict resolution on both clients.
       await expectEqualTaskCount([clientA, clientB]);
-
-      // Task should exist on both
-      await expectTaskOnAllClients([clientA, clientB], taskName);
+      await expectTaskOnAllClients([clientA, clientB], renamedTaskName);
+      await expectTaskDone(clientA, renamedTaskName);
+      await expectTaskDone(clientB, renamedTaskName);
     } finally {
       if (clientA) await closeClient(clientA);
       if (clientB) await closeClient(clientB);
@@ -637,6 +642,10 @@ test.describe('@supersync SuperSync E2E', () => {
 
       await markTaskDone(clientA, task2Name);
       console.log(`[Archive Test] Client A marked ${task2Name} as done`);
+      const archiveTaskIds = [
+        await getTaskIdByTitle(clientA, task1Name),
+        await getTaskIdByTitle(clientA, task2Name),
+      ];
 
       // ============ PHASE 2: Sync Tasks to Server ============
       await clientA.sync.syncAndWait();
@@ -689,34 +698,41 @@ test.describe('@supersync SuperSync E2E', () => {
       await clientA.sync.syncAndWait();
       console.log('[Archive Test] Client A synced (downloaded archive)');
 
+      // The worklog lists live tasks too, so it cannot prove the archive op was
+      // applied. Read the archive and the live store directly on both clients.
+      await expectArchivedNotLive(clientB, archiveTaskIds, 'Client B (archiver)');
+      await expectArchivedNotLive(clientA, archiveTaskIds, 'Client A (receiver)');
+
       // ============ PHASE 6: Verify Worklog on Both Clients ============
       // Navigate Client A to worklog
-      await clientA.page.goto('/#/tag/TODAY/worklog');
+      await clientA.page.goto('/#/tag/TODAY/history');
       await clientA.page.waitForLoadState('networkidle');
-      await clientA.page.waitForSelector('worklog', { timeout: 10000 });
+      await clientA.page.waitForSelector('history', { timeout: 10000 });
       console.log('[Archive Test] Client A navigated to worklog');
 
       // Navigate Client B to worklog
-      await clientB.page.goto('/#/tag/TODAY/worklog');
+      await clientB.page.goto('/#/tag/TODAY/history');
       await clientB.page.waitForLoadState('networkidle');
-      await clientB.page.waitForSelector('worklog', { timeout: 10000 });
+      await clientB.page.waitForSelector('history', { timeout: 10000 });
       console.log('[Archive Test] Client B navigated to worklog');
 
       // Expand the current day's worklog to see tasks
       // Click on the week row to expand it
+      const archiveClientA = clientA;
+      const archiveClientB = clientB;
       const expandWorklogA = async (): Promise<void> => {
-        const weekRow = clientA.page.locator('.week-row').first();
+        const weekRow = archiveClientA.page.locator('.week-row').first();
         if (await weekRow.isVisible()) {
           await weekRow.click();
-          await clientA.page.waitForTimeout(500);
+          await archiveClientA.page.waitForTimeout(500);
         }
       };
 
       const expandWorklogB = async (): Promise<void> => {
-        const weekRow = clientB.page.locator('.week-row').first();
+        const weekRow = archiveClientB.page.locator('.week-row').first();
         if (await weekRow.isVisible()) {
           await weekRow.click();
-          await clientB.page.waitForTimeout(500);
+          await archiveClientB.page.waitForTimeout(500);
         }
       };
 

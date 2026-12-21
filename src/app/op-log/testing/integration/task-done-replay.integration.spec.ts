@@ -101,7 +101,7 @@ describe('done task operation replay', () => {
     const actions$: Observable<Action> = of(action);
     const mockOpLogStore = jasmine.createSpyObj<OperationLogStoreService>(
       'OperationLogStoreService',
-      ['appendWithVectorClockUpdate', 'getCompactionCounter', 'clearVectorClockCache'],
+      ['appendWithVectorClockOverwrite', 'getCompactionCounter', 'clearVectorClockCache'],
     );
     const mockLockService = jasmine.createSpyObj<LockService>('LockService', ['request']);
     const mockVectorClockService = jasmine.createSpyObj<VectorClockService>(
@@ -114,7 +114,7 @@ describe('done task operation replay', () => {
     );
     const mockOperationCaptureService = jasmine.createSpyObj<OperationCaptureService>(
       'OperationCaptureService',
-      ['dequeue'],
+      ['extractEntityChanges', 'decrementPending'],
     );
     const mockSnackService = jasmine.createSpyObj<SnackService>('SnackService', ['open']);
     const mockImmediateUploadService = jasmine.createSpyObj<ImmediateUploadService>(
@@ -122,27 +122,25 @@ describe('done task operation replay', () => {
       ['trigger'],
     );
     const mockClientIdService = jasmine.createSpyObj<ClientIdService>('ClientIdService', [
-      'loadClientId',
+      'getOrGenerateClientId',
     ]);
     const mockSuperSyncStatusService = jasmine.createSpyObj<SuperSyncStatusService>(
       'SuperSyncStatusService',
       ['updatePendingOpsStatus'],
     );
 
-    mockLockService.request.and.callFake(
-      async (_name: string, fn: () => Promise<void>) => {
-        await fn();
-      },
+    mockLockService.request.and.callFake(async <T>(_name: string, fn: () => Promise<T>) =>
+      fn(),
     );
-    mockOpLogStore.appendWithVectorClockUpdate.and.returnValue(Promise.resolve(1));
+    mockOpLogStore.appendWithVectorClockOverwrite.and.returnValue(Promise.resolve(1));
     mockOpLogStore.getCompactionCounter.and.returnValue(Promise.resolve(0));
     mockVectorClockService.getCurrentVectorClock.and.returnValue(
       Promise.resolve({ clientA: 1 }),
     );
-    mockCompactionService.compact.and.returnValue(Promise.resolve());
+    mockCompactionService.compact.and.returnValue(Promise.resolve(true));
     mockCompactionService.emergencyCompact.and.returnValue(Promise.resolve(true));
-    mockOperationCaptureService.dequeue.and.returnValue([]);
-    mockClientIdService.loadClientId.and.returnValue(Promise.resolve('clientA'));
+    mockOperationCaptureService.extractEntityChanges.and.returnValue([]);
+    mockClientIdService.getOrGenerateClientId.and.returnValue(Promise.resolve('clientA'));
 
     TestBed.configureTestingModule({
       providers: [
@@ -168,7 +166,7 @@ describe('done task operation replay', () => {
       });
     });
 
-    return mockOpLogStore.appendWithVectorClockUpdate.calls.mostRecent()
+    return mockOpLogStore.appendWithVectorClockOverwrite.calls.mostRecent()
       .args[0] as Operation;
   };
 
@@ -201,7 +199,7 @@ describe('done task operation replay', () => {
     TestBed.resetTestingModule();
   });
 
-  it('replays completed tasks with the operation date instead of the replay date', () => {
+  it('records only doneOn (never a dueDay) when replaying an unscheduled completion', () => {
     const op: Operation = {
       id: 'op-done-yesterday',
       actionType: ActionType.TASK_SHARED_UPDATE,
@@ -225,8 +223,9 @@ describe('done task operation replay', () => {
 
     expect(task.isDone).toBe(true);
     expect(task.doneOn).toBe(DONE_TIMESTAMP);
-    expect(task.dueDay).toBe(ACTION_TODAY);
-    expect(task.dueDay).not.toBe(REPLAY_TODAY);
+    // Completion never synthesizes a dueDay: dueDay stays a pure planning field,
+    // so local apply and replay both yield no dueDay for an unscheduled completion.
+    expect(task.dueDay).toBeUndefined();
   });
 
   it('does not move an already scheduled task to the completion day during replay', () => {
@@ -271,7 +270,7 @@ describe('done task operation replay', () => {
     expect(task.dueDay).toBe(scheduledDay);
   });
 
-  it('replays doneOn-only completed unscheduled tasks with the completion day', () => {
+  it('replays a doneOn-carrying unscheduled completion without synthesizing a dueDay', () => {
     const op: Operation = {
       id: 'op-done-on-only',
       actionType: ActionType.TASK_SHARED_UPDATE,
@@ -295,8 +294,7 @@ describe('done task operation replay', () => {
 
     expect(task.isDone).toBe(true);
     expect(task.doneOn).toBe(DONE_TIMESTAMP);
-    expect(task.dueDay).toBe(ACTION_TODAY);
-    expect(task.dueDay).not.toBe(REPLAY_TODAY);
+    expect(task.dueDay).toBeUndefined();
   });
 
   it('ignores legacy synthetic completion dueDay when replaying onto a scheduled task', () => {

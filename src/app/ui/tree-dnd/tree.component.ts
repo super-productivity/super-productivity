@@ -38,6 +38,7 @@ import { TreeIndicatorService } from './tree-indicator.service';
 import { TREE_CONSTANTS } from './tree-constants';
 import { assertTreeId } from './tree-guards';
 import { expandCollapseAni } from './tree.animations';
+import { Log } from '../../core/log';
 import { dragDelayForTouch } from '../../util/input-intent';
 
 @Component({
@@ -60,6 +61,8 @@ export class TreeDndComponent<TData = unknown> {
   // === PUBLIC INPUTS/OUTPUTS/MODELS ===
   readonly nodes = model.required<readonly TreeNode<TData>[]>();
   readonly indent = input(TREE_CONSTANTS.DEFAULT_INDENT);
+  /** Indent of the top-level rows in px; each nesting level adds `indent` on top. */
+  readonly baseIndent = input(0);
   readonly canDrop = input<CanDropPredicate<TData>>(() => true);
   readonly moved = output<MoveInstruction>();
 
@@ -169,7 +172,7 @@ export class TreeDndComponent<TData = unknown> {
       this._rootDropEl = this._host.nativeElement.querySelector('.root-drop');
       this._indicatorService.clear();
     } catch (error) {
-      console.error('Invalid drag start:', error);
+      Log.err('Invalid drag start:', error);
     }
   }
 
@@ -411,7 +414,7 @@ export class TreeDndComponent<TData = unknown> {
         item.reset();
       } catch (error) {
         // Ignore reset errors - they can happen if the item is already destroyed
-        console.debug('Failed to reset drag item:', error);
+        Log.debug('Failed to reset drag item:', error);
       }
     };
 
@@ -429,6 +432,7 @@ export class TreeDndComponent<TData = unknown> {
       target.where,
       this._treeRootEl,
       this.indent(),
+      this.baseIndent(),
     );
   }
 

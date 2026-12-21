@@ -16,33 +16,35 @@ name: Wiki Update
       - .github/annotations/wiki-lint-problem-matcher.json
 
 concurrency:
-  group: wiki
+  group: wiki-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       GH_A9S: .github/annotations
       GH_W7S: .github/workflows
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install yamllint pymarkdownlnt
+          # Pinned: a new linter release must not turn master red (and block the wiki sync).
+          python -m pip install yamllint==1.38.0 pymarkdownlnt==0.9.41
 
       - name: Add Problem Matcher (for Annotations)
         id: problem_matcher
@@ -51,7 +53,10 @@ jobs:
       - name: Lint with yamllint
         id: yamllint
         run: |
+          # SHA-pinned `uses:` lines legitimately exceed 80 chars and carry a
+          # single-space `# vX.Y.Z` version comment, so relax both defaults.
           yamllint \
+            -d "{extends: default, rules: {line-length: {max: 120}, comments: {min-spaces-from-content: 1}}}" \
             --format github \
           "${GH_W7S}/wiki-sync.yml"
 
@@ -69,6 +74,9 @@ jobs:
     if: github.event_name == 'push'
     needs: lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
     env:
       # Using [standard bot credentials](https://github.com/actions/checkout)
       GIT_AUTHOR_NAME: github-actions[bot]
@@ -78,17 +86,22 @@ jobs:
 
       CODE_ROOT: code-root
       WIKI_SRC: code-root/docs/wiki
+      WIKI_STUBS: wiki-stubs
       WIKI_ROOT: wiki-root
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ github.repository }}
           path: ${{ env.CODE_ROOT }}
 
       - name: Checkout Wiki
-        uses: actions/checkout@v6.0.2
+        # Pinned to v5: v6 changed credential persistence to a path-scoped
+        # includeIf matcher, which intermittently leaves the wiki push without
+        # credentials on github-hosted runners (run 26335467138). v5 uses the
+        # path-independent extraheader and is stable for this second checkout.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ github.repository }}.wiki
           path: ${{ env.WIKI_ROOT }}
@@ -115,7 +128,13 @@ jobs:
           echo "::endgroup::"
           # --------------------------------------------------------------------
 
-      - name: Mirror docs/wiki to GitHub Wiki
+      # The docs are published at super-productivity.com/docs/ (built from docs/wiki by the
+      # landing page repo). The GitHub Wiki can't redirect, so it gets one stub per page linking
+      # to the page's new URL; docs/wiki stays the source of the website.
+      - name: Build GitHub Wiki stubs
+        run: node "${CODE_ROOT}/tools/wiki-stubs.js" "${WIKI_SRC}" "${WIKI_STUBS}"
+
+      - name: Mirror stubs to GitHub Wiki
         run: |
           # RSYNC Options: assume that the code is always the source of truth
           # RSYNC_DRY_RUN: "0"
@@ -142,15 +161,15 @@ jobs:
             RSYNC_OPTIONS+=(-vv)
           fi
 
-          # Mirror the code to the wiki.
-          rsync "${RSYNC_OPTIONS[@]}" "${WIKI_SRC}"/ "${WIKI_ROOT}"
+          # Mirror the stubs to the wiki.
+          rsync "${RSYNC_OPTIONS[@]}" "${WIKI_STUBS}"/ "${WIKI_ROOT}"
 
       - name: Switch, Commit, and Push
         working-directory: ${{ env.WIKI_ROOT }}
         run: |
           git add -A # preferred over `git add .` in order to include deletions
           if ! git diff-index --quiet HEAD; then
-            git commit -m "docs(wiki): auto-publish via wiki-sync.yml"
+            git commit -m "docs(wiki): publish stubs linking to super-productivity.com/docs"
             git push --force-with-lease # ensures edits in wiki don't block
           else
             # Expected if modifying only the YML and not the wiki content.

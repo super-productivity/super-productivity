@@ -2,13 +2,14 @@ import { inject, NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReminderService } from './reminder.service';
 import { MatDialog } from '@angular/material/dialog';
-import { IS_ELECTRON } from '../../app.constants';
+import { IS_ELECTRON, IS_ELECTRON_TOKEN } from '../../app.constants';
 import {
   IS_NATIVE_PLATFORM,
   IS_IOS_NATIVE,
   IS_ANDROID_NATIVE,
 } from '../../util/is-native-platform';
 import {
+  catchError,
   concatMap,
   delay,
   filter,
@@ -25,11 +26,11 @@ import { throttle } from '../../util/decorators';
 import { SyncTriggerService } from '../../imex/sync/sync-trigger.service';
 import { SyncWrapperService } from '../../imex/sync/sync-wrapper.service';
 import { LayoutService } from '../../core-ui/layout/layout.service';
-import { merge, of, timer, interval, firstValueFrom } from 'rxjs';
+import { merge, of, timer, interval, firstValueFrom, Observable, timeout } from 'rxjs';
 import { TaskService } from '../tasks/task.service';
 import { SnackService } from '../../core/snack/snack.service';
 import { T } from 'src/app/t.const';
-import { TaskWithReminderData } from '../tasks/task.model';
+import { TaskWithReminderData, Task } from '../tasks/task.model';
 import { Store } from '@ngrx/store';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { GlobalConfigService } from '../config/global-config.service';
@@ -41,9 +42,29 @@ import {
 import { Log } from '../../core/log';
 import { IS_ANDROID_WEB_VIEW } from '../../util/is-android-web-view';
 import { androidInterface } from '../android/android-interface';
+import { DateService } from '../../core/date/date.service';
+import { startLoopingAlarm, stopLoopingAlarm } from '../../util/looping-alarm';
+import { TaskRepeatCfgService } from '../task-repeat-cfg/task-repeat-cfg.service';
+import { getNewestPossibleDueDate } from '../task-repeat-cfg/store/get-newest-possible-due-date.util';
+import { getDbDateStr } from '../../util/get-db-date-str';
+import { isRepeatCfgPaused } from '../task-repeat-cfg/is-repeat-cfg-paused.util';
 
+const REMINDER_ALARM_SOUND = 'copper-bell-ding.mp3';
 const SNOOZE_10M_MS = 10 * 60 * 1000;
 const SNOOZE_1H_MS = 60 * 60 * 1000;
+// Pre-scheduled reminders for repeatable tasks can fire for a predicted
+// instance before the lazy creation has run (strict sync gate + 1s debounce).
+// The margin covers slow initial syncs; re-queue the done natively instead if
+// this ceiling ever proves too tight.
+const REPEATABLE_DONE_MAX_WAIT_MS = 15000;
+// `rpt_<cfgId>_<YYYY-MM-DD>`; YYYY-MM-DD strings compare chronologically.
+const PREDICTED_INSTANCE_ID_REGEX = /^rpt_(.+)_(\d{4}-\d{2}-\d{2})$/;
+
+/** A predicted repeat instance id for today or earlier, split into its parts. */
+interface PastOrTodayOccurrence {
+  repeatCfgId: string;
+  day: string;
+}
 
 @NgModule({
   declarations: [],
@@ -62,6 +83,9 @@ export class ReminderModule {
   private readonly _globalConfigService = inject(GlobalConfigService);
   private readonly _capacitorReminderService = inject(CapacitorReminderService);
   private readonly _syncWrapperService = inject(SyncWrapperService);
+  private readonly _dateService = inject(DateService);
+  private readonly _taskRepeatCfgService = inject(TaskRepeatCfgService);
+  private readonly _isElectron = inject(IS_ELECTRON_TOKEN);
 
   constructor() {
     // Initialize reminder service (runs migration in background)
@@ -71,18 +95,31 @@ export class ReminderModule {
     this._initIOSNotificationActions();
     this._initAndroidNotificationActions();
 
-    this._syncTriggerService.afterInitialSyncDoneAndDataLoadedInitially$
+    // Strict gate: the lenient one skips the wait for SuperSync, which would pop
+    // reminders already done/snoozed on another device. Capped and offline-safe.
+    this._syncTriggerService.afterInitialSyncDoneStrict$
       .pipe(
         first(),
         delay(1000),
         concatMap(() =>
           this._reminderService.onRemindersActive$.pipe(
+            // Drop reminders the user dismissed without acting on (backdrop /
+            // Escape / Android back): they are in a short UI cooldown so the
+            // worker (~10s tick) cannot immediately re-open the modal and freeze
+            // the app. The cooldown is in-memory only — a cold start re-nudges.
+            map((reminders) =>
+              (reminders || []).filter((r) => {
+                const remindAt = r.reminderData?.remindAt;
+                return (
+                  remindAt == null ||
+                  !this._reminderService.isReminderUiSuppressed(r.id, remindAt)
+                );
+              }),
+            ),
             // NOTE: we simply filter for open dialogs, as reminders are re-queried quite often
             filter(
               (reminders) =>
-                this._matDialog.openDialogs.length === 0 &&
-                !!reminders &&
-                reminders.length > 0,
+                this._matDialog.openDialogs.length === 0 && reminders.length > 0,
             ),
             // don't show reminders while add task bar is open
             switchMap((reminders: TaskWithReminderData[]) => {
@@ -128,8 +165,11 @@ export class ReminderModule {
           willShowDialog: !IS_ANDROID_NATIVE || overdueReminders.length > 0,
         });
 
-        if (IS_ELECTRON && this._globalConfigService.cfg()?.reminder?.isFocusWindow) {
-          this._uiHelperService.focusApp();
+        const cfg = this._globalConfigService.cfg();
+        const isAlarm = this._isElectron && !!cfg?.reminder?.useAlarmStyleReminders;
+
+        if (this._isElectron && (cfg?.reminder?.isFocusWindow || isAlarm)) {
+          this._uiHelperService.focusAppAfterNotification({ isReminder: true });
         }
 
         this._showNotification(reminders);
@@ -186,12 +226,23 @@ export class ReminderModule {
             );
           }
         } else {
-          this._matDialog.open(DialogViewTaskRemindersComponent, {
+          const dialogRef = this._matDialog.open(DialogViewTaskRemindersComponent, {
             restoreFocus: true,
+            // Backdrop click / Escape closes the dialog. Deadline reminders are
+            // cleared on destroy; scheduled reminders stay active and the worker
+            // re-shows them until the user acts on them.
             data: {
               reminders,
             },
           });
+          if (isAlarm) {
+            // Rings until the dialog closes, however the reminders were handled.
+            const alarm = startLoopingAlarm(
+              REMINDER_ALARM_SOUND,
+              cfg?.sound?.volume || 0,
+            );
+            dialogRef.afterClosed().subscribe(() => alarm.then(stopLoopingAlarm));
+          }
         }
       });
   }
@@ -237,10 +288,44 @@ export class ReminderModule {
       Log.log('ReminderModule: iOS notification actions initialized');
     });
 
-    // Handle notification action events
-    this._capacitorReminderService.action$.subscribe((event: NotificationActionEvent) => {
-      this._handleIOSNotificationAction(event);
-    });
+    // Handle notification action events (gated on the initial data load — see
+    // _handleAfterDataLoaded / #8551).
+    this._handleAfterDataLoaded(
+      this._capacitorReminderService.action$,
+      (event: NotificationActionEvent) => this._handleIOSNotificationAction(event),
+    );
+  }
+
+  /**
+   * Subscribe to a notification-action stream, but defer handling of each event
+   * until the initial data load (and initial sync, mirroring the reminder dialog
+   * gate) has completed.
+   *
+   * On cold start these events are delivered before the NgRx store is hydrated
+   * from persistence. Reading the task that early makes getByIdOnce$() return
+   * undefined, which the done/tap handlers treat as "task already done" and
+   * silently drop the action — so a task marked done from the notification
+   * reappears as not-done on open (#8551).
+   *
+   * We subscribe immediately (rather than gating the subscription itself) so no
+   * event from a non-buffering Subject — e.g. the iOS action$ — is missed while
+   * we wait. concatMap preserves event order and, once data is loaded, lets each
+   * event through without further delay.
+   */
+  private _handleAfterDataLoaded<T>(
+    stream$: Observable<T>,
+    handler: (val: T) => void,
+  ): void {
+    stream$
+      .pipe(
+        concatMap((val) =>
+          this._syncTriggerService.afterInitialSyncDoneAndDataLoadedInitially$.pipe(
+            first(),
+            map(() => val),
+          ),
+        ),
+      )
+      .subscribe(handler);
   }
 
   /**
@@ -252,7 +337,11 @@ export class ReminderModule {
     const taskId = event.extra?.['relatedId'] as string | undefined;
     const reminderType = event.extra?.['reminderType'] as string | undefined;
     if (!taskId) {
-      Log.warn('ReminderModule: No task ID in notification action', event);
+      Log.warn('ReminderModule: No task ID in notification action', {
+        actionId: event.actionId,
+        notificationId: event.notificationId,
+        extraKeys: Object.keys(event.extra ?? {}),
+      });
       return;
     }
 
@@ -271,32 +360,7 @@ export class ReminderModule {
           event.actionId === NOTIFICATION_ACTION.SNOOZE_10M
             ? SNOOZE_10M_MS
             : SNOOZE_1H_MS;
-        const newRemindAt = Date.now() + snoozeMs;
-        if (reminderType === 'DEADLINE') {
-          // setDeadline enforces mutual exclusivity between deadlineDay and
-          // deadlineWithTime — passing both would null the day. Forward only the
-          // more specific field (deadlineWithTime) when present.
-          this._store.dispatch(
-            TaskSharedActions.setDeadline({
-              taskId,
-              ...(typeof task.deadlineWithTime === 'number'
-                ? { deadlineWithTime: task.deadlineWithTime }
-                : task.deadlineDay
-                  ? { deadlineDay: task.deadlineDay }
-                  : {}),
-              deadlineRemindAt: newRemindAt,
-            }),
-          );
-        } else {
-          this._store.dispatch(
-            TaskSharedActions.reScheduleTaskWithTime({
-              task,
-              remindAt: newRemindAt,
-              dueWithTime: task.dueWithTime ?? newRemindAt,
-              isMoveToBacklog: false,
-            }),
-          );
-        }
+        this._dispatchSnooze(task, Date.now() + snoozeMs, reminderType);
         Log.log('ReminderModule: Task snoozed via iOS notification', {
           taskId,
           snoozeMs,
@@ -319,19 +383,24 @@ export class ReminderModule {
       return;
     }
 
-    androidInterface.onReminderTap$.subscribe((taskId: string) => {
-      this._handleTapAction(taskId);
+    // Defer handling until the store is hydrated — see _handleAfterDataLoaded /
+    // #8551. On cold start these queued actions are replayed from ReplaySubjects
+    // the moment we subscribe, which is before persistence has loaded.
+    this._handleAfterDataLoaded(androidInterface.onReminderTap$, (tap) => {
+      if (typeof tap === 'string') {
+        this._handleTapAction(tap);
+      } else {
+        this._handleTapAction(tap.taskId, tap.reminderType);
+      }
     });
 
-    androidInterface.onReminderDone$.subscribe((taskId: string) => {
+    this._handleAfterDataLoaded(androidInterface.onReminderDone$, (taskId: string) => {
       this._handleDoneAction(taskId);
     });
 
-    androidInterface.onReminderSnooze$.subscribe(
-      (event: { taskId: string; newRemindAt: number }) => {
-        this._handleSnoozeAction(event.taskId, event.newRemindAt);
-      },
-    );
+    this._handleAfterDataLoaded(androidInterface.onReminderSnooze$, (event) => {
+      this._handleSnoozeAction(event.taskId, event.newRemindAt, event.reminderType);
+    });
   }
 
   /**
@@ -354,9 +423,17 @@ export class ReminderModule {
       return;
     }
 
+    // Only a reminder that is due can be the one this notification showed. One
+    // still ahead was set after the notification fired (e.g. rescheduled on
+    // another device, or a tap Android replays when it recreates the app), so
+    // the tap must not delete it.
+    const isDue = (remindAt?: number | null): boolean =>
+      typeof remindAt === 'number' && remindAt <= Date.now();
     if (reminderType === 'DEADLINE') {
-      this._store.dispatch(TaskSharedActions.clearDeadlineReminder({ taskId }));
-    } else if (reminderType !== 'DUE_DATE') {
+      if (isDue(task.deadlineRemindAt)) {
+        this._store.dispatch(TaskSharedActions.clearDeadlineReminder({ taskId }));
+      }
+    } else if (reminderType !== 'DUE_DATE' && isDue(task.remindAt)) {
       this._store.dispatch(TaskSharedActions.dismissReminderOnly({ id: taskId }));
     }
     try {
@@ -377,26 +454,128 @@ export class ReminderModule {
       // Continue even if sync fails
     }
 
-    const task = await firstValueFrom(this._taskService.getByIdOnce$(taskId));
-    if (!task || task.isDone) {
-      this._snackService.open({
-        type: 'SUCCESS',
-        msg: T.NOTIFICATION.TASK_ALREADY_COMPLETED,
-      });
-      return;
-    }
-
-    this._taskService.setDone(taskId);
+    const isMarkedDone = await this._markDone(taskId);
     this._snackService.open({
       type: 'SUCCESS',
-      msg: T.NOTIFICATION.TASK_MARKED_DONE,
+      msg: isMarkedDone
+        ? T.NOTIFICATION.TASK_MARKED_DONE
+        : T.NOTIFICATION.TASK_ALREADY_COMPLETED,
     });
+  }
+
+  /** @returns false when there is nothing (left) to mark done */
+  private async _markDone(taskId: string): Promise<boolean> {
+    const occurrence = this._getPastOrTodayOccurrence(taskId);
+    const task = await this._getDoneActionTask(taskId, occurrence);
+    if (task?.isDone) {
+      return false;
+    }
+    // #12243: the copy of a past occurrence is not always created (e.g. a
+    // daily task opened a day later); then add it first, as the series would.
+    const isCopyAdded =
+      !task &&
+      !!occurrence &&
+      (await this._taskRepeatCfgService.addCopyOfPastOccurrence(
+        occurrence.repeatCfgId,
+        occurrence.day,
+      ));
+    if (!task && !isCopyAdded) {
+      return false;
+    }
+    this._taskService.setDone(taskId);
+    if (isCopyAdded) {
+      // taskCreatedSnack$ opens its snack one macrotask after addTask; yield
+      // so the caller's Done confirmation replaces it, not the other way round.
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    return true;
+  }
+
+  /**
+   * Predicted instance ids have the shape `rpt_<cfgId>_<dayStr>`
+   * (getRepeatableTaskId). A future day is never created, so it is left out.
+   * todayStr() is deliberately the LOGICAL day: it must match the day
+   * addAllDueToday creates the instance for.
+   */
+  private _getPastOrTodayOccurrence(taskId: string): PastOrTodayOccurrence | undefined {
+    const match = PREDICTED_INSTANCE_ID_REGEX.exec(taskId);
+    if (!match || match[2] > this._dateService.todayStr()) {
+      return undefined;
+    }
+    return { repeatCfgId: match[1], day: match[2] };
+  }
+
+  /**
+   * Resolve the task for a Done action, tolerating a pending repeatable
+   * instance.
+   *
+   * Reminders for repeatable tasks are natively pre-scheduled for predicted
+   * instances (`rpt_<cfgId>_<dayStr>`, #7850) before the task entity exists.
+   * The instance is created lazily only after the strict initial-sync gate
+   * plus a 1s debounce (TaskDueEffects#createRepeatableTasksAndAddDueToday$),
+   * so a Done tap on a cold start can beat creation; a one-shot read then
+   * returns undefined and the #8551 guard would drop the done as "already
+   * completed" while the unchecked instance appears right after (#10077).
+   *
+   * Lazy creation materializes the newest occurrence up to today, which can
+   * be an overdue day when the app was not opened on the due day (#12185), so
+   * the bounded wait also covers that day. Any other past occurrence is never
+   * created, so it is not waited for (#12243).
+   */
+  private async _getDoneActionTask(
+    taskId: string,
+    occurrence: PastOrTodayOccurrence | undefined,
+  ): Promise<Task | undefined> {
+    const task = await firstValueFrom(this._taskService.getByIdOnce$(taskId));
+    if (task || !occurrence || !(await this._isCreatedLazily(occurrence))) {
+      return task;
+    }
+
+    return await firstValueFrom(
+      this._taskService.getByIdLive$(taskId).pipe(
+        filter((t): t is Task => !!t),
+        take(1),
+        timeout(REPEATABLE_DONE_MAX_WAIT_MS),
+        catchError(() => of(undefined)),
+      ),
+    );
+  }
+
+  /**
+   * Whether lazy creation (addAllDueToday) would add the copy for this day:
+   * today's, or the newest occurrence when overdue copies are not skipped.
+   * A wrong guess only costs time: a miss here adds the done copy right away,
+   * and a copy still missing after the wait gets added too.
+   */
+  private async _isCreatedLazily({
+    repeatCfgId,
+    day,
+  }: PastOrTodayOccurrence): Promise<boolean> {
+    if (day === this._dateService.todayStr()) {
+      return true;
+    }
+    const cfg = await firstValueFrom(
+      this._taskRepeatCfgService.getTaskRepeatCfgByIdAllowUndefined$(repeatCfgId),
+    );
+    if (
+      !cfg ||
+      isRepeatCfgPaused(cfg, day, this._dateService.todayStr()) ||
+      cfg.skipOverdue
+    ) {
+      return false;
+    }
+    const newest = getNewestPossibleDueDate(cfg, this._dateService.getLogicalTodayDate());
+    return !!newest && getDbDateStr(newest) === day;
   }
 
   /**
    * Handle snooze from Android notification: update NgRx state to match native alarm.
    */
-  private async _handleSnoozeAction(taskId: string, newRemindAt: number): Promise<void> {
+  private async _handleSnoozeAction(
+    taskId: string,
+    newRemindAt: number,
+    reminderType?: string,
+  ): Promise<void> {
     Log.log('ReminderModule: Handling snooze action from Android', {
       taskId,
       newRemindAt,
@@ -411,13 +590,45 @@ export class ReminderModule {
     if (!task || task.isDone) {
       return;
     }
-    this._store.dispatch(
-      TaskSharedActions.reScheduleTaskWithTime({
-        task,
-        remindAt: newRemindAt,
-        dueWithTime: task.dueWithTime ?? newRemindAt,
-        isMoveToBacklog: false,
-      }),
-    );
+    this._dispatchSnooze(task, newRemindAt, reminderType);
+  }
+
+  /**
+   * A deadline snooze moves only the deadline reminder; anything else
+   * reschedules the task's own reminder.
+   */
+  private _dispatchSnooze(task: Task, newRemindAt: number, reminderType?: string): void {
+    if (reminderType === 'DEADLINE') {
+      // Deadline removed meanwhile (e.g. via sync): setDeadline would store an
+      // orphan deadlineRemindAt without a deadline.
+      if (typeof task.deadlineWithTime !== 'number' && !task.deadlineDay) {
+        return;
+      }
+      // setDeadline enforces mutual exclusivity between deadlineDay and
+      // deadlineWithTime — passing both would null the day. Forward only the
+      // more specific field (deadlineWithTime) when present.
+      this._store.dispatch(
+        TaskSharedActions.setDeadline({
+          taskId: task.id,
+          ...(typeof task.deadlineWithTime === 'number'
+            ? { deadlineWithTime: task.deadlineWithTime }
+            : task.deadlineDay
+              ? { deadlineDay: task.deadlineDay }
+              : {}),
+          deadlineRemindAt: newRemindAt,
+          // The deadline itself is unchanged, so "Deadline set" would mislead.
+          isSkipSnack: true,
+        }),
+      );
+    } else {
+      this._store.dispatch(
+        TaskSharedActions.reScheduleTaskWithTime({
+          task,
+          remindAt: newRemindAt,
+          dueWithTime: task.dueWithTime ?? newRemindAt,
+          isMoveToBacklog: false,
+        }),
+      );
+    }
   }
 }

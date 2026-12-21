@@ -8,6 +8,7 @@ import {
 import { DomSanitizer } from '@angular/platform-browser';
 import { PluginService } from '../../plugin.service';
 import { MatIcon } from '@angular/material/icon';
+import { sanitizeSvgIconContent } from '../../../util/sanitize-svg-icon.util';
 
 @Component({
   selector: 'plugin-icon',
@@ -31,9 +32,18 @@ import { MatIcon } from '@angular/material/icon';
         justify-content: center;
       }
 
+      /* Used as a menu item icon: Material only spaces its own .mat-icon, so take
+         the same gap here to line the label up with the other items. */
+      :host[matMenuItemIcon] {
+        margin-inline-end: var(--mat-menu-item-spacing, 12px);
+      }
+
       :host mat-icon {
         display: flex;
         flex: 1;
+        /* Inside a menu item Material's .mat-mdc-menu-item .mat-icon rule would also
+           space this nested icon; the host already carries that gap. */
+        margin: 0;
       }
 
       .plugin-svg-icon {
@@ -69,6 +79,9 @@ export class PluginIconComponent {
       return null;
     }
 
-    return this._sanitizer.bypassSecurityTrustHtml(iconContent);
+    // Plugin supplied markup lands in `[innerHTML]` below, so it has to be sanitized
+    // before it can be trusted.
+    const safeSvg = sanitizeSvgIconContent(iconContent);
+    return safeSvg ? this._sanitizer.bypassSecurityTrustHtml(safeSvg) : null;
   });
 }

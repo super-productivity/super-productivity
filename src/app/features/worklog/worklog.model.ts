@@ -27,7 +27,11 @@ export interface WorklogWeekSimple {
   };
 }
 
-export interface WorklogWeek extends WeeksInMonth, WorklogWeekSimple {}
+export interface WorklogWeek extends WeeksInMonth, WorklogWeekSimple {
+  // full week range; can cross a month boundary
+  startDateStr: string;
+  endDateStr: string;
+}
 
 export interface WorklogMonth {
   timeSpent: number;
@@ -46,10 +50,6 @@ export interface WorklogYear {
   ent: {
     [key: number]: WorklogMonth;
   };
-}
-
-export interface WorklogYearsWithWeeks {
-  [key: number]: WorklogWeekSimple[];
 }
 
 export interface Worklog {

@@ -9,6 +9,8 @@ import { Task, TaskWithSubTasks } from '../../../features/tasks/task.model';
 import { Action, ActionReducer } from '@ngrx/store';
 import { INBOX_PROJECT } from '../../../features/project/project.const';
 import { TASK_REPEAT_CFG_FEATURE_NAME } from '../../../features/task-repeat-cfg/store/task-repeat-cfg.selectors';
+import { ISSUE_PROVIDER_FEATURE_KEY } from '../../../features/issue/store/issue-provider.reducer';
+import { IssueProvider } from '../../../features/issue/issue.model';
 import {
   createBaseState,
   createMockProject,
@@ -41,6 +43,51 @@ describe('taskSharedLifecycleMetaReducer', () => {
     metaReducer = taskSharedLifecycleMetaReducer(mockReducer);
     baseState = createBaseState();
   });
+
+  for (const hasProvider of [false, true]) {
+    it(`should ${hasProvider ? 'preserve valid' : 'clear stale'} issue links when restoring a parent and subtask`, () => {
+      const issueFields = {
+        issueProviderId: 'provider',
+        issueId: 'issue-1',
+        issueType: 'JIRA' as const,
+        issueWasUpdated: true,
+        issueLastUpdated: 123,
+        issueAttachmentNr: 2,
+        issueTimeTracked: { user: 100 },
+        issuePoints: 3,
+        issueLastSyncedValues: { title: 'Synced title' },
+      };
+      baseState[ISSUE_PROVIDER_FEATURE_KEY] = {
+        ids: hasProvider ? ['provider'] : [],
+        entities: hasProvider ? { provider: { id: 'provider' } as IssueProvider } : {},
+      };
+      const parent = createMockTask({
+        ...issueFields,
+        id: 'parent',
+        subTaskIds: ['child'],
+      });
+      const child = createMockTask({
+        ...issueFields,
+        id: 'child',
+        parentId: parent.id,
+      });
+      const result = metaReducer(
+        baseState,
+        TaskSharedActions.restoreTask({ task: parent, subTasks: [child] }),
+      ) as RootState;
+
+      for (const id of [parent.id, child.id]) {
+        const restored = result[TASK_FEATURE_NAME].entities[id]!;
+        for (const key of Object.keys(issueFields) as (keyof typeof issueFields)[]) {
+          expect(restored[key])
+            .withContext(`${id}.${key}`)
+            .toEqual(hasProvider ? issueFields[key] : undefined);
+        }
+      }
+      expect(parent.issueProviderId).toBe('provider');
+      expect(child.issueProviderId).toBe('provider');
+    });
+  }
 
   describe('moveToArchive action', () => {
     // Helper to create archive action with tasks
@@ -93,6 +140,76 @@ describe('taskSharedLifecycleMetaReducer', () => {
             TODAY: { taskIds: ['today-task'] },
           }),
         },
+        action,
+        mockReducer,
+        testState,
+      );
+    });
+
+    it('should remove stale task references from every project when archiving', () => {
+      const testState = createStateWithExistingTasks(['task1']);
+      testState[PROJECT_FEATURE_NAME].entities.project2 = createMockProject({
+        id: 'project2',
+        title: 'Project 2',
+        taskIds: [],
+        backlogTaskIds: [],
+      });
+      (testState[PROJECT_FEATURE_NAME].ids as string[]).push('project2');
+      testState[TASK_FEATURE_NAME].entities.task1 = createMockTask({
+        id: 'task1',
+        projectId: 'project2',
+      });
+      const action = createArchiveAction([
+        createTaskWithSubTasks({ id: 'task1', projectId: 'project2' }),
+      ]);
+
+      metaReducer(testState, action);
+
+      expectStateUpdate(
+        {
+          [PROJECT_FEATURE_NAME]: jasmine.objectContaining({
+            entities: jasmine.objectContaining({
+              project1: jasmine.objectContaining({ taskIds: [] }),
+              project2: jasmine.objectContaining({ taskIds: [] }),
+            }),
+          }),
+        },
+        action,
+        mockReducer,
+        testState,
+      );
+    });
+
+    it('should clean reverse-linked subtasks omitted from the archive payload', () => {
+      const testState = createStateWithExistingTasks(
+        ['task1', 'orphan-subtask'],
+        ['orphan-subtask'],
+      );
+      testState[TASK_FEATURE_NAME].entities.task1 = createMockTask({
+        id: 'task1',
+        projectId: 'project1',
+        subTaskIds: [],
+      });
+      testState[TASK_FEATURE_NAME].entities['orphan-subtask'] = createMockTask({
+        id: 'orphan-subtask',
+        projectId: 'project1',
+        parentId: 'task1',
+      });
+      const action = createArchiveAction([
+        createTaskWithSubTasks({
+          id: 'task1',
+          projectId: 'project1',
+          subTaskIds: [],
+        }),
+      ]);
+
+      metaReducer(testState, action);
+
+      expectStateUpdate(
+        expectProjectUpdate('project1', {
+          taskIds: [],
+          backlogTaskIds: [],
+        }),
         action,
         mockReducer,
         testState,
@@ -289,6 +406,49 @@ describe('taskSharedLifecycleMetaReducer', () => {
             tag1: { taskIds: [] },
             TODAY: { taskIds: [] }, // Should still be updated
           }),
+        },
+        action,
+        mockReducer,
+        testState,
+      );
+    });
+
+    // Regression: divergent/one-sided tag→task reference from a sync replay.
+    // A receiving client can end up with `tag.taskIds` containing a task id that
+    // is NOT listed in the task's own `tagIds`. The archive path used to only
+    // visit tags named in `task.tagIds`, so it left this reference dangling —
+    // which later tripped cross-model validation and forced a reconciliation
+    // (observed in SP-logs: an archived repeating-task instance still held by a
+    // regular tag). Cleanup must scan ALL tags, like the delete path does.
+    it('should remove archived task from a tag that references it even when the task.tagIds omits that tag', () => {
+      const testState = createStateWithExistingTasks(
+        ['rpt-task', 'keep-task'],
+        [],
+        ['rpt-task', 'keep-task'], // regular tag1 references rpt-task
+        [], // TODAY empty
+      );
+
+      // One-sided reference: the task itself does NOT list tag1.
+      testState[TASK_FEATURE_NAME].entities['rpt-task'] = createMockTask({
+        id: 'rpt-task',
+        projectId: 'project1',
+        tagIds: [],
+      });
+
+      const tasksToArchive: TaskWithSubTasks[] = [
+        createTaskWithSubTasks({
+          id: 'rpt-task',
+          projectId: 'project1',
+          tagIds: [], // payload also omits the tag
+        }),
+      ];
+
+      const action = createArchiveAction(tasksToArchive);
+
+      metaReducer(testState, action);
+      expectStateUpdate(
+        {
+          ...expectTagUpdate('tag1', { taskIds: ['keep-task'] }),
         },
         action,
         mockReducer,
@@ -613,6 +773,16 @@ describe('taskSharedLifecycleMetaReducer', () => {
         subTasks,
       });
 
+    for (const unsafeTaskId of ['constructor', '__proto__']) {
+      it(`should reject prototype-like restored task id ${unsafeTaskId}`, () => {
+        const action = createRestoreAction({ id: unsafeTaskId });
+
+        expect(() => metaReducer(baseState, action)).not.toThrow();
+        expect(mockReducer).toHaveBeenCalledWith(baseState, action);
+        expect(baseState[PROJECT_FEATURE_NAME].entities.project1?.taskIds).toEqual([]);
+      });
+    }
+
     it('should add task to project taskIds', () => {
       const action = createRestoreAction();
 
@@ -637,11 +807,158 @@ describe('taskSharedLifecycleMetaReducer', () => {
         {
           ...expectProjectUpdate('project1', { taskIds: ['task1'] }),
           ...expectTagUpdate('tag1', { taskIds: ['task1', 'subtask1'] }),
+          ...expectTaskUpdate('subtask1', { parentId: 'task1' }),
         },
         action,
         mockReducer,
         baseState,
       );
+    });
+
+    it('should restore subtasks into the parent project', () => {
+      const subTasks = [
+        createMockTask({
+          id: 'subtask1',
+          parentId: 'task1',
+          projectId: 'project1',
+        }),
+      ];
+      const testState = createBaseState();
+      testState[PROJECT_FEATURE_NAME].entities.project2 = createMockProject({
+        id: 'project2',
+        title: 'Project 2',
+        taskIds: [],
+        backlogTaskIds: [],
+      });
+      (testState[PROJECT_FEATURE_NAME].ids as string[]).push('project2');
+      const action = createRestoreAction(
+        {
+          id: 'task1',
+          projectId: 'project2',
+          subTaskIds: ['subtask1'],
+        },
+        subTasks,
+      );
+
+      metaReducer(testState, action);
+
+      expectStateUpdate(
+        {
+          ...expectTaskUpdate('task1', { projectId: 'project2' }),
+          ...expectTaskUpdate('subtask1', { projectId: 'project2' }),
+        },
+        action,
+        mockReducer,
+        testState,
+      );
+    });
+
+    it('should repair an existing reverse-linked subtask omitted from restore payload', () => {
+      const testState = createStateWithExistingTasks(['subtask1']);
+      testState[TASK_FEATURE_NAME].entities.subtask1 = createMockTask({
+        id: 'subtask1',
+        parentId: 'task1',
+        projectId: 'project1',
+      });
+      testState[PROJECT_FEATURE_NAME].entities.project2 = createMockProject({
+        id: 'project2',
+        title: 'Destination Project',
+        taskIds: [],
+        backlogTaskIds: [],
+      });
+      (testState[PROJECT_FEATURE_NAME].ids as string[]).push('project2');
+      const action = createRestoreAction({
+        id: 'task1',
+        projectId: 'project2',
+        subTaskIds: [],
+      });
+
+      metaReducer(testState, action);
+
+      const updatedState = mockReducer.calls.mostRecent().args[0] as RootState;
+      expect(updatedState[TASK_FEATURE_NAME].entities.task1?.subTaskIds).toEqual([
+        'subtask1',
+      ]);
+      expect(updatedState[TASK_FEATURE_NAME].entities.subtask1?.projectId).toBe(
+        'project2',
+      );
+      expect(updatedState[PROJECT_FEATURE_NAME].entities.project1?.taskIds).toEqual([]);
+      expect(updatedState[PROJECT_FEATURE_NAME].entities.project2?.taskIds).toEqual([
+        'task1',
+      ]);
+    });
+
+    it('should not adopt payload child ids owned by another active parent', () => {
+      const testState = createStateWithExistingTasks(['other-parent', 'colliding-child']);
+      testState[TASK_FEATURE_NAME].entities['other-parent'] = createMockTask({
+        id: 'other-parent',
+        projectId: 'project1',
+        subTaskIds: ['colliding-child'],
+      });
+      testState[TASK_FEATURE_NAME].entities['colliding-child'] = createMockTask({
+        id: 'colliding-child',
+        parentId: 'other-parent',
+        projectId: 'project1',
+      });
+      testState[PROJECT_FEATURE_NAME].entities.project2 = createMockProject({
+        id: 'project2',
+        title: 'Restore Project',
+        taskIds: [],
+        backlogTaskIds: [],
+      });
+      (testState[PROJECT_FEATURE_NAME].ids as string[]).push('project2');
+      const action = createRestoreAction(
+        {
+          id: 'task1',
+          projectId: 'project2',
+          subTaskIds: ['colliding-child', 'missing-child'],
+        },
+        [
+          createMockTask({
+            id: 'colliding-child',
+            parentId: 'task1',
+            projectId: 'project2',
+          }),
+        ],
+      );
+
+      metaReducer(testState, action);
+
+      const updatedState = mockReducer.calls.mostRecent().args[0] as RootState;
+      expect(updatedState[TASK_FEATURE_NAME].entities.task1?.subTaskIds).toEqual([]);
+      expect(updatedState[TASK_FEATURE_NAME].entities['colliding-child']).toEqual(
+        jasmine.objectContaining({
+          parentId: 'other-parent',
+          projectId: 'project1',
+        }),
+      );
+      expect(updatedState[TASK_FEATURE_NAME].entities['missing-child']).toBeUndefined();
+      expect(updatedState[TAG_FEATURE_NAME].entities.tag1?.taskIds).toEqual(['task1']);
+    });
+
+    it('should keep canonical relationships when replaying restore for an active task', () => {
+      const testState = createStateWithExistingTasks(['task1']);
+      testState[PROJECT_FEATURE_NAME].entities.project2 = createMockProject({
+        id: 'project2',
+        title: 'Payload Project',
+        taskIds: [],
+        backlogTaskIds: [],
+      });
+      (testState[PROJECT_FEATURE_NAME].ids as string[]).push('project2');
+      const action = createRestoreAction({
+        id: 'task1',
+        projectId: 'project2',
+        tagIds: [],
+      });
+
+      metaReducer(testState, action);
+
+      const updatedState = mockReducer.calls.mostRecent().args[0] as RootState;
+      expect(updatedState[TASK_FEATURE_NAME].entities.task1?.projectId).toBe('project1');
+      expect(updatedState[PROJECT_FEATURE_NAME].entities.project1?.taskIds).toEqual([
+        'task1',
+      ]);
+      expect(updatedState[PROJECT_FEATURE_NAME].entities.project2?.taskIds).toEqual([]);
     });
 
     it('should add tasks to existing taskIds', () => {
@@ -664,7 +981,82 @@ describe('taskSharedLifecycleMetaReducer', () => {
       );
     });
 
+    it('should remove stale project references before restoring a task', () => {
+      const testState = createStateWithExistingTasks(
+        ['archived-task'],
+        ['archived-task'],
+      );
+      testState[TASK_FEATURE_NAME] = {
+        ...testState[TASK_FEATURE_NAME],
+        ids: [],
+        entities: {},
+      };
+      testState[PROJECT_FEATURE_NAME].entities.project2 = createMockProject({
+        id: 'project2',
+        title: 'Project 2',
+        taskIds: [],
+        backlogTaskIds: [],
+      });
+      (testState[PROJECT_FEATURE_NAME].ids as string[]).push('project2');
+      const action = createRestoreAction({
+        id: 'archived-task',
+        projectId: 'project2',
+        tagIds: [],
+      });
+
+      metaReducer(testState, action);
+
+      expectStateUpdate(
+        {
+          [PROJECT_FEATURE_NAME]: jasmine.objectContaining({
+            entities: jasmine.objectContaining({
+              project1: jasmine.objectContaining({
+                taskIds: [],
+                backlogTaskIds: [],
+              }),
+              project2: jasmine.objectContaining({ taskIds: ['archived-task'] }),
+            }),
+          }),
+        },
+        action,
+        mockReducer,
+        testState,
+      );
+    });
+
     describe('stale reference normalization (issue #6270)', () => {
+      it('should preserve an archived-but-existing project on restore', () => {
+        const testState = createBaseState();
+        testState[PROJECT_FEATURE_NAME].entities['archived-project'] = createMockProject({
+          id: 'archived-project',
+          isArchived: true,
+          taskIds: [],
+          backlogTaskIds: [],
+        });
+        (testState[PROJECT_FEATURE_NAME].ids as string[]).push('archived-project');
+        const action = createRestoreAction({
+          id: 'archived-task',
+          projectId: 'archived-project',
+          tagIds: [],
+        });
+
+        metaReducer(testState, action);
+
+        expectStateUpdate(
+          {
+            ...expectTaskUpdate('archived-task', {
+              projectId: 'archived-project',
+            }),
+            ...expectProjectUpdate('archived-project', {
+              taskIds: ['archived-task'],
+            }),
+          },
+          action,
+          mockReducer,
+          testState,
+        );
+      });
+
       it('should reassign stale projectId to INBOX on restore', () => {
         const testState = createBaseState();
         // Add INBOX_PROJECT to state
@@ -697,7 +1089,7 @@ describe('taskSharedLifecycleMetaReducer', () => {
         const action = createRestoreAction({
           id: 'archived-task',
           projectId: 'project1',
-          tagIds: ['tag1', 'DELETED_TAG'],
+          tagIds: ['tag1', 'DELETED_TAG', 'constructor', '__proto__'],
         });
 
         metaReducer(baseState, action);

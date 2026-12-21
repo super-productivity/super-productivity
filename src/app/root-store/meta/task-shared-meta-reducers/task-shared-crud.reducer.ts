@@ -1,7 +1,11 @@
-import { Action, ActionReducer, MetaReducer } from '@ngrx/store';
+import { Action, MetaReducer } from '@ngrx/store';
 import { Update } from '@ngrx/entity';
 import { RootState } from '../../root-state';
-import { TaskSharedActions } from '../task-shared.actions';
+import {
+  CalendarAutoImportDismissal,
+  getCalendarAutoImportDismissals,
+  TaskSharedActions,
+} from '../task-shared.actions';
 import {
   PROJECT_FEATURE_NAME,
   projectAdapter,
@@ -14,28 +18,43 @@ import {
 import {
   deleteTaskHelper,
   removeTaskFromParentSideEffects,
+  reCalcTimesForParentIfParent,
   updateDoneOnForTask,
   updateTimeEstimateForTask,
   updateTimeSpentForTask,
 } from '../../../features/tasks/store/task.reducer.util';
 import { Tag } from '../../../features/tag/tag.model';
 import { Project } from '../../../features/project/project.model';
-import { DEFAULT_TASK, Task, TaskWithSubTasks } from '../../../features/tasks/task.model';
+import {
+  DEFAULT_TASK,
+  Task,
+  TaskState,
+  TaskWithSubTasks,
+} from '../../../features/tasks/task.model';
 import { calcTotalTimeSpent } from '../../../features/tasks/util/calc-total-time-spent';
-import { TODAY_TAG } from '../../../features/tag/tag.const';
+import { IN_PROGRESS_TAG, TODAY_TAG } from '../../../features/tag/tag.const';
 import { unique } from '../../../util/unique';
 import { appStateFeatureKey } from '../../app-state/app-state.reducer';
 import { getDbDateStr } from '../../../util/get-db-date-str';
+import { isTodayWithOffset } from '../../../util/is-today.util';
+import { moveItemAfterAnchor } from '../../../features/work-context/store/work-context-meta.helper';
+import { canApplyConvertToSubTask } from '../../../features/tasks/util/can-convert-task-to-sub-task';
 import {
   ActionHandlerMap,
-  addTaskToList,
+  createActionHandlerMetaReducer,
+  addTaskToListAtAnchor,
   addTaskToPlannerDay,
+  collectTaskAndSubTaskIds,
+  getPreviousRepeatInstanceId,
   getProject,
   getTag,
   hasInvalidTodayTag,
+  isValidTaskProjectIdUpdate,
   ProjectTaskList,
   filterOutTodayTag,
   removeTaskFromPlannerDays,
+  removeTasksFromAllProjects,
+  removeTasksFromAllTags,
   removeTasksFromList,
   TaskWithTags,
   updateProject,
@@ -44,79 +63,20 @@ import {
 import { plannerFeatureKey } from '../../../features/planner/store/planner.reducer';
 
 // =============================================================================
-// HELPER FUNCTIONS
+// ACTION HANDLERS
 // =============================================================================
 
 /**
- * Removes parent or sub-tasks from a tag's task list to maintain the constraint
- * that parent and sub-tasks should never be in the same tag list.
- * Also removes the tag from the conflicting tasks.
- *
- * @param state - The current state
- * @param taskId - The task being added
- * @param tagId - The tag to check
- * @returns Updated state with conflicts resolved
+ * dueWithTime wins over dueDay (ARCHITECTURE-DECISIONS.md Decision #1).
+ * REST / plugins can still send both; clearing here keeps planner.days and
+ * Today membership consistent so the same task is not placed twice (#11263).
  */
-const removeConflictingTasksFromTag = (
-  state: RootState,
-  taskId: string,
-  tagId: string,
-): RootState => {
-  const task = state[TASK_FEATURE_NAME].entities[taskId] as Task;
-  if (!task) return state;
-
-  const tag = getTag(state, tagId);
-  // PERF: Use Set for O(1) lookups instead of O(n) Array.includes()
-  const tagTaskIdSet = new Set(tag.taskIds);
-  const conflictingTaskIds: string[] = [];
-
-  // If this is a sub-task, check if parent is in the tag
-  if (task.parentId && tagTaskIdSet.has(task.parentId)) {
-    conflictingTaskIds.push(task.parentId);
+const withExclusiveDueFields = <T extends Partial<Task>>(fields: T): T => {
+  if (typeof fields.dueWithTime !== 'number') {
+    return fields;
   }
-
-  // If this is a parent task, check if any sub-tasks are in the tag
-  if (task.subTaskIds && task.subTaskIds.length > 0) {
-    const subTasksInTag = task.subTaskIds.filter((subId) => tagTaskIdSet.has(subId));
-    conflictingTaskIds.push(...subTasksInTag);
-  }
-
-  if (conflictingTaskIds.length === 0) {
-    return state;
-  }
-
-  // Update the conflicting tasks to remove the tag
-  const taskUpdates: Update<Task>[] = conflictingTaskIds.map((conflictingTaskId) => {
-    const conflictingTask = state[TASK_FEATURE_NAME].entities[conflictingTaskId] as Task;
-    return {
-      id: conflictingTaskId,
-      changes: {
-        tagIds: conflictingTask.tagIds.filter((id) => id !== tagId),
-      },
-    };
-  });
-
-  // Update the task state
-  const updatedState = {
-    ...state,
-    [TASK_FEATURE_NAME]: taskAdapter.updateMany(taskUpdates, state[TASK_FEATURE_NAME]),
-  };
-
-  // PERF: Use Set for O(1) lookups when filtering
-  const conflictingSet = new Set(conflictingTaskIds);
-  const tagUpdate: Update<Tag> = {
-    id: tagId,
-    changes: {
-      taskIds: tag.taskIds.filter((id) => !conflictingSet.has(id)),
-    },
-  };
-
-  return updateTags(updatedState, [tagUpdate]);
+  return { ...fields, dueDay: undefined };
 };
-
-// =============================================================================
-// ACTION HANDLERS
-// =============================================================================
 
 const handleAddTask = (
   state: RootState,
@@ -126,22 +86,32 @@ const handleAddTask = (
 ): RootState => {
   let updatedState = state;
 
+  // dueWithTime takes priority; drop a conflicting dueDay before Today /
+  // planner placement so a dual-field create cannot land in both buckets.
+  const exclusiveTask = withExclusiveDueFields(task);
+
   // Determine if task should be added to Today tag
   const todayStr = state[appStateFeatureKey]?.todayStr ?? getDbDateStr();
-  const shouldAddToToday = task.dueDay === todayStr;
+  const startOfNextDayDiffMs = state[appStateFeatureKey]?.startOfNextDayDiffMs ?? 0;
+  const shouldAddToToday =
+    typeof exclusiveTask.dueWithTime === 'number'
+      ? isTodayWithOffset(exclusiveTask.dueWithTime, todayStr, startOfNextDayDiffMs)
+      : exclusiveTask.dueDay === todayStr;
 
   // Add task to task state
   // IMPORTANT: TODAY_TAG should NEVER be in task.tagIds (virtual tag pattern)
-  // Membership is determined by task.dueDay, TODAY_TAG.taskIds only stores ordering
-  // See: docs/ai/today-tag-architecture.md
-  const taskTagIds = task.tagIds.filter((id) => id !== TODAY_TAG.id);
+  // Membership is determined by dueDay/dueWithTime, TODAY_TAG.taskIds only stores ordering
+  // See: ARCHITECTURE-DECISIONS.md Decision #2
+  const taskTagIds = exclusiveTask.tagIds.filter((id) => id !== TODAY_TAG.id);
+  // A repeat instance takes the place of the previous one (#10812)
+  const anchorId = getPreviousRepeatInstanceId(state, exclusiveTask);
 
   const newTask: Task = {
     ...DEFAULT_TASK,
-    ...task,
+    ...exclusiveTask,
     tagIds: taskTagIds,
-    timeSpent: calcTotalTimeSpent(task.timeSpentOnDay || {}),
-    projectId: task.projectId || '',
+    timeSpent: calcTotalTimeSpent(exclusiveTask.timeSpentOnDay || {}),
+    projectId: exclusiveTask.projectId || '',
   };
   updatedState = {
     ...updatedState,
@@ -159,7 +129,12 @@ const handleAddTask = (
       isAddToBacklog && project.isEnableBacklog ? 'backlogTaskIds' : 'taskIds';
 
     updatedState = updateProject(updatedState, task.projectId, {
-      [targetList]: addTaskToList(project[targetList], task.id, isAddToBottom),
+      [targetList]: addTaskToListAtAnchor(
+        project[targetList],
+        task.id,
+        anchorId,
+        isAddToBottom,
+      ),
     });
   }
 
@@ -170,19 +145,15 @@ const handleAddTask = (
     ...(shouldAddToToday ? [TODAY_TAG.id] : []), // Add TODAY_TAG if task is for today
   ].filter((tagId) => state[TAG_FEATURE_NAME].entities[tagId]);
 
-  // First, handle conflicts for all tags
-  for (const tagId of tagIdsToUpdate) {
-    updatedState = removeConflictingTasksFromTag(updatedState, task.id, tagId);
-  }
-
-  // Then add the task to all its tags
+  // Add the task to all its tags
   const tagUpdates = tagIdsToUpdate.map(
     (tagId): Update<Tag> => ({
       id: tagId,
       changes: {
-        taskIds: addTaskToList(
+        taskIds: addTaskToListAtAnchor(
           getTag(updatedState, tagId).taskIds,
           task.id,
+          anchorId,
           isAddToBottom,
         ),
       },
@@ -191,13 +162,14 @@ const handleAddTask = (
 
   updatedState = updateTags(updatedState, tagUpdates);
 
-  // Update planner days if task has a future dueDay
-  if (task.dueDay && task.dueDay !== todayStr) {
+  // Untimed future dueDay only — a timed task belongs in its dueWithTime slot
+  // (#11263); exclusiveTask.dueDay is already cleared when dueWithTime is set.
+  if (exclusiveTask.dueDay && exclusiveTask.dueDay !== todayStr) {
     const plannerState = updatedState[plannerFeatureKey as keyof RootState] as any;
     const daysCopy = { ...plannerState.days };
-    const existingTaskIds = daysCopy[task.dueDay] || [];
+    const existingTaskIds = daysCopy[exclusiveTask.dueDay] || [];
 
-    daysCopy[task.dueDay] = unique(
+    daysCopy[exclusiveTask.dueDay] = unique(
       isAddToBottom ? [...existingTaskIds, task.id] : [task.id, ...existingTaskIds],
     );
 
@@ -216,8 +188,13 @@ const handleAddTask = (
 const handleConvertToMainTask = (
   state: RootState,
   task: Task,
-  parentTagIds: string[],
+  parentTagIds: string[] | undefined,
   isPlanForToday?: boolean,
+  afterTaskId?: string | null,
+  isDone?: boolean,
+  capturedToday?: string,
+  capturedDoneOn?: number,
+  capturedModified?: number,
 ): RootState => {
   // First, get the parent task to copy its properties
   const parentTask = state[TASK_FEATURE_NAME].entities[task.parentId as string] as Task;
@@ -225,7 +202,39 @@ const handleConvertToMainTask = (
     throw new Error('No parent for sub task');
   }
 
-  const todayStr = state[appStateFeatureKey]?.todayStr ?? getDbDateStr();
+  const todayStr = capturedToday ?? state[appStateFeatureKey]?.todayStr ?? getDbDateStr();
+  // `Array.isArray` guard (not `??`): a truthy non-array `parentTagIds`
+  // from a captured op (seen on long-running SuperSync clients) bypasses
+  // `??` and crashes the spread below. Same for `parentTask.tagIds`.
+  const resolvedParentTagIds = Array.isArray(parentTagIds)
+    ? parentTagIds
+    : Array.isArray(parentTask.tagIds)
+      ? parentTask.tagIds
+      : [];
+  // #9651: a tagged sub task keeps its own tags on promotion; the parent's
+  // tags are only inherited when the task has none (a top-level task without
+  // project or tag would fail validation and vanish from every context view).
+  // The stored entity wins over the payload snapshot; TODAY is virtual and
+  // never lives in tagIds.
+  const storedTask = state[TASK_FEATURE_NAME].entities[task.id];
+  const ownTagIds = filterOutTodayTag(
+    Array.isArray(storedTask?.tagIds)
+      ? storedTask.tagIds
+      : Array.isArray(task.tagIds)
+        ? task.tagIds
+        : [],
+  );
+  const keptTagIds =
+    ownTagIds.length > 0 ? ownTagIds : filterOutTodayTag(resolvedParentTagIds);
+  const positionConvertedTask = (taskIds: string[]): string[] => {
+    // Dropped at the start of DONE → append to the bottom of the done list.
+    if (afterTaskId == null && isDone) {
+      return [...removeTasksFromList(taskIds, [task.id]), task.id];
+    }
+    // afterTaskId === undefined (legacy callers) and null both mean "prepend",
+    // which moveItemAfterAnchor already does for a null anchor.
+    return moveItemAfterAnchor(task.id, afterTaskId ?? null, taskIds);
+  };
 
   // Handle parent-child relationship cleanup and task entity updates
   const taskStateAfterParentCleanup = removeTaskFromParentSideEffects(
@@ -238,13 +247,30 @@ const handleConvertToMainTask = (
       id: task.id,
       changes: {
         parentId: undefined,
-        // Filter out TODAY_TAG.id - it's a virtual tag where membership is
-        // determined by task.dueDay, not by being in tagIds
-        tagIds: parentTask.tagIds.filter((id) => id !== TODAY_TAG.id),
-        modified: Date.now(),
+        tagIds: keptTagIds,
+        modified: capturedModified ?? Date.now(),
         ...(isPlanForToday && !task.dueWithTime
           ? {
               dueDay: todayStr,
+            }
+          : {}),
+        // Dragging a subtask onto the work-view DONE list converts it to a
+        // main task done *today* by design: the DONE list is "done today", so
+        // mark it done, stamp doneOn, drop any prior schedule and set
+        // dueDay=today (TODAY membership is by dueDay). This is intentional even
+        // outside the Today context.
+        ...(isDone !== undefined
+          ? {
+              isDone,
+              ...(isDone
+                ? {
+                    doneOn: capturedDoneOn ?? Date.now(),
+                    dueDay: todayStr,
+                    dueWithTime: undefined,
+                  }
+                : {
+                    doneOn: undefined,
+                  }),
             }
           : {}),
       },
@@ -261,13 +287,13 @@ const handleConvertToMainTask = (
   if (task.projectId && state[PROJECT_FEATURE_NAME].entities[task.projectId]) {
     const project = getProject(state, task.projectId);
     updatedState = updateProject(updatedState, task.projectId, {
-      taskIds: unique([task.id, ...project.taskIds]),
+      taskIds: positionConvertedTask(project.taskIds),
     });
   }
 
   // Update tags - only update tags that exist
   const tagIdsToUpdate = [
-    ...parentTagIds,
+    ...keptTagIds,
     ...(isPlanForToday ? [TODAY_TAG.id] : []),
   ].filter((tagId) => state[TAG_FEATURE_NAME].entities[tagId]);
 
@@ -276,7 +302,7 @@ const handleConvertToMainTask = (
     (tagId): Update<Tag> => ({
       id: tagId,
       changes: {
-        taskIds: unique([task.id, ...getTag(updatedState, tagId).taskIds]),
+        taskIds: positionConvertedTask(getTag(updatedState, tagId).taskIds),
       },
     }),
   );
@@ -284,28 +310,26 @@ const handleConvertToMainTask = (
   return updateTags(updatedState, tagUpdates);
 };
 
-const handleDeleteTask = (
+const handleConvertToSubTask = (
   state: RootState,
-  task: {
-    id: string;
-    projectId?: string | null;
-    tagIds: string[];
-    subTasks?: Task[];
-    subTaskIds?: string[];
-  },
+  taskId: string,
+  targetParentId: string,
+  afterTaskId: string | null,
 ): RootState => {
+  const task = state[TASK_FEATURE_NAME].entities[taskId] as Task | undefined;
+  const targetParent = state[TASK_FEATURE_NAME].entities[targetParentId] as
+    | Task
+    | undefined;
+
+  // The `!task || !targetParent` checks also narrow the types below; the full
+  // eligibility rule (incl. self-target and not-a-subtask) lives in the shared
+  // guard so the section meta-reducer stays in lock-step.
+  if (!task || !targetParent || !canApplyConvertToSubTask(task, targetParent)) {
+    return state;
+  }
+
   let updatedState = state;
 
-  // Delete task from task state using helper
-  updatedState = {
-    ...updatedState,
-    [TASK_FEATURE_NAME]: deleteTaskHelper(
-      updatedState[TASK_FEATURE_NAME],
-      task as TaskWithSubTasks,
-    ),
-  };
-
-  // Update project if task has projectId
   if (task.projectId && state[PROJECT_FEATURE_NAME].entities[task.projectId]) {
     const project = getProject(state, task.projectId);
     updatedState = updateProject(updatedState, task.projectId, {
@@ -314,37 +338,145 @@ const handleDeleteTask = (
     });
   }
 
-  // Update tags - find affected tags from CURRENT STATE, not payload.
-  // During sync, the receiving client may have different tag associations
-  // (e.g. an LWW Update recreated the task with different tags), so we must
-  // iterate all tags to ensure complete cleanup. This matches handleDeleteTasks.
-  const taskIdsToRemove = [task.id, ...(task.subTaskIds || [])];
-  const taskIdsToRemoveSet = new Set(taskIdsToRemove);
-
-  const affectedTagIds = (updatedState[TAG_FEATURE_NAME].ids as string[]).filter(
-    (tagId) => {
-      const tag = updatedState[TAG_FEATURE_NAME].entities[tagId];
-      if (!tag) return false;
-      return tag.taskIds.some((taskId) => taskIdsToRemoveSet.has(taskId));
-    },
-  );
-
-  const tagUpdates = affectedTagIds.map(
-    (tagId): Update<Tag> => ({
-      id: tagId,
-      changes: {
-        taskIds: removeTasksFromList(
-          getTag(updatedState, tagId).taskIds,
-          taskIdsToRemove,
-        ),
+  // #9651: the task keeps its own tags when nested — only the stale TODAY
+  // ordering entry is dropped (dueDay is cleared below and TODAY membership
+  // is virtual, derived from dueDay).
+  const todayTag = updatedState[TAG_FEATURE_NAME].entities[TODAY_TAG.id];
+  if (todayTag && todayTag.taskIds.includes(task.id)) {
+    updatedState = updateTags(updatedState, [
+      {
+        id: TODAY_TAG.id,
+        changes: { taskIds: removeTasksFromList(todayTag.taskIds, [task.id]) },
       },
-    }),
-  );
+    ]);
+  }
+  updatedState = removeTaskFromPlannerDays(updatedState, task.id);
 
-  return updateTags(updatedState, tagUpdates);
+  let taskState = updatedState[TASK_FEATURE_NAME];
+  taskState = taskAdapter.updateMany(
+    [
+      {
+        id: targetParent.id,
+        changes: {
+          subTaskIds: moveItemAfterAnchor(
+            task.id,
+            afterTaskId,
+            targetParent.subTaskIds ?? [],
+          ),
+        },
+      },
+      {
+        id: task.id,
+        changes: {
+          parentId: targetParent.id,
+          projectId: targetParent.projectId,
+          dueDay: undefined,
+          modified: Date.now(),
+        },
+      },
+    ],
+    taskState,
+  );
+  taskState = reCalcTimesForParentIfParent(targetParent.id, taskState);
+
+  return {
+    ...updatedState,
+    [TASK_FEATURE_NAME]: taskState,
+  };
 };
 
-const handleDeleteTasks = (state: RootState, taskIds: string[]): RootState => {
+const updateCalendarAutoImportDismissals = (
+  taskState: TaskState,
+  dismissals: unknown,
+  isDismissed: boolean,
+): TaskState => {
+  const validDismissals = Array.isArray(dismissals)
+    ? dismissals.filter(
+        (dismissal): dismissal is CalendarAutoImportDismissal =>
+          typeof dismissal === 'object' &&
+          dismissal !== null &&
+          typeof dismissal.issueProviderId === 'string' &&
+          dismissal.issueProviderId.length > 0 &&
+          typeof dismissal.issueId === 'string' &&
+          dismissal.issueId.length > 0,
+      )
+    : [];
+  if (validDismissals.length === 0) return taskState;
+
+  let dismissedByProvider = {
+    ...(taskState.dismissedCalendarAutoImportEventIdsByProvider ?? {}),
+  };
+  let hasChanged = false;
+
+  validDismissals.forEach(({ issueProviderId, issueId }) => {
+    const currentIds = Object.hasOwn(dismissedByProvider, issueProviderId)
+      ? (dismissedByProvider[issueProviderId] ?? [])
+      : [];
+    if (isDismissed) {
+      if (!currentIds.includes(issueId)) {
+        dismissedByProvider = {
+          ...dismissedByProvider,
+          [issueProviderId]: [...currentIds, issueId].sort(),
+        };
+        hasChanged = true;
+      }
+      return;
+    }
+
+    if (currentIds.includes(issueId)) {
+      const remainingIds = currentIds.filter((id) => id !== issueId);
+      if (remainingIds.length > 0) {
+        dismissedByProvider = {
+          ...dismissedByProvider,
+          [issueProviderId]: remainingIds,
+        };
+      } else {
+        Reflect.deleteProperty(dismissedByProvider, issueProviderId);
+      }
+      hasChanged = true;
+    }
+  });
+
+  return hasChanged
+    ? {
+        ...taskState,
+        dismissedCalendarAutoImportEventIdsByProvider: dismissedByProvider,
+      }
+    : taskState;
+};
+
+const handleDeleteTask = (state: RootState, task: TaskWithSubTasks): RootState => {
+  let updatedState = state;
+
+  // Delete task from task state using helper
+  updatedState = {
+    ...updatedState,
+    [TASK_FEATURE_NAME]: updateCalendarAutoImportDismissals(
+      deleteTaskHelper(updatedState[TASK_FEATURE_NAME], task),
+      getCalendarAutoImportDismissals([task, ...(task.subTasks ?? [])]),
+      true,
+    ),
+  };
+
+  // Remove the task from every project list, found in CURRENT STATE like the
+  // tags below, not from the payload's projectId: the receiving client can
+  // hold the task in another project. A bulk replay skips an LWW row of a
+  // task deleted later in the batch, so a move that travelled as a
+  // `projectId` row (#11685) is not applied there and the task is still
+  // listed in the project it left.
+  updatedState = removeTasksFromAllProjects(updatedState, [task.id]);
+
+  // Find affected tags from CURRENT STATE, not payload — during sync the
+  // receiving client may have different tag associations, so all tags are
+  // scanned (incl. the task's subtask ids) for complete cleanup.
+  return removeTasksFromAllTags(updatedState, [task.id, ...(task.subTaskIds || [])]);
+};
+
+const handleDeleteTasks = (
+  state: RootState,
+  taskIds: string[],
+  capturedCalendarAutoImportDismissals: unknown = [],
+): RootState => {
   let updatedState = state;
 
   // Get all task IDs including subtasks, and collect project associations
@@ -360,17 +492,82 @@ const handleDeleteTasks = (state: RootState, taskIds: string[]): RootState => {
     return [...acc, id];
   }, []);
 
-  // Remove tasks from task state
-  const newTaskState = taskAdapter.removeMany(allIds, updatedState[TASK_FEATURE_NAME]);
+  let newTaskState = updatedState[TASK_FEATURE_NAME];
+
+  // A deleted subtask whose parent survives must also leave the parent's
+  // subTaskIds (the singular deleteTask path does this via
+  // removeTaskFromParentSideEffects). Without it the parent keeps a dangling
+  // reference that replicates to every client through the bulk op.
+  //
+  // Each one goes through the singular path's own helper, in that path's exact
+  // order — remove the entity, THEN run its parent side effects — so the two
+  // stay in step. Both halves of the ordering matter:
+  //   - emptying a parent's subTaskIds must COPY the last subtask's times onto
+  //     the parent (isCopyTimesAfterLast) rather than recalculate from the now
+  //     empty list, which reset tracked time and estimate to 0 everywhere;
+  //   - removing the whole batch up front instead would hide the surviving
+  //     siblings from each intermediate recalc, leaving the parent's timeSpent
+  //     at 0 while timeSpentOnDay held the last subtask's entries.
+  // Iteration follows the parent's subTaskIds order rather than the payload's,
+  // so every client replays the same "last" subtask.
+  const allIdsSet = new Set(allIds);
+  const parentIdsHandled = new Set<string>();
+  taskIds.forEach((id) => {
+    const parentId = (state[TASK_FEATURE_NAME].entities[id] as Task | undefined)
+      ?.parentId;
+    if (!parentId || allIdsSet.has(parentId) || parentIdsHandled.has(parentId)) {
+      return;
+    }
+    const parent = newTaskState.entities[parentId] as Task | undefined;
+    if (!parent) {
+      return;
+    }
+    parentIdsHandled.add(parentId);
+    parent.subTaskIds
+      .filter((subId) => allIdsSet.has(subId))
+      .forEach((subId) => {
+        const subTask = newTaskState.entities[subId] as Task | undefined;
+        if (subTask) {
+          newTaskState = taskAdapter.removeOne(subId, newTaskState);
+          newTaskState = removeTaskFromParentSideEffects(newTaskState, subTask, true);
+        }
+      });
+  });
+
+  // Everything the loop above did not already remove. removeMany ignores ids
+  // that are already gone.
+  newTaskState = taskAdapter.removeMany(allIds, newTaskState);
+
+  newTaskState = {
+    ...newTaskState,
+    // Check the expanded id list: a tracked subtask disappears with its parent.
+    currentTaskId:
+      newTaskState.currentTaskId && allIdsSet.has(newTaskState.currentTaskId)
+        ? null
+        : newTaskState.currentTaskId,
+  };
+  // Dismissals apply from two sources: the captured action payload (kept when the
+  // upload sanitizer strips the heavy `tasks` snapshots, so remote replay is
+  // deterministic) and a state-derived fallback that backfills ops from old
+  // clients and callers that pass no task snapshots.
+  newTaskState = updateCalendarAutoImportDismissals(
+    newTaskState,
+    capturedCalendarAutoImportDismissals,
+    true,
+  );
+  const stateCalendarAutoImportDismissals = getCalendarAutoImportDismissals(
+    allIds
+      .map((id) => state[TASK_FEATURE_NAME].entities[id])
+      .filter((task): task is Task => !!task),
+  );
+  newTaskState = updateCalendarAutoImportDismissals(
+    newTaskState,
+    stateCalendarAutoImportDismissals,
+    true,
+  );
   updatedState = {
     ...updatedState,
-    [TASK_FEATURE_NAME]: {
-      ...newTaskState,
-      currentTaskId:
-        newTaskState.currentTaskId && taskIds.includes(newTaskState.currentTaskId)
-          ? null
-          : newTaskState.currentTaskId,
-    },
+    [TASK_FEATURE_NAME]: newTaskState,
   };
 
   // Clean up projects - remove task IDs from all affected projects
@@ -400,26 +597,8 @@ const handleDeleteTasks = (state: RootState, taskIds: string[]): RootState => {
     }
   }
 
-  // Only update tags that actually contain at least one of the tasks being deleted
-  // Use allIds (includes subtasks) to ensure subtask IDs are also removed from tags
-  // PERF: Use Set for O(1) lookup instead of O(n) Array.includes() - fixes O(n³) bottleneck
-  const allIdsSet = new Set(allIds);
-  const affectedTags = (state[TAG_FEATURE_NAME].ids as string[]).filter((tagId) => {
-    const tag = state[TAG_FEATURE_NAME].entities[tagId];
-    if (!tag) return false;
-    return tag.taskIds.some((taskId) => allIdsSet.has(taskId));
-  });
-
-  const tagUpdates = affectedTags.map(
-    (tagId): Update<Tag> => ({
-      id: tagId,
-      changes: {
-        taskIds: removeTasksFromList(getTag(state, tagId).taskIds, allIds),
-      },
-    }),
-  );
-
-  return updateTags(updatedState, tagUpdates);
+  // Remove the deleted task ids (incl. subtasks via allIds) from all tags.
+  return removeTasksFromAllTags(updatedState, allIds);
 };
 
 /**
@@ -488,6 +667,14 @@ const handleRestoreDeletedTask = (
     [TASK_FEATURE_NAME]: taskAdapter.addMany(
       tasksToRestore,
       updatedState[TASK_FEATURE_NAME],
+    ),
+  };
+  updatedState = {
+    ...updatedState,
+    [TASK_FEATURE_NAME]: updateCalendarAutoImportDismissals(
+      updatedState[TASK_FEATURE_NAME],
+      getCalendarAutoImportDismissals(tasksToRestore),
+      false,
     ),
   };
 
@@ -577,6 +764,10 @@ const handleRestoreDeletedTask = (
   return updatedState;
 };
 
+// Legacy-op replay defense: current clients never emit a synthetic completion
+// `dueDay` (completion records only `doneOn`), but ops captured by OLDER clients
+// can carry `{ isDone: true, dueDay: <completionDay> }`. This strips that synthetic
+// day so replaying such an op can't overwrite an existing schedule.
 const sanitizeDoneScheduleChanges = (
   taskUpdate: Update<Task>,
   currentTask: Task,
@@ -611,10 +802,34 @@ const sanitizeDoneScheduleChanges = (
   };
 };
 
+const removeInProgressTagOnCompletion = (
+  taskUpdate: Update<Task>,
+  currentTask: Task,
+): Update<Task> => {
+  if (taskUpdate.changes.isDone !== true) {
+    return taskUpdate;
+  }
+
+  const tagIds = Array.isArray(taskUpdate.changes.tagIds)
+    ? taskUpdate.changes.tagIds
+    : currentTask.tagIds;
+  if (!tagIds.includes(IN_PROGRESS_TAG.id)) {
+    return taskUpdate;
+  }
+
+  return {
+    ...taskUpdate,
+    changes: {
+      ...taskUpdate.changes,
+      tagIds: tagIds.filter((tagId) => tagId !== IN_PROGRESS_TAG.id),
+    },
+  };
+};
+
 const handleUpdateTask = (
   state: RootState,
   taskUpdate: Update<Task>,
-  isIgnoreShortSyntax?: boolean,
+  projectMoveSubTaskIds?: string[],
 ): RootState => {
   const taskId = taskUpdate.id as string;
   const currentTask = state[TASK_FEATURE_NAME].entities[taskId] as Task;
@@ -630,29 +845,128 @@ const handleUpdateTask = (
     currentTask,
     todayStr,
   );
+  let cleanedTaskUpdate = removeInProgressTagOnCompletion(
+    sanitizedTaskUpdate,
+    currentTask,
+  );
+
+  // Mutual exclusivity: setting dueWithTime clears dueDay so planner.days and
+  // the timed slot cannot both claim the same task (#11263 / Decision #1).
+  if (typeof cleanedTaskUpdate.changes.dueWithTime === 'number') {
+    cleanedTaskUpdate = {
+      ...cleanedTaskUpdate,
+      changes: withExclusiveDueFields(cleanedTaskUpdate.changes),
+    };
+  }
+
+  // Subtasks inherit their project from the parent, and only an existing
+  // project (or '' for no project) is a usable destination for a top-level
+  // task. Archived projects remain valid during replay because their archive
+  // op can race with this update. Strip null/undefined/unknown destinations
+  // as well as at API boundaries so malformed or legacy ops can neither split
+  // parent from child nor orphan a task from every project list.
+  if (Object.prototype.hasOwnProperty.call(cleanedTaskUpdate.changes, 'projectId')) {
+    const requestedProjectId = cleanedTaskUpdate.changes.projectId;
+    if (
+      typeof requestedProjectId !== 'string' ||
+      !isValidTaskProjectIdUpdate(state, currentTask, requestedProjectId)
+    ) {
+      const changes = { ...cleanedTaskUpdate.changes };
+      delete changes.projectId;
+      cleanedTaskUpdate = { ...cleanedTaskUpdate, changes };
+    }
+  }
 
   // Handle tag changes if tagIds are being updated
-  if (sanitizedTaskUpdate.changes.tagIds) {
+  if (cleanedTaskUpdate.changes.tagIds) {
     const oldTagIds = currentTask.tagIds;
-    const newTagIds = sanitizedTaskUpdate.changes.tagIds;
+    const newTagIds = cleanedTaskUpdate.changes.tagIds;
 
     updatedState = handleTagUpdates(updatedState, taskId, oldTagIds, newTagIds);
   }
 
+  const hasProjectIdUpdate = Object.prototype.hasOwnProperty.call(
+    cleanedTaskUpdate.changes,
+    'projectId',
+  );
+  const targetProjectId = cleanedTaskUpdate.changes.projectId;
+  if (
+    hasProjectIdUpdate &&
+    typeof targetProjectId === 'string' &&
+    !currentTask.parentId
+  ) {
+    const subTaskIds =
+      projectMoveSubTaskIds !== undefined
+        ? unique(
+            projectMoveSubTaskIds.filter(
+              (id) =>
+                id !== taskId &&
+                !Object.prototype.hasOwnProperty.call(Object.prototype, id),
+            ),
+          )
+        : collectTaskAndSubTaskIds(state, [taskId]).filter((id) => id !== taskId);
+    const allTaskIds = [taskId, ...subTaskIds];
+    const targetProjectBefore =
+      updatedState[PROJECT_FEATURE_NAME].entities[targetProjectId];
+    const isSameProject = currentTask.projectId === targetProjectId;
+    updatedState = removeTasksFromAllProjects(updatedState, allTaskIds);
+
+    const targetProject = updatedState[PROJECT_FEATURE_NAME].entities[targetProjectId];
+    if (targetProject && targetProjectBefore) {
+      if (isSameProject) {
+        const subTaskIdSet = new Set(subTaskIds);
+        let taskIds = unique(
+          targetProjectBefore.taskIds.filter((id) => !subTaskIdSet.has(id)),
+        );
+        let backlogTaskIds = unique(
+          targetProjectBefore.backlogTaskIds.filter((id) => !subTaskIdSet.has(id)),
+        );
+
+        if (taskIds.includes(taskId)) {
+          backlogTaskIds = backlogTaskIds.filter((id) => id !== taskId);
+        } else if (!backlogTaskIds.includes(taskId)) {
+          taskIds = [...taskIds, taskId];
+        }
+
+        updatedState = updateProject(updatedState, targetProjectId, {
+          taskIds,
+          backlogTaskIds,
+        });
+      } else {
+        updatedState = updateProject(updatedState, targetProjectId, {
+          taskIds: unique([...targetProject.taskIds, taskId]),
+        });
+      }
+    }
+
+    if (subTaskIds.length > 0) {
+      updatedState = {
+        ...updatedState,
+        [TASK_FEATURE_NAME]: taskAdapter.updateMany(
+          subTaskIds.map((id) => ({
+            id,
+            changes: { projectId: targetProjectId },
+          })),
+          updatedState[TASK_FEATURE_NAME],
+        ),
+      };
+    }
+  }
+
   // Handle task state updates using existing task reducer logic
   let taskState = updatedState[TASK_FEATURE_NAME];
-  const { timeSpentOnDay, timeEstimate } = sanitizedTaskUpdate.changes;
+  const { timeSpentOnDay, timeEstimate } = cleanedTaskUpdate.changes;
 
   taskState = timeSpentOnDay
     ? updateTimeSpentForTask(taskId, timeSpentOnDay, taskState)
     : taskState;
-  taskState = updateTimeEstimateForTask(sanitizedTaskUpdate, timeEstimate, taskState);
-  taskState = updateDoneOnForTask(sanitizedTaskUpdate, taskState, todayStr);
+  taskState = updateTimeEstimateForTask(cleanedTaskUpdate, timeEstimate, taskState);
+  taskState = updateDoneOnForTask(cleanedTaskUpdate, taskState);
   taskState = taskAdapter.updateOne(
     {
-      ...sanitizedTaskUpdate,
+      ...cleanedTaskUpdate,
       changes: {
-        ...sanitizedTaskUpdate.changes,
+        ...cleanedTaskUpdate.changes,
         modified: Date.now(),
       },
     },
@@ -667,7 +981,7 @@ const handleUpdateTask = (
   // Keep TODAY_TAG.taskIds order intact for tasks that are already scheduled for today.
   // Completing a task must not move an overdue/future scheduled task to today; doneOn
   // records completion date separately from the task's schedule.
-  const isToDone = sanitizedTaskUpdate.changes.isDone === true;
+  const isToDone = cleanedTaskUpdate.changes.isDone === true;
   if (isToDone && !currentTask.parentId && currentTask.dueDay === todayStr) {
     const todayTag = getTag(updatedState, TODAY_TAG.id);
     if (!todayTag.taskIds.includes(taskId)) {
@@ -684,11 +998,11 @@ const handleUpdateTask = (
   // and TODAY_TAG.taskIds to keep them consistent with the task's dueDay.
   const taskAfterUpdate = taskState.entities[taskId] as Task;
   const hasDueDayChange = Object.prototype.hasOwnProperty.call(
-    sanitizedTaskUpdate.changes,
+    cleanedTaskUpdate.changes,
     'dueDay',
   );
   const newDueDay = hasDueDayChange
-    ? sanitizedTaskUpdate.changes.dueDay
+    ? cleanedTaskUpdate.changes.dueDay
     : isToDone && taskAfterUpdate?.dueDay !== currentTask.dueDay
       ? taskAfterUpdate?.dueDay
       : undefined;
@@ -737,6 +1051,13 @@ const handleUpdateTask = (
         ]);
       }
     }
+  } else if (hasDueDayChange && newDueDay === undefined && currentTask.dueDay) {
+    // An explicit `dueDay: undefined` (withExclusiveDueFields above, when
+    // dueWithTime is set via the REST API or a plugin) must still leave the old
+    // planner day, or planner.days keeps listing a task that has left it
+    // (#11522). TODAY_TAG.taskIds only orders, and the task may
+    // still be timed for today, so it stays.
+    updatedState = removeTaskFromPlannerDays(updatedState, taskId);
   }
 
   return updatedState;
@@ -762,18 +1083,11 @@ const handleTagUpdates = (
     .filter((newId) => newId !== TODAY_TAG.id)
     .filter((tagId) => state[TAG_FEATURE_NAME].entities[tagId]); // Only existing tags
 
-  let updatedState = state;
-
-  // First, handle conflicts for all tags we're adding to
-  for (const tagId of tagsToAddTo) {
-    updatedState = removeConflictingTasksFromTag(updatedState, taskId, tagId);
-  }
-
   const removeUpdates = tagsToRemoveFrom.map(
     (tagId): Update<Tag> => ({
       id: tagId,
       changes: {
-        taskIds: getTag(updatedState, tagId).taskIds.filter((id) => id !== taskId),
+        taskIds: getTag(state, tagId).taskIds.filter((id) => id !== taskId),
       },
     }),
   );
@@ -782,12 +1096,12 @@ const handleTagUpdates = (
     (tagId): Update<Tag> => ({
       id: tagId,
       changes: {
-        taskIds: unique([taskId, ...getTag(updatedState, tagId).taskIds]),
+        taskIds: unique([taskId, ...getTag(state, tagId).taskIds]),
       },
     }),
   );
 
-  return updateTags(updatedState, [...removeUpdates, ...addUpdates]);
+  return updateTags(state, [...removeUpdates, ...addUpdates]);
 };
 
 // =============================================================================
@@ -802,18 +1116,43 @@ const createActionHandlers = (state: RootState, action: Action): ActionHandlerMa
     return handleAddTask(state, task, isAddToBottom, isAddToBacklog);
   },
   [TaskSharedActions.convertToMainTask.type]: () => {
-    const { task, parentTagIds, isPlanForToday } = action as ReturnType<
-      typeof TaskSharedActions.convertToMainTask
+    const {
+      task,
+      parentTagIds,
+      isPlanForToday,
+      afterTaskId,
+      isDone,
+      today,
+      doneOn,
+      modified,
+    } = action as ReturnType<typeof TaskSharedActions.convertToMainTask>;
+    return handleConvertToMainTask(
+      state,
+      task,
+      parentTagIds,
+      isPlanForToday,
+      afterTaskId,
+      isDone,
+      today,
+      doneOn,
+      modified,
+    );
+  },
+  [TaskSharedActions.convertToSubTask.type]: () => {
+    const { taskId, targetParentId, afterTaskId } = action as ReturnType<
+      typeof TaskSharedActions.convertToSubTask
     >;
-    return handleConvertToMainTask(state, task, parentTagIds, isPlanForToday);
+    return handleConvertToSubTask(state, taskId, targetParentId, afterTaskId);
   },
   [TaskSharedActions.deleteTask.type]: () => {
     const { task } = action as ReturnType<typeof TaskSharedActions.deleteTask>;
     return handleDeleteTask(state, task);
   },
   [TaskSharedActions.deleteTasks.type]: () => {
-    const { taskIds } = action as ReturnType<typeof TaskSharedActions.deleteTasks>;
-    return handleDeleteTasks(state, taskIds);
+    const { taskIds, calendarAutoImportDismissals } = action as ReturnType<
+      typeof TaskSharedActions.deleteTasks
+    >;
+    return handleDeleteTasks(state, taskIds, calendarAutoImportDismissals);
   },
   [TaskSharedActions.restoreDeletedTask.type]: () => {
     return handleRestoreDeletedTask(
@@ -822,24 +1161,12 @@ const createActionHandlers = (state: RootState, action: Action): ActionHandlerMa
     );
   },
   [TaskSharedActions.updateTask.type]: () => {
-    const { task, isIgnoreShortSyntax } = action as ReturnType<
+    const { task, projectMoveSubTaskIds } = action as ReturnType<
       typeof TaskSharedActions.updateTask
     >;
-    return handleUpdateTask(state, task, isIgnoreShortSyntax);
+    return handleUpdateTask(state, task, projectMoveSubTaskIds);
   },
 });
 
-export const taskSharedCrudMetaReducer: MetaReducer = (
-  reducer: ActionReducer<any, Action>,
-) => {
-  return (state: unknown, action: Action) => {
-    if (!state) return reducer(state, action);
-
-    const rootState = state as RootState;
-    const actionHandlers = createActionHandlers(rootState, action);
-    const handler = actionHandlers[action.type];
-    const updatedState = handler ? handler(rootState) : rootState;
-
-    return reducer(updatedState, action);
-  };
-};
+export const taskSharedCrudMetaReducer: MetaReducer =
+  createActionHandlerMetaReducer(createActionHandlers);

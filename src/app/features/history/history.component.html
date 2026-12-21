@@ -1,0 +1,250 @@
+@if (worklogData(); as wData) {
+  <div
+    [@fadeInSlow]
+    class="history-column"
+  >
+    @if (!hasTrackedTime()) {
+      <p class="no-time-recorded">{{ T.F.WORKLOG.CMP.NO_TIME_RECORDED | translate }}</p>
+    } @else if (hasSeveralYears()) {
+      <!-- with one year the year row below already shows this total and exports it -->
+      <div class="level-header total-time">
+        <span
+          >{{ T.F.WORKLOG.CMP.TOTAL_TIME | translate }}
+          <strong>{{ wData.totalTimeSpent | msToString }}</strong></span
+        >
+        @let exportAllLabel = T.F.WORKLOG.CMP.EXPORT_DATA | translate;
+        <button
+          mat-icon-button
+          type="button"
+          (click)="exportAllData()"
+          [attr.aria-label]="exportAllLabel"
+          [matTooltip]="exportAllLabel"
+        >
+          <mat-icon>file_download</mat-icon>
+        </button>
+      </div>
+    }
+    <div class="years">
+      @for (year of wData.worklog | keyvalue: sortWorklogItems; track year.key) {
+        <div class="year">
+          <div class="level-header">
+            <h1 class="year-title">{{ year.key }}</h1>
+            @if (hasTrackedTime()) {
+              <span class="level-meta"
+                >{{
+                  (year.value.daysWorked === 1
+                    ? T.F.WORKLOG.CMP.DAYS_WORKED_ONE
+                    : T.F.WORKLOG.CMP.DAYS_WORKED_NR
+                  ) | translate: { nr: year.value.daysWorked }
+                }}
+                · {{ year.value.timeSpent | msToString }}</span
+              >
+              <!-- exports hold only tracked time; without any they would open an empty table -->
+              <!-- icon only: a labelled button on every level repeats "Export" down the page -->
+              @let exportYearLabel =
+                (T.F.WORKLOG.CMP.EXPORT_DATA | translate) + ': ' + year.key;
+              <button
+                mat-icon-button
+                type="button"
+                (click)="exportYear(year.key)"
+                [attr.aria-label]="exportYearLabel"
+                [matTooltip]="exportYearLabel"
+              >
+                <mat-icon>file_download</mat-icon>
+              </button>
+            }
+          </div>
+          <div class="months">
+            @for (month of year.value.ent | keyvalue: sortWorklogItems; track month.key) {
+              <div class="month">
+                <h2 class="month-title level-header">
+                  <button
+                    type="button"
+                    class="month-toggle"
+                    (click)="toggleMonth(year.key, month.key)"
+                    [attr.aria-controls]="'history-month-' + year.key + '-' + month.key"
+                    [attr.aria-expanded]="isMonthExpanded(year.key, month.key)"
+                  >
+                    <span
+                      class="month-label"
+                      [innerHtml]="month.key | numberToMonth: textLocale()"
+                    ></span>
+                    <mat-icon class="collapsible-expand-icon">{{
+                      isMonthExpanded(year.key, month.key) ? 'expand_less' : 'expand_more'
+                    }}</mat-icon>
+                  </button>
+                  @if (hasTrackedTime()) {
+                    <span class="level-meta"
+                      >{{
+                        (month.value.daysWorked === 1
+                          ? T.F.WORKLOG.CMP.DAYS_WORKED_ONE
+                          : T.F.WORKLOG.CMP.DAYS_WORKED_NR
+                        ) | translate: { nr: month.value.daysWorked }
+                      }}
+                      · {{ month.value.timeSpent | msToString }}</span
+                    >
+                    @let exportMonthLabel =
+                      (T.F.WORKLOG.CMP.EXPORT_DATA | translate) +
+                      ': ' +
+                      (month.key | numberToMonth: textLocale()) +
+                      ' ' +
+                      year.key;
+                    <button
+                      mat-icon-button
+                      type="button"
+                      (click)="exportData(year.key, month.key)"
+                      [attr.aria-label]="exportMonthLabel"
+                      [matTooltip]="exportMonthLabel"
+                    >
+                      <mat-icon>file_download</mat-icon>
+                    </button>
+                  }
+                </h2>
+                @if (isMonthExpanded(year.key, month.key)) {
+                  <div
+                    [id]="'history-month-' + year.key + '-' + month.key"
+                    [@expandFade]
+                    class="weeks"
+                  >
+                    <!-- newest first, like years and months -->
+                    @for (
+                      week of month.value.weeks | sort: 'startDateStr' : true;
+                      track week.weekNr
+                    ) {
+                      <section class="week">
+                        <div class="week-header level-header">
+                          <h3 class="week-title">
+                            {{ T.F.WORKLOG.CMP.WEEK_NR | translate: { nr: week.weekNr } }}
+                          </h3>
+                          <span class="level-meta"
+                            >{{ week | historyWeekRange: textLocale() }}
+                            @if (hasTrackedTime()) {
+                              · {{ week.timeSpent | msToString }}
+                            }
+                          </span>
+                          @if (hasTrackedTime()) {
+                            @let exportWeekLabel =
+                              (T.F.WORKLOG.CMP.EXPORT_DATA | translate) +
+                              ': ' +
+                              (T.F.WORKLOG.CMP.WEEK_NR | translate: { nr: week.weekNr });
+                            <button
+                              mat-icon-button
+                              type="button"
+                              (click)="exportWeek(week)"
+                              [attr.aria-label]="exportWeekLabel"
+                              [matTooltip]="exportWeekLabel"
+                            >
+                              <mat-icon>file_download</mat-icon>
+                            </button>
+                          }
+                        </div>
+                        @for (
+                          worklogForDay of week.ent | keyvalue: sortWeekDays;
+                          track worklogForDay.key
+                        ) {
+                          @let day = worklogForDay.value;
+                          @let isExpanded = isDayExpanded(day.dateStr);
+                          <div
+                            class="week-row"
+                            [class.isExpanded]="isExpanded"
+                            [class.isOtherMonth]="isOtherMonth(day.dateStr, month.key)"
+                          >
+                            <!-- the whole row opens the day; each value names itself, so no column headers -->
+                            <button
+                              type="button"
+                              class="day-toggle"
+                              (click)="toggleDay(day.dateStr)"
+                              [attr.aria-controls]="
+                                'history-day-' + month.key + '-' + day.dateStr
+                              "
+                              [attr.aria-expanded]="isExpanded"
+                            >
+                              <span class="day-date"
+                                >{{ day.dateStr | historyDayLabel: textLocale() }}
+                                @if (day.dateStr === todayStr()) {
+                                  <strong class="day-today">{{
+                                    T.G.TODAY | translate
+                                  }}</strong>
+                                }
+                              </span>
+                              <span class="work-range">
+                                @if (day.workStart) {
+                                  {{ day.workStart | shortTime }} –
+                                  {{ day.workEnd | shortTime }}
+                                }
+                              </span>
+                              <span class="day-tasks">{{
+                                (day.logEntries.length === 1
+                                  ? T.F.WORKLOG.CMP.TASKS_ONE
+                                  : T.F.WORKLOG.CMP.TASKS_NR
+                                ) | translate: { nr: day.logEntries.length }
+                              }}</span>
+                              <!-- a day without tracked time stays blank rather than showing a lone "-" -->
+                              <span class="day-worked">{{
+                                day.timeSpent | msToString: false : true
+                              }}</span>
+                              <mat-icon>{{
+                                isExpanded ? 'expand_less' : 'expand_more'
+                              }}</mat-icon>
+                            </button>
+                            @if (isExpanded) {
+                              <div
+                                [id]="'history-day-' + month.key + '-' + day.dateStr"
+                                [@expandFade]
+                                class="summary-table-wrapper material-table _no-elevation"
+                              >
+                                <history-day-meta
+                                  [counters]="enabledSimpleCounters()"
+                                  [dateStr]="day.dateStr"
+                                ></history-day-meta>
+                                <table class="task-summary-table">
+                                  @for (
+                                    logEntry of day.logEntries;
+                                    track logEntry.task.id
+                                  ) {
+                                    <tr
+                                      (taskClick)="viewTaskDetails($event)"
+                                      (timeChange)="
+                                        updateTimeSpentTodayForTask(
+                                          logEntry.task,
+                                          day.dateStr,
+                                          $event
+                                        )
+                                      "
+                                      [dateStr]="day.dateStr"
+                                      [entry]="logEntry"
+                                      [projectColor]="projectColorFor(logEntry.task)"
+                                      [rowAnchorId]="'t-' + logEntry.task.id"
+                                      worklogTaskRow
+                                    ></tr>
+                                  }
+                                </table>
+                              </div>
+                            }
+                          </div>
+                        }
+                      </section>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      }
+    </div>
+    <div class="recently-deleted">
+      <button
+        mat-button
+        type="button"
+        class="recently-deleted-btn"
+        (click)="openRecentlyDeleted()"
+      >
+        <mat-icon>delete_outline</mat-icon>
+        {{ T.F.TASK.D_RECENTLY_DELETED.LINK | translate }}
+      </button>
+    </div>
+  </div>
+} @else {
+  <full-page-spinner></full-page-spinner>
+}

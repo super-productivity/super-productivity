@@ -59,15 +59,23 @@
   }
 
   <!-- Plugin iframe -->
-  @if (iframeSrc() && !error()) {
+  @if (iframeSrcdoc() && !error()) {
     <div
       class="iframe-container"
       [class.is-resizing]="isResizing()"
     >
+      <!-- sandbox must stay a static attribute and mirror PLUGIN_IFRAME_SANDBOX:
+           Angular forbids binding security-sensitive iframe attributes (throws NG0910).
+           allow-same-origin is required: an opaque-origin iframe does not paint when the
+           host is served over file:// (packaged desktop) and blanks every plugin UI
+           (#8467). See PLUGIN_IFRAME_SANDBOX for the accepted trade-off and the app://
+           follow-up that restores opaque-origin isolation. -->
       <iframe
         #iframe
-        [src]="iframeSrc()"
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
+        [srcdoc]="iframeSrcdoc()"
+        data-plugin-iframe
+        [attr.data-plugin-id]="pluginId()"
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
         class="plugin-iframe"
         [class.hidden]="isLoading()"
         (load)="onIframeLoad()"

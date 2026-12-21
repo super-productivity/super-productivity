@@ -9,21 +9,26 @@ import {
   inject,
   NgZone,
   OnDestroy,
+  Signal,
   signal,
-  ViewChild,
+  untracked,
+  viewChildren,
 } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { ScheduleWeekComponent } from '../schedule-week/schedule-week.component';
+import { ScheduleDayOverdueComponent } from '../schedule-day-overdue/schedule-day-overdue.component';
 import { DateService } from '../../../core/date/date.service';
+import { getPointerPosition } from '../../../util/get-pointer-position';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { selectTimelineWorkStartEndHours } from '../../config/store/global-config.reducer';
 import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
-import { mapScheduleDaysToScheduleEvents } from '../map-schedule-data/map-schedule-days-to-schedule-events';
 import { FH, SVEType } from '../schedule.const';
 import { calculateTimeFromYPosition } from '../schedule-utils';
 import { DragDropRegistry } from '@angular/cdk/drag-drop';
 import { PlannerActions } from '../../planner/store/planner.actions';
+import { selectUndoneDeadlineTasksByDay } from '../../planner/store/planner.selectors';
 import { TaskReminderOptionId, TaskWithSubTasks } from '../../tasks/task.model';
+import { selectUndoneOverdue } from '../../tasks/store/task.selectors';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { Log } from '../../../core/log';
 import { Subscription } from 'rxjs';
@@ -31,8 +36,28 @@ import { ScheduleExternalDragService } from '../schedule-week/schedule-external-
 import { ScheduleService } from '../schedule.service';
 import { ScheduleEvent } from '../schedule.model';
 import { GlobalConfigService } from '../../config/global-config.service';
+import { BoardsService } from '../../boards/boards.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
-import { remindOptionToMilliseconds } from '../../tasks/util/remind-option-to-milliseconds';
+import {
+  millisecondsDiffToRemindOption,
+  remindOptionToMilliseconds,
+} from '../../tasks/util/remind-option-to-milliseconds';
+import { TranslatePipe } from '@ngx-translate/core';
+import { T } from '../../../t.const';
+import { MatBottomSheetRef } from '@angular/material/bottom-sheet';
+import { MatButton, MatIconButton } from '@angular/material/button';
+import { MatIcon } from '@angular/material/icon';
+import { MatTooltip } from '@angular/material/tooltip';
+import {
+  SwipePagerComponent,
+  SwipePagerPageDirective,
+} from '../../../ui/swipe-pager/swipe-pager.component';
+import {
+  ScheduleDayPage,
+  scheduleDayPageKey,
+  shiftDayStr,
+  toScheduleDayPage,
+} from '../schedule-day-page';
 
 const DEFAULT_MIN_DURATION = 15 * 60 * 1000;
 const SCROLL_DELAY_MS = 100;
@@ -56,16 +81,45 @@ interface DropTimeCalculation {
 @Component({
   selector: 'schedule-day-panel',
   standalone: true,
-  imports: [ScheduleWeekComponent],
+  imports: [
+    ScheduleWeekComponent,
+    ScheduleDayOverdueComponent,
+    TranslatePipe,
+    MatIconButton,
+    MatButton,
+    MatIcon,
+    MatTooltip,
+    SwipePagerComponent,
+    SwipePagerPageDirective,
+  ],
   styleUrl: './schedule-day-panel.component.scss',
   templateUrl: './schedule-day-panel.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
-  @ViewChild('scheduleWeek', { read: ElementRef }) scheduleWeekRef!: ElementRef;
-  @ViewChild('scheduleWeek', { read: ScheduleWeekComponent })
-  scheduleWeekComponent!: ScheduleWeekComponent;
-  @ViewChild('dropZone', { read: ElementRef }) dropZoneRef!: ElementRef<HTMLElement>;
+  T: typeof T = T;
+
+  // The pager also renders the neighbouring days while swiping; drops, the
+  // drag preview and scrolling all target the day that is shown.
+  private _scheduleWeekEls = viewChildren(ScheduleWeekComponent, { read: ElementRef });
+  private _scheduleWeeks = viewChildren(ScheduleWeekComponent);
+  private _overdueEls = viewChildren(ScheduleDayOverdueComponent, { read: ElementRef });
+
+  get scheduleWeekRef(): ElementRef<HTMLElement> | undefined {
+    const i = this._currentScheduleWeekIndex();
+    return i === -1 ? undefined : this._scheduleWeekEls()[i];
+  }
+
+  // One per rendered day, in the same order as the schedule weeks.
+  private get _overdueEl(): HTMLElement | undefined {
+    const i = this._currentScheduleWeekIndex();
+    return i === -1 ? undefined : this._overdueEls()[i]?.nativeElement;
+  }
+
+  get scheduleWeekComponent(): ScheduleWeekComponent | undefined {
+    const i = this._currentScheduleWeekIndex();
+    return i === -1 ? undefined : this._scheduleWeeks()[i];
+  }
 
   private _store = inject(Store);
   private _dateService = inject(DateService);
@@ -76,10 +130,17 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
   private _ngZone = inject(NgZone);
   private _scheduleService = inject(ScheduleService);
   private _globalConfigService = inject(GlobalConfigService);
+  readonly boardsService = inject(BoardsService);
+  // Only the mobile bottom sheet pages by swiping: in the right panel a right
+  // swipe already closes the panel (see RightPanelComponent).
+  readonly isInBottomSheet = !!inject(MatBottomSheetRef, { optional: true });
   private _pointerUpSubscription: Subscription | null = null;
   private _activeExternalTask: TaskWithSubTasks | null = null;
   private readonly _globalPointerEvents = ['mousemove', 'touchmove'] as const;
-  private readonly _globalPointerListenerOptions = { passive: true };
+  private _isTrackingExternalDrag = false;
+  // Capture phase: a task's swipe gesture (PanDirective) stops the propagation
+  // of the touchmoves it claims, which hid a quick touch drag from the panel.
+  private readonly _globalPointerListenerOptions = { passive: true, capture: true };
 
   // Drag preview properties
   dragPreviewTime = signal<string | null>(null);
@@ -88,36 +149,65 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
   private _dragPointerOffsetY: number | null = null;
   private _lastKnownTopY: number | null = null;
 
-  private _todayDateStr = toSignal(this._globalTrackingIntervalService.todayDateStr$, {
+  todayDateStr = toSignal(this._globalTrackingIntervalService.todayDateStr$, {
     initialValue: this._dateService.todayStr(Date.now()),
   });
 
+  // null = follow (logical) today. A picked day that today has caught up with
+  // (midnight rollover while the panel stays open) falls back to today, so the
+  // panel never shows a past day.
+  private _selectedDay = signal<string | null>(null);
+
+  selectedDay = computed<string | undefined>(() => {
+    const today = this.todayDateStr();
+    const selected = this._selectedDay();
+    return selected && today && selected > today ? selected : today;
+  });
+
+  isViewingToday = computed(() => this.selectedDay() === this.todayDateStr());
+
   daysToShow = computed(() => {
-    const d = this._todayDateStr();
+    const d = this.selectedDay();
     return d ? [d] : [];
   });
 
-  scheduleDays = this._scheduleService.createScheduleDaysComputed(this.daysToShow);
+  // Set by the pager when idle on a touch device, on first touch or on button
+  // use: neighbouring days are only computed from then on, so mouse users who
+  // never page pay for the shown day alone.
+  isPagerWarm = signal(false);
+  readonly pageKey = scheduleDayPageKey;
 
-  private _eventsAndBeyondBudget = computed(() => {
-    const days = this.scheduleDays();
-    return mapScheduleDaysToScheduleEvents(days, FH);
-  });
-
-  events = computed(() => this._eventsAndBeyondBudget().eventsFlat);
-  beyondBudget = computed(() => this._eventsAndBeyondBudget().beyondBudgetDays);
-
-  hasNoEvents = computed(() => {
-    const hasVisibleEvents = this.events().some((ev) => ev.type !== SVEType.LunchBreak);
-    const hasBeyondBudgetEvents = this.beyondBudget().some(
-      (beyondBudgetDay) => beyondBudgetDay.length > 0,
-    );
-    return !hasVisibleEvents && !hasBeyondBudgetEvents;
-  });
+  currentPage = this._createPage(this.selectedDay);
+  // Like the schedule view, never page into the past.
+  prevPage = this._createPage(
+    computed(() => {
+      const day = this.selectedDay();
+      return day && this.isPagerWarm() && !this.isViewingToday()
+        ? shiftDayStr(day, -1)
+        : undefined;
+    }),
+  );
+  nextPage = this._createPage(
+    computed(() => {
+      const day = this.selectedDay();
+      return day && this.isPagerWarm() ? shiftDayStr(day, 1) : undefined;
+    }),
+  );
 
   private _workStartEndHours = toSignal(
     this._store.select(selectTimelineWorkStartEndHours),
   );
+
+  deadlineTasksByDay = toSignal(this._store.select(selectUndoneDeadlineTasksByDay), {
+    initialValue: {},
+  });
+
+  // Same list as the Planner's "From previous days" column.
+  overdueTasks = toSignal(this._store.select(selectUndoneOverdue), {
+    initialValue: [],
+  });
+  // Kept here, so the list stays open while paging to the day to place a task on.
+  isOverdueExpanded = signal(false);
 
   workStartEnd = computed(() => {
     const v = this._workStartEndHours();
@@ -140,12 +230,22 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
     return Math.round(hoursToday * FH);
   });
 
-  // Effect to scroll to current time when the component initializes or current time changes
   constructor() {
+    // Follow the pointer on the whole document for as long as a task is dragged
+    // from a list, and hit-test the panel geometrically. Boundary events on the
+    // panel cannot be relied on: touch input is implicitly captured by the
+    // element the finger went down on, so the panel never sees its moves, and
+    // the one pointerenter Chrome sends once CDK re-parents the dragged element
+    // can come after the last move, leaving the preview at its initial row.
     effect(() => {
-      // Track current time row changes to trigger auto-scroll
-      this.currentTimeRow();
-      this._scheduleScrollToCurrentTime();
+      const isExternalDragActive = !!this._externalDragService.activeTask();
+      untracked(() => this._toggleExternalDragTracking(isExternalDragActive));
+    });
+    // One collapsed line again the next time tasks become overdue.
+    effect(() => {
+      if (!this.overdueTasks().length) {
+        this.isOverdueExpanded.set(false);
+      }
     });
   }
 
@@ -155,7 +255,8 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
       this._ngZone.run(() => this._handlePointerUp(event));
     });
 
-    // Initial scroll to current time after view initialization
+    // Deliberately scroll to the current time only once when the panel opens.
+    // Do not tie this to scheduleRefreshTick; doing so reintroduces the snap-back from #9906.
     this._scheduleScrollToCurrentTime();
   }
 
@@ -164,49 +265,34 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
       this._pointerUpSubscription.unsubscribe();
       this._pointerUpSubscription = null;
     }
+    this._toggleExternalDragTracking(false);
     // Ensure preview styling is cleaned up
     this._applySchedulePreviewStyling(false);
     this._activeExternalTask = null;
   }
 
-  onDragMove(event: MouseEvent | TouchEvent): void {
-    const activeTask = this._externalDragService.activeTask();
-    if (!activeTask) {
-      if (this.isDragging()) {
-        this._stopScheduleMode();
-      }
-      return;
-    }
+  onPagerNavigate(page: ScheduleDayPage): void {
+    const today = this.todayDateStr();
+    this._selectedDay.set(today && page.day > today ? page.day : null);
+  }
 
-    this._activeExternalTask = activeTask;
-    if (!this.isDragging()) {
-      this._startScheduleMode();
-    }
+  private _createPage(
+    day: Signal<string | undefined>,
+  ): Signal<ScheduleDayPage | undefined> {
+    const days = computed(() => {
+      const d = day();
+      return d ? [d] : [];
+    });
+    const scheduleDays = this._scheduleService.createScheduleDaysComputed(days);
+    return computed(() => {
+      const d = day();
+      return d ? toScheduleDayPage(d, scheduleDays()) : undefined;
+    });
+  }
 
-    // Try to use drag preview position, fallback to event coordinates for touch
-    const previewEl = this._getDragPreview();
-    const pointer = this._getPointerPosition(event);
-    if (previewEl) {
-      // Desktop: use drag preview top
-      const previewRect = previewEl.getBoundingClientRect();
-      const topY = this._resolveTopY(previewRect.top, pointer?.y ?? null);
-      const timestamp = topY != null ? this._calculateTimeFromYPosition(topY) : null;
-      this.lastCalculatedTimestamp = timestamp;
-      this._updateDragPreviewTime(previewEl, timestamp);
-    } else {
-      // Touch devices: use touch coordinates directly
-      if (pointer) {
-        const topY = this._resolveTopY(null, pointer.y);
-        const timestamp = topY != null ? this._calculateTimeFromYPosition(topY) : null;
-        this.lastCalculatedTimestamp = timestamp;
-        // Update preview time without preview element for touch
-        if (timestamp != null) {
-          this.dragPreviewTime.set(this._formatPreviewTime(timestamp));
-        } else {
-          this.dragPreviewTime.set(null);
-        }
-      }
-    }
+  private _currentScheduleWeekIndex(): number {
+    const day = this.selectedDay();
+    return this._scheduleWeeks().findIndex((cmp) => cmp.daysToShow()[0] === day);
   }
 
   private _targetDay(): string | undefined {
@@ -260,7 +346,7 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
     // Treat any pointer release while the preview is active as a potential drop on the panel.
     const task = this._activeExternalTask ?? this._externalDragService.activeTask();
     const previewRect = this._getDragPreviewRect();
-    const pointer = this._getPointerPosition(event);
+    const pointer = getPointerPosition(event);
     const isInside = this._isEffectiveTopWithinDropZone(previewRect, pointer);
     const dropCalculation = isInside
       ? this._calculateDropTime(previewRect, pointer?.y ?? null)
@@ -292,7 +378,14 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
       if (!hasExistingSchedule && !hasReminder) {
         remindAt = remindOptionToMilliseconds(dropTime, this._getDefaultReminderOption());
       } else if (hasReminder) {
-        remindAt = dropTime;
+        // Keep the reminder's option (e.g. 30 minutes before), like the planner.
+        remindAt =
+          task.dueWithTime && typeof task.remindAt === 'number'
+            ? remindOptionToMilliseconds(
+                dropTime,
+                millisecondsDiffToRemindOption(task.dueWithTime, task.remindAt),
+              )
+            : dropTime;
       }
 
       const payload = {
@@ -329,18 +422,9 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
     // Disable snap-back animation when successfully dropped on panel
     if (wasDroppedSuccessfully) {
       this._disableSnapBackAnimation();
+      // the source list's CDK drop fires next; it must not move the task again
+      this._externalDragService.setCancelNextDrop(true);
     }
-  }
-
-  private _getPointerPosition(
-    event: MouseEvent | TouchEvent,
-  ): { x: number; y: number } | null {
-    if (!('touches' in event)) {
-      return { x: event.clientX, y: event.clientY };
-    }
-
-    const touch = event.touches[0] ?? event.changedTouches?.[0];
-    return touch ? { x: touch.clientX, y: touch.clientY } : null;
   }
 
   private _getDragPreviewRect(): DOMRect | null {
@@ -348,12 +432,11 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
   }
 
   private _isPointerWithinDropZone(pointer: { x: number; y: number }): boolean {
-    const dropZoneEl = this.dropZoneRef?.nativeElement;
-    if (!dropZoneEl) {
+    const dropZoneRect = this._getVisibleDropZoneRect();
+    if (!dropZoneRect) {
       return false;
     }
 
-    const dropZoneRect = dropZoneEl.getBoundingClientRect();
     return (
       pointer.x >= dropZoneRect.left &&
       pointer.x <= dropZoneRect.right &&
@@ -366,12 +449,11 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
     rect: DOMRect | null,
     pointer: { x: number; y: number } | null,
   ): boolean {
-    const dropZoneEl = this.dropZoneRef?.nativeElement;
-    if (!dropZoneEl) {
+    const dropZoneRect = this._getVisibleDropZoneRect();
+    if (!dropZoneRect) {
       return false;
     }
 
-    const dropZoneRect = dropZoneEl.getBoundingClientRect();
     const topY = this._resolveTopY(rect?.top ?? null, pointer?.y ?? null);
     if (topY == null) {
       return false;
@@ -384,6 +466,35 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
         : false;
 
     return horizontalOverlap && topY >= dropZoneRect.top && topY <= dropZoneRect.bottom;
+  }
+
+  // The part of the shown day's schedule that is on screen. The schedule is as
+  // tall as the whole day, so its own rect also covers what is scrolled out of
+  // view. Its wrapper cannot be measured instead: in the bottom sheet that is
+  // one viewport high and scrolls away with the morning, which left no drop
+  // zone at all once the panel had scrolled to the current time.
+  private _getVisibleDropZoneRect(): DOMRect | null {
+    const scheduleEl = this.scheduleWeekRef?.nativeElement;
+    if (!scheduleEl) {
+      return null;
+    }
+    const dz = scheduleEl.getBoundingClientRect();
+    const sc = this._findScrollContainer()?.getBoundingClientRect();
+    if (!sc) {
+      return dz;
+    }
+    const left = Math.max(dz.left, sc.left);
+    // The overdue list and the tray stick to the top of the panel and cover
+    // the grid there. A card released over them, e.g. right where its drag
+    // started, must not be placed at the hidden time underneath.
+    const overdueBottom = this._overdueEl?.getBoundingClientRect().bottom ?? sc.top;
+    const trayBottom =
+      this.scheduleWeekComponent?.getVisibleTrayEl()?.getBoundingClientRect().bottom ??
+      sc.top;
+    const top = Math.max(dz.top, sc.top, overdueBottom, trayBottom);
+    const right = Math.min(dz.right, sc.right);
+    const bottom = Math.min(dz.bottom, sc.bottom);
+    return new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
   }
 
   private _withDragPreview<T>(handler: (preview: HTMLElement) => T): T | null {
@@ -451,8 +562,18 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
   }
 
   private _findScrollContainer(): Element | null {
-    const selectors = ['.side-inner', '.right-panel', '[class*="panel"]'];
-    const el = this.scheduleWeekRef.nativeElement;
+    // In the mobile bottom sheet the scroll container is the sheet's direct
+    // content child, i.e. this component's host element.
+    const selectors = [
+      '.side-inner',
+      '.right-panel',
+      '.bottom-panel-content > *',
+      '[class*="panel"]',
+    ];
+    const el = this.scheduleWeekRef?.nativeElement;
+    if (!el) {
+      return null;
+    }
 
     for (const selector of selectors) {
       const container = el.closest(selector);
@@ -463,14 +584,20 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
     return null;
   }
 
+  // TODO replace with the schedule view's approach (scrollIntoView plus
+  // scroll-padding on the scroll container, see ScheduleComponent) so there is
+  // one implementation of "scroll to now" instead of two that can drift. This
+  // one is rect-based like the old schedule code was, but its enter animation
+  // (slideInFromRightAni) is translateX only, so it does not hit the transform
+  // overshoot that fix had.
   private _scrollToCurrentTime(): void {
-    if (!this.scheduleWeekRef?.nativeElement) {
+    const scheduleWeekEl = this.scheduleWeekRef?.nativeElement;
+    if (!scheduleWeekEl) {
       Log.warn('[ScheduleDayPanel] No scheduleWeekRef available');
       return;
     }
 
-    const currentTimeElement =
-      this.scheduleWeekRef.nativeElement.querySelector('.current-time');
+    const currentTimeElement = scheduleWeekEl.querySelector('.current-time');
     if (!currentTimeElement) {
       Log.warn('[ScheduleDayPanel] Current time element not found');
       return;
@@ -487,8 +614,16 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
     const containerRect = scrollContainer.getBoundingClientRect();
     const elementRect = currentTimeElement.getBoundingClientRect();
     const relativePosition = elementRect.top - containerRect.top;
+    // The tray and the overdue list make the sticky header taller; without
+    // their height the current time would land underneath them.
+    const trayHeight = this.scheduleWeekComponent?.getVisibleTrayEl()?.offsetHeight ?? 0;
+    const overdueHeight = this._overdueEl?.offsetHeight ?? 0;
     const targetScrollTop =
-      scrollContainer.scrollTop + relativePosition - SCROLL_TOP_OFFSET_PX;
+      scrollContainer.scrollTop +
+      relativePosition -
+      SCROLL_TOP_OFFSET_PX -
+      trayHeight -
+      overdueHeight;
 
     Log.log('[ScheduleDayPanel] Scrolling to position:', Math.max(0, targetScrollTop));
 
@@ -515,9 +650,9 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
     this._lastKnownTopY = null;
     this._applySchedulePreviewStyling(true);
     this._cdr.markForCheck();
-    this._toggleGlobalPointerListeners(true);
 
-    // Show custom drag preview in schedule-week component
+    // Show custom drag preview in schedule-week component. The caller moves it
+    // to the pointer's time right away.
     const task = this._activeExternalTask;
     if (task && this.scheduleWeekComponent) {
       const scheduleEvent = this._createScheduleEventFromTask(task);
@@ -537,7 +672,6 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
     this._activeExternalTask = null;
     this._applySchedulePreviewStyling(false);
     this._cdr.markForCheck();
-    this._toggleGlobalPointerListeners(false);
 
     // Hide custom drag preview in schedule-week component
     if (this.scheduleWeekComponent) {
@@ -545,34 +679,50 @@ export class ScheduleDayPanelComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  private _toggleGlobalPointerListeners(isEnable: boolean): void {
+  private _toggleExternalDragTracking(isEnable: boolean): void {
+    if (isEnable === this._isTrackingExternalDrag) {
+      return;
+    }
+    this._isTrackingExternalDrag = isEnable;
     for (const eventName of this._globalPointerEvents) {
       if (isEnable) {
         document.addEventListener(
           eventName,
-          this._onGlobalPointerMove,
+          this._onExternalDragMove,
           this._globalPointerListenerOptions,
         );
       } else {
-        document.removeEventListener(eventName, this._onGlobalPointerMove);
+        document.removeEventListener(eventName, this._onExternalDragMove, {
+          capture: true,
+        });
       }
+    }
+    if (!isEnable && this.isDragging()) {
+      // The drag ended or was cancelled without a release over the panel.
+      this._ngZone.run(() => this._stopScheduleMode());
     }
   }
 
-  private _onGlobalPointerMove = (ev: MouseEvent | TouchEvent): void => {
-    const pointer = this._getPointerPosition(ev);
-    if (!pointer) {
+  private _onExternalDragMove = (ev: MouseEvent | TouchEvent): void => {
+    const activeTask = this._externalDragService.activeTask();
+    const pointer = getPointerPosition(ev);
+    if (!activeTask || !pointer) {
       return;
     }
 
-    const previewRect = this._getDragPreviewRect();
-    const isPointerInsideDropZone = this._isPointerWithinDropZone(pointer);
-
-    if (!isPointerInsideDropZone) {
+    if (!this._isPointerWithinDropZone(pointer)) {
       // If pointer is not over the side panel/drop zone anymore, leave schedule mode
-      this._ngZone.run(() => this._stopScheduleMode());
+      if (this.isDragging()) {
+        this._ngZone.run(() => this._stopScheduleMode());
+      }
       return;
     }
+
+    if (!this.isDragging()) {
+      this._activeExternalTask = activeTask;
+      this._ngZone.run(() => this._startScheduleMode());
+    }
+    const previewRect = this._getDragPreviewRect();
 
     // Update time calculation continuously while dragging over the drop zone
     // This is especially important for touch devices

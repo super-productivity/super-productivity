@@ -80,15 +80,22 @@ test.describe('Focus Mode - Break Controls (Issue #5995)', () => {
     // Verify mode selector is NOT visible on break screen
     await expect(modeSelector).not.toBeVisible();
 
-    // Click "Back to Planning" button
+    // Click "Back to Planning" — unified flow cancels the focus session and
+    // closes the overlay (returning to the previous view). User must re-open
+    // focus mode to switch timer modes.
     await expect(backToPlanningButton).toBeVisible();
     await backToPlanningButton.click();
 
-    // Verify we're back on the main screen
-    await expect(focusModeMain).toBeVisible({ timeout: 5000 });
+    // Overlay closes, break screen gone
+    await expect(focusModeOverlay).not.toBeVisible({ timeout: 5000 });
     await expect(focusModeBreak).not.toBeVisible();
 
-    // Verify mode selector IS now visible
+    // Re-open focus mode to access mode selector
+    await mainFocusButton.click();
+    await expect(focusModeOverlay).toBeVisible({ timeout: 5000 });
+    await expect(focusModeMain).toBeVisible({ timeout: 5000 });
+
+    // Mode selector is visible in preparation state
     await expect(modeSelector).toBeVisible();
 
     // Change mode to Flowtime
@@ -99,52 +106,6 @@ test.describe('Focus Mode - Break Controls (Issue #5995)', () => {
 
     // Verify play button is visible (we're in preparation state)
     await expect(playButton).toBeVisible();
-  });
-
-  test('should show Back to Planning and Skip Break buttons during break', async ({
-    page,
-  }) => {
-    // Locators
-    const focusModeOverlay = page.locator('focus-mode-overlay');
-    const focusModeBreak = page.locator('focus-mode-break');
-    const focusModeCountdown = page.locator('focus-mode-countdown');
-    const mainFocusButton = page
-      .getByRole('button')
-      .filter({ hasText: 'center_focus_strong' });
-    const pomodoroModeButton = page.locator('segmented-button-group button', {
-      hasText: 'Pomodoro',
-    });
-    const playButton = page.locator('focus-mode-main button.play-button');
-    const completeSessionButton = page.locator(
-      'focus-mode-main button.complete-session-btn',
-    );
-    const backToPlanningButton = page.getByRole('button', { name: 'Back to Planning' });
-    const skipBreakButton = page.getByRole('button', { name: 'Skip Break' });
-
-    // Open focus mode overlay
-    await mainFocusButton.click();
-    await expect(focusModeOverlay).toBeVisible({ timeout: 5000 });
-
-    // Select Pomodoro mode and start session
-    await pomodoroModeButton.click();
-    await playButton.click();
-
-    // Wait for countdown animation to complete
-    await expect(focusModeCountdown).not.toBeVisible({ timeout: 15000 });
-
-    // Complete the session
-    await expect(completeSessionButton).toBeVisible({ timeout: 20000 });
-    await completeSessionButton.click();
-
-    // Wait for session-done transition to complete before checking for break
-    await expect(completeSessionButton).not.toBeVisible({ timeout: 10000 });
-
-    // In Pomodoro mode, break auto-starts after session completion via effects chain
-    await expect(focusModeBreak).toBeVisible({ timeout: 15000 });
-
-    // Verify both buttons are visible
-    await expect(backToPlanningButton).toBeVisible();
-    await expect(skipBreakButton).toBeVisible();
   });
 
   test('Skip Break should auto-start next session in Pomodoro mode', async ({ page }) => {
@@ -191,13 +152,11 @@ test.describe('Focus Mode - Break Controls (Issue #5995)', () => {
     await skipBreakButton.click();
 
     // Verify we're back on main screen and session auto-started.
-    // Active sessions now keep the mode selector visible so the timer can be
-    // switched to Flowtime while running.
+    // The mode selector is hidden during any active session (Preparation only).
     await expect(focusModeMain).toBeVisible({ timeout: 5000 });
     await expect(focusModeBreak).not.toBeVisible();
     await expect(completeSessionButton).toBeVisible();
-    await expect(modeSelector).toBeVisible();
-    await expect(pomodoroModeButton).toHaveAttribute('aria-checked', 'true');
+    await expect(modeSelector).not.toBeVisible();
   });
 
   test('Back to Planning should NOT auto-start next session', async ({ page }) => {
@@ -240,11 +199,18 @@ test.describe('Focus Mode - Break Controls (Issue #5995)', () => {
     // In Pomodoro mode, break auto-starts after session completion via effects chain
     await expect(focusModeBreak).toBeVisible({ timeout: 15000 });
 
-    // Click Back to Planning
+    // Click Back to Planning — unified flow cancels the focus session and
+    // closes the overlay (no auto-started next session).
     await backToPlanningButton.click();
 
-    // Verify we're back on main screen in PREPARATION state
-    // (mode selector SHOULD be visible because we're NOT auto-starting)
+    // Overlay closes; no session auto-started
+    await expect(focusModeOverlay).not.toBeVisible({ timeout: 5000 });
+    await expect(focusModeBreak).not.toBeVisible();
+
+    // Re-open focus mode: should land in preparation state (mode selector
+    // visible, play button visible, no in-progress complete button)
+    await mainFocusButton.click();
+    await expect(focusModeOverlay).toBeVisible({ timeout: 5000 });
     await expect(focusModeMain).toBeVisible({ timeout: 5000 });
     await expect(modeSelector).toBeVisible();
     await expect(playButton).toBeVisible();

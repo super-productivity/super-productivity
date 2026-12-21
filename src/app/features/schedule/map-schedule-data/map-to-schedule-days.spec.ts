@@ -218,6 +218,49 @@ describe('mapToScheduleDays()', () => {
     ] as any);
   });
 
+  it('uses remaining time for a future slot even when its task is tracked now', () => {
+    const [day] = mapToScheduleDays(
+      N,
+      [NDS],
+      [fakeTaskEntry('N1', { timeEstimate: h(1) })],
+      [
+        fakePlannedTaskEntry('S1', minAfterNow(30), {
+          timeEstimate: h(1),
+          timeSpent: minAfterNowTs(10) - N,
+        }),
+      ],
+      [],
+      [],
+      [],
+      'S1',
+      {},
+    );
+
+    const scheduled = day.entries.find((entry) => entry.id === 'S1');
+    const continued = day.entries.find((entry) => entry.id.startsWith('N1_'));
+    expect(scheduled?.start).toBe(minAfterNowTs(30));
+    expect(scheduled?.duration).toBe(minAfterNowTs(50) - N);
+    expect(continued?.start).toBe(minAfterNowTs(80));
+  });
+
+  it('keeps the booked end and shows the remaining part of a running slot', () => {
+    const [day] = mapToScheduleDays(
+      minAfterNowTs(40),
+      [NDS],
+      [],
+      [fakePlannedTaskEntry('S1', minAfterNow(30), { timeEstimate: h(1) })],
+      [],
+      [],
+      [],
+      'S1',
+      {},
+    );
+
+    const scheduled = day.entries.find((entry) => entry.id === 'S1');
+    expect(scheduled?.start).toBe(minAfterNowTs(40));
+    expect(scheduled?.duration).toBe(minAfterNowTs(50) - N);
+  });
+
   it('should work for very long scheduled tasks', () => {
     const r = mapToScheduleDays(
       N,
@@ -361,6 +404,7 @@ describe('mapToScheduleDays()', () => {
             duration: h(1),
             type: 'ScheduledRepeatProjection',
             plannedForDay: '1970-01-02',
+            sourceOccurrenceDate: '1970-01-02',
           },
         ],
         isToday: false,
@@ -431,6 +475,7 @@ describe('mapToScheduleDays()', () => {
             duration: h(1),
             type: 'ScheduledRepeatProjection',
             plannedForDay: '1970-01-02',
+            sourceOccurrenceDate: '1970-01-02',
           },
           {
             data: jasmine.any(Object),
@@ -571,6 +616,7 @@ describe('mapToScheduleDays()', () => {
           start: dhTz(1, 9),
           type: 'ScheduledRepeatProjection',
           plannedForDay: '1970-01-02',
+          sourceOccurrenceDate: '1970-01-02',
         },
         {
           data: jasmine.any(Object),
@@ -594,6 +640,7 @@ describe('mapToScheduleDays()', () => {
           start: dhTz(2, 9),
           type: 'ScheduledRepeatProjection',
           plannedForDay: '1970-01-03',
+          sourceOccurrenceDate: '1970-01-03',
         },
         {
           data: jasmine.any(Object),
@@ -777,6 +824,7 @@ describe('mapToScheduleDays()', () => {
             type: 'RepeatProjectionSplitContinuedLast',
             splitIndex: 0,
             plannedForDay: '1970-01-01',
+            sourceOccurrenceDate: '1970-01-01',
           },
         ],
         isToday: true,
@@ -823,6 +871,7 @@ describe('mapToScheduleDays()', () => {
             start: 129600000,
             type: 'RepeatProjectionSplitContinuedLast',
             plannedForDay: '1970-01-02',
+            sourceOccurrenceDate: '1970-01-02',
           },
         ],
         isToday: false,
@@ -919,6 +968,7 @@ describe('mapToScheduleDays()', () => {
           start: dhTz(1, 1),
           type: 'ScheduledRepeatProjection',
           plannedForDay: '1970-01-02',
+          sourceOccurrenceDate: '1970-01-02',
         },
         {
           data: jasmine.any(Object),
@@ -943,6 +993,7 @@ describe('mapToScheduleDays()', () => {
           type: 'RepeatProjectionSplitContinuedLast',
           splitIndex: 0,
           plannedForDay: '1970-01-02',
+          sourceOccurrenceDate: '1970-01-02',
         },
         {
           data: jasmine.any(Object),
@@ -1003,6 +1054,7 @@ describe('mapToScheduleDays()', () => {
           start: dhTz(2, 1),
           type: 'ScheduledRepeatProjection',
           plannedForDay: '1970-01-03',
+          sourceOccurrenceDate: '1970-01-03',
         },
         {
           data: {
@@ -1268,4 +1320,46 @@ describe('mapToScheduleDays()', () => {
   //     isToday: false,
   //   } as any);
   // });
+  it('should keep every segment of a flow projection pointing at its own occurrence day', () => {
+    // a 26h untimed projection starts on day 1, is pushed over midnight, and is
+    // then split again by a scheduled task on day 2 -> all four segments still
+    // belong to the day-1 occurrence
+    const r = mapToScheduleDays(
+      N,
+      [NDS, '1970-01-02', '1970-01-03'],
+      [],
+      [
+        fakePlannedTaskEntry('S2', new Date(1970, 0, 2, 1, 0, 0, 0), {
+          timeEstimate: h(0.5),
+        }),
+      ],
+      [],
+      [
+        fakeRepeatCfg('R2', undefined, {
+          defaultEstimate: h(26),
+          // monthly so exactly one occurrence falls into the 3 day window
+          repeatCycle: 'MONTHLY',
+        }),
+      ],
+      [],
+      null,
+      {},
+      undefined,
+      undefined,
+    );
+
+    const projectionSegments = r
+      .flatMap((d) => d.entries)
+      .filter((e) => e.type.startsWith('RepeatProjection'));
+
+    expect(projectionSegments.length).toBe(3);
+    // this is what the schedule event click handler resolves the target date to
+    expect(
+      projectionSegments.map(
+        (e) =>
+          (e as { sourceOccurrenceDate?: string }).sourceOccurrenceDate ??
+          e.plannedForDay,
+      ),
+    ).toEqual([NDS, NDS, NDS]);
+  });
 });

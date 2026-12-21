@@ -1,4 +1,6 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { expectTaskVisible } from '../../utils/assertions';
+import { waitForMenuSettled, waitForStatePersistence } from '../../utils/waits';
 
 test.describe('Add to Today - Subtask Support', () => {
   test('should add subtask to Today when parent is NOT in Today', async ({
@@ -42,7 +44,7 @@ test.describe('Add to Today - Subtask Support', () => {
     // Now use keyboard shortcut to add subtask to Today
     // (This is the most reliable method and what users would actually do)
     await subtask.click();
-    await page.keyboard.press('Control+t');
+    await page.keyboard.press('Shift+T');
     await page.waitForTimeout(500);
 
     // Verify subtask appears in Today view
@@ -85,8 +87,8 @@ test.describe('Add to Today - Subtask Support', () => {
     // Focus the subtask (click on it)
     await subtask.click();
 
-    // Press Ctrl+T to add to today
-    await page.keyboard.press('Control+t');
+    // Press Shift+T to add to today
+    await page.keyboard.press('Shift+T');
 
     // Wait for state update
     await page.waitForTimeout(500);
@@ -185,15 +187,12 @@ test.describe('Add to Today - Subtask Support', () => {
     // Right-click on subtask to open context menu
     await subtask.click({ button: 'right' });
 
-    // Wait for context menu to appear
-    await page.waitForTimeout(200);
-
     // Click the sun icon (first button in quick-access) to add to today
     // The context menu has icon buttons at the top - sun icon is for "today"
     const todayQuickAccessBtn = page
       .locator('.mat-mdc-menu-content .quick-access button')
       .first();
-    await todayQuickAccessBtn.waitFor({ state: 'visible', timeout: 3000 });
+    await waitForMenuSettled(page);
     await todayQuickAccessBtn.click();
 
     // Wait for state update
@@ -204,5 +203,45 @@ test.describe('Add to Today - Subtask Support', () => {
       .locator('task task-title')
       .filter({ hasText: 'Context Menu Subtask' });
     await expect(todaySubtask).toBeVisible();
+  });
+});
+
+test.describe('Add to Today - keyboard shortcut', () => {
+  test('Shift+T schedules a top-level project task for Today', async ({
+    page,
+    projectPage,
+    workViewPage,
+    taskPage,
+  }) => {
+    await workViewPage.waitForTaskList();
+    await projectPage.createAndGoToTestProject();
+
+    await workViewPage.addTask('Shortcut To Today');
+    const task = await taskPage.waitForTaskWithText('Shortcut To Today');
+
+    // Precondition: the task is NOT on Today yet. The "Add to Today" button is
+    // rendered exactly when the task has no due day for today, so its presence
+    // keeps this test from passing vacuously.
+    await task.hover();
+    await expect(task.locator('button[title*="Add to Today"]')).toBeVisible();
+
+    await task.focus();
+    await expect(task).toBeFocused();
+    await page.keyboard.press('Shift+T');
+
+    // Assert real Today membership. Checking that the row is still visible in
+    // the project — as the subtask tests above do — passes even when the
+    // shortcut does nothing, which is how #9563 shipped unnoticed.
+    //
+    // Reload instead of navigating by hash: the soft navigation keeps the
+    // leaving project view in the DOM while it animates out, and that ghost row
+    // is a visible <task> with this title, so a plain visibility check passes
+    // even when nothing was scheduled (verified by dropping the keypress). The
+    // reload also proves the schedule survived persistence.
+    await waitForStatePersistence(page);
+    await page.goto('/#/tag/TODAY/tasks');
+    await page.reload();
+    await workViewPage.waitForTaskList();
+    await expectTaskVisible(taskPage, 'Shortcut To Today');
   });
 });

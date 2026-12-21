@@ -1,10 +1,14 @@
 import { Injectable } from '@angular/core';
-import { getDbDateStr } from '../../util/get-db-date-str';
+import { Subject } from 'rxjs';
+import { getDbDateStr, getDbDateStrWithOffset } from '../../util/get-db-date-str';
 import { getStartOfNextDayDiffMs } from '../../util/start-of-next-day.util';
 
 @Injectable({ providedIn: 'root' })
 export class DateService {
   private startOfNextDayDiff: number = 0;
+  private _startOfNextDayDiffChange$ = new Subject<void>();
+
+  readonly startOfNextDayDiffChange$ = this._startOfNextDayDiffChange$.asObservable();
 
   setStartOfNextDayDiff(
     startOfNextDayTimeOrHour: string | number | undefined,
@@ -17,7 +21,16 @@ export class DateService {
         ? startOfNextDayTimeOrHour
         : legacyStartOfNextDay;
 
-    this.startOfNextDayDiff = getStartOfNextDayDiffMs(startOfNextDayTime, startOfNextDay);
+    const nextStartOfNextDayDiff = getStartOfNextDayDiffMs(
+      startOfNextDayTime,
+      startOfNextDay,
+    );
+    if (this.startOfNextDayDiff === nextStartOfNextDayDiff) {
+      return;
+    }
+
+    this.startOfNextDayDiff = nextStartOfNextDayDiff;
+    this._startOfNextDayDiffChange$.next();
   }
 
   /**
@@ -62,7 +75,7 @@ export class DateService {
 
   isToday(date: number | Date): boolean {
     const ts = typeof date === 'number' ? date : date.getTime();
-    return getDbDateStr(new Date(ts - this.startOfNextDayDiff)) === this.todayStr();
+    return getDbDateStrWithOffset(ts, this.startOfNextDayDiff) === this.todayStr();
   }
 
   isYesterday(date: number | Date): boolean {
@@ -70,7 +83,7 @@ export class DateService {
     const yesterday = new Date(Date.now() - this.startOfNextDayDiff);
     yesterday.setDate(yesterday.getDate() - 1);
     return (
-      getDbDateStr(new Date(ts - this.startOfNextDayDiff)) === getDbDateStr(yesterday)
+      getDbDateStrWithOffset(ts, this.startOfNextDayDiff) === getDbDateStr(yesterday)
     );
   }
 }

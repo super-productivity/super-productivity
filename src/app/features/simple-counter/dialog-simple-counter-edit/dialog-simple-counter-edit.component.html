@@ -20,7 +20,14 @@
         </div>
 
         <div class="streak-goal">
-          <div class="label">{{ T.F.SIMPLE_COUNTER.D_EDIT.DAILY_GOAL | translate }}</div>
+          <div class="label">
+            {{
+              (counter.streakDirection === 'avoid'
+                ? T.F.SIMPLE_COUNTER.FORM.L_DAILY_LIMIT
+                : T.F.SIMPLE_COUNTER.D_EDIT.DAILY_GOAL
+              ) | translate
+            }}
+          </div>
           <div class="value">
             <strong>
               @if (counter.type === SimpleCounterType.StopWatch) {
@@ -61,6 +68,7 @@
             <input
               matInput
               inputDuration="optional"
+              [isAllowSeconds]="true"
               type="text"
               name="count"
               [ngModel]="selectedValue()"
@@ -73,8 +81,10 @@
           <mat-form-field>
             <mat-label>{{ T.F.SIMPLE_COUNTER.D_EDIT.L_COUNTER | translate }}</mat-label>
             <input
+              #countInput
               matInput
               type="number"
+              min="0"
               name="count"
               [ngModel]="selectedValue()"
               (ngModelChange)="updateValue($event)"
@@ -105,7 +115,7 @@
       {{ T.G.CANCEL | translate }}
     </button>
     <button
-      mat-stroked-button
+      mat-flat-button
       color="primary"
       type="submit"
     >

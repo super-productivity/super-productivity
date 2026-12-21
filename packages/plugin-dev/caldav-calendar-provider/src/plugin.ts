@@ -4,11 +4,15 @@ import type {
   PluginHttp,
   PluginIssue,
   PluginSearchResult,
+  PluginWorkSession,
 } from '@super-productivity/plugin-api';
 import ICAL from 'ical.js';
 
 declare const PluginAPI: {
   registerIssueProvider(definition: IssueProviderPluginDefinition): void;
+  log: {
+    warn(...args: unknown[]): void;
+  };
 };
 
 // --- Config ---
@@ -22,6 +26,8 @@ interface CaldavCalendarConfig {
   syncRangeWeeks?: string;
   isAutoTimeBlock?: boolean;
   timeBlockCalendarId?: string;
+  isLogWorkSessions?: boolean;
+  workSessionCalendarId?: string;
 }
 
 const getWriteCalendarId = (cfg: CaldavCalendarConfig): string =>
@@ -29,6 +35,9 @@ const getWriteCalendarId = (cfg: CaldavCalendarConfig): string =>
 
 const getTimeBlockCalendarId = (cfg: CaldavCalendarConfig): string =>
   cfg.timeBlockCalendarId || getWriteCalendarId(cfg);
+
+const getWorkSessionCalendarId = (cfg: CaldavCalendarConfig): string =>
+  cfg.workSessionCalendarId || getWriteCalendarId(cfg);
 
 const getReadCalendarIds = (cfg: CaldavCalendarConfig): string[] =>
   cfg.readCalendarIds?.length ? cfg.readCalendarIds : [];
@@ -62,20 +71,48 @@ const toCompoundId = (
 const parseCompoundId = (
   id: string,
   fallbackCalendarHref: string,
-): { calendarHref: string; eventHref: string } => {
+): { calendarHref: string; eventHref: string; occurrenceMs?: number } => {
   // Strip the occurrence suffix first so the remaining base id is unambiguous.
+  // A present `#occ=<digits>` marks an expanded RRULE instance whose eventHref
+  // still resolves to the shared master resource — surface it so write/read
+  // paths can stay occurrence-aware instead of silently hitting the master.
   const occIdx = id.lastIndexOf(OCCURRENCE_SEP);
-  const baseId =
-    occIdx !== -1 && /^\d+$/.test(id.slice(occIdx + OCCURRENCE_SEP.length))
-      ? id.slice(0, occIdx)
-      : id;
+  const hasOccurrence =
+    occIdx !== -1 && /^\d+$/.test(id.slice(occIdx + OCCURRENCE_SEP.length));
+  const occurrenceMs = hasOccurrence
+    ? parseInt(id.slice(occIdx + OCCURRENCE_SEP.length), 10)
+    : undefined;
+  const baseId = hasOccurrence ? id.slice(0, occIdx) : id;
   const sep = baseId.indexOf(COMPOUND_SEP);
-  if (sep === -1) return { calendarHref: fallbackCalendarHref, eventHref: baseId };
+  if (sep === -1) {
+    return { calendarHref: fallbackCalendarHref, eventHref: baseId, occurrenceMs };
+  }
   return {
     calendarHref: baseId.slice(0, sep),
     eventHref: baseId.slice(sep + COMPOUND_SEP.length),
+    occurrenceMs,
   };
 };
+
+/**
+ * A write that targets a single expanded RRULE occurrence (an `#occ=` id) can't
+ * be applied: the occurrence maps back to the shared master resource, so writing
+ * it would mutate the whole series. We refuse with this marked error. The
+ * `isExpectedSyncSkip` flag tells the host's two-way sync that this is an
+ * expected limitation — the user edited/deleted their *task*, not the calendar —
+ * so it stays silent instead of showing a sync-failure snack. Explicit calendar
+ * actions (agenda reschedule/delete) don't check the flag and still surface the
+ * message, which is the honest feedback there. See issue #7492.
+ */
+const unsupportedOccurrenceWriteError = (action: 'edit' | 'delete'): Error =>
+  Object.assign(
+    new Error(
+      `${action === 'edit' ? 'Editing' : 'Deleting'} a single occurrence of a ` +
+        `recurring event is not supported yet. ` +
+        `Please ${action} the event in your calendar app instead.`,
+    ),
+    { isExpectedSyncSkip: true },
+  );
 
 // --- iCal Helpers ---
 
@@ -95,11 +132,7 @@ const escapeIcalText = (text: string): string =>
 
 /** Unescape iCal property values */
 const unescapeIcalText = (text: string): string =>
-  text
-    .replace(/\\n/gi, '\n')
-    .replace(/\\,/g, ',')
-    .replace(/\\;/g, ';')
-    .replace(/\\{2}/g, '\\');
+  text.replace(/\\([\\;,nN])/g, (_, c: string) => (c === 'n' || c === 'N' ? '\n' : c));
 
 /** Fold long iCal lines at 75 octets (RFC 5545 Section 3.1) */
 const _encoder = new TextEncoder();
@@ -170,7 +203,9 @@ const getIcalPropParams = (lines: string[], name: string): string => {
  *          20260320 (date-only, VALUE=DATE).
  */
 const parseIcalDateTime = (value: string, params: string): Date | null => {
-  if (!value) return null;
+  // Defensive: callers occasionally pass epoch-ms numbers (PluginSearchResult
+  // shape) instead of iCal strings; never call .slice() on a non-string. See #8564.
+  if (typeof value !== 'string' || !value) return null;
   // Date-only: YYYYMMDD
   if (value.length === 8) {
     const y = parseInt(value.slice(0, 4), 10);
@@ -269,6 +304,10 @@ const toIcalDate = (date: Date): string => {
   const pad = (n: number): string => String(n).padStart(2, '0');
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
 };
+
+/** Convert a compact iCal date (YYYYMMDD) to an ISO calendar date (YYYY-MM-DD) */
+const ymdToIsoDate = (ymd: string): string =>
+  `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}`;
 
 /** Format a timestamp as UTC ISO 8601 */
 const toUTCISO = (timestamp: number): string => new Date(timestamp).toISOString();
@@ -434,6 +473,22 @@ const DAV_NS = 'DAV:';
 const CALDAV_NS = 'urn:ietf:params:xml:ns:caldav';
 const CS_NS = 'http://calendarserver.org/ns/';
 
+/**
+ * Parse an XML string into a Document, throwing on parser errors.
+ * The error message intentionally omits the parser output / response body —
+ * it is untrusted server content and the log is exportable (never log it).
+ * DOMParser (browser + jsdom) does not resolve external entities, so this is
+ * safe against XXE; do not swap it for a server-side XML lib without disabling
+ * entity resolution.
+ */
+const parseXmlDoc = (xml: string): Document => {
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  if (doc.querySelector('parsererror')) {
+    throw new Error('[CalDAV] Failed to parse XML response');
+  }
+  return doc;
+};
+
 /** Build PROPFIND body for calendar discovery */
 const buildPropfindBody = (): string =>
   `<?xml version="1.0" encoding="UTF-8"?>
@@ -497,12 +552,7 @@ interface CalendarInfo {
 
 /** Parse PROPFIND multistatus response for calendar discovery */
 const parseCalendarList = (xml: string): CalendarInfo[] => {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(xml, 'application/xml');
-  const parseErr = doc.querySelector('parsererror');
-  if (parseErr) {
-    throw new Error('[CalDAV] Failed to parse XML response: ' + parseErr.textContent);
-  }
+  const doc = parseXmlDoc(xml);
   const responses = doc.getElementsByTagNameNS(DAV_NS, 'response');
   const calendars: CalendarInfo[] = [];
 
@@ -520,24 +570,25 @@ const parseCalendarList = (xml: string): CalendarInfo[] => {
     const displayName =
       getXmlText(resp, 'displayname') || href.split('/').filter(Boolean).pop() || href;
 
-    // Check supported components
-    let supportsVevent = true; // Default to true if not specified
+    // RFC 4791 section 5.2.3 says an absent component set accepts all types.
+    // If the property is present, however, its advertised components are
+    // authoritative (and the schema requires at least one <comp> child).
     const compSet = resp.getElementsByTagNameNS(
       CALDAV_NS,
       'supported-calendar-component-set',
     )[0];
-    if (compSet) {
-      const comps = compSet.getElementsByTagNameNS(CALDAV_NS, 'comp');
-      if (comps.length > 0) {
-        supportsVevent = false;
-        for (let j = 0; j < comps.length; j++) {
-          if (comps[j].getAttribute('name') === 'VEVENT') {
-            supportsVevent = true;
-            break;
-          }
-        }
-      }
-    }
+    // PROPFIND also includes a requested but absent property as an empty
+    // element inside a 404 propstat. That is absence, not an empty component set.
+    const propstat = compSet?.parentNode?.parentNode as Element | undefined;
+    const compSetStatus = propstat?.getElementsByTagNameNS(DAV_NS, 'status')[0]
+      ?.textContent;
+    const isAbsentCompSet = /\s404(?:\s|$)/.test(compSetStatus ?? '');
+    const supportsVevent =
+      !compSet ||
+      isAbsentCompSet ||
+      Array.from(compSet.getElementsByTagNameNS(CALDAV_NS, 'comp')).some(
+        (comp) => comp.getAttribute('name')?.toUpperCase() === 'VEVENT',
+      );
 
     calendars.push({ href, displayName, supportsVevent });
   }
@@ -553,12 +604,7 @@ interface CalendarEventResponse {
 
 /** Parse REPORT multistatus response for calendar events */
 const parseEventResponses = (xml: string): CalendarEventResponse[] => {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(xml, 'application/xml');
-  const parseErr = doc.querySelector('parsererror');
-  if (parseErr) {
-    throw new Error('[CalDAV] Failed to parse XML response: ' + parseErr.textContent);
-  }
+  const doc = parseXmlDoc(xml);
   const responses = doc.getElementsByTagNameNS(DAV_NS, 'response');
   const events: CalendarEventResponse[] = [];
 
@@ -591,34 +637,157 @@ const caldavHeaders = (extra?: Record<string, string>): Record<string, string> =
   ...extra,
 });
 
-/** Resolve a relative href to a full URL using the server origin */
+/**
+ * Apple delegates calendar homes from caldav.icloud.com to a numbered partition
+ * host. This is the only cross-origin credential delegation we can verify
+ * without trusting an arbitrary server-supplied hostname.
+ */
+const isTrustedICloudPartition = (server: URL, resolved: URL): boolean =>
+  server.origin.toLowerCase() === 'https://caldav.icloud.com' &&
+  resolved.protocol === 'https:' &&
+  resolved.port === '' &&
+  /^p\d+-caldav\.icloud\.com$/i.test(resolved.hostname);
+
+/**
+ * Resolve a server-supplied href against the configured server origin and
+ * refuse anything that escapes it, except iCloud's validated partition-host
+ * handoff. Discovery follows hrefs that the server controls — principal,
+ * calendar-home-set — so this is the SSRF boundary: credentials are attached
+ * to every request and must never be sent to an arbitrary origin. Resolving via
+ * the URL constructor handles relative, absolute, and protocol-relative
+ * (`//host`) forms uniformly. The href is omitted from the error because log
+ * history is exportable.
+ */
 const resolveHref = (cfg: CaldavCalendarConfig, href: string): string => {
-  const serverOrigin = new URL(getServerUrl(cfg)).origin;
-  if (href.startsWith('http://') || href.startsWith('https://')) {
-    if (new URL(href).origin !== serverOrigin) {
-      throw new Error(`[CalDAV] Refusing cross-origin href: ${href}`);
-    }
-    return href;
+  const server = new URL(getServerUrl(cfg));
+  const resolved = new URL(href, server.origin + '/');
+  if (resolved.origin !== server.origin && !isTrustedICloudPartition(server, resolved)) {
+    throw new Error('[CalDAV] Refusing cross-origin href');
   }
-  return serverOrigin + href;
+  return resolved.toString();
 };
 
-/** Discover calendars supporting VEVENT via PROPFIND */
-const discoverCalendars = async (
-  http: PluginHttp,
+/** Resolve an event href relative to the calendar that returned it. */
+const resolveEventUrl = (
   cfg: CaldavCalendarConfig,
-): Promise<{ label: string; value: string }[]> => {
-  const url = ensureTrailingSlash(getServerUrl(cfg));
-  const xml = await http.request<string>('PROPFIND', url, buildPropfindBody(), {
-    headers: { ...caldavHeaders(), Depth: '1' },
+  calendarHref: string,
+  eventHref: string,
+): string => {
+  const calendarUrl = ensureTrailingSlash(resolveHref(cfg, calendarHref));
+  return resolveHref(cfg, new URL(eventHref, calendarUrl).toString());
+};
+
+/** Build PROPFIND body to bootstrap discovery: principal + calendar-home-set */
+const buildDiscoveryPropfindBody = (): string =>
+  `<?xml version="1.0" encoding="UTF-8"?>
+<d:propfind xmlns:d="DAV:" xmlns:c="${CALDAV_NS}">
+  <d:prop>
+    <d:current-user-principal/>
+    <c:calendar-home-set/>
+  </d:prop>
+</d:propfind>`;
+
+/**
+ * Extract the first `<d:href>` nested inside the named property element
+ * (e.g. DAV `current-user-principal` or CalDAV `calendar-home-set`).
+ */
+const getHrefInProp = (doc: Document, ns: string, localName: string): string => {
+  const els = doc.getElementsByTagNameNS(ns, localName);
+  for (let i = 0; i < els.length; i++) {
+    const href = els[i].getElementsByTagNameNS(DAV_NS, 'href')[0];
+    const text = href?.textContent?.trim();
+    if (text) return text;
+  }
+  return '';
+};
+
+const propfind = (
+  http: PluginHttp,
+  url: string,
+  body: string,
+  depth: '0' | '1',
+): Promise<string> =>
+  http.request<string>('PROPFIND', url, body, {
+    headers: { ...caldavHeaders(), Depth: depth },
     responseType: 'text',
   });
+
+/** PROPFIND Depth:1 a collection and return its VEVENT-capable calendars */
+const enumerateCalendars = async (
+  http: PluginHttp,
+  url: string,
+  cfg: CaldavCalendarConfig,
+): Promise<{ label: string; value: string }[]> => {
+  const xml = await propfind(http, url, buildPropfindBody(), '1');
+  const configuredOrigin = new URL(getServerUrl(cfg)).origin;
+  const collectionOrigin = new URL(url).origin;
   return parseCalendarList(xml)
     .filter((c) => c.supportsVevent)
     .map((c) => ({
       label: c.displayName,
-      value: c.href,
+      // Same-origin IDs keep their existing representation. A calendar found
+      // on an iCloud partition needs an absolute ID so later REPORT and write
+      // requests do not resolve its path back onto caldav.icloud.com.
+      value:
+        collectionOrigin === configuredOrigin
+          ? c.href
+          : resolveHref(cfg, new URL(c.href, url).toString()),
     }));
+};
+
+/**
+ * Resolve the calendar-home-set collection that actually holds the user's
+ * calendars. CalDAV servers advertise a root or principal URL — e.g. Nextcloud's
+ * `https://host/remote.php/dav`, Fastmail's `https://caldav.fastmail.com/dav/` —
+ * not the calendar-home itself, so a plain Depth:1 PROPFIND there lists no
+ * `<calendar>` resources (they sit one or two levels deeper). Follow the RFC 4791
+ * bootstrap: read `calendar-home-set` directly, else find the
+ * `current-user-principal` and read `calendar-home-set` from it. Returns '' when
+ * neither can be resolved.
+ */
+const resolveCalendarHome = async (
+  http: PluginHttp,
+  cfg: CaldavCalendarConfig,
+  enteredUrl: string,
+): Promise<string> => {
+  const doc = parseXmlDoc(
+    await propfind(http, enteredUrl, buildDiscoveryPropfindBody(), '0'),
+  );
+  const directHome = getHrefInProp(doc, CALDAV_NS, 'calendar-home-set');
+  if (directHome) return ensureTrailingSlash(resolveHref(cfg, directHome));
+
+  const principal = getHrefInProp(doc, DAV_NS, 'current-user-principal');
+  if (!principal) return '';
+  const principalDoc = parseXmlDoc(
+    await propfind(http, resolveHref(cfg, principal), buildDiscoveryPropfindBody(), '0'),
+  );
+  const home = getHrefInProp(principalDoc, CALDAV_NS, 'calendar-home-set');
+  return home ? ensureTrailingSlash(resolveHref(cfg, home)) : '';
+};
+
+/**
+ * Discover calendars supporting VEVENT.
+ * First try the entered URL directly (handles users who pasted the calendar-home
+ * collection). If that lists no calendars, fall back to RFC 4791 service
+ * discovery via the principal / calendar-home-set. See issue #8259.
+ */
+const discoverCalendars = async (
+  http: PluginHttp,
+  cfg: CaldavCalendarConfig,
+): Promise<{ label: string; value: string }[]> => {
+  const enteredUrl = ensureTrailingSlash(getServerUrl(cfg));
+
+  try {
+    const direct = await enumerateCalendars(http, enteredUrl, cfg);
+    if (direct.length) return direct;
+  } catch {
+    // The entered URL may be a principal/root collection that rejects Depth:1.
+    // Fall through to the discovery bootstrap below.
+  }
+
+  const home = await resolveCalendarHome(http, cfg, enteredUrl);
+  if (!home) return [];
+  return enumerateCalendars(http, home, cfg);
 };
 
 // --- ical.js-based RRULE expansion ---
@@ -647,6 +816,18 @@ const ICAL_NS = ICAL as unknown as {
 };
 
 const MAX_OCCURRENCES_PER_EVENT = 1000;
+
+// Absolute cap on iterator steps per event, including pre-window skips. Unlike
+// MAX_OCCURRENCES_PER_EVENT (which only counts emitted occurrences), this bounds
+// the total work so a high-frequency unbounded RRULE (e.g. FREQ=MINUTELY or
+// SECONDLY) whose DTSTART is far before the sync window can't spin the thread
+// stepping through millions of skipped occurrences before reaching the window.
+// 100k steps covers ~11 years of hourly occurrences. A rule that hits the cap
+// before reaching the window is truncated to ZERO in-window results (the event
+// disappears entirely rather than partially). The cap is per event: total
+// expansion work still scales with the number of runaway masters, since no
+// budget is shared across events.
+const MAX_ITERATIONS_PER_EVENT = 100000;
 
 const icalTimeToMs = (t: unknown): number | null => {
   if (!t || typeof (t as { toJSDate?: () => Date }).toJSDate !== 'function') return null;
@@ -737,8 +918,21 @@ const veventToOccurrence = (
 };
 
 /**
+ * Overlap test matching CalDAV time-range semantics: an occurrence that began
+ * before the window but is still running stays visible. A zero-length event
+ * counts when it starts inside the window.
+ */
+const overlapsRange = (
+  startMs: number,
+  durationMs: number,
+  range: { startMs: number; endMs: number },
+): boolean =>
+  startMs < range.endMs &&
+  (startMs >= range.startMs || startMs + durationMs > range.startMs);
+
+/**
  * Parse iCal data with ical.js and emit one PluginSearchResult per occurrence
- * within [rangeStartMs, rangeEndMs). Handles RRULE, EXDATE, and RECURRENCE-ID
+ * overlapping [rangeStartMs, rangeEndMs). Handles RRULE, EXDATE, and RECURRENCE-ID
  * exception instances (overrides + cancellations).
  */
 const expandIcalToSearchResults = (
@@ -789,6 +983,7 @@ const expandIcalToSearchResults = (
 
   const exceptionMap = buildExceptionMap(vevents);
   const out: PluginSearchResult[] = [];
+  const range = { startMs: rangeStartMs, endMs: rangeEndMs };
 
   for (const ve of vevents) {
     // Per-event guard: a single malformed VEVENT must not drop the rest of
@@ -797,6 +992,7 @@ const expandIcalToSearchResults = (
       // Skip exception events here; they're handled together with their master.
       if (icalTimeToMs(ve.getFirstPropertyValue('recurrence-id')) !== null) continue;
       if (isCancelledStatus(ve.getFirstPropertyValue('status'))) continue;
+      if (isSpManagedUid(ve.getFirstPropertyValue('uid'))) continue;
 
       const dtstart = ve.getFirstPropertyValue('dtstart');
       const startMs = icalTimeToMs(dtstart);
@@ -806,7 +1002,7 @@ const expandIcalToSearchResults = (
 
       const rrule = ve.getFirstPropertyValue('rrule');
       if (!rrule) {
-        if (startMs >= rangeStartMs && startMs < rangeEndMs) {
+        if (overlapsRange(startMs, durationMs, range)) {
           out.push(
             veventToOccurrence(
               ve,
@@ -842,15 +1038,19 @@ const expandIcalToSearchResults = (
       // DTSTART years before `rangeStartMs` (common when the server returns the
       // un-expanded master) silently produces zero in-window results.
       let emitted = 0;
+      let iterations = 0;
       for (
         let next = iter.next() as { toJSDate: () => Date } | null;
         next != null;
         next = iter.next() as { toJSDate: () => Date } | null
       ) {
+        // Absolute safety bound so a high-frequency unbounded rule with a
+        // far-past DTSTART can't spin stepping through pre-window occurrences.
+        if (++iterations > MAX_ITERATIONS_PER_EVENT) break;
         const ms = next.toJSDate().getTime();
         if (isNaN(ms)) continue;
         if (ms >= rangeEndMs) break;
-        if (ms < rangeStartMs) continue;
+        if (!overlapsRange(ms, durationMs, range)) continue;
         if (exceptionTimes.has(ms)) continue;
         out.push(
           veventToOccurrence(ve, ms, durationMs, isAllDay, calendarHref, eventHref, ms),
@@ -862,12 +1062,13 @@ const expandIcalToSearchResults = (
         if (ex.isCancelled) continue;
         const exStartMs = icalTimeToMs(ex.vevent.getFirstPropertyValue('dtstart'));
         if (exStartMs === null) continue;
-        if (exStartMs < rangeStartMs || exStartMs >= rangeEndMs) continue;
+        const exDurationMs = calcDurationMs(ex.vevent, exStartMs);
+        if (!overlapsRange(exStartMs, exDurationMs, range)) continue;
         out.push(
           veventToOccurrence(
             ex.vevent,
             exStartMs,
-            calcDurationMs(ex.vevent, exStartMs),
+            exDurationMs,
             isAllDayIcal(ex.vevent),
             calendarHref,
             eventHref,
@@ -891,6 +1092,9 @@ const expandIcalToSearchResults = (
   return out;
 };
 
+/** Minimum lookback for the read window, like the iCal provider's START_OFFSET. */
+const LOOKBACK_MS = 2 * 60 * 60 * 1000;
+
 /** Fetch events from a single calendar via REPORT */
 const fetchEventsForCalendar = async (
   http: PluginHttp,
@@ -899,15 +1103,18 @@ const fetchEventsForCalendar = async (
 ): Promise<PluginSearchResult[]> => {
   const syncRangeWeeks = Math.max(parseInt(cfg.syncRangeWeeks || '', 10) || 2, 1);
   const now = new Date();
-  // Anchor the window to start-of-today (UTC) so events already in progress
-  // earlier on the same day stay visible. Using `now` as the lower bound would
-  // hide an ongoing meeting. UTC anchor keeps the math timezone-independent.
-  const rangeStartMs = Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate(),
-  );
-  const rangeEndMs = rangeStartMs + syncRangeWeeks * 7 * 24 * 60 * 60 * 1000;
+  // Start the window at the user's LOCAL start of day, so events that started
+  // earlier today (including one still in progress) stay visible, or
+  // LOOKBACK_MS ago if that is earlier, so a late-evening event is still shown
+  // just after midnight. A UTC-midnight anchor dropped them mid-day for anyone
+  // outside UTC (e.g. at 17:00 in Los Angeles).
+  const localStartOfDayMs = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+  const rangeStartMs = Math.min(localStartOfDayMs, now.getTime() - LOOKBACK_MS);
+  const rangeEndMs = now.getTime() + syncRangeWeeks * 7 * 24 * 60 * 60 * 1000;
   const start = toIcalUtcDateTime(new Date(rangeStartMs));
   const end = toIcalUtcDateTime(new Date(rangeEndMs));
 
@@ -942,10 +1149,39 @@ const fetchEvents = async (
 ): Promise<PluginSearchResult[]> => {
   const calendarIds = getReadCalendarIds(cfg);
   if (calendarIds.length === 0) return [];
-  const results = await Promise.all(
+  const results = await Promise.allSettled(
     calendarIds.map((calId) => fetchEventsForCalendar(http, calId, cfg)),
   );
-  let merged = results.flat().sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
+  const failed = results.filter((result) => result.status === 'rejected');
+  results.forEach((result, index) => {
+    if (result.status !== 'rejected') return;
+    const status =
+      typeof result.reason === 'object' &&
+      result.reason !== null &&
+      'status' in result.reason &&
+      typeof result.reason.status === 'number'
+        ? ` (HTTP ${result.reason.status})`
+        : '';
+    PluginAPI.log.warn(
+      `[CalDAV] Failed to query calendar ${index + 1}/${calendarIds.length}${status}`,
+    );
+  });
+  if (failed.length === results.length) {
+    throw failed[0].reason;
+  }
+  const ambiguousFailure = failed.find(
+    (result) => ![400, 403, 404].some((status) => isHttpStatus(result.reason, status)),
+  );
+  if (ambiguousFailure) {
+    // Preserve the host's complete cached snapshot for timeouts and temporary
+    // server failures instead of replacing it with incomplete fresh results.
+    throw ambiguousFailure.reason;
+  }
+
+  let merged = results
+    .filter((result) => result.status === 'fulfilled')
+    .flatMap((result) => result.value)
+    .sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
   if (opts?.maxResults) {
     merged = merged.slice(0, opts.maxResults);
   }
@@ -965,6 +1201,22 @@ const buildNewEventUrl = (
 /** Derive a deterministic CalDAV UID from a task ID.
  * CalDAV UIDs are opaque strings with no charset restriction (unlike Google Calendar). */
 const taskIdToCaldavUid = (taskId: string): string => `sp-${taskId}@super-productivity`;
+
+/** One UID per session, so a task tracked several times gets several events.
+ * The `sp-` prefix keeps these out of read paths like time blocks (`isSpManagedUid`). */
+const workSessionToCaldavUid = (taskId: string, start: number): string =>
+  `sp-session-${taskId}-${start}@super-productivity`;
+
+/**
+ * True for events SuperProductivity itself wrote as auto-time-block mirrors of a
+ * local task (see `taskIdToCaldavUid`). When a read calendar overlaps the
+ * time-block calendar, the mirror is fetched back and would render next to the
+ * very task that created it — a duplicate (#9830, the CalDAV twin of the Google
+ * plugin's #8171). The local task is the source of truth, so the mirror is
+ * excluded from all read paths (schedule/agenda and search-to-add).
+ */
+const isSpManagedUid = (uid: unknown): boolean =>
+  typeof uid === 'string' && uid.startsWith('sp-') && uid.endsWith('@super-productivity');
 
 const isHttpStatus = (err: unknown, status: number): boolean =>
   typeof err === 'object' &&
@@ -1016,7 +1268,7 @@ PluginAPI.registerIssueProvider({
       type: 'input' as const,
       label: 'CalDAV server URL',
       description:
-        'The CalDAV endpoint URL (e.g. https://cloud.example.com/remote.php/dav/calendars/username/)',
+        'The CalDAV server URL — the root works (e.g. https://cloud.example.com/remote.php/dav for Nextcloud, https://caldav.fastmail.com/dav/ for Fastmail). A specific calendar-home URL also works.',
       required: true,
     },
     {
@@ -1058,18 +1310,36 @@ PluginAPI.registerIssueProvider({
     {
       key: 'isAutoTimeBlock',
       type: 'checkbox' as const,
-      label: 'Auto time blocking',
+      label: 'Add scheduled tasks to calendar',
       description:
-        'When you schedule a task to a specific time, automatically create a matching event in the CalDAV calendar. Rescheduling, completing, or deleting the task updates the event.',
+        'When a task gets a specific time (a meeting, for example), create a matching event in the CalDAV calendar. Rescheduling the task moves the event, completing it marks the event [DONE], and unscheduling or deleting the task deletes the event.',
     },
     {
       key: 'timeBlockCalendarId',
       type: 'select' as const,
-      label: 'Time block calendar',
+      label: 'Calendar for scheduled tasks',
       description:
-        'Which calendar to create time block events in. Use "Load Calendars" above to populate this list.',
+        'Which calendar to create the events in. Use "Load Calendars" above to populate this list.',
       required: false,
       showIf: 'isAutoTimeBlock',
+      options: [],
+      loadOptions: loadCalendars,
+    },
+    {
+      key: 'isLogWorkSessions',
+      type: 'checkbox' as const,
+      label: 'Add tracked time to calendar',
+      description:
+        'When you stop tracking time on a task or switch tasks, add an event with the actual start and end time. Sessions under a minute are skipped. Only the device that tracked the time adds the event.',
+    },
+    {
+      key: 'workSessionCalendarId',
+      type: 'select' as const,
+      label: 'Tracked time calendar',
+      description:
+        'Which calendar to add tracked time to. Defaults to the default calendar for new events.',
+      required: false,
+      showIf: 'isLogWorkSessions',
       options: [],
       loadOptions: loadCalendars,
     },
@@ -1107,8 +1377,11 @@ PluginAPI.registerIssueProvider({
     http: PluginHttp,
   ): Promise<PluginIssue> {
     const cfg = config as unknown as CaldavCalendarConfig;
-    const { eventHref } = parseCompoundId(issueId, getWriteCalendarId(cfg));
-    const eventUrl = resolveHref(cfg, eventHref);
+    const { calendarHref, eventHref, occurrenceMs } = parseCompoundId(
+      issueId,
+      getWriteCalendarId(cfg),
+    );
+    const eventUrl = resolveEventUrl(cfg, calendarHref, eventHref);
     const icalData = await http.get<string>(eventUrl, { responseType: 'text' });
     const events = parseVEvents(icalData);
     const event = events[0];
@@ -1116,8 +1389,48 @@ PluginAPI.registerIssueProvider({
       throw new Error('Event not found: ' + eventHref);
     }
 
-    const startDate = parseIcalDateTime(event.dtstart, event.dtstartParams);
-    const endDate = parseIcalDateTime(event.dtend, event.dtendParams);
+    // The master VEVENT only carries the series' first DTSTART. For an expanded
+    // occurrence, re-anchor start/end onto THIS instance so the detail panel and
+    // the two-way-sync pull use the occurrence's time instead of collapsing every
+    // instance onto the master's. occurrenceMs is the same `toJSDate().getTime()`
+    // value the expander stamped into the id, so it round-trips exactly. See #7492.
+    let { dtstart: start, dtend: end } = event;
+    let startParams = event.dtstartParams;
+    let endParams = event.dtendParams;
+    if (occurrenceMs !== undefined) {
+      const allDay = isDateOnly(event.dtstart, event.dtstartParams);
+      const masterStart = parseIcalDateTime(event.dtstart, event.dtstartParams);
+      let durationMs = parseDuration(event.duration);
+      if (!durationMs && masterStart && event.dtend) {
+        const masterEnd = parseIcalDateTime(event.dtend, event.dtendParams);
+        if (masterEnd) durationMs = masterEnd.getTime() - masterStart.getTime();
+      }
+      const occStart = new Date(occurrenceMs);
+      if (allDay) {
+        // ical.js represents all-day occurrences as local midnight, so the
+        // local-getter formatter (toIcalDate) yields the correct calendar date.
+        start = toIcalDate(occStart);
+        startParams = 'VALUE=DATE';
+        if (durationMs > 0) {
+          const occEnd = new Date(occStart);
+          occEnd.setDate(occEnd.getDate() + Math.round(durationMs / 86400000));
+          end = toIcalDate(occEnd);
+          endParams = 'VALUE=DATE';
+        } else {
+          end = '';
+          endParams = '';
+        }
+      } else {
+        start = toIcalUtcDateTime(occStart);
+        startParams = '';
+        end =
+          durationMs > 0 ? toIcalUtcDateTime(new Date(occurrenceMs + durationMs)) : '';
+        endParams = '';
+      }
+    }
+
+    const startDate = parseIcalDateTime(start, startParams);
+    const endDate = parseIcalDateTime(end, endParams);
 
     return {
       id: issueId,
@@ -1128,10 +1441,10 @@ PluginAPI.registerIssueProvider({
         ? parseIcalDateTime(event.lastModified, '')?.getTime()
         : undefined,
       summary: event.summary || '(No title)',
-      start: event.dtstart,
-      end: event.dtend,
-      startParams: event.dtstartParams,
-      endParams: event.dtendParams,
+      start,
+      end,
+      startParams,
+      endParams,
       startFormatted: startDate?.toLocaleString() || '',
       endFormatted: endDate?.toLocaleString() || '',
       status: event.status,
@@ -1142,8 +1455,8 @@ PluginAPI.registerIssueProvider({
 
   getIssueLink(issueId: string, config: Record<string, unknown>): string {
     const cfg = config as unknown as CaldavCalendarConfig;
-    const { eventHref } = parseCompoundId(issueId, getWriteCalendarId(cfg));
-    return resolveHref(cfg, eventHref);
+    const { calendarHref, eventHref } = parseCompoundId(issueId, getWriteCalendarId(cfg));
+    return resolveEventUrl(cfg, calendarHref, eventHref);
   },
 
   async testConnection(
@@ -1237,8 +1550,13 @@ PluginAPI.registerIssueProvider({
     http: PluginHttp,
   ): Promise<void> {
     const cfg = config as unknown as CaldavCalendarConfig;
-    const { eventHref } = parseCompoundId(id, getWriteCalendarId(cfg));
-    const eventUrl = resolveHref(cfg, eventHref);
+    const { calendarHref, eventHref, occurrenceMs } = parseCompoundId(
+      id,
+      getWriteCalendarId(cfg),
+    );
+    // Editing one occurrence would rewrite the shared master (whole series).
+    if (occurrenceMs !== undefined) throw unsupportedOccurrenceWriteError('edit');
+    const eventUrl = resolveEventUrl(cfg, calendarHref, eventHref);
 
     // Fetch current iCal data
     const currentIcal = await http.get<string>(eventUrl, { responseType: 'text' });
@@ -1313,34 +1631,51 @@ PluginAPI.registerIssueProvider({
 
   extractSyncValues(issue: PluginIssue): Record<string, unknown> {
     const raw = issue as Record<string, unknown>;
-    const startRaw = raw.start as string | undefined;
-    const endRaw = raw.end as string | undefined;
-    const startParams = (raw.startParams as string) || '';
-    const durationRaw = raw.duration as string | undefined;
+    const startRaw = raw.start;
+    const durationRaw = raw.duration;
 
     let startDateTime: string | undefined;
     let startDate: string | undefined;
     let durationMs = 0;
 
-    if (startRaw) {
+    if (typeof startRaw === 'number' && Number.isFinite(startRaw)) {
+      // Panel / backlog / search shape (PluginSearchResult): epoch-ms `start`,
+      // numeric `duration`, explicit `isAllDay`. This is what the "+ add to
+      // schedule" flow feeds, so it must be handled here too — not only the
+      // iCal-string shape that getById returns. Calling parseIcalDateTime on a
+      // number used to throw `n.slice is not a function`. See #8564.
+      // The Number.isFinite guard keeps a NaN/Infinity start from throwing in
+      // toISOString or seeding a corrupt write-back baseline (it falls through
+      // to the empty result instead).
+      if (raw.isAllDay) {
+        // All-day occurrences are stamped at local midnight, so local getters
+        // (via toIcalDate) yield the correct calendar date.
+        startDate = ymdToIsoDate(toIcalDate(new Date(startRaw)));
+      } else {
+        startDateTime = new Date(startRaw).toISOString();
+      }
+      durationMs = typeof durationRaw === 'number' ? durationRaw : 0;
+    } else if (typeof startRaw === 'string' && startRaw) {
+      // getById shape: raw iCal DTSTART string + params.
+      const startParams = (raw.startParams as string) || '';
       const parsed = parseIcalDateTime(startRaw, startParams);
       if (parsed) {
         if (isDateOnly(startRaw, startParams)) {
-          // Convert YYYYMMDD to YYYY-MM-DD
-          startDate = `${startRaw.slice(0, 4)}-${startRaw.slice(4, 6)}-${startRaw.slice(6, 8)}`;
+          startDate = ymdToIsoDate(startRaw);
         } else {
           startDateTime = parsed.toISOString();
         }
       }
-    }
 
-    if (durationRaw) {
-      durationMs = parseDuration(durationRaw);
-    } else if (startDateTime && endRaw) {
-      const endParams = (raw.endParams as string) || '';
-      const endParsed = parseIcalDateTime(endRaw, endParams);
-      if (endParsed) {
-        durationMs = endParsed.getTime() - new Date(startDateTime).getTime();
+      const endRaw = raw.end as string | undefined;
+      if (typeof durationRaw === 'string' && durationRaw) {
+        durationMs = parseDuration(durationRaw);
+      } else if (startDateTime && endRaw) {
+        const endParams = (raw.endParams as string) || '';
+        const endParsed = parseIcalDateTime(endRaw, endParams);
+        if (endParsed) {
+          durationMs = endParsed.getTime() - new Date(startDateTime).getTime();
+        }
       }
     }
 
@@ -1470,6 +1805,33 @@ PluginAPI.registerIssueProvider({
         }
       });
     },
+
+    async logWorkSession(
+      session: PluginWorkSession,
+      config: Record<string, unknown>,
+      http: PluginHttp,
+    ): Promise<void> {
+      const cfg = config as unknown as CaldavCalendarConfig;
+      const calendarHref = getWorkSessionCalendarId(cfg);
+      if (!calendarHref) {
+        throw new Error(
+          'No calendar configured for tracked time. Please select a calendar in the CalDAV settings.',
+        );
+      }
+      const uid = workSessionToCaldavUid(session.taskId, session.start);
+      const icalData = buildICalEvent({
+        uid,
+        summary: session.title,
+        dtstart: toIcalUtcDateTime(new Date(session.start)),
+        dtend: toIcalUtcDateTime(new Date(session.end)),
+      });
+      await withTransientRetry(() =>
+        http.put(buildNewEventUrl(cfg, calendarHref, uid), icalData, {
+          headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
+          responseType: 'text',
+        }),
+      );
+    },
   },
 
   async deleteIssue(
@@ -1478,8 +1840,13 @@ PluginAPI.registerIssueProvider({
     http: PluginHttp,
   ): Promise<void> {
     const cfg = config as unknown as CaldavCalendarConfig;
-    const { eventHref } = parseCompoundId(id, getWriteCalendarId(cfg));
-    const eventUrl = resolveHref(cfg, eventHref);
+    const { calendarHref, eventHref, occurrenceMs } = parseCompoundId(
+      id,
+      getWriteCalendarId(cfg),
+    );
+    // Deleting one occurrence would DELETE the shared master (whole series).
+    if (occurrenceMs !== undefined) throw unsupportedOccurrenceWriteError('delete');
+    const eventUrl = resolveEventUrl(cfg, calendarHref, eventHref);
     await http.delete(eventUrl, { responseType: 'text' });
   },
 });

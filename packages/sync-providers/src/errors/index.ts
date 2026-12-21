@@ -130,9 +130,14 @@ export class HttpNotOkAPIError extends AdditionalLogErrorBase {
     this.message = `HTTP ${response.status} ${statusText}`;
   }
 
-  private static _extractErrorFromBody(body: string): string {
-    if (!body) return '';
+  private static _extractErrorFromBody(rawBody: string): string {
+    if (!rawBody) return '';
     const maxBodyLength = 300;
+    // The matches and tag-stripping replaces below are quadratic on crafted input
+    // (CodeQL js/polynomial-redos). Real error messages sit near the start of the
+    // body, so scanning a prefix keeps them while bounding the cost.
+    const maxScanLength = 20_000;
+    const body = rawBody.slice(0, maxScanLength);
 
     const nextcloudMessageMatch = body.match(/<s:message[^>]*>(.*?)<\/s:message>/i);
     if (nextcloudMessageMatch && nextcloudMessageMatch[1]) {
@@ -222,6 +227,30 @@ export class NetworkUnavailableSPError extends Error {
   }
 }
 
+/**
+ * The SuperSync server refused this app version (`CLIENT_UPDATE_REQUIRED`).
+ * The whole request was refused, so nothing was accepted or rejected: pending
+ * ops must stay pending until the app is updated. Never an auth failure.
+ * The message is fixed on purpose — no status, host or server text — so no
+ * string classifier (retryable, network, quota) can misread it.
+ */
+export class ClientUpdateRequiredSPError extends Error {
+  override name = 'ClientUpdateRequiredSPError';
+  constructor() {
+    super('SuperSync server requires a newer app version');
+  }
+}
+
+export class WebDavNativeRequestError extends Error {
+  override name = 'WebDavNativeRequestError';
+  readonly code?: string | number;
+
+  constructor(message: string, code?: string | number) {
+    super(message);
+    this.code = code;
+  }
+}
+
 export class AuthFailSPError extends AdditionalLogErrorBase {
   override name = 'AuthFailSPError';
 }
@@ -236,4 +265,26 @@ export class EmptyRemoteBodySPError extends InvalidDataSPError {
 
 export class RemoteFileChangedUnexpectedly extends AdditionalLogErrorBase {
   override name = 'RemoteFileChangedUnexpectedly';
+}
+
+/**
+ * Raised when a WebDAV PUT keeps returning 409 Conflict even after we
+ * created the parent collection — i.e. the configured sync folder cannot
+ * be resolved/written relative to the server root (a misconfigured Base
+ * URL or Sync Folder Path, the classic Synology/raw-WebDAV setup mistake).
+ *
+ * Without this, the raw `HTTP 409 Conflict` (or a bare "Unknown error")
+ * reaches the user, which gives no hint at the actual cause. The message
+ * here is privacy-safe (no path, no response body) and actionable, so UI
+ * surfaces can show it verbatim. Mirrors `NetworkUnavailableSPError`: a
+ * fixed user-facing message matched by `instanceof`, not a string round-trip.
+ */
+export class WebDavSyncFolderUnusableSPError extends Error {
+  override name = 'WebDavSyncFolderUnusableSPError';
+  constructor() {
+    super(
+      'WebDAV server returned 409 (Conflict) and the sync folder could not be created. ' +
+        'Check that the Base URL points to your WebDAV root and that the Sync Folder Path is correct and writable.',
+    );
+  }
 }

@@ -17,6 +17,15 @@ mat-dialog-content {
   margin-bottom: 4px;
 }
 
+// Selectable email fallback shown under the email option (mailto: dead-end guard).
+.feedback-email {
+  align-self: center;
+  margin-top: -2px;
+  opacity: 0.65;
+  user-select: text;
+  cursor: text;
+}
+
 .action-item {
   display: flex;
   align-items: center;
@@ -34,11 +43,11 @@ mat-dialog-content {
   text-decoration: none;
   cursor: pointer;
   transition:
-    background-color 0.15s,
-    border-color 0.15s;
+    background-color var(--transition-duration-s),
+    border-color var(--transition-duration-s);
 
   &:hover {
-    background-color: rgba(127, 127, 127, 0.08);
+    background-color: var(--state-hover);
     border-color: rgba(127, 127, 127, 0.5);
   }
 

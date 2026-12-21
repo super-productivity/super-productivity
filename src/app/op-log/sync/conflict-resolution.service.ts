@@ -1,62 +1,67 @@
-import { inject, Injectable } from '@angular/core';
-import {
-  adjustForClockCorruption as adjustForClockCorruptionCore,
-  buildEntityFrontier,
-  convertLocalDeleteRemoteUpdatesToLww,
-  deepEqual,
-  extractEntityFromPayload as extractEntityFromPayloadCore,
-  extractUpdateChanges as extractUpdateChangesCore,
-  getEntityConfig as getEntityConfigFromRegistry,
-  getPayloadKey as getPayloadKeyFromRegistry,
-  isAdapterEntity,
-  isIdenticalConflict as isIdenticalConflictCore,
-  isArrayEntity,
-  isMapEntity,
-  isSingletonEntity,
-  partitionLwwResolutions,
-  planLwwConflictResolutions,
-  suggestConflictResolution,
-  type LwwResolvedConflict,
-} from '@sp/sync-core';
-import type { SelectByIdFactory } from '../core/entity-registry-host.types';
-import { Store } from '@ngrx/store';
+import { inject, Injectable, Injector } from '@angular/core';
+import { partitionLwwResolutions } from '@sp/sync-core';
 import {
   ActionType,
   EntityConflict,
   EntityType,
-  extractActionPayload,
   Operation,
+  isLwwUpdatePayload,
   OpType,
   VectorClock,
 } from '../core/operation.types';
-import { toLwwUpdateActionType } from '../core/lww-update-action-types';
+import { collectDeletedTaskIds } from './collect-deleted-ids.util';
 import { OperationApplierService } from '../apply/operation-applier.service';
-import { OperationLogStoreService } from '../persistence/operation-log-store.service';
+import { HydrationStateService } from '../apply/hydration-state.service';
+import {
+  type MixedSourceWrittenOperation,
+  OperationLogStoreService,
+} from '../persistence/operation-log-store.service';
 import { OpLog } from '../../core/log';
+import { toLwwUpdateActionType } from '../core/lww-update-action-types';
 import { toEntityKey } from '../util/entity-key.util';
-import { firstValueFrom } from 'rxjs';
+import { getOpEntityIds } from '../util/get-op-entity-ids.util';
 import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
 import { ValidateStateService } from '../validation/validate-state.service';
 import { SyncSessionValidationService } from './sync-session-validation.service';
-import { MAX_CONFLICT_RETRY_ATTEMPTS } from '../core/operation-log.const';
+import { processDeferredActionsAfterRemoteApply } from './process-deferred-actions-flush.util';
+import { IncompleteRemoteOperationsError } from '../core/errors/sync-errors';
 import {
-  compareVectorClocks,
-  incrementVectorClock,
-  mergeVectorClocks,
-  VectorClockComparison,
-} from '../../core/util/vector-clock';
-import { devError } from '../../util/dev-error';
-import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
-import { ENTITY_REGISTRY, isSingletonEntityId } from '../core/entity-registry';
-import { uuidv7 } from '../../util/uuid-v7';
-import { CURRENT_SCHEMA_VERSION } from '../persistence/schema-migration.service';
-import { SYNC_LOGGER } from '../core/sync-logger.adapter';
+  buildTimeAwareResolutionBatches,
+  remoteWinsInServerOrder,
+} from './fold-sync-time-spent.util';
+import {
+  appendRemoteWinners,
+  keptLocalTimeDeltas,
+  keptTimeDeltasToRebase,
+  timeDeltasSurvivingLww,
+} from './conflict-field-patch.util';
+import { keptCommutingReorders, rebaseKeptReorders } from './reorder-conflict.util';
+import {
+  collectMultiEntityRemoteOpWinners,
+  selectTaskReplacementCompensations,
+} from './lww-compensation-selection.util';
+import { ConflictResolutionPlannerService } from './conflict-resolution-planner.service';
+import { ConflictBulkPreservationService } from './conflict-bulk-preservation.service';
+import { ConflictEntityStateService } from './conflict-entity-state.service';
+import { ConflictRecreationOpsService } from './conflict-recreation-ops.service';
+import { ConflictLocalWinOpsService } from './conflict-local-win-ops.service';
+import { ConflictResolutionNotifierService } from './conflict-resolution-notifier.service';
+import { ConflictDetectionService } from './conflict-detection.service';
+import { createLWWUpdateOp, mergeAndIncrementClocks } from './lww-update-op.util';
+import {
+  MergedResolution,
+  markLwwDeleteRecreation,
+  isResolvableTodayListAction,
+} from './conflict-resolution.util';
 
-/**
- * Represents the result of LWW (Last-Write-Wins) conflict resolution.
- */
-type LWWResolution = LwwResolvedConflict<Operation, EntityConflict>;
+interface AutoResolveConflictsLwwOptions {
+  rebaseKeptTimeDeltas?: boolean;
+  assertFence?: (context: string) => void;
+  callerHoldsOperationLogLock?: boolean;
+  disableDisjointMerge?: boolean;
+  remoteApplyLifecycleOwnedByCaller?: boolean;
+}
 
 /**
  * Handles sync conflicts using Last-Write-Wins (LWW) automatic resolution.
@@ -76,7 +81,8 @@ type LWWResolution = LwwResolvedConflict<Operation, EntityConflict>;
  *
  * ## Safety Features
  * - **Duplicate detection**: Skips ops already in the store
- * - **Crash safety**: Marks ops as rejected BEFORE applying
+ * - **Crash safety**: Persists pending replacements before applying and rejects
+ *   originals only after the chosen reducer/archive work succeeds
  * - **Superseded op rejection**: When remote wins, rejects ALL pending ops for affected entities
  *   (prevents uploading ops with outdated vector clocks)
  * - **Batch application**: All ops applied together for correct dependency sorting
@@ -86,95 +92,55 @@ type LWWResolution = LwwResolvedConflict<Operation, EntityConflict>;
   providedIn: 'root',
 })
 export class ConflictResolutionService {
-  private store = inject(Store);
   private operationApplier = inject(OperationApplierService);
+  private hydrationState = inject(HydrationStateService);
   private opLogStore = inject(OperationLogStoreService);
   private snackService = inject(SnackService);
   private validateStateService = inject(ValidateStateService);
   private sessionValidation = inject(SyncSessionValidationService);
-  private clientIdProvider = inject(CLIENT_ID_PROVIDER);
-  private syncLogger = inject(SYNC_LOGGER);
-  private entityRegistry = inject(ENTITY_REGISTRY);
+  private injector = inject(Injector);
+  private entityState = inject(ConflictEntityStateService);
+  private conflictDetection = inject(ConflictDetectionService);
+  private recreationOps = inject(ConflictRecreationOpsService);
+  private localWinOps = inject(ConflictLocalWinOpsService);
+  private bulkPreservation = inject(ConflictBulkPreservationService);
+  private resolutionPlanner = inject(ConflictResolutionPlannerService);
+  private resolutionNotifier = inject(ConflictResolutionNotifierService);
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // LWW OPERATION FACTORY METHODS
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  /**
-   * Creates a new LWW Update operation for syncing local state.
-   *
-   * LWW Update operations are synthetic operations created during conflict resolution
-   * to carry the winning local state to remote clients. They are created when:
-   * 1. Local state wins LWW conflict resolution
-   * 2. Superseded local operations need to be re-uploaded with merged clocks
-   *
-   * These operations use dynamically constructed action types (e.g., '[TASK] LWW Update')
-   * that are matched by regex in lwwUpdateMetaReducer.
-   *
-   * @param entityType - Type of the entity being updated
-   * @param entityId - ID of the entity being updated
-   * @param entityState - Current state of the entity to sync
-   * @param clientId - Client creating this operation
-   * @param vectorClock - Merged vector clock (should dominate all conflicting ops)
-   * @param timestamp - Preserved timestamp for correct LWW semantics
-   * @returns New UPDATE operation ready for upload
-   */
+  /** Creates a synthetic LWW Update op. @see createLWWUpdateOp in lww-update-op.util */
   createLWWUpdateOp(
-    entityType: EntityType,
-    entityId: string,
-    entityState: unknown,
-    clientId: string,
-    vectorClock: VectorClock,
-    timestamp: number,
-  ): Operation {
-    // NOTE: LWW Update action types (e.g., '[TASK] LWW Update') are intentionally
-    // NOT in the ActionType enum. They are dynamically constructed here and matched
-    // by regex in lwwUpdateMetaReducer. This is by design - LWW ops are synthetic,
-    // created during conflict resolution to carry the winning local state to remote clients.
-
-    // Force payload.id to the canonical entityId for adapter entities.
-    // lwwUpdateMetaReducer bails with "Entity data has no id" when an adapter
-    // payload lacks a top-level id; a malformed/partial entityState (e.g. an
-    // NgRx selector returning a stripped shape) would silently lose the LWW
-    // write on remote clients. Singletons use the '*' sentinel for entityId
-    // and have no `id` field — injecting `id: '*'` would pollute the singleton
-    // feature state when the consumer reducer spreads entityData. (#7330)
-    const basePayload =
-      entityState && typeof entityState === 'object'
-        ? (entityState as Record<string, unknown>)
-        : {};
-    const payload = isSingletonEntityId(entityId)
-      ? basePayload
-      : { ...basePayload, id: entityId };
-    return {
-      id: uuidv7(),
-      actionType: toLwwUpdateActionType(entityType),
-      opType: OpType.Update,
-      entityType,
-      entityId,
-      payload,
-      clientId,
-      vectorClock,
-      timestamp,
-      schemaVersion: CURRENT_SCHEMA_VERSION,
-    };
+    ...args: Parameters<typeof createLWWUpdateOp>
+  ): ReturnType<typeof createLWWUpdateOp> {
+    return createLWWUpdateOp(...args);
   }
 
-  /**
-   * Merges multiple vector clocks and increments for the given client.
-   * Used when creating LWW Update operations that need to dominate
-   * all previously known clocks.
-   *
-   * @param clocks - Array of vector clocks to merge
-   * @param clientId - Client ID to increment in the final clock
-   * @returns Merged and incremented vector clock
-   */
+  /** @see mergeAndIncrementClocks in lww-update-op.util */
   mergeAndIncrementClocks(clocks: VectorClock[], clientId: string): VectorClock {
-    let mergedClock: VectorClock = {};
-    for (const clock of clocks) {
-      mergedClock = mergeVectorClocks(mergedClock, clock);
-    }
-    return incrementVectorClock(mergedClock, clientId);
+    return mergeAndIncrementClocks(clocks, clientId);
+  }
+
+  /** @see ConflictRecreationOpsService.createTaskRecreationFollowUpOps */
+  createTaskRecreationFollowUpOps(
+    ...args: Parameters<ConflictRecreationOpsService['createTaskRecreationFollowUpOps']>
+  ): Promise<Operation[]> {
+    return this.recreationOps.createTaskRecreationFollowUpOps(...args);
+  }
+
+  /** @see ConflictEntityStateService.getCurrentEntityState */
+  getCurrentEntityState(entityType: EntityType, entityId: string): Promise<unknown> {
+    return this.entityState.getCurrentEntityState(entityType, entityId);
+  }
+
+  /** @see ConflictDetectionService.checkOpForConflicts */
+  checkOpForConflicts(
+    ...args: Parameters<ConflictDetectionService['checkOpForConflicts']>
+  ): ReturnType<ConflictDetectionService['checkOpForConflicts']> {
+    return this.conflictDetection.checkOpForConflicts(...args);
+  }
+
+  /** @see ConflictDetectionService.isIdenticalConflict */
+  isIdenticalConflict(conflict: EntityConflict): boolean {
+    return this.conflictDetection.isIdenticalConflict(conflict);
   }
 
   /**
@@ -200,63 +166,21 @@ export class ConflictResolutionService {
   }
 
   /**
-   * Check if a conflict has identical effects on both sides.
-   *
-   * Identical conflicts occur when both local and remote operations would result
-   * in the same final state. These can be auto-resolved without user intervention.
-   *
-   * ## Identical Conflict Scenarios:
-   * 1. **Both DELETE**: Both sides deleted the same entity
-   * 2. **Same UPDATE payloads**: Both sides made identical changes
-   *
-   * @param conflict - The conflict to check
-   * @returns true if the conflict has identical effects and can be auto-resolved
-   */
-  isIdenticalConflict(conflict: EntityConflict): boolean {
-    return isIdenticalConflictCore(conflict, this.syncLogger);
-  }
-
-  /**
-   * Deep equality check for payloads.
-   * Handles nested objects, arrays, and primitives.
-   * Includes protection against circular references and deep nesting.
-   *
-   * @param a First value to compare
-   * @param b Second value to compare
-   */
-  private _deepEqual(a: unknown, b: unknown): boolean {
-    return deepEqual(a, b, { logger: this.syncLogger });
-  }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // LAST-WRITE-WINS (LWW) AUTO-RESOLUTION
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  /**
    * Automatically resolves conflicts using Last-Write-Wins (LWW) strategy.
    *
-   * ## How LWW Works
-   * 1. Compare timestamps of conflicting operations
-   * 2. The side with the newer timestamp wins
-   * 3. When timestamps are equal, remote wins (server-authoritative)
-   *
-   * ## When Local Wins
-   * When local state is newer, we can't just reject the remote ops - that would
-   * cause the local state to never sync to the server. Instead, we:
-   * 1. Reject BOTH local AND remote ops (they're now obsolete)
-   * 2. Create a NEW update operation with:
-   *    - Current entity state from NgRx store
-   *    - Merged vector clock (local + remote) + increment
-   *    - New timestamp
-   * 3. This new op will be uploaded on next sync, propagating local state
+   * Local winners reject the obsolete sides and emit a merged-clock update.
+   * Remote winners apply in the same batch as dependent non-conflicting ops.
    *
    * @param conflicts - Entity conflicts to auto-resolve
    * @param nonConflictingOps - Remote ops that don't conflict (batched for dependency sorting)
+   * @param options - Lock context for deferred local actions flushed after
+   *                  remote clocks and local-win ops are recorded.
    * @returns Promise resolving when all resolutions are applied
    */
   async autoResolveConflictsLWW(
     conflicts: EntityConflict[],
     nonConflictingOps: Operation[] = [],
+    options: AutoResolveConflictsLwwOptions = {},
   ): Promise<{ localWinOpsCreated: number }> {
     if (conflicts.length === 0 && nonConflictingOps.length === 0) {
       return { localWinOpsCreated: 0 };
@@ -269,32 +193,420 @@ export class ConflictResolutionService {
     // ─────────────────────────────────────────────────────────────────────────
     // STEP 1: Resolve each conflict using LWW
     // ─────────────────────────────────────────────────────────────────────────
-    const resolutions = await this._resolveConflictsWithLWW(conflicts);
+    const {
+      lwwResolutions: resolutions,
+      mergedResolutions,
+      localMultiReconciliationOps = [],
+    } = await this.resolutionPlanner._resolveConflictsWithLWW(
+      conflicts,
+      options.disableDisjointMerge ?? false,
+      nonConflictingOps,
+    );
+    const additionalLocalIntentOps = [
+      ...(await this.bulkPreservation._preservePartiallyRejectedLocalBulkDeletes(
+        resolutions,
+      )),
+      ...(await this.bulkPreservation._preservePartiallyRejectedLocalBulkPlanOps(
+        resolutions,
+      )),
+      ...(await this.bulkPreservation._preservePartiallyRejectedLocalBulkArchives(
+        resolutions,
+      )),
+    ];
 
     const allOpsToApply: Operation[] = [];
     const allStoredOps: Array<{ id: string; seq: number }> = [];
+    // Durable seq of every op queued for live apply. Live apply order must
+    // equal seq order — status-blind hydration replays by seq, and later steps
+    // can reuse pending rows from a prior failed attempt whose seqs predate
+    // rows appended fresh in this call.
+    const applySeqByOpId = new Map<string, number>();
+    // Synthetic local ops (disjoint merges) ride in the apply batch but are NOT
+    // pending remote rows. Successful ones are excluded from the remote reducer
+    // checkpoint; failed ones are quarantined before falling back to plain LWW.
+    const checkpointExemptOpIds = new Set<string>();
 
     const lwwPartitions = partitionLwwResolutions<Operation, EntityConflict>(
       resolutions,
       {
         // Convert remote UPDATE operations to LWW Update format when entity was deleted locally.
         // This ensures lwwUpdateMetaReducer can recreate deleted entities (fixes DELETE vs UPDATE race).
-        processRemoteWinnerOps: (conflict) => this._convertToLWWUpdatesIfNeeded(conflict),
+        processRemoteWinnerOps: this.entityState._remoteWinnerConverter(resolutions),
         toEntityKey: (entityType, entityId) =>
           toEntityKey(entityType as EntityType, entityId),
       },
     );
 
-    const {
-      localWinsCount,
-      remoteWinsCount,
-      remoteWinsOps,
-      localWinsRemoteOps,
-      remoteOpsToReject,
-      newLocalWinOps,
-      remoteWinnerAffectedEntityKeys,
-    } = lwwPartitions;
-    const localOpsToReject = [...lwwPartitions.localOpsToReject];
+    const uniqueOpsById = (ops: Operation[]): Operation[] => [
+      ...new Map(ops.map((op) => [op.id, op])).values(),
+    ];
+    // A field patch's remote side applies as itself, like a remote winner,
+    // so it takes the same server order (#10423); its re-sends go last in the
+    // same atomic batch (buildTimeAwareResolutionBatches).
+    let remoteWinsOps = uniqueOpsById([
+      ...lwwPartitions.remoteWinsOps,
+      ...mergedResolutions.flatMap((merged) => merged.conflict.remoteOps),
+    ]);
+    let localWinsRemoteOps = uniqueOpsById(lwwPartitions.localWinsRemoteOps);
+    let remoteOpsToReject = [...new Set(lwwPartitions.remoteOpsToReject)];
+    const newLocalWinOps = uniqueOpsById([
+      ...lwwPartitions.newLocalWinOps,
+      ...additionalLocalIntentOps,
+    ]);
+    const { remoteWinnerAffectedEntityKeys } = lwwPartitions;
+    // Keep deltas pending beside patched and time-preserving winners (#10378).
+    const keptDeltas = keptLocalTimeDeltas([
+      ...mergedResolutions.map((m) => m.conflict),
+      ...timeDeltasSurvivingLww(resolutions, 'task', nonConflictingOps),
+    ]);
+    const localOpsToReject = [...new Set(lwwPartitions.localOpsToReject)].filter(
+      (opId) => !keptDeltas.opIds.has(opId),
+    );
+    const localOpsToRejectSet = new Set(localOpsToReject);
+    const protectedLocalResolutionOpIds = new Set<string>(keptDeltas.opIds);
+    const pending = await this.opLogStore.getUnsyncedByEntity();
+    const keptReorders = keptCommutingReorders(conflicts, pending, nonConflictingOps);
+    let writtenLocalWinOps: Operation[] = [];
+    const writtenMergedOpIds = new Set<string>();
+    const keptToRebase = options.rebaseKeptTimeDeltas
+      ? keptTimeDeltasToRebase(mergedResolutions, resolutions)
+      : undefined;
+
+    // A multi-entity action cannot be split when different entities pick
+    // different winners. Persist/apply the original remote op once, then replay
+    // local-win snapshots after it as compensations. The remote row stays pending
+    // until reducer and archive application complete; status-blind hydration then
+    // replays the same deterministic sequence after a crash.
+    const multiEntityRemoteOpWinners = collectMultiEntityRemoteOpWinners(resolutions);
+    const compensatedRemoteOps = new Map<string, Operation>();
+    const compensationOpIdsToApply = new Set<string>();
+
+    // A remote UPDATE that wins over a local DELETE cannot recreate the missing
+    // entity through the original update reducer, and for a multi-entity row no
+    // recreate snapshot is built: `_convertToLWWUpdatesIfNeeded` refuses to
+    // rewrite multi-entity rows (#9426). Degrade like the single-entity path
+    // (onMissingBaseEntity) instead of throwing: throwing here aborts
+    // autoResolveConflictsLWW without advancing the cursor, so the same op
+    // re-downloads and wedges sync forever. The entity stays deleted on this
+    // client (logged below). Its local DELETE is rejected with the conflict's
+    // other local ops and never uploaded, so other clients keep the entity: the
+    // clients diverge on this one entity. The bulk row still applies to its
+    // other entities.
+    for (const resolution of resolutions) {
+      if (
+        resolution.winner !== 'remote' ||
+        !resolution.conflict.localOps.some((op) => op.opType === OpType.Delete)
+      ) {
+        continue;
+      }
+      for (const remoteOp of resolution.conflict.remoteOps) {
+        if (
+          getOpEntityIds(remoteOp).length <= 1 ||
+          remoteOp.opType !== OpType.Update ||
+          remoteOp.actionType === toLwwUpdateActionType(remoteOp.entityType)
+        ) {
+          continue;
+        }
+        OpLog.err(
+          `ConflictResolutionService: Cannot recreate remote winner ${remoteOp.id} for ` +
+            `${resolution.conflict.entityType}:${resolution.conflict.entityId} — no base ` +
+            `entity or multi-entity conversion refused. Entity stays deleted on this client.`,
+        );
+      }
+    }
+
+    // A single-entity winning update is converted directly into a remote LWW
+    // recreate op. If the losing local bulk delete cascaded to children, replay
+    // that remote op first and then recreate the snapshotted subtree.
+    for (const resolution of resolutions) {
+      if (
+        resolution.winner !== 'remote' ||
+        !resolution.conflict.localOps.some((op) => op.opType === OpType.Delete)
+      ) {
+        continue;
+      }
+      for (const remoteOp of resolution.conflict.remoteOps) {
+        if (getOpEntityIds(remoteOp).length !== 1) {
+          continue;
+        }
+        const convertedRemoteOp = remoteWinsOps.find((op) => op.id === remoteOp.id);
+        if (
+          !convertedRemoteOp ||
+          !isLwwUpdatePayload(convertedRemoteOp.payload) ||
+          convertedRemoteOp.payload.recreatesEntityAfterDelete !== true
+        ) {
+          continue;
+        }
+        const subtaskOps =
+          await this.recreationOps._createSubtaskRecreationOpsFromLocalDelete(
+            resolution.conflict,
+            convertedRemoteOp,
+          );
+        if (subtaskOps.length === 0) {
+          continue;
+        }
+        newLocalWinOps.push(...subtaskOps);
+        subtaskOps.forEach((op) => compensationOpIdsToApply.add(op.id));
+        compensatedRemoteOps.set(convertedRemoteOp.id, convertedRemoteOp);
+        remoteWinsOps = remoteWinsOps.filter((op) => op.id !== convertedRemoteOp.id);
+        localWinsRemoteOps = uniqueOpsById([...localWinsRemoteOps, convertedRemoteOp]);
+      }
+    }
+
+    // A semantic remote TASK winner may not recreate an entity that the
+    // earlier project-delete loser removes on a fresh replay. Re-emit the
+    // remote result as a full local snapshot, then restore its dependents and
+    // relationships. Persist/apply the original remote row first so live and
+    // restart order match.
+    for (const resolution of resolutions) {
+      if (
+        resolution.winner !== 'remote' ||
+        !resolution.conflict.localOps.some(
+          (op) =>
+            isLwwUpdatePayload(op.payload) &&
+            op.payload.recreatesEntityAfterDelete === true,
+        )
+      ) {
+        continue;
+      }
+      for (const remoteOp of resolution.conflict.remoteOps) {
+        const compensationOp =
+          await this.recreationOps._createRemoteWinCompensationForRejectedTaskRecreation(
+            resolution.conflict,
+            remoteOp,
+          );
+        if (!compensationOp) continue;
+        newLocalWinOps.push(compensationOp);
+        compensationOpIdsToApply.add(compensationOp.id);
+        const followUpOps = await this.recreationOps.createTaskRecreationFollowUpOps(
+          compensationOp,
+          {
+            ensureRegularProjectMembership:
+              remoteOp.actionType === ActionType.TASK_SHARED_MOVE_TO_PROJECT,
+          },
+        );
+        for (const followUpOp of followUpOps) {
+          newLocalWinOps.push(followUpOp);
+          compensationOpIdsToApply.add(followUpOp.id);
+        }
+        compensatedRemoteOps.set(remoteOp.id, remoteOp);
+        remoteWinsOps = remoteWinsOps.filter((op) => op.id !== remoteOp.id);
+      }
+    }
+
+    for (const { remoteOp, localWinOpId } of selectTaskReplacementCompensations(
+      resolutions,
+    )) {
+      compensatedRemoteOps.set(remoteOp.id, remoteOp);
+      compensationOpIdsToApply.add(localWinOpId);
+    }
+
+    const newLocalWinOpsById = new Map(newLocalWinOps.map((op) => [op.id, op]));
+
+    for (const winners of multiEntityRemoteOpWinners.values()) {
+      const hasMixedWinners = winners.hasLocalWinner && winners.hasRemoteWinner;
+      if (!hasMixedWinners) {
+        continue;
+      }
+      const { op: remoteOp } = winners;
+      const compensatedEntityKeys = new Set<string>();
+      for (const localWinOpId of winners.localWinOpIds) {
+        const localWinOp = newLocalWinOpsById.get(localWinOpId);
+        if (!localWinOp) {
+          continue;
+        }
+        for (const entityId of getOpEntityIds(localWinOp)) {
+          compensatedEntityKeys.add(toEntityKey(localWinOp.entityType, entityId));
+        }
+      }
+      const uncoveredLocalWinnerKeys = [...winners.localWinnerKeys].filter(
+        (entityKey) => !compensatedEntityKeys.has(entityKey),
+      );
+      if (uncoveredLocalWinnerKeys.length > 0) {
+        if (!isResolvableTodayListAction(winners.op.actionType)) {
+          throw new Error(
+            `ConflictResolutionService: Cannot safely compensate mixed multi-entity winners for ${remoteOp.id}`,
+          );
+        }
+        // #9426: for the resolvable Today-list bulk types, a local winner
+        // without a covering snapshot means `_createLocalWinUpdateOp` found no
+        // live entity (e.g. archived meanwhile) — and the Today-list replays
+        // skip unknown task ids, so treating that entity as a plain remote win
+        // cannot overwrite live local state. Degrade (log, drop the winner
+        // key) instead of wedging the whole batch on the pre-#9426 throw, and
+        // fall through: the compensated-remote-op flow below re-classifies the
+        // row (partition booked it as a rejected loser) so its remote-win and
+        // uncontested sibling entities still get it applied.
+        OpLog.err(
+          `ConflictResolutionService: ${uncoveredLocalWinnerKeys.length} local winner(s) of ` +
+            `Today-list op ${remoteOp.id} have no compensation snapshot; applying as remote win.`,
+        );
+        for (const entityKey of uncoveredLocalWinnerKeys) {
+          winners.localWinnerKeys.delete(entityKey);
+        }
+      }
+      if (remoteOp.opType === OpType.Delete) {
+        for (const localWinOpId of winners.localWinOpIds) {
+          const localWinOpIndex = newLocalWinOps.findIndex(
+            (op) => op.id === localWinOpId,
+          );
+          if (localWinOpIndex < 0) {
+            continue;
+          }
+          const localWinOp = newLocalWinOps[localWinOpIndex];
+          if (!isLwwUpdatePayload(localWinOp.payload)) {
+            continue;
+          }
+          const markedCompensation = markLwwDeleteRecreation(localWinOp);
+          newLocalWinOps[localWinOpIndex] = markedCompensation;
+          newLocalWinOpsById.set(localWinOpId, markedCompensation);
+          compensationOpIdsToApply.add(localWinOpId);
+
+          // The applied remote bulk delete cascade-deletes the winning parent's
+          // subtasks (handleDeleteTasks expands parent → subTaskIds), but only
+          // the parent has a compensation op. Without recreating the subtasks
+          // the parent resurfaces with its subtree silently lost on every
+          // device (#8956). Emit recreate-after-delete snapshots for them too.
+          const subtaskRecreationOps =
+            await this.recreationOps._createSubtaskRecreationOpsForWinningParent(
+              markedCompensation,
+              remoteOp,
+            );
+          for (const subtaskOp of subtaskRecreationOps) {
+            newLocalWinOps.push(subtaskOp);
+            newLocalWinOpsById.set(subtaskOp.id, subtaskOp);
+            compensationOpIdsToApply.add(subtaskOp.id);
+          }
+        }
+      } else {
+        for (const localWinOpId of winners.localWinOpIds) {
+          compensationOpIdsToApply.add(localWinOpId);
+        }
+      }
+      compensatedRemoteOps.set(remoteOp.id, remoteOp);
+      remoteWinsOps = remoteWinsOps.filter((op) => op.id !== remoteOp.id);
+      localWinsRemoteOps = uniqueOpsById([...localWinsRemoteOps, remoteOp]);
+
+      for (const entityId of getOpEntityIds(remoteOp)) {
+        remoteWinnerAffectedEntityKeys.add(toEntityKey(remoteOp.entityType, entityId));
+      }
+      for (const localWinnerKey of winners.localWinnerKeys) {
+        remoteWinnerAffectedEntityKeys.delete(localWinnerKey);
+      }
+    }
+
+    const plannerCompensationOps =
+      await this.localWinOps._createMixedRemoteTodayPlannerCompensationOps(
+        [...multiEntityRemoteOpWinners.values()],
+        newLocalWinOpsById,
+      );
+    for (const plannerCompensationOp of plannerCompensationOps) {
+      newLocalWinOps.push(plannerCompensationOp);
+      newLocalWinOpsById.set(plannerCompensationOp.id, plannerCompensationOp);
+      compensationOpIdsToApply.add(plannerCompensationOp.id);
+    }
+
+    // A remote DELETE that loses outright — single-entity, or a bulk delete
+    // whose conflicting entities all win locally with no uncontested sibling —
+    // never enters the mixed-winner block above, yet its reducer cascade still
+    // removes the winning entity's dependents wherever the delete IS applied:
+    // on every client that already synced it, and on this client's own
+    // status-blind hydration replay of the durable loser row. Only the winner
+    // carries a compensation op, so emit recreate-after-delete snapshots for
+    // its still-present cascade victims too: a TASK parent's subtasks (#8956)
+    // and a PROJECT's active tasks (#8997). Archive ops are OpType.Update, so
+    // archive precedence is untouched.
+    //
+    // Recovery reads task presence from the pre-batch store, so it is blind to
+    // deletes applied elsewhere in this same batch. Exclude those task ids so
+    // recovery does not resurrect a task another device is concurrently
+    // deleting (#8997 review). Two sources apply here in the same batch:
+    //   1. deletes piggybacked as non-conflicting ops, and
+    //   2. deletes that won their own LWW conflict (a competing local edit
+    //      lost) — invisible to the nonConflictingOps scan, but just as
+    //      applied, so recovery must not fight a deletion that already won.
+    const remoteDeleteWinnerOps = resolutions
+      .filter((resolution) => resolution.winner === 'remote')
+      .flatMap((resolution) => resolution.conflict.remoteOps)
+      .filter((op) => op.opType === OpType.Delete);
+    const concurrentlyDeletedTaskIds = collectDeletedTaskIds([
+      ...nonConflictingOps,
+      ...remoteDeleteWinnerOps,
+    ]);
+    for (const resolution of resolutions) {
+      if (resolution.winner !== 'local' || !resolution.localWinOp) {
+        continue;
+      }
+      const parentCompensationOp = newLocalWinOpsById.get(resolution.localWinOp.id);
+      if (
+        !parentCompensationOp ||
+        !isLwwUpdatePayload(parentCompensationOp.payload) ||
+        parentCompensationOp.payload.recreatesEntityAfterDelete !== true
+      ) {
+        continue;
+      }
+      for (const remoteOp of resolution.conflict.remoteOps) {
+        if (remoteOp.opType !== OpType.Delete || compensatedRemoteOps.has(remoteOp.id)) {
+          continue;
+        }
+        const cascadeRecreationOps = [
+          ...(await this.recreationOps._createSubtaskRecreationOpsForWinningParent(
+            parentCompensationOp,
+            remoteOp,
+          )),
+          ...(await this.recreationOps._createTaskRecreationOpsForWinningProject(
+            parentCompensationOp,
+            remoteOp,
+            concurrentlyDeletedTaskIds,
+          )),
+          // Emitted after the task recreations so sections referencing recreated
+          // tasks land in seq order after them (#9037).
+          ...(await this.recreationOps._createCascadeRecreationOpsForWinningProject(
+            parentCompensationOp,
+            remoteOp,
+            {
+              concurrentlyDeletedTaskIds,
+              batchOps: [...nonConflictingOps, ...remoteDeleteWinnerOps],
+            },
+          )),
+        ];
+        // Not queued for live apply: the pure loser is never applied live, so
+        // this client's state already holds the cascade victims. The rows
+        // exist for upload and for seq-ordered replay after the durable loser.
+        for (const recreationOp of cascadeRecreationOps) {
+          newLocalWinOps.push(recreationOp);
+          newLocalWinOpsById.set(recreationOp.id, recreationOp);
+        }
+      }
+    }
+
+    // A recovery TASK row can itself be rejected by a later per-task conflict.
+    // Its replacement must re-emit any skipped subtasks and finish with the
+    // current PROJECT membership, otherwise independent server acceptance can
+    // lose parent/child links or append a backlog task to the regular list.
+    for (const resolution of resolutions) {
+      if (
+        resolution.winner !== 'local' ||
+        !resolution.localWinOp ||
+        !resolution.conflict.localOps.some(
+          (op) =>
+            isLwwUpdatePayload(op.payload) &&
+            op.payload.recreatesEntityAfterDelete === true,
+        )
+      ) {
+        continue;
+      }
+      const replacementOp = newLocalWinOpsById.get(resolution.localWinOp.id);
+      if (!replacementOp) continue;
+      const followUpOps =
+        await this.recreationOps.createTaskRecreationFollowUpOps(replacementOp);
+      const shouldApply = compensationOpIdsToApply.has(replacementOp.id);
+      for (const followUpOp of followUpOps) {
+        newLocalWinOps.push(followUpOp);
+        newLocalWinOpsById.set(followUpOp.id, followUpOp);
+        if (shouldApply) compensationOpIdsToApply.add(followUpOp.id);
+      }
+    }
 
     for (const resolution of resolutions) {
       // Note: localWinOp is undefined for archive-wins sibling conflicts
@@ -311,31 +623,129 @@ export class ConflictResolutionService {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // Batch process remote-wins ops: filter duplicates and append in batch
-    // Uses retry to handle race condition (issue #6213)
+    // Atomically persist remote losers, local-win compensations, and final
+    // remote winners in live-apply order, re-clocking kept deltas. Hydration is
+    // status-blind, so durable ordering and no crash gaps are required here.
     // ─────────────────────────────────────────────────────────────────────────
-    if (remoteWinsOps.length > 0) {
-      const result = await this._filterAndAppendOpsWithRetry(remoteWinsOps, 'remote', {
-        pendingApply: true,
+    const resendOps = mergedResolutions.flatMap((merged) => merged.mergedOps);
+    const resendIds = new Set(resendOps.map((op) => op.id));
+    const hasLocalResolutionOps =
+      newLocalWinOps.length > 0 ||
+      localMultiReconciliationOps.length > 0 ||
+      resendOps.length > 0;
+    if (localWinsRemoteOps.length > 0 || hasLocalResolutionOps) {
+      const compensatedRemoteOpIds = new Set(compensatedRemoteOps.keys());
+      const unappliedRemoteLosers = localWinsRemoteOps.filter(
+        (op) => !compensatedRemoteOpIds.has(op.id),
+      );
+      remoteOpsToReject = remoteOpsToReject.filter(
+        (opId) => !compensatedRemoteOpIds.has(opId),
+      );
+      const { batches, precedingOps } = await buildTimeAwareResolutionBatches({
+        unappliedRemoteLosers,
+        compensatedRemoteOps: [...compensatedRemoteOps.values()],
+        newLocalWinOps,
+        remoteWinsOps,
+        localMultiReconciliationOps,
+        nonConflictingOps,
+        resendOps,
+        getTask: (id) => this.entityState.getCurrentEntityState('TASK', id),
       });
-      const skippedCount = remoteWinsOps.length - result.ops.length;
+      if (keptToRebase) options.assertFence?.('kept time delta rebase');
+      const result = await this.opLogStore.appendMixedSourceBatchSkipDuplicates(
+        batches,
+        keptToRebase && { rebaseKept: { ...keptToRebase, successorOpIds: resendIds } },
+      );
+      nonConflictingOps = nonConflictingOps.filter((op) => !precedingOps.includes(op));
+      const writtenResends = result.written.filter(
+        (entry) => entry.source === 'local' && resendIds.has(entry.op.id),
+      );
+      writtenLocalWinOps = result.written
+        .filter((entry) => entry.source === 'local' && !resendIds.has(entry.op.id))
+        .map((entry) => entry.op);
+      writtenLocalWinOps.forEach((op) => protectedLocalResolutionOpIds.add(op.id));
+      resendIds.forEach((id) => protectedLocalResolutionOpIds.add(id));
+      if (result.skippedCount > 0) {
+        OpLog.verbose(
+          `ConflictResolutionService: Skipped ${result.skippedCount} duplicate resolution op(s)`,
+        );
+      }
+      for (const op of writtenLocalWinOps) {
+        OpLog.normal(
+          `ConflictResolutionService: Appended local-win update op ${op.id} for ${op.entityType}:${op.entityId}`,
+        );
+      }
+
+      const replayableRemoteEntries = await this._resolveReplayableOperations(
+        [...compensatedRemoteOps.values(), ...precedingOps, ...remoteWinsOps],
+        'remote',
+        result.written,
+      );
+      const pendingCompensatedRemoteEntries = replayableRemoteEntries.filter((entry) =>
+        compensatedRemoteOpIds.has(entry.op.id),
+      );
+      const pendingRemoteWinnerEntries = replayableRemoteEntries.filter(
+        (entry) => !compensatedRemoteOpIds.has(entry.op.id),
+      );
+      const writtenCompensationEntries = result.written.filter(
+        (entry) => entry.source === 'local' && compensationOpIdsToApply.has(entry.op.id),
+      );
+      for (const entry of writtenCompensationEntries) {
+        checkpointExemptOpIds.add(entry.op.id);
+      }
+
+      // A skipped remote row may predate a newly written compensation. Replay
+      // the combined set in durable sequence order so live state matches the
+      // status-blind hydration order after a crash/restart.
+      const resolutionApplyEntries: MixedSourceWrittenOperation[] = [
+        ...pendingCompensatedRemoteEntries.map((entry) => ({
+          ...entry,
+          source: 'remote' as const,
+        })),
+        ...writtenCompensationEntries,
+        ...pendingRemoteWinnerEntries.map((entry) => ({
+          ...entry,
+          source: 'remote' as const,
+        })),
+        ...writtenResends,
+      ].sort((a, b) => a.seq - b.seq);
+      for (const entry of resolutionApplyEntries) {
+        allOpsToApply.push(entry.op);
+        applySeqByOpId.set(entry.op.id, entry.seq);
+        if (entry.source === 'remote' || resendIds.has(entry.op.id)) {
+          allStoredOps.push({
+            id: entry.op.id,
+            seq: entry.seq,
+          });
+        }
+      }
+      // Apply/upload the WRITTEN re-sends: they carry the rebased clocks.
+      for (const { op } of writtenResends) {
+        checkpointExemptOpIds.add(op.id);
+        writtenMergedOpIds.add(op.id);
+        OpLog.normal(
+          `ConflictResolutionService: Appended disjoint-merge op ${op.id} for ${op.entityType}:${op.entityId}`,
+        );
+      }
+    } else if (remoteWinsOps.length > 0) {
+      const ops = remoteWinsInServerOrder(nonConflictingOps, remoteWinsOps);
+      const hoisted = new Set(ops);
+      nonConflictingOps = nonConflictingOps.filter((op) => !hoisted.has(op));
+      if (keptToRebase) options.assertFence?.('kept time delta rebase');
+      // No local resolution ops here, so no successors to re-clock.
+      const written = await appendRemoteWinners(this.opLogStore, ops, keptToRebase);
+      const result = await this._resolveReplayableOperations(ops, 'remote', written);
+      const skippedCount = ops.length - result.length;
       if (skippedCount > 0) {
         OpLog.verbose(
           `ConflictResolutionService: Skipping ${skippedCount} duplicate ops (LWW remote)`,
         );
       }
-      for (let i = 0; i < result.ops.length; i++) {
-        allStoredOps.push({ id: result.ops[i].id, seq: result.seqs[i] });
-        allOpsToApply.push(result.ops[i]);
+      for (const { op, seq } of result) {
+        allStoredOps.push({ id: op.id, seq });
+        allOpsToApply.push(op);
+        applySeqByOpId.set(op.id, seq);
       }
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // Batch process local-wins remote ops: filter duplicates and append in batch
-    // Uses retry to handle race condition (issue #6213)
-    // ─────────────────────────────────────────────────────────────────────────
-    if (localWinsRemoteOps.length > 0) {
-      await this._filterAndAppendOpsWithRetry(localWinsRemoteOps, 'remote');
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -346,8 +756,13 @@ export class ConflictResolutionService {
       for (const entityKey of remoteWinnerAffectedEntityKeys) {
         const pendingOps = pendingByEntity.get(entityKey) || [];
         for (const op of pendingOps) {
-          if (!localOpsToReject.includes(op.id)) {
+          if (
+            !localOpsToRejectSet.has(op.id) &&
+            !protectedLocalResolutionOpIds.has(op.id) &&
+            !keptReorders.opIds.has(op.id)
+          ) {
             localOpsToReject.push(op.id);
+            localOpsToRejectSet.add(op.id);
             OpLog.normal(
               `ConflictResolutionService: Also rejecting superseded op ${op.id} for entity ${entityKey}`,
             );
@@ -358,7 +773,7 @@ export class ConflictResolutionService {
 
     // ─────────────────────────────────────────────────────────────────────────
     // STEP 3: Add non-conflicting remote ops to the batch
-    // Uses retry to handle race condition (issue #6213)
+    // Duplicates are skipped atomically in the append transaction (issue #6343)
     // ─────────────────────────────────────────────────────────────────────────
     if (nonConflictingOps.length > 0) {
       const result = await this._filterAndAppendOpsWithRetry(
@@ -369,692 +784,308 @@ export class ConflictResolutionService {
       for (let i = 0; i < result.ops.length; i++) {
         allStoredOps.push({ id: result.ops[i].id, seq: result.seqs[i] });
         allOpsToApply.push(result.ops[i]);
+        applySeqByOpId.set(result.ops[i].id, result.seqs[i]);
       }
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // STEP 4: Mark rejected operations BEFORE applying (crash safety)
-    // ─────────────────────────────────────────────────────────────────────────
-    if (localOpsToReject.length > 0) {
-      await this.opLogStore.markRejected(localOpsToReject);
-      OpLog.normal(
-        `ConflictResolutionService: Marked ${localOpsToReject.length} local ops as rejected`,
-      );
-    }
-    if (remoteOpsToReject.length > 0) {
-      await this.opLogStore.markRejected(remoteOpsToReject);
-      OpLog.normal(
-        `ConflictResolutionService: Marked ${remoteOpsToReject.length} remote ops as rejected`,
-      );
+    // STEP 3b: durable field patches supersede the original local ops (#10422).
+    for (const merged of mergedResolutions) {
+      for (const op of merged.conflict.localOps) {
+        if (!localOpsToRejectSet.has(op.id) && !keptDeltas.opIds.has(op.id)) {
+          localOpsToReject.push(op.id);
+          localOpsToRejectSet.add(op.id);
+        }
+      }
     }
 
+    await rebaseKeptReorders(this.opLogStore, keptReorders, new Set(remoteOpsToReject));
+
+    // Match status-blind hydration order, including reused pending remote rows.
+    allOpsToApply.sort(
+      (a, b) =>
+        (applySeqByOpId.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+        (applySeqByOpId.get(b.id) ?? Number.MAX_SAFE_INTEGER),
+    );
+
     // ─────────────────────────────────────────────────────────────────────────
-    // STEP 5: Apply ALL remote operations in a single batch
+    // STEP 4: Apply remote ops in a single batch.
+    // Merge their clocks before entering the reducer/deferred-action window.
+    // Pending rows make this durable frontier crash-safe, and any subsequent
+    // dispatch/checkpoint/bookkeeping failure can drain buffered local actions.
+    // (#7700)
     // ─────────────────────────────────────────────────────────────────────────
-    if (allOpsToApply.length > 0) {
-      OpLog.normal(
-        `ConflictResolutionService: Applying ${allOpsToApply.length} ops in single batch`,
-      );
-
-      const opIdToSeq = new Map(allStoredOps.map((o) => [o.id, o.seq]));
-      const applyResult = await this.operationApplier.applyOperations(allOpsToApply);
-
-      const appliedSeqs = applyResult.appliedOps
-        .map((op) => opIdToSeq.get(op.id))
-        .filter((seq): seq is number => seq !== undefined);
-
-      if (appliedSeqs.length > 0) {
-        await this.opLogStore.markApplied(appliedSeqs);
-
-        // CRITICAL: Merge remote ops' vector clocks into local clock.
-        // This ensures subsequent local operations have clocks that "dominate"
-        // the applied remote ops (GREATER_THAN instead of CONCURRENT).
-        // Without this, ops created after conflict resolution would have clocks
-        // that are CONCURRENT with the applied ops, causing them to be incorrectly
-        // filtered by SyncImportFilterService or rejected as conflicts on next sync.
-        await this.opLogStore.mergeRemoteOpClocks(applyResult.appliedOps);
-
+    let canDrainDeferredActions = false;
+    let hasPrimaryError = false;
+    let failedMergedResolutions: MergedResolution[] = [];
+    let fallbackLocalWinOpsCreated = 0;
+    let remoteApplyWindowStarted = false;
+    const ownsRemoteApplyLifecycle = !(
+      options.remoteApplyLifecycleOwnedByCaller ?? false
+    );
+    try {
+      if (allOpsToApply.length > 0) {
         OpLog.normal(
-          `ConflictResolutionService: Successfully applied ${appliedSeqs.length} ops`,
+          `ConflictResolutionService: Applying ${allOpsToApply.length} ops in single batch`,
         );
-      }
+        await this.opLogStore.mergeRemoteOpClocks(allOpsToApply);
+        canDrainDeferredActions = true;
+        if (ownsRemoteApplyLifecycle) {
+          this.hydrationState.startApplyingRemoteOps();
+          remoteApplyWindowStarted = true;
+        }
 
-      if (applyResult.failedOp) {
-        const failedOpIndex = allOpsToApply.findIndex(
-          (op) => op.id === applyResult.failedOp!.op.id,
-        );
-        const failedOps = allOpsToApply.slice(failedOpIndex);
-        const failedOpIds = failedOps.map((op) => op.id);
-
-        OpLog.err(
-          `ConflictResolutionService: ${applyResult.appliedOps.length} ops applied before failure. ` +
-            `Marking ${failedOpIds.length} ops as failed.`,
-          applyResult.failedOp.error,
-        );
-        await this.opLogStore.markFailed(failedOpIds, MAX_CONFLICT_RETRY_ATTEMPTS);
-
-        this.snackService.open({
-          type: 'ERROR',
-          msg: T.F.SYNC.S.CONFLICT_RESOLUTION_FAILED,
-          actionStr: T.PS.RELOAD,
-          actionFn: (): void => {
-            window.location.reload();
+        const opIdToSeq = new Map(allStoredOps.map((o) => [o.id, o.seq]));
+        const applyResult = await this.operationApplier.applyOperations(allOpsToApply, {
+          skipDeferredLocalActions: true,
+          remoteApplyWindowAlreadyOpen: true,
+          onReducersCommitted: async (reducerCommittedOps, reducerFailures = []) => {
+            // Disjoint-merge ops are synthetic LOCAL rows in the apply batch.
+            // Exclude successful ones from the checkpoint's pending-only seq
+            // assertion. Failed ones are quarantined; their remote sides are
+            // already applied (#10422) when the LWW fallback below re-resolves.
+            const checkpointOps = reducerCommittedOps.filter(
+              (op) => !checkpointExemptOpIds.has(op.id),
+            );
+            const reducerCommittedSeqs = checkpointOps
+              .map((op) => opIdToSeq.get(op.id))
+              .filter((seq): seq is number => seq !== undefined);
+            if (reducerCommittedSeqs.length !== checkpointOps.length) {
+              throw new Error(
+                'ConflictResolutionService: reducer commit contained an unknown operation.',
+              );
+            }
+            const failedCheckpointExemptOpIds = reducerFailures
+              .filter((failure) => checkpointExemptOpIds.has(failure.op.id))
+              .map((failure) => failure.op.id);
+            if (failedCheckpointExemptOpIds.length > 0) {
+              await this.opLogStore.markReducersCommittedAndMergeClocks(
+                reducerCommittedSeqs,
+                checkpointOps,
+                failedCheckpointExemptOpIds,
+              );
+            } else if (checkpointOps.length > 0) {
+              await this.opLogStore.markReducersCommittedAndMergeClocks(
+                reducerCommittedSeqs,
+                checkpointOps,
+              );
+            }
           },
         });
 
-        // FIX #6571: Throw on apply failure (parity with applyNonConflictingOps).
-        // Previously, apply failures during LWW resolution were logged but not
-        // thrown, causing sync to report IN_SYNC despite lost operations.
-        throw applyResult.failedOp.error;
+        if (applyResult.reducerFailures?.length) {
+          OpLog.err(
+            `ConflictResolutionService: ${applyResult.reducerFailures.length} resolution operation(s) failed reducer replay.`,
+          );
+        }
+
+        const appliedSeqs = applyResult.appliedOps
+          .map((op) => opIdToSeq.get(op.id))
+          .filter((seq): seq is number => seq !== undefined);
+
+        if (appliedSeqs.length > 0) {
+          await this.opLogStore.markApplied(appliedSeqs);
+
+          OpLog.normal(
+            `ConflictResolutionService: Successfully applied ${appliedSeqs.length} ops`,
+          );
+        }
+
+        if (applyResult.failedOp) {
+          const failedOpIds = [applyResult.failedOp.op.id];
+
+          OpLog.err(
+            `ConflictResolutionService: ${applyResult.appliedOps.length} ops applied before failure. ` +
+              'Marking the attempted archive operation as failed.',
+            applyResult.failedOp.error,
+          );
+          await this.opLogStore.markFailed(failedOpIds);
+
+          // Never replace a visible persistent recovery action (e.g. the
+          // USE_REMOTE Undo — the only entry point to the pre-replace backup).
+          // The IncompleteRemoteOperationsError thrown below still flips the
+          // sync status to ERROR via the wrapper's (equally guarded) handler.
+          if (!this.snackService.hasPendingPersistentAction()) {
+            this.snackService.open({
+              type: 'ERROR',
+              msg: T.F.SYNC.S.CONFLICT_RESOLUTION_FAILED,
+              actionStr: T.PS.RELOAD,
+              actionFn: (): void => {
+                window.location.reload();
+              },
+            });
+          }
+
+          // FIX #6571: Throw on apply failure (parity with applyNonConflictingOps).
+          // Previously, apply failures during LWW resolution were logged but not
+          // thrown, causing sync to report IN_SYNC despite lost operations.
+          // Deferred-actions flush runs in the finally below before the throw
+          // propagates.
+          throw new IncompleteRemoteOperationsError(applyResult.failedOp.error);
+        }
+
+        if (applyResult.reducerFailures?.length) {
+          const failedSyntheticOpIds = new Set(
+            applyResult.reducerFailures
+              .filter((failure) => writtenMergedOpIds.has(failure.op.id))
+              .map((failure) => failure.op.id),
+          );
+          failedMergedResolutions = mergedResolutions.filter((merged) =>
+            merged.mergedOps.some((op) => failedSyntheticOpIds.has(op.id)),
+          );
+          const nonSyntheticFailure = applyResult.reducerFailures.find(
+            (failure) => !failedSyntheticOpIds.has(failure.op.id),
+          );
+          if (nonSyntheticFailure) {
+            throw new IncompleteRemoteOperationsError(nonSyntheticFailure.error);
+          }
+        }
+      }
+
+      if (failedMergedResolutions.length > 0) {
+        OpLog.warn(
+          `ConflictResolutionService: Falling back to LWW for ${failedMergedResolutions.length} failed disjoint merge(s).`,
+        );
+        const fallbackResult = await this.autoResolveConflictsLWW(
+          failedMergedResolutions.map((merged) => merged.conflict),
+          [],
+          {
+            ...options,
+            disableDisjointMerge: true,
+            remoteApplyLifecycleOwnedByCaller: true,
+          },
+        );
+        fallbackLocalWinOpsCreated = fallbackResult.localWinOpsCreated;
+      }
+    } catch (error) {
+      hasPrimaryError = true;
+      throw error;
+    } finally {
+      if (remoteApplyWindowStarted) {
+        try {
+          this.hydrationState.startPostSyncCooldown();
+        } catch (error) {
+          OpLog.err(
+            'ConflictResolutionService: Failed to start post-sync cooldown',
+            error,
+          );
+        }
+        this.hydrationState.endApplyingRemoteOps();
+      }
+      if (canDrainDeferredActions && ownsRemoteApplyLifecycle) {
+        try {
+          await processDeferredActionsAfterRemoteApply(
+            this.injector,
+            options.callerHoldsOperationLogLock ?? false,
+          );
+        } catch (deferredError) {
+          if (!hasPrimaryError) {
+            throw deferredError;
+          }
+          OpLog.err(
+            'ConflictResolutionService: Deferred-action drain also failed after the primary remote-apply error',
+            { name: (deferredError as Error | undefined)?.name },
+          );
+        }
       }
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // STEP 6: Append new update ops for local wins (will sync on next cycle)
-    // Uses appendWithVectorClockUpdate to ensure vector clock store stays in sync
-    // ─────────────────────────────────────────────────────────────────────────
-    for (const op of newLocalWinOps) {
-      await this.opLogStore.appendWithVectorClockUpdate(op, 'local');
+    const fallbackOriginalOpIds = new Set(
+      failedMergedResolutions.flatMap((merged) => [
+        ...merged.conflict.localOps.map((op) => op.id),
+        ...merged.conflict.remoteOps.map((op) => op.id),
+      ]),
+    );
+    const remainingLocalOpsToReject = await this.localWinOps._withoutSyncedOps(
+      localOpsToReject.filter((opId) => !fallbackOriginalOpIds.has(opId)),
+    );
+    const remainingRemoteOpsToReject = remoteOpsToReject.filter(
+      (opId) => !fallbackOriginalOpIds.has(opId),
+    );
+    const successfulMergedResolutions = mergedResolutions.filter(
+      (merged) => !failedMergedResolutions.includes(merged),
+    );
+
+    // Finalize only after every chosen resolution entered state. If reducer or
+    // archive work fails, the originals stay eligible for a clean retry. Local
+    // fields that survived a remote resolution row are re-emitted in the same
+    // transaction as their originals' rejection, beside patches for local-win
+    // rows that same-batch remote edits made stale. A kept time delta stays
+    // pending beside them and is no field of the re-send, so it must not keep
+    // the rejected edits from being re-sent (#11184: a done tracked before it).
+    const reemittedOps = [
+      ...(await this.localWinOps._reemitSurvivingLocalFields(
+        resolutions,
+        new Set([...remainingLocalOpsToReject, ...keptDeltas.opIds]),
+      )),
+      // Plain local-win rows are not applied here, so every op applied in this
+      // batch (prefix, winners, nonconflicting) landed on top of them; applied
+      // rows (compensations, recreations) are skipped inside.
+      ...(await this.localWinOps._reemitStaleLocalWinRows(
+        writtenLocalWinOps,
+        allOpsToApply,
+      )),
+    ];
+    if (reemittedOps.length > 0) {
+      await this.opLogStore.appendMixedSourceBatchSkipDuplicates(
+        [{ ops: reemittedOps, source: 'local' }],
+        { rejectOpIds: remainingLocalOpsToReject },
+      );
       OpLog.normal(
-        `ConflictResolutionService: Appended local-win update op ${op.id} for ${op.entityType}:${op.entityId}`,
+        `ConflictResolutionService: Re-emitted ${reemittedOps.length} local edit(s) or stale-row patch(es) ` +
+          `and rejected ${remainingLocalOpsToReject.length} local ops`,
+      );
+    } else if (remainingLocalOpsToReject.length > 0) {
+      await this.opLogStore.markRejected(remainingLocalOpsToReject);
+      OpLog.normal(
+        `ConflictResolutionService: Marked ${remainingLocalOpsToReject.length} local ops as rejected`,
+      );
+    }
+    if (remainingRemoteOpsToReject.length > 0) {
+      await this.opLogStore.markRejected(remainingRemoteOpsToReject);
+      OpLog.normal(
+        `ConflictResolutionService: Marked ${remainingRemoteOpsToReject.length} remote ops as rejected`,
       );
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // STEP 7: Show non-blocking notification
+    // STEP 5: Show non-blocking notification
+    //
+    // Distinguish "routine" self-healing (reschedule/repeat/archive/done churn
+    // that resolves correctly on its own) from resolutions that discarded a real
+    // user content edit (title/notes/subtasks). Routine stays quiet with the
+    // existing transient count; genuine content loss gets a dismissible banner
+    // naming the affected task(s) so the user can double-check. (#8694)
     // ─────────────────────────────────────────────────────────────────────────
-    if (localWinsCount > 0 || remoteWinsCount > 0) {
-      this.snackService.open({
-        msg: T.F.SYNC.S.LWW_CONFLICTS_AUTO_RESOLVED,
-        translateParams: {
-          localWins: localWinsCount,
-          remoteWins: remoteWinsCount,
-        },
-      });
+    if (resolutions.length > 0 || successfulMergedResolutions.length > 0) {
+      await this.resolutionNotifier._notifyResolutionOutcome(
+        resolutions,
+        successfulMergedResolutions,
+      );
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // STEP 8: Validate and repair state after resolution
+    // STEP 6: Validate and repair state after resolution
     // Validation failure flips the SyncSessionValidationService latch — the
     // wrapper reads it before deciding IN_SYNC vs ERROR. (#7330)
     // ─────────────────────────────────────────────────────────────────────────
     const isValid = await this._validateAndRepairAfterResolution();
     if (!isValid) this.sessionValidation.setFailed();
 
-    return { localWinOpsCreated: newLocalWinOps.length };
-  }
-
-  /**
-   * Resolves conflicts using LWW timestamp comparison.
-   *
-   * @param conflicts - The conflicts to resolve
-   * @returns Array of resolutions with winner and optional new update op
-   */
-  private async _resolveConflictsWithLWW(
-    conflicts: EntityConflict[],
-  ): Promise<LWWResolution[]> {
-    const resolutions: LWWResolution[] = [];
-
-    const plans = planLwwConflictResolutions(conflicts, {
-      isArchiveAction: (op) => op.actionType === ActionType.TASK_SHARED_MOVE_TO_ARCHIVE,
-      toEntityKey: (entityType, entityId) =>
-        toEntityKey(entityType as EntityType, entityId),
-    });
-
-    for (const plan of plans) {
-      let localWinOp: Operation | undefined;
-
-      if (plan.localWinOperationKind === 'archive-win') {
-        localWinOp = await this._createArchiveWinOp(plan.conflict);
-      } else if (plan.localWinOperationKind === 'update') {
-        localWinOp = await this._createLocalWinUpdateOp(plan.conflict);
-      }
-
-      resolutions.push({
-        conflict: plan.conflict,
-        winner: plan.winner,
-        localWinOp,
-      });
-
-      if (
-        plan.reason === 'remote-archive' ||
-        plan.reason === 'local-archive' ||
-        plan.reason === 'local-archive-sibling'
-      ) {
-        OpLog.normal(
-          `ConflictResolutionService: Archive wins over concurrent operation ` +
-            `(${plan.reason === 'remote-archive' ? 'remote' : 'local'} archive) for ` +
-            `${plan.conflict.entityType}:${plan.conflict.entityId}`,
-        );
-      } else if (plan.winner === 'local') {
-        OpLog.normal(
-          `ConflictResolutionService: LWW resolved ${plan.conflict.entityType}:${plan.conflict.entityId} as LOCAL ` +
-            `(local: ${plan.localMaxTimestamp}, remote: ${plan.remoteMaxTimestamp})`,
-        );
-      } else {
-        OpLog.normal(
-          `ConflictResolutionService: LWW resolved ${plan.conflict.entityType}:${plan.conflict.entityId} as REMOTE ` +
-            `(local: ${plan.localMaxTimestamp}, remote: ${plan.remoteMaxTimestamp})`,
-        );
-      }
-    }
-
-    return resolutions;
-  }
-
-  /**
-   * Creates a new UPDATE operation to sync local state when local wins LWW.
-   *
-   * The new operation has:
-   * - Fresh UUIDv7 ID
-   * - Current entity state from NgRx store
-   * - Merged vector clock (local + remote) + increment
-   * - Preserved maximum timestamp from local ops (for correct LWW semantics)
-   *
-   * @param conflict - The conflict where local won
-   * @returns New UPDATE operation, or undefined if entity not found
-   */
-  private async _createLocalWinUpdateOp(
-    conflict: EntityConflict,
-  ): Promise<Operation | undefined> {
-    // Get current entity state from store
-    let entityState = await this.getCurrentEntityState(
-      conflict.entityType,
-      conflict.entityId,
-    );
-
-    if (entityState === undefined) {
-      // Try to extract entity from remote DELETE operation
-      // This handles the case where a remote DELETE was applied before LWW resolution,
-      // and the local UPDATE wins. We need to recreate the entity from the DELETE payload.
-      entityState = this._extractEntityFromDeleteOperation(conflict);
-
-      if (entityState !== undefined) {
-        OpLog.warn(
-          `ConflictResolutionService: Extracted entity from DELETE op for LWW update: ` +
-            `${conflict.entityType}:${conflict.entityId}`,
-        );
-      } else {
-        OpLog.warn(
-          `ConflictResolutionService: Cannot create local-win op - entity not found: ` +
-            `${conflict.entityType}:${conflict.entityId}`,
-        );
-        return undefined;
-      }
-    }
-
-    // Get client ID
-    const clientId = await this.clientIdProvider.loadClientId();
-    if (!clientId) {
-      OpLog.err('ConflictResolutionService: Cannot create local-win op - no client ID');
-      return undefined;
-    }
-
-    // Merge all vector clocks (local ops + remote ops) and increment
-    const allClocks = [
-      ...conflict.localOps.map((op) => op.vectorClock),
-      ...conflict.remoteOps.map((op) => op.vectorClock),
-    ];
-    // No client-side pruning — server prunes AFTER conflict detection, BEFORE storage.
-    // Client-side pruning can drop entity clock IDs, causing the comparison to return
-    // CONCURRENT instead of GREATER_THAN (infinite rejection loop).
-    const newClock = this.mergeAndIncrementClocks(allClocks, clientId);
-
-    // Preserve the maximum timestamp from local ops.
-    // This is critical for LWW semantics: we're creating a new op to carry the
-    // local-winning state, so it should retain the original timestamp that caused
-    // it to win. Using Date.now() would give it an unfair advantage in future conflicts.
-    const preservedTimestamp = Math.max(...conflict.localOps.map((op) => op.timestamp));
-
-    return this.createLWWUpdateOp(
-      conflict.entityType,
-      conflict.entityId,
-      entityState,
-      clientId,
-      newClock,
-      preservedTimestamp,
-    );
-  }
-
-  /**
-   * Creates a replacement archive operation with merged vector clock.
-   * Used when local moveToArchive wins a conflict — the original op will be
-   * rejected, so we create a new one with a clock that dominates all parties.
-   */
-  private async _createArchiveWinOp(
-    conflict: EntityConflict,
-  ): Promise<Operation | undefined> {
-    const clientId = await this.clientIdProvider.loadClientId();
-    if (!clientId) {
-      OpLog.err('ConflictResolutionService: Cannot create archive-win op - no client ID');
-      return undefined;
-    }
-
-    const archiveOp = conflict.localOps.find(
-      (op) => op.actionType === ActionType.TASK_SHARED_MOVE_TO_ARCHIVE,
-    )!;
-
-    const allClocks = [
-      ...conflict.localOps.map((op) => op.vectorClock),
-      ...conflict.remoteOps.map((op) => op.vectorClock),
-    ];
-    // No client-side pruning — server prunes AFTER conflict detection, BEFORE storage.
-    const newClock = this.mergeAndIncrementClocks(allClocks, clientId);
-
+    // Count both LWW local-win ops AND disjoint-merge re-sends: each merge
+    // appended a synthesized pending-local op that still needs uploading. The
+    // caller uses this count to trigger the immediate re-upload
+    // (immediate-upload.service.ts) — omitting merges lets a merge-only sync
+    // report IN_SYNC while its merged op sits unsynced until a later cycle.
+    // Mirrors the rejection-handler accumulation in operation-log-sync.service.
+    // writtenLocalWinOps (not newLocalWinOps) is the post-dedupe set the atomic
+    // mixed-source batch actually persisted.
     return {
-      id: uuidv7(),
-      actionType: archiveOp.actionType,
-      opType: archiveOp.opType,
-      entityType: archiveOp.entityType,
-      entityId: archiveOp.entityId,
-      entityIds: archiveOp.entityIds,
-      payload: archiveOp.payload,
-      clientId,
-      vectorClock: newClock,
-      timestamp: archiveOp.timestamp,
-      schemaVersion: CURRENT_SCHEMA_VERSION,
+      localWinOpsCreated:
+        writtenLocalWinOps.length +
+        successfulMergedResolutions.length +
+        reemittedOps.length +
+        fallbackLocalWinOpsCreated,
     };
-  }
-
-  /**
-   * Extracts entity state from a remote DELETE operation payload.
-   *
-   * When a remote DELETE wins the conflict but we need the entity state for LWW resolution,
-   * we can extract it from the DELETE operation's payload (which contains the deleted entity).
-   *
-   * @param conflict - The conflict containing remote DELETE operation
-   * @returns Entity state from DELETE payload, or undefined if not found
-   */
-  private _extractEntityFromDeleteOperation(
-    conflict: EntityConflict,
-  ): unknown | undefined {
-    // Find the DELETE operation in remote ops
-    const deleteOp = conflict.remoteOps.find((op) => op.opType === OpType.Delete);
-    if (!deleteOp) {
-      return undefined;
-    }
-
-    // Extract entity from payload based on entity type.
-    // Uses extractActionPayload to handle both MultiEntityPayload format
-    // (where actionPayload is nested) and legacy flat payloads.
-    const actionPayload = extractActionPayload(deleteOp.payload);
-    const entityKey = this._resolvePayloadKey(conflict.entityType);
-
-    return actionPayload[entityKey];
-  }
-
-  /**
-   * Converts remote UPDATE operations to LWW Update format when entity was deleted locally.
-   *
-   * When a local DELETE loses to a remote UPDATE via LWW, the entity is already deleted
-   * from the local store. Regular UPDATE operations can't recreate deleted entities -
-   * only LWW Update operations can (via lwwUpdateMetaReducer).
-   *
-   * This method detects DELETE vs UPDATE conflicts and converts the winning remote UPDATE
-   * to LWW Update format by changing its actionType to '[ENTITY_TYPE] LWW Update'.
-   *
-   * @param conflict - The entity conflict being resolved
-   * @returns Remote operations, with UPDATEs converted to LWW Updates if needed
-   */
-  private _convertToLWWUpdatesIfNeeded(conflict: EntityConflict): Operation[] {
-    // Check if local side has a DELETE operation
-    const hasLocalDelete = conflict.localOps.some((op) => op.opType === OpType.Delete);
-
-    if (!hasLocalDelete) {
-      // No DELETE conflict - return remote ops as-is
-      return conflict.remoteOps;
-    }
-
-    for (const remoteOp of conflict.remoteOps) {
-      if (remoteOp.opType === OpType.Update) {
-        OpLog.log(
-          `ConflictResolutionService: Converting remote UPDATE to LWW Update for ` +
-            `${remoteOp.entityType}:${remoteOp.entityId} (local DELETE lost)`,
-        );
-      }
-    }
-
-    return convertLocalDeleteRemoteUpdatesToLww<Operation>(conflict, {
-      payloadKey: (entityType) => this._resolvePayloadKey(entityType as EntityType),
-      toLwwUpdateActionType: (entityType) =>
-        toLwwUpdateActionType(entityType as EntityType),
-      isSingletonEntityId,
-      onMissingBaseEntity: ({ localDeletePayloadKeys, remoteOp }) => {
-        // Fallback: no full base entity available. Returning the op unchanged
-        // is equivalent to rewriting actionType to LWW Update — both no-op at
-        // the consumer because the payload lacks a top-level id (the LWW path
-        // would bail at lwwUpdateMetaReducer's missing-id guard). The locally
-        // deleted entity stays deleted; remote UPDATE changes are dropped.
-        // Logged so the consumer's RECREATE_FALLBACK warn (which fires only
-        // from the happy-path partial-baseEntity case above) is not the only
-        // signal a partial-payload producer ran.
-        OpLog.warn(
-          `ConflictResolutionService: Cannot extract base entity from local DELETE for ` +
-            `${remoteOp.entityType}:${remoteOp.entityId}. Falling back: entity stays deleted. ` +
-            `Local DELETE payload keys: ${localDeletePayloadKeys ? JSON.stringify(localDeletePayloadKeys) : 'N/A'}`,
-        );
-      },
-    });
-  }
-
-  private _resolvePayloadKey(entityType: EntityType): string {
-    return (
-      getPayloadKeyFromRegistry(this.entityRegistry, entityType) ||
-      entityType.toLowerCase()
-    );
-  }
-
-  /**
-   * Extracts entity state from an operation payload.
-   * Handles both MultiEntityPayload format and flat payloads.
-   */
-  private _extractEntityFromPayload(
-    payload: unknown,
-    entityType: EntityType,
-  ): Record<string, unknown> | undefined {
-    return extractEntityFromPayloadCore(payload, this._resolvePayloadKey(entityType));
-  }
-
-  /**
-   * Extracts the changed fields from an UPDATE operation payload.
-   * Handles NgRx entity adapter format: { task: { id, changes: {...} } }
-   * and flat format: { task: { id, field: value } }
-   */
-  private _extractUpdateChanges(
-    payload: unknown,
-    entityType: EntityType,
-  ): Record<string, unknown> {
-    return extractUpdateChangesCore(payload, this._resolvePayloadKey(entityType));
-  }
-
-  /**
-   * Gets the current state of an entity from the NgRx store.
-   * Uses the entity registry to look up the appropriate selector.
-   *
-   * @param entityType - The type of entity
-   * @param entityId - The ID of the entity
-   * @returns The entity state, or undefined if not found
-   */
-  async getCurrentEntityState(
-    entityType: EntityType,
-    entityId: string,
-  ): Promise<unknown> {
-    const config = getEntityConfigFromRegistry(this.entityRegistry, entityType);
-    if (!config) {
-      OpLog.warn(
-        `ConflictResolutionService: No config for entity type ${entityType}, falling back to remote`,
-      );
-      return undefined;
-    }
-
-    try {
-      // Adapter entities - use selectById
-      if (isAdapterEntity(config) && config.selectById) {
-        // ISSUE_PROVIDER uses the registry's factory selector shape: (id, key) => selector.
-        if (entityType === 'ISSUE_PROVIDER') {
-          const selectById = config.selectById as SelectByIdFactory<null>;
-          return await firstValueFrom(this.store.select(selectById(entityId, null)));
-        }
-        // Standard props-based selector
-        // TYPE ASSERTION: NgRx's MemoizedSelectorWithProps requires exact generic
-        // parameter matching. EntityConfig.selectById is a union type covering
-        // adapter, map, array, and singleton patterns - TypeScript cannot narrow
-        // this to MemoizedSelectorWithProps<State, {id: string}, T>. This is a
-        // known NgRx typing limitation. Runtime behavior is correct.
-        return await firstValueFrom(
-          this.store.select(config.selectById as any, { id: entityId }),
-        );
-      }
-
-      // Singleton entities - return entire feature state
-      if (isSingletonEntity(config) && config.selectState) {
-        return await firstValueFrom(this.store.select(config.selectState));
-      }
-
-      // Map entities - get state and extract by key
-      if (isMapEntity(config) && config.selectState && config.mapKey) {
-        const state = await firstValueFrom(this.store.select(config.selectState));
-        return (state as Record<string, unknown>)?.[config.mapKey]?.[entityId];
-      }
-
-      // Array entities - get state and find by id
-      if (isArrayEntity(config) && config.selectState) {
-        const state = await firstValueFrom(this.store.select(config.selectState));
-        if (config.arrayKey === null) {
-          // State IS the array (e.g., REMINDER)
-          return (state as Array<{ id: string }>)?.find((item) => item.id === entityId);
-        }
-        // State has array at arrayKey (e.g., BOARD.boardCfgs)
-        if (config.arrayKey) {
-          const arr = (state as Record<string, unknown>)?.[config.arrayKey];
-          return (arr as Array<{ id: string }>)?.find((item) => item.id === entityId);
-        }
-        return undefined;
-      }
-
-      OpLog.warn(
-        `ConflictResolutionService: Cannot get state for entity type ${entityType}`,
-      );
-      return undefined;
-    } catch (err) {
-      OpLog.err(
-        `ConflictResolutionService: Error getting entity state for ${entityType}:${entityId}`,
-        err,
-      );
-      return undefined;
-    }
-  }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // CONFLICT DETECTION
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  /**
-   * Checks a remote operation for conflicts with local pending operations.
-   *
-   * @param remoteOp - The remote operation to check
-   * @param ctx - Context containing local state for conflict detection
-   * @returns Object indicating if op is superseded/duplicate and any detected conflict
-   */
-  async checkOpForConflicts(
-    remoteOp: Operation,
-    ctx: {
-      localPendingOpsByEntity: Map<string, Operation[]>;
-      appliedFrontierByEntity: Map<string, VectorClock>;
-      snapshotVectorClock: VectorClock | undefined;
-      snapshotEntityKeys: Set<string> | undefined;
-      hasNoSnapshotClock: boolean;
-    },
-  ): Promise<{ isSupersededOrDuplicate: boolean; conflict: EntityConflict | null }> {
-    const entityIdsToCheck = remoteOp.entityIds?.length
-      ? remoteOp.entityIds
-      : remoteOp.entityId
-        ? [remoteOp.entityId]
-        : [];
-
-    for (const entityId of entityIdsToCheck) {
-      const entityKey = toEntityKey(remoteOp.entityType, entityId);
-      const localOpsForEntity = ctx.localPendingOpsByEntity.get(entityKey) || [];
-
-      const result = await this._checkEntityForConflict(remoteOp, entityId, entityKey, {
-        localOpsForEntity,
-        appliedFrontier: ctx.appliedFrontierByEntity.get(entityKey),
-        snapshotVectorClock: ctx.snapshotVectorClock,
-        snapshotEntityKeys: ctx.snapshotEntityKeys,
-        hasNoSnapshotClock: ctx.hasNoSnapshotClock,
-      });
-
-      if (result.isSupersededOrDuplicate) {
-        return { isSupersededOrDuplicate: true, conflict: null };
-      }
-      if (result.conflict) {
-        return { isSupersededOrDuplicate: false, conflict: result.conflict };
-      }
-    }
-
-    return { isSupersededOrDuplicate: false, conflict: null };
-  }
-
-  /**
-   * Checks a single entity for conflict with a remote operation.
-   */
-  private async _checkEntityForConflict(
-    remoteOp: Operation,
-    entityId: string,
-    entityKey: string,
-    ctx: {
-      localOpsForEntity: Operation[];
-      appliedFrontier: VectorClock | undefined;
-      snapshotVectorClock: VectorClock | undefined;
-      snapshotEntityKeys: Set<string> | undefined;
-      hasNoSnapshotClock: boolean;
-    },
-  ): Promise<{ isSupersededOrDuplicate: boolean; conflict: EntityConflict | null }> {
-    const localFrontier = this._buildEntityFrontier(entityKey, ctx);
-    const localFrontierIsEmpty = Object.keys(localFrontier).length === 0;
-
-    // FAST PATH: No local state means remote is newer by default
-    if (ctx.localOpsForEntity.length === 0 && localFrontierIsEmpty) {
-      return { isSupersededOrDuplicate: false, conflict: null };
-    }
-
-    let vcComparison = compareVectorClocks(localFrontier, remoteOp.vectorClock);
-
-    // Handle potential per-entity clock corruption
-    vcComparison = this._adjustForClockCorruption(vcComparison, entityKey, {
-      localOpsForEntity: ctx.localOpsForEntity,
-      hasNoSnapshotClock: ctx.hasNoSnapshotClock,
-      localFrontierIsEmpty,
-    });
-
-    // Skip superseded operations (local already has newer state)
-    if (vcComparison === VectorClockComparison.GREATER_THAN) {
-      OpLog.verbose(
-        `ConflictResolutionService: Skipping superseded remote op (local dominates): ${remoteOp.id}`,
-      );
-      return { isSupersededOrDuplicate: true, conflict: null };
-    }
-
-    // Skip duplicate operations (already applied)
-    if (vcComparison === VectorClockComparison.EQUAL) {
-      OpLog.verbose(
-        `ConflictResolutionService: Skipping duplicate remote op: ${remoteOp.id}`,
-      );
-      return { isSupersededOrDuplicate: true, conflict: null };
-    }
-
-    // No pending local ops
-    if (ctx.localOpsForEntity.length === 0) {
-      if (vcComparison === VectorClockComparison.CONCURRENT) {
-        // CONCURRENT + no pending ops = entity may have been archived/deleted
-        // by an already-synced operation. Check current state.
-        const entityState = await this.getCurrentEntityState(
-          remoteOp.entityType,
-          entityId,
-        );
-        if (entityState === undefined || entityState === null) {
-          OpLog.normal(
-            `ConflictResolutionService: Skipping CONCURRENT remote op ${remoteOp.id} ` +
-              `for ${remoteOp.entityType}:${entityId} - entity no longer in state ` +
-              `(archive/delete wins over concurrent update)`,
-          );
-          return { isSupersededOrDuplicate: true, conflict: null };
-        }
-      }
-      return { isSupersededOrDuplicate: false, conflict: null };
-    }
-
-    // CONCURRENT = true conflict
-    if (vcComparison === VectorClockComparison.CONCURRENT) {
-      return {
-        isSupersededOrDuplicate: false,
-        conflict: {
-          entityType: remoteOp.entityType,
-          entityId,
-          localOps: ctx.localOpsForEntity,
-          remoteOps: [remoteOp],
-          suggestedResolution: this._suggestResolution(ctx.localOpsForEntity, [remoteOp]),
-        },
-      };
-    }
-
-    return { isSupersededOrDuplicate: false, conflict: null };
-  }
-
-  /**
-   * Builds the local frontier vector clock for an entity.
-   * Merges applied frontier + pending ops clocks.
-   */
-  private _buildEntityFrontier(
-    entityKey: string,
-    ctx: {
-      localOpsForEntity: Operation[];
-      appliedFrontier: VectorClock | undefined;
-      snapshotVectorClock: VectorClock | undefined;
-      snapshotEntityKeys: Set<string> | undefined;
-    },
-  ): VectorClock {
-    return buildEntityFrontier(entityKey, ctx);
-  }
-
-  /**
-   * Adjusts comparison result for potential per-entity clock corruption.
-   * Converts LESS_THAN or GREATER_THAN to CONCURRENT if corruption is suspected.
-   *
-   * ## Corruption Detection
-   * Potential corruption is detected when:
-   * - Entity has pending local ops (we made changes)
-   * - But has no snapshot clock AND empty local frontier
-   * - This suggests the clock data was lost/corrupted
-   *
-   * ## Safety Behavior
-   * When corruption is suspected:
-   * - LESS_THAN → CONCURRENT: Prevents incorrectly skipping local ops
-   * - GREATER_THAN → CONCURRENT: Prevents incorrectly skipping remote ops
-   *
-   * Converting to CONCURRENT forces conflict resolution, which is safer than
-   * silently skipping either local or remote operations.
-   */
-  private _adjustForClockCorruption(
-    comparison: VectorClockComparison,
-    entityKey: string,
-    ctx: {
-      localOpsForEntity: Operation[];
-      hasNoSnapshotClock: boolean;
-      localFrontierIsEmpty: boolean;
-    },
-  ): VectorClockComparison {
-    return adjustForClockCorruptionCore({
-      comparison,
-      entityKey,
-      pendingOpsCount: ctx.localOpsForEntity.length,
-      hasNoSnapshotClock: ctx.hasNoSnapshotClock,
-      localFrontierIsEmpty: ctx.localFrontierIsEmpty,
-      logger: this.syncLogger,
-      onPotentialCorruption: devError,
-    }) as VectorClockComparison;
-  }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // CONFLICT RESOLUTION HEURISTICS
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  /**
-   * Suggests a conflict resolution based on heuristics.
-   *
-   * ## Heuristics (in priority order)
-   * 1. **Large time gap (>1 hour)**: Newer wins - user likely made sequential changes
-   * 2. **Delete vs Update**: Update wins - preserve data over deletion
-   * 3. **Create vs other**: Create wins - entity creation is more significant
-   * 4. **Default**: Manual - let user decide
-   *
-   * @returns 'local' | 'remote' | 'manual' suggestion for the conflict dialog
-   */
-  private _suggestResolution(
-    localOps: Operation[],
-    remoteOps: Operation[],
-  ): 'local' | 'remote' | 'manual' {
-    return suggestConflictResolution(localOps, remoteOps);
   }
 
   /**
@@ -1073,6 +1104,52 @@ export class ConflictResolutionService {
     options?: { pendingApply?: boolean },
   ): Promise<{ ops: Operation[]; seqs: number[] }> {
     const result = await this.opLogStore.appendBatchSkipDuplicates(ops, source, options);
-    return { ops: result.writtenOps, seqs: result.seqs };
+    const written: MixedSourceWrittenOperation[] = result.writtenOps.map((op, index) => ({
+      op,
+      seq: result.seqs[index],
+      source,
+    }));
+    const replayable = await this._resolveReplayableOperations(ops, source, written);
+    return {
+      ops: replayable.map((entry) => entry.op),
+      seqs: replayable.map((entry) => entry.seq),
+    };
+  }
+
+  private async _resolveReplayableOperations(
+    ops: readonly Operation[],
+    source: 'local' | 'remote',
+    written: readonly MixedSourceWrittenOperation[],
+  ): Promise<Array<{ op: Operation; seq: number }>> {
+    const writtenByOpId = new Map(
+      written
+        .filter((entry) => entry.source === source)
+        .map((entry) => [entry.op.id, entry]),
+    );
+    const replayable = await Promise.all(
+      ops.map(async (op) => {
+        const writtenEntry = writtenByOpId.get(op.id);
+        if (writtenEntry) {
+          return { op: writtenEntry.op, seq: writtenEntry.seq };
+        }
+
+        // A reducer failure deliberately leaves the durable remote row pending.
+        // On the next sync, deduplication finds that row instead of inserting it;
+        // reuse its sequence so the recovered reducer can be retried and
+        // checkpointed. Applied, archive-pending, failed, or rejected rows must
+        // not be reducer-dispatched again.
+        const existing = await this.opLogStore.getOpById(op.id);
+        return existing?.source === source &&
+          existing.applicationStatus === 'pending' &&
+          existing.rejectedAt === undefined &&
+          existing.reducerRejectedAt === undefined
+          ? { op: existing.op, seq: existing.seq }
+          : undefined;
+      }),
+    );
+    const pendingOps = replayable.filter(
+      (entry): entry is { op: Operation; seq: number } => entry !== undefined,
+    );
+    return pendingOps;
   }
 }

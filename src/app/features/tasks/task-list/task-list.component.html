@@ -1,4 +1,4 @@
-@if (isHideDone() || isHideAll()) {
+@if (isHideDone() ? doneTasksLength() : isHideAll() && allTasksLength()) {
   <div
     @expandFadeFast
     class="done-task-box"
@@ -8,7 +8,7 @@
       class="expand-tasks-btn"
       mat-button
     >
-      <em>
+      <span class="expand-tasks-label">
         @if (isHideDone()) {
           {{
             T.F.TASK.CMP.SHOW_HIDDEN_DONE_SUB_TASKS | translate: { nr: doneTasksLength() }
@@ -16,7 +16,7 @@
         } @else {
           {{ T.F.TASK.CMP.SHOW_HIDDEN_SUB_TASKS | translate: { nr: allTasksLength() } }}
         }
-      </em>
+      </span>
       <mat-icon>expand_more</mat-icon>
     </button>
   </div>
@@ -28,11 +28,15 @@
   [cdkDropListSortingDisabled]="isSortingDisabled()"
   [cdkDropListEnterPredicate]="enterPredicate"
   [cdkDropListData]="dropModelDataForList()"
-  (cdkDropListDropped)="drop(filteredTasks(), $event)"
+  (cdkDropListDropped)="drop($event)"
+  [attr.data-list-id]="listId()"
   [@taskList]="
-    (dropListService.isBlockAniAfterDrop$ | async) ? 'BLOCK' : filteredTasks()?.length
+    (dropListService.isBlockAniAfterDrop$ | async)
+      ? 'BLOCK'
+      : $safeNavigationMigration(filteredTasks()?.length)
   "
   [attr.data-id]="listModelId()"
+  [class.is-multi-dragging]="!isInView && multiDrag.isListGroupDrag()"
   class="task-list-inner"
 >
   @for (task of filteredTasks(); track trackByFn($index, task); let i = $index) {
@@ -43,15 +47,30 @@
       cdkDrag
       [cdkDragStartDelay]="dragDelayForTouch()"
       [cdkDragLockAxis]="isXs() ? 'y' : ''"
-      [cdkDragDisabled]="listModelId() === 'LATER_TODAY'"
+      [cdkDragDisabled]="listModelId() === 'LATER_TODAY' || isTouchSelectionMode()"
       [cdkDragData]="task"
+      [class.multi-drag-source]="
+        !isInView && multiDrag.isListGroupDrag() && multiDrag.draggedIds().has(task.id)
+      "
+      (pointerdown)="onDragPointerDown(task, $event)"
       (cdkDragStarted)="onDragStarted(task, $event)"
       (cdkDragEnded)="onDragEnded()"
     >
+      @if (
+        listId() === 'PARENT' &&
+        multiDrag.selectedIds().has(task.id) &&
+        multiDrag.selectionSize() > 1
+      ) {
+        <ng-template cdkDragPreview>
+          <task-group-drag-preview
+            [count]="multiDrag.ids().length || multiDrag.selectionSize()"
+            [tasks]="multiDrag.previewTasks()"
+          ></task-group-drag-preview>
+        </ng-template>
+      }
     </task>
   }
+  @if (noTasksMsg() && !allTasksLength()) {
+    <div class="no-tasks">{{ noTasksMsg() }}</div>
+  }
 </div>
-
-@if (noTasksMsg() && !allTasksLength()) {
-  <div class="no-tasks">{{ noTasksMsg() }}</div>
-}

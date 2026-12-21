@@ -78,6 +78,28 @@
     </div>
   }
 
+  @if (projectTotals.length > 1) {
+    <collapsible
+      [isInline]="true"
+      [title]="T.F.WORKLOG.EXPORT.TIME_PER_PROJECT | translate"
+      class="totals-collapsible"
+    >
+      <div class="material-table _no-elevation project-totals">
+        <table [attr.aria-label]="T.F.WORKLOG.EXPORT.TIME_PER_PROJECT | translate">
+          @for (total of projectTotals; track total.projectId) {
+            <tr>
+              <th scope="row">
+                {{ total.title ?? (T.G.WITHOUT_PROJECT | translate) }}
+              </th>
+              <td>{{ total.timeSpent | msToString }}</td>
+              <td>{{ total.share | percent }}</td>
+            </tr>
+          }
+        </table>
+      </div>
+    </collapsible>
+  }
+
   <collapsible
     [isInline]="true"
     [title]="T.F.WORKLOG.EXPORT.OPTIONS | translate"
@@ -97,18 +119,16 @@
           </div>
         </div>
         <div class="col">
-          @if (isWorklogExport()) {
-            <mat-form-field class="md-block">
-              <label>{{ T.F.WORKLOG.EXPORT.SEPARATE_TASKS_BY | translate }}</label>
-              <input
-                (change)="onOptionsChange()"
-                [(ngModel)]="options.separateTasksBy"
-                matInput
-                name="separateTasksBy"
-                type="text"
-              />
-            </mat-form-field>
-          }
+          <mat-form-field class="md-block">
+            <label>{{ T.F.WORKLOG.EXPORT.SEPARATE_TASKS_BY | translate }}</label>
+            <input
+              (change)="onOptionsChange()"
+              [(ngModel)]="options.separateTasksBy"
+              matInput
+              name="separateTasksBy"
+              type="text"
+            />
+          </mat-form-field>
         </div>
         <div class="col">
           <mat-form-field>
@@ -188,6 +208,16 @@
   align="end"
   mat-dialog-actions
 >
+  @if (isShowClose()) {
+    <button
+      (click)="onCloseClick()"
+      mat-button
+      type="button"
+    >
+      {{ T.G.CLOSE | translate }}
+    </button>
+  }
+
   @if (isShowAsText) {
     <button
       (click)="copyToClipboard()"
@@ -208,15 +238,4 @@
     <mat-icon>file_download</mat-icon>
     {{ T.F.WORKLOG.EXPORT.SAVE_TO_FILE | translate }}
   </a>
-
-  @if (isShowClose()) {
-    <button
-      (click)="onCloseClick()"
-      color="primary"
-      mat-stroked-button
-      type="button"
-    >
-      {{ T.G.CLOSE | translate }}
-    </button>
-  }
 </div>

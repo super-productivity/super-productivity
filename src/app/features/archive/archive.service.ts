@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { Task, TaskWithSubTasks } from '../tasks/task.model';
+import { Task, TaskArchive, TaskWithSubTasks } from '../tasks/task.model';
 import { flattenTasks } from '../tasks/store/task.selectors';
 import { createEmptyEntity } from '../../util/create-empty-entity';
 import { taskAdapter } from '../tasks/store/task.adapter';
@@ -19,11 +19,15 @@ import { first } from 'rxjs/operators';
 import { firstValueFrom } from 'rxjs';
 import { selectTimeTrackingState } from '../time-tracking/store/time-tracking.selectors';
 import { isValidEntityId } from '../../op-log/validation/is-valid-entity-id';
+import { LockService } from '../../op-log/sync/lock.service';
+import { LOCK_NAMES } from '../../op-log/core/operation-log.const';
 
 /**
  * Maps tasks to archive format by:
- * - Setting isDone=true
+ * - Setting isDone=true on root tasks; subtasks keep their own isDone so an
+ *   undone subtask of a done parent is restored undone (#11720)
  * - Computing doneOn from task.doneOn, parent.doneOn, or fallback to now
+ *   (undone subtasks keep no doneOn)
  * - Clearing reminder/scheduling fields
  */
 const mapTasksToArchiveFormat = (
@@ -32,6 +36,15 @@ const mapTasksToArchiveFormat = (
   logPrefix: string,
 ): Task[] => {
   return flatTasks.map((task: Task) => {
+    const archiveFields = {
+      reminderId: undefined,
+      dueWithTime: undefined,
+      dueDay: undefined,
+      _hideSubTasksMode: undefined,
+    };
+    if (task.parentId && !task.isDone) {
+      return { ...task, ...archiveFields, isDone: false, doneOn: undefined };
+    }
     let doneOn: number;
     if (task.isDone && task.doneOn) {
       doneOn = task.doneOn;
@@ -48,16 +61,25 @@ const mapTasksToArchiveFormat = (
     } else {
       doneOn = now;
     }
-    return {
-      ...task,
-      reminderId: undefined,
-      isDone: true,
-      dueWithTime: undefined,
-      dueDay: undefined,
-      _hideSubTasksMode: undefined,
-      doneOn,
-    };
+    return { ...task, ...archiveFields, isDone: true, doneOn };
   });
+};
+
+const replaceTasksInArchive = (
+  archiveTasks: Task[],
+  taskArchiveState: TaskArchive,
+): TaskArchive => {
+  const updatedTaskArchive = taskAdapter.setMany(archiveTasks, taskArchiveState);
+  const uniqueStringIds = new Set(
+    updatedTaskArchive.ids.filter((id): id is string => typeof id === 'string'),
+  );
+
+  return {
+    ...updatedTaskArchive,
+    // Keep retry output deterministic even when an older archive already
+    // contains duplicate or unsorted IDs.
+    ids: [...uniqueStringIds].sort(),
+  };
 };
 
 export const sanitizeTasksForArchiving = (
@@ -99,7 +121,9 @@ export const sanitizeTasksForArchiving = (
 
   if (droppedRootTasks > 0 || droppedSubTasks > 0) {
     Log.warn(`[ArchiveService] ${logPrefix}: Dropped malformed archive payload tasks`, {
+      // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
       droppedRootTasks,
+      // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
       droppedSubTasks,
       originalTaskCount: tasksIn.length,
       sanitizedTaskCount: sanitizedTasks.length,
@@ -153,10 +177,29 @@ const DEFAULT_ARCHIVE: ArchiveModel = {
 export class ArchiveService {
   private readonly _archiveDbAdapter = inject(ArchiveDbAdapter);
   private readonly _store = inject(Store);
+  private readonly _lockService = inject(LockService);
+
+  /**
+   * Serializes task archive read-modify-write cycles. Separate task actions can
+   * arrive before either IndexedDB write finishes; without one shared queue,
+   * both calls can read the same archive and the last save silently drops the
+   * other task. A failed mutation does not poison later retries.
+   */
+  private _runTaskArchiveMutation(mutation: () => Promise<void>): Promise<void> {
+    return this._lockService.request(LOCK_NAMES.TASK_ARCHIVE, mutation);
+  }
 
   // NOTE: we choose this method as trigger to check for flushing to archive, since
   // it is usually triggered every work-day once
-  async moveTasksToArchiveAndFlushArchiveIfDue(tasks: TaskWithSubTasks[]): Promise<void> {
+  moveTasksToArchiveAndFlushArchiveIfDue(tasks: TaskWithSubTasks[]): Promise<void> {
+    return this._runTaskArchiveMutation(() =>
+      this._moveTasksToArchiveAndFlushArchiveIfDue(tasks),
+    );
+  }
+
+  private async _moveTasksToArchiveAndFlushArchiveIfDue(
+    tasks: TaskWithSubTasks[],
+  ): Promise<void> {
     const now = Date.now();
     const sanitizedTasks = sanitizeTasksForArchiving(tasks, 'moveToArchive');
     const flatTasks = flattenTasks(sanitizedTasks);
@@ -178,12 +221,7 @@ export class ArchiveService {
     const taskArchiveState = archiveYoung.task || createEmptyEntity();
 
     const archiveTasks = mapTasksToArchiveFormat(flatTasks, now, 'moveToArchive');
-    const newTaskArchiveUnsorted = taskAdapter.addMany(archiveTasks, taskArchiveState);
-    // Sort ids for deterministic ordering across clients (UUIDv7 is lexicographically sortable)
-    const newTaskArchive = {
-      ...newTaskArchiveUnsorted,
-      ids: [...newTaskArchiveUnsorted.ids].sort(),
-    };
+    const newTaskArchive = replaceTasksInArchive(archiveTasks, taskArchiveState);
 
     // ------------------------------------------------
     // Result A:
@@ -243,10 +281,6 @@ export class ArchiveService {
     // IMPORTANT: We use `newArchiveYoung` directly instead of reloading from DB
     // to avoid a race condition where the archive could change between save and load.
 
-    // Store original state for potential rollback
-    const originalArchiveYoung = newArchiveYoung;
-    const originalArchiveOld = archiveOld;
-
     const newSorted = sortTimeTrackingAndTasksFromArchiveYoungToOld({
       archiveYoung: newArchiveYoung,
       archiveOld,
@@ -254,48 +288,14 @@ export class ArchiveService {
       now,
     });
 
-    try {
-      await this._archiveDbAdapter.saveArchiveYoung({
-        ...newSorted.archiveYoung,
-        lastTimeTrackingFlush: now,
-      });
-
-      await this._archiveDbAdapter.saveArchiveOld({
-        ...newSorted.archiveOld,
-        lastTimeTrackingFlush: now,
-      });
-    } catch (e) {
-      // Attempt rollback: restore BOTH archiveYoung and archiveOld to original state
-      Log.err('[ArchiveService] Archive flush failed, attempting rollback...', e);
-      const rollbackErrors: Error[] = [];
-
-      // Rollback archiveYoung
-      try {
-        await this._archiveDbAdapter.saveArchiveYoung(originalArchiveYoung);
-      } catch (rollbackErr) {
-        rollbackErrors.push(rollbackErr as Error);
-      }
-
-      // Rollback archiveOld
-      try {
-        await this._archiveDbAdapter.saveArchiveOld(originalArchiveOld);
-      } catch (rollbackErr) {
-        rollbackErrors.push(rollbackErr as Error);
-      }
-
-      if (rollbackErrors.length > 0) {
-        Log.err(
-          '[ArchiveService] Archive flush rollback FAILED - archive may be inconsistent',
-          rollbackErrors,
-        );
-      } else {
-        Log.log('[ArchiveService] Archive flush rollback successful');
-      }
-
-      // Don't dispatch action if flush failed - prevents op-log pollution
-      // and ensures remote clients don't try to apply a failed operation
-      throw e;
-    }
+    // One IndexedDB transaction: with two separate writes, closing the app
+    // between them dropped the moved tasks and worklog days from both archives.
+    // If it throws, nothing was written and the action is not dispatched, so
+    // remote clients never apply a flush that failed here.
+    await this._archiveDbAdapter.saveArchivesAtomic(
+      { ...newSorted.archiveYoung, lastTimeTrackingFlush: now },
+      { ...newSorted.archiveOld, lastTimeTrackingFlush: now },
+    );
 
     Log.log(
       '______________________\nFLUSHED ALL FROM ARCHIVE YOUNG TO OLD (via ArchiveService)\n_______________________',
@@ -317,7 +317,15 @@ export class ArchiveService {
    * only on the originating client and synced via the flushYoungToOld action.
    * This ensures flushes happen exactly once, not on every receiving client.
    */
-  async writeTasksToArchiveForRemoteSync(tasks: TaskWithSubTasks[]): Promise<void> {
+  writeTasksToArchiveForRemoteSync(tasks: TaskWithSubTasks[]): Promise<void> {
+    return this._runTaskArchiveMutation(() =>
+      this._writeTasksToArchiveForRemoteSync(tasks),
+    );
+  }
+
+  private async _writeTasksToArchiveForRemoteSync(
+    tasks: TaskWithSubTasks[],
+  ): Promise<void> {
     const now = Date.now();
     const sanitizedTasks = sanitizeTasksForArchiving(tasks, 'Remote sync');
     const flatTasks = flattenTasks(sanitizedTasks);
@@ -339,12 +347,7 @@ export class ArchiveService {
     const taskArchiveState = archiveYoung.task || createEmptyEntity();
 
     const archiveTasks = mapTasksToArchiveFormat(flatTasks, now, 'Remote sync');
-    const newTaskArchiveUnsorted = taskAdapter.addMany(archiveTasks, taskArchiveState);
-    // Sort ids for deterministic ordering across clients (UUIDv7 is lexicographically sortable)
-    const newTaskArchive = {
-      ...newTaskArchiveUnsorted,
-      ids: [...newTaskArchiveUnsorted.ids].sort(),
-    };
+    const newTaskArchive = replaceTasksInArchive(archiveTasks, taskArchiveState);
 
     // Also move historical time tracking data to archiveYoung
     // This ensures the remote client's archive matches the originating client

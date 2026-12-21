@@ -17,6 +17,8 @@ export class LanguageService {
   // I think a better approach is to add a field in every [lang].json file to specify the direction of the language
   private readonly _isRTL = signal<boolean>(false);
   readonly isLangRTL = this._isRTL.asReadonly();
+  private readonly _currentLanguage = signal<LanguageCode>(DEFAULT_LANGUAGE);
+  readonly currentLanguage = this._currentLanguage.asReadonly();
 
   /** Detect user system lanuage */
   detect(): LanguageCode {
@@ -41,6 +43,7 @@ export class LanguageService {
     if (!lng) this._set(this.detect());
     else if (this.isSupported(lng)) this._set(lng);
     else {
+      // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
       Log.err('Not supported language code', lng);
       this.tryAutoswitch();
     }
@@ -60,7 +63,11 @@ export class LanguageService {
     this._isRTL.set(this._checkIsRTL(lng));
     this._translateService.use(lng);
 
-    this._dateTimeFormatService.setDateAdapterLocale(lng);
+    // Register the UI language for ISO text labels and as the locale fallback.
+    // DateTimeFormatService owns the adapter locale so an explicit date/time
+    // override keeps winning (#8565).
+    this._dateTimeFormatService.setUiLanguage(lng);
+    this._currentLanguage.set(lng);
   }
 
   private _checkIsRTL(lng: LanguageCode): boolean {

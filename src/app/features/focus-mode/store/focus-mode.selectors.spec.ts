@@ -215,6 +215,44 @@ describe('FocusModeSelectors', () => {
     });
   });
 
+  describe('selectIsBreakTimeUp', () => {
+    it('should return true for a completed break', () => {
+      const timer = createMockTimer({
+        isRunning: false,
+        startedAt: 1,
+        elapsed: 300000,
+        duration: 300000,
+        purpose: 'break',
+      });
+
+      expect(selectors.selectIsBreakTimeUp.projector(timer)).toBe(true);
+    });
+
+    it('should return false for a running break', () => {
+      const timer = createMockTimer({
+        isRunning: true,
+        startedAt: 1,
+        elapsed: 300000,
+        duration: 300000,
+        purpose: 'break',
+      });
+
+      expect(selectors.selectIsBreakTimeUp.projector(timer)).toBe(false);
+    });
+
+    it('should return false for an unstarted zero-duration break offer', () => {
+      const timer = createMockTimer({
+        isRunning: false,
+        startedAt: null,
+        elapsed: 0,
+        duration: 0,
+        purpose: 'break',
+      });
+
+      expect(selectors.selectIsBreakTimeUp.projector(timer)).toBe(false);
+    });
+  });
+
   describe('selectTimeElapsed', () => {
     it('should select elapsed time', () => {
       const timer = createMockTimer({ elapsed: 300000 });
@@ -382,12 +420,27 @@ describe('FocusModeSelectors', () => {
       expect(result).toBe(false);
     });
 
-    it('should return false when timer is not running', () => {
+    // Bug #7715: pausing during overtime previously flipped this to false,
+    // which made the display fall back to `timeRemaining` (clamped to 0:00).
+    it('should stay true when paused during overtime', () => {
       const timer = createMockTimer({
         isRunning: false,
         purpose: 'work',
         duration: 1500000,
         elapsed: 1600000,
+      });
+
+      const result = selectors.selectIsInOvertime.projector(timer, true);
+
+      expect(result).toBe(true);
+    });
+
+    it('should return false when paused before reaching duration', () => {
+      const timer = createMockTimer({
+        isRunning: false,
+        purpose: 'work',
+        duration: 1500000,
+        elapsed: 1000000,
       });
 
       const result = selectors.selectIsInOvertime.projector(timer, true);
@@ -419,6 +472,49 @@ describe('FocusModeSelectors', () => {
       const result = selectors.selectIsInOvertime.projector(timer, true);
 
       expect(result).toBe(false);
+    });
+  });
+
+  describe('selectIsOsProgressBarOwnedBySession', () => {
+    it('should own the bar for a running timed session', () => {
+      const result = selectors.selectIsOsProgressBarOwnedBySession.projector(
+        true,
+        1500000,
+      );
+
+      expect(result).toBe(true);
+    });
+
+    // Flowtime has no target duration, so it has no progress of its own. Owning
+    // the bar here would pin it to 0 and cycle against the task-progress writer
+    // in task-electron.effects (#9944).
+    it('should not own the bar for an open-ended (Flowtime) session', () => {
+      const result = selectors.selectIsOsProgressBarOwnedBySession.projector(true, 0);
+
+      expect(result).toBe(false);
+    });
+
+    it('should not own the bar while no session runs', () => {
+      const result = selectors.selectIsOsProgressBarOwnedBySession.projector(
+        false,
+        1500000,
+      );
+
+      expect(result).toBe(false);
+    });
+  });
+
+  describe('selectOsProgressBar', () => {
+    it('should publish the session progress while it owns the bar', () => {
+      const result = selectors.selectOsProgressBar.projector(true, 50);
+
+      expect(result).toEqual({ progress: 0.5, progressBarMode: 'normal' });
+    });
+
+    it('should publish nothing while it does not own the bar', () => {
+      const result = selectors.selectOsProgressBar.projector(false, 0);
+
+      expect(result).toBeNull();
     });
   });
 });

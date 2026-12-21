@@ -1,11 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { PluginRunner } from './plugin-runner';
+import { PluginAPI } from './plugin-api';
 import { PluginBridgeService } from './plugin-bridge.service';
 import { PluginSecurityService } from './plugin-security';
 import { SnackService } from '../core/snack/snack.service';
 import { PluginCleanupService } from './plugin-cleanup.service';
 import { PluginManifest, PluginBaseCfg } from './plugin-api.model';
 import { PluginI18nService } from './plugin-i18n.service';
+import { PluginLog } from '../core/log';
 
 describe('PluginRunner', () => {
   let service: PluginRunner;
@@ -14,6 +16,8 @@ describe('PluginRunner', () => {
   let mockSnackService: jasmine.SpyObj<SnackService>;
   let mockCleanupService: jasmine.SpyObj<PluginCleanupService>;
   let mockI18nService: jasmine.SpyObj<PluginI18nService>;
+  let registerSidePanelButtonSpy: jasmine.Spy;
+  let registerTaskContextMenuEntrySpy: jasmine.Spy;
 
   const mockManifest: PluginManifest = {
     id: 'test-plugin',
@@ -39,7 +43,12 @@ describe('PluginRunner', () => {
       'pingNodeBridge',
     ]);
     // createBoundMethods should return an empty object (no additional bound methods)
-    mockPluginBridge.createBoundMethods.and.returnValue({} as any);
+    registerSidePanelButtonSpy = jasmine.createSpy('registerSidePanelButton');
+    registerTaskContextMenuEntrySpy = jasmine.createSpy('registerTaskContextMenuEntry');
+    mockPluginBridge.createBoundMethods.and.returnValue({
+      registerSidePanelButton: registerSidePanelButtonSpy,
+      registerTaskContextMenuEntry: registerTaskContextMenuEntrySpy,
+    } as any);
     mockPluginBridge.pingNodeBridge.and.resolveTo(false);
 
     mockSecurityService = jasmine.createSpyObj('PluginSecurityService', [
@@ -52,11 +61,11 @@ describe('PluginRunner', () => {
     mockI18nService = jasmine.createSpyObj('PluginI18nService', [
       'translate',
       'getCurrentLanguage',
-      'loadPluginTranslationsFromPath',
       'loadPluginTranslationsFromContent',
       'unloadPluginTranslations',
     ]);
     mockI18nService.getCurrentLanguage.and.returnValue('en');
+    mockI18nService.translate.and.callFake((_pluginId, key) => key);
 
     TestBed.configureTestingModule({
       providers: [
@@ -123,6 +132,24 @@ describe('PluginRunner', () => {
       expect(instance.error).toBeUndefined();
     });
 
+    it('warns about invented PluginAPI members while real ones keep working', async () => {
+      const warn = spyOn(PluginLog, 'warn');
+      const pluginCode = `
+        if (PluginAPI.showIframe !== undefined) {
+          throw new Error('unknown members must stay undefined');
+        }
+        PluginAPI.registerSidePanelButton({ label: 'Panel', onClick: () => {} });
+      `;
+
+      const instance = await service.loadPlugin(mockManifest, pluginCode, mockBaseCfg);
+
+      expect(instance.error).toBeUndefined();
+      expect(registerSidePanelButtonSpy).toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledOnceWith(
+        jasmine.stringContaining('[test-plugin] PluginAPI.showIframe does not exist.'),
+      );
+    });
+
     it('should capture plugin execution errors', async () => {
       const pluginCode = `
         throw new Error('Intentional test error');
@@ -155,6 +182,42 @@ describe('PluginRunner', () => {
         mockManifest,
       );
     });
+
+    it('uses plugin i18n for auto-registered side panel labels', async () => {
+      mockI18nService.translate
+        .withArgs('test-plugin', 'PLUGIN.NAME')
+        .and.returnValue('Aufgaben von gestern');
+
+      await service.loadPlugin(
+        {
+          ...mockManifest,
+          sidePanel: true,
+          i18n: { languages: ['en', 'de'] },
+        },
+        `/* no-op */`,
+        mockBaseCfg,
+      );
+
+      expect(registerSidePanelButtonSpy).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({ label: 'Aufgaben von gestern' }),
+      );
+    });
+
+    it('falls back to manifest name when plugin name i18n is missing', async () => {
+      await service.loadPlugin(
+        {
+          ...mockManifest,
+          sidePanel: true,
+          i18n: { languages: ['en', 'de'] },
+        },
+        `/* no-op */`,
+        mockBaseCfg,
+      );
+
+      expect(registerSidePanelButtonSpy).toHaveBeenCalledOnceWith(
+        jasmine.objectContaining({ label: 'Test Plugin' }),
+      );
+    });
   });
 
   describe('unloadPlugin', () => {
@@ -175,6 +238,42 @@ describe('PluginRunner', () => {
       const result = service.unloadPlugin('unknown-plugin');
 
       expect(result).toBe(false);
+    });
+
+    it('cleans up task context menu registrations through the bridge when unloading', async () => {
+      const manifest = { ...mockManifest };
+      await service.loadPlugin(
+        manifest,
+        `plugin.registerTaskContextMenuEntry({
+          id: 'action',
+          label: 'Run action',
+          onClick: () => undefined,
+        });`,
+        mockBaseCfg,
+      );
+      expect(registerTaskContextMenuEntrySpy).toHaveBeenCalledTimes(1);
+
+      service.unloadPlugin(manifest.id);
+
+      expect(mockPluginBridge.unregisterPluginHooks).toHaveBeenCalledWith(manifest.id);
+    });
+
+    it('cleans up every bridge registration when activation fails', async () => {
+      const manifest = { ...mockManifest };
+
+      await service.loadPlugin(
+        manifest,
+        `plugin.registerTaskContextMenuEntry({
+          id: 'action',
+          label: 'Run action',
+          onClick: () => undefined,
+        });
+        throw new Error('activation failed');`,
+        mockBaseCfg,
+      );
+
+      expect(registerTaskContextMenuEntrySpy).toHaveBeenCalledTimes(1);
+      expect(mockPluginBridge.unregisterPluginHooks).toHaveBeenCalledWith(manifest.id);
     });
   });
 
@@ -237,6 +336,267 @@ describe('PluginRunner', () => {
 
     it('should resolve silently for unknown plugin id', async () => {
       await expectAsync(service.triggerReady('does-not-exist')).toBeResolved();
+    });
+
+    it('should ignore onReady registrations from a stale API instance', async () => {
+      const staleSpy = jasmine.createSpy('staleReady');
+      // plugin leaks its API object so the test can register after unload
+      const code = `globalThis['${READY_GLOBAL}']['leakedApi'] = plugin;`;
+      await service.loadPlugin(mockManifest, code, mockBaseCfg);
+      service.unloadPlugin(mockManifest.id);
+
+      const leakedApi = getGlobal()['leakedApi'] as unknown as PluginAPI;
+      leakedApi.onReady(staleSpy);
+
+      // reload the plugin: the stale registration must not run in its activation
+      await service.loadPlugin(mockManifest, `/* no-op */`, mockBaseCfg);
+      await service.triggerReady(mockManifest.id);
+      expect(staleSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('onUnload', () => {
+    // Same globalThis-spy pattern as the triggerReady() tests above.
+    const UNLOAD_GLOBAL = '__pluginRunnerSpec_onUnload__';
+    const getGlobal = (): Record<string, jasmine.Spy> =>
+      (globalThis as unknown as Record<string, Record<string, jasmine.Spy>>)[
+        UNLOAD_GLOBAL
+      ];
+
+    beforeEach(() => {
+      (globalThis as unknown as Record<string, Record<string, jasmine.Spy>>)[
+        UNLOAD_GLOBAL
+      ] = {};
+    });
+
+    afterEach(() => {
+      delete (globalThis as unknown as Record<string, unknown>)[UNLOAD_GLOBAL];
+    });
+
+    it('should call the registered onUnload callback when unloading', async () => {
+      const unloadSpy = jasmine.createSpy('unload');
+      getGlobal()[mockManifest.id] = unloadSpy;
+
+      const code = `plugin.onUnload(() => globalThis['${UNLOAD_GLOBAL}']['${mockManifest.id}']());`;
+      await service.loadPlugin(mockManifest, code, mockBaseCfg);
+
+      expect(unloadSpy).not.toHaveBeenCalled();
+      const result = service.unloadPlugin(mockManifest.id);
+
+      expect(result).toBe(true);
+      expect(unloadSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should invoke the callback before hooks are unregistered', async () => {
+      const callOrder: string[] = [];
+      getGlobal()[mockManifest.id] = jasmine
+        .createSpy('unload')
+        .and.callFake(() => callOrder.push('onUnload'));
+      mockPluginBridge.unregisterPluginHooks.and.callFake(() => {
+        callOrder.push('unregisterPluginHooks');
+      });
+
+      const code = `plugin.onUnload(() => globalThis['${UNLOAD_GLOBAL}']['${mockManifest.id}']());`;
+      await service.loadPlugin(mockManifest, code, mockBaseCfg);
+      service.unloadPlugin(mockManifest.id);
+
+      expect(callOrder).toEqual(['onUnload', 'unregisterPluginHooks']);
+    });
+
+    it('should not block teardown when the callback throws', async () => {
+      getGlobal()[mockManifest.id] = jasmine.createSpy('unload').and.throwError('boom');
+
+      const code = `plugin.onUnload(() => globalThis['${UNLOAD_GLOBAL}']['${mockManifest.id}']());`;
+      await service.loadPlugin(mockManifest, code, mockBaseCfg);
+
+      const result = service.unloadPlugin(mockManifest.id);
+
+      expect(result).toBe(true);
+      expect(mockCleanupService.cleanupPlugin).toHaveBeenCalledWith(mockManifest.id);
+      expect(mockPluginBridge.unregisterPluginHooks).toHaveBeenCalledWith(
+        mockManifest.id,
+      );
+    });
+
+    it('should not block teardown when the callback rejects asynchronously', async () => {
+      getGlobal()[mockManifest.id] = jasmine
+        .createSpy('unload')
+        .and.rejectWith(new Error('async boom'));
+
+      const code = `plugin.onUnload(() => globalThis['${UNLOAD_GLOBAL}']['${mockManifest.id}']());`;
+      await service.loadPlugin(mockManifest, code, mockBaseCfg);
+
+      const result = service.unloadPlugin(mockManifest.id);
+
+      expect(result).toBe(true);
+      expect(mockCleanupService.cleanupPlugin).toHaveBeenCalledWith(mockManifest.id);
+      // let the rejected promise settle so it doesn't leak into other specs
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    it('should fire the callback at most once across triggerUnload and unloadPlugin', async () => {
+      const unloadSpy = jasmine.createSpy('unload');
+      getGlobal()[mockManifest.id] = unloadSpy;
+
+      const code = `plugin.onUnload(() => globalThis['${UNLOAD_GLOBAL}']['${mockManifest.id}']());`;
+      await service.loadPlugin(mockManifest, code, mockBaseCfg);
+
+      // plugin.service fires triggerUnload at the start of teardown, then
+      // unloadPlugin runs as part of the same teardown — must not double-fire
+      service.triggerUnload(mockManifest.id);
+      expect(unloadSpy).toHaveBeenCalledTimes(1);
+
+      const result = service.unloadPlugin(mockManifest.id);
+      expect(result).toBe(true);
+      expect(unloadSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should ignore onUnload registrations from a stale API instance', async () => {
+      const staleSpy = jasmine.createSpy('staleUnload');
+      // plugin leaks its API object so the test can register after unload
+      const code = `globalThis['${UNLOAD_GLOBAL}']['leakedApi'] = plugin;`;
+      await service.loadPlugin(mockManifest, code, mockBaseCfg);
+      service.unloadPlugin(mockManifest.id);
+
+      const leakedApi = getGlobal()['leakedApi'] as unknown as PluginAPI;
+      leakedApi.onUnload(staleSpy);
+
+      // reload the plugin: the stale registration must not fire on its unload
+      await service.loadPlugin(mockManifest, `/* no-op */`, mockBaseCfg);
+      service.unloadPlugin(mockManifest.id);
+      expect(staleSpy).not.toHaveBeenCalled();
+    });
+
+    it('should only fire the callback of the unloaded plugin', async () => {
+      const manifestB = { ...mockManifest, id: 'plugin-b', name: 'Plugin B' };
+      const aSpy = jasmine.createSpy('aUnload');
+      const bSpy = jasmine.createSpy('bUnload');
+      getGlobal()[mockManifest.id] = aSpy;
+      getGlobal()[manifestB.id] = bSpy;
+
+      await service.loadPlugin(
+        mockManifest,
+        `plugin.onUnload(() => globalThis['${UNLOAD_GLOBAL}']['${mockManifest.id}']());`,
+        mockBaseCfg,
+      );
+      await service.loadPlugin(
+        manifestB,
+        `plugin.onUnload(() => globalThis['${UNLOAD_GLOBAL}']['${manifestB.id}']());`,
+        mockBaseCfg,
+      );
+
+      service.unloadPlugin(mockManifest.id);
+      expect(aSpy).toHaveBeenCalledTimes(1);
+      expect(bSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('after unload', () => {
+    const LEAK_GLOBAL = '__pluginRunnerSpec_leak__';
+    const getLeak = (): Record<string, unknown> =>
+      (globalThis as unknown as Record<string, Record<string, unknown>>)[LEAK_GLOBAL];
+
+    beforeEach(() => {
+      (globalThis as unknown as Record<string, unknown>)[LEAK_GLOBAL] = {};
+      jasmine.clock().install();
+    });
+
+    afterEach(() => {
+      jasmine.clock().uninstall();
+      delete (globalThis as unknown as Record<string, unknown>)[LEAK_GLOBAL];
+    });
+
+    it('turns API calls from leaked plugin code into no-ops', async () => {
+      const warnSpy = spyOn(PluginLog, 'warn');
+      await service.loadPlugin(
+        mockManifest,
+        `globalThis['${LEAK_GLOBAL}'].api = plugin;`,
+        mockBaseCfg,
+      );
+      service.unloadPlugin(mockManifest.id);
+
+      const leakedApi = getLeak()['api'] as PluginAPI;
+      leakedApi.registerTaskContextMenuEntry({
+        id: 'late',
+        label: 'Late',
+        onClick: () => undefined,
+      });
+
+      expect(registerTaskContextMenuEntrySpy).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets the onUnload callback use the API synchronously for cleanup', async () => {
+      await service.loadPlugin(
+        mockManifest,
+        `plugin.onUnload(() => plugin.registerTaskContextMenuEntry({
+          id: 'cleanup',
+          label: 'Cleanup',
+          onClick: () => undefined,
+        }));`,
+        mockBaseCfg,
+      );
+
+      service.unloadPlugin(mockManifest.id);
+
+      expect(registerTaskContextMenuEntrySpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops intervals of a plugin that registered no onUnload', async () => {
+      const tick = jasmine.createSpy('tick');
+      getLeak()['tick'] = tick;
+      await service.loadPlugin(
+        mockManifest,
+        `setInterval(() => globalThis['${LEAK_GLOBAL}'].tick(), 10);`,
+        mockBaseCfg,
+      );
+      jasmine.clock().tick(25);
+      expect(tick).toHaveBeenCalledTimes(2);
+
+      service.unloadPlugin(mockManifest.id);
+      jasmine.clock().tick(100);
+
+      expect(tick).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops timers and revokes the API of a plugin whose code throws on load', async () => {
+      const tick = jasmine.createSpy('tick');
+      getLeak()['tick'] = tick;
+      await service.loadPlugin(
+        mockManifest,
+        `globalThis['${LEAK_GLOBAL}'].api = plugin;
+        setInterval(() => globalThis['${LEAK_GLOBAL}'].tick(), 10);
+        throw new Error('activation failed');`,
+        mockBaseCfg,
+      );
+
+      jasmine.clock().tick(50);
+      (getLeak()['api'] as PluginAPI).registerTaskContextMenuEntry({
+        id: 'late',
+        label: 'Late',
+        onClick: () => undefined,
+      });
+
+      expect(tick).not.toHaveBeenCalled();
+      expect(registerTaskContextMenuEntrySpy).not.toHaveBeenCalled();
+    });
+
+    it('keeps timers of other plugins running', async () => {
+      const tickB = jasmine.createSpy('tickB');
+      getLeak()['tickB'] = tickB;
+      const manifestB = { ...mockManifest, id: 'plugin-b', name: 'Plugin B' };
+      await service.loadPlugin(mockManifest, `setInterval(() => {}, 10);`, mockBaseCfg);
+      await service.loadPlugin(
+        manifestB,
+        `setInterval(() => globalThis['${LEAK_GLOBAL}'].tickB(), 10);`,
+        mockBaseCfg,
+      );
+
+      service.unloadPlugin(mockManifest.id);
+      jasmine.clock().tick(25);
+
+      expect(tickB).toHaveBeenCalledTimes(2);
+      service.unloadPlugin(manifestB.id);
     });
   });
 

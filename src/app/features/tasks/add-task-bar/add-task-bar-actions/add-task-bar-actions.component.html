@@ -1,4 +1,8 @@
 <div class="action-bar">
+  <!-- Slot for controls the parent wants to scroll together with these actions
+       (e.g. the add-to-top/bottom and search toggles on the create-mode bar). -->
+  <ng-content></ng-content>
+
   <button
     #projectMenuTrigger
     mat-button
@@ -21,7 +25,11 @@
         {{ selectedProject()?.icon || DEFAULT_PROJECT_ICON }}
       </mat-icon>
     }
-    <span>{{ selectedProject()?.title }}</span>
+    @if (isDefaultInboxProject(selectedProject())) {
+      <span>{{ T.G.INBOX_PROJECT_TITLE | translate }}</span>
+    } @else {
+      <span>{{ selectedProject()?.title }}</span>
+    }
   </button>
 
   @if (!isHideDueBtn()) {
@@ -43,6 +51,35 @@
         data-test="add-task-bar-clear-due-btn"
         (click)="clearDateWithSyntax(); $event.stopPropagation()"
         [matTooltip]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_DATE | translate"
+        matTooltipPosition="above"
+      >
+        <mat-icon>close</mat-icon>
+      </button>
+    }
+  }
+
+  @if (state().deadlineDate || !isHideDeadlineBtn()) {
+    <button
+      mat-button
+      class="action-btn"
+      data-test="add-task-bar-deadline-btn"
+      (click)="openDeadlineDialog()"
+      [class.has-value]="state().deadlineDate"
+      [class.deadline-chip]="state().deadlineDate"
+    >
+      <mat-icon>{{ state().deadlineTime ? 'alarm' : 'flag' }}</mat-icon>
+      <span>{{
+        deadlineDateDisplay() || (T.F.TASK.ADD_TASK_BAR.DEADLINE_BUTTON | translate)
+      }}</span>
+    </button>
+
+    @if (state().deadlineDate) {
+      <button
+        mat-button
+        class="clear-btn"
+        data-test="add-task-bar-clear-deadline-btn"
+        (click)="clearDeadlineWithSyntax(); $event.stopPropagation()"
+        [matTooltip]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_DEADLINE | translate"
         matTooltipPosition="above"
       >
         <mat-icon>close</mat-icon>
@@ -105,6 +142,44 @@
   }
 
   <button
+    #priorityMenuTrigger
+    mat-button
+    class="action-btn"
+    data-test="add-task-bar-priority-btn"
+    [matMenuTriggerFor]="priorityMenu"
+    [class.has-value]="state().priority"
+    [class.menu-open]="isPriorityMenuOpen()"
+    (click)="onPriorityMenuClick()"
+  >
+    @if (state().priority; as priority) {
+      <task-priority-indicator
+        [priority]="priority"
+        aria-hidden="true"
+      ></task-priority-indicator>
+    } @else {
+      <mat-icon>priority_high</mat-icon>
+    }
+    @if (state().priority; as priority) {
+      <span>{{ PRIORITY_LABEL_KEY[priority] | translate }}</span>
+    } @else {
+      <span>{{ T.F.TASK.CMP.PRIORITY | translate }}</span>
+    }
+  </button>
+
+  @if (state().priority) {
+    <button
+      mat-button
+      class="clear-btn"
+      data-test="add-task-bar-clear-priority-btn"
+      (click)="clearPriority(); $event.stopPropagation()"
+      [matTooltip]="T.F.TASK.ADD_TASK_BAR.TOOLTIP_CLEAR_PRIORITY | translate"
+      matTooltipPosition="above"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  }
+
+  <button
     #estimateMenuTrigger
     mat-button
     class="action-btn estimate-btn"
@@ -137,7 +212,7 @@
     class="action-btn"
     data-test="add-task-bar-repeat-btn"
     [matMenuTriggerFor]="repeatMenu"
-    [class.has-value]="state().repeatQuickSetting"
+    [class.has-value]="state().repeat"
     [class.menu-open]="isRepeatMenuOpen()"
     (click)="onRepeatMenuClick()"
   >
@@ -147,7 +222,7 @@
     }}</span>
   </button>
 
-  @if (state().repeatQuickSetting) {
+  @if (state().repeat) {
     <button
       mat-button
       class="clear-btn"
@@ -168,20 +243,17 @@
       mat-menu-item
       (click)="stateService.updateProjectId(project.id)"
     >
-      @if (isTagEmojiIcon(project)) {
-        <span
-          matMenuItemIcon
-          class="menu-icon-emoji"
-          [style.color]="project.theme.primary"
-        >
-          {{ project.icon || DEFAULT_PROJECT_ICON }}
-        </span>
-      } @else {
-        <mat-icon [style.color]="project.theme.primary">
-          {{ project.icon || DEFAULT_PROJECT_ICON }}
-        </mat-icon>
-      }
-      {{ project.title }}
+      <select-option-row
+        [title]="
+          isDefaultInboxProject(project)
+            ? (T.G.INBOX_PROJECT_TITLE | translate)
+            : project.title
+        "
+        [icon]="project.icon"
+        [defaultIcon]="DEFAULT_PROJECT_ICON"
+        [color]="$safeNavigationMigration(project.theme?.primary)"
+        [folderPath]="projectFolderMap().get(project.id)"
+      ></select-option-row>
     </button>
   }
 </mat-menu>
@@ -194,29 +266,36 @@
         (click)="toggleTagWithSyntax(tag)"
         [class.selected]="hasSelectedTag(tag.id)"
       >
-        @if (hasSelectedTag(tag.id)) {
-          <mat-icon class="check-ico">check_box</mat-icon>
-        } @else {
-          <mat-icon class="check-ico">check_box_outline_blank</mat-icon>
-        }
-        @if (isTagEmojiIcon(tag)) {
-          <span
-            matMenuItemIcon
-            [style.color]="tag.color || tag.theme.primary"
-            class="tag-ico tag-ico-emoji"
-            >{{ tag.icon || 'label' }}</span
-          >
-        } @else {
-          <mat-icon
-            [style.color]="tag.color || tag.theme.primary"
-            class="tag-ico"
-            >{{ tag.icon || 'label' }}
-          </mat-icon>
-        }
-        {{ tag.title }}
+        <select-option-row
+          [title]="tag.title"
+          [icon]="tag.icon"
+          defaultIcon="label"
+          [color]="tag.color || tag.theme?.primary"
+          [isSelected]="hasSelectedTag(tag.id)"
+          [showCheckbox]="true"
+          [folderPath]="tagFolderMap().get(tag.id)"
+        ></select-option-row>
       </button>
     }
   </div>
+</mat-menu>
+
+<mat-menu #priorityMenu="matMenu">
+  @for (level of PRIORITY_LEVELS; track level) {
+    <button
+      mat-menu-item
+      role="menuitemradio"
+      [attr.aria-checked]="state().priority === level"
+      (click)="selectPriority(level)"
+    >
+      <task-priority-indicator
+        matMenuItemIcon
+        [priority]="level"
+        aria-hidden="true"
+      ></task-priority-indicator>
+      <span>{{ PRIORITY_LABEL_KEY[level] | translate }}</span>
+    </button>
+  }
 </mat-menu>
 
 <mat-menu #estimateMenu="matMenu">
@@ -236,11 +315,7 @@
       mat-menu-item
       (click)="selectRepeatQuickSetting(option.value)"
     >
-      @if (option.value === 'CUSTOM') {
-        <mat-icon>tune</mat-icon>
-      } @else {
-        <mat-icon>repeat</mat-icon>
-      }
+      <mat-icon [fontIcon]="option.icon"></mat-icon>
       {{ option.label }}
     </button>
   }

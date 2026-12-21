@@ -28,6 +28,7 @@
             <button
               class="additional-btn"
               mat-icon-button
+              [attr.data-nav-btn]="btn.id"
               [matTooltip]="btn.tooltip | translate"
               (click)="btn.action?.()"
             >
@@ -44,14 +45,15 @@
   <div
     class="nav-children"
     role="list"
+    [id]="'group-' + item().id"
     draggable="false"
-    [@.disabled]="!shouldAnimateExpandCollapse()"
     [@expandCollapse]
   >
     <tree-dnd
       [nodes]="treeNodes()"
       (nodesChange)="onTreeUpdated($event)"
-      [indent]="16"
+      [indent]="treeIndent()"
+      [baseIndent]="treeIndent()"
     >
       <!-- Template for folder nodes -->
       <ng-template
@@ -88,7 +90,7 @@
           class="nav-child-item"
           [class.draggable]="node.data?.k !== MenuTreeKind.TAG"
         >
-          @switch (node.data?.k) {
+          @switch ($safeNavigationMigration(node.data?.k)) {
             @case (MenuTreeKind.PROJECT) {
               <nav-item
                 [workContext]="node.data.project"
@@ -125,8 +127,8 @@
         <div
           class="custom-drag-preview"
           [ngStyle]="{
-            background: 'var(--primary-color, #3f51b5)',
-            color: 'white',
+            background: 'var(--c-primary)',
+            color: 'var(--c-contrast)',
             'border-radius': '8px',
             padding: '12px 16px',
             'box-shadow': '0 4px 12px rgba(0,0,0,0.25)',
@@ -153,14 +155,35 @@
         </div>
       </ng-template>
     </tree-dnd>
+
+    <!-- Outside the tree: it cannot be dragged, and nothing about it is persisted -->
+    @if (isArchivedProjectsLinkShown()) {
+      <div
+        class="archived-projects-link"
+        [style.padding-left.px]="treeIndent()"
+      >
+        <nav-item
+          [container]="'route'"
+          [navRoute]="ARCHIVED_PROJECTS_NAV_ITEM.route"
+          [icon]="ARCHIVED_PROJECTS_NAV_ITEM.icon"
+          [label]="`${(ARCHIVED_PROJECTS_NAV_ITEM.label | translate)} (${archivedProjectsCount()})`"
+          [showLabels]="showLabels()"
+          (clicked)="itemClick.emit(ARCHIVED_PROJECTS_NAV_ITEM)"
+        ></nav-item>
+      </div>
+    }
   </div>
 }
 
 <!-- Project Visibility Menu -->
 <mat-menu #visibilityMenu="matMenu">
   @for (project of allUnarchivedProjects(); track project.id) {
+    @let projectIcon = project.icon || DEFAULT_PROJECT_ICON;
+    @let isProjectIconEmoji = isSingleEmoji(projectIcon);
     <button
       mat-menu-item
+      role="menuitemcheckbox"
+      [attr.aria-checked]="!project.isHiddenFromMenu"
       (click)="toggleProjectVisibility(project.id)"
     >
       @if (!project.isHiddenFromMenu) {
@@ -168,7 +191,13 @@
       } @else {
         <mat-icon>visibility_off</mat-icon>
       }
-      <span>{{ project.title }}</span>
+      <mat-icon
+        class="nav-icon"
+        [class.nav-icon-emoji]="isProjectIconEmoji"
+        [style.color]="getProjectVisibilityIconColor(project)"
+        >{{ projectIcon }}</mat-icon
+      >
+      {{ project.title }}
     </button>
   }
 </mat-menu>

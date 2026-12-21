@@ -2,9 +2,11 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  OnChanges,
   OnInit,
   inject,
   Input,
+  viewChild,
 } from '@angular/core';
 import { WorkContextType } from '../../features/work-context/work-context.model';
 import { T } from 'src/app/t.const';
@@ -12,14 +14,28 @@ import { TODAY_TAG } from '../../features/tag/tag.const';
 import { DialogConfirmComponent } from '../../ui/dialog-confirm/dialog-confirm.component';
 import { MatDialog } from '@angular/material/dialog';
 import { TagService } from '../../features/tag/tag.service';
-import { first } from 'rxjs/operators';
+import { first, map } from 'rxjs/operators';
 import { WorkContextService } from '../../features/work-context/work-context.service';
 import { Router, RouterLink, RouterModule } from '@angular/router';
 
-import { ProjectService } from '../../features/project/project.service';
+import {
+  ProjectCompletionInfo,
+  ProjectService,
+} from '../../features/project/project.service';
+import { Project } from '../../features/project/project.model';
+import {
+  getProjectCompletionStats,
+  ProjectCompletionStats,
+} from '../../features/project/project-completion-stats.util';
+import { DialogProjectCompleteComponent } from '../../features/project/dialog-project-complete/dialog-project-complete.component';
+import {
+  DialogCompleteResolveTasksComponent,
+  ResolveUnfinishedTasksChoice,
+} from '../../features/project/dialog-complete-resolve-tasks/dialog-complete-resolve-tasks.component';
 import { SectionService } from '../../features/section/section.service';
 import { DialogPromptComponent } from '../../ui/dialog-prompt/dialog-prompt.component';
-import { MatMenuItem } from '@angular/material/menu';
+import { MatMenu, MatMenuContent, MatMenuItem } from '@angular/material/menu';
+import { MatDivider } from '@angular/material/divider';
 import { TranslatePipe } from '@ngx-translate/core';
 import { MatIcon } from '@angular/material/icon';
 import { INBOX_PROJECT } from '../../features/project/project.const';
@@ -29,17 +45,37 @@ import { ShareService, ShareSupport } from '../../core/share/share.service';
 import { Store } from '@ngrx/store';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
 import { TaskWithSubTasks } from '../../features/tasks/task.model';
-import { firstValueFrom } from 'rxjs';
-import type { WorkContextSettingsDialogData } from '../../features/work-context/dialog-work-context-settings/dialog-work-context-settings.component';
+import { firstValueFrom, Observable, of } from 'rxjs';
+import { AsyncPipe } from '@angular/common';
+import { DateService } from '../../core/date/date.service';
+import { openWorkContextSettingsWithErrorHandling } from '../../features/work-context/dialog-work-context-settings/open-work-context-settings-dialog';
+import { Log } from '../../core/log';
+import { PlainspaceShareService } from '../../features/issue/providers/plainspace/plainspace-share.service';
+import { selectIsProjectSharedOnPlainspace } from '../../features/issue/store/issue-provider.selectors';
+import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
+import { WorkContextAppearanceService } from '../../features/work-context/work-context-appearance/work-context-appearance.service';
 
 @Component({
   selector: 'work-context-menu',
   templateUrl: './work-context-menu.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterModule, MatMenuItem, TranslatePipe, MatIcon],
+  imports: [
+    RouterLink,
+    RouterModule,
+    MatMenu,
+    MatMenuContent,
+    MatMenuItem,
+    MatDivider,
+    TranslatePipe,
+    MatIcon,
+    AsyncPipe,
+  ],
+  // Renders only a <mat-menu>, which draws into the overlay: the host must not
+  // take part in layout (e.g. take a flex gap).
+  styles: [':host { display: contents; }'],
   standalone: true,
 })
-export class WorkContextMenuComponent implements OnInit {
+export class WorkContextMenuComponent implements OnInit, OnChanges {
   private _matDialog = inject(MatDialog);
   private _tagService = inject(TagService);
   private _projectService = inject(ProjectService);
@@ -51,6 +87,12 @@ export class WorkContextMenuComponent implements OnInit {
   private _shareService = inject(ShareService);
   private _cd = inject(ChangeDetectorRef);
   private _store = inject(Store);
+  private _dateService = inject(DateService);
+  private _plainspaceShareService = inject(PlainspaceShareService);
+  private _appearanceService = inject(WorkContextAppearanceService);
+
+  /** For a trigger: `[matMenuTriggerFor]="workContextMenu.menu()"`. */
+  readonly menu = viewChild.required(MatMenu);
 
   // TODO: Skipped for migration because:
   //  This input is used in a control flow expression (e.g. `@if` or `*ngIf`)
@@ -59,6 +101,10 @@ export class WorkContextMenuComponent implements OnInit {
   T: typeof T = T;
   TODAY_TAG_ID: string = TODAY_TAG.id as string;
   isForProject: boolean = true;
+  isArchived$: Observable<boolean> = of(false);
+  isDone$: Observable<boolean> = of(false);
+  isSharedOnPlainspace$: Observable<boolean> = of(false);
+  inviteUrl$: Observable<string | null> = of(null);
   base: string = 'project';
   shareSupport: ShareSupport = 'none';
 
@@ -67,6 +113,30 @@ export class WorkContextMenuComponent implements OnInit {
   @Input('contextType') set contextTypeSet(v: WorkContextType) {
     this.isForProject = v === WorkContextType.PROJECT;
     this.base = this.isForProject ? 'project' : 'tag';
+  }
+
+  // The menu's items are created each time it opens, but this component lives
+  // as long as its trigger (e.g. the title bar across context switches), so its
+  // state has to follow the inputs. The streams are cold: nothing subscribes
+  // until the menu opens.
+  ngOnChanges(): void {
+    if (this.isForProject) {
+      this.isArchived$ = this._projectService
+        .getByIdLive$(this.contextId)
+        .pipe(map((project) => !!project?.isArchived));
+      this.isDone$ = this._projectService
+        .getByIdLive$(this.contextId)
+        .pipe(map((project) => !!project?.isDone));
+      this.isSharedOnPlainspace$ = this._store.select(
+        selectIsProjectSharedOnPlainspace(this.contextId),
+      );
+      this.inviteUrl$ = this._plainspaceShareService.inviteUrl$(this.contextId);
+    } else {
+      this.isArchived$ = of(false);
+      this.isDone$ = of(false);
+      this.isSharedOnPlainspace$ = of(false);
+      this.inviteUrl$ = of(null);
+    }
   }
 
   async ngOnInit(): Promise<void> {
@@ -124,6 +194,222 @@ export class WorkContextMenuComponent implements OnInit {
     }
   }
 
+  async rename(): Promise<void> {
+    if (this.isForProject) {
+      const project = await firstValueFrom(
+        this._projectService.getByIdOnce$(this.contextId),
+      );
+      if (!project) {
+        return;
+      }
+      const result = await firstValueFrom(
+        this._matDialog
+          .open(DialogPromptComponent, {
+            autoFocus: DIALOG_AUTO_FOCUS_TYPING,
+            restoreFocus: true,
+            data: {
+              txtValue: project.title,
+              placeholder: T.F.PROJECT.D_RENAME.PLACEHOLDER,
+            },
+          })
+          .afterClosed(),
+      );
+
+      const trimmed = (result as string | undefined)?.trim();
+      if (!trimmed || trimmed === project.title) {
+        return;
+      }
+      this._projectService.update(this.contextId, { title: trimmed });
+      return;
+    }
+
+    const tag = await firstValueFrom(this._tagService.getTagById$(this.contextId));
+    if (!tag) {
+      return;
+    }
+    const result = await firstValueFrom(
+      this._matDialog
+        .open(DialogPromptComponent, {
+          autoFocus: DIALOG_AUTO_FOCUS_TYPING,
+          restoreFocus: true,
+          data: {
+            txtValue: tag.title,
+            placeholder: T.F.TAG.D_RENAME.PLACEHOLDER,
+          },
+        })
+        .afterClosed(),
+    );
+
+    const trimmed = (result as string | undefined)?.trim();
+    if (!trimmed || trimmed === tag.title) {
+      return;
+    }
+    this._tagService.updateTag(this.contextId, { title: trimmed });
+  }
+
+  async completeProject(): Promise<void> {
+    const project = await firstValueFrom(
+      this._projectService.getByIdOnce$(this.contextId),
+    );
+    if (!project) {
+      return;
+    }
+
+    const info = await this._getCompletionInfoOrNotify();
+    if (!info) {
+      return;
+    }
+
+    let resolution: ResolveUnfinishedTasksChoice | undefined;
+    // Auto-archiving would otherwise bury live, undone work — ask first.
+    if (info.unfinishedTasks.length) {
+      resolution = await this._promptResolveUnfinishedTasks(
+        project.title,
+        info.unfinishedTasks.length,
+      );
+      if (!resolution) {
+        return;
+      }
+    }
+
+    if (!(await this._confirmCompletion(project.title))) {
+      return;
+    }
+
+    // Resolve unfinished work via the normal per-task actions BEFORE completing,
+    // so every downstream effect (issue sync, reminders, repeat-cfg) and
+    // per-entity conflict detection fires naturally. Completion itself is then a
+    // plain single-entity project flag flip.
+    await this._applyResolution(resolution, info);
+
+    // Recompute after resolution so the stats reflect the final task list.
+    let statsInfo = info;
+    if (resolution) {
+      const refreshed = await this._getCompletionInfoOrNotify();
+      if (!refreshed) {
+        return;
+      }
+      statsInfo = refreshed;
+    }
+
+    const doneOn = this._dateService.getLogicalTodayDate().getTime();
+    const stats = getProjectCompletionStats(
+      statsInfo.topLevelTasks,
+      statsInfo.allTasks,
+      doneOn,
+    );
+
+    const activeId = this._workContextService.activeWorkContextId;
+    this._projectService.complete(this.contextId, doneOn);
+
+    // Navigate away BEFORE opening the celebration: MatDialog's closeOnNavigation
+    // (default true) would otherwise dismiss the dialog the moment we leave the
+    // now-completed project's route.
+    if (activeId === this.contextId) {
+      await this._router.navigateByUrl('/');
+    }
+
+    this._openCelebrationDialog(project, stats);
+  }
+
+  private async _applyResolution(
+    resolution: ResolveUnfinishedTasksChoice | undefined,
+    info: ProjectCompletionInfo,
+  ): Promise<void> {
+    if (resolution === 'inbox') {
+      await this._projectService.moveTasksToInbox(info.topLevelTasksWithUnfinishedWork);
+    } else if (resolution === 'markDone') {
+      await this._projectService.markTasksDone(info.unfinishedTasks);
+    }
+  }
+
+  private _openCelebrationDialog(project: Project, stats: ProjectCompletionStats): void {
+    // Fullscreen sizing lives in the .project-complete-fullscreen-dialog
+    // panelClass (handles dvh + mobile safe-areas); don't duplicate it here.
+    this._matDialog.open(DialogProjectCompleteComponent, {
+      restoreFocus: true,
+      panelClass: 'project-complete-fullscreen-dialog',
+      ariaLabelledBy: 'project-complete-title',
+      data: { project, stats },
+    });
+  }
+
+  private async _getCompletionInfoOrNotify(): Promise<ProjectCompletionInfo | null> {
+    try {
+      return await this._projectService.getCompletionInfo(this.contextId);
+    } catch (err) {
+      Log.err(err);
+      this._snackService.open({ type: 'ERROR', msg: T.F.PROJECT.COMPLETE.ERROR });
+      return null;
+    }
+  }
+
+  private _promptResolveUnfinishedTasks(
+    title: string,
+    nr: number,
+  ): Promise<ResolveUnfinishedTasksChoice | undefined> {
+    return firstValueFrom(
+      this._matDialog
+        .open(DialogCompleteResolveTasksComponent, {
+          restoreFocus: true,
+          data: { title, nr },
+        })
+        .afterClosed(),
+    );
+  }
+
+  private _confirmCompletion(title: string): Promise<boolean> {
+    return firstValueFrom(
+      this._matDialog
+        .open(DialogConfirmComponent, {
+          restoreFocus: true,
+          data: {
+            title: T.F.PROJECT.COMPLETE.CONFIRM.TITLE,
+            titleIcon: 'check_circle',
+            message: T.F.PROJECT.COMPLETE.CONFIRM.MSG,
+            translateParams: { title },
+            okTxt: T.MH.COMPLETE_PROJECT,
+          },
+        })
+        .afterClosed(),
+    );
+  }
+
+  async restoreProject(): Promise<void> {
+    const project = await firstValueFrom(
+      this._projectService.getByIdOnce$(this.contextId),
+    );
+    if (!project) {
+      return;
+    }
+    if (project.isDone) {
+      this._projectService.reopen(this.contextId, project);
+    } else {
+      await this._projectService.unarchive(this.contextId);
+    }
+  }
+
+  async shareProjectOnPlainspace(): Promise<void> {
+    const project = await firstValueFrom(
+      this._projectService.getByIdOnce$(this.contextId),
+    );
+    if (!project) {
+      return;
+    }
+    // Self-contained: prompts for sign-in + space, and surfaces its own
+    // success/failure snack. Never rejects, so no try/catch needed here.
+    await this._plainspaceShareService.shareProjectOnPlainspace(
+      project.id,
+      project.title,
+    );
+  }
+
+  copyPlainspaceInviteUrl(url: string): void {
+    // Synchronous from the click (the URL was resolved when the menu opened);
+    // surfaces its own copied/failed snack.
+    void this._plainspaceShareService.copyInviteUrl(url);
+  }
+
   async duplicateProject(): Promise<void> {
     try {
       await this._projectService.duplicateProject(this.contextId);
@@ -133,13 +419,14 @@ export class WorkContextMenuComponent implements OnInit {
         msg: T.GLOBAL_SNACK.DUPLICATE_PROJECT_ERROR,
         type: 'ERROR',
       });
-      console.error(err);
+      Log.err(err);
     }
   }
 
   addSection(): void {
     this._matDialog
       .open(DialogPromptComponent, {
+        autoFocus: DIALOG_AUTO_FOCUS_TYPING,
         // Omit `message` to match the Add Tag pattern — the dialog
         // collapses its outer padding when there's no message text
         // (`dialog-prompt.scss: mat-dialog-content.isNoMsg`).
@@ -150,9 +437,10 @@ export class WorkContextMenuComponent implements OnInit {
           placeholder: T.WW.ADD_SECTION_TITLE,
         },
       })
-      // NOTE: do NOT pipe takeUntilDestroyed here. This component lives inside
-      // a <mat-menu>; the menu (and component) is destroyed the moment the
-      // dialog opens, which would unsubscribe before afterClosed() emits.
+      // NOTE: do NOT pipe takeUntilDestroyed here. The item that opened the
+      // dialog is gone once the menu closes, and this component can go too
+      // while the dialog is open (e.g. its side-menu row is removed), which
+      // would unsubscribe before afterClosed() emits.
       // MatDialog cleans up its own subscription when the dialog closes.
       .afterClosed()
       .subscribe((title: string) => {
@@ -259,31 +547,22 @@ export class WorkContextMenuComponent implements OnInit {
     this._snackService.open(T.GLOBAL_SNACK.UNPLANNED_TODAY_TASKS);
   }
 
-  async openSettings(): Promise<void> {
-    try {
-      const entity = this.isForProject
-        ? await firstValueFrom(this._projectService.getByIdOnce$(this.contextId))
-        : await firstValueFrom(
-            this._tagService.getTagById$(this.contextId).pipe(first()),
-          );
+  async openAppearance(): Promise<void> {
+    await this._appearanceService.open({
+      contextId: this.contextId,
+      isProject: this.isForProject,
+    });
+  }
 
-      const { DialogWorkContextSettingsComponent } =
-        await import('../../features/work-context/dialog-work-context-settings/dialog-work-context-settings.component');
-      this._matDialog.open(DialogWorkContextSettingsComponent, {
-        restoreFocus: true,
-        backdropClass: 'cdk-overlay-transparent-backdrop',
-        data: {
-          isProject: this.isForProject,
-          entity,
-        } as WorkContextSettingsDialogData,
-      });
-    } catch (err) {
-      this._snackService.open({
-        msg: T.GLOBAL_SNACK.OPEN_SETTINGS_ERROR,
-        type: 'ERROR',
-      });
-      console.error(err);
-    }
+  async openSettings(): Promise<void> {
+    await openWorkContextSettingsWithErrorHandling(this._matDialog, this._snackService, {
+      contextId: this.contextId,
+      isProject: this.isForProject,
+      loadEntity: () =>
+        this.isForProject
+          ? firstValueFrom(this._projectService.getByIdOnce$(this.contextId))
+          : firstValueFrom(this._tagService.getTagById$(this.contextId).pipe(first())),
+    });
   }
 
   private _setShareSupport(support: ShareSupport): void {

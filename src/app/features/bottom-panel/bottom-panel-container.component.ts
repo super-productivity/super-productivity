@@ -11,16 +11,19 @@ import {
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import {
+  CSS_VAR_KEYBOARD_HEIGHT,
+  CSS_VAR_KEYBOARD_OVERLAY_OFFSET,
+  CSS_VAR_VISUAL_VIEWPORT_HEIGHT,
+} from '../../core/theme/keyboard-css-vars.const';
 import { MAT_BOTTOM_SHEET_DATA, MatBottomSheetRef } from '@angular/material/bottom-sheet';
 import { TaskDetailPanelComponent } from '../tasks/task-detail-panel/task-detail-panel.component';
 import { NotesComponent } from '../note/notes/notes.component';
 import { IssuePanelComponent } from '../issue-panel/issue-panel.component';
-import { TaskViewCustomizerPanelComponent } from '../task-view-customizer/task-view-customizer-panel/task-view-customizer-panel.component';
 import { PluginPanelContainerComponent } from '../../plugins/ui/plugin-panel-container/plugin-panel-container.component';
+import { ScheduleDayPanelComponent } from '../schedule/schedule-day-panel/schedule-day-panel.component';
 import { fadeAnimation } from '../../ui/animations/fade.ani';
 import { taskDetailPanelTaskChangeAnimation } from '../tasks/task-detail-panel/task-detail-panel.ani';
-import { MatIconModule } from '@angular/material/icon';
-import { MatButtonModule } from '@angular/material/button';
 import { TaskService } from '../tasks/task.service';
 import { Log } from '../../core/log';
 import { PanelContentService, PanelContentType } from '../panels/panel-content.service';
@@ -36,6 +39,7 @@ const PANEL_HEIGHTS = {
   MAX_HEIGHT: 0.8,
   MAX_HEIGHT_ABSOLUTE: 0.98,
   TASK_PANEL_HEIGHT: 0.6,
+  NOTES_PANEL_HEIGHT: 0.6,
   OTHER_PANEL_HEIGHT: 0.9,
   // Upward fling → expand to MAX_HEIGHT.
   VELOCITY_THRESHOLD: 0.5, // px/ms
@@ -63,13 +67,41 @@ const PANEL_HEIGHTS = {
   INITIAL_ANIMATION_BLOCK_DURATION: 300,
 } as const;
 
+export const getInitialBottomPanelHeightRatio = (
+  panelContent: PanelContentType | null,
+): number => {
+  switch (panelContent) {
+    case 'TASK':
+      return PANEL_HEIGHTS.TASK_PANEL_HEIGHT;
+    case 'NOTES':
+      return PANEL_HEIGHTS.NOTES_PANEL_HEIGHT;
+    default:
+      return PANEL_HEIGHTS.OTHER_PANEL_HEIGHT;
+  }
+};
+
+/**
+ * Tallest the panel may be dragged. Besides the relative cap, keep the top
+ * edge (and with it the drag handle) below the top safe-area inset: on iOS
+ * the WebView spans under the notch/status bar, where the handle can no
+ * longer be grabbed to pull the panel back down (#10181).
+ */
+export const getMaxBottomPanelHeight = (
+  viewportHeight: number,
+  safeAreaTop: number,
+): number =>
+  Math.min(
+    viewportHeight * PANEL_HEIGHTS.MAX_HEIGHT_ABSOLUTE,
+    viewportHeight - safeAreaTop,
+  );
+
+// Resolved inset token (see _css-variables.scss), JS-fed with px on iOS.
+const CSS_VAR_SAFE_AREA_TOP = '--safe-area-top';
+
 const KEYBOARD_DETECT_THRESHOLD = 100;
 const KEYBOARD_SAFE_HEIGHT_MIN = 200;
 const KEYBOARD_SAFE_HEIGHT_RATIO = 0.85;
 const KEYBOARD_RESIZE_DEBOUNCE_MS = 100;
-const CSS_VAR_KEYBOARD_HEIGHT = '--keyboard-height';
-const CSS_VAR_KEYBOARD_OVERLAY_OFFSET = '--keyboard-overlay-offset';
-const CSS_VAR_VISUAL_VIEWPORT_HEIGHT = '--visual-viewport-height';
 
 @Component({
   selector: 'bottom-panel-container',
@@ -78,13 +110,11 @@ const CSS_VAR_VISUAL_VIEWPORT_HEIGHT = '--visual-viewport-height';
   changeDetection: ChangeDetectionStrategy.OnPush,
   animations: [fadeAnimation, taskDetailPanelTaskChangeAnimation],
   imports: [
-    MatIconModule,
-    MatButtonModule,
     TaskDetailPanelComponent,
     NotesComponent,
     IssuePanelComponent,
-    TaskViewCustomizerPanelComponent,
     PluginPanelContainerComponent,
+    ScheduleDayPanelComponent,
   ],
   standalone: true,
 })
@@ -117,6 +147,7 @@ export class BottomPanelContainerComponent implements AfterViewInit, OnDestroy {
   private _startY = 0;
   private _startHeight = 0;
   private _currentHeight = 0;
+  private _maxHeight = 0;
   // Rolling window of recent move samples for robust velocity at release.
   // A naive low-pass filter dilutes the peak fling speed because users
   // decelerate slightly as they lift their finger.
@@ -238,6 +269,15 @@ export class BottomPanelContainerComponent implements AfterViewInit, OnDestroy {
 
       this._startHeight = container.offsetHeight;
       this._currentHeight = this._startHeight;
+      // Read once per drag: getComputedStyle per pointermove is wasted work.
+      this._maxHeight = getMaxBottomPanelHeight(
+        window.innerHeight,
+        this._parseCssPx(
+          getComputedStyle(document.documentElement).getPropertyValue(
+            CSS_VAR_SAFE_AREA_TOP,
+          ),
+        ),
+      );
       container.classList.add('dragging');
     }
     document.body.style.userSelect = 'none';
@@ -255,13 +295,11 @@ export class BottomPanelContainerComponent implements AfterViewInit, OnDestroy {
 
     const deltaY = this._startY - clientY;
     const newHeight = this._startHeight + deltaY;
-    const viewportHeight = window.innerHeight;
 
     // Allow heights all the way down to zero so the panel can be dragged
     // off the bottom — closing happens on release based on threshold/velocity.
     const minHeight = 0;
-    const maxHeight = viewportHeight * PANEL_HEIGHTS.MAX_HEIGHT_ABSOLUTE;
-    const constrainedHeight = Math.min(Math.max(newHeight, minHeight), maxHeight);
+    const constrainedHeight = Math.min(Math.max(newHeight, minHeight), this._maxHeight);
 
     container.style.height = `${constrainedHeight}px`;
     container.style.maxHeight = `${constrainedHeight}px`;
@@ -408,10 +446,7 @@ export class BottomPanelContainerComponent implements AfterViewInit, OnDestroy {
   private _setInitialHeight(): void {
     const container = this._getSheetContainer();
     if (container) {
-      const heightRatio =
-        this.panelContent() === 'TASK'
-          ? PANEL_HEIGHTS.TASK_PANEL_HEIGHT
-          : PANEL_HEIGHTS.OTHER_PANEL_HEIGHT;
+      const heightRatio = getInitialBottomPanelHeightRatio(this.panelContent());
       const initialHeight = window.innerHeight * heightRatio;
       container.style.height = `${initialHeight}px`;
       container.style.maxHeight = `${initialHeight}px`;
@@ -445,6 +480,12 @@ export class BottomPanelContainerComponent implements AfterViewInit, OnDestroy {
     if ('visualViewport' in window && window.visualViewport) {
       window.visualViewport.addEventListener('resize', this._boundOnViewportResize);
     }
+    // Also the window event: on iOS the keyboard CSS variables can settle after
+    // the last visualViewport resize (IosKeyboardService only knows whether the
+    // web view resized once `keyboardDidShow` fired, #9779) and it announces
+    // that with a synthetic window resize. Without this the sheet would keep the
+    // offset it computed mid-animation.
+    window.addEventListener('resize', this._boundOnViewportResize);
 
     this._bodyClassObserver = new MutationObserver(() => this._onViewportResize());
     this._bodyClassObserver.observe(document.body, {
@@ -454,8 +495,9 @@ export class BottomPanelContainerComponent implements AfterViewInit, OnDestroy {
   }
 
   private _removeKeyboardWatcher(): void {
-    if (typeof window !== 'undefined' && window.visualViewport) {
-      window.visualViewport.removeEventListener('resize', this._boundOnViewportResize);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('resize', this._boundOnViewportResize);
+      window.visualViewport?.removeEventListener('resize', this._boundOnViewportResize);
     }
     this._bodyClassObserver?.disconnect();
     this._bodyClassObserver = null;
@@ -484,15 +526,23 @@ export class BottomPanelContainerComponent implements AfterViewInit, OnDestroy {
 
     const windowHeight = window.innerHeight;
     const viewportHeight = window.visualViewport?.height ?? windowHeight;
-    const rootStyle = getComputedStyle(document.documentElement);
+
+    const container = this._getSheetContainer();
+    if (!container) return;
+
+    // Read the keyboard variables off the sheet itself, not <html>: the sheet is
+    // a CDK overlay, and on iOS all of them are set on the overlay container so
+    // writing them does not restyle the whole document (#9779). Inheritance
+    // makes this equivalent wherever a variable is set above.
+    const keyboardStyle = getComputedStyle(container);
     const cssVisualViewportHeight = this._parseCssPx(
-      rootStyle.getPropertyValue(CSS_VAR_VISUAL_VIEWPORT_HEIGHT),
+      keyboardStyle.getPropertyValue(CSS_VAR_VISUAL_VIEWPORT_HEIGHT),
     );
     const cssKeyboardHeight = this._parseCssPx(
-      rootStyle.getPropertyValue(CSS_VAR_KEYBOARD_HEIGHT),
+      keyboardStyle.getPropertyValue(CSS_VAR_KEYBOARD_HEIGHT),
     );
     const cssKeyboardOverlayOffset = this._parseCssPx(
-      rootStyle.getPropertyValue(CSS_VAR_KEYBOARD_OVERLAY_OFFSET),
+      keyboardStyle.getPropertyValue(CSS_VAR_KEYBOARD_OVERLAY_OFFSET),
     );
     const keyboardHeight = Math.max(windowHeight - viewportHeight, cssKeyboardHeight);
     const isIOS = document.body.classList.contains(BodyClass.isIOS);
@@ -500,9 +550,6 @@ export class BottomPanelContainerComponent implements AfterViewInit, OnDestroy {
     const isKeyboardVisible =
       document.body.classList.contains(BodyClass.isKeyboardVisible) ||
       keyboardHeight > KEYBOARD_DETECT_THRESHOLD;
-
-    const container = this._getSheetContainer();
-    if (!container) return;
 
     if (isKeyboardVisible) {
       this._captureKeyboardAdjustedStyles(container);

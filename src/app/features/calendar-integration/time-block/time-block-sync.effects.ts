@@ -1,4 +1,6 @@
 import { Injectable, inject } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
+import { PluginBridgeService } from '../../../plugins/plugin-bridge.service';
 import { Store } from '@ngrx/store';
 import { createEffect, ofType } from '@ngrx/effects';
 import { EMPTY, Observable, from } from 'rxjs';
@@ -16,28 +18,23 @@ import {
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { TaskService } from '../../tasks/task.service';
 import { Task } from '../../tasks/task.model';
+import { isCompletedTask } from '../../tasks/util/is-wont-do-task';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { PlannerActions } from '../../planner/store/planner.actions';
 import { PluginHttpService } from '../../../plugins/issue-provider/plugin-http.service';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
-import { PluginHttp } from '../../../plugins/issue-provider/plugin-issue-provider.model';
 import { selectEnabledIssueProviders } from '../../issue/store/issue-provider.selectors';
 import { IssueProviderPluginType, isPluginIssueProvider } from '../../issue/issue.model';
 import { IssueProviderActions } from '../../issue/store/issue-provider.actions';
+import { SnackParams } from '../../../core/snack/snack.model';
 import { SnackService } from '../../../core/snack/snack.service';
 import { getErrorTxt } from '../../../util/get-error-text';
 import { TimeBlockDeleteSidecarService } from './time-block-delete-sidecar.service';
-import { IssueProviderPluginDefinition } from '../../../plugins/issue-provider/plugin-issue-provider.model';
+import { createTimeBlockContext, TimeBlockContext } from './time-block-context';
 import { selectAllTasksWithDueTimeSorted } from '../../tasks/store/task.selectors';
 import { T } from '../../../t.const';
 import { Log } from '../../../core/log';
-
-interface TimeBlockContext {
-  providerId: string;
-  definition: IssueProviderPluginDefinition;
-  config: Record<string, unknown>;
-  http: PluginHttp;
-}
+import { shouldScopePluginOAuth } from '../../../plugins/oauth/plugin-oauth-token-key.util';
 
 type TimeBlockOperation = 'upsert' | 'upsertIfScheduled' | 'delete';
 
@@ -79,6 +76,8 @@ export class TimeBlockSyncEffects {
   private readonly _store = inject(Store);
   private readonly _taskService = inject(TaskService);
   private readonly _pluginRegistry = inject(PluginIssueProviderRegistryService);
+  private readonly _matDialog = inject(MatDialog);
+  private readonly _pluginBridge = inject(PluginBridgeService);
   private readonly _pluginHttpService = inject(PluginHttpService);
   private readonly _snackService = inject(SnackService);
   private readonly _deletesSidecar = inject(TimeBlockDeleteSidecarService);
@@ -352,7 +351,7 @@ export class TimeBlockSyncEffects {
           concatMap((task) =>
             task?.dueWithTime
               ? from(this._upsertEvent(ctx, task, task.dueWithTime)).pipe(
-                  catchError((err) => this._handleError(err)),
+                  catchError((err) => this._handleError(err, ctx)),
                 )
               : EMPTY,
           ),
@@ -367,7 +366,7 @@ export class TimeBlockSyncEffects {
   ): Observable<unknown> {
     const runWithCtx = (ctx: TimeBlockContext): Observable<unknown> =>
       from(ctx.definition.timeBlock!.deleteEvent(taskId, ctx.config, ctx.http)).pipe(
-        catchError((err) => this._handleError(err)),
+        catchError((err) => this._handleError(err, ctx)),
       );
 
     return queuedCtx ? runWithCtx(queuedCtx) : this._withTimeBlockContext$(runWithCtx);
@@ -405,27 +404,14 @@ export class TimeBlockSyncEffects {
     return this._store.select(selectEnabledIssueProviders).pipe(
       first(),
       concatMap((providers) => {
-        const provider = providers.find(
-          (p): p is IssueProviderPluginType =>
-            (!filterProviderId || p.id === filterProviderId) &&
-            isPluginIssueProvider(p.issueProviderKey) &&
-            !!(p as IssueProviderPluginType).pluginConfig?.['isAutoTimeBlock'],
-        );
-        if (!provider) return EMPTY;
-
-        const registered = this._pluginRegistry.getProvider(provider.issueProviderKey);
-        if (!registered?.definition.timeBlock) return EMPTY;
-
-        const http = this._pluginHttpService.createHttpHelper(
-          () => registered.definition.getHeaders(provider.pluginConfig),
-          { allowPrivateNetwork: registered.allowPrivateNetwork },
-        );
-        return fn({
-          providerId: provider.id,
-          definition: registered.definition,
-          config: { ...provider.pluginConfig },
-          http,
+        const ctx = createTimeBlockContext({
+          providers,
+          configKey: 'isAutoTimeBlock',
+          registry: this._pluginRegistry,
+          httpService: this._pluginHttpService,
+          filterProviderId,
         });
+        return ctx ? fn(ctx) : EMPTY;
       }),
     );
   }
@@ -435,27 +421,76 @@ export class TimeBlockSyncEffects {
     task: Task,
     dueWithTime: number,
   ): Promise<void> {
-    const durationMs = Math.max(task.timeEstimate - task.timeSpent, 0) || 30 * 60 * 1000;
+    // An imported task is already represented by its source calendar event.
+    // Writing a second, task-id-based time block to the same provider duplicates it.
+    if (task.issueId && task.issueProviderId === ctx.providerId) {
+      return;
+    }
+
+    const durationMs = this._calcDurationMs(task);
     await ctx.definition.timeBlock!.upsertEvent(
       task.id,
       {
         title: task.title,
         dueWithTime,
         durationMs,
-        isDone: task.isDone,
+        // A won't-do task wasn't completed, so its block gets no done marker.
+        isDone: isCompletedTask(task),
       },
       ctx.config,
       ctx.http,
     );
   }
 
-  private _handleError(err: unknown): Observable<never> {
+  /**
+   * Duration of the calendar block for a task.
+   *
+   * - Active task: the *remaining* estimated work (`timeEstimate - timeSpent`),
+   *   mirroring the in-app schedule view (planner.selectors.ts).
+   * - Done task: "remaining work" is meaningless once finished, so reflect the
+   *   *actual* time spent instead. Otherwise completing a task would shrink the
+   *   block to a leftover sliver (estimate > spent) or collapse to 0 and hit the
+   *   default (spent >= estimate) — see #7949.
+   *
+   * Falls back to a sensible non-zero default so the event is never zero-length.
+   */
+  private _calcDurationMs(task: Task): number {
+    const DEFAULT_DURATION_MS = 30 * 60 * 1000;
+    if (task.isDone) {
+      return task.timeSpent || task.timeEstimate || DEFAULT_DURATION_MS;
+    }
+    return Math.max(task.timeEstimate - task.timeSpent, 0) || DEFAULT_DURATION_MS;
+  }
+
+  private async _handleError(err: unknown, ctx?: TimeBlockContext): Promise<void> {
     Log.err('[TimeBlock] Failed to sync time block', err);
-    this._snackService.open({
+    const snack: SnackParams = {
       type: 'ERROR',
       msg: T.F.CALENDARS.S.TIME_BLOCK_ERROR,
       translateParams: { errTxt: getErrorTxt(err) },
-    });
-    return EMPTY;
+    };
+    if (
+      ctx &&
+      this._pluginRegistry
+        .getConfigFields(ctx.issueProvider.issueProviderKey)
+        .some((field) => field.type === 'oauthButton') &&
+      !(await this._pluginBridge.restoreAndCheckOAuthTokens(
+        ctx.pluginId,
+        shouldScopePluginOAuth(ctx.pluginId) ? ctx.providerId : undefined,
+      ))
+    ) {
+      snack.actionStr = T.F.CALENDARS.S.CONNECT;
+      snack.actionFn = async () => {
+        // Lazy: this effect is registered at startup, and a static import would
+        // pull the provider settings dialog and its form deps into the initial bundle.
+        const { DialogEditIssueProviderComponent } =
+          await import('../../issue/dialog-edit-issue-provider/dialog-edit-issue-provider.component');
+        this._matDialog.open(DialogEditIssueProviderComponent, {
+          restoreFocus: true,
+          data: { issueProvider: ctx.issueProvider },
+        });
+      };
+    }
+    this._snackService.open(snack);
   }
 }

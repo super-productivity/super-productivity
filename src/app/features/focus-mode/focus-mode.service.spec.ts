@@ -6,12 +6,14 @@ import {
 } from '@angular/core/testing';
 import { Store } from '@ngrx/store';
 import { of } from 'rxjs';
-import { FocusModeService } from './focus-mode.service';
+import { FocusModeService, getDisplayedSessionTime } from './focus-mode.service';
 import { GlobalConfigService } from '../config/global-config.service';
 import { FocusScreen, FocusModeMode, FocusMainUIState } from './focus-mode.model';
 import * as selectors from './store/focus-mode.selectors';
 import * as actions from './store/focus-mode.actions';
 import { selectFocusModeConfig } from '../config/store/global-config.reducer';
+import { FocusModeStrategyFactory } from './focus-mode-strategies';
+import { DEFAULT_TASK, TaskCopy } from '../tasks/task.model';
 
 describe('FocusModeService', () => {
   let service: FocusModeService;
@@ -174,6 +176,12 @@ describe('FocusModeService', () => {
       expect(service.mode()).toBe(FocusModeMode.Pomodoro);
     }));
 
+    it('should expose remaining time as displayed session time for Pomodoro', fakeAsync(() => {
+      let value: number | undefined;
+      service.displayedSessionTime$.subscribe((v) => (value = v));
+      expect(value).toBe(300000);
+    }));
+
     it('should initialize isOverlayShown signal', fakeAsync(() => {
       expect(service.isOverlayShown()).toBe(false);
     }));
@@ -332,19 +340,115 @@ describe('FocusModeService', () => {
       });
     }));
   });
+});
 
-  describe('currentScreen signal', () => {
-    beforeEach(fakeAsync(() => {
-      setupTestBed();
-      service = TestBed.inject(FocusModeService);
-    }));
+describe('FocusModeService.tryStartSessionForTask', () => {
+  const MIN = 60_000;
+  let service: FocusModeService;
+  let dispatch: jasmine.Spy;
+  let mode: FocusModeMode;
+  let timerPurpose: 'work' | 'break' | null;
+  let focusCfg: { isShowPreparation?: boolean };
+  let strategyDuration: number;
+  const task = {
+    ...DEFAULT_TASK,
+    id: 't1',
+    timeEstimate: 15 * MIN,
+    timeSpent: 0,
+  } as TaskCopy;
 
-    afterEach(fakeAsync(() => {
-      discardPeriodicTasks();
-    }));
+  beforeEach(() => {
+    mode = FocusModeMode.Countdown;
+    timerPurpose = null;
+    focusCfg = {};
+    strategyDuration = 25 * MIN;
+    const storeSpy = jasmine.createSpyObj('Store', [
+      'select',
+      'dispatch',
+      'selectSignal',
+    ]);
+    storeSpy.select.and.returnValue(of(null));
+    storeSpy.selectSignal.and.callFake((selector: unknown) => {
+      if (selector === selectors.selectMode) return () => mode;
+      if (selector === selectors.selectTimer) return () => ({ purpose: timerPurpose });
+      if (selector === selectFocusModeConfig) return () => focusCfg;
+      return () => null;
+    });
+    dispatch = storeSpy.dispatch;
+    TestBed.configureTestingModule({
+      providers: [
+        FocusModeService,
+        { provide: Store, useValue: storeSpy },
+        { provide: GlobalConfigService, useValue: { pomodoroConfig: () => null } },
+        {
+          provide: FocusModeStrategyFactory,
+          useValue: {
+            getStrategy: () => ({ initialSessionDuration: strategyDuration }),
+          },
+        },
+      ],
+    });
+    service = TestBed.inject(FocusModeService);
+  });
 
-    it('should initialize with Main screen by default', fakeAsync(() => {
-      expect(service.currentScreen()).toBe(FocusScreen.Main);
-    }));
+  it('starts a countdown capped to the remaining estimate and shows the overlay', () => {
+    expect(service.tryStartSessionForTask(task)).toBe(true);
+    expect(dispatch).toHaveBeenCalledWith(
+      actions.startFocusSession({ duration: 15 * MIN, taskId: 't1' }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(actions.showFocusOverlay());
+  });
+
+  it('keeps the configured duration for pomodoro', () => {
+    mode = FocusModeMode.Pomodoro;
+    service.tryStartSessionForTask(task);
+    expect(dispatch).toHaveBeenCalledWith(
+      actions.startFocusSession({ duration: 25 * MIN, taskId: 't1' }),
+    );
+  });
+
+  it('starts flowtime with an open-ended duration', () => {
+    mode = FocusModeMode.Flowtime;
+    strategyDuration = 0;
+    service.tryStartSessionForTask(task);
+    expect(dispatch).toHaveBeenCalledWith(
+      actions.startFocusSession({ duration: 0, taskId: 't1' }),
+    );
+  });
+
+  it('does nothing during a break', () => {
+    timerPurpose = 'break';
+    expect(service.tryStartSessionForTask(task)).toBe(false);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when a session is already active', () => {
+    timerPurpose = 'work';
+    expect(service.tryStartSessionForTask(task)).toBe(false);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when the preparation screen is enabled', () => {
+    focusCfg = { isShowPreparation: true };
+    expect(service.tryStartSessionForTask(task)).toBe(false);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+});
+
+describe('getDisplayedSessionTime', () => {
+  it('should return remaining time for a Pomodoro/Countdown work session', () => {
+    expect(getDisplayedSessionTime(1_500_000, 600_000, false)).toBe(900_000);
+  });
+
+  it('should return elapsed time during Pomodoro overtime', () => {
+    expect(getDisplayedSessionTime(1_500_000, 1_501_000, true)).toBe(1_501_000);
+  });
+
+  it('should return elapsed time for a Flowtime work session', () => {
+    expect(getDisplayedSessionTime(0, 600_000, false)).toBe(600_000);
+  });
+
+  it('should return remaining time for a fixed-length break', () => {
+    expect(getDisplayedSessionTime(300_000, 60_000, false)).toBe(240_000);
   });
 });

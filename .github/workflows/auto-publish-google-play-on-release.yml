@@ -3,17 +3,27 @@ name: Auto Publish to Google Play on Release
 on:
   release:
     types: [published]
+  # Manual trigger for Android-only releases: promote the build already on the
+  # internal track (uploaded by build-android.yml on the v* tag push) straight to
+  # production, without publishing a GitHub release that would fan out to the
+  # desktop/web channels (Docker, snap, web).
+  workflow_dispatch:
+    inputs: {}
+
+permissions:
+  contents: read
 
 jobs:
   auto-publish-google-play:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
-    # Only run for actual releases, not pre-releases
-    if: '!github.event.release.prerelease'
+    # Run on manual dispatch, or for actual (non-pre-) releases.
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.release.prerelease }}
 
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@ab7a9404c0f3da075243ca237b5fac12c98deaa5 # v2.19.3
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
           allowed-endpoints: >

@@ -1,21 +1,27 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Store } from '@ngrx/store';
+import { of } from 'rxjs';
 import { RemoteOpsProcessingService } from './remote-ops-processing.service';
+import { RowlessCatchUpService } from './rowless-catch-up.service';
 import {
   SchemaMigrationService,
-  MAX_VERSION_SKIP,
   MIN_SUPPORTED_SCHEMA_VERSION,
 } from '../persistence/schema-migration.service';
 import { SnackService } from '../../core/snack/snack.service';
 import { OperationLogStoreService } from '../persistence/operation-log-store.service';
+import { SyncProviderManager } from '../sync-providers/provider-manager.service';
 import { VectorClockService } from './vector-clock.service';
 import { OperationApplierService } from '../apply/operation-applier.service';
 import { ConflictResolutionService } from './conflict-resolution.service';
+import { SupersededOperationResolverService } from './superseded-operation-resolver.service';
 import { ValidateStateService } from '../validation/validate-state.service';
 import { SyncSessionValidationService } from './sync-session-validation.service';
 import { LockService } from './lock.service';
 import { OperationLogCompactionService } from '../persistence/operation-log-compaction.service';
 import { SyncImportFilterService } from './sync-import-filter.service';
 import { OperationWriteFlushService } from './operation-write-flush.service';
+import { OperationLogEffects } from '../capture/operation-log.effects';
 import {
   ActionType,
   EntityConflict,
@@ -31,8 +37,18 @@ import {
 import { toEntityKey } from '../util/entity-key.util';
 import { T } from '../../t.const';
 import { OpLog } from '../../core/log';
+import { SyncProviderId } from '../sync-providers/provider.const';
+import { LOCAL_ONLY_SYNC_KEYS } from '../../features/config/local-only-sync-settings.util';
+import { IncompleteRemoteOperationsError } from '../core/errors/sync-errors';
+import { HydrationStateService } from '../apply/hydration-state.service';
+import { RepairSyncContextService } from '../validation/repair-sync-context.service';
+import { LOCK_NAMES } from '../core/operation-log.const';
+import { BackupService } from '../backup/backup.service';
+import { RecoveryPointBannerService } from '../../imex/local-backup/recovery-point-banner.service';
+
 describe('RemoteOpsProcessingService', () => {
   let service: RemoteOpsProcessingService;
+  let storeSpy: jasmine.SpyObj<Store>;
   let schemaMigrationServiceSpy: jasmine.SpyObj<SchemaMigrationService>;
   let snackServiceSpy: jasmine.SpyObj<SnackService>;
   let opLogStoreSpy: jasmine.SpyObj<OperationLogStoreService>;
@@ -43,29 +59,55 @@ describe('RemoteOpsProcessingService', () => {
   let lockServiceSpy: jasmine.SpyObj<LockService>;
   let compactionServiceSpy: jasmine.SpyObj<OperationLogCompactionService>;
   let syncImportFilterServiceSpy: jasmine.SpyObj<SyncImportFilterService>;
+  let operationLogEffectsSpy: jasmine.SpyObj<OperationLogEffects>;
+  let writeFlushServiceSpy: jasmine.SpyObj<OperationWriteFlushService>;
+  let backupServiceSpy: jasmine.SpyObj<BackupService>;
+  let recoveryPointBannerSpy: jasmine.SpyObj<RecoveryPointBannerService>;
+
+  const applyAllWithReducerCommit = async (
+    ops: Operation[],
+    options?: Parameters<OperationApplierService['applyOperations']>[1],
+  ): ReturnType<OperationApplierService['applyOperations']> => {
+    await options?.onReducersCommitted?.(ops);
+    return { appliedOps: ops };
+  };
 
   beforeEach(() => {
+    storeSpy = jasmine.createSpyObj('Store', ['select', 'selectSignal']);
+    storeSpy.selectSignal.and.returnValue(signal(null));
+    storeSpy.select.and.returnValue(
+      of({
+        isEnabled: true,
+        isEncryptionEnabled: true,
+        syncProvider: SyncProviderId.WebDAV,
+        syncInterval: 300000,
+        isManualSyncOnly: true,
+      }),
+    );
     schemaMigrationServiceSpy = jasmine.createSpyObj('SchemaMigrationService', [
       'getCurrentVersion',
       'migrateOperation',
     ]);
-    snackServiceSpy = jasmine.createSpyObj('SnackService', ['open']);
+    snackServiceSpy = jasmine.createSpyObj('SnackService', [
+      'open',
+      'hasPendingPersistentAction',
+    ]);
+    snackServiceSpy.hasPendingPersistentAction.and.returnValue(false);
     opLogStoreSpy = jasmine.createSpyObj('OperationLogStoreService', [
       'getUnsynced',
       'hasOp',
       'append',
       'appendBatchSkipDuplicates',
-      'appendWithVectorClockUpdate',
+      'mergeRemoteOpClocks',
+      'markReducersCommittedAndMergeClocks',
       'markApplied',
       'markFailed',
-      'mergeRemoteOpClocks',
       'getUnsyncedByEntity',
       'getOpsAfterSeq',
       'getLatestFullStateOp',
       'getLatestFullStateOpEntry',
       'getOpById',
       'markRejected',
-      'clearFullStateOps',
       'clearFullStateOpsExcept',
       'getVectorClock',
     ]);
@@ -85,20 +127,32 @@ describe('RemoteOpsProcessingService', () => {
     );
     // By default, no full-state ops in store
     opLogStoreSpy.getLatestFullStateOp.and.returnValue(Promise.resolve(undefined));
-    // By default, mergeRemoteOpClocks succeeds
+    // By default, incoming ops are not yet in the log
+    opLogStoreSpy.hasOp.and.resolveTo(false);
+    // By default, both durable clock transitions succeed
     opLogStoreSpy.mergeRemoteOpClocks.and.resolveTo();
-    // By default, clearFullStateOps returns 0 (no ops cleared)
-    opLogStoreSpy.clearFullStateOps.and.resolveTo(0);
+    opLogStoreSpy.markReducersCommittedAndMergeClocks.and.resolveTo();
     // By default, clearFullStateOpsExcept returns 0 (no ops cleared)
     opLogStoreSpy.clearFullStateOpsExcept.and.resolveTo(0);
     vectorClockServiceSpy = jasmine.createSpyObj('VectorClockService', [
       'getEntityFrontier',
+      'getEntityFrontierWithOps',
       'getSnapshotVectorClock',
       'getSnapshotEntityKeys',
       'getCurrentVectorClock',
     ]);
+    // Delegate to the getEntityFrontier spy so the many per-test frontier
+    // stubs keep driving the flow; retained ops default to empty (no
+    // no-pending crossing detection in these tests).
+    vectorClockServiceSpy.getEntityFrontierWithOps.and.callFake(async () => ({
+      frontier: await vectorClockServiceSpy.getEntityFrontier(),
+      retainedOpsByEntity: new Map<string, Operation[]>(),
+    }));
     operationApplierServiceSpy = jasmine.createSpyObj('OperationApplierService', [
       'applyOperations',
+    ]);
+    operationLogEffectsSpy = jasmine.createSpyObj('OperationLogEffects', [
+      'processDeferredActions',
     ]);
     conflictResolutionServiceSpy = jasmine.createSpyObj('ConflictResolutionService', [
       'autoResolveConflictsLWW',
@@ -120,7 +174,7 @@ describe('RemoteOpsProcessingService', () => {
         },
       ): Promise<{
         isSupersededOrDuplicate: boolean;
-        conflict: EntityConflict | null;
+        conflicts: EntityConflict[];
       }> => {
         const entityIdsToCheck = remoteOp.entityIds?.length
           ? remoteOp.entityIds
@@ -128,6 +182,7 @@ describe('RemoteOpsProcessingService', () => {
             ? [remoteOp.entityId]
             : [];
 
+        const conflicts: EntityConflict[] = [];
         for (const entityId of entityIdsToCheck) {
           const entityKey = toEntityKey(remoteOp.entityType, entityId);
           const localOpsForEntity = ctx.localPendingOpsByEntity.get(entityKey) || [];
@@ -158,12 +213,12 @@ describe('RemoteOpsProcessingService', () => {
 
           // Skip superseded operations (local already has newer state)
           if (vcComparison === VectorClockComparison.GREATER_THAN) {
-            return { isSupersededOrDuplicate: true, conflict: null };
+            return { isSupersededOrDuplicate: true, conflicts: [] };
           }
 
           // Skip duplicate operations (already applied)
           if (vcComparison === VectorClockComparison.EQUAL) {
-            return { isSupersededOrDuplicate: true, conflict: null };
+            return { isSupersededOrDuplicate: true, conflicts: [] };
           }
 
           // No pending ops = no conflict possible
@@ -173,20 +228,16 @@ describe('RemoteOpsProcessingService', () => {
 
           // CONCURRENT = true conflict
           if (vcComparison === VectorClockComparison.CONCURRENT) {
-            return {
-              isSupersededOrDuplicate: false,
-              conflict: {
-                entityType: remoteOp.entityType,
-                entityId,
-                localOps: localOpsForEntity,
-                remoteOps: [remoteOp],
-                suggestedResolution: 'manual',
-              },
-            };
+            conflicts.push({
+              entityType: remoteOp.entityType,
+              entityId,
+              localOps: localOpsForEntity,
+              remoteOps: [remoteOp],
+            });
           }
         }
 
-        return { isSupersededOrDuplicate: false, conflict: null };
+        return { isSupersededOrDuplicate: false, conflicts };
       },
     );
     validateStateServiceSpy = jasmine.createSpyObj('ValidateStateService', [
@@ -196,9 +247,7 @@ describe('RemoteOpsProcessingService', () => {
     lockServiceSpy = jasmine.createSpyObj('LockService', ['request']);
     // Default: execute callback immediately (simulating lock acquisition)
     lockServiceSpy.request.and.callFake(
-      async (_name: string, callback: () => Promise<void>) => {
-        await callback();
-      },
+      async <T>(_name: string, callback: () => Promise<T>) => callback(),
     );
     compactionServiceSpy = jasmine.createSpyObj('OperationLogCompactionService', [
       'compact',
@@ -216,35 +265,51 @@ describe('RemoteOpsProcessingService', () => {
           isLocalUnsyncedImport: false,
         }),
     );
+    writeFlushServiceSpy = jasmine.createSpyObj('OperationWriteFlushService', [
+      'flushPendingWrites',
+      'flushThenRunExclusive',
+    ]);
+    writeFlushServiceSpy.flushPendingWrites.and.resolveTo();
+    writeFlushServiceSpy.flushThenRunExclusive.and.callFake(
+      async <T>(fn: () => Promise<T>) => {
+        await writeFlushServiceSpy.flushPendingWrites();
+        return fn();
+      },
+    );
+
+    backupServiceSpy = jasmine.createSpyObj('BackupService', [
+      'captureRecoveryPointIfMeaningful',
+    ]);
+    backupServiceSpy.captureRecoveryPointIfMeaningful.and.resolveTo(null);
+    recoveryPointBannerSpy = jasmine.createSpyObj('RecoveryPointBannerService', [
+      'showIfShrunk',
+    ]);
 
     TestBed.configureTestingModule({
       providers: [
         RemoteOpsProcessingService,
+        { provide: BackupService, useValue: backupServiceSpy },
+        { provide: RecoveryPointBannerService, useValue: recoveryPointBannerSpy },
+        { provide: Store, useValue: storeSpy },
         { provide: SchemaMigrationService, useValue: schemaMigrationServiceSpy },
         { provide: SnackService, useValue: snackServiceSpy },
         { provide: OperationLogStoreService, useValue: opLogStoreSpy },
         { provide: VectorClockService, useValue: vectorClockServiceSpy },
         { provide: OperationApplierService, useValue: operationApplierServiceSpy },
+        { provide: OperationLogEffects, useValue: operationLogEffectsSpy },
         { provide: ConflictResolutionService, useValue: conflictResolutionServiceSpy },
         { provide: ValidateStateService, useValue: validateStateServiceSpy },
         { provide: LockService, useValue: lockServiceSpy },
         { provide: OperationLogCompactionService, useValue: compactionServiceSpy },
         { provide: SyncImportFilterService, useValue: syncImportFilterServiceSpy },
+        { provide: OperationWriteFlushService, useValue: writeFlushServiceSpy },
         {
-          provide: OperationWriteFlushService,
-          useValue: jasmine.createSpyObj('OperationWriteFlushService', [
-            'flushPendingWrites',
-          ]),
+          // Narrow stub: without a fenceEpoch the #9074 assert is a no-op.
+          provide: SyncProviderManager,
+          useValue: { assertSyncEpochUnchanged: () => undefined },
         },
       ],
     });
-
-    // Default: flush resolves immediately
-    (
-      TestBed.inject(
-        OperationWriteFlushService,
-      ) as unknown as jasmine.SpyObj<OperationWriteFlushService>
-    ).flushPendingWrites.and.resolveTo();
 
     service = TestBed.inject(RemoteOpsProcessingService);
     schemaMigrationServiceSpy.getCurrentVersion.and.returnValue(1);
@@ -265,9 +330,8 @@ describe('RemoteOpsProcessingService', () => {
     // Default: no local ops to replay after SYNC_IMPORT
     opLogStoreSpy.getOpsAfterSeq.and.returnValue(Promise.resolve([]));
     // Default: successful operation application
-    operationApplierServiceSpy.applyOperations.and.returnValue(
-      Promise.resolve({ appliedOps: [] }),
-    );
+    operationApplierServiceSpy.applyOperations.and.callFake(applyAllWithReducerCommit);
+    operationLogEffectsSpy.processDeferredActions.and.resolveTo();
   });
 
   describe('processRemoteOps', () => {
@@ -309,22 +373,17 @@ describe('RemoteOpsProcessingService', () => {
       opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
       opLogStoreSpy.append.and.returnValue(Promise.resolve(1));
       opLogStoreSpy.markApplied.and.returnValue(Promise.resolve());
-      operationApplierServiceSpy.applyOperations.and.returnValue(
-        Promise.resolve({ appliedOps: [remoteOps[0]] }),
-      );
+      operationApplierServiceSpy.applyOperations.and.callFake(applyAllWithReducerCommit);
 
       // Track call order
       const callOrder: string[] = [];
-      const writeFlushService = TestBed.inject(
-        OperationWriteFlushService,
-      ) as unknown as jasmine.SpyObj<OperationWriteFlushService>;
-      writeFlushService.flushPendingWrites.and.callFake(async () => {
+      writeFlushServiceSpy.flushPendingWrites.and.callFake(async () => {
         callOrder.push('flushPendingWrites');
       });
       lockServiceSpy.request.and.callFake(
-        async (_name: string, callback: () => Promise<void>) => {
+        async <T>(_name: string, callback: () => Promise<T>) => {
           callOrder.push('lockAcquired');
-          await callback();
+          return callback();
         },
       );
       spyOn(service, 'detectConflicts').and.callFake(async () => {
@@ -346,6 +405,171 @@ describe('RemoteOpsProcessingService', () => {
         'lockAcquired',
         'detectConflicts',
       ]);
+    });
+
+    for (const rebaseKeptTimeDeltas of [false, true]) {
+      it(`should log only conflict identities and forward the rebase policy (${rebaseKeptTimeDeltas})`, async () => {
+        const localOp = {
+          id: 'local-op',
+          entityType: 'TASK',
+          entityId: 'task-1',
+          payload: { title: 'private local title' },
+        } as Operation;
+        const remoteOp = {
+          id: 'remote-op',
+          entityType: 'TASK',
+          entityId: 'task-1',
+          payload: { title: 'private remote title' },
+          schemaVersion: 1,
+        } as Operation;
+        spyOn(service, 'detectConflicts').and.resolveTo({
+          nonConflicting: [],
+          conflicts: [
+            {
+              entityType: 'TASK',
+              entityId: 'task-1',
+              localOps: [localOp],
+              remoteOps: [remoteOp],
+            },
+          ],
+        });
+        conflictResolutionServiceSpy.autoResolveConflictsLWW.and.resolveTo({
+          localWinOpsCreated: 0,
+        });
+        vectorClockServiceSpy.getEntityFrontier.and.resolveTo(new Map());
+        const warnSpy = spyOn(OpLog, 'warn');
+
+        await service.processRemoteOps([remoteOp], {
+          rebaseKeptTimeDeltas,
+          fenceEpoch: 37,
+        });
+        const resolutionOptions =
+          conflictResolutionServiceSpy.autoResolveConflictsLWW.calls.mostRecent().args[2];
+        expect(resolutionOptions?.rebaseKeptTimeDeltas).toBe(
+          rebaseKeptTimeDeltas ? true : undefined,
+        );
+        if (rebaseKeptTimeDeltas) {
+          const assertFence = spyOn(
+            TestBed.inject(SyncProviderManager),
+            'assertSyncEpochUnchanged',
+          ).and.throwError('epoch changed');
+          expect(() => resolutionOptions?.assertFence?.('kept time deltas')).toThrowError(
+            'epoch changed',
+          );
+          expect(assertFence).toHaveBeenCalledWith(37, 'kept time deltas');
+        } else {
+          expect(resolutionOptions?.assertFence).toBeUndefined();
+        }
+
+        const summary = warnSpy.calls
+          .allArgs()
+          .find(([message]) => String(message).includes('Detected 1 conflicts'))?.[1];
+        expect(summary).toEqual({
+          conflicts: [
+            {
+              entityType: 'TASK',
+              entityId: 'task-1',
+              localOpIds: ['local-op'],
+              remoteOpIds: ['remote-op'],
+            },
+          ],
+        });
+        expect(JSON.stringify(summary)).not.toContain('private');
+      });
+    }
+
+    // #10377: a pending reorder that crossed an applied remote op is reissued
+    // before it can upload stale, on every provider.
+    for (const withConflict of [false, true]) {
+      it(`reissues crossed pending reorders after the ${withConflict ? 'LWW' : 'plain'} apply`, async () => {
+        const remoteOp = {
+          id: 'remote-order',
+          entityType: 'NOTE',
+          entityId: 'note-1',
+          payload: {},
+          schemaVersion: 1,
+        } as Operation;
+        spyOn(service, 'detectConflicts').and.resolveTo({
+          nonConflicting: [remoteOp],
+          conflicts: withConflict
+            ? [
+                {
+                  entityType: 'TASK',
+                  entityId: 'task-1',
+                  localOps: [{ id: 'local-op' } as Operation],
+                  remoteOps: [{ id: 'other-remote' } as Operation],
+                },
+              ]
+            : [],
+        });
+        const callOrder: string[] = [];
+        conflictResolutionServiceSpy.autoResolveConflictsLWW.and.callFake(async () => {
+          callOrder.push('apply');
+          return { localWinOpsCreated: 1 };
+        });
+        spyOn(service, 'applyNonConflictingOps').and.callFake(async () => {
+          callOrder.push('apply');
+          return [];
+        });
+        spyOn(service, 'validateAfterSync').and.resolveTo(true);
+        const reissue = spyOn(
+          TestBed.inject(SupersededOperationResolverService),
+          'reissueCrossedPendingReorders',
+        ).and.callFake(async () => {
+          callOrder.push('reissue');
+          return { created: 2, deferredOpIds: [] };
+        });
+        vectorClockServiceSpy.getEntityFrontier.and.resolveTo(new Map());
+
+        const result = await service.processRemoteOps([remoteOp]);
+
+        expect(reissue).toHaveBeenCalledOnceWith();
+        expect(callOrder).toEqual(['apply', 'reissue']);
+        expect(result.localWinOpsCreated).toBe(withConflict ? 3 : 2);
+      });
+    }
+
+    // Disjoint-field merging must remain enabled (#9095).
+    it('should keep disjoint merge enabled on the production resolve path', async () => {
+      const localOp = {
+        id: 'local-op',
+        entityType: 'TASK',
+        entityId: 'task-1',
+        payload: { title: 'local title' },
+      } as Operation;
+      const remoteOp = {
+        id: 'remote-op',
+        entityType: 'TASK',
+        entityId: 'task-1',
+        payload: { title: 'remote title' },
+        schemaVersion: 1,
+      } as Operation;
+      spyOn(service, 'detectConflicts').and.resolveTo({
+        nonConflicting: [],
+        conflicts: [
+          {
+            entityType: 'TASK',
+            entityId: 'task-1',
+            localOps: [localOp],
+            remoteOps: [remoteOp],
+          },
+        ],
+      });
+      conflictResolutionServiceSpy.autoResolveConflictsLWW.and.resolveTo({
+        localWinOpsCreated: 0,
+      });
+      vectorClockServiceSpy.getEntityFrontier.and.resolveTo(new Map());
+
+      await service.processRemoteOps([remoteOp]);
+
+      expect(conflictResolutionServiceSpy.autoResolveConflictsLWW).toHaveBeenCalledWith(
+        jasmine.any(Array),
+        jasmine.any(Array),
+        jasmine.objectContaining({}),
+      );
+      const resolveOptions =
+        conflictResolutionServiceSpy.autoResolveConflictsLWW.calls.mostRecent().args[2];
+      expect(resolveOptions?.disableDisjointMerge).toBeFalsy();
     });
 
     it('should drop operations if migrateOperation returns null', async () => {
@@ -378,7 +602,7 @@ describe('RemoteOpsProcessingService', () => {
       );
     });
 
-    it('should skip ops that throw during migration but continue processing others', async () => {
+    it('should stop the batch at the first op that throws during migration and only process the prefix', async () => {
       const remoteOps: Operation[] = [
         { id: 'op1', schemaVersion: 1 } as Operation,
         { id: 'throws', schemaVersion: 1 } as Operation,
@@ -397,17 +621,26 @@ describe('RemoteOpsProcessingService', () => {
       vectorClockServiceSpy.getSnapshotVectorClock.and.returnValue(Promise.resolve({}));
       opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
 
-      await service.processRemoteOps(remoteOps);
+      const result = await service.processRemoteOps(remoteOps);
 
-      // op1 and op3 should be processed (appendBatchSkipDuplicates called with array of both)
+      // Only the prefix before the blocked op is processed. op3 must NOT be
+      // applied: it may depend on the blocked op, and the un-advanced cursor
+      // will re-deliver it after the migration issue is fixed.
       expect(opLogStoreSpy.appendBatchSkipDuplicates).toHaveBeenCalledWith(
-        [remoteOps[0], remoteOps[2]],
+        [remoteOps[0]],
         'remote',
         { pendingApply: true },
       );
+      expect(result.blockedByIncompatibleOp).toBe(true);
+      expect(snackServiceSpy.open).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: 'ERROR',
+          msg: T.F.SYNC.S.MIGRATION_FAILED,
+        }),
+      );
     });
 
-    it('should return early when all ops fail migration', async () => {
+    it('should block without processing anything when the first op fails migration', async () => {
       const remoteOps: Operation[] = [
         { id: 'op1', schemaVersion: 1 } as Operation,
         { id: 'op2', schemaVersion: 1 } as Operation,
@@ -424,6 +657,7 @@ describe('RemoteOpsProcessingService', () => {
         allOpsFilteredBySyncImport: false,
         filteredOpCount: 0,
         isLocalUnsyncedImport: false,
+        blockedByIncompatibleOp: true,
       });
     });
 
@@ -465,12 +699,13 @@ describe('RemoteOpsProcessingService', () => {
       );
     });
 
-    it('should show error snackbar and abort if version is too new', async () => {
-      const remoteOps: Operation[] = [
-        { id: 'op1', schemaVersion: 1 + MAX_VERSION_SKIP + 1 } as Operation,
-      ];
+    it('should block any op from a newer schema version (no forward-compat band)', async () => {
+      // Current version is 1 (set in beforeEach). Even version 2 — one ahead —
+      // must block: real migrations rename/split fields, so a future op applied
+      // verbatim corrupts state.
+      const remoteOps: Operation[] = [{ id: 'op1', schemaVersion: 2 } as Operation];
 
-      await service.processRemoteOps(remoteOps);
+      const result = await service.processRemoteOps(remoteOps);
 
       expect(snackServiceSpy.open).toHaveBeenCalledWith(
         jasmine.objectContaining({
@@ -481,6 +716,173 @@ describe('RemoteOpsProcessingService', () => {
 
       // Should not proceed to apply ops
       expect(opLogStoreSpy.getUnsynced).not.toHaveBeenCalled();
+      expect(result.blockedByIncompatibleOp).toBe(true);
+    });
+
+    for (const invalidVersion of [null, '2', 1.5, {}, Number.NaN]) {
+      it(`should block malformed schemaVersion ${String(invalidVersion)}`, async () => {
+        const remoteOp = {
+          id: 'malformed-version',
+          schemaVersion: invalidVersion,
+        } as unknown as Operation;
+
+        const result = await service.processRemoteOps([remoteOp]);
+
+        expect(result.blockedByIncompatibleOp).toBeTrue();
+        expect(schemaMigrationServiceSpy.migrateOperation).not.toHaveBeenCalled();
+        expect(opLogStoreSpy.appendBatchSkipDuplicates).not.toHaveBeenCalled();
+      });
+    }
+
+    it('should process the prefix before a too-new op but flag the block', async () => {
+      const remoteOps: Operation[] = [
+        { id: 'op1', schemaVersion: 1 } as Operation,
+        { id: 'future', schemaVersion: 2 } as Operation,
+        { id: 'op3', schemaVersion: 1 } as Operation,
+      ];
+
+      opLogStoreSpy.getUnsynced.and.returnValue(Promise.resolve([]));
+      opLogStoreSpy.getUnsyncedByEntity.and.returnValue(Promise.resolve(new Map()));
+      vectorClockServiceSpy.getEntityFrontier.and.returnValue(Promise.resolve(new Map()));
+      vectorClockServiceSpy.getSnapshotVectorClock.and.returnValue(Promise.resolve({}));
+      opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
+
+      const result = await service.processRemoteOps(remoteOps);
+
+      expect(opLogStoreSpy.appendBatchSkipDuplicates).toHaveBeenCalledWith(
+        [remoteOps[0]],
+        'remote',
+        { pendingApply: true },
+      );
+      expect(result.blockedByIncompatibleOp).toBe(true);
+    });
+
+    it('should block at an op with an unknown opType, keep the prefix, and show the update-app snack (#8764)', async () => {
+      const remoteOps: Operation[] = [
+        { id: 'op1', schemaVersion: 1, opType: OpType.Update } as Operation,
+        {
+          id: 'future-vocabulary',
+          schemaVersion: 1,
+          opType: 'FUTURE_OP' as unknown as OpType,
+        } as Operation,
+        { id: 'op3', schemaVersion: 1, opType: OpType.Update } as Operation,
+      ];
+
+      opLogStoreSpy.getUnsynced.and.returnValue(Promise.resolve([]));
+      opLogStoreSpy.getUnsyncedByEntity.and.returnValue(Promise.resolve(new Map()));
+      vectorClockServiceSpy.getEntityFrontier.and.returnValue(Promise.resolve(new Map()));
+      vectorClockServiceSpy.getSnapshotVectorClock.and.returnValue(Promise.resolve({}));
+      opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
+
+      const result = await service.processRemoteOps(remoteOps);
+
+      expect(result.blockedByIncompatibleOp).toBeTrue();
+      expect(opLogStoreSpy.appendBatchSkipDuplicates).toHaveBeenCalledWith(
+        [remoteOps[0]],
+        'remote',
+        { pendingApply: true },
+      );
+      expect(schemaMigrationServiceSpy.migrateOperation).not.toHaveBeenCalledWith(
+        remoteOps[1],
+      );
+      expect(snackServiceSpy.open).toHaveBeenCalledWith(
+        jasmine.objectContaining({
+          type: 'ERROR',
+          msg: T.F.SYNC.S.VERSION_TOO_OLD,
+          actionStr: T.PS.UPDATE_APP,
+        }),
+      );
+    });
+
+    it('should withdraw the causal repair base for the rest of a blocked run', async () => {
+      const repairSyncContext = TestBed.inject(RepairSyncContextService);
+      const remoteOps: Operation[] = [
+        { id: 'op1', schemaVersion: 1, opType: OpType.Update } as Operation,
+        {
+          id: 'future',
+          schemaVersion: 1,
+          opType: 'FUTURE_OP' as unknown as OpType,
+        } as Operation,
+      ];
+      opLogStoreSpy.getUnsynced.and.returnValue(Promise.resolve([]));
+      opLogStoreSpy.getUnsyncedByEntity.and.returnValue(Promise.resolve(new Map()));
+      vectorClockServiceSpy.getEntityFrontier.and.returnValue(Promise.resolve(new Map()));
+      vectorClockServiceSpy.getSnapshotVectorClock.and.returnValue(Promise.resolve({}));
+      opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
+
+      let baseDuringApply: number | undefined = -1;
+      operationApplierServiceSpy.applyOperations.and.callFake(async (ops, options) => {
+        baseDuringApply = repairSyncContext.baseServerSeq;
+        return applyAllWithReducerCommit(ops, options);
+      });
+
+      await repairSyncContext.runWithBaseServerSeq(12, async () => {
+        const result = await service.processRemoteOps(remoteOps);
+        expect(result.blockedByIncompatibleOp).toBeTrue();
+        expect(repairSyncContext.baseServerSeq).toBeUndefined();
+      });
+
+      expect(operationApplierServiceSpy.applyOperations).toHaveBeenCalled();
+      expect(baseDuringApply).toBeUndefined();
+      // An unblocked run keeps its base.
+      await repairSyncContext.runWithBaseServerSeq(13, async () => {
+        await service.processRemoteOps([remoteOps[0]]);
+        expect(repairSyncContext.baseServerSeq).toBe(13);
+      });
+    });
+
+    it('should block at a full-state op with an unknown syncImportReason (#8764)', async () => {
+      const remoteOps: Operation[] = [
+        {
+          id: 'future-reason',
+          schemaVersion: 1,
+          opType: OpType.SyncImport,
+          syncImportReason: 'FUTURE_REASON',
+        } as unknown as Operation,
+      ];
+
+      const result = await service.processRemoteOps(remoteOps);
+
+      expect(result.blockedByIncompatibleOp).toBeTrue();
+      expect(schemaMigrationServiceSpy.migrateOperation).not.toHaveBeenCalled();
+      expect(opLogStoreSpy.appendBatchSkipDuplicates).not.toHaveBeenCalled();
+      expect(snackServiceSpy.open).toHaveBeenCalledWith(
+        jasmine.objectContaining({ type: 'ERROR', msg: T.F.SYNC.S.VERSION_TOO_OLD }),
+      );
+    });
+
+    it('should report a committed full-state prefix before a blocked suffix', async () => {
+      const repair: Operation = {
+        id: 'repair-prefix',
+        opType: OpType.Repair,
+        actionType: ActionType.REPAIR_AUTO,
+        entityType: 'ALL',
+        payload: {},
+        clientId: 'client-1',
+        vectorClock: { client1: 1 },
+        timestamp: Date.now(),
+        schemaVersion: 1,
+      };
+      const futureOp: Operation = {
+        id: 'future-suffix',
+        opType: OpType.Update,
+        actionType: ActionType.TASK_SHARED_UPDATE,
+        entityType: 'TASK',
+        entityId: 'task-1',
+        payload: {},
+        clientId: 'client-2',
+        vectorClock: { client2: 1 },
+        timestamp: Date.now(),
+        schemaVersion: 2,
+      };
+      opLogStoreSpy.hasOp.and.resolveTo(false);
+      opLogStoreSpy.append.and.resolveTo(1);
+
+      const result = await service.processRemoteOps([repair, futureOp]);
+
+      expect(result.blockedByIncompatibleOp).toBeTrue();
+      expect(result.committedFullStateOpIds).toEqual([repair.id]);
+      expect(operationApplierServiceSpy.applyOperations).toHaveBeenCalled();
     });
 
     it('should show error snackbar and abort if version is below minimum supported', async () => {
@@ -504,69 +906,40 @@ describe('RemoteOpsProcessingService', () => {
         allOpsFilteredBySyncImport: false,
         filteredOpCount: 0,
         isLocalUnsyncedImport: false,
+        blockedByIncompatibleOp: true,
       });
     });
 
-    it('should show warning once per session when receiving ops from newer version', async () => {
-      // Current version is 1 (set in beforeEach)
-      const remoteOps: Operation[] = [
-        { id: 'op1', schemaVersion: 2 } as Operation,
-        { id: 'op2', schemaVersion: 2 } as Operation,
-      ];
+    it('should not replace a visible persistent recovery action with the version-block snack', async () => {
+      snackServiceSpy.hasPendingPersistentAction.and.returnValue(true);
 
-      // Setup for processing
-      opLogStoreSpy.getUnsynced.and.returnValue(Promise.resolve([]));
-      opLogStoreSpy.getUnsyncedByEntity.and.returnValue(Promise.resolve(new Map()));
-      vectorClockServiceSpy.getEntityFrontier.and.returnValue(Promise.resolve(new Map()));
-      vectorClockServiceSpy.getSnapshotVectorClock.and.returnValue(Promise.resolve({}));
-      opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
-      opLogStoreSpy.append.and.returnValue(Promise.resolve(1));
+      await service.processRemoteOps([{ id: 'op1', schemaVersion: 2 } as Operation]);
 
-      await service.processRemoteOps(remoteOps);
+      expect(snackServiceSpy.open).not.toHaveBeenCalled();
 
-      // Should show warning exactly once (not twice for two ops)
+      // The latch stayed unset, so a later retry (after the recovery action
+      // resolves) still warns the user.
+      snackServiceSpy.hasPendingPersistentAction.and.returnValue(false);
+      await service.processRemoteOps([{ id: 'op2', schemaVersion: 2 } as Operation]);
       expect(snackServiceSpy.open).toHaveBeenCalledTimes(1);
-      expect(snackServiceSpy.open).toHaveBeenCalledWith(
-        jasmine.objectContaining({
-          type: 'WARNING',
-          msg: T.F.SYNC.S.NEWER_VERSION_AVAILABLE,
-        }),
-      );
-
-      // Should still process the ops (appendBatchSkipDuplicates called with both ops)
-      expect(opLogStoreSpy.appendBatchSkipDuplicates).toHaveBeenCalledWith(
-        remoteOps,
-        'remote',
-        {
-          pendingApply: true,
-        },
-      );
     });
 
-    it('should not show newer version warning again in same session', async () => {
+    it('should show the version-block error only once per session', async () => {
       // Current version is 1 (set in beforeEach)
       const remoteOps1: Operation[] = [{ id: 'op1', schemaVersion: 2 } as Operation];
       const remoteOps2: Operation[] = [{ id: 'op2', schemaVersion: 2 } as Operation];
 
-      // Setup for processing
-      opLogStoreSpy.getUnsynced.and.returnValue(Promise.resolve([]));
-      opLogStoreSpy.getUnsyncedByEntity.and.returnValue(Promise.resolve(new Map()));
-      vectorClockServiceSpy.getEntityFrontier.and.returnValue(Promise.resolve(new Map()));
-      vectorClockServiceSpy.getSnapshotVectorClock.and.returnValue(Promise.resolve({}));
-      opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
-      opLogStoreSpy.append.and.returnValue(Promise.resolve(1));
-
       // First call
       await service.processRemoteOps(remoteOps1);
-      // Second call (same session)
+      // Second call (same session — periodic sync retries re-hit the block)
       await service.processRemoteOps(remoteOps2);
 
-      // Warning should only be shown once across both calls
+      // Error snack should only be shown once across both calls
       expect(snackServiceSpy.open).toHaveBeenCalledTimes(1);
       expect(snackServiceSpy.open).toHaveBeenCalledWith(
         jasmine.objectContaining({
-          type: 'WARNING',
-          msg: T.F.SYNC.S.NEWER_VERSION_AVAILABLE,
+          type: 'ERROR',
+          msg: T.F.SYNC.S.VERSION_TOO_OLD,
         }),
       );
     });
@@ -609,6 +982,7 @@ describe('RemoteOpsProcessingService', () => {
       expect(service.detectConflicts).toHaveBeenCalledWith(
         [migratedOp],
         jasmine.any(Map),
+        jasmine.any(Map),
       );
     });
 
@@ -627,9 +1001,7 @@ describe('RemoteOpsProcessingService', () => {
 
       opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
       opLogStoreSpy.append.and.returnValue(Promise.resolve(1));
-      operationApplierServiceSpy.applyOperations.and.returnValue(
-        Promise.resolve({ appliedOps: [syncImportOp] }),
-      );
+      operationApplierServiceSpy.applyOperations.and.callFake(applyAllWithReducerCommit);
 
       // Spy on detectConflicts - it should NOT be called
       spyOn(service, 'detectConflicts').and.callThrough();
@@ -637,6 +1009,396 @@ describe('RemoteOpsProcessingService', () => {
       await service.processRemoteOps([syncImportOp]);
 
       expect(service.detectConflicts).not.toHaveBeenCalled();
+    });
+
+    it('should flush and hold the operation-log lock through full-state apply and validation', async () => {
+      const syncImportOp: Operation = {
+        id: 'sync-import-exclusive',
+        opType: OpType.SyncImport,
+        actionType: '[All] Load All Data' as ActionType,
+        entityType: 'ALL',
+        payload: {},
+        clientId: 'client-1',
+        vectorClock: { client1: 1 },
+        timestamp: Date.now(),
+        schemaVersion: 1,
+      };
+      const callOrder: string[] = [];
+      lockServiceSpy.request.and.callFake(
+        async <T>(name: string, callback: () => Promise<T>) => {
+          expect(name).toBe(LOCK_NAMES.UPLOAD);
+          callOrder.push('upload:start');
+          const value = await callback();
+          callOrder.push('upload:end');
+          return value;
+        },
+      );
+      writeFlushServiceSpy.flushPendingWrites.and.callFake(async () => {
+        callOrder.push('flush');
+      });
+      writeFlushServiceSpy.flushThenRunExclusive.and.callFake(
+        async <T>(fn: () => Promise<T>) => {
+          await writeFlushServiceSpy.flushPendingWrites();
+          callOrder.push('exclusive:start');
+          const value = await fn();
+          callOrder.push('exclusive:end');
+          return value;
+        },
+      );
+      opLogStoreSpy.mergeRemoteOpClocks.and.callFake(async () => {
+        callOrder.push('premerge');
+      });
+      operationApplierServiceSpy.applyOperations.and.callFake(async (ops, options) => {
+        callOrder.push('reducers');
+        await options?.onReducersCommitted?.(ops);
+        return { appliedOps: ops };
+      });
+      operationLogEffectsSpy.processDeferredActions.and.callFake(async () => {
+        callOrder.push('deferred');
+      });
+      const validationSpy = spyOn(service, 'validateAfterSync').and.callFake(
+        async (callerHoldsOperationLogLock) => {
+          expect(callerHoldsOperationLogLock).toBeTrue();
+          callOrder.push('validation');
+          return true;
+        },
+      );
+
+      await service.processRemoteOps([syncImportOp]);
+
+      expect(writeFlushServiceSpy.flushThenRunExclusive).toHaveBeenCalledTimes(1);
+      expect(operationLogEffectsSpy.processDeferredActions).toHaveBeenCalledWith({
+        callerHoldsOperationLogLock: true,
+      });
+      expect(validationSpy).toHaveBeenCalledWith(true);
+      expect(callOrder).toEqual([
+        'upload:start',
+        'flush',
+        'exclusive:start',
+        'premerge',
+        'reducers',
+        'deferred',
+        'validation',
+        'exclusive:end',
+        'upload:end',
+      ]);
+    });
+
+    it('should keep the final full-state guard atomic with apply and drain buffered actions on abort', async () => {
+      const syncImportOp: Operation = {
+        id: 'sync-import-final-guard',
+        opType: OpType.SyncImport,
+        actionType: '[All] Load All Data' as ActionType,
+        entityType: 'ALL',
+        payload: {},
+        clientId: 'client-1',
+        vectorClock: { client1: 1 },
+        timestamp: Date.now(),
+        schemaVersion: 1,
+      };
+      const hydrationState = TestBed.inject(HydrationStateService);
+      const acquireHoldSpy = spyOn(
+        hydrationState,
+        'acquireApplyingRemoteOpsHold',
+      ).and.callThrough();
+      let wasApplyingDuringGuard = false;
+      let wasApplyingDuringDrain = true;
+      operationLogEffectsSpy.processDeferredActions.and.callFake(async () => {
+        wasApplyingDuringDrain = hydrationState.isApplyingRemoteOps();
+      });
+
+      const result = await service.processRemoteOps([syncImportOp], {
+        beforeFullStateApply: async () => {
+          wasApplyingDuringGuard = hydrationState.isApplyingRemoteOps();
+          return false;
+        },
+      });
+
+      expect(lockServiceSpy.request).toHaveBeenCalledWith(
+        LOCK_NAMES.UPLOAD,
+        jasmine.any(Function),
+      );
+      expect(writeFlushServiceSpy.flushThenRunExclusive).toHaveBeenCalledTimes(1);
+      expect(acquireHoldSpy).toHaveBeenCalledTimes(1);
+      expect(wasApplyingDuringGuard).toBeTrue();
+      expect(operationApplierServiceSpy.applyOperations).not.toHaveBeenCalled();
+      expect(
+        validateStateServiceSpy.validateAndRepairCurrentState,
+      ).not.toHaveBeenCalled();
+      expect(operationLogEffectsSpy.processDeferredActions).toHaveBeenCalledOnceWith({
+        callerHoldsOperationLogLock: true,
+      });
+      expect(wasApplyingDuringDrain).toBeFalse();
+      expect(result.fullStateApplyBlockedByLocalConflict).toBeTrue();
+    });
+
+    it('should capture a REMOTE_IMPORT recovery point before applying a full-state op', async () => {
+      const syncImportOp: Operation = {
+        id: 'sync-import-recovery-point',
+        opType: OpType.SyncImport,
+        actionType: '[All] Load All Data' as ActionType,
+        entityType: 'ALL',
+        payload: {},
+        clientId: 'client-1',
+        vectorClock: { client1: 1 },
+        timestamp: Date.now(),
+        schemaVersion: 1,
+      };
+      const order: string[] = [];
+      backupServiceSpy.captureRecoveryPointIfMeaningful.and.callFake(async () => {
+        order.push('capture');
+        return { backupId: 'b1', savedAt: 1, reason: 'REMOTE_IMPORT', taskCount: 9 };
+      });
+      operationApplierServiceSpy.applyOperations.and.callFake(async (ops, options) => {
+        order.push('apply');
+        return applyAllWithReducerCommit(ops, options);
+      });
+
+      await service.processRemoteOps([syncImportOp]);
+
+      expect(backupServiceSpy.captureRecoveryPointIfMeaningful).toHaveBeenCalledOnceWith(
+        'REMOTE_IMPORT',
+      );
+      expect(order).toEqual(['capture', 'apply']);
+    });
+
+    it('should not capture a recovery point for a full-state op already in the log', async () => {
+      const duplicateImport: Operation = {
+        id: 'sync-import-duplicate',
+        opType: OpType.SyncImport,
+        actionType: '[All] Load All Data' as ActionType,
+        entityType: 'ALL',
+        payload: {},
+        clientId: 'client-1',
+        vectorClock: { client1: 1 },
+        timestamp: Date.now(),
+        schemaVersion: 1,
+      };
+      opLogStoreSpy.hasOp.and.resolveTo(true);
+      opLogStoreSpy.appendBatchSkipDuplicates.and.resolveTo({
+        seqs: [],
+        writtenOps: [],
+        skippedCount: 1,
+      });
+
+      await service.processRemoteOps([duplicateImport]);
+
+      expect(backupServiceSpy.captureRecoveryPointIfMeaningful).not.toHaveBeenCalled();
+      expect(operationApplierServiceSpy.applyOperations).not.toHaveBeenCalled();
+    });
+
+    it('should hand the before/after task counts to the shrink banner after a full-state apply', async () => {
+      const syncImportOp: Operation = {
+        id: 'sync-import-shrink',
+        opType: OpType.SyncImport,
+        actionType: '[All] Load All Data' as ActionType,
+        entityType: 'ALL',
+        payload: { task: { ids: ['t1'], entities: {} } },
+        clientId: 'client-1',
+        vectorClock: { client1: 1 },
+        timestamp: Date.now(),
+        schemaVersion: 1,
+      };
+      backupServiceSpy.captureRecoveryPointIfMeaningful.and.resolveTo({
+        backupId: 'b1',
+        savedAt: 1,
+        reason: 'REMOTE_IMPORT',
+        taskCount: 9,
+      });
+
+      await service.processRemoteOps([syncImportOp]);
+
+      expect(recoveryPointBannerSpy.showIfShrunk).toHaveBeenCalledOnceWith(9, 1);
+    });
+
+    it('should unwrap a REPAIR payload before counting tasks for the shrink banner', async () => {
+      const repairOp: Operation = {
+        id: 'repair-wrapped',
+        opType: OpType.Repair,
+        actionType: '[All] Load All Data' as ActionType,
+        entityType: 'ALL',
+        payload: {
+          appDataComplete: { task: { ids: ['t1', 't2', 't3'], entities: {} } },
+          repairSummary: {},
+        },
+        clientId: 'client-1',
+        vectorClock: { client1: 1 },
+        timestamp: Date.now(),
+        schemaVersion: 1,
+      };
+      backupServiceSpy.captureRecoveryPointIfMeaningful.and.resolveTo({
+        backupId: 'b1',
+        savedAt: 1,
+        reason: 'REMOTE_IMPORT',
+        taskCount: 3,
+      });
+
+      await service.processRemoteOps([repairOp]);
+
+      expect(recoveryPointBannerSpy.showIfShrunk).toHaveBeenCalledOnceWith(3, 3);
+    });
+
+    it('should skip the capture when the caller already holds a recovery point', async () => {
+      const syncImportOp: Operation = {
+        id: 'sync-import-rebuild',
+        opType: OpType.SyncImport,
+        actionType: '[All] Load All Data' as ActionType,
+        entityType: 'ALL',
+        payload: { task: { ids: ['t1'], entities: {} } },
+        clientId: 'client-1',
+        vectorClock: { client1: 1 },
+        timestamp: Date.now(),
+        schemaVersion: 1,
+      };
+
+      await service.processRemoteOps([syncImportOp], {
+        skipConflictDetection: true,
+        skipRecoveryPoint: true,
+      });
+
+      expect(backupServiceSpy.captureRecoveryPointIfMeaningful).not.toHaveBeenCalled();
+      expect(recoveryPointBannerSpy.showIfShrunk).not.toHaveBeenCalled();
+    });
+
+    it('should not consult the shrink banner when nothing was captured', async () => {
+      const syncImportOp: Operation = {
+        id: 'sync-import-fresh-device',
+        opType: OpType.SyncImport,
+        actionType: '[All] Load All Data' as ActionType,
+        entityType: 'ALL',
+        payload: {},
+        clientId: 'client-1',
+        vectorClock: { client1: 1 },
+        timestamp: Date.now(),
+        schemaVersion: 1,
+      };
+
+      await service.processRemoteOps([syncImportOp]);
+
+      expect(recoveryPointBannerSpy.showIfShrunk).not.toHaveBeenCalled();
+    });
+
+    it('should abort the full-state apply when the recovery point cannot be captured', async () => {
+      const syncImportOp: Operation = {
+        id: 'sync-import-capture-failed',
+        opType: OpType.SyncImport,
+        actionType: '[All] Load All Data' as ActionType,
+        entityType: 'ALL',
+        payload: {},
+        clientId: 'client-1',
+        vectorClock: { client1: 1 },
+        timestamp: Date.now(),
+        schemaVersion: 1,
+      };
+      backupServiceSpy.captureRecoveryPointIfMeaningful.and.rejectWith(
+        new Error('IDB quota exceeded'),
+      );
+
+      await expectAsync(service.processRemoteOps([syncImportOp])).toBeRejected();
+
+      expect(operationApplierServiceSpy.applyOperations).not.toHaveBeenCalled();
+      expect(
+        validateStateServiceSpy.validateAndRepairCurrentState,
+      ).not.toHaveBeenCalled();
+      // the deferred-action drain still runs so buffered local actions are not lost
+      expect(operationLogEffectsSpy.processDeferredActions).toHaveBeenCalledOnceWith({
+        callerHoldsOperationLogLock: true,
+      });
+    });
+
+    it('should not capture a recovery point for non-full-state remote ops', async () => {
+      await service.processRemoteOps(
+        [
+          {
+            id: 'plain-op',
+            opType: OpType.Update,
+            actionType: '[Task] Update' as ActionType,
+            entityType: 'TASK',
+            entityId: 't1',
+            payload: {},
+            clientId: 'client-1',
+            vectorClock: { client1: 1 },
+            timestamp: Date.now(),
+            schemaVersion: 1,
+          } as Operation,
+        ],
+        { skipConflictDetection: true },
+      );
+
+      expect(backupServiceSpy.captureRecoveryPointIfMeaningful).not.toHaveBeenCalled();
+    });
+
+    describe('rowless catch-up', () => {
+      const importOp: Operation = {
+        id: 'sync-import-catch-up',
+        opType: OpType.SyncImport,
+        actionType: '[All] Load All Data' as ActionType,
+        entityType: 'ALL',
+        payload: {},
+        clientId: 'client-1',
+        vectorClock: { client1: 1 },
+        timestamp: Date.now(),
+        schemaVersion: 1,
+      };
+      const isAllowedOnLastApply = (spy: jasmine.Spy): unknown =>
+        spy.calls.mostRecent().args[2];
+
+      it('is allowed for an ordinary download', async () => {
+        const applySpy = spyOn(
+          TestBed.inject(RowlessCatchUpService),
+          'apply',
+        ).and.callThrough();
+
+        await service.processRemoteOps([importOp]);
+
+        expect(isAllowedOnLastApply(applySpy)).toBe(true);
+      });
+
+      it('is not allowed for the rebuild from server data, which recovers via rows', async () => {
+        const applySpy = spyOn(
+          TestBed.inject(RowlessCatchUpService),
+          'apply',
+        ).and.callThrough();
+
+        await service.processRemoteOps([importOp], {
+          skipConflictDetection: true,
+          skipRecoveryPoint: true,
+        });
+
+        expect(isAllowedOnLastApply(applySpy)).toBe(false);
+      });
+    });
+
+    it('should propagate an already-held operation-log lock through full-state apply and validation', async () => {
+      const syncImportOp: Operation = {
+        id: 'sync-import-under-lock',
+        opType: OpType.SyncImport,
+        actionType: '[All] Load All Data' as ActionType,
+        entityType: 'ALL',
+        payload: {},
+        clientId: 'client-1',
+        vectorClock: { client1: 1 },
+        timestamp: Date.now(),
+        schemaVersion: 1,
+      };
+      const applySpy = spyOn(service, 'applyNonConflictingOps').and.callThrough();
+      const validationSpy = spyOn(service, 'validateAfterSync').and.resolveTo(true);
+
+      await service.processRemoteOps([syncImportOp], {
+        callerHoldsOperationLogLock: true,
+      });
+
+      expect(applySpy).toHaveBeenCalledWith([syncImportOp], true, {
+        skipDeferredActionDrain: true,
+        isRowlessCatchUpAllowed: true,
+      });
+      expect(validationSpy).toHaveBeenCalledWith(true);
+      expect(operationLogEffectsSpy.processDeferredActions).toHaveBeenCalledWith({
+        callerHoldsOperationLogLock: true,
+      });
+      expect(writeFlushServiceSpy.flushThenRunExclusive).not.toHaveBeenCalled();
+      expect(writeFlushServiceSpy.flushPendingWrites).not.toHaveBeenCalled();
+      expect(lockServiceSpy.request).not.toHaveBeenCalled();
     });
 
     it('should log incoming full-state op shape and prior receiver state for diagnostics', async () => {
@@ -662,9 +1424,7 @@ describe('RemoteOpsProcessingService', () => {
       opLogStoreSpy.getUnsynced.and.resolveTo([
         { seq: 99, op: { opType: OpType.Update } as any, appliedAt: 0, source: 'local' },
       ]);
-      operationApplierServiceSpy.applyOperations.and.returnValue(
-        Promise.resolve({ appliedOps: [syncImportOp] }),
-      );
+      operationApplierServiceSpy.applyOperations.and.callFake(applyAllWithReducerCommit);
       const opLogSpy = spyOn(OpLog, 'log').and.callThrough();
 
       await service.processRemoteOps([syncImportOp]);
@@ -696,6 +1456,115 @@ describe('RemoteOpsProcessingService', () => {
       );
     });
 
+    it('should persist current local sync settings into incoming SYNC_IMPORT ops for replay', async () => {
+      const syncImportOp: Operation = {
+        id: 'sync-import-localized',
+        opType: OpType.SyncImport,
+        actionType: '[All] Load All Data' as ActionType,
+        entityType: 'ALL',
+        payload: {
+          task: {},
+          project: {},
+          globalConfig: {
+            sync: {
+              isEnabled: false,
+              isEncryptionEnabled: false,
+              syncProvider: null,
+              syncInterval: 600000,
+              isManualSyncOnly: false,
+              isCompressionEnabled: true,
+            },
+          },
+        },
+        clientId: 'client-1',
+        vectorClock: { client1: 1 },
+        timestamp: Date.now(),
+        schemaVersion: 1,
+      };
+      let appliedOps: Operation[] = [];
+
+      opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
+      operationApplierServiceSpy.applyOperations.and.callFake(async (ops, options) => {
+        appliedOps = ops;
+        await options?.onReducersCommitted?.(ops);
+        return { appliedOps: ops };
+      });
+
+      await service.processRemoteOps([syncImportOp]);
+
+      const writtenOp =
+        opLogStoreSpy.appendBatchSkipDuplicates.calls.mostRecent().args[0][0];
+      const writtenPayload = writtenOp.payload as Record<string, unknown>;
+      const writtenGlobalConfig = writtenPayload['globalConfig'] as Record<
+        string,
+        unknown
+      >;
+      const writtenSync = writtenGlobalConfig['sync'] as Record<string, unknown>;
+
+      expect(writtenSync['isEnabled']).toBe(true);
+      expect(writtenSync['isEncryptionEnabled']).toBe(true);
+      expect(writtenSync['syncProvider']).toBe(SyncProviderId.WebDAV);
+      expect(writtenSync['syncInterval']).toBe(300000);
+      expect(writtenSync['isManualSyncOnly']).toBe(true);
+      expect(writtenSync['isCompressionEnabled']).toBe(true);
+      expect(appliedOps[0]).toBe(writtenOp);
+    });
+
+    // Round-trip pin (issue #8233): iterates LOCAL_ONLY_SYNC_KEYS so adding a
+    // new local-only key in the util grows coverage here automatically.
+    it('preserves every LOCAL_ONLY_SYNC_KEYS value on incoming full-state ops (round-trip)', async () => {
+      const localSync = {
+        isEnabled: true,
+        isEncryptionEnabled: true,
+        syncProvider: SyncProviderId.WebDAV,
+        syncInterval: 300000,
+        isManualSyncOnly: true,
+      };
+      storeSpy.select.and.returnValue(of(localSync));
+
+      const syncImportOp: Operation = {
+        id: 'sync-import-roundtrip',
+        opType: OpType.SyncImport,
+        actionType: '[All] Load All Data' as ActionType,
+        entityType: 'ALL',
+        payload: {
+          globalConfig: {
+            sync: {
+              isEnabled: false,
+              isEncryptionEnabled: false,
+              syncProvider: SyncProviderId.Dropbox,
+              syncInterval: 60000,
+              isManualSyncOnly: false,
+            },
+          },
+        },
+        clientId: 'client-1',
+        vectorClock: { client1: 1 },
+        timestamp: Date.now(),
+        schemaVersion: 1,
+      };
+
+      opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
+      operationApplierServiceSpy.applyOperations.and.callFake(applyAllWithReducerCommit);
+
+      await service.processRemoteOps([syncImportOp]);
+
+      const writtenOp =
+        opLogStoreSpy.appendBatchSkipDuplicates.calls.mostRecent().args[0][0];
+      const writtenSync = (
+        (writtenOp.payload as Record<string, unknown>)['globalConfig'] as Record<
+          string,
+          unknown
+        >
+      )['sync'] as Record<string, unknown>;
+
+      for (const key of LOCAL_ONLY_SYNC_KEYS) {
+        expect(writtenSync[key])
+          .withContext(`replay payload sync.${key} must match local`)
+          .toBe(localSync[key]);
+      }
+    });
+
     it('should skip conflict detection when BACKUP_IMPORT is in remote ops', async () => {
       const backupImportOp: Operation = {
         id: 'backup-import-1',
@@ -711,9 +1580,7 @@ describe('RemoteOpsProcessingService', () => {
 
       opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
       opLogStoreSpy.append.and.returnValue(Promise.resolve(1));
-      operationApplierServiceSpy.applyOperations.and.returnValue(
-        Promise.resolve({ appliedOps: [backupImportOp] }),
-      );
+      operationApplierServiceSpy.applyOperations.and.callFake(applyAllWithReducerCommit);
 
       // Spy on detectConflicts - it should NOT be called
       spyOn(service, 'detectConflicts').and.callThrough();
@@ -748,9 +1615,7 @@ describe('RemoteOpsProcessingService', () => {
       opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
       opLogStoreSpy.append.and.returnValue(Promise.resolve(1));
       opLogStoreSpy.clearFullStateOpsExcept.and.returnValue(Promise.resolve(2)); // Had 2 old ops
-      operationApplierServiceSpy.applyOperations.and.returnValue(
-        Promise.resolve({ appliedOps: [syncImportOp] }),
-      );
+      operationApplierServiceSpy.applyOperations.and.callFake(applyAllWithReducerCommit);
 
       await service.processRemoteOps([syncImportOp]);
 
@@ -781,9 +1646,7 @@ describe('RemoteOpsProcessingService', () => {
       vectorClockServiceSpy.getSnapshotVectorClock.and.returnValue(Promise.resolve({}));
       opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
       opLogStoreSpy.append.and.returnValue(Promise.resolve(1));
-      operationApplierServiceSpy.applyOperations.and.returnValue(
-        Promise.resolve({ appliedOps: [regularOp] }),
-      );
+      operationApplierServiceSpy.applyOperations.and.callFake(applyAllWithReducerCommit);
 
       await service.processRemoteOps([regularOp]);
 
@@ -972,8 +1835,8 @@ describe('RemoteOpsProcessingService', () => {
         vectorClockServiceSpy.getSnapshotVectorClock.and.returnValue(Promise.resolve({}));
         opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
         opLogStoreSpy.append.and.returnValue(Promise.resolve(1));
-        operationApplierServiceSpy.applyOperations.and.returnValue(
-          Promise.resolve({ appliedOps: [validOp] }),
+        operationApplierServiceSpy.applyOperations.and.callFake(
+          applyAllWithReducerCommit,
         );
 
         const remoteOps = [
@@ -1008,8 +1871,8 @@ describe('RemoteOpsProcessingService', () => {
         vectorClockServiceSpy.getSnapshotVectorClock.and.returnValue(Promise.resolve({}));
         opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
         opLogStoreSpy.append.and.returnValue(Promise.resolve(1));
-        operationApplierServiceSpy.applyOperations.and.returnValue(
-          Promise.resolve({ appliedOps: [] }),
+        operationApplierServiceSpy.applyOperations.and.callFake(
+          applyAllWithReducerCommit,
         );
 
         const result = await service.processRemoteOps([createFullOp({ id: 'op-1' })]);
@@ -1118,7 +1981,7 @@ describe('RemoteOpsProcessingService', () => {
         }),
       ];
 
-      const result = await service.detectConflicts(remoteTaskOps, new Map());
+      const result = await service.detectConflicts(remoteTaskOps, new Map(), new Map());
 
       // TASK op should be non-conflicting (not a conflict!)
       expect(result.nonConflicting.length).toBe(1);
@@ -1155,12 +2018,46 @@ describe('RemoteOpsProcessingService', () => {
         }),
       ];
 
-      const result = await service.detectConflicts(remoteOps, new Map());
+      const result = await service.detectConflicts(remoteOps, new Map(), new Map());
 
       // Should be detected as conflict (concurrent modifications to same entity)
       expect(result.conflicts.length).toBe(1);
       expect(result.conflicts[0].entityId).toBe('task-1');
       expect(result.nonConflicting.length).toBe(0);
+    });
+
+    it('should retain every per-entity conflict reported for one remote op (#8956)', async () => {
+      const remoteOp = createOp({
+        id: 'remote-multi',
+        entityId: 'task-1',
+        entityIds: ['task-1', 'task-2'],
+      });
+      const conflicts: EntityConflict[] = [
+        {
+          entityType: 'TASK',
+          entityId: 'task-1',
+          localOps: [createOp({ id: 'local-1', entityId: 'task-1' })],
+          remoteOps: [remoteOp],
+        },
+        {
+          entityType: 'TASK',
+          entityId: 'task-2',
+          localOps: [createOp({ id: 'local-2', entityId: 'task-2' })],
+          remoteOps: [remoteOp],
+        },
+      ];
+      conflictResolutionServiceSpy.checkOpForConflicts.and.resolveTo({
+        isSupersededOrDuplicate: false,
+        conflicts,
+      });
+
+      const result = await service.detectConflicts([remoteOp], new Map(), new Map());
+
+      expect(result.conflicts.map((conflict) => conflict.entityId)).toEqual([
+        'task-1',
+        'task-2',
+      ]);
+      expect(result.nonConflicting).toEqual([]);
     });
 
     it('should skip superseded remote ops (local is newer)', async () => {
@@ -1184,7 +2081,7 @@ describe('RemoteOpsProcessingService', () => {
         }),
       ];
 
-      const result = await service.detectConflicts(remoteOps, new Map());
+      const result = await service.detectConflicts(remoteOps, new Map(), new Map());
 
       // Should be skipped (superseded)
       expect(result.nonConflicting.length).toBe(0);
@@ -1207,23 +2104,73 @@ describe('RemoteOpsProcessingService', () => {
       ...partial,
     });
 
-    it('should merge remote ops clocks after applying', async () => {
+    it('should durably merge clocks before apply and checkpoint them with reducer status', async () => {
       const remoteOps: Operation[] = [
         createFullOp({ id: 'remote-1', vectorClock: { remoteClient: 1 } }),
       ];
 
       opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
       opLogStoreSpy.append.and.returnValue(Promise.resolve(1));
-      operationApplierServiceSpy.applyOperations.and.returnValue(
-        Promise.resolve({ appliedOps: remoteOps }),
-      );
+      operationApplierServiceSpy.applyOperations.and.callFake(async (ops, options) => {
+        await options?.onReducersCommitted?.(ops);
+        return { appliedOps: remoteOps };
+      });
 
       await service.applyNonConflictingOps(remoteOps);
 
       expect(opLogStoreSpy.mergeRemoteOpClocks).toHaveBeenCalledWith(remoteOps);
+      expect(opLogStoreSpy.markReducersCommittedAndMergeClocks).toHaveBeenCalledWith(
+        [1],
+        remoteOps,
+      );
     });
 
-    it('should NOT call mergeRemoteOpClocks when no ops are applied', async () => {
+    it('should flush deferred actions after remote clocks are merged while reusing caller lock', async () => {
+      const remoteOps: Operation[] = [
+        createFullOp({ id: 'remote-1', vectorClock: { remoteClient: 1 } }),
+      ];
+      const callOrder: string[] = [];
+
+      operationApplierServiceSpy.applyOperations.and.callFake(async (ops, options) => {
+        callOrder.push('applyOperations');
+        await options?.onReducersCommitted?.(ops);
+        return { appliedOps: remoteOps };
+      });
+      opLogStoreSpy.mergeRemoteOpClocks.and.callFake(async () => {
+        callOrder.push('mergeRemoteOpClocks');
+      });
+      opLogStoreSpy.markReducersCommittedAndMergeClocks.and.callFake(async () => {
+        callOrder.push('checkpointReducersAndClocks');
+      });
+      opLogStoreSpy.markApplied.and.callFake(async () => {
+        callOrder.push('markApplied');
+      });
+      operationLogEffectsSpy.processDeferredActions.and.callFake(async () => {
+        callOrder.push('processDeferredActions');
+      });
+
+      await service.applyNonConflictingOps(remoteOps, true);
+
+      expect(operationApplierServiceSpy.applyOperations).toHaveBeenCalledWith(
+        remoteOps,
+        jasmine.objectContaining({
+          skipDeferredLocalActions: true,
+          onReducersCommitted: jasmine.any(Function),
+        }),
+      );
+      expect(operationLogEffectsSpy.processDeferredActions).toHaveBeenCalledWith({
+        callerHoldsOperationLogLock: true,
+      });
+      expect(callOrder).toEqual([
+        'mergeRemoteOpClocks',
+        'applyOperations',
+        'checkpointReducersAndClocks',
+        'markApplied',
+        'processDeferredActions',
+      ]);
+    });
+
+    it('should NOT checkpoint reducers or clocks when no ops are applied', async () => {
       const remoteOps: Operation[] = [
         createFullOp({ id: 'remote-1', vectorClock: { remoteClient: 1 } }),
       ];
@@ -1236,9 +2183,10 @@ describe('RemoteOpsProcessingService', () => {
       await service.applyNonConflictingOps(remoteOps);
 
       expect(opLogStoreSpy.mergeRemoteOpClocks).not.toHaveBeenCalled();
+      expect(opLogStoreSpy.markReducersCommittedAndMergeClocks).not.toHaveBeenCalled();
     });
 
-    it('should mark failed ops and run validation on partial failure', async () => {
+    it('should charge only the attempted archive failure and run validation', async () => {
       const remoteOps: Operation[] = [
         createFullOp({ id: 'op-1' }),
         createFullOp({ id: 'op-2' }),
@@ -1248,21 +2196,172 @@ describe('RemoteOpsProcessingService', () => {
       opLogStoreSpy.append.and.returnValue(Promise.resolve(1));
       opLogStoreSpy.markApplied.and.returnValue(Promise.resolve());
       opLogStoreSpy.markFailed.and.returnValue(Promise.resolve());
-      operationApplierServiceSpy.applyOperations.and.returnValue(
-        Promise.resolve({
+      operationApplierServiceSpy.applyOperations.and.callFake(async (ops, options) => {
+        await options?.onReducersCommitted?.(ops);
+        return {
           appliedOps: [remoteOps[0]],
           failedOp: { op: remoteOps[1], error: new Error('Test error') },
-        }),
-      );
+        };
+      });
 
       await expectAsync(service.applyNonConflictingOps(remoteOps)).toBeRejected();
 
-      // Should mark op-2 and op-3 as failed
-      expect(opLogStoreSpy.markFailed).toHaveBeenCalledWith(['op-2', 'op-3']);
+      expect(opLogStoreSpy.markReducersCommittedAndMergeClocks).toHaveBeenCalledWith(
+        [1, 2, 3],
+        remoteOps,
+      );
+      expect(opLogStoreSpy.markFailed).toHaveBeenCalledWith(['op-2']);
       // Should run validation after partial failure
       expect(validateStateServiceSpy.validateAndRepairCurrentState).toHaveBeenCalledWith(
         'partial-apply-failure',
         { callerHoldsLock: false },
+      );
+    });
+
+    it('should withdraw the causal repair base before validating a partial apply failure', async () => {
+      // A REPAIR minted after a partial apply failure must NOT claim the whole
+      // downloaded cursor: its snapshot only covers the ops that actually
+      // applied. A falsely causal REPAIR makes receivers drop their concurrent
+      // prefix ops outright (`SyncImportFilterService`, `isPrefixOp` +
+      // `repairBaseServerSeq !== undefined`) instead of replaying them after the
+      // repair boundary, deleting work that was never in the snapshot.
+      const repairSyncContext = TestBed.inject(RepairSyncContextService);
+      const remoteOps: Operation[] = [
+        createFullOp({ id: 'op-1' }),
+        createFullOp({ id: 'op-2' }),
+        createFullOp({ id: 'op-3' }),
+      ];
+
+      opLogStoreSpy.append.and.returnValue(Promise.resolve(1));
+      opLogStoreSpy.markApplied.and.returnValue(Promise.resolve());
+      opLogStoreSpy.markFailed.and.returnValue(Promise.resolve());
+      operationApplierServiceSpy.applyOperations.and.callFake(async (ops, options) => {
+        await options?.onReducersCommitted?.(ops);
+        return {
+          appliedOps: [remoteOps[0]],
+          failedOp: { op: remoteOps[1], error: new Error('Test error') },
+        };
+      });
+
+      let baseDuringValidation: number | undefined = -1;
+      validateStateServiceSpy.validateAndRepairCurrentState.and.callFake(async () => {
+        baseDuringValidation = repairSyncContext.baseServerSeq;
+        return true;
+      });
+
+      await repairSyncContext.runWithBaseServerSeq(150, async () => {
+        await expectAsync(service.applyNonConflictingOps(remoteOps)).toBeRejected();
+      });
+
+      expect(validateStateServiceSpy.validateAndRepairCurrentState).toHaveBeenCalled();
+      expect(baseDuringValidation).toBeUndefined();
+    });
+
+    it('should preserve the incomplete-remote error when the deferred drain also fails', async () => {
+      const remoteOps: Operation[] = [
+        createFullOp({ id: 'op-1' }),
+        createFullOp({ id: 'op-2' }),
+      ];
+      operationApplierServiceSpy.applyOperations.and.callFake(async (ops, options) => {
+        await options?.onReducersCommitted?.(ops);
+        return {
+          appliedOps: [remoteOps[0]],
+          failedOp: { op: remoteOps[1], error: new Error('archive failed') },
+        };
+      });
+      operationLogEffectsSpy.processDeferredActions.and.rejectWith(
+        new Error('deferred drain failed'),
+      );
+
+      let thrown: unknown;
+      try {
+        await service.applyNonConflictingOps(remoteOps);
+      } catch (error) {
+        thrown = error;
+      }
+
+      expect(thrown).toBeInstanceOf(IncompleteRemoteOperationsError);
+      expect((thrown as Error).message).toBe('archive failed');
+    });
+
+    it('should not start apply or drain deferred actions when the pre-apply clock merge fails', async () => {
+      const remoteOps: Operation[] = [createFullOp({ id: 'remote-1' })];
+      const clockError = new Error('clock merge failed');
+      opLogStoreSpy.mergeRemoteOpClocks.and.rejectWith(clockError);
+
+      await expectAsync(service.applyNonConflictingOps(remoteOps, true)).toBeRejectedWith(
+        clockError,
+      );
+
+      expect(operationApplierServiceSpy.applyOperations).not.toHaveBeenCalled();
+      expect(opLogStoreSpy.markReducersCommittedAndMergeClocks).not.toHaveBeenCalled();
+      expect(operationLogEffectsSpy.processDeferredActions).not.toHaveBeenCalled();
+    });
+
+    it('should drain deferred actions when the reducer+clock checkpoint fails after the clock merge', async () => {
+      const remoteOps: Operation[] = [createFullOp({ id: 'remote-1' })];
+      const checkpointError = new Error('checkpoint failed');
+      operationApplierServiceSpy.applyOperations.and.callFake(async (ops, options) => {
+        await options?.onReducersCommitted?.(ops);
+        return { appliedOps: ops };
+      });
+      opLogStoreSpy.markReducersCommittedAndMergeClocks.and.rejectWith(checkpointError);
+
+      await expectAsync(service.applyNonConflictingOps(remoteOps, true)).toBeRejectedWith(
+        checkpointError,
+      );
+
+      expect(operationLogEffectsSpy.processDeferredActions).toHaveBeenCalledWith({
+        callerHoldsOperationLogLock: true,
+      });
+    });
+
+    it('should drain deferred actions when reducer dispatch fails after the clock merge', async () => {
+      const remoteOps: Operation[] = [createFullOp({ id: 'remote-1' })];
+      const dispatchError = new Error('dispatcher failed');
+      operationApplierServiceSpy.applyOperations.and.rejectWith(dispatchError);
+
+      await expectAsync(service.applyNonConflictingOps(remoteOps, true)).toBeRejectedWith(
+        dispatchError,
+      );
+
+      expect(operationLogEffectsSpy.processDeferredActions).toHaveBeenCalledWith({
+        callerHoldsOperationLogLock: true,
+      });
+    });
+
+    it('should drain deferred actions when bookkeeping fails after the reducer+clock checkpoint', async () => {
+      const remoteOps: Operation[] = [createFullOp({ id: 'remote-1' })];
+      const markAppliedError = new Error('mark applied failed');
+      operationApplierServiceSpy.applyOperations.and.callFake(async (ops, options) => {
+        await options?.onReducersCommitted?.(ops);
+        return { appliedOps: ops };
+      });
+      opLogStoreSpy.markApplied.and.rejectWith(markAppliedError);
+
+      await expectAsync(service.applyNonConflictingOps(remoteOps, true)).toBeRejectedWith(
+        markAppliedError,
+      );
+
+      expect(operationLogEffectsSpy.processDeferredActions).toHaveBeenCalledWith({
+        callerHoldsOperationLogLock: true,
+      });
+    });
+
+    it('should preserve a bookkeeping error when the deferred drain also fails', async () => {
+      const remoteOps: Operation[] = [createFullOp({ id: 'remote-1' })];
+      const markAppliedError = new Error('mark applied failed');
+      operationApplierServiceSpy.applyOperations.and.callFake(async (ops, options) => {
+        await options?.onReducersCommitted?.(ops);
+        return { appliedOps: ops };
+      });
+      opLogStoreSpy.markApplied.and.rejectWith(markAppliedError);
+      operationLogEffectsSpy.processDeferredActions.and.rejectWith(
+        new Error('deferred drain failed'),
+      );
+
+      await expectAsync(service.applyNonConflictingOps(remoteOps)).toBeRejectedWith(
+        markAppliedError,
       );
     });
 
@@ -1273,9 +2372,12 @@ describe('RemoteOpsProcessingService', () => {
       ];
 
       opLogStoreSpy.markFailed.and.resolveTo();
-      operationApplierServiceSpy.applyOperations.and.resolveTo({
-        appliedOps: [remoteOps[0]],
-        failedOp: { op: remoteOps[1], error: new Error('Test error') },
+      operationApplierServiceSpy.applyOperations.and.callFake(async (ops, options) => {
+        await options?.onReducersCommitted?.(ops);
+        return {
+          appliedOps: [remoteOps[0]],
+          failedOp: { op: remoteOps[1], error: new Error('Test error') },
+        };
       });
       validateStateServiceSpy.validateAndRepairCurrentState.and.resolveTo(false);
 
@@ -1316,8 +2418,8 @@ describe('RemoteOpsProcessingService', () => {
             skippedCount: 1,
           }),
         );
-        operationApplierServiceSpy.applyOperations.and.returnValue(
-          Promise.resolve({ appliedOps: [remoteOps[1]] }),
+        operationApplierServiceSpy.applyOperations.and.callFake(
+          applyAllWithReducerCommit,
         );
 
         await service.applyNonConflictingOps(remoteOps);
@@ -1325,9 +2427,13 @@ describe('RemoteOpsProcessingService', () => {
         // Should call appendBatchSkipDuplicates exactly once (no retry needed)
         expect(opLogStoreSpy.appendBatchSkipDuplicates).toHaveBeenCalledTimes(1);
         // Should apply only the non-duplicate op
-        expect(operationApplierServiceSpy.applyOperations).toHaveBeenCalledWith([
-          remoteOps[1],
-        ]);
+        expect(operationApplierServiceSpy.applyOperations).toHaveBeenCalledWith(
+          [remoteOps[1]],
+          jasmine.objectContaining({
+            skipDeferredLocalActions: true,
+            onReducersCommitted: jasmine.any(Function),
+          }),
+        );
       });
 
       it('should propagate non-duplicate errors', async () => {
@@ -1434,9 +2540,7 @@ describe('RemoteOpsProcessingService', () => {
       opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
       opLogStoreSpy.append.and.returnValue(Promise.resolve(1));
       opLogStoreSpy.markApplied.and.returnValue(Promise.resolve());
-      operationApplierServiceSpy.applyOperations.and.returnValue(
-        Promise.resolve({ appliedOps: [remoteOps[0]] }),
-      );
+      operationApplierServiceSpy.applyOperations.and.callFake(applyAllWithReducerCommit);
       spyOn(service, 'detectConflicts').and.resolveTo({
         nonConflicting: remoteOps,
         conflicts: [],
@@ -1465,9 +2569,7 @@ describe('RemoteOpsProcessingService', () => {
       opLogStoreSpy.hasOp.and.returnValue(Promise.resolve(false));
       opLogStoreSpy.append.and.returnValue(Promise.resolve(1));
       opLogStoreSpy.markApplied.and.returnValue(Promise.resolve());
-      operationApplierServiceSpy.applyOperations.and.returnValue(
-        Promise.resolve({ appliedOps: [remoteOps[0]] }),
-      );
+      operationApplierServiceSpy.applyOperations.and.callFake(applyAllWithReducerCommit);
       spyOn(service, 'detectConflicts').and.resolveTo({
         nonConflicting: remoteOps,
         conflicts: [],

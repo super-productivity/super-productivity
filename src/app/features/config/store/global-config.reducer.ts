@@ -1,30 +1,36 @@
 import { updateGlobalConfigSection } from './global-config.actions';
-import { createFeatureSelector, createReducer, createSelector, on } from '@ngrx/store';
+import {
+  createFeatureSelector,
+  createReducer,
+  createSelector,
+  MemoizedSelector,
+  on,
+} from '@ngrx/store';
 import {
   AppFeaturesConfig,
   ClipboardImagesConfig,
-  DominaModeConfig,
-  EvaluationConfig,
   FocusModeConfig,
   GlobalConfigState,
-  IdleConfig,
-  LocalizationConfig,
   MiscConfig,
-  PomodoroConfig,
-  FlowtimeConfig,
-  ReminderConfig,
-  ScheduleConfig,
-  ShortSyntaxConfig,
-  SoundConfig,
   SyncConfig,
-  TakeABreakConfig,
-  TasksConfig,
 } from '../global-config.model';
-import type { KeyboardConfig } from '../keyboard-config.model';
+import type { KeyboardConfig } from '@sp/keyboard-config';
 import { DEFAULT_GLOBAL_CONFIG } from '../default-global-config.const';
+import {
+  getInitialNewInstallSections,
+  NewInstallConfigSections,
+} from '../new-install-config.const';
 import { loadAllData } from '../../../root-store/meta/load-all-data.action';
 import { getHoursFromClockString } from '../../../util/get-hours-from-clock-string';
+import { isValidSplitTime } from '../../../util/is-valid-split-time';
 import { normalizeStartOfNextDayConfig } from '../normalize-start-of-next-day-config';
+import { withLocalOnlySyncSettings } from '../local-only-sync-settings.util';
+
+const stripRemovedUserProfilesSetting = <T extends object>(config: T): T => {
+  const result = { ...config };
+  delete (result as Record<string, unknown>)['isEnableUserProfiles'];
+  return result;
+};
 
 /**
  * Migrate the legacy `isSyncSessionWithTracking` flag (removed in the focus-mode
@@ -63,77 +69,56 @@ const migrateFocusModeConfig = (
 export const CONFIG_FEATURE_NAME = 'globalConfig';
 export const selectConfigFeatureState =
   createFeatureSelector<GlobalConfigState>(CONFIG_FEATURE_NAME);
-export const selectLocalizationConfig = createSelector(
-  selectConfigFeatureState,
-  (cfg): LocalizationConfig => cfg?.localization ?? DEFAULT_GLOBAL_CONFIG.localization,
-);
-export const selectTasksConfig = createSelector(
-  selectConfigFeatureState,
-  (cfg): TasksConfig => cfg.tasks ?? DEFAULT_GLOBAL_CONFIG.tasks,
-);
-export const selectMiscConfig = createSelector(
-  selectConfigFeatureState,
-  (cfg): MiscConfig => cfg?.misc ?? DEFAULT_GLOBAL_CONFIG.misc,
-);
-export const selectShortSyntaxConfig = createSelector(
-  selectConfigFeatureState,
-  (cfg): ShortSyntaxConfig => cfg?.shortSyntax ?? DEFAULT_GLOBAL_CONFIG.shortSyntax,
-);
-export const selectSoundConfig = createSelector(
-  selectConfigFeatureState,
-  (cfg): SoundConfig => cfg?.sound ?? DEFAULT_GLOBAL_CONFIG.sound,
-);
-export const selectEvaluationConfig = createSelector(
-  selectConfigFeatureState,
-  (cfg): EvaluationConfig => cfg?.evaluation ?? DEFAULT_GLOBAL_CONFIG.evaluation,
-);
-export const selectIdleConfig = createSelector(
-  selectConfigFeatureState,
-  (cfg): IdleConfig => cfg?.idle ?? DEFAULT_GLOBAL_CONFIG.idle,
-);
-export const selectSyncConfig = createSelector(
-  selectConfigFeatureState,
-  (cfg): SyncConfig => cfg?.sync ?? DEFAULT_GLOBAL_CONFIG.sync,
-);
-export const selectTakeABreakConfig = createSelector(
-  selectConfigFeatureState,
-  (cfg): TakeABreakConfig => cfg?.takeABreak ?? DEFAULT_GLOBAL_CONFIG.takeABreak,
-);
-export const selectTimelineConfig = createSelector(
-  selectConfigFeatureState,
-  (cfg): ScheduleConfig => cfg?.schedule ?? DEFAULT_GLOBAL_CONFIG.schedule,
-);
+/**
+ * Builds a section selector that returns the config slice, falling back to the
+ * baked-in default when the slice is missing (older data / partial snapshots).
+ */
+const createConfigSectionSelector = <K extends keyof GlobalConfigState>(
+  key: K,
+): MemoizedSelector<object, GlobalConfigState[K]> =>
+  createSelector(
+    selectConfigFeatureState,
+    (cfg): GlobalConfigState[K] => cfg?.[key] ?? DEFAULT_GLOBAL_CONFIG[key],
+  );
+
+export const selectLocalizationConfig = createConfigSectionSelector('localization');
+export const selectTasksConfig = createConfigSectionSelector('tasks');
+export const selectMiscConfig = createConfigSectionSelector('misc');
+export const selectShortSyntaxConfig = createConfigSectionSelector('shortSyntax');
+export const selectSoundConfig = createConfigSectionSelector('sound');
+export const selectEvaluationConfig = createConfigSectionSelector('evaluation');
+export const selectIdleConfig = createConfigSectionSelector('idle');
+export const selectSyncConfig = createConfigSectionSelector('sync');
+export const selectTakeABreakConfig = createConfigSectionSelector('takeABreak');
+// NOTE: the schedule slice is historically surfaced under the "Timeline" name.
+export const selectTimelineConfig = createConfigSectionSelector('schedule');
 
 /** @deprecated Exists only for migration to the voice-reminder plugin. */
-export const selectIsDominaModeConfig = createSelector(
-  selectConfigFeatureState,
-  (cfg): DominaModeConfig => cfg?.dominaMode ?? DEFAULT_GLOBAL_CONFIG.dominaMode,
-);
+export const selectIsDominaModeConfig = createConfigSectionSelector('dominaMode');
 
-export const selectFocusModeConfig = createSelector(
-  selectConfigFeatureState,
-  (cfg): FocusModeConfig => cfg?.focusMode ?? DEFAULT_GLOBAL_CONFIG.focusMode,
-);
+export const selectFocusModeConfig = createConfigSectionSelector('focusMode');
+// Hand-written: `clipboardImages` is optional on the state, so the non-null
+// assertion on the default keeps the public return type non-nullable.
 export const selectClipboardImagesConfig = createSelector(
   selectConfigFeatureState,
   (cfg): ClipboardImagesConfig =>
     cfg?.clipboardImages ?? DEFAULT_GLOBAL_CONFIG.clipboardImages!,
 );
-export const selectPomodoroConfig = createSelector(
-  selectConfigFeatureState,
-  (cfg): PomodoroConfig => cfg?.pomodoro ?? DEFAULT_GLOBAL_CONFIG.pomodoro,
-);
-export const selectFlowtimeConfig = createSelector(
-  selectConfigFeatureState,
-  (cfg): FlowtimeConfig => cfg?.flowtime ?? DEFAULT_GLOBAL_CONFIG.flowtime,
-);
-export const selectReminderConfig = createSelector(
-  selectConfigFeatureState,
-  (cfg): ReminderConfig => cfg?.reminder ?? DEFAULT_GLOBAL_CONFIG.reminder,
-);
-export const selectAppFeaturesConfig = createSelector(
-  selectConfigFeatureState,
-  (cfg): AppFeaturesConfig => cfg?.appFeatures ?? DEFAULT_GLOBAL_CONFIG.appFeatures,
+export const selectPomodoroConfig = createConfigSectionSelector('pomodoro');
+export const selectFlowtimeConfig = createConfigSectionSelector('flowtime');
+export const selectReminderConfig = createConfigSectionSelector('reminder');
+export const selectAppFeaturesConfig = createConfigSectionSelector('appFeatures');
+export const selectNewInstallSections = createSelector(
+  selectAppFeaturesConfig,
+  selectIdleConfig,
+  selectTakeABreakConfig,
+  selectFocusModeConfig,
+  (appFeatures, idle, takeABreak, focusMode): NewInstallConfigSections => ({
+    appFeatures,
+    idle,
+    takeABreak,
+    focusMode,
+  }),
 );
 export const selectIsFocusModeEnabled = createSelector(
   selectConfigFeatureState,
@@ -144,17 +129,29 @@ export const selectIsFocusModeEnabled = createSelector(
 
 export const initialGlobalConfigState: GlobalConfigState = {
   ...DEFAULT_GLOBAL_CONFIG,
+  // New installs start calm; existing data keeps its own values (see loadAllData).
+  ...getInitialNewInstallSections(),
 };
 
 const migrateKeyboardConfig = (cfg: KeyboardConfig | undefined): KeyboardConfig => {
-  const keyboard: KeyboardConfig = {
+  const { moveToTodaysTasks, ...rest } =
+    (cfg as (KeyboardConfig & { moveToTodaysTasks?: string | null }) | undefined) ?? {};
+
+  let keyboard: KeyboardConfig = {
     ...DEFAULT_GLOBAL_CONFIG.keyboard,
-    ...cfg,
+    ...rest,
   };
 
+  if (moveToTodaysTasks != null && rest.taskScheduleToday == null) {
+    keyboard = {
+      ...keyboard,
+      taskScheduleToday: moveToTodaysTasks,
+    };
+  }
+
   if (
-    cfg?.addNewNote === 'N' &&
-    (cfg.taskOpenNotesPanel === undefined || cfg.taskOpenNotesPanel === null)
+    rest.addNewNote === 'N' &&
+    (rest.taskOpenNotesPanel === undefined || rest.taskOpenNotesPanel === null)
   ) {
     return {
       ...keyboard,
@@ -174,37 +171,38 @@ export const globalConfigReducer = createReducer<GlobalConfigState>(
       return oldState;
     }
 
-    const incomingSyncConfig = appDataComplete.globalConfig.sync;
+    const incomingSyncConfig = {
+      ...DEFAULT_GLOBAL_CONFIG.sync,
+      ...appDataComplete.globalConfig.sync,
+    };
 
     // Preserve local-only sync settings if they're already set.
     // These settings should remain local to each client:
     // - syncProvider: Each client can use different providers (Dropbox, WebDAV, etc.)
     // - isEnabled: Each client independently controls whether sync is enabled
     // - isEncryptionEnabled: Encryption state must not be overwritten by imports
+    // - syncInterval: Each client chooses its own automatic sync frequency
+    // - isManualSyncOnly: Each client chooses automatic vs manual sync
     //
     // If oldState.sync.syncProvider is null, we're on first load (using initialGlobalConfigState)
     // and should use the incoming values (from snapshot). Otherwise, preserve local values.
     const hasLocalSettings = oldState.sync.syncProvider !== null;
 
-    const syncProvider = hasLocalSettings
-      ? oldState.sync.syncProvider
-      : incomingSyncConfig.syncProvider;
+    const syncConfig = hasLocalSettings
+      ? withLocalOnlySyncSettings(incomingSyncConfig, oldState.sync)
+      : incomingSyncConfig;
 
-    const isEnabled = hasLocalSettings
-      ? oldState.sync.isEnabled
-      : incomingSyncConfig.isEnabled;
-
-    const isEncryptionEnabled = hasLocalSettings
-      ? oldState.sync.isEncryptionEnabled
-      : incomingSyncConfig.isEncryptionEnabled;
+    const incomingMiscConfig = stripRemovedUserProfilesSetting(
+      appDataComplete.globalConfig.misc ?? {},
+    );
 
     const incomingGlobalConfig = {
       ...DEFAULT_GLOBAL_CONFIG,
       ...appDataComplete.globalConfig,
       misc: {
         ...DEFAULT_GLOBAL_CONFIG.misc,
-        ...appDataComplete.globalConfig.misc,
-        ...normalizeStartOfNextDayConfig(appDataComplete.globalConfig.misc ?? {}),
+        ...incomingMiscConfig,
+        ...normalizeStartOfNextDayConfig(incomingMiscConfig),
       },
     };
 
@@ -215,42 +213,74 @@ export const globalConfigReducer = createReducer<GlobalConfigState>(
       // predate newly added fields (e.g., isAutoMarkParentAsDone, notesTemplate).
       appFeatures: {
         ...DEFAULT_GLOBAL_CONFIG.appFeatures,
-        ...appDataComplete.globalConfig.appFeatures,
+        ...stripRemovedUserProfilesSetting(
+          appDataComplete.globalConfig.appFeatures ?? {},
+        ),
       },
       tasks: {
         ...DEFAULT_GLOBAL_CONFIG.tasks,
         ...appDataComplete.globalConfig.tasks,
+        // Legacy configs stored `null`/`''` (the old "None" default) which no longer
+        // has a matching dropdown option; coerce to the Inbox default so the select
+        // shows a value. Behavior is unchanged — an unset default already routed new
+        // tasks to the Inbox (#7891).
+        defaultProjectId:
+          appDataComplete.globalConfig.tasks?.defaultProjectId ||
+          DEFAULT_GLOBAL_CONFIG.tasks.defaultProjectId,
       },
       shortSyntax: {
         ...DEFAULT_GLOBAL_CONFIG.shortSyntax,
         ...appDataComplete.globalConfig.shortSyntax,
       },
+      localBackup: {
+        ...DEFAULT_GLOBAL_CONFIG.localBackup,
+        ...appDataComplete.globalConfig.localBackup,
+      },
       focusMode: {
         ...DEFAULT_GLOBAL_CONFIG.focusMode,
         ...migrateFocusModeConfig(appDataComplete.globalConfig.focusMode),
       },
-      keyboard: migrateKeyboardConfig(appDataComplete.globalConfig.keyboard),
-      sync: {
-        ...incomingSyncConfig,
-        syncProvider,
-        isEnabled,
-        isEncryptionEnabled,
+      idle: {
+        ...DEFAULT_GLOBAL_CONFIG.idle,
+        ...appDataComplete.globalConfig.idle,
       },
+      keyboard: migrateKeyboardConfig(appDataComplete.globalConfig.keyboard),
+      sync: syncConfig,
     };
   }),
 
-  on(updateGlobalConfigSection, (state, { sectionKey, sectionCfg }) => {
+  on(updateGlobalConfigSection, (state, action) => {
+    const { sectionKey, sectionCfg } = action;
     const normalizedSectionCfg =
       sectionKey === 'misc'
-        ? normalizeStartOfNextDayConfig(sectionCfg as Partial<MiscConfig>)
-        : sectionCfg;
+        ? stripRemovedUserProfilesSetting(
+            normalizeStartOfNextDayConfig(sectionCfg as Partial<MiscConfig>),
+          )
+        : sectionKey === 'appFeatures'
+          ? stripRemovedUserProfilesSetting(sectionCfg as Partial<AppFeaturesConfig>)
+          : sectionCfg;
+    const updatedSection = {
+      ...state[sectionKey],
+      ...normalizedSectionCfg,
+    };
+
+    // Preserve this device's local-only sync settings ONLY when the update came
+    // from ANOTHER client. `isRemote` is also true while replaying the device's
+    // OWN ops during hydration — keying off it there would overwrite the op's
+    // real (own) sync settings with whatever local state happens to be mid-replay
+    // (e.g. a null syncProvider when the crash snapshot predates the setup op),
+    // silently disabling sync. See bulkOperationsMetaReducer.
+    const isFromOtherClient =
+      (action as { meta?: { isApplyingFromOtherClient?: boolean } }).meta
+        ?.isApplyingFromOtherClient === true;
+    const nextSection =
+      sectionKey === 'sync' && isFromOtherClient
+        ? withLocalOnlySyncSettings(updatedSection as SyncConfig, state.sync)
+        : updatedSection;
 
     return {
       ...state,
-      [sectionKey]: {
-        ...state[sectionKey],
-        ...normalizedSectionCfg,
-      },
+      [sectionKey]: nextSection,
     };
   }),
 );
@@ -265,6 +295,15 @@ export const selectTimelineWorkStartEndHours = createSelector(
   } | null => {
     const schedule = cfg?.schedule ?? DEFAULT_GLOBAL_CONFIG.schedule;
     if (!schedule.isWorkStartEndEnabled) {
+      return null;
+    }
+    // Same corrupt-data class as the read-side guards in
+    // create-sorted-blocker-blocks.ts (#5358): an imported/synced snapshot can
+    // carry invalid clock strings, and NaN hours would auto-place the work
+    // Start/End markers at an arbitrary grid position. Hide them instead.
+    // Not a devError: createSortedBlockerBlocks already reports the same cfg,
+    // and a selector projector must stay free of side effects.
+    if (!isValidSplitTime(schedule.workStart) || !isValidSplitTime(schedule.workEnd)) {
       return null;
     }
     return {

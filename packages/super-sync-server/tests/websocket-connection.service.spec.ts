@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { WebSocketConnectionService } from '../src/sync/services/websocket-connection.service';
+import { Logger } from '../src/logger';
+import type { WebSocket } from 'ws';
 
 vi.mock('../src/logger', () => ({
   Logger: {
@@ -62,6 +64,10 @@ describe('WebSocketConnectionService', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.mocked(Logger.info).mockClear();
+    vi.mocked(Logger.warn).mockClear();
+    vi.mocked(Logger.debug).mockClear();
+    vi.mocked(Logger.error).mockClear();
     service = new WebSocketConnectionService();
   });
 
@@ -110,10 +116,14 @@ describe('WebSocketConnectionService', () => {
       expect(service.getConnectionCount()).toBe(0);
     });
 
-    it('should replace a stale connection from the same clientId', () => {
+    it('should replace a stale connection from the same clientId after the reconnect cooldown', () => {
       const stale = createMockWs();
       service.addConnection(1, 'client-a', stale as any);
       expect(service.getConnectionCount()).toBe(1);
+
+      // Past the cooldown: a reconnect is treated as genuine and evicts the
+      // stale incumbent (the original recovery path is preserved).
+      vi.advanceTimersByTime(5_000);
 
       const fresh = createMockWs();
       service.addConnection(1, 'client-a', fresh as any);
@@ -122,7 +132,7 @@ describe('WebSocketConnectionService', () => {
       expect(stale.close).toHaveBeenCalledWith(4009, 'Replaced by newer connection');
       // Only the fresh entry remains.
       expect(service.getConnectionCount()).toBe(1);
-      // The new connection was accepted, not rejected with 4008.
+      // The new connection was accepted, not rejected.
       expect(fresh.close).not.toHaveBeenCalled();
 
       // Real `ws` fires the 'close' event asynchronously after `ws.close()`.
@@ -130,6 +140,47 @@ describe('WebSocketConnectionService', () => {
       stale._emitClose();
       expect(service.getConnectionCount()).toBe(1);
       expect(fresh.close).not.toHaveBeenCalled();
+    });
+
+    it('should refuse a challenger that reconnects within the cooldown and keep the incumbent', () => {
+      const incumbent = createMockWs();
+      service.addConnection(1, 'client-a', incumbent as any);
+      expect(service.getConnectionCount()).toBe(1);
+
+      // Same clientId reconnects immediately (the shared-clientId storm).
+      const challenger = createMockWs();
+      service.addConnection(1, 'client-a', challenger as any);
+
+      // Challenger is refused; incumbent is NOT evicted (no 4009 emitted).
+      expect(challenger.close).toHaveBeenCalledWith(4008, 'Reconnecting too fast');
+      expect(incumbent.close).not.toHaveBeenCalled();
+      expect(service.getConnectionCount()).toBe(1);
+
+      // The incumbent socket — not the challenger — remains the live one.
+      challenger.send.mockClear();
+      service.notifyNewOps(1, 'other-client', 7);
+      vi.advanceTimersByTime(100);
+      const incumbentMsgs = parseSendCalls(incumbent);
+      expect(incumbentMsgs).toContainEqual(
+        expect.objectContaining({ type: 'new_ops', latestSeq: 7 }),
+      );
+      expect(challenger.send).not.toHaveBeenCalled();
+    });
+
+    it('should replace a dead incumbent even within the cooldown', () => {
+      const stale = createMockWs();
+      service.addConnection(1, 'client-a', stale as any);
+
+      // Incumbent socket is dead at the OS level: a genuine reconnect must
+      // recover immediately, not wait out the cooldown behind a dead socket.
+      stale.readyState = WS_CLOSED;
+
+      const fresh = createMockWs();
+      service.addConnection(1, 'client-a', fresh as any);
+
+      // Fresh socket accepted (not refused with 4008), dead incumbent replaced.
+      expect(fresh.close).not.toHaveBeenCalled();
+      expect(service.getConnectionCount()).toBe(1);
     });
 
     it('should not call close() on the evicted socket when it is already CLOSED', () => {
@@ -151,18 +202,168 @@ describe('WebSocketConnectionService', () => {
     });
 
     it('should not exceed the per-user cap when same clientId reconnects repeatedly', () => {
-      // 9 unique clientIds use 9 slots; clientId 'A' reconnects 5 times in the
-      // remaining slot. Without dedup, attempts 2-5 would be rejected with 4008.
+      // 9 unique clientIds use 9 slots; clientId 'A' takes the remaining slot.
       for (let i = 0; i < 9; i++) {
         service.addConnection(1, `unique-${i}`, createMockWs() as any);
       }
-      for (let i = 0; i < 5; i++) {
+
+      // First 'A' is accepted into the last slot.
+      const incumbent = createMockWs();
+      service.addConnection(1, 'A', incumbent as any);
+      expect(incumbent.close).not.toHaveBeenCalled();
+
+      // Rapid 'A' reconnects within the cooldown are refused (4008); the
+      // incumbent is kept, so the slot count never exceeds the cap and the
+      // reconnect storm cannot consume slots.
+      for (let i = 0; i < 4; i++) {
         const ws = createMockWs();
         service.addConnection(1, 'A', ws as any);
-        // The latest 'A' socket is the survivor — it was not rejected/closed.
-        expect(ws.close).not.toHaveBeenCalled();
+        expect(ws.close).toHaveBeenCalledWith(4008, 'Reconnecting too fast');
       }
+      expect(incumbent.close).not.toHaveBeenCalled();
       expect(service.getConnectionCount()).toBe(10);
+
+      // After the cooldown a genuine reconnect evicts the incumbent and reuses
+      // the slot — still capped at 10.
+      vi.advanceTimersByTime(5_000);
+      const successor = createMockWs();
+      service.addConnection(1, 'A', successor as any);
+      expect(incumbent.close).toHaveBeenCalledWith(4009, 'Replaced by newer connection');
+      expect(successor.close).not.toHaveBeenCalled();
+      expect(service.getConnectionCount()).toBe(10);
+    });
+
+    it('should slide the cooldown forward on each refused challenger so a sustained storm cannot tick into an eviction', () => {
+      const incumbent = createMockWs();
+      service.addConnection(1, 'client-a', incumbent as any);
+
+      // Storm: a challenger every 1s for 10s. Without sliding, after 5s the
+      // gate would expire and the next challenger would evict the incumbent.
+      // With sliding, every refusal pushes the gate so the incumbent is kept.
+      for (let i = 0; i < 10; i++) {
+        vi.advanceTimersByTime(1_000);
+        const challenger = createMockWs();
+        service.addConnection(1, 'client-a', challenger as any);
+        expect(challenger.close).toHaveBeenCalledWith(4008, 'Reconnecting too fast');
+      }
+
+      // Incumbent never evicted (no 4009 sent), only one slot used.
+      expect(incumbent.close).not.toHaveBeenCalled();
+      expect(service.getConnectionCount()).toBe(1);
+
+      // After the storm quiets (5s with no challengers), the next reconnect
+      // is treated as genuine and evicts the incumbent — recovery path intact.
+      vi.advanceTimersByTime(5_000);
+      const successor = createMockWs();
+      service.addConnection(1, 'client-a', successor as any);
+      expect(incumbent.close).toHaveBeenCalledWith(4009, 'Replaced by newer connection');
+      expect(successor.close).not.toHaveBeenCalled();
+    });
+
+    it('should warn only once per incumbent storm and summarize on removal', () => {
+      const incumbent = createMockWs();
+      service.addConnection(1, 'client-a', incumbent as any);
+      vi.mocked(Logger.warn).mockClear();
+      vi.mocked(Logger.info).mockClear();
+
+      // 25 refused challengers — only the first should emit a WARN.
+      for (let i = 0; i < 25; i++) {
+        const challenger = createMockWs();
+        service.addConnection(1, 'client-a', challenger as any);
+        expect(challenger.close).toHaveBeenCalledWith(4008, 'Reconnecting too fast');
+        // Keep sliding the gate but stay inside it.
+        vi.advanceTimersByTime(100);
+      }
+
+      const warnCalls = vi
+        .mocked(Logger.warn)
+        .mock.calls.filter((c) => String(c[0]).includes('Reconnect within cooldown'));
+      expect(warnCalls).toHaveLength(1);
+
+      // Storm summary fires when the incumbent finally goes away.
+      incumbent.readyState = WS_CLOSED;
+      incumbent._emitClose();
+
+      const summaryCalls = vi
+        .mocked(Logger.info)
+        .mock.calls.filter((c) =>
+          String(c[0]).includes('Refused 25 reconnect challenger(s)'),
+        );
+      expect(summaryCalls).toHaveLength(1);
+    });
+
+    it('should emit the storm summary exactly once when an incumbent with refusals is evicted by a post-cooldown successor', () => {
+      // Regression: the explicit eviction path calls ws.close, which fires the
+      // 'close' event handler, which re-enters removeConnection. Without
+      // zeroing refusedChallengers, the summary INFO logged twice.
+      const incumbent = createMockWs();
+      service.addConnection(1, 'client-a', incumbent as any);
+
+      // Refuse a few challengers so refusedChallengers > 0 on this incumbent.
+      for (let i = 0; i < 3; i++) {
+        const challenger = createMockWs();
+        service.addConnection(1, 'client-a', challenger as any);
+      }
+      vi.mocked(Logger.info).mockClear();
+
+      // Quiet period expires the cooldown.
+      vi.advanceTimersByTime(5_000);
+
+      // Successor evicts the incumbent — explicit removeConnection (4009) is
+      // followed by the incumbent socket's own 'close' event re-entering
+      // removeConnection. Both passes share the same ConnectedClient.
+      const successor = createMockWs();
+      service.addConnection(1, 'client-a', successor as any);
+      incumbent._emitClose();
+
+      const summaryCalls = vi
+        .mocked(Logger.info)
+        .mock.calls.filter((c) =>
+          String(c[0]).includes('Refused 3 reconnect challenger(s)'),
+        );
+      expect(summaryCalls).toHaveLength(1);
+    });
+
+    it('should emit the storm summary exactly once when an incumbent with refusals is reaped by the heartbeat', () => {
+      // Regression: heartbeat-dead-connection removal also calls
+      // removeConnection -> ws.close -> 'close' event -> removeConnection
+      // re-entry. summaryLogged must dedupe that path too.
+      const incumbent = createMockWs();
+      service.addConnection(1, 'client-a', incumbent as any);
+
+      for (let i = 0; i < 4; i++) {
+        const challenger = createMockWs();
+        service.addConnection(1, 'client-a', challenger as any);
+      }
+      vi.mocked(Logger.info).mockClear();
+
+      service.startHeartbeat();
+      // Two ping cycles with no pong → heartbeat removes the incumbent.
+      vi.advanceTimersByTime(30_000);
+      vi.advanceTimersByTime(30_000);
+      // The heartbeat's ws.close() would in real ws fire the close handler,
+      // re-entering removeConnection.
+      incumbent._emitClose();
+
+      const summaryCalls = vi
+        .mocked(Logger.info)
+        .mock.calls.filter((c) =>
+          String(c[0]).includes('Refused 4 reconnect challenger(s)'),
+        );
+      expect(summaryCalls).toHaveLength(1);
+    });
+
+    it('should not emit a storm summary when no challengers were refused', () => {
+      const ws = createMockWs();
+      service.addConnection(1, 'client-a', ws as any);
+      vi.mocked(Logger.info).mockClear();
+
+      ws._emitClose();
+
+      const summaryCalls = vi
+        .mocked(Logger.info)
+        .mock.calls.filter((c) => String(c[0]).includes('Refused'));
+      expect(summaryCalls).toHaveLength(0);
     });
 
     it('should still enforce the cap across distinct clientIds', () => {
@@ -179,17 +380,6 @@ describe('WebSocketConnectionService', () => {
   });
 
   describe('removeConnection', () => {
-    it('should clean up empty user sets', () => {
-      const ws = createMockWs();
-      service.addConnection(1, 'client-a', ws as any);
-
-      expect(service.getConnectionCount()).toBe(1);
-
-      ws._emitClose();
-
-      expect(service.getConnectionCount()).toBe(0);
-    });
-
     it('should not call close() on already-closed WebSocket', () => {
       const ws = createMockWs();
       service.addConnection(1, 'client-a', ws as any);
@@ -205,6 +395,41 @@ describe('WebSocketConnectionService', () => {
 
       // removeConnection should NOT have called ws.close since readyState is CLOSED
       expect(ws.close.mock.calls.length).toBe(closeCallsBefore);
+    });
+  });
+
+  describe('closeForUser', () => {
+    it('should close every socket of that user only, with the token-revoked code', () => {
+      const wsA = createMockWs();
+      const wsB = createMockWs();
+      const wsOther = createMockWs();
+      service.addConnection(1, 'client-a', wsA as any);
+      service.addConnection(1, 'client-b', wsB as any);
+      service.addConnection(2, 'client-c', wsOther as any);
+
+      service.closeForUser(1);
+
+      expect(wsA.close).toHaveBeenCalledWith(4003, 'Token revoked');
+      expect(wsB.close).toHaveBeenCalledWith(4003, 'Token revoked');
+      expect(wsOther.close).not.toHaveBeenCalled();
+      expect(service.getConnectionCount()).toBe(1);
+    });
+
+    it('should no-op for a user with no connections', () => {
+      expect(() => service.closeForUser(99)).not.toThrow();
+    });
+
+    it('should close the revoking caller too — a clientId is self-declared, sparing it would be spoofable', () => {
+      const wsCaller = createMockWs();
+      const wsOtherDevice = createMockWs();
+      service.addConnection(1, 'client-caller', wsCaller as any);
+      service.addConnection(1, 'client-other', wsOtherDevice as any);
+
+      service.closeForUser(1);
+
+      expect(wsCaller.close).toHaveBeenCalledWith(4003, 'Token revoked');
+      expect(wsOtherDevice.close).toHaveBeenCalledWith(4003, 'Token revoked');
+      expect(service.getConnectionCount()).toBe(0);
     });
   });
 
@@ -248,7 +473,7 @@ describe('WebSocketConnectionService', () => {
       );
     });
 
-    it('should accumulate excludeClientIds across debounced calls', () => {
+    it('notifies uploaders about other clients in the same debounce window', () => {
       const wsA = createMockWs();
       const wsB = createMockWs();
       const wsC = createMockWs();
@@ -264,17 +489,26 @@ describe('WebSocketConnectionService', () => {
       service.notifyNewOps(1, 'B', 5);
       vi.advanceTimersByTime(100);
 
-      // Client A excluded from first call, client B excluded from second
-      const messagesA = parseSendCalls(wsA);
-      expect(messagesA).not.toContainEqual(expect.objectContaining({ type: 'new_ops' }));
+      // A's piggyback download can finish before B commits. Uploading during
+      // this window is not proof that a client has seen every coalesced update.
+      for (const socket of [wsA, wsB, wsC]) {
+        expect(parseSendCalls(socket)).toContainEqual(
+          expect.objectContaining({ type: 'new_ops', latestSeq: 5 }),
+        );
+      }
+    });
 
-      const messagesB = parseSendCalls(wsB);
-      expect(messagesB).not.toContainEqual(expect.objectContaining({ type: 'new_ops' }));
+    it('retains the highest sequence when upload responses finish out of order', () => {
+      const wsB = createMockWs();
+      service.addConnection(1, 'B', wsB as unknown as WebSocket);
+      wsB.send.mockClear();
 
-      // Only client C should receive the notification
-      const messagesC = parseSendCalls(wsC);
-      expect(messagesC).toContainEqual(
-        expect.objectContaining({ type: 'new_ops', latestSeq: 5 }),
+      service.notifyNewOps(1, 'A', 7);
+      service.notifyNewOps(1, 'A', 3);
+      vi.advanceTimersByTime(100);
+
+      expect(parseSendCalls(wsB)).toContainEqual(
+        expect.objectContaining({ type: 'new_ops', latestSeq: 7 }),
       );
     });
 
@@ -285,6 +519,49 @@ describe('WebSocketConnectionService', () => {
   });
 
   describe('startHeartbeat', () => {
+    it('touches the device row of a live socket, throttled to the shared interval', () => {
+      const touch = vi.fn();
+      const ws = createMockWs();
+      service.addConnection(1, 'client-a', ws as any);
+
+      service.startHeartbeat(touch);
+
+      // First tick is inside the throttle window measured from accept.
+      vi.advanceTimersByTime(30_000);
+      ws._emitPong();
+      expect(touch).not.toHaveBeenCalled();
+
+      // Crossing DEVICE_TOUCH_THROTTLE_MS (2 min) yields exactly one write...
+      vi.advanceTimersByTime(30_000);
+      ws._emitPong();
+      vi.advanceTimersByTime(30_000);
+      ws._emitPong();
+      vi.advanceTimersByTime(30_000);
+      ws._emitPong();
+      expect(touch).toHaveBeenCalledTimes(1);
+      expect(touch).toHaveBeenCalledWith(1, 'client-a');
+
+      // ...and the next ticks are throttled again rather than one per heartbeat.
+      vi.advanceTimersByTime(30_000);
+      ws._emitPong();
+      vi.advanceTimersByTime(30_000);
+      ws._emitPong();
+      expect(touch).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps pinging when no touch fn is injected', () => {
+      const ws = createMockWs();
+      service.addConnection(1, 'client-a', ws as any);
+      ws.send.mockClear();
+
+      service.startHeartbeat();
+      vi.advanceTimersByTime(30_000);
+
+      expect(parseSendCalls(ws)).toContainEqual(
+        expect.objectContaining({ type: 'ping' }),
+      );
+    });
+
     it('should send ping at interval', () => {
       const ws = createMockWs();
       service.addConnection(1, 'client-a', ws as any);

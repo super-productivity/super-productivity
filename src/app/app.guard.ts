@@ -16,9 +16,22 @@ import { Store } from '@ngrx/store';
 import { selectIsOverlayShown } from './features/focus-mode/store/focus-mode.selectors';
 import { DataInitStateService } from './core/data-init/data-init-state.service';
 import { GlobalConfigService } from './features/config/global-config.service';
-import { DefaultStartPage } from './features/config/default-start-page.const';
-import { TODAY_TAG } from './features/tag/tag.const';
-import { INBOX_PROJECT } from './features/project/project.const';
+import { getStartPageUrlPath } from './features/config/default-start-page.util';
+import { getStartPageViewId } from './features/config/default-start-page.const';
+import { IS_DONATION_UI_RESTRICTED_TOKEN } from './app.constants';
+import { AppFeaturesConfig } from './features/config/global-config.model';
+import { selectAllBoards } from './features/boards/store/boards.selectors';
+import { LS } from './core/persistence/storage-keys.const';
+
+@Injectable({ providedIn: 'root' })
+export class DonatePageGuard {
+  private _isDonationUiRestricted = inject(IS_DONATION_UI_RESTRICTED_TOKEN);
+  private _router = inject(Router);
+
+  canActivate(): true | UrlTree {
+    return this._isDonationUiRestricted ? this._router.parseUrl('/') : true;
+  }
+}
 
 @Injectable({ providedIn: 'root' })
 export class ActiveWorkContextGuard {
@@ -105,15 +118,42 @@ export class ValidProjectIdGuard {
   }
 }
 
+/**
+ * `/boards/:boardId` opens a view; `/boards` resolves to the last opened view,
+ * else the first one, else the page's "no views" state. Waits for the initial
+ * data load: until then the store holds the default boards only, so a custom
+ * view id would look unknown and a reload would lose the deep link.
+ */
+@Injectable({ providedIn: 'root' })
+export class BoardRouteGuard {
+  private _store = inject(Store);
+  private _dataInitStateService = inject(DataInitStateService);
+  private _router = inject(Router);
+
+  canActivate(next: ActivatedRouteSnapshot): Observable<true | UrlTree> {
+    const boardId: string | undefined = next.params['boardId'];
+    return this._dataInitStateService.isAllDataLoadedInitially$.pipe(
+      concatMap(() => this._store.select(selectAllBoards).pipe(take(1))),
+      map((boards) => {
+        if (boardId) {
+          return boards.some((board) => board.id === boardId)
+            ? true
+            : this._router.createUrlTree(['/boards']);
+        }
+        const lastId = localStorage.getItem(LS.SELECTED_BOARD);
+        const target = boards.find((board) => board.id === lastId) ?? boards[0];
+        return target ? this._router.createUrlTree(['/boards', target.id]) : true;
+      }),
+    );
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class DefaultStartPageGuard {
   private _globalConfigService = inject(GlobalConfigService);
   private _projectService = inject(ProjectService);
   private _dataInitStateService = inject(DataInitStateService);
   private _router = inject(Router);
-
-  private readonly _todayUrl = (): UrlTree =>
-    this._router.parseUrl(`/tag/${TODAY_TAG.id}/tasks`);
 
   canActivate(
     next: ActivatedRouteSnapshot,
@@ -127,9 +167,15 @@ export class DefaultStartPageGuard {
   }
 
   private _resolve(startPage: number | string | undefined): Observable<UrlTree> {
-    if (typeof startPage === 'string' && startPage.length > 0) {
-      // Project id. Fall back to Today if the project is missing, archived,
-      // or hidden from the menu — same cases where the dropdown omits it.
+    const appFeatures = this._globalConfigService.appFeatures();
+
+    if (
+      typeof startPage === 'string' &&
+      startPage.length > 0 &&
+      !getStartPageViewId(startPage)
+    ) {
+      // Project id — look it up so getStartPageUrlPath can fall back to Today
+      // when the project is missing, archived, or hidden from the menu.
       return this._projectService.getByIdOnce$(startPage).pipe(
         catchError((err) => {
           Log.warn(
@@ -139,39 +185,36 @@ export class DefaultStartPageGuard {
           return of(undefined);
         }),
         map((project) =>
-          project && !project.isArchived && !project.isHiddenFromMenu
-            ? this._router.parseUrl(`/project/${startPage}/tasks`)
-            : this._todayUrl(),
+          this._router.parseUrl(getStartPageUrlPath(startPage, appFeatures, project)),
         ),
       );
     }
 
-    const appFeatures = this._globalConfigService.appFeatures();
-    switch (startPage ?? DefaultStartPage.Today) {
-      case DefaultStartPage.Inbox:
-        // Legacy numeric value preserved for old configs.
-        return of(this._router.parseUrl(`/project/${INBOX_PROJECT.id}/tasks`));
-      case DefaultStartPage.Planner:
-        return of(
-          appFeatures.isPlannerEnabled
-            ? this._router.parseUrl('/planner')
-            : this._todayUrl(),
-        );
-      case DefaultStartPage.Schedule:
-        return of(
-          appFeatures.isSchedulerEnabled
-            ? this._router.parseUrl('/schedule')
-            : this._todayUrl(),
-        );
-      case DefaultStartPage.Boards:
-        return of(
-          appFeatures.isBoardsEnabled
-            ? this._router.parseUrl('/boards')
-            : this._todayUrl(),
-        );
-      case DefaultStartPage.Today:
-      default:
-        return of(this._todayUrl());
+    return of(
+      this._router.parseUrl(getStartPageUrlPath(startPage, appFeatures, undefined)),
+    );
+  }
+}
+@Injectable({ providedIn: 'root' })
+export class FeatureEnabledGuard {
+  private _configService = inject(GlobalConfigService);
+  private _dataInitStateService = inject(DataInitStateService);
+  private _router = inject(Router);
+
+  canActivate(
+    next: ActivatedRouteSnapshot,
+    state: RouterStateSnapshot,
+  ): Observable<boolean | UrlTree> {
+    const key = next.data['featureConfigKey'] as keyof AppFeaturesConfig;
+
+    if (!key) {
+      return of(true);
     }
+
+    return this._dataInitStateService.isAllDataLoadedInitially$.pipe(
+      concatMap(() => this._configService.appFeatures$),
+      take(1),
+      map((features) => (features[key] ? true : this._router.parseUrl('/'))),
+    );
   }
 }

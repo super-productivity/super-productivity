@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const originalEnv = { ...process.env };
 
@@ -228,7 +228,7 @@ describe('loadConfigFromEnv - CORS_ORIGINS parsing', () => {
   });
 });
 
-describe('loadConfigFromEnv - SuperSync rollout flags', () => {
+describe('loadConfigFromEnv - server bind address', () => {
   beforeEach(() => {
     resetEnv();
   });
@@ -237,31 +237,53 @@ describe('loadConfigFromEnv - SuperSync rollout flags', () => {
     resetEnv();
   });
 
-  it('should keep batch uploads disabled by default', async () => {
+  it('should bind to all IPv4 interfaces by default', async () => {
     const { loadConfigFromEnv } = await importConfig();
     const config = loadConfigFromEnv();
 
-    expect(config.batchUpload).toBe(false);
+    expect(config.host).toBe('0.0.0.0');
   });
 
-  it('should enable batch uploads only after the payload byte backfill completed', async () => {
-    process.env.SUPERSYNC_BATCH_UPLOAD = 'true';
-    process.env.SUPERSYNC_PAYLOAD_BYTES_BACKFILL_COMPLETE = 'true';
+  it('should load HOST from environment', async () => {
+    process.env.HOST = '::';
 
     const { loadConfigFromEnv } = await importConfig();
     const config = loadConfigFromEnv();
 
-    expect(config.batchUpload).toBe(true);
+    expect(config.host).toBe('::');
   });
 
-  it('should reject batch uploads before the payload byte backfill completed', async () => {
-    process.env.SUPERSYNC_BATCH_UPLOAD = 'true';
+  it('should trim HOST from environment', async () => {
+    process.env.HOST = '  127.0.0.1  ';
+
+    const { loadConfigFromEnv } = await importConfig();
+    const config = loadConfigFromEnv();
+
+    expect(config.host).toBe('127.0.0.1');
+  });
+
+  it('should reject an empty HOST', async () => {
+    process.env.HOST = '';
 
     const { loadConfigFromEnv } = await importConfig();
 
-    expect(() => loadConfigFromEnv()).toThrow(
-      'SUPERSYNC_BATCH_UPLOAD=true requires SUPERSYNC_PAYLOAD_BYTES_BACKFILL_COMPLETE=true',
-    );
+    expect(() => loadConfigFromEnv()).toThrow('Invalid HOST: must not be empty');
+  });
+
+  it('should reject a whitespace-only HOST', async () => {
+    process.env.HOST = '   ';
+
+    const { loadConfigFromEnv } = await importConfig();
+
+    expect(() => loadConfigFromEnv()).toThrow('Invalid HOST: must not be empty');
+  });
+
+  it('should reject HOST values with protocol or path', async () => {
+    process.env.HOST = 'http://0.0.0.0';
+
+    const { loadConfigFromEnv } = await importConfig();
+
+    expect(() => loadConfigFromEnv()).toThrow('without protocol or path');
   });
 });
 
@@ -274,37 +296,187 @@ describe('DEFAULT_CORS_ORIGINS', () => {
     resetEnv();
   });
 
-  it('should match valid preview deployment URLs', async () => {
+  it('should default to the stable app origin only', async () => {
     const { loadConfigFromEnv } = await importConfig();
     const config = loadConfigFromEnv();
-    const pattern = config.cors.allowedOrigins![1] as RegExp;
 
-    expect(pattern.test('https://f5382282.super-productivity-preview.pages.dev')).toBe(
-      true,
-    );
-    expect(pattern.test('https://abc-123.super-productivity-preview.pages.dev')).toBe(
-      true,
-    );
+    expect(config.cors.allowedOrigins).toEqual(['https://app.super-productivity.com']);
   });
 
-  it('should reject domain confusion attacks', async () => {
+  // Every self-hosted instance inherits this default with `credentials: true`. A pattern
+  // here grants credentialed cross-origin access to infrastructure the operator does not
+  // control, so the default must stay free of wildcards. Preview origins belong in our
+  // own deployment's CORS_ORIGINS. (Wildcard PARSING is still supported and covered by
+  // the parseCorsOrigin tests above — this guards only what ships as the default.)
+  it('should not ship any wildcard or preview origin as a default', async () => {
     const { loadConfigFromEnv } = await importConfig();
     const config = loadConfigFromEnv();
-    const pattern = config.cors.allowedOrigins![1] as RegExp;
 
-    expect(pattern.test('https://evil.com.super-productivity-preview.pages.dev')).toBe(
-      false,
-    );
-    expect(pattern.test('https://a.b.super-productivity-preview.pages.dev')).toBe(false);
+    const origins = config.cors.allowedOrigins!;
+    expect(origins.some((origin) => origin instanceof RegExp)).toBe(false);
+    expect(
+      origins.some(
+        (origin) => typeof origin === 'string' && origin.includes('preview.pages.dev'),
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('loadConfigFromEnv - TRUST_PROXY parsing', () => {
+  beforeEach(() => {
+    resetEnv();
   });
 
-  it('should reject URLs with paths', async () => {
+  afterEach(() => {
+    resetEnv();
+  });
+
+  it('should default to loopback and uniquelocal when TRUST_PROXY is unset', async () => {
+    delete process.env.TRUST_PROXY;
+
+    const { loadConfigFromEnv, SERVER_TRUST_PROXY } = await importConfig();
+    const config = loadConfigFromEnv();
+
+    expect(config.trustProxy).toEqual(['loopback', 'uniquelocal']);
+    expect(config.trustProxy).toEqual(SERVER_TRUST_PROXY);
+  });
+
+  it('should parse a comma-separated list of keywords and address ranges', async () => {
+    process.env.TRUST_PROXY = 'loopback, uniquelocal ,100.64.0.0/10';
+
     const { loadConfigFromEnv } = await importConfig();
     const config = loadConfigFromEnv();
-    const pattern = config.cors.allowedOrigins![1] as RegExp;
 
-    expect(pattern.test('https://abc.super-productivity-preview.pages.dev/path')).toBe(
-      false,
-    );
+    expect(config.trustProxy).toEqual(['loopback', 'uniquelocal', '100.64.0.0/10']);
+  });
+
+  it('should accept plain IPv4 and IPv6 addresses and ranges', async () => {
+    process.env.TRUST_PROXY = '10.0.0.5,fd00::/8,::1';
+
+    const { loadConfigFromEnv } = await importConfig();
+    const config = loadConfigFromEnv();
+
+    expect(config.trustProxy).toEqual(['10.0.0.5', 'fd00::/8', '::1']);
+  });
+
+  it('should accept IPv4-mapped IPv6 addresses and ranges', async () => {
+    process.env.TRUST_PROXY = '::ffff:100.64.0.1,::ffff:100.64.0.0/106';
+
+    const { loadConfigFromEnv } = await importConfig();
+    const config = loadConfigFromEnv();
+
+    expect(config.trustProxy).toEqual(['::ffff:100.64.0.1', '::ffff:100.64.0.0/106']);
+  });
+
+  it('should accept an IPv4 range written as a netmask', async () => {
+    process.env.TRUST_PROXY = '10.0.0.0/255.0.0.0';
+
+    const { loadConfigFromEnv } = await importConfig();
+    const config = loadConfigFromEnv();
+
+    expect(config.trustProxy).toEqual(['10.0.0.0/255.0.0.0']);
+  });
+
+  it('should ignore empty entries', async () => {
+    process.env.TRUST_PROXY = ',loopback,,';
+
+    const { loadConfigFromEnv } = await importConfig();
+    const config = loadConfigFromEnv();
+
+    expect(config.trustProxy).toEqual(['loopback']);
+  });
+
+  it('should keep the default when TRUST_PROXY is empty', async () => {
+    process.env.TRUST_PROXY = '';
+
+    const { loadConfigFromEnv, SERVER_TRUST_PROXY } = await importConfig();
+    const config = loadConfigFromEnv();
+
+    expect(config.trustProxy).toEqual(SERVER_TRUST_PROXY);
+  });
+
+  // The hop-count form, the trust-everything form and a stray word all leave
+  // X-Forwarded-For spoofable or unset, so none of them may reach fastify.
+  it.each(['1', 'true', 'loopback,tailscale'])(
+    'should reject TRUST_PROXY=%s',
+    async (value) => {
+      process.env.TRUST_PROXY = value;
+
+      const { loadConfigFromEnv } = await importConfig();
+      expect(() => loadConfigFromEnv()).toThrow(/Invalid TRUST_PROXY/);
+    },
+  );
+});
+
+describe('loadConfigFromEnv - capture reviewer code', () => {
+  beforeEach(() => {
+    resetEnv();
+    process.env.CAPTURE_REVIEW_EMAIL = 'demo@example.com';
+    process.env.CAPTURE_REVIEW_CODE = 'REVIEW-ABCD-EFGH-JKMN-PQRS';
+  });
+
+  afterEach(() => {
+    resetEnv();
+    vi.restoreAllMocks();
+  });
+
+  const reviewWarnings = async (): Promise<unknown[][]> => {
+    const { Logger } = await import('../src/logger');
+    const warn = vi.spyOn(Logger, 'warn').mockImplementation(() => undefined);
+    const { loadConfigFromEnv } = await importConfig();
+    loadConfigFromEnv();
+    return warn.mock.calls.filter((args) => String(args[0]).includes('CAPTURE_REVIEW'));
+  };
+
+  // An operator who forgets the connector flag would otherwise see the reviewer
+  // fail with no hint why.
+  it('warns when the reviewer code is set but the connector is off', async () => {
+    expect(await reviewWarnings()).toHaveLength(1);
+  });
+
+  it('does not warn when the connector is on', async () => {
+    process.env.CAPTURE_CONNECTOR_ENABLED = 'true';
+    expect(await reviewWarnings()).toHaveLength(0);
+  });
+});
+
+describe('loadConfigFromEnv - PLAINSPACE_URL', () => {
+  beforeEach(() => {
+    resetEnv();
+    delete process.env.PLAINSPACE_URL;
+  });
+
+  afterEach(() => {
+    resetEnv();
+  });
+
+  it('should advertise no Plainspace server by default', async () => {
+    const { loadConfigFromEnv } = await importConfig();
+    expect(loadConfigFromEnv().plainspaceUrl).toBeNull();
+  });
+
+  it('should treat an empty PLAINSPACE_URL as unset', async () => {
+    // compose passes `PLAINSPACE_URL=` when PLAINSPACE_DOMAIN is not set
+    process.env.PLAINSPACE_URL = '';
+    const { loadConfigFromEnv } = await importConfig();
+    expect(loadConfigFromEnv().plainspaceUrl).toBeNull();
+  });
+
+  it('should load PLAINSPACE_URL without a trailing slash', async () => {
+    process.env.PLAINSPACE_URL = ' https://team.example.com/ ';
+    const { loadConfigFromEnv } = await importConfig();
+    expect(loadConfigFromEnv().plainspaceUrl).toBe('https://team.example.com');
+  });
+
+  it('should reject a PLAINSPACE_URL that is not https', async () => {
+    process.env.PLAINSPACE_URL = 'http://team.example.com';
+    const { loadConfigFromEnv } = await importConfig();
+    expect(() => loadConfigFromEnv()).toThrow(/PLAINSPACE_URL/);
+  });
+
+  it('should reject a PLAINSPACE_URL with a path', async () => {
+    process.env.PLAINSPACE_URL = 'https://example.com/plainspace';
+    const { loadConfigFromEnv } = await importConfig();
+    expect(() => loadConfigFromEnv()).toThrow(/PLAINSPACE_URL/);
   });
 });

@@ -1,5 +1,5 @@
 import { EntityState } from '@ngrx/entity';
-import { TaskReminderOptionId } from '../tasks/task.model';
+import { Task, TaskReminderOptionId } from '../tasks/task.model';
 import { getDbDateStr } from '../../util/get-db-date-str';
 
 export const TASK_REPEAT_WEEKDAY_MAP: (keyof TaskRepeatCfg)[] = [
@@ -46,16 +46,28 @@ export interface TaskRepeatCfgCopy {
    */
   order: number;
   defaultEstimate?: number;
+  /** Default for new occurrences; absent on older configs means no priority. */
+  priority?: Task['priority'];
   startTime?: string;
   remindAt?: TaskReminderOptionId;
+  // Days from an occurrence's day to its deadline day; unset = no deadline.
+  deadlineOffsetDays?: number;
 
   // actual repeat cfg fields
   isPaused: boolean;
+  // First day (YYYY-MM-DD) a paused series adds copies again; unset = paused
+  // until resumed by hand. Only read while `isPaused`; read it through
+  // `isRepeatCfgPaused`. Optional on purpose: released clients lack it and
+  // read such a series as plainly paused (#4865).
+  resumeOnDay?: string;
   // has no direct effect, but is used to update values inside form
   quickSetting: RepeatQuickSetting;
   repeatCycle: RepeatCycleOption;
   // worklog string; only in effect for monthly/yearly
   startDate?: string;
+  // Inclusive last day (YYYY-MM-DD) an occurrence may fall on; unset = repeat
+  // forever. Optional on purpose: existing persisted configs lack it (#10091).
+  repeatUntilDay?: string;
   repeatEvery: number;
   monday?: boolean;
   tuesday?: boolean;
@@ -71,6 +83,14 @@ export interface TaskRepeatCfgCopy {
   // Issue #6040.
   monthlyWeekOfMonth?: MonthlyWeekOfMonth;
   monthlyWeekday?: MonthlyWeekday;
+
+  // MONTHLY-only: when true, the recurrence anchors to the last calendar day
+  // of every month (28/29/30/31) regardless of `startDate`'s day-of-month.
+  // Decouples the anchor from `startDate` so the first occurrence is never
+  // backdated. Mutually exclusive with the Nth-weekday anchor above; if a
+  // malformed payload sets both, the Nth-weekday anchor wins (checked first
+  // by all recurrence calc utils). Issue #7726.
+  monthlyLastDay?: boolean;
 
   // advanced
   notes: string | undefined;
@@ -128,5 +148,9 @@ export const DEFAULT_TASK_REPEAT_CFG: Omit<TaskRepeatCfgCopy, 'id'> = {
   notes: undefined,
   shouldInheritSubtasks: false,
   disableAutoUpdateSubtasks: false,
+  // Safe baseline only. New configs get a schedule-aware default at creation
+  // (ON for a plain everyday schedule) via getDefaultSkipOverdue — see
+  // dialog-edit-task-repeat-cfg/get-default-skip-overdue.ts. Keep this false so
+  // fixtures and any non-dialog spread inherit the conservative value.
   skipOverdue: false,
 };

@@ -1,4 +1,4 @@
-import { Action, ActionReducer, MetaReducer } from '@ngrx/store';
+import { Action, MetaReducer } from '@ngrx/store';
 import { RootState } from '../../root-state';
 import { PlannerActions } from '../../../features/planner/store/planner.actions';
 import { Task } from '../../../features/tasks/task.model';
@@ -8,12 +8,13 @@ import { appStateFeatureKey } from '../../app-state/app-state.reducer';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import {
   ActionHandlerMap,
+  createActionHandlerMetaReducer,
   addTaskToPlannerDay,
   filterOutTodayTag,
   getTag,
   hasInvalidTodayTag,
   removeTaskFromPlannerDays,
-  removeTasksFromPlannerDays,
+  removeTasksFromSinglePlannerDay,
   updateTags,
 } from './task-shared-helpers';
 import {
@@ -65,7 +66,7 @@ const handleTransferTask = (
 
   // Update previous day (remove task)
   // Note: We intentionally DO remove from planner.days[today] when transferring away,
-  // so that AddTasksForTomorrowService doesn't find stale tasks in planner.days[today].
+  // so that planner.days[today] doesn't keep listing a task that has left today.
   // TODAY_TAG.taskIds handles today's task ordering, but planner.days[today] should stay consistent.
   const updatePrevDay =
     prevDay === ADD_TASK_PANEL_ID || prevDay === OVERDUE_LIST_ID || !daysCopy[prevDay];
@@ -84,7 +85,8 @@ const handleTransferTask = (
       task.id,
       ...targetDays.slice(targetIndex),
     ])
-      // when moving a parent to the day, remove all sub-tasks
+      // when moving a parent to the day, collapse its sub-tasks under it on
+      // THIS day only (other days keep their own scheduling — see #9019)
       .filter((id: string) => !task.subTaskIds.includes(id));
   }
 
@@ -134,7 +136,7 @@ const handleTransferTask = (
   if (prevDay !== today && newDay === today) {
     // Moving to today - update TODAY_TAG.taskIds for ordering
     // IMPORTANT: TODAY_TAG should NEVER be in task.tagIds (virtual tag pattern)
-    // Membership is determined by task.dueDay. See: docs/ai/today-tag-architecture.md
+    // Membership is determined by task.dueDay. See: ARCHITECTURE-DECISIONS.md Decision #2
     const taskIds = [...todayTag.taskIds];
     const targetIndexToUse = targetTaskId
       ? todayTag.taskIds.findIndex((id) => id === targetTaskId)
@@ -185,7 +187,7 @@ const handlePlanTaskForDay = (
   if (day === todayStr) {
     // Adding to today - update TODAY_TAG.taskIds for ordering
     // IMPORTANT: TODAY_TAG should NEVER be in task.tagIds (virtual tag pattern)
-    // Membership is determined by task.dueDay. See: docs/ai/today-tag-architecture.md
+    // Membership is determined by task.dueDay. See: ARCHITECTURE-DECISIONS.md Decision #2
     const newTagTaskIds = unique(
       isAddToTop
         ? [task.id, ...todayTag.taskIds.filter((tid) => tid !== task.id)]
@@ -247,9 +249,12 @@ const handlePlanTaskForDay = (
   // Add to target day if not today (today's ordering is managed by TODAY_TAG.taskIds)
   if (day !== todayStr) {
     state = addTaskToPlannerDay(state, task.id, day, isAddToTop ? 0 : Infinity);
-    // When moving a parent, remove sub-tasks from the target day
+    // Collapse the parent's sub-tasks under it for THIS day only. Previously we
+    // removed them from ALL planner days, which silently erased any day the user
+    // had scheduled a sub-task for once its parent was planned anywhere (#9019).
+    // Matches the target-day-only behaviour of handleTransferTask.
     if (task.subTaskIds.length > 0) {
-      state = removeTasksFromPlannerDays(state, task.subTaskIds);
+      state = removeTasksFromSinglePlannerDay(state, task.subTaskIds, day);
     }
   }
 
@@ -335,17 +340,5 @@ const createActionHandlers = (state: RootState, action: Action): ActionHandlerMa
   },
 });
 
-export const plannerSharedMetaReducer: MetaReducer = (
-  reducer: ActionReducer<any, Action>,
-) => {
-  return (state: unknown, action: Action) => {
-    if (!state) return reducer(state, action);
-
-    const rootState = state as RootState;
-    const actionHandlers = createActionHandlers(rootState, action);
-    const handler = actionHandlers[action.type];
-    const updatedState = handler ? handler(rootState) : rootState;
-
-    return reducer(updatedState, action);
-  };
-};
+export const plannerSharedMetaReducer: MetaReducer =
+  createActionHandlerMetaReducer(createActionHandlers);

@@ -2,6 +2,23 @@ import { defineConfig, devices } from '@playwright/test';
 import path from 'path';
 import os from 'os';
 
+const IS_WEBKIT_SMOKE_ENABLED = process.env.E2E_WEBKIT_SMOKE === 'true';
+// Playwright rejects non-integer or negative worker counts; fall back instead.
+const parsedWorkers = Number(process.env.E2E_WORKERS);
+const envWorkers =
+  Number.isInteger(parsedWorkers) && parsedWorkers > 0 ? parsedWorkers : undefined;
+// Playwright's runtime descriptor includes `screen`, but its type omits it.
+const IPHONE_13 = devices['iPhone 13'] as (typeof devices)['iPhone 13'] & {
+  screen: { width: number; height: number };
+};
+const DOWNLOADS_PATH = path.join(
+  __dirname,
+  '..',
+  '.tmp',
+  'e2e-test-results',
+  'downloads',
+);
+
 /**
  * See https://playwright.dev/docs/test-configuration.
  */
@@ -13,14 +30,20 @@ export default defineConfig({
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
   forbidOnly: !!process.env.CI,
-  /* Retry failed tests to handle flakiness */
-  retries: process.env.CI ? 2 : 1,
+  /*
+   * Keep retries disabled so E2E failures expose determinism problems instead
+   * of being hidden by a later passing attempt.
+   */
+  retries: 0,
   // Reduce worker count to avoid resource contention causing flakiness
   // Lower worker count improves stability by reducing parallel execution stress
+  // E2E_WORKERS lets parallel agent sessions cap their share of the machine.
   workers:
+    envWorkers ||
     (process.env.CI
       ? Math.min(3, os.cpus().length)
-      : Math.min(12, os.cpus().length - 1)) || 1,
+      : Math.min(12, os.cpus().length - 1)) ||
+    1,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   reporter: process.env.CI
     ? [
@@ -72,8 +95,12 @@ export default defineConfig({
     /* Base URL to use in actions like `await page.goto('/')`. */
     baseURL: process.env.E2E_BASE_URL || 'http://localhost:4242',
 
-    /* Configure downloads to go to test output directory, not ~/Downloads */
-    downloadsPath: path.join(__dirname, '..', '.tmp', 'e2e-test-results', 'downloads'),
+    /*
+     * Pin the browser locale so navigator.language is deterministic across
+     * machines. The app's "System default" date/time locale follows
+     * navigator.language, and many tests assume en-GB (DD/MM/YYYY, 24h).
+     */
+    locale: 'en-GB',
 
     /* Collect trace on failure for better debugging. See https://playwright.dev/docs/trace-viewer */
     trace: 'retain-on-failure',
@@ -98,6 +125,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      testIgnore: /mobile-webkit-smoke\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         contextOptions: {
@@ -105,6 +133,7 @@ export default defineConfig({
           geolocation: { longitude: 0, latitude: 0 },
         },
         launchOptions: {
+          downloadsPath: DOWNLOADS_PATH,
           args: [
             '--disable-dev-shm-usage',
             '--disable-browser-side-navigation',
@@ -121,15 +150,31 @@ export default defineConfig({
       },
     },
 
-    // Optionally test against other browsers
-    // {
-    //   name: 'firefox',
-    //   use: { ...devices['Desktop Firefox'] },
-    // },
-    // {
-    //   name: 'webkit',
-    //   use: { ...devices['Desktop Safari'] },
-    // },
+    ...(IS_WEBKIT_SMOKE_ENABLED
+      ? [
+          {
+            name: 'mobile-webkit',
+            testMatch: /mobile-webkit-smoke\.spec\.ts/,
+            use: {
+              browserName: 'webkit' as const,
+              launchOptions: {
+                downloadsPath: DOWNLOADS_PATH,
+              },
+              // The custom isolated-context fixture consumes contextOptions,
+              // so keep the mobile/touch descriptor nested here.
+              contextOptions: {
+                viewport: IPHONE_13.viewport,
+                screen: IPHONE_13.screen,
+                userAgent: IPHONE_13.userAgent,
+                deviceScaleFactor: IPHONE_13.deviceScaleFactor,
+                isMobile: IPHONE_13.isMobile,
+                hasTouch: IPHONE_13.hasTouch,
+                locale: 'en-GB',
+              },
+            },
+          },
+        ]
+      : []),
   ],
 
   /* Run your local dev server before starting the tests */

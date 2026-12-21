@@ -16,12 +16,16 @@ import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
 import { GlobalConfigState, TasksConfig } from '../../config/global-config.model';
 import { WorkContextType } from '../../work-context/work-context.model';
+import { selectTodayTaskIds } from '../../work-context/store/work-context.selectors';
+import { DateService } from '../../../core/date/date.service';
+import { IN_PROGRESS_TAG } from '../../tag/tag.const';
 
 describe('TaskInternalEffects', () => {
   let effects: TaskInternalEffects;
   let actions$: Subject<any>;
   let store: MockStore;
   let mainListTaskIds$: BehaviorSubject<string[]>;
+  let dateService: jasmine.SpyObj<DateService>;
 
   const createTask = (id: string, partial: Partial<Task> = {}): Task => ({
     ...DEFAULT_TASK,
@@ -35,6 +39,7 @@ describe('TaskInternalEffects', () => {
   const createTaskState = (
     tasks: Task[],
     currentTaskId: string | null = null,
+    lastCurrentTaskId: string | null = null,
   ): TaskState => {
     const entities: { [id: string]: Task } = {};
     const ids: string[] = [];
@@ -48,7 +53,7 @@ describe('TaskInternalEffects', () => {
       currentTaskId,
       selectedTaskId: null,
       taskDetailTargetPanel: null,
-      lastCurrentTaskId: null,
+      lastCurrentTaskId,
       isDataLoaded: true,
     };
   };
@@ -79,6 +84,12 @@ describe('TaskInternalEffects', () => {
   beforeEach(() => {
     actions$ = new Subject<any>();
     mainListTaskIds$ = new BehaviorSubject<string[]>([]);
+    dateService = jasmine.createSpyObj<DateService>('DateService', [
+      'todayStr',
+      'getStartOfNextDayDiffMs',
+    ]);
+    dateService.todayStr.and.returnValue('2026-01-05');
+    dateService.getStartOfNextDayDiffMs.and.returnValue(0);
 
     const workContextServiceMock = {
       mainListTaskIds$,
@@ -96,10 +107,12 @@ describe('TaskInternalEffects', () => {
             },
             { selector: selectTaskFeatureState, value: createTaskState([]) },
             { selector: selectConfigFeatureState, value: createConfigState() },
+            { selector: selectTodayTaskIds, value: [] },
           ],
         }),
         { provide: WorkContextService, useValue: workContextServiceMock },
         { provide: LOCAL_ACTIONS, useValue: actions$ },
+        { provide: DateService, useValue: dateService },
       ],
     });
 
@@ -109,6 +122,217 @@ describe('TaskInternalEffects', () => {
 
   afterEach(() => {
     store.resetSelectors();
+  });
+
+  describe('reassertOwnTagsAfterConvert$', () => {
+    it('should re-assert kept tags after convertToSubTask (#9651)', (done) => {
+      // State reflects the post-reducer result: task nested, own tags kept
+      const parentTask = createTask('parent', { subTaskIds: ['task1'] });
+      const task = createTask('task1', { parentId: 'parent', tagIds: ['tag1'] });
+      store.overrideSelector(selectTaskFeatureState, createTaskState([parentTask, task]));
+      store.refreshState();
+
+      effects.reassertOwnTagsAfterConvert$.subscribe((action) => {
+        expect(action.type).toBe(TaskSharedActions.updateTask.type);
+        expect((action as any).task.id).toBe('task1');
+        expect((action as any).task.changes.tagIds).toEqual(['tag1']);
+        done();
+      });
+
+      actions$.next(
+        TaskSharedActions.convertToSubTask({
+          taskId: 'task1',
+          targetParentId: 'parent',
+          afterTaskId: null,
+        }),
+      );
+    });
+
+    it('should filter the virtual TODAY tag out of re-asserted tagIds (legacy-dirty data)', (done) => {
+      const parentTask = createTask('parent', { subTaskIds: ['task1'] });
+      const task = createTask('task1', {
+        parentId: 'parent',
+        tagIds: ['TODAY', 'tag1'],
+      });
+      store.overrideSelector(selectTaskFeatureState, createTaskState([parentTask, task]));
+      store.refreshState();
+
+      effects.reassertOwnTagsAfterConvert$.subscribe((action) => {
+        expect((action as any).task.changes.tagIds).toEqual(['tag1']);
+        done();
+      });
+
+      actions$.next(
+        TaskSharedActions.convertToSubTask({
+          taskId: 'task1',
+          targetParentId: 'parent',
+          afterTaskId: null,
+        }),
+      );
+    });
+
+    it('should NOT emit when tagIds contains only the virtual TODAY tag', (done) => {
+      const parentTask = createTask('parent', { subTaskIds: ['task1'] });
+      const task = createTask('task1', { parentId: 'parent', tagIds: ['TODAY'] });
+      store.overrideSelector(selectTaskFeatureState, createTaskState([parentTask, task]));
+      store.refreshState();
+
+      let emitted = false;
+      effects.reassertOwnTagsAfterConvert$.subscribe(() => {
+        emitted = true;
+      });
+
+      actions$.next(
+        TaskSharedActions.convertToSubTask({
+          taskId: 'task1',
+          targetParentId: 'parent',
+          afterTaskId: null,
+        }),
+      );
+
+      setTimeout(() => {
+        expect(emitted).toBe(false);
+        done();
+      }, 50);
+    });
+
+    it('should NOT emit for convertToSubTask when the task has no tags', (done) => {
+      const parentTask = createTask('parent', { subTaskIds: ['task1'] });
+      const task = createTask('task1', { parentId: 'parent', tagIds: [] });
+      store.overrideSelector(selectTaskFeatureState, createTaskState([parentTask, task]));
+      store.refreshState();
+
+      let emitted = false;
+      effects.reassertOwnTagsAfterConvert$.subscribe(() => {
+        emitted = true;
+      });
+
+      actions$.next(
+        TaskSharedActions.convertToSubTask({
+          taskId: 'task1',
+          targetParentId: 'parent',
+          afterTaskId: null,
+        }),
+      );
+
+      setTimeout(() => {
+        expect(emitted).toBe(false);
+        done();
+      }, 50);
+    });
+
+    it('should NOT emit when the convertToSubTask op was rejected by the guard', (done) => {
+      // Post-reducer state unchanged: task still top-level with tags
+      const task = createTask('task1', { tagIds: ['tag1'] });
+      const otherTask = createTask('other', {});
+      store.overrideSelector(selectTaskFeatureState, createTaskState([task, otherTask]));
+      store.refreshState();
+
+      let emitted = false;
+      effects.reassertOwnTagsAfterConvert$.subscribe(() => {
+        emitted = true;
+      });
+
+      actions$.next(
+        TaskSharedActions.convertToSubTask({
+          taskId: 'task1',
+          targetParentId: 'other',
+          afterTaskId: null,
+        }),
+      );
+
+      setTimeout(() => {
+        expect(emitted).toBe(false);
+        done();
+      }, 50);
+    });
+
+    it('should re-assert own tags after convertToMainTask (#9651)', (done) => {
+      // Post-reducer state: promoted with own tags kept
+      const task = createTask('task1', { parentId: undefined, tagIds: ['tag2'] });
+      store.overrideSelector(selectTaskFeatureState, createTaskState([task]));
+      store.refreshState();
+
+      effects.reassertOwnTagsAfterConvert$.subscribe((action) => {
+        expect(action.type).toBe(TaskSharedActions.updateTask.type);
+        expect((action as any).task.id).toBe('task1');
+        expect((action as any).task.changes.tagIds).toEqual(['tag2']);
+        done();
+      });
+
+      actions$.next(
+        TaskSharedActions.convertToMainTask({
+          task: createTask('task1', { parentId: 'parent', tagIds: ['tag2'] }),
+          parentTagIds: ['tag1'],
+        }),
+      );
+    });
+
+    it('should emit for convertToMainTask when the payload is a stub without tagIds (drag path)', (done) => {
+      const parentTask = createTask('parent', { tagIds: ['tag1'] });
+      const task = createTask('task1', { parentId: undefined, tagIds: ['tag2'] });
+      store.overrideSelector(selectTaskFeatureState, createTaskState([parentTask, task]));
+      store.refreshState();
+
+      effects.reassertOwnTagsAfterConvert$.subscribe((action) => {
+        expect((action as any).task.changes.tagIds).toEqual(['tag2']);
+        done();
+      });
+
+      actions$.next(
+        TaskSharedActions.convertToMainTask({
+          task: { id: 'task1', parentId: 'parent' } as Task,
+        }),
+      );
+    });
+
+    it('should NOT emit for convertToMainTask when own tags equal the parent tags', (done) => {
+      const parentTask = createTask('parent', { tagIds: ['tag1'] });
+      const task = createTask('task1', { parentId: undefined, tagIds: ['tag1'] });
+      store.overrideSelector(selectTaskFeatureState, createTaskState([parentTask, task]));
+      store.refreshState();
+
+      let emitted = false;
+      effects.reassertOwnTagsAfterConvert$.subscribe(() => {
+        emitted = true;
+      });
+
+      actions$.next(
+        TaskSharedActions.convertToMainTask({
+          task: createTask('task1', { parentId: 'parent', tagIds: ['tag1'] }),
+          parentTagIds: ['tag1'],
+        }),
+      );
+
+      setTimeout(() => {
+        expect(emitted).toBe(false);
+        done();
+      }, 50);
+    });
+
+    it('should NOT emit for convertToMainTask when the task had no own tags (inherit fallback)', (done) => {
+      // Post-reducer state: promoted with inherited parent tags
+      const task = createTask('task1', { parentId: undefined, tagIds: ['tag1'] });
+      store.overrideSelector(selectTaskFeatureState, createTaskState([task]));
+      store.refreshState();
+
+      let emitted = false;
+      effects.reassertOwnTagsAfterConvert$.subscribe(() => {
+        emitted = true;
+      });
+
+      actions$.next(
+        TaskSharedActions.convertToMainTask({
+          task: createTask('task1', { parentId: 'parent', tagIds: [] }),
+          parentTagIds: ['tag1'],
+        }),
+      );
+
+      setTimeout(() => {
+        expect(emitted).toBe(false);
+        done();
+      }, 50);
+    });
   });
 
   describe('onAllSubTasksDone$', () => {
@@ -231,6 +455,123 @@ describe('TaskInternalEffects', () => {
         done();
       }, 50);
     });
+
+    it('should mark parent as done when one subtask was completed and one is wont do', (done) => {
+      const parentTask = createTask('parent', {
+        subTaskIds: ['sub1', 'sub2'],
+        isDone: false,
+      });
+      const subTask1 = createTask('sub1', { parentId: 'parent', isDone: true });
+      const subTask2 = createTask('sub2', {
+        parentId: 'parent',
+        isDone: true,
+        doneOn: 5,
+        wontDoOn: 5,
+      });
+
+      store.overrideSelector(
+        selectTasksConfig,
+        createTasksConfig({ isAutoMarkParentAsDone: true }),
+      );
+      store.overrideSelector(
+        selectTaskFeatureState,
+        createTaskState([parentTask, subTask1, subTask2]),
+      );
+      store.refreshState();
+
+      effects.onAllSubTasksDone$.subscribe((action) => {
+        expect((action as any).task.id).toBe('parent');
+        expect((action as any).task.changes).toEqual({ isDone: true });
+        done();
+      });
+
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'sub2', changes: { isDone: true, doneOn: 5, wontDoOn: 5 } },
+        }),
+      );
+    });
+
+    it('should NOT mark a parent done again when it already is', (done) => {
+      const parentTask = createTask('parent', {
+        subTaskIds: ['sub1'],
+        isDone: true,
+        doneOn: 5,
+        wontDoOn: 5,
+      });
+      const subTask1 = createTask('sub1', { parentId: 'parent', isDone: true });
+
+      store.overrideSelector(
+        selectTasksConfig,
+        createTasksConfig({ isAutoMarkParentAsDone: true }),
+      );
+      store.overrideSelector(
+        selectTaskFeatureState,
+        createTaskState([parentTask, subTask1]),
+      );
+      store.refreshState();
+
+      let emitted = false;
+      effects.onAllSubTasksDone$.subscribe(() => {
+        emitted = true;
+      });
+
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'sub1', changes: { isDone: true } },
+        }),
+      );
+
+      setTimeout(() => {
+        expect(emitted).toBe(false);
+        done();
+      }, 50);
+    });
+
+    it('should NOT mark parent as done when all subtasks are wont do', (done) => {
+      const parentTask = createTask('parent', {
+        subTaskIds: ['sub1', 'sub2'],
+        isDone: false,
+      });
+      const subTask1 = createTask('sub1', {
+        parentId: 'parent',
+        isDone: true,
+        doneOn: 5,
+        wontDoOn: 5,
+      });
+      const subTask2 = createTask('sub2', {
+        parentId: 'parent',
+        isDone: true,
+        doneOn: 5,
+        wontDoOn: 5,
+      });
+
+      store.overrideSelector(
+        selectTasksConfig,
+        createTasksConfig({ isAutoMarkParentAsDone: true }),
+      );
+      store.overrideSelector(
+        selectTaskFeatureState,
+        createTaskState([parentTask, subTask1, subTask2]),
+      );
+      store.refreshState();
+
+      let emitted = false;
+      effects.onAllSubTasksDone$.subscribe(() => {
+        emitted = true;
+      });
+
+      actions$.next(
+        TaskSharedActions.updateTask({
+          task: { id: 'sub2', changes: { isDone: true, doneOn: 5, wontDoOn: 5 } },
+        }),
+      );
+
+      setTimeout(() => {
+        expect(emitted).toBe(false);
+        done();
+      }, 50);
+    });
   });
 
   describe('setDefaultEstimateIfNonGiven$', () => {
@@ -334,6 +675,237 @@ describe('TaskInternalEffects', () => {
     });
   });
 
+  describe('reopenStartedDoneTask$', () => {
+    it('should emit a persistent updateTask re-opening a started done task', (done) => {
+      const task = createTask('task1', { isDone: true, doneOn: 1234 });
+
+      store.overrideSelector(selectTaskFeatureState, createTaskState([task], 'task1'));
+      store.refreshState();
+
+      effects.reopenStartedDoneTask$.subscribe((action) => {
+        expect(action).toEqual(
+          TaskSharedActions.updateTask({
+            task: { id: 'task1', changes: { isDone: false } },
+          }),
+        );
+        expect(action.meta.isPersistent).toBe(true);
+        done();
+      });
+
+      actions$.next(setCurrentTask({ id: 'task1' }));
+    });
+
+    it('should emit nothing when the started task is not done', () => {
+      const task = createTask('task1', { isDone: false });
+
+      store.overrideSelector(selectTaskFeatureState, createTaskState([task], 'task1'));
+      store.refreshState();
+
+      let emitted = false;
+      effects.reopenStartedDoneTask$.subscribe(() => {
+        emitted = true;
+      });
+
+      actions$.next(setCurrentTask({ id: 'task1' }));
+
+      expect(emitted).toBe(false);
+    });
+
+    it('should emit nothing when no task ends up current', () => {
+      const task = createTask('task1', { isDone: true });
+
+      store.overrideSelector(selectTaskFeatureState, createTaskState([task], null));
+      store.refreshState();
+
+      let emitted = false;
+      effects.reopenStartedDoneTask$.subscribe(() => {
+        emitted = true;
+      });
+
+      actions$.next(setCurrentTask({ id: null }));
+
+      expect(emitted).toBe(false);
+    });
+
+    it('should re-open the subtask that actually got started, not the parent from the action', (done) => {
+      const parent = createTask('parent', { subTaskIds: ['sub1'], isDone: false });
+      const subTask = createTask('sub1', { parentId: 'parent', isDone: true });
+
+      store.overrideSelector(
+        selectTaskFeatureState,
+        createTaskState([parent, subTask], 'sub1'),
+      );
+      store.refreshState();
+
+      effects.reopenStartedDoneTask$.subscribe((action) => {
+        expect(action.task).toEqual({ id: 'sub1', changes: { isDone: false } });
+        done();
+      });
+
+      actions$.next(setCurrentTask({ id: 'parent' }));
+    });
+
+    it('should re-open the first subtask when a parent with only done subtasks is started', (done) => {
+      const parent = createTask('parent', {
+        subTaskIds: ['sub1', 'sub2'],
+        isDone: false,
+      });
+      const sub1 = createTask('sub1', { parentId: 'parent', isDone: true });
+      const sub2 = createTask('sub2', { parentId: 'parent', isDone: true });
+
+      // The reducer falls back to subTaskIds[0] when every subtask is done.
+      store.overrideSelector(
+        selectTaskFeatureState,
+        createTaskState([parent, sub1, sub2], 'sub1'),
+      );
+      store.refreshState();
+
+      effects.reopenStartedDoneTask$.subscribe((action) => {
+        expect(action.task).toEqual({ id: 'sub1', changes: { isDone: false } });
+        done();
+      });
+
+      actions$.next(setCurrentTask({ id: 'parent' }));
+    });
+  });
+
+  describe('planStartedTaskForToday$', () => {
+    it('should plan the started task for today when it is not in today', (done) => {
+      const task = createTask('task1', { isDone: false });
+
+      store.overrideSelector(selectTaskFeatureState, createTaskState([task], 'task1'));
+      store.overrideSelector(selectTodayTaskIds, []);
+      store.refreshState();
+
+      effects.planStartedTaskForToday$.subscribe((action) => {
+        expect(action).toEqual(
+          TaskSharedActions.planTasksForToday({
+            taskIds: ['task1'],
+            today: '2026-01-05',
+            startOfNextDayDiffMs: 0,
+            parentTaskMap: { task1: undefined },
+          }),
+        );
+        done();
+      });
+
+      actions$.next(setCurrentTask({ id: 'task1' }));
+    });
+
+    it('should not plan the started task when auto-add worked-on tasks is disabled', () => {
+      const task = createTask('task1', { isDone: false });
+
+      store.overrideSelector(
+        selectTasksConfig,
+        createTasksConfig({ isAutoAddWorkedOnToToday: false }),
+      );
+      store.overrideSelector(selectTaskFeatureState, createTaskState([task], 'task1'));
+      store.overrideSelector(selectTodayTaskIds, []);
+      store.refreshState();
+
+      let emitted = false;
+      effects.planStartedTaskForToday$.subscribe(() => {
+        emitted = true;
+      });
+
+      actions$.next(setCurrentTask({ id: 'task1' }));
+
+      expect(emitted).toBe(false);
+    });
+
+    it('should not move a task with an existing due day to today when started', () => {
+      const task = createTask('task1', {
+        isDone: false,
+        dueDay: '2026-01-06',
+      });
+
+      store.overrideSelector(selectTaskFeatureState, createTaskState([task], 'task1'));
+      store.overrideSelector(selectTodayTaskIds, []);
+      store.refreshState();
+
+      let emitted = false;
+      effects.planStartedTaskForToday$.subscribe(() => {
+        emitted = true;
+      });
+
+      actions$.next(setCurrentTask({ id: 'task1' }));
+
+      expect(emitted).toBe(false);
+    });
+
+    it('should not move a task with a scheduled time to today when started', () => {
+      const task = createTask('task1', {
+        isDone: false,
+        dueWithTime: new Date('2026-01-06T09:00:00Z').getTime(),
+      });
+
+      store.overrideSelector(selectTaskFeatureState, createTaskState([task], 'task1'));
+      store.overrideSelector(selectTodayTaskIds, []);
+      store.refreshState();
+
+      let emitted = false;
+      effects.planStartedTaskForToday$.subscribe(() => {
+        emitted = true;
+      });
+
+      actions$.next(setCurrentTask({ id: 'task1' }));
+
+      expect(emitted).toBe(false);
+    });
+
+    it('should not plan the started task again when it is already in today', (done) => {
+      const task = createTask('task1', { isDone: false, dueDay: '2026-01-05' });
+
+      store.overrideSelector(selectTaskFeatureState, createTaskState([task], 'task1'));
+      store.overrideSelector(selectTodayTaskIds, ['task1']);
+      store.refreshState();
+
+      let emitted = false;
+      effects.planStartedTaskForToday$.subscribe(() => {
+        emitted = true;
+      });
+
+      actions$.next(setCurrentTask({ id: 'task1' }));
+
+      setTimeout(() => {
+        expect(emitted).toBe(false);
+        done();
+      }, 50);
+    });
+
+    it('should plan the actual started subtask when a parent task start selects it', (done) => {
+      const parent = createTask('parent', {
+        subTaskIds: ['sub1'],
+        isDone: false,
+      });
+      const subTask = createTask('sub1', {
+        parentId: 'parent',
+        isDone: false,
+      });
+
+      store.overrideSelector(
+        selectTaskFeatureState,
+        createTaskState([parent, subTask], 'sub1'),
+      );
+      store.overrideSelector(selectTodayTaskIds, []);
+      store.refreshState();
+
+      effects.planStartedTaskForToday$.subscribe((action) => {
+        expect(action).toEqual(
+          TaskSharedActions.planTasksForToday({
+            taskIds: ['sub1'],
+            today: '2026-01-05',
+            startOfNextDayDiffMs: 0,
+            parentTaskMap: { sub1: 'parent' },
+          }),
+        );
+        done();
+      });
+
+      actions$.next(setCurrentTask({ id: 'parent' }));
+    });
+  });
+
   describe('autoSetNextTask$', () => {
     it('should find next task on toggleStart when no current task', (done) => {
       const task1 = createTask('task1', { isDone: false });
@@ -348,6 +920,125 @@ describe('TaskInternalEffects', () => {
       effects.autoSetNextTask$.subscribe((action) => {
         expect(action.type).toBe(setCurrentTask.type);
         expect((action as any).id).toBe('task1');
+        done();
+      });
+
+      actions$.next(toggleStart());
+    });
+
+    it('should resume undone lastCurrentTaskId on toggleStart even when another task is in-progress', (done) => {
+      const task1 = createTask('task1', { isDone: false });
+      const inProgress = createTask('inProgress', {
+        isDone: false,
+        tagIds: [IN_PROGRESS_TAG.id],
+      });
+      const taskState = createTaskState([task1, inProgress], null, 'task1');
+
+      store.overrideSelector(selectTaskFeatureState, taskState);
+      store.overrideSelector(selectConfigFeatureState, createConfigState());
+      mainListTaskIds$.next(['task1', 'inProgress']);
+      store.refreshState();
+
+      effects.autoSetNextTask$.subscribe((action) => {
+        expect(action.type).toBe(setCurrentTask.type);
+        expect((action as any).id).toBe('task1');
+        done();
+      });
+
+      actions$.next(toggleStart());
+    });
+
+    it('should prefer first undone in-progress task on toggleStart when no lastCurrentTaskId is set', (done) => {
+      const task1 = createTask('task1', { isDone: false });
+      const inProgress1 = createTask('inProgress1', {
+        isDone: false,
+        tagIds: [IN_PROGRESS_TAG.id],
+      });
+      const inProgress2 = createTask('inProgress2', {
+        isDone: false,
+        tagIds: [IN_PROGRESS_TAG.id],
+      });
+      const taskState = createTaskState([task1, inProgress1, inProgress2], null);
+
+      store.overrideSelector(selectTaskFeatureState, taskState);
+      store.overrideSelector(selectConfigFeatureState, createConfigState());
+      mainListTaskIds$.next(['task1', 'inProgress1', 'inProgress2']);
+      store.refreshState();
+
+      effects.autoSetNextTask$.subscribe((action) => {
+        expect(action.type).toBe(setCurrentTask.type);
+        expect((action as any).id).toBe('inProgress1');
+        done();
+      });
+
+      actions$.next(toggleStart());
+    });
+
+    it('should pick in-progress task on toggleStart when lastCurrentTaskId is done', (done) => {
+      const lastTask = createTask('lastTask', { isDone: true });
+      const task1 = createTask('task1', { isDone: false });
+      const inProgress = createTask('inProgress', {
+        isDone: false,
+        tagIds: [IN_PROGRESS_TAG.id],
+      });
+      const taskState = createTaskState([lastTask, task1, inProgress], null, 'lastTask');
+
+      store.overrideSelector(selectTaskFeatureState, taskState);
+      store.overrideSelector(selectConfigFeatureState, createConfigState());
+      mainListTaskIds$.next(['lastTask', 'task1', 'inProgress']);
+      store.refreshState();
+
+      effects.autoSetNextTask$.subscribe((action) => {
+        expect(action.type).toBe(setCurrentTask.type);
+        expect((action as any).id).toBe('inProgress');
+        done();
+      });
+
+      actions$.next(toggleStart());
+    });
+
+    it('should ignore done in-progress tasks and fall back to first undone task on toggleStart', (done) => {
+      const doneInProgress = createTask('doneInProgress', {
+        isDone: true,
+        tagIds: [IN_PROGRESS_TAG.id],
+      });
+      const task1 = createTask('task1', { isDone: false });
+      const task2 = createTask('task2', { isDone: false });
+      const taskState = createTaskState([doneInProgress, task1, task2], null);
+
+      store.overrideSelector(selectTaskFeatureState, taskState);
+      store.overrideSelector(selectConfigFeatureState, createConfigState());
+      mainListTaskIds$.next(['doneInProgress', 'task1', 'task2']);
+      store.refreshState();
+
+      effects.autoSetNextTask$.subscribe((action) => {
+        expect(action.type).toBe(setCurrentTask.type);
+        expect((action as any).id).toBe('task1');
+        done();
+      });
+
+      actions$.next(toggleStart());
+    });
+
+    it('should pick first undone subtask of an in-progress parent task on toggleStart', (done) => {
+      const task1 = createTask('task1', { isDone: false });
+      const parent = createTask('parent', {
+        isDone: false,
+        tagIds: [IN_PROGRESS_TAG.id],
+        subTaskIds: ['sub1', 'sub2'],
+      });
+      const sub1 = createTask('sub1', { parentId: 'parent', isDone: true });
+      const sub2 = createTask('sub2', { parentId: 'parent', isDone: false });
+      const taskState = createTaskState([task1, parent, sub1, sub2], null);
+
+      store.overrideSelector(selectTaskFeatureState, taskState);
+      store.overrideSelector(selectConfigFeatureState, createConfigState());
+      mainListTaskIds$.next(['task1', 'parent']);
+      store.refreshState();
+
+      effects.autoSetNextTask$.subscribe((action) => {
+        expect(action.type).toBe(setCurrentTask.type);
+        expect((action as any).id).toBe('sub2');
         done();
       });
 

@@ -1,20 +1,33 @@
 <ng-content></ng-content>
 
 <swipe-block
-  [isDone]="task.isDone"
+  [canSwipe]="!isTouchSelecting()"
+  [isDone]="task().isDone"
+  (swipeStart)="onSwipeStart()"
   (swipeRight)="toggleTaskDone()"
   (swipeRightTriggered)="onSwipeRightTriggered($event)"
   (swipeLeft)="openContextMenu()"
 >
   <div class="task-content">
-    <done-toggle
-      [isDone]="task.isDone"
-      [isCurrent]="isCurrent"
-      [showDoneAnimation]="showDoneAnimation()"
-      [showUndoneAnimation]="showUndoneAnimation()"
-      [attr.aria-label]="T.F.TASK.CMP.TOGGLE_DONE | translate"
-      (toggled)="toggleTaskDone()"
-    ></done-toggle>
+    @if (isTouchSelecting()) {
+      <mat-icon aria-hidden="true">{{
+        isMultiSelected() ? 'check_circle' : 'radio_button_unchecked'
+      }}</mat-icon>
+    } @else {
+      <done-toggle
+        [isDone]="task().isDone"
+        [isWontDo]="isWontDo()"
+        [isMultiSelectAware]="focusable()"
+        [isCurrent]="isCurrent()"
+        [showDoneAnimation]="showDoneAnimation()"
+        [showUndoneAnimation]="showUndoneAnimation()"
+        [attr.aria-label]="
+          (isWontDo() ? T.F.TASK.CMP.TOGGLE_DONE_WONT_DO : T.F.TASK.CMP.TOGGLE_DONE)
+            | translate
+        "
+        (toggled)="toggleTaskDone()"
+      ></done-toggle>
+    }
 
     <div class="no-drag">
       <div class="wrap">
@@ -22,38 +35,43 @@
           <div class="parent-title">{{ parentTitle }}</div>
         }
 
-        @if (titleHasLinks) {
+        @if (titleHasLinks()) {
           <div
             class="title"
-            [innerHTML]="task.title | renderLinks"
+            [innerHTML]="task().title | renderLinks"
           ></div>
         } @else {
-          <div class="title">{{ task.title }}</div>
+          <div class="title">{{ task().title }}</div>
         }
 
         <tag-list
+          class="planner-tag-list-shared"
           [isShowProjectTagAlways]="true"
           [tagsToHide]="tagsToHide()"
-          [task]="task"
+          [task]="task()"
         ></tag-list>
       </div>
 
+      @if (task().priority; as p) {
+        <task-priority-indicator [priority]="p"></task-priority-indicator>
+      }
+
       <div
         (click)="estimateTimeClick($event)"
-        [class.hasNoTimeSpentOrEstimate]="!task.timeSpent && !task.timeEstimate"
-        [style.pointer-events]="task.subTaskIds?.length && 'none'"
+        [class.hasNoTimeSpentOrEstimate]="!task().timeSpent && !task().timeEstimate"
+        [style.pointer-events]="task().subTaskIds?.length && 'none'"
         class="planner-time-remaining-shared"
       >
         <inline-input
           (changed)="updateTimeEstimate($event)"
-          [displayValue]="timeEstimate | msToString"
+          [displayValue]="timeEstimate() | msToString"
           [type]="'duration'"
-          [value]="timeEstimate"
+          [value]="timeEstimate()"
         >
         </inline-input>
-        @if (task.subTaskIds?.length) {
+        @if (task().subTaskIds?.length) {
           <span class="sub-task-count">
-            <mat-icon inline="true">account_tree</mat-icon>{{ task.subTaskIds.length }}
+            <mat-icon inline="true">account_tree</mat-icon>{{ task().subTaskIds?.length }}
           </span>
         }
       </div>
@@ -61,9 +79,11 @@
   </div>
 </swipe-block>
 
+<ng-content select="[task-card-trailing]"></ng-content>
+
 @if (isContextMenuLoaded()) {
   <task-context-menu
     #taskContextMenu
-    [task]="task"
+    [task]="task()"
   ></task-context-menu>
 }

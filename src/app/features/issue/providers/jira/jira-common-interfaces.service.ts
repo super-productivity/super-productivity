@@ -12,6 +12,7 @@ import { JiraCfg } from './jira.model';
 import { isJiraEnabled } from './is-jira-enabled.util';
 import { JIRA_POLL_INTERVAL } from './jira.const';
 import { assertTruthy } from '../../../../util/assert-truthy';
+import { stripTrailing } from '../../../../util/strip-trailing';
 import { IssueLog } from '../../../../core/log';
 
 @Injectable({
@@ -43,7 +44,12 @@ export class JiraCommonInterfacesService extends BaseIssueProviderService<JiraCf
     return firstValueFrom(
       this._getCfgOnce$(issueProviderId).pipe(
         first(),
-        map((jiraCfg) => jiraCfg.host + '/browse/' + issueId),
+        map(
+          (jiraCfg) =>
+            stripTrailing(jiraCfg.altPublicLinkHost || jiraCfg.host || '', '/') +
+            '/browse/' +
+            issueId,
+        ),
       ),
     ).then((result) => result ?? '');
   }
@@ -102,9 +108,11 @@ export class JiraCommonInterfacesService extends BaseIssueProviderService<JiraCf
     searchTerm: string,
     cfg: JiraCfg,
   ): Observable<SearchResultItem[]> {
-    return this._jiraApiService
-      .issuePicker$(searchTerm, cfg)
-      .pipe(tap((v) => IssueLog.log('jira.issuePicker$', v)));
+    return this._jiraApiService.issuePicker$(searchTerm, cfg).pipe(
+      // Count only: the results carry the user's Jira issue titles and the
+      // log is exportable (rule #9).
+      tap((v) => IssueLog.log('jira.issuePicker$', { resultCount: v.length })),
+    );
   }
 
   protected _formatIssueTitleForSnack(issue: IssueData): string {

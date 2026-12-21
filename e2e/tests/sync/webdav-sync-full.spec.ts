@@ -5,6 +5,9 @@ import { WorkViewPage } from '../../pages/work-view.page';
 import { waitForAppReady, waitForStatePersistence } from '../../utils/waits';
 import {
   WEBDAV_CONFIG_TEMPLATE,
+  WEBDAV_SYNC_FORMAT,
+  WEBDAV_SYNC_FILE,
+  readPrefixedFile,
   setupSyncClient,
   createSyncFolder,
   waitForSyncComplete,
@@ -81,8 +84,44 @@ test.describe('@webdav WebDAV Sync Full Flow', () => {
 
     // Sync Client A (Upload)
     await syncPageA.triggerSync();
-    await waitForSyncComplete(pageA, syncPageA);
+    expect(await waitForSyncComplete(pageA, syncPageA)).toBe('success');
     console.log('[Test] Sync completed on Client A');
+
+    // Prove the selected suite format reached the remote, independently of the
+    // checkbox. Reading v3 must fail if setup silently falls back to v2.
+    const folderUrl = `${WEBDAV_CONFIG.baseUrl}${SYNC_FOLDER_NAME}/DEV/`;
+    const authorization = `Basic ${Buffer.from(
+      `${WEBDAV_CONFIG.username}:${WEBDAV_CONFIG.password}`,
+    ).toString('base64')}`;
+    const remote = await readPrefixedFile<{
+      version: number;
+      state?: unknown;
+      snapshotRef?: {
+        file?: string;
+        syncVersion: number;
+        vectorClock: Record<string, number>;
+      };
+    }>(request, `${folderUrl}${WEBDAV_SYNC_FILE}`, authorization);
+    expect(remote.version).toBe(WEBDAV_SYNC_FORMAT === 'v3' ? 3 : 2);
+    if (WEBDAV_SYNC_FORMAT === 'v3') {
+      expect(remote.snapshotRef).toBeDefined();
+      const snapshotFile = remote.snapshotRef!.file ?? 'sync-state.json';
+      const snapshot = await readPrefixedFile<{ state: unknown }>(
+        request,
+        `${folderUrl}${snapshotFile}`,
+        authorization,
+      );
+      expect(snapshot).toMatchObject({
+        version: 3,
+        syncVersion: remote.snapshotRef!.syncVersion,
+        vectorClock: remote.snapshotRef!.vectorClock,
+      });
+      expect(snapshot.state).toBeDefined();
+      console.log(`[Test] Verified v3 ${WEBDAV_SYNC_FILE} and ${snapshotFile}`);
+    } else {
+      expect(remote.state).toBeDefined();
+      console.log(`[Test] Verified v2 ${WEBDAV_SYNC_FILE}`);
+    }
 
     // --- Client B ---
     const { context: contextB, page: pageB } = await setupSyncClient(browser, url);
@@ -111,7 +150,7 @@ test.describe('@webdav WebDAV Sync Full Flow', () => {
 
     // Sync Client B (Download)
     await syncPageB.triggerSync();
-    await waitForSyncComplete(pageB, syncPageB);
+    expect(await waitForSyncComplete(pageB, syncPageB)).toBe('success');
     console.log('[Test] Sync completed on Client B');
 
     // Debug: Check task count
@@ -135,18 +174,19 @@ test.describe('@webdav WebDAV Sync Full Flow', () => {
     await workViewPageA.addTask(taskName2);
 
     await syncPageA.triggerSync();
-    await waitForSyncComplete(pageA, syncPageA);
+    expect(await waitForSyncComplete(pageA, syncPageA)).toBe('success');
 
     // Sync Client B
     await syncPageB.triggerSync();
-    await waitForSyncComplete(pageB, syncPageB);
+    expect(await waitForSyncComplete(pageB, syncPageB)).toBe('success');
 
     await expect(pageB.locator('task')).toHaveCount(2);
     await expect(pageB.locator('task').first()).toContainText(taskName2);
 
     // --- Deletion Sync (A -> B) ---
     console.log('Testing Deletion Sync...');
-    // Delete first task on Client A
+    // Delete first task on Client A (the newest one, Task 2)
+    await expect(pageA.locator('task').first()).toContainText(taskName2);
     await pageA.locator('task').first().click({ button: 'right' });
     await pageA.locator('.mat-mdc-menu-content button.color-warn').click();
 
@@ -164,33 +204,17 @@ test.describe('@webdav WebDAV Sync Full Flow', () => {
     await pageA.waitForTimeout(1000);
 
     await syncPageA.triggerSync();
-    await waitForSyncComplete(pageA, syncPageA);
+    expect(await waitForSyncComplete(pageA, syncPageA)).toBe('success');
 
-    // Retry sync on B up to 3 times to handle eventual consistency
-    let taskCountOnB = 2;
-    for (let attempt = 1; attempt <= 3 && taskCountOnB !== 1; attempt++) {
-      console.log(`Deletion sync attempt ${attempt} on Client B...`);
-
-      // Wait before syncing
-      await pageB.waitForTimeout(500);
-
-      await syncPageB.triggerSync();
-      await waitForSyncComplete(pageB, syncPageB);
-
-      // Wait for sync state to persist
-      await waitForStatePersistence(pageB);
-      await pageB.waitForTimeout(500);
-
-      // Reload to ensure UI reflects synced state
-      await pageB.reload();
-      await waitForAppReady(pageB);
-      await workViewPageB.waitForTaskList();
-
-      taskCountOnB = await pageB.locator('task').count();
-      console.log(`After attempt ${attempt}: ${taskCountOnB} tasks on Client B`);
-    }
+    // One sync must deliver the deletion, live, without a reload: retrying or
+    // reloading here would hide a delete that only lands on a later cycle.
+    await syncPageB.triggerSync();
+    expect(await waitForSyncComplete(pageB, syncPageB)).toBe('success');
 
     await expect(pageB.locator('task')).toHaveCount(1, { timeout: 5000 });
+    // The newest task was on top and was deleted; the first one remains.
+    await expect(pageB.locator('task').first()).toContainText(taskName);
+    await expect(pageB.locator('task', { hasText: taskName2 })).toHaveCount(0);
 
     // --- Conflict Resolution ---
     console.log('Testing Conflict Resolution...');
@@ -205,7 +229,7 @@ test.describe('@webdav WebDAV Sync Full Flow', () => {
     await waitForStatePersistence(pageA);
 
     await syncPageA.triggerSync();
-    await waitForSyncComplete(pageA, syncPageA);
+    expect(await waitForSyncComplete(pageA, syncPageA)).toBe('success');
 
     // Wait for WebDAV server to process A's upload
     await pageA.waitForTimeout(2000);
@@ -220,7 +244,7 @@ test.describe('@webdav WebDAV Sync Full Flow', () => {
     // Setup sync on fresh Client B
     await syncPageB2.setupWebdavSync(WEBDAV_CONFIG);
     await syncPageB2.triggerSync();
-    await waitForSyncComplete(pageB2, syncPageB2);
+    expect(await waitForSyncComplete(pageB2, syncPageB2)).toBe('success');
 
     // Wait for state persistence
     await waitForStatePersistence(pageB2);
@@ -261,47 +285,31 @@ test.describe('@webdav WebDAV Sync Full Flow', () => {
 
     // Sync A (Uploads "A")
     await syncPageA.triggerSync();
-    await waitForSyncComplete(pageA, syncPageA);
+    expect(await waitForSyncComplete(pageA, syncPageA)).toBe('success');
 
     // Sync B2 (Downloads "A" but has "B") -> Conflict
     await syncPageB2.triggerSync();
     const result = await waitForSyncComplete(pageB2, syncPageB2);
 
-    if (result === 'success') {
-      console.log(
-        'Warning: No conflict detected (Auto-merged or overwrite). Checking content...',
-      );
-      const isA = await pageB2
-        .locator('task', { hasText: 'Conflict Task A' })
-        .isVisible();
-      const isB = await pageB2
-        .locator('task', { hasText: 'Conflict Task B' })
-        .isVisible();
-      console.log(`Content on B: A=${isA}, B=${isB}`);
-      // If it was merged/overwritten, we skip the resolution steps
-    } else {
-      expect(result).toBe('conflict');
+    // Established clients exchange ordinary operations here. Surfacing a
+    // destructive whole-state conflict would be a regression, not an
+    // alternative successful outcome.
+    expect(result).toBe('success');
+    await expect(pageB2.locator('task', { hasText: 'Conflict Task B' })).toBeVisible();
+    await expect(
+      pageB2.locator('task', { hasText: 'Conflict Task A' }),
+    ).not.toBeVisible();
 
-      // Resolve conflict: Use Remote (A)
-      console.log('Resolving conflict with Remote...');
-      await pageB2.locator('dialog-sync-conflict button', { hasText: /Remote/i }).click();
+    await expect(pageB2.locator('task')).toHaveCount(2);
 
-      // Handle potential confirmation dialog
-      const confirmDialog = pageB2.locator('dialog-confirm');
-      try {
-        await confirmDialog.waitFor({ state: 'visible', timeout: 3000 });
-        await confirmDialog.locator('button[color="warn"]').click();
-      } catch {
-        // Confirmation might not appear
-      }
-
-      await waitForSyncComplete(pageB2, syncPageB2);
-
-      await expect(pageB2.locator('task', { hasText: 'Conflict Task A' })).toBeVisible();
-      await expect(
-        pageB2.locator('task', { hasText: 'Conflict Task B' }),
-      ).not.toBeVisible();
-    }
+    // Convergence: B2's winning edit must reach A on its next sync. Without
+    // the local-win update op B2 keeps its title while A keeps its own.
+    await waitForStatePersistence(pageB2);
+    await syncPageA.triggerSync();
+    expect(await waitForSyncComplete(pageA, syncPageA)).toBe('success');
+    await expect(pageA.locator('task', { hasText: 'Conflict Task B' })).toBeVisible();
+    await expect(pageA.locator('task', { hasText: 'Conflict Task A' })).toHaveCount(0);
+    await expect(pageA.locator('task')).toHaveCount(2);
 
     // Cleanup
     await contextA.close();
@@ -311,10 +319,9 @@ test.describe('@webdav WebDAV Sync Full Flow', () => {
   /**
    * Scenario: Near-simultaneous uploads from two clients preserve all data
    *
-   * Verifies that the content-hash-based conflict detection (GET-compare-PUT)
-   * correctly handles concurrent uploads. When two clients sync at nearly the
-   * same time, the second client should detect the hash mismatch, retry with
-   * merged data, and no tasks should be lost.
+   * Exercises overlapping sync attempts and verifies eventual convergence with
+   * no data loss. Timing alone cannot prove that the content-hash retry branch
+   * ran; deterministic GET/PUT barriers are tracked in #9147.
    *
    * Setup:
    * - Client A and Client B both configured with WebDAV sync to the same folder
@@ -323,9 +330,8 @@ test.describe('@webdav WebDAV Sync Full Flow', () => {
    * Actions:
    * 1. Client A creates TaskA2, Client B creates TaskB
    * 2. Trigger sync on Client A, then Client B shortly after (without waiting
-   *    for A to finish). The slight offset gives A time to start uploading so
-   *    B's hash check can detect the change, triggering conflict retry.
-   * 3. Wait for both syncs to complete (handling any conflict dialogs)
+   *    for A to finish).
+   * 3. Require both overlapping syncs to complete without conflict dialogs
    * 4. Run convergence syncs until both clients have all data
    *
    * Verify:
@@ -402,12 +408,12 @@ test.describe('@webdav WebDAV Sync Full Flow', () => {
       await waitForStatePersistence(pageA);
 
       await syncPageA.triggerSync();
-      await waitForSyncComplete(pageA, syncPageA);
+      expect(await waitForSyncComplete(pageA, syncPageA)).toBe('success');
       console.log('[Concurrent] Client A synced TaskA');
 
       // --- Step 2: Client B downloads TaskA ---
       await syncPageB.triggerSync();
-      await waitForSyncComplete(pageB, syncPageB);
+      expect(await waitForSyncComplete(pageB, syncPageB)).toBe('success');
       await expect(pageB.locator('task')).toHaveCount(1, { timeout: 10000 });
       await expect(pageB.locator('task').first()).toContainText('TaskA');
       console.log('[Concurrent] Client B downloaded TaskA');
@@ -425,10 +431,8 @@ test.describe('@webdav WebDAV Sync Full Flow', () => {
 
       // --- Step 4: Near-simultaneous sync ---
       // Trigger Client A first, then Client B after a short delay. We do NOT
-      // wait for A to complete, but the slight offset ensures A's upload is
-      // in-flight (or complete) when B attempts its own upload. This exercises
-      // the content-hash conflict detection: B's pre-upload GET returns a
-      // different hash than expected, triggering a retry with merged data.
+      // wait for A to complete. The offset increases overlap likelihood, while
+      // the assertions below cover the observable no-loss/convergence contract.
       console.log('[Concurrent] Triggering near-simultaneous syncs...');
 
       const syncPromiseA = (async () => {
@@ -447,37 +451,8 @@ test.describe('@webdav WebDAV Sync Full Flow', () => {
       // Wait for both syncs to complete
       const [resultA, resultB] = await Promise.all([syncPromiseA, syncPromiseB]);
       console.log(`[Concurrent] Simultaneous sync results: A=${resultA}, B=${resultB}`);
-
-      // Handle conflict dialogs if they appear
-      if (resultA === 'conflict') {
-        console.log('[Concurrent] Client A got conflict, using remote');
-        await pageA
-          .locator('dialog-sync-conflict button', { hasText: /Remote/i })
-          .click();
-        const confirmDialog = pageA.locator('dialog-confirm');
-        try {
-          await confirmDialog.waitFor({ state: 'visible', timeout: 3000 });
-          await confirmDialog.locator('button[color="warn"]').click();
-        } catch {
-          // Confirmation might not appear
-        }
-        await waitForSyncComplete(pageA, syncPageA);
-      }
-
-      if (resultB === 'conflict') {
-        console.log('[Concurrent] Client B got conflict, using remote');
-        await pageB
-          .locator('dialog-sync-conflict button', { hasText: /Remote/i })
-          .click();
-        const confirmDialog = pageB.locator('dialog-confirm');
-        try {
-          await confirmDialog.waitFor({ state: 'visible', timeout: 3000 });
-          await confirmDialog.locator('button[color="warn"]').click();
-        } catch {
-          // Confirmation might not appear
-        }
-        await waitForSyncComplete(pageB, syncPageB);
-      }
+      expect(resultA).toBe('success');
+      expect(resultB).toBe('success');
 
       // --- Step 5: Convergence syncs ---
       // Sync both clients sequentially to ensure they converge on the same state.
@@ -487,35 +462,11 @@ test.describe('@webdav WebDAV Sync Full Flow', () => {
       for (let round = 1; round <= 3; round++) {
         await syncPageA.triggerSync();
         const convergenceResultA = await waitForSyncComplete(pageA, syncPageA);
-        if (convergenceResultA === 'conflict') {
-          await pageA
-            .locator('dialog-sync-conflict button', { hasText: /Remote/i })
-            .click();
-          const cd = pageA.locator('dialog-confirm');
-          try {
-            await cd.waitFor({ state: 'visible', timeout: 3000 });
-            await cd.locator('button[color="warn"]').click();
-          } catch {
-            // Confirmation might not appear
-          }
-          await waitForSyncComplete(pageA, syncPageA);
-        }
+        expect(convergenceResultA).toBe('success');
 
         await syncPageB.triggerSync();
         const convergenceResultB = await waitForSyncComplete(pageB, syncPageB);
-        if (convergenceResultB === 'conflict') {
-          await pageB
-            .locator('dialog-sync-conflict button', { hasText: /Remote/i })
-            .click();
-          const cd = pageB.locator('dialog-confirm');
-          try {
-            await cd.waitFor({ state: 'visible', timeout: 3000 });
-            await cd.locator('button[color="warn"]').click();
-          } catch {
-            // Confirmation might not appear
-          }
-          await waitForSyncComplete(pageB, syncPageB);
-        }
+        expect(convergenceResultB).toBe('success');
 
         // Check if both clients have all 3 tasks
         const countA = await pageA.locator('task').count();
@@ -536,6 +487,10 @@ test.describe('@webdav WebDAV Sync Full Flow', () => {
       const titlesB = await pageB.locator('.task-title').allInnerTexts();
       console.log(`[Concurrent] Final tasks on A: ${JSON.stringify(titlesA)}`);
       console.log(`[Concurrent] Final tasks on B: ${JSON.stringify(titlesB)}`);
+
+      const expectedTitles = ['TaskA', 'TaskA2', 'TaskB'];
+      expect([...titlesA].sort()).toEqual([...expectedTitles].sort());
+      expect([...titlesB].sort()).toEqual([...expectedTitles].sort());
 
       // Verify Client A has all tasks
       await expect(pageA.locator('task', { hasText: 'TaskA2' })).toBeVisible({

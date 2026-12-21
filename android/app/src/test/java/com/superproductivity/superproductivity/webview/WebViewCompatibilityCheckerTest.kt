@@ -233,7 +233,12 @@ class WebViewCompatibilityCheckerTest {
     }
 
     @Test
-    fun `blockScreenConfig uses init-failure copy and gated settings action when provider details exist`() {
+    fun `knownWebViewPackages includes Vanadium System WebView`() {
+        assertTrue(WebViewCompatibilityChecker.knownWebViewPackages().contains("app.vanadium.webview"))
+    }
+
+    @Test
+    fun `blockScreenConfig uses init-failure copy and gated app-info action when provider details exist`() {
         val config = WebViewCompatibilityChecker.blockScreenConfig(
             source = VersionSource.INIT_FAILURE,
             hasProviderDetails = true,
@@ -241,9 +246,10 @@ class WebViewCompatibilityCheckerTest {
 
         assertEquals(R.string.webview_init_failure_message, config.titleResId)
         assertEquals(R.string.webview_init_failure_details_with_provider, config.detailsIntroResId)
-        assertEquals(BlockScreenAction.OPEN_WEBVIEW_SETTINGS_WITH_WARNING, config.action)
+        assertEquals(BlockScreenAction.OPEN_WEBVIEW_APP_INFO_WITH_WARNING, config.action)
         assertFalse(config.showTryAnyway)
         assertTrue(config.showSource)
+        assertTrue(config.showRetry)
     }
 
     @Test
@@ -255,6 +261,7 @@ class WebViewCompatibilityCheckerTest {
 
         assertEquals(R.string.webview_init_failure_details_without_provider, config.detailsIntroResId)
         assertFalse(config.showTryAnyway)
+        assertTrue(config.showRetry)
     }
 
     @Test
@@ -269,6 +276,84 @@ class WebViewCompatibilityCheckerTest {
         assertEquals(BlockScreenAction.UPDATE_WEBVIEW, config.action)
         assertTrue(config.showTryAnyway)
         assertFalse(config.showSource)
+        assertFalse(config.showRetry)
+    }
+
+    // initFailureResult ------------------------------------------------------
+
+    @Test
+    fun `initFailureResult drops the version carried over from the pre-flight check`() {
+        // Regression guard for #7229/#7518: the pre-flight version often comes from the
+        // PackageManager fallback (a disabled or never-updated package that is not the
+        // active provider). Rendering it made the block screen claim an outdated WebView
+        // on healthy devices, and users responded by removing their WebView updates.
+        val result = WebViewCompatibilityChecker.initFailureResult(
+            WebViewCompatibilityChecker.Result(
+                status = Status.WARN,
+                majorVersion = 99,
+                providerPackage = "com.google.android.webview",
+                providerVersionName = "99.0.4844.88",
+                source = VersionSource.PACKAGE,
+            ),
+        )
+
+        assertEquals(null, result.majorVersion)
+        assertEquals(null, result.providerVersionName)
+        assertEquals(Status.BLOCK, result.status)
+        assertEquals(VersionSource.INIT_FAILURE, result.source)
+    }
+
+    @Test
+    fun `initFailureResult keeps the provider package but drops its provenance`() {
+        // The package survives because it aims the "open WebView app settings" intent —
+        // dropping it would send that button at a package that may not be installed.
+        // providerPackageIsCurrent must NOT survive: it is a pre-flight claim about the
+        // version, and nothing on the init-failure screen may assert one.
+        val result = WebViewCompatibilityChecker.initFailureResult(
+            WebViewCompatibilityChecker.Result(
+                status = Status.OK,
+                majorVersion = 147,
+                providerPackage = "app.vanadium.webview",
+                providerVersionName = "147.0.7727.55",
+                source = VersionSource.PACKAGE,
+                providerPackageIsCurrent = true,
+            ),
+        )
+
+        assertEquals("app.vanadium.webview", result.providerPackage)
+        assertFalse(result.providerPackageIsCurrent)
+        // Still no version claim, even though this one was authoritative.
+        assertEquals(null, result.majorVersion)
+        assertEquals(null, result.providerVersionName)
+    }
+
+    @Test
+    fun `initFailureResult blocks with no provider details when evaluation itself failed`() {
+        val result = WebViewCompatibilityChecker.initFailureResult(null)
+
+        assertEquals(Status.BLOCK, result.status)
+        assertEquals(VersionSource.INIT_FAILURE, result.source)
+        assertEquals(null, result.majorVersion)
+        assertEquals(null, result.providerPackage)
+        assertEquals(null, result.providerVersionName)
+        assertFalse(result.providerPackageIsCurrent)
+    }
+
+    @Test
+    fun `initFailureResult stays terminal for a WebView that passed the version check`() {
+        // A healthy pre-flight status must not leak through: it would flip the screen
+        // out of BLOCK. (canBypassBlock(INIT_FAILURE) is covered separately above.)
+        val result = WebViewCompatibilityChecker.initFailureResult(
+            WebViewCompatibilityChecker.Result(
+                status = Status.OK,
+                majorVersion = WebViewCompatibilityChecker.RECOMMENDED_CHROMIUM_VERSION,
+                providerPackage = "com.google.android.webview",
+                providerVersionName = "147.0.7727.55",
+                source = VersionSource.USER_AGENT,
+            ),
+        )
+
+        assertTrue(result.isBlocked)
     }
 
     // Intent helper data ------------------------------------------------------
@@ -298,6 +383,24 @@ class WebViewCompatibilityCheckerTest {
         assertEquals(
             "package:com.android.chrome",
             WebViewCompatibilityChecker.webViewProviderDetailsUri("com.android.chrome"),
+        )
+    }
+
+    @Test
+    fun `providerPackageOrDefault keeps a resolved provider but falls back when blank`() {
+        assertEquals(
+            "com.android.chrome",
+            WebViewCompatibilityChecker.providerPackageOrDefault("com.android.chrome"),
+        )
+        // Init failures usually have no resolvable provider, so App Info must still
+        // target the standard system WebView package rather than "package:null".
+        assertEquals(
+            "com.google.android.webview",
+            WebViewCompatibilityChecker.providerPackageOrDefault(null),
+        )
+        assertEquals(
+            "com.google.android.webview",
+            WebViewCompatibilityChecker.providerPackageOrDefault("  "),
         )
     }
 
@@ -402,6 +505,54 @@ class WebViewCompatibilityCheckerTest {
         val error = RuntimeException("WebView factory failed", cause)
 
         assertFalse(WebViewCompatibilityChecker.isLikelyWebViewInitFailure(error))
+    }
+
+    // init-failure recovery guard --------------------------------------------
+
+    @Test
+    fun `shouldRetryInitFailure allows the first recovery attempt`() {
+        assertTrue(
+            WebViewCompatibilityChecker.shouldRetryInitFailure(
+                lastRetryAt = 0L,
+                now = 1_000L,
+                windowMs = 60_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldRetryInitFailure blocks a second attempt within the window`() {
+        // The relaunch we just triggered failed again immediately → don't boot-loop.
+        assertFalse(
+            WebViewCompatibilityChecker.shouldRetryInitFailure(
+                lastRetryAt = 1_000L,
+                now = 1_000L + 59_000L,
+                windowMs = 60_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldRetryInitFailure allows a fresh attempt once the window elapses`() {
+        assertTrue(
+            WebViewCompatibilityChecker.shouldRetryInitFailure(
+                lastRetryAt = 1_000L,
+                now = 1_000L + 60_000L,
+                windowMs = 60_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldRetryInitFailure allows retry when the wall clock moves backwards`() {
+        // A clock change must not wedge the user on the block screen forever.
+        assertTrue(
+            WebViewCompatibilityChecker.shouldRetryInitFailure(
+                lastRetryAt = 10_000L,
+                now = 5_000L,
+                windowMs = 60_000L,
+            ),
+        )
     }
 
     // parseMajorVersion ------------------------------------------------------

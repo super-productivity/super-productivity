@@ -1,5 +1,5 @@
 import { createAction, props } from '@ngrx/store';
-import { FocusModeMode } from '../focus-mode.model';
+import { FocusModeMode, TimerState } from '../focus-mode.model';
 
 // Core actions
 export const focusModeLoaded = createAction('[FocusMode] Loaded');
@@ -21,7 +21,7 @@ export const startFocusPreparation = createAction('[FocusMode] Start Preparation
 
 export const startFocusSession = createAction(
   '[FocusMode] Start Session',
-  props<{ duration?: number }>(),
+  props<{ duration?: number; taskId?: string }>(),
 );
 
 export const navigateToMainScreen = createAction('[FocusMode] Navigate To Main Screen');
@@ -59,20 +59,6 @@ export const completeBreak = createAction(
   props<{ pausedTaskId?: string | null }>(),
 );
 
-export const exitBreakToPlanning = createAction(
-  '[FocusMode] Exit Break To Planning',
-  props<{ pausedTaskId?: string | null }>(),
-);
-
-export const offerFlowtimeBreak = createAction(
-  '[FocusMode] Offer Flowtime Break',
-  props<{
-    duration: number;
-    isLongBreak?: boolean;
-    pausedTaskId?: string | null;
-  }>(),
-);
-
 export const incrementCycle = createAction('[FocusMode] Next Cycle');
 export const resetCycles = createAction('[FocusMode] Reset Cycles');
 
@@ -98,4 +84,36 @@ export const adjustRemainingTime = createAction(
 export const setOvertimeEnabled = createAction(
   '[FocusMode] Set Overtime Enabled',
   props<{ enabled: boolean }>(),
+);
+
+/**
+ * Re-adopt a focus session that survived an Android app swipe in the native
+ * foreground service, after the WebView was recreated with an idle store
+ * (#7855). `remainingMs` is the countdown remainder, or the elapsed time for
+ * Flowtime (durationMs === 0).
+ */
+export const restoreFocusSessionFromNative = createAction(
+  '[FocusMode] Restore Session From Native',
+  props<{
+    durationMs: number;
+    remainingMs: number;
+    isBreak: boolean;
+    isPaused: boolean;
+    pausedTaskId?: string;
+  }>(),
+);
+
+/**
+ * Re-adopt a focus session from the local snapshot after the WebView was killed
+ * in the background and recreated with an idle store (iOS only).
+ * `timer.startedAt` is absolute, so the tick reducer catches up on its own.
+ */
+export const restoreFocusSession = createAction(
+  '[FocusMode] Restore Session',
+  props<{
+    timer: TimerState;
+    mode: FocusModeMode;
+    currentCycle: number;
+    pausedTaskId: string | null;
+  }>(),
 );

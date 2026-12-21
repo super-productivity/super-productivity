@@ -1,3 +1,4 @@
+import { DOCS_URL } from '../../../app.constants';
 import { ConfigFormSection, ScheduleConfig } from '../global-config.model';
 import { T } from '../../../t.const';
 import { isValidSplitTime } from '../../../util/is-valid-split-time';
@@ -5,8 +6,22 @@ import { isValidSplitTime } from '../../../util/is-valid-split-time';
 export const SCHEDULE_FORM_CFG: ConfigFormSection<ScheduleConfig> = {
   title: T.GCF.SCHEDULE.TITLE,
   help: T.GCF.SCHEDULE.HELP,
+  docsUrl: `${DOCS_URL}explanation/schedule-view/`,
   key: 'schedule',
   items: [
+    {
+      key: 'untimedTaskPlacement',
+      type: 'select',
+      // on-disk configs lack the field; show the behaviour they already have
+      defaultValue: 'auto',
+      templateOptions: {
+        label: T.GCF.SCHEDULE.L_UNTIMED_TASK_PLACEMENT,
+        options: [
+          { label: T.GCF.SCHEDULE.UNTIMED_TASK_PLACEMENT_AUTO, value: 'auto' },
+          { label: T.GCF.SCHEDULE.UNTIMED_TASK_PLACEMENT_TRAY, value: 'tray' },
+        ],
+      },
+    },
     {
       key: 'isWorkStartEndEnabled',
       type: 'checkbox',
@@ -17,11 +32,11 @@ export const SCHEDULE_FORM_CFG: ConfigFormSection<ScheduleConfig> = {
     {
       hideExpression: (m, v, field) => !field?.model.isWorkStartEndEnabled,
       key: 'workStart',
-      type: 'input',
+      type: 'time',
       templateOptions: {
         required: true,
         label: T.GCF.SCHEDULE.L_WORK_START,
-        description: T.GCF.SCHEDULE.WORK_START_END_DESCRIPTION,
+        description: T.GCF.SCHEDULE.WORK_START_DESCRIPTION,
       },
       validators: {
         validTimeString: (c: { value: string | undefined }) => {
@@ -32,11 +47,11 @@ export const SCHEDULE_FORM_CFG: ConfigFormSection<ScheduleConfig> = {
     {
       hideExpression: (m, v, field) => !field?.model.isWorkStartEndEnabled,
       key: 'workEnd',
-      type: 'input',
+      type: 'time',
       templateOptions: {
         required: true,
         label: T.GCF.SCHEDULE.L_WORK_END,
-        description: T.GCF.SCHEDULE.WORK_START_END_DESCRIPTION,
+        description: T.GCF.SCHEDULE.WORK_END_DESCRIPTION,
       },
       validators: {
         validTimeString: (c: { value: string | undefined }) => {
@@ -54,7 +69,7 @@ export const SCHEDULE_FORM_CFG: ConfigFormSection<ScheduleConfig> = {
     {
       hideExpression: (m, v, field) => !field?.model.isLunchBreakEnabled,
       key: 'lunchBreakStart',
-      type: 'input',
+      type: 'time',
       templateOptions: {
         required: true,
         label: T.GCF.SCHEDULE.L_LUNCH_BREAK_START,
@@ -69,7 +84,7 @@ export const SCHEDULE_FORM_CFG: ConfigFormSection<ScheduleConfig> = {
     {
       hideExpression: (m, v, field) => !field?.model.isLunchBreakEnabled,
       key: 'lunchBreakEnd',
-      type: 'input',
+      type: 'time',
       templateOptions: {
         required: true,
         label: T.GCF.SCHEDULE.L_LUNCH_BREAK_END,

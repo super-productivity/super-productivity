@@ -3,21 +3,26 @@ import {
   HttpTestingController,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router } from '@angular/router';
 import { of } from 'rxjs';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 
 import { FileImexComponent } from './file-imex.component';
 import { SnackService } from '../../core/snack/snack.service';
 import { BackupService } from '../../op-log/backup/backup.service';
+import { LocalDraftService } from '../../core/draft/local-draft.service';
 import { T } from '../../t.const';
+import { BackupRepairFailedError } from '../../op-log/core/errors/sync-errors';
 import { TODAY_TAG } from '../../features/tag/tag.const';
 import { ConfirmUrlImportDialogComponent } from '../dialog-confirm-url-import/dialog-confirm-url-import.component';
 import { DialogImportFromUrlComponent } from '../dialog-import-from-url/dialog-import-from-url.component';
 import { createAppDataCompleteMock } from '../../util/app-data-mock';
 import { ImportEncryptionHandlerService } from '../sync/import-encryption-handler.service';
+import { PluginService } from '../../plugins/plugin.service';
+import { DIALOG_AUTO_FOCUS_TYPING } from '../../util/dialog-auto-focus';
+import { DialogBackupsListComponent } from '../local-backup/dialog-backups-list/dialog-backups-list.component';
 
 describe('FileImexComponent', () => {
   let component: FileImexComponent;
@@ -25,6 +30,7 @@ describe('FileImexComponent', () => {
   let mockSnackService: jasmine.SpyObj<SnackService>;
   let mockRouter: jasmine.SpyObj<Router>;
   let mockBackupService: jasmine.SpyObj<BackupService>;
+  let mockLocalDraftService: jasmine.SpyObj<LocalDraftService>;
   let mockActivatedRoute: any;
   let mockMatDialog: jasmine.SpyObj<MatDialog>;
   let httpTestingController: HttpTestingController;
@@ -44,6 +50,9 @@ describe('FileImexComponent', () => {
       'loadCompleteBackup',
     ]);
     backupServiceSpy.loadCompleteBackup.and.returnValue(Promise.resolve(mockAppData));
+    const localDraftServiceSpy = jasmine.createSpyObj('LocalDraftService', [
+      'deleteAllDrafts',
+    ]);
     const matDialogSpy = jasmine.createSpyObj('MatDialog', ['open']);
     const importEncryptionHandlerSpy = jasmine.createSpyObj(
       'ImportEncryptionHandlerService',
@@ -52,6 +61,13 @@ describe('FileImexComponent', () => {
     importEncryptionHandlerSpy.checkEncryptionStateChange.and.returnValue(
       Promise.resolve({ willChange: false }),
     );
+    const pluginServiceSpy = jasmine.createSpyObj('PluginService', [
+      'isInitialized',
+      'initializePlugins',
+      'activatePlugin',
+    ]);
+    pluginServiceSpy.isInitialized.and.returnValue(true);
+    pluginServiceSpy.activatePlugin.and.returnValue(Promise.resolve(null));
     importEncryptionHandlerSpy.handleImportEncryptionIfNeeded.and.returnValue(
       Promise.resolve(null),
     );
@@ -67,16 +83,19 @@ describe('FileImexComponent', () => {
     } as any);
 
     await TestBed.configureTestingModule({
-      imports: [FileImexComponent, TranslateModule.forRoot()],
+      imports: [FileImexComponent],
       providers: [
-        provideHttpClient(),
+        provideTranslateService(),
+        provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: SnackService, useValue: snackServiceSpy },
         { provide: Router, useValue: routerSpy },
         { provide: BackupService, useValue: backupServiceSpy },
+        { provide: LocalDraftService, useValue: localDraftServiceSpy },
         { provide: ActivatedRoute, useValue: mockActivatedRoute },
         { provide: MatDialog, useValue: matDialogSpy },
         { provide: ImportEncryptionHandlerService, useValue: importEncryptionHandlerSpy },
+        { provide: PluginService, useValue: pluginServiceSpy },
       ],
     }).compileComponents();
 
@@ -85,6 +104,9 @@ describe('FileImexComponent', () => {
     mockSnackService = TestBed.inject(SnackService) as jasmine.SpyObj<SnackService>;
     mockRouter = TestBed.inject(Router) as jasmine.SpyObj<Router>;
     mockBackupService = TestBed.inject(BackupService) as jasmine.SpyObj<BackupService>;
+    mockLocalDraftService = TestBed.inject(
+      LocalDraftService,
+    ) as jasmine.SpyObj<LocalDraftService>;
     mockMatDialog = TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>;
     httpTestingController = TestBed.inject(HttpTestingController);
   });
@@ -297,6 +319,7 @@ describe('FileImexComponent', () => {
       component.openUrlImportDialog();
 
       expect(mockMatDialog.open).toHaveBeenCalledWith(DialogImportFromUrlComponent, {
+        autoFocus: DIALOG_AUTO_FOCUS_TYPING,
         width: '500px',
       });
       expect(component.importFromUrlHandler).toHaveBeenCalledWith(
@@ -332,6 +355,15 @@ describe('FileImexComponent', () => {
         true,
         true,
       );
+      // The import replaced the notes wholesale, so every draft's
+      // baseContent now refers to content that no longer exists.
+      expect(mockLocalDraftService.deleteAllDrafts).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not clear drafts when the data is invalid and no import happens', async () => {
+      await component['_processAndImportData']('{ invalid json');
+
+      expect(mockLocalDraftService.deleteAllDrafts).not.toHaveBeenCalled();
     });
 
     it('should handle invalid JSON data', async () => {
@@ -371,6 +403,19 @@ describe('FileImexComponent', () => {
       });
     });
 
+    it('should explain an unrepairable backup instead of the generic error (#8279)', async () => {
+      mockBackupService.importCompleteBackup.and.rejectWith(
+        new BackupRepairFailedError(),
+      );
+
+      await component['_processAndImportData'](JSON.stringify(mockAppData));
+
+      expect(mockSnackService.open).toHaveBeenCalledWith({
+        type: 'ERROR',
+        msg: T.FILE_IMEX.S_ERR_IMPORT_UNREPAIRABLE,
+      });
+    });
+
     it('should handle null or undefined data', async () => {
       await component['_processAndImportData']('null');
 
@@ -394,6 +439,51 @@ describe('FileImexComponent', () => {
       await component.privacyAppDataDownload();
 
       expect(mockBackupService.loadCompleteBackup).toHaveBeenCalled();
+    });
+  });
+
+  describe('layout', () => {
+    // button text minus the icon ligature
+    const labelsIn = (root: Element): string[] =>
+      Array.from(root.querySelectorAll('h3, .mdc-button__label')).map((n) =>
+        n.textContent!.trim(),
+      );
+    const groupLabels = (): string[][] => {
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      return Array.from(el.querySelectorAll('section')).map(labelsIn);
+    };
+
+    it('lists the switching-app importers before backup & restore', () => {
+      const [importers, backup] = groupLabels();
+      expect(importers[0]).toBe('FILE_IMEX.GROUP_FROM_OTHER_APP');
+      expect(importers).toContain('FILE_IMEX.IMPORT_FROM_TODOIST');
+      expect(importers).toContain('FILE_IMEX.IMPORT_FROM_TICKTICK');
+      expect(backup).toEqual([
+        'FILE_IMEX.GROUP_BACKUP_RESTORE',
+        'FILE_IMEX.EXPORT_DATA',
+        'FILE_IMEX.IMPORT_FROM_FILE',
+        'FILE_IMEX.OPEN_IMPORT_FROM_URL_DIALOG',
+        'GCF.AUTO_BACKUPS.BROWSE',
+      ]);
+    });
+
+    it('keeps the rare tools outside both groups', () => {
+      const grouped = groupLabels().flat();
+      const all = labelsIn(fixture.nativeElement as HTMLElement);
+      expect(all).toContain('FILE_IMEX.BTN_COMPRESS_ARCHIVE');
+      expect(all).toContain('FILE_IMEX.PRIVACY_EXPORT');
+      expect(grouped).not.toContain('FILE_IMEX.BTN_COMPRESS_ARCHIVE');
+      expect(grouped).not.toContain('FILE_IMEX.PRIVACY_EXPORT');
+    });
+  });
+
+  describe('openBackupsList', () => {
+    it('opens the backups list dialog', () => {
+      component.openBackupsList();
+      expect(mockMatDialog.open).toHaveBeenCalledWith(DialogBackupsListComponent, {
+        restoreFocus: true,
+      });
     });
   });
 });

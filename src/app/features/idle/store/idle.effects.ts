@@ -2,6 +2,8 @@ import { inject, Injectable } from '@angular/core';
 import { createEffect, ofType } from '@ngrx/effects';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
 import { skipWhileApplyingRemoteOps } from '../../../util/skip-during-sync.operator';
+import { waitForSyncWindow } from '../../../util/wait-for-sync-window.operator';
+import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
 import { DataInitStateService } from '../../../core/data-init/data-init-state.service';
 import { ChromeExtensionInterfaceService } from '../../../core/chrome-extension-interface/chrome-extension-interface.service';
 import { WorkContextService } from '../../work-context/work-context.service';
@@ -49,6 +51,7 @@ import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confir
 import { T } from '../../../t.const';
 import { DateService } from '../../../core/date/date.service';
 import { ipcIdleTime$ } from '../../../core/ipc-events';
+import { GlobalTrackingIntervalService } from '../../../core/global-tracking-interval/global-tracking-interval.service';
 import { selectIsSessionRunning } from '../../focus-mode/store/focus-mode.selectors';
 import {
   completeFocusSession,
@@ -71,8 +74,10 @@ export class IdleEffects {
   private _store = inject(Store);
   private _uiHelperService = inject(UiHelperService);
   private _dateService = inject(DateService);
+  private _trackingIntervalService = inject(GlobalTrackingIntervalService);
 
   private _dataInitStateService = inject(DataInitStateService);
+  private _hydrationStateService = inject(HydrationStateService);
 
   private _clearIdlePollInterval?: () => void;
   private _isDialogOpen: boolean = false;
@@ -117,21 +122,31 @@ export class IdleEffects {
         ({
           isEnableIdleTimeTracking,
           isOnlyOpenIdleWhenCurrentTask,
+          isSuppressIdleDuringFocusMode,
           minIdleTime = DEFAULT_MIN_IDLE_TIME,
         }) =>
           !isEnableIdleTimeTracking
             ? of(resetIdle())
             : this._triggerIdleApis$.pipe(
-                withLatestFrom(this._store.select(selectIsIdle)),
-                switchMap(([idleTimeInMs, isAlreadyIdle]) => {
+                withLatestFrom(
+                  this._store.select(selectIsIdle),
+                  this._isFocusSessionRunning$,
+                ),
+                switchMap(([idleTimeInMs, isAlreadyIdle, isFocusSessionRunning]) => {
                   // Skip if already in idle state - let internal poll timer handle updates
                   if (isAlreadyIdle) {
                     return EMPTY;
                   }
+
+                  if (isSuppressIdleDuringFocusMode && isFocusSessionRunning) {
+                    return EMPTY;
+                  }
+
                   Log.verbose('triggerIdleWhenEnabled$', {
                     idleTimeInMs,
                     isEnableIdleTimeTracking,
                     isOnlyOpenIdleWhenCurrentTask,
+                    isSuppressIdleDuringFocusMode,
                     minIdleTime,
                   });
                   if (
@@ -141,7 +156,14 @@ export class IdleEffects {
                     return of(resetIdle());
                   }
                   const idleTime = idleTimeInMs as number;
-                  return idleTime >= minIdleTime ? of(triggerIdle({ idleTime })) : EMPTY;
+                  if (!(idleTime >= minIdleTime)) {
+                    return EMPTY;
+                  }
+                  // Resume IPC can arrive before the first post-sleep interval.
+                  // Account for that elapsed time before idle entry subtracts it,
+                  // or the subtraction erases work recorded before sleeping.
+                  this._trackingIntervalService.triggerWakeUpTick();
+                  return of(triggerIdle({ idleTime }));
                 }),
               ),
       ),
@@ -150,56 +172,89 @@ export class IdleEffects {
 
   handleIdleInit$ = createEffect(() =>
     this._store.select(selectIsIdle).pipe(
-      // Guard: skip idle state changes during sync - CRITICAL because this effect
-      // has data mutations (removeTimeSpent, setCurrentId, decreaseCounterToday)
-      skipWhileApplyingRemoteOps(),
       distinctUntilChanged(),
-      switchMap((isIdle) => iif(() => isIdle, of(isIdle), EMPTY)),
+      // Snapshot EVERY entity this effect mutates BEFORE the wait below. The
+      // deferral can outlive the user's return, so anything re-read afterwards
+      // may be a *different* task or counter that never accrued this idle time —
+      // subtracting it there would silently delete real tracked work. #9348
       withLatestFrom(
         this._store.select(selectIdleTime),
         this._simpleCounterService.enabledSimpleStopWatchCounters$,
         this._isFocusSessionRunning$,
       ),
-      map(([, idleTime, enabledSimpleStopWatchCounters, isFocusSessionRunning]) => {
-        // ALL IDLE SIDE EFFECTS
-        // ---------------------
-        if (IS_ELECTRON) {
-          this._uiHelperService.focusAppAfterNotification();
-        }
-
-        // untrack current task time und unselect
-        let lastCurrentTaskId: string | null;
-        const tid = this._taskService.currentTaskId();
-        if (tid) {
-          lastCurrentTaskId = tid;
-          // remove idle time already tracked
-          this._taskService.removeTimeSpent(tid, idleTime);
-          this._taskService.setCurrentId(null);
-        } else {
-          lastCurrentTaskId = null;
-        }
-
-        // untrack on simple counter time and turn off
-        if (enabledSimpleStopWatchCounters.length) {
-          enabledSimpleStopWatchCounters.forEach((simpleCounter) => {
-            if (simpleCounter.isOn) {
-              this._simpleCounterService.decreaseCounterToday(simpleCounter.id, idleTime);
-            }
-          });
-          this._store.dispatch(turnOffAllSimpleCounterCounters());
-        }
-
-        // NOTE: we need a new idleTimer since the other values are reset as soon as the user is active again
-        this._initIdlePoll(idleTime);
-
-        // this._openDialog(enabledSimpleStopWatchCounters, lastCurrentTaskId);
-        // finally open dialog
-        return openIdleDialog({
+      map(
+        ([isIdle, idleTime, enabledSimpleStopWatchCounters, isFocusSessionRunning]) => ({
+          isIdle,
+          idleTime,
           enabledSimpleStopWatchCounters,
-          lastCurrentTaskId,
-          wasFocusSessionRunning: isFocusSessionRunning,
-        });
-      }),
+          isFocusSessionRunning,
+          taskIdAtIdleStart: this._taskService.currentTaskId(),
+        }),
+      ),
+      // Guard: defer idle state changes during sync - CRITICAL because this effect
+      // has data mutations (removeTimeSpent, setCurrentId, decreaseCounterToday).
+      // NOTE: this must DEFER, not drop. selectIsIdle emits `true` exactly once
+      // per idle episode, so a dropped edge is gone for good — and it leaves the
+      // store stuck at isIdle:true, which makes triggerIdleWhenEnabled$
+      // short-circuit on isAlreadyIdle from then on, killing idle handling for
+      // the whole session. See #9348.
+      // It must also stay AHEAD of every distinctUntilChanged(): the operator is
+      // a switchMap, so a superseded edge is cancelled and never emitted. A dUC
+      // downstream would keep that cancelled value as its "last seen" and swallow
+      // the next identical one — re-creating the wedge this is here to prevent.
+      waitForSyncWindow(this._hydrationStateService, 'IdleEffects.handleIdleInit$'),
+      switchMap((snapshot) => iif(() => snapshot.isIdle, of(snapshot), EMPTY)),
+      map(
+        ({
+          taskIdAtIdleStart,
+          idleTime,
+          enabledSimpleStopWatchCounters,
+          isFocusSessionRunning,
+        }) => {
+          // ALL IDLE SIDE EFFECTS
+          // ---------------------
+          if (IS_ELECTRON) {
+            this._uiHelperService.focusAppAfterNotification();
+          }
+
+          // untrack current task time und unselect
+          let lastCurrentTaskId: string | null;
+          // snapshot from the idle edge, not a re-read — see the capture above
+          const tid = taskIdAtIdleStart;
+          if (tid) {
+            lastCurrentTaskId = tid;
+            // remove idle time already tracked
+            this._taskService.removeTimeSpent(tid, idleTime);
+            this._taskService.setCurrentId(null);
+          } else {
+            lastCurrentTaskId = null;
+          }
+
+          // untrack on simple counter time and turn off
+          if (enabledSimpleStopWatchCounters.length) {
+            enabledSimpleStopWatchCounters.forEach((simpleCounter) => {
+              if (simpleCounter.isOn) {
+                this._simpleCounterService.decreaseCounterToday(
+                  simpleCounter.id,
+                  idleTime,
+                );
+              }
+            });
+            this._store.dispatch(turnOffAllSimpleCounterCounters());
+          }
+
+          // NOTE: we need a new idleTimer since the other values are reset as soon as the user is active again
+          this._initIdlePoll(idleTime);
+
+          // this._openDialog(enabledSimpleStopWatchCounters, lastCurrentTaskId);
+          // finally open dialog
+          return openIdleDialog({
+            enabledSimpleStopWatchCounters,
+            lastCurrentTaskId,
+            wasFocusSessionRunning: isFocusSessionRunning,
+          });
+        },
+      ),
     ),
   );
 

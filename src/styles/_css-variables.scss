@@ -18,11 +18,10 @@
 //
 // Selector contract for theme authors:
 //   Primitives MUST be overridden under `body` (light) or `body.isDarkTheme`
-//   (dark). Declaring a primitive at `:root` only is mode-inconsistent —
-//   `:root` (specificity 0,1,0) beats base `body` (0,0,1) but loses to
-//   `body.isDarkTheme` (0,1,1), so the override silently fails in dark mode.
-//   Semantic aliases live at `:where(body, body.isDarkTheme)` (specificity 0)
-//   so any selector with non-zero specificity wins.
+//   (dark). A `:root` value is inherited, while the base value is declared
+//   directly on `body`; the direct declaration wins before specificity is
+//   considered. Semantic aliases also need a body selector. Their zero-
+//   specificity `:where()` rule lets later body-scoped theme rules win.
 //
 // File layout:
 //   1. `:root` — primitive scales (palette stops, dark/light elevation,
@@ -47,12 +46,36 @@
   // Safe Areas (iOS notch, home indicator)
   // Uses env() for native iOS safe areas
   // -----------------------------
-  --safe-area-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  // CapacitorMainActivity.pushStatusBarOverlap measures the top overlap on
+  // API < 35 / WebView < 140. Prefer it over SystemBars' injected 0px, which
+  // hid the status-bar padding on those devices up to Capacitor 8.5.1
+  // (#8508 / #8283); from 8.5.2 SystemBars pads natively there and it reads 0.
+  // Leave it invalid until native code publishes a measurement: `initial`
+  // enables the var() fallback on other platforms and modern WebViews.
+  --android-status-bar-overlap: initial;
+  --safe-area-top: var(
+    --android-status-bar-overlap,
+    var(--safe-area-inset-top, env(safe-area-inset-top, 0px))
+  );
   --safe-area-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   --safe-area-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
   --safe-area-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
 
-  // Keyboard height (set dynamically via JS)
+  // Bottom clearance reserved by the mobile bottom nav and everything stacked
+  // above it (scroll content, snackbars): the full inset on every platform. iOS
+  // reserves a system-gesture region well above the drawn home indicator, and
+  // taps landing in it can be swallowed; Android's system bars are opaque
+  // (#8792). Reads through the shared --safe-area-bottom (not raw env()) so it
+  // tracks the same source as the other insets. Where SystemBars pads natively
+  // (WebView < 140) it writes 0px into the source, so the two do not stack — see
+  // docs/android-edge-to-edge-keyboard.md ("Capacitor 8.5.2+").
+  --bottom-nav-safe-area: var(--safe-area-bottom);
+
+  // Keyboard geometry. Android / mobile web write `--keyboard-height` here from
+  // JS (GlobalThemeService). On iOS these are fallbacks only: the live values
+  // go on `.cdk-overlay-container` and the global add-task bar's host, never on
+  // :root, where a write restyles the whole task list (#9779) — see
+  // IosKeyboardService, which also hands the app shell its height directly.
   --keyboard-height: 0px;
   --keyboard-overlay-offset: 0px;
   --visual-viewport-height: 100vh;
@@ -63,6 +86,8 @@
   --s: 8px;
   --s-quarter: 2px;
   --s-half: 4px;
+  // Glyph inside the done toggle and the multi-select ring that replaces it.
+  --done-toggle-glyph-size: 22px;
 
   // -----------------------------
   // Fonts
@@ -123,7 +148,15 @@
   --layout-xl: 2000px;
 
   // Component dimensions
-  --component-max-width: 800px;
+  // Grows with the window so wide desktops don't leave an 800px column
+  // floating in empty canvas; capped so rows never get too long to scan.
+  --component-max-width: clamp(800px, 65vw, 960px);
+  // Fluid focus-mode clock diameter — single source of truth for the clock
+  // face and the focus-mode-main duration-slider overlay. vmin tracks the
+  // smaller viewport dimension (clock is square), capped by vh so squat
+  // windows don't push the task title / controls off-screen; floor keeps it
+  // legible on tiny windows, ceiling stops it dominating 4K.
+  --clock-face-size-default: clamp(180px, min(64vmin, 40vh), 640px);
   --side-nav-width-switch-mobile: 500px;
   --side-nav-width-switch-l: 1500px;
   --side-nav-width-mobile: calc(100vw - var(--s9));
@@ -134,6 +167,11 @@
   --bar-height-small: 40px;
   --mat-mini-fab-size: 48px;
   --mac-title-bar-padding: 20px;
+  --vertical-action-bar-width: 48px;
+  // Fallback for env(titlebar-area-height), which reports the real WCO band
+  // (WCO_HEIGHT in electron/main-window.ts: 24px Windows, 32px Linux) and is
+  // unset while the overlay is hidden, e.g. in fullscreen.
+  --wco-height: 24px;
 
   // Radius scale — use tokens below; legacy aliases kept for existing rules.
   --radius-xs: 4px;
@@ -158,11 +196,16 @@
   --z-search-bar: 999;
   --z-mobile-bottom-nav: 50;
   --z-right-panel: 44;
+  --z-multi-select-bar: 45;
   --z-right-panel-resize-handle: 65;
   --z-right-panel-edge-handle: 66;
+  --z-vertical-action-bar: 70;
   --z-tour: 1001;
-  --z-onboarding-hint: 1100;
+  // Below cdk-overlay (1000): menus and dialogs cover the hint, not vice versa.
+  --z-onboarding-hint: 998;
   --z-dragged-nav-item: 1002;
+  --z-schedule-drag-time-preview: 2000;
+  --z-inline-input: 999999;
   --z-bg-overlay: 1;
 
   // ===============================
@@ -244,7 +287,9 @@
   --page-transition-duration: 225ms;
 
   // Transition shorthands
-  --transition-fast: all var(--transition-duration-xs) ease-in-out;
+  // Property-less on purpose: valid both as `transition: var(...)` (defaults
+  // to `all`) and as `transition: opacity var(...)`.
+  --transition-fast: var(--transition-duration-xs) ease-in-out;
   --transition-standard: all var(--transition-duration-m) var(--ani-standard-timing);
   --transition-enter: all var(--transition-duration-m) var(--ani-enter-timing);
   --transition-leave: all var(--transition-duration-m) var(--ani-leave-timing);
@@ -267,10 +312,13 @@
   // Task Component
   // -----------------------------
   --task-first-line-min-height: 40px;
+  // Width of a row's leading control slot (done-toggle, select ring, the repeat
+  // icon on recurring-config rows) — shared so those rows' titles line up.
+  --task-icon-size: 40px;
   --task-icon-default-opacity: 0.7;
   --task-inner-padding-top-bottom: 4px;
   --task-is-done-dim-opacity: 0.3;
-  --task-border-radius: var(--radius-sm);
+  --task-border-radius: 0px;
 
   // Task z-indexes
   --z-drag-handle: 1;
@@ -305,7 +353,9 @@
   // -----------------------------
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
-  --focus-ring-color: var(--palette-primary-500);
+  // Fallback for any root-level consumer; body aliases this to the public
+  // `--focus-ring` primitive below.
+  --focus-ring-color: var(--focus-ring, var(--palette-primary-500));
 }
 
 // ===============================
@@ -321,8 +371,8 @@
 //
 //   2. SEMANTIC ALIASES — declared once at `:where(body, body.isDarkTheme)`
 //      (specificity 0,0,0). Category-A semantic tokens whose value is the
-//      same across modes when expressed via primitives. Themes win regardless
-//      of selector choice (`:root`, `body`, `body.isDarkTheme`).
+//      same across modes when expressed via primitives. Body-scoped theme
+//      declarations win without specificity escalation.
 //
 //   3. CATEGORY B — true per-mode tokens whose relationship genuinely differs
 //      between modes (see migration table for rationale). Stay split.
@@ -347,7 +397,9 @@ body {
   // Ink (foreground)
   --ink-strong: rgb(0, 0, 0);
   --ink: rgb(44, 44, 44);
-  --ink-muted: rgba(44, 44, 44, 0.6);
+  // 0.66 remains visibly secondary while meeting WCAG AA against the default
+  // light surfaces (including white cards).
+  --ink-muted: rgba(44, 44, 44, 0.66);
   // RGB triplet (no `rgb()` wrapper) — keystone for `rgba(var(--ink-on-channel), α)` overlays.
   --ink-on-channel: 0, 0, 0;
 
@@ -363,6 +415,18 @@ body {
   // light-mode contrast issue.
   --brand: var(--palette-primary-600);
   --focus-ring: var(--brand);
+  // Share of the role colour a coloured text or outlined button label keeps;
+  // the rest is `--role-label-anchor`. Light surfaces need less of a pull.
+  --role-label-weight: 70%;
+  // Must resolve to an opaque solid color: native Android uses this behind
+  // its transparent system bars. `--bg` lets legacy themes participate while
+  // modern themes can override this token directly.
+  --system-surface: var(--bg, #f8f8f7);
+
+  // Input fields
+  --input-bg: rgba(var(--ink-on-channel), 0.04);
+  --input-bg-hover: rgba(var(--ink-on-channel), 0.07);
+  --input-border-color: rgba(var(--ink-on-channel), 0.08);
 }
 
 body.isDarkTheme {
@@ -384,15 +448,27 @@ body.isDarkTheme {
 
   --brand: var(--palette-primary-400);
   --focus-ring: var(--brand);
+  --role-label-weight: 55%;
+  --system-surface: var(--bg, #131314);
+
+  // Input fields
+  --input-bg: rgba(var(--ink-on-channel), 0.06);
+  --input-bg-hover: rgba(var(--ink-on-channel), 0.1);
+  --input-border-color: transparent;
 }
 
 // -----------------------------
-// Layer 2: SEMANTIC ALIASES (zero specificity — themes always win)
+// Layer 2: SEMANTIC ALIASES (zero specificity — body-scoped themes win)
 // -----------------------------
 //
 // `:where()` makes the selector contribute zero specificity (CSS Selectors L4).
-// Any theme override at `body`, `body.isDarkTheme`, or `:root` wins by spec.
+// Later `body` / `body.isDarkTheme` theme rules win. A `:root` declaration is
+// inherited and cannot replace a value declared directly on the body.
 :where(body, body.isDarkTheme) {
+  // Public themes set `--focus-ring`; existing components consume the older
+  // `--focus-ring-color` name.
+  --focus-ring-color: var(--focus-ring);
+
   // Backgrounds (Cat A)
   --bg: var(--surface-1);
   --bg-darker: var(--surface-0);
@@ -403,16 +479,39 @@ body.isDarkTheme {
   // Navigation & panel (Cat A)
   --sidenav-bg: transparent;
   --sidenav-bg-mobile: var(--bg);
-  // 10% ink overlay; replaces the `rgba(255,255,255,1.25)` typo that previously
-  // clamped to opaque white in light mode.
-  --sidenav-item-active-bg: rgba(var(--ink-on-channel), 0.1);
-  --sidenav-active-text: var(--brand);
+  // Keep active labels contrast-safe on every project colour. Brand remains
+  // visible in the non-text selection tint instead of carrying text contrast.
+  --sidenav-item-active-bg: color-mix(in srgb, var(--brand) 18%, transparent);
+  --sidenav-active-text: var(--ink-strong);
   --sidenav-text: var(--text-color-less-intense);
   --sidenav-text-hover: var(--text-color-most-intense);
   --sidenav-text-secondary: var(--text-color-muted);
 
+  // Text/outlined actions sit directly on theme surfaces. Keep a restrained
+  // role-color cue while anchoring arbitrary project palettes in mode-safe ink.
+  // The worst-case black/white palette contrast is guarded by theme-assets.test.
+  --button-primary-label: color-mix(
+    in srgb,
+    var(--palette-primary-500) 18%,
+    var(--ink-strong)
+  );
+  --button-accent-label: color-mix(
+    in srgb,
+    var(--palette-accent-500) 18%,
+    var(--ink-strong)
+  );
+  --button-warn-label: color-mix(in srgb, var(--palette-warn-500) 18%, var(--ink-strong));
+  // Material's coloured text and outlined buttons keep more of the role colour
+  // than the labels above, so primary, accent and warn can still be told
+  // apart: `--role-label-weight` of it, the rest the text colour of the surface
+  // they sit on. That passes AA with the default palette on every default
+  // surface; a surface with its own text colour (the snack bar) re-points this.
+  --role-label-anchor: var(--ink-strong);
+
   --right-panel-bg: transparent;
-  --bottom-nav-height: 44px;
+  // Fits an icon plus its label; the safe area is added on top.
+  --bottom-nav-height: 56px;
+  --bottom-nav-extra-offset: 0px;
   --bottom-nav-bg: var(--sidenav-bg-mobile);
   --bottom-nav-shadow: var(--whiteframe-shadow-2dp);
   --bottom-panel-handle: rgba(var(--ink-on-channel), 0.4);
@@ -422,6 +521,10 @@ body.isDarkTheme {
   --text-color: var(--ink);
   --text-color-muted: var(--ink-muted);
   --text-color-most-intense: var(--ink-strong);
+  // Keep links recognizably branded while anchoring arbitrary project palettes
+  // in mode-safe ink for normal-text contrast.
+  --link-color: color-mix(in srgb, var(--brand) 42%, var(--ink-strong));
+  --task-detail-value-color: var(--text-color-muted);
 
   // Borders / separators / scrim (Cat A)
   --separator-color: var(--separator);
@@ -431,13 +534,25 @@ body.isDarkTheme {
   --notes-container-bg: inherit;
 
   // Task surfaces (Cat A)
-  --task-c-bg: var(--surface-2);
+  // Tasks are flat rows by default: no surface, no box border, hairline
+  // separators, sharp corners. The "classic" theme restores the boxed look by
+  // setting these same tokens, so keep every switch here token-driven.
+  --task-c-bg: transparent;
   --task-c-current-bg: var(--surface-3);
   --task-c-drag-drop-bg: var(--surface-3);
+  --task-border-color: var(--divider-color);
+  --task-border: none;
+  --task-separator: 1px solid var(--separator-color);
+  // Top/bottom edge for rows that draw their own box (planner, boards, issue
+  // panel): the separator when flat, the box border when boxed, so the two
+  // never cancel each other out on the same element.
+  --task-row-edge: var(--task-separator);
+  --task-selected-edge: 3px solid color-mix(in srgb, var(--text-color) 65%, transparent);
+  --task-list-row-gap: 0px;
 
   // Task shadows (Cat A — same in both modes)
   --task-shadow: rgba(0, 0, 0, 0.16) 0px 1px 4px;
-  --task-current-shadow: var(--whiteframe-shadow-4dp);
+  --task-current-shadow: var(--whiteframe-shadow-1dp);
 
   // Chips / progress (Cat A)
   --chip-outline-color: rgba(125, 125, 125, 0.4);
@@ -488,6 +603,11 @@ body.isDarkTheme {
   --state-focus: rgba(var(--ink-on-channel), var(--state-focus-alpha));
   --state-pressed: rgba(var(--ink-on-channel), var(--state-pressed-alpha));
   --state-selected: rgba(var(--ink-on-channel), var(--state-selected-alpha));
+
+  // Input fields semantic aliases
+  --input-border-color-focus: var(--focus-ring-color);
+  --input-border-color-invalid: var(--palette-warn-500);
+  --input-border-radius: var(--card-border-radius);
 }
 
 // -----------------------------
@@ -504,6 +624,9 @@ body {
   --bg-slightly-lighter: var(--bg);
   --bg-super-light: #fff;
   --card-shadow: var(--whiteframe-shadow-2dp);
+  // Floating layers (dialogs, menus, select panels, date pickers). Light keeps
+  // the card surface and lets the shadow carry the elevation.
+  --surface-floating: var(--surface-2);
 
   // Navigation & panel (Cat B)
   --sidenav-hover-bg: rgba(205, 205, 205, 0.35);
@@ -528,15 +651,21 @@ body {
 
   // Task colors (Cat B)
   --task-c-current-bg: color-mix(in srgb, var(--c-accent) 10%, var(--surface-2));
-  --task-c-selected-bg: var(--selected-task-bg-color);
+  --task-c-selected-bg: var(--state-selected);
+  // Multi-selection reads as a tinted surface — the focus ring is the only
+  // outlined state, so the two never look alike.
+  --task-c-multi-selected-bg: color-mix(in srgb, var(--c-primary) 18%, var(--surface-2));
+  // A task revealed by a search jump; translucent, so it tints any row state.
+  --task-arrival-tint: color-mix(in srgb, var(--c-primary) 22%, transparent);
   --sub-task-c-bg: var(--task-c-bg);
   --sub-task-c-bg-done: var(--task-c-bg);
   --task-c-bg-done: var(--task-c-bg);
   --sub-task-c-bg-in-selected: var(--task-c-bg);
+  --sub-task-border-color: var(--extra-border-color);
 
   // Task shadows (Cat B)
   --task-shadow-sub-task: none;
-  --task-selected-shadow: var(--whiteframe-shadow-3dp);
+  --task-selected-shadow: none;
 
   // Scrollbar colors (Cat B)
   --scrollbar-thumb: rgba(136, 136, 136, 0.4);
@@ -565,11 +694,7 @@ body {
   --hover-controls-border: 1px solid;
   --hover-controls-border-opacity: 0.5;
 
-  // Task detail item (Cat B; `--task-detail-value-color` is broken — out of scope)
-  --task-detail-value-color: rgba(
-    var(--palette-foreground-secondary-text),
-    var(--palette-foreground-secondary-text-alpha, 1)
-  );
+  // Task detail item (Cat B)
   --task-detail-bg: var(--card-bg);
   --task-detail-bg-hover: #eeeeee;
 
@@ -585,6 +710,10 @@ body.isDarkTheme {
   // Background colors (Cat B)
   --bg-slightly-lighter: var(--dark4);
   --bg-super-light: #616161;
+  // Shadows barely read on dark, so a floating layer is lifted one step off the
+  // card instead. Mixed from the two required theme tokens, so every theme gets
+  // a matching popover without declaring one (default: rgb(51, 51, 51)).
+  --surface-floating: color-mix(in srgb, rgb(var(--ink-on-channel)) 7%, var(--surface-2));
 
   // Navigation & panel (Cat B)
   --sidenav-hover-bg: rgba(255, 255, 255, 0.05);
@@ -609,15 +738,19 @@ body.isDarkTheme {
 
   // Task colors (Cat B)
   --task-c-current-bg: color-mix(in srgb, var(--c-accent) 18%, var(--surface-3));
-  --task-c-selected-bg: var(--dark6);
-  --sub-task-c-bg: var(--dark4-5);
-  --sub-task-c-bg-done: var(--dark2);
-  --task-c-bg-done: var(--dark1);
-  --sub-task-c-bg-in-selected: var(--dark10);
+  --task-c-selected-bg: var(--state-selected);
+  --task-c-multi-selected-bg: color-mix(in srgb, var(--c-primary) 28%, var(--surface-3));
+  --task-arrival-tint: color-mix(in srgb, var(--c-primary) 30%, transparent);
+  --sub-task-c-bg: var(--task-c-bg);
+  --sub-task-c-bg-done: var(--task-c-bg);
+  --task-c-bg-done: var(--task-c-bg);
+  --sub-task-c-bg-in-selected: var(--task-c-bg);
+  // Dark subtasks separate via a hairline border (like light), not a resting shadow.
+  --sub-task-border-color: var(--extra-border-color);
 
   // Task shadows (Cat B)
-  --task-shadow-sub-task: var(--task-shadow);
-  --task-selected-shadow: var(--whiteframe-shadow-4dp);
+  --task-shadow-sub-task: none;
+  --task-selected-shadow: none;
 
   // Scrollbar colors (Cat B)
   --scrollbar-thumb: rgba(150, 150, 150, 0.3);
@@ -646,8 +779,7 @@ body.isDarkTheme {
   --hover-controls-border: none;
   --hover-controls-border-opacity: 0;
 
-  // Task detail item (Cat B; broken token kept as-is per scope)
-  --task-detail-value-color: rgba(255, 255, 255, 0.7);
+  // Task detail item (Cat B)
   --task-detail-bg: var(--dark8);
   --task-detail-bg-hover: var(--dark12);
 
@@ -663,17 +795,6 @@ body.isDarkTheme {
   // 0.10 alias resolves to; preserved at 0.075 to match pre-refactor visuals).
   --sidenav-item-active-bg: rgba(255, 255, 255, 0.075);
 }
-
-// -----------------------------
-// State-token demo migrations (this PR — scope per plan §3):
-//   * src/app/features/user-profile/dialog-user-profile-management — `:hover`
-//     overlay + `.active-profile` selected lift now consume `--state-hover` /
-//     `--state-selected`.
-//   * src/app/imex/sync/dialog-restore-point — `:hover` overlay + `.selected`
-//     lift now consume `--state-hover` / `--state-selected`.
-// Bulk migration of remaining ~34 ad-hoc rgba state-overlay callsites is a
-// follow-up PR (see plan §3 bulk-sweep regex).
-// -----------------------------
 
 /* stylelint-disable */
 :root {

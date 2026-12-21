@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.superproductivity.superproductivity.service.BackgroundSyncCredentialStore
-import com.superproductivity.superproductivity.service.ReminderAlarmStore
 import com.superproductivity.superproductivity.service.ReminderNotificationHelper
 import com.superproductivity.superproductivity.service.SyncReminderScheduler
 
@@ -29,32 +28,27 @@ class BootReceiver : BroadcastReceiver() {
 
         Log.d(TAG, "Received $action, re-registering alarms")
 
-        val alarms = ReminderAlarmStore.getAll(context)
-        if (alarms.isEmpty()) {
-            Log.d(TAG, "No alarms to re-register")
-            return
-        }
+        val count = ReminderNotificationHelper.rescheduleAllFromStore(context)
+        Log.d(TAG, "Re-registered $count alarms")
 
-        for (alarm in alarms) {
-            Log.d(TAG, "Re-scheduling alarm: id=${alarm.notificationId}, title=${alarm.title}")
-            ReminderNotificationHelper.scheduleReminder(
-                context,
-                alarm.notificationId,
-                alarm.reminderId,
-                alarm.relatedId,
-                alarm.title,
-                alarm.reminderType,
-                alarm.triggerAtMs,
-                alarm.useAlarmStyle,
-                alarm.isOngoing
-            )
-        }
-
-        Log.d(TAG, "Re-registered ${alarms.size} alarms")
-
-        // Re-schedule the background sync worker if credentials are configured
-        if (BackgroundSyncCredentialStore.get(context) != null) {
-            SyncReminderScheduler.ensureScheduled(context)
-        }
+        // Re-schedule the background sync worker if credentials are configured.
+        // Off the main thread: the first credential read opens the encrypted
+        // store, and the Keystore can stall past the broadcast timeout right after
+        // boot, which Play vitals reported as BOOT_COMPLETED / MY_PACKAGE_REPLACED
+        // ANRs. No goAsync(): it would not extend the ANR timeout, so a
+        // stalled Keystore would still ANR. Without it the process may be
+        // killed before this finishes, which loses nothing: WorkManager
+        // restores persisted periodic work after reboot itself, and
+        // CapacitorMainActivity re-runs this check on the next app start.
+        val appContext = context.applicationContext
+        Thread({
+            try {
+                if (BackgroundSyncCredentialStore.hasAnyCredentials(appContext)) {
+                    SyncReminderScheduler.ensureScheduled(appContext)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Background sync scheduling check failed", e)
+            }
+        }, "boot-sync-schedule-check").start()
     }
 }

@@ -13,7 +13,18 @@ export const handleIssueProviderHttpError$ = <T>(
   snackService: SnackService,
   error: HttpErrorResponse,
 ): ObservableInput<T> => {
-  IssueLog.log(error);
+  const errorBody: unknown = error.error;
+  IssueLog.log('Issue provider HTTP error', {
+    // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
+    issueProviderKey,
+    status: error.status,
+    errorBodyName: _getErrorBodyName(errorBody),
+    isClientError: errorBody instanceof ErrorEvent,
+    hasErrorBody: !!errorBody,
+    hasMessage: !!error.message,
+    hasStatusText: !!error.statusText,
+    hasUrl: !!error.url,
+  });
   if (error.error instanceof ErrorEvent) {
     // A client-side or network error occurred. Handle it accordingly.
     snackService.open({
@@ -43,8 +54,19 @@ export const handleIssueProviderHttpError$ = <T>(
   }
   const ipLabel = ISSUE_PROVIDER_HUMANIZED[issueProviderKey];
   if (error && error.message) {
-    return throwError({ [HANDLED_ERROR_PROP_STR]: `${ipLabel}: ` + error.message });
+    // Angular bakes the request URL into `message`; it can carry a token and the
+    // handled error is logged whole, so mask it the way the provider dialog does.
+    const message = error.url ? error.message.split(error.url).join('…') : error.message;
+    return throwError({ [HANDLED_ERROR_PROP_STR]: `${ipLabel}: ` + message });
   }
 
   return throwError({ [HANDLED_ERROR_PROP_STR]: `${ipLabel}: ${getErrorTxt(error)}` });
 };
+
+const _getErrorBodyName = (errorBody: unknown): string | undefined =>
+  typeof errorBody === 'object' &&
+  errorBody !== null &&
+  'name' in errorBody &&
+  typeof errorBody.name === 'string'
+    ? errorBody.name
+    : undefined;

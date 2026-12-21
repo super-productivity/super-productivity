@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_task_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="6dp"
+    android:paddingEnd="0dp"
+    android:minHeight="34dp">
+
+    <ImageView
+        android:id="@+id/widget_project_dot"
+        android:layout_width="8dp"
+        android:layout_height="8dp"
+        android:layout_marginEnd="10dp"
+        android:src="@drawable/widget_project_dot"
+        android:contentDescription="" />
+
+    <TextView
+        android:id="@+id/widget_task_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:textColor="@color/widget_ink"
+        android:textSize="15sp"
+        android:maxLines="2"
+        android:ellipsize="end" />
+
+    <!-- 48dp wide touch target, centred under the header's "+"; the height
+         stays the row's, so the list keeps its density. The per-row
+         contentDescription is set in TaskListWidgetService. -->
+    <ImageView
+        android:id="@+id/widget_done_checkbox"
+        android:layout_width="48dp"
+        android:layout_height="34dp"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp"
+        android:src="@drawable/ic_widget_check_outline"
+        android:scaleType="fitCenter"
+        android:contentDescription="@string/widget_task_done" />
+
+</LinearLayout>

@@ -1,12 +1,14 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
-import { SuperSyncUploadOpsRequestSchema } from '@sp/shared-schema';
+import { SuperSyncUploadOpsRequestSchema } from '@sp/shared-schema/supersync-http-contract';
 import { getAuthUser } from '../middleware';
 import { Logger } from '../logger';
 import { getSyncService } from './sync.service';
 import { getWsConnectionService } from './services/websocket-connection.service';
 import {
+  createStateReplacementRequiredResults,
   Operation,
   ServerOperation,
+  STATE_REPLACEMENT_REQUIRED_ERROR,
   SYNC_ERROR_CODES,
   UploadOpsRequest,
   UploadOpsResponse,
@@ -23,13 +25,25 @@ import {
   MAX_DECOMPRESSED_SIZE_OPS,
   MAX_OPS_PER_BATCH,
   sendCompressedBodyParseFailure,
+  sendE2eeRequiredReply,
+  violatesE2eeGate,
 } from './sync.routes.payload';
 import {
-  computeOpsStorageBytes,
+  computeOpsStorageBytesExcludingUnstorableIds,
   enforceStorageQuota,
   getRawOpsCount,
   sendOpsBatchTooLargeReply,
 } from './sync.routes.quota';
+import { createOpsRequestFingerprint } from './services/request-deduplication.service';
+
+const isStateReplacementFenceRejection = (results: UploadResult[]): boolean =>
+  results.length > 0 &&
+  results.every(
+    (result) =>
+      !result.accepted &&
+      result.errorCode === SYNC_ERROR_CODES.INTERNAL_ERROR &&
+      result.error === STATE_REPLACEMENT_REQUIRED_ERROR,
+  );
 
 export const uploadOpsHandler = async (
   req: FastifyRequest<{ Body: UploadOpsRequest }>,
@@ -85,16 +99,15 @@ export const uploadOpsHandler = async (
         .send(createValidationErrorResponse(parseResult.error.issues));
     }
 
-    const { ops, clientId, lastKnownServerSeq, requestId, isCleanSlate } =
-      parseResult.data;
+    const { ops, clientId, lastKnownServerSeq, requestId } = parseResult.data;
     const syncService = getSyncService();
 
     Logger.info(
       `[user:${userId}] Upload: ${ops.length} ops from client ${clientId.slice(0, 8)}...`,
     );
 
-    // Rate limit check BEFORE deduplication to prevent bypass
-    // (attacker could retry with same requestId to skip rate limiting)
+    // Post-auth per-user fairness limit, separate from the route-level per-IP
+    // backstop. Check BEFORE deduplication so requestId retries cannot bypass it.
     if (syncService.isRateLimited(userId)) {
       Logger.audit({
         event: 'RATE_LIMITED',
@@ -109,33 +122,78 @@ export const uploadOpsHandler = async (
       });
     }
 
+    // Encrypted-only ingress gate: every op must be flagged encrypted and
+    // carry the ciphertext transport shape. Reject the whole batch AFTER the
+    // rate limit (floods stay cheap) but BEFORE fingerprinting, dedup, quota
+    // work, and persistence, so a rejected upload leaves no server-side trace.
+    if (ops.some(violatesE2eeGate)) {
+      return sendE2eeRequiredReply(reply, userId, {
+        clientId,
+        surface: 'ops',
+        opsCount: ops.length,
+      });
+    }
+
+    // Compute the request fingerprint AFTER the rate-limit gate (a rate-limited
+    // client must not burn CPU on it) and BEFORE any processing: uploadOps and
+    // the quota prevalidation mutate the parsed ops (e.g. vector-clock
+    // sanitizing/pruning), so hashing later would never match a retry's
+    // pre-processing hash. Eager is as cheap as lazy here — every non-limited
+    // requestId-bearing request needs the hash exactly once (either the dedup
+    // check below or the post-upload cache write).
+    const requestFingerprint = requestId
+      ? createOpsRequestFingerprint(clientId, ops as unknown as Operation[])
+      : undefined;
+
     // Check for duplicate request (client retry) BEFORE quota check
     // This ensures retries after successful uploads don't fail with 413
     // if the original upload pushed the user over quota
-    if (requestId) {
-      const cachedResults = syncService.checkOpsRequestDedup(userId, requestId);
-      if (cachedResults) {
-        Logger.info(`[user:${userId}] Returning cached results for request ${requestId}`);
-
+    if (requestId && requestFingerprint) {
+      const cachedResults = syncService.checkOpsRequestDedup(
+        userId,
+        requestId,
+        () => requestFingerprint,
+      );
+      if (cachedResults && lastKnownServerSeq !== undefined) {
         // IMPORTANT: Recompute piggybacked ops using the retry request's lastKnownServerSeq.
         // The original response may have contained newOps that the client missed if the
         // network dropped the response. By using the CURRENT request's lastKnownServerSeq,
         // we ensure the client gets all ops it hasn't seen yet.
-        let newOps: ServerOperation[] | undefined;
-        let latestSeq: number;
-        let hasMorePiggyback = false;
-        const PIGGYBACK_LIMIT = 500;
-
-        if (lastKnownServerSeq !== undefined) {
-          const opsResult = await syncService.getOpsSinceWithSeq(
-            userId,
-            lastKnownServerSeq,
-            clientId,
-            PIGGYBACK_LIMIT,
-            false,
+        const opsResult = await syncService.getOpsSinceWithSeq(
+          userId,
+          lastKnownServerSeq,
+          clientId,
+          500,
+          false,
+        );
+        const latestStateReplacementSeq =
+          await syncService.getLatestStateReplacementSeq(userId);
+        const cachedResultPredatesStateReplacement =
+          latestStateReplacementSeq !== null &&
+          (lastKnownServerSeq < latestStateReplacementSeq ||
+            cachedResults.some(
+              (result) =>
+                result.accepted &&
+                (result.serverSeq === undefined ||
+                  result.serverSeq < latestStateReplacementSeq),
+            ));
+        if (cachedResultPredatesStateReplacement) {
+          // The piggyback read comes first, so a replacement committed before
+          // or during it is visible to this boundary read. A replacement that
+          // commits later is beyond opsResult.latestSeq and will be downloaded
+          // on the next sync.
+          Logger.info(
+            `[user:${userId}] Ignoring cached upload result from before the latest state replacement`,
           );
-          newOps = opsResult.ops;
-          latestSeq = opsResult.latestSeq;
+        } else {
+          Logger.info(
+            `[user:${userId}] Returning cached results for request ${requestId}`,
+          );
+
+          const newOps = opsResult.ops;
+          const latestSeq = opsResult.latestSeq;
+          let hasMorePiggyback = false;
+          const PIGGYBACK_LIMIT = 500;
 
           // Check if there are more ops beyond what we piggybacked
           if (newOps.length === PIGGYBACK_LIMIT) {
@@ -149,16 +207,24 @@ export const uploadOpsHandler = async (
                 (hasMorePiggyback ? ` (has more)` : ''),
             );
           }
-        } else {
-          latestSeq = await syncService.getLatestSeq(userId);
+
+          return reply.send({
+            results: cachedResults,
+            newOps: newOps.length ? newOps : undefined,
+            latestSeq,
+            deduplicated: true,
+            ...(hasMorePiggyback ? { hasMorePiggyback: true } : {}),
+          } as UploadOpsResponse & { deduplicated: boolean });
         }
+      } else if (cachedResults) {
+        Logger.info(`[user:${userId}] Returning cached results for request ${requestId}`);
+
+        const latestSeq = await syncService.getLatestSeq(userId);
 
         return reply.send({
           results: cachedResults,
-          newOps: newOps?.length ? newOps : undefined,
           latestSeq,
           deduplicated: true,
-          ...(hasMorePiggyback ? { hasMorePiggyback: true } : {}),
         } as UploadOpsResponse & { deduplicated: boolean });
       }
     }
@@ -169,17 +235,42 @@ export const uploadOpsHandler = async (
         // Check storage quota before processing (after dedup to allow retries).
         // Account using the same per-op payload+vectorClock measure that the
         // post-accept counter increment uses, so the gate and the increment
-        // cannot disagree on what "size" means.
+        // cannot disagree on what "size" means. Already-occupied IDs are
+        // rejected by uploadOps and never written, so don't make quota cleanup
+        // reserve space for them. Carry the occupied-ID snapshot through upload
+        // so cleanup cannot make one of those IDs insertable mid-request.
         const typedOpsForGate = ops as unknown as Operation[];
-        const { bytes: estimatedDelta, fallback: gateFallback } =
-          computeOpsStorageBytes(typedOpsForGate);
+        const validOpsForQuota = syncService.filterValidOpsForQuota(
+          typedOpsForGate,
+          clientId,
+        );
+        const {
+          bytes: estimatedDelta,
+          fallback: gateFallback,
+          requestStartOccupiedIds,
+        } = await computeOpsStorageBytesExcludingUnstorableIds(validOpsForQuota, (op) =>
+          syncService.getPrevalidatedPayloadBytes(op),
+        );
         if (gateFallback > 0) {
           Logger.warn(
-            `computeOpsStorageBytes: ${gateFallback}/${typedOpsForGate.length} unserializable op(s) ` +
+            `computeOpsStorageBytes: ${gateFallback}/${validOpsForQuota.length} unserializable op(s) ` +
               `charged at APPROX_BYTES_PER_OP for user=${userId} (gate)`,
           );
         }
-        const quotaOk = await enforceStorageQuota(userId, estimatedDelta, reply);
+        const initialQuota = await syncService.checkStorageQuota(userId, estimatedDelta);
+        if (!initialQuota.allowed && lastKnownServerSeq !== undefined) {
+          const latestStateReplacementSeq =
+            await syncService.getLatestStateReplacementSeq(userId);
+          if (
+            latestStateReplacementSeq !== null &&
+            lastKnownServerSeq < latestStateReplacementSeq
+          ) {
+            return createStateReplacementRequiredResults(typedOpsForGate);
+          }
+        }
+        const quotaOk =
+          initialQuota.allowed ||
+          (await enforceStorageQuota(userId, estimatedDelta, reply));
         if (!quotaOk) return null;
 
         // Process operations - cast to Operation[] since Zod validates the structure.
@@ -191,17 +282,29 @@ export const uploadOpsHandler = async (
           userId,
           clientId,
           ops as unknown as Operation[],
-          isCleanSlate,
+          undefined,
+          requestStartOccupiedIds,
+          undefined,
+          false,
+          lastKnownServerSeq,
         );
 
         return uploadResults;
       },
     );
     if (!results) return;
+    const requiresStateReplacementDownload = isStateReplacementFenceRejection(results);
 
-    // Cache results for deduplication if requestId was provided
-    if (requestId) {
-      syncService.cacheOpsRequestResults(userId, requestId, results);
+    // Cache results for deduplication if requestId was provided.
+    // Skip caching transient INTERNAL_ERROR results: neither transaction
+    // rollbacks nor state-replacement fence rejections committed this batch,
+    // so deterministic-requestId retries must re-process. #8332
+    if (
+      requestId &&
+      requestFingerprint &&
+      !results.some((r) => r.errorCode === SYNC_ERROR_CODES.INTERNAL_ERROR)
+    ) {
+      syncService.cacheOpsRequestResults(userId, requestId, results, requestFingerprint);
     }
 
     const accepted = results.filter((r) => r.accepted).length;
@@ -212,8 +315,8 @@ export const uploadOpsHandler = async (
 
     if (rejected > 0) {
       Logger.debug(
-        `[user:${userId}] Rejected ops:`,
-        results.filter((r) => !r.accepted),
+        `[user:${userId}] Rejected op error codes:`,
+        results.filter((r) => !r.accepted).map((r) => r.errorCode ?? 'UNKNOWN'),
       );
     }
 
@@ -228,7 +331,10 @@ export const uploadOpsHandler = async (
       const opsResult = await syncService.getOpsSinceWithSeq(
         userId,
         lastKnownServerSeq,
-        clientId,
+        // The replacement may share this client ID (for example a migration
+        // snapshot). A fenced retry must receive the boundary before its local
+        // cursor can advance, even though ordinary piggybacking excludes self.
+        requiresStateReplacementDownload ? undefined : clientId,
         PIGGYBACK_LIMIT,
         false,
       );

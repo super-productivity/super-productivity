@@ -1,13 +1,28 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
-import { filter, tap } from 'rxjs/operators';
+import { combineLatest } from 'rxjs';
+import { filter, map, tap } from 'rxjs/operators';
 import * as actions from './store/focus-mode.actions';
 import * as selectors from './store/focus-mode.selectors';
 import { GlobalConfigService } from '../config/global-config.service';
 import { selectFocusModeConfig } from '../config/store/global-config.reducer';
-import { FocusModeMode } from './focus-mode.model';
+import { FocusModeMode, getCountdownDurationForTask } from './focus-mode.model';
+import { FocusModeStrategyFactory } from './focus-mode-strategies';
+import { TaskCopy } from '../tasks/task.model';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
+
+/**
+ * Remaining time for timers with a fixed duration (Pomodoro/Countdown work
+ * sessions and all breaks). Elapsed time for open-ended Flowtime work
+ * sessions (duration 0) and for Pomodoro overtime, where the remaining time
+ * would stay clamped at 0 while the overlay keeps counting.
+ */
+export const getDisplayedSessionTime = (
+  duration: number,
+  elapsed: number,
+  isInOvertime: boolean,
+): number => (duration > 0 && !isInOvertime ? Math.max(0, duration - elapsed) : elapsed);
 
 @Injectable({
   providedIn: 'root',
@@ -16,6 +31,8 @@ export class FocusModeService {
   private _store = inject(Store);
   private _globalConfigService = inject(GlobalConfigService);
   private _globalTrackingInterval = inject(GlobalTrackingIntervalService);
+  private _strategyFactory = inject(FocusModeStrategyFactory);
+  private _timer = this._store.selectSignal(selectors.selectTimer);
 
   // State signals
   currentScreen = this._store.selectSignal(selectors.selectCurrentScreen);
@@ -62,6 +79,19 @@ export class FocusModeService {
   sessionProgress$ = this._store.select(selectors.selectProgress);
   currentSessionTime$ = this._store.select(selectors.selectTimeElapsed);
   timeToGo$ = this._store.select(selectors.selectTimeRemaining);
+  /**
+   * Time to show in the tray and the mini task widget, matching the focus
+   * overlay. See `getDisplayedSessionTime`.
+   */
+  displayedSessionTime$ = combineLatest([
+    this._store.select(selectors.selectTimeDuration),
+    this.currentSessionTime$,
+    this._store.select(selectors.selectIsInOvertime),
+  ]).pipe(
+    map(([duration, elapsed, isInOvertime]) =>
+      getDisplayedSessionTime(duration, elapsed, !!isInOvertime),
+    ),
+  );
 
   // Single timer that updates the store at 1-second intervals for smooth UI
   constructor() {
@@ -79,5 +109,28 @@ export class FocusModeService {
   /** Open the rich focus-mode overlay. Used by the header button. */
   openOverlay(): void {
     this._store.dispatch(actions.showFocusOverlay());
+  }
+
+  /**
+   * Start a session for `task` right away in the last-used mode and show the
+   * overlay, skipping the setup screen. Returns false (and does nothing) when a
+   * session or break is already active or the user opted into the preparation
+   * screen — callers then fall back to just opening the overlay.
+   */
+  tryStartSessionForTask(task: TaskCopy): boolean {
+    if (this._timer().purpose !== null || this.focusModeConfig()?.isShowPreparation) {
+      return false;
+    }
+    const mode = this.mode();
+    const defaultDuration =
+      this._strategyFactory.getStrategy(mode).initialSessionDuration;
+    const duration =
+      mode === FocusModeMode.Countdown
+        ? getCountdownDurationForTask(defaultDuration, task)
+        : defaultDuration;
+    // the startFocusSession effect activates tracking for taskId
+    this._store.dispatch(actions.startFocusSession({ duration, taskId: task.id }));
+    this._store.dispatch(actions.showFocusOverlay());
+    return true;
   }
 }

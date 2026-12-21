@@ -2,28 +2,54 @@ import { inject, Injectable } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { firstValueFrom } from 'rxjs';
 import { OperationLogStoreService } from './operation-log-store.service';
-import { CURRENT_SCHEMA_VERSION } from './schema-migration.service';
 import { StateSnapshotService } from '../backup/state-snapshot.service';
 import { ClientIdService } from '../../core/util/client-id.service';
 import { VectorClockService } from '../sync/vector-clock.service';
 import { ValidateStateService } from '../validation/validate-state.service';
 import { SyncSessionValidationService } from '../sync/sync-session-validation.service';
 import { loadAllData } from '../../root-store/meta/load-all-data.action';
-import { Operation, OpType, ActionType, SyncImportReason } from '../core/operation.types';
-import { uuidv7 } from '../../util/uuid-v7';
+import { Operation } from '../core/operation.types';
 import {
+  compareVectorClocks,
   incrementVectorClock,
-  limitVectorClockSize,
   mergeVectorClocks,
+  VectorClockComparison,
 } from '../../core/util/vector-clock';
 import { OpLog } from '../../core/log';
 import { AppDataComplete } from '../model/model-config';
 import { selectSyncConfig } from '../../features/config/store/global-config.reducer';
 import { SnackService } from '../../core/snack/snack.service';
 import { T } from '../../t.const';
-import { ArchiveDbAdapter } from '../../core/persistence/archive-db-adapter.service';
 import { ArchiveModel } from '../../features/time-tracking/time-tracking.model';
 import { normalizeGlobalConfigStartOfNextDay } from '../../features/config/normalize-start-of-next-day-config';
+import {
+  applyLocalOnlySyncSettingsToAppData,
+  stripLocalOnlySyncSettingsFromAppData,
+} from '../../features/config/local-only-sync-settings.util';
+import { LockService } from '../sync/lock.service';
+import { LOCK_NAMES } from '../core/operation-log.const';
+import { TaskTimeSyncService } from '../../features/tasks/task-time-sync.service';
+
+interface SnapshotHydrationHooks {
+  /** Remote operations already represented by a file-based snapshot. */
+  snapshotIncludedOps?: readonly Operation[];
+  /**
+   * Keep pending local ops instead of rejecting them (#10972): they are moved
+   * past the snapshot baseline and the caller re-applies them to live state.
+   * `discardOpIds` are rejected in the same transaction instead.
+   */
+  keepPendingOps?: { discardOpIds: readonly string[] };
+  /** Runs synchronously after downloaded archive replacement commits. */
+  afterArchiveReplacement?: () => void;
+  /** Runs synchronously after the snapshot baseline transaction commits. */
+  afterSnapshotCachePersisted?: () => void;
+  /** Runs synchronously after the complete snapshot baseline commits. */
+  afterSnapshotPersisted?: () => void;
+  /** Runs synchronously immediately before loadAllData replaces live NgRx state. */
+  beforeStateLoad?: () => void;
+  /** Runs synchronously after loadAllData has replaced live NgRx state. */
+  afterStateLoad?: () => void;
+}
 
 /**
  * Handles hydration after remote sync downloads.
@@ -47,7 +73,8 @@ export class SyncHydrationService {
   private validateStateService = inject(ValidateStateService);
   private sessionValidation = inject(SyncSessionValidationService);
   private snackService = inject(SnackService);
-  private archiveDbAdapter = inject(ArchiveDbAdapter);
+  private lockService = inject(LockService);
+  private taskTimeSyncService = inject(TaskTimeSyncService);
 
   /**
    * Handles hydration after a remote sync download.
@@ -63,20 +90,23 @@ export class SyncHydrationService {
    * @param downloadedMainModelData - Entity models from remote meta file.
    *   These are NOT stored in IndexedDB (only archives are) so must be passed explicitly.
    * @param remoteVectorClock - Vector clock from the remote snapshot (for clock merging).
-   * @param createSyncImportOp - Whether to create a SYNC_IMPORT operation. Set to false
-   *   for file-based sync bootstrap to avoid "clean slate" semantics that would filter
-   *   concurrent ops from other clients. Default is true for backwards compatibility
-   *   and for explicit "use local/remote" conflict resolution flows.
+   * @param hooks - Internal orchestration hooks around archive and state replacement.
    */
   async hydrateFromRemoteSync(
     downloadedMainModelData?: Record<string, unknown>,
     remoteVectorClock?: Record<string, number>,
-    createSyncImportOp: boolean = true,
-    syncImportReason?: SyncImportReason,
+    hooks?: SnapshotHydrationHooks,
   ): Promise<void> {
     OpLog.normal('SyncHydrationService: Hydrating from remote sync...');
 
     try {
+      // Capture the exact pending set before any snapshot work can yield. The
+      // normal file-snapshot caller opens a remote-apply window around this
+      // method, so user actions arriving after this read are deferred and must
+      // be preserved on top of the downloaded snapshot rather than rejected as
+      // if they belonged to the superseded local baseline.
+      const unsyncedOpsToReject = await this.opLogStore.getUnsynced();
+
       // 0. Capture current local-only sync settings BEFORE overwriting
       // These settings should remain local to each client and not be overwritten by remote data.
       // FIX: isEnabled was not being preserved, causing sync to appear disabled after reload
@@ -84,40 +114,45 @@ export class SyncHydrationService {
       const currentSyncConfig = await firstValueFrom(this.store.select(selectSyncConfig));
       const localOnlySettings = {
         isEnabled: currentSyncConfig.isEnabled,
+        isEncryptionEnabled: currentSyncConfig.isEncryptionEnabled,
         syncProvider: currentSyncConfig.syncProvider,
+        syncInterval: currentSyncConfig.syncInterval,
+        isManualSyncOnly: currentSyncConfig.isManualSyncOnly,
       };
 
-      // 1. Write archives to IndexedDB if they were included in the downloaded data.
-      // This is critical for file-based sync where archives are bundled with the snapshot.
-      // Archives must be written BEFORE we read them back via getAllSyncModelDataFromStoreAsync().
-      // NOTE: This only happens when actually applying remote state (not during conflict
-      // detection - the downloadOps method no longer writes archives prematurely).
-      if (downloadedMainModelData) {
-        const typedData = downloadedMainModelData as Record<string, unknown>;
-        if (typedData['archiveYoung']) {
-          await this.archiveDbAdapter.saveArchiveYoung(
-            typedData['archiveYoung'] as ArchiveModel,
-          );
-          OpLog.normal('SyncHydrationService: Wrote archiveYoung to IndexedDB from sync');
-        }
-        if (typedData['archiveOld']) {
-          await this.archiveDbAdapter.saveArchiveOld(
-            typedData['archiveOld'] as ArchiveModel,
-          );
-          OpLog.normal('SyncHydrationService: Wrote archiveOld to IndexedDB from sync');
-        }
-      }
+      const typedDownloadedData = downloadedMainModelData as
+        | Record<string, unknown>
+        | undefined;
+      const downloadedArchiveYoung = typedDownloadedData?.['archiveYoung'] as
+        | ArchiveModel
+        | undefined;
+      const downloadedArchiveOld = typedDownloadedData?.['archiveOld'] as
+        | ArchiveModel
+        | undefined;
 
-      // 2. Read archive data from IndexedDB and merge with passed entity data
-      // Entity models (task, tag, project, etc.) come from downloadedMainModelData
-      // Archive models (archiveYoung, archiveOld) come from IndexedDB (now with synced data)
-      const dbData = await this.stateSnapshotService.getAllSyncModelDataFromStoreAsync();
+      // 1. Replace downloaded archives and read the resulting snapshot under one
+      // archive lock. Otherwise a local archive read-modify-write can start from
+      // the old archive, then save it after this replacement and silently erase
+      // downloaded entries. TASK_ARCHIVE is independent from OPERATION_LOG.
+      const dbData = await this.lockService.request(LOCK_NAMES.TASK_ARCHIVE, async () => {
+        // Archive writes are deferred to commitFileSnapshotBaseline(), where
+        // archives, state, clock, and included operations commit atomically.
+        // Read them under the same lock so the state cache and loadAllData
+        // share one view.
+        return this.stateSnapshotService.getAllSyncModelDataFromStoreAsync();
+      });
+
+      // 2. Merge the serialized archive data with passed entity data.
 
       const mergedData = downloadedMainModelData
         ? { ...dbData, ...downloadedMainModelData }
         : dbData;
 
-      const syncedData = this._stripLocalOnlySettings(mergedData);
+      const syncedData = stripLocalOnlySyncSettingsFromAppData(mergedData);
+      const locallyReplayableSyncedData = applyLocalOnlySyncSettingsToAppData(
+        syncedData,
+        localOnlySettings,
+      );
       OpLog.normal(
         'SyncHydrationService: Loaded synced data',
         downloadedMainModelData
@@ -148,74 +183,27 @@ export class SyncHydrationService {
         });
       }
 
-      const newClock = limitVectorClockSize(
+      // Store-owned pruning (#9096): preserves the current client and — for
+      // the file-snapshot bootstrap branch, where no SYNC_IMPORT is created
+      // and a previously stored full-state op stays the filter baseline — the
+      // latest full-state author. Must run after getOrGenerateClientId() so
+      // the id is persisted for the store's lookup.
+      const newClock = await this.opLogStore.pruneClockForStorage(
         incrementVectorClock(mergedClock, clientId),
-        clientId,
       );
 
-      let lastSeq: number;
-
-      if (createSyncImportOp) {
-        // 4b. Create and append SYNC_IMPORT operation
-        // This is used for explicit "use local/remote" conflict resolution where we want
-        // "clean slate" semantics that discard concurrent ops from other clients.
-        OpLog.normal('SyncHydrationService: Creating SYNC_IMPORT with merged clock', {
-          localClockSize: Object.keys(localClock).length,
-          stateCacheClockSize: Object.keys(stateCacheClock).length,
-          remoteClockSize: remoteVectorClock ? Object.keys(remoteVectorClock).length : 0,
-          mergedClockSize: Object.keys(mergedClock).length,
-        });
-
-        const op: Operation = {
-          id: uuidv7(),
-          actionType: ActionType.LOAD_ALL_DATA,
-          opType: OpType.SyncImport,
-          entityType: 'ALL',
-          payload: syncedData,
-          clientId: clientId,
-          vectorClock: newClock,
-          timestamp: Date.now(),
-          schemaVersion: CURRENT_SCHEMA_VERSION,
-          syncImportReason: syncImportReason ?? 'FILE_IMPORT',
-        };
-
-        // 5. Append operation to SUP_OPS
-        await this.opLogStore.append(op, 'remote');
-        OpLog.normal('SyncHydrationService: Persisted SYNC_IMPORT operation');
-
-        // 6. Get the sequence number of the operation we just wrote
-        lastSeq = await this.opLogStore.getLastSeq();
-      } else {
-        // 4b-alt. Skip SYNC_IMPORT creation for file-based sync bootstrap.
-        // This avoids "clean slate" semantics so concurrent ops from other clients
-        // won't be filtered by SyncImportFilterService.
-        OpLog.normal(
-          'SyncHydrationService: Skipping SYNC_IMPORT creation (file-based bootstrap)',
-        );
-
-        // CRITICAL: Reject any local pending ops since they're now based on superseded state.
-        // Without SYNC_IMPORT, SyncImportFilterService won't automatically filter them.
-        // These ops have superseded clocks and payloads that don't match the new snapshot.
-        const unsyncedOps = await this.opLogStore.getUnsynced();
-        if (unsyncedOps.length > 0) {
-          const opIds = unsyncedOps.map((entry) => entry.op.id);
-          await this.opLogStore.markRejected(opIds);
-          OpLog.normal(
-            `SyncHydrationService: Rejected ${unsyncedOps.length} local pending op(s) ` +
-              `(superseded after file-based sync snapshot)`,
-          );
-
-          // Notify user that local changes were discarded
-          this.snackService.open({
-            msg: T.F.SYNC.S.LOCAL_CHANGES_DISCARDED_SNAPSHOT,
-            translateParams: {
-              count: unsyncedOps.length,
-            },
-          });
-        }
-
-        lastSeq = await this.opLogStore.getLastSeq();
-      }
+      // 4b. No SYNC_IMPORT is created on this path. That avoids "clean slate"
+      // semantics, so concurrent ops from other clients are not filtered by
+      // SyncImportFilterService.
+      //
+      // Any local pending ops are now based on superseded state and must be
+      // rejected: without a SYNC_IMPORT, SyncImportFilterService won't filter
+      // them automatically. The rejection is deferred into
+      // commitFileSnapshotBaseline() below so it commits atomically with the
+      // state replacement. Rejecting here (a separate transaction) would
+      // strand these ops as permanently non-uploadable if the baseline commit
+      // then failed (e.g. the op-log tail changed) and the old state survived.
+      const lastSeq = await this.opLogStore.getLastSeq();
 
       // 7. Validate and repair synced data before dispatching.
       // This fixes stale task references (e.g., tags/projects referencing deleted tasks).
@@ -224,7 +212,7 @@ export class SyncHydrationService {
       // can refuse IN_SYNC. Without this, snapshot hydration would silently
       // accept corrupt remote data — a gap not covered by validateAfterSync
       // since this path bypasses processRemoteOps entirely. (#7330)
-      const downloadedAppData = syncedData as AppDataComplete;
+      const downloadedAppData = locallyReplayableSyncedData as AppDataComplete;
       const normalizedGlobalConfig = normalizeGlobalConfigStartOfNextDay(
         downloadedAppData.globalConfig,
       );
@@ -234,6 +222,9 @@ export class SyncHydrationService {
             globalConfig: normalizedGlobalConfig,
           }
         : downloadedAppData;
+      // Runs inside the sp_op_log lock (flushThenRunExclusive) during automatic
+      // snapshot hydration, so rely on the non-interactive default — a blocking
+      // dialog on an invalid remote snapshot would starve lock contenders (#9026).
       const validationResult =
         await this.validateStateService.validateAndRepair(dataToLoad);
       if (validationResult.wasRepaired && validationResult.repairedState) {
@@ -249,103 +240,104 @@ export class SyncHydrationService {
         this.sessionValidation.setFailed();
       }
 
-      // 7b. Restore local-only sync settings into dataToLoad
-      // This ensures the snapshot and NgRx state have the correct local settings,
-      // not the ones from remote data. Without this, isEnabled could be set to false
-      // if another client had sync disabled, causing sync to appear disabled on reload.
-      if (dataToLoad.globalConfig?.sync) {
-        dataToLoad = {
-          ...dataToLoad,
-          globalConfig: {
-            ...dataToLoad.globalConfig,
-            sync: {
-              ...dataToLoad.globalConfig.sync,
-              ...localOnlySettings,
-            },
-          },
-        };
-      }
+      // 8. Keep the full merged clock. Without a SYNC_IMPORT there is no
+      // clean-slate baseline, so every known client entry must survive.
+      const clockForStorage = newClock;
 
-      // 8. Determine the working clock to use.
-      // When a SYNC_IMPORT was created, reset to minimal (only importing client's entry)
-      // to prevent dead client IDs from accumulating. The SYNC_IMPORT operation stores
-      // the full merged clock for SyncImportFilterService to use when filtering.
-      // When no SYNC_IMPORT (file-based bootstrap), keep the full merged clock.
-      let clockForStorage: Record<string, number>;
-      if (createSyncImportOp) {
-        clockForStorage = {};
-        // Guard against undefined — consistent with mergeRemoteOpClocks() in OperationLogStoreService
-        if (newClock[clientId] !== undefined) {
-          clockForStorage[clientId] = newClock[clientId];
-        }
-        OpLog.normal('SyncHydrationService: Reset working clock to minimal after sync', {
-          fullClockSize: Object.keys(newClock).length,
-          minimalClockSize: Object.keys(clockForStorage).length,
+      // 9. Commit the durable snapshot baseline before replacing live state.
+      // File snapshots include the downloaded archives and represented remote
+      // operations in this same transaction. If any write fails, the old
+      // baseline remains intact and mid-hydration local actions can safely drain
+      // against it; there is no cache-only or ops-only restart state.
+      {
+        // Reject superseded local ops atomically with the state replacement.
+        const pendingOpIds = unsyncedOpsToReject.map((entry) => entry.op.id);
+        // A kept op the snapshot already contains (uploaded, but not marked
+        // synced before a crash) must not be replayed on top of it again.
+        const discardOpIds = hooks?.keepPendingOps?.discardOpIds ?? [];
+        const keepOpIds = hooks?.keepPendingOps
+          ? unsyncedOpsToReject
+              .filter(({ op }) => !isOpInSnapshot(op, remoteVectorClock))
+              .filter(({ op }) => !discardOpIds.includes(op.id))
+              .map(({ op }) => op.id)
+          : [];
+        const rejectOpIds = pendingOpIds.filter((id) => !keepOpIds.includes(id));
+        const appendResult = await this.opLogStore.commitFileSnapshotBaseline({
+          state: dataToLoad,
+          lastAppliedOpSeq: lastSeq,
+          vectorClock: clockForStorage,
+          compactedAt: Date.now(),
+          snapshotIncludedOps: hooks?.snapshotIncludedOps ?? [],
+          ...(rejectOpIds.length ? { rejectOpIds } : {}),
+          ...(keepOpIds.length ? { keepOpIds } : {}),
+          // Store the repaired archives the file supplied, matching the loaded state (#12190).
+          ...(downloadedArchiveYoung ? { archiveYoung: dataToLoad.archiveYoung } : {}),
+          ...(downloadedArchiveOld ? { archiveOld: dataToLoad.archiveOld } : {}),
         });
-      } else {
-        clockForStorage = newClock;
+        if (downloadedArchiveYoung || downloadedArchiveOld) {
+          hooks?.afterArchiveReplacement?.();
+        }
+        hooks?.afterSnapshotCachePersisted?.();
+        OpLog.normal(
+          `SyncHydrationService: Atomically committed file snapshot and ` +
+            `${appendResult.writtenOps.length} included operation(s)` +
+            (appendResult.skippedCount > 0
+              ? `; skipped ${appendResult.skippedCount} duplicate(s)`
+              : ''),
+        );
+
+        // Notify the user only after the rejection durably committed with the
+        // new baseline — never before, so a failed commit leaves both the old
+        // state and the still-uploadable local ops intact.
+        if (rejectOpIds.length > 0 && !hooks?.keepPendingOps) {
+          OpLog.normal(
+            `SyncHydrationService: Rejected ${rejectOpIds.length} local pending op(s) ` +
+              `(superseded after file-based sync snapshot)`,
+          );
+          this.snackService.open({
+            msg: T.F.SYNC.S.LOCAL_CHANGES_DISCARDED_SNAPSHOT,
+            translateParams: { count: rejectOpIds.length },
+          });
+        }
       }
+      hooks?.afterSnapshotPersisted?.();
+      OpLog.normal('SyncHydrationService: Committed snapshot persistence baseline');
 
-      // 9. Save new state cache (snapshot) for crash safety
-      await this.opLogStore.saveStateCache({
-        state: dataToLoad,
-        lastAppliedOpSeq: lastSeq,
-        vectorClock: clockForStorage,
-        compactedAt: Date.now(),
-      });
-      OpLog.normal('SyncHydrationService: Saved state cache after sync');
+      // Flush the in-memory tracked-time accumulator into a durable syncTimeSpent
+      // op BEFORE replacing NgRx. The accumulator holds time already applied to
+      // the live state we are about to discard; left in place, that stale delta
+      // later flushes as a LOCAL (non-remote) syncTimeSpent that the reducer
+      // intentionally ignores (task.reducer only applies remote syncTimeSpent),
+      // so the accepted time silently vanishes from live state until the next
+      // op-log replay. Flushing captures it as a pending op (re-applied
+      // additively on replay, and uploaded) and empties the accumulator so
+      // nothing stale survives the replacement. Placed AFTER the baseline commit
+      // so the appended op cannot move the op-log tail past the seq that
+      // commitFileSnapshotBaseline() asserts. Unlike backup import — which
+      // clear()s because it deliberately discards local concurrent state — sync
+      // hydration preserves local edits (cf. snapshot-hydration handling).
+      this.taskTimeSyncService.flush();
 
-      // 10. Update vector clock store
-      // This is critical because:
-      // - The SYNC_IMPORT was appended with source='remote', so store wasn't updated
-      // - If user creates new ops in this session, incrementAndStoreVectorClock reads from store
-      // - Without this, new ops would have clocks missing entries from the SYNC_IMPORT
-      await this.opLogStore.setVectorClock(clockForStorage);
-      OpLog.normal('SyncHydrationService: Updated vector clock store after sync');
-
-      // 11. Dispatch loadAllData to update NgRx
+      // 10. Dispatch loadAllData to update NgRx
+      hooks?.beforeStateLoad?.();
       this.store.dispatch(loadAllData({ appDataComplete: dataToLoad }));
+      hooks?.afterStateLoad?.();
       OpLog.normal('SyncHydrationService: Dispatched loadAllData with synced data');
     } catch (e) {
       OpLog.err('SyncHydrationService: Error during hydrateFromRemoteSync', e);
       throw e;
     }
   }
-
-  /**
-   * Strips local-only settings from synced data to prevent them from being
-   * overwritten by remote data. These settings should remain local to each client.
-   *
-   * Currently strips:
-   * - globalConfig.sync.syncProvider: Each client chooses its own sync provider
-   */
-  private _stripLocalOnlySettings(data: unknown): unknown {
-    if (!data || typeof data !== 'object') {
-      return data;
-    }
-
-    const typedData = data as Record<string, unknown>;
-    if (!typedData['globalConfig']) {
-      return data;
-    }
-
-    const globalConfig = typedData['globalConfig'] as Record<string, unknown>;
-    if (!globalConfig['sync']) {
-      return data;
-    }
-
-    const sync = globalConfig['sync'] as Record<string, unknown>;
-
-    // Return data with syncProvider nulled out
-    return {
-      ...typedData,
-      globalConfig: {
-        ...globalConfig,
-        sync: {
-          ...sync,
-          syncProvider: null, // Local-only setting, don't overwrite from remote
-        },
-      },
-    };
-  }
 }
+
+const isOpInSnapshot = (
+  op: Operation,
+  snapshotClock?: Record<string, number>,
+): boolean => {
+  if (!snapshotClock) return false;
+  const comparison = compareVectorClocks(op.vectorClock, snapshotClock);
+  return (
+    comparison === VectorClockComparison.LESS_THAN ||
+    comparison === VectorClockComparison.EQUAL
+  );
+};

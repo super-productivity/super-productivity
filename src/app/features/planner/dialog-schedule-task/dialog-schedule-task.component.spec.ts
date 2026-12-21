@@ -8,10 +8,17 @@ import { MatInputModule } from '@angular/material/input';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatNativeDateModule } from '@angular/material/core';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { TranslateModule, TranslateService, TranslateStore } from '@ngx-translate/core';
+import {
+  TranslateService,
+  TranslateStore,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { SnackService } from '../../../core/snack/snack.service';
+import { SnackParams } from '../../../core/snack/snack.model';
+import { T } from 'src/app/t.const';
 import { LocaleDatePipe } from 'src/app/ui/pipes/locale-date.pipe';
 import { TaskService } from '../../../features/tasks/task.service';
+import { TaskSchedulingService } from '../../../features/tasks/task-scheduling.service';
 import { WorkContextService } from '../../../features/work-context/work-context.service';
 import { of } from 'rxjs';
 import { PlannerService } from '../planner.service';
@@ -23,9 +30,16 @@ import {
 import { TaskCopy, TaskReminderOptionId, TaskWithDueTime } from '../../tasks/task.model';
 import { ReminderService } from '../../reminder/reminder.service';
 import { PlannerActions } from '../store/planner.actions';
+import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { getDbDateStr } from '../../../util/get-db-date-str';
-import { selectAllTasksWithDueTimeSorted } from '../../tasks/store/task.selectors';
+import { findSpringForwardSunday } from '../../tasks/dst.test-helper';
+import { DateService } from '../../../core/date/date.service';
+import {
+  selectAllTasksWithDueTimeSorted,
+  selectCurrentTaskId,
+} from '../../tasks/store/task.selectors';
 import { ScheduleConfig } from '../../config/global-config.model';
+import { selectTaskRepeatCfgByIdAllowUndefined } from '../../task-repeat-cfg/store/task-repeat-cfg.selectors';
 
 describe('DialogScheduleTaskComponent', () => {
   let component: DialogScheduleTaskComponent;
@@ -33,6 +47,7 @@ describe('DialogScheduleTaskComponent', () => {
   let dialogRefSpy: jasmine.SpyObj<MatDialogRef<DialogScheduleTaskComponent>>;
   let snackServiceSpy: jasmine.SpyObj<SnackService>;
   let taskServiceSpy: jasmine.SpyObj<TaskService>;
+  let taskSchedulingServiceSpy: jasmine.SpyObj<TaskSchedulingService>;
   let plannerServiceSpy: jasmine.SpyObj<PlannerService>;
   let workContextServiceSpy: jasmine.SpyObj<WorkContextService>;
   let reminderServiceSpy: jasmine.SpyObj<ReminderService>;
@@ -81,7 +96,10 @@ describe('DialogScheduleTaskComponent', () => {
       'getSnackExtraStr',
     ]);
     reminderServiceSpy = jasmine.createSpyObj('ReminderService', ['getById']);
-    taskServiceSpy = jasmine.createSpyObj('TaskService', ['scheduleTask']);
+    taskSchedulingServiceSpy = jasmine.createSpyObj('TaskSchedulingService', [
+      'scheduleTask',
+    ]);
+    taskServiceSpy = {} as jasmine.SpyObj<TaskService>;
     workContextServiceSpy = jasmine.createSpyObj(
       'WorkContextService',
       ['activeWorkContextId$'],
@@ -101,9 +119,9 @@ describe('DialogScheduleTaskComponent', () => {
         MatInputModule,
         MatDatepickerModule,
         MatNativeDateModule,
-        TranslateModule.forRoot(),
       ],
       providers: [
+        provideTranslateService(),
         provideMockStore<Partial<RootState>>({
           initialState: {
             [CONFIG_FEATURE_NAME]: {
@@ -117,6 +135,7 @@ describe('DialogScheduleTaskComponent', () => {
           },
           selectors: [
             { selector: selectAllTasksWithDueTimeSorted, value: [] },
+            { selector: selectCurrentTaskId, value: null },
             { selector: selectTimelineConfig, value: null },
           ],
         }),
@@ -126,6 +145,7 @@ describe('DialogScheduleTaskComponent', () => {
         { provide: ReminderService, useValue: reminderServiceSpy },
         { provide: PlannerService, useValue: plannerServiceSpy },
         { provide: TaskService, useValue: taskServiceSpy },
+        { provide: TaskSchedulingService, useValue: taskSchedulingServiceSpy },
         { provide: WorkContextService, useValue: workContextServiceSpy },
         TranslateService,
         TranslateStore,
@@ -163,7 +183,75 @@ describe('DialogScheduleTaskComponent', () => {
     expect(dialogRefSpy.close).toHaveBeenCalledWith(true);
   });
 
+  it('should reflow three intact action buttons without horizontal overflow', () => {
+    component.plannedDayForTask = '2026-07-24';
+    fixture.detectChanges();
+
+    const actions: HTMLElement | null =
+      fixture.nativeElement.querySelector('mat-dialog-actions');
+    expect(actions).not.toBeNull();
+    if (!actions) {
+      return;
+    }
+
+    const actionButtons: HTMLElement[] = Array.from(
+      actions.querySelectorAll<HTMLElement>('button'),
+    );
+    const actionLabels = actions.querySelectorAll<HTMLElement>('.action-label');
+
+    expect(actionButtons.length).toBe(3);
+    expect(actionButtons[0].dataset.testId).toBe('schedule-cancel-btn');
+    expect(actionButtons[1].getAttribute('color')).toBe('warn');
+    expect(actionButtons[2].dataset.testId).toBe('schedule-submit-btn');
+    actionButtons.forEach((button) => {
+      expect(button.parentElement).toBe(actions);
+    });
+    expect(actionLabels.length).toBe(3);
+    actionLabels.forEach((label) => {
+      expect(getComputedStyle(label).whiteSpace).toBe('nowrap');
+    });
+
+    // Karma doesn't load the app-level Material layout styles. Reproduce the
+    // dialog action container's production flex rules to exercise this markup.
+    actions.style.display = 'flex';
+    actions.style.flexWrap = 'wrap';
+    actions.style.justifyContent = 'flex-end';
+    actions.style.width = '280px';
+    const actionsRect = actions.getBoundingClientRect();
+    const buttonRects = actionButtons.map((button) => button.getBoundingClientRect());
+
+    expect(new Set(buttonRects.map(({ top }) => top)).size).toBeGreaterThan(1);
+    buttonRects.forEach(({ left, right }) => {
+      expect(left).toBeGreaterThanOrEqual(actionsRect.left);
+      expect(right).toBeLessThanOrEqual(actionsRect.right);
+    });
+    expect(getComputedStyle(actions).rowGap).toBe('12px');
+  });
+
   describe('schedule hints', () => {
+    it('uses the booked end for the running task and remaining time when it stops', () => {
+      const day = new Date(2026, 3, 15);
+      spyOn(Date, 'now').and.returnValue(new Date(2026, 3, 15, 16, 40).getTime());
+      component.selectedDate = day;
+      component.selectedTime = '16:30';
+      component.task = {
+        ...(component.task as TaskCopy),
+        id: 'task123',
+        timeEstimate: h(1),
+        timeSpent: h(0.75),
+      };
+      store.overrideSelector(selectCurrentTaskId, 'task123');
+      store.overrideSelector(selectTimelineConfig, workHoursConfig());
+      store.refreshState();
+
+      expect(component.scheduleWarnings().isOutsideWorkHours).toBe(true);
+
+      store.overrideSelector(selectCurrentTaskId, null);
+      store.refreshState();
+
+      expect(component.scheduleWarnings().isOutsideWorkHours).toBe(false);
+    });
+
     it('should show an inline info hint when the selected time overlaps another task', () => {
       const selectedDate = new Date(2026, 3, 15);
       component.selectedDate = selectedDate;
@@ -231,7 +319,7 @@ describe('DialogScheduleTaskComponent', () => {
   });
 
   describe('submit()', () => {
-    it('should call taskService.scheduleTask with correct parameters when submit is called', async () => {
+    it('should call taskSchedulingService.scheduleTask with correct parameters when submit is called', async () => {
       const testDate = new Date(2023, 5, 1);
       const expectedDate = new Date(testDate);
       expectedDate.setHours(10, 0, 0, 0); // Set time to 10:00 AM
@@ -256,7 +344,7 @@ describe('DialogScheduleTaskComponent', () => {
       component.task = mockTask;
       await component.submit();
 
-      expect(taskServiceSpy.scheduleTask).toHaveBeenCalledWith(
+      expect(taskSchedulingServiceSpy.scheduleTask).toHaveBeenCalledWith(
         jasmine.objectContaining({
           id: 'task123',
           title: 'Test Task',
@@ -279,7 +367,7 @@ describe('DialogScheduleTaskComponent', () => {
       component.selectedDate = undefined as any;
       component.selectedTime = undefined as any;
       await component.submit();
-      expect(taskServiceSpy.scheduleTask).not.toHaveBeenCalled();
+      expect(taskSchedulingServiceSpy.scheduleTask).not.toHaveBeenCalled();
       expect(dialogRefSpy.close).not.toHaveBeenCalled();
     });
 
@@ -301,7 +389,7 @@ describe('DialogScheduleTaskComponent', () => {
         created: 1640995200000, // Fixed timestamp
         subTaskIds: [],
       } as TaskCopy;
-      taskServiceSpy.scheduleTask.and.throwError('Schedule failed');
+      taskSchedulingServiceSpy.scheduleTask.and.throwError('Schedule failed');
       try {
         await component.submit();
       } catch {}
@@ -349,7 +437,7 @@ describe('DialogScheduleTaskComponent', () => {
         created: 1640995200000, // Fixed timestamp
         subTaskIds: [],
       } as TaskCopy;
-      taskServiceSpy.scheduleTask.and.throwError('Error');
+      taskSchedulingServiceSpy.scheduleTask.and.throwError('Error');
       try {
         await component.submit();
       } catch {}
@@ -391,6 +479,183 @@ describe('DialogScheduleTaskComponent', () => {
         }),
       );
       expect(dialogRefSpy.close).toHaveBeenCalledWith(true);
+    });
+
+    // Issue #9776: updateTask({ changes: { remindAt: undefined } }) loses the
+    // key at JSON.stringify, so the clear never replayed on other devices.
+    // dismissReminderOnly clears remindAt inside its reducer (replay-safe).
+    it('should dispatch dismissReminderOnly (not a lossy updateTask) when "Do not remind" is picked', async () => {
+      const today = new Date();
+      const mockTask = {
+        id: 'taskWithReminder',
+        title: 'Task With Reminder',
+        tagIds: [] as string[],
+        projectId: 'DEFAULT',
+        timeSpentOnDay: {},
+        attachments: [],
+        timeEstimate: 0,
+        timeSpent: 0,
+        isDone: false,
+        created: 1640995200000,
+        subTaskIds: [],
+        dueWithTime: today.getTime(),
+        dueDay: getDbDateStr(today),
+        remindAt: today.getTime(),
+      } as unknown as TaskCopy;
+
+      const dispatchSpy = spyOn(store, 'dispatch');
+
+      component.task = mockTask;
+      component.data = { task: mockTask } as any;
+      component.selectedDate = new Date(today);
+      component.selectedTime = null;
+      component.selectedReminderCfgId = TaskReminderOptionId.DoNotRemind;
+
+      await component.submit();
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        TaskSharedActions.dismissReminderOnly({ id: 'taskWithReminder' }),
+      );
+      const updateTaskCalls = dispatchSpy.calls
+        .allArgs()
+        .filter(
+          (args) =>
+            (args[0] as unknown as { type: string }).type ===
+            TaskSharedActions.updateTask.type,
+        );
+      expect(updateTaskCalls).toEqual([]);
+    });
+  });
+
+  describe('time before a custom day start (#12012)', () => {
+    let dateService: DateService;
+
+    beforeEach(() => {
+      dateService = TestBed.inject(DateService);
+      dateService.setStartOfNextDayDiff('04:00');
+    });
+
+    afterEach(() => {
+      dateService.setStartOfNextDayDiff(0);
+    });
+
+    it('schedules 02:00 of a picked day at the end of that day, not before it', async () => {
+      component.selectedDate = new Date(2026, 10, 28);
+      component.selectedTime = '02:00';
+      component.selectedReminderCfgId = TaskReminderOptionId.AtStart;
+      await component.submit();
+
+      expect(taskSchedulingServiceSpy.scheduleTask).toHaveBeenCalledWith(
+        jasmine.anything(),
+        new Date(2026, 10, 29, 2, 0, 0, 0).getTime(),
+        TaskReminderOptionId.AtStart,
+        false,
+      );
+    });
+
+    it('schedules Today plus an early time for tonight when picked after midnight', async () => {
+      jasmine.clock().install();
+      try {
+        // 01:00 on Nov 29 still belongs to Nov 28
+        jasmine.clock().mockDate(new Date(2026, 10, 29, 1, 0));
+        component.selectedTime = '02:00';
+        component.selectedReminderCfgId = TaskReminderOptionId.AtStart;
+        component.onQuickAccessClick('today');
+        await Promise.resolve();
+      } finally {
+        jasmine.clock().uninstall();
+      }
+
+      expect(taskSchedulingServiceSpy.scheduleTask).toHaveBeenCalledWith(
+        jasmine.anything(),
+        new Date(2026, 10, 29, 2, 0, 0, 0).getTime(),
+        TaskReminderOptionId.AtStart,
+        false,
+      );
+    });
+
+    // Bulk scheduling, board drops and repeat configs combine the picked date
+    // as a logical day, like the dialog itself.
+    it('picks logical today for a select-due-only caller after midnight', () => {
+      component.data = { isSelectDueOnly: true };
+      jasmine.clock().install();
+      try {
+        jasmine.clock().mockDate(new Date(2026, 10, 29, 1, 0));
+        component.onQuickAccessClick('today');
+      } finally {
+        jasmine.clock().uninstall();
+      }
+
+      const picked = dialogRefSpy.close.calls.mostRecent().args[0] as { date: Date };
+      expect(getDbDateStr(picked.date)).toBe('2026-11-28');
+    });
+
+    it('lets the logical day be picked after midnight', () => {
+      jasmine.clock().install();
+      try {
+        jasmine.clock().mockDate(new Date(2026, 10, 29, 1, 0));
+        const fresh = TestBed.createComponent(DialogScheduleTaskComponent);
+        expect(getDbDateStr(fresh.componentInstance.minDate as Date)).toBe('2026-11-28');
+      } finally {
+        jasmine.clock().uninstall();
+      }
+    });
+
+    it('shows the day the task belongs to and keeps it when saved unchanged', async () => {
+      const dueWithTime = new Date(2026, 10, 29, 2, 0, 0, 0).getTime();
+      const mockTask = {
+        ...component.data.task,
+        id: 'earlyMorningTask',
+        dueWithTime,
+        reminderId: null,
+      } as unknown as TaskCopy;
+      component.data = { task: mockTask };
+      component.task = mockTask;
+
+      await component.ngAfterViewInit();
+      expect(getDbDateStr(component.selectedDate as Date)).toBe('2026-11-28');
+      expect(component.selectedTime).toBe('02:00');
+
+      await component.submit();
+      expect(taskSchedulingServiceSpy.scheduleTask).toHaveBeenCalledWith(
+        jasmine.objectContaining({ id: 'earlyMorningTask' }),
+        dueWithTime,
+        jasmine.anything(),
+        false,
+      );
+    });
+
+    // On the spring-forward Sunday a time just after the day start is less
+    // than the offset past midnight, yet it belongs to that Sunday
+    it('opens a time just after the day start on its own day on a spring-forward day', async () => {
+      const gap = findSpringForwardSunday(2026);
+      if (!gap) {
+        // Timezone without a spring-forward transition (UTC, Tokyo).
+        return;
+      }
+      const dayStartHour = gap.missingHour + 2;
+      dateService.setStartOfNextDayDiff(dayStartHour);
+      const due = new Date(gap.sunday);
+      due.setHours(dayStartHour, 30, 0, 0);
+      const mockTask = {
+        ...component.data.task,
+        id: 'dstTask',
+        dueWithTime: due.getTime(),
+        reminderId: null,
+      } as unknown as TaskCopy;
+      component.data = { task: mockTask };
+      component.task = mockTask;
+
+      await component.ngAfterViewInit();
+      expect(getDbDateStr(component.selectedDate as Date)).toBe(getDbDateStr(gap.sunday));
+
+      await component.submit();
+      expect(taskSchedulingServiceSpy.scheduleTask).toHaveBeenCalledWith(
+        jasmine.objectContaining({ id: 'dstTask' }),
+        due.getTime(),
+        jasmine.anything(),
+        false,
+      );
     });
   });
 
@@ -496,6 +761,212 @@ describe('DialogScheduleTaskComponent', () => {
       expect(selectedDate.getMonth()).toBe(originalDate.getMonth());
       expect(selectedDate.getDate()).toBe(originalDate.getDate());
       expect(component.selectedTime).toBe('14:45');
+    });
+  });
+
+  describe('remove()', () => {
+    it('should unschedule the task and show an undo snack for a day-only planned task', () => {
+      const mockTask = {
+        id: 'taskDayOnly',
+        title: 'Day Only Task',
+        tagIds: [] as string[],
+        projectId: 'DEFAULT',
+        timeSpentOnDay: {},
+        attachments: [],
+        timeEstimate: 0,
+        timeSpent: 0,
+        isDone: false,
+        created: 1640995200000,
+        subTaskIds: [],
+        dueDay: '2026-03-01',
+      } as unknown as TaskCopy;
+
+      const dispatchSpy = spyOn(store, 'dispatch');
+      component.data = { task: mockTask } as any;
+
+      component.remove();
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        TaskSharedActions.unscheduleTask({ id: 'taskDayOnly', isSkipToast: true }),
+      );
+      expect(snackServiceSpy.open).toHaveBeenCalled();
+      const snackParams = snackServiceSpy.open.calls.mostRecent().args[0] as SnackParams;
+      expect(snackParams.actionStr).toBe(T.G.UNDO);
+      expect(snackParams.actionFn).toBeDefined();
+      expect(dialogRefSpy.close).toHaveBeenCalledWith(true);
+    });
+
+    it('should restore the original dueDay when undo is clicked on a day-only task', () => {
+      const mockTask = {
+        id: 'taskDayOnly',
+        title: 'Day Only Task',
+        tagIds: [] as string[],
+        projectId: 'DEFAULT',
+        timeSpentOnDay: {},
+        attachments: [],
+        timeEstimate: 0,
+        timeSpent: 0,
+        isDone: false,
+        created: 1640995200000,
+        subTaskIds: [],
+        dueDay: '2026-03-01',
+      } as unknown as TaskCopy;
+
+      const dispatchSpy = spyOn(store, 'dispatch');
+      component.data = { task: mockTask } as any;
+
+      component.remove();
+
+      const snackParams = snackServiceSpy.open.calls.mostRecent().args[0] as SnackParams;
+      snackParams.actionFn!();
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        PlannerActions.planTaskForDay({
+          task: mockTask,
+          day: '2026-03-01',
+        }),
+      );
+    });
+
+    it('should restore the original dueWithTime when undo is clicked on a time-scheduled task without a reminder', () => {
+      const dueWithTime = new Date(2026, 2, 1, 10, 0).getTime();
+      const mockTask = {
+        id: 'taskWithTime',
+        title: 'Time Scheduled Task',
+        tagIds: [] as string[],
+        projectId: 'DEFAULT',
+        timeSpentOnDay: {},
+        attachments: [],
+        timeEstimate: 0,
+        timeSpent: 0,
+        isDone: false,
+        created: 1640995200000,
+        subTaskIds: [],
+        dueDay: '2026-03-01',
+        dueWithTime,
+      } as unknown as TaskCopy;
+
+      const dispatchSpy = spyOn(store, 'dispatch');
+      component.data = { task: mockTask } as any;
+
+      component.remove();
+
+      const snackParams = snackServiceSpy.open.calls.mostRecent().args[0] as SnackParams;
+      snackParams.actionFn!();
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        TaskSharedActions.reScheduleTaskWithTime({
+          task: mockTask,
+          dueWithTime,
+          remindAt: undefined,
+          isMoveToBacklog: false,
+        }),
+      );
+    });
+
+    it('should show the undo snack and restore dueWithTime + remindAt together when unscheduling a task with an active reminder', () => {
+      // Removing a schedule clears dueDay/dueWithTime/remindAt in one action
+      // regardless of whether a reminder was set, so Undo must be offered -
+      // and must restore all three - consistently either way.
+      const dueWithTime = new Date(2026, 2, 1, 10, 0).getTime();
+      const remindAt = new Date(2026, 2, 1, 9, 45).getTime();
+      const mockTask = {
+        id: 'taskWithReminder',
+        title: 'Reminder Task',
+        tagIds: [] as string[],
+        projectId: 'DEFAULT',
+        timeSpentOnDay: {},
+        attachments: [],
+        timeEstimate: 0,
+        timeSpent: 0,
+        isDone: false,
+        created: 1640995200000,
+        subTaskIds: [],
+        dueDay: '2026-03-01',
+        dueWithTime,
+        remindAt,
+      } as unknown as TaskCopy;
+
+      const dispatchSpy = spyOn(store, 'dispatch');
+      component.data = { task: mockTask } as any;
+
+      component.remove();
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        TaskSharedActions.unscheduleTask({ id: 'taskWithReminder', isSkipToast: true }),
+      );
+      const snackParams = snackServiceSpy.open.calls.mostRecent().args[0] as SnackParams;
+      expect(snackParams.actionStr).toBe(T.G.UNDO);
+
+      snackParams.actionFn!();
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        TaskSharedActions.reScheduleTaskWithTime({
+          task: mockTask,
+          dueWithTime,
+          remindAt,
+          isMoveToBacklog: false,
+        }),
+      );
+    });
+
+    it('should close the dialog when no task is provided', () => {
+      component.data = {} as any;
+      component.remove();
+      expect(dialogRefSpy.close).toHaveBeenCalledWith(false);
+    });
+  });
+
+  // #11816: a repeat config holds at most a 1h lead, so a repeating task must
+  // not be offered longer leads that would silently drop back to 1h.
+  describe('reminder options for a repeating task', () => {
+    const dueWithTime = new Date(2026, 2, 30, 9, 30).getTime();
+    const repeatingTask = {
+      id: 'repeating',
+      title: 'Standup',
+      tagIds: [] as string[],
+      projectId: 'DEFAULT',
+      timeSpentOnDay: {},
+      attachments: [],
+      timeEstimate: 0,
+      timeSpent: 0,
+      isDone: false,
+      created: Date.now(),
+      subTaskIds: [],
+      repeatCfgId: 'cfg1',
+      dueWithTime,
+      remindAt: dueWithTime - h(7 * 24),
+    } as unknown as TaskCopy;
+
+    beforeEach(() => {
+      (taskServiceSpy as unknown as { getByIdLive$: jasmine.Spy }).getByIdLive$ = jasmine
+        .createSpy('getByIdLive$')
+        .and.returnValue(of(repeatingTask));
+      // the module is already instantiated, so the provided data object is swapped in place
+      Object.assign(mockDialogData, { task: repeatingTask });
+      store.overrideSelector(selectTaskRepeatCfgByIdAllowUndefined, undefined);
+    });
+
+    afterEach(() => {
+      delete (mockDialogData as { task?: TaskCopy }).task;
+    });
+
+    it('offers reminders up to 1 hour and shows a 1-week lead as 1 hour', async () => {
+      const repeatFixture = TestBed.createComponent(DialogScheduleTaskComponent);
+      const repeatComponent = repeatFixture.componentInstance;
+      repeatFixture.detectChanges();
+      await repeatComponent.ngAfterViewInit();
+
+      expect(repeatComponent.remindAvailableOptions().map((o) => o.value)).toEqual([
+        TaskReminderOptionId.DoNotRemind,
+        TaskReminderOptionId.AtStart,
+        TaskReminderOptionId.m5,
+        TaskReminderOptionId.m10,
+        TaskReminderOptionId.m15,
+        TaskReminderOptionId.m30,
+        TaskReminderOptionId.h1,
+      ]);
+      expect(repeatComponent.selectedReminderCfgId).toBe(TaskReminderOptionId.h1);
     });
   });
 });

@@ -56,6 +56,12 @@ export const TimeTrackingActions = createActionGroup({
       date: string;
       duration: number;
       isFromTrackingReminder: boolean;
+      /**
+       * Time logged after the fact for a day other than today (Local REST API
+       * `POST /tasks/:id/time`). Only the task's time changes: no work start/end
+       * stamp and no auto-plan for today. Local-only action, never persisted.
+       */
+      isBackfill?: boolean;
     }>(),
     'Update whole State': props<{
       newState: TimeTrackingState;
@@ -68,7 +74,8 @@ export const TimeTrackingActions = createActionGroup({
  * Dispatched every 5 minutes during active tracking and when tracking stops.
  *
  * Local dispatch: Ignored by reducer (state already updated by addTimeSpent ticks)
- * Remote dispatch: Applied to update timeSpentOnDay and timeTracking state
+ * Replay: Adds the duration. Replay-safe snapshots exclude still-pending batches,
+ * so the delta cannot overlap the state from which replay starts.
  */
 export const syncTimeSpent = createAction(
   '[TimeTracking] Sync time spent',

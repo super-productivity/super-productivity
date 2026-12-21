@@ -1,3 +1,4 @@
+import { DOCS_URL } from '../../../app.constants';
 import { ConfigFormSection, FocusModeConfig } from '../global-config.model';
 import { T } from '../../../t.const';
 
@@ -5,6 +6,7 @@ export const FOCUS_MODE_FORM_CFG: ConfigFormSection<FocusModeConfig> = {
   title: T.GCF.FOCUS_MODE.TITLE,
   key: 'focusMode',
   help: T.GCF.FOCUS_MODE.HELP,
+  docsUrl: `${DOCS_URL}explanation/timers-and-focus-mode/`,
   items: [
     {
       key: 'autoStartFocusOnPlay',
@@ -26,6 +28,19 @@ export const FOCUS_MODE_FORM_CFG: ConfigFormSection<FocusModeConfig> = {
       },
     },
     {
+      key: 'focusModeSoundVolume',
+      type: 'slider',
+      hideExpression: "!model.focusModeSound || model.focusModeSound === 'off'",
+      // keep the chosen volume when the sound is switched off and on again
+      resetOnHide: false,
+      templateOptions: {
+        type: 'number',
+        min: 0,
+        max: 100,
+        label: T.GCF.FOCUS_MODE.L_FOCUS_MODE_SOUND_VOLUME,
+      },
+    },
+    {
       type: 'collapsible',
       props: { label: T.G.ADVANCED_CFG },
       fieldGroup: [
@@ -37,10 +52,10 @@ export const FOCUS_MODE_FORM_CFG: ConfigFormSection<FocusModeConfig> = {
           },
         },
         {
-          key: 'isSkipPreparation',
+          key: 'isShowPreparation',
           type: 'checkbox',
           templateOptions: {
-            label: T.GCF.FOCUS_MODE.L_SKIP_PREPARATION_SCREEN,
+            label: T.GCF.FOCUS_MODE.L_SHOW_PREPARATION_SCREEN,
           },
         },
         {

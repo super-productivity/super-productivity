@@ -6,18 +6,21 @@
 
 .mobile-bottom-nav {
   position: fixed;
-  bottom: 0;
+  bottom: var(--bottom-nav-extra-offset);
   left: 0;
   right: 0;
-  height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) / 2);
+  // Background fills the full height incl. the reserved system-bar area; the
+  // padding-bottom below keeps the buttons above it (see --bottom-nav-safe-area).
+  height: calc(var(--bottom-nav-height) + var(--bottom-nav-safe-area));
   box-sizing: border-box;
   background: var(--bottom-nav-bg);
   border-top: 1px solid var(--separator-color);
-  box-shadow: var(--bottom-nav-shadow);
+  // Flat nav bar: the top divider separates it from content; a resting shadow on
+  // top of it just reads as a floating bar.
   align-items: center;
   justify-content: space-between;
   padding: 0 var(--s);
-  padding-bottom: calc(env(safe-area-inset-bottom) / 2);
+  padding-bottom: var(--bottom-nav-safe-area);
   z-index: var(--z-mobile-bottom-nav);
   display: flex;
 
@@ -28,17 +31,23 @@
   }
 
   .nav-button {
-    flex: 1;
+    flex: 1 1 0;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     height: var(--bottom-nav-height);
-    min-width: 64px;
+    min-width: 0;
     border-radius: var(--radius-xl);
     transition: var(--transition-standard);
+    // Lets the label cap itself at the button's content width (see
+    // .nav-label): the button's width comes from `flex: 1 1 0`, never from
+    // its content.
+    container-type: inline-size;
 
-    &:hover {
+    // No `:active` here: as a `mat-button` it already has Material's
+    // pressed state layer and ripple.
+    @include hoverWithPointer {
       background-color: var(--state-hover);
     }
 
@@ -74,16 +83,56 @@
     }
   }
 
+  // Plugin and slot names are user-defined, so a long one ellipsizes. `100cqi`
+  // rather than `100%`: the label's wrapper sizes to its content, so a
+  // percentage would never bind.
+  .nav-label {
+    display: block;
+    max-width: 100cqi;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-tight);
+
+    // A 320px screen leaves about 42px per label: one size down keeps
+    // "Planner" whole instead of cutting it to "Plann…".
+    @container (max-width: 45px) {
+      font-size: var(--font-size-xs);
+    }
+  }
+
+  // Takes the panels button's place in the row, so the gesture and the menu
+  // anchor cover whichever button the panels slot shows.
+  .panels-slot {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    position: relative;
+  }
+
+  // Zero-size anchor at the slot's top centre, so the destination menu opens
+  // above the bar instead of under the finger.
+  .slot-menu-anchor {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+  }
+
   .add-task-button {
-    width: 56px;
-    height: 56px;
+    flex: 0 0 var(--s7);
+    width: var(--s7);
+    height: var(--s7);
     margin-left: var(--s);
     margin-right: var(--s);
     margin-bottom: var(--s3);
     box-shadow: var(--whiteframe-shadow-4dp);
     transition: var(--transition-standard);
 
-    &:hover {
+    @include hoverWithPointer {
       transform: scale(1.05);
       box-shadow: var(--whiteframe-shadow-6dp);
     }
@@ -92,11 +141,15 @@
       transform: scale(0.95);
     }
 
+    // Sits inside the bar instead of rising above it, inset so it does not
+    // fill the full height the labels need.
     &.smaller {
-      height: 40px;
+      flex-basis: var(--s6);
+      width: var(--s6);
+      height: var(--s6);
       margin-left: var(--s);
       margin-right: var(--s);
-      margin-bottom: 0px;
+      margin-bottom: 0;
     }
 
     mat-icon {
@@ -104,21 +157,14 @@
       width: 28px;
       height: 28px;
     }
-
-    // On Android, hide during the slide-up entrance animation.
-    // var(--transition-standard) on .add-task-button already transitions opacity,
-    // so removing the class fades in automatically.
-    &.hide-for-native {
-      opacity: 0;
-      pointer-events: none;
-    }
   }
 }
 
-// iOS: nav extends its background into the home indicator area,
-// padding keeps buttons above it
-:host-context(.isIOS) .mobile-bottom-nav {
-  padding-bottom: calc(env(safe-area-inset-bottom) / 2);
+// The multi-select bar takes the FAB's place while tasks are being selected
+// (class set on .app-container by the app shell; CSS only, so this core-ui
+// component stays independent of the tasks feature).
+:host-context(.is-multi-selecting) .add-task-button {
+  visibility: hidden;
 }
 
 // Material Design touch target improvements
@@ -126,20 +172,26 @@
 .add-task-button {
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    // Keep the ring visible when the bar sits flush with the viewport edge.
+    outline-offset: calc(var(--focus-ring-offset) * -1);
+  }
 }
 
+// Cold start: the launch screen (index.html) keeps this place empty, so the bar
+// moves up into it as it appears. The fade hides the add button, which reaches
+// above the bar, while it is still low.
 @keyframes slide-up-from-bottom {
   from {
     transform: translateY(100%);
-  }
-
-  to {
-    transform: translateY(0);
+    opacity: 0;
   }
 }
 
 .mobile-bottom-nav.entrance {
-  animation: slide-up-from-bottom 400ms ease-out 250ms backwards;
+  animation: slide-up-from-bottom 320ms var(--ani-enter-timing) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

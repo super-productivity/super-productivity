@@ -30,6 +30,16 @@ describe('privacyExport', () => {
       expect(result.token).not.toBe('abc123xyz');
     });
 
+    it('should mask the agent capture private key', () => {
+      const input = {
+        sync: {
+          captureKey: { v: 1, privateKeyPkcs8: 'MIGHAgEA', publicKeySpki: 'MFkw' },
+        },
+      };
+      const result = JSON.parse(privacyExport(input));
+      expect(result.sync.captureKey.privateKeyPkcs8).toMatch(/^privateKeyPkcs8__\d+$/);
+    });
+
     it('should mask title field', () => {
       const input = { title: 'My Private Task' };
       const result = JSON.parse(privacyExport(input));
@@ -87,6 +97,123 @@ describe('privacyExport', () => {
       const result = JSON.parse(privacyExport(input));
       expect(result.summary).toMatch(/^summary__\d+$/);
       expect(result.summary).not.toBe('Team meeting agenda');
+    });
+  });
+
+  describe('image and wallpaper fields', () => {
+    const cases: [string, string][] = [
+      ['unsplashApiKey', 'unsplash-key-abc'],
+      ['imgUrl', 'https://img.example.com/private.png'],
+      ['backgroundImageDark', 'file:///home/john/dark.jpg'],
+      ['backgroundImageLight', 'file:///home/john/light.jpg'],
+    ];
+
+    cases.forEach(([key, value]) => {
+      it(`should mask ${key} field`, () => {
+        const masked = JSON.parse(privacyExport({ [key]: value }))[key] as string;
+        expect(masked.startsWith(`${key}__`)).toBe(true);
+        expect(masked).not.toContain(value);
+      });
+    });
+  });
+
+  describe('issue provider credential fields', () => {
+    const cases: [string, string][] = [
+      ['apiKey', 'trello-api-key-abc'],
+      ['secret', 'oauth-secret-xyz'],
+      ['authorization', 'Basic dXNlcjpwYXNz'],
+      ['icalUrl', 'https://calendar.google.com/calendar/ical/SECRET_TOKEN/basic.ics'],
+      ['nextcloudBaseUrl', 'https://cloud.example.com'],
+      ['organization', 'my-azure-org'],
+      ['filterUsername', 'john_doe'],
+      ['altPublicLinkHost', 'https://jira.example.com'],
+      ['searchJqlQuery', 'assignee = john.doe'],
+      ['autoAddBacklogJqlQuery', 'project = SECRET'],
+      ['userToAssignOnDone', 'john.doe'],
+    ];
+
+    cases.forEach(([key, value]) => {
+      it(`should mask ${key} field`, () => {
+        const result = JSON.parse(privacyExport({ [key]: value }));
+        const masked = result[key] as string;
+        // static regex literal (no dynamic RegExp built from the case data)
+        expect(masked).toMatch(/__\d+$/);
+        expect(masked.startsWith(`${key}__`)).toBe(true);
+        expect(masked).not.toBe(value);
+      });
+    });
+
+    it('should mask credentials in a realistic Trello provider config', () => {
+      const input = {
+        issueProviderKey: 'TRELLO',
+        boardId: 'board-123',
+        apiKey: 'trello-key-secret',
+        token: 'trello-token-secret',
+      };
+      const result = JSON.parse(privacyExport(input));
+      expect(result.apiKey).toMatch(/^apiKey__\d+$/);
+      expect(result.token).toMatch(/^token__\d+$/);
+      // non-credential fields are preserved
+      expect(result.boardId).toBe('board-123');
+      expect(result.issueProviderKey).toBe('TRELLO');
+      const jsonString = JSON.stringify(result);
+      expect(jsonString).not.toContain('trello-key-secret');
+      expect(jsonString).not.toContain('trello-token-secret');
+    });
+
+    it('should mask the GitHub Enterprise API URL of a plugin provider', () => {
+      const input = {
+        issueProvider: {
+          entities: {
+            gh1: {
+              issueProviderKey: 'GITHUB',
+              pluginConfig: { apiBaseUrl: 'https://github.example.com/api/v3' },
+            },
+          },
+        },
+      };
+      expect(privacyExport(input)).not.toContain('github.example.com');
+    });
+
+    it('should mask the CalDAV server, selected calendars and linked event IDs', () => {
+      const calendar = 'https://dav.example.com/calendars/private-account/work/';
+      const path = '/calendars/private-account/personal/';
+      const input = {
+        issueProvider: {
+          entities: {
+            cal1: {
+              issueProviderKey: 'plugin:caldav-calendar-provider',
+              pluginConfig: {
+                serverUrl: 'https://dav.example.com/remote.php/dav',
+                calendarId: path,
+                readCalendarIds: [calendar, path],
+                writeCalendarId: calendar,
+                timeBlockCalendarId: path,
+                workSessionCalendarId: path,
+              },
+            },
+          },
+        },
+        task: {
+          entities: {
+            t1: {
+              issueType: 'plugin:caldav-calendar-provider',
+              issueId: `${calendar}::${path}event.ics#occ=12345`,
+            },
+            t2: { issueType: 'GITHUB', issueId: '42' },
+          },
+        },
+      };
+      const exported = privacyExport(input);
+      expect(exported).not.toContain('dav.example.com');
+      expect(exported).not.toContain('private-account');
+      expect(exported).not.toContain('event.ics');
+      const data = JSON.parse(exported);
+      expect(data.issueProvider.entities.cal1.pluginConfig.readCalendarIds).toEqual([
+        jasmine.stringMatching(/^readCalendarIds__\d+$/),
+        jasmine.stringMatching(/^readCalendarIds__\d+$/),
+      ]);
+      expect(data.task.entities.t2.issueId).toBe('42');
     });
   });
 

@@ -2,12 +2,16 @@ import { projectReducer } from './project.reducer';
 import { fakeEntityStateFromArray } from '../../../util/fake-entity-state-from-array';
 import { Project } from '../project.model';
 import {
+  archiveProject,
+  completeProject,
   moveProjectTaskInBacklogList,
   moveProjectTaskToBacklogList,
   moveProjectTaskToRegularList,
+  reopenProject,
+  unarchiveProject,
   updateProjectOrder,
 } from './project.actions';
-import { moveNoteToOtherProject } from '../../note/store/note.actions';
+import { moveNoteToOtherProject, updateNoteOrder } from '../../note/store/note.actions';
 import { INBOX_PROJECT } from '../project.const';
 import { moveTaskInTodayList } from '../../work-context/store/work-context-meta.actions';
 import { WorkContextType } from '../../work-context/work-context.model';
@@ -115,6 +119,98 @@ describe('projectReducer', () => {
       );
       expect((r.entities as any).P1.noteIds).toEqual(['A', 'B']);
       expect((r.entities as any).P2.noteIds).toEqual(['C', 'NEW']);
+    });
+
+    it('should put a note moved to its own project last (#10744)', () => {
+      const s = fakeEntityStateFromArray([
+        { id: 'P1', noteIds: ['A', 'B'] },
+      ] as Partial<Project>[]);
+
+      const r = projectReducer(
+        s as any,
+        moveNoteToOtherProject({
+          note: { id: 'A', projectId: 'P1' } as any,
+          targetProjectId: 'P1',
+        }) as any,
+      );
+      expect((r.entities as any).P1.noteIds).toEqual(['B', 'A']);
+    });
+
+    it('should take the note out of the list that holds it, whatever the payload says', () => {
+      const s = fakeEntityStateFromArray([
+        { id: 'P1', noteIds: ['A', 'B'] },
+        { id: 'P2', noteIds: ['C'] },
+      ] as Partial<Project>[]);
+
+      const r = projectReducer(
+        s as any,
+        moveNoteToOtherProject({
+          note: { id: 'A', projectId: 'GONE' } as any,
+          targetProjectId: 'P2',
+        }) as any,
+      );
+      expect((r.entities as any).P1.noteIds).toEqual(['B']);
+      expect((r.entities as any).P2.noteIds).toEqual(['C', 'A']);
+    });
+
+    it('should list an orphaned note in the target', () => {
+      const s = fakeEntityStateFromArray([
+        { id: 'P2', noteIds: ['C'] },
+      ] as Partial<Project>[]);
+
+      const r = projectReducer(
+        s as any,
+        moveNoteToOtherProject({
+          note: { id: 'A', projectId: 'GONE' } as any,
+          targetProjectId: 'P2',
+        }) as any,
+      );
+      expect((r.entities as any).P2.noteIds).toEqual(['C', 'A']);
+    });
+
+    it('should leave the lists alone when the target project is gone', () => {
+      const s = fakeEntityStateFromArray([
+        { id: 'P1', noteIds: ['A', 'B'] },
+      ] as Partial<Project>[]);
+
+      const r = projectReducer(
+        s as any,
+        moveNoteToOtherProject({
+          note: { id: 'A', projectId: 'P1' } as any,
+          targetProjectId: 'GONE',
+        }) as any,
+      );
+      expect(r).toBe(s as any);
+    });
+  });
+
+  describe('updateNoteOrder (#10377)', () => {
+    const order = (ids: string[]): Parameters<typeof projectReducer>[1] =>
+      updateNoteOrder({
+        ids,
+        activeContextType: WorkContextType.PROJECT,
+        activeContextId: 'P1',
+      });
+    const noteIds = (ids: string[]): unknown =>
+      (
+        projectReducer(
+          fakeEntityStateFromArray([
+            { id: 'P1', noteIds: ['A', 'B', 'C'] },
+          ] as Partial<Project>[]) as any,
+          order(ids),
+        ).entities as any
+      ).P1.noteIds;
+
+    it('writes the order of the listed notes', () => {
+      expect(noteIds(['C', 'A', 'B'])).toEqual(['C', 'A', 'B']);
+    });
+
+    it('drops a listed note the project no longer holds', () => {
+      expect(noteIds(['C', 'DELETED', 'A', 'B'])).toEqual(['C', 'A', 'B']);
+    });
+
+    it('keeps an unlisted note at the front, as a new note is added', () => {
+      expect(noteIds(['C', 'A'])).toEqual(['B', 'C', 'A']);
     });
   });
 
@@ -379,6 +475,32 @@ describe('projectReducer', () => {
       // When target is DONE and afterTaskId is null, append to end
       expect((r.entities as any).P1.taskIds).toEqual(['T1', 'T2', 'B1']);
     });
+
+    it('should not duplicate the task id when re-replayed (DONE, null anchor) (#8469)', () => {
+      const s = fakeEntityStateFromArray([
+        {
+          id: 'P1',
+          taskIds: ['T1', 'T2'],
+          backlogTaskIds: ['B1', 'B2'],
+          isEnableBacklog: true,
+        },
+      ] as Partial<Project>[]);
+
+      const action = moveProjectTaskToRegularList({
+        taskId: 'B1',
+        afterTaskId: null,
+        workContextId: 'P1',
+        src: 'BACKLOG',
+        target: 'DONE',
+      }) as any;
+
+      // Re-applying the same op on top of already-applied state (snapshot
+      // re-replay window, #8469) must not append the id a second time.
+      const once = projectReducer(s as any, action);
+      const twice = projectReducer(once, action);
+      expect((twice.entities as any).P1.taskIds).toEqual(['T1', 'T2', 'B1']);
+      expect((twice.entities as any).P1.backlogTaskIds).toEqual(['B2']);
+    });
   });
 
   describe('moveTaskInTodayList (anchor-based)', () => {
@@ -475,6 +597,154 @@ describe('projectReducer', () => {
         }) as any,
       );
       expect(r).toBe(s);
+    });
+  });
+
+  describe('archiveProject', () => {
+    it('should set isArchived to true', () => {
+      const s = fakeEntityStateFromArray([
+        { id: 'P1', isArchived: false },
+        { id: 'P2', isArchived: false },
+      ] as Partial<Project>[]);
+
+      const r = projectReducer(s as any, archiveProject({ id: 'P1' }) as any);
+      expect((r.entities as any).P1.isArchived).toBeTrue();
+    });
+
+    it('should not affect other projects', () => {
+      const s = fakeEntityStateFromArray([
+        { id: 'P1', isArchived: false },
+        { id: 'P2', isArchived: false },
+      ] as Partial<Project>[]);
+
+      const r = projectReducer(s as any, archiveProject({ id: 'P1' }) as any);
+      expect((r.entities as any).P2.isArchived).toBeFalse();
+    });
+
+    it('should never archive INBOX_PROJECT', () => {
+      const s = fakeEntityStateFromArray([
+        { id: INBOX_PROJECT.id, isArchived: false },
+        { id: 'P1', isArchived: false },
+      ] as Partial<Project>[]);
+
+      const r = projectReducer(s as any, archiveProject({ id: INBOX_PROJECT.id }) as any);
+      expect((r.entities as any)[INBOX_PROJECT.id].isArchived).toBeFalse();
+    });
+  });
+
+  describe('unarchiveProject', () => {
+    it('should set isArchived to false', () => {
+      const s = fakeEntityStateFromArray([
+        { id: 'P1', isArchived: true },
+        { id: 'P2', isArchived: true },
+      ] as Partial<Project>[]);
+
+      const r = projectReducer(s as any, unarchiveProject({ id: 'P1' }) as any);
+      expect((r.entities as any).P1.isArchived).toBeFalse();
+    });
+
+    it('should not affect other projects', () => {
+      const s = fakeEntityStateFromArray([
+        { id: 'P1', isArchived: true },
+        { id: 'P2', isArchived: true },
+      ] as Partial<Project>[]);
+
+      const r = projectReducer(s as any, unarchiveProject({ id: 'P1' }) as any);
+      expect((r.entities as any).P2.isArchived).toBeTrue();
+    });
+
+    it('should allow re-archiving an unarchived project', () => {
+      const s = fakeEntityStateFromArray([
+        { id: 'P1', isArchived: true },
+      ] as Partial<Project>[]);
+
+      const afterUnarchive = projectReducer(
+        s as any,
+        unarchiveProject({ id: 'P1' }) as any,
+      );
+      expect((afterUnarchive.entities as any).P1.isArchived).toBeFalse();
+
+      const afterReArchive = projectReducer(
+        afterUnarchive as any,
+        archiveProject({ id: 'P1' }) as any,
+      );
+      expect((afterReArchive.entities as any).P1.isArchived).toBeTrue();
+    });
+
+    it('should clear completed state to preserve isDone implies isArchived', () => {
+      const s = fakeEntityStateFromArray([
+        { id: 'P1', isArchived: true, isDone: true, doneOn: 123 },
+      ] as Partial<Project>[]);
+
+      const r = projectReducer(s as any, unarchiveProject({ id: 'P1' }) as any);
+      expect((r.entities as any).P1.isArchived).toBeFalse();
+      expect((r.entities as any).P1.isDone).toBeFalse();
+      expect((r.entities as any).P1.doneOn).toBeNull();
+    });
+  });
+
+  describe('completeProject', () => {
+    it('should set isDone, doneOn and isArchived together', () => {
+      const s = fakeEntityStateFromArray([
+        { id: 'P1', isArchived: false, isDone: false },
+        { id: 'P2', isArchived: false, isDone: false },
+      ] as Partial<Project>[]);
+
+      const r = projectReducer(
+        s as any,
+        completeProject({ id: 'P1', doneOn: 1234 }) as any,
+      );
+      expect((r.entities as any).P1.isDone).toBeTrue();
+      expect((r.entities as any).P1.doneOn).toBe(1234);
+      // Completing auto-archives → hides from the active menu.
+      expect((r.entities as any).P1.isArchived).toBeTrue();
+    });
+
+    it('should not affect other projects', () => {
+      const s = fakeEntityStateFromArray([
+        { id: 'P1', isArchived: false, isDone: false },
+        { id: 'P2', isArchived: false, isDone: false },
+      ] as Partial<Project>[]);
+
+      const r = projectReducer(s as any, completeProject({ id: 'P1', doneOn: 1 }) as any);
+      expect((r.entities as any).P2.isDone).toBeFalse();
+      expect((r.entities as any).P2.isArchived).toBeFalse();
+    });
+
+    it('should never complete INBOX_PROJECT', () => {
+      const s = fakeEntityStateFromArray([
+        { id: INBOX_PROJECT.id, isArchived: false, isDone: false },
+      ] as Partial<Project>[]);
+
+      const r = projectReducer(
+        s as any,
+        completeProject({ id: INBOX_PROJECT.id, doneOn: 1 }) as any,
+      );
+      expect((r.entities as any)[INBOX_PROJECT.id].isDone).toBeFalse();
+      expect((r.entities as any)[INBOX_PROJECT.id].isArchived).toBeFalse();
+    });
+  });
+
+  describe('reopenProject', () => {
+    it('should clear isDone, doneOn and isArchived (round-trip from complete)', () => {
+      const s = fakeEntityStateFromArray([
+        { id: 'P1', isArchived: false, isDone: false },
+      ] as Partial<Project>[]);
+
+      const completed = projectReducer(
+        s as any,
+        completeProject({ id: 'P1', doneOn: 999 }) as any,
+      );
+      expect((completed.entities as any).P1.isDone).toBeTrue();
+
+      const reopened = projectReducer(
+        completed as any,
+        reopenProject({ id: 'P1' }) as any,
+      );
+      expect((reopened.entities as any).P1.isDone).toBeFalse();
+      expect((reopened.entities as any).P1.doneOn).toBeNull();
+      // Reopen also un-archives → returns to the active menu.
+      expect((reopened.entities as any).P1.isArchived).toBeFalse();
     });
   });
 });

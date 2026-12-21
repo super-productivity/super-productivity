@@ -1,8 +1,9 @@
 import { ConfigFormSection, ReminderConfig } from '../global-config.model';
-import { TASK_REMINDER_OPTIONS } from '../../planner/dialog-schedule-task/task-reminder-options.const';
+import { TASK_REMINDER_OPTIONS_WITHOUT_LONG_LEAD } from '../../planner/dialog-schedule-task/task-reminder-options.const';
 import { T } from '../../../t.const';
 import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
 import { IS_NATIVE_PLATFORM } from '../../../util/is-native-platform';
+import { IS_ELECTRON } from '../../../app.constants';
 
 export const REMINDER_FORM_CFG: ConfigFormSection<ReminderConfig> = {
   title: T.GCF.REMINDER.TITLE,
@@ -32,7 +33,7 @@ export const REMINDER_FORM_CFG: ConfigFormSection<ReminderConfig> = {
       templateOptions: {
         required: true,
         label: T.GCF.REMINDER.DEFAULT_TASK_REMIND_OPTION,
-        options: TASK_REMINDER_OPTIONS,
+        options: TASK_REMINDER_OPTIONS_WITHOUT_LONG_LEAD,
       },
     },
     {
@@ -49,7 +50,7 @@ export const REMINDER_FORM_CFG: ConfigFormSection<ReminderConfig> = {
         label: T.GCF.REMINDER.IS_FOCUS_WINDOW,
       },
     },
-    ...(IS_ANDROID_WEB_VIEW
+    ...(IS_ANDROID_WEB_VIEW || IS_ELECTRON
       ? [
           {
             key: 'useAlarmStyleReminders' as const,
@@ -64,7 +65,7 @@ export const REMINDER_FORM_CFG: ConfigFormSection<ReminderConfig> = {
     ...(IS_NATIVE_PLATFORM
       ? [
           {
-            key: 'notifyOnDueDate' as const,
+            key: 'isNotifyOnPlannedDay' as const,
             type: 'checkbox',
             templateOptions: {
               label: T.GCF.REMINDER.NOTIFY_ON_DUE_DATE,
@@ -73,7 +74,7 @@ export const REMINDER_FORM_CFG: ConfigFormSection<ReminderConfig> = {
           {
             key: 'dueDateNotificationHour' as const,
             type: 'input',
-            hideExpression: (m: ReminderConfig) => !m.notifyOnDueDate,
+            hideExpression: (m: ReminderConfig) => !m.isNotifyOnPlannedDay,
             templateOptions: {
               type: 'number',
               label: T.GCF.REMINDER.DUE_DATE_NOTIFICATION_HOUR,

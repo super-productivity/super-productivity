@@ -50,6 +50,10 @@ export const selectAllSimpleCounters = createSelector(
   selectSimpleCounterFeatureState,
   selectAll,
 );
+export const selectSimpleCounterEntities = createSelector(
+  selectSimpleCounterFeatureState,
+  selectEntities,
+);
 export const selectSimpleCounterById = createSelector(
   selectSimpleCounterFeatureState,
   (state: SimpleCounterState, props: { id: string }) => state.entities[props.id],
@@ -154,7 +158,8 @@ const _reducer = createReducer<SimpleCounterState>(
         changes: {
           countOnDay: {
             ...entity.countOnDay,
-            [today]: newVal,
+            // counts and durations can never be negative
+            [today]: Math.max(0, newVal),
           },
         },
       },
@@ -173,7 +178,8 @@ const _reducer = createReducer<SimpleCounterState>(
         changes: {
           countOnDay: {
             ...entity.countOnDay,
-            [date]: newVal,
+            // counts and durations can never be negative
+            [date]: Math.max(0, newVal),
           },
         },
       },

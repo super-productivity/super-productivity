@@ -36,12 +36,15 @@ import { JIRA_TYPE } from '../../issue.const';
 import { IssueLog } from '../../../../core/log';
 
 export const mapToSearchResults = (res: JiraPickerSearchEnvelope): SearchResultItem[] => {
-  IssueLog.log(res);
+  const sourceIssues = res.response.sections.map((sec) => sec.issues).flat();
+  const uniqueIssues = dedupeByKey(sourceIssues, 'key');
+  IssueLog.log('Jira picker search response', {
+    sectionCount: res.response.sections.length,
+    issueCount: sourceIssues.length,
+    uniqueIssueCount: uniqueIssues.length,
+  });
 
-  const issues = dedupeByKey(
-    res.response.sections.map((sec) => sec.issues).flat(),
-    'key',
-  ).map((issue) => {
+  const issues = uniqueIssues.map((issue) => {
     return {
       title: issue.key + ' ' + issue.summaryText,
       titleHighlighted: issue.key + ' ' + issue.summary,
@@ -62,9 +65,13 @@ export const mapToSearchResults = (res: JiraPickerSearchEnvelope): SearchResultI
 export const mapToSearchResultsForJQL = (
   res: JiraJQLSearchEnvelope,
 ): SearchResultItem[] => {
-  IssueLog.log(res);
+  const uniqueIssues = dedupeByKey(res.response.issues, 'key');
+  IssueLog.log('Jira JQL search response', {
+    issueCount: res.response.issues.length,
+    uniqueIssueCount: uniqueIssues.length,
+  });
 
-  const issues = dedupeByKey(res.response.issues, 'key').map((issue) => {
+  const issues = uniqueIssues.map((issue) => {
     return {
       title: issue.key + ' ' + issue.summaryText,
       titleHighlighted: issue.key + ' ' + issue.summary,
@@ -91,10 +98,33 @@ export const mapResponse = (res: JiraApiEnvelope): unknown => res.response;
 export const mapIssueResponse = (res: JiraIssueEnvelope, cfg: JiraCfg): JiraIssue =>
   mapIssue(res.response, cfg);
 
+// Number fields return a number, text fields a string, select lists `{ value }`
+const parseStoryPoints = (value: unknown): number | undefined => {
+  const raw =
+    value !== null && typeof value === 'object'
+      ? (value as { value?: unknown }).value
+      : value;
+  const points = typeof raw === 'string' && raw.trim() ? Number(raw) : raw;
+  return typeof points === 'number' && Number.isFinite(points) ? points : undefined;
+};
+
 export const mapIssue = (issue: JiraIssueOriginal, cfg: JiraCfg): JiraIssue => {
   const issueCopy = Object.assign({}, issue);
   const fields = issueCopy.fields;
-  IssueLog.log(fields);
+  const storyPoints = cfg.storyPointFieldId
+    ? parseStoryPoints((fields as Record<string, unknown>)[cfg.storyPointFieldId])
+    : undefined;
+  IssueLog.log('Jira issue fields mapped', {
+    issueKey: issueCopy.key,
+    componentCount: fields.components?.length ?? 0,
+    attachmentCount: fields.attachment?.length ?? 0,
+    commentCount: fields.comment?.comments?.length ?? 0,
+    subtaskCount: fields.subtasks?.length ?? 0,
+    issueLinkCount: fields.issuelinks?.length ?? 0,
+    hasDescription: !!fields.description,
+    hasAssignee: !!fields.assignee,
+    hasStoryPoints: storyPoints !== undefined,
+  });
 
   return {
     key: issueCopy.key,
@@ -107,11 +137,8 @@ export const mapIssue = (issue: JiraIssueOriginal, cfg: JiraCfg): JiraIssue => {
     summary: fields.summary,
     updated: fields.updated,
     status: fields.status,
-    storyPoints:
-      !!cfg.storyPointFieldId &&
-      !!(fields as Record<string, unknown>)[cfg.storyPointFieldId]
-        ? ((fields as Record<string, unknown>)[cfg.storyPointFieldId] as number)
-        : undefined,
+    priority: fields.priority,
+    storyPoints,
     attachments: fields.attachment && fields.attachment.map(mapAttachment),
     comments:
       !!fields.comment && !!fields.comment.comments
@@ -126,7 +153,11 @@ export const mapIssue = (issue: JiraIssueOriginal, cfg: JiraCfg): JiraIssue => {
 };
 
 const mapIssueLinks = (issueLinks: JiraOriginalIssueLink[]): JiraRelatedIssue[] => {
-  IssueLog.log(issueLinks);
+  IssueLog.log('Jira issue links mapped', {
+    issueLinkCount: issueLinks.length,
+    inwardIssueCount: issueLinks.filter((il) => !!il.inwardIssue).length,
+    outwardIssueCount: issueLinks.filter((il) => !!il.outwardIssue).length,
+  });
 
   return issueLinks.map((il) => {
     const isInwardIssue = !!il.inwardIssue;

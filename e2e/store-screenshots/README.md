@@ -12,10 +12,12 @@ npm run screenshots
 npm run screenshots:capture          # full web matrix → dist/screenshots/_master/
 npm run screenshots:capture:desktop  # desktopMaster only
 npm run screenshots:capture:mobile   # iPhone/iPad/Android viewports only
+npm run screenshots:capture:landing  # super-productivity.com homepage hero + chapters (see Files)
 npm run screenshots:capture:electron # Electron build → dist/screenshots/_master_electron/
 npm run screenshots:electron         # capture:electron + build (lands in dist/)
 npm run screenshots:build:flathub    # rebuild only dist/screenshots/flathub/
 npm run screenshots:flathub          # Linux Electron capture + Flathub-ready build
+npm run screenshots:flathub:native   # same, with the desktop's own window screenshots (KDE: automatic)
 npm run screenshots:build            # rebuild dist/ layout from existing masters
 
 # One group while iterating
@@ -31,6 +33,9 @@ npx playwright test --config e2e/playwright.store-screenshots.config.ts \
 | `SCREENSHOT_BASE_DATE=2026-05-06T09:30:00`                 | Pin the "today" anchor used by the seed builder. Default is a Wednesday well clear of midnight in CI timezones.                           |
 | `SP_SCREENSHOT_BG_DARK_URL` / `SP_SCREENSHOT_BG_LIGHT_URL` | Override the default Unsplash backgrounds (e.g. point to a vendored asset for offline / privacy-sensitive runs).                          |
 | `SP_SCREENSHOT_BG_DISABLE=1`                               | Drop background images entirely (set by `screenshots:flathub`).                                                                           |
+| `SP_SCREENSHOT_BG_BLUR=<px>`                               | Blur the background images.                                                                                                               |
+| `SP_SCREENSHOT_BG_DIR=<dir>`                               | Serve `https://bg.local/<file>` background URLs from a local folder (landing scenes/phone only).                                          |
+| `SP_SCREENSHOT_LANDING_SCENES=1`                           | Enable the optional website scenes/phone specs (`--project=landingScenes`, `landingCalm`, `landingPhone`).                                |
 | `SP_SCREENSHOT_BG_OVERLAY_OPACITY=80`                      | Drives the per-context "Darken/lighten background image for better contrast" slider (0–99). Default 80 for screenshots vs. 20 in the app. |
 | `SP_SCREENSHOTS_STORE=flathub`                             | Restrict post-processing to one store rule. Used by `screenshots:build:flathub` so Linux captures do not regenerate Mac App Store output. |
 
@@ -77,6 +82,9 @@ Specs are platform-grouped: `scenarios/desktop/all.spec.ts` and `scenarios/mobil
 | `scenarios/desktop/all.spec.ts`             | 12 desktop captures: hero + 11 scenes / light variants                                                                                                                                   |
 | `scenarios/mobile/all.spec.ts`              | 7 mobile slots: hero + 6 scenes                                                                                                                                                          |
 | `scenarios/tablet/all.spec.ts`              | 6 tablet slots: hero + 5 scenes                                                                                                                                                          |
+| `scenarios/landing/hero.spec.ts`            | Website homepage hero (not a store asset): light + dark in `_master/landingHero/en/<theme>/landing-hero/`, named like the site's `public/images/screenshots/` files — copy them over     |
+| `scenarios/landing/chapters.spec.ts`        | Homepage chapters (Boards, History, Focus), light + dark, same demo day as the hero (`stageDay` in `landing-helpers.ts`); crop boxes are in the site's DESIGN.md                         |
+| `scenarios/landing/chapters-phone.spec.ts`  | Phone Boards shot for the homepage's phone close-up, light + dark                                                                                                                        |
 | `build-store-assets.ts`                     | Renames + copies masters into shared/per-store layouts; filters/frames Flathub; JPEG re-encode for `maxBytes`-capped stores (Snap); emits `_preview.html` contact sheet                  |
 | `../playwright.store-screenshots.config.ts` | Separate Playwright config; one project per viewport                                                                                                                                     |
 
@@ -108,6 +116,27 @@ for (const locale of LOCALES) {
   });
 }
 ```
+
+## Flathub with native window shots (`screenshots:flathub:native`)
+
+Flathub's quality review wants default settings, native window decoration
+with rounded corners and shadow, and a window of at most 1000×700 logical
+pixels. `npm run screenshots:flathub:native` seeds the demo data, forces the
+light theme and the system title bar, sizes the window to 1000×700, walks
+through the Flathub scenes only, and lets the desktop's own tool capture each
+window:
+
+- **KDE Plasma:** fully automatic via `spectacle --background --activewindow`.
+  Keep the app window in front while it runs. Spectacle's "Include window
+  titlebar and borders" and "Include window shadow" settings apply.
+- **GNOME:** Shell only lets its own tool capture a single window, so at each
+  `📸 [n/8]` prompt click the app's title bar and press **Alt+Print**. The PNG
+  is picked up from `$(xdg-user-dir PICTURES)` or any folder directly inside it
+  (override with `SP_SCREENSHOT_GNOME_DIR`).
+- **Other desktops:** falls back to the `grim` / `import` region capture.
+
+Output lands in `dist/screenshots/flathub/` without the drawn-on frame, ready
+to copy into the Flathub packaging repo.
 
 ## Per-store gotchas
 

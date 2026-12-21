@@ -7,6 +7,9 @@ import { PluginI18nService } from './plugin-i18n.service';
 import { SnackService } from '../core/snack/snack.service';
 import { PluginCleanupService } from './plugin-cleanup.service';
 import { PluginLog } from '../core/log';
+import { withUnknownMemberWarning } from './util/unknown-plugin-api-member.util';
+import { withRevocableApi } from './util/revocable-plugin-api.util';
+import { createPluginTimers } from './util/plugin-timers.util';
 
 /**
  * Simplified plugin runner following KISS principles.
@@ -25,6 +28,9 @@ export class PluginRunner {
   private _loadedPlugins = new Map<string, PluginInstance>();
   private _pluginApis = new Map<string, PluginAPI>();
   private _readyCallbacks = new Map<string, () => void | Promise<void>>();
+  private _unloadCallbacks = new Map<string, () => void | Promise<void>>();
+  // revokes the API and stops the timers handed to the plugin's code on unload
+  private _runtimeDisposers = new Map<string, () => void>();
 
   /**
    * Load and execute a plugin
@@ -43,7 +49,22 @@ export class PluginRunner {
         this._pluginBridge,
         this._pluginI18nService,
         manifest,
-        (fn) => this._readyCallbacks.set(manifest.id, fn),
+        {
+          // both registers ignore calls from a stale API instance — leaked
+          // plugin code can run after its own unload (the failure class the
+          // onUnload hook fixes) and must not clobber a reloaded instance's
+          // callbacks
+          onReady: (fn) => {
+            if (this._pluginApis.get(manifest.id) === pluginAPI) {
+              this._readyCallbacks.set(manifest.id, fn);
+            }
+          },
+          onUnload: (fn) => {
+            if (this._pluginApis.get(manifest.id) === pluginAPI) {
+              this._unloadCallbacks.set(manifest.id, fn);
+            }
+          },
+        },
       );
 
       // executeNodeScript is now automatically bound if permitted via createBoundMethods
@@ -84,9 +105,14 @@ export class PluginRunner {
 
         // Register UI components for iframe plugins
         // Skip menu entry if this is a side panel plugin
+        const pluginDisplayName = this._translatePluginText(
+          manifest,
+          'PLUGIN.NAME',
+          manifest.name,
+        );
         if (manifest.iFrame && !manifest.isSkipMenuEntry && !manifest.sidePanel) {
           pluginAPI.registerMenuEntry({
-            label: manifest.name,
+            label: pluginDisplayName,
             icon: manifest.icon || 'extension',
             onClick: () => pluginAPI.showIndexHtmlAsView(),
           });
@@ -95,7 +121,7 @@ export class PluginRunner {
         // Auto-register side panel if configured
         if (manifest.sidePanel) {
           pluginAPI.registerSidePanelButton({
-            label: manifest.name,
+            label: pluginDisplayName,
             icon: manifest.icon || 'extension',
             onClick: () => {
               // No-op: the side panel toggle is handled by PluginSidePanelBtnsComponent
@@ -104,6 +130,11 @@ export class PluginRunner {
           });
         }
       } catch (error) {
+        // a failed plugin stays registered with an error and may never reach
+        // unloadPlugin (e.g. failed upload, then uninstall) — stop it now
+        this._runtimeDisposers.get(manifest.id)?.();
+        this._runtimeDisposers.delete(manifest.id);
+        this._pluginBridge.unregisterPluginHooks(manifest.id);
         pluginInstance.error =
           error instanceof Error ? error.message : 'Failed to load plugin';
         PluginLog.err(`Plugin ${manifest.id} error:`, error);
@@ -115,6 +146,18 @@ export class PluginRunner {
       PluginLog.err(`Failed to load plugin ${manifest.id}:`, error);
       throw error;
     }
+  }
+
+  private _translatePluginText(
+    manifest: PluginManifest,
+    key: string,
+    fallback: string,
+  ): string {
+    if (!manifest.i18n?.languages?.length) {
+      return fallback;
+    }
+    const translated = this._pluginI18nService.translate(manifest.id, key);
+    return translated === key ? fallback : translated;
   }
 
   /**
@@ -136,9 +179,14 @@ export class PluginRunner {
       try {
         // Simple function execution with plugin API in scope
         // Provide both 'plugin' and 'PluginAPI' for backward compatibility
+        // timer params shadow the window globals so unload can stop them
         const pluginFunction = new Function(
           'plugin',
           'PluginAPI',
+          'setTimeout',
+          'setInterval',
+          'clearTimeout',
+          'clearInterval',
           `
           'use strict';
           try {
@@ -150,7 +198,27 @@ export class PluginRunner {
         );
 
         // Execute with API (pass same object for both parameter names)
-        pluginFunction(api, api);
+        const revocable = withRevocableApi(
+          withUnknownMemberWarning(api, (msg) =>
+            PluginLog.warn(`[${manifest.id}] ${msg}`),
+          ),
+          (member) =>
+            PluginLog.warn(`[${manifest.id}] ignored ${member}() call after unload`),
+        );
+        const { timers, dispose } = createPluginTimers();
+        this._runtimeDisposers.set(manifest.id, () => {
+          revocable.revoke();
+          dispose();
+        });
+        const guardedApi = revocable.api;
+        pluginFunction(
+          guardedApi,
+          guardedApi,
+          timers.setTimeout,
+          timers.setInterval,
+          timers.clearTimeout,
+          timers.clearInterval,
+        );
         resolve();
       } catch (error) {
         reject(error);
@@ -165,10 +233,18 @@ export class PluginRunner {
    * Unload a plugin and clean up resources
    */
   unloadPlugin(pluginId: string): boolean {
+    // Fallback for teardown routes that bypass PluginService's
+    // _teardownPluginRuntime (activation-error cleanup) — no-op when the
+    // service already fired it. Outside the loaded-check so a plugin whose
+    // loadPlugin threw after API creation still gets cleaned up.
+    this.triggerUnload(pluginId);
+    // after triggerUnload, so the onUnload callback's synchronous part can
+    // still use the API for its own cleanup
+    this._runtimeDisposers.get(pluginId)?.();
+    this._runtimeDisposers.delete(pluginId);
+
     const plugin = this._loadedPlugins.get(pluginId);
     if (plugin) {
-      // Clean up API reference
-      this._pluginApis.delete(pluginId);
       this._readyCallbacks.delete(pluginId);
 
       // Clean up all resources
@@ -191,6 +267,33 @@ export class PluginRunner {
    */
   getLoadedPlugin(pluginId: string): PluginInstance | undefined {
     return this._loadedPlugins.get(pluginId);
+  }
+
+  /**
+   * Fire the plugin's registered onUnload callback so it can clear timers and
+   * listeners it created in the renderer — code-based plugins outlive their
+   * unload otherwise (see #8281). Idempotent: the callback fires at most once.
+   * Fire-and-forget: teardown is sync and a buggy callback must not block it;
+   * the returned promise of an async callback is not awaited (unlike
+   * triggerReady, which is awaited and may throw).
+   *
+   * Side effect: also drops the plugin's API reference, which disables
+   * sendMessageToPlugin and further lifecycle registrations for this instance.
+   * Callers must follow up with unloadPlugin() — it is only called separately
+   * by plugin.service.ts at the start of teardown, while hooks and
+   * translations are still registered.
+   */
+  triggerUnload(pluginId: string): void {
+    const unloadFn = this._unloadCallbacks.get(pluginId);
+    this._unloadCallbacks.delete(pluginId);
+    // drop the API reference first so re-registration from inside the callback
+    // (or any later stale call) is ignored by the registration guard
+    this._pluginApis.delete(pluginId);
+    if (unloadFn) {
+      void (async () => unloadFn())().catch((e) =>
+        PluginLog.err(`Plugin ${pluginId} onUnload callback failed:`, e),
+      );
+    }
   }
 
   /**

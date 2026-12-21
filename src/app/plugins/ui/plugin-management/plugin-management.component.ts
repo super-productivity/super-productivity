@@ -1,54 +1,127 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
+  ElementRef,
   inject,
+  Injector,
   signal,
+  viewChildren,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs/operators';
 import { PluginService } from '../../plugin.service';
 import { PluginInstance } from '../../plugin-api.model';
 import { PluginMetaPersistenceService } from '../../plugin-meta-persistence.service';
 import { PluginCacheService } from '../../plugin-cache.service';
 import { PluginConfigService } from '../../plugin-config.service';
 import { MAX_PLUGIN_ZIP_SIZE } from '../../plugin.const';
-import {
-  MatCard,
-  MatCardActions,
-  MatCardContent,
-  MatCardHeader,
-  MatCardSubtitle,
-  MatCardTitle,
-} from '@angular/material/card';
 import { MatSlideToggle, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { MatIcon } from '@angular/material/icon';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatChip, MatChipSet } from '@angular/material/chips';
 import { MatTooltip } from '@angular/material/tooltip';
+import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
+import { MatTab, MatTabGroup } from '@angular/material/tabs';
 import { MatError } from '@angular/material/form-field';
 import { MatDialog } from '@angular/material/dialog';
+import { openBuildPluginDialog } from '../dialog-build-plugin/open-build-plugin-dialog';
+import { confirmPluginInstall } from '../confirm-plugin-install';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { T } from '../../../t.const';
 import { PluginIconComponent } from '../plugin-icon/plugin-icon.component';
 import { PluginConfigDialogComponent } from '../plugin-config-dialog/plugin-config-dialog.component';
 import { IS_ELECTRON } from '../../../app.constants';
 import { PluginLog } from '../../../core/log';
+import { SnackService } from '../../../core/snack/snack.service';
 import { PluginBridgeService } from '../../plugin-bridge.service';
-import { CollapsibleComponent } from '../../../ui/collapsible/collapsible.component';
-import { LanguageCode } from '../../../core/locale.constants';
+import { DEFAULT_LANGUAGE, LanguageCode } from '../../../core/locale.constants';
 import { GlobalConfigService } from '../../../features/config/global-config.service';
-import { confirmDialog } from '../../../util/native-dialogs';
+import { escapeHtml } from '../../../util/escape-html';
+import { getUploadedPluginIds } from '../../plugin-state.model';
+import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confirm.component';
+import { firstValueFrom } from 'rxjs';
 import { Store } from '@ngrx/store';
+import { Router } from '@angular/router';
 import { selectAll as selectAllIssueProviders } from '../../../features/issue/store/issue-provider.selectors';
+import { LayoutService } from '../../../core-ui/layout/layout.service';
 import COMMUNITY_PLUGINS_DATA from '../../../../assets/community-plugins.json';
+import { PluginApiAccess, PluginSecurityService } from '../../plugin-security';
+import {
+  BUNDLED_PLUGIN_IDS,
+  BUNDLED_PLUGIN_TABS,
+  DEV_ONLY_BUNDLED_PLUGIN_IDS,
+} from '../../bundled-plugins.const';
+import { renderDataSharingHtml } from '../../util/plugin-data-sharing.util';
+import { environment } from '../../../../environments/environment';
+import { Capacitor } from '@capacitor/core';
+import {
+  CommunityPlugin,
+  CommunityPluginDownloadError,
+  CommunityPluginDownloadFailure,
+  CommunityPluginRelease,
+  CommunityPluginStatus,
+  downloadVerifiedCommunityPlugin,
+  getCommunityPluginStatus,
+} from '../../util/community-plugin.util';
 
-interface CommunityPlugin {
-  name: string;
-  shortDescription: string;
-  url: string;
-  author: string;
-  authorUrl?: string;
-  stars?: number;
-}
+const COMMUNITY_DOWNLOAD_ERROR_KEYS: Record<CommunityPluginDownloadFailure, string> = {
+  download: T.PLUGINS.COMMUNITY_DOWNLOAD_FAILED,
+  tooLarge: T.PLUGINS.COMMUNITY_DOWNLOAD_TOO_LARGE,
+  hashMismatch: T.PLUGINS.COMMUNITY_HASH_MISMATCH,
+  manifestMismatch: T.PLUGINS.COMMUNITY_MANIFEST_MISMATCH,
+};
+
+/**
+ * The app's Chinese codes stand for scripts, not regions: `zh` is Simplified
+ * and `zh-tw` is Traditional. Read literally, `zh-tw` would be "Chinese (Taiwan)".
+ */
+const LANGUAGE_CODE_TO_BCP47: Readonly<Record<string, string>> = {
+  [LanguageCode.zh]: 'zh-Hans',
+  [LanguageCode.zh_tw]: 'zh-Hant',
+};
+
+const createLanguageDisplayNames = (locale: string): Intl.DisplayNames | null => {
+  try {
+    return new Intl.DisplayNames([locale], {
+      type: 'language',
+      languageDisplay: 'standard',
+    });
+  } catch {
+    return null;
+  }
+};
+
+/** Never throws: an unknown or malformed code is shown as is. */
+const getLanguageName = (
+  displayNames: Intl.DisplayNames | null,
+  code: string,
+): string => {
+  try {
+    return displayNames?.of(LANGUAGE_CODE_TO_BCP47[code] ?? code) ?? code;
+  } catch {
+    return code;
+  }
+};
+
+/** Falls back to the runtime's default locale for a malformed code. */
+const createCollator = (locale: string): Intl.Collator => {
+  const options: Intl.CollatorOptions = { sensitivity: 'base', numeric: true };
+  try {
+    return new Intl.Collator([locale], options);
+  } catch {
+    return new Intl.Collator(undefined, options);
+  }
+};
+
+/** Tab indexes of the plugins page; "Features" opens by default. */
+export const PLUGIN_TAB_INDEX = { FEATURES: 0, INTEGRATIONS: 1, COMMUNITY: 2 } as const;
+
+/** How long a just-installed plugin's row stays highlighted. */
+const INSTALLED_PLUGIN_HIGHLIGHT_MS = 3000;
 
 @Component({
   selector: 'plugin-management',
@@ -56,12 +129,7 @@ interface CommunityPlugin {
   styleUrls: ['./plugin-management.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    MatCard,
-    MatCardActions,
-    MatCardHeader,
-    MatCardTitle,
-    MatCardSubtitle,
-    MatCardContent,
+    NgTemplateOutlet,
     MatSlideToggle,
     MatIcon,
     MatButton,
@@ -70,9 +138,13 @@ interface CommunityPlugin {
     MatChipSet,
     MatError,
     MatTooltip,
+    MatMenu,
+    MatMenuItem,
+    MatMenuTrigger,
+    MatTab,
+    MatTabGroup,
     TranslatePipe,
     PluginIconComponent,
-    CollapsibleComponent,
   ],
 })
 export class PluginManagementComponent {
@@ -84,41 +156,29 @@ export class PluginManagementComponent {
   private readonly _globalConfigService = inject(GlobalConfigService);
   private readonly _dialog = inject(MatDialog);
   private readonly _store = inject(Store);
+  private readonly _router = inject(Router);
+  private readonly _layoutService = inject(LayoutService);
   private readonly _pluginBridge = inject(PluginBridgeService);
+  private readonly _pluginSecurity = inject(PluginSecurityService);
+  private readonly _snackService = inject(SnackService);
+  private readonly _injector = inject(Injector);
   private readonly _allIssueProviders = this._store.selectSignal(selectAllIssueProviders);
 
-  // Language code to human-readable name mapping
-  /* eslint-disable @typescript-eslint/naming-convention */
-  private readonly _languageNames: Record<string, string> = {
-    ar: 'Arabic',
-    de: 'German',
-    cs: 'Czech',
-    en: 'English',
-    es: 'Spanish',
-    fa: 'Persian',
-    fi: 'Finnish',
-    fr: 'French',
-    hr: 'Croatian',
-    id: 'Indonesian',
-    it: 'Italian',
-    ja: 'Japanese',
-    ko: 'Korean',
-    nl: 'Dutch',
-    nb: 'Norwegian',
-    pl: 'Polish',
-    pt: 'Portuguese',
-    'pt-br': 'Portuguese (Brazil)',
-    ru: 'Russian',
-    sk: 'Slovak',
-    sv: 'Swedish',
-    tr: 'Turkish',
-    uk: 'Ukrainian',
-    zh: 'Chinese (Simplified)',
-    'zh-tw': 'Chinese (Traditional)',
-    ro: 'Romanian',
-    'ro-md': 'Romanian (Moldova)',
-  } as const;
-  /* eslint-enable @typescript-eslint/naming-convention */
+  /** Current UI language; follows `TranslateService.use()` so a switch re-renders. */
+  private readonly _uiLang = toSignal(
+    this._translateService.onLangChange.pipe(map((event): string | null => event.lang)),
+    { initialValue: this._translateService.getCurrentLang() },
+  );
+
+  /** One formatter per UI language, shared by every plugin row. */
+  private readonly _languageDisplayNames = computed(() =>
+    createLanguageDisplayNames(this._uiLang() || DEFAULT_LANGUAGE),
+  );
+
+  /** Sorts plugin names the way the UI language does. */
+  private readonly _nameCollator = computed(() =>
+    createCollator(this._uiLang() || DEFAULT_LANGUAGE),
+  );
 
   readonly communityPlugins = signal<CommunityPlugin[]>(
     [...(COMMUNITY_PLUGINS_DATA as CommunityPlugin[])].sort((a, b) =>
@@ -126,8 +186,50 @@ export class PluginManagementComponent {
     ),
   );
 
+  /** Versions of uploaded plugins, by id; listed entries are matched against these. */
+  private readonly _uploadedPluginVersions = computed(() => {
+    const versions = new Map<string, string>();
+    for (const [id, state] of this._pluginService.pluginStates()) {
+      if (state.type === 'uploaded') {
+        versions.set(id, state.manifest.version);
+      }
+    }
+    return versions;
+  });
+
+  readonly communityPluginRows = computed(() => {
+    const versions = this._uploadedPluginVersions();
+    return this.communityPlugins().map((plugin) => {
+      const status: CommunityPluginStatus = plugin.id
+        ? getCommunityPluginStatus(plugin, versions.get(plugin.id))
+        : 'notInstalled';
+      return { plugin, status };
+    });
+  });
+
+  /** Listed entries with a newer release than the installed plugin, by plugin id. */
+  readonly communityUpdates = computed(() => {
+    const updates = new Map<
+      string,
+      { plugin: CommunityPlugin; release: CommunityPluginRelease }
+    >();
+    for (const { plugin, status } of this.communityPluginRows()) {
+      if (status === 'updateAvailable' && plugin.id && plugin.release) {
+        updates.set(plugin.id, { plugin, release: plugin.release });
+      }
+    }
+    return updates;
+  });
+
   T: typeof T = T;
   readonly IS_ELECTRON = IS_ELECTRON;
+  /**
+   * The web app cannot download from release hosts that send no CORS headers
+   * (GitHub, Codeberg), so it links to the ZIP for a manual install instead.
+   * Electron adds the header itself; Capacitor fetches natively. The legacy
+   * Android WebView (no Capacitor bridge) has no CORS bypass, so it links too.
+   */
+  readonly isInAppInstall = IS_ELECTRON || Capacitor.isNativePlatform();
 
   // Plugin size limits for display
   readonly maxPluginSizeMB = (MAX_PLUGIN_ZIP_SIZE / 1024 / 1024).toFixed(1);
@@ -154,19 +256,72 @@ export class PluginManagementComponent {
     return plugins;
   });
 
+  // Development and E2E builds (plain `ng build`) are not `production`, so they list them.
+  private readonly _isShowDevPlugins = !environment.production;
+  // Dev-only plugins seen enabled stay listed, so disabling one does not make it vanish.
+  // Filled from inside _listedPluginsByName (via isPluginListed); it only ever grows while this
+  // page is open, so re-running the computed gives the same result.
+  private readonly _shownDevPluginIds = new Set<string>();
+
+  // Rows are sorted by name and never by enabled state, so a row stays where it is
+  // while its toggle is used.
+  private readonly _listedPluginsByName = computed(() => {
+    const collator = this._nameCollator();
+    return this.allPlugins()
+      .filter((p) => this._isListed(p))
+      .sort((a, b) => collator.compare(a.manifest.name, b.manifest.name));
+  });
+
+  private readonly _builtInPlugins = computed(() =>
+    this._listedPluginsByName().filter((p) => !this._isUploadedState(p)),
+  );
+
+  // The "Features" tab: built-in plugins that are not integrations.
+  readonly featurePlugins = computed(() =>
+    this._builtInPlugins().filter((p) => !this._isIntegrationPlugin(p)),
+  );
+
+  // The "Integrations" tab: built-in issue and calendar providers and the plugins that
+  // BUNDLED_PLUGIN_TABS places there.
+  readonly integrationPlugins = computed(() =>
+    this._builtInPlugins().filter((p) => this._isIntegrationPlugin(p)),
+  );
+
+  // The "Community" tab lists these between its install row and the community catalog.
+  readonly uploadedPlugins = computed(() =>
+    this._listedPluginsByName().filter((p) => this._isUploadedState(p)),
+  );
+
+  readonly selectedTabIndex = signal<number>(PLUGIN_TAB_INDEX.FEATURES);
+
+  /** Ids of plugins whose details area is open. */
+  readonly expandedPluginIds = signal<ReadonlySet<string>>(new Set());
+
+  /** The just-installed plugin, highlighted for a moment after its row is revealed. */
+  readonly highlightedPluginId = signal<string | null>(null);
+  private _highlightTimeout?: number;
+  private readonly _pluginRows = viewChildren<ElementRef<HTMLElement>>('pluginRow');
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => window.clearTimeout(this._highlightTimeout));
+  }
+
   // Upload state
   readonly isUploading = signal<boolean>(false);
   readonly uploadError = signal<string | null>(null);
 
   onPluginToggle(plugin: PluginInstance, event: MatSlideToggleChange): void {
     if (event.checked) {
-      this.enablePlugin(plugin);
+      this.enablePlugin(plugin, event);
     } else {
       this.disablePlugin(plugin, event);
     }
   }
 
-  private async enablePlugin(plugin: PluginInstance): Promise<void> {
+  private async enablePlugin(
+    plugin: PluginInstance,
+    event: MatSlideToggleChange,
+  ): Promise<void> {
     PluginLog.log('Enabling plugin:', plugin.manifest.id);
 
     try {
@@ -179,7 +334,8 @@ export class PluginManagementComponent {
           'User denied Node.js execution permission for plugin:',
           plugin.manifest.id,
         );
-        // Reset the toggle state
+        // The toggle switched itself on on click; turn it back off since nothing was enabled
+        event.source.checked = false;
         return;
       }
 
@@ -212,33 +368,45 @@ export class PluginManagementComponent {
     );
     if (attachedProviders.length > 0) {
       if (
-        !confirmDialog(
-          this._translateService.instant(T.PLUGINS.CONFIRM_DISABLE_WITH_ISSUE_PROVIDERS, {
-            count: attachedProviders.length,
-            name: plugin.manifest.name,
-          }),
-        )
+        !(await this._confirmInDialog(T.PLUGINS.CONFIRM_DISABLE_WITH_ISSUE_PROVIDERS, {
+          count: attachedProviders.length,
+          name: escapeHtml(plugin.manifest.name),
+        }))
       ) {
-        // Reset toggle back to enabled since user cancelled
+        // The toggle switched itself off on click; turn it back on since the user cancelled
         event.source.checked = true;
         return;
       }
     }
 
     try {
-      // Set plugin as disabled in persistence
-      await this._pluginMetaPersistenceService.setPluginEnabled(
-        plugin.manifest.id,
-        false,
-      );
-
-      // Unload the plugin (this will unregister hooks and remove from loaded plugins)
-      this._pluginService.unloadPlugin(plugin.manifest.id);
+      // Persist isEnabled=false, tear down the runtime, and revoke nodeExecution consent
+      // (session grant + persisted) in one place so re-enabling re-prompts — issue #8512
+      // Phase 2: "consent is revocable" via the existing toggle, no separate UI. See
+      // PluginService.disablePlugin for why the revoke is funnelled there.
+      await this._pluginService.disablePlugin(plugin.manifest.id);
 
       // Reload plugins to get the updated state from the service
     } catch (error) {
       PluginLog.err('Failed to disable plugin:', error);
     }
+  }
+
+  private _isUploadedState(plugin: PluginInstance): boolean {
+    return (
+      this._pluginService.pluginStates().get(plugin.manifest.id)?.type === 'uploaded'
+    );
+  }
+
+  private _isIntegrationPlugin(plugin: PluginInstance): boolean {
+    return (
+      this.isIssueProviderPlugin(plugin) ||
+      BUNDLED_PLUGIN_TABS.get(plugin.manifest.id) === 'integrations'
+    );
+  }
+
+  private _isListed(plugin: PluginInstance): boolean {
+    return isPluginListed(plugin, this._isShowDevPlugins, this._shownDevPluginIds);
   }
 
   isPluginLoading(plugin: PluginInstance): boolean {
@@ -255,6 +423,12 @@ export class PluginManagementComponent {
     // 1. It doesn't require nodeExecution, OR
     // 2. We're running in Electron
     return !plugin.error && (!this.requiresNodeExecution(plugin) || IS_ELECTRON);
+  }
+
+  getPluginAuthor(plugin: PluginInstance): string | null {
+    // Manifests are third-party JSON: the declared type is not a guarantee.
+    const author: unknown = plugin.manifest.author;
+    return typeof author === 'string' && author.trim().length > 0 ? author.trim() : null;
   }
 
   getNodeExecutionMessage(): string {
@@ -286,11 +460,26 @@ export class PluginManagementComponent {
       return;
     }
 
-    this.isUploading.set(true);
     this.uploadError.set(null);
+    if (!(await this._confirmInstall(file))) {
+      input.value = '';
+      return;
+    }
+
+    this.isUploading.set(true);
 
     try {
-      await this._pluginService.loadPluginFromZip(file);
+      const plugin = await this._pluginService.loadPluginFromZip(file);
+      // A plugin whose code fails at load time still resolves, with `error`
+      // set and its row showing the failure; only a clean load gets a snack.
+      this._revealInstalledPlugin(plugin.manifest.id);
+      if (!plugin.error) {
+        this._snackService.open({
+          type: 'SUCCESS',
+          msg: T.PLUGINS.PLUGIN_INSTALLED,
+          translateParams: { name: plugin.manifest.name },
+        });
+      }
 
       // Clear the input
       input.value = '';
@@ -306,25 +495,126 @@ export class PluginManagementComponent {
     }
   }
 
+  /**
+   * Installs or updates a listed plugin from its pinned release. Shows the same risk
+   * warning as a ZIP upload: the checksum proves the file is the listed one, not
+   * that its code was reviewed.
+   */
+  async installCommunityPlugin(plugin: CommunityPlugin): Promise<void> {
+    const { id, release } = plugin;
+    if (!id || !release || this.isUploading()) {
+      return;
+    }
+    this.isUploading.set(true);
+    try {
+      // Downloaded before confirming, so the confirmation can show what the plugin
+      // declares it sends. Nothing runs until the user confirms.
+      const file = await downloadVerifiedCommunityPlugin(id, release);
+      if (!(await this._confirmInstall(file))) {
+        return;
+      }
+      const installed = await this._pluginService.loadPluginFromZip(file);
+      this._revealInstalledPlugin(installed.manifest.id);
+      if (!installed.error) {
+        this._snackService.open({
+          type: 'SUCCESS',
+          msg: T.PLUGINS.PLUGIN_INSTALLED,
+          translateParams: { name: installed.manifest.name },
+        });
+      }
+    } catch (error) {
+      PluginLog.err('Failed to install community plugin:', id, error);
+      if (error instanceof CommunityPluginDownloadError) {
+        this._snackService.open({
+          type: 'ERROR',
+          msg: COMMUNITY_DOWNLOAD_ERROR_KEYS[error.reason],
+          translateParams: { name: plugin.name, maxSize: this.maxPluginSizeMB },
+        });
+      } else if (error instanceof Error) {
+        // loadPluginFromZip throws translated messages, as shown for ZIP uploads.
+        this._snackService.open({
+          type: 'ERROR',
+          msg: error.message,
+          isSkipTranslate: true,
+        });
+      } else {
+        this._snackService.open({ type: 'ERROR', msg: T.PLUGINS.FAILED_TO_INSTALL });
+      }
+    } finally {
+      this.isUploading.set(false);
+    }
+  }
+
   async clearPluginCache(): Promise<void> {
+    // Counts the same plugins clearUploadedPluginsFromMemory removes. With none
+    // installed, nothing visible is lost, so the cache is cleared without asking.
+    const uploadedCount = getUploadedPluginIds(this._pluginService.pluginStates()).length;
+    if (
+      uploadedCount > 0 &&
+      !(await this._confirmInDialog(
+        T.PLUGINS.CONFIRM_CLEAR_CACHE,
+        { count: uploadedCount },
+        T.PLUGINS.REMOVE_ALL_UPLOADED_PLUGINS,
+      ))
+    ) {
+      return;
+    }
+
     try {
       this.isUploading.set(true);
       this.uploadError.set(null);
 
       await this._pluginCacheService.clearCache();
-      this._pluginService.clearUploadedPluginsFromMemory();
+      // Awaited so persisted nodeExecution consent is cleared for every wiped uploaded
+      // plugin before the method returns (issue #8512 Phase 2 — see the service method).
+      await this._pluginService.clearUploadedPluginsFromMemory();
 
-      PluginLog.log('Plugin cache cleared successfully');
+      PluginLog.log('Uploaded plugins removed');
     } catch (error) {
-      PluginLog.err('Failed to clear plugin cache:', error);
+      PluginLog.err('Failed to remove uploaded plugins:', error);
       this.uploadError.set(
         error instanceof Error
           ? error.message
-          : this._translateService.instant(T.PLUGINS.FAILED_TO_CLEAR_CACHE),
+          : this._translateService.instant(T.PLUGINS.FAILED_TO_REMOVE_UPLOADED_PLUGINS),
       );
     } finally {
       this.isUploading.set(false);
     }
+  }
+
+  toggleDetails(plugin: PluginInstance): void {
+    const id = plugin.manifest.id;
+    this.expandedPluginIds.update((ids) => {
+      const next = new Set(ids);
+      if (!next.delete(id)) {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  /**
+   * Shows the installed plugin's row: in the "Community" tab, scrolled into view and
+   * highlighted for a moment, so an upload never looks like nothing happened (#10477).
+   */
+  private _revealInstalledPlugin(pluginId: string): void {
+    this.selectedTabIndex.set(PLUGIN_TAB_INDEX.COMMUNITY);
+    this.highlightedPluginId.set(pluginId);
+    window.clearTimeout(this._highlightTimeout);
+    this._highlightTimeout = window.setTimeout(() => {
+      if (this.highlightedPluginId() === pluginId) {
+        this.highlightedPluginId.set(null);
+      }
+    }, INSTALLED_PLUGIN_HIGHLIGHT_MS);
+
+    afterNextRender(
+      () => {
+        this._pluginRows()
+          .find((row) => row.nativeElement.dataset['pluginId'] === pluginId)
+          ?.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      },
+      { injector: this._injector },
+    );
   }
 
   isUploadedPlugin(plugin: PluginInstance): boolean {
@@ -337,12 +627,13 @@ export class PluginManagementComponent {
   }
 
   async removeUploadedPlugin(plugin: PluginInstance): Promise<void> {
+    // The name comes from the uploaded ZIP and the dialog renders the message as HTML.
     if (
-      !confirmDialog(
-        this._translateService.instant(T.PLUGINS.CONFIRM_REMOVE, {
-          name: plugin.manifest.name,
-        }),
-      )
+      !(await this._confirmInDialog(
+        T.PLUGINS.CONFIRM_REMOVE,
+        { name: escapeHtml(plugin.manifest.name) },
+        T.PLUGINS.REMOVE,
+      ))
     ) {
       return;
     }
@@ -364,6 +655,30 @@ export class PluginManagementComponent {
     } finally {
       this.isUploading.set(false);
     }
+  }
+
+  private _confirmInstall(file: Blob): Promise<boolean> {
+    return confirmPluginInstall(file, {
+      matDialog: this._dialog,
+      translateService: this._translateService,
+      pluginStates: this._pluginService.pluginStates(),
+    });
+  }
+
+  private async _confirmInDialog(
+    message: string,
+    translateParams: Record<string, string | number>,
+    okTxt?: string,
+  ): Promise<boolean> {
+    const result = await firstValueFrom(
+      this._dialog
+        .open(DialogConfirmComponent, {
+          restoreFocus: true,
+          data: { message, translateParams, okTxt },
+        })
+        .afterClosed(),
+    );
+    return result === true;
   }
 
   getPluginDescription(plugin: PluginInstance): string {
@@ -404,27 +719,59 @@ export class PluginManagementComponent {
       : this._translateService.instant(T.PLUGINS.NO_ADDITIONAL_INFO);
   }
 
-  getPermissionsHooksTitle(plugin: PluginInstance): string {
-    const parts: string[] = [];
-    const pCount = plugin.manifest.permissions?.length || 0;
-    const hCount = plugin.manifest.hooks?.length || 0;
+  /**
+   * Hosts the plugin can actually reach via `PluginAPI.request`. `allowedHosts` only takes
+   * effect when the plugin also declares the `http` capability — the bridge rejects `request`
+   * without it — so the UI must not advertise "network access" for `allowedHosts` alone.
+   */
+  getApiAccess(plugin: PluginInstance): PluginApiAccess[] {
+    return this._pluginSecurity.getDeclaredApiAccess(plugin.manifest);
+  }
 
-    if (pCount > 0) {
-      parts.push(`${this._translateService.instant(T.PLUGINS.PERMISSIONS)} (${pCount})`);
-    }
-    if (hCount > 0) {
-      parts.push(`${this._translateService.instant(T.PLUGINS.HOOKS)} (${hCount})`);
-    }
+  /** What the plugin declares it sends off the device, for its card Details. */
+  getDataSharingHtml(plugin: PluginInstance): string {
+    return renderDataSharingHtml(
+      plugin.manifest,
+      { isBundled: BUNDLED_PLUGIN_IDS.has(plugin.manifest.id) },
+      (key, params) => this._translateService.instant(key, params),
+    );
+  }
 
-    return parts.join(' / ');
+  /** Declared permissions not described by getApiAccess (nothing checks them). */
+  getOtherPermissions(plugin: PluginInstance): string[] {
+    const described = new Set(this.getApiAccess(plugin).map((a) => a.permission));
+    return (plugin.manifest.permissions ?? []).filter((p) => !described.has(p));
   }
 
   hasConfigHandler(plugin: PluginInstance): boolean {
     return this._pluginBridge.hasConfigHandler(plugin.manifest.id);
   }
 
+  isIssueProviderPlugin(plugin: PluginInstance): boolean {
+    return plugin.manifest.type === 'issueProvider';
+  }
+
+  /**
+   * Sends the user to the issue-provider panel, the hub where connections are
+   * added and managed. Enabling an issue-provider plugin here only registers it;
+   * setup (and multiple connections per provider) lives in that panel's "+" tab,
+   * which is otherwise hard to find. Navigates to the work view first since the
+   * panel only renders there, then reveals it (guarded so we never toggle it shut).
+   */
+  goToIssuePanel(): Promise<void> {
+    return this._router.navigate(['/active/tasks']).then(() => {
+      if (!this._layoutService.isShowIssuePanel()) {
+        this._layoutService.toggleAddTaskPanel();
+      }
+    });
+  }
+
   openPluginConfig(plugin: PluginInstance): void {
     this._pluginBridge.invokeConfigHandler(plugin.manifest.id);
+  }
+
+  openBuildPluginDialog(): Promise<void> {
+    return openBuildPluginDialog(this._dialog);
   }
 
   async openConfigDialog(plugin: PluginInstance): Promise<void> {
@@ -457,37 +804,23 @@ export class PluginManagementComponent {
       }
     } catch (error) {
       PluginLog.err('Failed to open config dialog:', error);
-      // Show error to user
-      this.uploadError.set(
-        error instanceof Error
-          ? error.message
-          : this._translateService.instant(T.PLUGINS.FAILED_TO_LOAD_CONFIG),
-      );
+      // A snack, not `uploadError`: that one renders under the install row of the
+      // "Community" tab, far from the plugin whose settings button was clicked. The thrown messages
+      // are untranslated developer text, so they stay in the log above.
+      this._snackService.open({ type: 'ERROR', msg: T.PLUGINS.FAILED_TO_LOAD_CONFIG });
     }
   }
 
   /**
-   * Get formatted language string for display
-   * Returns "English only" if no i18n or only English
-   * Returns comma-separated language names otherwise
+   * Comma-separated names of the plugin's languages, in the UI language.
+   * Plugins without `i18n.languages` are English-only.
    */
   getPluginLanguages(plugin: PluginInstance): string {
     const languages = plugin.manifest.i18n?.languages;
+    const codes = languages?.length ? languages : [LanguageCode.en];
+    const displayNames = this._languageDisplayNames();
 
-    if (!languages || languages.length === 0) {
-      return 'English';
-    }
-
-    if (languages.length === 1 && languages[0] === 'en') {
-      return 'English';
-    }
-
-    // Map language codes to names and join with commas
-    const languageNames = languages
-      .map((code) => this._languageNames[code] || code)
-      .join(', ');
-
-    return languageNames;
+    return codes.map((code) => getLanguageName(displayNames, code)).join(', ');
   }
 
   /**
@@ -508,3 +841,22 @@ export class PluginManagementComponent {
     return languages.includes(currentLang);
   }
 }
+
+/**
+ * Whether the plugins page lists `plugin`. Dev-only bundled plugins are listed only when
+ * `isShowDevPlugins` is set or once seen enabled; `shownDevPluginIds` remembers the latter.
+ */
+export const isPluginListed = (
+  plugin: PluginInstance,
+  isShowDevPlugins: boolean,
+  shownDevPluginIds: Set<string>,
+): boolean => {
+  const id = plugin.manifest.id;
+  if (isShowDevPlugins || !DEV_ONLY_BUNDLED_PLUGIN_IDS.has(id)) {
+    return true;
+  }
+  if (plugin.isEnabled) {
+    shownDevPluginIds.add(id);
+  }
+  return shownDevPluginIds.has(id);
+};

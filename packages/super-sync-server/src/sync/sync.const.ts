@@ -1,7 +1,24 @@
+import {
+  SUPER_SYNC_CLIENT_ID_REGEX,
+  SUPER_SYNC_MAX_CLIENT_ID_LENGTH,
+} from '@sp/shared-schema';
+
 export {
   SUPER_SYNC_CLIENT_ID_REGEX as CLIENT_ID_REGEX,
   SUPER_SYNC_MAX_CLIENT_ID_LENGTH as MAX_CLIENT_ID_LENGTH,
 } from '@sp/shared-schema';
+
+/**
+ * Type-guard for clientId validation. Order matters: cheap length check first
+ * so an attacker passing a multi-megabyte clientId is rejected before the
+ * regex scans it. The regex already requires `+` (≥1 char), so an explicit
+ * non-empty check is redundant. Used by the WS route handler AND the
+ * rate-limit keyGenerator — keep both call sites in sync via this helper.
+ */
+export const isValidClientId = (cid: unknown): cid is string =>
+  typeof cid === 'string' &&
+  cid.length <= SUPER_SYNC_MAX_CLIENT_ID_LENGTH &&
+  SUPER_SYNC_CLIENT_ID_REGEX.test(cid);
 
 /**
  * Approximate bytes-per-op used when decrementing `users.storage_used_bytes`
@@ -33,16 +50,29 @@ export const APPROX_BYTES_PER_OP = 1024;
  * be bypassed by submitting unserializable ops that still persist as JSONB.
  * `fallback` is `true` in that case so callers can observe the rate of
  * unserializable ops via a single log line (never the op content).
+ *
+ * `cachedPayloadBytes` lets a caller pass the payload's UTF-8 byte size when it
+ * was already measured upstream (validation stringifies the payload to enforce
+ * the size limit; the payload is immutable across the upload pipeline), so a
+ * multi-megabyte payload isn't re-stringified here. The vector clock is always
+ * (re)measured because it is pruned AFTER validation (see
+ * `limitVectorClockSize`) — the stored clock
+ * differs from the validation/gate-time clock, so its size must be computed at
+ * the persist site.
  */
-export const computeOpStorageBytes = (op: {
-  payload: unknown;
-  vectorClock: unknown;
-}): { bytes: number; fallback: boolean } => {
+export const computeOpStorageBytes = (
+  op: {
+    payload: unknown;
+    vectorClock: unknown;
+  },
+  cachedPayloadBytes?: number,
+): { bytes: number; fallback: boolean } => {
   try {
+    const payloadBytes =
+      cachedPayloadBytes ?? Buffer.byteLength(JSON.stringify(op.payload ?? null), 'utf8');
     return {
       bytes:
-        Buffer.byteLength(JSON.stringify(op.payload ?? null), 'utf8') +
-        Buffer.byteLength(JSON.stringify(op.vectorClock ?? {}), 'utf8'),
+        payloadBytes + Buffer.byteLength(JSON.stringify(op.vectorClock ?? {}), 'utf8'),
       fallback: false,
     };
   } catch {

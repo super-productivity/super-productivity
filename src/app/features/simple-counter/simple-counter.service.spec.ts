@@ -228,11 +228,62 @@ describe('SimpleCounterService', () => {
   });
 
   describe('deleteSimpleCounter', () => {
-    it('should dispatch deleteSimpleCounter action', fakeAsync(() => {
+    it('should dispatch deleteSimpleCounter carrying the deleted counter (#11465)', fakeAsync(() => {
       service.deleteSimpleCounter('counter1');
       tick();
 
-      expect(dispatchSpy).toHaveBeenCalledWith(deleteSimpleCounter({ id: 'counter1' }));
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        deleteSimpleCounter({
+          id: 'counter1',
+          simpleCounter: createCounter('counter1', {
+            countOnDay: { '2024-01-15': 5 },
+          }),
+        }),
+      );
+    }));
+
+    // #11495: a restore from this snapshot must match the other devices.
+    it('should carry a running stopwatch stopped and without its unflushed time', fakeAsync(() => {
+      mockCounters([
+        createCounter('counter1', {
+          type: SimpleCounterType.StopWatch,
+          isOn: true,
+          countOnDay: { '2024-01-14': 60000, '2024-01-15': 9000 },
+        }),
+        createCounter('counter2', {
+          type: SimpleCounterType.StopWatch,
+          isOn: true,
+          countOnDay: { '2024-01-15': 20000 },
+        }),
+      ]);
+      // Ticked locally since the last flush, never an op.
+      service['_stopwatchAccumulator'].accumulate('counter1', 9000, '2024-01-15');
+      service['_stopwatchAccumulator'].accumulate('counter2', 5000, '2024-01-15');
+
+      service.deleteSimpleCounter('counter1');
+      tick();
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        deleteSimpleCounter({
+          id: 'counter1',
+          simpleCounter: createCounter('counter1', {
+            type: SimpleCounterType.StopWatch,
+            isOn: false,
+            countOnDay: { '2024-01-14': 60000 },
+          }),
+        }),
+      );
+      // The other stopwatch keeps its pending time.
+      expect(service['_stopwatchAccumulator'].getPendingEntries()).toEqual([
+        { id: 'counter2', duration: 5000, date: '2024-01-15' },
+      ]);
+    }));
+
+    it('should dispatch an id-only delete for an unknown counter', fakeAsync(() => {
+      service.deleteSimpleCounter('missing');
+      tick();
+
+      expect(dispatchSpy).toHaveBeenCalledWith(deleteSimpleCounter({ id: 'missing' }));
     }));
   });
 
@@ -267,11 +318,17 @@ describe('SimpleCounterService', () => {
     }));
 
     it('should flush stopwatch accumulator when type changes', fakeAsync(() => {
-      // Simulate accumulated stopwatch time by accessing the private field
-      // We'll test the effect indirectly by checking dispatch calls
+      const accumulator = (
+        service as unknown as {
+          _stopwatchAccumulator: { flushOne: (id: string) => void };
+        }
+      )._stopwatchAccumulator;
+      const flushOneSpy = spyOn(accumulator, 'flushOne').and.callThrough();
+
       service.updateSimpleCounter('counter1', { type: SimpleCounterType.StopWatch });
       tick();
 
+      expect(flushOneSpy).toHaveBeenCalledOnceWith('counter1');
       expect(dispatchSpy).toHaveBeenCalledWith(
         updateSimpleCounter({
           simpleCounter: {
@@ -281,6 +338,26 @@ describe('SimpleCounterService', () => {
         }),
       );
     }));
+  });
+
+  describe('markAvoidStartIfEmpty', () => {
+    it('should set today to 0 while the live counter has no entries', () => {
+      mockCounters([createCounter('counter1', { countOnDay: {} })]);
+
+      service.markAvoidStartIfEmpty('counter1');
+
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        setSimpleCounterCounterToday({ id: 'counter1', newVal: 0, today: '2024-01-15' }),
+      );
+    });
+
+    it('should not touch a counter that already has entries', () => {
+      mockCounters([createCounter('counter1', { countOnDay: { '2024-01-10': 2 } })]);
+
+      service.markAvoidStartIfEmpty('counter1');
+
+      expect(dispatchSpy).not.toHaveBeenCalled();
+    });
   });
 
   describe('countdown remaining cache', () => {
@@ -367,28 +444,53 @@ describe('SimpleCounterService', () => {
     });
 
     it('should sync stopwatch with absolute value on flush', fakeAsync(() => {
-      // Call flushAccumulatedTime to trigger sync
+      const accumulator = (
+        service as unknown as {
+          _stopwatchAccumulator: {
+            accumulate: (id: string, duration: number, date: string) => void;
+          };
+        }
+      )._stopwatchAccumulator;
+      accumulator.accumulate('stopwatch1', 5000, '2024-01-15');
+
       service.flushAccumulatedTime();
       tick();
 
-      // Note: Since we mock the accumulator callback, this test verifies the service structure.
-      // The actual sync happens via _syncStopwatchAbsoluteValue which dispatches setSimpleCounterCounterToday
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        setSimpleCounterCounterToday({
+          id: 'stopwatch1',
+          newVal: 20000,
+          today: '2024-01-15',
+        }),
+      );
     }));
 
     it('should use setSimpleCounterCounterToday for stopwatch sync (not relative duration)', fakeAsync(() => {
-      // Verify the sync uses absolute values by checking the action type
-      // When stopwatch syncs, it should dispatch setSimpleCounterCounterToday with absolute value
       mockCounters([
         createCounter('stopwatch1', {
           type: SimpleCounterType.StopWatch,
           countOnDay: { '2024-01-15': 20000 },
         }),
       ]);
+      const accumulator = (
+        service as unknown as {
+          _stopwatchAccumulator: {
+            accumulate: (id: string, duration: number, date: string) => void;
+          };
+        }
+      )._stopwatchAccumulator;
+      accumulator.accumulate('stopwatch1', 5000, '2024-01-15');
 
-      // The service should be configured to sync absolute values
-      // This is verified by the accumulator callback using _syncStopwatchAbsoluteValue
       service.flushAccumulatedTime();
       tick();
+
+      const dispatchedTypes = dispatchSpy.calls.allArgs().map(([action]) => action.type);
+      expect(dispatchedTypes).toContain(
+        '[SimpleCounter] Set SimpleCounter Counter Today',
+      );
+      expect(dispatchedTypes).not.toContain(
+        '[SimpleCounter] Increase SimpleCounter Counter Today',
+      );
     }));
   });
 

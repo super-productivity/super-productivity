@@ -7,12 +7,14 @@ import {
   OnDestroy,
   OnInit,
   output,
+  signal,
   viewChild,
   ViewContainerRef,
 } from '@angular/core';
 import { expandAnimation } from '../../../ui/animations/expand.ani';
 import {
   ConfigFormSection,
+  ConfigSectionAction,
   CustomCfgSection,
   GlobalConfigFormSectionKey,
 } from '../global-config.model';
@@ -25,7 +27,12 @@ import { customConfigFormSectionComponent } from '../custom-config-form-section-
 import { exists } from '../../../util/exists';
 import { CollapsibleComponent } from '../../../ui/collapsible/collapsible.component';
 import { HelpSectionComponent } from '../../../ui/help-section/help-section.component';
+import { HelpToggleBtnComponent } from '../../../ui/help-section/help-toggle-btn.component';
 import { ConfigFormComponent } from '../config-form/config-form.component';
+import { MatButton } from '@angular/material/button';
+import { MatIcon } from '@angular/material/icon';
+import { Log } from '../../../core/log';
+import { ExactAlarmHintComponent } from '../../reminder/exact-alarm-hint/exact-alarm-hint.component';
 
 interface CustomFormInstance {
   cfg?: Record<string, unknown>;
@@ -42,8 +49,12 @@ interface CustomFormInstance {
   imports: [
     CollapsibleComponent,
     HelpSectionComponent,
+    HelpToggleBtnComponent,
     ConfigFormComponent,
     TranslatePipe,
+    MatButton,
+    MatIcon,
+    ExactAlarmHintComponent,
   ],
 })
 export class ConfigSectionComponent implements OnInit, OnDestroy {
@@ -56,6 +67,8 @@ export class ConfigSectionComponent implements OnInit, OnDestroy {
   //  and migrating would break narrowing currently.
   @Input() section?: ConfigFormSection<Record<string, unknown>>;
   @Input() isExpanded: boolean = false;
+  readonly isExpandedChange = output<boolean>();
+  readonly isShowHelp = signal(false);
   readonly save = output<{
     sectionKey: GlobalConfigFormSectionKey | ProjectCfgFormKey | TagCfgFormKey;
     config: Record<string, unknown>;
@@ -64,6 +77,7 @@ export class ConfigSectionComponent implements OnInit, OnDestroy {
   private _subs: Subscription = new Subscription();
   private _instance?: CustomFormInstance;
   private _viewDestroyTimeout?: number;
+  private _pendingActions = new Set<ConfigSectionAction>();
 
   private _cfg: Record<string, unknown> | undefined;
 
@@ -131,8 +145,40 @@ export class ConfigSectionComponent implements OnInit, OnDestroy {
     this.save.emit($event);
   }
 
-  trackByIndex(i: number, p: unknown): number {
-    return i;
+  rowActions(): ConfigSectionAction[] {
+    return (this.section?.actions ?? []).filter((action) => action.isRow);
+  }
+
+  buttonActions(): ConfigSectionAction[] {
+    return (this.section?.actions ?? []).filter((action) => !action.isRow);
+  }
+
+  isActionPending(action: ConfigSectionAction): boolean {
+    return this._pendingActions.has(action);
+  }
+
+  onAction(action: ConfigSectionAction): void {
+    if (this.isActionPending(action)) {
+      return;
+    }
+
+    try {
+      const result = action.onClick();
+      if (result instanceof Promise) {
+        this._pendingActions.add(action);
+        this._cd.markForCheck();
+        result
+          .catch((err) => {
+            Log.err('ConfigSection action error', err);
+          })
+          .finally(() => {
+            this._pendingActions.delete(action);
+            this._cd.markForCheck();
+          });
+      }
+    } catch (err) {
+      Log.err('ConfigSection action error', err);
+    }
   }
 
   private _loadCustomSection(customSection: CustomCfgSection): void {

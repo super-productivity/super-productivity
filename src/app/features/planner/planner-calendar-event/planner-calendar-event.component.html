@@ -2,13 +2,24 @@
   class="event-content"
   (click)="openMenu($event)"
 >
-  <mat-icon>{{ calendarEvent().icon || 'event' }}</mat-icon>
+  <span class="icon">
+    <mat-icon>{{ calendarEvent().icon || 'event' }}</mat-icon>
+    @if (hasColorDot()) {
+      <span class="color-dot"></span>
+    }
+  </span>
   <div class="title">
     {{ calendarEvent().title }}
   </div>
   <div class="planner-time-remaining-shared">
     {{ calendarEvent().duration | msToString }}
   </div>
+  @if (showStartTime()) {
+    <div
+      class="start-time"
+      [innerHTML]="calendarEvent().start | shortPlannedAt"
+    ></div>
+  }
 </div>
 
 <div

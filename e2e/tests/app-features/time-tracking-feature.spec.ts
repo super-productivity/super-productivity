@@ -9,12 +9,17 @@ test.describe('App Features - Time Tracking', () => {
     const taskPlayButton = page
       .locator('task')
       .getByRole('button', { name: 'Start tracking time' });
-    const mainPlayButton = page.getByRole('button').filter({ hasText: 'play_arrow' });
+    // Scope to the main-header play FAB. A loose `hasText: 'play_arrow'` filter
+    // also matches a task's hover-control start button (`.start-task-btn`, same
+    // icon), which collides once the task is in the TODAY view.
+    const mainPlayButton = page.locator('play-button .play-btn');
 
     // elements on settings page
-    const appFeaturesSection = page.locator('collapsible', { hasText: 'App Features' });
+    // Shown in General › App Features and atop the Time & Tracking tab; only
+    // the open tab's content is rendered, so one of them matches at a time.
     const timeTrackingSwitch = page.getByRole('switch', {
-      name: 'Stopwatch Time Tracking',
+      name: 'Time tracking',
+      exact: true,
     });
 
     // Wait for task list and add a task
@@ -25,9 +30,6 @@ test.describe('App Features - Time Tracking', () => {
 
     // Go to settings page
     await page.goto('/#/config');
-
-    // expand "App Features"
-    await appFeaturesSection.click();
 
     // Ensure timeTracking is enabled (default value)
     await expect(timeTrackingSwitch).toBeChecked();
@@ -51,11 +53,9 @@ test.describe('App Features - Time Tracking', () => {
     // Use a short timeout since we're testing that nothing happens
     await expect(firstTask).not.toHaveClass(/isCurrent/, { timeout: 1000 });
 
-    // Re-enable the feature
+    // Re-enable the feature from the Time & Tracking tab
     await page.goto('/#/config');
-
-    // expand "App Features"
-    await appFeaturesSection.click();
+    await page.getByRole('tab', { name: /Time & Tracking/ }).click();
 
     // click toggle button to enable
     await timeTrackingSwitch.click();

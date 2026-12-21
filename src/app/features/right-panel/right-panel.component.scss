@@ -5,7 +5,12 @@
   flex-direction: row;
   justify-content: stretch;
   align-items: stretch;
-  height: calc(100% - var(--bar-height));
+  // Right-panel owns the full content area now. The horizontal header is
+  // projected as the first child of .content, so .side spans top-to-bottom
+  // of the viewport — panels start at the very top, header band only spans
+  // the width of .content.
+  height: 100%;
+  min-width: 0;
 
   &.resizing {
     // Disable transitions while resizing
@@ -46,11 +51,23 @@
   }
 }
 
+// While the slide-in/out animation runs, .side width animates 0 <-> *
+// but .side-inner keeps its min-width, so the content spills past the
+// (intentionally overflow:visible) .side. Clip it at the host for the
+// duration only — `clip` avoids creating a scroll container.
+:host(.isPanelAnimating) {
+  overflow: clip;
+}
+
 .content {
   flex-grow: 1;
   max-width: 100%;
+  min-width: 0;
   position: relative;
   z-index: var(--z-right-panel);
+  // Column flex: header on top, route fills, progress bar at bottom.
+  display: flex;
+  flex-direction: column;
 }
 
 .side {
@@ -69,8 +86,11 @@
   pointer-events: none; // Disable interactions when closed or closing
 
   @include mq(sm, max) {
-    // NOTE: prevents overlapping with nav when open
-    max-width: 500px;
+    // NOTE: prevents overlapping with nav when open. Combined with the half-row
+    // cap above rather than replacing it: on its own, 500px is *looser* than
+    // 50% for every window under 1000px, so the cap quietly stopped applying in
+    // the band where the row can least afford it (#9480).
+    max-width: min(50%, 500px);
   }
 
   @include mq(xs, max) {
@@ -98,6 +118,16 @@
   display: flex;
   flex-direction: column;
   position: relative;
+  // Win/Linux Electron with custom title bar: the window controls overlay the
+  // window's top-right corner, which is this panel's while it is open
+  // (main-header drops its reserve for them then). Start the content below the
+  // overlay band, so the controls cover none of it and the native drag region
+  // behind them swallows no clicks. Padded here rather than on `.side-inner`,
+  // whose padding would scroll away with the content. Needs no platform
+  // scoping: the env() is set only while Electron draws the overlay (not on
+  // macOS, web or mobile, with the native frame, or in fullscreen). A Linux
+  // button layout with every control on the left leaves this strip empty.
+  padding-top: env(titlebar-area-height, 0px);
 
   plugin-panel-container {
     flex: 1;
@@ -116,7 +146,7 @@
   width: 4px;
   cursor: col-resize;
   z-index: var(--z-right-panel-resize-handle);
-  transition: background-color 0.2s ease;
+  transition: background-color var(--transition-duration-m) ease;
   background: transparent;
 
   &:focus,
@@ -134,7 +164,9 @@
   touch-action: none; // allow pointer events to control without scrolling
   position: absolute;
   top: 50%;
-  left: -8px; // Position outside the panel
+  // -16px (width 20px, border-box) reaches only 4px into the panel, clear of
+  // the 8px margin on panel rows (was -8px, overlapping by 4px).
+  left: -16px;
   width: 20px;
   height: 48px;
   transform: translateY(-50%);
@@ -155,6 +187,20 @@
     font-size: 16px;
     width: 16px;
     height: 16px;
+  }
+
+  // The painted handle stays 20px so it keeps clearing the 8px row margin
+  // (#9506). Only the pointer target grows: 20px is under the 24px minimum
+  // target size, and the 4px between the handle's right edge and the first row
+  // is empty margin, so taking it widens the target without covering content
+  // or painting anything new (#10132).
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: -4px;
+    bottom: 0;
+    left: 0;
   }
 
   &:hover {

@@ -1,6 +1,6 @@
-@if (resolvedBgImage(); as bgImage) {
+@if (bgImageCss(); as bgCss) {
   <div
-    [style.background]="'url(' + bgImage + ')'"
+    [style.background]="bgCss"
     [style.filter]="bgImageBlurFilter()"
     [class.is-blurred]="bgImageBlur() > 0"
     class="bg-image"
@@ -17,6 +17,11 @@
     (done)="layoutService.hideAddTaskBar()"
     (afterTaskAdd)="onTaskAdded($event)"
     [isGlobalBarVariant]="true"
+    [additionalFields]="viewAddTarget()?.additionalFields"
+    [viewPrefill]="viewAddTarget()?.prefill"
+    [tagsToRemove]="viewAddTarget()?.tagsToRemove ?? []"
+    [taskIdsToExclude]="viewAddTarget()?.taskIdsToExclude"
+    [isNoDefaults]="!!viewAddTarget()"
     class="global"
   ></add-task-bar>
 }
@@ -28,6 +33,14 @@
   ></div>
 }
 <!-- -->
+<!--
+  Perf note: the @else branch means toggling the focus overlay destroys and
+  rebuilds the entire app shell (side nav, router outlet, work view, every task
+  row). @defer only delays loading the overlay; it does not keep the shell
+  alive. Rendering the overlay as an absolutely positioned sibling and hiding
+  the shell with CSS would avoid the teardown. Only visible when profiling
+  overlay *close*.
+-->
 @if (isShowFocusOverlay()) {
   @defer (on immediate) {
     <focus-mode-overlay @warp></focus-mode-overlay>
@@ -35,8 +48,12 @@
 } @else {
   <div
     class="app-container"
+    [style.height]="iosShellHeight()"
+    [style.min-height]="iosShellHeight()"
     [class.has-mobile-bottom-nav]="isShowMobileButtonNav()"
-    [class.app-entrance]="isAppEntrance()"
+    [class.is-multi-selecting]="isMultiSelecting()"
+    [class.has-vertical-action-bar]="isVerticalActionBar()"
+    [class.app-entrance]="isAppEntrance() && isDataLoaded()"
     [dir]="isRTL ? 'rtl' : 'ltr'"
   >
     <magic-side-nav
@@ -45,26 +62,35 @@
     >
     </magic-side-nav>
 
-    <main class="main-content">
-      <header
-        [class.isNotScrolled]="!layoutService.isWorkViewScrolled()"
-        class="header-wrapper"
-      >
-        <main-header></main-header>
-
-        <banner></banner>
-      </header>
-
+    <main
+      #mainContent
+      class="main-content"
+    >
       <right-panel>
-        <div
-          #routeWrapper
-          [@warpRoute]="getPage(o)"
-          class="route-wrapper"
+        <header
+          [class.isNotScrolled]="!layoutService.isWorkViewScrolled()"
+          class="header-wrapper"
         >
-          <router-outlet #o="outlet"></router-outlet>
-        </div>
+          <main-header></main-header>
+
+          <banner></banner>
+          <global-progress-bar></global-progress-bar>
+        </header>
+
+        <!-- Pages render only with their data (not every route has a guard that
+             waits for it); the entrance animates the first one in. -->
+        @if (isDataLoaded()) {
+          <div
+            #routeWrapper
+            [@warpRoute]="getPage(o)"
+            [@.disabled]="isAppEntrance()"
+            class="route-wrapper"
+          >
+            <router-outlet #o="outlet"></router-outlet>
+          </div>
+        }
       </right-panel>
-      <global-progress-bar></global-progress-bar>
+      <task-multi-select-bar></task-multi-select-bar>
     </main>
 
     <!-- Mobile Bottom Navigation -->
@@ -78,21 +104,21 @@
 }
 <!-- -->
 
-@if (isShowOnboardingPresets()) {
-  <onboarding-preset-selection
-    (presetSelected)="onPresetSelected()"
-  ></onboarding-preset-selection>
-}
-
-@if (onboardingHintService.currentStep()) {
+<!-- One host for part 1 and the tour, so the chip can slide from one into the other.
+     Waits for the shell entrance so the chip arrives after, and anchors to, settled content. -->
+@if (
+  !isAppEntrance() &&
+  (onboardingHintService.currentStep() || quickTourService.currentStep())
+) {
   <onboarding-hint></onboarding-hint>
 }
 
 <!-- Background context menu -->
 @if (routeWrapper) {
   <context-menu
-    [contextMenu]="backgroundContextMenu"
+    [menu]="backgroundContextMenu"
     [rightClickTriggerEl]="routeWrapper.nativeElement"
+    [isEnabled]="isWorkViewPage()"
     [allowedSelectors]="'
       .route-wrapper,
       .today,
@@ -100,9 +126,7 @@
       .task-list-wrapper > *,
       .task-list-inner,
       .work-view-header,
-      .page-wrapper,
       .route-wrapper > *,
-      .search-results,
       .add-more-or-finish,
       .add-more-or-finish > *,
       .no-tasks-illu-wrapper,
@@ -111,35 +135,37 @@
   ></context-menu>
 }
 
-<ng-template #backgroundContextMenu>
-  <div style="min-width: 200px; max-width: 300px">
-    <button
-      mat-menu-item
-      (click)="openSettings()"
-      class="background-menu-item"
-      style="width: 100%; overflow: hidden"
-    >
-      <mat-icon>settings</mat-icon>
-      <span>{{
-        (workContextService.activeWorkContextType === 'PROJECT'
-          ? T.APP.CONTEXT_MENU.CHANGE_PROJECT_SETTINGS
-          : T.APP.CONTEXT_MENU.CHANGE_TAG_SETTINGS
-        ) | translate
-      }}</span>
-    </button>
-    @if (
-      workContextService.activeWorkContextType === 'PROJECT' ||
-      workContextService.activeWorkContextId === TODAY_TAG_ID
-    ) {
+<mat-menu #backgroundContextMenu="matMenu">
+  <ng-template matMenuContent>
+    <div style="min-width: 200px; max-width: 300px">
       <button
         mat-menu-item
-        (click)="addSection()"
+        (click)="openSettings()"
         class="background-menu-item"
         style="width: 100%; overflow: hidden"
       >
-        <mat-icon>list</mat-icon>
-        <span>{{ T.MH.ADD_SECTION | translate }}</span>
+        <mat-icon>settings</mat-icon>
+        <span>{{
+          (workContextService.activeWorkContextType === 'PROJECT'
+            ? T.APP.CONTEXT_MENU.CHANGE_PROJECT_SETTINGS
+            : T.APP.CONTEXT_MENU.CHANGE_TAG_SETTINGS
+          ) | translate
+        }}</span>
       </button>
-    }
-  </div>
-</ng-template>
+      @if (
+        workContextService.activeWorkContextType === 'PROJECT' ||
+        workContextService.activeWorkContextId === TODAY_TAG_ID
+      ) {
+        <button
+          mat-menu-item
+          (click)="addSection()"
+          class="background-menu-item"
+          style="width: 100%; overflow: hidden"
+        >
+          <mat-icon>list</mat-icon>
+          <span>{{ T.MH.ADD_SECTION | translate }}</span>
+        </button>
+      }
+    </div>
+  </ng-template>
+</mat-menu>

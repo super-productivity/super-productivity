@@ -3,10 +3,13 @@ import * as jwt from 'jsonwebtoken';
 const { JsonWebTokenError, TokenExpiredError } = jwt;
 import { Logger } from './logger';
 import { randomBytes } from 'crypto';
+import { matchCodeForCredentialId } from './match-code';
 import { sendLoginMagicLinkEmail, sendVerificationEmail } from './email';
-import { loadConfigFromEnv } from './config';
+import { loadConfigFromEnv, isConsentRequired } from './config';
 import { Prisma } from '@prisma/client';
 import { authCache } from './auth-cache';
+import { getDefaultStorageQuotaBytes } from './sync/services/storage-quota.service';
+import { revokeAllCaptureGrants } from './capture/capture-grant.store';
 
 // Auth constants
 const MIN_JWT_SECRET_LENGTH = 32;
@@ -18,6 +21,8 @@ export const JWT_EXPIRY = '365d';
 
 export const VERIFICATION_TOKEN_EXPIRY_MS = 24 * 60 * 60 * 1000; // 24 hours
 export const MAX_VERIFICATION_RESEND_COUNT = 20;
+const REGISTRATION_SUCCESS_MESSAGE =
+  'Registration successful. Please check your email to verify your account.';
 const LOGIN_MAGIC_LINK_EXPIRY_MS = 15 * 60 * 1000; // 15 minutes
 
 export const getJwtSecret = (): string => {
@@ -39,6 +44,51 @@ export const getJwtSecret = (): string => {
 const JWT_SECRET = getJwtSecret();
 
 export const verifyEmail = async (token: string): Promise<boolean> => {
+  const pendingPasskey = await prisma.pendingPasskeyRegistration.findUnique({
+    where: { verificationToken: token },
+  });
+
+  if (pendingPasskey) {
+    if (pendingPasskey.verificationTokenExpiresAt < BigInt(Date.now())) {
+      throw new Error('Verification token has expired');
+    }
+
+    const activated = await prisma.$transaction(async (tx) => {
+      const claim = await tx.user.updateMany({
+        where: { id: pendingPasskey.userId, isVerified: 0 },
+        data: {
+          isVerified: 1,
+          verificationToken: null,
+          verificationTokenExpiresAt: null,
+          verificationResendCount: 0,
+        },
+      });
+      if (claim.count !== 1) return false;
+
+      // Only the credential carried by this exact email link is trusted. Other
+      // attempts for the same address may have been initiated by someone else.
+      await tx.passkey.deleteMany({ where: { userId: pendingPasskey.userId } });
+      await tx.passkey.create({
+        data: {
+          userId: pendingPasskey.userId,
+          credentialId: pendingPasskey.credentialId,
+          publicKey: pendingPasskey.publicKey,
+          counter: pendingPasskey.counter,
+          transports: pendingPasskey.transports,
+        },
+      });
+      await tx.pendingPasskeyRegistration.deleteMany({
+        where: { userId: pendingPasskey.userId },
+      });
+      return true;
+    });
+
+    if (!activated) throw new Error('Invalid verification token');
+    authCache.invalidate(pendingPasskey.userId);
+    Logger.info(`User verified with passkey (ID: ${pendingPasskey.userId})`);
+    return true;
+  }
+
   const user = await prisma.user.findFirst({
     where: { verificationToken: token },
   });
@@ -54,15 +104,26 @@ export const verifyEmail = async (token: string): Promise<boolean> => {
     throw new Error('Verification token has expired');
   }
 
-  await prisma.user.update({
-    where: { id: user.id },
-    data: {
-      isVerified: 1,
-      verificationToken: null,
-      verificationTokenExpiresAt: null,
-      verificationResendCount: 0,
-    },
+  const verified = await prisma.$transaction(async (tx) => {
+    const claim = await tx.user.updateMany({
+      where: { id: user.id, isVerified: 0, verificationToken: token },
+      data: {
+        isVerified: 1,
+        verificationToken: null,
+        verificationTokenExpiresAt: null,
+        verificationResendCount: 0,
+      },
+    });
+    if (claim.count !== 1) return false;
+
+    // Reaching the user-token path means this is a magic-link registration:
+    // passkey registration tokens live only in pendingPasskeyRegistration.
+    // Email ownership does not prove ownership of a separately submitted key.
+    await tx.passkey.deleteMany({ where: { userId: user.id } });
+    await tx.pendingPasskeyRegistration.deleteMany({ where: { userId: user.id } });
+    return true;
   });
+  if (!verified) throw new Error('Invalid verification token');
 
   // AUTH_CACHE_INVALIDATION: drop any negative (isVerified:false) entry so the
   // now-verified user isn't denied for up to the cache TTL, and so the cache
@@ -74,15 +135,82 @@ export const verifyEmail = async (token: string): Promise<boolean> => {
 };
 
 /**
+ * What a verification link would activate, without activating it (#9032).
+ *
+ * The emailed link must disambiguate which pending credential it
+ * authorizes before the owner confirms: email ownership alone does not
+ * prove ownership of a separately submitted passkey. Returns `null`
+ * for unknown or expired tokens, so the confirmation page can refuse
+ * without revealing anything about the account.
+ */
+export interface VerificationPreview {
+  kind: 'passkey' | 'magic-link';
+  email: string;
+  /** Same short code the register response showed, for eyeball comparison. */
+  matchCode?: string;
+}
+
+export const getVerificationPreview = async (
+  token: string,
+): Promise<VerificationPreview | null> => {
+  const pendingPasskey = await prisma.pendingPasskeyRegistration.findUnique({
+    where: { verificationToken: token },
+    include: { user: true },
+  });
+
+  if (pendingPasskey) {
+    if (pendingPasskey.verificationTokenExpiresAt < BigInt(Date.now())) {
+      return null;
+    }
+    return {
+      kind: 'passkey',
+      email: pendingPasskey.user.email,
+      matchCode: matchCodeForCredentialId(pendingPasskey.credentialId),
+    };
+  }
+
+  const user = await prisma.user.findFirst({
+    where: { verificationToken: token },
+  });
+
+  if (!user) return null;
+  if (
+    user.verificationTokenExpiresAt &&
+    user.verificationTokenExpiresAt < BigInt(Date.now())
+  ) {
+    return null;
+  }
+
+  return {
+    kind: 'magic-link',
+    email: user.email,
+  };
+};
+
+/**
+ * A normal account token, the same as login issues. The caller must have read
+ * `tokenVersion` under a lock on the user row, so a concurrent sign-out wins.
+ */
+export const signAccountToken = (
+  userId: number,
+  email: string,
+  tokenVersion: number,
+): string =>
+  jwt.sign({ userId, email, tokenVersion }, JWT_SECRET, { expiresIn: JWT_EXPIRY });
+
+/**
  * Revoke all existing tokens for a user by incrementing their token version.
  * Call this when the user explicitly logs out all devices.
  */
 export const revokeAllTokens = async (userId: number): Promise<void> => {
   // AUTH_CACHE_INVALIDATION: keep adjacent to tokenVersion writes.
   authCache.invalidate(userId);
-  await prisma.user.update({
-    where: { id: userId },
-    data: { tokenVersion: { increment: 1 } },
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: userId },
+      data: { tokenVersion: { increment: 1 } },
+    });
+    await revokeAllCaptureGrants(tx, userId);
   });
   // AUTH_CACHE_INVALIDATION: keep adjacent to tokenVersion writes.
   authCache.invalidate(userId);
@@ -107,6 +235,7 @@ export const replaceToken = async (
       data: { tokenVersion: { increment: 1 } },
       select: { tokenVersion: true },
     });
+    await revokeAllCaptureGrants(tx, userId);
     return user.tokenVersion;
   });
   // AUTH_CACHE_INVALIDATION: keep adjacent to tokenVersion writes.
@@ -122,8 +251,64 @@ export const replaceToken = async (
 };
 
 export type TokenVerificationResult =
-  | { valid: true; userId: number; email: string }
+  | { valid: true; userId: number; email: string; tokenVersion: number }
   | { valid: false; reason: string };
+
+export type AccountTokenVersionResult =
+  | { valid: true }
+  | { valid: false; reason: string };
+
+/**
+ * The account half of token verification: the user exists, is verified, and
+ * `tokenVersion` is still current (no revocation since it was issued). Shared
+ * by `verifyToken` and the WebSocket ticket (`ws-ticket.ts`), so a ticket
+ * minted just before a token replacement is refused like the token itself.
+ * Database errors propagate.
+ */
+export const verifyAccountTokenVersion = async (
+  userId: number,
+  tokenVersion: number,
+): Promise<AccountTokenVersionResult> => {
+  const cachedUser = authCache.get(userId);
+  if (cachedUser && cachedUser.isVerified && cachedUser.tokenVersion === tokenVersion) {
+    return { valid: true };
+  }
+  const cacheVersionBeforeRead = authCache.getInvalidationVersion(userId);
+
+  // Verify user exists, is verified, and token version matches
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, tokenVersion: true, isVerified: true },
+  });
+
+  if (!user) {
+    Logger.warn(`Token verification failed: User ${userId} not found in DB`);
+    return { valid: false, reason: 'Account unavailable' };
+  }
+
+  if (!user.isVerified) {
+    Logger.warn(`Token verification failed: User ${userId} is not verified`);
+    authCache.setIfCurrent(userId, user.tokenVersion ?? 0, false, cacheVersionBeforeRead);
+    return { valid: false, reason: 'Account unavailable' };
+  }
+
+  // Check token version - if it doesn't match, the token has been revoked
+  // (e.g., user used "Revoke & Replace Token"). Tokens without version are treated as version 0.
+  const currentVersion = user.tokenVersion ?? 0;
+  if (tokenVersion !== currentVersion) {
+    Logger.warn(
+      `Token verification failed: Token version mismatch for user ${userId} ` +
+        `(token: ${tokenVersion}, current: ${currentVersion})`,
+    );
+    return {
+      valid: false,
+      reason: 'Token was revoked. Please log in again to get a new token.',
+    };
+  }
+
+  authCache.setIfCurrent(userId, currentVersion, true, cacheVersionBeforeRead);
+  return { valid: true };
+};
 
 export const verifyToken = async (token: string): Promise<TokenVerificationResult> => {
   try {
@@ -139,50 +324,9 @@ export const verifyToken = async (token: string): Promise<TokenVerificationResul
     });
 
     const tokenVersion = payload.tokenVersion ?? 0;
-    const cachedUser = authCache.get(payload.userId);
-    if (cachedUser && cachedUser.isVerified && cachedUser.tokenVersion === tokenVersion) {
-      return { valid: true, userId: payload.userId, email: payload.email };
-    }
-    const cacheVersionBeforeRead = authCache.getInvalidationVersion(payload.userId);
-
-    // Verify user exists, is verified, and token version matches
-    const user = await prisma.user.findUnique({
-      where: { id: payload.userId },
-      select: { id: true, tokenVersion: true, isVerified: true },
-    });
-
-    if (!user) {
-      Logger.warn(`Token verification failed: User ${payload.userId} not found in DB`);
-      return { valid: false, reason: 'Account unavailable' };
-    }
-
-    if (!user.isVerified) {
-      Logger.warn(`Token verification failed: User ${payload.userId} is not verified`);
-      authCache.setIfCurrent(
-        payload.userId,
-        user.tokenVersion ?? 0,
-        false,
-        cacheVersionBeforeRead,
-      );
-      return { valid: false, reason: 'Account unavailable' };
-    }
-
-    // Check token version - if it doesn't match, the token has been revoked
-    // (e.g., user used "Revoke & Replace Token"). Tokens without version are treated as version 0.
-    const currentVersion = user.tokenVersion ?? 0;
-    if (tokenVersion !== currentVersion) {
-      Logger.warn(
-        `Token verification failed: Token version mismatch for user ${payload.userId} ` +
-          `(token: ${tokenVersion}, current: ${currentVersion})`,
-      );
-      return {
-        valid: false,
-        reason: 'Token was revoked. Please log in again to get a new token.',
-      };
-    }
-
-    authCache.setIfCurrent(payload.userId, currentVersion, true, cacheVersionBeforeRead);
-    return { valid: true, userId: payload.userId, email: payload.email };
+    const account = await verifyAccountTokenVersion(payload.userId, tokenVersion);
+    if (!account.valid) return account;
+    return { valid: true, userId: payload.userId, email: payload.email, tokenVersion };
   } catch (err) {
     if (err instanceof TokenExpiredError) {
       return {
@@ -209,6 +353,7 @@ export const verifyToken = async (token: string): Promise<TokenVerificationResul
  */
 export const requestLoginMagicLink = async (
   email: string,
+  connectRequestId?: string,
 ): Promise<{ message: string }> => {
   const successMessage = {
     message: 'If an account with that email exists, a login link has been sent.',
@@ -228,27 +373,46 @@ export const requestLoginMagicLink = async (
     return successMessage;
   }
 
-  const loginToken = randomBytes(32).toString('hex');
-  const expiresAt = BigInt(Date.now() + LOGIN_MAGIC_LINK_EXPIRY_MS);
+  const now = Date.now();
+  if (
+    user.loginToken &&
+    user.loginTokenExpiresAt !== null &&
+    user.loginTokenExpiresAt > BigInt(now)
+  ) {
+    return successMessage;
+  }
 
-  await prisma.user.update({
-    where: { id: user.id },
+  const loginToken = randomBytes(32).toString('hex');
+  const expiresAt = BigInt(now + LOGIN_MAGIC_LINK_EXPIRY_MS);
+
+  // Claim the expired/empty token slot atomically. Concurrent requests for the
+  // same account must not each rotate the token and send another email.
+  const claim = await prisma.user.updateMany({
+    where: {
+      id: user.id,
+      OR: [
+        { loginToken: null },
+        { loginTokenExpiresAt: null },
+        { loginTokenExpiresAt: { lte: BigInt(now) } },
+      ],
+    },
     data: {
       loginToken,
       loginTokenExpiresAt: expiresAt,
     },
   });
+  if (claim.count === 0) return successMessage;
 
-  const emailSent = await sendLoginMagicLinkEmail(email, loginToken);
+  const emailSent = await sendLoginMagicLinkEmail(email, loginToken, connectRequestId);
   if (!emailSent) {
-    await prisma.user.update({
-      where: { id: user.id },
+    await prisma.user.updateMany({
+      where: { id: user.id, loginToken },
       data: {
         loginToken: null,
         loginTokenExpiresAt: null,
       },
     });
-    throw new Error('Failed to send login email. Please try again later.');
+    return successMessage;
   }
 
   Logger.info(`Magic link login requested (ID: ${user.id})`);
@@ -269,9 +433,10 @@ export const verifyLoginMagicLink = async (
     throw new Error('Invalid or expired login link');
   }
 
-  if (user.loginTokenExpiresAt && user.loginTokenExpiresAt < BigInt(Date.now())) {
-    await prisma.user.update({
-      where: { id: user.id },
+  const now = BigInt(Date.now());
+  if (user.loginTokenExpiresAt && user.loginTokenExpiresAt < now) {
+    await prisma.user.updateMany({
+      where: { id: user.id, loginToken: token },
       data: {
         loginToken: null,
         loginTokenExpiresAt: null,
@@ -280,9 +445,14 @@ export const verifyLoginMagicLink = async (
     throw new Error('Invalid or expired login link');
   }
 
-  // Clear the token (single use) and reset any failed attempts
-  await prisma.user.update({
-    where: { id: user.id },
+  // Consume the exact token atomically. A concurrent redemption or renewal
+  // must not issue a second JWT or clear a replacement token.
+  const consume = await prisma.user.updateMany({
+    where: {
+      id: user.id,
+      loginToken: token,
+      OR: [{ loginTokenExpiresAt: null }, { loginTokenExpiresAt: { gte: now } }],
+    },
     data: {
       loginToken: null,
       loginTokenExpiresAt: null,
@@ -290,6 +460,9 @@ export const verifyLoginMagicLink = async (
       lockedUntil: null,
     },
   });
+  if (consume.count !== 1) {
+    throw new Error('Invalid or expired login link');
+  }
 
   const tokenVersion = user.tokenVersion ?? 0;
   const jwtToken = jwt.sign(
@@ -310,6 +483,7 @@ export const verifyLoginMagicLink = async (
 export const registerWithMagicLink = async (
   email: string,
   termsAcceptedAt?: number,
+  connectRequestId?: string,
 ): Promise<{ message: string }> => {
   const normalizedEmail = email.toLowerCase();
 
@@ -319,7 +493,7 @@ export const registerWithMagicLink = async (
   });
 
   if (existingUser?.isVerified === 1) {
-    throw new Error('An account with this email already exists');
+    return { message: REGISTRATION_SUCCESS_MESSAGE };
   }
 
   const verificationToken = randomBytes(32).toString('hex');
@@ -332,22 +506,31 @@ export const registerWithMagicLink = async (
 
     if (existingUser) {
       if (existingUser.verificationResendCount >= MAX_VERIFICATION_RESEND_COUNT) {
-        throw new Error(
-          'Too many verification attempts. Please try again later or contact support.',
-        );
+        Logger.warn(`Verification resend cap reached (ID: ${existingUser.id})`);
+        return { message: REGISTRATION_SUCCESS_MESSAGE };
       }
 
       if (!config.testMode?.autoVerifyUsers) {
         // Send email BEFORE updating DB to avoid invalidating the old token on failure
-        const emailSent = await sendVerificationEmail(normalizedEmail, verificationToken);
+        const emailSent = await sendVerificationEmail(
+          normalizedEmail,
+          verificationToken,
+          connectRequestId,
+        );
         if (!emailSent) {
-          throw new Error('Failed to send verification email. Please try again later.');
+          return { message: REGISTRATION_SUCCESS_MESSAGE };
         }
       }
 
-      // Update existing unverified user with new verification token
-      await prisma.user.update({
-        where: { id: existingUser.id },
+      // Update the same still-unverified row that was checked above. If another
+      // request verified or removed it while the email was in flight, the link
+      // is simply left inactive and the response remains neutral.
+      const updated = await prisma.user.updateMany({
+        where: {
+          id: existingUser.id,
+          isVerified: 0,
+          verificationResendCount: { lt: MAX_VERIFICATION_RESEND_COUNT },
+        },
         data: {
           verificationToken,
           verificationTokenExpiresAt: tokenExpiresAt,
@@ -355,6 +538,7 @@ export const registerWithMagicLink = async (
           ...(acceptedAt !== undefined && { termsAcceptedAt: acceptedAt }),
         },
       });
+      if (updated.count !== 1) return { message: REGISTRATION_SUCCESS_MESSAGE };
 
       Logger.info(
         `Updated verification token for unverified user (ID: ${existingUser.id})`,
@@ -367,26 +551,28 @@ export const registerWithMagicLink = async (
           passwordHash: null,
           verificationToken,
           verificationTokenExpiresAt: tokenExpiresAt,
-          termsAcceptedAt: acceptedAt ?? BigInt(Date.now()),
+          // Never invent an acceptance — see the same guard in passkey.ts. An instance
+          // with no legal pages has nothing to accept, and the column is nullable.
+          termsAcceptedAt:
+            acceptedAt ?? (isConsentRequired(config) ? BigInt(Date.now()) : null),
+          // Set explicitly rather than leaning on the column default, so that
+          // SUPERSYNC_DEFAULT_STORAGE_QUOTA_BYTES actually reaches new accounts.
+          storageQuotaBytes: BigInt(getDefaultStorageQuotaBytes()),
         },
       });
 
       Logger.info(`Created new magic-link user`);
 
       if (!config.testMode?.autoVerifyUsers) {
-        // Send verification email; clean up new user on failure
-        const emailSent = await sendVerificationEmail(normalizedEmail, verificationToken);
+        // Keep the unverified row on delivery failure. Deleting it can race a
+        // concurrent registration that has already started using the same row.
+        const emailSent = await sendVerificationEmail(
+          normalizedEmail,
+          verificationToken,
+          connectRequestId,
+        );
         if (!emailSent) {
-          // AUTH_CACHE_INVALIDATION: no invalidate needed here. This only
-          // deletes the user just created above (isVerified: 0). No JWT is
-          // issued for an unverified user, so verifyToken was never called for
-          // it and no authCache entry can exist. Documented to keep the
-          // bracket-every-delete convention auditable.
-          await prisma.user.deleteMany({
-            where: { email: normalizedEmail, isVerified: 0 },
-          });
-          Logger.info(`Cleaned up failed magic-link registration for new user`);
-          throw new Error('Failed to send verification email. Please try again later.');
+          return { message: REGISTRATION_SUCCESS_MESSAGE };
         }
       }
     }
@@ -407,12 +593,10 @@ export const registerWithMagicLink = async (
     }
 
     Logger.info(`Magic-link registration initiated`);
-    return {
-      message: 'Registration successful. Please check your email to verify your account.',
-    };
+    return { message: REGISTRATION_SUCCESS_MESSAGE };
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-      throw new Error('An account with this email already exists');
+      return { message: REGISTRATION_SUCCESS_MESSAGE };
     }
     throw err;
   }

@@ -51,7 +51,7 @@ describe('ExampleTasksService', () => {
         {
           provide: SyncTriggerService,
           useValue: {
-            afterInitialSyncDoneAndDataLoadedInitially$: syncReady$,
+            afterInitialSyncDoneStrict$: syncReady$,
           },
         },
         { provide: TaskService, useValue: taskService },
@@ -74,7 +74,7 @@ describe('ExampleTasksService', () => {
 
     syncReady$.next(true);
 
-    expect(taskService.createNewTaskWithDefaults).toHaveBeenCalledTimes(4);
+    expect(taskService.createNewTaskWithDefaults).toHaveBeenCalledTimes(1);
     expect(taskService.createNewTaskWithDefaults).toHaveBeenCalledWith(
       jasmine.objectContaining({
         title: jasmine.stringContaining('translated:'),
@@ -85,7 +85,12 @@ describe('ExampleTasksService', () => {
         workContextId: INBOX_PROJECT.id,
       }),
     );
-    expect(dispatchSpy).toHaveBeenCalledTimes(4);
+    // Load-bearing for the #9256 empty-device guard: it excludes onboarding
+    // tasks by id via getUnsynced(), but hasMeaningfulStateData's project/tag/
+    // note arms take no such exclusion. Onboarding creating any OTHER entity
+    // would silently make an empty device look like it holds user data and
+    // stop the guard from ever firing. The exact call count is what pins that.
+    expect(dispatchSpy).toHaveBeenCalledTimes(1);
     for (const call of dispatchSpy.calls.all()) {
       const action = call.args[0];
       expect(action.type).toBe(TaskSharedActions.addTask.type);
@@ -93,11 +98,12 @@ describe('ExampleTasksService', () => {
       expect(action.workContextType).toBe(WorkContextType.PROJECT);
       expect(action.isAddToBacklog).toBe(false);
       expect(action.isAddToBottom).toBe(true);
+      expect(action.isExampleTask).toBe(true);
     }
     expect(localStorage.getItem(LS.EXAMPLE_TASKS_CREATED)).toBe('true');
   });
 
-  it('should NOT create example tasks when tasks already exist', () => {
+  it('should NOT create example tasks when tasks already exist, but mark onboarding done', () => {
     store.overrideSelector(selectAllTasks, [
       { id: 'existing', title: 'Existing' } as Task,
     ]);
@@ -107,7 +113,8 @@ describe('ExampleTasksService', () => {
 
     expect(taskService.createNewTaskWithDefaults).not.toHaveBeenCalled();
     expect(dispatchSpy).not.toHaveBeenCalled();
-    expect(localStorage.getItem(LS.EXAMPLE_TASKS_CREATED)).toBeNull();
+    // Flag is set so a future empty-task startup does not recreate example tasks (#7976).
+    expect(localStorage.getItem(LS.EXAMPLE_TASKS_CREATED)).toBe('true');
   });
 
   it('should NOT create example tasks when localStorage flag is already set', () => {

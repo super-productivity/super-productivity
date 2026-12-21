@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
 
   <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
     <!-- Customize your theme here. -->
@@ -19,13 +19,53 @@
   </style>
 
 
+  <!-- Widget quick add: a floating dialog over the home screen that follows
+       the system day/night setting, in the widget's brand color. -->
+  <style name="AppTheme.QuickAdd" parent="Theme.AppCompat.DayNight.Dialog.Alert">
+    <item name="colorAccent">@color/widget_brand</item>
+    <item name="windowNoTitle">true</item>
+  </style>
+
+
+  <!-- The widget picker shows its own AlertDialog over the home screen. -->
+  <style name="AppTheme.WidgetConfigure" parent="AppTheme.NoActionBar">
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:backgroundDimEnabled">false</item>
+  </style>
+
+
   <style name="AppTheme.NoActionBarLaunch" >
     <item name="android:windowActionBarOverlay">true</item>
-    <item name="android:windowBackground">@null</item>
+    <!--
+      Theme-colored window decor (was @null). With @null the decor falls back to
+      the static Light AppTheme default (~white), which the adjustResize keyboard
+      animation can briefly expose behind the WebView as a white flash even in
+      dark mode. @color/windowBackground has a values-night variant (#131314), so
+      this tracks system day/night; the in-app theme toggle (which can diverge
+      from the system setting) is kept in sync at runtime by
+      NavigationBarPlugin.setWebViewBackgroundColor.
+    -->
+    <item name="android:windowBackground">@color/windowBackground</item>
     <item name="windowActionBar">false</item>
     <item name="windowNoTitle">true</item>
     <item name="android:background">@null</item>
     <item name="android:navigationBarColor">@color/navigationBar</item>
+    <!--
+      Android 12+ system splash. Without this the OS draws the launcher icon on
+      the theme's colorBackground, which is white here (AppTheme is the static
+      Theme.AppCompat.Light.* family, not DayNight) — so the loading icon shows a
+      white background even in dark mode. @color/windowBackground has a
+      values-night variant (#131314), so the splash tracks system day/night.
+    -->
+    <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/windowBackground</item>
+    <!--
+      Without an explicit icon the system splash shows the adaptive launcher
+      icon (a large blue circle), which then cuts to the web boot splash's
+      small grey/white checkmark. Use that same checkmark here instead, so the
+      system splash and the web splash look identical.
+    -->
+    <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/ic_splash</item>
   </style>
 
 </resources>

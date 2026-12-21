@@ -1,5 +1,8 @@
 <div class="dialog-help-wrapper">
-  <h1 mat-dialog-title>{{ T.F.TASK.D_TIME.TITLE | translate }}</h1>
+  <div class="dialog-title-row">
+    <h1 mat-dialog-title>{{ T.F.TASK.D_TIME.TITLE | translate }}</h1>
+    <help-toggle-btn [(isOpen)]="isShowHelp" />
+  </div>
 
   <form
     (submit)="$event.preventDefault(); submit()"
@@ -7,7 +10,7 @@
     name="time-estimate-form"
   >
     <mat-dialog-content>
-      <help-section>
+      <help-section [isShowHelp]="isShowHelp()">
         <div
           [innerHTML]="T.F.TASK.D_TIME_FOR_DAY.HELP | translate"
           class="side-info"
@@ -47,7 +50,8 @@
             <mat-form-field>
               <mat-label>{{
                 T.F.TASK.D_TIME.TIME_SPENT_ON
-                  | translate: { date: strDate | localeDate: 'shortDate' }
+                  | translate
+                    : { date: strDate | localeDate: 'shortDate' : undefined : locale() }
               }}</mat-label>
               <input
                 [(ngModel)]="timeSpentOnDayCopy[strDate]"
@@ -75,7 +79,6 @@
     <mat-dialog-actions align="end">
       <button
         [mat-dialog-close]="true"
-        color="primary"
         mat-button
         type="button"
       >
@@ -85,7 +88,7 @@
       <button
         (click)="submit()"
         color="primary"
-        mat-stroked-button
+        mat-flat-button
         type="submit"
       >
         <mat-icon>save</mat-icon>

@@ -2,6 +2,9 @@
 
 This guide provides comprehensive information for writing and maintaining end-to-end tests for Super Productivity using Playwright.
 
+For current command selection, provider prerequisites, and agent instructions,
+start with [AGENTS.md](AGENTS.md).
+
 ## Table of Contents
 
 - [Overview](#overview)
@@ -35,7 +38,7 @@ Our E2E tests are built with Playwright and follow the Page Object Model (POM) p
 ### Basic Commands
 
 ```bash
-# Run all tests
+# Run regular browser tests (excludes SuperSync and WebDAV)
 npm run e2e
 
 # Run tests in UI mode (interactive)
@@ -54,11 +57,125 @@ npm run e2e:debug
 npm run e2e:show-report
 ```
 
+### Faster local reruns
+
+Keep the Angular dev server running to avoid restarting it for each test run:
+
+```bash
+# Terminal 1 (leave running)
+npm run startFrontend:e2e
+
+# Terminal 2
+E2E_BASE_URL=http://localhost:4242 npm run e2e:file -- e2e/tests/task-basic/task-crud.spec.ts
+```
+
+`E2E_BASE_URL` uses that server instead of starting one. The dev server rebuilds
+when source files change. Add `--grep "test name"` to run only the scenario you
+are working on. Provider tests still need their provider-specific commands.
+
+### Production PWA tests
+
+The update and worker-migration tests use [controlled-reload.ts](pwa/controlled-reload.ts)
+to start a controlled document. Legacy-worker setup uses the `ngsw-bypass` header
+for scripts as well as the navigation, so a broken cached script stream cannot
+prevent the initial update check from running. Current-worker setup keeps cached
+asset loading. The helper waits for the worker's completion message, clears any
+bypass header and fetches the cached manifest to assign the document's version
+before the update, data-preservation and offline-reload checks. The controlled-reload
+regression injects broken cached script streams and verifies both bypass and cleanup.
+
+### Electron main-process tests
+
+[electron/idle-resume.spec.ts](electron/idle-resume.spec.ts) launches the built app
+through Playwright's `_electron`, so it can emit real `powerMonitor` suspend and
+resume events; the CDP smoke tests in
+[electron-smoke.yml](../.github/workflows/electron-smoke.yml) cannot. It needs a
+production renderer, the compiled main process and the Electron runtime, which
+`npm i` no longer downloads (since Electron 42).
+[electron/quit-flush.spec.ts](electron/quit-flush.spec.ts) quits the real app while
+a sync cycle is running and checks the tracked time after a relaunch. Both specs
+share the launch helpers in [electron/electron-app.ts](electron/electron-app.ts) and
+run with:
+
+```bash
+npm run buildFrontend:prod:es6 && npm run electron:build
+node node_modules/electron/install.js
+npm run e2e:electron   # on Linux, inside xvfb-run
+```
+
+`electron-smoke.yml` runs it on code pull requests, `master` pushes and `v*` tags
+(that workflow's `paths` filter skips docs-only, translation-only and mobile-only
+changes).
+
 ### WebDAV Sync Tests
 
 ```bash
 # Run WebDAV tests (starts Docker container)
 npm run e2e:webdav
+```
+
+### Running provider servers with Podman
+
+The `e2e:webdav*` / `e2e:supersync*` scripts, `scripts/wait-for-*.sh` and the
+backup-revert spec run compose through the `COMPOSE` env var, default
+`docker compose`. CI uses the default; the Podman setup below is local only and
+not tested in CI.
+
+```bash
+# Rootless Podman socket, so docker-compose can talk to Podman
+systemctl --user enable --now podman.socket
+export DOCKER_HOST=unix://$XDG_RUNTIME_DIR/podman/podman.sock
+
+# Local, uncommitted override for two Podman differences
+cat > .tmp/podman-compose.override.yaml <<'EOF'
+services:
+  db:
+    # rootless service inherits oom_score_adj 200; the db healthcheck `exec` then fails
+    oom_score_adj: 300
+  supersync:
+    # Podman's image root is 0555, so mkdir /data needs DAC_OVERRIDE under cap_drop ALL
+    cap_add: [DAC_OVERRIDE]
+EOF
+
+# The override is listed first: the scripts add docker-compose.yaml themselves, and
+# --project-directory keeps relative build paths pointing at the repo root.
+export COMPOSE="docker-compose --project-directory . -f .tmp/podman-compose.override.yaml"
+npm run e2e:supersync:file e2e/tests/sync/supersync-server-backup-revert.spec.ts -- --retries=0
+```
+
+If `podman.socket` reports active but `$XDG_RUNTIME_DIR/podman/podman.sock` is
+missing, run `systemctl --user restart podman.socket`. With a Podman machine
+(macOS), take the host-side socket from
+`podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}'`. The
+override covers the SuperSync scripts only: the WebDAV and `e2e:docker*` scripts
+need their own compose files, so unset `COMPOSE` or adapt it for those.
+
+### Released-Client Compatibility Tests
+
+Some SuperSync specs run unmodified published app bundles next to the current
+build. They skip unless `COMPAT_OLD_ASSETS` (and `COMPAT_NEW_ASSETS` for the
+upgrade spec) point at extracted bundles. The scheduled workflow's
+`E2E Tests (Released Clients)` job runs them nightly and on sync-path pushes to
+`release/*` (and on manual dispatch unless `run_released_clients` is unchecked) and fails on
+any skipped test. It selects specs by the `@supersync released` title tag, so keep
+that tag on new released-client suites; the upgrade spec runs through its own
+config. Locally, use the same digest-pinned bundles from
+[the fetch script](../scripts/fetch-released-client-assets.sh):
+
+```bash
+./scripts/fetch-released-client-assets.sh .tmp/released-clients v19.1.0 v19.0.1 v18.14.0
+
+# v19.1.0 clients against the current build
+COMPAT_OLD_ASSETS=$PWD/.tmp/released-clients/v19.1.0 npm run e2e:supersync:file \
+  e2e/tests/sync/supersync-reorder-conflict-wedge.spec.ts \
+  e2e/tests/sync/supersync-issue-provider-reorder-conflict.spec.ts -- --grep "@supersync released"
+
+# v18.14.0 -> v19.0.1 upgrade (#9962); needs SuperSync already running on 1901, e.g.
+#   docker compose -f docker-compose.yaml -f docker-compose.supersync.yaml up -d --build supersync && ./scripts/wait-for-supersync.sh
+COMPAT_OLD_ASSETS=$PWD/.tmp/released-clients/v18.14.0 \
+  COMPAT_NEW_ASSETS=$PWD/.tmp/released-clients/v19.0.1 \
+  SUPERSYNC_E2E_URL=http://127.0.0.1:1901 \
+  npx playwright test --config e2e/playwright.compatibility.config.ts
 ```
 
 ---
@@ -83,7 +200,6 @@ e2e/
 │   ├── settings.page.ts
 │   ├── dialog.page.ts
 │   ├── planner.page.ts
-│   ├── schedule.page.ts
 │   ├── side-nav.page.ts
 │   ├── sync.page.ts
 │   ├── tag.page.ts
@@ -204,22 +320,22 @@ Settings and configuration:
 class SettingsPage extends BasePage {
   async navigateToSettings(): Promise<void>;
   async expandSection(sectionSelector: string): Promise<void>;
-  async expandPluginSection(): Promise<void>;
-  async navigateToPluginSettings(): Promise<void>;
-  async enablePlugin(pluginName: string): Promise<boolean>;
-  async disablePlugin(pluginName: string): Promise<boolean>;
-  async isPluginEnabled(pluginName: string): Promise<boolean>;
-  async uploadPlugin(pluginPath: string): Promise<void>;
+  async scrollToSection(sectionSelector: string): Promise<void>;
+  async isOnSettingsPage(): Promise<boolean>;
+  async navigateBackToWorkView(): Promise<void>;
 }
 ```
 
 **Example:**
 
 ```typescript
-await settingsPage.navigateToPluginSettings();
-await settingsPage.enablePlugin('Test Plugin');
-expect(await settingsPage.isPluginEnabled('Test Plugin')).toBeTruthy();
+await settingsPage.navigateToSettings();
+expect(await settingsPage.isOnSettingsPage()).toBeTruthy();
 ```
+
+Plugin management lives in `helpers/plugin-test.helpers.ts`
+(`waitForPluginManagementInit`, `enablePluginWithVerification`,
+`disablePluginWithVerification`, `waitForPluginInMenu`).
 
 #### 6. **DialogPage** (`dialog.page.ts`)
 
@@ -286,11 +402,10 @@ test('should create project and add tasks', async ({ projectPage, workViewPage }
 ### Pattern 3: Settings Configuration
 
 ```typescript
-test('should enable plugin', async ({ settingsPage, waitForNav }) => {
-  await settingsPage.navigateToPluginSettings();
-  await settingsPage.enablePlugin('My Plugin');
-  await waitForNav();
-  expect(await settingsPage.isPluginEnabled('My Plugin')).toBeTruthy();
+test('should enable plugin', async ({ page }) => {
+  expect(await waitForPluginManagementInit(page)).toBe(true);
+  expect(await enablePluginWithVerification(page, 'My Plugin')).toBe(true);
+  expect(await waitForPluginInMenu(page, 'My Plugin')).toBe(true);
 });
 ```
 
@@ -485,6 +600,19 @@ await expect(page.locator('task')).toHaveCount(3);
 // Avoid fixed timeouts
 await page.waitForTimeout(1000); // BAD
 await waitForAngularStability(page); // GOOD
+
+// Read a list in ONE snapshot. `count()` + `nth(i).innerText()` re-resolves and
+// auto-waits per row, so a re-render in between (a sync applying ops, the route
+// animation that keeps the leaving view mounted for ~225ms) waits out the whole
+// timeout on a row that no longer exists
+const count = await titles.count(); // BAD: then titles.nth(i).innerText() per row
+const all = await titles.allInnerTexts(); // GOOD
+
+// Wait for the FINAL state of a multi-step update, not for "it exists". Short syntax
+// can create the task with the raw title and a default due day first and rewrite both
+// in a second action, so "the task exists" or "it has some due day" are both true
+// before it is applied
+await expect.poll(() => readTaskTitle(page)).toBe('Cleaned title');
 ```
 
 ---
@@ -602,13 +730,8 @@ test('should create project with tasks', async ({
 
 ```typescript
 test('should configure plugin', async ({ settingsPage, page }) => {
-  await settingsPage.navigateToPluginSettings();
-
-  const pluginExists = await settingsPage.pluginExists('Test Plugin');
-  expect(pluginExists).toBeTruthy();
-
-  await settingsPage.enablePlugin('Test Plugin');
-  expect(await settingsPage.isPluginEnabled('Test Plugin')).toBeTruthy();
+  expect(await waitForPluginManagementInit(page)).toBe(true);
+  expect(await enablePluginWithVerification(page, 'Test Plugin')).toBe(true);
 
   await settingsPage.navigateBackToWorkView();
   await expect(page).toHaveURL(/tag\/TODAY/);

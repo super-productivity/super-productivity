@@ -3,23 +3,24 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   HostListener,
   inject,
   signal,
 } from '@angular/core';
 import { Log } from '../../../core/log';
-import { expandAnimation } from '../../../ui/animations/expand.ani';
-import { from, Observable, of } from 'rxjs';
+import { from, Observable, of, Subject, Subscription, timer } from 'rxjs';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { TaskService } from '../../tasks/task.service';
-import { switchMap, take } from 'rxjs/operators';
+import { debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
 import { TaskAttachmentService } from '../../tasks/task-attachment/task-attachment.service';
-import { fadeAnimation } from '../../../ui/animations/fade.ani';
+import { fadeAnimation, fadeSwapAnimation } from '../../../ui/animations/fade.ani';
 import { IssueService } from '../../issue/issue.service';
 import { Store } from '@ngrx/store';
 import {
   adjustRemainingTime,
+  cancelFocusSession,
   completeFocusSession,
   completeTask,
   endFlowtimeSession,
@@ -33,11 +34,11 @@ import {
   startFocusSession,
   unPauseFocusSession,
 } from '../store/focus-mode.actions';
+import { selectPausedTaskId } from '../store/focus-mode.selectors';
 import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { SimpleCounterService } from '../../simple-counter/simple-counter.service';
 import { SimpleCounter } from '../../simple-counter/simple-counter.model';
 import { ICAL_TYPE } from '../../issue/issue.const';
-import { TaskTitleComponent } from '../../../ui/task-title/task-title.component';
 import { MatFabButton, MatIconButton, MatMiniFabButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatTooltip } from '@angular/material/tooltip';
@@ -52,24 +53,34 @@ import { SimpleCounterButtonComponent } from '../../simple-counter/simple-counte
 import { TaskAttachmentListComponent } from '../../tasks/task-attachment/task-attachment-list/task-attachment-list.component';
 import { slideInOutFromBottomAni } from '../../../ui/animations/slide-in-out-from-bottom.ani';
 import { FocusModeService } from '../focus-mode.service';
-import { BreathingDotComponent } from '../../../ui/breathing-dot/breathing-dot.component';
+import { FocusModeLayoutComponent } from '../focus-mode-layout/focus-mode-layout.component';
+import { FocusClockFaceComponent } from '../focus-clock-face/focus-clock-face.component';
+import { FocusModeTaskRowComponent } from '../focus-mode-task-row/focus-mode-task-row.component';
 import {
   FOCUS_MODE_DEFAULTS,
   FocusMainUIState,
   FocusModeMode,
 } from '../focus-mode.model';
 import { FocusModeCountdownComponent } from '../focus-mode-countdown/focus-mode-countdown.component';
+import { FocusModePreparationRocketComponent } from '../focus-mode-countdown/rocket/focus-mode-preparation-rocket.component';
 import { InputDurationSliderComponent } from '../../../ui/duration/input-duration-slider/input-duration-slider.component';
 import {
   SegmentedButtonGroupComponent,
   SegmentedButtonOption,
 } from '../../../ui/segmented-button-group/segmented-button-group.component';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FocusModeStorageService } from '../focus-mode-storage.service';
 import { ANI_STANDARD_TIMING } from '../../../ui/animations/animation.const';
 import { FocusModeTaskSelectorComponent } from '../focus-mode-task-selector/focus-mode-task-selector.component';
 import { DialogPomodoroSettingsComponent } from '../dialog-pomodoro-settings/dialog-pomodoro-settings.component';
 import { DialogFlowtimeSettingsComponent } from '../dialog-flowtime-settings/dialog-flowtime-settings.component';
+import {
+  MatMenu,
+  MatMenuContent,
+  MatMenuItem,
+  MatMenuTrigger,
+} from '@angular/material/menu';
+import { LayoutService } from '../../../core-ui/layout/layout.service';
 
 @Component({
   selector: 'focus-mode-main',
@@ -79,17 +90,18 @@ import { DialogFlowtimeSettingsComponent } from '../dialog-flowtime-settings/dia
   animations: [
     trigger('modeSwitchFade', [
       transition('* => *', [
-        style({ opacity: 0, transform: 'scale(0.8)' }),
+        style({ opacity: 0, transform: 'scale(0.95)' }),
         animate(ANI_STANDARD_TIMING, style({ opacity: 1, transform: 'scale(1)' })),
       ]),
     ]),
-    expandAnimation,
     fadeAnimation,
+    fadeSwapAnimation,
     slideInOutFromBottomAni,
   ],
   imports: [
-    TaskTitleComponent,
-    BreathingDotComponent,
+    FocusModeLayoutComponent,
+    FocusClockFaceComponent,
+    FocusModeTaskRowComponent,
     MatIconButton,
     MatTooltip,
     MatIcon,
@@ -102,14 +114,20 @@ import { DialogFlowtimeSettingsComponent } from '../dialog-flowtime-settings/dia
     SimpleCounterButtonComponent,
     MatMiniFabButton,
     FocusModeCountdownComponent,
+    FocusModePreparationRocketComponent,
     MatFabButton,
     InputDurationSliderComponent,
     SegmentedButtonGroupComponent,
     FocusModeTaskSelectorComponent,
+    MatMenu,
+    MatMenuContent,
+    MatMenuItem,
+    MatMenuTrigger,
   ],
   host: {
     ['[class.isSessionRunning]']: 'isSessionRunning()',
     ['[class.isSessionNotRunning]']: '!isSessionRunning()',
+    ['[class.isWindowBlurred]']: '!isWindowFocused()',
   },
 })
 export class FocusModeMainComponent {
@@ -119,10 +137,21 @@ export class FocusModeMainComponent {
   private readonly _store = inject(Store);
   private readonly _focusModeStorage = inject(FocusModeStorageService);
   private readonly _matDialog = inject(MatDialog);
+  private readonly _destroyRef = inject(DestroyRef);
+
+  // How long the default inline rocket "lift off" plays before the session
+  // starts. Matches the inline launch animation (0.8s: cross-fade in → settle →
+  // launch) so the rocket fully clears before the InProgress view replaces the
+  // play button.
+  private readonly _LAUNCH_DURATION_MS = 800;
+  // True while the brief inline rocket launch plays (default, prep screen off).
+  readonly isLaunching = signal(false);
+  private _launch: { taskId: string; subscription: Subscription } | null = null;
 
   readonly simpleCounterService = inject(SimpleCounterService);
   readonly taskService = inject(TaskService);
   readonly focusModeService = inject(FocusModeService);
+  readonly isXs = inject(LayoutService).isXs;
   readonly focusModeConfig = this.focusModeService.focusModeConfig;
 
   readonly FocusModeMode = FocusModeMode;
@@ -134,13 +163,46 @@ export class FocusModeMainComponent {
   mainState = this.focusModeService.mainState;
   currentTask = toSignal(this.taskService.currentTask$);
 
+  // Pausing the focus session intentionally dispatches `unsetCurrentTask`
+  // (stops time accumulation). Without a fallback, the UI would flash the
+  // "Select task to focus" placeholder during every pause. Resolve the
+  // paused task from the store so the title stays put.
+  private readonly _pausedTaskId = this._store.selectSignal(selectPausedTaskId);
+  private readonly _pausedTask = toSignal(
+    toObservable(this._pausedTaskId).pipe(
+      switchMap((id) => (id ? this.taskService.getByIdLive$(id) : of(null))),
+    ),
+  );
+
+  // Picking a task during preparation only stages it for the upcoming Focus
+  // session. Activating it here would start global task tracking before the
+  // user presses Start (#9399).
+  private readonly _pendingTaskId = signal<string | null>(null);
+  private readonly _pendingTask = toSignal(
+    toObservable(this._pendingTaskId).pipe(
+      switchMap((id) => (id ? this.taskService.getByIdLive$(id) : of(null))),
+    ),
+  );
+
+  readonly displayedTask = computed(() => {
+    if (this.mainState() !== FocusMainUIState.InProgress && this._pendingTaskId()) {
+      return this._pendingTask() ?? null;
+    }
+    const tracked = this.currentTask();
+    if (tracked) return tracked;
+    if (this.focusModeService.isSessionPaused()) {
+      return this._pausedTask() ?? null;
+    }
+    return null;
+  });
+
   // Quantize progress to 0.1% to reduce SVG repaints (~33% fewer updates)
   quantizedProgress = computed(
     () => Math.round((this.focusModeService.progress() || 0) * 10) / 10,
   );
 
   readonly parentTask = toSignal(
-    this.taskService.currentTask$.pipe(
+    toObservable(this.displayedTask).pipe(
       switchMap((t) =>
         t && t.parentId ? this.taskService.getByIdLive$(t.parentId) : of(null),
       ),
@@ -168,7 +230,18 @@ export class FocusModeMainComponent {
   displayDuration = signal(25 * 60 * 1000); // Default 25 minutes
   isTaskSelectorOpen = signal(false);
 
-  isShowModeSelector = computed(() => this._isPreparation() || this._isInProgress());
+  // Pomodoro's work duration lives in synced global config. Persisting on every
+  // keystroke emits one sync op per character, so coalesce rapid edits and write
+  // once the user pauses (or when the session starts — see startSession()).
+  private readonly _pomodoroDurationToPersist$ = new Subject<number>();
+
+  // OS-level window focus. When the user tabs away (or focuses another app),
+  // hide the muted control buttons so we don't blink at them.
+  readonly isWindowFocused = signal(
+    typeof document !== 'undefined' ? document.hasFocus() : true,
+  );
+
+  isShowModeSelector = computed(() => this._isPreparation());
   isShowPomodoroSettings = computed(
     () => this._isPreparation() && this.mode() === FocusModeMode.Pomodoro,
   );
@@ -176,13 +249,16 @@ export class FocusModeMainComponent {
     () => this._isPreparation() && this.mode() === FocusModeMode.Flowtime,
   );
   isShowSimpleCounters = computed(() => this._isInProgress());
-  isShowPauseButton = computed(() => this._isInProgress());
   isShowCompleteSessionButton = computed(() => this._isInProgress());
+  // cycle 1 is the reset target, so resetting there would be a silent no-op (#9893)
+  isResetCyclesDisabled = computed(() => this.focusModeService.currentCycle() <= 1);
   isShowBottomControls = computed(() => this._isInProgress());
   isShowCountdown = computed(() => this._isCountdown());
   isShowPlayButton = computed(() => this._isPreparation());
   isShowDurationSlider = computed(
-    () => this._isPreparation() && this.mode() === FocusModeMode.Countdown,
+    () =>
+      this._isPreparation() &&
+      (this.mode() === FocusModeMode.Countdown || this.mode() === FocusModeMode.Pomodoro),
   );
   isShowTimeAdjustButtons = computed(
     () => this._isInProgress() && this.mode() !== FocusModeMode.Flowtime,
@@ -192,7 +268,10 @@ export class FocusModeMainComponent {
   // Play button should be disabled when no task is selected.
   // Sync between focus session and tracking is always on, so starting a session
   // without a task would leave tracking with nothing to bind to.
-  isPlayButtonDisabled = computed(() => !this.currentTask());
+  isPlayButtonDisabled = computed(() => {
+    const task = this.displayedTask();
+    return !task || task.isDone;
+  });
 
   // Mode selector options
   readonly modeOptions = computed<ReadonlyArray<SegmentedButtonOption>>(() => {
@@ -230,16 +309,20 @@ export class FocusModeMainComponent {
   defaultTaskNotes = signal('');
   T: typeof T = T;
 
-  issueUrl$: Observable<string | null> = this.taskService.currentTask$.pipe(
-    switchMap((v) => {
-      if (!v) {
-        return of(null);
-      }
-      return v.issueType && v.issueId && v.issueProviderId
+  // Follows the displayed task so switching tasks updates the link; the
+  // distinct check avoids re-resolving on every time-tracking tick.
+  issueUrl$: Observable<string | null> = toObservable(this.displayedTask).pipe(
+    distinctUntilChanged(
+      (a, b) =>
+        a?.issueType === b?.issueType &&
+        a?.issueId === b?.issueId &&
+        a?.issueProviderId === b?.issueProviderId,
+    ),
+    switchMap((v) =>
+      v?.issueType && v.issueId && v.issueProviderId
         ? from(this._issueService.issueLink(v.issueType, v.issueId, v.issueProviderId))
-        : of(null);
-    }),
-    take(1),
+        : of(null),
+    ),
   );
 
   private _dragEnterTarget?: HTMLElement;
@@ -264,6 +347,19 @@ export class FocusModeMainComponent {
         return;
       }
 
+      // Pomodoro's editable duration is its configured work-period — read
+      // straight from pomodoroConfig so the slider reflects the persisted
+      // value, not the (initially zero) session duration.
+      if (mode === FocusModeMode.Pomodoro && this._isPreparation()) {
+        const pomodoroDuration = this.focusModeService.pomodoroConfig()?.duration;
+        this.displayDuration.set(
+          pomodoroDuration && pomodoroDuration > 0
+            ? pomodoroDuration
+            : FOCUS_MODE_DEFAULTS.SESSION_DURATION,
+        );
+        return;
+      }
+
       if (duration > 0) {
         this.displayDuration.set(duration);
         return;
@@ -276,6 +372,23 @@ export class FocusModeMainComponent {
         this.displayDuration.set(stored);
       }
     });
+
+    this._pomodoroDurationToPersist$
+      .pipe(debounceTime(400), takeUntilDestroyed())
+      .subscribe((duration) => this._persistPomodoroDuration(duration));
+
+    // Closing the overlay (Escape, close button, Android back) destroys this
+    // component. If that happens mid-launch, the user has already pressed
+    // Start, so start the session now instead of silently dropping it.
+    this._destroyRef.onDestroy(() => this._finishInlineLaunch());
+  }
+
+  @HostListener('window:focus') onWindowFocus(): void {
+    this.isWindowFocused.set(true);
+  }
+
+  @HostListener('window:blur') onWindowBlur(): void {
+    this.isWindowFocused.set(false);
   }
 
   @HostListener('dragenter', ['$event']) onDragEnter(ev: DragEvent): void {
@@ -294,7 +407,8 @@ export class FocusModeMainComponent {
   }
 
   @HostListener('drop', ['$event']) onDrop(ev: DragEvent): void {
-    const t = this.currentTask();
+    // Drop attaches to the tracked, paused, or staged preparation task.
+    const t = this.displayedTask();
     if (!t) {
       return;
     }
@@ -309,9 +423,11 @@ export class FocusModeMainComponent {
       !$event ||
       $event.trim() !== this.defaultTaskNotes().trim()
     ) {
-      const t = this.currentTask();
+      // Use displayedTask so notes can be edited on the paused task too —
+      // the live currentTask is null during pause.
+      const t = this.displayedTask();
       if (!t) {
-        Log.warn('changeTaskNotes: currentTask is null, skipping update');
+        Log.warn('changeTaskNotes: displayedTask is null, skipping update');
         return;
       }
       this.taskService.update(t.id, { notes: $event });
@@ -319,12 +435,12 @@ export class FocusModeMainComponent {
   }
 
   finishCurrentTask(): void {
-    const sessionRunning = this.isSessionRunning();
+    const isSessionInProgress = this._isInProgress() || this.isSessionRunning();
+    const task = this.displayedTask();
 
     this._store.dispatch(completeTask());
 
-    const t = this.currentTask();
-    const id = t && t.id;
+    const id = task?.id;
     if (id) {
       this._store.dispatch(
         TaskSharedActions.updateTask({
@@ -339,10 +455,12 @@ export class FocusModeMainComponent {
       );
     }
 
-    if (sessionRunning) {
+    if (isSessionInProgress) {
       this.openTaskSelector();
     } else {
+      this._pendingTaskId.set(null);
       this._store.dispatch(selectFocusTask());
+      this.openTaskSelector();
     }
   }
 
@@ -352,9 +470,9 @@ export class FocusModeMainComponent {
 
   updateTaskTitleIfChanged(isChanged: boolean, newTitle: string): void {
     if (isChanged) {
-      const t = this.currentTask();
+      const t = this.displayedTask();
       if (!t) {
-        Log.warn('updateTaskTitleIfChanged: currentTask is null, skipping update');
+        Log.warn('updateTaskTitleIfChanged: displayedTask is null, skipping update');
         return;
       }
       this.taskService.update(t.id, { title: newTitle });
@@ -382,39 +500,96 @@ export class FocusModeMainComponent {
   }
 
   startSession(): void {
+    // Ignore re-entrant starts while the inline launch is already playing (e.g.
+    // a keyboard Enter on the still-focused play button, or a rapid double
+    // click) — otherwise a second timer would dispatch startFocusSession again
+    // and reset the freshly-started session.
+    if (this.isLaunching()) {
+      return;
+    }
+
+    // Persist any pending (debounced) Pomodoro duration edit before starting so
+    // a value typed within the debounce window isn't dropped.
+    if (this.mode() === FocusModeMode.Pomodoro) {
+      this._persistPomodoroDuration(this.displayDuration());
+    }
+
     const config = this.focusModeConfig();
 
     // Sync between focus session and tracking is always on — require a task
     // before starting so tracking has something to bind to.
-    if (!this.currentTask()) {
+    const task = this.displayedTask();
+    if (!task || task.isDone) {
       this.openTaskSelector();
       return;
     }
 
-    const shouldSkipPreparation = config?.isSkipPreparation || false;
-    if (shouldSkipPreparation) {
-      const duration =
-        this.mode() === FocusModeMode.Flowtime ? 0 : this.displayDuration();
-      this._store.dispatch(
-        startFocusSession({
-          duration,
-        }),
-      );
+    // The full-screen preparation countdown is opt-in (off by default).
+    if (config?.isShowPreparation) {
+      this._store.dispatch(startFocusPreparation());
       return;
     }
 
-    this._store.dispatch(startFocusPreparation());
+    // Default: play a quick inline rocket launch from the play button, then start.
+    this._launchThenStart(task.id);
   }
 
   onCountdownComplete(): void {
+    // Opt-in full-prep path: the countdown screen finished, now start the session.
+    this._dispatchStartSession();
+    // Main UI state transitions are now handled by the store
+  }
+
+  private _launchThenStart(taskId: string): void {
+    // Honor "reduce motion": skip the rocket flourish and its timed delay,
+    // starting immediately. Otherwise a motion-sensitive user would just wait
+    // out an 800ms delay for an animation they never see.
+    if (this._prefersReducedMotion()) {
+      this._dispatchStartSession(taskId);
+      return;
+    }
+
+    this.isLaunching.set(true);
+    this._launch = {
+      taskId,
+      subscription: timer(this._LAUNCH_DURATION_MS).subscribe(() =>
+        this._finishInlineLaunch(),
+      ),
+    };
+  }
+
+  private _finishInlineLaunch(): void {
+    const launch = this._launch;
+    if (!launch) {
+      return;
+    }
+    launch.subscription.unsubscribe();
+    this._launch = null;
+    this.isLaunching.set(false);
+    if (!this._isPreparation()) {
+      this._pendingTaskId.set(null);
+      return;
+    }
+    this._dispatchStartSession(launch.taskId);
+  }
+
+  private _prefersReducedMotion(): boolean {
+    return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  }
+
+  private _dispatchStartSession(expectedTaskId?: string): void {
+    const task = this.displayedTask();
+    if (!task || task.isDone || (expectedTaskId && task.id !== expectedTaskId)) {
+      this._pendingTaskId.set(null);
+      this._store.dispatch(selectFocusTask());
+      this.openTaskSelector();
+      return;
+    }
+
     // For Flowtime mode, duration must be 0 to count indefinitely
     const duration = this.mode() === FocusModeMode.Flowtime ? 0 : this.displayDuration();
-    this._store.dispatch(
-      startFocusSession({
-        duration,
-      }),
-    );
-    // Main UI state transitions are now handled by the store
+    this._store.dispatch(startFocusSession({ duration, taskId: task.id }));
+    this._pendingTaskId.set(null);
   }
 
   pauseSession(): void {
@@ -428,6 +603,12 @@ export class FocusModeMainComponent {
 
   resetCycles(): void {
     this._store.dispatch(resetCycles());
+  }
+
+  cancelSession(): void {
+    // Ends the session without logging it: unlike completing, it advances no
+    // Pomodoro cycle and starts no break. Clears tracking and hides the overlay.
+    this._store.dispatch(cancelFocusSession());
   }
 
   selectMode(mode: FocusModeMode | string | number): void {
@@ -452,11 +633,34 @@ export class FocusModeMainComponent {
 
   onDurationChange(duration: number): void {
     this.displayDuration.set(duration);
+
+    // Pomodoro's duration is persistent (synced) config, not session store.
+    // Debounce the write (see _pomodoroDurationToPersist$) so typing "25" emits
+    // one sync op rather than one per keystroke.
+    if (this.mode() === FocusModeMode.Pomodoro) {
+      this._pomodoroDurationToPersist$.next(duration);
+      return;
+    }
+
     this._store.dispatch(setFocusSessionDuration({ focusSessionDuration: duration }));
   }
 
+  private _persistPomodoroDuration(duration: number): void {
+    const current = this.focusModeService.pomodoroConfig();
+    if (current && current.duration !== duration) {
+      this._globalConfigService.updateSection('pomodoro', { ...current, duration }, true);
+    }
+  }
+
   openTaskSelector(): void {
+    this._cancelInlineLaunch();
     this.isTaskSelectorOpen.set(true);
+  }
+
+  private _cancelInlineLaunch(): void {
+    this._launch?.subscription.unsubscribe();
+    this._launch = null;
+    this.isLaunching.set(false);
   }
 
   closeTaskSelector(): void {
@@ -464,7 +668,11 @@ export class FocusModeMainComponent {
   }
 
   onTaskSelected(taskId: string): void {
-    this.switchToTask(taskId);
+    if (this._isInProgress()) {
+      this.switchToTask(taskId);
+    } else {
+      this._pendingTaskId.set(taskId);
+    }
     this.closeTaskSelector();
   }
 

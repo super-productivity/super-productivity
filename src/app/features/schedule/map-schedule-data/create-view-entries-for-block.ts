@@ -25,8 +25,11 @@ export const createViewEntriesForBlock = (
         start: entry.start,
         type: SVEType.ScheduledRepeatProjection,
         data: repeatCfg,
-        duration: repeatCfg.defaultEstimate || 0,
+        duration: entry.end - entry.start,
         plannedForDay: dayDate,
+        ...(entry.sourceOccurrenceDate
+          ? { sourceOccurrenceDate: entry.sourceOccurrenceDate }
+          : {}),
       });
     } else if (entry.type === BlockedBlockType.CalendarEvent) {
       const calendarEvent = entry.data;
@@ -38,7 +41,8 @@ export const createViewEntriesForBlock = (
           ...calendarEvent,
           icon: 'event',
         },
-        duration: calendarEvent.duration,
+        // entry is cut at day boundaries; the event's own duration is the full length
+        duration: entry.end - entry.start,
       });
     } else if (entry.type === BlockedBlockType.LunchBreak) {
       viewEntriesForBock.push({
@@ -67,6 +71,9 @@ export const createViewEntriesForBlock = (
         data: repeatCfg,
         duration: entry.end - entry.start,
         plannedForDay: dayDate,
+        ...(entry.sourceOccurrenceDate
+          ? { sourceOccurrenceDate: entry.sourceOccurrenceDate }
+          : {}),
       });
     }
   });

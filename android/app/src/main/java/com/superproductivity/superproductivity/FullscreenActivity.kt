@@ -27,12 +27,14 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.anggrayudi.storage.SimpleStorageHelper
 import com.superproductivity.superproductivity.app.LaunchDecider
+import com.superproductivity.superproductivity.receiver.NotificationActionReceiver
 import com.superproductivity.superproductivity.service.ForegroundServiceFailure
 import com.superproductivity.superproductivity.util.printWebViewVersion
 import com.superproductivity.superproductivity.webview.JavaScriptInterface
 import com.superproductivity.superproductivity.webview.WebHelper
 import com.superproductivity.superproductivity.webview.WebViewBlockActivity
 import com.superproductivity.superproductivity.webview.WebViewCompatibilityChecker
+import com.superproductivity.superproductivity.webview.WebViewRecovery
 import com.superproductivity.superproductivity.webview.WebViewRequestHandler
 import org.json.JSONObject
 
@@ -46,7 +48,12 @@ class FullscreenActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var wvContainer: FrameLayout
     private var isForegroundServiceFailureReceiverRegistered = false
-    private var webViewRequestHandler = WebViewRequestHandler(this, BuildConfig.ONLINE_SERVICE_HOST)
+    private var isNotificationActionDrainReceiverRegistered = false
+    private var webViewRequestHandler = WebViewRequestHandler(
+        this,
+        BuildConfig.ONLINE_SERVICE_PROTOCOL,
+        BuildConfig.ONLINE_SERVICE_HOST,
+    )
     val storageHelper =
         SimpleStorageHelper(this) // for scoped storage permission management on Android 10+
     val appUrl =
@@ -68,10 +75,36 @@ class FullscreenActivity : AppCompatActivity() {
         }
     }
 
+    // A tracking/focus notification tap over a visible app must reach JS now,
+    // not at the next resume: JS keeps ticking the task the tap paused (#10683).
+    private val notificationActionDrainReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == NotificationActionReceiver.ACTION_DRAIN) {
+                callJSInterfaceFunctionIfExists("next", "onNotificationActionDrainRequest$")
+            }
+        }
+    }
+
     @Suppress("ReplaceCallWithBinaryOperator")
     override fun onCreate(savedInstanceState: Bundle?) {
         Log.v("TW", "FullScreenActivity: onCreate")
         super.onCreate(savedInstanceState)
+
+        // A launcher start into a task that is already running (this activity is
+        // not singleTask): some launchers, or a task first opened via the Play
+        // Store "Open" button, send an intent that does not match the task's base
+        // intent, so Android stacks a new instance instead of bringing the task to
+        // front. Finish it at once, uncovering the running app: no second WebView
+        // in online mode, no extra trampoline hop and flash in offline mode.
+        if (!isTaskRoot &&
+            intent?.action == Intent.ACTION_MAIN &&
+            intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true
+        ) {
+            finish()
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+            return
+        }
 
         val compatibility = try {
             WebViewCompatibilityChecker.evaluate(this)
@@ -93,16 +126,24 @@ class FullscreenActivity : AppCompatActivity() {
         // Determines which launch mode to use. (Online-old or Offline-new)
         val launchDecider = LaunchDecider(this)
         if (launchDecider.shouldSwitchToNewActivity()) {
-            // Switch to CapacitorMainActivity
-            val intent = intent.setComponent(ComponentName(this, CapacitorMainActivity::class.java))
+            // Switch to CapacitorMainActivity. This hop runs on every launch, under
+            // the system splash: without NO_ANIMATION (open) and the zero pending
+            // transition (close) the default activity animation plays between the
+            // two windows and reads as a flash on app open.
+            val intent = intent
+                .setComponent(ComponentName(this, CapacitorMainActivity::class.java))
+                .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
             startActivity(intent)
             finish()
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
             return
         }
 
         if (!initWebView()) {
-            showWebViewInitFailure(
+            recoverOrShowWebViewInitFailure(
                 message = "Failed to instantiate WebView",
+                error = null,
                 compatibility = compatibility,
             )
             return
@@ -131,11 +172,11 @@ class FullscreenActivity : AppCompatActivity() {
             IntentFilter(ForegroundServiceFailure.ACTION)
         )
         isForegroundServiceFailureReceiverRegistered = true
-        if (savedInstanceState != null) {
-            webView.restoreState(savedInstanceState)
-        } else {
-            webView.loadUrl(appUrl)
-        }
+        LocalBroadcastManager.getInstance(this).registerReceiver(
+            notificationActionDrainReceiver,
+            IntentFilter(NotificationActionReceiver.ACTION_DRAIN)
+        )
+        isNotificationActionDrainReceiverRegistered = true
 
 
         val rootView = findViewById<View>(android.R.id.content)
@@ -162,18 +203,15 @@ class FullscreenActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         // Save scoped storage permission on Android 10+
         storageHelper.onSaveInstanceState(outState)
-        if (::webView.isInitialized) {
-            webView.saveState(outState)
-        }
+        // No webView.saveState: its back/forward history can exceed the ~500 KB
+        // Binder limit and crash with TransactionTooLargeException on stop. Data lives in
+        // IndexedDB; after process death only the open page and back history reset.
     }
 
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
         // Restore scoped storage permission on Android 10+
         super.onRestoreInstanceState(savedInstanceState)
         storageHelper.onRestoreInstanceState(savedInstanceState)
-        if (::webView.isInitialized) {
-            webView.restoreState(savedInstanceState)
-        }
     }
 
     override fun onPause() {
@@ -326,37 +364,54 @@ class FullscreenActivity : AppCompatActivity() {
         if (!WebViewCompatibilityChecker.isLikelyWebViewInitFailure(error)) {
             throw error
         }
-        showWebViewInitFailure(message, error)
+        recoverOrShowWebViewInitFailure(message, error, compatibility = null)
     }
 
-    private fun showWebViewInitFailure(
+    /**
+     * WebView init failures are usually transient, and the user's own workaround is
+     * to relaunch the app — so attempt that automatically once (via [WebViewRecovery])
+     * before surfacing the terminal block screen. [WebViewCompatibilityChecker]
+     * caps this at one relaunch per window so a genuinely broken provider still
+     * reaches the block screen instead of boot-looping. → issue #7518.
+     *
+     * No re-entry guard is needed here (unlike CapacitorMainActivity): every call
+     * site returns immediately, so this fires at most once per onCreate pass.
+     */
+    private fun recoverOrShowWebViewInitFailure(
         message: String,
-        error: Throwable? = null,
-        compatibility: WebViewCompatibilityChecker.Result? = null,
+        error: Throwable?,
+        compatibility: WebViewCompatibilityChecker.Result?,
+    ) {
+        if (WebViewCompatibilityChecker.canRetryInitFailure(this)) {
+            Log.w("SP-WebView", "$message - scheduling one-shot WebView recovery relaunch")
+            WebViewRecovery.scheduleRelaunch(this)
+            return
+        }
+        blockForWebViewInitFailure(message, error, compatibility)
+    }
+
+    // Named to match CapacitorMainActivity's terminal presenter. Do not call it
+    // showWebViewInitFailure: that name is the *recovery* entry point over there, and a
+    // fix ported across by name would skip the one-shot relaunch. → issue #7518.
+    private fun blockForWebViewInitFailure(
+        message: String,
+        error: Throwable?,
+        compatibility: WebViewCompatibilityChecker.Result?,
     ) {
         if (error == null) {
             Log.e("SP-WebView", "$message - finishing activity")
         } else {
             Log.e("SP-WebView", "$message - finishing activity", error)
         }
-        WebViewBlockActivity.present(this, webViewInitFailureResult(compatibility))
+        // The block screen no longer shows the pre-flight version (it is misleading on
+        // this path), so log it — otherwise a user report carries no trace of it at all.
+        Log.w("SP-WebView", "WebView init failure preflight: $compatibility")
+        WebViewBlockActivity.present(
+            this,
+            WebViewCompatibilityChecker.initFailureResult(compatibility),
+        )
         finish()
     }
-
-    private fun webViewInitFailureResult(
-        compatibility: WebViewCompatibilityChecker.Result? = null,
-    ): WebViewCompatibilityChecker.Result =
-        (compatibility ?: WebViewCompatibilityChecker.Result(
-            status = WebViewCompatibilityChecker.Status.BLOCK,
-            majorVersion = null,
-            providerPackage = null,
-            providerVersionName = null,
-            source = WebViewCompatibilityChecker.VersionSource.INIT_FAILURE,
-        )).copy(
-            status = WebViewCompatibilityChecker.Status.BLOCK,
-            source = WebViewCompatibilityChecker.VersionSource.INIT_FAILURE,
-        )
-
 
     private fun callJSInterfaceFunctionIfExists(fnName: String, objectPath: String, fnParam: String = "") {
         if (!::javaScriptInterface.isInitialized) {
@@ -388,6 +443,12 @@ class FullscreenActivity : AppCompatActivity() {
                 foregroundServiceFailureReceiver
             )
             isForegroundServiceFailureReceiverRegistered = false
+        }
+        if (isNotificationActionDrainReceiverRegistered) {
+            LocalBroadcastManager.getInstance(this).unregisterReceiver(
+                notificationActionDrainReceiver
+            )
+            isNotificationActionDrainReceiverRegistered = false
         }
         super.onDestroy()
     }

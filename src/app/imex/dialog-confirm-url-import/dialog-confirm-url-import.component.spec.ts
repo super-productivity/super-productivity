@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
-import { TranslateModule } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
 import { By } from '@angular/platform-browser';
 
 import {
@@ -24,13 +24,9 @@ describe('ConfirmUrlImportDialogComponent', () => {
     };
 
     await TestBed.configureTestingModule({
-      imports: [
-        ConfirmUrlImportDialogComponent,
-        MatDialogModule,
-        MatButtonModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [ConfirmUrlImportDialogComponent, MatDialogModule, MatButtonModule],
       providers: [
+        provideTranslateService(),
         { provide: MatDialogRef, useValue: dialogRefSpy },
         { provide: MAT_DIALOG_DATA, useValue: mockDialogData },
       ],
@@ -74,13 +70,9 @@ describe('ConfirmUrlImportDialogComponent', () => {
       testCases.forEach((domain) => {
         TestBed.resetTestingModule();
         TestBed.configureTestingModule({
-          imports: [
-            ConfirmUrlImportDialogComponent,
-            MatDialogModule,
-            MatButtonModule,
-            TranslateModule.forRoot(),
-          ],
+          imports: [ConfirmUrlImportDialogComponent, MatDialogModule, MatButtonModule],
           providers: [
+            provideTranslateService(),
             { provide: MatDialogRef, useValue: mockDialogRef },
             { provide: MAT_DIALOG_DATA, useValue: { domain } },
           ],
@@ -120,9 +112,7 @@ describe('ConfirmUrlImportDialogComponent', () => {
     it('should call onCancel when cancel button is clicked', () => {
       spyOn(component, 'onCancel');
 
-      const cancelButton = fixture.debugElement.query(
-        By.css('button[mat-stroked-button]'),
-      );
+      const cancelButton = fixture.debugElement.query(By.css('button[mat-button]'));
       cancelButton.nativeElement.click();
 
       expect(component.onCancel).toHaveBeenCalled();
@@ -180,14 +170,12 @@ describe('ConfirmUrlImportDialogComponent', () => {
   describe('accessibility and template structure', () => {
     it('should have proper button types and attributes', () => {
       const confirmButton = fixture.debugElement.query(By.css('button[color="primary"]'));
-      const cancelButton = fixture.debugElement.query(
-        By.css('button[mat-stroked-button]'),
-      );
+      const cancelButton = fixture.debugElement.query(By.css('button[mat-button]'));
 
-      expect(confirmButton.nativeElement.hasAttribute('mat-raised-button')).toBe(true);
+      expect(confirmButton.nativeElement.hasAttribute('mat-flat-button')).toBe(true);
       expect(confirmButton.attributes['color']).toBe('primary');
 
-      expect(cancelButton.nativeElement.hasAttribute('mat-stroked-button')).toBe(true);
+      expect(cancelButton.nativeElement.hasAttribute('mat-button')).toBe(true);
       expect(cancelButton.attributes['color']).toBeUndefined();
     });
 

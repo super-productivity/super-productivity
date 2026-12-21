@@ -5,7 +5,8 @@ import {
   mergeVectorClocks as sharedMergeVectorClocks,
   limitVectorClockSize as sharedLimitVectorClockSize,
   MAX_VECTOR_CLOCK_SIZE,
-} from '@sp/shared-schema';
+  VectorClockComparison,
+} from '@sp/sync-core';
 import { MIN_CLIENT_ID_LENGTH } from '../../op-log/core/operation-log.const';
 import { Subject } from 'rxjs';
 
@@ -22,7 +23,7 @@ import { Subject } from 'rxjs';
  * - GREATER_THAN: B happened before A
  * - CONCURRENT: Neither happened before the other (true conflict)
  *
- * IMPORTANT: Core comparison logic is shared with the server via @sp/shared-schema.
+ * IMPORTANT: Core comparison logic is shared with the server via @sp/sync-core.
  * This file wraps the shared logic with null handling for client-side use.
  */
 
@@ -33,28 +34,10 @@ import { Subject } from 'rxjs';
 export type VectorClock = SharedVectorClock;
 
 /**
- * Result of comparing two vector clocks.
- * Uses enum for client-side ergonomics, values match shared string literals.
+ * Result of comparing two vector clocks (EQUAL | LESS_THAN | GREATER_THAN | CONCURRENT).
+ * Re-exported from @sp/sync-core so client and server share one definition.
  */
-export enum VectorClockComparison {
-  EQUAL = 'EQUAL',
-  LESS_THAN = 'LESS_THAN',
-  GREATER_THAN = 'GREATER_THAN',
-  CONCURRENT = 'CONCURRENT',
-}
-
-/**
- * Initialize a new vector clock for a client
- * @param clientId The client's unique identifier
- * @param initialValue Optional initial value (defaults to 0)
- * @returns A new vector clock
- */
-export const initializeVectorClock = (
-  clientId: string,
-  initialValue: number = 0,
-): VectorClock => {
-  return { [clientId]: initialValue };
-};
+export { VectorClockComparison } from '@sp/sync-core';
 
 /**
  * Check if a vector clock is empty or uninitialized
@@ -66,66 +49,9 @@ export const isVectorClockEmpty = (clock: VectorClock | null | undefined): boole
 };
 
 /**
- * Validates that a value is a valid VectorClock
- * @param clock The value to validate
- * @returns True if valid vector clock structure
- */
-export const isValidVectorClock = (clock: any): clock is VectorClock => {
-  if (!clock || typeof clock !== 'object') return false;
-
-  // Check it's not an array or other non-plain object
-  if (Array.isArray(clock) || clock.constructor !== Object) return false;
-
-  // Validate all entries
-  return Object.entries(clock).every(([key, value]) => {
-    // Client ID must be non-empty string
-    if (typeof key !== 'string' || key.length === 0) return false;
-
-    // Value must be a non-negative integer (matches server-side validation)
-    if (typeof value !== 'number' || !Number.isInteger(value)) return false;
-
-    // Value must be non-negative and within safe range
-    if (value < 0 || value > Number.MAX_SAFE_INTEGER) return false;
-
-    return true;
-  });
-};
-
-/**
- * Sanitizes a vector clock, removing invalid entries
- * @param clock The vector clock to sanitize
- * @returns A valid vector clock with invalid entries removed
- */
-export const sanitizeVectorClock = (clock: any): VectorClock => {
-  if (!clock || typeof clock !== 'object' || Array.isArray(clock)) return {};
-
-  const sanitized: VectorClock = {};
-
-  try {
-    for (const [key, value] of Object.entries(clock)) {
-      if (
-        typeof key === 'string' &&
-        key.length > 0 &&
-        typeof value === 'number' &&
-        Number.isInteger(value) &&
-        value >= 0 &&
-        value <= Number.MAX_SAFE_INTEGER
-      ) {
-        sanitized[key] = value;
-      }
-    }
-  } catch (e) {
-    OpLog.error('Error sanitizing vector clock', e);
-    return {};
-  }
-
-  return sanitized;
-};
-
-/**
  * Compare two vector clocks to determine their relationship.
  *
- * Uses the shared implementation from @sp/shared-schema to ensure
+ * Uses the shared implementation from @sp/sync-core to ensure
  * client and server produce identical results. This wrapper adds
  * null/undefined handling for client-side convenience.
  *
@@ -140,7 +66,7 @@ export const compareVectorClocks = (
   // Coerce null/undefined to {} and delegate to shared implementation.
   // This ensures parity: shared treats missing keys as 0, so {} and {a:0} are EQUAL.
   const result = sharedCompareVectorClocks(a ?? {}, b ?? {});
-  return result as VectorClockComparison;
+  return result;
 };
 
 /**
@@ -175,6 +101,7 @@ export const incrementVectorClock = (
   // Log for debugging
   OpLog.verbose('incrementVectorClock', {
     clientId,
+    // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
     currentValue,
     allClients: Object.keys(newClock),
   });
@@ -185,6 +112,7 @@ export const incrementVectorClock = (
   if (currentValue >= Number.MAX_SAFE_INTEGER - 1000) {
     OpLog.critical('Vector clock component overflow detected', {
       clientId,
+      // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
       currentValue,
     });
     throw new Error(
@@ -201,7 +129,7 @@ export const incrementVectorClock = (
 /**
  * Merge two vector clocks by taking the maximum value for each component.
  *
- * Uses the shared implementation from @sp/shared-schema to ensure
+ * Uses the shared implementation from @sp/sync-core to ensure
  * client and server produce identical results. This wrapper adds
  * null/undefined handling for client-side convenience.
  *
@@ -241,51 +169,6 @@ export const vectorClockToString = (clock: VectorClock | null | undefined): stri
 };
 
 /**
- * Check if a vector clock has changes compared to a reference clock
- * Used to determine if local changes exist
- *
- * @param current The current vector clock
- * @param reference The reference vector clock (e.g., last synced)
- * @returns True if current has any components greater than reference OR if reference has clients missing from current
- */
-export const hasVectorClockChanges = (
-  current: VectorClock | null | undefined,
-  reference: VectorClock | null | undefined,
-): boolean => {
-  if (isVectorClockEmpty(current)) {
-    // If current is empty but reference has values, that's a change (reset/corruption)
-    return !isVectorClockEmpty(reference);
-  }
-  if (isVectorClockEmpty(reference)) {
-    return !isVectorClockEmpty(current);
-  }
-
-  // Check if any component in current is greater than in reference
-  for (const [clientId, currentVal] of Object.entries(current!)) {
-    const refVal = reference![clientId] ?? 0;
-    if (currentVal > refVal) {
-      return true;
-    }
-  }
-
-  // Check if reference has any clients missing from current.
-  // This detects when a client's entry has been removed/corrupted.
-  for (const [clientId, refVal] of Object.entries(reference!)) {
-    if (refVal > 0 && !(clientId in current!)) {
-      OpLog.warn('Vector clock change detected: client missing from current', {
-        clientId,
-        refValue: refVal,
-        currentClock: vectorClockToString(current),
-        referenceClock: vectorClockToString(reference),
-      });
-      return true;
-    }
-  }
-
-  return false;
-};
-
-/**
  * Emits when vector clock pruning occurs.
  * Subscribe to this to notify the user about the pruning event.
  */
@@ -296,26 +179,38 @@ export const vectorClockPruned$ = new Subject<{
 
 /**
  * Limits the size of a vector clock by keeping only the most active clients.
- * Wraps the shared implementation from @sp/shared-schema with client-side logging.
+ * Wraps the shared implementation from @sp/sync-core with client-side logging.
  *
  * @param clock The vector clock to limit
- * @param currentClientId The current client's ID (always preserved)
+ * @param preserveClientIds Client IDs to always keep when present — the current
+ *   client, plus the latest full-state import author so post-import ops keep
+ *   proving causal knowledge of the import (#9096)
  * @returns A vector clock with at most MAX_VECTOR_CLOCK_SIZE entries
  */
 export const limitVectorClockSize = (
   clock: VectorClock,
-  currentClientId: string,
+  preserveClientIds: string[],
 ): VectorClock => {
   const entries = Object.entries(clock);
   if (entries.length <= MAX_VECTOR_CLOCK_SIZE) {
     return clock;
   }
 
-  OpLog.info('Vector clock pruning triggered', {
+  const limited = sharedLimitVectorClockSize(clock, preserveClientIds);
+  const prunedIds = Object.keys(clock).filter((id) => !(id in limited));
+
+  // WARN (not info): pruning is meant to be rare, so when it fires it is worth
+  // surfacing in the exported log history users share in bug reports (see issue
+  // #8696). clientIds are safe to log — they are not user content — and knowing
+  // which identities keep churning is the key diagnostic for stale-device
+  // accumulation.
+  OpLog.warn('Vector clock pruning triggered', {
     originalSize: entries.length,
     maxSize: MAX_VECTOR_CLOCK_SIZE,
-    currentClientId,
-    pruned: entries.length - MAX_VECTOR_CLOCK_SIZE,
+    preserveClientIds,
+    prunedCount: prunedIds.length,
+    prunedIds,
+    survivingIds: Object.keys(limited),
   });
 
   vectorClockPruned$.next({
@@ -323,5 +218,5 @@ export const limitVectorClockSize = (
     maxSize: MAX_VECTOR_CLOCK_SIZE,
   });
 
-  return sharedLimitVectorClockSize(clock, [currentClientId]);
+  return limited;
 };

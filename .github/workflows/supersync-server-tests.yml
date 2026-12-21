@@ -1,0 +1,139 @@
+# super-sync-server unit tests (vitest), gated on PRs that touch server code.
+# Previously these ran only nightly / on push to master via e2e-scheduled.yml, so
+# server fixes were never gated by a PR check. The workflow-level `paths` filter keeps
+# this off PRs that don't touch the server or its workspace deps.
+name: SuperSync Server Tests
+on:
+  pull_request:
+    branches:
+      - master
+      - main
+    paths:
+      - 'packages/super-sync-server/**'
+      - 'packages/shared-schema/**' # @sp/shared-schema is a direct dep
+      - 'packages/sync-core/**' # @sp/sync-core is a direct dep
+      # The sync fuzz harness's SuperSync port, checked by tests/sync-fuzz-server-parity.pglite.spec.ts
+      - 'src/app/op-log/testing/integration/sync-fuzz/**'
+      - '.github/workflows/supersync-server-tests.yml'
+  workflow_dispatch:
+  # Called on master image pushes by supersync-docker.yml as a gate for `supersync:latest`.
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Superseded PR pushes cancel the old run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  supersync-server-tests:
+    name: SuperSync Server Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # DATABASE_URL is set PER STEP, not here. Job-level it also reached the unit step, and
+    # the unit suite is written for a machine with no database: monitoring-db.ts adds a
+    # `datasources` override only when DATABASE_URL is set, so monitoring-scripts.spec.ts's
+    # exact-match assertion passed locally and failed on every CI run. That failure then
+    # skipped the two steps below, so the PostgreSQL integration suite never ran here at
+    # all while the check still reported on it.
+    services:
+      postgres:
+        # AWS's mirror of the Docker Official Image (same digest): Docker Hub's
+        # unauthenticated pull limit on shared runner IPs failed this job before tests ran.
+        image: public.ecr.aws/docker/library/postgres:16-alpine
+        env:
+          POSTGRES_USER: supersync
+          POSTGRES_PASSWORD: superpassword
+          POSTGRES_DB: supersync_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U supersync -d supersync_db"
+          --health-interval 3s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          persist-credentials: false
+      - name: Setup Node Dependencies
+        uses: ./.github/actions/setup-deps
+      - name: Verify Helm upgrade value compatibility
+        working-directory: packages/super-sync-server
+        run: |
+          set -euo pipefail
+          chart_args=(
+            supersync helm/supersync
+            --show-only templates/deployment.yaml
+            --set postgresql.password=test
+            --set supersync.secret.jwtSecret=01234567890123456789012345678901
+          )
+          helm template "${chart_args[@]}" --set postgresql.connectionLimit=null |
+            grep -Fq 'connection_limit=20&pool_timeout=10'
+          if helm template "${chart_args[@]}" --set postgresql.connectionLimit=0 >/dev/null 2>&1; then
+            echo 'connectionLimit=0 unexpectedly passed Helm validation' >&2
+            exit 1
+          fi
+          # A blank required secret must fail the render, not reach a pod. Both the
+          # empty-string and the YAML-null spelling: `key:` with no value is nil.
+          for blank in '--set postgresql.password=' '--set postgresql.password=null'; do
+            if helm template supersync helm/supersync \
+              --set supersync.secret.jwtSecret=01234567890123456789012345678901 \
+              $blank >/dev/null 2>&1; then
+              echo "blank postgresql.password ($blank) unexpectedly passed Helm validation" >&2
+              exit 1
+            fi
+          done
+          # An external database with neither url nor existingSecret must fail too.
+          if helm template supersync helm/supersync \
+            --set supersync.secret.jwtSecret=01234567890123456789012345678901 \
+            --set postgresql.enabled=false >/dev/null 2>&1; then
+            echo 'externalDatabase with no url or existingSecret unexpectedly passed' >&2
+            exit 1
+          fi
+          # Liveness must stay off the DB-gated endpoint; readiness and startup keep it.
+          rendered=$(helm template "${chart_args[@]}")
+          printf '%s\n' "$rendered" | grep -A3 'livenessProbe:' | grep -q 'path: /live'
+          printf '%s\n' "$rendered" | grep -A3 'readinessProbe:' | grep -q 'path: /health'
+          printf '%s\n' "$rendered" | grep -A3 'startupProbe:' | grep -q 'path: /health'
+      - name: Run SuperSync Server Tests
+        run: cd packages/super-sync-server && npm test
+      - name: Apply PostgreSQL Test Schema
+        working-directory: packages/super-sync-server
+        env:
+          DATABASE_URL: postgresql://supersync:superpassword@localhost:5432/supersync_db
+        run: npx prisma db push --skip-generate
+      - name: Run SuperSync PostgreSQL Integration Tests
+        working-directory: packages/super-sync-server
+        env:
+          DATABASE_URL: postgresql://supersync:superpassword@localhost:5432/supersync_db
+        run: npm run test:integration:postgres
+
+  # Starts packages/super-sync-server/self-host/compose.yaml from an empty
+  # environment with an image built from this checkout: health through Caddy,
+  # generated secrets reused across restart and down/up, lost-password guard.
+  selfhost-compose-smoke:
+    name: Self-host Compose Smoke Test
+    # PRs and manual runs only: when supersync-docker.yml calls this workflow as the
+    # `latest` gate (event: push), a cold image build would only slow the release.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          persist-credentials: false
+      - name: Build SuperSync image
+        run: docker build -f packages/super-sync-server/Dockerfile -t supersync:smoke --build-arg VCS_REF=smoke .
+      - name: Run self-host stack smoke test
+        env:
+          SUPERSYNC_IMAGE: supersync:smoke
+          # AWS's mirrors of the Docker Official Images: Docker Hub's anonymous
+          # pull limit on shared runner IPs (see the postgres service above).
+          POSTGRES_IMAGE: public.ecr.aws/docker/library/postgres:16-alpine
+          CADDY_IMAGE: public.ecr.aws/docker/library/caddy:2.11-alpine
+        run: packages/super-sync-server/self-host/smoke-test.sh

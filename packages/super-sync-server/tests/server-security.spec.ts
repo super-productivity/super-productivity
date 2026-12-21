@@ -1,22 +1,87 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Fastify, { FastifyInstance } from 'fastify';
 import helmet from '@fastify/helmet';
-import { sanitizeRequestUrlForLog } from '../src/server';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  escapeHtml,
+  getServerHelmetConfig,
+  sanitizeRequestUrlForLog,
+  SERVER_HELMET_CONFIG,
+  SERVER_TRUST_PROXY,
+} from '../src/server';
+import { parseTrustProxy } from '../src/config';
+
+const currentDir = dirname(fileURLToPath(import.meta.url));
+
+const extractCaddyBlock = (caddyfile: string, openingPattern: RegExp): string => {
+  const opening = openingPattern.exec(caddyfile);
+  if (!opening) {
+    throw new Error(`Missing Caddy block: ${openingPattern}`);
+  }
+
+  const openingBrace = caddyfile.indexOf('{', opening.index);
+  let depth = 0;
+  for (let index = openingBrace; index < caddyfile.length; index++) {
+    if (caddyfile[index] === '{') {
+      depth++;
+    } else if (caddyfile[index] === '}') {
+      depth--;
+      if (depth === 0) {
+        return caddyfile.slice(opening.index, index + 1);
+      }
+    }
+  }
+
+  throw new Error(`Unclosed Caddy block: ${openingPattern}`);
+};
+
+const getCaddyLogBlocks = (): { runtime: string; access: string } => {
+  const caddyfile = readFileSync(join(currentDir, '../Caddyfile'), 'utf8');
+  const activeCaddyfile = caddyfile.replace(/#.*$/gm, '');
+
+  return {
+    runtime: extractCaddyBlock(activeCaddyfile, /^ {4}log default\s*\{/m),
+    access: extractCaddyBlock(activeCaddyfile, /^ {4}log\s*\{/m),
+  };
+};
 
 describe('Server Security Configuration', () => {
-  describe('request URL log sanitization', () => {
-    it('should redact sensitive query params without removing non-sensitive context', () => {
+  describe('request log sanitization', () => {
+    it('should omit every query value from application error logs', () => {
       expect(
         sanitizeRequestUrlForLog(
           '/api/sync/ws?token=secret-jwt&clientId=B_AEh6&limit=10',
         ),
-      ).toBe('/api/sync/ws?token=redacted&clientId=B_AEh6&limit=10');
+      ).toBe('/api/sync/ws?redacted');
     });
 
-    it('should redact sensitive query params case-insensitively', () => {
-      expect(sanitizeRequestUrlForLog('/reset-password?resetPasswordToken=secret')).toBe(
-        '/reset-password?resetPasswordToken=redacted',
-      );
+    it('should omit encoded, mixed-case, and alternate secret names', () => {
+      expect(
+        sanitizeRequestUrlForLog(
+          '/api/login?access%5Ftoken=secret&ToKeN=other&ApiKey=third',
+        ),
+      ).toBe('/api/login?redacted');
+    });
+
+    it('should omit query strings from both access logs and proxy error logs', () => {
+      const logBlocks = getCaddyLogBlocks();
+
+      expect(logBlocks.runtime).toContain('request>uri regexp "[?].*$" "?REDACTED"');
+      expect(logBlocks.access).toContain('request>uri regexp "[?].*$" "?REDACTED"');
+      expect(logBlocks.runtime).toContain('wrap json');
+      expect(logBlocks.access).toContain('wrap console');
+    });
+
+    it('should prevent token-bearing page URLs from reaching proxy logs as referrers', () => {
+      const caddyfile = readFileSync(join(currentDir, '../Caddyfile'), 'utf8');
+      const activeCaddyfile = caddyfile.replace(/#.*$/gm, '');
+
+      expect(activeCaddyfile).toMatch(/Referrer-Policy\s+no-referrer/);
+      const logBlocks = getCaddyLogBlocks();
+      expect(logBlocks.runtime).toMatch(/request>headers>Referer\s+delete/);
+      expect(logBlocks.access).toMatch(/request>headers>Referer\s+delete/);
     });
   });
 
@@ -34,22 +99,7 @@ describe('Server Security Configuration', () => {
     });
 
     it('should include CSP headers in response', async () => {
-      // Register helmet with the same config as the server
-      await app.register(helmet, {
-        contentSecurityPolicy: {
-          directives: {
-            defaultSrc: ["'self'"],
-            scriptSrc: ["'self'"],
-            styleSrc: ["'self'", "'unsafe-inline'"],
-            imgSrc: ["'self'", 'data:'],
-            fontSrc: ["'self'"],
-            objectSrc: ["'none'"],
-            frameAncestors: ["'none'"],
-            formAction: ["'self'"],
-            baseUri: ["'self'"],
-          },
-        },
-      });
+      await app.register(helmet, SERVER_HELMET_CONFIG);
 
       app.get('/test', async () => ({ status: 'ok' }));
       await app.ready();
@@ -68,6 +118,29 @@ describe('Server Security Configuration', () => {
       expect(cspHeader).toContain("script-src 'self'");
       expect(cspHeader).toContain("object-src 'none'");
       expect(cspHeader).toContain("frame-ancestors 'none'");
+    });
+
+    const getCspFor = async (publicUrl: string): Promise<string> => {
+      await app.register(helmet, getServerHelmetConfig(publicUrl));
+      app.get('/test', async () => ({ status: 'ok' }));
+      await app.ready();
+      const response = await app.inject({ method: 'GET', url: '/test' });
+      return String(response.headers['content-security-policy']);
+    };
+
+    it('should keep upgrade-insecure-requests for an https public URL', async () => {
+      const csp = await getCspFor('https://sync.example.com');
+      expect(csp).toContain('upgrade-insecure-requests');
+      expect(csp).toContain("default-src 'self'");
+    });
+
+    // #10023: upgrading same-origin assets to https breaks plain-HTTP LAN deployments
+    it('should drop upgrade-insecure-requests for an http public URL', async () => {
+      const csp = await getCspFor('http://192.168.1.210:1999');
+      expect(csp).not.toContain('upgrade-insecure-requests');
+      expect(csp).toContain("default-src 'self'");
+      expect(csp).toContain("script-src 'self'");
+      expect(csp).toContain("frame-ancestors 'none'");
     });
 
     it('should include X-Frame-Options header', async () => {
@@ -96,19 +169,22 @@ describe('Server Security Configuration', () => {
 
       expect(response.headers['x-content-type-options']).toBe('nosniff');
     });
+
+    it('should prevent token-bearing page URLs from being sent as referrers', async () => {
+      await app.register(helmet, SERVER_HELMET_CONFIG);
+      app.get('/test', async () => ({ status: 'ok' }));
+      await app.ready();
+
+      const response = await app.inject({
+        method: 'GET',
+        url: '/test',
+      });
+
+      expect(response.headers['referrer-policy']).toBe('no-referrer');
+    });
   });
 
   describe('HTML Escape Function', () => {
-    // Test the escapeHtml function that prevents XSS in templates
-    const escapeHtml = (unsafe: string): string => {
-      return unsafe
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-    };
-
     it('should escape < and > characters', () => {
       const input = '<script>alert("xss")</script>';
       const escaped = escapeHtml(input);
@@ -163,9 +239,75 @@ describe('Server Security Configuration', () => {
       expect(escaped).not.toContain('"');
     });
   });
+
+  // Pins the trustProxy contract: req.ip is the @fastify/rate-limit key, so if a
+  // dependency bump silently changes which peers are trusted, every client either
+  // collapses into one rate-limit bucket or gains the ability to spoof its IP.
+  // fastify 5.12.1 disabled the previous `trustProxy: 1` this way (GHSA-3m5p-2c4r-xxw2).
+  describe('trusted proxy configuration', () => {
+    let app: FastifyInstance;
+
+    beforeEach(async () => {
+      app = Fastify({ trustProxy: SERVER_TRUST_PROXY });
+      app.get('/test', async (req) => ({ ip: req.ip }));
+      await app.ready();
+    });
+
+    afterEach(async () => {
+      if (app) {
+        await app.close();
+      }
+    });
+
+    const getIpForPeer = async (remoteAddress: string): Promise<string> => {
+      const response = await app.inject({
+        method: 'GET',
+        url: '/test',
+        remoteAddress,
+        headers: { 'x-forwarded-for': '203.0.113.9' },
+      });
+      return (JSON.parse(response.body) as { ip: string }).ip;
+    };
+
+    // Every place the reverse proxy can sit: loopback for host networking or a
+    // same-pod sidecar, 172.16/12 for the docker bridge, 10/8 for a k8s pod
+    // network, 192.168/16 for a bare-metal LAN.
+    it.each(['127.0.0.1', '::1', '172.17.0.1', '10.42.0.7', '192.168.1.10'])(
+      'should resolve the forwarded client IP for proxy at %s',
+      async (remoteAddress) => {
+        expect(await getIpForPeer(remoteAddress)).toBe('203.0.113.9');
+      },
+    );
+
+    it('should ignore X-Forwarded-For from a peer outside the trusted ranges', async () => {
+      // A client reaching the origin directly must not be able to spoof its IP.
+      expect(await getIpForPeer('203.0.113.7')).toBe('203.0.113.7');
+    });
+
+    it('should not use the hop-count form disabled by GHSA-3m5p-2c4r-xxw2', () => {
+      expect(typeof SERVER_TRUST_PROXY).not.toBe('number');
+    });
+
+    // The default deliberately leaves CGNAT (100.64.0.0/10) out, so a Tailscale
+    // sidecar's headers are ignored unless the operator opts in via TRUST_PROXY.
+    it('should ignore X-Forwarded-For from a CGNAT peer by default', async () => {
+      expect(await getIpForPeer('100.64.0.1')).toBe('100.64.0.1');
+    });
+
+    it('should resolve the forwarded client IP for a CGNAT peer once TRUST_PROXY names its range', async () => {
+      await app.close();
+      app = Fastify({
+        trustProxy: parseTrustProxy('loopback,uniquelocal,100.64.0.0/10'),
+      });
+      app.get('/test', async (req) => ({ ip: req.ip }));
+      await app.ready();
+
+      expect(await getIpForPeer('100.64.0.1')).toBe('203.0.113.9');
+    });
+  });
 });
 
-describe('Password Reset Page', () => {
+describe('Token Page Escaping', () => {
   let app: FastifyInstance;
 
   beforeEach(async () => {
@@ -176,46 +318,6 @@ describe('Password Reset Page', () => {
     if (app) {
       await app.close();
     }
-  });
-
-  it('should render password reset form with token', async () => {
-    const { pageRoutes } = await import('../src/pages');
-
-    app = Fastify();
-    await app.register(pageRoutes, { prefix: '/' });
-    await app.ready();
-
-    const response = await app.inject({
-      method: 'GET',
-      url: '/reset-password?token=test-token-123',
-    });
-
-    expect(response.statusCode).toBe(200);
-    expect(response.headers['content-type']).toContain('text/html');
-
-    const html = response.body;
-    expect(html).toContain('<title>Reset Password</title>');
-    expect(html).toContain('<form id="resetForm">');
-    expect(html).toContain('type="password"');
-    expect(html).toContain('Minimum 12 characters');
-    // Token should be escaped in the JavaScript
-    expect(html).toContain('test-token-123');
-  });
-
-  it('should return 400 when token is missing', async () => {
-    const { pageRoutes } = await import('../src/pages');
-
-    app = Fastify();
-    await app.register(pageRoutes, { prefix: '/' });
-    await app.ready();
-
-    const response = await app.inject({
-      method: 'GET',
-      url: '/reset-password',
-    });
-
-    expect(response.statusCode).toBe(400);
-    expect(response.body).toBe('Token is required');
   });
 
   it('should escape malicious token in data attribute', async () => {
@@ -229,7 +331,7 @@ describe('Password Reset Page', () => {
     const maliciousToken = '"><script>alert(1)</script>';
     const response = await app.inject({
       method: 'GET',
-      url: `/reset-password?token=${encodeURIComponent(maliciousToken)}`,
+      url: `/recover-passkey?token=${encodeURIComponent(maliciousToken)}`,
     });
 
     expect(response.statusCode).toBe(200);
@@ -253,7 +355,7 @@ describe('Password Reset Page', () => {
     const maliciousToken = '</script><script>alert("xss")</script>';
     const response = await app.inject({
       method: 'GET',
-      url: `/reset-password?token=${encodeURIComponent(maliciousToken)}`,
+      url: `/recover-passkey?token=${encodeURIComponent(maliciousToken)}`,
     });
 
     expect(response.statusCode).toBe(200);
@@ -278,14 +380,20 @@ describe('Email Verification Page', () => {
     }
   });
 
-  it('should await verifyEmail before sending response', async () => {
-    // Mock the verifyEmail function to track if it was awaited
-    let verifyEmailCompleted = false;
+  it('should render a confirmation page without verifying on GET (#9032)', async () => {
+    let verifyEmailCalled = false;
+    let previewCalled = false;
     vi.doMock('../src/auth', () => ({
+      getVerificationPreview: vi.fn().mockImplementation(async () => {
+        previewCalled = true;
+        return {
+          kind: 'passkey',
+          email: 'me@example.com',
+          matchCode: 'AB2-DEF',
+        };
+      }),
       verifyEmail: vi.fn().mockImplementation(async () => {
-        // Simulate async work
-        await new Promise((resolve) => setTimeout(resolve, 10));
-        verifyEmailCompleted = true;
+        verifyEmailCalled = true;
         return true;
       }),
     }));
@@ -301,14 +409,19 @@ describe('Email Verification Page', () => {
       url: '/verify-email?token=valid-token',
     });
 
-    // The response should only be sent after verifyEmail completes
+    // GET must not consume the token; the explicit POST confirm does.
     expect(response.statusCode).toBe(200);
-    expect(verifyEmailCompleted).toBe(true);
-    expect(response.body).toContain('Email Verified');
+    expect(previewCalled).toBe(true);
+    expect(verifyEmailCalled).toBe(false);
+    expect(response.body).toContain('Verify your SuperSync account');
+    expect(response.body).toContain('AB2-DEF');
+    expect(response.body).toContain('Only confirm if this code matches');
+    expect(response.body).not.toContain('Email Verified!');
   });
 
   it('should handle verification errors properly', async () => {
     vi.doMock('../src/auth', () => ({
+      getVerificationPreview: vi.fn().mockResolvedValue(null),
       verifyEmail: vi.fn().mockRejectedValue(new Error('Invalid verification token')),
     }));
 

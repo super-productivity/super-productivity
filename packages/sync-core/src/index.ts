@@ -2,6 +2,7 @@
 export {
   OpType,
   isMultiEntityPayload,
+  isLwwUpdatePayload,
   extractActionPayload,
   extractEntityFromPayload,
   extractUpdateChanges,
@@ -14,6 +15,8 @@ export type {
   ConflictResult,
   EntityChange,
   MultiEntityPayload,
+  LwwUpdateMode,
+  LwwUpdatePayload,
 } from './operation.types';
 
 // Vector-clock algorithms — single source of truth for client/server parity.
@@ -23,7 +26,7 @@ export {
   limitVectorClockSize,
   MAX_VECTOR_CLOCK_SIZE,
 } from './vector-clock';
-export type { VectorClockComparison } from './vector-clock';
+export { VectorClockComparison } from './vector-clock';
 
 // Full-state import clean-slate vector-clock decisions.
 export { classifyOpAgainstSyncImport } from './sync-import-filter';
@@ -31,6 +34,7 @@ export { classifyOpAgainstSyncImport } from './sync-import-filter';
 // Host-configured sync file prefix helpers.
 export { createSyncFilePrefixHelpers } from './sync-file-prefix';
 export type {
+  SyncFileHeadShape,
   SyncFilePrefixInvalidPrefixDetails,
   SyncFilePrefixParams,
   SyncFilePrefixParamsOutput,
@@ -51,26 +55,41 @@ export {
   decrypt,
   encryptBatch,
   decryptBatch,
+  decryptBatchSettled,
   deriveKeyFromPassword,
   clearSessionKeyCache,
+  DecryptFailedError,
   getSessionKeyCacheStats,
   getArgon2Params,
   isCryptoSubtleAvailable,
   setArgon2ParamsForTesting,
   setLegacyKdfWarningHandler,
 } from './encryption';
-export type { DerivedKey } from './encryption';
+export type { DerivedKey, DecryptSettledItem } from './encryption';
+
+// Agent task capture: open captures the SuperSync server sealed to the
+// user's key. Wire format in encryption/capture-open.ts.
+export {
+  captureKeyFingerprint,
+  CaptureOpenError,
+  generateCaptureKeyPair,
+  openCapture,
+} from './encryption/capture-open';
+export type { CaptureKeyPair, CaptureOpenErrorCode } from './encryption/capture-open';
+
+// Structural ciphertext-transport classifier — used by the SuperSync server's
+// encrypted-only ingress gate (E2EE_REQUIRED). Shape check only, never proof.
+export {
+  isEncryptedPayloadTransportShape,
+  MIN_ENCRYPTED_PAYLOAD_TRANSPORT_BYTES,
+} from './encryption/transport-shape';
 
 // Generic error helpers.
 export { extractErrorMessage } from './error.util';
 export { WebCryptoNotAvailableError } from './web-crypto-error';
 
 // Full-state operation classification helper. Hosts supply their own op strings.
-export {
-  FULL_STATE_OP_TYPES,
-  createFullStateOpTypeHelpers,
-  isFullStateOpType,
-} from './full-state-op-types';
+export { createFullStateOpTypeHelpers } from './full-state-op-types';
 export type { FullStateOpTypeHelpers } from './full-state-op-types';
 
 // LWW (Last-Writer-Wins) update action-type helpers — factory parameterized by
@@ -79,7 +98,11 @@ export { createLwwUpdateActionTypeHelpers } from './lww-update-action-types';
 export type { LwwUpdateActionTypeHelpers } from './lww-update-action-types';
 
 // Apply-operation result and option types.
-export type { ApplyOperationsResult, ApplyOperationsOptions } from './apply.types';
+export type {
+  ApplyOperationsResult,
+  ApplyOperationsOptions,
+  OperationApplyFailure,
+} from './apply.types';
 
 // Generic operation replay coordinator.
 export { replayOperationBatch } from './replay-coordinator';
@@ -109,14 +132,11 @@ export {
 export type {
   ActionDispatchPort,
   ArchiveSideEffectPort,
-  ConflictUiDialogRequest,
-  ConflictUiPort,
   DeferredLocalActionsPort,
   OperationApplyPort,
+  ReducerCommitAwareOperationApplyPort,
   RemoteApplyWindowPort,
   SyncActionLike,
-  SyncConfigPort,
-  SyncConfigSnapshot,
 } from './ports';
 
 // Conflict-resolution helpers.
@@ -126,12 +146,11 @@ export {
   isIdenticalConflict,
   partitionLwwResolutions,
   planLwwConflictResolutions,
-  suggestConflictResolution,
 } from './conflict-resolution';
 export type {
-  ConflictResolutionSuggestion,
   EntityConflictLike,
   LwwConflictResolutionPlan,
+  LwwConflictResolutionReason,
   LwwResolvedConflict,
 } from './conflict-resolution';
 
@@ -162,7 +181,4 @@ export { NOOP_SYNC_LOGGER, toSyncLogError } from './sync-logger';
 export type { SyncLogError, SyncLogMeta, SyncLogger } from './sync-logger';
 
 // Entity key encoding helpers.
-export { toEntityKey, parseEntityKey } from './entity-key.util';
-
-// Sync state corruption error.
-export { SyncStateCorruptedError } from './sync-state-corrupted.error';
+export { toEntityKey } from './entity-key.util';

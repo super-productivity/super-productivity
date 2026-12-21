@@ -1,11 +1,6 @@
 name: Manual Build Windows Release & Mac
 on:
   workflow_dispatch:
-    inputs:
-      branch:
-        description: 'Define branch name'
-        required: true
-        default: 'master'
 
 permissions:
   contents: write
@@ -18,38 +13,27 @@ jobs:
       UNSPLASH_CLIENT_ID: ${{ secrets.UNSPLASH_CLIENT_ID }}
 
     steps:
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
-        with:
-          node-version: 22
-      # required because setting via env.TZ does not work on windows
       - name: Check out Git repository
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           persist-credentials: false
-      # work around for npm installs from git+https://github.com/johannesjo/J2M.git
-      - name: Reconfigure git to use HTTP authentication
-        run: >
-          git config --global url."https://github.com/".insteadOf
-          ssh://git@github.com/
-      - name: Get npm cache directory
-        id: npm-cache-dir
-        shell: bash
-        run: |
-          echo "dir=$(npm config get cache)" >> $GITHUB_OUTPUT
-      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
-        id: npm-cache # use this to check for `cache-hit` ==> if: steps.npm-cache.outputs.cache-hit != 'true'
-        with:
-          path: ${{ steps.npm-cache-dir.outputs.dir }}
-          key: ${{ runner.os }}-node22-${{ hashFiles('**/package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-node22-
 
-      - name: Workaround for nx issue
-        run: npm install @nx/nx-win32-x64-msvc
+      - name: Setup Electron build environment
+        uses: ./.github/actions/setup-electron-build
 
+      # @nx/nx-win32-x64-msvc isn't in package.json (npm's optional-dep bug
+      # skips it), so install it explicitly, and retry to ride out transient
+      # npm registry flakiness. (Since Electron 42 `npm i` no longer downloads
+      # the Electron binary; electron-builder fetches its own copy when
+      # packaging.)
       - name: Install npm Packages
-        #  if: steps.npm-cache.outputs.cache-hit != 'true'
-        run: npm i
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          retry_wait_seconds: 15
+          shell: bash
+          command: npm install @nx/nx-win32-x64-msvc && npm i
 
       - name: Build Frontend & Electron TS
         run: npm run buildAllElectron:noTests:prod
@@ -62,54 +46,44 @@ jobs:
           release: false
 
       - name: 'Upload Artifact'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: WinBuildStuff
           path: .tmp/app-builds/*.exe
 
   mac-bin:
-    runs-on: macos-latest
+    runs-on: macos-15
     env:
       UNSPLASH_KEY: ${{ secrets.UNSPLASH_KEY }}
       UNSPLASH_CLIENT_ID: ${{ secrets.UNSPLASH_CLIENT_ID }}
 
     steps:
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
-          node-version: 22
+          persist-credentials: false
+
       - name: Echo is Release
         run: echo "IS_RELEASE $IS_RELEASE, ${{ startsWith(github.ref, 'refs/tags/v') }}"
         env:
           IS_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') }}
 
-      - name: Check out Git repository
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
-        with:
-          persist-credentials: false
-      # work around for npm installs from git+https://github.com/johannesjo/J2M.git
-      - name: Reconfigure git to use HTTP authentication
-        run: >
-          git config --global url."https://github.com/".insteadOf
-          ssh://git@github.com/
+      - name: Setup Electron build environment
+        uses: ./.github/actions/setup-electron-build
 
-      - name: Get npm cache directory
-        id: npm-cache-dir
-        run: |
-          echo "dir=$(npm config get cache)" >> $GITHUB_OUTPUT
-      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
-        id: npm-cache # use this to check for `cache-hit` ==> if: steps.npm-cache.outputs.cache-hit != 'true'
-        with:
-          path: ${{ steps.npm-cache-dir.outputs.dir }}
-          key: ${{ runner.os }}-node22-${{ hashFiles('**/package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-node22-
-
-      - name: Workaround for nx issue and dmg licence issue
-        run: npm install @nx/nx-darwin-arm64 dmg-license
-
+      # @nx/nx-darwin-arm64 + dmg-license aren't in package.json (npm's
+      # optional-dep bug skips them), so install them explicitly, and retry to
+      # ride out transient npm registry flakiness. (Since Electron 42 `npm i`
+      # no longer downloads the Electron binary; electron-builder fetches its
+      # own copy when packaging.)
       - name: Install npm Packages
-        #  if: steps.npm-cache.outputs.cache-hit != 'true'
-        run: npm i
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          retry_wait_seconds: 15
+          shell: bash
+          command: npm install @nx/nx-darwin-arm64 dmg-license && npm i
 
       - run: 'echo "$PROVISION_PROFILE" | base64 --decode > embedded.provisionprofile'
         shell: bash
@@ -127,8 +101,11 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Test Unit
-        run: npm run test
+      # Unit tests are the platform-independent Angular/Karma suite; they already
+      # gate every PR on Linux (ci.yml → unit-tests) and run in headless Chrome,
+      # whose JS behavior is identical across OSes. Re-running them on the slow,
+      # expensive macOS runner adds no coverage and only surfaces timing-sensitive
+      # flakes. This Mac job's value is the signed DMG build, not the unit suite.
 
       #      - uses: browser-actions/setup-chrome@v1
       #        id: setup-chrome
@@ -162,7 +139,7 @@ jobs:
       #  if: always()
       # run: ls -la && cat notarization-error.log
       - name: 'Upload Artifact'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dmg
           path: .tmp/app-builds/*.dmg

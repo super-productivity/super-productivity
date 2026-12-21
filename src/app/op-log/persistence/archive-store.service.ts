@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import { IDBPDatabase, openDB } from 'idb';
 import { ArchiveModel } from '../../features/time-tracking/time-tracking.model';
 import {
@@ -9,9 +9,11 @@ import {
   ArchiveStoreEntry,
 } from './db-keys.const';
 import { runDbUpgrade } from './db-upgrade';
+import { OpLogDbAdapter } from './op-log-db-adapter';
+import { OP_LOG_DB_ADAPTER_FACTORY } from './op-log-db-adapter.token';
 import {
-  ARCHIVE_STORE_NOT_INITIALIZED,
   isConnectionClosingError,
+  isIdbVersionError,
   isLockRelatedIdbOpenError,
 } from './op-log-errors.const';
 import { Log } from '../../core/log';
@@ -53,6 +55,11 @@ interface ArchiveDBSchema {
 export class ArchiveStoreService {
   private _db?: IDBPDatabase<ArchiveDBSchema>;
   private _initPromise?: Promise<void>;
+  // Archive reads/writes route through this adapter, which operates on this
+  // service's own SUP_OPS connection (adopted in _init, released on
+  // close/versionchange and on the iOS connection-closing retry path). It comes
+  // from DI and is always IndexedDB (the SQLite backend is parked).
+  private readonly _adapter: OpLogDbAdapter = inject(OP_LOG_DB_ADAPTER_FACTORY)();
 
   private async _ensureInit(): Promise<void> {
     if (!this._db) {
@@ -82,8 +89,19 @@ export class ArchiveStoreService {
       );
       this._db = undefined;
       this._initPromise = undefined;
+      this._adapter.adoptConnection(undefined);
+    });
+    // A newer tab is upgrading SUP_OPS (a future schema bump). Close now so this
+    // connection does not block the upgrade; the next access reopens
+    // transparently via _ensureInit().
+    db.addEventListener('versionchange', () => {
+      db.close();
+      this._db = undefined;
+      this._initPromise = undefined;
+      this._adapter.adoptConnection(undefined);
     });
     this._db = db;
+    this._adapter.adoptConnection(db);
   }
 
   /**
@@ -106,6 +124,11 @@ export class ArchiveStoreService {
         });
       } catch (e) {
         lastError = e;
+
+        // Downgrade barrier: retrying can't change the on-disk version (#9187).
+        if (isIdbVersionError(e)) {
+          break;
+        }
 
         // Non-lock errors fall back to a short retry budget so we don't block
         // the op-log subsystem for 31s before surfacing the error to the user.
@@ -137,15 +160,9 @@ export class ArchiveStoreService {
     // cause needed for diagnostics (e.g. distinguishing Chromium LevelDB locks
     // from WebKit's iOS "Connection to Indexed Database server lost", #7415).
     const err = new IndexedDBOpenError(lastError);
-    Log.err('[ArchiveStore] IndexedDB open failed after all retries.', err);
+    // See OperationLogStoreService: the barrier path stops retrying (#9187).
+    Log.err('[ArchiveStore] IndexedDB open failed.', err);
     throw err;
-  }
-
-  private get db(): IDBPDatabase<ArchiveDBSchema> {
-    if (!this._db) {
-      throw new Error(ARCHIVE_STORE_NOT_INITIALIZED);
-    }
-    return this._db;
   }
 
   /**
@@ -163,6 +180,7 @@ export class ArchiveStoreService {
         Log.warn('[ArchiveStore] Connection closing error detected, re-opening...', e);
         this._db = undefined;
         this._initPromise = undefined;
+        this._adapter.adoptConnection(undefined);
         return await fn();
       }
       throw e;
@@ -174,81 +192,70 @@ export class ArchiveStoreService {
   // ============================================================
 
   /**
-   * Loads archiveYoung data from IndexedDB.
-   * @returns The archive data, or undefined if not found.
+   * Shared store name type for archive_young and archive_old.
+   * Used by the private helpers below to parameterize the store.
    */
+  private _loadFromStore(
+    storeName: typeof STORE_NAMES.ARCHIVE_YOUNG | typeof STORE_NAMES.ARCHIVE_OLD,
+  ): Promise<ArchiveModel | undefined> {
+    return this._withRetryOnClose(async () => {
+      await this._ensureInit();
+      const entry = await this._adapter.get<ArchiveStoreEntry>(storeName, SINGLETON_KEY);
+      return entry?.data;
+    });
+  }
+
+  private _saveToStore(
+    storeName: typeof STORE_NAMES.ARCHIVE_YOUNG | typeof STORE_NAMES.ARCHIVE_OLD,
+    data: ArchiveModel,
+  ): Promise<void> {
+    return this._withRetryOnClose(async () => {
+      await this._ensureInit();
+      await this._adapter.put(storeName, {
+        id: SINGLETON_KEY,
+        data,
+        lastModified: Date.now(),
+      });
+    });
+  }
+
+  private _hasEntry(
+    storeName: typeof STORE_NAMES.ARCHIVE_YOUNG | typeof STORE_NAMES.ARCHIVE_OLD,
+  ): Promise<boolean> {
+    return this._withRetryOnClose(async () => {
+      await this._ensureInit();
+      // Count rather than get: a get would deserialize the whole archive (every
+      // archived task) just to learn that it exists, on every startup.
+      const count = await this._adapter.count(storeName, {
+        lower: SINGLETON_KEY,
+        upper: SINGLETON_KEY,
+      });
+      return count > 0;
+    });
+  }
+
   async loadArchiveYoung(): Promise<ArchiveModel | undefined> {
-    return this._withRetryOnClose(async () => {
-      await this._ensureInit();
-      const entry = await this.db.get(STORE_NAMES.ARCHIVE_YOUNG, SINGLETON_KEY);
-      return entry?.data;
-    });
+    return this._loadFromStore(STORE_NAMES.ARCHIVE_YOUNG);
   }
 
-  /**
-   * Saves archiveYoung data to IndexedDB.
-   * @param data The archive data to save.
-   */
   async saveArchiveYoung(data: ArchiveModel): Promise<void> {
-    return this._withRetryOnClose(async () => {
-      await this._ensureInit();
-      await this.db.put(STORE_NAMES.ARCHIVE_YOUNG, {
-        id: SINGLETON_KEY,
-        data,
-        lastModified: Date.now(),
-      });
-    });
+    return this._saveToStore(STORE_NAMES.ARCHIVE_YOUNG, data);
   }
 
-  /**
-   * Loads archiveOld data from IndexedDB.
-   * @returns The archive data, or undefined if not found.
-   */
   async loadArchiveOld(): Promise<ArchiveModel | undefined> {
-    return this._withRetryOnClose(async () => {
-      await this._ensureInit();
-      const entry = await this.db.get(STORE_NAMES.ARCHIVE_OLD, SINGLETON_KEY);
-      return entry?.data;
-    });
+    return this._loadFromStore(STORE_NAMES.ARCHIVE_OLD);
   }
 
-  /**
-   * Saves archiveOld data to IndexedDB.
-   * @param data The archive data to save.
-   */
   async saveArchiveOld(data: ArchiveModel): Promise<void> {
-    return this._withRetryOnClose(async () => {
-      await this._ensureInit();
-      await this.db.put(STORE_NAMES.ARCHIVE_OLD, {
-        id: SINGLETON_KEY,
-        data,
-        lastModified: Date.now(),
-      });
-    });
+    return this._saveToStore(STORE_NAMES.ARCHIVE_OLD, data);
   }
 
-  /**
-   * Checks if archiveYoung exists in the database.
-   * Used to determine if migration from legacy 'pf' database is needed.
-   */
   async hasArchiveYoung(): Promise<boolean> {
-    return this._withRetryOnClose(async () => {
-      await this._ensureInit();
-      const entry = await this.db.get(STORE_NAMES.ARCHIVE_YOUNG, SINGLETON_KEY);
-      return !!entry;
-    });
+    return this._hasEntry(STORE_NAMES.ARCHIVE_YOUNG);
   }
 
-  /**
-   * Checks if archiveOld exists in the database.
-   * Used to determine if migration from legacy 'pf' database is needed.
-   */
   async hasArchiveOld(): Promise<boolean> {
-    return this._withRetryOnClose(async () => {
-      await this._ensureInit();
-      const entry = await this.db.get(STORE_NAMES.ARCHIVE_OLD, SINGLETON_KEY);
-      return !!entry;
-    });
+    return this._hasEntry(STORE_NAMES.ARCHIVE_OLD);
   }
 
   /**
@@ -266,22 +273,23 @@ export class ArchiveStoreService {
   ): Promise<void> {
     return this._withRetryOnClose(async () => {
       await this._ensureInit();
-      const tx = this.db.transaction(
+      const now = Date.now();
+      await this._adapter.transaction(
         [STORE_NAMES.ARCHIVE_YOUNG, STORE_NAMES.ARCHIVE_OLD],
         'readwrite',
+        async (tx) => {
+          await tx.put(STORE_NAMES.ARCHIVE_YOUNG, {
+            id: SINGLETON_KEY,
+            data: archiveYoung,
+            lastModified: now,
+          });
+          await tx.put(STORE_NAMES.ARCHIVE_OLD, {
+            id: SINGLETON_KEY,
+            data: archiveOld,
+            lastModified: now,
+          });
+        },
       );
-      const now = Date.now();
-      await tx.objectStore(STORE_NAMES.ARCHIVE_YOUNG).put({
-        id: SINGLETON_KEY,
-        data: archiveYoung,
-        lastModified: now,
-      });
-      await tx.objectStore(STORE_NAMES.ARCHIVE_OLD).put({
-        id: SINGLETON_KEY,
-        data: archiveOld,
-        lastModified: now,
-      });
-      await tx.done;
     });
   }
 
@@ -292,13 +300,14 @@ export class ArchiveStoreService {
   async _clearAllDataForTesting(): Promise<void> {
     return this._withRetryOnClose(async () => {
       await this._ensureInit();
-      const tx = this.db.transaction(
+      await this._adapter.transaction(
         [STORE_NAMES.ARCHIVE_YOUNG, STORE_NAMES.ARCHIVE_OLD],
         'readwrite',
+        async (tx) => {
+          await tx.clear(STORE_NAMES.ARCHIVE_YOUNG);
+          await tx.clear(STORE_NAMES.ARCHIVE_OLD);
+        },
       );
-      await tx.objectStore(STORE_NAMES.ARCHIVE_YOUNG).clear();
-      await tx.objectStore(STORE_NAMES.ARCHIVE_OLD).clear();
-      await tx.done;
     });
   }
 }

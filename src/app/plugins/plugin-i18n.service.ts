@@ -1,10 +1,8 @@
 import { effect, inject, Injectable, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
 import { PluginLog } from '../core/log';
-import { GlobalConfigService } from '../features/config/global-config.service';
 import { DEFAULT_LANGUAGE } from '../core/locale.constants';
 import { environment } from '../../environments/environment';
+import { LanguageService } from '../core/language/language.service';
 
 interface PluginTranslations {
   [language: string]: Record<string, unknown>;
@@ -18,8 +16,7 @@ interface PluginTranslations {
   providedIn: 'root',
 })
 export class PluginI18nService {
-  private readonly _http = inject(HttpClient);
-  private readonly _globalConfigService = inject(GlobalConfigService);
+  private readonly _languageService = inject(LanguageService);
 
   // Map of pluginId -> translations by language
   private readonly _translations = new Map<string, PluginTranslations>();
@@ -29,51 +26,14 @@ export class PluginI18nService {
   readonly currentLanguage = this._currentLanguage.asReadonly();
 
   constructor() {
-    // Reactively sync with global config language
+    // Follow the language applied to the UI, including fresh-install autoswitching.
     effect(() => {
-      const lng = this._globalConfigService.localization()?.lng;
+      const lng = this._languageService.currentLanguage();
       if (lng && lng !== this._currentLanguage()) {
         this._currentLanguage.set(lng);
         PluginLog.log(`[PluginI18n] Language initialized/updated to: ${lng}`);
       }
     });
-  }
-
-  /**
-   * Load translation files for a plugin from a file path
-   */
-  async loadPluginTranslationsFromPath(
-    pluginId: string,
-    pluginPath: string,
-    languages: string[],
-  ): Promise<void> {
-    const translations: PluginTranslations = {};
-
-    for (const lang of languages) {
-      const translationPath = `${pluginPath}/i18n/${lang}.json`;
-
-      try {
-        const content = await firstValueFrom(
-          this._http.get<Record<string, unknown>>(translationPath),
-        );
-        translations[lang] = content;
-        PluginLog.log(`[PluginI18n] Loaded ${lang} translations for ${pluginId}`);
-      } catch (error) {
-        PluginLog.err(
-          `[PluginI18n] Failed to load ${lang} translations for ${pluginId}:`,
-          error,
-        );
-      }
-    }
-
-    // Warn if English translations missing
-    if (!translations['en'] && languages.includes('en')) {
-      PluginLog.err(
-        `[PluginI18n] Missing English (en) translations for ${pluginId} - translations will fall back to keys`,
-      );
-    }
-
-    this._translations.set(pluginId, translations);
   }
 
   /**

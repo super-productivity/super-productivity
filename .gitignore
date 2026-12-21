@@ -1,9 +1,14 @@
 # See http://help.github.com/ignore-files/ for more about ignoring files.
 
 # environment files
+# Anything named .env* holds real secrets (JWT_SECRET, POSTGRES_PASSWORD,
+# SMTP_PASS) — the only exception is the checked-in example. The previous
+# rules listed .local variants one by one, which let hand-made backups such as
+# .env.bak.<timestamp> sit untracked in a production checkout, one `git add -A`
+# away from being committed.
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # auto-generated environment constants
 src/app/config/env.generated.ts
@@ -16,6 +21,7 @@ src/app/config/env.generated.ts
 /logs
 packages/plugin-api/dist/**
 docs/ai/tmp
+/output
 
 # dependencies
 /node_modules
@@ -31,11 +37,7 @@ android/.idea
 *.sublime-workspace
 
 # IDE - VSCode
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
+.vscode/
 *.code-workspace
 
 ### VisualStudioCode Patch ###
@@ -45,7 +47,7 @@ android/.idea
 # misc
 \\backups
 /backups
-/.angular/cache
+/.angular
 /.sass-cache
 /connect.lock
 /coverage
@@ -90,14 +92,15 @@ electron/wayland-idle-helper/target/
 tools/mac-profiles
 all-certs.p12
 mac-cert.tar
-build/electron-builder.appx.yaml
 electron-builder.win-store.yaml
 
 # ignore changes
 ./src/environments/versions.ts
 /src/environments/environment.js
 /src/environments/environment.js.map
-/.claude/
+/.claude/*
+# Shared with all contributors and worktrees
+!/.claude/commands/
 .aider*
 
 
@@ -122,3 +125,6 @@ data/
 /.secrets.example
 
 .worktrees/
+
+# Generated App Store Connect "What's New" notes (see tools/prepare-appstore-release-notes.js)
+/fastlane/appstore_metadata

@@ -9,7 +9,9 @@
   opacity: 0.2;
   margin-bottom: 6px;
   display: block;
-  container-type: inline-size;
+  // Size, not inline-size: the hint below the input needs height, too. The
+  // grid placement sets both dimensions, so neither depends on the content.
+  container-type: size;
 
   color: var(--text-color);
   background: var(--bg-lightest);
@@ -74,6 +76,7 @@
     padding: 0 var(--s);
     display: flex;
     flex-direction: column;
+    justify-content: center;
     overflow: hidden;
 
     @include mq(xs, max) {
@@ -88,65 +91,15 @@
     }
 
     select-task-minimal {
-      flex: 1;
-      min-height: 0;
-      //flex: 1 0 auto;
-    }
-
-    .task-type-indicator {
-      display: flex;
-      align-items: center;
-      gap: var(--s-half);
-      font-size: 10px;
-      padding: var(--s-quarter) 6px;
-      border-radius: 12px;
-      font-weight: 500;
-
-      @include mq(xs, max) {
-        font-size: 9px;
-        padding: 1px var(--s-half);
-      }
-
-      &.create {
-        background-color: rgba(var(--c-accent-rgb), 0.15);
-        color: var(--c-accent);
-      }
-
-      &.select {
-        background-color: rgba(var(--c-primary-rgb), 0.15);
-        color: var(--c-primary);
-      }
-
-      mat-icon {
-        font-size: 12px;
-        width: 12px;
-        height: 12px;
-
-        @include mq(xs, max) {
-          font-size: 10px;
-          width: 10px;
-          height: 10px;
-        }
-      }
-
-      span {
-        @include truncateText();
-        max-width: 120px;
-
-        @include mq(xs, max) {
-          max-width: 80px;
-        }
-      }
+      flex: 0 0 auto;
     }
 
     .mode-hint {
       font-size: 12px;
-      color: var(--text-tertiary);
+      color: var(--text-color-muted);
       text-align: center;
       line-height: 1;
       opacity: 0.8;
-      margin-top: auto;
-      border-top: 1px dashed var(--extra-border-color);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -155,8 +108,9 @@
         font-size: 11px;
       }
 
-      // Hide hint text when width is very small (< 150px)
-      @container (max-width: 135px) {
+      // Hide hint text when width is very small (< 150px), or when the slot is
+      // too short to show it below the input without covering it.
+      @container (max-width: 135px) or (max-height: 40px) {
         display: none;
       }
     }

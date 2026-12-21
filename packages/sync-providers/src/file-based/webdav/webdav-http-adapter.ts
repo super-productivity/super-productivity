@@ -5,12 +5,14 @@ import type { NativeHttpExecutor } from '../../http/native-http-retry';
 import {
   AuthFailSPError,
   HttpNotOkAPIError,
+  NetworkUnavailableSPError,
   PotentialCorsError,
   RemoteFileNotFoundAPIError,
   TooManyRequestsAPIError,
+  WebDavNativeRequestError,
 } from '../../errors';
 import { errorMeta } from '../../log/error-meta';
-import { WebDavHttpStatus } from './webdav.const';
+import { WebDavHttpHeader, WebDavHttpStatus } from './webdav.const';
 
 export interface WebDavHttpRequest {
   url: string;
@@ -41,6 +43,56 @@ export interface WebDavHttpAdapterDeps {
 
 export class WebDavHttpAdapter {
   private static readonly L = 'WebDavHttpAdapter';
+  /**
+   * Marks a desktop WebDAV upload so `electron/main-window.ts` can put
+   * `Connection: close` on it — renderer `fetch` refuses to set that header
+   * itself (#9985). The main process matches this exact name as a literal (the
+   * two build targets cannot import each other), and the Electron test
+   * `webdav-connection.test.cjs` reads this constant so the two cannot drift.
+   *
+   * HTTP/1.1 only: RFC 9113 forbids connection-specific headers over HTTP/2, so
+   * the marker is inert there and `WebdavApi`'s verification retry budget is
+   * what covers h2 servers.
+   */
+  private static readonly ELECTRON_UPLOAD_HEADER = 'X-SuperProductivity-WebDAV-Upload';
+
+  /**
+   * Sync correctness (#7144): force revalidation on the NATIVE HTTP path. iOS
+   * `URLSession` caches GETs by default and an upstream reverse proxy / CDN may
+   * cache too — a stale `sync-data.json` both hides remote changes and defeats
+   * the content-hash conflict check, silently overwriting newer remote data.
+   *
+   * Native-only, intentionally: the web/fetch path uses the CORS-safe fetch
+   * `cache: 'no-store'` option instead. `Cache-Control` is not a CORS-safelisted
+   * request header, so adding it to a cross-origin browser request would require
+   * the WebDAV server to allow it in preflight and could break web sync. Native
+   * HTTP is not subject to CORS, so the headers are safe here and additionally
+   * instruct upstream proxies to revalidate.
+   */
+  private static readonly NO_CACHE_HEADERS: Record<string, string> = {
+    [WebDavHttpHeader.CACHE_CONTROL]: 'no-cache, no-store',
+    Pragma: 'no-cache',
+  };
+
+  /**
+   * Non-sensitive, cache-relevant response headers worth surfacing in a shared
+   * log capture so we can tell whether a stale read came from a client cache or
+   * an upstream proxy. Deliberately excludes anything that can carry user data
+   * or secrets (set-cookie, www-authenticate, content-location, location).
+   */
+  private static readonly _CACHE_HEADER_ALLOWLIST = [
+    'etag',
+    'age',
+    'cache-control',
+    'date',
+    'last-modified',
+    'expires',
+    'x-cache',
+    'cf-cache-status',
+    'x-served-by',
+    'via',
+    'x-proxy-cache',
+  ] as const;
 
   constructor(private readonly _deps: WebDavHttpAdapterDeps) {}
 
@@ -63,7 +115,10 @@ export class WebDavHttpAdapter {
         const nativeResp = await this._deps.nativeHttp({
           url: options.url,
           method: options.method,
-          headers: options.headers ?? {},
+          headers: {
+            ...(options.headers ?? {}),
+            ...WebDavHttpAdapter.NO_CACHE_HEADERS,
+          },
           data: options.body ?? undefined,
           responseType: 'text',
         });
@@ -80,9 +135,16 @@ export class WebDavHttpAdapter {
         });
         try {
           const fetchImpl = this._deps.webFetch();
+          // Electron's main-window request hook consumes this marker and sets
+          // Connection: close, which renderer fetch cannot set itself (#9985).
+          // Keep it off the web/native paths and preserve conditional headers.
+          const headers =
+            this._deps.platformInfo.isElectron && options.method === 'PUT'
+              ? { ...options.headers, [WebDavHttpAdapter.ELECTRON_UPLOAD_HEADER]: '1' }
+              : options.headers;
           const fetchResponse = await fetchImpl(options.url, {
             method: options.method,
-            headers: options.headers,
+            headers,
             body: options.body,
             // Disable HTTP caching to ensure we get fresh metadata for sync operations
             cache: 'no-store',
@@ -90,6 +152,30 @@ export class WebDavHttpAdapter {
 
           response = await this._convertFetchResponse(fetchResponse);
         } catch (fetchError) {
+          if (fetchError instanceof TypeError && this._deps.platformInfo.isElectron) {
+            // #9985: the desktop shell injects `Access-Control-Allow-*: *` on
+            // every response and forces preflights to 200, so CORS cannot be
+            // the cause here. Reporting it sent a user chasing a dead end while
+            // the real failure was a truncated response from the WebDAV server.
+            // Structured meta only — some browsers embed the full URL in
+            // `error.message`, which must never reach an exportable log.
+            this._deps.logger.critical(
+              `${WebDavHttpAdapter.L}.request() network failure`,
+              errorMeta(fetchError, { url: scrubbedUrl, method: options.method }),
+            );
+            // No host in the message: NetworkUnavailableSPError is documented as
+            // safe to render verbatim, and the host is already in the log meta.
+            //
+            // Known gap: Chromium reports the real cause (#9985's
+            // net::ERR_CONTENT_LENGTH_MISMATCH) only to devtools, never on the
+            // TypeError — whose message is a bare "Failed to fetch" — so there
+            // is nothing further to extract here. Recovering it would mean
+            // piping `session.webRequest.onErrorOccurred` back to the renderer.
+            throw new NetworkUnavailableSPError(
+              'Network request failed. Check your connection and whether the ' +
+                'server is reachable.',
+            );
+          }
           if (this._isLikelyCors(fetchError)) {
             // Privacy: PotentialCorsError carries only the scrubbed URL,
             // never the raw fetch error. The original-error meta below is
@@ -101,6 +187,17 @@ export class WebDavHttpAdapter {
         }
       }
 
+      // Diagnostic (#7144): surface cache-relevant response headers so a shared
+      // log capture reveals whether a stale read originated from the client
+      // cache or an upstream proxy. Allowlisted, non-sensitive metadata only.
+      this._deps.logger.normal(`${WebDavHttpAdapter.L}.response()`, {
+        method: options.method,
+        url: scrubbedUrl,
+        status: response.status,
+        bodyChars: response.data.length,
+        cacheHeaders: WebDavHttpAdapter._pickCacheHeaders(response.headers),
+      });
+
       // Check for common HTTP errors
       this._checkHttpStatus(response.status, scrubbedUrl, response.data);
 
@@ -109,6 +206,7 @@ export class WebDavHttpAdapter {
       if (
         e instanceof AuthFailSPError ||
         e instanceof PotentialCorsError ||
+        e instanceof NetworkUnavailableSPError ||
         e instanceof HttpNotOkAPIError ||
         e instanceof RemoteFileNotFoundAPIError ||
         e instanceof TooManyRequestsAPIError
@@ -116,10 +214,23 @@ export class WebDavHttpAdapter {
         throw e;
       }
 
+      const nativeErrorCode = WebDavHttpAdapter._readErrorCode(e);
       this._deps.logger.critical(
         `${WebDavHttpAdapter.L}.request() error`,
-        errorMeta(e, { url: scrubbedUrl, method: options.method }),
+        errorMeta(e, {
+          ...(nativeErrorCode !== undefined ? { errorCode: nativeErrorCode } : {}),
+          url: scrubbedUrl,
+          method: options.method,
+        }),
       );
+
+      if (this._deps.platformInfo.isNativePlatform) {
+        throw new WebDavNativeRequestError(
+          this._formatNativeErrorMessage(e),
+          nativeErrorCode,
+        );
+      }
+
       // Create a fake Response object for the error
       const errorResponse = new Response(`HTTP error for ${scrubbedUrl}`, {
         status: WebDavHttpStatus.INTERNAL_SERVER_ERROR,
@@ -141,8 +252,8 @@ export class WebDavHttpAdapter {
    *
    * Bias is intentional: WebDAV's most common deployment failure mode
    * IS misconfigured CORS, so over-attributing offline / DNS to CORS
-   * still surfaces an actionable hint to the user. Native-platform
-   * paths never hit this branch.
+   * still surfaces an actionable hint to the user. Native-platform and
+   * Electron paths never hit this branch — Electron is handled above.
    */
   private _isLikelyCors(error: unknown): boolean {
     if (!(error instanceof TypeError)) return false;
@@ -166,6 +277,54 @@ export class WebDavHttpAdapter {
     }
   }
 
+  private _formatNativeErrorMessage(error: unknown): string {
+    const message =
+      error instanceof Error && error.message
+        ? error.message
+        : typeof error === 'string' && error
+          ? error
+          : 'Native WebDAV request failed';
+    return WebDavHttpAdapter._redactUrlParts(message);
+  }
+
+  private static _readErrorCode(error: unknown): string | number | undefined {
+    const rawCode = (error as { code?: unknown } | null)?.code;
+    return typeof rawCode === 'string' || typeof rawCode === 'number'
+      ? rawCode
+      : undefined;
+  }
+
+  private static _redactUrlParts(message: string): string {
+    return message.replace(/https?:\/\/[^\s"'<>]+/gi, (rawUrl) => {
+      try {
+        const url = new URL(rawUrl);
+        return `${url.protocol}//${url.host}`;
+      } catch {
+        return '[redacted-url]';
+      }
+    });
+  }
+
+  /**
+   * Serialize the allowlisted cache-relevant headers (case-insensitive) into a
+   * compact, log-safe string like `etag=W/"a1"; age=3; x-cache=HIT`. Returns
+   * `'none'` when the response carries no such headers (already a useful
+   * signal). `SyncLogMeta` only holds primitives, hence a string not an object.
+   */
+  private static _pickCacheHeaders(headers: Record<string, string>): string {
+    const lower: Record<string, string> = {};
+    for (const [key, value] of Object.entries(headers)) {
+      lower[key.toLowerCase()] = value;
+    }
+    const parts: string[] = [];
+    for (const key of WebDavHttpAdapter._CACHE_HEADER_ALLOWLIST) {
+      if (lower[key] !== undefined) {
+        parts.push(`${key}=${lower[key]}`);
+      }
+    }
+    return parts.length > 0 ? parts.join('; ') : 'none';
+  }
+
   private async _convertFetchResponse(response: Response): Promise<WebDavHttpResponse> {
     const headers: Record<string, string> = {};
     response.headers.forEach((value, key) => {
@@ -186,7 +345,7 @@ export class WebDavHttpAdapter {
     }
 
     if (status === WebDavHttpStatus.UNAUTHORIZED) {
-      throw new AuthFailSPError();
+      throw new AuthFailSPError('Authentication failed (HTTP 401)');
     }
 
     if (status === WebDavHttpStatus.NOT_FOUND) {

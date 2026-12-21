@@ -17,6 +17,10 @@
 # CODEOWNERS file itself (prevent removal of protections)
 /.github/CODEOWNERS @johannesjo
 
+# Agent instructions and reusable agent workflows
+AGENTS.md @johannesjo
+CLAUDE.md @johannesjo
+
 # ==========================================
 # Build & Deployment Configuration (HIGH)
 # ==========================================

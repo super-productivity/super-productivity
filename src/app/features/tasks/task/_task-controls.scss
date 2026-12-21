@@ -66,7 +66,9 @@
 .title-and-tags-wrapper {
   flex-grow: 1;
   flex-shrink: 1;
-  min-width: 180px;
+  // Let this flex item shrink below the old 180px floor so long titles and tags
+  // can wrap within narrow task cards (#9829).
+  min-width: 0;
   // we cannot do this since this cuts of the box shadow of the task edit
   //overflow: hidden;
 
@@ -76,24 +78,53 @@
     }
   }
 
+  // The title is the one thing on the row that should read first; project,
+  // tags and estimate are muted secondary text (see .parent-title, .time).
+  .task-title {
+    font-weight: var(--font-weight-medium);
+  }
+
   // note: we use .tags-container, since we don't want margins for an empty list
   ::ng-deep .tags-container {
     // to match task title padding
-    margin-left: 6px;
-    margin-bottom: 5px;
+    margin-left: var(--s);
+    margin-bottom: var(--s-half);
+  }
+
+  // A single long tag is a flex item, so cap it at the title area and allow its
+  // text to break instead of painting beyond the task card (#9829).
+  ::ng-deep tag {
+    max-width: 100%;
+
+    .tag-title {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+}
+
+// Priority reads as a coloured icon only (like the overdue schedule icon and
+// the time-conflict "!"); the colour lives inside task-priority-indicator's
+// own encapsulation, so no colour rule here can leak into nested sub-task rows.
+task-priority-indicator {
+  align-self: center;
+  margin: 0 var(--s-quarter);
+
+  @include isDoneForFirstLine {
+    opacity: var(--task-is-done-dim-opacity);
   }
 }
 
 @mixin timeWrapperMinimalStyles() {
   .time {
-    font-size: 13px;
+    font-size: var(--font-size-md);
     flex-direction: column;
   }
 
   .separator {
-    border-top: 1px solid;
+    border-top: 1px solid var(--divider-color);
     height: 1px;
-    opacity: 0.1;
+    font-size: 0;
     width: 100%;
   }
 }
@@ -109,7 +140,6 @@
   z-index: var(--z-time-wrapper);
   // note: fixes styles for empty time for very small mobile
   min-width: 25px;
-  //border: 1px solid red;
 
   @include mq(xxs) {
     min-width: 0;
@@ -122,10 +152,19 @@
   &.isEditable {
     cursor: pointer;
 
-    &:hover {
+    @include hoverWithPointer {
       .time {
-        transition: var(--transition-standard);
-        opacity: 1 !important;
+        color: var(--text-color);
+      }
+    }
+
+    &:focus-visible {
+      outline: var(--focus-ring-width) solid var(--focus-ring-color);
+      outline-offset: var(--focus-ring-offset);
+      border-radius: var(--radius-xs);
+
+      .time {
+        color: var(--text-color);
       }
     }
   }
@@ -135,16 +174,15 @@
   }
 
   .time {
-    font-style: italic;
+    font-variant-numeric: tabular-nums;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    opacity: 0.6;
-    font-weight: 300;
+    color: var(--text-color-muted);
+    transition: color var(--transition-fast);
 
     @include mq(xs) {
-      opacity: 0.5;
       flex-direction: row;
     }
   }
@@ -274,16 +312,12 @@ progress-bar {
 }
 
 done-toggle {
-  --done-toggle-size: 34px;
+  --done-toggle-size: 40px;
 
   margin-left: var(--s);
-  margin-right: 0;
-
-  @include verySmallMainContainer {
-    width: 8px;
-    min-width: 0;
-    opacity: 0;
-  }
+  // hook for compact lists that pull the title toward the glyph (task detail
+  // subtasks); the toggle keeps its full hit area on the glyph's other side
+  margin-right: var(--task-done-toggle-margin-end, 0);
 }
 
 //
@@ -351,8 +385,10 @@ done-toggle {
   box-shadow: none;
   background: var(--bg-lighter) !important;
 
-  :host:hover & {
-    opacity: 1;
+  @media (hover: hover) {
+    :host:hover & {
+      opacity: 1;
+    }
   }
 
   mat-icon {
@@ -370,7 +406,7 @@ done-toggle {
 .attachment-btn,
 .show-additional-info-btn {
   mat-icon {
-    transition: transform var(--transition-standard);
+    transition: transform var(--transition-duration-m) var(--ani-standard-timing);
   }
 }
 
@@ -388,25 +424,39 @@ done-toggle {
   margin-bottom: -2px;
 
   .title {
-    font-size: 12px;
+    font-size: var(--font-size-sm);
+    color: var(--text-color-muted);
     @include truncateText();
   }
 }
 
 .schedule-btn {
   position: relative;
+}
 
-  &.mat-warn mat-icon {
+// Only overdue schedules are colored; all other dates keep the default color.
+.schedule-btn[data-scheduled-date-color='overdue'] {
+  mat-icon {
+    // The overdue state takes precedence over Material's icon-color token.
     color: var(--c-warn) !important;
+  }
+
+  .time-badge {
+    color: var(--c-warn);
   }
 }
 
-:host.hasTimeConflict {
-  .schedule-btn mat-icon,
-  .schedule-btn .time-badge {
-    color: var(--text-color-muted);
-    border-color: color-mix(in srgb, var(--text-color-muted) 45%, transparent);
-  }
+// Time conflict indicator: a danger "!" shown next to the schedule control,
+// replacing the former task-box border. It's a bare <mat-icon> dropped into the
+// stretch-aligned controls row, so it needs explicit centering and sizing.
+.time-conflict-ico {
+  align-self: center;
+  color: var(--c-warn);
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+  // tuck it close to the schedule button on its left, which it annotates
+  margin-left: calc(-1 * var(--s-quarter));
 }
 
 .deadline-btn {
@@ -445,6 +495,55 @@ done-toggle {
 
   ::ng-deep span {
     font-size: 10px;
+  }
+}
+
+// badges sit at the icon's foot; the icon is trimmed above them (see below)
+.time-badge,
+.checklist-progress-btn .progress-badge {
+  margin-top: 12px;
+}
+
+.checklist-progress-btn {
+  position: relative;
+
+  &.isComplete mat-icon {
+    color: var(--c-success, var(--c-accent));
+  }
+}
+
+// Trim the icon's foot ~1.5px above its date/count badge so badge text and icon
+// strokes don't run together. A mask instead of a ring in the row colour: rows
+// are transparent by default, so no background token matches what is behind.
+// Stops = badge top within the 24px icon (16.5px time, 17.5px count) - 1.5px.
+:is(.schedule-btn, .deadline-btn) mat-icon:has(+ .time-badge) {
+  mask-image: linear-gradient(#000 15px, transparent 15px);
+}
+
+.checklist-progress-btn mat-icon:has(+ .progress-badge) {
+  mask-image: linear-gradient(#000 16px, transparent 16px);
+}
+
+// done/total count overlaid on an icon button (checklist + collapsed sub tasks)
+.progress-badge {
+  @include center;
+  margin-top: 10px;
+  font-size: 10px;
+  z-index: 10;
+  line-height: 1;
+  text-align: center;
+  padding: 1px var(--s-quarter) 0;
+  @include extraBorder();
+  border-radius: var(--card-border-radius);
+  white-space: nowrap;
+  background: var(--card-bg);
+
+  // let clicks fall through to the button
+  pointer-events: none;
+
+  @include darkTheme() {
+    border-color: var(--extra-border-color);
+    background: var(--bg-lighter);
   }
 }
 

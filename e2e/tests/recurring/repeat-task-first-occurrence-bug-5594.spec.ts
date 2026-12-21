@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { openRecurDialog, saveRecurDialog } from '../../utils/recurring-task-helpers';
 
 /**
  * Bug: https://github.com/super-productivity/super-productivity/issues/5594
@@ -20,9 +21,10 @@ test.describe('Issue #5594: First repeat occurrence should not always be today',
   }) => {
     const taskTitle = `${testPrefix}-WeeklyRepeat5594`;
 
-    // 1. Set clock to Saturday 2026-06-13 and reload so the app boots on that day
+    // 1. Set clock to Saturday 2026-06-13 before loading, so the app boots on it
+    await page.goto('about:blank');
     await page.clock.setFixedTime(new Date('2026-06-13T10:00:00'));
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     // 2. Create a task
@@ -32,15 +34,8 @@ test.describe('Issue #5594: First repeat occurrence should not always be today',
 
     // 3. Open task detail and click the repeat/recurrence icon
     await taskPage.openTaskDetail(task);
-    const recurItem = page
-      .locator('task-detail-item')
-      .filter({ has: page.locator('mat-icon', { hasText: /^repeat$/ }) });
-    await expect(recurItem).toBeVisible({ timeout: 5000 });
-    await recurItem.click();
-
     // 4. Wait for repeat dialog
-    const repeatDialog = page.locator('mat-dialog-container');
-    await repeatDialog.waitFor({ state: 'visible', timeout: 10000 });
+    const repeatDialog = await openRecurDialog(page);
 
     // 5. Change quickSetting to CUSTOM
     const quickSettingSelect = repeatDialog.locator('mat-select').first();
@@ -65,29 +60,24 @@ test.describe('Issue #5594: First repeat occurrence should not always be today',
     const weekdaysContainer = repeatDialog.locator('.weekdays');
     await expect(weekdaysContainer).toBeVisible({ timeout: 5000 });
 
-    // Get all checkbox fields
-    const tuesdayCheckbox = weekdaysContainer
-      .locator('formly-field')
-      .nth(1)
-      .locator('input[type="checkbox"]');
-    const thursdayCheckbox = weekdaysContainer
-      .locator('formly-field')
-      .nth(3)
-      .locator('input[type="checkbox"]');
+    // Each day is a chip: a native checkbox named by the day, inside its label.
+    const tuesdayCheckbox = weekdaysContainer.getByRole('checkbox', { name: 'Tuesday' });
+    const thursdayCheckbox = weekdaysContainer.getByRole('checkbox', {
+      name: 'Thursday',
+    });
 
     // Uncheck Tuesday and Thursday
     if (await tuesdayCheckbox.isChecked()) {
-      await tuesdayCheckbox.click();
+      await weekdaysContainer.locator('label').filter({ hasText: 'Tue' }).click();
     }
     if (await thursdayCheckbox.isChecked()) {
-      await thursdayCheckbox.click();
+      await weekdaysContainer.locator('label').filter({ hasText: 'Thu' }).click();
     }
+    await expect(tuesdayCheckbox).not.toBeChecked();
+    await expect(thursdayCheckbox).not.toBeChecked();
 
     // 8. Save the repeat config
-    const saveBtn = repeatDialog.getByRole('button', { name: /Save/i });
-    await expect(saveBtn).toBeEnabled({ timeout: 5000 });
-    await saveBtn.click();
-    await repeatDialog.waitFor({ state: 'hidden', timeout: 10000 });
+    await saveRecurDialog(page);
 
     // Close task detail panel
     await page.keyboard.press('Escape');
@@ -129,8 +119,9 @@ test.describe('Issue #5594: First repeat occurrence should not always be today',
     const taskTitle = `${testPrefix}-DailyRepeat5594`;
 
     // 1. Set clock to a Saturday
+    await page.goto('about:blank');
     await page.clock.setFixedTime(new Date('2026-06-13T10:00:00'));
-    await page.reload();
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     // 2. Create a task and configure as DAILY repeat (default)
@@ -140,19 +131,9 @@ test.describe('Issue #5594: First repeat occurrence should not always be today',
 
     // 3. Open repeat dialog
     await taskPage.openTaskDetail(task);
-    const recurItem = page
-      .locator('task-detail-item')
-      .filter({ has: page.locator('mat-icon', { hasText: /^repeat$/ }) });
-    await expect(recurItem).toBeVisible({ timeout: 5000 });
-    await recurItem.click();
-
     // 4. Save with default DAILY settings
-    const repeatDialog = page.locator('mat-dialog-container');
-    await repeatDialog.waitFor({ state: 'visible', timeout: 10000 });
-    const saveBtn = repeatDialog.getByRole('button', { name: /Save/i });
-    await expect(saveBtn).toBeEnabled({ timeout: 5000 });
-    await saveBtn.click();
-    await repeatDialog.waitFor({ state: 'hidden', timeout: 10000 });
+    await openRecurDialog(page);
+    await saveRecurDialog(page);
 
     // Close task detail panel
     await page.keyboard.press('Escape');

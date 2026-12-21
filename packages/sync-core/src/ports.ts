@@ -1,7 +1,9 @@
-import type { ApplyOperationsOptions, ApplyOperationsResult } from './apply.types';
+import type {
+  ApplyOperationsOptions,
+  ApplyOperationsResult,
+  OperationApplyFailure,
+} from './apply.types';
 import type { Operation } from './operation.types';
-
-export type SyncPortMeta = Record<string, string | number | boolean | null | undefined>;
 
 /**
  * Minimal action shape used at sync-core boundaries.
@@ -20,7 +22,34 @@ export interface SyncActionLike {
 export interface OperationApplyPort<TOperation extends Operation<string> = Operation> {
   applyOperations(
     ops: TOperation[],
-    options?: ApplyOperationsOptions,
+    options?: ApplyOperationsOptions & {
+      /** Persist reducer-commit bookkeeping before post-dispatch side effects start. */
+      onReducersCommitted?: (
+        ops: TOperation[],
+        failures?: OperationApplyFailure<TOperation>[],
+      ) => Promise<void>;
+    },
+  ): Promise<ApplyOperationsResult<TOperation>>;
+}
+
+/**
+ * Operation applier contract for crash-safe remote application.
+ *
+ * Unlike the general-purpose {@link OperationApplyPort}, remote application
+ * requires the reducer-commit callback: the coordinator must durably checkpoint
+ * the whole reducer batch before archive side effects can begin.
+ */
+export interface ReducerCommitAwareOperationApplyPort<
+  TOperation extends Operation<string> = Operation,
+> {
+  applyOperations(
+    ops: TOperation[],
+    options: ApplyOperationsOptions & {
+      onReducersCommitted: (
+        ops: TOperation[],
+        failures?: OperationApplyFailure<TOperation>[],
+      ) => Promise<void>;
+    },
   ): Promise<ApplyOperationsResult<TOperation>>;
 }
 
@@ -55,54 +84,4 @@ export interface DeferredLocalActionsPort {
  */
 export interface ArchiveSideEffectPort<TAction extends SyncActionLike = SyncActionLike> {
   handleOperation(action: TAction): Promise<void> | void;
-}
-
-/**
- * Domain-free sync configuration snapshot.
- *
- * Provider IDs stay plain strings at the package boundary. Host applications can
- * narrow them in their adapter layer.
- */
-export interface SyncConfigSnapshot<TProviderId extends string = string> {
-  isEnabled: boolean;
-  syncProvider: TProviderId | null;
-  isEncryptionEnabled?: boolean;
-  isCompressionEnabled?: boolean;
-  isManualSyncOnly?: boolean;
-  syncInterval?: number;
-}
-
-/**
- * Port for reading host sync configuration without importing framework store
- * selectors or host provider enums.
- */
-export interface SyncConfigPort<TProviderId extends string = string> {
-  getSyncConfig(): Promise<SyncConfigSnapshot<TProviderId>>;
-}
-
-export interface ConflictUiDialogRequest {
-  conflictType: string;
-  scenario?: string;
-  reason?: string;
-  counts?: Record<string, number>;
-  timestamps?: Record<string, number>;
-  meta?: SyncPortMeta;
-}
-
-export type ConflictUiNotificationSeverity = 'info' | 'warning' | 'error';
-
-export interface ConflictUiNotification {
-  severity: ConflictUiNotificationSeverity;
-  message: string;
-  reason?: string;
-  meta?: SyncPortMeta;
-}
-
-/**
- * Port for conflict dialogs/snacks. Resolutions are strings so the host owns
- * user-facing choices such as USE_LOCAL, USE_REMOTE, or CANCEL.
- */
-export interface ConflictUiPort<TResolution extends string = string> {
-  showConflictDialog(request: ConflictUiDialogRequest): Promise<TResolution>;
-  notify?(notification: ConflictUiNotification): Promise<void> | void;
 }

@@ -7,6 +7,7 @@ import {
   map,
   shareReplay,
   switchMap,
+  tap,
 } from 'rxjs/operators';
 import { getRelevantEventsForCalendarIntegrationFromIcal } from '../schedule/ical/get-relevant-events-from-ical';
 import {
@@ -27,8 +28,12 @@ import { getStartOfDayTimestamp } from '../../util/get-start-of-day-timestamp';
 import { getEndOfDayTimestamp } from '../../util/get-end-of-day-timestamp';
 import { CalendarIntegrationEvent } from './calendar-integration.model';
 import { fastArrayCompare } from '../../util/fast-array-compare';
-import { selectAllCalendarTaskEventIds } from '../tasks/store/task.selectors';
+import {
+  isCalendarIssueTask,
+  selectAllCalendarTaskEventIds,
+} from '../tasks/store/task.selectors';
 import { loadFromRealLs, saveToRealLs } from '../../core/persistence/local-storage';
+import { lsGetJSON, lsSetJSON } from '../../util/ls-util';
 import { LS } from '../../core/persistence/storage-keys.const';
 import { Store } from '@ngrx/store';
 import {
@@ -38,12 +43,15 @@ import {
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { selectCalendarProviders } from '../issue/store/issue-provider.selectors';
 import {
+  IssueProvider,
   IssueProviderCalendar,
   IssueProviderPluginType,
   isPluginIssueProvider,
 } from '../issue/issue.model';
 import { CalendarProviderCfg } from '../issue/providers/calendar/calendar.model';
-import { CORS_SKIP_EXTRA_HEADERS, IS_WEB_BROWSER } from '../../app.constants';
+import { getCalendarProviderColor } from '../issue/mapping-helper/get-calendar-provider-color';
+import { IS_WEB_BROWSER } from '../../app.constants';
+import { getIcalRequestHeaders } from './get-ical-request-headers';
 import { Log } from '../../core/log';
 import { getErrorTxt } from '../../util/get-error-text';
 import {
@@ -56,8 +64,14 @@ import { PluginHttpService } from '../../plugins/issue-provider/plugin-http.serv
 import { selectEnabledIssueProviders } from '../issue/store/issue-provider.selectors';
 import { PluginSearchResult } from '../../plugins/issue-provider/plugin-issue-provider.model';
 import { HiddenCalendarEventsService } from './hidden-calendar-events.service';
+import { TaskArchiveService } from '../archive/task-archive.service';
 import { passesCalendarEventRegexFilter } from './calendar-event-regex-filter';
-import { NotIcalResponseError } from '../schedule/ical/is-likely-ical';
+import { isLikelyIcal, NotIcalResponseError } from '../schedule/ical/is-likely-ical';
+import { sanitizeIcalUrlForDisplay } from '../issue/mapping-helper/get-issue-provider-tooltip';
+import { isCalendarProviderDisabledOnCurrentPlatform } from '../issue/providers/calendar/is-calendar-provider-disabled-on-current-platform.util';
+import { withPluginOAuthTokenKey } from '../../plugins/oauth/plugin-oauth-token-key.util';
+import { IS_ONLINE$ } from '../../util/is-online.token';
+import { pollWhileOnline } from '../../util/poll-while-online';
 
 const ONE_MONTHS = 60 * 60 * 1000 * 24 * 31;
 const ONE_WEEK = 60 * 60 * 1000 * 24 * 7;
@@ -73,14 +87,60 @@ export class CalendarIntegrationService {
   private _pluginRegistry = inject(PluginIssueProviderRegistryService);
   private _pluginHttp = inject(PluginHttpService);
   private _hiddenEventsService = inject(HiddenCalendarEventsService);
+  private _taskArchiveService = inject(TaskArchiveService);
+  private _isOnline$ = inject(IS_ONLINE$);
   private _refreshTrigger$ = new Subject<void>();
+
+  /**
+   * Event ids of every calendar task the user has already handled — both live tasks
+   * (`selectAllCalendarTaskEventIds`) and ones moved to the archive via "Finish Day",
+   * which leave the live NgRx state. The archive is re-read whenever the set of live
+   * calendar-task event ids actually changes (archiving a task removes its id from that
+   * set → emits here), so a completed-and-archived calendar event stays hidden from the
+   * schedule instead of re-surfacing as "not yet added" the next day (#7971).
+   */
+  private _allLinkedCalendarEventIds$: Observable<string[]> = this._store
+    .select(selectAllCalendarTaskEventIds)
+    .pipe(
+      // Gate the archive read on a real value change: selectAllCalendarTaskEventIds emits
+      // a new array reference on every task mutation (incl. the per-second time-tracking
+      // tick), and store.select only dedups by reference. Without this guard the
+      // full-archive load() below would run on each of those.
+      distinctUntilChanged(fastArrayCompare),
+      switchMap((activeIds) =>
+        from(this._taskArchiveService.load()).pipe(
+          map((archive) => {
+            const archivedEventIds = archive.ids
+              .map((id) => archive.entities[id])
+              .filter(isCalendarIssueTask)
+              .map((task) => task.issueId as string);
+            return [...activeIds, ...archivedEventIds];
+          }),
+          catchError(() => of(activeIds)),
+        ),
+      ),
+      distinctUntilChanged(fastArrayCompare),
+      // Cold field shared by the cache path and every poll/refresh cycle; share so the
+      // archive is loaded once per change instead of once per subscriber.
+      shareReplay({ bufferSize: 1, refCount: true }),
+    );
 
   calendarEvents$: Observable<ScheduleCalendarMapEntry[]> = combineLatest([
     this._store
       .select(selectCalendarProviders)
       .pipe(distinctUntilChanged(fastArrayCompare)),
-    this._store.select(selectEnabledIssueProviders).pipe(
-      map((providers) =>
+    // `registrationChanges$` emits when a plugin (un)registers. Plugins load
+    // asynchronously after bootstrap, while the issue-provider store is hydrated
+    // early — so without this trigger `getUseAgendaView` is read once (before the
+    // plugin registers, returning false), the store never re-emits, and the
+    // plugin's calendar events stay absent until a re-subscription forces a
+    // re-projection (e.g. navigating away and back). Re-run the filter on
+    // registration so agenda-view plugin events surface without navigation.
+    combineLatest([
+      this._store.select(selectEnabledIssueProviders),
+      this._pluginRegistry.registrationChanges$,
+    ]).pipe(
+      map(([providers]) =>
         providers.filter(
           (p): p is IssueProviderPluginType =>
             isPluginIssueProvider(p.issueProviderKey) &&
@@ -103,7 +163,11 @@ export class CalendarIntegrationService {
         this._getFilteredCalProviderFromCache$(icalProviders, pluginCalProviders).pipe(
           first(),
         ),
-        merge(timer(0, minInterval), this._refreshTrigger$).pipe(
+        // Offline, the cached emission above stays in place until the connection is back.
+        pollWhileOnline(this._isOnline$, [
+          timer(0, minInterval),
+          this._refreshTrigger$,
+        ]).pipe(
           switchMap(() => this._fetchAllCombined(icalProviders, pluginCalProviders)),
         ),
       );
@@ -213,15 +277,12 @@ export class CalendarIntegrationService {
     pluginCalProviders: IssueProviderPluginType[],
   ): Observable<ScheduleCalendarMapEntry[]> {
     const icalProviderMap = new Map(icalProviders.map((p) => [p.id, p]));
-    const activeProviderIds = new Set([
-      ...icalProviders.map((p) => p.id),
-      ...pluginCalProviders.map((p) => p.id),
-    ]);
+    const activeProviderMap = new Map<string, IssueProvider>(
+      [...icalProviders, ...pluginCalProviders].map((p) => [p.id, p]),
+    );
 
     return combineLatest([
-      this._store
-        .select(selectAllCalendarTaskEventIds)
-        .pipe(distinctUntilChanged(fastArrayCompare)),
+      this._allLinkedCalendarEventIds$,
       this.skippedEventIds$.pipe(distinctUntilChanged(fastArrayCompare)),
       this._hiddenEventsService.hiddenEventIds$.pipe(
         distinctUntilChanged(fastArrayCompare),
@@ -230,7 +291,7 @@ export class CalendarIntegrationService {
       map(([allCalendarTaskEventIds, skippedEventIds, hiddenEventIds]) =>
         this._filterCalendarEntriesForView(
           entries,
-          activeProviderIds,
+          activeProviderMap,
           icalProviderMap,
           allCalendarTaskEventIds,
           skippedEventIds,
@@ -242,30 +303,45 @@ export class CalendarIntegrationService {
 
   private _filterCalendarEntriesForView(
     entries: ScheduleCalendarMapEntry[],
-    activeProviderIds: Set<string>,
+    activeProviderMap: Map<string, IssueProvider>,
     icalProviderMap: Map<string, IssueProviderCalendar>,
     allCalendarTaskEventIds: string[],
     skippedEventIds: string[],
     hiddenEventIds: string[],
   ): ScheduleCalendarMapEntry[] {
+    // One set per pass: scanning the id arrays for every event costs events ×
+    // ids, and the linked ids include every archived calendar task.
+    const excludedEventIds = new Set<string>(
+      [allCalendarTaskEventIds, skippedEventIds, hiddenEventIds].flatMap((ids) =>
+        Array.isArray(ids) ? ids : [],
+      ),
+    );
     return entries.map((entry) => ({
       ...entry,
-      items: entry.items.filter((calEv) => {
-        if (!activeProviderIds.has(calEv.calProviderId)) {
-          return false;
-        }
-        const cfg = icalProviderMap.get(calEv.calProviderId);
-        return (
-          passesCalendarEventRegexFilter(
-            calEv,
-            cfg?.filterIncludeRegex,
-            cfg?.filterExcludeRegex,
-          ) &&
-          !matchesAnyCalendarEventId(calEv, allCalendarTaskEventIds) &&
-          !matchesAnyCalendarEventId(calEv, skippedEventIds) &&
-          !matchesAnyCalendarEventId(calEv, hiddenEventIds)
-        );
-      }),
+      items: entry.items
+        .filter((calEv) => {
+          if (!activeProviderMap.has(calEv.calProviderId)) {
+            return false;
+          }
+          const cfg = icalProviderMap.get(calEv.calProviderId);
+          return (
+            passesCalendarEventRegexFilter(
+              calEv,
+              cfg?.filterIncludeRegex,
+              cfg?.filterExcludeRegex,
+            ) &&
+            !getCalendarEventIdCandidates(calEv).some((id) => excludedEventIds.has(id))
+          );
+        })
+        // Events keep the color they were fetched with, also in the cache, so
+        // re-derive it to reflect color changes and events cached before colors.
+        .map((calEv) => {
+          const provider = activeProviderMap.get(calEv.calProviderId);
+          const color = provider
+            ? getCalendarProviderColor(provider, calEv.calendarColor)
+            : calEv.color;
+          return calEv.color === color ? calEv : { ...calEv, color };
+        }),
     }));
   }
 
@@ -277,12 +353,17 @@ export class CalendarIntegrationService {
       return [];
     }
 
+    const pluginConfig = withPluginOAuthTokenKey(
+      provider.pluginId,
+      pluginProvider.pluginConfig,
+      pluginProvider.id,
+    );
     const http = this._pluginHttp.createHttpHelper(
-      () => Promise.resolve(provider.definition.getHeaders(pluginProvider.pluginConfig)),
+      () => Promise.resolve(provider.definition.getHeaders(pluginConfig)),
       { allowPrivateNetwork: provider.allowPrivateNetwork },
     );
     const results: PluginSearchResult[] =
-      await provider.definition.getNewIssuesForBacklog(pluginProvider.pluginConfig, http);
+      await provider.definition.getNewIssuesForBacklog(pluginConfig, http);
 
     return results
       .filter((r) => r.start != null)
@@ -296,6 +377,8 @@ export class CalendarIntegrationService {
         isAllDay: r.isAllDay,
         issueProviderKey: pluginProvider.issueProviderKey,
         dueWithTime: r.dueWithTime,
+        color: getCalendarProviderColor(pluginProvider, r.color),
+        ...(typeof r.color === 'string' ? { calendarColor: r.color } : {}),
       }));
   }
 
@@ -335,19 +418,21 @@ export class CalendarIntegrationService {
   }
 
   testConnection(cfg: CalendarProviderCfg): Promise<boolean> {
-    //  simple http get request
     return this._http
       .get(cfg.icalUrl, {
         responseType: 'text',
-        headers: {
-          ...CORS_SKIP_EXTRA_HEADERS,
-        },
+        headers: getIcalRequestHeaders(),
       })
       .pipe(
-        map((v) => !!v),
-        catchError((err) => {
-          Log.err(err);
-          return of(false);
+        map((v) => {
+          if (!v) {
+            return false;
+          }
+          // Same check as requestEvents$, so a URL that passes here also loads.
+          if (!isLikelyIcal(v)) {
+            throw new NotIcalResponseError();
+          }
+          return true;
         }),
       )
       .toPromise()
@@ -358,8 +443,35 @@ export class CalendarIntegrationService {
     if (!calEv) {
       return;
     }
+    this._rememberSkippedEventIds(getCalendarEventIdCandidates(calEv));
+  }
 
-    const idsToAdd = getCalendarEventIdCandidates(calEv).filter(
+  /**
+   * Skip by the ids a task stores. A modified recurring instance is also skipped
+   * under its base UID, which only the cached event knows.
+   */
+  skipCalendarEvents(eventIds: string[]): void {
+    if (!eventIds.length) {
+      return;
+    }
+    this._rememberSkippedEventIds(this._idsWithCachedLegacyIds(eventIds));
+  }
+
+  unskipCalendarEvents(eventIds: string[]): void {
+    const current = this.skippedEventIds$.getValue();
+    if (!eventIds.some((id) => current.includes(id))) {
+      return;
+    }
+
+    // Skipping also stored the event's legacy ids, which only the event itself knows.
+    const idsToRemove = new Set(this._idsWithCachedLegacyIds(eventIds));
+    const updated = current.filter((id) => !idsToRemove.has(id));
+    this.skippedEventIds$.next(updated);
+    localStorage.setItem(LS.CALENDER_EVENTS_SKIPPED_TODAY, JSON.stringify(updated));
+  }
+
+  private _rememberSkippedEventIds(ids: string[]): void {
+    const idsToAdd = ids.filter(
       (id): id is string => typeof id === 'string' && id.length > 0,
     );
     if (!idsToAdd.length) {
@@ -367,10 +479,28 @@ export class CalendarIntegrationService {
     }
 
     const current = this.skippedEventIds$.getValue();
-    const updated = [...current, ...idsToAdd.filter((id) => !current.includes(id))];
+    const seen = new Set(current);
+    const updated = [...current];
+    for (const id of idsToAdd) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        updated.push(id);
+      }
+    }
     this.skippedEventIds$.next(updated);
     localStorage.setItem(LS.CALENDER_EVENTS_SKIPPED_TODAY, JSON.stringify(updated));
     localStorage.setItem(LS.CALENDER_EVENTS_LAST_SKIP_DAY, getDbDateStr());
+  }
+
+  private _idsWithCachedLegacyIds(eventIds: string[]): string[] {
+    return [
+      ...eventIds,
+      ...this._getCalProviderFromCache().flatMap(({ items }) =>
+        items
+          .filter((calEv) => matchesAnyCalendarEventId(calEv, eventIds))
+          .flatMap((calEv) => getCalendarEventIdCandidates(calEv)),
+      ),
+    ];
   }
 
   requestEvents$(
@@ -379,16 +509,15 @@ export class CalendarIntegrationService {
     end = getEndOfDayTimestamp(),
     isForwardError = false,
   ): Observable<CalendarIntegrationEvent[]> {
-    // allow calendars to be disabled for web apps if CORS will fail to prevent errors
-    if (calProvider.isDisabledForWebApp && IS_WEB_BROWSER) {
+    // Allow calendars to be disabled where the app uses browser/WebView requests
+    // that often fail due to remote calendar CORS or redirect behavior.
+    if (isCalendarProviderDisabledOnCurrentPlatform(calProvider, IS_WEB_BROWSER)) {
       return of([]);
     }
     return this._http
       .get(calProvider.icalUrl, {
         responseType: 'text',
-        headers: {
-          ...CORS_SKIP_EXTRA_HEADERS,
-        },
+        headers: getIcalRequestHeaders(),
       })
       .pipe(
         switchMap((icalStrData) =>
@@ -404,24 +533,47 @@ export class CalendarIntegrationService {
           events.map((ev) => ({
             ...ev,
             isReferenceCalendar: !!calProvider.isReferenceCalendar,
-            color: calProvider.color,
+            color: getCalendarProviderColor(calProvider),
           })),
         ),
+        tap(() => this._clearFailure(calProvider.id)),
         catchError((err) => {
-          Log.err(err);
-          if (err instanceof NotIcalResponseError) {
-            this._snackService.open({
-              type: 'ERROR',
-              msg: T.F.CALENDARS.S.CAL_PROVIDER_NOT_ICAL,
-            });
-          } else {
-            this._snackService.open({
-              type: 'ERROR',
-              msg: T.F.CALENDARS.S.CAL_PROVIDER_ERROR,
-              translateParams: {
-                errTxt: getErrorTxt(err),
-              },
-            });
+          // iCal feed URLs frequently embed a secret token (Google/Outlook
+          // private feeds). HttpErrorResponse puts the full URL in `.url` and
+          // `.message`, and the log history is exportable — so log only the
+          // sanitized host plus the error name/status, never the raw error.
+          Log.err('CAL_PROVIDER_REQUEST_ERROR', {
+            icalHost: sanitizeIcalUrlForDisplay(calProvider.icalUrl),
+            name: (err as Error)?.name,
+            status: (err as { status?: number })?.status,
+          });
+          // A broken calendar is reported once, not on every poll and app start:
+          // on a phone the repeated snack sits on top of the add-task bar. It is
+          // reported again after the provider has recovered.
+          if (this._isNewFailure(calProvider.id)) {
+            if (err instanceof NotIcalResponseError) {
+              this._snackService.open({
+                type: 'ERROR',
+                msg: T.F.CALENDARS.S.CAL_PROVIDER_NOT_ICAL,
+              });
+            } else {
+              // Replace the raw iCal URL (which may embed a secret token) with
+              // the sanitized host so the user-visible snackbar can't leak it
+              // via screenshot/screenshare.
+              const rawErrTxt = getErrorTxt(err);
+              const errTxt = calProvider.icalUrl
+                ? rawErrTxt
+                    .split(calProvider.icalUrl)
+                    .join(sanitizeIcalUrlForDisplay(calProvider.icalUrl))
+                : rawErrTxt;
+              this._snackService.open({
+                type: 'ERROR',
+                msg: T.F.CALENDARS.S.CAL_PROVIDER_ERROR,
+                translateParams: {
+                  errTxt,
+                },
+              });
+            }
           }
           if (isForwardError) {
             throw err;
@@ -429,6 +581,31 @@ export class CalendarIntegrationService {
           return of([]);
         }),
       );
+  }
+
+  /** True only for the first failure since the provider last worked. */
+  private _isNewFailure(providerId: string): boolean {
+    const failingIds = this._readFailingProviderIds();
+    if (failingIds.includes(providerId)) {
+      return false;
+    }
+    lsSetJSON(LS.CAL_PROVIDER_FAILING_IDS, [...failingIds, providerId]);
+    return true;
+  }
+
+  private _clearFailure(providerId: string): void {
+    const failingIds = this._readFailingProviderIds();
+    if (failingIds.includes(providerId)) {
+      lsSetJSON(
+        LS.CAL_PROVIDER_FAILING_IDS,
+        failingIds.filter((id) => id !== providerId),
+      );
+    }
+  }
+
+  private _readFailingProviderIds(): string[] {
+    const ids = lsGetJSON<unknown>(LS.CAL_PROVIDER_FAILING_IDS, []);
+    return Array.isArray(ids) ? ids : [];
   }
 
   requestEventsForSchedule$(
@@ -440,6 +617,25 @@ export class CalendarIntegrationService {
       Date.now() - ONE_WEEK,
       Date.now() + ONE_MONTHS,
       isForwardError,
+    );
+  }
+
+  /**
+   * Last fetched events of one provider overlapping `start`–`end`, from the cache
+   * the schedule poll writes. For showing something while the feed can't be reached.
+   */
+  getCachedEvents(
+    calProviderId: string,
+    start = getStartOfDayTimestamp(),
+    end = getEndOfDayTimestamp(),
+  ): CalendarIntegrationEvent[] {
+    return this._getCalProviderFromCache().flatMap((entry) =>
+      entry.items.filter(
+        (item) =>
+          item.calProviderId === calProviderId &&
+          item.start <= end &&
+          item.start + item.duration >= start,
+      ),
     );
   }
 

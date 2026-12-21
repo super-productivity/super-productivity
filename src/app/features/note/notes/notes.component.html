@@ -23,7 +23,7 @@
 <!---->
 @let notes = workContextService.notes$ | async;
 <div
-  [@standardList]="notes?.length"
+  [@standardList]="$safeNavigationMigration(notes?.length)"
   cdkDropList
   [cdkDropListData]="notes"
   (cdkDropListDropped)="drop($event)"
@@ -32,18 +32,14 @@
   <!---->
   @for (note of notes; track note.id) {
     <div
+      [id]="'n-' + note.id"
       cdkDrag
       [cdkDragStartDelay]="dragDelayForTouch()"
     >
       <note
         [isFocus]="isElementWasAdded && $index === 0"
         [note]="note"
-      >
-        <div
-          class="drag-handle"
-          cdkDragHandle
-        ></div>
-      </note>
+      ></note>
     </div>
   }
   <!---->

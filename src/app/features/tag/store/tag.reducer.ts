@@ -9,7 +9,7 @@
  * - Move handlers below work uniformly for ALL tags including TODAY
  *
  * This pattern keeps move operations (drag/drop, Ctrl+↑/↓) simple.
- * See: docs/ai/today-tag-architecture.md
+ * See: ARCHITECTURE-DECISIONS.md Decision #2
  */
 import { createEntityAdapter, EntityAdapter } from '@ngrx/entity';
 import { Tag, TagState } from '../tag.model';
@@ -23,13 +23,12 @@ import {
   moveTaskToTopInTodayList,
   moveTaskUpInTodayList,
 } from '../../work-context/store/work-context-meta.actions';
-import { moveItemAfterAnchor } from '../../work-context/store/work-context-meta.helper';
 import {
-  arrayMoveLeftUntil,
-  arrayMoveRightUntil,
-  arrayMoveToEnd,
-  arrayMoveToStart,
-} from '../../../util/array-move';
+  moveItemAfterAnchor,
+  moveUndoneTaskDownInList,
+  moveUndoneTaskUpInList,
+} from '../../work-context/store/work-context-meta.helper';
+import { arrayMoveToEnd, arrayMoveToStart } from '../../../util/array-move';
 import { loadAllData } from '../../../root-store/meta/load-all-data.action';
 import {
   addTag,
@@ -64,7 +63,7 @@ export const selectAllTagsWithoutMyDay = createSelector(
  * and is self-healing.
  * Exception: cleanup code that removes stale raw TODAY_TAG ids needs this stored order.
  *
- * See: docs/ai/today-tag-architecture.md
+ * See: ARCHITECTURE-DECISIONS.md Decision #2
  */
 export const selectTodayTagTaskIds = createSelector(
   selectTagFeatureState,
@@ -226,7 +225,7 @@ export const tagReducer = createReducer<TagState>(
   // Move handlers work uniformly for ALL tags, including TODAY_TAG.
   // This is why we keep TODAY_TAG.taskIds separate from planner.days -
   // it allows drag/drop and keyboard shortcuts (Ctrl+↑/↓) to use the same
-  // code path for today as for any other tag. See: docs/ai/today-tag-architecture.md
+  // code path for today as for any other tag. See: ARCHITECTURE-DECISIONS.md Decision #2
   on(
     moveTaskInTodayList,
     (
@@ -261,20 +260,21 @@ export const tagReducer = createReducer<TagState>(
 
   on(
     moveTaskUpInTodayList,
-    (state: TagState, { taskId, workContextId, workContextType, doneTaskIds }) => {
+    (
+      state: TagState,
+      { taskId, workContextId, workContextType, doneTaskIds: undoneTaskIds },
+    ) => {
       if (workContextType !== WORK_CONTEXT_TYPE) {
         return state;
       }
-      // Use Set for O(1) lookup instead of O(n) .includes() in callback
-      const doneTaskIdSet = new Set(doneTaskIds);
       return tagAdapter.updateOne(
         {
           id: workContextId,
           changes: {
-            taskIds: arrayMoveLeftUntil(
+            taskIds: moveUndoneTaskUpInList(
               (state.entities[workContextId] as Tag).taskIds,
               taskId,
-              (id) => !doneTaskIdSet.has(id),
+              undoneTaskIds,
             ),
           },
         },
@@ -285,20 +285,21 @@ export const tagReducer = createReducer<TagState>(
 
   on(
     moveTaskDownInTodayList,
-    (state: TagState, { taskId, workContextId, workContextType, doneTaskIds }) => {
+    (
+      state: TagState,
+      { taskId, workContextId, workContextType, doneTaskIds: undoneTaskIds },
+    ) => {
       if (workContextType !== WORK_CONTEXT_TYPE) {
         return state;
       }
-      // Use Set for O(1) lookup instead of O(n) .includes() in callback
-      const doneTaskIdSet = new Set(doneTaskIds);
       return tagAdapter.updateOne(
         {
           id: workContextId,
           changes: {
-            taskIds: arrayMoveRightUntil(
+            taskIds: moveUndoneTaskDownInList(
               (state.entities[workContextId] as Tag).taskIds,
               taskId,
-              (id) => !doneTaskIdSet.has(id),
+              undoneTaskIds,
             ),
           },
         },
@@ -353,7 +354,10 @@ export const tagReducer = createReducer<TagState>(
 
   on(updateTagOrder, (state: TagState, { ids }) => {
     if (ids.length !== state.ids.length) {
-      Log.log({ state, ids });
+      Log.log({
+        currentTagCount: state.ids.length,
+        nextTagCount: ids.length,
+      });
       throw new Error('Tag length should not change on re-order');
     }
 

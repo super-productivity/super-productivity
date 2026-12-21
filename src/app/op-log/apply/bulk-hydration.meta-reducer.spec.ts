@@ -1,6 +1,9 @@
 import { Action } from '@ngrx/store';
 import { bulkHydrationMetaReducer } from './bulk-hydration.meta-reducer';
-import { bulkApplyHydrationOperations } from './bulk-hydration.action';
+import {
+  bulkApplyHydrationOperations,
+  bulkApplyOperations,
+} from './bulk-hydration.action';
 import { ActionType, Operation, OpType } from '../core/operation.types';
 import { RootState } from '../../root-store/root-state';
 import { TASK_FEATURE_NAME } from '../../features/tasks/store/task.reducer';
@@ -10,6 +13,8 @@ import { Task } from '../../features/tasks/task.model';
 import { Project } from '../../features/project/project.model';
 import { Tag } from '../../features/tag/tag.model';
 import { toLwwUpdateActionType } from '../core/lww-update-action-types';
+import { runWithBulkReplayFailureCollector } from './bulk-replay-failure-collector';
+import { OpLog } from '../../core/log';
 
 // Set to true to run stress tests (10k+ operations)
 // These tests take 1-2 seconds each and are skipped by default to speed up test runs
@@ -302,6 +307,56 @@ describe('bulkHydrationMetaReducer', () => {
       expect(calledAction.meta?.isRemote).toBe(true);
     });
 
+    it('should tag isApplyingFromOtherClient when op.clientId differs from localClientId', () => {
+      const reducer = bulkHydrationMetaReducer(mockReducer);
+      const state = createMockState();
+      const operation = createMockOperation({ clientId: 'otherClient' });
+      const action = bulkApplyOperations({
+        operations: [operation],
+        localClientId: 'thisClient',
+      });
+
+      reducer(state, action);
+
+      const calledAction = reducerCalls[0].action as {
+        meta?: { isApplyingFromOtherClient?: boolean };
+      };
+      expect(calledAction.meta?.isApplyingFromOtherClient).toBe(true);
+    });
+
+    it('should NOT tag isApplyingFromOtherClient for own-op replay (clientId === localClientId)', () => {
+      const reducer = bulkHydrationMetaReducer(mockReducer);
+      const state = createMockState();
+      const operation = createMockOperation({ clientId: 'thisClient' });
+      const action = bulkApplyOperations({
+        operations: [operation],
+        localClientId: 'thisClient',
+      });
+
+      reducer(state, action);
+
+      const calledAction = reducerCalls[0].action as {
+        meta?: { isApplyingFromOtherClient?: boolean };
+      };
+      expect(calledAction.meta?.isApplyingFromOtherClient).toBeUndefined();
+    });
+
+    it('should NOT tag isApplyingFromOtherClient when localClientId is unknown', () => {
+      const reducer = bulkHydrationMetaReducer(mockReducer);
+      const state = createMockState();
+      const operation = createMockOperation({ clientId: 'otherClient' });
+      // No localClientId on the action → cannot tell own from foreign; default to
+      // own-op semantics so we never clobber the device's own settings.
+      const action = bulkApplyOperations({ operations: [operation] });
+
+      reducer(state, action);
+
+      const calledAction = reducerCalls[0].action as {
+        meta?: { isApplyingFromOtherClient?: boolean };
+      };
+      expect(calledAction.meta?.isApplyingFromOtherClient).toBeUndefined();
+    });
+
     it('should handle Create operations', () => {
       const reducer = bulkHydrationMetaReducer(mockReducer);
       const state = createMockState();
@@ -528,19 +583,26 @@ describe('bulkHydrationMetaReducer', () => {
   });
 
   describe('error scenarios', () => {
-    it('should propagate errors from reducer', () => {
-      const errorReducer = jasmine
-        .createSpy('errorReducer')
-        .and.throwError('Reducer error');
+    it('should isolate errors from reducer', () => {
+      const reducerError = new Error('Reducer error');
+      const errorReducer = jasmine.createSpy('errorReducer').and.throwError(reducerError);
       const reducer = bulkHydrationMetaReducer(errorReducer);
       const state = createMockState();
       const operation = createMockOperation();
       const action = bulkApplyHydrationOperations({ operations: [operation] });
+      const failures: Array<{ op: Operation; error: Error }> = [];
 
-      expect(() => reducer(state, action)).toThrowError('Reducer error');
+      expect(() =>
+        runWithBulkReplayFailureCollector(
+          (failure) => failures.push(failure),
+          () => reducer(state, action),
+        ),
+      ).not.toThrow();
+      expect(errorReducer).toHaveBeenCalledTimes(1);
+      expect(failures).toEqual([{ op: operation, error: reducerError }]);
     });
 
-    it('should stop processing on first error', () => {
+    it('should continue processing after a per-operation error', () => {
       let callCount = 0;
       const errorReducer = jasmine.createSpy('errorReducer').and.callFake(() => {
         callCount++;
@@ -558,9 +620,111 @@ describe('bulkHydrationMetaReducer', () => {
       ];
       const action = bulkApplyHydrationOperations({ operations });
 
-      expect(() => reducer(state, action)).toThrowError('Second operation failed');
-      // Should have called reducer twice (second call threw)
-      expect(callCount).toBe(2);
+      expect(() => reducer(state, action)).not.toThrow();
+      expect(callCount).toBe(3);
+    });
+
+    it('should name the failed op by ids and types, never by payload', () => {
+      const errSpy = spyOn(OpLog, 'err');
+      const reducer = bulkHydrationMetaReducer(
+        jasmine.createSpy('errorReducer').and.throwError(new TypeError('reducer failed')),
+      );
+      const operation = createMockOperation({ id: 'op-failed' });
+
+      reducer(
+        createMockState(),
+        bulkApplyHydrationOperations({ operations: [operation] }),
+      );
+
+      expect(errSpy).toHaveBeenCalledOnceWith(
+        'bulkOperationsMetaReducer: Skipping reducer-failed operation op-failed',
+        {
+          name: 'TypeError',
+          opId: 'op-failed',
+          actionType: '[Task] Update Task',
+          entityType: 'TASK',
+          entityIds: [TASK_ID],
+          entityCount: 1,
+        },
+      );
+      expect(JSON.stringify(errSpy.calls.allArgs())).not.toContain('Updated Title');
+    });
+
+    it('should roll back every migrated child when one child reducer fails', () => {
+      const state = { applied: [] as string[] };
+      const firstChild = createMockOperation({
+        id: 'split-op-1',
+        actionType: '[Test] Split Child 1' as ActionType,
+      });
+      const failedChild = createMockOperation({
+        id: 'split-op-2',
+        actionType: '[Test] Split Child 2' as ActionType,
+      });
+      const laterOp = createMockOperation({
+        id: 'later-op',
+        actionType: '[Test] Later Operation' as ActionType,
+      });
+      const reducerError = new Error('second migrated child failed');
+      const atomicReducer = jasmine
+        .createSpy('atomicReducer')
+        .and.callFake(
+          (currentState: typeof state, reducerAction: Action): typeof state => {
+            if (reducerAction.type === failedChild.actionType) {
+              throw reducerError;
+            }
+            return {
+              applied: [...currentState.applied, reducerAction.type],
+            };
+          },
+        );
+      const reducer = bulkHydrationMetaReducer(atomicReducer);
+      const failures: Array<{ op: Operation; error: Error }> = [];
+
+      const result = runWithBulkReplayFailureCollector(
+        (failure) => failures.push(failure),
+        () =>
+          reducer(
+            state,
+            bulkApplyHydrationOperations({
+              operations: [firstChild, failedChild, laterOp],
+              atomicReplayGroups: [[firstChild.id, failedChild.id]],
+            }),
+          ),
+      );
+
+      expect(result.applied).toEqual([laterOp.actionType]);
+      expect(failures).toEqual([{ op: failedChild, error: reducerError }]);
+    });
+
+    it('should roll back the whole batch when a full-state reducer fails', () => {
+      const state = { value: 'before-import' };
+      const fullStateOp = createMockOperation({
+        id: 'sync-import',
+        opType: OpType.SyncImport,
+        entityType: 'ALL',
+        actionType: ActionType.LOAD_ALL_DATA,
+        payload: { appDataComplete: { task: {}, project: {} } },
+      });
+      const laterOp = createMockOperation({ id: 'later-op' });
+      const errorReducer = jasmine
+        .createSpy('errorReducer')
+        .and.callFake(
+          (currentState: typeof state, reducerAction: Action): typeof state => {
+            if (reducerAction.type === ActionType.LOAD_ALL_DATA) {
+              throw new Error('full-state reducer failed');
+            }
+            return { ...currentState, value: 'later-op-applied' };
+          },
+        );
+      const reducer = bulkHydrationMetaReducer(errorReducer);
+
+      const result = reducer(
+        state,
+        bulkApplyHydrationOperations({ operations: [fullStateOp, laterOp] }),
+      );
+
+      expect(result).toBe(state);
+      expect(errorReducer).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -604,6 +768,30 @@ describe('bulkHydrationMetaReducer', () => {
       reducer(state, action);
 
       // Only the archive op should be applied (1 call), LWW Update skipped
+      expect(mockReducer).toHaveBeenCalledTimes(1);
+      expect(reducerCalls[0].action.type).toBe(ActionType.TASK_SHARED_MOVE_TO_ARCHIVE);
+    });
+
+    it('does not let a delete-recreation marker override archive precedence', () => {
+      const reducer = bulkHydrationMetaReducer(mockReducer);
+      const state = createMockState();
+      const markedLwwOp = createMockOperation({
+        ...createLwwUpdateOp(TASK_ID),
+        payload: {
+          actionPayload: createMockTask(),
+          entityChanges: [],
+          lwwUpdateMode: 'replace',
+          recreatesEntityAfterDelete: true,
+        },
+      });
+
+      reducer(
+        state,
+        bulkApplyHydrationOperations({
+          operations: [createMoveToArchiveOp([TASK_ID]), markedLwwOp],
+        }),
+      );
+
       expect(mockReducer).toHaveBeenCalledTimes(1);
       expect(reducerCalls[0].action.type).toBe(ActionType.TASK_SHARED_MOVE_TO_ARCHIVE);
     });
@@ -670,6 +858,34 @@ describe('bulkHydrationMetaReducer', () => {
       // Only the archive op should be applied (LWW Update skipped)
       expect(mockReducer).toHaveBeenCalledTimes(1);
       expect(reducerCalls[0].action.type).toBe(ActionType.TASK_SHARED_MOVE_TO_ARCHIVE);
+    });
+
+    it('should reapply an earlier LWW Update when the later archive reducer fails', () => {
+      const reducerError = new Error('archive reducer failed');
+      mockReducer.and.callFake((state, action) => {
+        reducerCalls.push({ state, action });
+        if (action.type === ActionType.TASK_SHARED_MOVE_TO_ARCHIVE) {
+          throw reducerError;
+        }
+        return state;
+      });
+      const reducer = bulkHydrationMetaReducer(mockReducer);
+      const state = createMockState();
+      const lwwUpdate = createLwwUpdateOp(TASK_ID);
+      const archiveOp = createMoveToArchiveOp([TASK_ID]);
+      const failures: Array<{ op: Operation; error: Error }> = [];
+
+      runWithBulkReplayFailureCollector(
+        (failure) => failures.push(failure),
+        () =>
+          reducer(
+            state,
+            bulkApplyHydrationOperations({ operations: [lwwUpdate, archiveOp] }),
+          ),
+      );
+
+      expect(reducerCalls.map((call) => call.action.type)).toContain(TASK_LWW_TYPE);
+      expect(failures).toEqual([{ op: archiveOp, error: reducerError }]);
     });
 
     it('should skip multiple LWW Updates when multi-entity archive is in same batch', () => {
@@ -750,6 +966,194 @@ describe('bulkHydrationMetaReducer', () => {
       expect(reducerCalls[0].action.type).toBe(ActionType.TASK_SHARED_DELETE_MULTIPLE);
     });
 
+    it('applies an explicit LWW compensation after deleteTasks removes the entity', () => {
+      const reducer = bulkHydrationMetaReducer(mockReducer);
+      const state = createMockState();
+
+      const deleteMultipleOp = createMockOperation({
+        id: 'delete-multiple-before-compensation',
+        actionType: ActionType.TASK_SHARED_DELETE_MULTIPLE,
+        opType: OpType.Delete,
+        entityType: 'TASK',
+        entityId: TASK_ID,
+        entityIds: [TASK_ID, TASK_ID_2],
+        payload: {
+          actionPayload: { taskIds: [TASK_ID, TASK_ID_2] },
+          entityChanges: [],
+        },
+      });
+      const compensationOp = createMockOperation({
+        id: 'lww-delete-compensation',
+        actionType: TASK_LWW_TYPE,
+        opType: OpType.Update,
+        entityType: 'TASK',
+        entityId: TASK_ID_2,
+        payload: {
+          actionPayload: createMockTask({ id: TASK_ID_2 }),
+          entityChanges: [],
+          lwwUpdateMode: 'replace',
+          recreatesEntityAfterDelete: true,
+        },
+      });
+
+      reducer(
+        state,
+        bulkApplyHydrationOperations({
+          operations: [deleteMultipleOp, compensationOp],
+        }),
+      );
+
+      expect(mockReducer).toHaveBeenCalledTimes(2);
+      expect(reducerCalls.map(({ action }) => action.type)).toEqual([
+        ActionType.TASK_SHARED_DELETE_MULTIPLE,
+        TASK_LWW_TYPE,
+      ]);
+    });
+
+    // End-to-end seam for #8956: the subtree-recovery fix in
+    // conflict-resolution.service.ts emits a flagged recreate for a subtask that
+    // the remote deleteTasks removes only via cascade (the subtask is NOT in the
+    // op's entityIds — it is collected from the parent's subTaskIds in state).
+    // These two lock the guarantee that such a cascade-collected recreate is
+    // honored, and that without the flag it is correctly skipped.
+    const buildParentWithSubtaskState = (
+      parentId: string,
+      subId: string,
+    ): Partial<RootState> =>
+      ({
+        [TASK_FEATURE_NAME]: {
+          ids: [parentId, subId],
+          entities: {
+            [parentId]: createMockTask({ id: parentId, subTaskIds: [subId] }),
+            [subId]: createMockTask({ id: subId, parentId }),
+          },
+          currentTaskId: null,
+          selectedTaskId: null,
+          taskDetailTargetPanel: null,
+          isDataLoaded: true,
+          lastCurrentTaskId: null,
+        },
+      }) as unknown as Partial<RootState>;
+
+    const buildParentOnlyDeleteOp = (parentId: string, id: string): Operation =>
+      createMockOperation({
+        id,
+        actionType: ActionType.TASK_SHARED_DELETE_MULTIPLE,
+        opType: OpType.Delete,
+        entityType: 'TASK',
+        entityId: parentId,
+        entityIds: [parentId], // subtask reached only via cascade, not listed here
+        payload: { actionPayload: { taskIds: [parentId] }, entityChanges: [] },
+      });
+
+    it('honors a flagged recreate for a cascade-collected subtask deleted by deleteTasks (#8956)', () => {
+      const PARENT_ID = 'parent-with-subs';
+      const SUB_ID = 'cascade-sub';
+      const reducer = bulkHydrationMetaReducer(mockReducer);
+      const state = buildParentWithSubtaskState(PARENT_ID, SUB_ID);
+
+      const subtaskRecreate = createMockOperation({
+        id: 'lww-subtask-recreate',
+        actionType: TASK_LWW_TYPE,
+        opType: OpType.Update,
+        entityType: 'TASK',
+        entityId: SUB_ID,
+        payload: {
+          actionPayload: createMockTask({ id: SUB_ID, parentId: PARENT_ID }),
+          entityChanges: [],
+          lwwUpdateMode: 'replace',
+          recreatesEntityAfterDelete: true,
+        },
+      });
+
+      reducer(
+        state,
+        bulkApplyHydrationOperations({
+          operations: [
+            buildParentOnlyDeleteOp(PARENT_ID, 'delete-parent-only'),
+            subtaskRecreate,
+          ],
+        }),
+      );
+
+      // Both applied: the delete and the flagged subtask recreate survive the
+      // in-batch skip even though the subtask is only in the cascade set.
+      expect(reducerCalls.map(({ action }) => action.type)).toEqual([
+        ActionType.TASK_SHARED_DELETE_MULTIPLE,
+        TASK_LWW_TYPE,
+      ]);
+    });
+
+    it('skips an unflagged recreate for a cascade-collected subtask, proving the cascade set catches it (#8956)', () => {
+      const PARENT_ID = 'parent-with-subs';
+      const SUB_ID = 'cascade-sub';
+      const reducer = bulkHydrationMetaReducer(mockReducer);
+      const state = buildParentWithSubtaskState(PARENT_ID, SUB_ID);
+
+      const unflaggedSubtaskLww = createMockOperation({
+        id: 'lww-subtask-unflagged',
+        actionType: TASK_LWW_TYPE,
+        opType: OpType.Update,
+        entityType: 'TASK',
+        entityId: SUB_ID,
+        payload: {
+          actionPayload: createMockTask({ id: SUB_ID, parentId: PARENT_ID }),
+          entityChanges: [],
+          lwwUpdateMode: 'replace',
+        },
+      });
+
+      reducer(
+        state,
+        bulkApplyHydrationOperations({
+          operations: [
+            buildParentOnlyDeleteOp(PARENT_ID, 'delete-parent-only-2'),
+            unflaggedSubtaskLww,
+          ],
+        }),
+      );
+
+      // Only the delete applies; the unflagged LWW for the cascade-deleted
+      // subtask is skipped. This confirms the subtask really is in the cascade
+      // set, so the flag in the test above is what rescues it.
+      expect(mockReducer).toHaveBeenCalledTimes(1);
+      expect(reducerCalls[0].action.type).toBe(ActionType.TASK_SHARED_DELETE_MULTIPLE);
+    });
+
+    it('does not cascade-delete a child detached by an earlier replacement LWW', () => {
+      const parentId = 'parent-before-detach';
+      const childId = 'child-detached-before-delete';
+      const reducer = bulkHydrationMetaReducer(mockReducer);
+      const state = buildParentWithSubtaskState(parentId, childId);
+      const detachChild = createMockOperation({
+        id: 'detach-child-replacement',
+        actionType: TASK_LWW_TYPE,
+        opType: OpType.Update,
+        entityType: 'TASK',
+        entityId: childId,
+        payload: {
+          actionPayload: createMockTask({ id: childId, subTaskIds: [] }),
+          entityChanges: [],
+          lwwUpdateMode: 'replace',
+        },
+      });
+
+      reducer(
+        state,
+        bulkApplyHydrationOperations({
+          operations: [
+            detachChild,
+            buildParentOnlyDeleteOp(parentId, 'delete-detached-child-parent'),
+          ],
+        }),
+      );
+
+      expect(reducerCalls.map(({ action }) => action.type)).toEqual([
+        TASK_LWW_TYPE,
+        ActionType.TASK_SHARED_DELETE_MULTIPLE,
+      ]);
+    });
+
     it('should filter using entityId fallback when entityIds array is missing', () => {
       const reducer = bulkHydrationMetaReducer(mockReducer);
       const state = createMockState();
@@ -777,6 +1181,233 @@ describe('bulkHydrationMetaReducer', () => {
       // With entityId fallback, the LWW Update should be skipped
       expect(mockReducer).toHaveBeenCalledTimes(1);
       expect(reducerCalls[0].action.type).toBe(ActionType.TASK_SHARED_MOVE_TO_ARCHIVE);
+    });
+  });
+
+  describe('restoreTask after a same-batch archive (#10220)', () => {
+    const TAG_LWW_TYPE = toLwwUpdateActionType('TAG');
+
+    const archiveOp = (id: string): Operation =>
+      createMockOperation({
+        id,
+        actionType: ActionType.TASK_SHARED_MOVE_TO_ARCHIVE,
+        opType: OpType.Update,
+        entityType: 'TASK',
+        entityId: TASK_ID,
+        entityIds: [TASK_ID],
+        payload: {
+          actionPayload: { tasks: [{ id: TASK_ID, title: id }] },
+          entityChanges: [],
+        },
+      });
+    const restoreOp = createMockOperation({
+      id: 'restore',
+      actionType: ActionType.TASK_SHARED_RESTORE,
+      opType: OpType.Update,
+      entityType: 'TASK',
+      entityId: TASK_ID,
+      payload: {
+        actionPayload: { task: { id: TASK_ID }, subTasks: [] },
+        entityChanges: [],
+      },
+    });
+    const deleteOp = createMockOperation({
+      id: 'delete',
+      actionType: ActionType.TASK_SHARED_DELETE_MULTIPLE,
+      opType: OpType.Delete,
+      entityType: 'TASK',
+      entityId: TASK_ID,
+      entityIds: [TASK_ID],
+      payload: { actionPayload: { taskIds: [TASK_ID] }, entityChanges: [] },
+    });
+    const taskLwwOp = (id: string, recreatesEntityAfterDelete = false): Operation =>
+      createMockOperation({
+        id,
+        actionType: TASK_LWW_TYPE,
+        opType: OpType.Update,
+        entityType: 'TASK',
+        entityId: TASK_ID,
+        payload: {
+          actionPayload: { id: TASK_ID, title: id },
+          entityChanges: [],
+          lwwUpdateMode: 'replace',
+          ...(recreatesEntityAfterDelete ? { recreatesEntityAfterDelete } : {}),
+        },
+      });
+    const tagLwwOp = (id: string): Operation =>
+      createMockOperation({
+        id,
+        actionType: TAG_LWW_TYPE,
+        opType: OpType.Update,
+        entityType: 'TAG',
+        entityId: TAG_ID,
+        payload: { id: TAG_ID, title: id, taskIds: [TASK_ID, TASK_ID_2] },
+      });
+
+    const applied = (operations: Operation[]): string[] => {
+      bulkHydrationMetaReducer(mockReducer)(
+        createMockState(),
+        bulkApplyHydrationOperations({ operations }),
+      );
+      // Label each applied action by the id its fixture embedded in a title.
+      return reducerCalls.map(({ action }) => {
+        const { type, title, tasks } = action as {
+          type: string;
+          title?: string;
+          tasks?: { title: string }[];
+        };
+        return title ?? tasks?.[0].title ?? type;
+      });
+    };
+    const tagTaskIds = (title: string): unknown =>
+      (
+        reducerCalls.find((c) => (c.action as { title?: string }).title === title)
+          ?.action as { taskIds?: string[] } | undefined
+      )?.taskIds;
+
+    it('skips a task LWW Update before the restore and applies one after it', () => {
+      expect(
+        applied([
+          archiveOp('archive'),
+          taskLwwOp('between'),
+          restoreOp,
+          taskLwwOp('after'),
+        ]),
+      ).toEqual(['archive', ActionType.TASK_SHARED_RESTORE, 'after']);
+    });
+
+    it('strips the task from a TAG LWW Update before the restore only', () => {
+      applied([archiveOp('archive'), tagLwwOp('between'), restoreOp, tagLwwOp('after')]);
+
+      expect(tagTaskIds('between')).toEqual([TASK_ID_2]);
+      expect(tagTaskIds('after')).toEqual([TASK_ID, TASK_ID_2]);
+    });
+
+    it('skips again after a later archive re-archives the task', () => {
+      expect(
+        applied([
+          archiveOp('archive'),
+          restoreOp,
+          archiveOp('re-archive'),
+          taskLwwOp('after', true),
+        ]),
+      ).toEqual(['archive', ActionType.TASK_SHARED_RESTORE, 're-archive']);
+    });
+
+    it('lets a recreate-after-delete update through after a later delete', () => {
+      expect(
+        applied([
+          archiveOp('archive'),
+          restoreOp,
+          deleteOp,
+          taskLwwOp('plain'),
+          taskLwwOp('recreate', true),
+        ]),
+      ).toEqual([
+        'archive',
+        ActionType.TASK_SHARED_RESTORE,
+        ActionType.TASK_SHARED_DELETE_MULTIPLE,
+        'recreate',
+      ]);
+    });
+
+    // A fresh device or a restart gets the delete, the recreate and a later
+    // snapshot in one batch; a device that got them in separate syncs applied
+    // the snapshot.
+    describe('a later update of a task recreated after a same-batch delete (#10381)', () => {
+      const DELETE = ActionType.TASK_SHARED_DELETE_MULTIPLE;
+      const patchRecreateOp = createMockOperation({
+        id: 'patch-recreate',
+        actionType: TASK_LWW_TYPE,
+        opType: OpType.Update,
+        entityType: 'TASK',
+        entityId: TASK_ID,
+        payload: {
+          actionPayload: { id: TASK_ID, title: 'patch-recreate' },
+          entityChanges: [],
+          lwwUpdateMode: 'patch',
+          recreatesEntityAfterDelete: true,
+        },
+      });
+
+      it('applies a task LWW Update after the recreate, not before it', () => {
+        expect(
+          applied([
+            deleteOp,
+            taskLwwOp('before'),
+            taskLwwOp('recreate', true),
+            taskLwwOp('after'),
+          ]),
+        ).toEqual([DELETE, 'recreate', 'after']);
+      });
+
+      it('keeps the task in a TAG LWW Update after the recreate only', () => {
+        applied([
+          deleteOp,
+          tagLwwOp('before'),
+          taskLwwOp('recreate', true),
+          tagLwwOp('after'),
+        ]);
+
+        expect(tagTaskIds('before')).toEqual([TASK_ID_2]);
+        expect(tagTaskIds('after')).toEqual([TASK_ID, TASK_ID_2]);
+      });
+
+      it('skips again after a later delete', () => {
+        expect(
+          applied([
+            deleteOp,
+            taskLwwOp('recreate', true),
+            { ...deleteOp, id: 'delete-2' },
+            taskLwwOp('after'),
+          ]),
+        ).toEqual([DELETE, 'recreate', DELETE]);
+      });
+
+      it('does not count a patch recreate, which cannot bring the task back', () => {
+        expect(applied([deleteOp, patchRecreateOp, taskLwwOp('after')])).toEqual([
+          DELETE,
+          'patch-recreate',
+        ]);
+      });
+
+      it('does not move the restore point for a recreate of a task already back', () => {
+        expect(
+          applied([
+            archiveOp('archive'),
+            restoreOp,
+            taskLwwOp('mid'),
+            taskLwwOp('recreate', true),
+            taskLwwOp('after'),
+          ]),
+        ).toEqual([
+          'archive',
+          ActionType.TASK_SHARED_RESTORE,
+          'mid',
+          'recreate',
+          'after',
+        ]);
+        reducerCalls = [];
+        expect(
+          applied([
+            deleteOp,
+            taskLwwOp('r1', true),
+            taskLwwOp('mid'),
+            taskLwwOp('r2', true),
+            taskLwwOp('after'),
+          ]),
+        ).toEqual([DELETE, 'r1', 'mid', 'r2', 'after']);
+      });
+
+      it('does not count a recreate that a same-batch archive blocks', () => {
+        expect(
+          applied([
+            archiveOp('archive'),
+            taskLwwOp('recreate', true),
+            taskLwwOp('after'),
+          ]),
+        ).toEqual(['archive']);
+      });
     });
   });
 
@@ -846,6 +1477,41 @@ describe('bulkHydrationMetaReducer', () => {
       expect(tagAction).toBeDefined();
       // The archiving TASK_ID must be stripped; TASK_ID_2 stays.
       expect(tagAction!.taskIds).toEqual([TASK_ID_2]);
+    });
+
+    it('strips archiving task IDs from an enveloped TAG LWW Update payload', () => {
+      const reducer = bulkHydrationMetaReducer(mockReducer);
+      const state = createMockState();
+
+      const tagLwwOp = createMockOperation({
+        id: 'tag-lww-enveloped',
+        actionType: TAG_LWW_TYPE,
+        opType: OpType.Update,
+        entityType: 'TAG',
+        entityId: TAG_ID,
+        payload: {
+          actionPayload: {
+            id: TAG_ID,
+            title: 'Today',
+            taskIds: [TASK_ID, TASK_ID_2],
+            color: '#000',
+            icon: null,
+          },
+          entityChanges: [],
+          lwwUpdateMode: 'replace',
+        },
+      });
+
+      reducer(
+        state,
+        bulkApplyHydrationOperations({
+          operations: [tagLwwOp, createMoveToArchiveOp([TASK_ID])],
+        }),
+      );
+
+      const tagAction = reducerCalls.find((c) => c.action.type === TAG_LWW_TYPE)
+        ?.action as { taskIds?: string[] } | undefined;
+      expect(tagAction?.taskIds).toEqual([TASK_ID_2]);
     });
 
     it('strips archiving task IDs from a PROJECT LWW Update taskIds + backlogTaskIds', () => {

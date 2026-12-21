@@ -2,18 +2,21 @@ import { nanoid } from 'nanoid';
 import typia from 'typia';
 import { distinctUntilChanged, first, map, take, withLatestFrom } from 'rxjs/operators';
 import { computed, effect, inject, Injectable, untracked } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { Observable } from 'rxjs';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { merge, Observable } from 'rxjs';
 import {
-  ArchiveTask,
+  findTaskFocusTarget,
+  REPLACEMENT_TASK_ID_PREFIX,
+} from '../../core-ui/layout/layout.service';
+import { pageHidden$ } from '../../util/page-hidden';
+import { RepeatSeriesOfferService } from '../task-repeat-cfg/repeat-series-offer.service';
+import {
   DEFAULT_TASK,
   DropListModelSource,
   HideSubTasksMode,
   Task,
-  TaskArchive,
   TaskCopy,
   TaskDetailTargetPanel,
-  TaskReminderOptionId,
   TaskState,
   TaskWithSubTasks,
 } from './task.model';
@@ -30,13 +33,12 @@ import {
   setCurrentTask,
   setSelectedTask,
   toggleStart,
-  toggleTaskHideSubTasks,
   unsetCurrentTask,
   updateTaskUi,
 } from './store/task.actions';
-import { IssueProviderKey } from '../issue/issue.model';
+import { getNextHideSubTasksMode } from './util/get-next-hide-sub-tasks-mode';
+import { withStoredSubTasks } from './util/with-stored-sub-tasks';
 import { GlobalTrackingIntervalService } from '../../core/global-tracking-interval/global-tracking-interval.service';
-import { BatchedTimeSyncAccumulator } from '../../core/util/batched-time-sync-accumulator';
 import {
   selectAllTasks,
   selectCurrentTask,
@@ -52,10 +54,11 @@ import {
   selectTaskDetailTargetPanel,
   selectTaskEntities,
   selectTaskFeatureState,
-  selectTasksById,
+  selectTasksByIdFactory,
   selectTasksByRepeatConfigId,
   selectTasksByTag,
   selectTaskWithSubTasksByRepeatConfigId,
+  selectTimeConflictTaskIds,
 } from './store/task.selectors';
 import { selectTodayTaskIds } from '../work-context/store/work-context.selectors';
 import { RoundTimeOption } from '../project/project.model';
@@ -72,7 +75,6 @@ import { getAnchorFromDragDrop } from '../work-context/store/work-context-meta.h
 import { Router } from '@angular/router';
 import { unique } from '../../util/unique';
 import { ImexViewService } from '../../imex/imex-meta/imex-view.service';
-import { remindOptionToMilliseconds } from './util/remind-option-to-milliseconds';
 import {
   moveProjectTaskDownInBacklogList,
   moveProjectTaskInBacklogList,
@@ -82,7 +84,6 @@ import {
   moveProjectTaskToTopInBacklogList,
   moveProjectTaskUpInBacklogList,
 } from '../project/store/project.actions';
-import { Update } from '@ngrx/entity';
 import { RootState } from '../../root-store/root-state';
 import { DateService } from '../../core/date/date.service';
 import {
@@ -91,20 +92,19 @@ import {
   syncTimeTracking,
 } from '../time-tracking/store/time-tracking.actions';
 import { selectTimeTrackingState } from '../time-tracking/store/time-tracking.selectors';
-import { ArchiveService } from '../archive/archive.service';
 import { TaskArchiveService } from '../archive/task-archive.service';
 import { TODAY_TAG } from '../tag/tag.const';
 import { TaskSharedActions } from '../../root-store/meta/task-shared.actions';
-import { getDbDateStr, isDBDateStr } from '../../util/get-db-date-str';
+import { isDBDateStr } from '../../util/get-db-date-str';
 import { INBOX_PROJECT } from '../project/project.const';
 import { GlobalConfigService } from '../config/global-config.service';
 import { TaskLog } from '../../core/log';
 import { devError } from '../../util/dev-error';
-import { DEFAULT_GLOBAL_CONFIG } from '../config/default-global-config.const';
 import { TaskFocusService } from './task-focus.service';
 import { DeletedTaskIssueSidecarService } from '../issue/two-way-sync/deleted-task-issue-sidecar.service';
 import { TimeBlockDeleteSidecarService } from '../calendar-integration/time-block/time-block-delete-sidecar.service';
 import { getDeadlineAutoPlanFields } from './util/get-deadline-auto-plan-fields';
+import { TaskTimeSyncService } from './task-time-sync.service';
 
 @Injectable({
   providedIn: 'root',
@@ -112,16 +112,17 @@ import { getDeadlineAutoPlanFields } from './util/get-deadline-auto-plan-fields'
 export class TaskService {
   private readonly _store = inject<Store<RootState>>(Store);
   private readonly _workContextService = inject(WorkContextService);
+  private readonly _repeatSeriesOffer = inject(RepeatSeriesOfferService);
   private readonly _imexMetaService = inject(ImexViewService);
   private readonly _timeTrackingService = inject(GlobalTrackingIntervalService);
   private readonly _dateService = inject(DateService);
   private readonly _router = inject(Router);
-  private readonly _archiveService = inject(ArchiveService);
   private readonly _taskArchiveService = inject(TaskArchiveService);
   private readonly _globalConfigService = inject(GlobalConfigService);
   private readonly _taskFocusService = inject(TaskFocusService);
   private readonly _deletedTaskIssueSidecar = inject(DeletedTaskIssueSidecarService);
   private readonly _timeBlockDeleteSidecar = inject(TimeBlockDeleteSidecarService);
+  private readonly _taskTimeSync = inject(TaskTimeSyncService);
 
   currentTaskId$: Observable<string | null> = this._store.pipe(
     select(selectCurrentTaskId),
@@ -153,13 +154,14 @@ export class TaskService {
   // Set version for O(1) lookup - used by task components to check membership
   todayListSet = computed(() => new Set(this.todayList()));
 
+  // Shared signal to avoid one store subscription per rendered task component
+  timeConflictTaskIds = toSignal(this._store.pipe(select(selectTimeConflictTaskIds)), {
+    initialValue: new Set<string>(),
+  });
+
   selectedTask$: Observable<TaskWithSubTasks | null> = this._store.pipe(
     select(selectSelectedTask),
     // NOTE: we can't use share here, as we need the last emitted value
-  );
-
-  firstStartableTask = computed(
-    () => this._workContextService.startableTasksForActiveContext()[0],
   );
 
   taskDetailPanelTargetPanel$: Observable<TaskDetailTargetPanel | null | undefined> =
@@ -189,17 +191,9 @@ export class TaskService {
     ),
   );
 
-  private _lastFocusedTaskEl: HTMLElement | null = null;
-  private _allTasks$: Observable<Task[]> = this._store.pipe(select(selectAllTasks));
+  private _lastFocusedTaskEl: WeakRef<HTMLElement> | null = null;
   private _taskEntities = this._store.selectSignal(selectTaskEntities);
 
-  // Batch sync for time tracking: accumulates duration per task, syncs every 5 minutes
-  private static readonly SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
-  private _timeAccumulator = new BatchedTimeSyncAccumulator(
-    TaskService.SYNC_INTERVAL_MS,
-    (taskId, date, duration) =>
-      this._store.dispatch(syncTimeSpent({ taskId, date, duration })),
-  );
   private _unsyncedContexts: Map<
     string,
     { contextType: 'TAG' | 'PROJECT'; contextId: string; date: string }
@@ -210,11 +204,11 @@ export class TaskService {
       'focus',
       (ev) => {
         if (
-          ev.target &&
           ev.target instanceof HTMLElement &&
-          ev.target.tagName.toLowerCase() === 'task'
+          (ev.target.tagName === 'TASK' ||
+            ev.target.id.startsWith(REPLACEMENT_TASK_ID_PREFIX))
         ) {
-          this._lastFocusedTaskEl = ev.target;
+          this._lastFocusedTaskEl = new WeakRef(ev.target);
         }
       },
       true,
@@ -231,22 +225,22 @@ export class TaskService {
           this.addTimeSpent(currentTask, tick.duration, tick.date);
 
           // Accumulate for batch sync
-          this._timeAccumulator.accumulate(currentTask.id, tick.duration, tick.date);
+          this._taskTimeSync.accumulate(currentTask.id, tick.duration, tick.date);
 
           // Track contexts for TIME_TRACKING sync
           this._trackContextsForSync(currentTask, tick.date);
 
           // Check if it's time to sync (every 5 minutes)
-          if (this._timeAccumulator.shouldFlush()) {
+          if (this._taskTimeSync.shouldFlush()) {
             this._flushAccumulatedTimeSpent();
           }
         }
       });
 
-    // Flush accumulated time when task stops (currentTaskId becomes null or changes)
-    this.currentTaskId$.subscribe(() => {
-      this._flushAccumulatedTimeSpent();
-    });
+    // Flush after the task stops or changes (with its cause) and when the page is hidden
+    merge(this._taskTimeSync.taskChange$, pageHidden$())
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this._flushAccumulatedTimeSpent());
 
     effect(() => {
       if (!this.isTimeTrackingEnabled() && untracked(this.currentTaskId) != null) {
@@ -285,7 +279,7 @@ export class TaskService {
    */
   private _flushAccumulatedTimeSpent(): void {
     // Sync task.timeSpent totals
-    this._timeAccumulator.flush();
+    this._taskTimeSync.flush();
 
     // Sync TIME_TRACKING session data (start/end times)
     if (this._unsyncedContexts.size > 0) {
@@ -392,6 +386,11 @@ export class TaskService {
     isAddToBacklog: boolean = false,
     additional: Partial<Task> = {},
     isAddToBottom: boolean = false,
+    // Set for tasks built from untrusted/external content (e.g. an imported
+    // email subject) so the ShortSyntaxEffects don't parse #tag/@date/+project
+    // tokens out of the title. Only spread when true to keep the dispatched
+    // action byte-identical for all existing callers.
+    isIgnoreShortSyntax: boolean = false,
   ): string {
     const workContextId = this._workContextService.activeWorkContextId as string;
     const workContextType = this._workContextService
@@ -412,6 +411,7 @@ export class TaskService {
         workContextType,
         isAddToBacklog,
         isAddToBottom,
+        ...(isIgnoreShortSyntax ? { isIgnoreShortSyntax: true } : {}),
         ...getDeadlineAutoPlanFields(
           this._dateService,
           task.deadlineDay,
@@ -420,24 +420,6 @@ export class TaskService {
       }),
     );
     return task && task.id;
-  }
-
-  async addAndSchedule(
-    title: string | null,
-    additional: Partial<Task> = {},
-    due: number,
-    remindCfg?: TaskReminderOptionId,
-  ): Promise<string> {
-    const id = this.add(title, undefined, additional, undefined);
-    const task = await this.getByIdOnce$(id).toPromise();
-    this.scheduleTask(
-      task,
-      due,
-      remindCfg ??
-        this._globalConfigService.cfg()?.reminder.defaultTaskRemindOption ??
-        DEFAULT_GLOBAL_CONFIG.reminder.defaultTaskRemindOption!,
-    );
-    return id;
   }
 
   addToToday(task: TaskWithSubTasks): void {
@@ -450,18 +432,43 @@ export class TaskService {
     );
   }
 
+  /**
+   * Schedules a task for today by id (same effect as the "Add to My Day"
+   * button / Schedule → Today). Used by the id-based schedule-today shortcut
+   * path so it works from views without a live `<task>` component (e.g. the
+   * Planner overdue list, which renders `<planner-task>`). (#8851)
+   */
+  scheduleForTodayById(taskId: string): void {
+    const task = this._taskEntities()[taskId];
+    this._store.dispatch(
+      TaskSharedActions.planTasksForToday({
+        taskIds: [taskId],
+        today: this._dateService.todayStr(),
+        startOfNextDayDiffMs: this._dateService.getStartOfNextDayDiffMs(),
+        parentTaskMap: task ? { [taskId]: task.parentId } : undefined,
+      }),
+    );
+  }
+
   remove(task: TaskWithSubTasks): void {
-    this._store.dispatch(TaskSharedActions.deleteTask({ task }));
+    // Go by subTaskIds, not subTasks: the keyboard-delete path passes the row's task,
+    // whose subTasks can be shortened (a view's done row) or undefined (see #9280).
+    [task.id, ...task.subTaskIds].forEach((id) => this._taskTimeSync.clearOne(id));
+    const fullTask = withStoredSubTasks(task, this._taskEntities());
+    this._store.dispatch(TaskSharedActions.deleteTask({ task: fullTask }));
   }
 
   removeMultipleTasks(taskIds: string[]): void {
     // Store issue metadata in the sidecar *before* dispatching, so the
-    // deleteIssueOnBulkTaskDelete$ effect can pick it up. This keeps
-    // full Task objects out of the action payload and the op-log.
+    // deleteIssueOnBulkTaskDelete$ effect can pick it up.
     const entities = this._taskEntities();
-    const tasks = taskIds
+    const affectedTaskIds = Array.from(
+      new Set(taskIds.flatMap((id) => [id, ...(entities[id]?.subTaskIds ?? [])])),
+    );
+    const tasks = affectedTaskIds
       .map((id) => entities[id])
       .filter((task): task is Task => !!task);
+    affectedTaskIds.forEach((id) => this._taskTimeSync.clearOne(id));
     this._deletedTaskIssueSidecar.set(
       tasks
         .filter((t) => !!t.issueId && !!t.issueType && !!t.issueProviderId)
@@ -474,27 +481,50 @@ export class TaskService {
     this._timeBlockDeleteSidecar.set(
       tasks.filter((t) => !!t.dueWithTime).map((t) => t.id),
     );
-    this._store.dispatch(TaskSharedActions.deleteTasks({ taskIds }));
+    this._store.dispatch(TaskSharedActions.deleteTasks({ taskIds, tasks }));
   }
 
-  update(id: string, changedFields: Partial<Task>): void {
+  update(id: string, changedFields: Partial<Task>, isIgnoreShortSyntax = false): void {
+    if (Object.prototype.hasOwnProperty.call(changedFields, 'timeSpentOnDay')) {
+      this._taskTimeSync.flushOne(id);
+    }
+
+    const entities = this._taskEntities();
+    const task = entities[id];
+    const projectMoveSubTaskIds =
+      Object.prototype.hasOwnProperty.call(changedFields, 'projectId') &&
+      task &&
+      !task.parentId
+        ? unique([
+            ...task.subTaskIds,
+            ...Object.values(entities)
+              .filter(
+                (candidate): candidate is Task =>
+                  !!candidate && candidate.parentId === id,
+              )
+              .map((subTask) => subTask.id),
+          ])
+        : undefined;
+
     this._store.dispatch(
       TaskSharedActions.updateTask({
         task: { id, changes: changedFields },
+        ...(projectMoveSubTaskIds !== undefined && { projectMoveSubTaskIds }),
+        ...(isIgnoreShortSyntax && { isIgnoreShortSyntax }),
       }),
     );
   }
 
+  /**
+   * A user's tag edit; the one place that offers it to a repeating series, so
+   * every tag UI gets the offer. Tag writes that only track this copy's state
+   * (series sync, move to the current list, board columns) bypass it.
+   */
   updateTags(task: Task, newTagIds: string[]): void {
+    this._repeatSeriesOffer.offerTagChange(task, newTagIds);
+    const changes = { tagIds: unique(newTagIds) };
     this._store.dispatch(
-      TaskSharedActions.updateTask({
-        task: {
-          id: task.id,
-          changes: {
-            tagIds: unique(newTagIds),
-          },
-        },
-      }),
+      TaskSharedActions.updateTask({ task: { id: task.id, changes } }),
     );
   }
 
@@ -596,21 +626,21 @@ export class TaskService {
         .activeWorkContextType as WorkContextType;
 
       if (isBacklog) {
-        const doneBacklogTaskIds = await this._workContextService.doneBacklogTaskIds$
+        const undoneBacklogTaskIds = await this._workContextService.undoneBacklogTaskIds$
           .pipe(take(1))
           .toPromise();
-        if (!doneBacklogTaskIds) {
-          throw new Error('No doneBacklogTaskIds found');
+        if (!undoneBacklogTaskIds) {
+          throw new Error('No undoneBacklogTaskIds found');
         }
         this._store.dispatch(
           moveProjectTaskUpInBacklogList({
             taskId: id,
             workContextId,
-            doneBacklogTaskIds,
+            doneBacklogTaskIds: undoneBacklogTaskIds,
           }),
         );
       } else {
-        const doneTaskIds = await this._workContextService.doneTaskIds$
+        const undoneTaskIds = await this._workContextService.undoneTaskIds$
           .pipe(take(1))
           .toPromise();
         this._store.dispatch(
@@ -618,7 +648,7 @@ export class TaskService {
             taskId: id,
             workContextType,
             workContextId,
-            doneTaskIds,
+            doneTaskIds: undoneTaskIds,
           }),
         );
       }
@@ -648,23 +678,22 @@ export class TaskService {
       const workContextType = this._workContextService
         .activeWorkContextType as WorkContextType;
 
-      // this.
       if (isBacklog) {
-        const doneBacklogTaskIds = await this._workContextService.doneBacklogTaskIds$
+        const undoneBacklogTaskIds = await this._workContextService.undoneBacklogTaskIds$
           .pipe(take(1))
           .toPromise();
-        if (!doneBacklogTaskIds) {
-          throw new Error('No doneBacklogTaskIds found');
+        if (!undoneBacklogTaskIds) {
+          throw new Error('No undoneBacklogTaskIds found');
         }
         this._store.dispatch(
           moveProjectTaskDownInBacklogList({
             taskId: id,
             workContextId,
-            doneBacklogTaskIds,
+            doneBacklogTaskIds: undoneBacklogTaskIds,
           }),
         );
       } else {
-        const doneTaskIds = await this._workContextService.doneTaskIds$
+        const undoneTaskIds = await this._workContextService.undoneTaskIds$
           .pipe(take(1))
           .toPromise();
         this._store.dispatch(
@@ -672,7 +701,7 @@ export class TaskService {
             taskId: id,
             workContextType,
             workContextId,
-            doneTaskIds,
+            doneTaskIds: undoneTaskIds,
           }),
         );
       }
@@ -688,31 +717,33 @@ export class TaskService {
         .activeWorkContextType as WorkContextType;
 
       if (isBacklog) {
-        this._workContextService.doneBacklogTaskIds$
+        this._workContextService.undoneBacklogTaskIds$
           .pipe(take(1))
-          .subscribe((doneBacklogTaskIds) => {
-            if (!doneBacklogTaskIds) {
-              throw new Error('No doneBacklogTaskIds found');
+          .subscribe((undoneBacklogTaskIds) => {
+            if (!undoneBacklogTaskIds) {
+              throw new Error('No undoneBacklogTaskIds found');
             }
             this._store.dispatch(
               moveProjectTaskToTopInBacklogList({
                 taskId: id,
                 workContextId,
-                doneBacklogTaskIds,
+                doneBacklogTaskIds: undoneBacklogTaskIds,
               }),
             );
           });
       } else {
-        this._workContextService.doneTaskIds$.pipe(take(1)).subscribe((doneTaskIds) => {
-          this._store.dispatch(
-            moveTaskToTopInTodayList({
-              taskId: id,
-              workContextType,
-              workContextId,
-              doneTaskIds,
-            }),
-          );
-        });
+        this._workContextService.undoneTaskIds$
+          .pipe(take(1))
+          .subscribe((undoneTaskIds) => {
+            this._store.dispatch(
+              moveTaskToTopInTodayList({
+                taskId: id,
+                workContextType,
+                workContextId,
+                doneTaskIds: undoneTaskIds,
+              }),
+            );
+          });
       }
     }
   }
@@ -726,31 +757,33 @@ export class TaskService {
         .activeWorkContextType as WorkContextType;
 
       if (isBacklog) {
-        this._workContextService.doneBacklogTaskIds$
+        this._workContextService.undoneBacklogTaskIds$
           .pipe(take(1))
-          .subscribe((doneBacklogTaskIds) => {
-            if (!doneBacklogTaskIds) {
-              throw new Error('No doneBacklogTaskIds found');
+          .subscribe((undoneBacklogTaskIds) => {
+            if (!undoneBacklogTaskIds) {
+              throw new Error('No undoneBacklogTaskIds found');
             }
             this._store.dispatch(
               moveProjectTaskToBottomInBacklogList({
                 taskId: id,
                 workContextId,
-                doneBacklogTaskIds,
+                doneBacklogTaskIds: undoneBacklogTaskIds,
               }),
             );
           });
       } else {
-        this._workContextService.doneTaskIds$.pipe(take(1)).subscribe((doneTaskIds) => {
-          this._store.dispatch(
-            moveTaskToBottomInTodayList({
-              taskId: id,
-              workContextType,
-              workContextId,
-              doneTaskIds,
-            }),
-          );
-        });
+        this._workContextService.undoneTaskIds$
+          .pipe(take(1))
+          .subscribe((undoneTaskIds) => {
+            this._store.dispatch(
+              moveTaskToBottomInTodayList({
+                taskId: id,
+                workContextType,
+                workContextId,
+                doneTaskIds: undoneTaskIds,
+              }),
+            );
+          });
       }
     }
   }
@@ -769,7 +802,9 @@ export class TaskService {
       }),
     );
 
-    this.focusTaskById(task.id, !task.title?.trim().length);
+    if (!task.title?.trim().length) {
+      this.focusTaskById(task.id, true);
+    }
 
     return task.id;
   }
@@ -789,12 +824,19 @@ export class TaskService {
         // the parent's sub-task list). Focusing the panel copy preserves the
         // user's current context (parent stays selected) and on mobile lands
         // on a visible input rather than the main-list copy that the panel
-        // overlays (#7120).
+        // overlays (#7120). Fall back to an earlier copy when the last one
+        // can't take focus — e.g. the side panel's sub-task section is
+        // collapsed, so its copy is in the DOM but not focusable.
         const allEls = document.querySelectorAll<HTMLElement>(`#t-${CSS.escape(taskId)}`);
-        const taskElement = allEls[allEls.length - 1];
+        let taskElement: HTMLElement | undefined;
+        for (let i = allEls.length - 1; i >= 0; i--) {
+          allEls[i].focus();
+          if (document.activeElement === allEls[i]) {
+            taskElement = allEls[i];
+            break;
+          }
+        }
         if (!taskElement) return;
-
-        taskElement.focus();
 
         if (shouldStartEditing) {
           const taskComponent = this._taskFocusService.lastFocusedTaskComponent();
@@ -815,24 +857,27 @@ export class TaskService {
     duration: number,
     date: string = this._dateService.todayStr(),
     isFromTrackingReminder = false,
+    isBackfill = false,
   ): void {
-    this._store.dispatch(
-      TimeTrackingActions.addTimeSpent({ task, date, duration, isFromTrackingReminder }),
-    );
+    const props = { task, date, duration, isFromTrackingReminder, isBackfill };
+    this._store.dispatch(TimeTrackingActions.addTimeSpent(props));
   }
 
   /**
    * Adds time spent to a task AND dispatches the persistent syncTimeSpent action.
    * Use this instead of addTimeSpent when the caller is NOT using BatchedTimeSyncAccumulator
    * (e.g. idle dialog, tracking reminder). The tick path uses the accumulator instead.
+   * A `date` other than today is back-filled (see `isBackfill` on `addTimeSpent`).
    */
-  addTimeSpentAndSync(task: Task, duration: number): void {
+  addTimeSpentAndSync(task: Task, duration: number, date?: string): void {
     if (duration <= 0) {
       return;
     }
-    const date = this._dateService.todayStr();
-    this.addTimeSpent(task, duration, date);
-    this._store.dispatch(syncTimeSpent({ taskId: task.id, date, duration }));
+    this._taskTimeSync.flushOne(task.id);
+    const today = this._dateService.todayStr();
+    const day = date ?? today;
+    this.addTimeSpent(task, duration, day, false, day !== today);
+    this._store.dispatch(syncTimeSpent({ taskId: task.id, date: day, duration }));
   }
 
   removeTimeSpent(
@@ -840,11 +885,12 @@ export class TaskService {
     duration: number,
     date: string = this._dateService.todayStr(),
   ): void {
+    this._taskTimeSync.flushOne(id);
     this._store.dispatch(removeTimeSpent({ id, date, duration }));
   }
 
   focusTask(id: string): void {
-    const el = document.getElementById('t-' + id);
+    const el = findTaskFocusTarget(id);
     if (!el) {
       throw new Error('Cannot find focus el');
     }
@@ -852,13 +898,11 @@ export class TaskService {
   }
 
   focusLastFocusedTask(): void {
-    if (this._lastFocusedTaskEl) {
-      this._lastFocusedTaskEl.focus();
-    }
+    this._lastFocusedTaskEl?.deref()?.focus();
   }
 
   focusTaskIfPossible(id: string): void {
-    const tEl = document.getElementById('t-' + id);
+    const tEl = findTaskFocusTarget(id);
 
     if (tEl) {
       tEl.focus();
@@ -869,74 +913,6 @@ export class TaskService {
     const tEl = document.getElementsByTagName('task');
     if (tEl && tEl[0]) {
       (tEl[0] as HTMLElement).focus();
-    }
-  }
-
-  async moveToArchive(tasks: TaskWithSubTasks | TaskWithSubTasks[]): Promise<void> {
-    if (!tasks) {
-      TaskLog.err('[TaskService] moveToArchive called with null/undefined tasks');
-      return;
-    }
-
-    if (!Array.isArray(tasks)) {
-      TaskLog.warn('[TaskService] moveToArchive converting single task to array', {
-        id: tasks.id,
-      });
-      tasks = [tasks];
-    }
-
-    if (!tasks.length) {
-      TaskLog.log('[TaskService] No tasks to archive');
-      return;
-    }
-
-    TaskLog.log('[TaskService] moveToArchive called with:', {
-      count: tasks.length,
-      taskIds: tasks.map((t) => t?.id),
-      tasksType: typeof tasks,
-      isArray: Array.isArray(tasks),
-    });
-
-    // NOTE: malformed tasks (missing/invalid ids) are dropped inside archive.service
-    // via sanitizeTasksForArchiving, which also covers writeTasksToArchiveForRemoteSync.
-    // We only update real parents here since otherwise we'd move sub-tasks without
-    // their parent into the archive.
-    const subTasks = tasks.filter((t) => t?.parentId);
-    const parentTasks = tasks.filter((t) => t && !t.parentId);
-
-    TaskLog.log('[TaskService] Filtered tasks:', {
-      parentTasks: parentTasks.map((t) => t.id),
-      subTasks: subTasks.map((t) => t.id),
-    });
-
-    if (subTasks.length) {
-      if (this._workContextService.activeWorkContextType !== WorkContextType.TAG) {
-        // this should be handled by moving parentTasks to archive
-        devError('Trying to move sub tasks into archive for project');
-      } else {
-        // when on a tag such as today, we simply remove the tag instead of attempting to move to archive
-        const tagToRemove = this._workContextService.activeWorkContextId;
-        TaskLog.log('[TaskService] Removing tag from subtasks:', tagToRemove);
-        subTasks.forEach((st) => {
-          this.updateTags(
-            st,
-            st.tagIds.filter((tid) => tid !== tagToRemove),
-          );
-        });
-      }
-    }
-
-    if (parentTasks.length) {
-      TaskLog.log('[TaskService] Dispatching moveToArchive action for parent tasks');
-      // Only move parent tasks to archive, never subtasks
-      // Note: Full task payload required for sync - see docs/archive-operation-redesign.md
-      this._store.dispatch(TaskSharedActions.moveToArchive({ tasks: parentTasks }));
-      // Only archive parent tasks to prevent orphaned subtasks
-      TaskLog.log('[TaskService] Calling archive service to persist tasks');
-      await this._archiveService.moveTasksToArchiveAndFlushArchiveIfDue(parentTasks);
-      TaskLog.log('[TaskService] Archive operation completed successfully');
-    } else {
-      TaskLog.log('[TaskService] No parent tasks to archive');
     }
   }
 
@@ -960,7 +936,10 @@ export class TaskService {
           }),
         );
       } else {
-        this.updateTags(task, [this._workContextService.activeWorkContextId as string]);
+        // a move, not a tag edit: no series offer (and its own snack would replace one)
+        this.update(task.id, {
+          tagIds: [this._workContextService.activeWorkContextId as string],
+        });
       }
     } else {
       if (!('subTasks' in task)) {
@@ -974,10 +953,6 @@ export class TaskService {
     if (this.isTimeTrackingEnabled() || this.currentTaskId() != null) {
       this._store.dispatch(toggleStart());
     }
-  }
-
-  restoreTask(task: Task, subTasks: Task[]): void {
-    this._store.dispatch(TaskSharedActions.restoreTask({ task, subTasks }));
   }
 
   async roundTimeSpentForDayEverywhere({
@@ -1007,6 +982,7 @@ export class TaskService {
     });
 
     // today
+    todayIds.forEach((taskId) => this._taskTimeSync.flushOne(taskId));
     this._store.dispatch(
       roundTimeSpentForDay({ day, taskIds: todayIds, roundTo, isRoundUp, projectId }),
     );
@@ -1021,46 +997,6 @@ export class TaskService {
     });
   }
 
-  // REMINDER
-  // --------
-  scheduleTask(
-    task: Task | TaskWithSubTasks,
-    due: number,
-    remindCfg: TaskReminderOptionId,
-    isMoveToBacklog: boolean = false,
-  ): void {
-    this._store.dispatch(
-      TaskSharedActions.scheduleTaskWithTime({
-        task,
-        dueWithTime: due,
-        remindAt: remindOptionToMilliseconds(due, remindCfg),
-        isMoveToBacklog,
-      }),
-    );
-  }
-
-  reScheduleTask({
-    task,
-    due,
-    remindCfg,
-    isMoveToBacklog = false,
-  }: {
-    task: Task;
-    due: number;
-    remindCfg: TaskReminderOptionId;
-    isMoveToBacklog: boolean;
-  }): void {
-    this._store.dispatch(
-      TaskSharedActions.reScheduleTaskWithTime({
-        task,
-        dueWithTime: due,
-        remindAt: remindOptionToMilliseconds(due, remindCfg),
-        isMoveToBacklog,
-      }),
-    );
-  }
-
-  // ------
   getByIdOnce$(id: string): Observable<Task> {
     return this._store.pipe(select(selectTaskById, { id }), take(1));
   }
@@ -1070,10 +1006,13 @@ export class TaskService {
   }
 
   getByIdsLive$(ids: string[]): Observable<Task[]> {
-    return this._store.pipe(select(selectTasksById, { ids }));
+    // SPAP-19: fresh per-call factory selector so concurrent subscribers with
+    // different id-sets don't evict each other's memo.
+    return this._store.pipe(select(selectTasksByIdFactory(ids)));
   }
 
-  getByIdWithSubTaskData$(id: string): Observable<TaskWithSubTasks> {
+  /** Emits `undefined` for an unknown id — always check before use (#9946). */
+  getByIdWithSubTaskData$(id: string): Observable<TaskWithSubTasks | undefined> {
     return this._store.pipe(select(selectTaskByIdWithSubTaskData, { id }), take(1));
   }
 
@@ -1139,7 +1078,28 @@ export class TaskService {
     isShowLess: boolean = true,
     isEndless: boolean = false,
   ): void {
-    this._store.dispatch(toggleTaskHideSubTasks({ taskId, isShowLess, isEndless }));
+    const entities = this._taskEntities();
+    const task = entities[taskId];
+    if (!task) {
+      return;
+    }
+    const subTasks = task.subTaskIds
+      .map((id) => entities[id])
+      .filter((t): t is Task => !!t);
+    const doneCount = subTasks.filter((t) => t.isDone).length;
+    // Persist the resolved absolute value via updateTaskUi (replay-safe) rather
+    // than a relative toggle command, so the collapse state survives a restart.
+    // Replaying a relative command would recompute from live state and diverge
+    // across devices. See issue #8781.
+    this.updateUi(taskId, {
+      _hideSubTasksMode: getNextHideSubTasksMode(
+        task._hideSubTasksMode,
+        doneCount,
+        subTasks.length,
+        isShowLess,
+        isEndless,
+      ),
+    });
   }
 
   hideSubTasks(id: string): void {
@@ -1148,162 +1108,20 @@ export class TaskService {
 
   async convertToMainTask(task: Task): Promise<void> {
     const parent = await this.getByIdOnce$(task.parentId as string).toPromise();
+    const now = Date.now();
     this._store.dispatch(
       TaskSharedActions.convertToMainTask({
         task,
         parentTagIds: parent.tagIds,
         isPlanForToday: this._workContextService.activeWorkContextId === TODAY_TAG.id,
+        today: this._dateService.todayStr(),
+        modified: now,
       }),
     );
   }
 
   // GLOBAL TASK MODEL STUFF
   // -----------------------
-
-  // BEWARE: does only work for task model updates, but not for related models
-  async updateEverywhere(id: string, changedFields: Partial<Task>): Promise<void> {
-    const state = await this.taskFeatureState$.pipe(first()).toPromise();
-    const { entities } = state;
-    if (entities[id]) {
-      this.update(id, changedFields);
-    } else {
-      await this.updateArchiveTask(id, changedFields);
-    }
-  }
-
-  // TODO remove in favor of calling this directly
-  // BEWARE: does only work for task model updates, but not the meta models
-  async updateArchiveTask(id: string, changedFields: Partial<Task>): Promise<void> {
-    return this._taskArchiveService.updateTask(id, changedFields);
-  }
-
-  // BEWARE: does only work for task model updates, but not the meta models
-  async updateArchiveTasks(updates: Update<Task>[]): Promise<void> {
-    return this._taskArchiveService.updateTasks(updates);
-  }
-
-  async getByIdFromEverywhere(id: string, isArchive?: boolean): Promise<Task> {
-    if (isArchive === undefined) {
-      const task = await this.getByIdOnce$(id).toPromise();
-      if (task) {
-        return task;
-      }
-      return await this._taskArchiveService.getById(id);
-    }
-
-    if (isArchive) {
-      return await this._taskArchiveService.getById(id);
-    } else {
-      return await this.getByIdOnce$(id).toPromise();
-    }
-  }
-
-  async getAllTasksForProject(projectId: string): Promise<Task[]> {
-    const allTasks = await this._allTasks$.pipe(first()).toPromise();
-    const archiveTaskState: TaskArchive = await this._taskArchiveService.load();
-    const ids = (archiveTaskState && (archiveTaskState.ids as string[])) || [];
-    const archiveTasks = ids
-      .map((id) => archiveTaskState.entities[id])
-      .filter((task): task is Task => !!task);
-    return [...allTasks, ...archiveTasks].filter((task) => task.projectId === projectId);
-  }
-
-  async getArchiveTasksForRepeatCfgId(repeatCfgId: string): Promise<Task[]> {
-    const archiveTaskState: TaskArchive = await this._taskArchiveService.load();
-    const ids = (archiveTaskState && (archiveTaskState.ids as string[])) || [];
-    const archiveTasks = ids
-      .map((id) => archiveTaskState.entities[id])
-      .filter((task): task is Task => !!task);
-    return archiveTasks.filter((task) => task.repeatCfgId === repeatCfgId);
-  }
-
-  async getArchivedTasks(): Promise<Task[]> {
-    const archiveTaskState: TaskArchive = await this._taskArchiveService.load();
-    const ids = (archiveTaskState && (archiveTaskState.ids as string[])) || [];
-    return ids
-      .map((id) => archiveTaskState.entities[id])
-      .filter((task): task is Task => !!task);
-  }
-
-  async getAllIssueIdsForProject(
-    projectId: string,
-    issueProviderKey: IssueProviderKey,
-  ): Promise<string[]> {
-    const allTasks = await this.getAllTasksForProject(projectId);
-    return allTasks
-      .filter((task) => task.issueType === issueProviderKey)
-      .map((task) => task.issueId) as string[];
-  }
-
-  async getAllIssueIdsForProviderEverywhere(issueProviderId: string): Promise<string[]> {
-    const allTasks = await this.getAllTasksEverywhere();
-    return allTasks
-      .filter((task) => task.issueProviderId === issueProviderId)
-      .map((task) => task.issueId) as string[];
-  }
-
-  async getAllTasksEverywhere(): Promise<Task[]> {
-    const allTasks = await this._allTasks$.pipe(first()).toPromise();
-    const archiveTaskState: TaskArchive = await this._taskArchiveService.load();
-    const ids = (archiveTaskState && (archiveTaskState.ids as string[])) || [];
-    const archiveTasks = ids
-      .map((id) => archiveTaskState.entities[id])
-      .filter((task): task is Task => !!task);
-    return [...allTasks, ...archiveTasks] as Task[];
-  }
-
-  async checkForTaskWithIssueEverywhere(
-    issueId: string | number,
-    issueProviderKey: IssueProviderKey,
-    issueProviderId: string,
-  ): Promise<{
-    task: Task;
-    subTasks: Task[] | null;
-    isFromArchive: boolean;
-  } | null> {
-    if (!issueProviderId) {
-      throw new Error('No issueProviderId');
-    }
-
-    const findTaskFn = (task: Task | ArchiveTask | undefined): boolean =>
-      !!task &&
-      // NOTE: we check all, since it is theoretically possible for the same issueId to appear across issue providers
-      task.issueId === issueId &&
-      task.issueType === issueProviderKey &&
-      task.issueProviderId === issueProviderId;
-
-    const allTasks = (await this._allTasks$.pipe(first()).toPromise()) as Task[];
-    const taskWithSameIssue: Task = allTasks.find(findTaskFn) as Task;
-
-    if (taskWithSameIssue) {
-      return {
-        task: taskWithSameIssue,
-        isFromArchive: false,
-        subTasks: null,
-      };
-    } else {
-      const archiveTaskState: TaskArchive = await this._taskArchiveService.load();
-      const ids = archiveTaskState && (archiveTaskState.ids as string[]);
-      if (ids) {
-        const archiveTaskWithSameIssue = ids
-          .map((id) => archiveTaskState.entities[id])
-          .find(findTaskFn);
-
-        return archiveTaskWithSameIssue
-          ? {
-              task: archiveTaskWithSameIssue as Task,
-              subTasks: archiveTaskWithSameIssue.subTaskIds
-                ? archiveTaskWithSameIssue.subTaskIds
-                    .map((id) => archiveTaskState.entities[id])
-                    .filter((task): task is Task => !!task)
-                : null,
-              isFromArchive: true,
-            }
-          : null;
-      }
-      return null;
-    }
-  }
 
   createNewTaskWithDefaults({
     title,
@@ -1344,7 +1162,7 @@ export class TaskService {
       !additional.parentId &&
       !additional.dueWithTime &&
       !('dueDay' in additional)
-        ? { dueDay: getDbDateStr() }
+        ? { dueDay: this._dateService.todayStr() }
         : {}),
 
       ...additional,

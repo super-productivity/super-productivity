@@ -1,7 +1,13 @@
 import { createAppDataCompleteMock } from '../../util/app-data-mock';
 import { dataRepair } from './data-repair';
+import { validateFull } from './validation-fn';
 import { fakeEntityStateFromArray } from '../../util/fake-entity-state-from-array';
-import { DEFAULT_TASK, Task, TaskArchive } from '../../features/tasks/task.model';
+import {
+  DEFAULT_TASK,
+  Task,
+  TaskArchive,
+  TaskState,
+} from '../../features/tasks/task.model';
 import { createEmptyEntity } from '../../util/create-empty-entity';
 import { Tag, TagState } from '../../features/tag/tag.model';
 import { Project, ProjectState } from '../../features/project/project.model';
@@ -12,9 +18,12 @@ import {
   TaskRepeatCfg,
 } from '../../features/task-repeat-cfg/task-repeat-cfg.model';
 import { IssueProvider } from '../../features/issue/issue.model';
+import { SimpleCounter } from '../../features/simple-counter/simple-counter.model';
+import { EMPTY_SIMPLE_COUNTER } from '../../features/simple-counter/simple-counter.const';
 import { AppDataComplete } from '../model/model-config';
 import { dirtyDeepCopy } from '../../util/dirtyDeepCopy';
 import { OP_LOG_SYNC_LOGGER } from '../core/sync-logger.adapter';
+import { isRelatedModelDataValid } from './is-related-model-data-valid';
 
 const FAKE_PROJECT_ID = 'FAKE_PROJECT_ID';
 describe('dataRepair()', () => {
@@ -43,6 +52,145 @@ describe('dataRepair()', () => {
     };
     // to prevent side effects
     mock = dirtyDeepCopy(mock);
+  });
+
+  for (const archive of ['archiveYoung', 'archiveOld'] as const) {
+    it(`should clear stale issue and repeat references after promoting subtasks from ${archive}`, () => {
+      const parent: Task = {
+        ...DEFAULT_TASK,
+        id: 'parent',
+        projectId: FAKE_PROJECT_ID,
+        subTaskIds: ['child'],
+      };
+      const child: Task = {
+        ...DEFAULT_TASK,
+        id: 'child',
+        parentId: parent.id,
+        projectId: FAKE_PROJECT_ID,
+        issueProviderId: 'deleted-provider',
+        issueId: 'old-issue',
+        issueType: 'JIRA',
+        issueLastSyncedValues: { title: 'Old title' },
+        repeatCfgId: 'deleted-repeat',
+      };
+      const untouchedArchiveTask = { ...child, id: 'archived', parentId: undefined };
+      mock.task = { ...mock.task, ids: [parent.id], entities: { [parent.id]: parent } };
+      mock.project.entities[FAKE_PROJECT_ID] = {
+        ...mock.project.entities[FAKE_PROJECT_ID]!,
+        taskIds: [parent.id],
+      };
+      mock[archive].task = {
+        ids: [child.id, untouchedArchiveTask.id],
+        entities: { [child.id]: child, [untouchedArchiveTask.id]: untouchedArchiveTask },
+      };
+      const snapshot = structuredClone(mock);
+
+      const result = dataRepair(mock);
+
+      expect(result.data.task.entities.child).toEqual(
+        jasmine.objectContaining({
+          parentId: parent.id,
+          issueProviderId: undefined,
+          issueId: undefined,
+          issueType: undefined,
+          issueLastSyncedValues: undefined,
+          repeatCfgId: undefined,
+        }),
+      );
+      expect(result.data[archive].task.entities.archived).toEqual(untouchedArchiveTask);
+      expect(result.repairSummary.invalidReferencesRemoved).toBeGreaterThanOrEqual(2);
+      expect(isRelatedModelDataValid(result.data)).toBe(true);
+      expect(mock).toEqual(snapshot);
+    });
+  }
+
+  it('should unlink stale active issue providers without changing valid links or task content', () => {
+    const linked: Task = {
+      ...DEFAULT_TASK,
+      id: 'linked',
+      title: 'Keep my work',
+      projectId: FAKE_PROJECT_ID,
+      issueProviderId: 'provider',
+      issueId: 'issue-1',
+      issueType: 'JIRA',
+      issueLastSyncedValues: { title: 'Synced title' },
+      timeSpent: 12345,
+    };
+    const stale = { ...linked, id: 'stale', issueProviderId: 'deleted-provider' };
+    mock.task = {
+      ...mock.task,
+      ids: [linked.id, stale.id],
+      entities: { [linked.id]: linked, [stale.id]: stale },
+    };
+    mock.issueProvider = {
+      ids: ['provider'],
+      entities: {
+        provider: { id: 'provider', issueProviderKey: 'JIRA' } as IssueProvider,
+      },
+    };
+
+    const result = dataRepair(mock);
+
+    expect(result.data.task.entities.linked).toEqual(linked);
+    expect(result.data.task.entities.stale).toEqual(
+      jasmine.objectContaining({
+        title: stale.title,
+        timeSpent: stale.timeSpent,
+        issueProviderId: undefined,
+        issueId: undefined,
+        issueLastSyncedValues: undefined,
+      }),
+    );
+    expect(result.repairSummary.invalidReferencesRemoved).toBe(1);
+    expect(dataRepair(result.data).data).toEqual(result.data);
+  });
+
+  // Regression for #8333: production builds disable NgRx runtime freezing, so
+  // the input passed to dataRepair() is a live, writable store reference. The
+  // fixers mutate nested entities in place (projectId, quickSetting, weekday
+  // flags, …), so dataRepair() must deep-clone its input — the caller's object
+  // graph must come back untouched even when repair changes the returned copy.
+  it('should not mutate its (non-frozen) input data', () => {
+    const taskBadProject = {
+      ...DEFAULT_TASK,
+      id: 'TASK_BAD_PROJECT',
+      title: 'TASK_BAD_PROJECT',
+      projectId: 'NON_EXISTENT_PROJECT',
+    };
+    const cfgNoStartDate = {
+      ...DEFAULT_TASK_REPEAT_CFG,
+      id: 'CFG_NO_START',
+      title: 'CFG_NO_START',
+      projectId: INBOX_PROJECT.id,
+      // date-dependent quickSetting with no startDate -> repair rewrites to CUSTOM
+      quickSetting: 'MONTHLY_CURRENT_DATE' as const,
+      startDate: undefined,
+    };
+    const input: AppDataComplete = {
+      ...mock,
+      task: {
+        ...mock.task,
+        ...fakeEntityStateFromArray<Task>([taskBadProject]),
+      } as any,
+      taskRepeatCfg: {
+        ...fakeEntityStateFromArray<TaskRepeatCfg>([cfgNoStartDate]),
+      } as any,
+    };
+    // structuredClone (not dirtyDeepCopy) so undefined-valued keys are preserved
+    // and don't produce false mismatches against the post-repair input.
+    const inputSnapshot = structuredClone(input);
+
+    const result = dataRepair(input);
+
+    // Repair really did fix things on the returned copy...
+    expect(result.data.task.entities['TASK_BAD_PROJECT']!.projectId).toBe(
+      INBOX_PROJECT.id,
+    );
+    expect(result.data.taskRepeatCfg.entities['CFG_NO_START']!.quickSetting).toBe(
+      'CUSTOM',
+    );
+    // ...while the caller's input object graph is left byte-for-byte unchanged.
+    expect(input).toEqual(inputSnapshot);
   });
 
   it('should delete tasks with same id in "task" and "taskArchive" from taskArchive', () => {
@@ -77,10 +225,157 @@ describe('dataRepair()', () => {
 
     expect(result.data.task).toEqual(taskState);
     expect(result.data.archiveYoung.lastTimeTrackingFlush).toBe(0);
-    expect(result.data.archiveYoung.timeTracking).toBe(mock.archiveYoung.timeTracking);
+    // dataRepair() deep-clones its input (#8333), so this is an equal clone,
+    // no longer the same reference.
+    expect(result.data.archiveYoung.timeTracking).toEqual(mock.archiveYoung.timeTracking);
     expect(result.data.archiveYoung.task.ids).toEqual([]);
     expect(Object.keys(result.data.archiveYoung.task.entities)).toEqual([]);
   });
+
+  for (const archive of ['archiveYoung', 'archiveOld'] as const) {
+    for (const list of ['taskIds', 'backlogTaskIds'] as const) {
+      it(`keeps the active ${list} task over a stale ${archive} copy`, () => {
+        const current: Task = {
+          ...DEFAULT_TASK,
+          id: 'CURRENT_TASK',
+          projectId: FAKE_PROJECT_ID,
+          notes: 'Current synthetic notes',
+          timeSpent: 600000,
+          timeSpentOnDay: { ['2026-06-16']: 600000 },
+          deadlineDay: '2026-06-17',
+        };
+        mock.task = {
+          ...mock.task,
+          ...fakeEntityStateFromArray<Task>([current]),
+        } as TaskState;
+        mock.project.entities[FAKE_PROJECT_ID] = {
+          ...mock.project.entities[FAKE_PROJECT_ID]!,
+          [list]: [current.id],
+        };
+        mock[archive].task = fakeEntityStateFromArray<Task>([
+          {
+            ...current,
+            notes: 'Older synthetic notes',
+            timeSpent: 0,
+            timeSpentOnDay: {},
+            isDone: true,
+          },
+        ]) as TaskArchive;
+
+        const repaired = dataRepair(mock).data;
+
+        expect(repaired.task.entities[current.id]).toEqual(current);
+        expect(repaired.task.ids).toEqual([current.id]);
+        expect(repaired[archive].task.ids).toEqual([]);
+        expect(repaired[archive].task.entities[current.id]).toBeUndefined();
+        expect(mock[archive].task.entities[current.id]!.notes).toBe(
+          'Older synthetic notes',
+        );
+      });
+    }
+  }
+
+  it('drops archived copies of live tasks without bringing their archive ids back', () => {
+    const task = (id: string): Task => ({
+      ...DEFAULT_TASK,
+      id,
+      title: id,
+      projectId: FAKE_PROJECT_ID,
+    });
+    const liveInYoung = task('LIVE_IN_YOUNG');
+    const liveInBoth = task('LIVE_IN_BOTH_ARCHIVES');
+    const archivedInBoth: Task = { ...task('ARCHIVED_IN_BOTH'), isDone: true };
+    // The subtask steps restore CHILD from archiveOld to its live parent, so its
+    // archiveYoung copy only becomes a live duplicate in the final deduplication.
+    const parent: Task = { ...task('PARENT'), subTaskIds: ['CHILD'] };
+    const child: Task = { ...task('CHILD'), parentId: parent.id };
+    mock.project.entities[FAKE_PROJECT_ID] = {
+      ...DEFAULT_PROJECT,
+      id: FAKE_PROJECT_ID,
+      title: 'FAKE_PROJECT',
+      taskIds: [liveInYoung.id, liveInBoth.id, parent.id],
+    };
+    mock.task = {
+      ...mock.task,
+      ...fakeEntityStateFromArray<Task>([liveInYoung, liveInBoth, parent]),
+    } as TaskState;
+    mock.archiveYoung.task = fakeEntityStateFromArray<Task>([
+      liveInYoung,
+      liveInBoth,
+      archivedInBoth,
+      task(child.id),
+    ]) as TaskArchive;
+    mock.archiveOld.task = fakeEntityStateFromArray<Task>([
+      liveInBoth,
+      archivedInBoth,
+      child,
+    ]) as TaskArchive;
+
+    const { data: repaired, repairSummary } = dataRepair(mock);
+
+    for (const archive of [repaired.archiveYoung.task, repaired.archiveOld.task]) {
+      expect([...archive.ids].sort()).toEqual(Object.keys(archive.entities).sort());
+    }
+    expect(repaired.archiveYoung.task.ids).toEqual([]);
+    expect(repaired.archiveOld.task.ids).toEqual([archivedInBoth.id]);
+    expect(repaired.task.entities[child.id]).toEqual(child);
+    // Five copies go: LIVE_IN_YOUNG, LIVE_IN_BOTH_ARCHIVES and CHILD from
+    // archiveYoung, LIVE_IN_BOTH_ARCHIVES from archiveOld and ARCHIVED_IN_BOTH
+    // from archiveYoung. Restoring CHILD from archiveOld is a move, not a removal.
+    expect(repairSummary.entityStateFixed).toBe(5);
+    expect(validateFull(repaired)).toEqual(jasmine.objectContaining({ isValid: true }));
+  });
+
+  for (const archive of ['archiveYoung', 'archiveOld'] as const) {
+    it(`restores the archived child of a live parent with a stale ${archive} copy`, () => {
+      const parent: Task = {
+        ...DEFAULT_TASK,
+        id: 'PARENT',
+        title: 'PARENT',
+        projectId: FAKE_PROJECT_ID,
+        subTaskIds: ['CHILD'],
+        notes: 'Current synthetic notes',
+        timeSpent: 600000,
+        timeSpentOnDay: { ['2026-06-16']: 600000 },
+      };
+      const child: Task = {
+        ...DEFAULT_TASK,
+        id: 'CHILD',
+        title: 'CHILD',
+        projectId: FAKE_PROJECT_ID,
+        parentId: parent.id,
+      };
+      mock.project.entities[FAKE_PROJECT_ID] = {
+        ...DEFAULT_PROJECT,
+        id: FAKE_PROJECT_ID,
+        title: 'FAKE_PROJECT',
+        taskIds: [parent.id],
+      };
+      mock.task = {
+        ...mock.task,
+        ...fakeEntityStateFromArray<Task>([parent]),
+      } as TaskState;
+      mock[archive].task = fakeEntityStateFromArray<Task>([
+        {
+          ...parent,
+          notes: 'Older synthetic notes',
+          timeSpent: 0,
+          timeSpentOnDay: {},
+          isDone: true,
+        },
+        child,
+      ]) as TaskArchive;
+
+      const repaired = dataRepair(mock).data;
+
+      expect(repaired.task.entities[parent.id]).toEqual(parent);
+      expect(repaired.task.entities[child.id]).toEqual(child);
+      expect(repaired.task.ids).toEqual([parent.id, child.id]);
+      expect(repaired[archive].task.ids).toEqual([]);
+      expect(repaired[archive].task.entities).toEqual({});
+      expect(validateFull(repaired)).toEqual(jasmine.objectContaining({ isValid: true }));
+    });
+  }
 
   it('should delete missing tasks for tags today list', () => {
     const taskState = {
@@ -113,7 +408,25 @@ describe('dataRepair()', () => {
       }).data,
     ).toEqual({
       ...mock,
-      task: taskState as any,
+      // repair back-references the tag onto the task (tagIds) and adds the
+      // orphaned task to its project's list
+      task: {
+        ...taskState,
+        entities: {
+          ...taskState.entities,
+          TEST: { ...taskState.entities.TEST, tagIds: ['TEST_ID_TAG'] },
+        },
+      } as any,
+      project: {
+        ...mock.project,
+        entities: {
+          ...mock.project.entities,
+          [FAKE_PROJECT_ID]: {
+            ...(mock.project.entities[FAKE_PROJECT_ID] as any),
+            taskIds: ['TEST'],
+          },
+        },
+      } as any,
       tag: {
         ...tagState,
         entities: {
@@ -360,7 +673,14 @@ describe('dataRepair()', () => {
       archiveYoung: {
         lastTimeTrackingFlush: 0,
         timeTracking: mock.archiveYoung.timeTracking,
-        task: taskArchiveState,
+        // repair re-attaches the orphaned archived sub task to its parent
+        task: {
+          ...taskArchiveState,
+          entities: {
+            ...taskArchiveState.entities,
+            PAR_ID: { ...taskArchiveState.entities.PAR_ID, subTaskIds: ['SUB_ID'] },
+          },
+        },
       },
       project: {
         ...projectState,
@@ -411,7 +731,14 @@ describe('dataRepair()', () => {
       }).data,
     ).toEqual({
       ...mock,
-      task: taskState as any,
+      // repair assigns the backlog task's projectId from the project that lists it
+      task: {
+        ...taskState,
+        entities: {
+          ...taskState.entities,
+          TEST: { ...taskState.entities.TEST, projectId: 'TEST_ID_PROJECT' },
+        },
+      } as any,
       project: {
         ...projectState,
         entities: {
@@ -475,6 +802,17 @@ describe('dataRepair()', () => {
               projectId: FAKE_PROJECT_ID,
             },
           ]),
+        } as any,
+        // repair adds the de-duplicated tasks to their project's list
+        project: {
+          ...mock.project,
+          entities: {
+            ...mock.project.entities,
+            [FAKE_PROJECT_ID]: {
+              ...(mock.project.entities[FAKE_PROJECT_ID] as any),
+              taskIds: ['DUPE', 'NO_DUPE'],
+            },
+          },
         } as any,
       });
     });
@@ -559,6 +897,17 @@ describe('dataRepair()', () => {
           entities: {
             AAA: { ...DEFAULT_TASK, id: 'AAA', projectId: FAKE_PROJECT_ID },
             CCC: { ...DEFAULT_TASK, id: 'CCC', projectId: FAKE_PROJECT_ID },
+          },
+        } as any,
+        // repair adds the surviving tasks to their project's list
+        project: {
+          ...mock.project,
+          entities: {
+            ...mock.project.entities,
+            [FAKE_PROJECT_ID]: {
+              ...(mock.project.entities[FAKE_PROJECT_ID] as any),
+              taskIds: ['AAA', 'CCC'],
+            },
           },
         } as any,
       });
@@ -800,6 +1149,30 @@ describe('dataRepair()', () => {
     });
   });
 
+  it('should list a promoted missing-parent subtask in its project (#8780)', () => {
+    // A subtask whose parent is gone is promoted to top level by an earlier
+    // repair pass; the project-list pass must run AFTER that so the newly
+    // top-level task ends up reachable in its project instead of nowhere.
+    const taskState = {
+      ...mock.task,
+      ...fakeEntityStateFromArray<Task>([
+        {
+          ...DEFAULT_TASK,
+          id: 'promotedTask',
+          parentId: 'deletedParent',
+          projectId: INBOX_PROJECT.id,
+        },
+      ]),
+    } as any;
+
+    const repaired = dataRepair({ ...mock, task: taskState }).data;
+
+    expect(repaired.task.entities.promotedTask!.parentId).toBeUndefined();
+    expect(repaired.project.entities[INBOX_PROJECT.id]!.taskIds).toContain(
+      'promotedTask',
+    );
+  });
+
   it('should convert orphaned archived subtask to main task by setting parentId to undefined', () => {
     const taskStateBefore = {
       ...mock.task,
@@ -924,6 +1297,17 @@ describe('dataRepair()', () => {
           ...fakeEntityStateFromArray<Task>([]),
         } as any,
       },
+      // repair adds the top-level parent task to its project's list
+      project: {
+        ...mock.project,
+        entities: {
+          ...mock.project.entities,
+          [FAKE_PROJECT_ID]: {
+            ...(mock.project.entities[FAKE_PROJECT_ID] as any),
+            taskIds: ['parent'],
+          },
+        },
+      } as any,
     });
   });
 
@@ -1010,6 +1394,83 @@ describe('dataRepair()', () => {
     });
   });
 
+  // #8540 residual: the orphan-reconciliation loops in
+  // _moveArchivedSubTasksToUnarchivedParents / _moveUnArchivedSubTasksToArchivedParents
+  // used per-orphan `ids.includes()` + per-orphan `ids.filter()` rebuilds, so a
+  // corruption that orphans many subtasks (the exact shape this restore path
+  // handles) was O(orphans*n) even after #8542 made orphan *detection* O(n).
+  // These tests pin both the behavior at scale and the O(n) runtime.
+  describe('large orphan reconciliation stays O(n) (#8540)', () => {
+    const buildArchivedOrphansWithActiveParents = (n: number): AppDataComplete => {
+      const activeTasks: Partial<Task>[] = [];
+      const archivedSubs: Partial<Task>[] = [];
+      for (let i = 0; i < n; i++) {
+        // distinct parent per orphan so par.subTaskIds stays length 1 — this
+        // isolates the reconciliation residual under test from unrelated costs
+        activeTasks.push({
+          ...DEFAULT_TASK,
+          id: 'parent' + i,
+          title: 'parent' + i,
+          parentId: undefined,
+          subTaskIds: [],
+          projectId: FAKE_PROJECT_ID,
+        });
+        archivedSubs.push({
+          ...DEFAULT_TASK,
+          id: 'archSub' + i,
+          title: 'archSub' + i,
+          // parent lives in the active list, not in either archive -> orphan
+          parentId: 'parent' + i,
+          projectId: FAKE_PROJECT_ID,
+        });
+      }
+      return {
+        ...mock,
+        task: {
+          ...mock.task,
+          ...fakeEntityStateFromArray<Task>(activeTasks),
+        } as any,
+        archiveYoung: {
+          lastTimeTrackingFlush: 0,
+          timeTracking: mock.archiveYoung.timeTracking,
+          task: {
+            ...mock.archiveYoung.task,
+            ...fakeEntityStateFromArray<Task>(archivedSubs),
+          } as any,
+        },
+      };
+    };
+
+    // Behavior-at-scale: a wall-clock budget can't reliably guard the quadratic
+    // here (the N needed to make O(n^2) blow a budget also strains the Karma
+    // headless browser on the O(n) baseline, which would flake CI), so this pins
+    // correctness across many orphans instead. It exercises all three reconciled
+    // sites at once: orphan detection, the deferred archive-id removal in the
+    // move pass, and the grouped project-list append in _addOrphanedTasksToProjectLists.
+    // The per-orphan-loop O(n) rationale lives in data-repair.ts comments.
+    it('relocates many archived orphan subtasks to their active parents', () => {
+      const n = 2000;
+      const result = dataRepair(buildArchivedOrphansWithActiveParents(n)).data;
+
+      // every archived orphan moved into the active store and out of the archive
+      expect(result.archiveYoung.task.ids.length).toBe(0);
+      for (let i = 0; i < n; i++) {
+        const subId = 'archSub' + i;
+        const parentId = 'parent' + i;
+        expect(result.task.entities[subId]).toBeDefined();
+        expect(result.archiveYoung.task.entities[subId]).toBeUndefined();
+        expect((result.task.entities[parentId] as Task).subTaskIds).toContain(subId);
+      }
+      // n parents + n relocated subtasks all present in the active store
+      expect(result.task.ids.length).toBe(2 * n);
+      // all n orphan parents were appended to their project list exactly once
+      const fakeProjectTaskIds = (result.project.entities[FAKE_PROJECT_ID] as Project)
+        .taskIds;
+      expect(fakeProjectTaskIds.length).toBe(n);
+      expect(new Set(fakeProjectTaskIds).size).toBe(n);
+    });
+  });
+
   it('should assign task projectId according to parent', () => {
     const project = {
       ...mock.project,
@@ -1058,7 +1519,14 @@ describe('dataRepair()', () => {
       }).data,
     ).toEqual({
       ...mock,
-      project,
+      // repair adds the top-level parent task to its project's list
+      project: {
+        ...project,
+        entities: {
+          ...project.entities,
+          p1: { ...project.entities.p1, taskIds: ['parent'] },
+        },
+      } as any,
       task: {
         ...mock.task,
         ...fakeEntityStateFromArray<Task>([
@@ -1114,6 +1582,18 @@ describe('dataRepair()', () => {
         entities: {
           TEST: {
             ...taskState.entities.TEST,
+            // dangling projectId is reassigned to the inbox project
+            projectId: INBOX_PROJECT.id,
+          },
+        },
+      },
+      project: {
+        ...mock.project,
+        entities: {
+          ...mock.project.entities,
+          [INBOX_PROJECT.id]: {
+            ...mock.project.entities[INBOX_PROJECT.id]!,
+            taskIds: ['TEST'],
           },
         },
       },
@@ -1213,6 +1693,8 @@ describe('dataRepair()', () => {
         entities: {
           TEST: {
             ...taskRepeatCfgState.entities.TEST,
+            // dangling projectId is cleared to null on repeat configs
+            projectId: null,
           },
         },
       },
@@ -1578,6 +2060,17 @@ describe('dataRepair()', () => {
           },
         ]),
       } as any,
+      // both tasks got the inbox projectId, so repair adds them to its list
+      project: {
+        ...mock.project,
+        entities: {
+          ...mock.project.entities,
+          [INBOX_PROJECT.id]: {
+            ...(mock.project.entities[INBOX_PROJECT.id] as any),
+            taskIds: ['task1', 'task2'],
+          },
+        },
+      } as any,
     });
   });
 
@@ -1669,6 +2162,17 @@ describe('dataRepair()', () => {
           ]),
         } as any,
       },
+      // repair adds the top-level task1 to its project's list
+      project: {
+        ...mock.project,
+        entities: {
+          ...mock.project.entities,
+          [FAKE_PROJECT_ID]: {
+            ...(mock.project.entities[FAKE_PROJECT_ID] as any),
+            taskIds: ['task1'],
+          },
+        },
+      } as any,
     });
   });
 
@@ -1735,6 +2239,17 @@ describe('dataRepair()', () => {
           ]),
         } as any,
       },
+      // repair adds the top-level task1 to its project's list
+      project: {
+        ...mock.project,
+        entities: {
+          ...mock.project.entities,
+          [FAKE_PROJECT_ID]: {
+            ...(mock.project.entities[FAKE_PROJECT_ID] as any),
+            taskIds: ['task1'],
+          },
+        },
+      } as any,
     });
   });
 
@@ -1818,6 +2333,21 @@ describe('dataRepair()', () => {
           ]),
         } as any,
       },
+      // repair fills each project's list from the (re)assigned task projectIds
+      project: {
+        ...mock.project,
+        entities: {
+          ...mock.project.entities,
+          [INBOX_PROJECT.id]: {
+            ...(mock.project.entities[INBOX_PROJECT.id] as any),
+            taskIds: ['task1', 'sub_task'],
+          },
+          [FAKE_PROJECT_ID]: {
+            ...(mock.project.entities[FAKE_PROJECT_ID] as any),
+            taskIds: ['task2'],
+          },
+        },
+      } as any,
     });
   });
 
@@ -2374,6 +2904,83 @@ describe('dataRepair()', () => {
       expect(
         result.data.archiveYoung.task.entities['ARCHIVED_INVALID']!.dueDay,
       ).toBeUndefined();
+    });
+  });
+
+  describe('entity order preservation (#8257)', () => {
+    const _counter = (id: string): SimpleCounter => ({
+      ...EMPTY_SIMPLE_COUNTER,
+      id,
+      title: id,
+      isEnabled: true,
+    });
+
+    it('should preserve the user-defined simpleCounter ids order, not entities-dict order', () => {
+      // The `entities` dict is keyed in creation order (c1..c5), because
+      // updateSimpleCounterOrder mutates only `ids`, never the dict.
+      const entities = {
+        c1: _counter('c1'),
+        c2: _counter('c2'),
+        c3: _counter('c3'),
+        c4: _counter('c4'),
+        c5: _counter('c5'),
+      };
+      // `ids` holds the order the user dragged the habits into.
+      const userOrder = ['c1', 'c3', 'c5', 'c2', 'c4'];
+
+      const result = dataRepair({
+        ...mock,
+        simpleCounter: { ids: [...userOrder], entities },
+      } as any);
+
+      expect(result.data.simpleCounter.ids).toEqual(userOrder);
+    });
+
+    it('should drop ids without an entity and append entities missing from ids', () => {
+      const entities = {
+        c1: _counter('c1'),
+        c2: _counter('c2'),
+        c3: _counter('c3'),
+      };
+      // 'STALE' has no entity -> dropped; 'c3' exists but is absent from ids
+      // -> appended after the preserved order.
+      const result = dataRepair({
+        ...mock,
+        simpleCounter: { ids: ['c2', 'STALE', 'c1'], entities },
+      } as any);
+
+      expect(result.data.simpleCounter.ids).toEqual(['c2', 'c1', 'c3']);
+    });
+
+    it('should dedupe duplicate ids while preserving first-seen order', () => {
+      const entities = {
+        c1: _counter('c1'),
+        c2: _counter('c2'),
+      };
+
+      const result = dataRepair({
+        ...mock,
+        simpleCounter: { ids: ['c1', 'c1', 'c2'], entities },
+      } as any);
+
+      expect(result.data.simpleCounter.ids).toEqual(['c1', 'c2']);
+    });
+
+    it('should re-key entities by entity.id and drop the stale dict key from ids', () => {
+      // Entity stored under a stale dict key whose canonical entity.id differs.
+      const entities = {
+        STALE_KEY: _counter('c2'),
+        c1: _counter('c1'),
+      } as any;
+
+      const result = dataRepair({
+        ...mock,
+        simpleCounter: { ids: ['STALE_KEY', 'c1'], entities },
+      } as any);
+
+      // 'STALE_KEY' has no entity after re-keying -> dropped; 'c1' preserved;
+      // 'c2' (the re-keyed entity) appended.
+      expect(result.data.simpleCounter.ids).toEqual(['c1', 'c2']);
     });
   });
 });

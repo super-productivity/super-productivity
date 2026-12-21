@@ -1,6 +1,23 @@
 import { Injectable, inject } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
 import { ClipboardImageService } from './clipboard-image.service';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { TaskAttachmentService } from '../../features/tasks/task-attachment/task-attachment.service';
+import { clipboardHasText } from '../../util/clipboard-has-text';
+import { T } from '../../t.const';
+
+/**
+ * Minimal editor surface the paste flow touches. Structurally satisfied by
+ * `HTMLTextAreaElement` and by `LiveMarkdownEditorComponent`, so image paste
+ * works the same in both editors.
+ */
+export interface PasteTargetEl {
+  readonly value: string;
+  readonly selectionStart: number;
+  readonly selectionEnd: number;
+  focus(): void;
+  setSelectionRange(start: number, end: number): void;
+}
 
 // Paste context interface
 export interface PasteContext {
@@ -10,7 +27,7 @@ export interface PasteContext {
   };
   getContent(): string;
   setContent(content: string): void;
-  getTextarea(): HTMLTextAreaElement | null;
+  getTextarea(): PasteTargetEl | null;
   getTaskId(): string | null;
   onPasteComplete?(content: string): void;
 }
@@ -21,16 +38,15 @@ export interface PasteContext {
 export class ClipboardPasteHandlerService {
   private _clipboardImageService = inject(ClipboardImageService);
   private _taskAttachmentService = inject(TaskAttachmentService);
+  private _translateService = inject(TranslateService);
 
   async handlePaste(ev: ClipboardEvent, context: PasteContext): Promise<boolean> {
     if (!ev.clipboardData) return false;
 
-    // Check for text content first - prioritize text over images (e.g., OneNote copies both)
-    const hasText =
-      ev.clipboardData.types.includes('text/plain') ||
-      ev.clipboardData.types.includes('text/html');
-    if (hasText) {
-      return false; // Let default text paste behavior handle it
+    // Prioritize text over images (e.g. OneNote copies both); let the default
+    // text paste behavior handle it instead of saving an image.
+    if (clipboardHasText(ev.clipboardData)) {
+      return false;
     }
 
     const progress = this._clipboardImageService.handlePasteWithProgress(ev);
@@ -76,7 +92,9 @@ export class ClipboardPasteHandlerService {
             id: null,
             type: 'IMG',
             path: result.imageUrl,
-            title: 'Pasted image',
+            title: this._translateService.instant(
+              T.F.TASK.ADDITIONAL_INFO.PASTED_IMAGE_TITLE,
+            ),
           });
         }
 

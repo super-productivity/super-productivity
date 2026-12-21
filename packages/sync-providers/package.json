@@ -44,6 +44,16 @@
         "default": "./dist/super-sync.js"
       }
     },
+    "./onedrive": {
+      "import": {
+        "types": "./dist/onedrive.d.mts",
+        "default": "./dist/onedrive.mjs"
+      },
+      "require": {
+        "types": "./dist/onedrive.d.ts",
+        "default": "./dist/onedrive.js"
+      }
+    },
     "./http": {
       "import": {
         "types": "./dist/http.d.mts",
@@ -140,9 +150,9 @@
   },
   "devDependencies": {
     "@sp/sync-core": "*",
-    "@xmldom/xmldom": "^0.8.12",
-    "tsup": "^8.0.0",
-    "typescript": "^5.0.0",
-    "vitest": "^3.2.4"
+    "@xmldom/xmldom": "^0.9.12",
+    "tsup": "^9.0.0",
+    "typescript": "^5.0.0 || ^6.0.0",
+    "vitest": "^5.0.3"
   }
 }

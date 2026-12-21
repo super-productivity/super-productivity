@@ -33,7 +33,9 @@ import {
 import { MatIcon } from '@angular/material/icon';
 import { MatOption } from '@angular/material/core';
 import { TranslatePipe } from '@ngx-translate/core';
+// eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { IssueIconPipe } from '../../issue/issue-icon/issue-icon.pipe';
+// eslint-disable-next-line local-rules/no-sibling-feature-ui -- grandfathered feature-boundary debt (#8299)
 import { TagComponent } from '../../tag/tag/tag.component';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { parseProjectChanges } from '../short-syntax';
@@ -120,9 +122,7 @@ export class SelectTaskComponent {
       const projectParseResult = this._globalConfigService.shortSyntax()?.isEnableProject
         ? parseProjectChanges(
             { title: taskOrTitle },
-            this._projects().filter(
-              (project) => !project.isArchived && !project.isHiddenFromMenu,
-            ),
+            this._projects().filter((project) => !project.isArchived),
           )
         : {};
       const searchTerm = (projectParseResult.title ?? taskOrTitle).trim().toLowerCase();
@@ -175,6 +175,14 @@ export class SelectTaskComponent {
       }
     } else if (this.taskSelectCtrl.value) {
       this.taskSelectCtrl.setValue('');
+    }
+  }
+
+  // Seeds the input with a plain text value (e.g. a new-task title typed in a
+  // previous instance), so recreating the component doesn't drop typed text.
+  @Input() set initialTitle(title: string | undefined) {
+    if (title && !this.taskSelectCtrl.value) {
+      this.taskSelectCtrl.setValue(title);
     }
   }
 

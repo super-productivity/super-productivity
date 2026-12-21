@@ -1,12 +1,122 @@
 import { test, expect } from '../../fixtures/supersync.fixture';
+import type { Page, Request, Response } from '@playwright/test';
 import {
   createTestUser,
   getSuperSyncConfig,
   createSimulatedClient,
   closeClient,
   waitForTask,
+  renameTask,
+  getTaskTitleFromState,
+  isFullStateOpType,
   type SimulatedE2EClient,
 } from '../../utils/supersync-helpers';
+import {
+  getServerOps,
+  syncWithHeldUpload,
+  recordSyncTraffic,
+} from '../../utils/audit-concurrency-helpers';
+
+// #7810 instrumentation: capture sync network traffic + state for Client A.
+// Captures full response bodies (not truncated) so encrypted op payloads are visible
+// when we need to inspect the failure. `mark()` inserts a divider so the dump can be
+// segmented by phase.
+const attachSyncDebug = (
+  page: Page,
+  label: string,
+): { dump: () => void; clear: () => void; mark: (note: string) => void } => {
+  const events: string[] = [];
+  const onRequest = (req: Request): void => {
+    const url = req.url();
+    if (!url.includes('/api/')) return;
+    const body = req.postData() || '';
+    events.push(
+      `[${label} REQ ${Date.now()}] ${req.method()} ${url} bodyLen=${body.length} body=${body.slice(0, 2000)}`,
+    );
+  };
+  const onResponse = async (res: Response): Promise<void> => {
+    const url = res.url();
+    if (!url.includes('/api/')) return;
+    let body = '';
+    try {
+      body = await res.text();
+    } catch {
+      body = '<unreadable>';
+    }
+    events.push(
+      `[${label} RES ${Date.now()}] ${res.status()} ${url} bodyLen=${body.length} body=${body}`,
+    );
+  };
+  page.on('request', onRequest);
+  page.on('response', onResponse);
+  return {
+    dump: () => {
+      console.log(`===== [${label}] sync network log (${events.length} entries) =====`);
+      for (const e of events) console.log(e);
+      console.log(`===== [${label}] end =====`);
+    },
+    clear: () => {
+      events.length = 0;
+    },
+    mark: (note: string) => {
+      events.push(`[${label} MARK ${Date.now()}] ${note}`);
+    },
+  };
+};
+
+const snapshotSyncState = async (page: Page, label: string): Promise<void> => {
+  try {
+    const state = await page.evaluate(async () => {
+      const seqKeys: Array<[string, string | null]> = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('super_sync_last_server_seq_')) {
+          seqKeys.push([k, localStorage.getItem(k)]);
+        }
+      }
+      // Inspect SUP_OPS IndexedDB if available
+      let idbOpCount: number | string = 'unavailable';
+      let idbLastSeqs: unknown = 'unavailable';
+      try {
+        const dbReq = indexedDB.open('SUP_OPS');
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          dbReq.onsuccess = () => resolve(dbReq.result);
+          dbReq.onerror = () => reject(dbReq.error);
+        });
+        if (db.objectStoreNames.contains('operations')) {
+          const tx = db.transaction('operations', 'readonly');
+          const store = tx.objectStore('operations');
+          const countReq = store.count();
+          idbOpCount = await new Promise<number>((resolve, reject) => {
+            countReq.onsuccess = () => resolve(countReq.result);
+            countReq.onerror = () => reject(countReq.error);
+          });
+          const allReq = store.getAll();
+          const all = await new Promise<unknown[]>((resolve, reject) => {
+            allReq.onsuccess = () => resolve(allReq.result as unknown[]);
+            allReq.onerror = () => reject(allReq.error);
+          });
+          // Dump all ops in IDB — the test creates a small number (≤7) so this is bounded.
+          // The full list lets us see exactly which ops were applied and from which clientId.
+          idbLastSeqs = all.map((entry: any) => ({
+            id: entry?.op?.id,
+            seq: entry?.serverSeq,
+            entityType: entry?.op?.entityType,
+            action: entry?.op?.action,
+            clientId: entry?.op?.clientId,
+          }));
+        }
+        db.close();
+      } catch (e) {
+        idbOpCount = `error: ${(e as Error).message}`;
+      }
+      return { seqKeys, idbOpCount, idbLastSeqs };
+    });
+    console.log(`[${label}] sync state:`, JSON.stringify(state, null, 2));
+  } catch (e) {
+    console.log(`[${label}] snapshotSyncState failed:`, (e as Error).message);
+  }
+};
 
 /**
  * SuperSync Snapshot Vector Clock E2E Tests
@@ -22,6 +132,11 @@ import {
  * Without this fix, fresh clients would get stuck in infinite loops because
  * their merged updates would never dominate (missing clock entries from
  * other clients whose ops were skipped).
+ *
+ * Scope: these tests prove that a client which joined via the snapshot
+ * download converges, including through a server-side CONFLICT_CONCURRENT
+ * rejection. They do not retain task ops behind the snapshot, so they do not
+ * isolate the snapshotVectorClock aggregate itself.
  */
 
 test.describe('@supersync SuperSync Snapshot Vector Clock', () => {
@@ -54,6 +169,9 @@ test.describe('@supersync SuperSync Snapshot Vector Clock', () => {
     let clientB: SimulatedE2EClient | null = null;
     let clientC: SimulatedE2EClient | null = null;
 
+    let debugA: ReturnType<typeof attachSyncDebug> | null = null;
+    let debugB: ReturnType<typeof attachSyncDebug> | null = null;
+    let testFailed = false;
     try {
       const user = await createTestUser(testRunId);
       const syncConfig = getSuperSyncConfig(user);
@@ -61,6 +179,7 @@ test.describe('@supersync SuperSync Snapshot Vector Clock', () => {
       // === Phase 1: Client A creates initial data and syncs ===
       console.log('[SnapshotClock] Phase 1: Client A creates initial data');
       clientA = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
+      debugA = attachSyncDebug(clientA.page, 'A');
       await clientA.sync.setupSuperSync(syncConfig);
 
       // Create several tasks to build up operation history
@@ -81,6 +200,7 @@ test.describe('@supersync SuperSync Snapshot Vector Clock', () => {
       // === Phase 2: Client B joins and makes changes ===
       console.log('[SnapshotClock] Phase 2: Client B joins and makes changes');
       clientB = await createSimulatedClient(browser, baseURL!, 'B', testRunId);
+      debugB = attachSyncDebug(clientB.page, 'B');
       await clientB.sync.setupSuperSync(syncConfig);
       await clientB.sync.syncAndWait();
 
@@ -101,9 +221,46 @@ test.describe('@supersync SuperSync Snapshot Vector Clock', () => {
       await clientB.sync.syncAndWait();
       console.log('[SnapshotClock] Client B created and synced tasks');
 
+      // #7810: the historical flake here was NOT a sync bug. Root cause was
+      // cross-test DB clobbering: the parallel `supersync-server-backup-revert`
+      // test did a global `DROP SCHEMA public CASCADE` + full pg_dump restore on
+      // the shared Postgres, reverting this test's just-uploaded ops mid-run
+      // (server latestSeq went backwards, e.g. 4→1). Fixed by scoping that test's
+      // dump/restore to its own user. NB: the snapshot optimization IS in play —
+      // setupSuperSync enables mandatory encryption, which writes a clean-slate
+      // SYNC_IMPORT, so downloads return latestSnapshotSeq from then on.
+      console.log('[SnapshotClock-DEBUG] === Pre Phase-2 A.syncAndWait ===');
+      await snapshotSyncState(clientA.page, 'A pre-sync');
+      await snapshotSyncState(clientB.page, 'B pre-sync');
+
+      const t0 = Date.now();
+      debugA?.mark(`>>> calling clientA.sync.syncAndWait() at t=${t0}`);
+      debugB?.mark(`>>> A starting syncAndWait at t=${t0}`);
+
       // Client A syncs to get B's changes
       await clientA.sync.syncAndWait();
-      await waitForTask(clientA.page, taskB1);
+
+      const t1 = Date.now();
+      debugA?.mark(
+        `<<< clientA.sync.syncAndWait() returned at t=${t1} (dt=${t1 - t0}ms)`,
+      );
+      console.log(
+        `[SnapshotClock-DEBUG] === Post Phase-2 A.syncAndWait (dt=${t1 - t0}ms) ===`,
+      );
+      await snapshotSyncState(clientA.page, 'A post-sync');
+
+      try {
+        await waitForTask(clientA.page, taskB1);
+      } catch (e) {
+        testFailed = true;
+        console.log(
+          '[SnapshotClock-DEBUG] waitForTask(taskB1) failed — dumping diagnostics',
+        );
+        await snapshotSyncState(clientA.page, 'A on-failure');
+        debugA?.dump();
+        debugB?.dump();
+        throw e;
+      }
       await waitForTask(clientA.page, taskB2);
 
       // === Phase 3: Client C joins fresh (simulates snapshot optimization) ===
@@ -123,61 +280,75 @@ test.describe('@supersync SuperSync Snapshot Vector Clock', () => {
       await waitForTask(clientC.page, taskB2);
       console.log('[SnapshotClock] Client C downloaded all tasks');
 
-      // === Phase 4: Client C makes changes ===
-      // This is the critical part - C's changes need to sync without getting stuck
-      console.log('[SnapshotClock] Phase 4: Client C makes changes');
+      // The snapshot optimization only applies behind a full-state op:
+      // setupSuperSync's encryption SYNC_IMPORT is that op here. It is written
+      // before any task exists, so no task op sits behind it and C's
+      // snapshotVectorClock covers no skipped task history. A test of that
+      // aggregate needs task ops retained behind a non-wiping full-state op;
+      // BACKUP_IMPORT always wipes (operation-log-upload.service.ts), so this
+      // spec cannot build that precondition.
+      const serverOps = await getServerOps(user.userId);
+      const fullStateSeqs = serverOps
+        .filter((op) => isFullStateOpType(op.opType))
+        .map((op) => op.serverSeq);
+      console.log(
+        `[SnapshotClock] server ops=${serverOps.length} fullStateSeqs=${fullStateSeqs.join(',')}`,
+      );
+      expect(fullStateSeqs.length).toBeGreaterThan(0);
+
+      // === Phase 4: C's edit crosses a concurrent edit on the server ===
+      // A sync downloads before it uploads, so C's conflict needs A's upload
+      // to land between C's download and C's upload: C's POST is held while A
+      // syncs. A writes first, C later, so C wins LWW and its local-win op
+      // must be accepted by the server without looping.
+      console.log('[SnapshotClock] Phase 4: C renames across a concurrent rename');
+      const titleA = `B1-fromA-${testRunId}`;
+      const titleC = `B1-fromC-${testRunId}`;
+      await renameTask(clientA, taskB1, titleA);
+      await clientC.page.waitForTimeout(1000);
+      await renameTask(clientC, taskB1, titleC);
       const taskC1 = `C1-${testRunId}`;
-      const taskC2 = `C2-${testRunId}`;
       await clientC.workView.addTask(taskC1);
       await waitForTask(clientC.page, taskC1);
-      await clientC.workView.addTask(taskC2);
-      await waitForTask(clientC.page, taskC2);
 
-      // Client C syncs - without the fix, this could get stuck in infinite loop
-      // Set a shorter timeout to catch infinite loops quickly
-      const syncPromise = clientC.sync.syncAndWait();
-      const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(
-          () => reject(new Error('Sync timed out - possible infinite loop')),
-          30000,
-        ),
+      const traffic = recordSyncTraffic([clientA, clientB, clientC]);
+      const [a, c] = [clientA, clientC];
+      await syncWithHeldUpload(
+        clientC,
+        () => a.sync.syncAndWait(),
+        () => c.sync.syncAndWait({ timeout: 90000 }),
       );
-
-      await Promise.race([syncPromise, timeoutPromise]);
-      console.log('[SnapshotClock] Client C synced successfully (no infinite loop)');
+      await expect.poll(() => traffic.rejections).toContain('C:CONFLICT_CONCURRENT');
+      // Bounded: the rejected batch plus one local-win re-upload, with slack.
+      expect(traffic.posts.C).toBeLessThanOrEqual(4);
+      console.log(
+        `[SnapshotClock] C posts=${traffic.posts.C} rejections=${traffic.rejections.join(',')}`,
+      );
 
       // === Phase 5: Verify all clients converge ===
       console.log('[SnapshotClock] Phase 5: Verifying convergence');
-
-      // Sync all clients to converge
       await clientA.sync.syncAndWait();
       await clientB.sync.syncAndWait();
       await clientC.sync.syncAndWait();
 
-      // Wait for UI to settle
-      await clientA.page.waitForTimeout(1000);
-      await clientB.page.waitForTimeout(1000);
-      await clientC.page.waitForTimeout(1000);
-
-      // All tasks should be present on all clients
-      const allTasks = [taskA1, taskA2, taskA3, taskB1, taskB2, taskC1, taskC2];
-
-      for (const task of allTasks) {
-        await waitForTask(clientA.page, task);
-        await waitForTask(clientB.page, task);
-        await waitForTask(clientC.page, task);
+      for (const client of [clientA, clientB, clientC]) {
+        await expect.poll(() => getTaskTitleFromState(client, titleC)).toBe(titleC);
+        expect(await getTaskTitleFromState(client, titleA)).toBeNull();
+        for (const task of [taskA1, taskA2, taskA3, taskB2, taskC1]) {
+          await waitForTask(client.page, task);
+        }
+        const count = await client.page.locator(`task:has-text("${testRunId}")`).count();
+        expect(count).toBe(6);
       }
 
-      // Count tasks to ensure consistency
-      const countA = await clientA.page.locator(`task:has-text("${testRunId}")`).count();
-      const countB = await clientB.page.locator(`task:has-text("${testRunId}")`).count();
-      const countC = await clientC.page.locator(`task:has-text("${testRunId}")`).count();
-
-      expect(countA).toBe(7);
-      expect(countB).toBe(7);
-      expect(countC).toBe(7);
-
-      console.log('[SnapshotClock] ✓ All clients converged with 7 tasks each');
+      console.log("[SnapshotClock] ✓ All clients converged on C's title");
+    } catch (e) {
+      if (!testFailed) {
+        console.log('[SnapshotClock-DEBUG] late failure — dumping diagnostics');
+        debugA?.dump();
+        debugB?.dump();
+      }
+      throw e;
     } finally {
       if (clientA) await closeClient(clientA);
       if (clientB) await closeClient(clientB);
@@ -301,122 +472,6 @@ test.describe('@supersync SuperSync Snapshot Vector Clock', () => {
       if (clientB) await closeClient(clientB);
       if (clientC) await closeClient(clientC);
       if (clientD) await closeClient(clientD);
-    }
-  });
-
-  /**
-   * Scenario 3: Fresh client with concurrent modifications
-   *
-   * Tests the scenario where a fresh client joins and immediately
-   * has concurrent modifications with an existing client. This is
-   * the most likely scenario to trigger the infinite loop bug.
-   */
-  test('Fresh client handles concurrent modifications after snapshot', async ({
-    browser,
-    baseURL,
-    testRunId,
-  }) => {
-    test.setTimeout(120000);
-    let clientA: SimulatedE2EClient | null = null;
-    let clientB: SimulatedE2EClient | null = null;
-
-    try {
-      const user = await createTestUser(testRunId);
-      const syncConfig = getSuperSyncConfig(user);
-
-      // Client A: Establishes baseline
-      clientA = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
-      await clientA.sync.setupSuperSync(syncConfig);
-
-      // Create initial tasks
-      const sharedTask = `Shared-${testRunId}`;
-      await clientA.workView.addTask(sharedTask);
-      await waitForTask(clientA.page, sharedTask);
-      await clientA.sync.syncAndWait();
-      console.log('[ConcurrentFresh] Client A created shared task');
-
-      // Add more operations to build up history
-      for (let i = 0; i < 5; i++) {
-        await clientA.workView.addTask(`Filler-${i}-${testRunId}`);
-      }
-      await clientA.sync.syncAndWait();
-      console.log('[ConcurrentFresh] Client A added filler tasks');
-
-      // Client B: Joins fresh
-      clientB = await createSimulatedClient(browser, baseURL!, 'B', testRunId);
-      await clientB.sync.setupSuperSync(syncConfig);
-      await clientB.sync.syncAndWait();
-
-      // Verify B has all tasks
-      await waitForTask(clientB.page, sharedTask);
-      console.log('[ConcurrentFresh] Client B joined and synced');
-
-      // Now create concurrent modifications
-      // Client A: Marks shared task as done
-      const taskLocatorA = clientA.page
-        .locator(`task:not(.ng-animating):has-text("${sharedTask}")`)
-        .first();
-      await taskLocatorA.hover();
-      await taskLocatorA.locator('done-toggle').click();
-      await expect(taskLocatorA).toHaveClass(/isDone/, { timeout: 5000 });
-      console.log('[ConcurrentFresh] Client A marked shared task done');
-
-      // Client B: Also marks shared task as done (concurrent change)
-      const taskLocatorB = clientB.page
-        .locator(`task:not(.ng-animating):has-text("${sharedTask}")`)
-        .first();
-      await taskLocatorB.hover();
-      await taskLocatorB.locator('done-toggle').click();
-      await expect(taskLocatorB).toHaveClass(/isDone/, { timeout: 5000 });
-      console.log('[ConcurrentFresh] Client B marked shared task done (concurrent)');
-
-      // Client A syncs first
-      await clientA.sync.syncAndWait();
-
-      // Client B syncs - this is where the infinite loop could occur
-      // without the snapshotVectorClock fix
-      const syncPromise = clientB.sync.syncAndWait();
-      const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(
-          () => reject(new Error('Sync timed out - possible infinite loop')),
-          30000,
-        ),
-      );
-
-      await Promise.race([syncPromise, timeoutPromise]);
-      console.log('[ConcurrentFresh] Client B synced without infinite loop');
-
-      // Final sync to ensure convergence
-      await clientA.sync.syncAndWait();
-      await clientB.sync.syncAndWait();
-
-      // Wait for UI to settle
-      await clientA.page.waitForTimeout(500);
-      await clientB.page.waitForTimeout(500);
-
-      // Verify both clients show the shared task as done
-      await waitForTask(clientA.page, sharedTask);
-      await waitForTask(clientB.page, sharedTask);
-
-      const finalTaskA = clientA.page
-        .locator(`task:not(.ng-animating):has-text("${sharedTask}")`)
-        .first();
-      const finalTaskB = clientB.page
-        .locator(`task:not(.ng-animating):has-text("${sharedTask}")`)
-        .first();
-
-      await expect(finalTaskA).toHaveClass(/isDone/, { timeout: 5000 });
-      await expect(finalTaskB).toHaveClass(/isDone/, { timeout: 5000 });
-
-      // Verify task counts match
-      const countA = await clientA.page.locator(`task:has-text("${testRunId}")`).count();
-      const countB = await clientB.page.locator(`task:has-text("${testRunId}")`).count();
-      expect(countA).toBe(countB);
-
-      console.log('[ConcurrentFresh] ✓ Concurrent modifications resolved correctly');
-    } finally {
-      if (clientA) await closeClient(clientA);
-      if (clientB) await closeClient(clientB);
     }
   });
 });

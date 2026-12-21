@@ -6,6 +6,7 @@ import {
   closeClient,
   type SimulatedE2EClient,
 } from '../../utils/supersync-helpers';
+import { getStoreCounterByTitle } from '../../utils/audit-concurrency-helpers';
 
 /**
  * SuperSync Simple Counter E2E Tests
@@ -69,59 +70,20 @@ const createSimpleCounter = async (
 };
 
 /**
- * Helper to check if the page is in mobile layout.
- * On mobile, counters are behind a `.mobile-dropdown-wrapper` toggle.
- * On desktop (1920x1080), counters are rendered inline in `.counters-action-group`.
- */
-const isMobileLayout = async (client: SimulatedE2EClient): Promise<boolean> => {
-  return (await client.page.locator('.mobile-dropdown-wrapper').count()) > 0;
-};
-
-/**
- * Helper to ensure counters are accessible in the header.
- * On mobile: opens the `.mobile-dropdown` toggle if needed.
- * On desktop: counters are already inline — this is a no-op.
+ * Counters always render inline in `.counters-action-group`; when the header is
+ * narrow the row scrolls rather than moving them anywhere (#9480), and
+ * Playwright's actionability scroll brings one back into view on click.
  */
 const ensureCountersVisible = async (client: SimulatedE2EClient): Promise<void> => {
-  if (!(await isMobileLayout(client))) {
-    // Desktop: counters are inline, wait for at least one to appear
-    await client.page
-      .locator('.counters-action-group simple-counter-button')
-      .first()
-      .waitFor({ state: 'visible', timeout: 15000 });
-    return;
-  }
-
-  // Mobile: open the dropdown if not already open
-  const wrapper = client.page.locator('.mobile-dropdown-wrapper');
-  await wrapper.waitFor({ state: 'visible', timeout: 15000 });
-
-  const visibleDropdown = client.page.locator('.mobile-dropdown.isVisible');
-  if ((await visibleDropdown.count()) > 0) {
-    return;
-  }
-  const toggleBtn = wrapper.locator('> button');
-  await toggleBtn.click();
-  await visibleDropdown.waitFor({ state: 'attached', timeout: 5000 });
-  await visibleDropdown
-    .locator('simple-counter-button')
+  await (await getVisibleCounters(client))
     .first()
-    .waitFor({ state: 'visible', timeout: 5000 });
+    .waitFor({ state: 'visible', timeout: 15000 });
 };
 
-/**
- * Helper to get the visible counter buttons locator.
- * On desktop: counters are inline in `.counters-action-group`.
- * On mobile: counters are inside `.mobile-dropdown.isVisible`.
- */
 const getVisibleCounters = async (
   client: SimulatedE2EClient,
-): Promise<ReturnType<typeof client.page.locator>> => {
-  if (await isMobileLayout(client)) {
-    return client.page.locator('.mobile-dropdown.isVisible simple-counter-button');
-  }
-  return client.page.locator('.counters-action-group simple-counter-button');
-};
+): Promise<ReturnType<typeof client.page.locator>> =>
+  client.page.locator('.counters-action-group simple-counter-button');
 
 /**
  * Helper to get the counter value from the header.
@@ -235,96 +197,77 @@ test.describe('@supersync Simple Counter Sync', () => {
   });
 
   /**
-   * Scenario: Click counter on Client B doesn't get wrong value
+   * Scenario: Concurrent increments converge on the later writer's value
    *
-   * This tests the specific bug scenario where:
-   * - Client A increments counter to 2
-   * - Client B increments counter to 1
-   * - Client C syncs and should NOT see 0
+   * An increment is captured as an absolute set of today's count, not as a
+   * delta, so concurrent increments on two clients cannot add up: every client
+   * must end with the later writer's value, and none may show 0.
    *
    * Actions:
-   * 1. Client A creates a click counter, increments to 2, syncs
-   * 2. Client B syncs, increments to 3 (2+1), syncs
-   * 3. Client C syncs
-   * 4. Verify Client C sees 3 (not 0 or any other wrong value)
+   * 1. A creates a click counter (0), syncs; B downloads it
+   * 2. A increments twice (A: 2), B increments once later (B: 1), no sync between
+   * 3. Sync A, B, A; then a fresh C joins
+   * 4. Verify A, B and C all hold 1 (B's later absolute write) in store and header
    */
-  test('Click counter maintains correct value across multiple clients', async ({
+  test('Concurrent click counter increments converge on the later write', async ({
     browser,
     baseURL,
     testRunId,
   }) => {
     const uniqueId = Date.now();
     const counterTitle = `MultiClientClick-${uniqueId}`;
-    let clientA: SimulatedE2EClient | null = null;
-    let clientB: SimulatedE2EClient | null = null;
-    let clientC: SimulatedE2EClient | null = null;
+    const clients: SimulatedE2EClient[] = [];
 
     try {
       const user = await createTestUser(testRunId);
       const syncConfig = getSuperSyncConfig(user);
 
-      // ============ PHASE 1: Client A creates and increments ============
-      clientA = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
+      const clientA = await createSimulatedClient(browser, baseURL!, 'A', testRunId);
+      clients.push(clientA);
       await clientA.sync.setupSuperSync(syncConfig);
-
       await createSimpleCounter(clientA, counterTitle, 'click');
-      await clientA.page.waitForTimeout(500);
-
-      // Increment to 2
-      await incrementClickCounter(clientA);
-      await clientA.page.waitForTimeout(200);
-      await incrementClickCounter(clientA);
-      await clientA.page.waitForTimeout(200);
-
-      const valueA = await getCounterValue(clientA);
-      expect(valueA).toBe('2');
-      console.log(`Client A counter value: ${valueA}`);
-
       await clientA.sync.syncAndWait();
-      console.log('Client A synced.');
 
-      // ============ PHASE 2: Client B syncs and increments ============
-      clientB = await createSimulatedClient(browser, baseURL!, 'B', testRunId);
+      const clientB = await createSimulatedClient(browser, baseURL!, 'B', testRunId);
+      clients.push(clientB);
       await clientB.sync.setupSuperSync(syncConfig);
       await clientB.sync.syncAndWait();
-      console.log('Client B initial sync done.');
+      await expect
+        .poll(async () => (await getStoreCounterByTitle(clientB, counterTitle))?.id)
+        .toBe((await getStoreCounterByTitle(clientA, counterTitle))?.id);
+
+      // ============ Concurrent increments, no sync in between ============
+      await incrementClickCounter(clientA);
+      await clientA.page.waitForTimeout(200);
+      await incrementClickCounter(clientA);
+      expect(await getCounterValue(clientA)).toBe('2');
 
       await clientB.page.waitForTimeout(1000);
-
-      // Verify B got the value from A
-      let valueB = await getCounterValue(clientB);
-      expect(valueB).toBe('2');
-      console.log(`Client B after sync: ${valueB}`);
-
-      // B increments (should be 3)
       await incrementClickCounter(clientB);
-      await clientB.page.waitForTimeout(200);
+      expect(await getCounterValue(clientB)).toBe('1');
 
-      valueB = await getCounterValue(clientB);
-      expect(valueB).toBe('3');
-      console.log(`Client B after increment: ${valueB}`);
-
+      // ============ Sync A, B, A; then C joins ============
+      await clientA.sync.syncAndWait();
       await clientB.sync.syncAndWait();
-      console.log('Client B synced.');
+      await clientA.sync.syncAndWait();
 
-      // ============ PHASE 3: Client C syncs and verifies ============
-      clientC = await createSimulatedClient(browser, baseURL!, 'C', testRunId);
+      const clientC = await createSimulatedClient(browser, baseURL!, 'C', testRunId);
+      clients.push(clientC);
       await clientC.sync.setupSuperSync(syncConfig);
       await clientC.sync.syncAndWait();
-      console.log('Client C synced.');
 
-      await clientC.page.waitForTimeout(1000);
-
-      // Verify C sees 3 (not 0 or any other wrong value)
-      const valueC = await getCounterValue(clientC);
-      console.log(`Client C counter value: ${valueC}`);
-      expect(valueC).toBe('3');
-
-      console.log('✓ Multi-client click counter sync verification passed!');
+      for (const client of clients) {
+        await expect
+          .poll(async () =>
+            Object.values(
+              (await getStoreCounterByTitle(client, counterTitle))?.countOnDay ?? {},
+            ),
+          )
+          .toEqual([1]);
+        expect(await getCounterValue(client)).toBe('1');
+      }
     } finally {
-      if (clientA) await closeClient(clientA);
-      if (clientB) await closeClient(clientB);
-      if (clientC) await closeClient(clientC);
+      for (const client of clients) await closeClient(client);
     }
   });
 });

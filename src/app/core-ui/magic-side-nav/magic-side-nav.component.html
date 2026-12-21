@@ -23,15 +23,21 @@
   <div
     class="nav-backdrop-mobile"
     (click)="toggleMobileNav()"
+    aria-hidden="true"
     [@mobileBackdrop]
   ></div>
 }
 
-@if (!isMobile() || showMobileMenuOverlay()) {
+<!-- On mobile the drawer is rendered hidden once idle after boot (or on first
+     open, if sooner) and then kept: building its rows inside the tap is what
+     made the menu button feel unresponsive (#10820). -->
+@if (!isMobile() || isMobileNavRendered()) {
   <!-- Main Navigation Sidebar -->
   <nav
     class="nav-sidenav"
-    [@mobileNavRight]="isMobile() ? 'visible' : 'desktop'"
+    [@mobileNavRight]="
+      isMobile() ? (showMobileMenuOverlay() ? 'visible' : 'hidden') : 'desktop'
+    "
     [class.fullMode]="isFullMode() || isMobile()"
     [class.compactMode]="!isFullMode() && !isMobile()"
     [class.mobile]="isMobile()"
@@ -39,11 +45,15 @@
     [class.animate]="animateWidth()"
     [class.resizing]="isResizing()"
     [style.width.px]="sidenavWidth()"
-    role="navigation"
+    [attr.aria-label]="T.MH.PROJECT_MENU | translate"
+    [attr.aria-hidden]="isMobile() && !showMobileMenuOverlay() ? 'true' : null"
+    [cdkTrapFocus]="isMobileNavOpen()"
+    [cdkTrapFocusAutoCapture]="isMobileNavOpen()"
     (keydown)="onNavKeyDown($event)"
     (swiperight)="onMobileNavSwipeRight()"
     swipeGesture
-    [swipeEnabled]="swipeEnabled()"
+    [swipeEnabled]="!isOpeningMobileNav()"
+    [style.pointer-events]="isOpeningMobileNav() ? 'none' : null"
   >
     <!-- Desktop Toggle Button (inside sidenav) -->
     @if (!isMobile()) {
@@ -75,7 +85,7 @@
         class="nav-list"
         role="list"
       >
-        @for (item of config().items; track item.id) {
+        @for (item of listItems(); track item.id) {
           @switch (item.type) {
             @case ('separator') {
               <hr
@@ -95,6 +105,19 @@
                   [activeWorkContextId]="activeWorkContextId()"
                   (itemClick)="onItemClick($event)"
                 ></nav-list-tree>
+              </li>
+            }
+            @case ('viewGroup') {
+              <li
+                class="nav-item has-children"
+                role="listitem"
+              >
+                <nav-view-group
+                  [item]="item"
+                  [showLabels]="showText()"
+                  [isExpanded]="isGroupExpanded(item)"
+                  (itemClick)="onItemClick($event)"
+                ></nav-view-group>
               </li>
             }
             @case ('menu') {
@@ -184,8 +207,53 @@
           }
         }
       </ul>
+
+      @if (footerItems().length) {
+        <div class="nav-footer">
+          <hr class="nav-separator" />
+          <ul role="list">
+            @for (item of footerItems(); track item.id) {
+              @switch (item.type) {
+                @case ('menu') {
+                  <nav-mat-menu
+                    [item]="item"
+                    (itemClick)="onItemClick($event)"
+                  ></nav-mat-menu>
+                }
+                @case ('route') {
+                  <li
+                    class="nav-item"
+                    role="listitem"
+                  >
+                    <nav-item
+                      [container]="'route'"
+                      [navRoute]="item.route"
+                      [icon]="item.icon"
+                      [svgIcon]="item.svgIcon"
+                      [label]="item.label"
+                      [tourClass]="item.tourClass"
+                      [featureConfigKey]="item.featureConfigKey"
+                      (clicked)="onItemClick(item)"
+                    ></nav-item>
+                  </li>
+                }
+              }
+            }
+          </ul>
+        </div>
+      }
     }
   </nav>
+}
+
+<!-- Window drag strip: covers the empty area above the nav content. On macOS the
+     traffic lights are drawn over it, but the nav itself is a `no-drag` region,
+     so without this the window could not be moved by its top-left corner. -->
+@if (!isMobile()) {
+  <div
+    class="title-bar-drag-strip"
+    aria-hidden="true"
+  ></div>
 }
 
 <!-- Resize Handle (moved outside scrolling container) -->

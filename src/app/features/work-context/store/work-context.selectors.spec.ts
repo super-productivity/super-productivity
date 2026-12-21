@@ -18,7 +18,7 @@ import { getDbDateStr } from '../../../util/get-db-date-str';
  *
  * IMPORTANT: TODAY_TAG is a "virtual tag" - membership is determined by task.dueDay,
  * NOT by task.tagIds. TODAY_TAG.taskIds only stores ordering.
- * See: docs/ai/today-tag-architecture.md
+ * See: ARCHITECTURE-DECISIONS.md Decision #2
  */
 describe('workContext selectors', () => {
   // Get today's date string for tests
@@ -34,7 +34,7 @@ describe('workContext selectors', () => {
         // } as Partial<WorkContextCopy> as WorkContextCopy,
         fakeEntityStateFromArray([]),
         fakeEntityStateFromArray([TODAY_TAG]),
-        fakeEntityStateFromArray([]) as any, // taskState - no tasks
+        (fakeEntityStateFromArray([]) as any).entities,
         [],
         todayStr,
         0,
@@ -103,7 +103,7 @@ describe('workContext selectors', () => {
         } as any,
         fakeEntityStateFromArray([]),
         fakeEntityStateFromArray([todayTagWithStaleIds]),
-        fakeEntityStateFromArray([task1, task2, taskNotForToday]) as any,
+        fakeEntityStateFromArray([task1, task2, taskNotForToday]).entities,
         [],
         todayStr,
         0,
@@ -138,7 +138,7 @@ describe('workContext selectors', () => {
           } as any,
           fakeEntityStateFromArray([]),
           fakeEntityStateFromArray([todayTagWithOrder]),
-          fakeEntityStateFromArray([task]) as any,
+          fakeEntityStateFromArray([task]).entities,
           [],
           offsetTodayStr,
           FOUR_HOURS_MS,
@@ -188,7 +188,7 @@ describe('workContext selectors', () => {
           } as any,
           fakeEntityStateFromArray([]),
           fakeEntityStateFromArray([todayTagWithOrder]),
-          fakeEntityStateFromArray([taskDueDay, taskDueWithTime, taskNotToday]) as any,
+          fakeEntityStateFromArray([taskDueDay, taskDueWithTime, taskNotToday]).entities,
           [],
           offsetTodayStr,
           FOUR_HOURS_MS,
@@ -196,6 +196,122 @@ describe('workContext selectors', () => {
 
         // task-not-today excluded (5 AM - 4h = 1 AM Feb 16 != Feb 15)
         expect(result.taskIds).toEqual(['task-duewithtime', 'task-dueday']);
+      });
+    });
+
+    it('should exclude tasks from archived projects in TAG context', () => {
+      const activeTask = {
+        id: 'active',
+        tagIds: [],
+        dueDay: todayStr,
+        subTaskIds: [],
+        projectId: 'activeProject',
+      } as Partial<TaskCopy> as TaskCopy;
+      const result = selectActiveWorkContext.projector(
+        { activeId: TODAY_TAG.id, activeType: WorkContextType.TAG } as any,
+        fakeEntityStateFromArray([]),
+        fakeEntityStateFromArray([TODAY_TAG]),
+        fakeEntityStateFromArray([activeTask]).entities,
+        [],
+        todayStr,
+        0,
+      );
+
+      expect(result.taskIds).toEqual(['active']);
+    });
+
+    it('should pass through the project icon (regression: header title icon)', () => {
+      const project = {
+        id: 'p1',
+        title: 'P1',
+        icon: 'rocket',
+        taskIds: [],
+        backlogTaskIds: [],
+        theme: { primary: '#fff' },
+      } as any;
+      const result = selectActiveWorkContext.projector(
+        { activeId: 'p1', activeType: WorkContextType.PROJECT } as any,
+        fakeEntityStateFromArray([project]),
+        fakeEntityStateFromArray([TODAY_TAG]),
+        (fakeEntityStateFromArray([]) as any).entities,
+        [],
+        todayStr,
+        0,
+      );
+
+      expect(result.icon).toBe('rocket');
+    });
+
+    it('should default project icon to null when unset', () => {
+      const project = {
+        id: 'p1',
+        title: 'P1',
+        taskIds: [],
+        backlogTaskIds: [],
+        theme: { primary: '#fff' },
+      } as any;
+      const result = selectActiveWorkContext.projector(
+        { activeId: 'p1', activeType: WorkContextType.PROJECT } as any,
+        fakeEntityStateFromArray([project]),
+        fakeEntityStateFromArray([TODAY_TAG]),
+        (fakeEntityStateFromArray([]) as any).entities,
+        [],
+        todayStr,
+        0,
+      );
+
+      expect(result.icon).toBeNull();
+    });
+
+    describe('on a time tracking tick (only timeSpent changes)', () => {
+      const tracked = {
+        id: 'tracked',
+        tagIds: ['tagA'],
+        subTaskIds: [],
+        dueDay: todayStr,
+        timeSpent: 0,
+      } as Partial<TaskCopy> as TaskCopy;
+      const tagA = { id: 'tagA', title: 'A', taskIds: ['tracked'] };
+      const tasksWith = (timeSpent: number): object => ({
+        ...fakeEntityStateFromArray([{ ...tracked, timeSpent }]),
+        currentTaskId: 'tracked',
+      });
+      const stateFor = (activeId: string): Record<string, unknown> => ({
+        appState: { todayStr, startOfNextDayDiffMs: 0 },
+        workContext: { activeId, activeType: WorkContextType.TAG },
+        projects: fakeEntityStateFromArray([]),
+        note: { ...fakeEntityStateFromArray([]), todayOrder: [] },
+        tag: fakeEntityStateFromArray([TODAY_TAG, tagA]),
+        tasks: tasksWith(0),
+      });
+
+      beforeEach(() => selectActiveWorkContext.clearResult());
+
+      it('still excludes tasks of archived projects', () => {
+        selectActiveWorkContext.release();
+        const archivedTask = {
+          ...tracked,
+          id: 'archivedTask',
+          projectId: 'archivedP',
+        } as TaskCopy;
+        const result = selectActiveWorkContext({
+          ...stateFor(TODAY_TAG.id),
+          projects: fakeEntityStateFromArray([{ id: 'archivedP', isArchived: true }]),
+          tasks: fakeEntityStateFromArray([tracked, archivedTask]),
+        });
+        expect(result.taskIds).toEqual(['tracked']);
+      });
+
+      [TODAY_TAG.id, 'tagA'].forEach((activeId) => {
+        it(`returns the identical context for ${activeId}`, () => {
+          selectActiveWorkContext.release();
+          const state = stateFor(activeId);
+          const r1 = selectActiveWorkContext(state);
+          // a tick replaces only the tasks slice; every other slice keeps its ref
+          const r2 = selectActiveWorkContext({ ...state, tasks: tasksWith(1000) });
+          expect(r1.taskIds).toEqual(['tracked']);
+          expect(r2).toBe(r1);
+        });
       });
     });
   });
@@ -281,13 +397,11 @@ describe('workContext selectors', () => {
         subTaskIds: [],
       } as Partial<TaskCopy> as TaskCopy;
 
-      const taskState = fakeEntityStateFromArray([
-        taskWithUndefinedSubTaskIds,
-        normalTask,
-      ]) as any;
-
       // Should not throw "Cannot read properties of undefined (reading 'length')"
-      const result = selectTrackableTasksActiveContextFirst.projector(taskState, []);
+      const result = selectTrackableTasksActiveContextFirst.projector(
+        [taskWithUndefinedSubTaskIds, normalTask],
+        [],
+      );
       expect(result.length).toBe(2);
     });
   });
@@ -316,8 +430,8 @@ describe('workContext selectors', () => {
         isDone: true,
       } as Partial<TaskCopy> as TaskCopy;
 
-      const taskState = fakeEntityStateFromArray([P, SUB1, SUB_S]) as any;
-      const result = selectTimelineTasks.projector([SUB1.id, SUB_S.id], taskState);
+      const activeTaskMap = new Map([P, SUB1, SUB_S].map((t) => [t.id, t]));
+      const result = selectTimelineTasks.projector([SUB1.id, SUB_S.id], activeTaskMap);
       expect(result).toEqual({
         unPlanned: [],
         planned: [],
@@ -334,17 +448,14 @@ describe('workContext selectors', () => {
         isDone: false,
       } as Partial<TaskCopy> as TaskCopy;
 
-      // Create task state with only one task but multiple IDs
-      const taskState = {
-        ids: ['existing', 'missing1', 'missing2'],
-        entities: {
-          existing: existingTask,
-          // missing1 and missing2 are not in entities
-        },
-      } as any;
+      // Map contains only existing task; missing1/missing2 absent (simulating filtered state)
+      const activeTaskMap = new Map([[existingTask.id, existingTask]]);
 
       // This should not throw "Cannot read properties of undefined"
-      const result = selectTimelineTasks.projector(['existing', 'missing1'], taskState);
+      const result = selectTimelineTasks.projector(
+        ['existing', 'missing1'],
+        activeTaskMap,
+      );
 
       // Should only include the existing task, not crash on missing ones
       expect(result.unPlanned.length).toBe(1);
@@ -361,19 +472,31 @@ describe('workContext selectors', () => {
         dueWithTime: Date.now(),
       } as Partial<TaskCopy> as TaskCopy;
 
-      const taskState = {
-        ids: ['withDueTime', 'missingTask'],
-        entities: {
-          withDueTime: taskWithDueTime,
-          // missingTask is not in entities
-        },
-      } as any;
+      // Map contains only taskWithDueTime; missingTask absent
+      const activeTaskMap = new Map([[taskWithDueTime.id, taskWithDueTime]]);
 
       // This should not throw "Cannot read properties of undefined (reading 'dueWithTime')"
-      const result = selectTimelineTasks.projector(['missingTask'], taskState);
+      const result = selectTimelineTasks.projector(['missingTask'], activeTaskMap);
 
       expect(result.planned.length).toBe(1);
       expect(result.planned[0].id).toBe('withDueTime');
+    });
+
+    it('should exclude tasks from archived projects from planned', () => {
+      const activeTask = {
+        id: 'active',
+        subTaskIds: [],
+        tagIds: [],
+        isDone: false,
+        projectId: 'activeProject',
+        dueWithTime: Date.now(),
+      } as Partial<TaskCopy> as TaskCopy;
+      // Map excludes archived task (simulating selectActiveTaskMap filtering archived projects)
+      const activeTaskMap = new Map([[activeTask.id, activeTask]]);
+      const result = selectTimelineTasks.projector([], activeTaskMap);
+
+      expect(result.planned.length).toBe(1);
+      expect(result.planned[0].id).toBe('active');
     });
   });
 
@@ -382,7 +505,12 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([TODAY_TAG]);
       const taskState = fakeEntityStateFromArray([]) as any;
 
-      const result = selectTodayTaskIds.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTaskIds.projector(
+        tagState,
+        taskState.entities,
+        todayStr,
+        0,
+      );
       expect(result).toEqual([]);
     });
 
@@ -409,7 +537,12 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagWithTasks]);
       const taskState = fakeEntityStateFromArray([task1, task2]) as any;
 
-      const result = selectTodayTaskIds.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTaskIds.projector(
+        tagState,
+        taskState.entities,
+        todayStr,
+        0,
+      );
       expect(result).toEqual(['task1', 'task2']);
     });
 
@@ -435,7 +568,12 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagWithStaleIds]);
       const taskState = fakeEntityStateFromArray([task1, task2]) as any;
 
-      const result = selectTodayTaskIds.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTaskIds.projector(
+        tagState,
+        taskState.entities,
+        todayStr,
+        0,
+      );
       expect(result).toEqual(['task1']);
     });
 
@@ -461,7 +599,12 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagMissingTask2]);
       const taskState = fakeEntityStateFromArray([task1, task2]) as any;
 
-      const result = selectTodayTaskIds.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTaskIds.projector(
+        tagState,
+        taskState.entities,
+        todayStr,
+        0,
+      );
       expect(result).toEqual(['task1', 'task2']);
     });
 
@@ -488,7 +631,12 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagWithTasks]);
       const taskState = fakeEntityStateFromArray([parentTask, subtask]) as any;
 
-      const result = selectTodayTaskIds.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTaskIds.projector(
+        tagState,
+        taskState.entities,
+        todayStr,
+        0,
+      );
       expect(result).toEqual(['parent']); // subtask excluded - shown nested under parent
     });
 
@@ -515,7 +663,12 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagWithTasks]);
       const taskState = fakeEntityStateFromArray([parentTask, subtask]) as any;
 
-      const result = selectTodayTaskIds.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTaskIds.projector(
+        tagState,
+        taskState.entities,
+        todayStr,
+        0,
+      );
       expect(result).toEqual(['subtask1']); // subtask included as top-level item
     });
 
@@ -536,7 +689,12 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagWithDeletedTask]);
       const taskState = fakeEntityStateFromArray([task1]) as any;
 
-      const result = selectTodayTaskIds.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTaskIds.projector(
+        tagState,
+        taskState.entities,
+        todayStr,
+        0,
+      );
       expect(result).toEqual(['task1']); // deleted tasks filtered out
     });
 
@@ -562,7 +720,12 @@ describe('workContext selectors', () => {
       // Only active task in state - archived-task-id doesn't exist
       const taskState = fakeEntityStateFromArray([activeTask]) as any;
 
-      const result = selectTodayTaskIds.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTaskIds.projector(
+        tagState,
+        taskState.entities,
+        todayStr,
+        0,
+      );
       expect(result).toEqual(['active-task']); // archived task ID filtered out
     });
 
@@ -589,7 +752,12 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagEmpty]);
       const taskState = fakeEntityStateFromArray([taskWithDueWithTimeOnly]) as any;
 
-      const result = selectTodayTaskIds.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTaskIds.projector(
+        tagState,
+        taskState.entities,
+        todayStr,
+        0,
+      );
       expect(result).toEqual(['task1']); // Should be included via dueWithTime fallback
     });
 
@@ -616,7 +784,12 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagEmpty]);
       const taskState = fakeEntityStateFromArray([taskWithBothFields]) as any;
 
-      const result = selectTodayTaskIds.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTaskIds.projector(
+        tagState,
+        taskState.entities,
+        todayStr,
+        0,
+      );
       expect(result).toEqual(['task1']); // dueWithTime takes priority - task IS in today
     });
 
@@ -643,7 +816,12 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagEmpty]);
       const taskState = fakeEntityStateFromArray([taskWithDueWithTimeTomorrow]) as any;
 
-      const result = selectTodayTaskIds.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTaskIds.projector(
+        tagState,
+        taskState.entities,
+        todayStr,
+        0,
+      );
       expect(result).toEqual([]); // Should NOT be included
     });
 
@@ -670,7 +848,12 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagEmpty]);
       const taskState = fakeEntityStateFromArray([taskWithBoth]) as any;
 
-      const result = selectTodayTaskIds.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTaskIds.projector(
+        tagState,
+        taskState.entities,
+        todayStr,
+        0,
+      );
       expect(result).toEqual(['task1']); // Should be included via dueWithTime (no duplicates)
     });
 
@@ -706,7 +889,12 @@ describe('workContext selectors', () => {
         taskWithDueWithTimeOnly,
       ]) as any;
 
-      const result = selectTodayTaskIds.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTaskIds.projector(
+        tagState,
+        taskState.entities,
+        todayStr,
+        0,
+      );
       expect(result).toEqual(['task1', 'task2']); // Both included, task2 appended
     });
 
@@ -738,7 +926,12 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagEmpty]);
       const taskState = fakeEntityStateFromArray([taskWithConflictingState]) as any;
 
-      const result = selectTodayTaskIds.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTaskIds.projector(
+        tagState,
+        taskState.entities,
+        todayStr,
+        0,
+      );
       // dueWithTime takes priority - task IS in today (despite stale dueDay)
       expect(result).toEqual(['task1']);
     });
@@ -772,7 +965,12 @@ describe('workContext selectors', () => {
       const tagState = fakeEntityStateFromArray([todayTagEmpty]);
       const taskState = fakeEntityStateFromArray([taskScheduledForTomorrow]) as any;
 
-      const result = selectTodayTaskIds.projector(tagState, taskState, todayStr, 0);
+      const result = selectTodayTaskIds.projector(
+        tagState,
+        taskState.entities,
+        todayStr,
+        0,
+      );
       // Task should NOT appear in today (dueWithTime is for tomorrow)
       expect(result).toEqual([]);
     });
@@ -800,7 +998,7 @@ describe('workContext selectors', () => {
 
         const result = selectTodayTaskIds.projector(
           tagState,
-          taskState,
+          taskState.entities,
           offsetTodayStr,
           FOUR_HOURS_MS,
         );
@@ -825,7 +1023,7 @@ describe('workContext selectors', () => {
 
         const result = selectTodayTaskIds.projector(
           tagState,
-          taskState,
+          taskState.entities,
           offsetTodayStr,
           FOUR_HOURS_MS,
         );
@@ -850,7 +1048,7 @@ describe('workContext selectors', () => {
 
         const result = selectTodayTaskIds.projector(
           tagState,
-          taskState,
+          taskState.entities,
           offsetTodayStr,
           FOUR_HOURS_MS,
         );
@@ -876,7 +1074,7 @@ describe('workContext selectors', () => {
 
         const result = selectTodayTaskIds.projector(
           tagState,
-          taskState,
+          taskState.entities,
           offsetTodayStr,
           FOUR_HOURS_MS,
         );
@@ -902,7 +1100,7 @@ describe('workContext selectors', () => {
 
         const result = selectTodayTaskIds.projector(
           tagState,
-          taskState,
+          taskState.entities,
           offsetTodayStr,
           FOUR_HOURS_MS,
         );
@@ -924,7 +1122,7 @@ describe('workContext selectors', () => {
 
         const result = selectTodayTaskIds.projector(
           tagState,
-          taskState,
+          taskState.entities,
           offsetTodayStr,
           FOUR_HOURS_MS,
         );
@@ -973,7 +1171,7 @@ describe('workContext selectors', () => {
 
         const result = selectTodayTaskIds.projector(
           tagState,
-          taskState,
+          taskState.entities,
           offsetTodayStr,
           FOUR_HOURS_MS,
         );

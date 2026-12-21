@@ -1,12 +1,23 @@
 import * as fromSelectors from './task.selectors';
-import { DEFAULT_TASK, Task, TaskState } from '../task.model';
+import { DEFAULT_TASK, Task, TaskState, TaskWithSubTasks } from '../task.model';
 import { TASK_FEATURE_NAME } from './task.reducer';
 import { taskAdapter } from './task.adapter';
 import { TODAY_TAG } from '../../tag/tag.const';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { PROJECT_FEATURE_NAME } from '../../project/store/project.reducer';
+import {
+  selectAllProjects,
+  selectArchivedProjectIds,
+  selectArchivedProjects,
+  selectArrayOfArchivedProjectIds,
+  selectProjectFeatureState,
+} from '../../project/store/project.selectors';
 import { TAG_FEATURE_NAME } from '../../tag/store/tag.reducer';
 import { appStateFeatureKey } from '../../../root-store/app-state/app-state.reducer';
+import {
+  selectStartOfNextDayDiffMs,
+  selectTodayStr,
+} from '../../../root-store/app-state/app-state.selectors';
 
 describe('Task Selectors', () => {
   // Define mock tasks
@@ -130,6 +141,20 @@ describe('Task Selectors', () => {
       timeSpent: 0,
       attachments: [],
     },
+    task9: {
+      id: 'task9',
+      title: 'Task With Deadline',
+      created: Date.now(),
+      isDone: false,
+      subTaskIds: [],
+      tagIds: [],
+      projectId: 'project1',
+      timeSpentOnDay: {},
+      deadlineDay: tomorrow,
+      timeEstimate: 0,
+      timeSpent: 0,
+      attachments: [],
+    },
     subtask1: {
       id: 'subtask1',
       title: 'Subtask 1',
@@ -201,16 +226,48 @@ describe('Task Selectors', () => {
     // Clear any overrideResult set by MockStore.overrideSelector in other spec files
     // (e.g., provideMockStore). overrideSelector calls setResult() which persists
     // across tests and is NOT cleared by release() — only clearResult() clears it.
+    fromSelectors.selectTaskFeatureState.clearResult();
+    fromSelectors.selectTaskById.clearResult();
     fromSelectors.selectAllTasksWithSubTasks.clearResult();
     fromSelectors.selectAllRepeatableTaskWithSubTasks.clearResult();
     fromSelectors.selectTaskByIdWithSubTaskData.clearResult();
     fromSelectors.selectOverdueTasksWithSubTasks.clearResult();
     fromSelectors.selectLaterTodayTasksWithSubTasks.clearResult();
+    fromSelectors.selectAllTasks.clearResult();
+    fromSelectors.selectAllTasksInActiveProjects.clearResult();
+    fromSelectors.selectOverdueTasks.clearResult();
+    // dialog-schedule-task.* and time-block-sync.effects specs overrideSelector
+    // selectAllTasksWithDueTimeSorted (setResult persists across files), which
+    // would leak into selectAllTasksWithDueTimeSorted(mockState) here.
+    fromSelectors.selectAllTasksWithDueTimeSorted.clearResult();
+    // work-view.component.spec overrides these via overrideSelector (setResult);
+    // selectOverdueTasks reads them, so the leaked "today"/offset must be cleared too.
+    selectTodayStr.clearResult();
+    selectStartOfNextDayDiffMs.clearResult();
+    selectProjectFeatureState.clearResult();
+    selectAllProjects.clearResult();
+    selectArchivedProjects.clearResult();
+    selectArrayOfArchivedProjectIds.clearResult();
+    selectArchivedProjectIds.clearResult();
+    fromSelectors.selectTaskFeatureState.release();
+    fromSelectors.selectTaskById.release();
     fromSelectors.selectAllTasksWithSubTasks.release();
     fromSelectors.selectAllRepeatableTaskWithSubTasks.release();
     fromSelectors.selectTaskByIdWithSubTaskData.release();
     fromSelectors.selectOverdueTasksWithSubTasks.release();
     fromSelectors.selectLaterTodayTasksWithSubTasks.release();
+    fromSelectors.selectAllTasks.release();
+    fromSelectors.selectAllTasksInActiveProjects.release();
+    fromSelectors.selectOverdueTasks.release();
+    fromSelectors.selectAllTasksWithDueTimeSorted.release();
+    fromSelectors.selectOpenTaskIds.release();
+    selectTodayStr.release();
+    selectStartOfNextDayDiffMs.release();
+    selectProjectFeatureState.release();
+    selectAllProjects.release();
+    selectArchivedProjects.release();
+    selectArrayOfArchivedProjectIds.release();
+    selectArchivedProjectIds.release();
   });
 
   // Basic selectors
@@ -247,7 +304,7 @@ describe('Task Selectors', () => {
 
     it('should select all tasks', () => {
       const result = fromSelectors.selectAllTasks(mockState);
-      expect(result.length).toBe(10);
+      expect(result.length).toBe(11);
     });
   });
 
@@ -269,15 +326,123 @@ describe('Task Selectors', () => {
     it('should flatten tasks', () => {
       const tasksWithSubTasks = fromSelectors.selectAllTasksWithSubTasks(mockState);
       const result = fromSelectors.flattenTasks(tasksWithSubTasks);
-      expect(result.length).toBe(10);
+      expect(result.length).toBe(11);
+    });
+
+    it('should preserve parent/child order and data when flattening a large list', () => {
+      const tasks = Array.from({ length: 1000 }, (_, i) => {
+        const child = {
+          ...mockTasks.subtask1,
+          id: `child-${i}`,
+          parentId: `parent-${i}`,
+        };
+        const parent = {
+          ...mockTasks.task1,
+          id: `parent-${i}`,
+          subTaskIds: [child.id],
+          subTasks: [child],
+        };
+        Object.freeze(child);
+        Object.freeze(parent.subTasks);
+        return Object.freeze(parent);
+      });
+      Object.freeze(tasks);
+
+      const result = fromSelectors.flattenTasks(tasks);
+
+      expect(result.length).toBe(2000);
+      tasks.forEach((parent, i) => {
+        const parentIndex = i * 2;
+        expect(result[parentIndex]).toBe(parent);
+        expect(result[parentIndex + 1]).toEqual({ ...parent.subTasks[0], subTasks: [] });
+        expect<Task>(result[parentIndex + 1]).not.toBe(parent.subTasks[0]);
+      });
+    });
+
+    it('should retain empty and missing-entry handling while flattening', () => {
+      const parent = {
+        ...mockTasks.task1,
+        subTasks: [null, mockTasks.subtask1, undefined],
+      } as unknown as TaskWithSubTasks;
+      const emptyParent = { ...mockTasks.task2, subTasks: [] };
+      const tasks = [
+        null,
+        parent,
+        undefined,
+        emptyParent,
+      ] as unknown as TaskWithSubTasks[];
+
+      expect(fromSelectors.flattenTasks(tasks)).toEqual([
+        parent,
+        { ...mockTasks.subtask1, subTasks: [] },
+        emptyParent,
+      ]);
+      expect(fromSelectors.flattenTasks([])).toEqual([]);
     });
 
     it('should select task by ID with subtask data', () => {
       const result = fromSelectors.selectTaskByIdWithSubTaskData(mockState, {
         id: 'task1',
       });
-      expect(result.id).toBe('task1');
-      expect(result.subTasks.length).toBe(2);
+      expect(result?.id).toBe('task1');
+      expect(result?.subTasks.length).toBe(2);
+    });
+
+    // #9946: this used to return a truthy `{ subTasks: [] }` stub with no id,
+    // which defeated every `if (!task)` guard downstream.
+    it('should return undefined for an unknown task id', () => {
+      const result = fromSelectors.selectTaskByIdWithSubTaskData(mockState, {
+        id: 'NO_SUCH_TASK',
+      });
+      expect(result).toBeUndefined();
+    });
+
+    it('should return undefined for a prototype property name', () => {
+      const result = fromSelectors.selectTaskByIdWithSubTaskData(mockState, {
+        id: 'constructor',
+      });
+      expect(result).toBeUndefined();
+    });
+  });
+
+  describe('selectAllTasksInActiveProjects', () => {
+    it('should return all tasks when no archived projects (fast path)', () => {
+      const allTasks = Object.values(mockTasks);
+      const result = fromSelectors.selectAllTasksInActiveProjects.projector(
+        allTasks,
+        new Set<string>(),
+      );
+      expect(result).toBe(allTasks);
+    });
+
+    it('should exclude tasks belonging to archived project', () => {
+      const allTasks = Object.values(mockTasks);
+      const result = fromSelectors.selectAllTasksInActiveProjects.projector(
+        allTasks,
+        new Set<string>(['project1']),
+      );
+      expect(result.every((t) => t.projectId !== 'project1')).toBe(true);
+    });
+
+    it('should keep tasks from non-archived projects', () => {
+      const allTasks = Object.values(mockTasks);
+      const result = fromSelectors.selectAllTasksInActiveProjects.projector(
+        allTasks,
+        new Set<string>(['project2']),
+      );
+      expect(result.some((t) => t.projectId === 'project1')).toBe(true);
+      expect(result.every((t) => t.projectId !== 'project2')).toBe(true);
+    });
+
+    it('should return identity reference when archivedIds is empty (fast path)', () => {
+      const allTasks = Object.values(mockTasks);
+      const emptySet = new Set<string>();
+      const result = fromSelectors.selectAllTasksInActiveProjects.projector(
+        allTasks,
+        emptySet,
+      );
+      // Same reference — no copy, no filter
+      expect(result).toBe(allTasks);
     });
   });
 
@@ -285,7 +450,7 @@ describe('Task Selectors', () => {
   describe('Startable tasks selectors', () => {
     it('should select startable tasks', () => {
       const result = fromSelectors.selectStartableTasks(mockState);
-      expect(result.length).toBe(7);
+      expect(result.length).toBe(8);
     });
   });
 
@@ -295,11 +460,6 @@ describe('Task Selectors', () => {
       const result = fromSelectors.selectOverdueTasks(mockState);
       expect(result.length).toBe(1);
       expect(result[0].id).toBe('task6');
-    });
-
-    it('should select all tasks due and overdue', () => {
-      const result = fromSelectors.selectAllTasksDueAndOverdue(mockState);
-      expect(result.length).toBe(2); // task3 (due today) and task6 (overdue)
     });
 
     it('should select undone overdue tasks', () => {
@@ -468,6 +628,247 @@ describe('Task Selectors', () => {
       expect(result[0].id).toBe('olderOverdue');
       expect(result[1].id).toBe('task6');
     });
+
+    it('selectOverdueTasksWithSubTasks should keep a stable order for calendar-invalid dueDay values', () => {
+      const twoDaysMs = 2 * 86400000;
+      const twoDaysAgo = getDbDateStr(new Date(Date.now() - twoDaysMs));
+
+      // Passes the lexical isDBDateStr guard but parses to Invalid Date (NaN)
+      const invalidDueDay: Task = {
+        id: 'invalidDueDay',
+        title: 'Invalid Due Day',
+        created: Date.now(),
+        isDone: false,
+        subTaskIds: [],
+        tagIds: [],
+        projectId: 'project1',
+        timeSpentOnDay: {},
+        dueDay: '2024-02-30',
+        timeEstimate: 0,
+        timeSpent: 0,
+        attachments: [],
+      };
+      const olderOverdue: Task = {
+        ...invalidDueDay,
+        id: 'olderOverdue',
+        title: 'Older Overdue',
+        dueDay: twoDaysAgo,
+      };
+
+      const stateWithInvalidDueDay = {
+        ...mockState,
+        [TASK_FEATURE_NAME]: {
+          ...mockTaskState,
+          ids: [...mockTaskState.ids, 'invalidDueDay', 'olderOverdue'],
+          entities: {
+            ...mockTaskState.entities,
+            invalidDueDay,
+            olderOverdue,
+          },
+        },
+      };
+
+      // the invalid date string triggers devError, which throws when the globally
+      // mocked confirm() returns true (see src/test.ts) — opt out for this test
+      const confirmSpy = window.confirm as unknown as jasmine.Spy;
+      confirmSpy.and.returnValue(false);
+      try {
+        const result =
+          fromSelectors.selectOverdueTasksWithSubTasks(stateWithInvalidDueDay);
+        expect(result.length).toBe(3);
+        // NaN-parsing dueDay is pinned to the front; valid tasks stay chronological
+        expect(result[0].id).toBe('invalidDueDay');
+        expect(result[1].id).toBe('olderOverdue');
+        expect(result[2].id).toBe('task6');
+      } finally {
+        confirmSpy.and.returnValue(true);
+      }
+    });
+    // #9589: a task with a past deadline and no plan date has no dueDay, so the
+    // plan-date overdue rule alone never surfaces it in Today.
+    describe('selectOverdueTasksWithSubTasks with missed deadlines (#9589)', () => {
+      const TWO_DAYS_MS = 2 * 86400000;
+      const twoDaysAgo = getDbDateStr(new Date(Date.now() - TWO_DAYS_MS));
+      const baseTask: Task = {
+        id: 'base',
+        title: 'Deadline',
+        created: Date.now(),
+        isDone: false,
+        subTaskIds: [],
+        tagIds: [],
+        projectId: 'project1',
+        timeSpentOnDay: {},
+        timeEstimate: 0,
+        timeSpent: 0,
+        attachments: [],
+      };
+      const stateWith = (...tasks: Task[]): typeof mockState => ({
+        ...mockState,
+        [TASK_FEATURE_NAME]: {
+          ...mockTaskState,
+          ids: [...mockTaskState.ids, ...tasks.map((t) => t.id)],
+          entities: {
+            ...mockTaskState.entities,
+            ...Object.fromEntries(tasks.map((t) => [t.id, t])),
+          },
+        },
+      });
+      const resultIds = (state: typeof mockState): string[] =>
+        fromSelectors.selectOverdueTasksWithSubTasks(state).map((t) => t.id);
+
+      it('should include an unplanned task whose deadlineDay is past', () => {
+        const ids = resultIds(
+          stateWith({ ...baseTask, id: 'missedDay', deadlineDay: yesterday }),
+        );
+        expect(ids).toContain('missedDay');
+      });
+
+      it('should include an unplanned task whose deadlineWithTime is past', () => {
+        const ids = resultIds(
+          stateWith({
+            ...baseTask,
+            id: 'missedTime',
+            deadlineWithTime: Date.now() - TWO_DAYS_MS,
+          }),
+        );
+        expect(ids).toContain('missedTime');
+      });
+
+      it('should not include an unplanned task whose deadline is today or later', () => {
+        const ids = resultIds(
+          stateWith(
+            { ...baseTask, id: 'deadlineToday', deadlineDay: today },
+            { ...baseTask, id: 'deadlineTomorrow', deadlineDay: tomorrow },
+          ),
+        );
+        expect(ids).not.toContain('deadlineToday');
+        expect(ids).not.toContain('deadlineTomorrow');
+      });
+
+      it('should respect a plan date over a missed deadline', () => {
+        const ids = resultIds(
+          stateWith(
+            { ...baseTask, id: 'plannedToday', deadlineDay: yesterday, dueDay: today },
+            {
+              ...baseTask,
+              id: 'plannedTomorrow',
+              deadlineDay: yesterday,
+              dueDay: tomorrow,
+            },
+          ),
+        );
+        expect(ids).not.toContain('plannedToday');
+        expect(ids).not.toContain('plannedTomorrow');
+      });
+
+      it('should exclude done tasks with a missed deadline', () => {
+        const ids = resultIds(
+          stateWith({
+            ...baseTask,
+            id: 'doneMissed',
+            isDone: true,
+            deadlineDay: yesterday,
+          }),
+        );
+        expect(ids).not.toContain('doneMissed');
+      });
+
+      it('should sort missed deadlines chronologically with plan-date overdue tasks', () => {
+        const ids = resultIds(
+          stateWith({ ...baseTask, id: 'olderMissed', deadlineDay: twoDaysAgo }),
+        );
+        // task6 is overdue by dueDay: yesterday
+        expect(ids).toEqual(['olderMissed', 'task6']);
+      });
+
+      it('should sort a planned overdue task by its plan date, not its deadline', () => {
+        const ids = resultIds(
+          stateWith(
+            { ...baseTask, id: 'olderMissed', deadlineDay: twoDaysAgo },
+            {
+              ...baseTask,
+              id: 'plannedWithOldDeadline',
+              dueDay: yesterday,
+              deadlineWithTime: Date.now() - TWO_DAYS_MS - TWO_DAYS_MS,
+            },
+          ),
+        );
+        expect(ids.indexOf('olderMissed')).toBeLessThan(
+          ids.indexOf('plannedWithOldDeadline'),
+        );
+      });
+
+      it('should not list a missed-deadline subtask whose parent is planned', () => {
+        const ids = resultIds(
+          stateWith(
+            { ...baseTask, id: 'plannedParent', dueDay: today, subTaskIds: ['subA'] },
+            {
+              ...baseTask,
+              id: 'subA',
+              parentId: 'plannedParent',
+              deadlineDay: yesterday,
+            },
+          ),
+        );
+        expect(ids).not.toContain('subA');
+      });
+
+      it('should list a missed-deadline subtask whose parent is unplanned', () => {
+        const ids = resultIds(
+          stateWith(
+            { ...baseTask, id: 'unplannedParent', subTaskIds: ['subB'] },
+            {
+              ...baseTask,
+              id: 'subB',
+              parentId: 'unplannedParent',
+              deadlineDay: yesterday,
+            },
+          ),
+        );
+        expect(ids).toContain('subB');
+        expect(ids).not.toContain('unplannedParent');
+      });
+
+      it('should nest a missed-deadline subtask under its missed-deadline parent', () => {
+        const ids = resultIds(
+          stateWith(
+            {
+              ...baseTask,
+              id: 'missedParent',
+              deadlineDay: yesterday,
+              subTaskIds: ['subC'],
+            },
+            { ...baseTask, id: 'subC', parentId: 'missedParent', deadlineDay: yesterday },
+          ),
+        );
+        expect(ids).toContain('missedParent');
+        expect(ids).not.toContain('subC');
+      });
+
+      it('should keep an overdue subtask visible when its done parent missed a deadline', () => {
+        const ids = resultIds(
+          stateWith(
+            {
+              ...baseTask,
+              id: 'doneParent',
+              isDone: true,
+              deadlineDay: yesterday,
+              subTaskIds: ['subD'],
+            },
+            { ...baseTask, id: 'subD', parentId: 'doneParent', dueDay: yesterday },
+          ),
+        );
+        expect(ids).toContain('subD');
+      });
+
+      it('should not change the plan-date based selectOverdueTasks', () => {
+        const state = stateWith({ ...baseTask, id: 'missedDay', deadlineDay: yesterday });
+        expect(fromSelectors.selectOverdueTasks(state).map((t) => t.id)).toEqual([
+          'task6',
+        ]);
+      });
+    });
+
     describe('selectOverdueTasks with startOfNextDayDiffMs offset', () => {
       const FOUR_HOURS = 4 * 3600 * 1000;
 
@@ -477,6 +878,36 @@ describe('Task Selectors', () => {
         d.setHours(hours, minutes, 0, 0);
         return d.getTime();
       };
+
+      it('should use the offset-adjusted today start for missed deadlineWithTime (#9589)', () => {
+        // today starts at Feb 15 4AM: 3:59AM is missed, 4:00AM is not
+        const stateWithOffset = {
+          ...mockState,
+          [appStateFeatureKey]: {
+            todayStr: '2026-02-15',
+            startOfNextDayDiffMs: FOUR_HOURS,
+          },
+          [TASK_FEATURE_NAME]: taskAdapter.setAll(
+            [
+              {
+                ...DEFAULT_TASK,
+                id: 'missedBeforeStart',
+                deadlineWithTime: makeTime('2026-02-15', 3, 59),
+              } as Task,
+              {
+                ...DEFAULT_TASK,
+                id: 'deadlineAtStart',
+                deadlineWithTime: makeTime('2026-02-15', 4),
+              } as Task,
+            ],
+            taskAdapter.getInitialState(),
+          ),
+        };
+        const ids = fromSelectors
+          .selectOverdueTasksWithSubTasks(stateWithOffset as any)
+          .map((t) => t.id);
+        expect(ids).toEqual(['missedBeforeStart']);
+      });
 
       it('should NOT consider a task overdue if dueWithTime is within offset-adjusted today', () => {
         // With 4h offset and todayStr='2026-02-15', "today" runs from Feb 15 4AM to Feb 16 4AM
@@ -578,19 +1009,6 @@ describe('Task Selectors', () => {
       );
     });
 
-    it('should select tasks with due time for range', () => {
-      const start = Date.now();
-      const end = Date.now() + 7200000; // 2 hours
-      const allTasks = Object.values(mockTasks);
-      const params = { start, end };
-      const result = fromSelectors.selectTasksWithDueTimeForRange.projector(
-        allTasks,
-        params,
-      );
-      expect(result.length).toBe(1);
-      expect(result[0].id).toBe('task5');
-    });
-
     it('should select tasks with due time until', () => {
       const end = Date.now() + 7200000; // 2 hours
       const allTasks = Object.values(mockTasks);
@@ -656,7 +1074,7 @@ describe('Task Selectors', () => {
         tagId: TODAY_TAG.id,
       });
       // Virtual tag pattern: TODAY_TAG not in task.tagIds, so all 8 main tasks are returned
-      expect(result.length).toBe(8);
+      expect(result.length).toBe(9);
     });
 
     it('should select all calendar task event IDs', () => {
@@ -746,13 +1164,6 @@ describe('Task Selectors', () => {
       expect(projectIds).toContain('project2');
       expect(projectIds).toContain('project3');
     });
-
-    it('should select tasks worked on or done for a day', () => {
-      const result = fromSelectors.selectTasksWorkedOnOrDoneFlat(mockState, {
-        day: today,
-      });
-      expect(result?.length).toBe(2); // task2 (done and worked on) and subtask2 (done)
-    });
   });
 
   // Repeatable task selectors
@@ -769,15 +1180,6 @@ describe('Task Selectors', () => {
       });
       expect(result.length).toBe(1);
       expect(result[0].id).toBe('task7');
-    });
-  });
-
-  // Project-related selectors
-  describe('Project-related selectors', () => {
-    it('should select all tasks without hidden projects', () => {
-      const result = fromSelectors.selectAllTasksWithoutHiddenProjects(mockState);
-      // All tasks should still be returned since none belong to hidden project3
-      expect(result.length).toBe(10);
     });
   });
 
@@ -828,136 +1230,6 @@ describe('Task Selectors', () => {
       const result = fromSelectors.selectOverdueTasksOnToday(stateWithOverdueOnToday);
       expect(result.length).toBe(1);
       expect(result[0].id).toBe('overdueOnToday');
-    });
-
-    it('selectAllTasksDueAndOverdue should use Set for today tag filtering', () => {
-      const result = fromSelectors.selectAllTasksDueAndOverdue(mockState);
-      // Should include task3 (due today) and task6 (overdue yesterday)
-      // task2 is excluded because it's in TODAY_TAG.taskIds (ordering list) AND isDone=true
-      expect(result.map((t) => t.id)).toEqual(
-        jasmine.arrayContaining(['task3', 'task6']),
-      );
-      expect(result.find((t) => t.id === 'task2')).toBeUndefined();
-    });
-  });
-
-  // selectAllTasksWithDueDay selector tests
-  describe('selectAllTasksWithDueDay', () => {
-    it('should return tasks that have dueDay set', () => {
-      const result = fromSelectors.selectAllTasksWithDueDay(mockState);
-      // Should include task2, task3, task4, task6 (all have dueDay)
-      expect(result.length).toBe(4);
-      const ids = result.map((t) => t.id);
-      expect(ids).toContain('task2');
-      expect(ids).toContain('task3');
-      expect(ids).toContain('task4');
-      expect(ids).toContain('task6');
-    });
-
-    it('should exclude tasks without dueDay', () => {
-      const result = fromSelectors.selectAllTasksWithDueDay(mockState);
-      const ids = result.map((t) => t.id);
-      // task1, task5, task7, task8, subtask1, subtask2 don't have dueDay
-      expect(ids).not.toContain('task1');
-      expect(ids).not.toContain('task5');
-      expect(ids).not.toContain('task7');
-      expect(ids).not.toContain('task8');
-      expect(ids).not.toContain('subtask1');
-      expect(ids).not.toContain('subtask2');
-    });
-
-    it('should sort results by dueDay chronologically', () => {
-      const result = fromSelectors.selectAllTasksWithDueDay(mockState);
-      // yesterday < today < tomorrow
-      // task6 (yesterday), task2 (today), task3 (today), task4 (tomorrow)
-      const dueDays = result.map((t) => t.dueDay);
-      for (let i = 1; i < dueDays.length; i++) {
-        expect(dueDays[i - 1].localeCompare(dueDays[i])).toBeLessThanOrEqual(0);
-      }
-    });
-
-    it('should return empty array when no tasks have dueDay', () => {
-      const stateWithoutDueDays = {
-        ...mockState,
-        [TASK_FEATURE_NAME]: {
-          ...mockTaskState,
-          ids: ['task1', 'task5'],
-          entities: {
-            task1: mockTasks.task1,
-            task5: mockTasks.task5,
-          },
-        },
-      };
-
-      const result = fromSelectors.selectAllTasksWithDueDay(stateWithoutDueDays);
-      expect(result.length).toBe(0);
-    });
-
-    it('should handle empty task state', () => {
-      const emptyState = {
-        ...mockState,
-        [TASK_FEATURE_NAME]: {
-          ...mockTaskState,
-          ids: [],
-          entities: {},
-        },
-      };
-
-      const result = fromSelectors.selectAllTasksWithDueDay(emptyState);
-      expect(result.length).toBe(0);
-    });
-
-    it('should handle missing entity references gracefully', () => {
-      const stateWithMissingEntity = {
-        ...mockState,
-        [TASK_FEATURE_NAME]: {
-          ...mockTaskState,
-          ids: ['task2', 'nonExistent', 'task3'],
-          entities: {
-            task2: mockTasks.task2,
-            task3: mockTasks.task3,
-          },
-        },
-      };
-
-      const result = fromSelectors.selectAllTasksWithDueDay(stateWithMissingEntity);
-      expect(result.length).toBe(2);
-      expect(result.map((t) => t.id)).toEqual(
-        jasmine.arrayContaining(['task2', 'task3']),
-      );
-    });
-
-    it('should include subtasks with dueDay', () => {
-      const subtaskWithDueDay: Task = {
-        id: 'subtaskWithDue',
-        title: 'Subtask with Due',
-        created: Date.now(),
-        isDone: false,
-        subTaskIds: [],
-        tagIds: [],
-        projectId: 'project1',
-        parentId: 'task1',
-        timeSpentOnDay: {},
-        dueDay: tomorrow,
-        timeEstimate: 0,
-        timeSpent: 0,
-        attachments: [],
-      };
-
-      const stateWithSubtaskDue = {
-        ...mockState,
-        [TASK_FEATURE_NAME]: {
-          ...mockTaskState,
-          ids: [...mockTaskState.ids, 'subtaskWithDue'],
-          entities: {
-            ...mockTaskState.entities,
-            subtaskWithDue: subtaskWithDueDay,
-          },
-        },
-      };
-
-      const result = fromSelectors.selectAllTasksWithDueDay(stateWithSubtaskDue);
-      expect(result.map((t) => t.id)).toContain('subtaskWithDue');
     });
   });
 
@@ -1030,9 +1302,651 @@ describe('Task Selectors', () => {
       const result = fromSelectors.selectTaskByIdWithSubTaskData(badState, {
         id: 'task1',
       });
-      expect(result.subTasks.length).toBe(2);
-      expect(result.subTasks.map((st) => st.id)).toEqual(['subtask1', 'subtask2']);
+      expect(result?.subTasks.length).toBe(2);
+      expect(result?.subTasks.map((st) => st.id)).toEqual(['subtask1', 'subtask2']);
       (window.confirm as jasmine.Spy).and.returnValue(true);
+    });
+  });
+
+  // SPAP-20: these selectors were split into a snapshot-based decision (ids) +
+  // a live-entity re-map, so `.projector(tasks)` no longer applies. Exercise the
+  // full public selectors against real state instead (same observable behavior).
+  const withArchivedProject1 = (): any => ({
+    ...mockState,
+    [PROJECT_FEATURE_NAME]: {
+      ...mockState[PROJECT_FEATURE_NAME],
+      entities: {
+        ...mockState[PROJECT_FEATURE_NAME].entities,
+        project1: {
+          id: 'project1',
+          title: 'Project 1',
+          isHiddenFromMenu: false,
+          isArchived: true,
+        },
+      },
+    },
+  });
+
+  describe('selectMainTasksWithoutProject', () => {
+    it('should return parent tasks of other projects only', () => {
+      const result = fromSelectors.selectMainTasksWithoutProject(mockState, {
+        projectId: 'project2',
+      });
+      const ids = result.map((t) => t.id);
+      expect(ids).toContain('task1');
+      // sub tasks of project1 are left out, as is the project's own task
+      expect(ids).not.toContain('subtask1');
+      expect(result.every((t) => t.projectId !== 'project2')).toBeTrue();
+    });
+
+    it('should exclude tasks from archived projects', () => {
+      const result = fromSelectors.selectMainTasksWithoutProject(withArchivedProject1(), {
+        projectId: 'project2',
+      });
+      expect(result.map((t) => t.id)).not.toContain('task1');
+    });
+  });
+
+  describe('selectAllTasksWithDueTimeSorted', () => {
+    it('should return only tasks with dueWithTime, sorted ascending', () => {
+      const result = fromSelectors.selectAllTasksWithDueTimeSorted(mockState);
+      expect(result.map((t) => t.id)).toContain('task5');
+      expect(result.every((t) => typeof t.dueWithTime === 'number')).toBe(true);
+    });
+  });
+
+  describe('selectAllUndoneTasksWithDueDay', () => {
+    it('should exclude tasks from archived projects', () => {
+      const result = fromSelectors.selectAllUndoneTasksWithDueDay(withArchivedProject1());
+      // task3 lives in project1 which is now archived
+      expect(result.map((t) => t.id)).not.toContain('task3');
+    });
+
+    it('should include tasks when project is not archived', () => {
+      const result = fromSelectors.selectAllUndoneTasksWithDueDay(mockState);
+      expect(result.map((t) => t.id)).toContain('task3');
+    });
+
+    it('should exclude done tasks', () => {
+      const result = fromSelectors.selectAllUndoneTasksWithDueDay(mockState);
+      expect(result.every((t) => !t.isDone)).toBeTrue();
+    });
+
+    it('should sort results by dueDay chronologically', () => {
+      const result = fromSelectors.selectAllUndoneTasksWithDueDay(mockState);
+      const dueDays = result.map((t) => t.dueDay);
+      for (let i = 1; i < dueDays.length; i++) {
+        expect(dueDays[i - 1].localeCompare(dueDays[i])).toBeLessThanOrEqual(0);
+      }
+    });
+
+    it('should include subtasks with dueDay', () => {
+      const subtaskWithDueDay: Task = {
+        id: 'subtaskWithDue',
+        title: 'Subtask with Due',
+        created: Date.now(),
+        isDone: false,
+        subTaskIds: [],
+        tagIds: [],
+        projectId: 'project1',
+        parentId: 'task1',
+        timeSpentOnDay: {},
+        dueDay: tomorrow,
+        timeEstimate: 0,
+        timeSpent: 0,
+        attachments: [],
+      };
+      const stateWithSubtask: any = {
+        ...mockState,
+        [TASK_FEATURE_NAME]: {
+          ...mockTaskState,
+          ids: [...mockTaskState.ids, 'subtaskWithDue'],
+          entities: { ...mockTaskState.entities, subtaskWithDue: subtaskWithDueDay },
+        },
+      };
+      const result = fromSelectors.selectAllUndoneTasksWithDueDay(stateWithSubtask);
+      expect(result.map((t) => t.id)).toContain('subtaskWithDue');
+    });
+  });
+
+  describe('selectAllUndoneTasksWithDeadlineSorted', () => {
+    it('should return only undone tasks with deadline, sorted', () => {
+      const result = fromSelectors.selectAllUndoneTasksWithDeadlineSorted(mockState);
+      expect(result.map((t) => t.id)).toContain('task9');
+      expect(result.every((t) => !t.isDone)).toBe(true);
+    });
+  });
+
+  it('selectOverdueTasks excludes tasks from archived projects', () => {
+    const archivedOverdueTask: Task = {
+      ...DEFAULT_TASK,
+      id: 'overdueInArchived',
+      title: 'Overdue in archived project',
+      projectId: 'projectArchived',
+      dueDay: yesterday,
+      created: Date.now(),
+      subTaskIds: [],
+      tagIds: [],
+      timeSpentOnDay: {},
+    };
+    const archivedState = {
+      ...mockState,
+      [TASK_FEATURE_NAME]: {
+        ...mockTaskState,
+        ids: [...mockTaskState.ids, archivedOverdueTask.id],
+        entities: {
+          ...mockTaskState.entities,
+          [archivedOverdueTask.id]: archivedOverdueTask,
+        },
+      },
+      [PROJECT_FEATURE_NAME]: {
+        ...mockState[PROJECT_FEATURE_NAME],
+        ids: [...mockState[PROJECT_FEATURE_NAME].ids, 'projectArchived'],
+        entities: {
+          ...mockState[PROJECT_FEATURE_NAME].entities,
+          projectArchived: {
+            id: 'projectArchived',
+            title: 'Archived Project',
+            isHiddenFromMenu: false,
+            isArchived: true,
+          },
+        },
+      },
+    };
+    const ids = fromSelectors.selectOverdueTasks(archivedState as any).map((t) => t.id);
+    expect(ids).not.toContain('overdueInArchived');
+    expect(ids).toContain('task6');
+    expect(
+      fromSelectors.selectOpenTaskIds(archivedState as any).has('overdueInArchived'),
+    ).toBe(false);
+  });
+
+  // -------------------------------------------------------------------------
+  describe('SPAP-19 stable selector factories', () => {
+    const makeTask = (id: string, over: Partial<Task> = {}): Task =>
+      ({
+        ...DEFAULT_TASK,
+        id,
+        title: id,
+        created: 0,
+        subTaskIds: [],
+        tagIds: [],
+        timeSpentOnDay: {},
+        ...over,
+      }) as Task;
+
+    const makeTaskState = (tasks: Task[]): TaskState => ({
+      ids: tasks.map((t) => t.id),
+      entities: tasks.reduce(
+        (acc, t) => {
+          acc[t.id] = t;
+          return acc;
+        },
+        {} as Record<string, Task>,
+      ),
+      currentTaskId: null,
+      selectedTaskId: null,
+      lastCurrentTaskId: null,
+      isDataLoaded: true,
+      taskDetailTargetPanel: null,
+    });
+
+    // Selectors only read the TASK feature slice, so a minimal root is enough.
+    const wrap = (ts: TaskState): any => ({ [TASK_FEATURE_NAME]: ts });
+
+    describe('selectTasksWithSubTasksByIdsFactory', () => {
+      it('returns identical refs for tasks whose entity ref did not change (only C changed)', () => {
+        const a = makeTask('A');
+        const b = makeTask('B');
+        const c = makeTask('C');
+        const sel = fromSelectors.selectTasksWithSubTasksByIdsFactory(['A', 'B', 'C']);
+
+        const r1 = sel(wrap(makeTaskState([a, b, c])));
+        // Only C's entity ref changes (e.g. a time-tracking tick bumping timeSpent)
+        const c2 = { ...c, timeSpent: 999 };
+        const r2 = sel(wrap(makeTaskState([a, b, c2])));
+
+        expect(r2[0]).toBe(r1[0]); // A: same object
+        expect(r2[1]).toBe(r1[1]); // B: same object
+        expect(r2[2]).not.toBe(r1[2]); // C: rebuilt
+        expect(r2[2].timeSpent).toBe(999);
+      });
+
+      it('rebuilds a parent when only one of its subtask entities changed', () => {
+        const p = makeTask('P', { subTaskIds: ['S'] });
+        const s = makeTask('S', { parentId: 'P', timeSpent: 0 });
+        const sel = fromSelectors.selectTasksWithSubTasksByIdsFactory(['P']);
+
+        const r1 = sel(wrap(makeTaskState([p, s])));
+        const s2 = { ...s, timeSpent: 500 };
+        const r2 = sel(wrap(makeTaskState([p, s2])));
+
+        expect(r2[0]).not.toBe(r1[0]); // parent rebuilt
+        expect(r2[0].subTasks[0]).toBe(s2); // reflects the changed subtask entity
+        expect(r2[0].subTasks[0].timeSpent).toBe(500);
+      });
+
+      it('keeps two concurrent factory instances independent (no cross-eviction)', () => {
+        const a = makeTask('A');
+        const b = makeTask('B');
+        const c = makeTask('C');
+        const d = makeTask('D');
+        const selAB = fromSelectors.selectTasksWithSubTasksByIdsFactory(['A', 'B']);
+        const selCD = fromSelectors.selectTasksWithSubTasksByIdsFactory(['C', 'D']);
+
+        const ab1 = selAB(wrap(makeTaskState([a, b, c, d])));
+        const cd1 = selCD(wrap(makeTaskState([a, b, c, d])));
+        // New state objects (same task refs) force the projectors to re-run;
+        // each instance's own cache must still return identical results.
+        const ab2 = selAB(wrap(makeTaskState([a, b, c, d])));
+        const cd2 = selCD(wrap(makeTaskState([a, b, c, d])));
+
+        expect(ab2[0]).toBe(ab1[0]);
+        expect(ab2[1]).toBe(ab1[1]);
+        expect(cd2[0]).toBe(cd1[0]);
+        expect(cd2[1]).toBe(cd1[1]);
+      });
+
+      it('reuses unchanged wrappers across id-sets that share a cache (add, reorder)', () => {
+        const state = wrap(makeTaskState([makeTask('A'), makeTask('B'), makeTask('C')]));
+        const cache: fromSelectors.TaskWithSubTasksCache = new Map();
+        const select = (ids: string[]): TaskWithSubTasks[] =>
+          fromSelectors.selectTasksWithSubTasksByIdsFactory(ids, cache)(state);
+
+        const [a, b] = select(['A', 'B']);
+        const added = select(['A', 'B', 'C']);
+        const reordered = select(['C', 'A', 'B']);
+
+        expect(added[0]).toBe(a);
+        expect(added[1]).toBe(b);
+        expect(reordered[0]).toBe(added[2]);
+        expect(reordered[1]).toBe(a);
+        expect(reordered[2]).toBe(b);
+      });
+
+      it('rebuilds a shared-cache wrapper whose task changed and prunes ids that left', () => {
+        const a = makeTask('A');
+        const b = makeTask('B');
+        const cache: fromSelectors.TaskWithSubTasksCache = new Map();
+        const r1 = fromSelectors.selectTasksWithSubTasksByIdsFactory(
+          ['A', 'B'],
+          cache,
+        )(wrap(makeTaskState([a, b])));
+        const a2 = { ...a, title: 'A2' };
+        const r2 = fromSelectors.selectTasksWithSubTasksByIdsFactory(
+          ['B', 'A'],
+          cache,
+        )(wrap(makeTaskState([a2, b])));
+
+        expect(r2[0]).toBe(r1[1]);
+        expect(r2[1]).not.toBe(r1[0]);
+        expect(r2[1].title).toBe('A2');
+
+        fromSelectors.selectTasksWithSubTasksByIdsFactory(
+          ['B'],
+          cache,
+        )(wrap(makeTaskState([a2, b])));
+        expect([...cache.keys()]).toEqual(['B']);
+      });
+
+      it('produces output deep-equal to the legacy selectTasksWithSubTasksByIds (shape parity)', () => {
+        const p = makeTask('P', { subTaskIds: ['S1', 'S2'] });
+        const s1 = makeTask('S1', { parentId: 'P' });
+        const s2 = makeTask('S2', { parentId: 'P' });
+        const state = wrap(makeTaskState([p, s1, s2]));
+
+        const legacy = fromSelectors.selectTasksWithSubTasksByIds(state, {
+          ids: ['P'],
+        });
+        const viaFactory = fromSelectors.selectTasksWithSubTasksByIdsFactory(['P'])(
+          state,
+        );
+
+        expect(viaFactory).toEqual(legacy);
+      });
+
+      it('filters out missing/deleted top-level entities exactly like the legacy selector', () => {
+        const a = makeTask('A');
+        const state = wrap(makeTaskState([a]));
+        const res = fromSelectors.selectTasksWithSubTasksByIdsFactory(['A', 'gone'])(
+          state,
+        );
+        expect(res.length).toBe(1);
+        expect(res[0].id).toBe('A');
+      });
+
+      // Documents WHY the factory is needed: the legacy module-level props-selector
+      // shares ONE memo slot, so interleaving different id-sets forces a full
+      // recompute (new refs) — the exact thrash this ticket fixes.
+      it('CONTRAST: legacy shared props-selector thrashes across interleaved id-sets', () => {
+        const a = makeTask('A');
+        const b = makeTask('B');
+        const c = makeTask('C');
+        const d = makeTask('D');
+        const state = wrap(makeTaskState([a, b, c, d]));
+
+        const first1 = fromSelectors.selectTasksWithSubTasksByIds(state, {
+          ids: ['A', 'B'],
+        });
+        // a "different subscriber" reads a different id-set against the same state
+        fromSelectors.selectTasksWithSubTasksByIds(state, { ids: ['C', 'D'] });
+        const first2 = fromSelectors.selectTasksWithSubTasksByIds(state, {
+          ids: ['A', 'B'],
+        });
+
+        // Interleaving evicted the memo → recomputed → brand-new object refs
+        expect(first2[0]).not.toBe(first1[0]);
+      });
+    });
+
+    describe('selectTasksByIdFactory', () => {
+      it('returns raw entities in order and filters out missing ids', () => {
+        const a = makeTask('A');
+        const b = makeTask('B');
+        const state = wrap(makeTaskState([a, b]));
+        const res = fromSelectors.selectTasksByIdFactory(['A', 'gone', 'B'])(state);
+
+        expect(res.length).toBe(2);
+        expect(res[0]).toBe(a);
+        expect(res[1]).toBe(b);
+      });
+    });
+  });
+
+  // SPAP-20: content-stable scheduling snapshot boundary.
+  describe('SPAP-20 scheduling snapshot', () => {
+    // Simulate a real "time tracking tick": replace ONLY the ticked task's entity
+    // (bump timeSpent), keeping every other task's ref intact.
+    const bumpTimeSpent = (taskId: string): any => {
+      const prev = mockTaskState.entities[taskId] as Task;
+      return {
+        ...mockState,
+        [TASK_FEATURE_NAME]: {
+          ...mockTaskState,
+          entities: {
+            ...mockTaskState.entities,
+            [taskId]: { ...prev, timeSpent: (prev.timeSpent || 0) + 1000 },
+          },
+        },
+      };
+    };
+    const patchTask = (taskId: string, patch: Partial<Task>): any => {
+      const prev = mockTaskState.entities[taskId] as Task;
+      return {
+        ...mockState,
+        [TASK_FEATURE_NAME]: {
+          ...mockTaskState,
+          entities: {
+            ...mockTaskState.entities,
+            [taskId]: { ...prev, ...patch },
+          },
+        },
+      };
+    };
+
+    describe('selectTaskSchedulingSnapshot', () => {
+      it('returns the IDENTICAL array ref (and element refs) on a timeSpent-only tick', () => {
+        const r1 = fromSelectors.selectTaskSchedulingSnapshot(mockState);
+        // task3 is a member (due today); its timeSpent bump must not change the snapshot
+        const r2 = fromSelectors.selectTaskSchedulingSnapshot(bumpTimeSpent('task3'));
+        expect(r2).toBe(r1);
+        r1.forEach((el, i) => expect(r2[i]).toBe(el));
+      });
+
+      it('returns a NEW array + changed element when a scheduling field (dueDay) changes', () => {
+        const r1 = fromSelectors.selectTaskSchedulingSnapshot(mockState);
+        const idx = r1.findIndex((s) => s.id === 'task4');
+        const r2 = fromSelectors.selectTaskSchedulingSnapshot(
+          patchTask('task4', { dueDay: today }),
+        );
+        expect(r2).not.toBe(r1);
+        expect(r2[idx]).not.toBe(r1[idx]);
+        expect(r2[idx].dueDay).toBe(today);
+      });
+    });
+
+    describe('decision selectors skipped on a timeSpent tick (identical output ref)', () => {
+      it('selectOverdueTaskIds + selectOverdueTasks are referentially stable', () => {
+        const ids1 = fromSelectors.selectOverdueTaskIds(mockState);
+        const r1 = fromSelectors.selectOverdueTasks(mockState);
+        // task3 is due today (NOT overdue) → not a member of overdue
+        const ticked = bumpTimeSpent('task3');
+        expect(fromSelectors.selectOverdueTaskIds(ticked)).toBe(ids1);
+        expect(fromSelectors.selectOverdueTasks(ticked)).toBe(r1);
+      });
+
+      it('selectAllTasksWithDueTimeSorted is referentially stable', () => {
+        const r1 = fromSelectors.selectAllTasksWithDueTimeSorted(mockState);
+        // task3 has no dueWithTime → not a member
+        expect(
+          fromSelectors.selectAllTasksWithDueTimeSorted(bumpTimeSpent('task3')),
+        ).toBe(r1);
+      });
+
+      it('selectTimeConflictTaskIds is stable when a non-due-time task ticks', () => {
+        const r1 = fromSelectors.selectTimeConflictTaskIds(mockState);
+        expect(fromSelectors.selectTimeConflictTaskIds(bumpTimeSpent('task3'))).toBe(r1);
+      });
+
+      it('selectAllUndoneTasksWithDeadlineSorted is referentially stable', () => {
+        const r1 = fromSelectors.selectAllUndoneTasksWithDeadlineSorted(mockState);
+        // task3 has no deadline → not a member
+        expect(
+          fromSelectors.selectAllUndoneTasksWithDeadlineSorted(bumpTimeSpent('task3')),
+        ).toBe(r1);
+      });
+
+      it('selectAllUndoneTasksWithDueDay is referentially stable', () => {
+        const r1 = fromSelectors.selectAllUndoneTasksWithDueDay(mockState);
+        // bump task5 (dueWithTime, not dueDay) → not a dueDay member
+        expect(fromSelectors.selectAllUndoneTasksWithDueDay(bumpTimeSpent('task5'))).toBe(
+          r1,
+        );
+      });
+
+      it('selectOpenTaskIds is referentially stable', () => {
+        const r1 = fromSelectors.selectOpenTaskIds(mockState);
+        expect(fromSelectors.selectOpenTaskIds(bumpTimeSpent('task3'))).toBe(r1);
+      });
+
+      it('selectOverdueTasksWithSubTasks is referentially stable', () => {
+        const r1 = fromSelectors.selectOverdueTasksWithSubTasks(mockState);
+        // task3 is due today → not overdue
+        expect(fromSelectors.selectOverdueTasksWithSubTasks(bumpTimeSpent('task3'))).toBe(
+          r1,
+        );
+      });
+
+      it('selectOverdueTasksWithSubTasks hands a ticked overdue member live data', () => {
+        const r1 = fromSelectors.selectOverdueTasksWithSubTasks(mockState);
+        // task6 is overdue (dueDay: yesterday)
+        const r2 = fromSelectors.selectOverdueTasksWithSubTasks(bumpTimeSpent('task6'));
+        expect(r2.map((t) => t.id)).toEqual(r1.map((t) => t.id));
+        expect(r2.find((t) => t.id === 'task6')!.timeSpent).toBe(
+          (mockTasks.task6.timeSpent || 0) + 1000,
+        );
+      });
+    });
+
+    describe('selectAllTasksWithSubTasks (per-id live re-map)', () => {
+      it('keeps unchanged parents identical but updates the ticked member with live data', () => {
+        const r1 = fromSelectors.selectAllTasksWithSubTasks(mockState);
+        const r2 = fromSelectors.selectAllTasksWithSubTasks(bumpTimeSpent('task3'));
+        // task1 (unchanged parent) → exact same object
+        expect(r2.find((t) => t.id === 'task1')).toBe(r1.find((t) => t.id === 'task1'));
+        // task3 (ticked, top-level) → new object reflecting LIVE timeSpent
+        const t3a = r1.find((t) => t.id === 'task3')!;
+        const t3b = r2.find((t) => t.id === 'task3')!;
+        expect(t3b).not.toBe(t3a);
+        expect(t3b.timeSpent).toBe((mockTasks.task3.timeSpent || 0) + 1000);
+      });
+
+      it('rebuilds a parent when its subtask ref changes', () => {
+        const r1 = fromSelectors.selectAllTasksWithSubTasks(mockState);
+        // subtask1's parent is task1 → task1 must get a new object with live subtask
+        const r2 = fromSelectors.selectAllTasksWithSubTasks(bumpTimeSpent('subtask1'));
+        expect(r2.find((t) => t.id === 'task1')).not.toBe(
+          r1.find((t) => t.id === 'task1'),
+        );
+      });
+    });
+
+    describe('recompute + live-ref correctness on a real scheduling change', () => {
+      it('selectOverdueTasks recomputes and reflects a newly-overdue task', () => {
+        const r1 = fromSelectors.selectOverdueTasks(mockState);
+        expect(r1.map((t) => t.id)).not.toContain('task4');
+        const r2 = fromSelectors.selectOverdueTasks(
+          patchTask('task4', { dueDay: yesterday }),
+        );
+        expect(r2).not.toBe(r1);
+        expect(r2.map((t) => t.id)).toContain('task4');
+      });
+
+      it('selectOpenTaskIds recomputes when a task is marked done or undone', () => {
+        const r1 = fromSelectors.selectOpenTaskIds(mockState);
+        const r2 = fromSelectors.selectOpenTaskIds(patchTask('task3', { isDone: true }));
+        expect(r2).not.toBe(r1);
+        expect(r2.has('task3')).toBe(false);
+        expect(
+          fromSelectors
+            .selectOpenTaskIds(patchTask('task2', { isDone: false }))
+            .has('task2'),
+        ).toBe(true);
+      });
+
+      it('a member task with a non-scheduling change is served with its LIVE ref', () => {
+        // task6 is overdue. Change its title only (not a scheduling field): the
+        // decision (ids) is unchanged, but the public selector re-maps live so the
+        // returned task6 carries the new title.
+        const r2 = fromSelectors.selectOverdueTasks(
+          patchTask('task6', { title: 'renamed' }),
+        );
+        const t6 = r2.find((t) => t.id === 'task6')!;
+        expect(t6.title).toBe('renamed');
+      });
+    });
+
+    describe('shape parity with the pre-refactor logic', () => {
+      it('selectAllUndoneTasksWithDueDay returns the expected ids in the expected order', () => {
+        const result = fromSelectors.selectAllUndoneTasksWithDueDay(mockState);
+        // undone + has dueDay, sorted lexically: task6 (yesterday) < task3 (today) < task4 (tomorrow)
+        expect(result.map((t) => t.id)).toEqual(['task6', 'task3', 'task4']);
+      });
+
+      it('selectOverdueTasks returns exactly the overdue members', () => {
+        const result = fromSelectors.selectOverdueTasks(mockState);
+        expect(result.map((t) => t.id)).toEqual(['task6']);
+      });
+
+      it('selectOpenTaskIds returns exactly the open tasks in active projects', () => {
+        expect(fromSelectors.selectOpenTaskIds(mockState)).toEqual(
+          new Set([
+            'task1',
+            'task3',
+            'task4',
+            'task5',
+            'task6',
+            'task7',
+            'task8',
+            'task9',
+            'subtask1',
+          ]),
+        );
+      });
+    });
+  });
+});
+
+describe('selectTasksWithDueTimeForDay', () => {
+  const timedTask = (id: string, date: string): Task => ({
+    ...DEFAULT_TASK,
+    id,
+    projectId: 'INBOX',
+    dueWithTime: new Date(date).getTime(),
+  });
+
+  it('excludes the previous logical night and includes the following early morning', () => {
+    const tasks = [
+      timedTask('previous-night', '2026-06-16T02:00:00'),
+      timedTask('boundary', '2026-06-16T04:00:00'),
+      timedTask('late-night', '2026-06-17T02:00:00'),
+      timedTask('tomorrow', '2026-06-17T04:00:00'),
+    ];
+    expect(
+      fromSelectors.selectTasksWithDueTimeForDay
+        .projector(tasks, 4 * 60 * 60 * 1000, { day: '2026-06-16' })
+        .map((task: Task) => task.id),
+    ).toEqual(['boundary', 'late-night']);
+  });
+
+  // Run by both the Berlin and Los Angeles timezone suites. Four elapsed
+  // hours after local midnight can be 05:00 at spring-forward or 03:00 at
+  // fall-back. This preserves the existing absolute-offset contract (#10718).
+  for (const day of ['2026-03-08', '2026-03-29', '2026-10-25', '2026-11-01']) {
+    it(`keeps the absolute-offset boundaries on ${day}`, () => {
+      const offsetMs = 4 * 60 * 60 * 1000;
+      const midnight = new Date(`${day}T00:00:00`);
+      const nextMidnight = new Date(midnight);
+      nextMidnight.setDate(nextMidnight.getDate() + 1);
+      const start = midnight.getTime() + offsetMs;
+      const end = nextMidnight.getTime() + offsetMs;
+      const tasks: Task[] = [
+        { ...DEFAULT_TASK, projectId: 'INBOX', id: 'before', dueWithTime: start - 1 },
+        { ...DEFAULT_TASK, projectId: 'INBOX', id: 'start', dueWithTime: start },
+        { ...DEFAULT_TASK, projectId: 'INBOX', id: 'last', dueWithTime: end - 1 },
+        { ...DEFAULT_TASK, projectId: 'INBOX', id: 'next', dueWithTime: end },
+      ];
+
+      expect(
+        fromSelectors.selectTasksWithDueTimeForDay
+          .projector(tasks, offsetMs, { day })
+          .map((task: Task) => task.id),
+      ).toEqual(['start', 'last']);
+    });
+  }
+
+  it('keeps calendar-day membership at the default zero offset', () => {
+    const tasks = [
+      { ...DEFAULT_TASK, projectId: 'INBOX', id: 'untimed' },
+      { ...DEFAULT_TASK, projectId: 'INBOX', id: 'zero', dueWithTime: 0 },
+      timedTask('early', '2026-06-16T02:00:00'),
+      timedTask('late', '2026-06-16T23:59:59.999'),
+      timedTask('tomorrow', '2026-06-17T00:00:00'),
+    ];
+    expect(
+      fromSelectors.selectTasksWithDueTimeForDay
+        .projector(tasks, 0, { day: '2026-06-16' })
+        .map((task: Task) => task.id),
+    ).toEqual(['early', 'late']);
+  });
+
+  describe('selectRepeatCfgIdsWithUndoneInstance', () => {
+    it('returns sorted, distinct repeat config ids of undone tasks only', () => {
+      const mk = (
+        id: string,
+        repeatCfgId: string | undefined,
+        isDone: boolean,
+      ): Task => ({
+        ...DEFAULT_TASK,
+        id,
+        projectId: 'p',
+        repeatCfgId,
+        isDone,
+      });
+      const state = taskAdapter.setAll(
+        [
+          mk('a', 'cfgB', false),
+          mk('b', 'cfgB', false),
+          mk('c', 'cfgA', false),
+          mk('d', 'cfgDone', true),
+          mk('e', undefined, false),
+        ],
+        taskAdapter.getInitialState(),
+      ) as TaskState;
+
+      expect(fromSelectors.selectRepeatCfgIdsWithUndoneInstance.projector(state)).toEqual(
+        ['cfgA', 'cfgB'],
+      );
     });
   });
 });

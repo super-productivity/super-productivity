@@ -1,6 +1,8 @@
 import { Component, EventEmitter, Input, Output, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslateModule } from '@ngx-translate/core';
+import { registerLocaleData } from '@angular/common';
+import localeSv from '@angular/common/locales/sv';
+import { provideTranslateService } from '@ngx-translate/core';
 import { provideMockStore } from '@ngrx/store/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ScheduleWeekComponent } from './schedule-week.component';
@@ -10,20 +12,25 @@ import { GlobalConfigService } from '../../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
 import { ScheduleEvent } from '../schedule.model';
 import { SVEType } from '../schedule.const';
+import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
 
 describe('ScheduleWeekComponent', () => {
   let fixture: ComponentFixture<ScheduleWeekComponent>;
 
   beforeEach(async () => {
+    registerLocaleData(localeSv, 'sv');
+
     await TestBed.configureTestingModule({
-      imports: [NoopAnimationsModule, ScheduleWeekComponent, TranslateModule.forRoot()],
+      imports: [NoopAnimationsModule, ScheduleWeekComponent],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         {
           provide: DateTimeFormatService,
           useValue: {
             is24HourFormat: signal(true),
-            currentLocale: signal('en-US'),
+            currentLocale: signal('sv'),
+            isoTextLocale: signal('en-US'),
           },
         },
         {
@@ -31,6 +38,13 @@ describe('ScheduleWeekComponent', () => {
           useValue: {
             cfg: signal(DEFAULT_GLOBAL_CONFIG),
           },
+        },
+        {
+          provide: CalendarEventActionsService,
+          useValue: jasmine.createSpyObj<CalendarEventActionsService>(
+            'CalendarEventActionsService',
+            ['canMoveEvent'],
+          ),
         },
       ],
     })
@@ -41,6 +55,15 @@ describe('ScheduleWeekComponent', () => {
       .compileComponents();
 
     fixture = TestBed.createComponent(ScheduleWeekComponent);
+  });
+
+  it('uses the UI language for weekday headers with ISO formatting enabled', () => {
+    fixture.componentRef.setInput('daysToShow', ['2026-05-11']);
+
+    expect(fixture.componentInstance.dayHeaderLabels()['2026-05-11']).toEqual({
+      num: '11',
+      day: 'Mon',
+    });
   });
 
   it('should dedupe visible and hidden beyond-budget tasks in the day badge', () => {
@@ -72,6 +95,48 @@ describe('ScheduleWeekComponent', () => {
 
     expect(
       fixture.nativeElement.querySelector('.over-budget-count')?.textContent.trim(),
+    ).toBe('2');
+  });
+
+  it('should compute deadline badge stats for days with deadline tasks', () => {
+    fixture.componentRef.setInput('daysToShow', ['2026-05-11', '2026-05-12']);
+    fixture.componentRef.setInput('deadlineTasksByDay', {
+      ['2026-05-11']: [
+        { id: 'task-1', title: 'Deadline 1' },
+        { id: 'task-2', title: 'Deadline 2' },
+      ],
+      ['2026-05-12']: [{ id: 'task-3', title: 'Deadline 3' }],
+    });
+
+    expect(fixture.componentInstance.deadlineStats()[0].count).toBe(2);
+    expect(fixture.componentInstance.deadlineStats()[1].count).toBe(1);
+  });
+
+  it('should render the deadline badge with flag icon for days with deadlines', () => {
+    fixture.componentRef.setInput('daysToShow', ['2026-05-11']);
+    fixture.componentRef.setInput('deadlineTasksByDay', {
+      ['2026-05-11']: [{ id: 'task-1', title: 'Important deadline' }],
+    });
+
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.deadline-badge')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.deadline-icon')).toBeTruthy();
+  });
+
+  it('should render the deadline count as part of the badge', () => {
+    fixture.componentRef.setInput('daysToShow', ['2026-05-11']);
+    fixture.componentRef.setInput('deadlineTasksByDay', {
+      ['2026-05-11']: [
+        { id: 'task-1', title: 'Deadline 1' },
+        { id: 'task-2', title: 'Deadline 2' },
+      ],
+    });
+
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('.deadline-count')?.textContent.trim(),
     ).toBe('2');
   });
 });

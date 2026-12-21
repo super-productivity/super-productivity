@@ -43,6 +43,7 @@ import { DialogEditIssueProviderComponent } from '../../issue/dialog-edit-issue-
 import { MatDialog } from '@angular/material/dialog';
 import { getErrorTxt } from '../../../util/get-error-text';
 import { ErrorCardComponent } from '../../../ui/error-card/error-card.component';
+import { PlainspaceReconnectNoticeComponent } from '../../plainspace/reconnect-notice/plainspace-reconnect-notice.component';
 import { selectProjectById } from '../../project/store/project.selectors';
 import { HelperClasses, IS_WEB_BROWSER } from '../../../app.constants';
 import { IssueProviderActions } from '../../issue/store/issue-provider.actions';
@@ -58,6 +59,7 @@ import { MatInput } from '@angular/material/input';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { Log } from '../../../core/log';
+import { IssueProviderJira } from '../../issue/issue.model';
 
 @Component({
   selector: 'issue-provider-tab',
@@ -78,6 +80,7 @@ import { Log } from '../../../core/log';
     MatPrefix,
     MatTooltip,
     MatProgressSpinner,
+    PlainspaceReconnectNoticeComponent,
   ],
   templateUrl: './issue-provider-tab.component.html',
   styleUrl: './issue-provider-tab.component.scss',
@@ -90,6 +93,12 @@ export class IssueProviderTabComponent implements OnDestroy, AfterViewInit {
   readonly SEARCH_MIN_LENGTH = 1;
   readonly ISSUE_PROVIDER_HUMANIZED = ISSUE_PROVIDER_HUMANIZED;
   protected readonly IS_WEB_EXTENSION_REQUIRED_FOR_JIRA = IS_WEB_BROWSER;
+  protected isJiraDirectFetchEnabled = computed(() => {
+    const ip = this.issueProvider();
+    return (
+      ip.issueProviderKey === 'JIRA' && !!(ip as IssueProviderJira).allowFetchFallback
+    );
+  });
 
   dropListService = inject(DropListService);
   private _issueService = inject(IssueService);

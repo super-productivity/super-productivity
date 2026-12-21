@@ -55,7 +55,6 @@
       <div class="notes-content">
         <markdown
           [data]="task.notes"
-          [disableSanitizer]="true"
           class="markdown-parsed markdown"
         ></markdown>
       </div>
@@ -114,18 +113,28 @@
   <section class="section date-info">
     <div>
       {{ T.F.TASK.ADDITIONAL_INFO.CREATED_ON | translate }}
-      {{ task.created | localeDate: 'short' }}
+      {{ task.created | localeDate: 'short' : undefined : locale() }}
     </div>
     @if (task.doneOn) {
       <div>
         {{ T.F.TASK.ADDITIONAL_INFO.COMPLETED_ON | translate }}
-        {{ task.doneOn | localeDate: 'short' }}
+        {{ task.doneOn | localeDate: 'short' : undefined : locale() }}
       </div>
     }
   </section>
 </mat-dialog-content>
 
 <mat-dialog-actions align="end">
+  @if (restorableTask()) {
+    <button
+      (click)="restore()"
+      class="e2e-restore-archived-task"
+      mat-button
+    >
+      <mat-icon>settings_backup_restore</mat-icon>
+      {{ T.F.WORKLOG.CMP.RESTORE_TASK_FROM_ARCHIVE | translate }}
+    </button>
+  }
   <button
     mat-button
     mat-dialog-close

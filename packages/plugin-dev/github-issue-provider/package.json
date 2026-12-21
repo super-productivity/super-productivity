@@ -3,12 +3,12 @@
   "version": "1.0.0",
   "description": "GitHub issue provider plugin",
   "scripts": {
-    "build": "node scripts/build.js",
+    "build": "node ../scripts/build-with-esbuild.js",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit"
   },
   "devDependencies": {
-    "esbuild": "^0.25.11",
+    "esbuild": "^0.28.1",
     "typescript": "^5.8.3"
   },
   "dependencies": {

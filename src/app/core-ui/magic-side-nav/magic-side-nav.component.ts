@@ -1,25 +1,33 @@
+import { TaskMultiDragService } from '../../features/tasks/task-multi-drag.service';
 /* eslint-disable @typescript-eslint/naming-convention */
 import {
+  afterNextRender,
   AfterViewInit,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
   effect,
+  ElementRef,
   HostListener,
   inject,
+  Injector,
   input,
+  linkedSignal,
   OnDestroy,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 import { NavigationStart, Router, RouterModule } from '@angular/router';
 import { NavItemComponent } from './nav-item/nav-item.component';
 import { NavListTreeComponent } from './nav-list/nav-list-tree.component';
+import { NavViewGroupComponent } from './nav-view-group/nav-view-group.component';
 import { NavItem } from './magic-side-nav.model';
 import { LS } from '../../core/persistence/storage-keys.const';
 import { MagicNavConfigService } from './magic-nav-config.service';
 import { lsSetItem, readBoolLS, readNumberLSBounded } from '../../util/ls-util';
+import { getPointerPosition } from '../../util/get-pointer-position';
 import { MatMenuModule } from '@angular/material/menu';
 import { NavMatMenuComponent } from './nav-mat-menu/nav-mat-menu.component';
 import { TaskService } from '../../features/tasks/task.service';
@@ -32,15 +40,39 @@ import { ScheduleExternalDragService } from '../../features/schedule/schedule-we
 import { Log } from '../../core/log';
 import { TODAY_TAG } from '../../features/tag/tag.const';
 import { DragDropRegistry } from '@angular/cdk/drag-drop';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { WorkContextType } from '../../features/work-context/work-context.model';
 import { HISTORY_STATE } from '../../app.constants';
 import { SwipeDirective } from '../../ui/swipe-gesture/swipe.directive';
 import { DataInitStateService } from '../../core/data-init/data-init-state.service';
+import { TranslatePipe } from '@ngx-translate/core';
+import { T } from '../../t.const';
+import { EdgeSwipeOpenDetector } from './edge-swipe-open';
 
-const COLLAPSED_WIDTH = 64;
+// 56px = 24px icon + 16px (var(--s2)) padding on each side, so the left-aligned
+// nav icons sit centered in the collapsed rail.
+const COLLAPSED_WIDTH = 56;
 const MOBILE_NAV_WIDTH = 300;
 const FOCUS_DELAY_MS = 10;
 const INITIAL_ENTER_ANIMATION_DURATION_MS = 425;
+// `--transition-duration-l` (375ms) plus a 50ms buffer — the duration the panel
+// animates its width over (`--sidenav-transition-duration` in the stylesheet).
+// The timeout is a fixed timer rather than a `transitionend` listener, so the
+// buffer is what keeps it from firing before the width has settled and clipping
+// the last of the collapse; the two numbers have to move together.
+const SIDENAV_WIDTH_ANIMATION_DURATION_MS = 425;
+/** Where requestIdleCallback is missing (iOS WKWebView): after boot settles. */
+const MOBILE_NAV_PRERENDER_FALLBACK_DELAY_MS = 2000;
+
+/**
+ * The element at a point, looking through tooltips: one shown by a button the
+ * drag passed over (e.g. "Show/hide in sidebar") can sit on the nav item a task
+ * is dropped on.
+ */
+const elementUnderTooltips = (point: { x: number; y: number }): Element | null =>
+  document
+    .elementsFromPoint(point.x, point.y)
+    .find((el) => !el.closest('.mat-mdc-tooltip-panel')) ?? null;
 
 @Component({
   selector: 'magic-side-nav',
@@ -49,16 +81,18 @@ const INITIAL_ENTER_ANIMATION_DURATION_MS = 425;
     RouterModule,
     NavItemComponent,
     NavListTreeComponent,
+    NavViewGroupComponent,
     MatMenuModule,
     NavMatMenuComponent,
     SwipeDirective,
+    CdkTrapFocus,
+    TranslatePipe,
   ],
   templateUrl: './magic-side-nav.component.html',
   styleUrl: './magic-side-nav.component.scss',
   host: {
     '[style.width.px]': 'hostWidthSignal()',
     '[class.animate]': 'animateWidth()',
-    '[class.initial-shell-enter]': 'playInitialShellEnter()',
     '[class.initial-enter]': 'playInitialEnter()',
     '[class.initializing]': '!areTransitionsReady()',
     '[class.resizing]': 'isResizing()',
@@ -67,6 +101,8 @@ const INITIAL_ENTER_ANIMATION_DURATION_MS = 425;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
+  private readonly _elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly _injector = inject(Injector);
   private readonly _destroyRef = inject(DestroyRef);
   private readonly _sideNavConfigService = inject(MagicNavConfigService);
   private readonly _taskService = inject(TaskService);
@@ -74,8 +110,10 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
   private readonly _dataInitStateService = inject(DataInitStateService);
   private readonly _router = inject(Router);
   private _dragDropRegistry = inject(DragDropRegistry);
+  private _multiDrag = inject(TaskMultiDragService);
   private _externalDragService = inject(ScheduleExternalDragService);
   private _pointerUpSubscription: Subscription | null = null;
+  private _removeEdgeSwipeListeners: (() => void) | null = null;
 
   // Use service's computed signal directly
   readonly config = this._sideNavConfigService.navConfig;
@@ -87,6 +125,25 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
     () => this._isDataLoaded() && this._sideNavConfigService.areInitialTreesReady(),
   );
   readonly WorkContextType = WorkContextType;
+  readonly T = T;
+  readonly isMobile = this._layoutService.isXs;
+  // On phones everything below the bottom-pinned separator (Search, Help,
+  // Settings…) moves into a footer that stays put while the list scrolls;
+  // below the tag list it was easily off-screen. Desktop keeps one list.
+  private readonly _footerStart = computed(() =>
+    this.isMobile()
+      ? this.config().items.findIndex((item) => item.type === 'separator' && item.mtAuto)
+      : -1,
+  );
+  readonly listItems = computed(() => {
+    const start = this._footerStart();
+    const items = this.config().items;
+    return start < 0 ? items : items.slice(0, start);
+  });
+  readonly footerItems = computed(() => {
+    const start = this._footerStart();
+    return start < 0 ? [] : this.config().items.slice(start + 1);
+  });
   private readonly _initialState = this._getInitialState();
 
   activeWorkContextId = input<string | null>(null);
@@ -95,21 +152,33 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
   mobileVisibleChange = output<boolean>();
 
   isFullMode = signal(this._initialState.isFullMode);
-  isMobile = signal(this._initialState.isMobile);
   showMobileMenuOverlay = signal(false);
-  // Temporarily disable swipe during menu open animation to prevent
-  // the touch event from the toggle button being captured as a swipe
-  swipeEnabled = signal(true);
+  readonly isMobileNavOpen = computed(
+    () => this.isMobile() && this.showMobileMenuOverlay(),
+  );
+  // Set once the main thread is idle after the nav data has loaded.
+  private readonly _isIdlePrerendered = signal(false);
+  // Sticky: once rendered, the mobile drawer is hidden rather than destroyed, so
+  // later opens skip rebuilding every nav row (#10820). Boot skips it, but it is
+  // built hidden while idle afterwards: otherwise the first tap after each app
+  // start creates every row inside the tap (#10820).
+  readonly isMobileNavRendered = linkedSignal<boolean, boolean>({
+    source: () => this.isMobileNavOpen() || this._isIdlePrerendered(),
+    computation: (isRendered, previous) => isRendered || !!previous?.value,
+  });
+  // True during the drawer's enter animation. Swipe is off so the touch from the
+  // toggle button is not captured as a swipe, and taps are ignored so repeated
+  // taps on a slow device do not hit the drawer row that slid under the
+  // finger (#10820: "Create New Tag" opened instead).
+  isOpeningMobileNav = signal(false);
+  private _focusBeforeMobileNavOpen: HTMLElement | null = null;
 
   // Animate only for compactMode/fullMode toggle
   animateWidth = signal(false);
   areTransitionsReady = signal(false);
-  playInitialShellEnter = signal(false);
   playInitialEnter = signal(false);
-  private _hasPlayedInitialShellEnter = false;
   private _hasPlayedInitialEnter = false;
   private _animateTimeoutId: number | null = null;
-  private _initialShellEnterTimeoutId: number | null = null;
   private _initialEnterTimeoutId: number | null = null;
 
   // Resize functionality
@@ -138,11 +207,66 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
   private readonly _onDragEnd: () => void = () => this._handleDragEnd();
 
   constructor() {
+    let wasMobile = this.isMobile();
+    effect(() => {
+      const isMobile = this.isMobile();
+      if (!wasMobile && isMobile) {
+        untracked(() => this.showMobileMenuOverlay.set(false));
+      }
+      wasMobile = isMobile;
+    });
+
     // Emit mobile visible changes to parent while in mobile mode
     effect(() => {
       if (this.isMobile()) {
         this.mobileVisibleChange.emit(this.showMobileMenuOverlay());
       }
+    });
+
+    effect((onCleanup) => {
+      if (!this.isMobile() || !this.isDataLoaded() || this.isMobileNavRendered()) {
+        return;
+      }
+      const prerender = (): void => this._isIdlePrerendered.set(true);
+      if (typeof requestIdleCallback === 'function') {
+        const handle = requestIdleCallback(prerender);
+        onCleanup(() => cancelIdleCallback(handle));
+      } else {
+        const handle = window.setTimeout(
+          prerender,
+          MOBILE_NAV_PRERENDER_FALLBACK_DELAY_MS,
+        );
+        onCleanup(() => window.clearTimeout(handle));
+      }
+    });
+
+    // Lets app-level overlays (onboarding tips) step aside while the menu is open.
+    effect(() => {
+      this._layoutService.isMobileSideNavOpen.set(
+        this.isMobile() && this.showMobileMenuOverlay(),
+      );
+    });
+
+    // The drawer is no longer destroyed on close, so the focus trap does not
+    // restore focus by itself; hand it back to where it was before opening.
+    effect(() => {
+      const isOpen = this.isMobileNavOpen();
+      untracked(() => {
+        if (isOpen) {
+          this._focusBeforeMobileNavOpen = document.activeElement as HTMLElement | null;
+          return;
+        }
+        const previous = this._focusBeforeMobileNavOpen;
+        this._focusBeforeMobileNavOpen = null;
+        // Resized to desktop: the drawer became the regular nav, keep focus there.
+        if (!this.isMobile()) return;
+        const active = document.activeElement as HTMLElement | null;
+        if (active && this._elementRef.nativeElement.contains(active)) {
+          // Blur first: with no focusable opener, focus would stay on a hidden row.
+          active.blur();
+          previous?.focus();
+        }
+      });
     });
 
     // Sync history state with mobile menu visibility status
@@ -164,10 +288,20 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       }
     });
 
+    // LayoutService is root-provided and outlives this component, which is
+    // destroyed and rebuilt when focus mode opens/closes. Only presses made
+    // after construction count, otherwise the last one replays on every rebuild.
+    const initialFocusTrigger = untracked(() =>
+      this._layoutService.focusSideNavTrigger(),
+    );
+    const initialModeTrigger = untracked(() =>
+      this._layoutService.toggleSideNavModeTrigger(),
+    );
+
     // Listen for focus trigger from LayoutService
     effect(() => {
       const trigger = this._layoutService.focusSideNavTrigger();
-      if (trigger > 0) {
+      if (trigger > initialFocusTrigger) {
         // Small delay to ensure DOM is ready
         window.setTimeout(() => {
           this.toggleNavFocus();
@@ -175,34 +309,19 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       }
     });
 
-    const resizeListener = (): void => this._checkScreenSize();
-    window.addEventListener('resize', resizeListener);
-    this._destroyRef.onDestroy(() => {
-      window.removeEventListener('resize', resizeListener);
+    effect(() => {
+      const trigger = this._layoutService.toggleSideNavModeTrigger();
+      if (trigger > initialModeTrigger) {
+        untracked(() => {
+          if (!this.isMobile()) this.toggleSideNavMode();
+        });
+      }
     });
 
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
         this.areTransitionsReady.set(true);
       });
-    });
-
-    effect(() => {
-      if (
-        this._hasPlayedInitialShellEnter ||
-        !this.areTransitionsReady() ||
-        this.playInitialShellEnter() ||
-        this._initialShellEnterTimeoutId != null
-      ) {
-        return;
-      }
-
-      this._hasPlayedInitialShellEnter = true;
-      this.playInitialShellEnter.set(true);
-      this._initialShellEnterTimeoutId = window.setTimeout(() => {
-        this.playInitialShellEnter.set(false);
-        this._initialShellEnterTimeoutId = null;
-      }, INITIAL_ENTER_ANIMATION_DURATION_MS);
     });
 
     effect(() => {
@@ -242,11 +361,6 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       this._animateTimeoutId = null;
     }
 
-    if (this._initialShellEnterTimeoutId != null) {
-      window.clearTimeout(this._initialShellEnterTimeoutId);
-      this._initialShellEnterTimeoutId = null;
-    }
-
     if (this._initialEnterTimeoutId != null) {
       window.clearTimeout(this._initialEnterTimeoutId);
       this._initialEnterTimeoutId = null;
@@ -256,6 +370,9 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       this._pointerUpSubscription.unsubscribe();
       this._pointerUpSubscription = null;
     }
+
+    this._removeEdgeSwipeListeners?.();
+    this._removeEdgeSwipeListeners = null;
   }
 
   ngAfterViewInit(): void {
@@ -263,6 +380,37 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
     this._pointerUpSubscription = this._dragDropRegistry.pointerUp.subscribe((event) => {
       this._handlePointerUp(event);
     });
+    this._initEdgeSwipeOpen();
+  }
+
+  /**
+   * Swiping left from the right screen edge opens the mobile drawer, which
+   * slides in from that edge (#4464). Passive capture listeners: they only
+   * observe, and claim the touchstart before a task's swipe-block sees it.
+   */
+  private _initEdgeSwipeOpen(): void {
+    const detector = new EdgeSwipeOpenDetector({
+      getViewportWidth: () => window.innerWidth,
+      isEnabled: () => this.isMobile() && !this.showMobileMenuOverlay(),
+      onOpen: () => {
+        if (!this.showMobileMenuOverlay()) this.toggleMobileNav();
+      },
+    });
+    const opts: AddEventListenerOptions = { capture: true, passive: true };
+    const listeners: [keyof DocumentEventMap, (e: TouchEvent) => void][] = [
+      ['touchstart', detector.onTouchStart],
+      ['touchmove', detector.onTouchMove],
+      ['touchend', detector.onTouchEnd],
+      ['touchcancel', detector.onTouchCancel],
+    ];
+    for (const [type, fn] of listeners) {
+      document.addEventListener(type, fn as EventListener, opts);
+    }
+    this._removeEdgeSwipeListeners = () => {
+      for (const [type, fn] of listeners) {
+        document.removeEventListener(type, fn as EventListener, opts);
+      }
+    };
   }
 
   onNavKeyDown(event: KeyboardEvent): void {
@@ -273,30 +421,17 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
     }
   }
 
-  private _checkScreenSize(): void {
-    const wasMobile = this.isMobile();
-    const currentMobile = this._isMobileViewport();
-    this.isMobile.set(currentMobile);
-
-    if (wasMobile !== currentMobile && currentMobile) {
-      // Switching to mobile - close overlay but preserve fullMode preference
-      this.showMobileMenuOverlay.set(false);
-    }
-  }
-
   private _getInitialState(): {
     currentWidth: number;
     isFullMode: boolean;
-    isMobile: boolean;
   } {
     const config = this.config();
-    const isMobile = this._isMobileViewport();
+    const isMobile = this.isMobile();
 
     if (isMobile) {
       return {
         currentWidth: config.defaultWidth,
         isFullMode: config.fullModeByDefault,
-        isMobile,
       };
     }
 
@@ -305,27 +440,31 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
         readNumberLSBounded(LS.NAV_SIDEBAR_WIDTH, config.minWidth, config.maxWidth) ??
         config.defaultWidth,
       isFullMode: readBoolLS(LS.NAV_SIDEBAR_EXPANDED, config.fullModeByDefault),
-      isMobile,
     };
   }
 
-  private _isMobileViewport(): boolean {
-    const maxWidth = this.config().mobileBreakpoint - 1;
-    return window.matchMedia(`(max-width: ${maxWidth}px)`).matches;
-  }
-
   toggleMobileNav(): void {
+    // A second toggle while the drawer slides in is a repeated tap, not a
+    // request to close. Closed by any other path (back, route, item), the
+    // next tap opens it again.
+    // shortcut: an earlier open's timer may end a quick reopen's guard early —
+    // track and clear the timer if that ever shows up as a misfire.
+    if (this.isOpeningMobileNav() && this.showMobileMenuOverlay()) return;
     const isOpening = !this.showMobileMenuOverlay();
     this.showMobileMenuOverlay.update((show) => !show);
 
-    // On mobile, briefly disable swipe gesture to prevent
-    // the touch event from the toggle button from being captured by
-    // the drawer's swipe handler during its enter animation.
     if (isOpening && this.isMobile()) {
-      this.swipeEnabled.set(false);
-      window.setTimeout(() => {
-        this.swipeEnabled.set(true);
-      }, 300); // Match animation duration (225ms) + buffer
+      this.isOpeningMobileNav.set(true);
+      // Count from the render that starts the slide-in: a slow first render
+      // would otherwise use up the window before the drawer moves.
+      afterNextRender(
+        () => {
+          window.setTimeout(() => {
+            this.isOpeningMobileNav.set(false);
+          }, 300); // Match animation duration (225ms) + buffer
+        },
+        { injector: this._injector },
+      );
     }
   }
 
@@ -337,7 +476,10 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
 
   /** Handle "back" button to hide mobile menu overlay */
   @HostListener('window:popstate') onBack(): void {
-    if (this.isMobile() && this.showMobileMenuOverlay()) this.toggleMobileNav();
+    // Bypasses the opening guard: a swallowed back would lose the history entry.
+    if (this.isMobile() && this.showMobileMenuOverlay()) {
+      this.showMobileMenuOverlay.set(false);
+    }
   }
 
   /** Synchronize window history state with the visibility of the mobile menu overlay */
@@ -357,8 +499,11 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       else window.history.replaceState(args.state, args.title);
     }
 
-    // Mobile menu is visible but still has state in history - restore it
-    else window.history.back();
+    // Mobile menu is hidden but still has state in history - restore it.
+    // Not while a navigation is in flight (e.g. a nav tap closed the menu): the
+    // popstate would cancel that navigation and drop the tap. The leftover
+    // entry costs one extra back press.
+    else if (!this._router.currentNavigation()) window.history.back();
   }
 
   toggleSideNavMode(): void {
@@ -373,13 +518,15 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       return this._sideNavConfigService.isProjectsExpanded();
     } else if (item.id === 'tags') {
       return this._sideNavConfigService.isTagsExpanded();
+    } else if (item.id === 'views') {
+      return this._sideNavConfigService.isViewsExpanded();
     }
     // For other groups, default to expanded (or extend service to manage all groups)
     return true;
   }
 
   onItemClick(item: NavItem): void {
-    if (item.type === 'tree') {
+    if (item.type === 'tree' || item.type === 'viewGroup') {
       // All groups now handled consistently through service
       if (item.action) {
         item.action();
@@ -387,15 +534,7 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       return;
     }
 
-    if (item.type === 'action') {
-      item.action?.();
-    }
-
-    if (item.type === 'plugin') {
-      item.action?.();
-    }
-
-    // Handle via service for actions/hrefs
+    // Single dispatcher for everything but tree items
     this._sideNavConfigService.onNavItemClick(item);
 
     if (this.isMobile()) {
@@ -487,11 +626,12 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       this._animateTimeoutId = null;
     }
     this.animateWidth.set(true);
-    // Slightly longer than --transition-duration-m (225ms) to ensure cleanup
+    // Slightly longer than --sidenav-transition-duration to ensure cleanup runs
+    // after the width has settled instead of cutting it short
     this._animateTimeoutId = window.setTimeout(() => {
       this.animateWidth.set(false);
       this._animateTimeoutId = null;
-    }, 300);
+    }, SIDENAV_WIDTH_ANIMATION_DURATION_MS);
   }
 
   private _handleArrowNavigation(event: KeyboardEvent): void {
@@ -553,8 +693,8 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
     }
 
     const navListElements = allElements.filter((el) => {
-      // Make sure the element is inside nav-list
-      const isInNavList = navList.contains(el);
+      // Make sure the element is inside nav-list, or the phone drawer's footer
+      const isInNavList = !!el.closest('.nav-list, .nav-footer');
 
       // Check if it's actually interactive (button or link)
       const tagName = el.tagName.toLowerCase();
@@ -595,6 +735,11 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
     if (navSidebar && navSidebar.contains(activeElement)) {
       event.preventDefault();
       event.stopPropagation();
+
+      if (this.isMobile() && this.showMobileMenuOverlay()) {
+        this.showMobileMenuOverlay.set(false);
+        return;
+      }
 
       this._unfocusNavAndFocusTask();
     }
@@ -656,6 +801,26 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
   }
 
   private _handlePointerUp(event: MouseEvent | TouchEvent): void {
+    const ids = [...this._multiDrag.ids()];
+    if (ids.length > 1) {
+      if (this._multiDrag.isCancelled()) return;
+      const position = getPointerPosition(event);
+      const projectId = position
+        ? elementUnderTooltips(position)
+            ?.closest('nav-item[data-project-id]')
+            ?.getAttribute('data-project-id')
+        : null;
+      if (projectId) {
+        this._externalDragService.setCancelNextDrop(true);
+        this._externalDragService
+          .activeDragRef()
+          ?.ended.pipe(take(1))
+          .subscribe(() => {
+            void this._multiDrag.moveToProject(projectId, ids);
+          });
+      }
+      return;
+    }
     const draggedTask = this._externalDragService.activeTask();
 
     // exclude recurring tasks
@@ -663,14 +828,12 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       return;
     }
 
-    const pointerPos = this._getPointerPosition(event);
+    const pointerPos = getPointerPosition(event);
     if (!pointerPos) {
       return;
     }
 
-    const navItemElement = document
-      .elementFromPoint(pointerPos.x, pointerPos.y)
-      ?.closest('nav-item');
+    const navItemElement = elementUnderTooltips(pointerPos)?.closest('nav-item');
     if (!navItemElement) {
       return;
     }
@@ -684,7 +847,7 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       }
 
       const projectId = navItemElement.getAttribute('data-project-id');
-      Log.debug('Task dropped on Project', { draggedTask, projectId });
+      Log.debug('Task dropped on Project', { taskId: draggedTask.id, projectId });
 
       // We do not want to change the order of the task list if we drop
       // to a project or a tag in the main nav
@@ -702,7 +865,7 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
     } else if (navItemElement.hasAttribute('data-tag-id')) {
       // Task is dropped on a tag
       const tagId = navItemElement.getAttribute('data-tag-id');
-      Log.debug('Task dropped on Tag', { draggedTask, tagId });
+      Log.debug('Task dropped on Tag', { taskId: draggedTask.id, tagId });
 
       this._externalDragService.setCancelNextDrop(true);
 
@@ -710,30 +873,14 @@ export class MagicSideNavComponent implements OnDestroy, AfterViewInit {
       if (tagId === TODAY_TAG.id) {
         this._taskService.addToToday(draggedTask);
       } else {
-        if (!draggedTask.tagIds.includes(tagId!)) {
-          // tag not yet assigned to task, add it
-          this._taskService.updateTags(draggedTask, [...draggedTask.tagIds, tagId!]);
-        } else {
-          // tag already assigned to task, remove it
-          this._taskService.updateTags(
-            draggedTask,
-            draggedTask.tagIds.filter((t) => t !== tagId),
-          );
-        }
+        // add the tag if not yet assigned, otherwise remove it
+        const newTagIds = draggedTask.tagIds.includes(tagId!)
+          ? draggedTask.tagIds.filter((t) => t !== tagId)
+          : [...draggedTask.tagIds, tagId!];
+        this._taskService.updateTags(draggedTask, newTagIds);
       }
     }
 
     this._externalDragService.setActiveTask(null);
-  }
-
-  private _getPointerPosition(
-    event: MouseEvent | TouchEvent,
-  ): { x: number; y: number } | null {
-    if (!('touches' in event)) {
-      return { x: event.clientX, y: event.clientY };
-    }
-
-    const touch = event.touches[0] ?? event.changedTouches?.[0];
-    return touch ? { x: touch.clientX, y: touch.clientY } : null;
   }
 }

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import {
   MAT_DIALOG_DATA,
   MatDialogActions,
@@ -21,11 +21,22 @@ import { MatOption } from '@angular/material/core';
 import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { TranslatePipe } from '@ngx-translate/core';
+import { Store } from '@ngrx/store';
+import { selectTaskEntities } from '../../store/task.selectors';
 
 interface TaskAttachmentSelectType {
   type: TaskAttachmentType;
   title: string;
 }
+
+export interface DialogEditTaskAttachmentData {
+  attachment?: Partial<TaskAttachment>;
+  /** Task the attachment is added to; lets the dialog hint on repeating tasks. */
+  taskId?: string;
+}
+
+// RFC 3986 scheme: ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) followed by ":".
+const HAS_URL_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
 
 @Component({
   selector: 'dialog-edit-task-attachment',
@@ -50,7 +61,18 @@ interface TaskAttachmentSelectType {
 export class DialogEditTaskAttachmentComponent {
   private _matDialogRef =
     inject<MatDialogRef<DialogEditTaskAttachmentComponent>>(MatDialogRef);
-  data = inject(MAT_DIALOG_DATA);
+  private _store = inject(Store);
+  data = inject<DialogEditTaskAttachmentData>(MAT_DIALOG_DATA);
+  private _taskEntities = this._store.selectSignal(selectTaskEntities);
+
+  // Attachments are not part of the repeat config, so one added to an instance
+  // never reaches the next one (#10706, #8745). Say so while adding, not on edit.
+  readonly isShowRepeatInstanceHint = computed(
+    () =>
+      !this.data.attachment?.id &&
+      !!this.data.taskId &&
+      !!this._taskEntities()[this.data.taskId]?.repeatCfgId,
+  );
 
   types: TaskAttachmentSelectType[];
   attachmentCopy: TaskAttachmentCopy;
@@ -81,15 +103,21 @@ export class DialogEditTaskAttachmentComponent {
       return;
     }
 
+    this.attachmentCopy.path = this.attachmentCopy.path.trim();
+
     if (
-      this.attachmentCopy.type === 'LINK' &&
+      (this.attachmentCopy.type === 'LINK' || this.attachmentCopy.type === 'IMG') &&
       this.attachmentCopy.path &&
-      // don't prepend for all valid RFC3986 URIs
-      !this.attachmentCopy.path.match(
-        /((([A-Za-z]{3,9}:(?:\/\/)?)(?:[-;:&=\+\$,\w]+@)?[A-Za-z0-9.-]+|(?:www.|[-;:&=\+\$,\w]+@)[A-Za-z0-9.-]+)((?:\/[\+~%\/.\w-_]*)?\??(?:[-\+=&;%@.\w_]*)#?(?:[\w]*))?)/,
-      )
+      !HAS_URL_SCHEME_RE.test(this.attachmentCopy.path)
     ) {
-      this.attachmentCopy.path = 'http://' + this.attachmentCopy.path;
+      // protocol-relative "//example.com" → "http://example.com" (avoid "http:////")
+      this.attachmentCopy.path = this.attachmentCopy.path.startsWith('//')
+        ? 'http:' + this.attachmentCopy.path
+        : 'http://' + this.attachmentCopy.path;
+    }
+
+    if (!this.attachmentCopy.path) {
+      return;
     }
 
     this.close(this.attachmentCopy);
@@ -98,12 +126,24 @@ export class DialogEditTaskAttachmentComponent {
   mapTypeToLabel(type: TaskAttachmentType): string {
     switch (type) {
       case 'FILE':
-        return T.F.ATTACHMENT.DIALOG_EDIT.LABELS.LINK;
+        return T.F.ATTACHMENT.DIALOG_EDIT.LABELS.FILE;
       case 'IMG':
         return T.F.ATTACHMENT.DIALOG_EDIT.LABELS.IMG;
       case 'LINK':
       default:
         return T.F.ATTACHMENT.DIALOG_EDIT.LABELS.LINK;
+    }
+  }
+
+  mapTypeToPlaceholder(type: TaskAttachmentType): string {
+    switch (type) {
+      case 'FILE':
+        return T.F.ATTACHMENT.DIALOG_EDIT.PLACEHOLDERS.FILE;
+      case 'IMG':
+        return T.F.ATTACHMENT.DIALOG_EDIT.PLACEHOLDERS.IMG;
+      case 'LINK':
+      default:
+        return T.F.ATTACHMENT.DIALOG_EDIT.PLACEHOLDERS.LINK;
     }
   }
 

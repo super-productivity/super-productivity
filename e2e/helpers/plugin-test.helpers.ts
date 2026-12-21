@@ -68,11 +68,6 @@ export const waitForPluginAssets = async (
 
   console.error('[Plugin Test] Failed to load plugin assets after all retries');
 
-  // In CI, this might be expected if assets aren't built properly
-  if (process.env.CI) {
-    console.warn('[Plugin Test] Plugin assets unavailable; skipping in CI');
-  }
-
   return false;
 };
 
@@ -127,7 +122,7 @@ export const waitForPluginManagementInit = async (
 
     const result = await page.waitForFunction(
       () => {
-        const cards = document.querySelectorAll('plugin-management mat-card');
+        const cards = document.querySelectorAll('plugin-management .plugin-row');
         return cards.length > 0;
       },
       { timeout: 10000 },
@@ -150,6 +145,42 @@ export const waitForPluginManagementInit = async (
 };
 
 /**
+ * Settings → Plugins renders only the selected tab (Features, Integrations or
+ * Community), so a plugin's row exists only while its tab is open. Opens the
+ * tabs in turn until the row shows up or the timeout runs out; plugins load one
+ * by one, so a tab may need a second look.
+ */
+const openTabWithPlugin = async (
+  page: Page,
+  pluginName: string,
+  timeout: number,
+): Promise<void> => {
+  const name = page.locator('plugin-management .plugin-row-name', {
+    hasText: pluginName,
+  });
+  const tabs = page.locator('plugin-management [role="tab"]');
+  const deadline = Date.now() + timeout;
+  if ((await name.count()) > 0 || (await tabs.count()) === 0) {
+    return;
+  }
+  while (Date.now() < deadline) {
+    for (const tab of await tabs.all()) {
+      await tab.click();
+      const isShown = await name
+        .first()
+        .waitFor({ state: 'attached', timeout: 500 })
+        .then(
+          () => true,
+          () => false,
+        );
+      if (isShown) {
+        return;
+      }
+    }
+  }
+};
+
+/**
  * Enable a plugin with robust verification
  */
 export const enablePluginWithVerification = async (
@@ -158,14 +189,17 @@ export const enablePluginWithVerification = async (
   timeout: number = 8000, // Reduced from 10s to 8s // Reduced from 15s to 10s
 ): Promise<boolean> => {
   const startTime = Date.now();
+  await openTabWithPlugin(page, pluginName, timeout / 2);
 
   // First, verify the plugin card exists
   const pluginCardResult = await page
     .waitForFunction(
       (name) => {
-        const cards = Array.from(document.querySelectorAll('plugin-management mat-card'));
+        const cards = Array.from(
+          document.querySelectorAll('plugin-management .plugin-row'),
+        );
         const targetCard = cards.find((card) => {
-          const title = card.querySelector('mat-card-title')?.textContent || '';
+          const title = card.querySelector('.plugin-row-name')?.textContent || '';
           return title.includes(name);
         });
 
@@ -186,9 +220,9 @@ export const enablePluginWithVerification = async (
 
   // Enable the plugin
   const enableResult = await page.evaluate((name) => {
-    const cards = Array.from(document.querySelectorAll('plugin-management mat-card'));
+    const cards = Array.from(document.querySelectorAll('plugin-management .plugin-row'));
     const targetCard = cards.find((card) => {
-      const title = card.querySelector('mat-card-title')?.textContent || '';
+      const title = card.querySelector('.plugin-row-name')?.textContent || '';
       return title.includes(name);
     });
 
@@ -220,9 +254,11 @@ export const enablePluginWithVerification = async (
   // Wait for the toggle state to update
   await page.waitForFunction(
     (name) => {
-      const cards = Array.from(document.querySelectorAll('plugin-management mat-card'));
+      const cards = Array.from(
+        document.querySelectorAll('plugin-management .plugin-row'),
+      );
       const targetCard = cards.find((card) => {
-        const title = card.querySelector('mat-card-title')?.textContent || '';
+        const title = card.querySelector('.plugin-row-name')?.textContent || '';
         return title.includes(name);
       });
 
@@ -286,37 +322,6 @@ export const waitForPluginInMenu = async (
 };
 
 /**
- * Debug helper to log current plugin state
- */
-export const logPluginState = async (page: Page): Promise<void> => {
-  await page.evaluate(() => {
-    const cards = Array.from(document.querySelectorAll('plugin-management mat-card'));
-    const plugins = cards.map((card) => {
-      const title =
-        card.querySelector('mat-card-title')?.textContent?.trim() || 'Unknown';
-      const toggle = card.querySelector(
-        'mat-slide-toggle button[role="switch"]',
-      ) as HTMLButtonElement;
-      const enabled = toggle?.getAttribute('aria-checked') === 'true';
-      return { title, enabled };
-    });
-
-    const menuButtons = Array.from(
-      document.querySelectorAll('magic-side-nav nav-item button'),
-    ).map((btn) => btn.textContent?.trim() || '');
-
-    return {
-      pluginCards: plugins,
-      menuEntries: menuButtons,
-      hasPluginManagement: !!document.querySelector('plugin-management'),
-      hasMagicSideNav: !!document.querySelector('magic-side-nav'),
-    };
-  });
-
-  // Plugin state debugging removed to reduce test output
-};
-
-/**
  * Get timeout multiplier for CI environment
  */
 export const getCITimeoutMultiplier = (): number => {
@@ -332,14 +337,17 @@ export const disablePluginWithVerification = async (
   timeout: number = 10000,
 ): Promise<boolean> => {
   const startTime = Date.now();
+  await openTabWithPlugin(page, pluginName, timeout / 2);
 
   // First, verify the plugin card exists and is enabled
   const pluginCardResult = await page
     .waitForFunction(
       (name) => {
-        const cards = Array.from(document.querySelectorAll('plugin-management mat-card'));
+        const cards = Array.from(
+          document.querySelectorAll('plugin-management .plugin-row'),
+        );
         const targetCard = cards.find((card) => {
-          const title = card.querySelector('mat-card-title')?.textContent || '';
+          const title = card.querySelector('.plugin-row-name')?.textContent || '';
           return title.includes(name);
         });
         return !!targetCard;
@@ -356,9 +364,9 @@ export const disablePluginWithVerification = async (
 
   // Check current state and click to disable if needed
   const disableResult = await page.evaluate((name) => {
-    const cards = Array.from(document.querySelectorAll('plugin-management mat-card'));
+    const cards = Array.from(document.querySelectorAll('plugin-management .plugin-row'));
     const targetCard = cards.find((card) => {
-      const title = card.querySelector('mat-card-title')?.textContent || '';
+      const title = card.querySelector('.plugin-row-name')?.textContent || '';
       return title.includes(name);
     });
 
@@ -409,9 +417,11 @@ export const disablePluginWithVerification = async (
   try {
     await page.waitForFunction(
       (name) => {
-        const cards = Array.from(document.querySelectorAll('plugin-management mat-card'));
+        const cards = Array.from(
+          document.querySelectorAll('plugin-management .plugin-row'),
+        );
         const targetCard = cards.find((card) => {
-          const title = card.querySelector('mat-card-title')?.textContent || '';
+          const title = card.querySelector('.plugin-row-name')?.textContent || '';
           return title.includes(name);
         });
 
@@ -428,57 +438,6 @@ export const disablePluginWithVerification = async (
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[Plugin Test] Timeout waiting for plugin to disable: ${message}`);
-    return false;
-  }
-};
-
-/**
- * Robust element clicking with multiple selector fallbacks
- */
-export const robustClick = async (
-  page: Page,
-  selectors: string[],
-  timeout: number = 8000, // Reduced from 10s to 8s
-): Promise<boolean> => {
-  for (const selector of selectors) {
-    try {
-      const element = page.locator(selector).first();
-      await element.waitFor({ state: 'visible', timeout: timeout / selectors.length });
-      await element.click();
-      return true;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.log(`Selector ${selector} failed: ${message}`);
-    }
-  }
-  console.error(`All selectors failed: ${selectors.join(', ')}`);
-  return false;
-};
-
-/**
- * Wait for element with multiple selector fallbacks
- */
-export const robustWaitFor = async (
-  page: Page,
-  selectors: string[],
-  timeout: number = 8000, // Reduced from 10s to 8s
-): Promise<boolean> => {
-  const promises = selectors.map((selector) =>
-    page
-      .locator(selector)
-      .first()
-      .waitFor({
-        state: 'visible',
-        timeout,
-      })
-      .then(() => selector)
-      .catch(() => null),
-  );
-
-  try {
-    const result = await Promise.race(promises.filter(Boolean));
-    return !!result;
-  } catch {
     return false;
   }
 };

@@ -1,8 +1,9 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
-import { provideMockStore } from '@ngrx/store/testing';
-import { DragDropModule } from '@angular/cdk/drag-drop';
-import { TranslateModule } from '@ngx-translate/core';
+import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { Component, input, NO_ERRORS_SCHEMA } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
+import { CdkDrag, CdkDragStart, DragDropModule } from '@angular/cdk/drag-drop';
+import { provideTranslateService } from '@ngx-translate/core';
 import { ScheduleEventComponent } from './schedule-event.component';
 import { SVEType } from '../schedule.const';
 import { ScheduleEvent } from '../schedule.model';
@@ -10,6 +11,26 @@ import { MatDialog } from '@angular/material/dialog';
 import { TaskService } from '../../tasks/task.service';
 import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
+import { selectTaskByIdWithSubTaskData } from '../../tasks/store/task.selectors';
+import { TaskRepeatCfg } from '../../task-repeat-cfg/task-repeat-cfg.model';
+import { isTouchActive } from '../../../util/input-intent';
+import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
+import { T } from '../../../t.const';
+import { DateService } from '../../../core/date/date.service';
+import { RepeatCfgContextMenuComponent } from '../../task-repeat-cfg/repeat-cfg-context-menu/repeat-cfg-context-menu.component';
+
+// The real menu pulls in the whole repeat-cfg service tree; it has its own spec.
+@Component({ selector: 'repeat-cfg-context-menu', template: '' })
+class RepeatCfgContextMenuStubComponent {
+  readonly repeatCfg = input<TaskRepeatCfg>();
+  readonly triggerEl = input<HTMLElement>();
+  readonly targetDate = input<string>();
+}
+
+const MENU_STUB_OVERRIDE = {
+  remove: { imports: [RepeatCfgContextMenuComponent] },
+  add: { imports: [RepeatCfgContextMenuStubComponent] },
+};
 
 const makeCalendarScheduleEvent = (isReferenceCalendar: boolean): ScheduleEvent => ({
   id: 'cal-1',
@@ -28,12 +49,13 @@ const makeCalendarScheduleEvent = (isReferenceCalendar: boolean): ScheduleEvent 
   } as any,
 });
 
-const makeTaskScheduleEvent = (): ScheduleEvent => ({
+const makeTaskScheduleEvent = (overlap?: ScheduleEvent['overlap']): ScheduleEvent => ({
   id: 'task-1',
   type: SVEType.Task,
-  style: '',
+  style: 'grid-column: 2;  grid-row: 121 / span 12',
   startHours: 10,
   timeLeftInHours: 1,
+  overlap,
   data: { id: 'task-1', title: 'Task', timeEstimate: 3600000 } as any,
 });
 
@@ -43,30 +65,39 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ScheduleEventComponent, DragDropModule, TranslateModule.forRoot()],
+      imports: [ScheduleEventComponent, DragDropModule],
       providers: [
+        provideTranslateService(),
         provideMockStore(),
         { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
         {
           provide: TaskService,
-          useValue: { setSelectedId: jasmine.createSpy('setSelectedId') },
+          useValue: {
+            setSelectedId: jasmine.createSpy('setSelectedId'),
+            remove: jasmine.createSpy('remove'),
+          },
         },
         {
           provide: CalendarEventActionsService,
           useValue: {
             hasEventUrl: jasmine.createSpy('hasEventUrl').and.returnValue(false),
             isPluginEvent: jasmine.createSpy('isPluginEvent').and.returnValue(false),
+            canMoveEvent: jasmine.createSpy('canMoveEvent').and.returnValue(false),
             createAsTask: jasmine.createSpy('createAsTask'),
             hideForever: jasmine.createSpy('hideForever'),
           },
         },
         {
           provide: DateTimeFormatService,
-          useValue: { is24HourFormat: true },
+          // is24HourFormat is a signal (a function); the component must call it.
+          useValue: { is24HourFormat: () => true, formatTime: () => '10:00' },
         },
+        { provide: DateService, useValue: { todayStr: () => '2026-07-15' } },
       ],
       schemas: [NO_ERRORS_SCHEMA],
-    }).compileComponents();
+    })
+      .overrideComponent(ScheduleEventComponent, MENU_STUB_OVERRIDE)
+      .compileComponents();
 
     fixture = TestBed.createComponent(ScheduleEventComponent);
     component = fixture.componentInstance;
@@ -92,6 +123,26 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
       fixture.detectChanges();
 
       expect(component.isReferenceCalendar()).toBe(false);
+    });
+  });
+
+  describe('canRescheduleCalendarEvent signal', () => {
+    it('should return false when the calendar provider cannot update events', () => {
+      fixture.componentRef.setInput('event', makeCalendarScheduleEvent(false));
+      fixture.detectChanges();
+
+      expect(component.canRescheduleCalendarEvent()).toBe(false);
+    });
+
+    it('should return true when the calendar provider can update events', () => {
+      const calActions = TestBed.inject(
+        CalendarEventActionsService,
+      ) as jasmine.SpyObj<CalendarEventActionsService>;
+      calActions.canMoveEvent.and.returnValue(true);
+      fixture.componentRef.setInput('event', makeCalendarScheduleEvent(false));
+      fixture.detectChanges();
+
+      expect(component.canRescheduleCalendarEvent()).toBe(true);
     });
   });
 
@@ -125,6 +176,157 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
     });
   });
 
+  describe('clickHandler – repeat projections', () => {
+    it('opens every repeat projection variant for its planned calendar day', async () => {
+      const repeatCfg = { id: 'repeat_cfg_with_underscores' } as TaskRepeatCfg;
+      const plannedForDay = '2026-07-30';
+      const sourceOccurrenceDate = '2026-07-29';
+      const projectionTypes = [
+        SVEType.RepeatProjection,
+        SVEType.RepeatProjectionSplit,
+        SVEType.ScheduledRepeatProjection,
+        SVEType.RepeatProjectionSplitContinued,
+        SVEType.RepeatProjectionSplitContinuedLast,
+      ];
+      const matDialog = TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>;
+
+      for (const type of projectionTypes) {
+        const isContinuedProjection =
+          type === SVEType.RepeatProjectionSplitContinued ||
+          type === SVEType.RepeatProjectionSplitContinuedLast;
+        fixture.componentRef.setInput('event', {
+          id: 'repeat_cfg_with_underscores_not-a-date',
+          type,
+          style: '',
+          startHours: 10,
+          timeLeftInHours: 1,
+          plannedForDay,
+          sourceOccurrenceDate: isContinuedProjection ? sourceOccurrenceDate : undefined,
+          data: repeatCfg,
+        } as ScheduleEvent);
+        fixture.detectChanges();
+
+        await component.clickHandler(new MouseEvent('click'));
+
+        expect(matDialog.open).toHaveBeenCalledWith(
+          jasmine.anything(),
+          jasmine.objectContaining({
+            data: jasmine.objectContaining({
+              repeatCfg,
+              targetDate: isContinuedProjection ? sourceOccurrenceDate : plannedForDay,
+            }),
+          }),
+        );
+        matDialog.open.calls.reset();
+      }
+    });
+
+    it("attaches the series' menu to a preview, for the preview's day", () => {
+      const repeatCfg = { id: 'rc1' } as TaskRepeatCfg;
+      fixture.componentRef.setInput('event', {
+        id: 'rc1_2026-07-30',
+        type: SVEType.RepeatProjectionSplitContinued,
+        style: '',
+        startHours: 10,
+        timeLeftInHours: 1,
+        plannedForDay: '2026-07-30',
+        sourceOccurrenceDate: '2026-07-29',
+        data: repeatCfg,
+      } as ScheduleEvent);
+      fixture.detectChanges();
+
+      const menu = fixture.debugElement.query(
+        By.directive(RepeatCfgContextMenuStubComponent),
+      ).componentInstance as RepeatCfgContextMenuStubComponent;
+      expect(menu.repeatCfg()).toBe(repeatCfg);
+      expect(menu.triggerEl()).toBe(fixture.nativeElement);
+      expect(menu.targetDate()).toBe('2026-07-29');
+    });
+
+    it('attaches no series menu to a task', () => {
+      fixture.componentRef.setInput('event', makeTaskScheduleEvent());
+      fixture.detectChanges();
+
+      expect(
+        fixture.debugElement.query(By.directive(RepeatCfgContextMenuStubComponent)),
+      ).toBeNull();
+    });
+
+    const setProjection = (
+      repeatCfg: Partial<TaskRepeatCfg>,
+      plannedForDay = '2026-07-30',
+    ): void => {
+      fixture.componentRef.setInput('event', {
+        id: 'rc1_2026-07-30',
+        type: SVEType.RepeatProjection,
+        style: '',
+        startHours: 10,
+        timeLeftInHours: 1,
+        plannedForDay,
+        data: { id: 'rc1', title: 'Water plants', ...repeatCfg } as TaskRepeatCfg,
+      } as ScheduleEvent);
+      fixture.detectChanges();
+    };
+
+    // No translations are loaded, so instant() returns the key.
+    it('says on hover that a preview cannot be moved and how to move one day', () => {
+      setProjection({});
+
+      expect(fixture.nativeElement.title).toBe(
+        `10:00 - 11:00  Water plants  ${T.F.TASK_REPEAT.PREVIEW_HINT}`,
+      );
+    });
+
+    it('leaves the hint out for a series repeating from its completion date', () => {
+      setProjection({ repeatFromCompletionDate: true });
+
+      expect(fixture.nativeElement.title).toBe('10:00 - 11:00  Water plants');
+    });
+
+    it('leaves the hint out for today, which cannot become a separate task', () => {
+      setProjection({}, '2026-07-15');
+
+      expect(fixture.nativeElement.title).toBe('10:00 - 11:00  Water plants');
+    });
+
+    it('leaves the hint out for a real task', () => {
+      fixture.componentRef.setInput('event', makeTaskScheduleEvent());
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.title).not.toContain(T.F.TASK_REPEAT.PREVIEW_HINT);
+    });
+
+    // The spec above calls clickHandler() directly, so it cannot see the host
+    // '(click)' binding disappearing. This one goes through a real DOM event.
+    it('opens the dialog via the host click binding, not just the method', () => {
+      const repeatCfg = { id: 'repeat_cfg_with_underscores' } as TaskRepeatCfg;
+      const matDialog = TestBed.inject(MatDialog) as jasmine.SpyObj<MatDialog>;
+      fixture.componentRef.setInput('event', {
+        id: 'repeat_cfg_with_underscores_not-a-date',
+        type: SVEType.RepeatProjectionSplitContinuedLast,
+        style: '',
+        startHours: 10,
+        timeLeftInHours: 1,
+        plannedForDay: '2026-07-30',
+        sourceOccurrenceDate: '2026-07-29',
+        data: repeatCfg,
+      } as ScheduleEvent);
+      fixture.detectChanges();
+      matDialog.open.calls.reset();
+
+      (fixture.nativeElement as HTMLElement).dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      );
+
+      expect(matDialog.open).toHaveBeenCalledWith(
+        jasmine.anything(),
+        jasmine.objectContaining({
+          data: jasmine.objectContaining({ repeatCfg, targetDate: '2026-07-29' }),
+        }),
+      );
+    });
+  });
+
   describe('resize handle', () => {
     it('should hide resizing when resize is disabled', () => {
       fixture.componentRef.setInput('event', makeTaskScheduleEvent());
@@ -145,5 +347,552 @@ describe('ScheduleEventComponent – isReferenceCalendar', () => {
 
       expect(component.isResizable()).toBe(false);
     });
+
+    // The handle is a 12px band on the bottom edge of every event, unreachable on
+    // purpose with a finger but easy to hit by accident, so it is mouse-only (#9675).
+    describe('mouse-only resizing', () => {
+      const getHandle = (): HTMLElement => {
+        fixture.componentRef.setInput('event', makeTaskScheduleEvent());
+        fixture.detectChanges();
+        const handle = fixture.nativeElement.querySelector('.resize-handle');
+        expect(handle).withContext('resize handle must be rendered').toBeTruthy();
+        return handle as HTMLElement;
+      };
+
+      const mouseDownOnHandle = (clientY: number): void =>
+        void getHandle().dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY }),
+        );
+
+      afterEach(() => {
+        // release any gesture a failing expectation left armed
+        document.dispatchEvent(new MouseEvent('mouseup'));
+      });
+
+      it('should render the handle while mouse is the active input', () => {
+        // the test env reports mouseOnly, so this pins the non-touch branch only
+        expect(isTouchActive()).toBe(false);
+        getHandle();
+        expect(component.isResizable()).toBe(true);
+      });
+
+      it('should follow the mouse while resizing', () => {
+        const handle = getHandle();
+        const heightAtStart = fixture.nativeElement.offsetHeight;
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
+        );
+
+        expect(component.cssClass()).toContain('is-resizing');
+
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 160 }));
+
+        // no .grid-container ancestor in the fixture, so the unsnapped fallback applies
+        expect(component._resizeHeight()).toBe(`${heightAtStart + 60}px`);
+
+        document.dispatchEvent(new MouseEvent('mouseup'));
+        expect(component.cssClass()).not.toContain('is-resizing');
+      });
+
+      it('should drop document listeners once the gesture ends', () => {
+        mouseDownOnHandle(100);
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        component._resizeHeight.set('');
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 300 }));
+
+        expect(component._resizeHeight()).toBe('');
+      });
+
+      it('should save the dragged duration even before the new height is rendered', () => {
+        const gridContainer = document.createElement('div');
+        gridContainer.classList.add('grid-container');
+        spyOn(gridContainer, 'getBoundingClientRect').and.returnValue({
+          height: 24 * 12 * 10,
+        } as DOMRect);
+        fixture.nativeElement.parentElement?.insertBefore(
+          gridContainer,
+          fixture.nativeElement,
+        );
+        gridContainer.appendChild(fixture.nativeElement);
+
+        const store = TestBed.inject(MockStore);
+        spyOn(store, 'dispatch');
+        const handle = getHandle();
+        handle.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 100 }),
+        );
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 220 }));
+        document.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(store.dispatch).toHaveBeenCalledWith(
+          TaskSharedActions.updateTask({
+            task: {
+              id: 'task-1',
+              changes: { timeEstimate: 7200000 },
+            },
+          }),
+        );
+      });
+    });
+  });
+
+  describe('split-continued segments stay interactive (#9363)', () => {
+    const setEvent = (type: SVEType): void => {
+      fixture.componentRef.setInput('event', { ...makeTaskScheduleEvent(), type });
+      fixture.detectChanges();
+    };
+
+    it('should resolve the task for the continued segments of a split task', () => {
+      setEvent(SVEType.SplitTaskContinued);
+      expect(component.task()?.id).toBe('task-1');
+
+      setEvent(SVEType.SplitTaskContinuedLast);
+      expect(component.task()?.id).toBe('task-1');
+    });
+
+    it('should select the task when a continued segment is clicked', async () => {
+      const taskService = TestBed.inject(TaskService) as jasmine.SpyObj<TaskService>;
+      setEvent(SVEType.SplitTaskContinued);
+
+      await component.clickHandler(new MouseEvent('click'));
+
+      expect(taskService.setSelectedId).toHaveBeenCalledOnceWith('task-1');
+    });
+
+    it('should keep continued segments undraggable', () => {
+      // elementId() is gated on isDraggableSE(), so an empty id also means no
+      // duplicate DOM ids across the segments of one task
+      setEvent(SVEType.Task);
+      expect(component.elementId()).toBe('t-task-1');
+
+      setEvent(SVEType.SplitTaskContinued);
+      expect(component.elementId()).toBe('');
+
+      setEvent(SVEType.SplitTaskContinuedLast);
+      expect(component.elementId()).toBe('');
+    });
+
+    it('should open the task context menu on right-click of a continued segment', () => {
+      setEvent(SVEType.SplitTaskContinuedLast);
+
+      const menu = component.taskContextMenu();
+      expect(menu).toBeTruthy();
+      const openSpy = spyOn(menu!, 'open');
+
+      component.onContextMenu(new MouseEvent('contextmenu'));
+
+      expect(openSpy).toHaveBeenCalled();
+    });
+
+    it('should not offer resizing on any continued segment', () => {
+      // the head already carries the handle, and SplitTaskContinuedLast is not
+      // reliably the final segment of a multi-day scheduled task
+      setEvent(SVEType.Task);
+      expect(fixture.nativeElement.querySelector('.resize-handle')).toBeTruthy();
+
+      setEvent(SVEType.SplitTaskContinued);
+      expect(component.isResizable()).toBe(false);
+      expect(fixture.nativeElement.querySelector('.resize-handle')).toBeNull();
+
+      setEvent(SVEType.SplitTaskContinuedLast);
+      expect(component.isResizable()).toBe(false);
+      expect(fixture.nativeElement.querySelector('.resize-handle')).toBeNull();
+    });
+  });
+
+  describe('touch long-press menu (#11977)', () => {
+    // real TouchEvents: the host's CdkDrag reads their touches too
+    const fire = (type: string): Event => {
+      const target: HTMLElement = fixture.nativeElement;
+      const init = { bubbles: true, cancelable: true };
+      const touch = new Touch({ identifier: 1, target });
+      const down = type === 'touchstart' ? [touch] : [];
+      const ev =
+        type === 'contextmenu'
+          ? new MouseEvent(type, init)
+          : new TouchEvent(type, {
+              ...init,
+              touches: down,
+              targetTouches: down,
+              changedTouches: [touch],
+            });
+      target.dispatchEvent(ev);
+      return ev;
+    };
+
+    const longPress = (): jasmine.Spy => {
+      fixture.componentRef.setInput('event', makeTaskScheduleEvent());
+      fixture.detectChanges();
+      const openSpy = spyOn(component.taskContextMenu()!, 'open');
+      fire('touchstart');
+      expect(fire('contextmenu').defaultPrevented).toBe(true);
+      return openSpy;
+    };
+
+    it('should not open the menu when the long-press turns into a drag', () => {
+      const openSpy = longPress();
+      const drag = fixture.debugElement.injector.get(CdkDrag);
+      drag.started.emit({ source: drag } as CdkDragStart);
+      // a long-press timer that fires late, mid-drag
+      fire('contextmenu');
+      fire('touchend');
+
+      expect(openSpy).not.toHaveBeenCalled();
+    });
+
+    it('should open the menu on release when the long-press did not drag', () => {
+      const openSpy = longPress();
+      expect(openSpy).not.toHaveBeenCalled();
+
+      expect(fire('touchend').defaultPrevented).toBe(true);
+      expect(openSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('should delete scheduled tasks through TaskService cleanup', fakeAsync(() => {
+    const task = {
+      id: 'task-1',
+      title: 'Task',
+      timeEstimate: 3600000,
+      subTaskIds: [],
+      subTasks: [],
+    } as any;
+    const store = TestBed.inject(MockStore);
+    const taskService = TestBed.inject(TaskService) as jasmine.SpyObj<TaskService>;
+    store.overrideSelector(selectTaskByIdWithSubTaskData, task);
+    fixture.componentRef.setInput('event', makeTaskScheduleEvent());
+    fixture.detectChanges();
+
+    component.deleteTask();
+    tick(51);
+
+    expect(taskService.remove).toHaveBeenCalledOnceWith(task);
+  }));
+
+  // #9946: the selector returns undefined for a task that is gone from the
+  // store; removing an id-less stub used to wipe every top-level task.
+  it('should not delete anything when the task is gone from the store', fakeAsync(() => {
+    const store = TestBed.inject(MockStore);
+    const taskService = TestBed.inject(TaskService) as jasmine.SpyObj<TaskService>;
+    store.overrideSelector(selectTaskByIdWithSubTaskData, undefined);
+    fixture.componentRef.setInput('event', makeTaskScheduleEvent());
+    fixture.detectChanges();
+
+    component.deleteTask();
+    tick(51);
+
+    expect(taskService.remove).not.toHaveBeenCalled();
+  }));
+
+  describe('style', () => {
+    it('should render overlapping events in equal-width lanes', () => {
+      fixture.componentRef.setInput(
+        'event',
+        makeTaskScheduleEvent({ count: 2, offset: 1 }),
+      );
+      fixture.detectChanges();
+
+      expect(component.style()).toBe(
+        'margin-left: calc(50% + var(--margin-left)); ' +
+          'width: calc(50% - var(--margin-left) - var(--margin-right)); ' +
+          'overflow: hidden !important; ' +
+          'grid-column: 2;  grid-row: 121 / span 12',
+      );
+    });
+
+    it('should not lane events in month view', () => {
+      fixture.componentRef.setInput(
+        'event',
+        makeTaskScheduleEvent({ count: 2, offset: 1 }),
+      );
+      fixture.componentRef.setInput('isMonthView', true);
+      fixture.detectChanges();
+
+      expect(component.style()).toBe('grid-column: 2;  grid-row: 121 / span 12');
+    });
+  });
+
+  describe('scheduledClockStr 12/24-hour folding (#8565)', () => {
+    // is24HourFormat is a signal; calling it (vs. negating the function ref,
+    // which is always truthy) is what makes 12h locales fold 14:00 → 2:00.
+    const setupWith24h = async (is24Hour: boolean): Promise<ScheduleEventComponent> => {
+      TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        imports: [ScheduleEventComponent, DragDropModule],
+        providers: [
+          provideTranslateService(),
+          provideMockStore(),
+          { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
+          {
+            provide: TaskService,
+            useValue: {
+              setSelectedId: jasmine.createSpy('setSelectedId'),
+              remove: jasmine.createSpy('remove'),
+            },
+          },
+          {
+            provide: CalendarEventActionsService,
+            useValue: {
+              hasEventUrl: jasmine.createSpy('hasEventUrl').and.returnValue(false),
+              isPluginEvent: jasmine.createSpy('isPluginEvent').and.returnValue(false),
+              canMoveEvent: jasmine.createSpy('canMoveEvent').and.returnValue(false),
+              createAsTask: jasmine.createSpy('createAsTask'),
+              hideForever: jasmine.createSpy('hideForever'),
+            },
+          },
+          {
+            provide: DateTimeFormatService,
+            useValue: { is24HourFormat: () => is24Hour },
+          },
+        ],
+        schemas: [NO_ERRORS_SCHEMA],
+      })
+        .overrideComponent(ScheduleEventComponent, MENU_STUB_OVERRIDE)
+        .compileComponents();
+
+      const f = TestBed.createComponent(ScheduleEventComponent);
+      const event = { ...makeTaskScheduleEvent(), startHours: 14 };
+      f.componentRef.setInput('event', event);
+      f.detectChanges();
+      return f.componentInstance;
+    };
+
+    it('keeps 24-hour time for a 24h locale', async () => {
+      const c = await setupWith24h(true);
+      expect(c.scheduledClockStr()).toBe('14:00');
+    });
+
+    it('folds to 12-hour time for a 12h locale', async () => {
+      const c = await setupWith24h(false);
+      expect(c.scheduledClockStr()).toBe('2:00');
+    });
+  });
+
+  describe('calendar event start time', () => {
+    // Locale formatting itself is DateTimeFormatService's job; here we check
+    // which timestamp goes in and where the result lands.
+    let formatTime: jasmine.Spy;
+
+    const setup = async (
+      event: ScheduleEvent,
+      isDragPreview = false,
+    ): Promise<ComponentFixture<ScheduleEventComponent>> => {
+      TestBed.resetTestingModule();
+      formatTime = jasmine.createSpy('formatTime').and.callFake((ts: number) =>
+        new Date(ts).toLocaleTimeString('en-GB', {
+          hour: 'numeric',
+          minute: 'numeric',
+        }),
+      );
+      await TestBed.configureTestingModule({
+        imports: [ScheduleEventComponent, DragDropModule],
+        providers: [
+          provideTranslateService(),
+          provideMockStore(),
+          { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
+          {
+            provide: TaskService,
+            useValue: { setSelectedId: jasmine.createSpy('setSelectedId') },
+          },
+          {
+            provide: CalendarEventActionsService,
+            useValue: {
+              hasEventUrl: () => false,
+              isPluginEvent: () => false,
+              canMoveEvent: () => false,
+            },
+          },
+          {
+            provide: DateTimeFormatService,
+            useValue: { is24HourFormat: () => true, formatTime },
+          },
+          { provide: DateService, useValue: { todayStr: () => '2026-07-15' } },
+        ],
+        schemas: [NO_ERRORS_SCHEMA],
+      })
+        .overrideComponent(ScheduleEventComponent, MENU_STUB_OVERRIDE)
+        .compileComponents();
+
+      const f = TestBed.createComponent(ScheduleEventComponent);
+      f.componentRef.setInput('event', event);
+      f.componentRef.setInput('isDragPreview', isDragPreview);
+      f.detectChanges();
+      return f;
+    };
+
+    const calEventStartingAt = (start: Date, startHours = 14): ScheduleEvent => {
+      const evt = makeCalendarScheduleEvent(false);
+      return {
+        ...evt,
+        startHours,
+        data: { ...(evt.data as object), start: start.getTime() },
+      } as ScheduleEvent;
+    };
+
+    it('renders the locale-formatted start before the title', async () => {
+      const start = new Date(2026, 6, 15, 14, 5);
+      const f = await setup(calEventStartingAt(start));
+
+      expect(formatTime).toHaveBeenCalledWith(start.getTime());
+      const titleText = (f.nativeElement as HTMLElement).querySelector('.title-text');
+      const first = titleText?.firstElementChild;
+      expect(first?.classList.contains('event-time')).toBe(true);
+      expect(first?.textContent?.trim()).toBe('14:05');
+    });
+
+    it('uses the event start, not the block start, past midnight', async () => {
+      // A block continued on the next day starts at 0:00 but the event began
+      // at 23:00 the day before.
+      const start = new Date(2026, 6, 14, 23, 0);
+      const f = await setup(calEventStartingAt(start, 0));
+
+      expect(formatTime).toHaveBeenCalledWith(start.getTime());
+      expect(f.componentInstance.calEventStartStr()).toBe('23:00');
+    });
+
+    it('leaves the time out of the drag preview, which has its own live badge', async () => {
+      const f = await setup(calEventStartingAt(new Date(2026, 6, 15, 9, 0)), true);
+
+      expect(f.componentInstance.calEventStartStr()).toBeNull();
+      expect((f.nativeElement as HTMLElement).querySelector('.event-time')).toBeNull();
+    });
+
+    it('shows no time on tasks', async () => {
+      const f = await setup(makeTaskScheduleEvent());
+
+      expect(f.componentInstance.calEventStartStr()).toBeNull();
+      expect((f.nativeElement as HTMLElement).querySelector('.event-time')).toBeNull();
+    });
+  });
+});
+
+// Mirrors schedule-week.component.ts, which sets '[class.is-not-dragging]' on an
+// ancestor -- without it the :host-context() guard never matches and every
+// cursor below would read 'auto', making the assertions meaningless.
+@Component({
+  imports: [ScheduleEventComponent],
+  template: `<div class="is-not-dragging">
+    <schedule-event [event]="event"></schedule-event>
+  </div>`,
+})
+class AffordanceHostComponent {
+  event!: ScheduleEvent;
+}
+
+describe('ScheduleEventComponent – clickable affordance', () => {
+  const CLICKABLE_REPEAT_TYPES = [
+    SVEType.RepeatProjection,
+    SVEType.RepeatProjectionSplit,
+    SVEType.ScheduledRepeatProjection,
+    SVEType.RepeatProjectionSplitContinued,
+    SVEType.RepeatProjectionSplitContinuedLast,
+  ];
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [AffordanceHostComponent, DragDropModule],
+      providers: [
+        provideTranslateService(),
+        provideMockStore(),
+        { provide: MatDialog, useValue: { open: jasmine.createSpy('open') } },
+        {
+          provide: TaskService,
+          useValue: { setSelectedId: jasmine.createSpy('setSelectedId') },
+        },
+        {
+          provide: CalendarEventActionsService,
+          useValue: {
+            hasEventUrl: () => false,
+            isPluginEvent: () => false,
+            canMoveEvent: () => false,
+          },
+        },
+        {
+          provide: DateTimeFormatService,
+          useValue: { is24HourFormat: () => true, formatTime: () => '10:00' },
+        },
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    })
+      .overrideComponent(ScheduleEventComponent, MENU_STUB_OVERRIDE)
+      .compileComponents();
+  });
+
+  const cursorFor = (type: SVEType): string => {
+    const fixture = TestBed.createComponent(AffordanceHostComponent);
+    fixture.componentInstance.event = {
+      id: 'repeat_cfg_1_2026-07-30_0',
+      type,
+      style: '',
+      startHours: 10,
+      timeLeftInHours: 1,
+      plannedForDay: '2026-07-30',
+      data: { id: 'repeat_cfg_1', title: 'Repeat' },
+    } as ScheduleEvent;
+    fixture.detectChanges();
+    const host = fixture.nativeElement.querySelector('schedule-event') as HTMLElement;
+    return getComputedStyle(host).cursor;
+  };
+
+  // Every type clickHandler() opens the repeat dialog for must look clickable.
+  // The first three already did; the continued pair became clickable in #9314
+  // and read 'auto' until the selector list was extended -- so those three
+  // double as the positive control proving this assertion can fail.
+  it('shows a pointer cursor for every repeat projection the dialog opens for', () => {
+    const cursors = CLICKABLE_REPEAT_TYPES.map((type) => [type, cursorFor(type)]);
+
+    expect(cursors).toEqual(CLICKABLE_REPEAT_TYPES.map((type) => [type, 'pointer']));
+  });
+
+  // LunchBreak is the one type clickHandler() genuinely ignores -- note that
+  // SplitTaskContinued would be a wrong control here, since #9372 made it
+  // select its task. Asserted positively: `not.toBe('pointer')` would pass just
+  // as happily on '' -- a detached element, or styles that never applied.
+  it('leaves the inert lunch break alone', () => {
+    expect(cursorFor(SVEType.LunchBreak)).toBe('auto');
+  });
+  const hostFor = (event: ScheduleEvent): HTMLElement => {
+    const fixture = TestBed.createComponent(AffordanceHostComponent);
+    fixture.componentInstance.event = event;
+    fixture.detectChanges();
+    return fixture.nativeElement.querySelector('schedule-event') as HTMLElement;
+  };
+
+  const calendarEvent = (timeLeftInHours = 1): ScheduleEvent =>
+    ({ ...makeCalendarScheduleEvent(false), timeLeftInHours }) as ScheduleEvent;
+
+  // Dashed and dimmed means "not real yet": only repeat previews, never a
+  // calendar event, which is a real commitment.
+  it('draws calendar events solid and opaque, repeat previews dashed and dimmed', () => {
+    // Read right away: a later createComponent detaches the earlier host,
+    // and a live CSSStyleDeclaration then reads ''.
+    const look = (host: HTMLElement): string[] => {
+      const cs = getComputedStyle(host);
+      return [cs.opacity, cs.borderTopStyle];
+    };
+    const cal = look(hostFor(calendarEvent()));
+    const repeat = look(
+      hostFor({
+        id: 'repeat_cfg_1_2026-07-30_0',
+        type: SVEType.RepeatProjection,
+        style: '',
+        startHours: 10,
+        timeLeftInHours: 1,
+        plannedForDay: '2026-07-30',
+        data: { id: 'repeat_cfg_1', title: 'Repeat' },
+      } as ScheduleEvent),
+    );
+
+    expect(cal).toEqual(['1', 'solid']);
+    expect(repeat).toEqual(['0.7', 'dashed']);
+  });
+
+  it('drops the icon of a 15-minute calendar event, keeps it on longer ones', () => {
+    const icoDisplay = (host: HTMLElement): string =>
+      getComputedStyle(host.querySelector('.ico-wrapper') as HTMLElement).display;
+
+    expect(icoDisplay(hostFor(calendarEvent(0.25)))).toBe('none');
+    expect(icoDisplay(hostFor(calendarEvent(1)))).toBe('flex');
   });
 });

@@ -12,8 +12,12 @@
 :host {
   --sidenav-width-expanded: var(--side-nav-width, 260px);
   --mobile-breakpoint: 768px;
-  --sidenav-transition-duration: var(--transition-duration-m, 0.3s);
-  --sidenav-transition-timing: var(--ani-standard-timing, cubic-bezier(0.4, 0, 0.2, 1));
+  // Collapse/expand choreography: the `-l` step on the repo's enter curve, so
+  // the panel leads and settles instead of moving in lockstep with every other
+  // transition on the symmetric Material ease. `_enableWidthAnimation()` in the
+  // component holds its cleanup window open past the same duration.
+  --sidenav-transition-duration: var(--transition-duration-l);
+  --sidenav-transition-timing: var(--ani-enter-timing);
   --mat-menu-item-spacing: 4px;
   --sidenav-border-color: var(--separator-color);
 
@@ -49,12 +53,9 @@
   }
 }
 
-:host(.initial-shell-enter) {
-  .nav-sidenav {
-    animation: sidenav-fade-in var(--transition-duration-l) var(--ani-enter-timing) both;
-  }
-}
-
+// The nav's frame needs no entrance: the boot splash covers it on desktop and
+// the bottom bar stands in for it on phones. Only the items fade in, once
+// their data is there.
 :host(.initial-enter) {
   .nav-list,
   .resize-handle {
@@ -88,8 +89,7 @@
   transition: var(--transition-standard);
   color: var(--text-color);
 
-  &:focus,
-  &:hover {
+  @include interactiveHighlight {
     background: var(--sidenav-hover-bg);
   }
 
@@ -160,8 +160,23 @@
     scrollbar-width: none;
     scrollbar-gutter: stable both-edges;
 
+    // The toggle rides the panel's animated edge into the rail on its own
+    // `right` anchor — what cannot be interpolated is `right: auto` + `left:
+    // 50%`, which is what used to jump the button across the panel the instant a
+    // collapse started. A flat `right: 8px` is interpolatable but not centred:
+    // in the rail it leaves the button a few px off the icon column it sits
+    // above. `50%` plus a half-width translate lands it centred without pinning
+    // either the rail width or the button's own, and both properties still
+    // interpolate.
     .mode-toggle {
-      right: auto;
+      right: 50%;
+      transform: translateX(50%);
+    }
+
+    // `position-right` anchors the toggle from `left` instead. Its `right` is
+    // already `auto` there, so nothing here has to fight the one change that
+    // cannot be interpolated.
+    &.position-right .mode-toggle {
       left: 50%;
       transform: translateX(-50%);
     }
@@ -216,7 +231,18 @@
   border-radius: 6px;
   padding: 6px;
   cursor: pointer;
-  transition: var(--transition-standard);
+  // The tint on the short step. The generic `--transition-standard` is `all`,
+  // which dragged every hover tint out to the panel's collapse pace. Anchor and
+  // transform are the exception: they carry the button into its centred compact
+  // position and have to ride the panel's own timing, or it snaps sideways as
+  // the rail settles.
+  transition:
+    background-color var(--transition-duration-s) var(--ani-standard-timing),
+    border-color var(--transition-duration-s) var(--ani-standard-timing),
+    color var(--transition-duration-s) var(--ani-standard-timing),
+    right var(--sidenav-transition-duration) var(--sidenav-transition-timing),
+    left var(--sidenav-transition-duration) var(--sidenav-transition-timing),
+    transform var(--sidenav-transition-duration) var(--sidenav-transition-timing);
   color: var(--sidenav-text-secondary);
   -webkit-app-region: no-drag;
 
@@ -230,10 +256,14 @@
     justify-content: center;
   }
 
-  &:focus,
-  &:hover {
+  @include interactiveHighlight {
     background: var(--sidenav-hover-bg);
     color: var(--sidenav-text);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: calc(-1 * var(--focus-ring-width));
   }
 }
 
@@ -251,8 +281,16 @@
   justify-content: flex-start;
 
   @include mq(xs, max) {
-    padding-top: var(--safe-area-top);
-    padding-bottom: calc(var(--safe-area-bottom) + var(--bottom-nav-height));
+    padding-top: calc(var(--safe-area-top) + var(--s));
+    padding-bottom: calc(
+      var(--safe-area-bottom) + var(--bottom-nav-height) + var(--bottom-nav-extra-offset)
+    );
+
+    // .nav-sidenav.mobile already shifts down by --safe-area-top on native,
+    // so applying it again here would double the inset.
+    :host-context(body.isNativeMobile) & {
+      padding-top: var(--s);
+    }
   }
 
   :host-context(.isMac.isElectron) & {
@@ -280,15 +318,58 @@
   -webkit-app-region: no-drag;
 }
 
+// Phone drawer: the list scrolls on its own above the footer (`footerItems`),
+// rather than the whole drawer. No row ever passes under the footer, so it
+// needs no background of its own, whatever the theme paints the drawer with.
+.nav-sidenav.mobile {
+  display: flex;
+  flex-direction: column;
+  overflow-y: hidden;
+
+  .nav-list {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    // The footer owns the drawer's bottom edge now, safe area included.
+    padding-bottom: 0;
+  }
+}
+
+.nav-footer {
+  flex: none;
+  padding-bottom: var(--safe-area-bottom);
+
+  .nav-separator {
+    margin-top: 0;
+  }
+
+  > ul {
+    // Equal tabs. Grid rather than flex: the Help row is rendered inside
+    // `nav-mat-menu` (`display: contents`), which flex sizing here can't reach.
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    margin: 0;
+    padding: 0 var(--s) var(--s);
+    list-style: none;
+  }
+}
+
 // Resize handle (now positioned relative to host component)
 .resize-handle {
   position: absolute;
-  top: 0;
+  // The host box reaches up to the window top, but themes that clear the macOS
+  // traffic lights push the panel itself down from it (liquid-glass publishes
+  // that offset as `--title-bar-drag-height`, see above). Start the handle
+  // where the panel starts, so the affordance never runs past the panel's top
+  // edge into the title-bar band. Themes that keep the panel flush fall back to
+  // zero and cover the panel exactly.
+  top: var(--title-bar-drag-height, 0px);
   bottom: 0;
   width: 4px;
   cursor: col-resize;
   z-index: 1003; // Above the nav-sidenav
-  transition: background-color 0.2s ease;
+  transition: background-color var(--transition-duration-m) ease;
 
   &.position-left {
     right: -2px;
@@ -305,5 +386,39 @@
 
   &:active {
     background-color: var(--sidenav-active-text);
+  }
+}
+
+.title-bar-drag-strip {
+  display: none;
+}
+
+// macOS desktop only: the window has no native title bar (`hiddenInset`), so the
+// traffic lights are drawn over the empty band above the nav content. The header
+// is a window drag region, the nav is `no-drag` — which turned that band into a
+// dead zone where grabbing the window did nothing.
+//
+// Themes that push the nav down from the window top (liquid-glass does, to clear
+// the traffic lights) publish that pushed-in height as `--title-bar-drag-height`,
+// so the strip covers exactly the empty band and never overlaps the `no-drag`
+// panel. Themes that keep the nav flush with the window top fall back to zero
+// height: the empty space there sits inside the scroll container, which has to
+// stay `no-drag` for scrolling (#6435).
+:host-context(.isMac.isElectron) .title-bar-drag-strip {
+  display: block;
+  position: absolute;
+  // Relative to the host's padding box, so `top: 0` is the window top even with
+  // the theme's padding-top applied.
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--title-bar-drag-height, 0px);
+  -webkit-app-region: drag;
+  cursor: grab;
+  // Above the nav and the resize handle.
+  z-index: 1004;
+
+  &:active {
+    cursor: grabbing;
   }
 }

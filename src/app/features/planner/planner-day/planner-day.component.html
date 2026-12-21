@@ -3,17 +3,31 @@
     @if (day.isToday) {
       <mat-icon inline="true">wb_sunny</mat-icon>
     }
-    {{ day.dayDate | localeDate: 'EEE' }}
+    {{ dayLabel() }}
     <span class="date">{{ day.dayDate | shortDate2 }}</span>
   </div>
   <!--<div class="day-estimate">{{ day.timeEstimate |roundDuration|msToString }}</div>-->
 
   <div class="day-counts">
-    <span>{{ day.timeEstimate | roundDuration | msToString }}</span>
+    @let plannedDuration = day.timeEstimate | roundDuration | msToString;
+    @let planned = plannedDuration === '-' ? '0m' : plannedDuration;
     @if (day.availableHours !== undefined) {
-      <span class="available-hours"
-        >/ {{ day.availableHours | roundDuration | msToString }}</span
-      >
+      @let availableDuration = day.availableHours | roundDuration | msToString;
+      @let available = availableDuration === '-' ? '0m' : availableDuration;
+      <span class="day-load">
+        {{
+          T.F.PLANNER.DAY_LOAD
+            | translate
+              : {
+                  planned,
+                  available,
+                }
+        }}
+      </span>
+    } @else {
+      <span class="day-load">
+        {{ T.F.PLANNER.PLANNED_LOAD | translate: { planned } }}
+      </span>
     }
 
     @if (day.itemsTotal > 5) {
@@ -45,10 +59,23 @@
         cdkDrag
         [cdkDragData]="task"
         [cdkDragStartDelay]="dragDelayForTouch()"
+        (cdkDragStarted)="onDragStarted(task, $event)"
+        (cdkDragEnded)="onDragEnded()"
+        [cdkDragDisabled]="multiSelect.isTouchSelectionMode()"
         [cdkDragLockAxis]="isXs() ? 'y' : ''"
         [task]="task"
         [day]="day.dayDate"
-      ></planner-task>
+        [focusable]="true"
+      >
+        @if (multiSelect.selectedIds().has(task.id) && multiSelect.count() > 1) {
+          <ng-template cdkDragPreview>
+            <task-group-drag-preview
+              [count]="multiDrag.ids().length || multiSelect.count()"
+              [tasks]="multiDrag.plannerPreviewTasks()"
+            ></task-group-drag-preview>
+          </ng-template>
+        }
+      </planner-task>
     }
 
     <!-- -->
@@ -87,14 +114,17 @@
   class="scheduled"
   [class.no-items]="day.scheduledIItems.length === 0"
 >
-  <div class="section-title">
-    <mat-icon>alarm</mat-icon>
-  </div>
+  @if (day.scheduledIItems.length > 0) {
+    <div class="section-title">
+      <mat-icon>alarm</mat-icon>
+    </div>
+  }
 
   <div
     class="scheduled-items"
     cdkDropList
     cdkDropListSortingDisabled
+    [cdkDropListEnterPredicate]="acceptSingleCard"
     [cdkDropListData]="day.dayDate"
     [cdkDropListAutoScrollStep]="8"
     (cdkDropListDropped)="drop('SCHEDULED', day.scheduledIItems, $event)"
@@ -129,10 +159,26 @@
               cdkDrag
               [task]="scheduledItem.task"
               [day]="day.dayDate"
+              [focusable]="true"
               [cdkDragData]="scheduledItem.task"
               [cdkDragStartDelay]="dragDelayForTouch()"
+              (cdkDragStarted)="onDragStarted(scheduledItem.task, $event)"
+              (cdkDragEnded)="onDragEnded()"
+              [cdkDragDisabled]="multiSelect.isTouchSelectionMode()"
               [cdkDragLockAxis]="isXs() ? 'y' : ''"
-            ></planner-task>
+            >
+              @if (
+                multiSelect.selectedIds().has(scheduledItem.task.id) &&
+                multiSelect.count() > 1
+              ) {
+                <ng-template cdkDragPreview>
+                  <task-group-drag-preview
+                    [count]="multiDrag.ids().length || multiSelect.count()"
+                    [tasks]="multiDrag.plannerPreviewTasks()"
+                  ></task-group-drag-preview>
+                </ng-template>
+              }
+            </planner-task>
           }
           @case (SCHEDULE_ITEM_TYPE.CalEvent) {
             <planner-calendar-event
@@ -147,11 +193,6 @@
           }
         }
       </div>
-    }
-
-    <!-- -->
-    @if (day.scheduledIItems.length === 0) {
-      <div class="empty">{{ T.F.PLANNER.PLAN_VIEW.NO_SCHEDULED_ITEMS | translate }}</div>
     }
   </div>
 </div>

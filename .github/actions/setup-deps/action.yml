@@ -1,0 +1,23 @@
+name: 'Setup Node Dependencies'
+description: 'Shared setup for jobs that need the root workspace installed: Node from .nvmrc, npm cache, retried npm ci'
+
+# Callers must check out the repository first (the action lives in it).
+runs:
+  using: 'composite'
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+        cache-dependency-path: package-lock.json
+
+    # npm ci installs exactly what package-lock.json pins and fails on drift.
+    # Prisma's postinstall downloads engine binaries from a CDN; a transient
+    # ECONNRESET there fails the whole job. Retry to absorb it.
+    - name: Install npm Packages
+      uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
+      with:
+        timeout_minutes: 10
+        max_attempts: 3
+        retry_wait_seconds: 20
+        command: npm ci

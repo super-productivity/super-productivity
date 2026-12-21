@@ -1,4 +1,5 @@
 import { expect, test } from '../../fixtures/test.fixture';
+import { openRecurDialog, saveRecurDialog } from '../../utils/recurring-task-helpers';
 
 /**
  * Bug: https://github.com/super-productivity/super-productivity/issues/6230
@@ -8,8 +9,13 @@ import { expect, test } from '../../fixtures/test.fixture';
  * emits a new date (once per day via `distinctUntilChanged()`). If this
  * mechanism fails, tasks never appear until restart.
  *
- * Strategy: Use `page.clock.setFixedTime()` to override `Date.now()` while
- * keeping real timers (zone.js, RxJS interval, NgRx effects) running.
+ * Strategy: Use `page.clock.setSystemTime()` so the wall clock keeps ticking
+ * forward on real time. This is load-bearing: RxJS time-based operators
+ * (debounceTime, interval) read `Date.now()` via their scheduler, so a *frozen*
+ * clock (`setFixedTime`) permanently wedges the effect's `debounceTime(1000)` —
+ * `now` never reaches `lastTime + dueTime` — and `addAllDueToday()` never runs.
+ * With `setSystemTime` the clock advances, the day-change is detected, and the
+ * effect fires exactly as it does in production. (Same trap and fix as #4559.)
  * Set time to 23:55, create a daily repeat task, mark it done, then advance
  * the clock past midnight and wait for the new instance to appear.
  *
@@ -25,9 +31,12 @@ test.describe('Repeat Task - Day Change (#6230)', () => {
   }) => {
     const taskTitle = `${testPrefix}-DailyRepeat6230`;
 
-    // 1. Set clock to 23:55 on Day X and reload so the app boots with our clock
-    await page.clock.setFixedTime(new Date('2026-06-15T23:55:00'));
-    await page.reload();
+    // 1. Set clock to 23:55 on Day X before loading, so the app boots with our clock.
+    //    setSystemTime (not setFixedTime) so Date.now() keeps advancing — the
+    //    effect chain's debounceTime relies on a moving clock.
+    await page.goto('about:blank');
+    await page.clock.setSystemTime(new Date('2026-06-15T23:55:00'));
+    await page.goto('/');
     await workViewPage.waitForTaskList();
 
     // 2. Create a task and configure it as daily repeat
@@ -37,19 +46,9 @@ test.describe('Repeat Task - Day Change (#6230)', () => {
 
     // 3. Open task detail and click the repeat/recurrence icon
     await taskPage.openTaskDetail(task);
-    const recurItem = page
-      .locator('task-detail-item')
-      .filter({ has: page.locator('mat-icon', { hasText: /^repeat$/ }) });
-    await expect(recurItem).toBeVisible({ timeout: 5000 });
-    await recurItem.click();
-
     // 4. Save the repeat dialog with default settings (DAILY)
-    const repeatDialog = page.locator('mat-dialog-container');
-    await repeatDialog.waitFor({ state: 'visible', timeout: 10000 });
-    const saveBtn = repeatDialog.getByRole('button', { name: /Save/i });
-    await expect(saveBtn).toBeEnabled({ timeout: 5000 });
-    await saveBtn.click();
-    await repeatDialog.waitFor({ state: 'hidden', timeout: 10000 });
+    await openRecurDialog(page);
+    await saveRecurDialog(page);
 
     // Close the task detail panel
     await page.keyboard.press('Escape');
@@ -68,15 +67,22 @@ test.describe('Repeat Task - Day Change (#6230)', () => {
       taskPage.getDoneTasks().filter({ hasText: taskTitle }).first(),
     ).toBeVisible({ timeout: 5000 });
 
-    // 7. Advance clock past midnight to Day X+1
-    await page.clock.setFixedTime(new Date('2026-06-16T00:05:00'));
+    // 7. Advance clock past midnight to Day X+1. With setSystemTime the clock
+    //    keeps ticking from here, so the 1s `interval` (timerBased$) samples the
+    //    new day and the effect's debounceTime(1000) settles normally.
+    await page.clock.setSystemTime(new Date('2026-06-16T00:05:00'));
 
-    // 8. Assert: a new undone task with the same title should appear
-    //    The app's date-change mechanism should detect the new day and create
-    //    a fresh repeat task instance. 30s timeout accounts for debounce + sync.
+    // Also dispatch a focus event to exercise focusBased$ (debounced 100ms) for a
+    // faster, deterministic trigger alongside the 1s interval tick.
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+    // 8. Assert: a new undone task with the same title should appear once the
+    //    date-change mechanism detects the new day and creates a fresh instance.
+    //    60s timeout accounts for debounce + sync on saturated CI runners where
+    //    the 1s tick can lag substantially.
     await expect(
       taskPage.getUndoneTasks().filter({ hasText: taskTitle }).first(),
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: 60000 });
 
     console.log('[Bug #6230] New repeat task instance appeared after day change');
   });

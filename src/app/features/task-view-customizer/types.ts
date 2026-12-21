@@ -19,6 +19,7 @@ export enum SORT_OPTION_TYPE {
   estimatedTime = 'estimatedTime',
   timeSpent = 'timeSpent',
   tag = 'tag',
+  priority = 'priority',
 }
 
 export enum SORT_ORDER {
@@ -35,12 +36,15 @@ export enum GROUP_OPTION_TYPE {
   project = 'project',
   scheduledDate = 'scheduledDate',
   deadline = 'deadline',
+  priority = 'priority',
 }
 
 // === FILTER ===
 
 export interface FilterOption extends BaseOption<FILTER_OPTION_TYPE> {
-  preset: FILTER_SCHEDULE | FILTER_TIME | string | null;
+  preset: FILTER_SCHEDULE | FILTER_TIME | FILTER_PRIORITY | string | null;
+  tagIds?: string[];
+  tagFilterMode?: 'OR' | 'AND';
 }
 
 export enum FILTER_OPTION_TYPE {
@@ -50,6 +54,7 @@ export enum FILTER_OPTION_TYPE {
   deadline = 'deadline',
   estimatedTime = 'estimatedTime',
   timeSpent = 'timeSpent',
+  priority = 'priority',
 }
 
 export enum FILTER_SCHEDULE {
@@ -66,6 +71,13 @@ export enum FILTER_TIME {
   MIN_30 = '1800000',
   MIN_60 = '3600000',
   MIN_120 = '7200000',
+}
+
+/** Values are `TaskPriority` levels as strings; the filter compares `+value` to the semantic task priority. */
+export enum FILTER_PRIORITY {
+  high = '3',
+  medium = '2',
+  low = '1',
 }
 
 export enum FILTER_COMMON {
@@ -136,6 +148,11 @@ const sortOptions: SortOption[] = [
     order: SORT_ORDER.ASC,
     label: T.F.TASK_VIEW.CUSTOMIZER.GROUP_TAG,
   },
+  {
+    type: SORT_OPTION_TYPE.priority,
+    order: SORT_ORDER.ASC,
+    label: T.F.TASK_VIEW.CUSTOMIZER.SORT_PRIORITY,
+  },
 ];
 
 const groupOptions: GroupOption[] = [
@@ -155,6 +172,10 @@ const groupOptions: GroupOption[] = [
   {
     type: GROUP_OPTION_TYPE.deadline,
     label: T.F.TASK_VIEW.CUSTOMIZER.GROUP_DEADLINE,
+  },
+  {
+    type: GROUP_OPTION_TYPE.priority,
+    label: T.F.TASK_VIEW.CUSTOMIZER.GROUP_PRIORITY,
   },
 ];
 
@@ -189,6 +210,11 @@ const filterOptions: FilterOption[] = [
     type: FILTER_OPTION_TYPE.timeSpent,
     preset: null,
     label: T.F.TASK_VIEW.CUSTOMIZER.FILTER_TIME_SPENT,
+  },
+  {
+    type: FILTER_OPTION_TYPE.priority,
+    preset: null,
+    label: T.F.TASK_VIEW.CUSTOMIZER.FILTER_PRIORITY,
   },
 ];
 
@@ -272,6 +298,17 @@ const tagPresets: BaseOption<FILTER_COMMON>[] = [
   },
 ];
 
+const priorityPresets: BaseOption<FILTER_COMMON | FILTER_PRIORITY>[] = [
+  {
+    type: FILTER_COMMON.NOT_SPECIFIED,
+    label: T.F.TASK_VIEW.CUSTOMIZER.FILTER_NOT_SPECIFIED,
+  },
+  // Lowest first, like the priority menus.
+  { type: FILTER_PRIORITY.low, label: T.F.TASK.CMP.PRIORITY_LOW },
+  { type: FILTER_PRIORITY.medium, label: T.F.TASK.CMP.PRIORITY_MEDIUM },
+  { type: FILTER_PRIORITY.high, label: T.F.TASK.CMP.PRIORITY_HIGH },
+];
+
 export const OPTIONS = {
   sort: {
     types: SORT_OPTION_TYPE,
@@ -293,4 +330,13 @@ export const PRESETS = {
   schedule: scheduledPresets,
   deadline: deadlinePresets,
   time: timePresets,
+  priority: priorityPresets,
 };
+
+/**
+ * Sentinel `groupTagId` for the virtual "No tag" bucket in the grouped-by-tag
+ * view: dropping a task here clears all of its tags. Distinct from `null`, which
+ * marks the 'Unknown tag' / ambiguous (duplicate-title) buckets that can't be
+ * retagged. Never persisted — only flows through the in-memory drop data.
+ */
+export const NO_TAG_GROUP_ID = 'NO_TAG_GROUP';

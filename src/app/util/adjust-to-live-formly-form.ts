@@ -15,12 +15,30 @@ export const adjustToLiveFormlyForm = (
         type: 'toggle',
       };
     }
+    // `updateOn: 'blur'` is load-bearing, not a nicety. formly runs with
+    // `extras: { immutable: true }` (formly-config.module.ts), so a new `[model]`
+    // object identity replaces the root field config and formly re-creates every
+    // rendered field. The store returns a fresh object per update, so committing
+    // per keystroke destroyed the focused element mid-edit — losing any state the
+    // browser keeps on the node itself. For `time` that ate the first digit of
+    // every hour typed (#9548). `ConfigFormComponent` now keeps its model when
+    // the section comes back unchanged (#8447), but replaces it when the reducer
+    // normalizes a value, so input-like types still opt in here.
+    //
+    // The cost is not always visible state loss. `image-input` is a plain text
+    // input used for the project/tag background image, and the settings dialog
+    // assigns the emitted model straight back, so no field rebuild happens
+    // there — but every keystroke still reached `updateProject`, which is
+    // op-log captured, emitting one persisted and synced op per character
+    // typed (#9591).
     if (
       item.type === 'input' ||
       item.type === 'textarea' ||
       item.type === 'duration' ||
       item.type === 'icon' ||
-      item.type === 'color'
+      item.type === 'color' ||
+      item.type === 'time' ||
+      item.type === 'image-input'
     ) {
       return {
         ...item,

@@ -24,7 +24,17 @@
   font-feature-settings: 'liga';
 }
 
+@mixin androidWebViewTextZoomCompensation() {
+  body.hasAndroidWebViewTextZoom & {
+    scale: var(--android-webview-icon-scale, 1);
+    // The zoomed glyph no longer fills a fixed-size icon box and sits at its
+    // top; centre it so scaling around the box centre keeps it centred (#12105).
+    align-content: unsafe center;
+  }
+}
+
 @mixin materialIcon($iconName) {
   @include materialIconBase();
+  @include androidWebViewTextZoomCompensation();
   content: $iconName;
 }

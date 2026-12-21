@@ -1,5 +1,6 @@
 import { test, expect } from '../../fixtures/supersync.fixture';
 import {
+  archiveDoneTasks,
   createTestUser,
   getSuperSyncConfig,
   createSimulatedClient,
@@ -47,31 +48,12 @@ const markTaskDone = async (
 };
 
 /**
- * Helper to archive done tasks via Daily Summary
- */
-const archiveDoneTasks = async (page: SimulatedE2EClient['page']): Promise<void> => {
-  const finishDayBtn = page.locator('.e2e-finish-day');
-  await finishDayBtn.waitFor({ state: 'visible', timeout: 10000 });
-  await finishDayBtn.click();
-
-  await page.waitForURL(/daily-summary/);
-
-  const saveAndGoHomeBtn = page.locator(
-    'daily-summary button[mat-flat-button]:has(mat-icon:has-text("wb_sunny"))',
-  );
-  await saveAndGoHomeBtn.waitFor({ state: 'visible', timeout: 10000 });
-  await saveAndGoHomeBtn.click();
-
-  await page.waitForURL(/(active\/tasks|tag\/TODAY\/tasks)/);
-};
-
-/**
  * Helper to check worklog for archived task entries
  */
 const checkWorklogForArchivedTasks = async (
   page: SimulatedE2EClient['page'],
 ): Promise<number> => {
-  await page.goto('/#/tag/TODAY/worklog');
+  await page.goto('/#/tag/TODAY/history');
   await page.waitForLoadState('networkidle');
   await page.waitForTimeout(1000);
 
@@ -155,7 +137,7 @@ test.describe('@supersync Server Migration Archive Sync', () => {
       console.log('[Migration Archive] Marked task as done');
 
       // Archive the task via Daily Summary
-      await archiveDoneTasks(clientA.page);
+      await archiveDoneTasks(clientA);
       console.log('[Migration Archive] Archived task');
 
       // Verify task is no longer in work view (archived)
@@ -213,10 +195,10 @@ test.describe('@supersync Server Migration Archive Sync', () => {
       // CRITICAL ASSERTION: Client B should have archived task entries
       // Before the fix: This would be 0 because SYNC_IMPORT had empty archives
       // After the fix: This should be > 0 because SYNC_IMPORT includes real archives
-      expect(worklogCountB).toBeGreaterThan(
-        0,
+      expect(
+        worklogCountB,
         'Client B should have archived task entries from server migration SYNC_IMPORT',
-      );
+      ).toBeGreaterThan(0);
 
       console.log('[Migration Archive] ✓ Server migration archive test PASSED!');
       console.log(

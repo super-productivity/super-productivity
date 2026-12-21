@@ -68,6 +68,18 @@ export const logAdvancedStacktrace = (
     .then((stack) => {
       document.getElementById('error-fetching-info-wrapper')?.remove();
 
+      // An empty resolve means we have nothing BETTER than the raw `err.stack`
+      // that createErrorAlert() already put into the dialog and the pre-filled
+      // GitHub report — the throttle (2 per 5s) swallowed this call, or the error
+      // carried no stack at all. Since this runs for EVERY error while the dialog
+      // is only built for the first one, a repeating throw (e.g. a selector that
+      // crashes on every store emission) reaches the throttle within milliseconds
+      // and would otherwise wipe the stacktrace out of the bug report the user
+      // then files — which is how #9647 and #7079 arrived with no stacktrace at all.
+      if (!stack) {
+        return;
+      }
+
       if (additionalLogFn) {
         additionalLogFn(stack);
       }
@@ -78,7 +90,6 @@ export const logAdvancedStacktrace = (
       }
 
       const githubIssueLinks = document.getElementsByClassName('github-issue-urlX');
-      Log.log(githubIssueLinks);
 
       if (githubIssueLinks) {
         const errEscaped = _cleanHtml(getErrorTxt(origErr));
@@ -89,13 +100,13 @@ export const logAdvancedStacktrace = (
 
       // NOTE: there is an issue with this sometimes -> https://github.com/stacktracejs/stacktrace.js/issues/202
     })
-    .catch(console.error);
+    .catch((err) => Log.err(err));
 
-const _cleanHtml = (str: string): string => {
-  const div = document.createElement('div');
-  div.innerHTML = str;
-  return div.textContent || div.innerText || '';
-};
+// Parse into an inert DOMParser document: markup assigned to an element owned by
+// the live document runs its inline handlers (`<img onerror>`) even when detached,
+// and error text can carry server-supplied content (HttpNotOkAPIError.detail).
+export const _cleanHtml = (str: string): string =>
+  new DOMParser().parseFromString(str, 'text/html').body.textContent || '';
 
 export const createErrorAlert = (
   err: string = '',
@@ -165,8 +176,6 @@ export const createErrorAlert = (
     }
   });
   innerWrapper.append(btnReload);
-
-  Log.log(userData);
 
   if (userData) {
     const btnExport = document.createElement('BUTTON');

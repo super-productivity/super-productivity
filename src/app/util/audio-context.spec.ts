@@ -6,6 +6,9 @@ import {
   unlockAudioContext,
   ensureAudioContextRunning,
   playBuffer,
+  suspendAudioContext,
+  setAudioContextKeepAwake,
+  holdAudioContext,
 } from './audio-context';
 
 describe('audio-context', () => {
@@ -34,6 +37,8 @@ describe('audio-context', () => {
   });
 
   afterEach(() => {
+    // clears the idle-suspend timer so it cannot fire into a later spec
+    closeAudioContext();
     (window as any).AudioContext = originalAudioContext;
     (window as any).fetch = originalFetch;
   });
@@ -186,6 +191,21 @@ describe('audio-context', () => {
         /Failed to fetch audio file.*404/,
       );
     });
+
+    it('should decode readable custom-scheme responses with status 0', async () => {
+      fetchSpy.and.returnValue(
+        Promise.resolve({
+          ok: false,
+          status: 0,
+          arrayBuffer: () => Promise.resolve(mockArrayBuffer),
+        } as Response),
+      );
+
+      const buffer = await getAudioBuffer('./assets/snd/done1.mp3');
+
+      expect(mockContext.decodeAudioData).toHaveBeenCalledWith(mockArrayBuffer);
+      expect(buffer).toBe(mockAudioBuffer);
+    });
   });
 
   describe('playBuffer', () => {
@@ -264,6 +284,113 @@ describe('audio-context', () => {
 
       expect(mockBufferSource.disconnect).toHaveBeenCalled();
       expect(mockGainNode.disconnect).toHaveBeenCalled();
+    });
+
+    // #11417: Firefox keeps the device stream open for a running-but-silent
+    // context, which blocks OS sleep on Windows.
+    describe('idle suspend (#11417)', () => {
+      beforeEach(() => {
+        mockContext.suspend = jasmine
+          .createSpy('suspend')
+          .and.returnValue(Promise.resolve());
+        jasmine.clock().install();
+      });
+
+      afterEach(() => {
+        jasmine.clock().uninstall();
+      });
+
+      it('should suspend the context once playback has ended', async () => {
+        await playBuffer(mockAudioBuffer);
+        mockBufferSource.onended!();
+
+        jasmine.clock().tick(5000);
+
+        expect(mockContext.suspend).toHaveBeenCalledTimes(1);
+      });
+
+      it('should not suspend while a sound is still playing', async () => {
+        await playBuffer(mockAudioBuffer);
+
+        jasmine.clock().tick(60000);
+
+        expect(mockContext.suspend).not.toHaveBeenCalled();
+      });
+
+      it('should not suspend immediately so back-to-back sounds do not thrash', async () => {
+        await playBuffer(mockAudioBuffer);
+        mockBufferSource.onended!();
+
+        jasmine.clock().tick(100);
+
+        expect(mockContext.suspend).not.toHaveBeenCalled();
+      });
+
+      it('should keep the context running while held and suspend after release', async () => {
+        await ensureAudioContextRunning();
+        const release = holdAudioContext();
+
+        jasmine.clock().tick(60000);
+        expect(mockContext.suspend).not.toHaveBeenCalled();
+
+        release();
+        jasmine.clock().tick(5000);
+        expect(mockContext.suspend).toHaveBeenCalledTimes(1);
+      });
+
+      it('should suspend after the first-click unlock when nothing plays', async () => {
+        mockContext.state = 'suspended';
+        unlockAudioContext();
+        document.dispatchEvent(new Event('click'));
+        await Promise.resolve();
+        await Promise.resolve();
+        mockContext.state = 'running';
+
+        jasmine.clock().tick(5000);
+
+        expect(mockContext.suspend).toHaveBeenCalledTimes(1);
+      });
+
+      // A context created inside the click gesture starts out 'running'.
+      it('should suspend after the first-click unlock when the context starts running', () => {
+        unlockAudioContext();
+        document.dispatchEvent(new Event('click'));
+
+        jasmine.clock().tick(5000);
+
+        expect(mockContext.suspend).toHaveBeenCalledTimes(1);
+      });
+
+      it('should release the hold when setting up the source throws', async () => {
+        await expectAsync(
+          playBuffer(mockAudioBuffer, 100, () => {
+            throw new Error('configure failed');
+          }),
+        ).toBeRejected();
+
+        jasmine.clock().tick(5000);
+
+        expect(mockContext.suspend).toHaveBeenCalledTimes(1);
+      });
+
+      it('should wait for an in-flight suspend before resuming for the next sound', async () => {
+        let finishSuspend!: () => void;
+        mockContext.suspend.and.returnValue(
+          new Promise<void>((resolve) => (finishSuspend = resolve)),
+        );
+        await playBuffer(mockAudioBuffer);
+        mockBufferSource.onended!();
+        jasmine.clock().tick(5000);
+
+        const next = playBuffer(mockAudioBuffer);
+        await Promise.resolve();
+        // the context only reports 'suspended' once suspend() settles
+        mockContext.state = 'suspended';
+        finishSuspend();
+        await next;
+
+        expect(mockContext.resume).toHaveBeenCalled();
+      });
     });
   });
 
@@ -348,6 +475,96 @@ describe('audio-context', () => {
         .allArgs()
         .filter((args: any[]) => args[0] === 'touchend');
       expect(touchendCalls.length).toBe(1);
+    });
+  });
+
+  describe('suspendAudioContext', () => {
+    const mockRunningContext = (): { suspend: jasmine.Spy } => {
+      const suspend = jasmine.createSpy('suspend').and.returnValue(Promise.resolve());
+      const mockContext = {
+        state: 'running',
+        resume: jasmine.createSpy('resume').and.returnValue(Promise.resolve()),
+        suspend,
+        close: jasmine.createSpy('close'),
+      };
+      (window as any).AudioContext = jasmine
+        .createSpy('AudioContext')
+        .and.returnValue(mockContext);
+      return { suspend };
+    };
+
+    it('should suspend a running context', () => {
+      const { suspend } = mockRunningContext();
+      getAudioContext();
+
+      suspendAudioContext();
+
+      expect(suspend).toHaveBeenCalled();
+    });
+
+    it('should be a no-op when no context exists yet', () => {
+      const { suspend } = mockRunningContext();
+
+      // Never call getAudioContext() — nothing should be created or suspended.
+      suspendAudioContext();
+
+      expect((window as any).AudioContext).not.toHaveBeenCalled();
+      expect(suspend).not.toHaveBeenCalled();
+    });
+
+    it('should not suspend a context that is already suspended', () => {
+      const suspend = jasmine.createSpy('suspend').and.returnValue(Promise.resolve());
+      const mockContext = {
+        state: 'suspended',
+        resume: jasmine.createSpy('resume').and.returnValue(Promise.resolve()),
+        suspend,
+        close: jasmine.createSpy('close'),
+      };
+      (window as any).AudioContext = jasmine
+        .createSpy('AudioContext')
+        .and.returnValue(mockContext);
+      getAudioContext();
+
+      suspendAudioContext();
+
+      expect(suspend).not.toHaveBeenCalled();
+    });
+
+    it('should not suspend while keep-awake is set (e.g. white noise playing)', () => {
+      const { suspend } = mockRunningContext();
+      getAudioContext();
+      setAudioContextKeepAwake(true);
+
+      suspendAudioContext();
+
+      expect(suspend).not.toHaveBeenCalled();
+    });
+
+    it('should suspend again after keep-awake is cleared', () => {
+      const { suspend } = mockRunningContext();
+      getAudioContext();
+      setAudioContextKeepAwake(true);
+      suspendAudioContext();
+      expect(suspend).not.toHaveBeenCalled();
+
+      setAudioContextKeepAwake(false);
+      suspendAudioContext();
+
+      expect(suspend).toHaveBeenCalled();
+    });
+
+    it('should re-allow suspend after closeAudioContext resets keep-awake', () => {
+      mockRunningContext();
+      getAudioContext();
+      setAudioContextKeepAwake(true);
+      closeAudioContext();
+
+      // Fresh running context after teardown; keep-awake must no longer block.
+      const { suspend } = mockRunningContext();
+      getAudioContext();
+      suspendAudioContext();
+
+      expect(suspend).toHaveBeenCalled();
     });
   });
 

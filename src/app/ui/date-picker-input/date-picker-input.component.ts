@@ -12,6 +12,7 @@ import {
   MatFormField,
   MatLabel,
   MatError,
+  MatHint,
   MatSuffix,
 } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
@@ -46,6 +47,7 @@ export const DATE_PICKER_MAX_DEFAULT = '2999-12-31';
     MatSuffix,
     MatDatepicker,
     MatError,
+    MatHint,
     TranslatePipe,
   ],
   templateUrl: './date-picker-input.component.html',
@@ -69,12 +71,19 @@ export class DatePickerInputComponent implements ControlValueAccessor {
   required = input<boolean>(false);
   isInvalid = input<boolean | undefined>(undefined); // boolean - validation control by parent, undefined - internal validation
   errorMessage = input<string | undefined>(undefined); // instead of default error message
+  hint = input<string | undefined>(undefined);
 
   innerValue = signal<DateValue>(null);
   private _cd = inject(ChangeDetectorRef);
 
   toDate(value: Date | string): Date {
-    return value instanceof Date ? value : new Date(value);
+    // Parse YYYY-MM-DD strings to LOCAL midnight (via dateStrToUtcDate),
+    // matching both writeValue's parsing and the MatDatepicker's
+    // local-midnight selections. `new Date('2026-05-29')` would parse as UTC
+    // midnight instead, so in positive-offset timezones a selection equal to a
+    // string `min` (e.g. today) compares as "before min" and gets silently
+    // rejected (#7768 regression: "can't set start date to today").
+    return value instanceof Date ? value : dateStrToUtcDate(value);
   }
 
   formatDate(value: Date | string | undefined): string {

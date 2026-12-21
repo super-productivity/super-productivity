@@ -1,12 +1,31 @@
 import {
   type Browser,
   type BrowserContext,
+  type Locator,
   type Page,
   type APIRequestContext,
+  type APIResponse,
 } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { waitForAppReady } from './waits';
+import { recordSyncAudit } from './sync-audit';
 import type { SyncPage } from '../pages/sync.page';
+import {
+  attachPageErrorCollector,
+  guardContextCloseWithRuntimeErrorCheck,
+  installDevErrorDialogHandler,
+} from './runtime-errors';
+import { normalizeDialogMessage, translationRegex } from './i18n-strings';
+
+/**
+ * The only native confirmation a WebDAV sync client may answer on its own.
+ * Built from `en.json` so a copy edit surfaces as an explicit "unexpected
+ * confirm dialog" failure instead of a silently non-matching literal.
+ */
+const FRESH_CLIENT_CONFIRM = translationRegex(
+  'F.SYNC.D_FRESH_CLIENT_CONFIRM.TITLE',
+  'F.SYNC.D_FRESH_CLIENT_CONFIRM.MESSAGE',
+);
 
 /**
  * WebDAV configuration interface
@@ -27,13 +46,40 @@ export const WEBDAV_CONFIG_TEMPLATE = {
   password: 'admin',
 };
 
+// Test-only default. Individual migration/regression cases can override it via
+// setupWebdavSync({ isUseSplitSyncFiles: ... }). The scheduled workflow runs the
+// WebDAV job once per format (E2E_WEBDAV_FORMAT=v2 and v3).
+export const WEBDAV_SYNC_FORMAT = process.env.E2E_WEBDAV_FORMAT ?? 'v2';
+export const WEBDAV_SYNC_FILE =
+  WEBDAV_SYNC_FORMAT === 'v3' ? 'sync-ops.json' : 'sync-data.json';
+
+/** Read an unencrypted, uncompressed remote fixture (including its real prefix). */
+export const readPrefixedFile = async <T>(
+  request: APIRequestContext,
+  url: string,
+  authorization: string,
+): Promise<T> => {
+  const response = await request.get(url, {
+    headers: { Authorization: authorization },
+  });
+  expect(response.ok(), `Expected remote sync file: ${url}`).toBe(true);
+  const encoded = await response.text();
+  const prefixEnd = encoded.indexOf('__');
+  if (prefixEnd < 0) {
+    throw new Error(`${url} is missing its format prefix`);
+  }
+  return JSON.parse(encoded.slice(prefixEnd + 2)) as T;
+};
+
 /**
  * Generates a unique sync folder name for test isolation.
  * @param prefix - Folder name prefix (default: 'e2e-test')
- * @returns Unique folder name with timestamp
+ * @returns Unique folder name with timestamp and random suffix
  */
 export const generateSyncFolderName = (prefix: string = 'e2e-test'): string => {
-  return `${prefix}-${Date.now()}`;
+  // Random suffix: parallel workers can start in the same millisecond (two
+  // parametrized tests shared one WebDAV folder in scheduled run 41564833512).
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 };
 
 /**
@@ -56,8 +102,9 @@ export const createSyncFolder = async (
 ): Promise<void> => {
   const mkcolUrl = `${baseUrl}${folderName}`;
   console.log(`Creating WebDAV folder: ${mkcolUrl}`);
+  let response: APIResponse;
   try {
-    const response = await request.fetch(mkcolUrl, {
+    response = await request.fetch(mkcolUrl, {
       method: 'MKCOL',
       headers: {
         Authorization:
@@ -67,13 +114,16 @@ export const createSyncFolder = async (
           ).toString('base64'),
       },
     });
-    if (!response.ok() && response.status() !== 405) {
-      console.warn(
-        `Failed to create WebDAV folder: ${response.status()} ${response.statusText()}`,
-      );
-    }
   } catch (e) {
-    console.warn('Error creating WebDAV folder:', e);
+    const message = e instanceof Error ? e.message : String(e);
+    throw new Error(
+      `Error creating WebDAV folder "${folderName}" at ${mkcolUrl}: ${message}`,
+    );
+  }
+  if (!response.ok() && response.status() !== 405) {
+    throw new Error(
+      `Failed to create WebDAV folder "${folderName}": ${response.status()} ${response.statusText()}`,
+    );
   }
 };
 
@@ -91,14 +141,27 @@ export const createWebDavFolder = async (
  *
  * @param browser - Playwright Browser instance
  * @param baseURL - Base URL for the app
+ * @param acceptedConfirms - Exact extra confirmations the test deliberately triggers
+ * @param initScript - Extra init script run before the app boots, e.g. a native bridge stub
  * @returns Object with context and page
  */
 export const setupSyncClient = async (
   browser: Browser,
   baseURL: string | undefined,
+  acceptedConfirms: readonly RegExp[] = [],
+  initScript?: () => void,
 ): Promise<{ context: BrowserContext; page: Page }> => {
-  const context = await browser.newContext({ baseURL });
+  // A context created here does not inherit the config's user agent; the app
+  // needs PLAYWRIGHT in it to start with every app feature on (as in the
+  // regular suite) instead of the new-install set.
+  const context = await browser.newContext({
+    baseURL,
+    userAgent: 'PLAYWRIGHT WEBDAV-SYNC-CLIENT',
+  });
   const page = await context.newPage();
+  const pageErrors = attachPageErrorCollector(page, 'WebDAV sync client');
+  installDevErrorDialogHandler(page, 'WebDAV sync client');
+  guardContextCloseWithRuntimeErrorCheck(context, pageErrors, 'WebDAV sync client');
 
   // Skip onboarding, hints, and example tasks before the app boots.
   // This runs before any page JavaScript, so Angular sees the flags immediately.
@@ -108,18 +171,31 @@ export const setupSyncClient = async (
     localStorage.setItem('SUP_IS_SHOW_TOUR', 'true');
     localStorage.setItem('SUP_EXAMPLE_TASKS_CREATED', 'true');
   });
+  if (initScript) {
+    await page.addInitScript(initScript);
+  }
 
-  // Auto-accept confirm dialogs for fresh client sync
-  // This handles the window.confirm() call in OperationLogSyncService._showFreshClientSyncConfirmation
+  // Auto-accept only the native confirmation for a genuinely fresh client.
+  // This handler lives for the page lifetime, so broad words such as "sync" or
+  // "remote" would also authorize later destructive repair/overwrite prompts.
   page.on('dialog', async (dialog) => {
+    const message = dialog.message();
+    if (
+      dialog.type() === 'beforeunload' ||
+      message.startsWith('Throw an error for error?') ||
+      (dialog.type() === 'alert' && message.startsWith('devERR:'))
+    ) {
+      return;
+    }
+
     if (dialog.type() === 'confirm') {
-      const message = dialog.message();
-      // Validate this is the expected fresh client sync confirmation
-      const expectedPatterns = [/fresh/i, /remote/i, /sync/i, /operations/i];
-      const isExpectedDialog = expectedPatterns.some((pattern) => pattern.test(message));
+      const isExpectedDialog = [FRESH_CLIENT_CONFIRM, ...acceptedConfirms].some(
+        (pattern) => pattern.test(normalizeDialogMessage(message)),
+      );
 
       if (!isExpectedDialog) {
         console.error(`[E2E] Unexpected confirm dialog: "${message}"`);
+        await dialog.dismiss();
         throw new Error(
           `Unexpected confirm dialog message: "${message}". ` +
             `Expected fresh client sync confirmation.`,
@@ -128,7 +204,14 @@ export const setupSyncClient = async (
 
       console.log(`Auto-accepting confirm dialog: ${message}`);
       await dialog.accept();
+      return;
     }
+
+    await dialog.dismiss();
+    throw new Error(
+      `Unexpected ${dialog.type()} dialog: "${message}". ` +
+        'Only the fresh-client confirmation is expected.',
+    );
   });
 
   await page.goto('/');
@@ -141,86 +224,149 @@ export const setupSyncClient = async (
  */
 export const setupClient = setupSyncClient;
 
+type TerminalSyncState =
+  | { kind: 'success' }
+  | { kind: 'conflict' }
+  | { kind: 'error'; message: string }
+  | null;
+
+const readTerminalSyncState = async (
+  page: Page,
+  syncPage: SyncPage,
+  allowResponseOnlyCompletion: boolean,
+): Promise<TerminalSyncState> => {
+  // Error and conflict states can coexist with the old success icon, so they
+  // must always win over the success check below.
+  if (await syncPage.syncErrorIcon.isVisible().catch(() => false)) {
+    return { kind: 'error', message: 'sync error icon is visible' };
+  }
+
+  const snackBars = page.locator('.mat-mdc-snack-bar-container');
+  const snackBarTexts = await snackBars.allInnerTexts().catch(() => []);
+  const errorText = snackBarTexts.find((text) =>
+    /\b(error|failed?|failure|unable)\b|could not/i.test(text),
+  );
+  if (errorText) {
+    return { kind: 'error', message: errorText };
+  }
+
+  const conflictDialog = page.locator('dialog-sync-conflict');
+  if (await conflictDialog.isVisible().catch(() => false)) {
+    return { kind: 'conflict' };
+  }
+
+  const conflictMatDialog = page.locator('mat-dialog-container', {
+    hasText: 'Conflicting Data',
+  });
+  if (await conflictMatDialog.isVisible().catch(() => false)) {
+    return { kind: 'conflict' };
+  }
+
+  const [spinnerVisible, confirmedIconVisible] = await Promise.all([
+    syncPage.syncSpinner.isVisible().catch(() => false),
+    syncPage.syncConfirmedIcon.isVisible().catch(() => false),
+  ]);
+  if (!spinnerVisible && (confirmedIconVisible || allowResponseOnlyCompletion)) {
+    return { kind: 'success' };
+  }
+
+  return null;
+};
+
 /**
- * Waits for sync to complete by polling for success icon or conflict dialog.
- * Throws on error snackbar or timeout.
+ * Waits for a newly-triggered provider request and then a terminal sync state.
+ * Throws on error UI or timeout.
  *
  * @param page - Playwright page
  * @param syncPage - SyncPage instance
  * @param timeout - Maximum wait time in ms (default 30000)
+ * @param options.allowResponseOnlyCompletion - Require the remote-confirmed state
+ * by default. Conflict resolution paths may opt into a stable idle state after the
+ * witnessed response because those actions do not expose a reliable terminal
+ * state. Such callers must assert the exact resulting state.
+ * @param options.expectConflict - The whole-dataset conflict dialog is a
+ * terminal state only for callers that expect it: they get 'conflict' back and
+ * resolve the dialog themselves. For everyone else the dialog fails the wait,
+ * so a spurious conflict cannot pass as a completed sync.
  * @returns 'success' | 'conflict' | void
  */
 export const waitForSyncComplete = async (
   page: Page,
   syncPage: SyncPage,
   timeout: number = 30000,
+  options: { allowResponseOnlyCompletion?: boolean; expectConflict?: boolean } = {},
 ): Promise<'success' | 'conflict' | void> => {
   const startTime = Date.now();
+  const allowResponseOnlyCompletion = options.allowResponseOnlyCompletion ?? false;
 
   // Ensure sync button is visible first
   await expect(syncPage.syncBtn).toBeVisible({ timeout: 10000 });
 
-  // Track consecutive non-spinning states to confirm sync is truly complete
-  let nonSpinningCount = 0;
-  const requiredNonSpinningChecks = 3;
+  const responseTimeout = Math.max(1, timeout - (Date.now() - startTime));
+  await syncPage.waitForTriggeredSyncResponse(responseTimeout);
 
-  while (Date.now() - startTime < timeout) {
-    // Check if sync-state-ico icon exists (shown when hasNoPendingOps)
-    // The icon is small (10px) and absolutely positioned, so use count() check
-    const syncStateIcon = page.locator('.sync-btn mat-icon.sync-state-ico');
-    if ((await syncStateIcon.count()) > 0) {
-      // Brief wait for any final state updates to flush through
-      await page.waitForTimeout(200);
-      return 'success';
-    }
+  const terminalTimeout = Math.max(1, timeout - (Date.now() - startTime));
+  const terminalState: { value: TerminalSyncState } = { value: null };
+  let consecutiveSuccessChecks = 0;
 
-    // Check if spinner is gone (sync not in progress)
-    const spinnerVisible = await syncPage.syncSpinner.isVisible().catch(() => false);
-    if (!spinnerVisible) {
-      nonSpinningCount++;
-      // After several consecutive checks with no spinner and no error, consider it success
-      // This handles cases where the icon check fails but sync actually completed
-      if (nonSpinningCount >= requiredNonSpinningChecks) {
-        // Final check - make sure sync button is still there and no error shown
-        const syncBtnVisible = await syncPage.syncBtn.isVisible().catch(() => false);
-        if (syncBtnVisible) {
-          // Brief wait for any final state updates to flush through
-          await page.waitForTimeout(200);
-          return 'success';
-        }
-      }
-    } else {
-      nonSpinningCount = 0; // Reset if spinner is visible again
-    }
-
-    const conflictDialog = page.locator('dialog-sync-conflict');
-    if (await conflictDialog.isVisible()) return 'conflict';
-
-    // Also check for first-sync conflict dialog (mat-dialog with "Conflicting Data" text)
-    const conflictMatDialog = page.locator('mat-dialog-container', {
-      hasText: 'Conflicting Data',
-    });
-    if (await conflictMatDialog.isVisible().catch(() => false)) return 'conflict';
-
-    const snackBars = page.locator('.mat-mdc-snack-bar-container');
-    const count = await snackBars.count();
-    for (let i = 0; i < count; ++i) {
-      // Snack bars can auto-dismiss between count() and innerText(), so catch stale element errors
-      try {
-        const text = await snackBars.nth(i).innerText({ timeout: 2000 });
-        if (text.toLowerCase().includes('error') || text.toLowerCase().includes('fail')) {
-          throw new Error(`Sync failed with error: ${text}`);
-        }
-      } catch (e) {
-        // Re-throw actual sync errors, ignore stale element errors
-        if (e instanceof Error && e.message.startsWith('Sync failed')) throw e;
-      }
-    }
-
-    await page.waitForTimeout(300);
+  try {
+    await expect
+      .poll(
+        async () => {
+          const state = await readTerminalSyncState(
+            page,
+            syncPage,
+            allowResponseOnlyCompletion,
+          );
+          if (state?.kind === 'success') {
+            consecutiveSuccessChecks++;
+            terminalState.value =
+              consecutiveSuccessChecks >= 3 ? state : terminalState.value;
+          } else {
+            consecutiveSuccessChecks = 0;
+            terminalState.value = state;
+          }
+          return terminalState.value?.kind ?? 'pending';
+        },
+        {
+          timeout: terminalTimeout,
+          message: 'Expected sync to reach a terminal success, conflict, or error state',
+        },
+      )
+      .not.toBe('pending');
+  } finally {
+    // Consume the witness on EVERY exit, including a poll timeout. A resolved
+    // witness left behind would satisfy the next wait instantly — the exact
+    // stale-cycle false positive this contract exists to prevent.
+    syncPage.completeTriggeredSyncCycle();
   }
 
-  throw new Error(`Sync timeout after ${timeout}ms: Success icon did not appear`);
+  const state = terminalState.value;
+  if (!state) {
+    throw new Error(`Sync timeout after ${timeout}ms: no terminal state appeared`);
+  }
+  if (state.kind === 'error') {
+    throw new Error(`Sync failed with error: ${state.message}`);
+  }
+  if (state.kind === 'conflict') {
+    recordSyncAudit('webdav:conflict-returned');
+    if (!options.expectConflict) {
+      throw new Error(
+        'Sync stopped at the whole-dataset conflict dialog. Pass { expectConflict: true } ' +
+          'if the test expects it; otherwise this is the regression the test should catch.',
+      );
+    }
+    return 'conflict';
+  }
+
+  if (allowResponseOnlyCompletion) {
+    const confirmed = await syncPage.syncConfirmedIcon.isVisible().catch(() => false);
+    if (!confirmed) {
+      recordSyncAudit('webdav:response-only-completion');
+    }
+  }
+
+  return 'success';
 };
 
 /**
@@ -230,6 +376,61 @@ export const waitForSync = async (
   page: Page,
   syncPage: SyncPage,
 ): Promise<'success' | 'conflict' | void> => waitForSyncComplete(page, syncPage);
+
+/**
+ * While sync is off, the sync button opens the browser sign-in dialog instead
+ * of the settings. Continues to the settings from either, so provider setup
+ * helpers work on fresh and on configured clients.
+ */
+export const passSyncSignInDialog = async (page: Page): Promise<void> => {
+  const signIn = page.locator('dialog-sync-setup');
+  const settings = page.locator('dialog-sync-cfg');
+  await expect(signIn.or(settings)).toBeVisible({ timeout: 10000 });
+  if (await signIn.isVisible()) {
+    await signIn.locator('.e2e-other-sync-options').click();
+  }
+  await settings.waitFor({ state: 'visible', timeout: 10000 });
+};
+
+/**
+ * Completes the optional overwrite-warning step of the ordinary sync conflict
+ * dialog. The warning is conditional on the measured change counts, so wait
+ * for either that exact dialog or the parent conflict dialog closing instead
+ * of probing for a fixed delay and silently swallowing the result.
+ */
+export const confirmSyncConflictOverwriteIfShown = async (
+  page: Page,
+  conflictDialog: Locator,
+): Promise<void> => {
+  // Both wordings must match: OVERWRITE_WARNING (known counts) says
+  // "overwrite", OVERWRITE_WARNING_UNKNOWN says "replace the entire … dataset".
+  const overwriteConfirm = page
+    .locator('dialog-confirm')
+    .filter({ hasText: /WARNING:[\s\S]*(overwrit|replace)/i });
+
+  await expect
+    .poll(
+      async () => {
+        if (await overwriteConfirm.isVisible().catch(() => false)) {
+          return 'confirm';
+        }
+        if (!(await conflictDialog.isVisible().catch(() => false))) {
+          return 'closed';
+        }
+        return 'pending';
+      },
+      {
+        timeout: 5000,
+        message: 'Expected the sync conflict to close or show its overwrite warning',
+      },
+    )
+    .not.toBe('pending');
+
+  if (await overwriteConfirm.isVisible().catch(() => false)) {
+    await overwriteConfirm.locator('[e2e="confirmBtn"]').click();
+  }
+  await expect(conflictDialog).toBeHidden({ timeout: 5000 });
+};
 
 /**
  * Waits for archive operations to complete and persist.

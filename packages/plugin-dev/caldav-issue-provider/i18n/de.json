@@ -1,0 +1,26 @@
+{
+  "CFG": {
+    "CALDAV_RESOURCE": "Der Name der CalDav-Ressource (der Kalender)",
+    "CALDAV_URL": "CalDav-URL (die Basis-URL)",
+    "CALDAV_USER": "Dein CalDav-Benutzername",
+    "CALDAV_PASSWORD": "Dein CalDav-Passwort",
+    "CATEGORY_FILTER": "Kategorie, nach der Aufgaben gefiltert werden sollen (leer lassen für alle)",
+    "IS_ADD_SUB_TASKS": "Auch Unteraufgaben importieren, wenn eine Aufgabe hinzugefügt wird",
+    "POLL_INTERVAL_MINUTES": "Poll interval (minutes)",
+    "DELETE_ON_SERVER": "CalDAV-Aufgabe löschen, wenn die verknüpfte Aufgabe gelöscht wird",
+    "DELETE_ON_SERVER_DESC": "Nur in Super Productivity gelöschte Aufgaben. Eine einzelne Aufgabe wird auf dem Server gelöscht, sobald ihre Rückgängig-Frist abgelaufen ist; mehrere ausgewählte Aufgaben direkt nach deiner Bestätigung."
+  },
+  "DISPLAY": {
+    "SUMMARY": "Zusammenfassung",
+    "START": "Start",
+    "DUE": "Fälligkeitsdatum",
+    "DESCRIPTION": "Beschreibung",
+    "STATUS": "Status",
+    "LOCATION": "Ort",
+    "LABELS": "Beschriftungen"
+  },
+  "ERR": {
+    "CALENDAR_NOT_FOUND": "CalDav: Kalender \"{{calendarName}}\" nicht gefunden",
+    "CALENDAR_READ_ONLY": "CalDav: Kalender \"{{calendarName}}\" ist schreibgeschützt"
+  }
+}

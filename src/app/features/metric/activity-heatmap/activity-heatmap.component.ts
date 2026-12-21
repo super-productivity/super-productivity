@@ -8,22 +8,14 @@ import {
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { WorklogService } from '../../worklog/worklog.service';
 import { WorkContextService } from '../../work-context/work-context.service';
-import { TaskService } from '../../tasks/task.service';
-import { TaskArchiveService } from '../../archive/task-archive.service';
-import { defer, from } from 'rxjs';
-import { combineLatestWith, first, map, switchMap, tap } from 'rxjs/operators';
-import { TranslatePipe } from '@ngx-translate/core';
+import { combineLatestWith, map, tap } from 'rxjs/operators';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { T } from '../../../t.const';
-import { TODAY_TAG } from '../../tag/tag.const';
-import { Task } from '../../tasks/task.model';
-import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconButton } from '@angular/material/button';
-import { MatSelectModule } from '@angular/material/select';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
 import { SnackService } from '../../../core/snack/snack.service';
 import { getDbDateStr } from '../../../util/get-db-date-str';
-import { msToString } from '../../../ui/duration/ms-to-string.pipe';
 import { ShareService } from '../../../core/share/share.service';
 import {
   DayData,
@@ -31,6 +23,8 @@ import {
   HeatmapComponent,
 } from '../../../ui/heatmap/heatmap.component';
 import { DateAdapter } from '@angular/material/core';
+import { Worklog } from '../../worklog/worklog.model';
+import { Log } from '../../../core/log';
 
 interface YearlyActivityData {
   dayMap: Map<string, DayData>;
@@ -43,24 +37,15 @@ interface YearlyActivityData {
   templateUrl: './activity-heatmap.component.html',
   styleUrls: ['./activity-heatmap.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    HeatmapComponent,
-    TranslatePipe,
-    MatFormFieldModule,
-    MatIconButton,
-    MatSelectModule,
-    MatTooltip,
-    MatIcon,
-  ],
+  imports: [HeatmapComponent, TranslatePipe, MatIconButton, MatTooltip, MatIcon],
 })
 export class ActivityHeatmapComponent {
   private readonly _worklogService = inject(WorklogService);
   private readonly _workContextService = inject(WorkContextService);
-  private readonly _taskService = inject(TaskService);
-  private readonly _taskArchiveService = inject(TaskArchiveService);
   private readonly _snackService = inject(SnackService);
   private readonly _shareService = inject(ShareService);
   private readonly _dateAdapter = inject(DateAdapter);
+  private readonly _translateService = inject(TranslateService);
   private readonly _userSelectedYear = signal<number | null>(null);
   availableYears = signal<number[]>([]);
   selectedYear = computed(() => {
@@ -73,6 +58,9 @@ export class ActivityHeatmapComponent {
     // Otherwise, default to most recent year with data or the current year
     return availableYears.length > 0 ? availableYears[0] : new Date().getFullYear();
   });
+  // The stepper skips years without worklog entries, which would show an empty grid.
+  olderYear = computed(() => this._adjacentYear(1));
+  newerYear = computed(() => this._adjacentYear(-1));
   T: typeof T = T;
   weeks: WeekData[] = [];
   isSharing = signal(false);
@@ -81,53 +69,44 @@ export class ActivityHeatmapComponent {
     { initialValue: '' },
   );
 
-  onYearChange(year: number): void {
-    this._userSelectedYear.set(year); // Only update user selection
+  onYearChange(year: number | null): void {
+    if (year !== null) {
+      this._userSelectedYear.set(year); // Only update user selection
+    }
   }
+
+  /** `offset` 1 is the next older year: `availableYears` is sorted newest first. */
+  private _adjacentYear(offset: 1 | -1): number | null {
+    const years = this.availableYears();
+    const i = years.indexOf(this.selectedYear());
+    return i === -1 ? null : (years[i + offset] ?? null);
+  }
+
+  /** Emits whenever the date locale changes so locale-derived labels re-compute. */
+  private readonly _localeChange = toSignal(this._dateAdapter.localeChanges, {
+    initialValue: null,
+  });
 
   // Day labels adjusted for first day of week
   readonly dayLabels = computed(() => {
-    const allDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    this._localeChange();
+    const allDays = this._dateAdapter.getDayOfWeekNames('short');
     const firstDay = this._dateAdapter.getFirstDayOfWeek();
     return [...allDays.slice(firstDay), ...allDays.slice(0, firstDay)];
   });
 
   // Raw data signals
   private readonly _rawHeatmapData = toSignal(
-    this._workContextService.activeWorkContext$.pipe(
+    this._worklogService.worklog$.pipe(
       combineLatestWith(toObservable(this.selectedYear)),
-      switchMap(([context, userSelectedYear]) => {
-        // Special case: TODAY tag shows ALL data from all tasks
-        if (context.id === TODAY_TAG.id) {
-          return defer(() => from(this._loadAllTasks())).pipe(
-            tap((tasks) => {
-              // Only side effect: update available years
-              const yearsWithData = this._extractAvailableYears(tasks);
-              this.availableYears.set(yearsWithData);
-              // No selectedYear mutation here!
-            }),
-            map((tasks) => {
-              // Use computed selectedYear value
-              const currentlySelectedYear = this.selectedYear();
-              return this._buildHeatmapDataForGivenYear(tasks, currentlySelectedYear);
-            }),
-          );
-        }
-
-        // Normal case: use context-filtered worklog
-        return this._worklogService.worklog$.pipe(
-          tap((worklog) => {
-            // Only side effect: update available years
-            const yearsWithData = this._extractAvailableYearsFromWorklog(worklog);
-            this.availableYears.set(yearsWithData);
-            // No selectedYear mutation here!
-          }),
-          map((worklog) => {
-            // Use computed selectedYear value
-            const currentlySelectedYear = this.selectedYear();
-            return this._buildHeatmapDataFromWorklog(worklog, currentlySelectedYear);
-          }),
-        );
+      tap(([worklog]) => {
+        // Only side effect: update available years
+        const yearsWithData = this._extractAvailableYearsFromWorklog(worklog);
+        this.availableYears.set(yearsWithData);
+        // No selectedYear mutation here!
+      }),
+      map(([worklog]) => {
+        return this._buildHeatmapDataFromWorklog(worklog, this.selectedYear());
       }),
     ),
     { initialValue: null },
@@ -136,6 +115,7 @@ export class ActivityHeatmapComponent {
   // Compute heatmap data - reacts to both data changes AND firstDayOfWeek setting changes
   heatmapData = computed(() => {
     const rawData = this._rawHeatmapData();
+    this._localeChange();
     const firstDay = this._dateAdapter.getFirstDayOfWeek();
 
     if (!rawData || !rawData.dayMap) {
@@ -151,116 +131,10 @@ export class ActivityHeatmapComponent {
     );
   });
 
-  private async _loadAllTasks(): Promise<Task[]> {
-    // Load both current tasks and archived tasks
-    const [archive, currentTasks] = await Promise.all([
-      this._taskArchiveService.load(),
-      this._taskService.allTasks$.pipe(first()).toPromise(),
-    ]);
-
-    const allTasks: Task[] = [...(currentTasks || [])];
-
-    // Add archived tasks (archive is a single TaskArchive object with all tasks)
-    if (archive && archive.ids) {
-      archive.ids.forEach((taskId) => {
-        const archivedTask = archive.entities[taskId];
-        if (archivedTask) {
-          allTasks.push(archivedTask as Task);
-        }
-      });
-    }
-
-    return allTasks;
-  }
-
-  private _buildHeatmapDataForGivenYear(
-    tasks: Task[],
+  private _buildHeatmapDataFromWorklog(
+    worklog: Worklog,
     year: number,
   ): YearlyActivityData | null {
-    const dayMap = new Map<string, DayData>();
-    const startDate = new Date(year, 0, 1);
-    const endDate = new Date(year, 11, 31);
-
-    // Initialize all days in the specified year
-    const currentDate = new Date(startDate);
-    while (currentDate <= endDate) {
-      const dateStr = getDbDateStr(currentDate);
-      dayMap.set(dateStr, {
-        date: new Date(currentDate),
-        dateStr,
-        taskCount: 0,
-        timeSpent: 0,
-        level: 0,
-      });
-      currentDate.setDate(currentDate.getDate() + 1);
-    }
-
-    // Extract time spent data for the specific year
-    let maxTasks = 0;
-    let maxTime = 0;
-    const taskCountPerDay = new Map<string, Set<string>>();
-    tasks.forEach((task) => {
-      // Skip parent tasks — their timeSpentOnDay aggregates subtask time
-      if (task.subTaskIds && task.subTaskIds.length > 0) return;
-      if (task.timeSpentOnDay) {
-        Object.keys(task.timeSpentOnDay).forEach((dateStr) => {
-          const dateYear = parseInt(dateStr.substring(0, 4), 10);
-          if (dateYear !== year) return;
-          const timeSpent = task.timeSpentOnDay[dateStr];
-          const dayData = dayMap.get(dateStr);
-          if (dayData && timeSpent > 0) {
-            dayData.timeSpent += timeSpent;
-            maxTime = Math.max(maxTime, dayData.timeSpent);
-            // Track unique tasks per day
-            if (!taskCountPerDay.has(dateStr)) {
-              taskCountPerDay.set(dateStr, new Set());
-            }
-            taskCountPerDay.get(dateStr)!.add(task.id);
-          }
-        });
-      }
-    });
-
-    // Update task counts
-    taskCountPerDay.forEach((taskIds, dateStr) => {
-      const dayData = dayMap.get(dateStr);
-      if (dayData) {
-        dayData.taskCount = taskIds.size;
-        maxTasks = Math.max(maxTasks, dayData.taskCount);
-      }
-    });
-
-    // Calculate activity levels
-    dayMap.forEach((day) => {
-      if (day.taskCount === 0 && day.timeSpent === 0) {
-        day.level = 0;
-      } else {
-        const taskRatio = maxTasks > 0 ? day.taskCount / maxTasks : 0;
-        const timeRatio = maxTime > 0 ? day.timeSpent / maxTime : 0;
-        // eslint-disable-next-line no-mixed-operators
-        const combinedRatio = timeRatio * 0.8 + taskRatio * 0.2;
-        if (combinedRatio > 0.75) {
-          day.level = 4;
-        } else if (combinedRatio > 0.5) {
-          day.level = 3;
-        } else if (combinedRatio > 0.25) {
-          day.level = 2;
-        } else {
-          day.level = 1;
-        }
-      }
-    });
-    return { dayMap, startDate, endDate };
-  }
-
-  private _buildHeatmapDataFromWorklog(
-    worklog: any,
-    year: number,
-  ): {
-    dayMap: Map<string, DayData>;
-    startDate: Date;
-    endDate: Date;
-  } | null {
     if (!worklog) {
       return null;
     }
@@ -349,6 +223,7 @@ export class ActivityHeatmapComponent {
   ): { weeks: WeekData[]; monthLabels: string[] } {
     const weeks: WeekData[] = [];
     const monthLabels: string[] = [];
+    const monthNames = this._dateAdapter.getMonthNames('short');
     let currentMonth = -1;
 
     // Find the first day (based on firstDayOfWeek setting) before or on the start date
@@ -378,38 +253,10 @@ export class ActivityHeatmapComponent {
           const month = currentDate.getMonth();
           if (month !== currentMonth && currentDate.getDate() <= 7 && weekCount > 0) {
             // Add month label at the start of the month
-            const monthNames = [
-              'Jan',
-              'Feb',
-              'Mar',
-              'Apr',
-              'May',
-              'Jun',
-              'Jul',
-              'Aug',
-              'Sep',
-              'Oct',
-              'Nov',
-              'Dec',
-            ];
             monthLabels.push(monthNames[month]);
             currentMonth = month;
           } else if (monthLabels.length === 0 && weekCount === 0) {
             // Add first month
-            const monthNames = [
-              'Jan',
-              'Feb',
-              'Mar',
-              'Apr',
-              'May',
-              'Jun',
-              'Jul',
-              'Aug',
-              'Sep',
-              'Oct',
-              'Nov',
-              'Dec',
-            ];
             monthLabels.push(monthNames[month]);
             currentMonth = month;
           }
@@ -432,46 +279,7 @@ export class ActivityHeatmapComponent {
     return { weeks, monthLabels };
   }
 
-  getDayClass(day: DayData | null): string {
-    if (!day) {
-      return 'day empty';
-    }
-    return `day level-${day.level}`;
-  }
-
-  getDayTitle(day: DayData | null): string {
-    if (!day) {
-      return '';
-    }
-    return `${day.dateStr}: ${day.taskCount} tasks, ${msToString(day.timeSpent)}`;
-  }
-
-  private _extractAvailableYears(tasks: Task[]): number[] {
-    const yearsSet = new Set<number>();
-    const currentYear = new Date().getFullYear();
-    tasks.forEach((task) => {
-      if (task.timeSpentOnDay) {
-        Object.keys(task.timeSpentOnDay).forEach((dateStr) => {
-          const timeSpent = task.timeSpentOnDay[dateStr];
-          if (timeSpent > 0) {
-            // dateStr is in ISO format YYYY-MM-DD, so extract the
-            // first four characters to get the year
-            const year = parseInt(dateStr.substring(0, 4), 10);
-            // Validate and collect year
-            if (!isNaN(year) && year <= currentYear) {
-              yearsSet.add(year);
-            }
-          }
-        });
-      }
-    });
-    // Sort years in descending order, i.e. latest years
-    // come first so that they will be displayed first in the
-    // select menu
-    return Array.from(yearsSet).sort((a, b) => b - a);
-  }
-
-  private _extractAvailableYearsFromWorklog(worklog: any): number[] {
+  private _extractAvailableYearsFromWorklog(worklog: Worklog): number[] {
     if (!worklog) return [];
     const yearSet = new Set<number>();
     const curYear = new Date().getFullYear();
@@ -504,14 +312,11 @@ export class ActivityHeatmapComponent {
       const result = await this._shareService.shareCanvasImage({
         canvas,
         filename: 'activity-heatmap.png',
-        shareTitle: 'Activity Heatmap',
+        shareTitle: this._translateService.instant(T.F.METRIC.CMP.ACTIVITY_HEATMAP),
       });
 
       if (result.success) {
         if (result.target === 'download') {
-          const message = result.path
-            ? `Heatmap saved to ${result.path}`
-            : 'Heatmap saved to device storage';
           const canOpen = this._shareService.canOpenDownloadResult(result);
           const actionConfig = canOpen
             ? {
@@ -523,25 +328,27 @@ export class ActivityHeatmapComponent {
             : {};
           this._snackService.open({
             type: 'SUCCESS',
-            msg: message,
-            isSkipTranslate: true,
+            msg: result.path
+              ? T.F.METRIC.CMP.HEATMAP_SHARED_TO_PATH
+              : T.F.METRIC.CMP.HEATMAP_SHARED_TO_DEVICE,
+            translateParams: result.path ? { path: result.path } : {},
             ...actionConfig,
           });
         }
       } else if (result.error && result.error !== 'Share cancelled') {
-        console.error('Share failed:', result.error);
+        Log.err('Share failed:', result.error);
         this._snackService.open({
           type: 'ERROR',
-          msg: 'Failed to share heatmap',
+          msg: T.F.METRIC.CMP.HEATMAP_SHARE_FAILED,
         });
       }
     } catch (error: any) {
       const isAbort = error?.name === 'AbortError' || error?.error === 'Share cancelled';
       if (!isAbort) {
-        console.error('Share failed:', error);
+        Log.err('Share failed:', error);
         this._snackService.open({
           type: 'ERROR',
-          msg: 'Failed to share heatmap',
+          msg: T.F.METRIC.CMP.HEATMAP_SHARE_FAILED,
         });
       }
     } finally {
@@ -638,7 +445,10 @@ export class ActivityHeatmapComponent {
     const normalizedTitle = contextTitle?.trim().length
       ? contextTitle.trim()
       : 'Super Productivity';
-    const shareLabel = `${normalizedTitle} – With the Super Productivity App`;
+    const shareLabel = this._translateService.instant(
+      T.F.METRIC.CMP.HEATMAP_SHARE_TAGLINE,
+      { title: normalizedTitle },
+    );
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
     ctx.font = '14px system-ui, -apple-system, sans-serif';

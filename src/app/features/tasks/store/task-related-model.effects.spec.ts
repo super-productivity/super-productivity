@@ -4,23 +4,22 @@ import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { of, Subject } from 'rxjs';
 import { Action } from '@ngrx/store';
 import { TaskRelatedModelEffects } from './task-related-model.effects';
-import { TaskService } from '../task.service';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { HydrationStateService } from '../../../op-log/apply/hydration-state.service';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
-import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
 import { DEFAULT_TASK, Task } from '../task.model';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { selectTodayTaskIds } from '../../work-context/store/work-context.selectors';
 import { DateService } from '../../../core/date/date.service';
 import { TimeTrackingActions } from '../../time-tracking/store/time-tracking.actions';
+import { moveProjectTaskToRegularList } from '../../project/store/project.actions';
+import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
+import { selectTaskEntities } from './task.selectors';
 
 describe('TaskRelatedModelEffects', () => {
   let effects: TaskRelatedModelEffects;
   let actions$: Subject<Action>;
   let store: MockStore;
-  let taskService: jasmine.SpyObj<TaskService>;
-  let hydrationStateService: jasmine.SpyObj<HydrationStateService>;
   let dateService: jasmine.SpyObj<DateService>;
 
   const createTask = (id: string, partial: Partial<Task> = {}): Task => ({
@@ -35,7 +34,6 @@ describe('TaskRelatedModelEffects', () => {
   beforeEach(() => {
     actions$ = new Subject<Action>();
 
-    const taskServiceSpy = jasmine.createSpyObj('TaskService', ['getByIdOnce$']);
     const hydrationStateServiceSpy = jasmine.createSpyObj('HydrationStateService', [
       'isApplyingRemoteOps',
     ]);
@@ -54,7 +52,6 @@ describe('TaskRelatedModelEffects', () => {
         provideMockStore({
           selectors: [{ selector: selectTodayTaskIds, value: [] }],
         }),
-        { provide: TaskService, useValue: taskServiceSpy },
         { provide: DateService, useValue: dateServiceSpy },
         {
           provide: GlobalConfigService,
@@ -69,10 +66,6 @@ describe('TaskRelatedModelEffects', () => {
 
     effects = TestBed.inject(TaskRelatedModelEffects);
     store = TestBed.inject(MockStore);
-    taskService = TestBed.inject(TaskService) as jasmine.SpyObj<TaskService>;
-    hydrationStateService = TestBed.inject(
-      HydrationStateService,
-    ) as jasmine.SpyObj<HydrationStateService>;
     dateService = TestBed.inject(DateService) as jasmine.SpyObj<DateService>;
   });
 
@@ -116,6 +109,31 @@ describe('TaskRelatedModelEffects', () => {
       dispatchAddTimeSpent(task);
     });
 
+    it('should NOT dispatch planTasksForToday for time back-filled on a past day', fakeAsync(() => {
+      const task = createTask('task-1', {
+        dueDay: undefined,
+        dueWithTime: undefined,
+      });
+      let emitted = false;
+      const subscription = effects.autoAddTodayTagOnTracking.subscribe(() => {
+        emitted = true;
+      });
+
+      actions$.next(
+        TimeTrackingActions.addTimeSpent({
+          task,
+          date: '2020-01-01',
+          duration: 1000,
+          isFromTrackingReminder: false,
+          isBackfill: true,
+        }),
+      );
+      tick();
+
+      expect(emitted).toBe(false);
+      subscription.unsubscribe();
+    }));
+
     it('should NOT dispatch planTasksForToday when tracked task has an existing dueDay', fakeAsync(() => {
       const task = createTask('task-1', {
         dueDay: '2026-05-16',
@@ -149,177 +167,154 @@ describe('TaskRelatedModelEffects', () => {
       expect(emitted).toBe(false);
       subscription.unsubscribe();
     }));
+
+    describe('autoAddTodayTagOnTracking - perf/membership', () => {
+      const countTodaySelectCalls = (
+        selectSpy: jasmine.Spy<MockStore['select']>,
+      ): number =>
+        selectSpy.calls.all().filter((c) => c.args[0] === selectTodayTaskIds).length;
+
+      it('should NOT read the Today selector per tick for a task already scheduled (dueDay)', () => {
+        // Default selectTodayTaskIds override is [].
+        const task = createTask('task-1', {
+          dueDay: '2026-05-16',
+          dueWithTime: undefined,
+        });
+        const emissions: Action[] = [];
+        const selectSpy = spyOn(store, 'select').and.callThrough();
+        const subscription = effects.autoAddTodayTagOnTracking.subscribe((action) =>
+          emissions.push(action),
+        );
+
+        for (let i = 0; i < 10; i++) {
+          dispatchAddTimeSpent(task);
+        }
+
+        expect(emissions.length).toBe(0);
+        expect(countTodaySelectCalls(selectSpy)).toBe(0);
+        subscription.unsubscribe();
+      });
+
+      it('should dispatch exactly once across 10 ticks for the same unscheduled task and read the Today selector only once', () => {
+        // Default selectTodayTaskIds override is [].
+        const task = createTask('task-1', {
+          dueDay: undefined,
+          dueWithTime: undefined,
+        });
+        const emissions: Action[] = [];
+        const selectSpy = spyOn(store, 'select').and.callThrough();
+        const subscription = effects.autoAddTodayTagOnTracking.subscribe((action) =>
+          emissions.push(action),
+        );
+
+        for (let i = 0; i < 10; i++) {
+          dispatchAddTimeSpent(task);
+        }
+
+        expect(emissions.length).toBe(1);
+        expect(emissions[0]).toEqual(
+          jasmine.objectContaining({
+            taskIds: ['task-1'],
+          }),
+        );
+        expect(countTodaySelectCalls(selectSpy)).toBe(1);
+        subscription.unsubscribe();
+      });
+
+      it('should NOT dispatch when the parent is already in Today', () => {
+        store.overrideSelector(selectTodayTaskIds, ['parent-1']);
+        store.refreshState();
+        const task = createTask('task-1', {
+          dueDay: undefined,
+          dueWithTime: undefined,
+          parentId: 'parent-1',
+        });
+        const emissions: Action[] = [];
+        const subscription = effects.autoAddTodayTagOnTracking.subscribe((action) =>
+          emissions.push(action),
+        );
+
+        dispatchAddTimeSpent(task);
+
+        expect(emissions.length).toBe(0);
+        subscription.unsubscribe();
+      });
+
+      it('should NOT dispatch when the task itself is already in Today', () => {
+        store.overrideSelector(selectTodayTaskIds, ['task-1']);
+        store.refreshState();
+        const task = createTask('task-1', {
+          dueDay: undefined,
+          dueWithTime: undefined,
+        });
+        const emissions: Action[] = [];
+        const subscription = effects.autoAddTodayTagOnTracking.subscribe((action) =>
+          emissions.push(action),
+        );
+
+        dispatchAddTimeSpent(task);
+
+        expect(emissions.length).toBe(0);
+        subscription.unsubscribe();
+      });
+
+      it('should NOT dispatch while hydration/remote ops are being applied', () => {
+        (
+          TestBed.inject(HydrationStateService).isApplyingRemoteOps as jasmine.Spy<
+            () => boolean
+          >
+        ).and.returnValue(true);
+        const task = createTask('task-1', {
+          dueDay: undefined,
+          dueWithTime: undefined,
+        });
+        const emissions: Action[] = [];
+        const subscription = effects.autoAddTodayTagOnTracking.subscribe((action) =>
+          emissions.push(action),
+        );
+
+        dispatchAddTimeSpent(task);
+
+        expect(emissions.length).toBe(0);
+        subscription.unsubscribe();
+      });
+    });
   });
 
-  describe('autoAddTodayTagOnMarkAsDone', () => {
-    it('should dispatch planTasksForToday when an unscheduled task is marked done', (done) => {
-      const task = createTask('task-1', {
-        parentId: undefined,
-        dueDay: undefined,
-        dueWithTime: undefined,
-      });
-      taskService.getByIdOnce$.and.returnValue(of(task));
-
-      effects.autoAddTodayTagOnMarkAsDone.subscribe({
-        next: (action) => {
-          expect(action).toEqual(
-            jasmine.objectContaining({
-              taskIds: ['task-1'],
-              today: dateService.todayStr(),
-              startOfNextDayDiffMs: dateService.getStartOfNextDayDiffMs(),
-            }),
-          );
-          done();
-        },
-        error: done.fail,
-      });
-
+  describe('moveTaskToDone$', () => {
+    const dropFromBacklogOnDone = (task: Task): Action[] => {
+      store.overrideSelector(selectTaskEntities, { [task.id]: task });
+      store.refreshState();
+      const emissions: Action[] = [];
+      const subscription = effects.moveTaskToDone$.subscribe((action) =>
+        emissions.push(action),
+      );
       actions$.next(
+        moveProjectTaskToRegularList({
+          taskId: task.id,
+          afterTaskId: null,
+          workContextId: 'project-1',
+          src: 'BACKLOG',
+          target: 'DONE',
+        }),
+      );
+      subscription.unsubscribe();
+      return emissions;
+    };
+
+    it('marks an open backlog task done', () => {
+      expect(dropFromBacklogOnDone(createTask('task-1'))).toEqual([
         TaskSharedActions.updateTask({
           task: { id: 'task-1', changes: { isDone: true } },
         }),
-      );
+      ]);
     });
 
-    it('should NOT dispatch planTasksForToday when marked done task has an existing dueDay', fakeAsync(() => {
-      const task = createTask('task-1', {
-        parentId: undefined,
-        dueDay: '2026-05-16',
-      });
-      taskService.getByIdOnce$.and.returnValue(of(task));
+    // A new `doneOn` stamp would turn a won't-do task into a completed one.
+    it('leaves a done backlog task alone', () => {
+      const wontDo = createTask('task-1', { isDone: true, doneOn: 5, wontDoOn: 5 });
 
-      let emitted = false;
-      const subscription = effects.autoAddTodayTagOnMarkAsDone.subscribe(() => {
-        emitted = true;
-      });
-
-      actions$.next(
-        TaskSharedActions.updateTask({
-          task: { id: 'task-1', changes: { isDone: true } },
-        }),
-      );
-      tick();
-
-      expect(emitted).toBe(false);
-      subscription.unsubscribe();
-    }));
-
-    it('should NOT dispatch planTasksForToday when marked done task has dueWithTime', fakeAsync(() => {
-      const task = createTask('task-1', {
-        parentId: undefined,
-        dueWithTime: Date.now(),
-      });
-      taskService.getByIdOnce$.and.returnValue(of(task));
-
-      let emitted = false;
-      const subscription = effects.autoAddTodayTagOnMarkAsDone.subscribe(() => {
-        emitted = true;
-      });
-
-      actions$.next(
-        TaskSharedActions.updateTask({
-          task: { id: 'task-1', changes: { isDone: true } },
-        }),
-      );
-      tick();
-
-      expect(emitted).toBe(false);
-      subscription.unsubscribe();
-    }));
-
-    it('should NOT dispatch planTasksForToday when task is marked done but already has dueDay set to today', fakeAsync(() => {
-      const today = getDbDateStr();
-      const task = createTask('task-1', {
-        parentId: undefined,
-        dueDay: today, // Already set to today
-      });
-      taskService.getByIdOnce$.and.returnValue(of(task));
-
-      let emitted = false;
-      const subscription = effects.autoAddTodayTagOnMarkAsDone.subscribe(() => {
-        emitted = true;
-      });
-
-      actions$.next(
-        TaskSharedActions.updateTask({
-          task: { id: 'task-1', changes: { isDone: true } },
-        }),
-      );
-      tick();
-
-      expect(emitted).toBe(false);
-      subscription.unsubscribe();
-    }));
-
-    it('should NOT dispatch planTasksForToday when task has a parent', fakeAsync(() => {
-      const task = createTask('task-1', {
-        parentId: 'parent-task', // Has parent
-        dueDay: undefined,
-      });
-      taskService.getByIdOnce$.and.returnValue(of(task));
-
-      let emitted = false;
-      const subscription = effects.autoAddTodayTagOnMarkAsDone.subscribe(() => {
-        emitted = true;
-      });
-
-      actions$.next(
-        TaskSharedActions.updateTask({
-          task: { id: 'task-1', changes: { isDone: true } },
-        }),
-      );
-      tick();
-
-      expect(emitted).toBe(false);
-      subscription.unsubscribe();
-    }));
-
-    it('should NOT dispatch when hydration is in progress', fakeAsync(() => {
-      hydrationStateService.isApplyingRemoteOps.and.returnValue(true);
-
-      const task = createTask('task-1', {
-        parentId: undefined,
-        dueDay: undefined,
-      });
-      taskService.getByIdOnce$.and.returnValue(of(task));
-
-      let emitted = false;
-      const subscription = effects.autoAddTodayTagOnMarkAsDone.subscribe(() => {
-        emitted = true;
-      });
-
-      actions$.next(
-        TaskSharedActions.updateTask({
-          task: { id: 'task-1', changes: { isDone: true } },
-        }),
-      );
-      tick();
-
-      expect(emitted).toBe(false);
-      subscription.unsubscribe();
-    }));
-
-    it('should NOT dispatch when isDone is false', fakeAsync(() => {
-      const task = createTask('task-1', {
-        parentId: undefined,
-        dueDay: undefined,
-      });
-      taskService.getByIdOnce$.and.returnValue(of(task));
-
-      let emitted = false;
-      const subscription = effects.autoAddTodayTagOnMarkAsDone.subscribe(() => {
-        emitted = true;
-      });
-
-      actions$.next(
-        TaskSharedActions.updateTask({
-          task: { id: 'task-1', changes: { isDone: false } },
-        }),
-      );
-      tick();
-
-      expect(emitted).toBe(false);
-      subscription.unsubscribe();
-    }));
+      expect(dropFromBacklogOnDone(wontDo)).toEqual([]);
+    });
   });
 });

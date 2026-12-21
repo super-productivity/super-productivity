@@ -9,6 +9,7 @@ import {
   filter,
   map,
   pairwise,
+  startWith,
   switchMap,
   take,
   tap,
@@ -21,38 +22,68 @@ import { FocusModeStrategyFactory } from '../focus-mode-strategies';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { TaskService } from '../../tasks/task.service';
 import { playSound } from '../../../util/play-sound';
-import { startWhiteNoise, stopWhiteNoise } from '../../../util/white-noise';
-import { IS_ELECTRON } from '../../../app.constants';
+import {
+  setWhiteNoiseVolume,
+  startWhiteNoise,
+  stopWhiteNoise,
+} from '../../../util/white-noise';
+import { startLoopingAlarm, stopLoopingAlarm } from '../../../util/looping-alarm';
+import { FocusModeLocalSettingsService } from '../../config/focus-mode-local-settings.service';
+import { UiHelperService } from '../../ui-helper/ui-helper.service';
+import { IS_ELECTRON, IS_ELECTRON_TOKEN } from '../../../app.constants';
 import { setCurrentTask, unsetCurrentTask } from '../../tasks/store/task.actions';
-import { selectLastCurrentTask, selectTaskById } from '../../tasks/store/task.selectors';
+import {
+  selectLastCurrentTask,
+  selectTaskById,
+  selectTaskEntities,
+} from '../../tasks/store/task.selectors';
 import { openIdleDialog } from '../../idle/store/idle.actions';
 import { LS } from '../../../core/persistence/storage-keys.const';
 import {
   selectFocusModeConfig,
+  selectSoundConfig,
   selectIsFocusModeEnabled,
   selectPomodoroConfig,
 } from '../../config/store/global-config.reducer';
 import { updateGlobalConfigSection } from '../../config/store/global-config.actions';
-import { FocusModeMode, FocusScreen, getBreakCycle } from '../focus-mode.model';
+import {
+  FocusModeMode,
+  FocusScreen,
+  getBreakCycle,
+  getFocusModeSoundVolume,
+} from '../focus-mode.model';
 import { MetricService } from '../../metric/metric.service';
 import { FocusModeStorageService } from '../focus-mode-storage.service';
 import { TakeABreakService } from '../../take-a-break/take-a-break.service';
+import { NotifyService } from '../../../core/notify/notify.service';
+import { msToString } from '../../../ui/duration/ms-to-string.pipe';
+import { T } from '../../../t.const';
+import { IS_ANDROID_WEB_VIEW_TOKEN } from '../../../util/is-android-web-view';
+import { CapacitorPlatformService } from '../../../core/platform/capacitor-platform.service';
+import { BannerService } from '../../../core/banner/banner.service';
+import { BannerId } from '../../../core/banner/banner.model';
 
 const SESSION_DONE_SOUND = 'positive.mp3';
 const TICK_SOUND = 'tick.mp3';
-/** Focus-mode ambient sounds play at 40% of the user's main volume to avoid being intrusive. */
-const FOCUS_SOUND_VOLUME_FACTOR = 0.4;
 
 @Injectable()
 export class FocusModeEffects {
   private actions$ = inject(LOCAL_ACTIONS);
   private store = inject(Store);
+  private _isElectron = inject(IS_ELECTRON_TOKEN);
   private strategyFactory = inject(FocusModeStrategyFactory);
   private globalConfigService = inject(GlobalConfigService);
   private taskService = inject(TaskService);
   private metricService = inject(MetricService);
   private storageService = inject(FocusModeStorageService);
   private takeABreakService = inject(TakeABreakService);
+  private notifyService = inject(NotifyService);
+  private bannerService = inject(BannerService);
+  private isAndroidWebView = inject(IS_ANDROID_WEB_VIEW_TOKEN);
+  private isIosNative = inject(CapacitorPlatformService).isIOS();
+  private focusModeLocalSettingsService = inject(FocusModeLocalSettingsService);
+  private _uiHelperService = inject(UiHelperService);
+  private _breakEndAlarm: Promise<number> | null = null;
 
   // Sync: When tracking starts → resume/skip-break or auto-spawn a new session.
   //
@@ -62,8 +93,8 @@ export class FocusModeEffects {
   // Auto-spawn (opt-in via `autoStartFocusOnPlay`): if no session is active and
   // the user has opted in, start a new session quietly. The overlay is NOT
   // dispatched — surface comes from the existing banner / future indicator.
-  // Inside the overlay we still respect `isSkipPreparation` so #7384's
-  // rocket-prep flow keeps working for users who entered via F-key.
+  // Inside the overlay we still respect `isShowPreparation` so #7384's
+  // rocket-prep flow keeps working for users who opted into the prep screen.
   syncTrackingStartToSession$ = createEffect(() =>
     this.taskService.currentTaskId$.pipe(
       skipWhileApplyingRemoteOps(),
@@ -116,10 +147,11 @@ export class FocusModeEffects {
             if (!cfg?.autoStartFocusOnPlay) {
               return EMPTY;
             }
-            // Bug #7384: respect isSkipPreparation only inside the overlay
-            // (preparation screen is overlay-bound). For the quiet auto-spawn
-            // path there's no overlay → no rocket → bypass the prep gate.
-            if (isOverlayShown && !cfg?.isSkipPreparation) {
+            // Bug #7384: respect isShowPreparation only inside the overlay
+            // (preparation screen is overlay-bound). When the user opted into the
+            // prep screen, let the manual Start click drive it; the quiet
+            // auto-spawn path (no overlay) has no rocket and bypasses the gate.
+            if (isOverlayShown && cfg?.isShowPreparation) {
               return EMPTY;
             }
             const strategy = this.strategyFactory.getStrategy(mode);
@@ -209,14 +241,21 @@ export class FocusModeEffects {
         }
         return this.store.select(selectTaskById, { id: pausedTaskId }).pipe(
           take(1),
-          filter((task) => !!task),
-          map(() => setCurrentTask({ id: pausedTaskId })),
+          switchMap((task) => {
+            if (!task) return EMPTY;
+            if (!task.isDone) return of(setCurrentTask({ id: pausedTaskId }));
+            // Resume already restarted the timer; completed work needs task selection.
+            return timer.purpose === 'work'
+              ? of(actions.selectFocusTask(), actions.showFocusOverlay())
+              : EMPTY;
+          }),
         );
       }),
     ),
   );
 
-  // Sync: When focus session starts → start tracking (if not already tracking)
+  // Sync: When focus session starts → start or switch tracking
+  // An explicitly selected task takes precedence over existing and resumable tasks.
   // Checks that the paused task still exists before starting tracking
   // Bug #5954 fix: Falls back to lastCurrentTask if no pausedTaskId (e.g., after app restart)
   // Bug #5954 fix: Shows focus overlay if no valid (undone) task is available
@@ -228,21 +267,24 @@ export class FocusModeEffects {
         this.taskService.currentTaskId$,
         this.store.select(selectLastCurrentTask),
       ),
-      filter(
-        ([_action, pausedTaskId, currentTaskId, lastCurrentTask]) =>
-          !currentTaskId && (!!pausedTaskId || !!lastCurrentTask),
+      filter(([action, pausedTaskId, currentTaskId, lastCurrentTask]) =>
+        action.taskId
+          ? action.taskId !== currentTaskId
+          : !currentTaskId && (!!pausedTaskId || !!lastCurrentTask),
       ),
-      switchMap(([_action, pausedTaskId, _currentTaskId, lastCurrentTask]) => {
-        // Prefer pausedTaskId, fall back to lastCurrentTask
-        const taskIdToResume = pausedTaskId || lastCurrentTask?.id;
+      switchMap(([action, pausedTaskId, _currentTaskId, lastCurrentTask]) => {
+        // Prefer an explicit selection, then pausedTaskId, then lastCurrentTask.
+        const taskIdToResume = action.taskId || pausedTaskId || lastCurrentTask?.id;
         if (!taskIdToResume) return EMPTY;
 
         return this.store.select(selectTaskById, { id: taskIdToResume }).pipe(
           take(1),
-          map((task) =>
+          switchMap((task) =>
             task && !task.isDone
-              ? setCurrentTask({ id: taskIdToResume })
-              : actions.showFocusOverlay(),
+              ? of(setCurrentTask({ id: taskIdToResume }))
+              : action.taskId
+                ? of(actions.selectFocusTask())
+                : of(actions.selectFocusTask(), actions.showFocusOverlay()),
           ),
         );
       }),
@@ -268,12 +310,14 @@ export class FocusModeEffects {
         ([timer, mode, _isOvertimeEnabled]) =>
           timer.purpose === 'work' &&
           !timer.isRunning &&
-          timer.duration > 0 &&
           timer.elapsed >= timer.duration &&
           mode !== FocusModeMode.Flowtime &&
           !_isOvertimeEnabled,
       ),
-
+      // Raise here, not in notifyOnSessionComplete$: completeFocusSession is
+      // also dispatched by user actions (manual complete, Flowtime end, idle
+      // dialog), where the window is already in front (#11094).
+      tap(() => this._raiseWindowIfEnabled()),
       map(() => actions.completeFocusSession({ isManual: false })),
     ),
   );
@@ -283,19 +327,48 @@ export class FocusModeEffects {
     () =>
       this.store.select(selectors.selectTimer).pipe(
         skipWhileApplyingRemoteOps(),
-        filter(
-          (timer) =>
-            timer.purpose === 'break' &&
-            !timer.isRunning &&
-            timer.duration > 0 &&
-            timer.elapsed >= timer.duration,
-        ),
+        filter((timer) => selectors.selectIsBreakTimeUp.projector(timer)),
         distinctUntilChanged(
           (prev, curr) =>
             prev.elapsed === curr.elapsed && prev.startedAt === curr.startedAt,
         ),
         tap(() => {
-          this._notifyUser();
+          // When the looping break-end alarm is enabled it owns the break-end
+          // sound (breakEndAlarmSound$); skip the one-shot here so they don't
+          // double up. The window flash still fires.
+          this._notifyUser(false, this._isLoopBreakEndAlarmOn());
+          this._raiseWindowIfEnabled();
+        }),
+      ),
+    { dispatch: false },
+  );
+
+  // Loop the break-end sound until the break is dismissed, when the user has
+  // opted in (per-device setting — see FocusModeLocalSettingsService / #8593).
+  // Mirrors whiteNoiseSound$: a single selector-based effect owns the loop
+  // lifecycle, so any leave-break transition (completeBreak / skipBreak /
+  // starting the next session — all of which flip timer.purpose away from
+  // 'break' or set it running again) naturally stops the loop via
+  // distinctUntilChanged. A hard safety ceiling inside startLoopingAlarm()
+  // stops it regardless if the user truly walked away.
+  breakEndAlarmSound$ = createEffect(
+    () =>
+      this.store.select(selectors.selectTimer).pipe(
+        skipWhileApplyingRemoteOps(),
+        map(
+          (timer) =>
+            selectors.selectIsBreakTimeUp.projector(timer) &&
+            this._isLoopBreakEndAlarmOn(),
+        ),
+        distinctUntilChanged(),
+        tap((shouldAlarm) => {
+          if (shouldAlarm) {
+            const soundVolume = this.globalConfigService.sound()?.volume || 0;
+            this._breakEndAlarm = startLoopingAlarm(SESSION_DONE_SOUND, soundVolume);
+          } else {
+            this._breakEndAlarm?.then(stopLoopingAlarm);
+            this._breakEndAlarm = null;
+          }
         }),
       ),
     { dispatch: false },
@@ -338,9 +411,7 @@ export class FocusModeEffects {
           return true;
         }
         // Bug #6510 fix: For automatic completion, only stop tracking if no break will start.
-        // When a break will start (auto or manual), tracking pause is deferred to break-start:
-        // - Auto: autoStartBreakOnSessionComplete$
-        // - Manual: FocusModeService.startAfterSessionComplete()
+        // When a break will start, tracking pause is deferred to break-start (autoStartBreakOnSessionComplete$).
         const strategy = this.strategyFactory.getStrategy(mode);
         const breakWillStart = strategy.shouldStartBreakAfterSession;
         return !breakWillStart;
@@ -369,7 +440,7 @@ export class FocusModeEffects {
         // Only for Pomodoro mode (since only Pomodoro increments cycles)
         if (mode !== FocusModeMode.Pomodoro) return false;
         const strategy = this.strategyFactory.getStrategy(mode);
-        return strategy.shouldStartBreakAfterSession && !config?.isManualBreakStart;
+        return strategy.shouldStartBreakAfterSession;
       }),
       switchMap(([_, mode, cycle, config, currentTaskId]) => {
         const strategy = this.strategyFactory.getStrategy(mode);
@@ -407,22 +478,36 @@ export class FocusModeEffects {
     ),
   );
 
-  // Effect 3b: Offer Flowtime breaks when user explicitly ends their session
-  // Triggers on endFlowtimeSession — NOT pauseFocusSession (which is fired by
-  // sync-stop, idle, and the regular pause button)
-  offerFlowtimeBreakOnSessionEnd$ = createEffect(() =>
+  // Effect 3b: Auto-start the Flowtime break when the user explicitly ends their
+  // session. Triggers on endFlowtimeSession — NOT pauseFocusSession (which is
+  // fired by sync-stop, idle, and the regular pause button).
+  //
+  // Mirrors autoStartBreakOnSessionComplete$ (Pomodoro). The action ORDER matters:
+  // completeFocusSession (isManual:FALSE) → [unsetCurrentTask] → startBreak.
+  //  - isManual:false keeps stopTrackingOnSessionEnd$ out of it (it defers the
+  //    tracking-pause to break-start). If we used isManual:true, that effect would
+  //    enqueue its own unsetCurrentTask AFTER startBreak, and syncTrackingStopToSession$
+  //    would then pause the just-started break.
+  //  - We unset the task HERE, explicitly before startBreak, so the tracking-stop is
+  //    seen while the timer is still idle (syncTrackingStopToSession$ only pauses a
+  //    RUNNING timer), not after the break is running.
+  // completeFocusSession also logs the session (logFocusSession$). When no break is
+  // due we complete with isManual:true (stops tracking) and show the SessionDone screen.
+  autoStartFlowtimeBreakOnSessionEnd$ = createEffect(() =>
     this.actions$.pipe(
       ofType(actions.endFlowtimeSession),
       withLatestFrom(
         this.store.select(selectors.selectMode),
         this.store.select(selectors.selectTimer),
+        this.store.select(selectFocusModeConfig),
+        this.taskService.currentTaskId$,
       ),
       filter(([_action, mode, timer]) => {
         if (mode !== FocusModeMode.Flowtime) return false;
         if (timer.purpose !== 'work') return false;
         return true;
       }),
-      switchMap(([action, mode, timer]) => {
+      switchMap(([action, mode, timer, config, currentTaskId]) => {
         const strategy = this.strategyFactory.getStrategy(mode);
         const breakInfo = strategy.getBreakDuration(timer.elapsed);
 
@@ -430,13 +515,21 @@ export class FocusModeEffects {
           return [actions.completeFocusSession({ isManual: true })];
         }
 
-        return [
-          actions.offerFlowtimeBreak({
+        const pausedTaskId = action.pausedTaskId ?? currentTaskId;
+        const shouldPauseTracking =
+          !!config?.isPauseTrackingDuringBreak && !!pausedTaskId;
+        const actionsArr: Action[] = [actions.completeFocusSession({ isManual: false })];
+        if (shouldPauseTracking) {
+          actionsArr.push(unsetCurrentTask());
+        }
+        actionsArr.push(
+          actions.startBreak({
             duration: breakInfo.duration,
             isLongBreak: breakInfo.isLong,
-            pausedTaskId: action.pausedTaskId,
+            pausedTaskId: shouldPauseTracking ? pausedTaskId : undefined,
           }),
-        ];
+        );
+        return actionsArr;
       }),
     ),
   );
@@ -447,6 +540,67 @@ export class FocusModeEffects {
       this.actions$.pipe(
         ofType(actions.completeFocusSession),
         tap(() => this._notifyUser()),
+      ),
+    { dispatch: false },
+  );
+
+  // Effect 4b: Don't let a Countdown session end silently. Countdown is the only
+  // mode that auto-stops with no follow-up: Pomodoro transitions straight into a
+  // break (its own surfaced screen) and Flowtime only ever stops on an explicit
+  // user action — neither is a silent stop. Manual end (isManual) is excluded.
+  //
+  // The reducer already routes completeFocusSession to the SessionDone screen, so
+  // if the overlay is open the user sees it. We only intervene when the overlay
+  // is hidden (user working elsewhere): rather than seize the whole screen, we
+  // surface a non-modal banner that points back to the SessionDone screen and
+  // self-dismisses once the overlay opens. We also raise an OS notification, but
+  // only when it adds something — skipped while the app is focused (the surfaced
+  // banner/overlay + desktop window flash are alert enough, and it would fire
+  // spuriously on idle-resume) and on Android, where the native foreground
+  // service already posts its own completion notification (see
+  // FocusModeForegroundService.onTimerComplete), so this would duplicate. iOS
+  // is skipped for the same reason: FocusModeIosNotificationEffects schedules
+  // the completion notification up front, and this effect only runs once the
+  // app is open again.
+  surfaceSessionDoneOnCompletion$ = createEffect(
+    () =>
+      this.actions$.pipe(
+        ofType(actions.completeFocusSession),
+        withLatestFrom(
+          this.store.select(selectors.selectMode),
+          this.store.select(selectors.selectLastSessionDuration),
+          this.store.select(selectors.selectIsOverlayShown),
+        ),
+        filter(([action, mode]) => mode === FocusModeMode.Countdown && !action.isManual),
+        tap(([_action, _mode, duration, isOverlayShown]) => {
+          if (!document.hasFocus() && !this.isAndroidWebView && !this.isIosNative) {
+            this.notifyService.notify({
+              title: T.F.FOCUS_MODE.SESSION_COMPLETED,
+              body: T.F.FOCUS_MODE.SESSION_COMPLETED_NOTIFICATION_BODY,
+              translateParams: { duration: msToString(duration, true) },
+            });
+          }
+          if (!isOverlayShown) {
+            this.bannerService.open({
+              id: BannerId.FocusModeSessionDone,
+              ico: 'celebration',
+              msg: T.F.FOCUS_MODE.SESSION_COMPLETED_BANNER,
+              translateParams: { duration: msToString(duration, true) },
+              action: {
+                // Opens the overlay onto the SessionDone screen (where the user
+                // picks start-next vs back-to-planning) — it does not itself
+                // start a session, so the label must not promise that.
+                label: T.F.FOCUS_MODE.SESSION_COMPLETED_BANNER_ACTION,
+                fn: () => this.store.dispatch(actions.showFocusOverlay()),
+              },
+              // Self-dismiss once the overlay opens (via the action above, the
+              // idle-resume flow, or the user opening focus mode manually).
+              hideWhen$: this.store
+                .select(selectors.selectIsOverlayShown)
+                .pipe(filter((isShown) => isShown)),
+            });
+          }
+        }),
       ),
     { dispatch: false },
   );
@@ -482,42 +636,15 @@ export class FocusModeEffects {
                 timer.elapsed >= timer.duration,
             ),
             take(1),
-            tap(() => this._notifyUser()),
+            tap(() => {
+              this._notifyUser();
+              // With overtime the session never auto-completes; this is its end.
+              this._raiseWindowIfEnabled();
+            }),
           ),
         ),
       ),
     { dispatch: false },
-  );
-
-  // Effect 5: Store pausedTaskId when session completes with manual break start
-  // Bug #5954 fix: Ensures task can be resumed when break is skipped/completed
-  // Bug #5974 fix: Store pausedTaskId regardless of isPauseTrackingDuringBreak setting
-  // This allows tracking to resume when user manually stops tracking before starting break
-  storePausedTaskOnManualBreakSession$ = createEffect(() =>
-    this.actions$.pipe(
-      ofType(actions.completeFocusSession),
-      withLatestFrom(
-        this.store.select(selectors.selectMode),
-        this.store.select(selectFocusModeConfig),
-        this.taskService.currentTaskId$,
-      ),
-      filter(([_, mode, config, currentTaskId]) => {
-        const strategy = this.strategyFactory.getStrategy(mode);
-        // Store pausedTaskId when manual break is enabled and there's a current task
-        // Note: We store regardless of isPauseTrackingDuringBreak because:
-        // - If isPauseTrackingDuringBreak=true: pausedTaskId is used to resume after break
-        // - If isPauseTrackingDuringBreak=false: pausedTaskId is used to resume if user
-        //   manually stopped tracking before starting the break (bug #5974)
-        return (
-          strategy.shouldStartBreakAfterSession &&
-          !!config?.isManualBreakStart &&
-          !!currentTaskId
-        );
-      }),
-      map(([_, _mode, _config, currentTaskId]) =>
-        actions.setPausedTaskId({ pausedTaskId: currentTaskId }),
-      ),
-    ),
   );
 
   // Break completion effects - split into separate concerns for better maintainability
@@ -530,8 +657,16 @@ export class FocusModeEffects {
     this.actions$.pipe(
       ofType(actions.completeBreak),
       filter((action) => !!action.pausedTaskId),
-      withLatestFrom(this.taskService.currentTaskId$),
-      filter(([_, currentTaskId]) => !currentTaskId),
+      withLatestFrom(
+        this.taskService.currentTaskId$,
+        this.store.select(selectTaskEntities),
+      ),
+      filter(
+        ([action, currentTaskId, entities]) =>
+          !currentTaskId &&
+          !!entities[action.pausedTaskId!] &&
+          !entities[action.pausedTaskId!]!.isDone,
+      ),
       map(([action]) => setCurrentTask({ id: action.pausedTaskId! })),
     ),
   );
@@ -576,15 +711,19 @@ export class FocusModeEffects {
         this.store.select(selectors.selectMode),
         this.store.select(selectFocusModeConfig),
         this.taskService.currentTaskId$,
+        this.store.select(selectTaskEntities),
       ),
-      switchMap(([action, mode, config, currentTaskId]) => {
+      switchMap(([action, mode, config, currentTaskId, entities]) => {
         const strategy = this.strategyFactory.getStrategy(mode);
         const actionsToDispatch: any[] = [];
 
         // Resume task tracking if we paused it during break
         // Bug #6726 fix: Don't override if user is already tracking a different task
-        if (action.pausedTaskId && !currentTaskId) {
-          actionsToDispatch.push(setCurrentTask({ id: action.pausedTaskId }));
+        const pausedTask = action.pausedTaskId
+          ? entities[action.pausedTaskId]
+          : undefined;
+        if (pausedTask && !pausedTask.isDone && !currentTaskId) {
+          actionsToDispatch.push(setCurrentTask({ id: pausedTask.id }));
         }
 
         // Auto-start next session if configured
@@ -610,9 +749,10 @@ export class FocusModeEffects {
       this.actions$.pipe(
         ofType(actions.startBreak),
         tap(() => {
-          // Signal TakeABreakService to reset its timer
-          // otherNoBreakTIme$ feeds into the break timer's tick stream
-          this.takeABreakService.otherNoBreakTIme$.next(0);
+          // Signal TakeABreakService to reset its timer. Must be resetTimer()
+          // rather than otherNoBreakTIme$.next(0): the latter only zeroes the
+          // counter and skips the reminder teardown, leaving a stale banner up.
+          this.takeABreakService.resetTimer();
         }),
       ),
     { dispatch: false },
@@ -622,17 +762,6 @@ export class FocusModeEffects {
   cancelSession$ = createEffect(() =>
     this.actions$.pipe(
       ofType(actions.cancelFocusSession),
-      map(() => unsetCurrentTask()),
-    ),
-  );
-
-  // Stop tracking when exiting break to planning
-  // Without this, tracking continues running orphaned after the focus session is reset
-  stopTrackingOnExitBreakToPlanning$ = createEffect(() =>
-    this.actions$.pipe(
-      ofType(actions.exitBreakToPlanning),
-      withLatestFrom(this.taskService.currentTaskId$),
-      filter(([_, currentTaskId]) => !!currentTaskId),
       map(() => unsetCurrentTask()),
     ),
   );
@@ -651,9 +780,9 @@ export class FocusModeEffects {
   logFocusSession$ = createEffect(
     () =>
       this.actions$.pipe(
-        // Flowtime sessions are logged when the break is offered, even if the
-        // user declines the break and never starts it.
-        ofType(actions.completeFocusSession, actions.offerFlowtimeBreak),
+        // Every completed session (including Flowtime, which dispatches
+        // completeFocusSession before auto-starting its break) is logged here.
+        ofType(actions.completeFocusSession),
         withLatestFrom(this.store.select(selectors.selectLastSessionDuration)),
         tap(([, duration]) => {
           if (duration > 0) {
@@ -774,40 +903,48 @@ export class FocusModeEffects {
   // Action-based effect to update Windows taskbar progress (fixes #6061)
   // Throttled to prevent excessive IPC calls (timer ticks every 1s)
   // Follows action-based pattern (CLAUDE.md Section 8) instead of selector-based
-  setTaskBarProgress$ =
-    IS_ELECTRON &&
-    createEffect(
-      () =>
-        this.actions$.pipe(
-          ofType(
-            actions.tick,
-            actions.startFocusSession,
-            actions.pauseFocusSession,
-            actions.unPauseFocusSession,
-            actions.startBreak,
-            actions.skipBreak,
-            actions.completeBreak,
-            actions.completeFocusSession,
-            actions.cancelFocusSession,
-          ),
-          // Throttle to prevent excessive IPC calls (timer ticks every 1s)
-          // Use leading + trailing to ensure immediate feedback and final state
-          throttleTime(500, undefined, { leading: true, trailing: true }),
-          withLatestFrom(
-            this.store.select(selectors.selectProgress),
-            this.store.select(selectors.selectIsRunning),
-          ),
-          tap(([_action, progress, isRunning]) => {
-            window.ea.setProgressBar({
-              progress: progress / 100,
-              progressBarMode: isRunning ? 'normal' : 'pause',
-            });
-          }),
+  setTaskBarProgress$ = createEffect(
+    () =>
+      // Gated inside the pipe, not by returning a shared EMPTY: createEffect
+      // tags the returned observable, and a singleton cannot be tagged twice.
+      this.actions$.pipe(
+        filter(() => this._isElectron),
+        ofType(
+          actions.tick,
+          actions.startFocusSession,
+          actions.pauseFocusSession,
+          actions.unPauseFocusSession,
+          actions.startBreak,
+          actions.skipBreak,
+          actions.completeBreak,
+          actions.completeFocusSession,
+          actions.cancelFocusSession,
+          actions.selectFocusTask,
         ),
-      { dispatch: false },
-    );
+        // Throttle to prevent excessive IPC calls (timer ticks every 1s)
+        // Use leading + trailing to ensure immediate feedback and final state
+        throttleTime(500, undefined, { leading: true, trailing: true }),
+        withLatestFrom(this.store.select(selectors.selectOsProgressBar)),
+        map(([_action, osProgressBar]) => osProgressBar),
+        // null = the session owns nothing (open-ended Flowtime, or a timed
+        // session that was paused/cancelled) and task-electron.effects
+        // publishes the task's own progress instead. Clear the bar exactly
+        // once on the owned -> null handoff, else it stays frozen at the last
+        // session value; nothing else clears it since focus mode dispatches
+        // unsetCurrentTask, not the setCurrentTask that setTaskBarNoProgress$
+        // listens for. Consecutive nulls (Flowtime ticks) send nothing so we
+        // don't fight the task writer every 500ms.
+        startWith(null),
+        pairwise(),
+        filter(([prev, curr]) => curr !== null || prev !== null),
+        tap(([_prev, curr]) => {
+          window.ea.setProgressBar(curr ?? { progress: -1, progressBarMode: 'none' });
+        }),
+      ),
+    { dispatch: false },
+  );
 
-  focusWindowOnBreakStart$ =
+  notifyOnBreakStart$ =
     IS_ELECTRON &&
     createEffect(
       () =>
@@ -835,9 +972,12 @@ export class FocusModeEffects {
         ),
         withLatestFrom(this.store.select(selectFocusModeConfig)),
         tap(([, focusModeConfig]) => {
-          const soundVolume = this.globalConfigService.sound()?.volume || 0;
-          if (focusModeConfig?.focusModeSound === 'tick' && soundVolume > 0) {
-            playSound(TICK_SOUND, Math.round(soundVolume * FOCUS_SOUND_VOLUME_FACTOR));
+          const volume = getFocusModeSoundVolume(
+            this.globalConfigService.sound()?.volume,
+            focusModeConfig?.focusModeSoundVolume,
+          );
+          if (focusModeConfig?.focusModeSound === 'tick' && volume > 0) {
+            playSound(TICK_SOUND, volume);
           }
         }),
       ),
@@ -850,42 +990,77 @@ export class FocusModeEffects {
       combineLatest([
         this.store.select(selectors.selectTimer),
         this.store.select(selectFocusModeConfig),
+        this.store.select(selectSoundConfig),
       ]).pipe(
         skipWhileApplyingRemoteOps(),
-        map(([timer, focusModeConfig]) => {
-          const soundVolume = this.globalConfigService.sound()?.volume || 0;
-          return (
+        // 0 = not playing; a changed non-zero value only adjusts the running loop
+        map(([timer, focusModeConfig, soundConfig]) => {
+          const isActive =
             focusModeConfig?.focusModeSound === 'whiteNoise' &&
             timer.isRunning &&
             timer.purpose === 'work' &&
-            timer.elapsed > 0 &&
-            soundVolume > 0
-          );
+            timer.elapsed > 0;
+          return isActive
+            ? getFocusModeSoundVolume(
+                soundConfig?.volume,
+                focusModeConfig?.focusModeSoundVolume,
+              )
+            : 0;
         }),
         distinctUntilChanged(),
-        tap((shouldPlay) => {
-          if (shouldPlay) {
-            const soundVolume = this.globalConfigService.sound()?.volume || 0;
-            startWhiteNoise(Math.round(soundVolume * FOCUS_SOUND_VOLUME_FACTOR));
-          } else {
+        startWith(0),
+        pairwise(),
+        tap(([prevVolume, volume]) => {
+          if (volume === 0) {
             stopWhiteNoise();
+          } else if (prevVolume === 0) {
+            startWhiteNoise(volume);
+          } else {
+            setWhiteNoiseVolume(volume);
           }
         }),
       ),
     { dispatch: false },
   );
 
-  private _notifyUser(isHideBar = false): void {
+  private _isLoopBreakEndAlarmOn(): boolean {
+    return (
+      this.focusModeLocalSettingsService.settings().isLoopBreakEndAlarm &&
+      (this.globalConfigService.sound()?.volume || 0) > 0
+    );
+  }
+
+  /**
+   * Opt-in raise for users who miss the flash (#11094). Called only where the
+   * timer itself ends a session or break, once per end: not on the startBreak
+   * that follows a session end, and not on user-dispatched completions, where
+   * the window is already in front and the delayed blur would kick the user
+   * out of the field they just started typing in. The delay keeps keystrokes
+   * typed in another app out of SP (#5762); isReminder gets past Windows'
+   * focus-stealing prevention (#10410).
+   */
+  private _raiseWindowIfEnabled(): void {
+    if (
+      this._isElectron &&
+      this.focusModeLocalSettingsService.settings().isFocusWindowOnSessionEnd
+    ) {
+      this._uiHelperService.focusAppAfterNotification({ isReminder: true });
+    }
+  }
+
+  private _notifyUser(isHideBar = false, isSkipSound = false): void {
     const soundVolume = this.globalConfigService.sound()?.volume || 0;
 
-    // Play sound if enabled
-    if (soundVolume > 0) {
+    // Play sound if enabled (skipped when the looping break-end alarm owns it)
+    if (!isSkipSound && soundVolume > 0) {
       playSound(SESSION_DONE_SOUND, soundVolume);
     }
 
-    // Focus window if in Electron
-    if (IS_ELECTRON) {
-      window.ea.showOrFocus();
+    // Flash instead of focusing the window so a session or break end doesn't
+    // steal keyboard focus from whatever the user is working in (#10476).
+    // The opt-in raise is _raiseWindowIfEnabled(); the flash stays on as a
+    // fallback where the OS refuses it.
+    if (this._isElectron) {
       window.ea.flashFrame();
       window.ea.setProgressBar({
         progress: 1,

@@ -3,7 +3,7 @@ import { safeIsVisible } from '../utils/element-helpers';
 
 export abstract class BasePage {
   protected page: Page;
-  protected routerWrapper: Locator;
+  readonly routerWrapper: Locator;
   protected backdrop: Locator;
   protected testPrefix: string;
 
@@ -134,9 +134,19 @@ export abstract class BasePage {
     }
   }
 
-  async addTask(taskName: string, skipClose = false): Promise<void> {
+  /**
+   * `expectedVisibleTitle` is the title after short-syntax parsing. Pass `null`
+   * when creation intentionally moves the task out of the current task list.
+   */
+  async addTask(
+    taskName: string,
+    skipClose = false,
+    expectedVisibleTitle: string | null = taskName,
+  ): Promise<void> {
     // Add test prefix to task name for isolation
     const prefixedTaskName = this.applyPrefix(taskName);
+    const prefixedExpectedVisibleTitle =
+      expectedVisibleTitle === null ? null : this.applyPrefix(expectedVisibleTitle);
 
     // Wait for any in-flight navigation to complete before interacting.
     // Angular hash-based routing can block Playwright's fill/click operations.
@@ -145,7 +155,7 @@ export abstract class BasePage {
     // Dismiss any blocking dialogs/overlays before interacting
     await this.ensureOverlaysClosed();
 
-    const inputEl = this.page.locator('add-task-bar.global input');
+    const inputEl = this.page.locator('add-task-bar.global .main-input');
 
     // Check if input is visible - if not, try clicking the add button
     const isInputVisible = await inputEl
@@ -179,14 +189,18 @@ export abstract class BasePage {
     // Check if a dialog appeared (e.g., create tag dialog)
     const dialogExists = await safeIsVisible(this.page.locator('mat-dialog-container'));
 
-    if (!dialogExists) {
+    if (!dialogExists && prefixedExpectedVisibleTitle !== null) {
       // Wait for task to be created - check for the specific task
       const maxWaitTime = 15000; // Increased from 10s to handle slow renders
-      const taskSelector = `task:has-text("${prefixedTaskName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}")`;
+      const expectedTask = this.page
+        .locator('task')
+        .filter({ hasText: prefixedExpectedVisibleTitle });
+      // Short syntax (`30m/1h`, `#tag`) changes the visible title, so also
+      // accept any new task row instead of waiting out the full timeout.
+      const newTaskRow = this.page.locator('task').nth(initialCount);
 
       try {
-        // Primary: wait for the specific task to be visible
-        await this.page.locator(taskSelector).first().waitFor({
+        await expectedTask.or(newTaskRow).first().waitFor({
           state: 'visible',
           timeout: maxWaitTime,
         });
@@ -200,7 +214,8 @@ export abstract class BasePage {
           const currentCount = await this.page.locator('task').count();
           throw new Error(
             `Task creation failed. Expected ${expectedCount} tasks, but got ${currentCount}.\n` +
-              `Task name: "${prefixedTaskName}"\n` +
+              `Task input: "${prefixedTaskName}"\n` +
+              `Expected visible title: "${prefixedExpectedVisibleTitle}"\n` +
               `Existing tasks: ${JSON.stringify(tasks, null, 2)}`,
           );
         }
@@ -212,7 +227,14 @@ export abstract class BasePage {
       // Use force: true to bypass element coverage checks (overlays may cover backdrop)
       const backdropVisible = await safeIsVisible(this.backdrop);
       if (backdropVisible) {
-        await this.backdrop.click({ force: true });
+        // The composer can close by itself between the check and the click
+        // (onboarding closes it after a new user's first task, #12488); a
+        // vanished backdrop means the bar is already closed.
+        await this.backdrop.click({ force: true, timeout: 3000 }).catch(async (e) => {
+          if (await safeIsVisible(this.backdrop)) {
+            throw e;
+          }
+        });
         await this.backdrop.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {
           // Non-fatal: backdrop might auto-hide
         });

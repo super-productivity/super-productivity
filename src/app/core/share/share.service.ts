@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { Directory, Filesystem } from '@capacitor/filesystem';
+import { firstValueFrom } from 'rxjs';
 import { IS_NATIVE_PLATFORM } from '../../util/is-native-platform';
 import { IS_IOS } from '../../util/is-ios';
 import { SnackService } from '../snack/snack.service';
@@ -16,6 +17,7 @@ import * as ShareTextUtil from './share-text.util';
 import * as ShareUrlBuilder from './share-url-builder.util';
 import * as ShareFileUtil from './share-file.util';
 import * as SharePlatformUtil from './share-platform.util';
+import { Log } from '../log';
 
 export type ShareOutcome = 'shared' | 'cancelled' | 'unavailable' | 'failed';
 export type { ShareSupport } from './share-platform.util';
@@ -251,7 +253,7 @@ export class ShareService {
             error: 'Share cancelled',
           };
         }
-        console.warn('Capacitor share failed:', error);
+        Log.warn('Capacitor share failed:', error);
       }
     }
 
@@ -272,7 +274,7 @@ export class ShareService {
         if (error instanceof Error && error.name === 'AbortError') {
           return { success: false, error: 'Share cancelled' };
         }
-        console.warn('Web Share API failed:', error);
+        Log.warn('Web Share API failed:', error);
       }
     }
 
@@ -299,7 +301,7 @@ export class ShareService {
         },
       });
 
-      const result = await dialogRef.afterClosed().toPromise();
+      const result = await firstValueFrom(dialogRef.afterClosed());
 
       if (result) {
         return result;
@@ -523,9 +525,12 @@ export class ShareService {
           ? `file://${resolvedUri}`
           : `file:///${resolvedUri}`;
 
-      console.debug('[ShareService] shareCanvasViaNative', {
+      Log.debug('[ShareService] shareCanvasViaNative', {
+        // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
         resolvedUri,
+        // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
         fileUrl,
+        // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
         relativePath,
       });
 
@@ -534,9 +539,10 @@ export class ShareService {
           path: relativePath,
           directory: Directory.Cache,
         });
-        console.debug('[ShareService] shareCanvasViaNative stat', stat);
+        // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
+        Log.debug('[ShareService] shareCanvasViaNative stat', stat);
       } catch (statError) {
-        console.warn('[ShareService] stat failed for shared image', statError);
+        Log.warn('[ShareService] stat failed for shared image', statError);
       }
 
       const canShare = (await sharePlugin.canShare?.())?.value ?? true;
@@ -569,9 +575,12 @@ export class ShareService {
           error: 'Share cancelled',
         };
       }
-      console.warn('Native image share failed:', error, {
+      Log.warn('Native image share failed:', error, {
+        // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
         fileUrl: fileUrl ?? 'n/a',
+        // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
         resolvedUri: resolvedUri ?? 'n/a',
+        // eslint-disable-next-line local-rules/no-user-content-in-logs -- grandfathered log baseline (2026-09), not yet triaged
         relativePath,
       });
       ShareFileUtil.scheduleCacheCleanup(relativePath);
@@ -632,7 +641,7 @@ export class ShareService {
           error: 'Share cancelled',
         };
       }
-      console.warn('Web Share API failed:', error);
+      Log.warn('Web Share API failed:', error);
     }
 
     return {
@@ -682,7 +691,7 @@ export class ShareService {
           uri,
         };
       } catch (error) {
-        console.warn('Native download failed, falling back to browser download:', error);
+        Log.warn('Native download failed, falling back to browser download:', error);
       }
     }
 
@@ -702,7 +711,7 @@ export class ShareService {
           target: 'download',
         };
       } catch (error) {
-        console.warn('Opening image in new tab failed:', error);
+        Log.warn('Opening image in new tab failed:', error);
       }
     }
 

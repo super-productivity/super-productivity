@@ -11,14 +11,17 @@ import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions'
 import { SnackService } from '../../../core/snack/snack.service';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { LOCAL_ACTIONS } from '../../../util/local-actions.token';
+import { LocalDraftService } from '../../../core/draft/local-draft.service';
 import { GlobalConfigState } from '../../config/global-config.model';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
+import { INBOX_PROJECT } from '../project.const';
 
 describe('ProjectEffects', () => {
   let effects: ProjectEffects;
   let actions$: Subject<any>;
   let store: MockStore;
   let snackServiceSpy: jasmine.SpyObj<SnackService>;
+  let localDraftServiceSpy: jasmine.SpyObj<LocalDraftService>;
   let globalConfigServiceMock: {
     cfg: jasmine.Spy;
     updateSection: jasmine.Spy;
@@ -36,6 +39,7 @@ describe('ProjectEffects', () => {
     actions$ = new Subject<any>();
 
     snackServiceSpy = jasmine.createSpyObj('SnackService', ['open']);
+    localDraftServiceSpy = jasmine.createSpyObj('LocalDraftService', ['clearDraft']);
     globalConfigServiceMock = {
       cfg: jasmine.createSpy('cfg').and.returnValue(createConfigState()),
       updateSection: jasmine.createSpy('updateSection'),
@@ -48,6 +52,7 @@ describe('ProjectEffects', () => {
         provideMockStore(),
         { provide: SnackService, useValue: snackServiceSpy },
         { provide: GlobalConfigService, useValue: globalConfigServiceMock },
+        { provide: LocalDraftService, useValue: localDraftServiceSpy },
         { provide: LOCAL_ACTIONS, useValue: actions$ },
       ],
     });
@@ -60,8 +65,26 @@ describe('ProjectEffects', () => {
     store.resetSelectors();
   });
 
+  describe('clearNoteDraftsOnProjectDelete', () => {
+    it('clears the drafts of the deleted project notes', (done) => {
+      effects.clearNoteDraftsOnProjectDelete.subscribe(() => {
+        expect(localDraftServiceSpy.clearDraft).toHaveBeenCalledWith('NOTE', 'n1');
+        expect(localDraftServiceSpy.clearDraft).toHaveBeenCalledWith('NOTE', 'n2');
+        done();
+      });
+
+      actions$.next(
+        TaskSharedActions.deleteProject({
+          projectId: 'project-1',
+          noteIds: ['n1', 'n2'],
+          allTaskIds: [],
+        }),
+      );
+    });
+  });
+
   describe('deleteProjectRelatedData', () => {
-    it('should clear defaultProjectId when deleted project was the default', (done) => {
+    it('should reset defaultProjectId to the Inbox when deleted project was the default', (done) => {
       // Set up config where project-1 is the default
       globalConfigServiceMock.cfg.and.returnValue({
         ...DEFAULT_GLOBAL_CONFIG,
@@ -73,7 +96,7 @@ describe('ProjectEffects', () => {
 
       effects.deleteProjectRelatedData.subscribe(() => {
         expect(globalConfigServiceMock.updateSection).toHaveBeenCalledWith('tasks', {
-          defaultProjectId: null,
+          defaultProjectId: INBOX_PROJECT.id,
         });
         done();
       });
@@ -184,6 +207,35 @@ describe('ProjectEffects', () => {
         }),
       );
     });
+  });
+
+  describe('snackUpdateBaseSettings$', () => {
+    it('shows the "Project updated" snack for a normal updateProject', fakeAsync(() => {
+      effects.snackUpdateBaseSettings$.subscribe();
+
+      actions$.next(
+        updateProject({
+          project: { id: 'project-1', changes: { title: 'New title' } },
+        }),
+      );
+
+      tick(100);
+      expect(snackServiceSpy.open).toHaveBeenCalled();
+    }));
+
+    it('suppresses the snack when isSkipSnack is set (conflict-review flip)', fakeAsync(() => {
+      effects.snackUpdateBaseSettings$.subscribe();
+
+      actions$.next(
+        updateProject({
+          project: { id: 'project-1', changes: { title: 'Flipped title' } },
+          isSkipSnack: true,
+        }),
+      );
+
+      tick(100);
+      expect(snackServiceSpy.open).not.toHaveBeenCalled();
+    }));
   });
 
   describe('moveAllProjectToTodayListWhenBacklogIsDisabled$', () => {

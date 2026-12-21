@@ -1,8 +1,12 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatMenuTrigger } from '@angular/material/menu';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
-import { TranslateModule, TranslateService, TranslateStore } from '@ngx-translate/core';
+import {
+  TranslateService,
+  TranslateStore,
+  provideTranslateService,
+} from '@ngx-translate/core';
 import { of } from 'rxjs';
 import { AddTaskBarActionsComponent } from './add-task-bar-actions.component';
 import { AddTaskBarStateService } from '../add-task-bar-state.service';
@@ -12,12 +16,15 @@ import { TagService } from '../../../tag/tag.service';
 import { DialogScheduleTaskComponent } from '../../../planner/dialog-schedule-task/dialog-schedule-task.component';
 import { Project } from '../../../project/project.model';
 import { Tag } from '../../../tag/tag.model';
-import { signal } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { getDbDateStr } from '../../../../util/get-db-date-str';
 import { DateTimeFormatService } from 'src/app/core/date-time-format/date-time-format.service';
 import { Store } from '@ngrx/store';
 import { GlobalConfigService } from 'src/app/features/config/global-config.service';
 import { DateTimeLocale, DateTimeLocales } from 'src/app/core/locale.constants';
+import { DateService } from '../../../../core/date/date.service';
+import { TaskReminderOption, TaskReminderOptionId } from '../../task.model';
+import { INBOX_PROJECT } from '../../../project/project.const';
 
 const expectedLocaleTime = (timeStr: string, locale: string): string => {
   const [hours, minutes] = timeStr.split(':').map(Number);
@@ -35,6 +42,11 @@ describe('AddTaskBarActionsComponent', () => {
   let mockTagService: jasmine.SpyObj<TagService>;
   let mockMatDialog: jasmine.SpyObj<MatDialog>;
   let mockDialogRef: jasmine.SpyObj<MatDialogRef<DialogScheduleTaskComponent>>;
+  let mockDateService: jasmine.SpyObj<DateService>;
+  let mockProjectsSignal: WritableSignal<Project[]>;
+  // Kept separate from mockProjectsSignal so the menu-filtered and unfiltered lists can
+  // differ; the picker has to read the unfiltered one (#8207).
+  let mockVisibleProjectsSignal: WritableSignal<Project[]>;
 
   const mockProject: Project = {
     id: '1',
@@ -47,6 +59,13 @@ describe('AddTaskBarActionsComponent', () => {
     icon: 'folder',
   } as Project;
 
+  const mockHiddenProject: Project = {
+    ...mockProject,
+    id: 'hidden-1',
+    title: 'Hidden Project',
+    isHiddenFromMenu: true,
+  };
+
   const mockTag: Tag = {
     id: '1',
     title: 'urgent',
@@ -54,6 +73,12 @@ describe('AddTaskBarActionsComponent', () => {
       primary: '#ff0000',
     },
   } as Tag;
+
+  const earlierTreeTag: Tag = {
+    ...mockTag,
+    id: '0',
+    title: 'earlier tree tag',
+  };
 
   const mockState = {
     projectId: mockProject.id, // Use mock project id by default
@@ -67,16 +92,24 @@ describe('AddTaskBarActionsComponent', () => {
   };
 
   const mockStore = jasmine.createSpyObj('Store', ['select', 'dispatch']);
+  mockStore.select.and.returnValue(of([]));
   const mockConfigService = (locale: DateTimeLocale): GlobalConfigService => {
     return jasmine.createSpyObj('GlobalConfigService', [], {
       localization: () => ({ timeLocale: locale }),
+      cfg: () => undefined,
     });
   };
+  // Mutable locales backing the mock so a test can simulate the ISO 8601 option
+  // (numeric locale = sv sentinel, spelled-out names = UI language). Reset in
+  // beforeEach.
+  let mockCurrentLocale = 'en-US';
+  let mockTextLocale = 'en-US';
   const mockDateTimeFormatService = jasmine.createSpyObj(
     'DateTimeFormatService',
     ['formatTime'],
     {
-      currentLocale: () => 'en-US',
+      currentLocale: () => mockCurrentLocale,
+      textLocale: () => mockTextLocale,
     },
   );
   mockDateTimeFormatService.formatTime.and.callFake((timestamp: number) =>
@@ -87,6 +120,8 @@ describe('AddTaskBarActionsComponent', () => {
   );
 
   beforeEach(async () => {
+    mockCurrentLocale = 'en-US';
+    mockTextLocale = 'en-US';
     // Create proper signal mocks
     const mockStateSignal = signal(mockState);
     const mockAutoDetectedSignal = signal(false);
@@ -96,10 +131,14 @@ describe('AddTaskBarActionsComponent', () => {
       'updateDate',
       'updateEstimate',
       'updateRemindOption',
+      'updateDeadline',
+      'updateDeadlineRemindOption',
       'clearDate',
+      'clearDeadline',
       'clearTags',
       'clearEstimate',
       'toggleTag',
+      'updateRepeatSetting',
     ]);
 
     // Set up signal properties
@@ -115,6 +154,10 @@ describe('AddTaskBarActionsComponent', () => {
       value: mockInputTxtSignal.asReadonly(),
       writable: false,
     });
+    Object.defineProperty(mockStateService, 'noteTxt', {
+      value: signal(''),
+      writable: false,
+    });
 
     // Store references to update signals in tests
     (mockStateService as any)._mockStateSignal = mockStateSignal;
@@ -123,18 +166,32 @@ describe('AddTaskBarActionsComponent', () => {
 
     mockParserService = jasmine.createSpyObj('AddTaskBarParserService', [
       'removeShortSyntaxFromInput',
+      'applyUserRepeatPick',
+      'applyUserDatePick',
+      'applyUserDeadlinePick',
+      'applyUserEstimatePick',
+      'applyUserPriorityPick',
     ]);
+    // Stand-in for "input held no syntax of that type"; tests that care about
+    // the stripping override this
+    mockParserService.removeShortSyntaxFromInput.and.callFake(
+      (currentInput: string) => currentInput,
+    );
 
+    mockProjectsSignal = signal([mockProject, mockHiddenProject]);
+    mockVisibleProjectsSignal = signal([mockProject]);
     mockProjectService = jasmine.createSpyObj('ProjectService', [], {
-      list$: of([mockProject]),
-      listSortedForUI: signal([mockProject]),
-      listSorted: signal([mockProject]),
+      list$: of([mockProject, mockHiddenProject]),
+      listInTreeOrderForUI: mockVisibleProjectsSignal,
+      listInTreeOrder: mockProjectsSignal,
+      listSorted: mockProjectsSignal,
     });
 
     mockTagService = jasmine.createSpyObj('TagService', [], {
       tags$: of([mockTag]),
       tagsNoMyDayAndNoList$: of([mockTag]),
       tagsNoMyDayAndNoListSorted: signal([mockTag]),
+      tagsNoMyDayAndNoListInTreeOrder: signal([earlierTreeTag, mockTag]),
     });
 
     mockDialogRef = jasmine.createSpyObj('MatDialogRef', ['afterClosed']);
@@ -142,17 +199,23 @@ describe('AddTaskBarActionsComponent', () => {
 
     mockMatDialog = jasmine.createSpyObj('MatDialog', ['open']);
     mockMatDialog.open.and.returnValue(mockDialogRef);
+    mockDateService = jasmine.createSpyObj('DateService', [
+      'todayStr',
+      'getStartOfNextDayDiffMs',
+      'getLogicalTodayDate',
+    ]);
+    mockDateService.todayStr.and.callFake(() => getDbDateStr(new Date()));
+    mockDateService.getStartOfNextDayDiffMs.and.returnValue(0);
+    mockDateService.getLogicalTodayDate.and.callFake(() => new Date());
 
     await TestBed.configureTestingModule({
-      imports: [
-        AddTaskBarActionsComponent,
-        BrowserAnimationsModule,
-        TranslateModule.forRoot(),
-      ],
+      imports: [AddTaskBarActionsComponent, BrowserAnimationsModule],
       providers: [
+        provideTranslateService(),
         { provide: AddTaskBarStateService, useValue: mockStateService },
         { provide: AddTaskBarParserService, useValue: mockParserService },
         { provide: DateTimeFormatService, useValue: mockDateTimeFormatService },
+        { provide: DateService, useValue: mockDateService },
         {
           provide: GlobalConfigService,
           useValue: mockConfigService(DateTimeLocales.en_us),
@@ -177,6 +240,9 @@ describe('AddTaskBarActionsComponent', () => {
           },
         },
       },
+      G: {
+        INBOX_PROJECT_TITLE: 'Posteingang',
+      },
     });
     translateService.use('en');
 
@@ -188,8 +254,15 @@ describe('AddTaskBarActionsComponent', () => {
 
   describe('Component Creation', () => {
     it('should initialize with correct signals', () => {
-      expect(component.allProjects()).toEqual([mockProject]);
-      expect(component.allTags()).toEqual([mockTag]);
+      expect(component.allProjects()).toEqual([mockProject, mockHiddenProject]);
+      expect(component.allTags()).toEqual([earlierTreeTag, mockTag]);
+    });
+
+    it('should offer a project that is hidden from the menu (#8207)', () => {
+      // listInTreeOrderForUI drops isHiddenFromMenu projects, so reading that list here
+      // leaves a hidden project unpickable. This fails if the picker is switched back.
+      expect(component.allProjects()).toContain(mockHiddenProject);
+      expect(mockVisibleProjectsSignal()).not.toContain(mockHiddenProject);
     });
 
     it('should handle input properties', () => {
@@ -208,7 +281,146 @@ describe('AddTaskBarActionsComponent', () => {
     });
   });
 
+  describe('Deadline button', () => {
+    const getDeadlineBtn = (): HTMLElement | null =>
+      fixture.nativeElement.querySelector('[data-test="add-task-bar-deadline-btn"]');
+    const getClearDeadlineBtn = (): HTMLElement | null =>
+      fixture.nativeElement.querySelector(
+        '[data-test="add-task-bar-clear-deadline-btn"]',
+      );
+
+    it('is shown per default', () => {
+      fixture.detectChanges();
+      expect(getDeadlineBtn()).not.toBeNull();
+      expect(getDeadlineBtn()!.classList).not.toContain('has-value');
+      expect(getClearDeadlineBtn()).toBeNull();
+    });
+
+    it('hides the deadline button when isHideDeadlineBtn is set', () => {
+      fixture.componentRef.setInput('isHideDeadlineBtn', true);
+      fixture.detectChanges();
+
+      expect(getDeadlineBtn()).toBeNull();
+    });
+
+    it('shows the deadline and clear button once a deadline is set', () => {
+      (mockStateService as any)._mockStateSignal.set({
+        ...mockState,
+        deadlineDate: '2199-12-12',
+      });
+      fixture.detectChanges();
+
+      expect(getDeadlineBtn()!.classList).toContain('has-value');
+      expect(getDeadlineBtn()!.classList).toContain('deadline-chip');
+      expect(getClearDeadlineBtn()).not.toBeNull();
+    });
+
+    it('keeps a set deadline visible even when the button is hidden', () => {
+      fixture.componentRef.setInput('isHideDeadlineBtn', true);
+      (mockStateService as any)._mockStateSignal.set({
+        ...mockState,
+        deadlineDate: '2199-12-12',
+      });
+      fixture.detectChanges();
+
+      expect(getDeadlineBtn()).not.toBeNull();
+      expect(getClearDeadlineBtn()).not.toBeNull();
+    });
+  });
+
+  describe('Priority button', () => {
+    const getPriorityBtn = (): HTMLElement =>
+      fixture.nativeElement.querySelector('[data-test="add-task-bar-priority-btn"]');
+    const getClearPriorityBtn = (): HTMLElement | null =>
+      fixture.nativeElement.querySelector(
+        '[data-test="add-task-bar-clear-priority-btn"]',
+      );
+
+    it('shows an empty priority button without a clear button per default', () => {
+      expect(getPriorityBtn().classList).not.toContain('has-value');
+      expect(getPriorityBtn().querySelector('task-priority-indicator')).toBeNull();
+      expect(getClearPriorityBtn()).toBeNull();
+    });
+
+    it('shows the set priority with its indicator and a clear button', () => {
+      (mockStateService as any)._mockStateSignal.set({ ...mockState, priority: 3 });
+      fixture.detectChanges();
+
+      expect(getPriorityBtn().classList).toContain('has-value');
+      expect(
+        getPriorityBtn()
+          .querySelector('task-priority-indicator')
+          ?.getAttribute('data-priority'),
+      ).toBe('3');
+      expect(getClearPriorityBtn()).not.toBeNull();
+    });
+
+    it('passes a picked level to the parser', () => {
+      component.selectPriority(2);
+
+      expect(mockParserService.applyUserPriorityPick).toHaveBeenCalledWith(2);
+    });
+
+    it('clears the priority through the parser and refocuses the input', () => {
+      (mockStateService as any)._mockStateSignal.set({ ...mockState, priority: 1 });
+      fixture.detectChanges();
+
+      getClearPriorityBtn()!.click();
+
+      expect(mockParserService.applyUserPriorityPick).toHaveBeenCalledWith(null);
+      expect(component.refocus.emit).toHaveBeenCalled();
+    });
+  });
+
   describe('Computed Properties', () => {
+    it('should translate the default inbox project title in the action button', () => {
+      mockProjectsSignal.set([INBOX_PROJECT]);
+      (mockStateService as any)._mockStateSignal.set({
+        ...mockState,
+        projectId: INBOX_PROJECT.id,
+      });
+
+      fixture.detectChanges();
+
+      const projectButton: HTMLElement =
+        fixture.nativeElement.querySelector('.action-btn');
+      expect(projectButton.textContent).toContain('Posteingang');
+      expect(projectButton.textContent).not.toContain('Inbox');
+    });
+
+    it('should translate the default inbox project title in the project menu', fakeAsync(() => {
+      mockProjectsSignal.set([INBOX_PROJECT]);
+      fixture.detectChanges();
+
+      const projectButton: HTMLElement =
+        fixture.nativeElement.querySelector('.action-btn');
+      projectButton.click();
+      fixture.detectChanges();
+      tick();
+
+      const menuPanel = document.querySelector('.cdk-overlay-container');
+      expect(menuPanel?.textContent).toContain('Posteingang');
+      expect(menuPanel?.textContent).not.toContain('Inbox');
+    }));
+
+    it('should preserve a renamed inbox project title in the action button', () => {
+      const renamedInboxProject = {
+        ...INBOX_PROJECT,
+        title: 'Personal Inbox',
+      };
+      mockProjectsSignal.set([renamedInboxProject]);
+      (mockStateService as any)._mockStateSignal.set({
+        ...mockState,
+        projectId: INBOX_PROJECT.id,
+      });
+
+      fixture.detectChanges();
+
+      const projectButton: HTMLElement =
+        fixture.nativeElement.querySelector('.action-btn');
+      expect(projectButton.textContent).toContain('Personal Inbox');
+    });
+
     it('should compute hasNewTags correctly', () => {
       const stateWithNewTags = {
         ...mockState,
@@ -221,7 +433,7 @@ describe('AddTaskBarActionsComponent', () => {
     });
 
     it('should compute dateDisplay for today', () => {
-      const today = getDbDateStr(new Date());
+      const today = mockDateService.todayStr();
       const stateWithToday = {
         ...mockState,
         date: today,
@@ -234,7 +446,7 @@ describe('AddTaskBarActionsComponent', () => {
     });
 
     it('should compute dateDisplay for today with time', () => {
-      const today = getDbDateStr(new Date());
+      const today = mockDateService.todayStr();
       const time = '14:30';
       const stateWithTime = {
         ...mockState,
@@ -250,7 +462,7 @@ describe('AddTaskBarActionsComponent', () => {
     });
 
     it('should compute dateDisplay for tomorrow', () => {
-      const tomorrow = new Date();
+      const tomorrow = new Date(Date.now() - mockDateService.getStartOfNextDayDiffMs());
       tomorrow.setDate(tomorrow.getDate() + 1);
       const tomorrowStr = getDbDateStr(tomorrow);
       const stateWithTomorrow = {
@@ -259,6 +471,36 @@ describe('AddTaskBarActionsComponent', () => {
         time: null,
       };
       (mockStateService as any)._mockStateSignal.set(stateWithTomorrow);
+
+      fixture.detectChanges();
+      expect(component.dateDisplay()).toBe('Tomorrow');
+    });
+
+    it('should compute dateDisplay for logical today before start of next day', () => {
+      // logical today = 2024-05-19; state.date 2024-05-19 matches → "Today"
+      mockDateService.getLogicalTodayDate.and.returnValue(new Date(2024, 4, 19));
+
+      const stateWithLogicalToday = {
+        ...mockState,
+        date: '2024-05-19',
+        time: null,
+      };
+      (mockStateService as any)._mockStateSignal.set(stateWithLogicalToday);
+
+      fixture.detectChanges();
+      expect(component.dateDisplay()).toBe('Today');
+    });
+
+    it('should compute dateDisplay for logical tomorrow before start of next day', () => {
+      // logical today = 2024-05-19; state.date 2024-05-20 is logical tomorrow
+      mockDateService.getLogicalTodayDate.and.returnValue(new Date(2024, 4, 19));
+
+      const stateWithLogicalTomorrow = {
+        ...mockState,
+        date: '2024-05-20',
+        time: null,
+      };
+      (mockStateService as any)._mockStateSignal.set(stateWithLogicalTomorrow);
 
       fixture.detectChanges();
       expect(component.dateDisplay()).toBe('Tomorrow');
@@ -279,6 +521,25 @@ describe('AddTaskBarActionsComponent', () => {
       const result = component.dateDisplay();
       // Check that result contains the day
       expect(result).toContain(futureDate.getDate().toString());
+    });
+
+    it('should render dateDisplay month name in the UI language under the ISO option (#8987)', () => {
+      // ISO 8601 option: numeric locale is the sv sentinel, spelled-out month
+      // name must follow the UI language ('en').
+      mockCurrentLocale = 'sv';
+      mockTextLocale = 'en';
+      mockDateService.getLogicalTodayDate.and.returnValue(new Date(2020, 0, 1));
+      (mockStateService as any)._mockStateSignal.set({
+        ...mockState,
+        date: '2026-07-15',
+        time: null,
+      });
+
+      fixture.detectChanges();
+      const result = component.dateDisplay();
+      // English 'Jul 15', not Swedish '15 juli'.
+      expect(result).toContain('Jul');
+      expect(result).not.toContain('juli');
     });
 
     it('should compute estimateDisplay correctly', () => {
@@ -319,6 +580,44 @@ describe('AddTaskBarActionsComponent', () => {
       expect(result).toContain(expectedLocaleTime('10:00', 'en-US'));
     });
 
+    // Repro for #7802 — a malformed time string in state crashed change
+    // detection via the "Invalid clock string" guard in _formatTimeForDisplay.
+    it('does NOT throw and shows the normalized time for a "13:30:00" state.time', () => {
+      const today = mockDateService.todayStr();
+      (mockStateService as any)._mockStateSignal.set({
+        ...mockState,
+        date: today,
+        time: '13:30:00',
+      });
+
+      expect(() => component.dateDisplay()).not.toThrow();
+      expect(component.dateDisplay()).toBe(expectedLocaleTime('13:30', 'en-US'));
+    });
+
+    it('does NOT throw for genuinely invalid state.time', () => {
+      const futureDate = new Date();
+      futureDate.setDate(futureDate.getDate() + 4);
+      (mockStateService as any)._mockStateSignal.set({
+        ...mockState,
+        date: getDbDateStr(futureDate),
+        time: 'abc',
+      });
+
+      expect(() => component.dateDisplay()).not.toThrow();
+    });
+
+    it('does NOT throw and shows the normalized time for a "13:30:00" deadlineTime', () => {
+      const today = mockDateService.todayStr();
+      (mockStateService as any)._mockStateSignal.set({
+        ...mockState,
+        deadlineDate: today,
+        deadlineTime: '13:30:00',
+      });
+
+      expect(() => component.deadlineDateDisplay()).not.toThrow();
+      expect(component.deadlineDateDisplay()).toBe(expectedLocaleTime('13:30', 'en-US'));
+    });
+
     it('should handle auto-detected state correctly', () => {
       (mockStateService as any)._mockAutoDetectedSignal.set(true);
       const stateWithProject = {
@@ -335,18 +634,17 @@ describe('AddTaskBarActionsComponent', () => {
       // Test with a German locale
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
-        imports: [
-          AddTaskBarActionsComponent,
-          BrowserAnimationsModule,
-          TranslateModule.forRoot(),
-        ],
+        imports: [AddTaskBarActionsComponent, BrowserAnimationsModule],
         providers: [
+          provideTranslateService(),
           {
             provide: DateTimeFormatService,
             useValue: jasmine.createSpyObj('DateTimeFormatService', ['-'], {
               currentLocale: () => 'de-de',
+              textLocale: () => 'de-de',
             }),
           },
+          { provide: DateService, useValue: mockDateService },
           {
             provide: GlobalConfigService,
             useValue: mockConfigService(DateTimeLocales.de_de),
@@ -414,6 +712,83 @@ describe('AddTaskBarActionsComponent', () => {
     });
   });
 
+  describe('Repeat Setting', () => {
+    beforeEach(() => {
+      TestBed.inject(TranslateService).setTranslation(
+        'en',
+        {
+          F: {
+            TASK_REPEAT: {
+              F: {
+                Q_CUSTOM: 'Custom recurring config',
+                Q_DAILY: 'Every day',
+                Q_EVERY_X_DAYS: 'Every {{count}} days',
+                Q_EVERY_X_WEEKS: 'Every {{count}} weeks on {{weekdayStr}}',
+              },
+            },
+          },
+        },
+        true,
+      );
+    });
+
+    it('should label an interval recurrence with its count', () => {
+      (mockStateService as any)._mockStateSignal.set({
+        ...mockState,
+        repeat: { type: 'INTERVAL', repeatCycle: 'DAILY', repeatEvery: 3 },
+      });
+
+      expect(component.repeatDisplay()).toBe('Every 3 days');
+    });
+
+    it('should name the recurring weekday of a weekly interval', () => {
+      // 2024-05-24 is a Friday — the first occurrence, so also the weekday the
+      // config will recur on
+      (mockStateService as any)._mockStateSignal.set({
+        ...mockState,
+        date: '2024-05-24',
+        repeat: { type: 'INTERVAL', repeatCycle: 'WEEKLY', repeatEvery: 2 },
+      });
+
+      expect(component.repeatDisplay()).toBe('Every 2 weeks on Friday');
+    });
+
+    it('should label a preset recurrence from the quick setting options', () => {
+      (mockStateService as any)._mockStateSignal.set({
+        ...mockState,
+        repeat: { type: 'PRESET', quickSetting: 'DAILY' },
+      });
+
+      expect(component.repeatDisplay()).toBe('Every day');
+    });
+
+    it('should label the custom-config menu entry', () => {
+      (mockStateService as any)._mockStateSignal.set({
+        ...mockState,
+        repeat: { type: 'DIALOG' },
+      });
+
+      expect(component.repeatDisplay()).toBe('Custom recurring config');
+    });
+
+    it('should map a menu preset to a preset repeat', () => {
+      component.selectRepeatQuickSetting('DAILY');
+
+      expect(mockParserService.applyUserRepeatPick).toHaveBeenCalledWith({
+        type: 'PRESET',
+        quickSetting: 'DAILY',
+      });
+    });
+
+    it('should map the custom menu entry to the dialog repeat', () => {
+      component.selectRepeatQuickSetting('CUSTOM');
+
+      expect(mockParserService.applyUserRepeatPick).toHaveBeenCalledWith({
+        type: 'DIALOG',
+      });
+    });
+  });
+
   describe('Schedule Dialog', () => {
     it('should open schedule dialog with correct data', () => {
       const testDateStr = '2024-01-15';
@@ -436,6 +811,29 @@ describe('AddTaskBarActionsComponent', () => {
       });
     });
 
+    // #11816: a repeat config holds at most 1h, so longer leads are not offered
+    it('should offer reminders up to 1 hour once a repeat is set', () => {
+      (mockStateService as any)._mockStateSignal.set({
+        ...mockState,
+        repeat: { type: 'DIALOG' },
+      });
+
+      component.openScheduleDialog();
+
+      const data = mockMatDialog.open.calls.mostRecent().args[1]!.data as {
+        reminderOptions: TaskReminderOption[];
+      };
+      expect(data.reminderOptions.map((o) => o.value)).toEqual([
+        TaskReminderOptionId.DoNotRemind,
+        TaskReminderOptionId.AtStart,
+        TaskReminderOptionId.m5,
+        TaskReminderOptionId.m10,
+        TaskReminderOptionId.m15,
+        TaskReminderOptionId.m30,
+        TaskReminderOptionId.h1,
+      ]);
+    });
+
     it('should open schedule dialog without targetDay when no date', () => {
       component.openScheduleDialog();
 
@@ -456,9 +854,29 @@ describe('AddTaskBarActionsComponent', () => {
 
       component.openScheduleDialog();
 
-      expect(mockStateService.updateDate).toHaveBeenCalledWith(
+      expect(mockParserService.applyUserDatePick).toHaveBeenCalledWith(
         getDbDateStr(resultDate),
         resultTime,
+        null,
+      );
+    });
+
+    it('should pass a picked reminder option along', () => {
+      const resultDate = new Date('2024-01-15');
+      mockDialogRef.afterClosed.and.returnValue(
+        of({
+          date: resultDate,
+          time: '14:30',
+          remindOption: TaskReminderOptionId.AtStart,
+        }),
+      );
+
+      component.openScheduleDialog();
+
+      expect(mockParserService.applyUserDatePick).toHaveBeenCalledWith(
+        getDbDateStr(resultDate),
+        '14:30',
+        TaskReminderOptionId.AtStart,
       );
     });
 
@@ -474,7 +892,7 @@ describe('AddTaskBarActionsComponent', () => {
 
       component.openScheduleDialog();
 
-      expect(mockStateService.updateDate).not.toHaveBeenCalled();
+      expect(mockParserService.applyUserDatePick).not.toHaveBeenCalled();
       expect(component.refocus.emit).toHaveBeenCalled();
     });
 
@@ -490,7 +908,7 @@ describe('AddTaskBarActionsComponent', () => {
 
       component.openScheduleDialog();
 
-      expect(mockStateService.updateDate).not.toHaveBeenCalled();
+      expect(mockParserService.applyUserDatePick).not.toHaveBeenCalled();
       expect(component.refocus.emit).toHaveBeenCalled();
     });
 
@@ -666,11 +1084,12 @@ describe('AddTaskBarActionsComponent', () => {
   describe('Estimate Operations', () => {
     it('should handle estimate input with valid value', () => {
       spyOn(component.estimateChanged, 'emit');
+      (mockStateService as any)._mockInputTxtSignal.set('Task');
       const testValue = '30m'; // This should result in 1800000ms (30 minutes)
 
       component.onEstimateInput(testValue);
 
-      expect(mockStateService.updateEstimate).toHaveBeenCalledWith(1800000);
+      expect(mockParserService.applyUserEstimatePick).toHaveBeenCalledWith(1800000);
       expect(component.estimateChanged.emit).toHaveBeenCalledWith(testValue);
     });
 
@@ -679,7 +1098,7 @@ describe('AddTaskBarActionsComponent', () => {
 
       component.onEstimateInput('invalid');
 
-      expect(mockStateService.updateEstimate).not.toHaveBeenCalled();
+      expect(mockParserService.applyUserEstimatePick).not.toHaveBeenCalled();
       expect(component.estimateChanged.emit).not.toHaveBeenCalled();
     });
 
@@ -702,15 +1121,15 @@ describe('AddTaskBarActionsComponent', () => {
 
       // Test hours
       component.onEstimateInput('2h');
-      expect(mockStateService.updateEstimate).toHaveBeenCalledWith(7200000); // 2 hours in ms
+      expect(mockParserService.applyUserEstimatePick).toHaveBeenCalledWith(7200000); // 2 hours in ms
       expect(emitSpy).toHaveBeenCalledWith('2h');
 
-      mockStateService.updateEstimate.calls.reset();
+      mockParserService.applyUserEstimatePick.calls.reset();
       emitSpy.calls.reset();
 
       // Test decimal hours
       component.onEstimateInput('1.5h');
-      expect(mockStateService.updateEstimate).toHaveBeenCalledWith(5400000); // 1.5 hours in ms
+      expect(mockParserService.applyUserEstimatePick).toHaveBeenCalledWith(5400000); // 1.5 hours in ms
       expect(emitSpy).toHaveBeenCalledWith('1.5h');
     });
 
@@ -719,12 +1138,12 @@ describe('AddTaskBarActionsComponent', () => {
 
       // Test empty string (should return 0 from stringToMs)
       component.onEstimateInput('');
-      expect(mockStateService.updateEstimate).not.toHaveBeenCalled();
+      expect(mockParserService.applyUserEstimatePick).not.toHaveBeenCalled();
       expect(component.estimateChanged.emit).not.toHaveBeenCalled();
 
       // Test zero value
       component.onEstimateInput('0m');
-      expect(mockStateService.updateEstimate).not.toHaveBeenCalled();
+      expect(mockParserService.applyUserEstimatePick).not.toHaveBeenCalled();
       expect(component.estimateChanged.emit).not.toHaveBeenCalled();
     });
   });
@@ -811,7 +1230,7 @@ describe('AddTaskBarActionsComponent', () => {
   describe('Integration', () => {
     it('should filter archived projects from allProjects signal', () => {
       const archivedProject = { ...mockProject, id: '2', isArchived: true };
-      mockProjectService.list$ = of([mockProject, archivedProject]);
+      mockProjectsSignal.set([mockProject]);
 
       // Recreate component to pick up new observable
       fixture = TestBed.createComponent(AddTaskBarActionsComponent);
@@ -824,7 +1243,7 @@ describe('AddTaskBarActionsComponent', () => {
 
     it('should filter hidden projects from allProjects signal', () => {
       const hiddenProject = { ...mockProject, id: '2', isHiddenFromMenu: true };
-      mockProjectService.list$ = of([mockProject, hiddenProject]);
+      mockProjectsSignal.set([mockProject]);
 
       // Recreate component to pick up new observable
       fixture = TestBed.createComponent(AddTaskBarActionsComponent);
@@ -944,6 +1363,28 @@ describe('AddTaskBarActionsComponent', () => {
   });
 
   describe('Schedule Dialog Timezone Handling', () => {
+    it('should pass the existing deadline reminder option when opening deadline dialog', () => {
+      const stateWithDeadline = {
+        ...mockState,
+        deadlineDate: '2025-07-20',
+        deadlineTime: '09:15',
+        deadlineRemindOption: TaskReminderOptionId.m30,
+      };
+      (mockStateService as any)._mockStateSignal.set(stateWithDeadline);
+      fixture.detectChanges();
+
+      component.openDeadlineDialog();
+
+      expect(mockMatDialog.open).toHaveBeenCalledWith(jasmine.any(Function), {
+        data: {
+          targetDeadlineDay: '2025-07-20',
+          targetDeadlineTime: '09:15',
+          targetDeadlineRemindOption: TaskReminderOptionId.m30,
+          isSelectDeadlineOnly: true,
+        },
+      });
+    });
+
     it('should handle dialog results with dates from different timezones', () => {
       // Simulate a dialog result with a Date object that might come from a date picker
       const selectedDate = new Date(2025, 2, 15, 10, 30, 0); // March 15, 2025 at 10:30 AM
@@ -956,9 +1397,10 @@ describe('AddTaskBarActionsComponent', () => {
       component.openScheduleDialog();
 
       // Should convert the Date to string format for consistency
-      expect(mockStateService.updateDate).toHaveBeenCalledWith(
+      expect(mockParserService.applyUserDatePick).toHaveBeenCalledWith(
         '2025-03-15', // Date converted to string format
         '15:00', // Time preserved
+        null,
       );
     });
 
@@ -999,7 +1441,11 @@ describe('AddTaskBarActionsComponent', () => {
 
       component.openScheduleDialog();
 
-      expect(mockStateService.updateDate).toHaveBeenCalledWith('2025-01-01', '00:00');
+      expect(mockParserService.applyUserDatePick).toHaveBeenCalledWith(
+        '2025-01-01',
+        '00:00',
+        null,
+      );
     });
   });
 });

@@ -3,54 +3,34 @@
 }
 
 <button
-  #trigger
+  #triggerOrigin="cdkOverlayOrigin"
+  cdkOverlayOrigin
   type="button"
   class="color-trigger"
   [style.background-color]="value()"
   (click)="toggle()"
 ></button>
 
-@if (isOpen()) {
-  <div
-    class="backdrop"
-    (click)="isOpen.set(false)"
-  ></div>
-  <div
-    class="color-panel"
-    [style.position]="'fixed'"
-    [style.top]="panelTop"
-    [style.left]="panelLeft"
-  >
-    <div class="color-grid">
-      @for (color of presetColors; track color) {
-        <button
-          type="button"
-          class="color-swatch"
-          [style.background-color]="color"
-          [class.selected]="value() === color"
-          (click)="selectColor(color)"
-        >
-          @if (value() === color) {
-            <mat-icon>check</mat-icon>
-          }
-        </button>
-      }
-      <button
-        type="button"
-        class="color-swatch custom-color-btn"
-        [style.background-color]="isPresetColor() ? '' : value()"
-        [class.selected]="!isPresetColor()"
-        (click)="openNativePicker()"
-      >
-        @if (!isPresetColor()) {
-          <mat-icon>check</mat-icon>
-        } @else {
-          <mat-icon>colorize</mat-icon>
-        }
-      </button>
-    </div>
+<ng-template
+  cdkConnectedOverlay
+  [cdkConnectedOverlayOrigin]="triggerOrigin"
+  [cdkConnectedOverlayOpen]="isOpen()"
+  [cdkConnectedOverlayPositions]="panelPositions"
+  [cdkConnectedOverlayViewportMargin]="viewportMargin"
+  [cdkConnectedOverlayPush]="true"
+  [cdkConnectedOverlayHasBackdrop]="true"
+  cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
+  (backdropClick)="isOpen.set(false)"
+  (detach)="isOpen.set(false)"
+>
+  <div class="color-panel">
+    <color-swatches
+      [value]="value()"
+      (colorSelect)="selectColor($event)"
+      (customClick)="openNativePicker()"
+    />
   </div>
-}
+</ng-template>
 
 <input
   #nativeInput

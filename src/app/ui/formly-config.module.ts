@@ -4,6 +4,7 @@ import { MarkdownModule } from 'ngx-markdown';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { FORMLY_CONFIG, FormlyModule } from '@ngx-formly/core';
 import { InputDurationFormlyComponent } from './duration/input-duration-formly/input-duration-formly.component';
+import { InputTimeFormlyComponent } from './input-time/input-time-formly/input-time-formly.component';
 import { ValidationModule } from './validation/validation.module';
 import { TranslateService } from '@ngx-translate/core';
 import { FormlyMaterialModule } from '@ngx-formly/material';
@@ -14,18 +15,30 @@ import { FormlyMatToggleModule } from '@ngx-formly/material/toggle';
 import { FormlyLinkWidgetComponent } from './formly-link-widget/formly-link-widget.component';
 
 import { FormlyCollapsibleComponent } from './formly-collapsible/formly-collapsible.component';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { KeyboardInputComponent } from '../features/config/keyboard-input/keyboard-input.component';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { IconInputComponent } from '../features/config/icon-input/icon-input.component';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { SelectProjectComponent } from '../features/config/select-project/select-project.component';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { RepeatSectionTypeComponent } from '../features/config/repeat-section-type/repeat-section-type.component';
 import { FormlySliderComponent } from './formly-slider/formly-slider.component';
 import { FormlyTagSelectionComponent } from './formly-tag-selection/formly-tag-selection.component';
 import { FormlyBtnComponent } from './formly-button/formly-btn.component';
+import { FormlyLocalRestApiSettingsComponent } from './formly-local-rest-api-settings/formly-local-rest-api-settings.component';
+import { FormlyAssistantAccessSettingsComponent } from './formly-assistant-access-settings/formly-assistant-access-settings.component';
+import { FormlyLoginItemSettingComponent } from './formly-login-item-setting/formly-login-item-setting.component';
 import { FormlyImageInputComponent } from './formly-image-input/formly-image-input.component';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { ColorInputComponent } from '../features/config/color-input/color-input.component';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered layer-boundary debt
 import { StartPageSelectComponent } from '../features/config/start-page-select/start-page-select.component';
 import { FormlySlideToggleComponent } from './formly-slide-toggle/formly-slide-toggle.component';
 import { FormlyDatePickerComponent } from './formly-date-picker/formly-date-picker.component';
+import { FormlyIconSelectComponent } from './formly-icon-select/formly-icon-select.component';
+import { FormlyChipCheckboxComponent } from './formly-chip-checkbox/formly-chip-checkbox.component';
+import { FormlyLabelledGroupWrapperComponent } from './formly-labelled-group/formly-labelled-group.wrapper';
 
 /**
  * Root-only module. Import ONLY in main.ts via importProvidersFrom().
@@ -47,6 +60,14 @@ import { FormlyDatePickerComponent } from './formly-date-picker/formly-date-pick
         { name: 'maxLength', message: 'Value is too long' },
       ],
       types: [
+        // Formly's material checkbox defaults `indeterminate` to true and renders
+        // that state whenever the value is null — so any checkbox nobody has
+        // touched yet shows "[-]" instead of unticked. A boolean setting has no
+        // third state; every consumer here reads a missing value as false. Set
+        // once centrally rather than per field, because the fields come from three
+        // different places (static form configs, the sync form, and plugin config
+        // fields mapped at runtime).
+        { name: 'checkbox', defaultOptions: { props: { indeterminate: false } } },
         { name: 'slider', component: FormlySliderComponent },
         { name: 'link', component: FormlyLinkWidgetComponent },
         { name: 'slide-toggle', component: FormlySlideToggleComponent },
@@ -57,11 +78,32 @@ import { FormlyDatePickerComponent } from './formly-date-picker/formly-date-pick
           wrappers: ['form-field'],
         },
         {
+          name: 'time',
+          component: InputTimeFormlyComponent,
+          extends: 'input',
+          wrappers: ['form-field'],
+        },
+        {
           name: 'tpl',
           component: FormlyTranslatedTemplateComponent,
         },
         { name: 'collapsible', component: FormlyCollapsibleComponent, wrappers: [] },
         { name: 'btn', component: FormlyBtnComponent, wrappers: [] },
+        {
+          name: 'local-rest-api-settings',
+          component: FormlyLocalRestApiSettingsComponent,
+          wrappers: [],
+        },
+        {
+          name: 'assistant-access-settings',
+          component: FormlyAssistantAccessSettingsComponent,
+          wrappers: [],
+        },
+        {
+          name: 'login-item-setting',
+          component: FormlyLoginItemSettingComponent,
+          wrappers: [],
+        },
         {
           name: 'keyboard',
           component: KeyboardInputComponent,
@@ -85,6 +127,8 @@ import { FormlyDatePickerComponent } from './formly-date-picker/formly-date-pick
           extends: 'input',
           wrappers: ['form-field'],
         },
+        { name: 'icon-select', component: FormlyIconSelectComponent, extends: 'select' },
+        { name: 'chip-checkbox', component: FormlyChipCheckboxComponent, wrappers: [] },
         {
           name: 'start-page-select',
           component: StartPageSelectComponent,
@@ -112,6 +156,9 @@ import { FormlyDatePickerComponent } from './formly-date-picker/formly-date-pick
           name: 'date',
           component: FormlyDatePickerComponent,
         },
+      ],
+      wrappers: [
+        { name: 'labelled-group', component: FormlyLabelledGroupWrapperComponent },
       ],
       extras: {
         immutable: true,

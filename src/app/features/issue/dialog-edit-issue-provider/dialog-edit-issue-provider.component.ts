@@ -1,11 +1,14 @@
+import { mirrorLegacyProviderFields } from '../mirror-legacy-provider-fields.util';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  DestroyRef,
   inject,
   signal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   MAT_DIALOG_DATA,
   MatDialog,
@@ -22,11 +25,13 @@ import {
   IssueProviderKey,
   IssueProviderTypeMap,
   BuiltInIssueProviderKey,
+  MigratedIssueProviderKey,
 } from '../issue.model';
 import {
   DEFAULT_ISSUE_PROVIDER_CFGS,
   ICAL_TYPE,
   ISSUE_PROVIDER_DEFAULT_COMMON_CFG,
+  MIGRATED_PROVIDER_LEGACY_FIELDS,
   ISSUE_PROVIDER_FORM_CFGS_MAP,
   ISSUE_PROVIDER_HUMANIZED,
 } from '../issue.const';
@@ -35,10 +40,8 @@ import {
   ConfigFormSection,
   LimitedFormlyFieldConfig,
 } from '../../config/global-config.model';
-import { DialogConfirmComponent } from '../../../ui/dialog-confirm/dialog-confirm.component';
 import { IssueProviderActions } from '../store/issue-provider.actions';
 import { NgClass } from '@angular/common';
-import { OpenProjectAdditionalCfgComponent } from '../providers/open-project/open-project-view-components/openproject-cfg/open-project-additional-cfg.component';
 import { nanoid } from 'nanoid';
 import { HelperClasses, IS_ELECTRON, IS_WEB_BROWSER } from '../../../app.constants';
 import { MatInputModule } from '@angular/material/input';
@@ -47,35 +50,47 @@ import { SnackService } from '../../../core/snack/snack.service';
 import { CalendarContextInfoTarget } from '../providers/calendar/calendar.model';
 import { IssueIconPipe } from '../issue-icon/issue-icon.pipe';
 import { JiraAdditionalCfgComponent } from '../providers/jira/jira-view-components/jira-cfg/jira-additional-cfg.component';
+import { JiraCfg } from '../providers/jira/jira.model';
 import { HelpSectionComponent } from '../../../ui/help-section/help-section.component';
+import { HelpToggleBtnComponent } from '../../../ui/help-section/help-toggle-btn.component';
 import { TranslatePipe } from '@ngx-translate/core';
 import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { FormlyFieldConfig, FormlyModule } from '@ngx-formly/core';
 import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { IS_ANDROID_WEB_VIEW } from '../../../util/is-android-web-view';
-import { devError } from '../../../util/dev-error';
 import { IssueLog } from '../../../core/log';
 import { PluginIssueProviderRegistryService } from '../../../plugins/issue-provider/plugin-issue-provider-registry.service';
+import { getSyncDirectionMapping } from '../../../plugins/issue-provider/plugin-sync-direction.util';
 import { PluginBridgeService } from '../../../plugins/plugin-bridge.service';
+import { PluginService } from '../../../plugins/plugin.service';
+import { BUNDLED_PLUGIN_IDS } from '../../../plugins/bundled-plugins.const';
+import { renderDataSharingHtml } from '../../../plugins/util/plugin-data-sharing.util';
+import { TranslateService } from '@ngx-translate/core';
 import { PluginHttpService } from '../../../plugins/issue-provider/plugin-http.service';
 import { OAuthFlowConfig, PluginSyncDirection } from '@super-productivity/plugin-api';
+import { applyPluginOAuthOverrides } from './plugin-oauth-config-overrides.util';
 import { IS_NATIVE_PLATFORM } from '../../../util/is-native-platform';
-import { TrelloAdditionalCfgComponent } from '../providers/trello/trello-view-components/trello_cfg/trello_additional_cfg.component';
+// Trello is now a plugin — board selection is a dynamic `loadOptions` select field
 // ClickUp is now a plugin — no built-in config component needed
-import { NextcloudDeckAdditionalCfgComponent } from '../providers/nextcloud-deck/nextcloud-deck-additional-cfg.component';
-import { TaskService } from '../../tasks/task.service';
-import { firstValueFrom } from 'rxjs';
-import { TaskSharedActions } from '../../../root-store/meta/task-shared.actions';
+import { IssueProviderService } from '../issue-provider.service';
 import { ISSUE_PROVIDER_COMMON_FORM_FIELDS } from '../common-issue-form-stuff.const';
 import { TagService } from '../../tag/tag.service';
 import { ChipListInputComponent } from '../../../ui/chip-list-input/chip-list-input.component';
 import { unique } from '../../../util/unique';
+import { getErrorTxt } from '../../../util/get-error-text';
+import { mergeIssueProviderModelUpdates } from './issue-provider-model-merge.util';
+import { CertTrustService } from '../cert-trust.service';
+import {
+  PLUGIN_OAUTH_TOKEN_KEY_CFG_KEY,
+  shouldScopePluginOAuth,
+} from '../../../plugins/oauth/plugin-oauth-token-key.util';
+
+type OptionsLoadState = 'idle' | 'loading' | 'loaded' | 'empty' | 'failed';
 
 @Component({
   selector: 'dialog-edit-issue-provider',
   imports: [
-    OpenProjectAdditionalCfgComponent,
     FormsModule,
     MatInputModule,
     NgClass,
@@ -84,6 +99,7 @@ import { unique } from '../../../util/unique';
     ReactiveFormsModule,
     MatDialogContent,
     HelpSectionComponent,
+    HelpToggleBtnComponent,
     TranslatePipe,
     MatSlideToggle,
     FormlyModule,
@@ -91,8 +107,6 @@ import { unique } from '../../../util/unique';
     MatButton,
     MatIcon,
     MatDialogTitle,
-    TrelloAdditionalCfgComponent, // added for custom trello board loading support
-    NextcloudDeckAdditionalCfgComponent,
     ChipListInputComponent,
   ],
   templateUrl: './dialog-edit-issue-provider.component.html',
@@ -110,9 +124,10 @@ export class DialogEditIssueProviderComponent {
   }>(MAT_DIALOG_DATA);
 
   isConnectionWorks = signal(false);
+  readonly isShowHelp = signal(false);
   isOAuthConnected = signal(false);
   isOAuthConnecting = signal(false);
-  optionsLoadState = signal<'idle' | 'loading' | 'loaded' | 'failed'>('idle');
+  optionsLoadState = signal<OptionsLoadState>('idle');
   form = new FormGroup({});
   showLoadOptionsButton = false;
 
@@ -125,6 +140,10 @@ export class DialogEditIssueProviderComponent {
     this.d.issueProviderKey) as IssueProviderKey;
   issueProvider?: IssueProvider = this.d.issueProvider;
   isEdit: boolean = !!this.issueProvider && !this.d.isDuplicate;
+  private _pluginService = inject(PluginService);
+  private _translateService = inject(TranslateService);
+  // Shown when the user connects an account: that is the moment they agree to send it data.
+  readonly dataSharingHtml: string = this.isEdit ? '' : this._getDataSharingHtml();
 
   model: Partial<IssueProvider> = this.isEdit
     ? this._migratePluginConfigForEdit({ ...this.issueProvider })
@@ -138,6 +157,9 @@ export class DialogEditIssueProviderComponent {
           ...ISSUE_PROVIDER_DEFAULT_COMMON_CFG,
           ...(this._pluginRegistry.hasProvider(this.issueProviderKey)
             ? {
+                ...MIGRATED_PROVIDER_LEGACY_FIELDS[
+                  this.issueProviderKey as MigratedIssueProviderKey
+                ],
                 pluginId:
                   this._pluginRegistry.getProvider(this.issueProviderKey)?.pluginId ??
                   this.issueProviderKey.replace('plugin:', ''),
@@ -176,9 +198,13 @@ export class DialogEditIssueProviderComponent {
   private _store = inject(Store);
   private _issueService = inject(IssueService);
   private _snackService = inject(SnackService);
-  private _taskService = inject(TaskService);
+  private _destroyRef = inject(DestroyRef);
+  private _issueProviderService = inject(IssueProviderService);
   private _tagService = inject(TagService);
+  private _certTrustService = inject(CertTrustService);
 
+  private _isSubmitSuccessful = false;
+  private _isClosedOrDestroyed = false;
   tagSuggestions = toSignal(this._tagService.tagsNoMyDayAndNoList$, { initialValue: [] });
 
   addTag(id: string): void {
@@ -205,8 +231,26 @@ export class DialogEditIssueProviderComponent {
 
   constructor() {
     this._initOAuthAndOptions().catch((err) => {
-      console.error('[DialogEditIssueProvider] OAuth init failed', err);
+      IssueLog.err(
+        '[DialogEditIssueProvider] OAuth init failed',
+        getSafeErrorLogMeta(err),
+      );
     });
+    const onClose = (): void => {
+      this._isClosedOrDestroyed = true;
+      void this._certTrustService.setPendingConfig(this, null);
+      this._cleanupUnsavedOAuthToken().catch((err) => {
+        IssueLog.err(
+          '[DialogEditIssueProvider] OAuth cleanup failed',
+          getSafeErrorLogMeta(err),
+        );
+      });
+    };
+    this._matDialogRef
+      .beforeClosed()
+      .pipe(takeUntilDestroyed(this._destroyRef))
+      .subscribe(onClose);
+    this._destroyRef.onDestroy(onClose);
   }
 
   submit(isSkipClose = false): void {
@@ -216,17 +260,18 @@ export class DialogEditIssueProviderComponent {
           IssueProviderActions.updateIssueProvider({
             issueProvider: {
               id: this.issueProvider!.id,
-              changes: this.model as IssueProvider,
+              changes: mirrorLegacyProviderFields(this.model) as IssueProvider,
             },
           }),
         );
       } else {
         this._store.dispatch(
           IssueProviderActions.addIssueProvider({
-            issueProvider: this.model as IssueProvider,
+            issueProvider: mirrorLegacyProviderFields(this.model) as IssueProvider,
           }),
         );
       }
+      this._isSubmitSuccessful = true;
       if (!isSkipClose) {
         this._matDialogRef.close(this.model);
       }
@@ -250,38 +295,36 @@ export class DialogEditIssueProviderComponent {
   }
 
   formlyModelChange(model: Partial<IssueProvider>): void {
-    this.updateModel(model);
+    // Assign Formly's emitted model by reference. Formly runs in immutable mode
+    // and emits a clone of the full model, short-circuiting its own rebuild only
+    // when it receives that exact reference back (`_modelChangeValue === model`).
+    // Running it through mergeIssueProviderModelUpdates() would create a new
+    // object, defeat that guard, and — because immutable mode re-clones array
+    // field values on every rebuild — spin an infinite
+    // rebuild→patchValue→modelChange loop that freezes the app whenever a
+    // multiSelect field (e.g. "Calendars to display") holds an array value (#8777).
+    // Partial updates from custom cfg components still go through updateModel().
+    this.model = model;
+    this.isConnectionWorks.set(false);
   }
 
   customCfgCmpSave(cfgUpdates: IssueIntegrationCfg): void {
-    IssueLog.log('customCfgCmpSave()', cfgUpdates);
+    IssueLog.log('Issue provider config component saved updates', {
+      issueProviderKey: this.issueProviderKey,
+      issueProviderId: this.model.id,
+      ...getSafeCfgUpdateLogMeta(cfgUpdates),
+    });
     this.updateModel(cfgUpdates);
   }
 
   updateModel(model: Partial<IssueProvider>): void {
-    // NOTE: this currently throws an error when loading issue point stuff for jira
-    try {
-      Object.keys(model).forEach((key) => {
-        if (key !== 'isEnabled') {
-          this.model![key] = model[key];
-        }
-      });
-    } catch (e) {
-      devError(e);
-      const updates: any = {};
-      Object.keys(model).forEach((key) => {
-        if (key !== 'isEnabled') {
-          updates[key] = model[key as keyof IssueProvider];
-        }
-      });
-      this.model = { ...this.model, ...updates };
-    }
-
+    this.model = mergeIssueProviderModelUpdates(this.model, model);
     this.isConnectionWorks.set(false);
   }
 
   async testConnection(): Promise<void> {
     try {
+      await this._trustModelHosts();
       const isSuccess = await this._issueService.testConnection(
         this.model as IssueProvider,
       );
@@ -292,7 +335,7 @@ export class DialogEditIssueProviderComponent {
           msg: T.F.ISSUE.S.CONNECTION_SUCCESS,
         });
         // Reload dynamic options (e.g. calendar lists) after successful connection
-        await this._loadDynamicOptions();
+        await this._loadAndSetDynamicOptionsState();
       } else {
         this._snackService.open({
           type: 'ERROR',
@@ -301,43 +344,45 @@ export class DialogEditIssueProviderComponent {
       }
     } catch (error) {
       this.isConnectionWorks.set(false);
+      // Two keys, not one with an "Unknown error" placeholder: the else branch
+      // above genuinely has nothing to add, while here there is a real reason to
+      // show (#9635, #9636).
       this._snackService.open({
         type: 'ERROR',
-        msg: T.F.ISSUE.S.CONNECTION_FAILED,
+        msg: T.F.ISSUE.S.CONNECTION_FAILED_WITH_ERROR,
+        translateParams: { errorMsg: this._connectionErrorTxt(error) },
       });
     }
   }
 
-  remove(): void {
-    this._matDialog
-      .open(DialogConfirmComponent, {
-        restoreFocus: true,
-        data: {
-          cancelTxt: T.G.CANCEL,
-          okTxt: T.G.DELETE,
-          message: T.F.ISSUE.DIALOG.DELETE_CONFIRM,
-        },
-      })
-      .afterClosed()
-      .subscribe(async (isConfirm: boolean) => {
-        if (isConfirm) {
-          const providerId = this.issueProvider!.id;
+  /** Self-signed hosts must be testable before the provider is saved or enabled (#11097). */
+  private _trustModelHosts(): Promise<void> {
+    return this._isClosedOrDestroyed
+      ? Promise.resolve()
+      : this._certTrustService.setPendingConfig(this, this.model);
+  }
 
-          // Gather task IDs to unlink - this ensures atomic sync
-          const allTasks = await firstValueFrom(this._taskService.allTasks$);
-          const taskIdsToUnlink = allTasks
-            .filter((task) => task.issueProviderId === providerId)
-            .map((task) => task.id);
+  /**
+   * The status the user asked for in #9635, minus the request URL Angular bakes
+   * into `HttpErrorResponse.message`. iCal and CalDAV URLs regularly carry a
+   * secret token and are masked on export (`privacy-export.ts`), so they have no
+   * business in a toast that ends up in bug-report screenshots — and the URL is
+   * the one thing the user already knows, having just typed it in this dialog.
+   *
+   * Masked via the error's own `url` rather than by matching Angular's wording,
+   * so a reworded message still can't leak it.
+   */
+  private _connectionErrorTxt(error: unknown): string {
+    const txt = getErrorTxt(error);
+    return error instanceof HttpErrorResponse && error.url
+      ? txt.split(error.url).join('…')
+      : txt;
+  }
 
-          this._store.dispatch(
-            TaskSharedActions.deleteIssueProvider({
-              issueProviderId: providerId,
-              taskIdsToUnlink,
-            }),
-          );
-          this._matDialogRef.close();
-        }
-      });
+  async remove(): Promise<void> {
+    if (await this._issueProviderService.confirmAndDelete(this.issueProvider!.id)) {
+      this._matDialogRef.close();
+    }
   }
 
   changeEnabled(isEnabled: boolean): void {
@@ -358,14 +403,18 @@ export class DialogEditIssueProviderComponent {
     if (!pluginId) {
       return;
     }
+    const effectiveOAuthConfig = this._withPluginOAuthOverrides(oauthConfig);
+    const tokenKey = shouldScopePluginOAuth(pluginId)
+      ? this._getOAuthTokenKey()
+      : undefined;
     this.isOAuthConnecting.set(true);
     try {
-      await this._pluginBridge.startOAuthFlow(pluginId, oauthConfig);
+      await this._pluginBridge.startOAuthFlow(pluginId, effectiveOAuthConfig, tokenKey);
     } catch (e) {
       const detail = (e instanceof Error ? e.message : String(e))
         .replace(/\s+/g, ' ')
         .slice(0, 200);
-      IssueLog.err('OAuth connect failed', { message: detail });
+      IssueLog.err('OAuth connect failed', getSafeErrorLogMeta(e));
       this._snackService.open({
         type: 'ERROR',
         msg: detail ? T.F.ISSUE.S.OAUTH_FAILED_WITH_DETAIL : T.F.ISSUE.S.OAUTH_FAILED,
@@ -373,7 +422,13 @@ export class DialogEditIssueProviderComponent {
       });
       return;
     } finally {
-      this.isOAuthConnecting.set(false);
+      if (!this._isClosedOrDestroyed) {
+        this.isOAuthConnecting.set(false);
+      }
+    }
+    if (this._isClosedOrDestroyed) {
+      await this._cleanupUnsavedOAuthToken();
+      return;
     }
     this.isOAuthConnected.set(true);
     this._snackService.open({
@@ -382,7 +437,7 @@ export class DialogEditIssueProviderComponent {
     });
     // _loadDynamicOptions surfaces its own per-field error snacks; failures
     // here must not be reported as OAuth failures (the connection succeeded).
-    await this._loadDynamicOptions();
+    await this._loadAndSetDynamicOptionsState();
   }
 
   async disconnectOAuth(): Promise<void> {
@@ -390,7 +445,10 @@ export class DialogEditIssueProviderComponent {
     if (!pluginId) {
       return;
     }
-    await this._pluginBridge.clearOAuthTokens(pluginId);
+    const tokenKey = shouldScopePluginOAuth(pluginId)
+      ? this._getOAuthTokenKey()
+      : undefined;
+    await this._pluginBridge.clearOAuthToken(pluginId, tokenKey);
     this.isOAuthConnected.set(false);
   }
 
@@ -399,52 +457,63 @@ export class DialogEditIssueProviderComponent {
   protected readonly IS_ELECTRON = IS_ELECTRON;
   protected readonly IS_WEB_EXTENSION_REQUIRED_FOR_JIRA = IS_WEB_BROWSER;
 
+  protected get isJiraDirectFetchEnabled(): boolean {
+    return !!(this.model as Partial<JiraCfg>).allowFetchFallback;
+  }
+
   protected isOAuthUnavailableInWeb(oauthConfig: OAuthFlowConfig): boolean {
     return !IS_ELECTRON && !IS_NATIVE_PLATFORM && !oauthConfig.webClientId;
   }
 
   /**
-   * @returns true if all fields loaded successfully, false if any failed
+   * @returns whether all fields loaded successfully and at least one field has options
    */
-  private async _loadDynamicOptions(): Promise<boolean> {
+  private async _loadDynamicOptions(): Promise<{
+    isSuccess: boolean;
+    hasOptions: boolean;
+  }> {
     const provider = this._pluginRegistry.getProvider(this.issueProviderKey);
     if (!provider) {
-      return false;
+      return { isSuccess: false, hasOptions: false };
     }
     const configFields = this._pluginRegistry.getConfigFields(this.issueProviderKey);
     const dynamicFields = configFields.filter((f) => typeof f.loadOptions === 'function');
     if (!dynamicFields.length) {
-      return true;
+      return { isSuccess: true, hasOptions: true };
     }
 
-    const pluginConfig = (this.model as Record<string, unknown>)['pluginConfig'] ?? {};
+    await this._trustModelHosts();
+    const pluginConfig = this._getPluginConfigForOAuth();
     const http = this._pluginHttp.createHttpHelper(
-      () => provider.definition.getHeaders(pluginConfig as Record<string, unknown>),
+      () => provider.definition.getHeaders(pluginConfig),
       { allowPrivateNetwork: provider.allowPrivateNetwork },
     );
 
     let anyFailed = false;
+    let hasOptions = false;
     for (const field of dynamicFields) {
       try {
         const options = await field.loadOptions!(
           pluginConfig as Record<string, unknown>,
           http,
         );
+        if (options.length > 0) {
+          hasOptions = true;
+        }
         const formlyField = this._findFormlyField(
           this.fields as FormlyFieldConfig[],
           'pluginConfig.' + field.key,
         );
         if (formlyField?.templateOptions) {
           formlyField.templateOptions.options = options;
-        } else if (formlyField?.props) {
-          formlyField.props.options = options;
         }
       } catch (e) {
         anyFailed = true;
-        console.error(
-          `[DialogEditIssueProvider] loadOptions failed for field '${field.key}':`,
-          e,
-        );
+        IssueLog.err('[DialogEditIssueProvider] loadOptions failed', {
+          issueProviderKey: this.issueProviderKey,
+          hasFieldKey: !!field.key,
+          ...getSafeErrorLogMeta(e),
+        });
         this._snackService.open({
           type: 'ERROR',
           msg: T.F.ISSUE.S.LOAD_OPTIONS_FAILED,
@@ -454,8 +523,6 @@ export class DialogEditIssueProviderComponent {
     }
     // Trigger formly refresh — reassign both fields and model so mat-select
     // re-evaluates display labels for already-selected values.
-    // Use detectChanges() instead of markForCheck() because plugin bridge
-    // async calls may resolve outside Zone.js (e.g. Electron IPC).
     this.fields = [...this.fields];
     const currentPluginCfg = (this.model as Record<string, unknown>)['pluginConfig'];
     this.model = currentPluginCfg
@@ -464,8 +531,46 @@ export class DialogEditIssueProviderComponent {
           pluginConfig: { ...(currentPluginCfg as Record<string, unknown>) },
         }
       : { ...this.model };
+    return { isSuccess: !anyFailed, hasOptions };
+  }
+
+  private async _loadAndSetDynamicOptionsState(): Promise<void> {
+    this._setOptionsLoadState('loading');
+    const result = await this._loadDynamicOptions();
+    this._setOptionsLoadState(
+      result.isSuccess ? (result.hasOptions ? 'loaded' : 'empty') : 'failed',
+    );
+  }
+
+  private _setOptionsLoadState(state: OptionsLoadState): void {
+    this.optionsLoadState.set(state);
+    this._refreshDynamicOptionFieldStates(state);
+    // Use detectChanges() instead of markForCheck() because plugin bridge
+    // async calls may resolve outside Zone.js (e.g. Electron IPC).
     this._cdr.detectChanges();
-    return !anyFailed;
+  }
+
+  private _refreshDynamicOptionFieldStates(state: OptionsLoadState): void {
+    const configFields = this._pluginRegistry.getConfigFields(this.issueProviderKey);
+    const dynamicFields = configFields.filter((f) => typeof f.loadOptions === 'function');
+    for (const field of dynamicFields) {
+      const formlyField = this._findFormlyField(
+        this.fields as FormlyFieldConfig[],
+        'pluginConfig.' + field.key,
+      );
+      if (!formlyField) {
+        continue;
+      }
+      const templateOptions = formlyField.templateOptions;
+      if (!templateOptions) {
+        continue;
+      }
+      const options = templateOptions.options ?? [];
+      const hasOptions = Array.isArray(options) && options.length > 0;
+      const isDisabled = state === 'loading' || state === 'empty' || !hasOptions;
+
+      templateOptions.disabled = isDisabled;
+    }
   }
 
   private _findFormlyField(
@@ -515,10 +620,18 @@ export class DialogEditIssueProviderComponent {
       const isPushSupported = !!provider?.definition.updateIssue;
       const currentTwoWaySync =
         (migrated['twoWaySync'] as Record<string, PluginSyncDirection> | undefined) ?? {};
+      const pullOnlyFields = new Set(
+        (provider?.definition.fieldMappings ?? [])
+          .filter((m) => m.isPullOnly)
+          .map((m) => m.taskField as string),
+      );
       const normalizedCurrentTwoWaySync = Object.fromEntries(
         Object.entries(currentTwoWaySync).map(([field, direction]) => [
           field,
-          this._normalizeSyncDirectionForCapabilities(direction, isPushSupported),
+          this._normalizeSyncDirectionForCapabilities(
+            direction,
+            isPushSupported && !pullOnlyFields.has(field),
+          ),
         ]),
       );
       migrated['twoWaySync'] = {
@@ -543,7 +656,7 @@ export class DialogEditIssueProviderComponent {
     for (const m of fieldMappings) {
       twoWaySync[m.taskField] = this._normalizeSyncDirectionForCapabilities(
         m.defaultDirection as PluginSyncDirection,
-        isPushSupported,
+        isPushSupported && !m.isPullOnly,
       );
     }
     return { twoWaySync };
@@ -619,6 +732,7 @@ export class DialogEditIssueProviderComponent {
     pattern?: string;
     options?: { value: string; label: string }[];
     showIf?: string;
+    loadOptions?: unknown;
   }): unknown {
     if (f.type === 'link') {
       return {
@@ -649,7 +763,15 @@ export class DialogEditIssueProviderComponent {
         ...(f.description ? { description: f.description } : {}),
         ...(f.type === 'password' ? { type: 'password' } : {}),
         ...(f.type === 'select' || f.type === 'multiSelect'
-          ? { options: f.options }
+          ? {
+              options: f.options,
+              ...(f.loadOptions
+                ? {
+                    disabled: true,
+                    placeholder: T.F.ISSUE.DIALOG.LOAD_OPTIONS_FIRST,
+                  }
+                : {}),
+            }
           : {}),
         ...(f.type === 'multiSelect' ? { multiple: true } : {}),
         ...(f.pattern ? { pattern: f.pattern } : {}),
@@ -659,13 +781,21 @@ export class DialogEditIssueProviderComponent {
 
   private _buildTwoWaySyncSection(
     pluginKey: IssueProviderKey,
-    fieldMappings: { taskField: string; issueField: string; defaultDirection: string }[],
+    fieldMappings: {
+      taskField: string;
+      issueField: string;
+      defaultDirection: string;
+      isPullOnly?: boolean;
+    }[],
   ): unknown {
     const provider = this._pluginRegistry.getProvider(pluginKey);
     const isPushSupported = !!provider?.definition.updateIssue;
-    const syncDirectionOptions = [
+    const pullDirectionOptions = [
       { value: 'off', label: T.F.ISSUE.TWO_WAY_SYNC.OFF },
       { value: 'pullOnly', label: T.F.ISSUE.TWO_WAY_SYNC.PULL_ONLY },
+    ];
+    const syncDirectionOptions = [
+      ...pullDirectionOptions,
       ...(isPushSupported
         ? [
             { value: 'pushOnly', label: T.F.ISSUE.TWO_WAY_SYNC.PUSH_ONLY },
@@ -681,13 +811,19 @@ export class DialogEditIssueProviderComponent {
       dueWithTime: T.F.ISSUE.TWO_WAY_SYNC.DUE_WITH_TIME,
       timeEstimate: T.F.ISSUE.TWO_WAY_SYNC.TIME_ESTIMATE,
       tagIds: T.F.ISSUE.TWO_WAY_SYNC.TAGS,
+      deadlineDay: T.F.ISSUE.TWO_WAY_SYNC.DEADLINE_DAY,
+      deadlineWithTime: T.F.ISSUE.TWO_WAY_SYNC.DEADLINE_WITH_TIME,
     };
-    const syncFields: any[] = fieldMappings.map((m) => ({
+    // A pull-only date pair shares the first mapping's direction: one select.
+    const directionMappings = fieldMappings.filter(
+      (m) => getSyncDirectionMapping(m, fieldMappings) === m,
+    );
+    const syncFields: any[] = directionMappings.map((m) => ({
       key: ('pluginConfig.twoWaySync.' + m.taskField) as keyof IssueIntegrationCfg,
       type: 'select' as const,
       props: {
         label: TASK_FIELD_LABELS[m.taskField] ?? m.taskField,
-        options: syncDirectionOptions,
+        options: m.isPullOnly ? pullDirectionOptions : syncDirectionOptions,
       },
     }));
     if (provider?.definition.createIssue) {
@@ -721,6 +857,34 @@ export class DialogEditIssueProviderComponent {
     };
   }
 
+  private _getPluginConfigForOAuth(): Record<string, unknown> {
+    const pluginConfig = ((this.model as Record<string, unknown>)['pluginConfig'] ||
+      {}) as Record<string, unknown>;
+    const provider = this._pluginRegistry.getProvider(this.issueProviderKey);
+    const tokenKey =
+      provider && shouldScopePluginOAuth(provider.pluginId)
+        ? this._getOAuthTokenKey()
+        : undefined;
+    return tokenKey
+      ? { ...pluginConfig, [PLUGIN_OAUTH_TOKEN_KEY_CFG_KEY]: tokenKey }
+      : pluginConfig;
+  }
+
+  private _getOAuthTokenKey(): string | undefined {
+    return this.oauthButtons.length ? this.model.id : undefined;
+  }
+
+  private _withPluginOAuthOverrides(oauthConfig: OAuthFlowConfig): OAuthFlowConfig {
+    return applyPluginOAuthOverrides(
+      oauthConfig,
+      ((this.model as Record<string, unknown>)['pluginConfig'] || {}) as Record<
+        string,
+        unknown
+      >,
+      IS_ELECTRON,
+    );
+  }
+
   private _getOAuthButtons(): {
     label: string;
     oauthConfig: OAuthFlowConfig;
@@ -739,12 +903,19 @@ export class DialogEditIssueProviderComponent {
     if (!provider) {
       return;
     }
+    const tokenKey = shouldScopePluginOAuth(provider.pluginId)
+      ? this._getOAuthTokenKey()
+      : undefined;
     const hasTokens = await this._pluginBridge.restoreAndCheckOAuthTokens(
       provider.pluginId,
+      tokenKey,
     );
+    if (this._isClosedOrDestroyed) {
+      return;
+    }
     this.isOAuthConnected.set(hasTokens);
     if (hasTokens) {
-      await this._loadDynamicOptions();
+      await this._loadAndSetDynamicOptionsState();
     } else {
       // For non-OAuth plugins (e.g. CalDAV with Basic Auth), show a "Load Calendars"
       // button and attempt to load dynamic options if credentials are already saved.
@@ -762,9 +933,103 @@ export class DialogEditIssueProviderComponent {
     }
   }
 
+  private async _cleanupUnsavedOAuthToken(): Promise<void> {
+    const provider = this._pluginRegistry.getProvider(this.issueProviderKey);
+    if (
+      this.isEdit ||
+      this._isSubmitSuccessful ||
+      !provider ||
+      !shouldScopePluginOAuth(provider.pluginId)
+    ) {
+      return;
+    }
+    const tokenKey = this._getOAuthTokenKey();
+    if (!tokenKey) {
+      return;
+    }
+    await this._pluginBridge.clearOAuthToken(provider.pluginId, tokenKey);
+    this.isOAuthConnected.set(false);
+  }
+
   async loadDynamicOptions(): Promise<void> {
-    this.optionsLoadState.set('loading');
-    const success = await this._loadDynamicOptions();
-    this.optionsLoadState.set(success ? 'loaded' : 'failed');
+    await this._loadAndSetDynamicOptionsState();
+  }
+
+  private _getDataSharingHtml(): string {
+    const pluginId = this._pluginRegistry.getProvider(this.issueProviderKey)?.pluginId;
+    const manifest =
+      pluginId && this._pluginService.pluginStates().get(pluginId)?.manifest;
+    if (!manifest) {
+      return '';
+    }
+    return renderDataSharingHtml(
+      manifest,
+      { isBundled: BUNDLED_PLUGIN_IDS.has(manifest.id) },
+      (key, params) => this._translateService.instant(key, params),
+    );
   }
 }
+
+const CREDENTIAL_LIKE_CFG_KEY_RE = /token|secret|key|password|auth|credential/i;
+
+const getSafeCfgUpdateLogMeta = (
+  cfgUpdates: IssueIntegrationCfg,
+): {
+  updateCount: number;
+  hasCredentialLikeUpdate: boolean;
+  hasPluginConfigUpdate: boolean;
+  hasDefaultNoteUpdate: boolean;
+  hasDefaultProjectUpdate: boolean;
+  defaultTagUpdateCount: number;
+} => {
+  const cfgUpdateRecord = cfgUpdates as unknown as Record<string, unknown>;
+  const updateKeys = Object.keys(cfgUpdateRecord);
+  const defaultTagIds = cfgUpdateRecord['defaultTagIds'];
+
+  return {
+    updateCount: updateKeys.length,
+    hasCredentialLikeUpdate: hasCredentialLikeCfgKey(cfgUpdateRecord, new WeakSet()),
+    hasPluginConfigUpdate: updateKeys.includes('pluginConfig'),
+    hasDefaultNoteUpdate: updateKeys.includes('defaultNote'),
+    hasDefaultProjectUpdate: updateKeys.includes('defaultProjectId'),
+    defaultTagUpdateCount: Array.isArray(defaultTagIds) ? defaultTagIds.length : 0,
+  };
+};
+
+const hasCredentialLikeCfgKey = (value: unknown, seen: WeakSet<object>): boolean => {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  if (seen.has(value)) {
+    return false;
+  }
+  seen.add(value);
+
+  return Object.entries(value as Record<string, unknown>).some(
+    ([key, nestedValue]) =>
+      CREDENTIAL_LIKE_CFG_KEY_RE.test(key) || hasCredentialLikeCfgKey(nestedValue, seen),
+  );
+};
+
+const getSafeErrorLogMeta = (
+  e: unknown,
+): {
+  errorName: string;
+  errorCode?: string | number;
+} => {
+  const errorName =
+    e instanceof Error
+      ? e.name
+      : typeof e === 'object' && e !== null && 'name' in e && typeof e.name === 'string'
+        ? e.name
+        : 'UnknownError';
+  const errorCode =
+    typeof e === 'object' &&
+    e !== null &&
+    'code' in e &&
+    (typeof e.code === 'string' || typeof e.code === 'number')
+      ? e.code
+      : undefined;
+
+  return errorCode === undefined ? { errorName } : { errorName, errorCode };
+};

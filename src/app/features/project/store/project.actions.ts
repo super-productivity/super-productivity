@@ -31,7 +31,9 @@ export const addProjects = createAction(
 
 export const updateProject = createAction(
   '[Project] Update Project',
-  (projectProps: { project: Update<Project> }) => ({
+  // isSkipSnack: suppress the unconditional "Project updated" snack — used by
+  // flows that surface their own outcome (e.g. the conflict-review flip).
+  (projectProps: { project: Update<Project>; isSkipSnack?: boolean }) => ({
     ...projectProps,
     meta: {
       isPersistent: true,
@@ -99,6 +101,32 @@ export const unarchiveProject = createAction(
   }),
 );
 
+export const completeProject = createAction(
+  '[Project] Complete Project',
+  (projectProps: { id: string; doneOn: number }) => ({
+    ...projectProps,
+    meta: {
+      isPersistent: true,
+      entityType: 'PROJECT',
+      entityId: projectProps.id,
+      opType: OpType.Update, // Completing is an update (also flips isArchived)
+    } satisfies PersistentActionMeta,
+  }),
+);
+
+export const reopenProject = createAction(
+  '[Project] Reopen Project',
+  (projectProps: { id: string }) => ({
+    ...projectProps,
+    meta: {
+      isPersistent: true,
+      entityType: 'PROJECT',
+      entityId: projectProps.id,
+      opType: OpType.Update,
+    } satisfies PersistentActionMeta,
+  }),
+);
+
 export const toggleHideFromMenu = createAction(
   '[Project] Toggle hide from menu',
   (projectProps: { id: string }) => ({
@@ -145,6 +173,10 @@ export const moveProjectTaskUpInBacklogList = createAction(
   (taskProps: {
     taskId: string;
     workContextId: string;
+    /**
+     * Wire-frozen name: carries the NOT-done ids.
+     * See the `doneTaskIds` note in work-context-meta.actions.ts.
+     */
     doneBacklogTaskIds: string[];
   }) => ({
     ...taskProps,
@@ -162,6 +194,10 @@ export const moveProjectTaskDownInBacklogList = createAction(
   (taskProps: {
     taskId: string;
     workContextId: string;
+    /**
+     * Wire-frozen name: carries the NOT-done ids.
+     * See the `doneTaskIds` note in work-context-meta.actions.ts.
+     */
     doneBacklogTaskIds: string[];
   }) => ({
     ...taskProps,
@@ -179,6 +215,10 @@ export const moveProjectTaskToTopInBacklogList = createAction(
   (taskProps: {
     taskId: string;
     workContextId: string;
+    /**
+     * Wire-frozen name: carries the NOT-done ids.
+     * See the `doneTaskIds` note in work-context-meta.actions.ts.
+     */
     doneBacklogTaskIds: string[];
   }) => ({
     ...taskProps,
@@ -196,6 +236,10 @@ export const moveProjectTaskToBottomInBacklogList = createAction(
   (taskProps: {
     taskId: string;
     workContextId: string;
+    /**
+     * Wire-frozen name: carries the NOT-done ids.
+     * See the `doneTaskIds` note in work-context-meta.actions.ts.
+     */
     doneBacklogTaskIds: string[];
   }) => ({
     ...taskProps,

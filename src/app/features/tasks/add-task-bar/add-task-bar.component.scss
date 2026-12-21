@@ -1,5 +1,51 @@
 @use '../../../../styles/_globals.scss' as *;
 
+.draft-images {
+  display: flex;
+  gap: var(--s);
+  padding: var(--s);
+  overflow-x: auto;
+}
+
+.draft-image {
+  position: relative;
+  flex: 0 0 72px;
+}
+
+.draft-image-preview {
+  display: block;
+  width: 72px;
+  height: 48px;
+  border: 0;
+  padding: 0;
+  border-radius: var(--s-half);
+  overflow: hidden;
+  background: var(--card-bg);
+  color: var(--text-color);
+  cursor: pointer;
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  span {
+    font-size: var(--font-size-xs);
+  }
+}
+
+.draft-image-remove {
+  position: absolute;
+  top: calc(-1 * var(--s-half));
+  right: calc(-1 * var(--s-half));
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--card-bg);
+  color: var(--text-color);
+  cursor: pointer;
+}
+
 :host {
   display: block;
   text-align: start;
@@ -31,23 +77,75 @@
   }
 }
 
-:host-context(.isTouchOnly).global {
+// The narrow layout pins the bar near the window top, where macOS draws the
+// `hiddenInset` traffic lights over it (#11118). The wide layout's offset
+// already clears them.
+:host-context(.isMac.isElectron).global {
+  @include mq(xs, max) {
+    top: calc(var(--s) + var(--mac-title-bar-padding));
+  }
+}
+
+// Pin the floating bar to the bottom whenever touch is the primary input.
+// Keys on `.isTouchPrimary`, not `.isTouchOnly`: Android Chrome advertises a
+// fine pointer, so detect-it classifies phones as `hybrid` rather than
+// `touchOnly` and never sets `.isTouchOnly` on mobile web — which stranded the
+// bar at the top there while the native Android app (touch-only) got the
+// bottom layout. `.isTouchPrimary` covers pure-touch and hybrid-touch devices
+// alike (InputIntentService keeps it in sync with the active input) and matches
+// the autocomplete panel rule further down.
+:host-context(.isTouchPrimary).global {
   top: auto;
-  bottom: calc(var(--keyboard-height) + var(--s));
+  // Clear whichever bottom obstruction is taller — the keyboard or the system
+  // navigation bar (#9462) — never their sum: where `--keyboard-height` is set
+  // it measures the obscured slice of the viewport, and the IME spans to the
+  // screen edge with the nav bar drawn over it, so the inset is already inside
+  // that number. In practice each platform reports only one of the two anyway
+  // (the Capacitor build zeroes the bottom inset while the IME is up — see
+  // SystemBars.calcSafeAreaInsets — and mobile web never writes
+  // `--keyboard-height` at all: its tracker is gated on IS_TOUCH_ONLY, which
+  // Android Chrome fails, and its keyboard shrinks the layout viewport instead,
+  // #9277), so max() just picks out whichever term is live on the platform at
+  // hand. `--s2` rather than `--s`, which leaves the buttons flush against the
+  // obstruction and awkward to tap.
+  bottom: calc(max(var(--keyboard-height), var(--safe-area-bottom)) + var(--s2));
   transition: bottom var(--transition-duration-m) ease-out;
 }
 
+// Capacitor's native iOS mode shrinks the WebView around the keyboard. Only
+// apply an additional offset when the keyboard still overlays that viewport;
+// using its full height here would move the fixed bar twice (#8778).
+//
+// `--keyboard-overlay-offset` is bound on this host by the component from
+// IosKeyboardService, not inherited from `:root` (#9779).
+//
+// Deliberately no `--safe-area-bottom` here, unlike the rule above: on iOS the
+// inset comes from capacitor-plugin-safe-area, which reads the window insets and
+// re-reads them on orientation change only — so it keeps reporting the home
+// indicator while the keyboard is up. Folding it in (even via max()) would float
+// the bar an indicator's height above the keyboard in the common case. Clearing
+// the indicator while the bar is open *without* a keyboard therefore needs a
+// rule gated on `body.isKeyboardVisible`, not a wider max().
+:host-context(.isTouchPrimary.isIOS).global {
+  bottom: calc(var(--keyboard-overlay-offset) + var(--s2));
+}
+
 .add-task-container {
+  --mat-button-text-label-text-tracking: var(--letter-spacing-normal);
+
   width: 100%;
   position: relative;
   background-color: var(--bg-lighter);
   color: var(--text-color-most-intense);
 
-  box-shadow: var(--whiteframe-shadow-3dp);
+  // Inline compose bar: a light lift so it still reads as actionable, without
+  // floating at 3dp inside the now-flat lists. The global floating variant keeps
+  // its stronger elevation below.
+  box-shadow: var(--whiteframe-shadow-1dp);
   border-radius: var(--card-border-radius);
 
   &.isGlobalBarVariant {
-    box-shadow: var(--whiteframe-shadow-12dp);
+    box-shadow: var(--whiteframe-shadow-6dp);
   }
 }
 
@@ -56,86 +154,363 @@
   display: flex;
   color: var(--text-color-most-intense);
 
-  .main-input {
+  // Wrapper is the flex child and holds the vertical breathing room as padding
+  // (a single row lands at the familiar ~42px, and every extra wrapped row keeps
+  // the same top/bottom spacing). The textarea itself has no vertical padding
+  // because cdkTextareaAutosize would otherwise clip it — see below.
+  .main-input-wrap {
     flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    // ALL of the input's padding lives here, never on the textarea. Vertical:
+    // cdkTextareaAutosize sizes height to rows*line-height and ignores the
+    // textarea's own padding, so vertical padding there gets clipped. Horizontal
+    // (left gutter + right gap before the + button): the autosize height
+    // measurement strips the textarea's horizontal padding (box-sizing switches
+    // to content-box with 0 side padding) but NOT its width, so padding on the
+    // textarea makes the measured wrap width wider than the rendered one — the
+    // line wraps (clipped, with a scrollbar) a few chars before the field grows.
+    // With a padding-free textarea, measured and rendered wrap widths match and
+    // the height grows exactly when the text wraps.
+    padding: 10px var(--s) 10px var(--s2);
+  }
+
+  // Typography shared by the textarea and its highlight overlay — the overlay
+  // mirrors the text to position highlight backgrounds under the real text, so
+  // any metric drift between the two misplaces the highlights.
+  //
+  // A textarea does NOT inherit typography: the UA sheet sets
+  // `font: 400 13.333px monospace`, and the `font` shorthand resets
+  // weight/style/variant/stretch/line-height. The overlay div inherits instead,
+  // so declaring only part of the set lets the two layers drift apart under any
+  // theme that styles the surrounding text. Both layers must therefore declare
+  // the FULL set — keep every property below, and add any new text-metric
+  // property to this block rather than to one layer.
+  %main-input-typography {
+    font-family: var(--font-primary-stack);
+    font-size: 16px;
+    font-weight: 400;
+    font-style: normal;
+    font-variant: normal;
+    font-stretch: normal;
+    line-height: 1.4;
+    letter-spacing: normal;
+    word-spacing: normal;
+    text-transform: none;
+    font-kerning: auto;
+    font-feature-settings: normal;
+    text-indent: 0;
+    tab-size: 8;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    // `inherit`, not a fixed value: the app's RTL comes from `[dir]` on a shared
+    // ancestor (app.component.html), which both layers must keep following. What
+    // this pins is that they follow the SAME source — a theme rule targeting the
+    // textarea alone (`textarea { text-align: center }`) would otherwise move the
+    // glyphs out from under the backgrounds.
+    direction: inherit;
+    text-align: inherit;
+    word-break: inherit;
+  }
+
+  // Positioning context for the textarea + its highlight overlay; sized purely
+  // by the textarea (its only in-flow child).
+  .main-input-stack {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+  }
+
+  .main-input-highlight {
+    @extend %main-input-typography;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+    // Mirror the textarea's box as well as its typography — padding, border and
+    // box-sizing move the text origin, so a difference shifts every highlight.
+    box-sizing: border-box;
+    padding: 0;
+    border: 0;
+    // Only the highlight backgrounds may show; the visible glyphs are the
+    // textarea's own (rendered on top of this layer)
+    color: transparent;
+
+    // The segment spans must take their text metrics from this overlay, never
+    // from a theme rule. Custom themes are arbitrary CSS and a direct match on
+    // the spans — glass.css does `* { font-family: ... }` — beats inheritance,
+    // desyncing the mirrored text from the textarea. Explicit `inherit` at
+    // component specificity outranks any non-important theme rule on the spans
+    // themselves.
+    span {
+      font: inherit;
+      letter-spacing: inherit;
+      word-spacing: inherit;
+      text-transform: inherit;
+      font-kerning: inherit;
+      font-variant: inherit;
+      font-feature-settings: inherit;
+      // Wrapping and bidi too: `span { white-space: nowrap }` collapses the
+      // mirror to a single line, so every highlight past the first wrap lands on
+      // the wrong text.
+      white-space: inherit;
+      overflow-wrap: inherit;
+      word-break: inherit;
+      direction: inherit;
+      text-align: inherit;
+    }
+
+    .syntax-highlight {
+      border-radius: var(--radius-xs);
+      background: color-mix(in srgb, var(--c-accent) 22%, transparent);
+    }
+  }
+
+  .main-input {
+    @extend %main-input-typography;
     display: block;
     width: 100%;
-    height: 42px;
-    font-size: 16px;
     box-sizing: border-box;
     border-style: solid;
     border-width: 0;
     outline: 0;
-    padding-left: var(--s2);
-    // enough space for three buttons
-    line-height: 42px;
+    // No padding — see .main-input-wrap for why the gutters must live there.
+    padding: 0;
+    resize: none;
+    // cdkTextareaAutosize owns this field's height (it measures the content and
+    // pins an exact px height), so the textarea must never paint its own
+    // scrollbar. Without this the browser's default `overflow: auto` shows a
+    // spurious scrollbar on a single line whenever the rendered line box
+    // (16px × 1.4 = 22.4px) doesn't land exactly on the integer height the
+    // directive pins — which happens depending on font/zoom/platform. The
+    // directive still keeps the caret in view via programmatic scroll.
+    overflow: hidden;
     background: transparent;
     color: inherit;
-    font-family: var(--font-primary-stack);
-
-    padding-right: 84px;
-
-    &.nr-of-btns-3 {
-      padding-right: 126px;
-    }
-
-    &.nr-of-btns-4 {
-      padding-right: 166px;
-    }
+    position: relative;
 
     &::placeholder {
-      opacity: 0.6;
+      color: var(--text-color-muted);
+      opacity: 1;
     }
   }
 
+  // Buttons sit in-flow next to the input (not absolutely positioned), so the
+  // input flexes to whatever width is left and text can never run under them.
   .right-button-controls {
-    margin-left: auto;
-    z-index: 2;
     display: flex;
-    position: absolute;
-    top: 0;
-    right: 0;
+    align-items: center;
+    flex-shrink: 0;
   }
 
+  // Holds the add button. Always in the layout so the input width never jumps;
+  // the button itself is a raised, rounded primary block inset from the bar's
+  // edges. Pinned to the top so it stays put while the input wraps.
   .separator-box {
-    border-right: 1px dashed var(--extra-border-color);
-    border-left: 1px dashed var(--extra-border-color);
-    border-color: var(--extra-border-color);
-  }
+    align-self: flex-start;
+    display: flex;
+    padding: var(--s-half);
+    transition: opacity var(--transition-fast);
 
-  .switch-add-to-btn,
-  .switch-add-to-bot-btn {
-    opacity: 0.4;
+    // Reserve the button's space while the field is empty without letting it
+    // show or take clicks. `visibility:hidden` is not enough here: mat-icon's
+    // anti-FOUC rule re-asserts `visibility:visible` on the glyph, so the `+`
+    // stayed visible. Fading the whole subtree with opacity (which a child
+    // cannot override) hides it while keeping the reserved layout space.
+    &.is-invisible {
+      opacity: 0;
+      pointer-events: none;
 
-    &:hover {
+      .add-task-submit-btn {
+        transform: scale(0.8);
+      }
+    }
+
+    .add-task-submit-btn {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      // The primary action while composing — colours and shape go through the
+      // button tokens rather than a .mat-*/.mdc-* override.
+      --mat-icon-button-container-shape: var(--radius-md);
+      --mat-icon-button-icon-color: var(--c-contrast);
+      --mat-icon-button-state-layer-color: var(--c-contrast);
+      --mat-icon-button-ripple-color: color-mix(
+        in srgb,
+        var(--c-contrast) 20%,
+        transparent
+      );
+      border-radius: var(--radius-md);
+      background-color: var(--c-primary);
+      color: var(--c-contrast);
       opacity: 1;
+      box-shadow: var(--whiteframe-shadow-2dp);
+      transition:
+        box-shadow var(--transition-fast),
+        transform var(--transition-fast);
+
+      &:hover,
+      &:focus-visible {
+        box-shadow: var(--whiteframe-shadow-4dp);
+        transform: translateY(-1px);
+      }
+
+      &:active {
+        box-shadow: var(--whiteframe-shadow-1dp);
+        transform: translateY(0);
+      }
     }
   }
 
-  .search-toggle-btn {
-    opacity: 0.4;
+  .switch-add-to-btn {
+    --mat-icon-button-icon-color: var(--text-color-muted);
 
-    &:hover {
-      opacity: 1;
+    transition: color var(--transition-fast);
+
+    &:hover,
+    &:focus-visible {
+      --mat-icon-button-icon-color: var(--text-color-most-intense);
+    }
+  }
+}
+
+// Wraps the two toggles (projected into the create-mode action bar or the search
+// info row) so a divider sits to their right, separating them from the
+// chips / search text that follow. Nesting the button rules here also lifts their
+// specificity above Material's .mat-mdc-icon-button so the size override wins.
+// These rules MUST live in the parent stylesheet: the buttons are projected via
+// <ng-content>, so under emulated encapsulation they keep the parent component's
+// scoping attribute and only the parent's styles match them.
+.inline-action-controls {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  border-right: 1px solid var(--divider-color);
+  padding-right: var(--s-quarter);
+  margin-right: var(--s-quarter);
+
+  // Match the neighbouring action chips (.action-btn, 36px) instead of the
+  // default 40px icon button, so the whole row lines up at one height.
+  .switch-add-to-bot-btn,
+  .search-toggle-btn,
+  .note-toggle-btn {
+    flex-shrink: 0;
+    align-self: center;
+    --mdc-icon-button-state-layer-size: 36px;
+    --mat-icon-button-icon-size: calc(var(--s2) + var(--s-half));
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    --mat-icon-button-icon-color: var(--text-color-muted);
+    transition:
+      color var(--transition-fast),
+      background-color var(--transition-fast);
+
+    mat-icon {
+      width: var(--mat-icon-button-icon-size);
+      height: var(--mat-icon-button-icon-size);
+      font-size: var(--mat-icon-button-icon-size);
     }
 
-    &.active {
-      opacity: 1;
-      background-color: var(--primary-light);
-      color: var(--primary);
+    &:hover,
+    &:focus-visible {
+      --mat-icon-button-icon-color: var(--text-color-most-intense);
+
+      background-color: var(--state-hover);
     }
   }
 
-  .search-input {
-    padding-right: var(--s5); // Make room for spinner
+  .search-toggle-btn.active,
+  .note-toggle-btn.active {
+    --mat-icon-button-icon-color: var(--brand);
+
+    background-color: var(--state-selected);
+  }
+
+  // A collapsed note still holds its text — keep the icon undimmed and tinted so
+  // it's clear a note is attached (distinct from the .active pill shown while the
+  // note field is expanded).
+  .note-toggle-btn.has-value:not(.active) {
+    --mat-icon-button-icon-color: var(--brand);
+  }
+}
+
+// Search-mode counterpart of the action bar: the toggles are prepended and the
+// info text follows, on one row below the input (mirrors the create-mode bar).
+.search-action-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--divider-color);
+  overflow-x: auto;
+  overflow-y: hidden;
+
+  @include mq(xs) {
+    gap: var(--s-quarter);
+  }
+}
+
+// The view the task is added in won't show it with the chips as they are.
+.view-hidden-note {
+  display: flex;
+  align-items: center;
+  gap: var(--s-half);
+  padding: 0 var(--s) 0 var(--s2);
+  font-size: var(--font-size-sm);
+  color: var(--c-warn);
+
+  mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
+
+  button {
+    margin-left: auto;
+  }
+}
+
+.note-input-section {
+  border-top: 1px solid var(--divider-color);
+  // Padding lives on the wrapper, not the textarea — same cdkTextareaAutosize
+  // reason as .main-input-wrap (padding on the textarea desyncs the measured
+  // wrap width from the rendered one and clips the height).
+  padding: var(--s) var(--s2);
+}
+
+.note-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  outline: 0;
+  // cdkTextareaAutosize manages the height; keep the textarea padding-free.
+  padding: 0;
+  resize: none;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-primary-stack);
+  font-size: 14px;
+  line-height: 1.5;
+
+  &::placeholder {
+    color: var(--text-color-muted);
+    opacity: 1;
   }
 }
 
 .add-issue-info-text {
+  // Fills the rest of the search row after the prepended toggles; min-width: 0
+  // lets the ellipsis kick in instead of overflowing the flex row.
+  flex: 1;
+  min-width: 0;
   height: 38px;
   padding: 0 var(--s);
   line-height: 38px;
-  border-top: 1px dashed var(--extra-border-color);
   color: var(--text-color-muted);
   @include truncateText();
 
@@ -184,6 +559,8 @@
     display: flex;
     align-items: center;
     gap: var(--s);
+    justify-content: space-between;
+    width: 100%;
 
     .project-icon {
       font-size: 16px;
@@ -204,6 +581,10 @@
       margin-right: 0;
       flex-shrink: 0;
     }
+
+    tag {
+      margin-left: auto;
+    }
   }
 
   .suggestion-option {
@@ -218,11 +599,7 @@
 
       .option-icon {
         flex-shrink: 0;
-        color: var(--text-color-dimmed);
-
-        &.archived {
-          color: var(--color-accent);
-        }
+        color: var(--text-color-muted);
       }
 
       .option-title {
@@ -233,7 +610,7 @@
       .issue-id {
         flex-shrink: 0;
         font-size: 0.9em;
-        color: var(--text-color-dimmed);
+        color: var(--text-color-muted);
         opacity: 0.7;
       }
     }

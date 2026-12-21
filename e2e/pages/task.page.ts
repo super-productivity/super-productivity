@@ -1,4 +1,4 @@
-import { Locator, Page } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
 import { BasePage } from './base.page';
 import { cssSelectors } from '../constants/selectors';
 import { waitForAngularStability } from '../utils/waits';
@@ -53,6 +53,14 @@ export class TaskPage extends BasePage {
    */
   async markTaskAsDone(task: Locator): Promise<void> {
     await task.waitFor({ state: 'visible' });
+    // The done-confirmation strategy differs for real <task> rows vs. wrapper
+    // components (<planner-task> etc.) that render the same done-toggle. Key it
+    // off the element actually being a <task>, not off `data-task-id` presence:
+    // <planner-task> also carries `data-task-id` in the Planner overdue list
+    // (#8851), but querying `document.querySelectorAll('task')` for it finds
+    // nothing, so the <task> strategy would hang for a wrapper.
+    const isTaskHost = (await task.evaluate((el) => el.tagName.toLowerCase())) === 'task';
+    const taskId = isTaskHost ? await task.getAttribute('data-task-id') : null;
     await task.hover();
 
     // Give hover effects time to settle
@@ -62,8 +70,29 @@ export class TaskPage extends BasePage {
     await doneBtn.waitFor({ state: 'visible', timeout: 5000 });
     await doneBtn.click();
 
-    // Wait for the done animation delay (200ms) and state change to settle
-    await this.page.waitForTimeout(300);
+    if (taskId) {
+      // <task> rows: the done animation can briefly render old and new rows
+      // with the same id, so wait until every matching row reflects done.
+      await this.page.waitForFunction(
+        (id) => {
+          const matchingTasks = Array.from(document.querySelectorAll('task')).filter(
+            (el) => el.getAttribute('data-task-id') === id,
+          );
+          return (
+            matchingTasks.length > 0 &&
+            matchingTasks.every((el) => el.classList.contains('isDone'))
+          );
+        },
+        taskId,
+        { timeout: 10000 },
+      );
+    } else {
+      // Wrappers like <planner-task> (Boards) can relocate the task to another
+      // panel on done (e.g. IN_PROGRESS → DONE), detaching this locator — so a
+      // done-state assertion here is unreliable. Let the toggle's 200ms
+      // animation and state change settle; callers assert the resulting panel.
+      await this.page.waitForTimeout(300);
+    }
     await waitForAngularStability(this.page);
   }
 
@@ -97,12 +126,17 @@ export class TaskPage extends BasePage {
    */
   async openTaskDetail(task: Locator): Promise<void> {
     await task.waitFor({ state: 'visible' });
-    await task.hover();
     const showDetailBtn = this.page.getByRole('button', {
       name: 'Show/hide task panel',
     });
-    await showDetailBtn.waitFor({ state: 'visible', timeout: 3000 });
-    await showDetailBtn.click();
+    // The button only renders while the row is hovered. Right after a reload
+    // the list can still shift (e.g. the overdue panel settling), moving the
+    // row out from under the pointer so the button disappears mid-click —
+    // re-hover and retry instead of waiting on a detached button.
+    await expect(async () => {
+      await task.hover();
+      await showDetailBtn.click({ timeout: 2000 });
+    }).toPass({ timeout: 15000 });
     await this.page.waitForTimeout(300);
   }
 
@@ -179,7 +213,7 @@ export class TaskPage extends BasePage {
   async waitForTaskCount(expectedCount: number, timeout: number = 10000): Promise<void> {
     await this.page.waitForFunction(
       (args) => {
-        const currentCount = document.querySelectorAll('task').length;
+        const currentCount = document.querySelectorAll('task, planner-task').length;
         return currentCount === args.expectedCount;
       },
       { expectedCount },
@@ -198,16 +232,10 @@ export class TaskPage extends BasePage {
    * Check if task has a specific tag
    */
   async taskHasTag(task: Locator, tagName: string): Promise<boolean> {
-    const tags = this.getTaskTags(task);
-    const tagCount = await tags.count();
-
-    for (let i = 0; i < tagCount; i++) {
-      const tagText = await tags.nth(i).textContent();
-      if (tagText?.includes(tagName)) {
-        return true;
-      }
-    }
-    return false;
+    // One snapshot of all tags: count() + nth(i).textContent() would wait out its
+    // whole timeout on a tag that a re-render removed in between.
+    const tagTexts = await this.getTaskTags(task).allTextContents();
+    return tagTexts.some((tagText) => tagText.includes(tagName));
   }
 
   /**

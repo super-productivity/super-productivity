@@ -21,14 +21,10 @@ export interface WorkSummaryData {
   projectName?: string;
   /** Optional: Detailed metrics table data */
   detailedMetrics?: {
-    timeEstimate?: number;
     totalTasks?: number;
     daysWorked?: number;
-    avgTasksPerDay?: number;
-    avgBreakNr?: number;
     avgTimeSpentOnDay?: number;
     avgTimeSpentOnTask?: number;
-    avgTimeSpentOnTaskIncludingSubTasks?: number;
     avgBreakTime?: number;
   };
 }
@@ -87,7 +83,7 @@ export class ShareFormatter {
     const url = this._buildUrl(options);
     const text =
       customText ||
-      'Check out Super Productivity - an advanced todo list and time tracking app with focus on flexibility and privacy!';
+      'Check out Super Productivity: a to-do list, time tracker and daily planner for focused work. Private, offline-first and open source.';
 
     return {
       text,
@@ -166,21 +162,12 @@ export class ShareFormatter {
       const dm = data.detailedMetrics;
 
       parts.push(`⏱️ Time Spent: ${msToString(data.totalTimeSpent)}`);
-      if (dm.timeEstimate) {
-        parts.push(`📋 Time Estimated: ${msToString(dm.timeEstimate)}`);
-      }
       parts.push(
         `✅ Tasks Done: ${data.tasksCompleted}${dm.totalTasks ? ` / ${dm.totalTasks}` : ''}`,
       );
 
       if (dm.daysWorked) {
         parts.push(`📅 Days Worked: ${dm.daysWorked}`);
-      }
-      if (dm.avgTasksPerDay) {
-        parts.push(`📊 Avg Tasks/Day: ${dm.avgTasksPerDay.toFixed(1)}`);
-      }
-      if (dm.avgBreakNr !== undefined) {
-        parts.push(`☕ Avg Breaks/Day: ${dm.avgBreakNr.toFixed(1)}`);
       }
       if (dm.avgTimeSpentOnDay) {
         parts.push(`⏳ Avg Time/Day: ${msToString(dm.avgTimeSpentOnDay)}`);

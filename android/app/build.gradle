@@ -1,3 +1,5 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
 plugins {
 
     id "com.android.application"
@@ -18,18 +20,11 @@ android {
     defaultConfig {
         applicationId "com.superproductivity.superproductivity"
         minSdkVersion 24
-        targetSdkVersion 35
-        compileSdk 35
-        versionCode 18_06_00_9000
-        versionName "18.6.0"
-        testInstrumentationRunner "android.support.test.runner.AndroidJUnitRunner"
-        manifestPlaceholders = [
-                hostName       : "app.super-productivity.com",
-                defaultUrl     : "https://app.super-productivity.com",
-                launcherName   : "Super Productivity",
-                assetStatements: '[{ "relation": ["delegate_permission/common.handle_all_urls"], ' +
-                        '"target": {"namespace": "web", "site": "https://app.super-productivity.com"}}]'
-        ]
+        targetSdkVersion 36
+        compileSdk 36
+        versionCode 20_04_00_9000
+        versionName "20.4.0"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs{
@@ -56,8 +51,53 @@ android {
             }
 
             signingConfig signingConfigs.release
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+            // Minified: Google Play requires DEX shrinking/obfuscation for apps
+            // with >10 MB of DEX from 15 Feb 2027; unminified, playRelease
+            // carries ~15.8 MB of DEX, minified ~2.5 MB.
+            //
+            // The first attempt (#9766) crashed on start for every Play
+            // internal-track tester (#9785), because nothing in CI launched a
+            // minified build. Re-enabling is guarded by
+            // android/run-android-checks.sh, which assembles and launches the
+            // r8Test APK of BOTH flavors on every Android PR (R8 runs per
+            // variant, so play passing says nothing about fdroid), and by the
+            // per-variant mapping check in build-android.yml before publish.
+            // If a minified build breaks anyway, set minifyEnabled and
+            // shrinkResources to false here; nothing else depends on them.
+            minifyEnabled true
+            shrinkResources true
+            setProguardFiles([
+                    getDefaultProguardFile("proguard-android-optimize.txt"),
+                    "proguard-rules.pro",
+            ])
+        }
+        r8Test {
+            // A permanently minified, release-configured target, debug-signed so
+            // CI can install it. android/run-android-checks.sh launches it, so a
+            // minified build that dies at runtime (#9785) fails the PR, not the
+            // testers.
+            //
+            // This variant is NOT the instrumentation target — it is installed and
+            // launched by android/run-android-checks.sh. Pointing `testBuildType`
+            // here was tried and reverted: AGP then minifies the androidTest APK
+            // with -applymapping from the app, while kotlin-stdlib and androidx.*
+            // live in the app APK and are shrunk to what the *app* uses. Every test
+            // died in handleBindApplication on a member the app never calls
+            // (Intrinsics.checkNotNullParameter, then androidx.tracing.Trace), and
+            // UTP's am_instrument_timeout of 31536000s turned each into a hang.
+            // The keep rules to paper over that are open-ended; launching the APK
+            // needs none of them.
+            initWith release
+            signingConfig signingConfigs.debug
+            // Explicit, not inherited: if release minification is switched off
+            // again, CI must keep exercising R8 for the eventual re-enable.
+            minifyEnabled true
+            shrinkResources true
+            setProguardFiles([
+                    getDefaultProguardFile("proguard-android-optimize.txt"),
+                    "proguard-rules.pro",
+            ])
+            matchingFallbacks = ["release"]
         }
     }
 
@@ -87,6 +127,15 @@ android {
         buildConfig = true
     }
 
+    // The background reminder op fixture (pinned to the app's real ops by
+    // background-reminder-ops.spec.ts) is shared with the instrumented tests,
+    // which read it as an asset of the test APK.
+    sourceSets {
+        androidTest {
+            assets.srcDirs += 'src/test/resources'
+        }
+    }
+
     namespace "com.superproductivity.superproductivity"
 }
 
@@ -94,7 +143,6 @@ dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
     implementation "androidx.appcompat:appcompat:1.7.0"
-    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0"
     implementation "com.google.code.gson:gson:2.10.1"
     implementation "androidx.core:core-ktx:1.16.0"
     implementation "androidx.localbroadcastmanager:localbroadcastmanager:1.1.0"
@@ -104,7 +152,9 @@ dependencies {
     implementation 'androidx.preference:preference-ktx:1.2.1'
     implementation "com.anggrayudi:storage:1.5.4"
 
-    playImplementation "com.google.android.gms:play-services-auth:21.3.0"
+    // Play In-App Review (native rating card). play flavor ONLY — this is a
+    // proprietary Google library and must never enter the F-Droid build.
+    playImplementation "com.google.android.play:review:2.0.2"
 
     implementation project(':capacitor-android')
 
@@ -119,10 +169,48 @@ dependencies {
     }
 
     testImplementation "junit:junit:4.13.2"
+    // Real org.json for JVM unit tests (android.jar only ships stubs); used by
+    // WidgetDataTest to lock the widget_data blob contract.
+    testImplementation "org.json:json:20240303"
+    // Fake WebDAV server for fetchSyncFile (FileSyncReminderFetchTest)
+    testImplementation "com.squareup.okhttp3:mockwebserver:4.12.0"
 
+    androidTestImplementation "androidx.test:core:1.6.1"
     androidTestImplementation "androidx.test:rules:1.6.1"
     androidTestImplementation "com.android.support.test:runner:1.0.2"
     androidTestImplementation "com.android.support.test.espresso:espresso-core:3.0.2"
+    androidTestImplementation "com.squareup.okhttp3:mockwebserver:4.12.0"
+    // Runs SyncReminderWorker directly (TestListenableWorkerBuilder); same
+    // version as work-runtime-ktx above.
+    androidTestImplementation "androidx.work:work-testing:2.10.0"
+}
+
+// The live crypto fixtures are generated outside Gradle
+// (tools/generate-android-crypto-fixtures.mjs), so declare them as a
+// unit-test input — otherwise a regenerated file leaves the test task
+// UP-TO-DATE/FROM-CACHE and LiveJsEncryptRoundTripTest silently reports
+// stale results (defeating its drift-detection purpose in CI).
+tasks.withType(Test).configureEach {
+    inputs.file(layout.buildDirectory.file('live-crypto-fixtures.tsv'))
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .optional()
+}
+
+// Downloads what the debug test tasks need on top of assembleRelease, without
+// compiling anything. Run by build-android.yml to fill the CI Gradle cache.
+tasks.register('resolveTestDependencies') {
+    def testConfigurations = configurations.matching {
+        it.canBeResolved && (it.name ==~ /(play|fdroid)Debug(UnitTest|AndroidTest)?(Compile|Runtime)Classpath/
+                || it.name.startsWith('_internal-unified-test-platform'))
+    }
+    doLast {
+        testConfigurations.each { configuration ->
+            // External modules only: project artifacts would have to be built.
+            configuration.incoming.artifactView {
+                componentFilter { it instanceof ModuleComponentIdentifier }
+            }.files.files
+        }
+    }
 }
 
 apply from: 'capacitor.build.gradle'

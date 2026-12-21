@@ -1,4 +1,4 @@
-import { FastifyInstance } from 'fastify';
+import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { isEmailAllowed } from './email-allowlist';
 import * as jwt from 'jsonwebtoken';
@@ -24,23 +24,58 @@ import { authenticate, getAuthUser } from './middleware';
 import { Logger } from './logger';
 import { prisma } from './db';
 import { authCache } from './auth-cache';
+import { getWsConnectionService } from './sync/services/websocket-connection.service';
+import {
+  CONNECT_REQUEST_ID_PATTERN,
+  pendingConnectRequestId,
+} from './connect/connect-request.store';
+import { ACCOUNT_NAME_PATTERN } from './private-install/private-install.store';
 
 // Zod Schemas
 const VerifyEmailSchema = z.object({
   token: z.string().min(1, 'Token is required'),
 });
 
-// Passkey Schemas
-const PasskeyRegisterOptionsSchema = z.object({
-  email: z.string().email('Invalid email format'),
-  termsAccepted: z.boolean().refine((val) => val === true, {
-    message: 'You must accept the Terms of Service',
-  }),
-});
+// Deliberately does not name the Terms of Service: an instance may publish only a
+// privacy policy, in which case the consent label reads "I agree to the Privacy Policy"
+// and naming a document that is not served would be wrong.
+const TERMS_REQUIRED_MESSAGE = 'You must accept the linked legal documents to register';
+
+// The browser sign-in request a new device is waiting on (`/?r=…`), carried into the
+// emailed link. A malformed one is dropped, never an error: it only affects the link.
+const ConnectRequestIdField = z
+  .string()
+  .regex(CONNECT_REQUEST_ID_PATTERN)
+  .optional()
+  .catch(undefined);
+
+/**
+ * Registration body, with consent required only where legal pages exist. The generic image
+ * ships no Terms of Service and publishes no privacy policy until the operator configures
+ * `PRIVACY_*`, so an unconfigured instance must not demand agreement to documents it does
+ * not serve.
+ *
+ * `z.literal(true)` rather than `z.boolean().optional().refine(...)` is load-bearing: in
+ * zod 4 an issue raised by a refinement on an *optional* field is discarded when the key is
+ * absent from the input, so the refinement form accepted `{"email":"..."}` with no consent
+ * at all. A required literal has no such hole — an absent key is a type error, not a
+ * skipped check. Guarded by tests/legal-pages.spec.ts.
+ */
+export const buildRegisterBodySchema = (
+  requireConsent: boolean,
+): z.ZodType<{ email: string; termsAccepted?: boolean; r?: string }> =>
+  z.object({
+    email: z.string().email('Invalid email format'),
+    termsAccepted: requireConsent
+      ? z.literal(true, { message: TERMS_REQUIRED_MESSAGE })
+      : z.boolean().optional(),
+    r: ConnectRequestIdField,
+  });
 
 const PasskeyRegisterVerifySchema = z.object({
   email: z.string().email('Invalid email format'),
   credential: z.object({}).passthrough(), // WebAuthn credential response
+  r: ConnectRequestIdField,
 });
 
 const PasskeyLoginOptionsSchema = z.object({
@@ -50,6 +85,17 @@ const PasskeyLoginOptionsSchema = z.object({
 const PasskeyLoginVerifySchema = z.object({
   email: z.string().email('Invalid email format'),
   credential: z.object({}).passthrough(), // WebAuthn credential response
+});
+
+// Servers without SMTP (#10591) only: login also takes an account name. Passkey
+// login finds the account by credential; this only keys the challenge.
+const LoginIdentifierSchema = z.union([
+  z.string().email('Invalid email format'),
+  z.string().trim().toLowerCase().regex(ACCOUNT_NAME_PATTERN),
+]);
+const PrivateLoginOptionsSchema = z.object({ email: LoginIdentifierSchema });
+const PrivateLoginVerifySchema = PasskeyLoginVerifySchema.extend({
+  email: LoginIdentifierSchema,
 });
 
 const PasskeyRecoveryRequestSchema = z.object({
@@ -66,15 +112,9 @@ const PasskeyRecoveryCompleteSchema = z.object({
 });
 
 // Magic Link Schemas
-const MagicLinkRegisterSchema = z.object({
-  email: z.string().email('Invalid email format'),
-  termsAccepted: z.boolean().refine((val) => val === true, {
-    message: 'You must accept the Terms of Service',
-  }),
-});
-
 const MagicLinkRequestSchema = z.object({
   email: z.string().email('Invalid email format'),
+  r: ConnectRequestIdField,
 });
 
 const MagicLinkVerifySchema = z.object({
@@ -82,14 +122,15 @@ const MagicLinkVerifySchema = z.object({
 });
 
 type VerifyEmailBody = z.infer<typeof VerifyEmailSchema>;
-type PasskeyRegisterOptionsBody = z.infer<typeof PasskeyRegisterOptionsSchema>;
+type RegisterBody = { email: string; termsAccepted?: boolean; r?: string };
+type PasskeyRegisterOptionsBody = RegisterBody;
 type PasskeyRegisterVerifyBody = z.infer<typeof PasskeyRegisterVerifySchema>;
 type PasskeyLoginOptionsBody = z.infer<typeof PasskeyLoginOptionsSchema>;
 type PasskeyLoginVerifyBody = z.infer<typeof PasskeyLoginVerifySchema>;
 type PasskeyRecoveryRequestBody = z.infer<typeof PasskeyRecoveryRequestSchema>;
 type PasskeyRecoveryOptionsBody = z.infer<typeof PasskeyRecoveryOptionsSchema>;
 type PasskeyRecoveryCompleteBody = z.infer<typeof PasskeyRecoveryCompleteSchema>;
-type MagicLinkRegisterBody = z.infer<typeof MagicLinkRegisterSchema>;
+type MagicLinkRegisterBody = RegisterBody;
 type MagicLinkRequestBody = z.infer<typeof MagicLinkRequestSchema>;
 type MagicLinkVerifyBody = z.infer<typeof MagicLinkVerifySchema>;
 
@@ -99,21 +140,16 @@ const SAFE_ERROR_MESSAGES = new Set([
   'Invalid verification token',
   'Verification token has expired',
   'Registration successful. Please check your email to verify your account.',
-  'Failed to send verification email. Please try again later.',
   // Passkey-specific messages
-  'An account with this email already exists',
   'Challenge expired or not found. Please try again.',
   'Passkey verification failed. Please try again.',
   'Passkey verification failed',
   'If an account with that email exists, a recovery link has been sent.',
-  'Failed to send recovery email. Please try again later.',
   'Invalid or expired recovery token',
   'Passkey has been reset successfully. You can now log in with your new passkey.',
   // Magic link messages
   'If an account with that email exists, a login link has been sent.',
-  'Failed to send login email. Please try again later.',
   'Invalid or expired login link',
-  'Too many verification attempts. Please try again later or contact support.',
 ]);
 
 // Returns a safe error message for clients (hides internal details)
@@ -124,11 +160,42 @@ const getSafeErrorMessage = (err: unknown, fallback: string): string => {
   return fallback;
 };
 
-export const apiRoutes = async (fastify: FastifyInstance): Promise<void> => {
+export interface ApiRoutesOptions {
+  /** True when this instance publishes a privacy policy, so consent can be demanded. */
+  requireTermsConsent: boolean;
+  /**
+   * No SMTP (#10591): open sign-up and the emailed links are closed; accounts come
+   * from owner setup and invites (src/private-install/).
+   */
+  privateInstall?: boolean;
+}
+
+const EMAIL_FLOWS_CLOSED = {
+  error: 'This server sends no email. Ask its owner for an invite link.',
+};
+
+export const apiRoutes = async (
+  fastify: FastifyInstance,
+  opts: ApiRoutesOptions,
+): Promise<void> => {
+  const PasskeyRegisterOptionsSchema = buildRegisterBodySchema(opts.requireTermsConsent);
+  const MagicLinkRegisterSchema = PasskeyRegisterOptionsSchema;
+  // Open sign-up and the emailed login and recovery links need SMTP. The
+  // token-consuming steps are closed too: an old emailed link must not verify
+  // an email account on a private install (that would flip it back to email
+  // mode at the next start). Recovery completion stays open for the
+  // operator's passkey-recovery-link script.
+  const emailFlowGuard = {
+    preHandler: async (_req: FastifyRequest, reply: FastifyReply) => {
+      if (opts.privateInstall) return reply.code(403).send(EMAIL_FLOWS_CLOSED);
+    },
+  };
+
   // Moderate rate limiting for email verification (20 attempts per 15 minutes)
   fastify.post<{ Body: VerifyEmailBody }>(
     '/verify-email',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 20,
@@ -176,6 +243,14 @@ export const apiRoutes = async (fastify: FastifyInstance): Promise<void> => {
       try {
         const user = getAuthUser(req);
         const result = await replaceToken(user.userId, user.email);
+        // Sockets authenticate only at upgrade, so revoked tokens would keep
+        // receiving op notifications through already-open connections — close
+        // them all, the caller's own socket included: a socket's clientId is
+        // self-declared and unauthenticated, so sparing "the caller's" socket
+        // by id would let a stolen-token client exempt itself by claiming it.
+        // The caller reconnects with its fresh token on the next sync cycle.
+        // Any request body (legacy clients sent their clientId) is ignored.
+        getWsConnectionService().closeForUser(user.userId);
         return reply.send(result);
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : 'Unknown error';
@@ -214,6 +289,14 @@ export const apiRoutes = async (fastify: FastifyInstance): Promise<void> => {
         // AUTH_CACHE_INVALIDATION: account deletion must not leave a ghost-token window.
         authCache.invalidate(userId);
 
+        // The cascade removed this user's sync_devices rows, but an open socket
+        // keeps answering pings, so the dead-connection branch never reaps it.
+        // Its heartbeat touch would then re-INSERT a device row for a user that
+        // no longer exists and trip the FK every throttle window. Closed after
+        // the delete, not before: with the user row already gone no reconnect
+        // can re-authenticate and re-orphan a socket.
+        getWsConnectionService().closeForUser(userId);
+
         Logger.audit({ event: 'USER_ACCOUNT_DELETED', userId });
 
         return reply.send({ success: true });
@@ -235,6 +318,7 @@ export const apiRoutes = async (fastify: FastifyInstance): Promise<void> => {
   fastify.post<{ Body: PasskeyRegisterOptionsBody }>(
     '/register/passkey/options',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,
@@ -275,6 +359,7 @@ export const apiRoutes = async (fastify: FastifyInstance): Promise<void> => {
   fastify.post<{ Body: PasskeyRegisterVerifyBody }>(
     '/register/passkey/verify',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,
@@ -291,7 +376,7 @@ export const apiRoutes = async (fastify: FastifyInstance): Promise<void> => {
             details: parseResult.error.issues,
           });
         }
-        const { email, credential } = parseResult.data;
+        const { email, credential, r } = parseResult.data;
 
         if (!isEmailAllowed(email)) {
           return reply
@@ -299,7 +384,10 @@ export const apiRoutes = async (fastify: FastifyInstance): Promise<void> => {
             .send({ error: 'Registration is not allowed for this email address.' });
         }
 
-        const result = await verifyRegistration(email, credential as any, Date.now());
+        const result = await verifyRegistration(email, credential as any, {
+          termsAcceptedAt: Date.now(),
+          connectRequestId: await pendingConnectRequestId(r),
+        });
         return reply.status(201).send(result);
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : 'Unknown error';
@@ -327,7 +415,9 @@ export const apiRoutes = async (fastify: FastifyInstance): Promise<void> => {
     },
     async (req, reply) => {
       try {
-        const parseResult = PasskeyLoginOptionsSchema.safeParse(req.body);
+        const parseResult = (
+          opts.privateInstall ? PrivateLoginOptionsSchema : PasskeyLoginOptionsSchema
+        ).safeParse(req.body);
         if (!parseResult.success) {
           return reply.status(400).send({
             error: 'Validation failed',
@@ -361,7 +451,9 @@ export const apiRoutes = async (fastify: FastifyInstance): Promise<void> => {
     },
     async (req, reply) => {
       try {
-        const parseResult = PasskeyLoginVerifySchema.safeParse(req.body);
+        const parseResult = (
+          opts.privateInstall ? PrivateLoginVerifySchema : PasskeyLoginVerifySchema
+        ).safeParse(req.body);
         if (!parseResult.success) {
           return reply.status(400).send({
             error: 'Validation failed',
@@ -404,6 +496,7 @@ export const apiRoutes = async (fastify: FastifyInstance): Promise<void> => {
   fastify.post<{ Body: PasskeyRecoveryRequestBody }>(
     '/recover/passkey',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,
@@ -510,6 +603,7 @@ export const apiRoutes = async (fastify: FastifyInstance): Promise<void> => {
   fastify.post<{ Body: MagicLinkRegisterBody }>(
     '/register/magic-link',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,
@@ -526,7 +620,7 @@ export const apiRoutes = async (fastify: FastifyInstance): Promise<void> => {
             details: parseResult.error.issues,
           });
         }
-        const { email } = parseResult.data;
+        const { email, r } = parseResult.data;
 
         if (!isEmailAllowed(email)) {
           return reply
@@ -534,7 +628,11 @@ export const apiRoutes = async (fastify: FastifyInstance): Promise<void> => {
             .send({ error: 'Registration is not allowed for this email address.' });
         }
 
-        const result = await registerWithMagicLink(email, Date.now());
+        const result = await registerWithMagicLink(
+          email,
+          Date.now(),
+          await pendingConnectRequestId(r),
+        );
         return reply.status(201).send(result);
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : 'Unknown error';
@@ -550,6 +648,7 @@ export const apiRoutes = async (fastify: FastifyInstance): Promise<void> => {
   fastify.post<{ Body: MagicLinkRequestBody }>(
     '/login/magic-link',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,
@@ -566,9 +665,12 @@ export const apiRoutes = async (fastify: FastifyInstance): Promise<void> => {
             details: parseResult.error.issues,
           });
         }
-        const { email } = parseResult.data;
+        const { email, r } = parseResult.data;
 
-        const result = await requestLoginMagicLink(email);
+        const result = await requestLoginMagicLink(
+          email,
+          await pendingConnectRequestId(r),
+        );
         return reply.send(result);
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : 'Unknown error';
@@ -584,6 +686,7 @@ export const apiRoutes = async (fastify: FastifyInstance): Promise<void> => {
   fastify.post<{ Body: MagicLinkVerifyBody }>(
     '/login/magic-link/verify',
     {
+      ...emailFlowGuard,
       config: {
         rateLimit: {
           max: 50,

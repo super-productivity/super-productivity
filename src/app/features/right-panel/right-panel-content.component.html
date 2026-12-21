@@ -1,5 +1,6 @@
 @if (panelContent() === 'ISSUE_PANEL') {
-  @defer (prefetch on idle) {
+  <!-- Opening the panel must not wait for browser idle time. -->
+  @defer (on immediate; prefetch on idle) {
     <issue-panel [@slideInFromRight]></issue-panel>
   }
 } @else if (panelContent() === 'NOTES') {
@@ -19,7 +20,11 @@
   }
 } @else {
   @if (selectedTaskWithDelayForNone(); as task) {
-    @defer (prefetch on idle) {
+    <!-- Render `on immediate`, not `on idle`: the task panel is the default and
+         most common right-panel content. An idle-starved trigger (e.g. under load)
+         could otherwise leave the panel shell open but its content empty. The
+         component is still code-split and idle-prefetched, so the bundle win holds. -->
+    @defer (on immediate; prefetch on idle) {
       <task-detail-panel
         [@taskDetailPanelTaskChange]="task.id"
         [@.disabled]="isDisableTaskPanelAni()"

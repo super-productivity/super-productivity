@@ -11,8 +11,23 @@ export const mdToSp = async (
   projectId: string,
 ): Promise<void> => {
   try {
+    // Get current state
+    const currentTasks = await PluginAPI.getTasks();
+    const currentProjects = await PluginAPI.getAllProjects();
+
+    if (!currentProjects.find((p) => p.id === projectId)) {
+      throw new Error(`Project ${projectId} not found`);
+    }
+
+    // Filter tasks for the specific project
+    const projectTasks = currentTasks.filter((task) => task.projectId === projectId);
+
+    const knownTaskParents = new Map(
+      projectTasks.map(({ id, parentId }) => [id, parentId ?? null]),
+    );
+
     // Parse markdown with error tracking
-    const parseResult = parseMarkdownWithHeader(markdownContent);
+    const parseResult = parseMarkdownWithHeader(markdownContent, knownTaskParents);
     const parsedTasks = parseResult.tasks;
 
     // Report parse errors to user if any
@@ -26,19 +41,13 @@ export const mdToSp = async (
       });
     }
 
-    // Get current state
-    const currentTasks = await PluginAPI.getTasks();
-    const currentProjects = await PluginAPI.getAllProjects();
-
-    if (!currentProjects.find((p) => p.id === projectId)) {
-      throw new Error(`Project ${projectId} not found`);
-    }
-
-    // Filter tasks for the specific project
-    const projectTasks = currentTasks.filter((task) => task.projectId === projectId);
-
     // Generate operations with validation
-    const operations = generateTaskOperations(parsedTasks, projectTasks, projectId);
+    const operations = generateTaskOperations(
+      parsedTasks,
+      projectTasks,
+      projectId,
+      parseResult.unparsedRows,
+    );
 
     // Execute batch operations
     if (operations.length > 0) {

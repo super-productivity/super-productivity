@@ -1,15 +1,12 @@
 import { inject, Injectable } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { MatDialog } from '@angular/material/dialog';
+import { deepEqual } from '@sp/sync-core';
 import { firstValueFrom } from 'rxjs';
 import { OperationSyncCapable } from '../sync-providers/provider.interface';
 import { OperationLogStoreService } from '../persistence/operation-log-store.service';
 import { VectorClockService } from './vector-clock.service';
-import {
-  incrementVectorClock,
-  limitVectorClockSize,
-  mergeVectorClocks,
-} from '../../core/util/vector-clock';
+import { incrementVectorClock, mergeVectorClocks } from '../../core/util/vector-clock';
 import { StateSnapshotService } from '../backup/state-snapshot.service';
 import { ValidateStateService } from '../validation/validate-state.service';
 import { SnackService } from '../../core/snack/snack.service';
@@ -20,9 +17,57 @@ import { CURRENT_SCHEMA_VERSION } from '../persistence/schema-migration.service'
 import { ActionType, Operation, OpType, SyncImportReason } from '../core/operation.types';
 import { uuidv7 } from '../../util/uuid-v7';
 import { OpLog } from '../../core/log';
-import { SYSTEM_TAG_IDS } from '../../features/tag/tag.const';
 import { CLIENT_ID_PROVIDER } from '../util/client-id.provider';
 import { DialogServerMigrationConfirmComponent } from './dialog-server-migration-confirm/dialog-server-migration-confirm.component';
+import { hasMeaningfulStateData } from '../validation/has-meaningful-state-data.util';
+import { AppDataComplete, MODEL_CONFIGS } from '../model/model-config';
+import { OperationWriteFlushService } from './operation-write-flush.service';
+import {
+  mayHealRejectedSuperSyncFullState,
+  recordRejectedSuperSyncFullStateHeal,
+} from './super-sync-rejected-full-state-heal';
+
+const MEANINGFUL_ENTITY_STATE_KEYS = new Set(['task', 'project', 'tag', 'note']);
+
+/**
+ * What {@link ServerMigrationService.handleServerMigration} did (#9932).
+ * `created` appended a SYNC_IMPORT; `reused_pending` found an unsynced
+ * SERVER_MIGRATION import already queued, which still ships the state;
+ * `skipped` shipped nothing. What a caller may safely do with each is the
+ * caller's policy — see `DownloadOutcome` in core/types/sync-results.types.ts.
+ */
+export type ServerMigrationOutcome =
+  | { kind: 'created'; opId: string }
+  | { kind: 'reused_pending' }
+  | {
+      kind: 'skipped';
+      reason: 'server_not_empty' | 'empty_state' | 'validation_failed' | 'no_client_id';
+    };
+
+const hasServerMigrationStateData = (state: unknown): boolean => {
+  if (!state || typeof state !== 'object') {
+    return false;
+  }
+  const s = state as Record<string, unknown>;
+
+  if (hasMeaningfulStateData(s)) {
+    return true;
+  }
+
+  for (const [key, config] of Object.entries(MODEL_CONFIGS)) {
+    if (MEANINGFUL_ENTITY_STATE_KEYS.has(key)) {
+      continue;
+    }
+    if (!Object.prototype.hasOwnProperty.call(s, key) || s[key] === undefined) {
+      continue;
+    }
+    if (!deepEqual(s[key], config.defaultData)) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 /**
  * Service responsible for handling server migration scenarios.
@@ -57,6 +102,14 @@ export class ServerMigrationService {
   private clientIdProvider = inject(CLIENT_ID_PROVIDER);
   private _matDialog = inject(MatDialog);
   private _userInputWaitState = inject(UserInputWaitStateService);
+  private writeFlushService = inject(OperationWriteFlushService);
+  /**
+   * Automatic seeding re-runs on every sync while the local state fails
+   * validation (the client stays blocked rather than stranding its state,
+   * #9921), so the error snack is shown once per session; the not-in-sync
+   * status stays visible. Reset once a SYNC_IMPORT is created again.
+   */
+  private _validationFailureNotified = false;
 
   /**
    * Checks if we're connecting to a new/empty server and handles migration if needed.
@@ -82,6 +135,10 @@ export class ServerMigrationService {
       return;
     }
 
+    if (await this._skipOrThrowForOutstandingServerMigration(syncProvider)) {
+      return;
+    }
+
     // Check if server is empty by doing a minimal download request
     const response = await syncProvider.downloadOps(0, undefined, 1);
     if (response.latestSeq !== 0) {
@@ -90,6 +147,8 @@ export class ServerMigrationService {
       if (hasSyncedOps) {
         const confirmed = await this._confirmMigrationToNonEmptyServer();
         if (confirmed) {
+          // The user just asked for this explicitly, so a failure must be reported.
+          this._validationFailureNotified = false;
           await this.handleServerMigration(syncProvider, {
             skipServerEmptyCheck: true,
             syncImportReason: 'SERVER_MIGRATION',
@@ -146,14 +205,24 @@ export class ServerMigrationService {
    * @param options - Optional configuration
    * @param options.skipServerEmptyCheck - If true, creates SYNC_IMPORT even if server has data.
    *   Used for "USE_LOCAL" conflict resolution to force overwrite remote with local state.
+   * @returns What happened — see {@link ServerMigrationOutcome}.
    */
   async handleServerMigration(
     syncProvider: OperationSyncCapable,
     options?: { skipServerEmptyCheck?: boolean; syncImportReason?: SyncImportReason },
-  ): Promise<void> {
-    // Double-check server is still empty (in case another client just uploaded)
-    // This is called inside the upload lock, but network timing could still race
-    // Skip this check when forcing upload (conflict resolution "USE_LOCAL")
+  ): Promise<ServerMigrationOutcome> {
+    const isServerMigration =
+      (options?.syncImportReason ?? 'SERVER_MIGRATION') === 'SERVER_MIGRATION';
+    if (
+      isServerMigration &&
+      (await this._skipOrThrowForOutstandingServerMigration(syncProvider))
+    ) {
+      return { kind: 'reused_pending' };
+    }
+
+    // Double-check server is still empty (in case another client just uploaded).
+    // The final append is deduplicated inside the operation-log mutation barrier.
+    // Skip this check when forcing upload (conflict resolution "USE_LOCAL").
     if (!options?.skipServerEmptyCheck) {
       const freshCheck = await syncProvider.downloadOps(0, undefined, 1);
       if (freshCheck.latestSeq !== 0) {
@@ -161,7 +230,7 @@ export class ServerMigrationService {
           'ServerMigrationService: Server no longer empty, aborting SYNC_IMPORT. ' +
             'Another client may have just uploaded.',
         );
-        return;
+        return { kind: 'skipped', reason: 'server_not_empty' };
       }
     }
 
@@ -169,104 +238,199 @@ export class ServerMigrationService {
       'ServerMigrationService: Server migration detected. Creating full state SYNC_IMPORT.',
     );
 
-    // Get current full state from NgRx store (async to include archives from IndexedDB)
-    // Cast to Record for validation compatibility
-    let currentState: Record<string, unknown> =
-      (await this.stateSnapshotService.getStateSnapshotAsync()) as unknown as Record<
-        string,
-        unknown
-      >;
+    // Drain already-captured writes, then keep snapshot capture, validation, clock
+    // construction, and append behind the same mutation barrier. This makes the
+    // full-state operation's local seq an exact cutoff: every earlier op is in the
+    // snapshot, and any action captured while this runs is appended afterwards.
+    // flushThenRunExclusive owns the flush→lock→recheck retry loop (bounded, so
+    // continuous dispatch cannot livelock the migration; it re-triggers on the
+    // next sync).
+    return this.writeFlushService.flushThenRunExclusive(async () => {
+      // Another tab may have appended the same multi-megabyte migration op
+      // while this tab was probing the server or waiting for confirmation.
+      // Re-check inside the cross-tab operation-log barrier before snapshotting.
+      if (
+        isServerMigration &&
+        (await this._skipOrThrowForOutstandingServerMigration(syncProvider))
+      ) {
+        return { kind: 'reused_pending' };
+      }
 
-    // Skip if local state is effectively empty
-    if (this._isEmptyState(currentState)) {
-      OpLog.warn('ServerMigrationService: Skipping SYNC_IMPORT - local state is empty.');
-      return;
-    }
+      // Get current full state from NgRx store (async to include archives from IndexedDB)
+      // Cast to Record for validation compatibility
+      let currentState: Record<string, unknown> =
+        (await this.stateSnapshotService.getStateSnapshotForOperationLogAsync()) as unknown as Record<
+          string,
+          unknown
+        >;
 
-    // Validate and repair state before creating SYNC_IMPORT
-    // This prevents corrupted state (e.g., orphaned menuTree references) from
-    // propagating to other clients via the full state import.
-    const validationResult =
-      await this.validateStateService.validateAndRepair(currentState);
+      // Skip if local state is effectively empty
+      if (!hasServerMigrationStateData(currentState)) {
+        OpLog.warn(
+          'ServerMigrationService: Skipping SYNC_IMPORT - local state is empty.',
+        );
+        return { kind: 'skipped', reason: 'empty_state' };
+      }
 
-    // If state is invalid and couldn't be repaired, abort - don't propagate corruption
-    if (!validationResult.isValid) {
-      OpLog.err(
-        'ServerMigrationService: Cannot create SYNC_IMPORT - state validation failed.',
-        validationResult.error || validationResult.crossModelError,
+      // Validate and repair state before creating SYNC_IMPORT
+      // This prevents corrupted state (e.g., orphaned menuTree references) from
+      // propagating to other clients via the full state import. Runs inside the
+      // sp_op_log lock (flushThenRunExclusive) during automatic sync, so rely on
+      // the non-interactive default — no blocking dialog under the lock (#9026).
+      const validationResult =
+        await this.validateStateService.validateAndRepair(currentState);
+
+      // If state is invalid and couldn't be repaired, abort - don't propagate corruption
+      if (!validationResult.isValid) {
+        OpLog.err(
+          'ServerMigrationService: Cannot create SYNC_IMPORT - state validation failed.',
+          validationResult.error || validationResult.crossModelError,
+        );
+        // A user-driven force upload always reports; only the automatic path is
+        // throttled (see _validationFailureNotified).
+        if (!isServerMigration || !this._validationFailureNotified) {
+          this.snackService.open({
+            type: 'ERROR',
+            msg: T.F.SYNC.S.SERVER_MIGRATION_VALIDATION_FAILED,
+          });
+        }
+        if (isServerMigration) {
+          this._validationFailureNotified = true;
+        }
+        return { kind: 'skipped', reason: 'validation_failed' };
+      }
+
+      // If state was repaired, use the repaired version
+      if (validationResult.repairedState) {
+        OpLog.warn(
+          'ServerMigrationService: State repaired before creating SYNC_IMPORT',
+          validationResult.repairSummary,
+        );
+        currentState = validationResult.repairedState;
+
+        // Also update NgRx store with repaired state so local client is consistent
+        this.store.dispatch(
+          loadAllData({
+            appDataComplete: validationResult.repairedState as AppDataComplete,
+          }),
+        );
+      }
+
+      // Get client ID
+      const clientId = await this.clientIdProvider.loadClientId();
+      if (!clientId) {
+        OpLog.err(
+          'ServerMigrationService: Cannot create SYNC_IMPORT - no client ID available.',
+        );
+        return { kind: 'skipped', reason: 'no_client_id' };
+      }
+
+      // Build vector clock by merging ALL local operation clocks.
+      // This ensures the SYNC_IMPORT's clock dominates all pre-import ops,
+      // so when SyncImportFilterService compares them, all prior ops are
+      // LESS_THAN (not CONCURRENT) and can be properly filtered.
+      const allLocalOps = await this.opLogStore.getOpsAfterSeq(0);
+      let mergedClock = await this.vectorClockService.getCurrentVectorClock();
+      for (const entry of allLocalOps) {
+        mergedClock = mergeVectorClocks(mergedClock, entry.op.vectorClock);
+      }
+      // Store-owned pruning (#9096) preserves self — the author of the
+      // SYNC_IMPORT built here, whose entry the sync-import filter's rescue
+      // predicate reads on peers — and, harmlessly, the author of the stored
+      // import this one supersedes.
+      const newClock = await this.opLogStore.pruneClockForStorage(
+        incrementVectorClock(mergedClock, clientId),
       );
-      this.snackService.open({
-        type: 'ERROR',
-        msg: T.F.SYNC.S.SERVER_MIGRATION_VALIDATION_FAILED,
-      });
-      return;
-    }
 
-    // If state was repaired, use the repaired version
-    if (validationResult.repairedState) {
-      OpLog.warn(
-        'ServerMigrationService: State repaired before creating SYNC_IMPORT',
-        validationResult.repairSummary,
+      OpLog.normal(
+        `ServerMigrationService: Merged ${allLocalOps.length} local op clocks into SYNC_IMPORT vector clock.`,
       );
-      currentState = validationResult.repairedState;
 
-      // Also update NgRx store with repaired state so local client is consistent
-      this.store.dispatch(
-        loadAllData({ appDataComplete: validationResult.repairedState as any }),
+      // Create SYNC_IMPORT operation with full state
+      // NOTE: Use raw state directly (not wrapped in appDataComplete).
+      // The snapshot endpoint expects raw state, and the hydrator handles
+      // both formats on extraction.
+      const op: Operation = {
+        id: uuidv7(),
+        actionType: ActionType.LOAD_ALL_DATA,
+        opType: OpType.SyncImport,
+        entityType: 'ALL',
+        payload: currentState,
+        clientId,
+        vectorClock: newClock,
+        timestamp: Date.now(),
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        syncImportReason: options?.syncImportReason ?? 'SERVER_MIGRATION',
+      };
+
+      // Append to operation log - will be uploaded via snapshot endpoint.
+      // The rebasing append also advances the stored vector clock; a plain
+      // append left it behind, so this device's next op reused the import's
+      // clock and peers that had applied the import skipped it (#11651).
+      await this.opLogStore.appendMixedSourceBatchSkipDuplicates([
+        { ops: [op], source: 'local' },
+      ]);
+
+      OpLog.normal(
+        'ServerMigrationService: Created SYNC_IMPORT operation for server migration. ' +
+          'Will be uploaded immediately via follow-up upload.',
+      );
+      this._validationFailureNotified = false;
+      return { kind: 'created', opId: op.id };
+    });
+  }
+
+  private async _skipOrThrowForOutstandingServerMigration(
+    syncProvider: OperationSyncCapable,
+  ): Promise<boolean> {
+    const entries = await this.opLogStore.getOpsAfterSeq(0);
+    const existing = [...entries]
+      .reverse()
+      .find(
+        (entry) =>
+          entry.source === 'local' &&
+          entry.op.opType === OpType.SyncImport &&
+          entry.op.syncImportReason === 'SERVER_MIGRATION' &&
+          !entry.syncedAt,
+      );
+
+    if (!existing) {
+      return false;
+    }
+    if (existing.rejectedAt) {
+      // #11344: a file-based remote never rejects a snapshot on its merits, so
+      // this rejection is a misclassified upload error from an older version.
+      // Seed again from the current state, which includes every later local
+      // change. The callers still check the remote first: an empty one gets
+      // the new snapshot, a seeded one goes through the usual confirmation.
+      // The new full-state op also releases the upload barrier.
+      if (syncProvider.providerMode === 'fileSnapshotOps') {
+        OpLog.warn(
+          `ServerMigrationService: Previous server-migration snapshot ${existing.op.id} ` +
+            'was rejected by a file-based provider; seeding again from current state.',
+        );
+        return false;
+      }
+      // #11671: the rejection may be a misclassified upload error from a
+      // version before v20.1.0. Seed again once per device; a genuine
+      // rejection of the new snapshot then stops here as before.
+      if (mayHealRejectedSuperSyncFullState(existing.op.id)) {
+        recordRejectedSuperSyncFullStateHeal(existing.op.id);
+        OpLog.warn(
+          `ServerMigrationService: Previous server-migration snapshot ${existing.op.id} ` +
+            'was rejected, possibly by an older version; seeding again from current state.',
+        );
+        return false;
+      }
+      throw new Error(
+        'A previous server-migration snapshot was rejected; refusing to create another snapshot.',
       );
     }
-
-    // Get client ID
-    const clientId = await this.clientIdProvider.loadClientId();
-    if (!clientId) {
-      OpLog.err(
-        'ServerMigrationService: Cannot create SYNC_IMPORT - no client ID available.',
-      );
-      return;
-    }
-
-    // Build vector clock by merging ALL local operation clocks.
-    // This ensures the SYNC_IMPORT's clock dominates all pre-import ops,
-    // so when SyncImportFilterService compares them, all prior ops are
-    // LESS_THAN (not CONCURRENT) and can be properly filtered.
-    const allLocalOps = await this.opLogStore.getOpsAfterSeq(0);
-    let mergedClock = await this.vectorClockService.getCurrentVectorClock();
-    for (const entry of allLocalOps) {
-      mergedClock = mergeVectorClocks(mergedClock, entry.op.vectorClock);
-    }
-    const newClock = limitVectorClockSize(
-      incrementVectorClock(mergedClock, clientId),
-      clientId,
-    );
 
     OpLog.normal(
-      `ServerMigrationService: Merged ${allLocalOps.length} local op clocks into SYNC_IMPORT vector clock.`,
+      'ServerMigrationService: Reusing the existing pending server-migration snapshot.',
     );
-
-    // Create SYNC_IMPORT operation with full state
-    // NOTE: Use raw state directly (not wrapped in appDataComplete).
-    // The snapshot endpoint expects raw state, and the hydrator handles
-    // both formats on extraction.
-    const op: Operation = {
-      id: uuidv7(),
-      actionType: ActionType.LOAD_ALL_DATA,
-      opType: OpType.SyncImport,
-      entityType: 'ALL',
-      payload: currentState,
-      clientId,
-      vectorClock: newClock,
-      timestamp: Date.now(),
-      schemaVersion: CURRENT_SCHEMA_VERSION,
-      syncImportReason: options?.syncImportReason ?? 'SERVER_MIGRATION',
-    };
-
-    // Append to operation log - will be uploaded via snapshot endpoint
-    await this.opLogStore.append(op, 'local');
-
-    OpLog.normal(
-      'ServerMigrationService: Created SYNC_IMPORT operation for server migration. ' +
-        'Will be uploaded immediately via follow-up upload.',
-    );
+    return true;
   }
 
   /**
@@ -287,43 +451,5 @@ export class ServerMigrationService {
     } finally {
       stopWaiting();
     }
-  }
-
-  /**
-   * Checks if the state is effectively empty (no meaningful data to sync).
-   * An empty state has no tasks, projects, or user-created tags.
-   */
-  private _isEmptyState(state: unknown): boolean {
-    if (!state || typeof state !== 'object') {
-      return true;
-    }
-
-    const s = state as Record<string, unknown>;
-
-    // Check for meaningful data in key entity collections
-    const taskState = s['task'] as { ids?: unknown[] } | undefined;
-    const projectState = s['project'] as { ids?: unknown[] } | undefined;
-    const tagState = s['tag'] as { ids?: (string | unknown)[] } | undefined;
-
-    const hasNoTasks = !taskState?.ids || taskState.ids.length === 0;
-    const hasNoProjects = !projectState?.ids || projectState.ids.length === 0;
-    const hasNoUserTags = this._hasNoUserCreatedTags(tagState?.ids);
-
-    // Consider empty if there are no tasks, projects, or user-defined tags
-    return hasNoTasks && hasNoProjects && hasNoUserTags;
-  }
-
-  /**
-   * Checks if there are no user-created tags.
-   * System tags (TODAY, URGENT, IMPORTANT, IN_PROGRESS) are excluded from the count.
-   */
-  private _hasNoUserCreatedTags(tagIds: (string | unknown)[] | undefined): boolean {
-    if (!tagIds || tagIds.length === 0) {
-      return true;
-    }
-    const userTagCount = tagIds.filter(
-      (id) => typeof id === 'string' && !SYSTEM_TAG_IDS.has(id),
-    ).length;
-    return userTagCount === 0;
   }
 }

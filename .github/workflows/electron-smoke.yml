@@ -9,11 +9,15 @@ name: Electron Packaging Smoke Test
 # and the compiled dep was omitted from the electron-builder files glob,
 # so every 18.2.7 binary crashed on launch.
 #
-# PRs run the cheap static check (~10s after the build) — paths filter
-# excludes docs, translations, and platform-specific trees but still covers
-# src/**, because #7320's root cause lived under src/app/util/. The full
-# launch-under-xvfb smoke test runs on merge to master, release tags, and
-# manual dispatch — stronger signal but needs xvfb setup + ~30s of wait.
+# The static check catches missing require() targets. The packaged renderer
+# also runs a task-create-and-reload flow under xvfb on every invocation, so
+# pull requests prove the native shell can perform and persist a core action.
+#
+# The same job also runs the Playwright `_electron` regressions in e2e/electron/.
+# They need the production renderer and the compiled main process this job
+# already builds. idle-resume.spec.ts (#11895) drives the real main-process
+# powerMonitor suspend/resume path, and quit-flush.spec.ts quits the real app
+# during a sync cycle; the CDP smoke tests above can do neither.
 
 on:
   pull_request:
@@ -41,42 +45,39 @@ on:
 permissions:
   contents: read
 
+# Superseded PR pushes cancel the old run; master and tag runs always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   linux-packaged-app:
     name: Linux Packaged Electron App
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       UNSPLASH_KEY: ${{ secrets.UNSPLASH_KEY }}
       UNSPLASH_CLIENT_ID: ${{ secrets.UNSPLASH_CLIENT_ID }}
     steps:
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
-        with:
-          node-version: 22
-
       - name: Check out Git repository
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           persist-credentials: false
 
-      # Work around npm installs from git+https://github.com/johannesjo/J2M.git
-      - name: Reconfigure git to use HTTP authentication
-        run: >
-          git config --global url."https://github.com/".insteadOf
-          ssh://git@github.com/
-
-      - name: Get npm cache directory
-        id: npm-cache-dir
-        run: echo "dir=$(npm config get cache)" >> $GITHUB_OUTPUT
-
-      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
-        with:
-          path: ${{ steps.npm-cache-dir.outputs.dir }}
-          key: ${{ runner.os }}-node22-${{ hashFiles('**/package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-node22-
+      - name: Setup Electron build environment
+        uses: ./.github/actions/setup-electron-build
 
       - name: Install npm packages
-        run: npm i
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          retry_wait_seconds: 15
+          shell: bash
+          # Retry to ride out transient npm registry flakiness. (Since
+          # Electron 42 `npm i` no longer downloads the Electron binary;
+          # electron-builder fetches its own copy at packaging time below.)
+          command: npm i
 
       - run: npm run env
 
@@ -92,7 +93,16 @@ jobs:
         # --linux dir produces linux-unpacked/ with the real app.asar but
         # skips AppImage/deb/snap/rpm — cheap and enough to exercise the
         # same packaging pipeline release uses.
-        run: npx electron-builder --linux dir --publish never
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 15
+          shell: bash
+          # Retry electron-builder's Electron zip download from GitHub
+          # releases, which fails transiently now and then (e.g. EOF mid
+          # download).
+          command: npx electron-builder --linux dir --publish never
 
       - name: Verify require() targets in app.asar
         run: |
@@ -104,108 +114,66 @@ jobs:
           fi
           node tools/verify-electron-requires.js "$ASAR"
 
+      - name: Move packaged app into special-character path
+        run: mv .tmp/app-builds/linux-unpacked '.tmp/app-builds/# packaged app'
+
       - name: Install xvfb
-        if: github.event_name != 'pull_request'
         run: sudo apt-get update && sudo apt-get install -y xvfb
 
-      - name: Smoke test — launch packaged app
-        if: github.event_name != 'pull_request'
+      - name: Smoke test packaged app task flow
         run: |
-          set -uo pipefail
-
-          UNPACKED=.tmp/app-builds/linux-unpacked
-          # afterPack.js renames the real binary to superproductivity-bin and
-          # installs a shell wrapper at superproductivity. Launch the wrapper
-          # so the smoke test exercises the exact entry path users hit.
-          BIN="$UNPACKED/superproductivity"
-          if [ ! -x "$BIN" ]; then
-            echo "::error::Expected launcher at $BIN not found or not executable"
-            ls -la "$UNPACKED" || true
-            exit 1
-          fi
-
-          # Keep the log inside the workspace so upload-artifact can find it
-          # when a step fails. /tmp is accessible but fragile across runner
-          # images and upload-artifact glob evaluation.
+          set -o pipefail
           mkdir -p .tmp/smoke
-          LOG=.tmp/smoke/launch.log
-          : > "$LOG"
-
-          echo "Launching $BIN under xvfb (log: $LOG)"
-          # Electron flags:
-          #   --no-sandbox: chrome-sandbox needs setuid root, not set on runners
-          #   --disable-gpu: no GPU on the runner
-          #   --disable-dev-shm-usage: /dev/shm is small in GH-hosted containers,
-          #     and Chromium/Electron can die with shared-memory errors without it
-          # Xvfb flags:
-          #   --server-args: explicit screen geometry; Xvfb's 640x480x8 default
-          #     trips some Chromium color-depth assertions
           xvfb-run \
             --auto-servernum \
             --server-args="-screen 0 1280x720x24" \
-            "$BIN" \
-              --no-sandbox \
-              --disable-gpu \
-              --disable-dev-shm-usage \
-            > "$LOG" 2>&1 &
-          WRAPPER_PID=$!
+            node e2e/electron/packaged-app-smoke.cjs \
+              '.tmp/app-builds/# packaged app/superproductivity' \
+            2>&1 | tee .tmp/smoke/launch.log
 
-          # Wait up to 30s for the app to crash. The #7320 crash surfaces
-          # within ~100ms — 30s is generous headroom for Angular bootstrap
-          # in CI. xvfb-run exits when its child exits, so the wrapper PID
-          # going away is a reliable crash signal. We also scan stderr for
-          # known failure markers as a belt-and-suspenders backstop: some
-          # main-process exceptions log without killing the process.
-          CRASH_RE='(Uncaught Exception|Cannot find module|A JavaScript error occurred in the main process|Segmentation fault|SIGSEGV|SIGABRT|TypeError:|ReferenceError:|FATAL ERROR|Check failed)'
-          for i in $(seq 1 30); do
-            if ! kill -0 $WRAPPER_PID 2>/dev/null; then
-              echo "::error::xvfb-run/Electron exited after ${i}s — likely crash."
-              echo "----8<---- launch log"
-              cat "$LOG" || true
-              echo "---->8----"
-              exit 1
-            fi
-            if grep -E -q "$CRASH_RE" "$LOG" 2>/dev/null; then
-              echo "::error::Crash marker detected in log after ${i}s:"
-              grep -E "$CRASH_RE" "$LOG" || true
-              echo "----8<---- launch log"
-              cat "$LOG" || true
-              echo "---->8----"
-              kill -9 $WRAPPER_PID 2>/dev/null || true
-              exit 1
-            fi
-            sleep 1
-          done
+      - name: Smoke test packaged assistant access
+        run: |
+          set -o pipefail
+          xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" \
+            node e2e/electron/assistant-access-smoke.cjs \
+              '.tmp/app-builds/# packaged app/superproductivity' \
+            2>&1 | tee .tmp/smoke/assistant-access.log
 
-          echo "App still alive after 30s — startup OK. Terminating."
-          kill $WRAPPER_PID 2>/dev/null || true
-          # xvfb-run forwards SIGTERM to its child; give them 5s to exit
-          # cleanly before SIGKILL. Also sweep any stray electron workers.
-          for i in 1 2 3 4 5; do
-            if ! kill -0 $WRAPPER_PID 2>/dev/null; then break; fi
-            sleep 1
-          done
-          kill -9 $WRAPPER_PID 2>/dev/null || true
-          pkill -9 -f "$UNPACKED/superproductivity" 2>/dev/null || true
-          wait $WRAPPER_PID 2>/dev/null || true
+      - name: Install the Electron runtime for the Playwright regression
+        # Electron 42+ no longer downloads its runtime during `npm i`, so
+        # node_modules/electron has no binary here (electron-builder fetches its
+        # own copy while packaging). The regression launches the app from the
+        # repository instead of the package, so it needs that runtime. Retry like
+        # the other downloads in this job: @electron/get fetches from GitHub
+        # releases, which fails now and then.
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          retry_wait_seconds: 15
+          shell: bash
+          command: node node_modules/electron/install.js
 
-          # Final scan for errors that didn't crash the main process but
-          # would still indicate a broken build.
-          if grep -E -q "$CRASH_RE" "$LOG" 2>/dev/null; then
-            echo "::error::Crash marker detected in final log scan:"
-            grep -E "$CRASH_RE" "$LOG" || true
-            exit 1
-          fi
-
-          echo "Smoke test passed."
+      - name: Run the Electron regression specs
+        # No ELECTRON_PATH: without it Playwright injects its own Electron loader
+        # (`-r .../server/electron/loader.js`) and manages the app's teardown.
+        # Pointing it at the binary directly skips the loader, whose Chromium
+        # switches keep helper processes from outliving the app.
+        run: |
+          set -o pipefail
+          mkdir -p .tmp/smoke
+          xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" \
+            npm run e2e:electron \
+            2>&1 | tee .tmp/smoke/electron-e2e.log
 
       - name: Upload logs on failure
         if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: electron-smoke-logs
           path: |
             .tmp/smoke/
+            .tmp/electron-e2e-results/
             .tmp/app-builds/builder-debug.yml
             .tmp/app-builds/builder-effective-config.yaml
           retention-days: 7

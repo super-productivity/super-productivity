@@ -11,12 +11,16 @@ import { SupersededOperationResolverService } from './superseded-operation-resol
 import { Operation, OpType, ActionType } from '../core/operation.types';
 import { T } from '../../t.const';
 import { MAX_CONCURRENT_RESOLUTION_ATTEMPTS } from '../core/operation-log.const';
+import { RepairOperationService } from '../validation/repair-operation.service';
+import { OperationLogDownloadService } from './operation-log-download.service';
+import { OpLog } from '../../core/log';
 
 describe('RejectedOpsHandlerService', () => {
   let service: RejectedOpsHandlerService;
   let opLogStoreSpy: jasmine.SpyObj<OperationLogStoreService>;
   let snackServiceSpy: jasmine.SpyObj<SnackService>;
   let supersededOperationResolverSpy: jasmine.SpyObj<SupersededOperationResolverService>;
+  let repairOperationServiceSpy: jasmine.SpyObj<RepairOperationService>;
 
   const createOp = (partial: Partial<Operation>): Operation => ({
     id: 'op-1',
@@ -44,13 +48,22 @@ describe('RejectedOpsHandlerService', () => {
       'getOpById',
       'markRejected',
       'markSynced',
+      'getVectorClock',
     ]);
+    opLogStoreSpy.getVectorClock.and.resolveTo(null);
     snackServiceSpy = jasmine.createSpyObj('SnackService', ['open']);
     supersededOperationResolverSpy = jasmine.createSpyObj(
       'SupersededOperationResolverService',
-      ['resolveSupersededLocalOps'],
+      ['resolveSupersededLocalOps', 'rebaseCommutingTimeDeltaRejections'],
     );
     supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(0);
+    supersededOperationResolverSpy.rebaseCommutingTimeDeltaRejections.and.resolveTo(
+      new Set<string>(),
+    );
+    repairOperationServiceSpy = jasmine.createSpyObj('RepairOperationService', [
+      'rebaseStaleRepair',
+    ]);
+    repairOperationServiceSpy.rebaseStaleRepair.and.resolveTo(2);
 
     TestBed.configureTestingModule({
       providers: [
@@ -61,6 +74,11 @@ describe('RejectedOpsHandlerService', () => {
           provide: SupersededOperationResolverService,
           useValue: supersededOperationResolverSpy,
         },
+        { provide: RepairOperationService, useValue: repairOperationServiceSpy },
+        {
+          provide: OperationLogDownloadService,
+          useValue: { hasUnseenRemoteOps: () => false },
+        },
       ],
     });
 
@@ -70,7 +88,11 @@ describe('RejectedOpsHandlerService', () => {
   describe('handleRejectedOps', () => {
     it('should return zero counts when no rejected ops provided', async () => {
       const result = await service.handleRejectedOps([]);
-      expect(result).toEqual({ mergedOpsCreated: 0, permanentRejectionCount: 0 });
+      expect(result).toEqual({
+        kind: 'completed',
+        mergedOpsCreated: 0,
+        permanentRejectionCount: 0,
+      });
     });
 
     it('should skip already synced ops', async () => {
@@ -88,6 +110,17 @@ describe('RejectedOpsHandlerService', () => {
       const op = createOp({ id: 'op-1' });
       opLogStoreSpy.getOpById.and.returnValue(
         Promise.resolve({ ...mockEntry(op), rejectedAt: Date.now() }),
+      );
+
+      await service.handleRejectedOps([{ opId: 'op-1', error: 'test error' }]);
+
+      expect(opLogStoreSpy.markRejected).not.toHaveBeenCalled();
+    });
+
+    it('should skip reducer-rejected ops', async () => {
+      const op = createOp({ id: 'op-1' });
+      opLogStoreSpy.getOpById.and.returnValue(
+        Promise.resolve({ ...mockEntry(op), reducerRejectedAt: Date.now() }),
       );
 
       await service.handleRejectedOps([{ opId: 'op-1', error: 'test error' }]);
@@ -193,6 +226,153 @@ describe('RejectedOpsHandlerService', () => {
       expect(opLogStoreSpy.markRejected).not.toHaveBeenCalled();
     });
 
+    it('should replace a stale Repair after downloading the concurrent server suffix', async () => {
+      const repairSummary = {
+        entityStateFixed: 1,
+        orphanedEntitiesRestored: 0,
+        invalidReferencesRemoved: 0,
+        relationshipsFixed: 0,
+        structureRepaired: 0,
+        typeErrorsFixed: 0,
+      };
+      const repair = createOp({
+        id: 'repair-1',
+        opType: OpType.Repair,
+        entityType: 'ALL',
+        entityId: undefined,
+        payload: {
+          appDataComplete: { task: { ids: [], entities: {} } },
+          repairSummary,
+          repairBaseServerSeq: 8,
+        },
+      });
+      opLogStoreSpy.getOpById.and.resolveTo(mockEntry(repair));
+      const downloadCallback = jasmine
+        .createSpy<DownloadCallback>('downloadCallback')
+        .and.resolveTo({
+          kind: 'completed',
+          newOpsCount: 1,
+          latestServerSeq: 12,
+        });
+
+      const result = await service.handleRejectedOps(
+        [
+          {
+            opId: repair.id,
+            error: 'Repair base is stale',
+            errorCode: 'REPAIR_STALE',
+          },
+        ],
+        downloadCallback,
+      );
+
+      expect(opLogStoreSpy.markRejected).not.toHaveBeenCalled();
+      expect(downloadCallback).toHaveBeenCalledOnceWith({
+        ignoredLocalFullStateOpIds: [repair.id],
+      });
+      expect(repairOperationServiceSpy.rebaseStaleRepair).toHaveBeenCalledOnceWith({
+        staleRepairOpId: repair.id,
+        repairSummary,
+        clientId: repair.clientId,
+        repairBaseServerSeq: 12,
+      });
+      expect(result).toEqual({
+        kind: 'completed',
+        mergedOpsCreated: 1,
+        permanentRejectionCount: 0,
+      });
+      expect(snackServiceSpy.open).not.toHaveBeenCalled();
+    });
+
+    it('should stop stale Repair rebasing when its recovery download is cancelled', async () => {
+      const repair = createOp({
+        id: 'repair-1',
+        opType: OpType.Repair,
+        entityType: 'ALL',
+        entityId: undefined,
+        payload: {
+          appDataComplete: {},
+          repairSummary: {
+            entityStateFixed: 1,
+            orphanedEntitiesRestored: 0,
+            invalidReferencesRemoved: 0,
+            relationshipsFixed: 0,
+            structureRepaired: 0,
+            typeErrorsFixed: 0,
+          },
+        },
+      });
+      opLogStoreSpy.getOpById.and.resolveTo(mockEntry(repair));
+      const downloadCallback = jasmine
+        .createSpy<DownloadCallback>('downloadCallback')
+        .and.resolveTo({ kind: 'cancelled' });
+
+      const result = await service.handleRejectedOps(
+        [{ opId: repair.id, error: 'stale', errorCode: 'REPAIR_STALE' }],
+        downloadCallback,
+      );
+
+      expect(result).toEqual({ kind: 'cancelled' });
+      expect(repairOperationServiceSpy.rebaseStaleRepair).not.toHaveBeenCalled();
+      expect(opLogStoreSpy.markRejected).not.toHaveBeenCalled();
+    });
+
+    it('should count both a rebased Repair and a merged concurrent operation', async () => {
+      const repairSummary = {
+        entityStateFixed: 1,
+        orphanedEntitiesRestored: 0,
+        invalidReferencesRemoved: 0,
+        relationshipsFixed: 0,
+        structureRepaired: 0,
+        typeErrorsFixed: 0,
+      };
+      const repair = createOp({
+        id: 'repair-1',
+        opType: OpType.Repair,
+        entityType: 'ALL',
+        entityId: undefined,
+        payload: { appDataComplete: {}, repairSummary },
+      });
+      const concurrentOp = createOp({ id: 'concurrent-1' });
+      opLogStoreSpy.getOpById.and.callFake(async (opId: string) =>
+        opId === repair.id ? mockEntry(repair) : mockEntry(concurrentOp),
+      );
+      const downloadCallback = jasmine
+        .createSpy<DownloadCallback>('downloadCallback')
+        .and.callFake(async (options) => {
+          if (options?.ignoredLocalFullStateOpIds) {
+            return { kind: 'completed', newOpsCount: 1, latestServerSeq: 12 };
+          }
+          if (options?.forceFromSeq0) {
+            return {
+              kind: 'completed',
+              newOpsCount: 0,
+              allOpClocks: [{ remote: 2 }],
+            };
+          }
+          return { kind: 'completed', newOpsCount: 0 };
+        });
+      supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
+
+      const result = await service.handleRejectedOps(
+        [
+          { opId: repair.id, error: 'stale', errorCode: 'REPAIR_STALE' },
+          {
+            opId: concurrentOp.id,
+            error: 'concurrent',
+            errorCode: 'CONFLICT_CONCURRENT',
+          },
+        ],
+        downloadCallback,
+      );
+
+      expect(result).toEqual({
+        kind: 'completed',
+        mergedOpsCreated: 2,
+        permanentRejectionCount: 0,
+      });
+    });
+
     it('should handle multiple DUPLICATE_OPERATION rejections', async () => {
       opLogStoreSpy.getOpById.and.callFake(async (opId: string) => {
         const seqMap: Record<string, number> = {
@@ -246,13 +426,7 @@ describe('RejectedOpsHandlerService', () => {
       expect(opLogStoreSpy.markSynced).not.toHaveBeenCalled();
     });
 
-    it('should show alert for STORAGE_QUOTA_EXCEEDED and not mark as rejected', async () => {
-      // Use existing spy or create new one (alert may be spied in other tests)
-      const alertSpy = jasmine.isSpy(window.alert)
-        ? (window.alert as jasmine.Spy)
-        : spyOn(window, 'alert');
-      alertSpy.calls.reset();
-
+    it('should show the storage-full notice for STORAGE_QUOTA_EXCEEDED and not mark as rejected', async () => {
       const op = createOp({ id: 'op-1' });
       opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(op)));
 
@@ -260,7 +434,9 @@ describe('RejectedOpsHandlerService', () => {
         { opId: 'op-1', error: 'quota exceeded', errorCode: 'STORAGE_QUOTA_EXCEEDED' },
       ]);
 
-      expect(alertSpy).toHaveBeenCalled();
+      expect(snackServiceSpy.open).toHaveBeenCalledWith(
+        jasmine.objectContaining({ msg: T.F.SYNC.S.SERVER_STORAGE_FULL }),
+      );
       expect(opLogStoreSpy.markRejected).not.toHaveBeenCalled();
     });
 
@@ -286,12 +462,13 @@ describe('RejectedOpsHandlerService', () => {
         downloadCallback.and.callFake(async (options) => {
           if (options?.forceFromSeq0) {
             return {
+              kind: 'completed',
               newOpsCount: 0,
               allOpClocks: [{ serverClient: 10 }],
               snapshotVectorClock: { serverClient: 10 },
             } as DownloadResultForRejection;
           }
-          return { newOpsCount: 0 } as DownloadResultForRejection;
+          return { kind: 'completed', newOpsCount: 0 };
         });
         supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
 
@@ -317,7 +494,7 @@ describe('RejectedOpsHandlerService', () => {
         const op = createOp({ id: 'superseded-op-1' });
         opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(op)));
         downloadCallback.and.returnValue(
-          Promise.resolve({ newOpsCount: 1 } as DownloadResultForRejection),
+          Promise.resolve({ kind: 'completed', newOpsCount: 1 }),
         );
 
         await service.handleRejectedOps(
@@ -342,12 +519,13 @@ describe('RejectedOpsHandlerService', () => {
         downloadCallback.and.callFake(async (options) => {
           if (options?.forceFromSeq0) {
             return {
+              kind: 'completed',
               newOpsCount: 0,
               allOpClocks: [{ serverClient: 10 }],
               snapshotVectorClock: { serverClient: 10 },
             } as DownloadResultForRejection;
           }
-          return { newOpsCount: 0 } as DownloadResultForRejection;
+          return { kind: 'completed', newOpsCount: 0 };
         });
         supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
 
@@ -381,7 +559,7 @@ describe('RejectedOpsHandlerService', () => {
         const op = createOp({ id: 'op-1' });
         opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(op)));
         downloadCallback.and.returnValue(
-          Promise.resolve({ newOpsCount: 1 } as DownloadResultForRejection),
+          Promise.resolve({ kind: 'completed', newOpsCount: 1 }),
         );
 
         await service.handleRejectedOps(
@@ -390,6 +568,269 @@ describe('RejectedOpsHandlerService', () => {
         );
 
         expect(downloadCallback).toHaveBeenCalled();
+      });
+
+      it('should leave ops pending while the backlog is only partly downloaded (#8763)', async () => {
+        const op = createOp({ id: 'op-1' });
+        opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(op)));
+        downloadCallback.and.resolveTo({ kind: 'completed', newOpsCount: 1 });
+        spyOn(
+          TestBed.inject(OperationLogDownloadService),
+          'hasUnseenRemoteOps',
+        ).and.returnValue(true);
+
+        const result = await service.handleRejectedOps(
+          [{ opId: 'op-1', error: 'concurrent', errorCode: 'CONFLICT_CONCURRENT' }],
+          downloadCallback,
+        );
+
+        expect(downloadCallback).toHaveBeenCalledTimes(1);
+        expect(
+          supersededOperationResolverSpy.resolveSupersededLocalOps,
+        ).not.toHaveBeenCalled();
+        expect(opLogStoreSpy.markRejected).not.toHaveBeenCalled();
+        expect(result).toEqual({
+          kind: 'completed',
+          mergedOpsCreated: 0,
+          permanentRejectionCount: 0,
+        });
+      });
+
+      it('should not spend the resolution-attempt budget across partial backlog passes', async () => {
+        const op = createOp({ id: 'op-1' });
+        opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(op)));
+        downloadCallback.and.resolveTo({ kind: 'completed', newOpsCount: 1 });
+        spyOn(
+          TestBed.inject(OperationLogDownloadService),
+          'hasUnseenRemoteOps',
+        ).and.returnValue(true);
+
+        for (let i = 0; i <= MAX_CONCURRENT_RESOLUTION_ATTEMPTS; i++) {
+          await service.handleRejectedOps(
+            [{ opId: 'op-1', error: 'concurrent', errorCode: 'CONFLICT_CONCURRENT' }],
+            downloadCallback,
+          );
+        }
+
+        expect(opLogStoreSpy.markRejected).not.toHaveBeenCalled();
+      });
+
+      it('should stop rejection handling when the nested download is cancelled', async () => {
+        const op = createOp({ id: 'op-1' });
+        opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(op)));
+        downloadCallback.and.returnValue(Promise.resolve({ kind: 'cancelled' }));
+
+        const result = await service.handleRejectedOps(
+          [
+            {
+              opId: 'op-1',
+              error: 'concurrent',
+              errorCode: 'CONFLICT_CONCURRENT',
+              existingClock: { serverClient: 2 },
+            },
+          ],
+          downloadCallback,
+        );
+
+        expect(result).toEqual({ kind: 'cancelled' });
+        expect(downloadCallback).toHaveBeenCalledTimes(1);
+        expect(
+          supersededOperationResolverSpy.resolveSupersededLocalOps,
+        ).not.toHaveBeenCalled();
+        expect(opLogStoreSpy.markRejected).not.toHaveBeenCalled();
+      });
+
+      it('should stop rejection handling when the forced download is cancelled', async () => {
+        const op = createOp({ id: 'op-1' });
+        opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(op)));
+        downloadCallback.and.callFake(async (options) => {
+          if (options?.forceFromSeq0) {
+            return { kind: 'cancelled' };
+          }
+          return { kind: 'completed', newOpsCount: 0 };
+        });
+
+        const result = await service.handleRejectedOps(
+          [
+            {
+              opId: 'op-1',
+              error: 'concurrent',
+              errorCode: 'CONFLICT_CONCURRENT',
+              existingClock: { serverClient: 2 },
+            },
+          ],
+          downloadCallback,
+        );
+
+        expect(result).toEqual({ kind: 'cancelled' });
+        expect(downloadCallback).toHaveBeenCalledTimes(2);
+        expect(
+          supersededOperationResolverSpy.resolveSupersededLocalOps,
+        ).not.toHaveBeenCalled();
+        expect(opLogStoreSpy.markRejected).not.toHaveBeenCalled();
+      });
+
+      it('should not consume the resolution-attempt budget when downloads are cancelled', async () => {
+        const op = createOp({ id: 'op-1' });
+        opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(op)));
+        downloadCallback.and.returnValue(Promise.resolve({ kind: 'cancelled' }));
+
+        for (let i = 0; i <= MAX_CONCURRENT_RESOLUTION_ATTEMPTS; i++) {
+          await service.handleRejectedOps(
+            [
+              {
+                opId: 'op-1',
+                error: 'concurrent',
+                errorCode: 'CONFLICT_CONCURRENT',
+                existingClock: { serverClient: 2 },
+              },
+            ],
+            downloadCallback,
+          );
+        }
+
+        expect(downloadCallback).toHaveBeenCalledTimes(
+          MAX_CONCURRENT_RESOLUTION_ATTEMPTS + 1,
+        );
+        expect(
+          supersededOperationResolverSpy.resolveSupersededLocalOps,
+        ).not.toHaveBeenCalled();
+        expect(opLogStoreSpy.markRejected).not.toHaveBeenCalled();
+      });
+
+      it('should not consume the resolution-attempt budget when forced downloads are cancelled', async () => {
+        const op = createOp({ id: 'op-1' });
+        opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(op)));
+        downloadCallback.and.callFake(async (options) =>
+          options?.forceFromSeq0
+            ? { kind: 'cancelled' }
+            : { kind: 'completed', newOpsCount: 0 },
+        );
+
+        for (let i = 0; i <= MAX_CONCURRENT_RESOLUTION_ATTEMPTS; i++) {
+          await service.handleRejectedOps(
+            [
+              {
+                opId: 'op-1',
+                error: 'concurrent',
+                errorCode: 'CONFLICT_CONCURRENT',
+                existingClock: { serverClient: 2 },
+              },
+            ],
+            downloadCallback,
+          );
+        }
+
+        expect(downloadCallback).toHaveBeenCalledTimes(
+          (MAX_CONCURRENT_RESOLUTION_ATTEMPTS + 1) * 2,
+        );
+        expect(opLogStoreSpy.markRejected).not.toHaveBeenCalled();
+      });
+
+      it('should keep retry-exceeded rejection terminal when another conflict is cancelled', async () => {
+        const entriesById = new Map<string, ReturnType<typeof mockEntry>>();
+        opLogStoreSpy.getOpById.and.callFake(async (opId) => entriesById.get(opId));
+        opLogStoreSpy.markRejected.and.resolveTo();
+        supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
+        downloadCallback.and.callFake(async (options) =>
+          options?.forceFromSeq0
+            ? {
+                kind: 'completed',
+                newOpsCount: 0,
+                allOpClocks: [{ remoteClient: 2 }],
+              }
+            : { kind: 'completed', newOpsCount: 0 },
+        );
+
+        for (let i = 0; i < MAX_CONCURRENT_RESOLUTION_ATTEMPTS; i++) {
+          const op = createOp({
+            id: `at-limit-${i}`,
+            entityId: 'at-limit-entity',
+          });
+          entriesById.set(op.id, mockEntry(op));
+          await service.handleRejectedOps(
+            [
+              {
+                opId: op.id,
+                error: 'concurrent',
+                errorCode: 'CONFLICT_CONCURRENT',
+              },
+            ],
+            downloadCallback,
+          );
+        }
+
+        const atLimitOp = createOp({
+          id: 'at-limit-cancelled',
+          entityId: 'at-limit-entity',
+        });
+        const resolvableOp = createOp({
+          id: 'resolvable-cancelled',
+          entityId: 'resolvable-entity',
+        });
+        entriesById.set(atLimitOp.id, mockEntry(atLimitOp));
+        entriesById.set(resolvableOp.id, mockEntry(resolvableOp));
+        opLogStoreSpy.markRejected.calls.reset();
+        downloadCallback.and.resolveTo({ kind: 'cancelled' });
+
+        const cancelledResult = await service.handleRejectedOps(
+          [atLimitOp, resolvableOp].map((op) => ({
+            opId: op.id,
+            error: 'concurrent',
+            errorCode: 'CONFLICT_CONCURRENT' as const,
+          })),
+          downloadCallback,
+        );
+
+        expect(cancelledResult).toEqual({ kind: 'cancelled' });
+        expect(opLogStoreSpy.markRejected).toHaveBeenCalledOnceWith([atLimitOp.id]);
+      });
+
+      it('should NOT reject pending ops when the download throws transiently, and re-throw (#8331)', async () => {
+        // REGRESSION TEST: A network blip during the concurrent-modification
+        // download must not permanently drop the user's pending local edits.
+        // markRejected() is terminal (rejectedAt is never cleared), so a
+        // rejected op never re-enters getUnsynced() and silently stops syncing.
+        // The op must stay pending so it retries on the next sync.
+        const op = createOp({ id: 'op-1' });
+        opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(op)));
+        const networkError = new Error('Download failed - partial or no data received.');
+        downloadCallback.and.returnValue(Promise.reject(networkError));
+
+        await expectAsync(
+          service.handleRejectedOps(
+            [{ opId: 'op-1', error: 'concurrent', errorCode: 'CONFLICT_CONCURRENT' }],
+            downloadCallback,
+          ),
+        ).toBeRejectedWith(networkError);
+
+        // The op must NOT be marked rejected — it stays pending for retry.
+        expect(opLogStoreSpy.markRejected).not.toHaveBeenCalled();
+      });
+
+      it('should NOT reject after repeated transient download failures (cap rollback, #8331)', async () => {
+        // REGRESSION TEST: a thrown download must not consume the per-entity
+        // resolution-attempt cap. Otherwise a sustained outage where uploads
+        // succeed (server returns CONFLICT_CONCURRENT) but the resolution
+        // download keeps failing would hit MAX_CONCURRENT_RESOLUTION_ATTEMPTS
+        // and permanently reject the edit — the same data loss #8331 fixes.
+        const op = createOp({ id: 'op-1', entityType: 'TASK', entityId: 'flaky-entity' });
+        opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(op)));
+        const networkError = new Error('Download failed - partial or no data received.');
+        downloadCallback.and.returnValue(Promise.reject(networkError));
+
+        // Far more cycles than the cap (3) — every one fails its download.
+        for (let i = 0; i < MAX_CONCURRENT_RESOLUTION_ATTEMPTS + 3; i++) {
+          await expectAsync(
+            service.handleRejectedOps(
+              [{ opId: 'op-1', error: 'concurrent', errorCode: 'CONFLICT_CONCURRENT' }],
+              downloadCallback,
+            ),
+          ).toBeRejectedWith(networkError);
+        }
+
+        // The op must never be rejected, no matter how many transient failures.
+        expect(opLogStoreSpy.markRejected).not.toHaveBeenCalled();
       });
 
       it('should trigger force download when normal download returns no ops', async () => {
@@ -401,11 +842,12 @@ describe('RejectedOpsHandlerService', () => {
         downloadCallback.and.callFake(async (options) => {
           if (options?.forceFromSeq0) {
             return {
+              kind: 'completed',
               newOpsCount: 0,
               allOpClocks: [{ remoteClient: 2 }],
             } as DownloadResultForRejection;
           }
-          return { newOpsCount: 0 } as DownloadResultForRejection;
+          return { kind: 'completed', newOpsCount: 0 };
         });
 
         await service.handleRejectedOps(
@@ -415,7 +857,283 @@ describe('RejectedOpsHandlerService', () => {
 
         // Should have called twice: normal then forced
         expect(downloadCallback).toHaveBeenCalledTimes(2);
-        expect(downloadCallback).toHaveBeenCalledWith({ forceFromSeq0: true });
+        expect(downloadCallback).toHaveBeenCalledWith({
+          forceFromSeq0: true,
+          isReDeliveryRetry: true,
+        });
+      });
+
+      it('should skip the forced download when every rejection is rebased in place (#10214)', async () => {
+        const op = createOp({ id: 'op-1' });
+        opLogStoreSpy.getOpById.and.resolveTo(mockEntry(op));
+        downloadCallback.and.resolveTo({ kind: 'completed', newOpsCount: 0 });
+        supersededOperationResolverSpy.rebaseCommutingTimeDeltaRejections.and.resolveTo(
+          new Set(['op-1']),
+        );
+        const assertFence = jasmine.createSpy('assertFence');
+
+        const result = await service.handleRejectedOps(
+          [
+            {
+              opId: 'op-1',
+              error: 'concurrent',
+              errorCode: 'CONFLICT_CONCURRENT',
+              existingClock: { remote: 2 },
+            },
+          ],
+          downloadCallback,
+          assertFence,
+        );
+
+        // The resolver re-asserts the cycle's sync epoch before its write.
+        expect(
+          supersededOperationResolverSpy.rebaseCommutingTimeDeltaRejections,
+        ).toHaveBeenCalledWith([jasmine.objectContaining({ opId: 'op-1' })], assertFence);
+        expect(downloadCallback).toHaveBeenCalledTimes(1);
+        expect(downloadCallback).not.toHaveBeenCalledWith(
+          jasmine.objectContaining({ forceFromSeq0: true }),
+        );
+        expect(
+          supersededOperationResolverSpy.resolveSupersededLocalOps,
+        ).not.toHaveBeenCalled();
+        expect(result).toEqual({
+          kind: 'completed',
+          mergedOpsCreated: 1,
+          permanentRejectionCount: 0,
+        });
+      });
+
+      it('should log the clocks of rejections no remote op explains', async () => {
+        const warnSpy = spyOn(OpLog, 'warn');
+        const op = createOp({
+          id: 'op-1',
+          clientId: 'local',
+          vectorClock: { local: 5, remote: 2 },
+        });
+        opLogStoreSpy.getOpById.and.resolveTo(mockEntry(op));
+        opLogStoreSpy.getVectorClock.and.resolveTo({ local: 5, remote: 2 });
+        downloadCallback.and.resolveTo({ kind: 'completed', newOpsCount: 0 });
+
+        await service.handleRejectedOps(
+          [
+            {
+              opId: 'op-1',
+              error: 'superseded',
+              errorCode: 'CONFLICT_SUPERSEDED',
+              existingClock: { local: 7, remote: 2 },
+            },
+          ],
+          downloadCallback,
+        );
+
+        expect(warnSpy).toHaveBeenCalledWith(
+          'RejectedOpsHandlerService: Rejected ops not explained by remote ops',
+          jasmine.objectContaining({
+            count: 1,
+            samples: [
+              {
+                opId: 'op-1',
+                opClientId: 'local',
+                // [server, op, local]: the server saw local:7, this client is at 5.
+                serverAhead: { local: [7, 5, 5] },
+              },
+            ],
+          }),
+        );
+      });
+
+      describe('when the local clock already covers the rejection clocks', () => {
+        // Clock shape from an Android report: three stale pending edits of one
+        // task, superseded by a server version this client's clock is past.
+        const staleOp = (id: string, phone: number, desktop: number): Operation =>
+          createOp({
+            id,
+            clientId: 'phone',
+            vectorClock: { phone, desktop },
+          });
+        const serverClock = { phone: 1025, desktop: 24583 };
+
+        const rejectAll = (ops: Operation[]): RejectedOpInfo[] =>
+          ops.map((op) => ({
+            opId: op.id,
+            error: 'Superseded operation: server has newer version of TASK:entity-1',
+            errorCode: 'CONFLICT_SUPERSEDED',
+            existingClock: serverClock,
+          }));
+
+        it('should resolve without a forced download', async () => {
+          const ops = [
+            staleOp('op-1', 1006, 23271),
+            staleOp('op-2', 1007, 23272),
+            staleOp('op-3', 1008, 23273),
+          ];
+          opLogStoreSpy.getOpById.and.callFake(async (opId: string) =>
+            mockEntry(ops.find((op) => op.id === opId)!),
+          );
+          opLogStoreSpy.getVectorClock.and.resolveTo({ phone: 1044, desktop: 26325 });
+          downloadCallback.and.resolveTo({ kind: 'completed', newOpsCount: 0 });
+          supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
+
+          const result = await service.handleRejectedOps(
+            rejectAll(ops),
+            downloadCallback,
+          );
+
+          expect(downloadCallback).toHaveBeenCalledTimes(1);
+          expect(downloadCallback).not.toHaveBeenCalledWith(
+            jasmine.objectContaining({ forceFromSeq0: true }),
+          );
+          expect(
+            supersededOperationResolverSpy.resolveSupersededLocalOps,
+          ).toHaveBeenCalledOnceWith(
+            ops.map((op) => ({ opId: op.id, op, existingClock: serverClock })),
+            [serverClock, serverClock, serverClock],
+            undefined,
+          );
+          expect(result).toEqual({
+            kind: 'completed',
+            mergedOpsCreated: 1,
+            permanentRejectionCount: 0,
+          });
+        });
+
+        it('should resolve without a forced download when the local clock equals the rejection clock', async () => {
+          const ops = [staleOp('op-1', 1006, 23271)];
+          opLogStoreSpy.getOpById.and.resolveTo(mockEntry(ops[0]));
+          opLogStoreSpy.getVectorClock.and.resolveTo({ ...serverClock });
+          downloadCallback.and.resolveTo({ kind: 'completed', newOpsCount: 0 });
+          supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
+
+          await service.handleRejectedOps(rejectAll(ops), downloadCallback);
+
+          expect(downloadCallback).not.toHaveBeenCalledWith(
+            jasmine.objectContaining({ forceFromSeq0: true }),
+          );
+          expect(
+            supersededOperationResolverSpy.resolveSupersededLocalOps,
+          ).toHaveBeenCalledTimes(1);
+        });
+
+        it('should still force the download when one rejection clock is ahead of the local clock', async () => {
+          const ops = [staleOp('op-1', 1006, 23271), staleOp('op-2', 1007, 23272)];
+          opLogStoreSpy.getOpById.and.callFake(async (opId: string) =>
+            mockEntry(ops.find((op) => op.id === opId)!),
+          );
+          opLogStoreSpy.getVectorClock.and.resolveTo({ phone: 1044, desktop: 26325 });
+          const rejections = rejectAll(ops);
+          rejections[1] = {
+            ...rejections[1],
+            existingClock: { ...serverClock, desktop: 26326 },
+          };
+          downloadCallback.and.resolveTo({ kind: 'completed', newOpsCount: 0 });
+
+          await service.handleRejectedOps(rejections, downloadCallback);
+
+          expect(downloadCallback).toHaveBeenCalledWith(
+            jasmine.objectContaining({ forceFromSeq0: true }),
+          );
+        });
+
+        it('should still force the download when a rejection names no server clock', async () => {
+          const ops = [staleOp('op-1', 1006, 23271), staleOp('op-2', 1007, 23272)];
+          opLogStoreSpy.getOpById.and.callFake(async (opId: string) =>
+            mockEntry(ops.find((op) => op.id === opId)!),
+          );
+          opLogStoreSpy.getVectorClock.and.resolveTo({ phone: 1044, desktop: 26325 });
+          const rejections = rejectAll(ops);
+          delete rejections[1].existingClock;
+          downloadCallback.and.resolveTo({ kind: 'completed', newOpsCount: 0 });
+
+          await service.handleRejectedOps(rejections, downloadCallback);
+
+          expect(downloadCallback).toHaveBeenCalledWith(
+            jasmine.objectContaining({ forceFromSeq0: true }),
+          );
+        });
+      });
+
+      it('should not resolve an op already retired by the forced download', async () => {
+        const op = createOp({ id: 'op-1' });
+        let rejectedAt: number | undefined;
+        opLogStoreSpy.getOpById.and.callFake(async () => ({
+          ...mockEntry(op),
+          rejectedAt,
+        }));
+        downloadCallback.and.callFake(async (options) => {
+          if (options?.forceFromSeq0) {
+            rejectedAt = Date.now();
+            return {
+              kind: 'completed',
+              newOpsCount: 1,
+              localWinOpsCreated: 1,
+              allOpClocks: [{ remoteClient: 2 }],
+            };
+          }
+          return { kind: 'completed', newOpsCount: 0 };
+        });
+
+        const result = await service.handleRejectedOps(
+          [{ opId: 'op-1', error: 'concurrent', errorCode: 'CONFLICT_CONCURRENT' }],
+          downloadCallback,
+        );
+
+        expect(
+          supersededOperationResolverSpy.resolveSupersededLocalOps,
+        ).not.toHaveBeenCalled();
+        expect(result).toEqual({
+          kind: 'completed',
+          mergedOpsCreated: 1,
+          permanentRejectionCount: 0,
+        });
+      });
+
+      it('should resolve only ops that remain pending after the forced download', async () => {
+        const resolvedOp = createOp({ id: 'op-1', entityId: 'resolved-entity' });
+        const pendingOp = createOp({ id: 'op-2', entityId: 'pending-entity' });
+        let resolvedRejectedAt: number | undefined;
+        opLogStoreSpy.getOpById.and.callFake(async (opId: string) => {
+          if (opId === resolvedOp.id) {
+            return { ...mockEntry(resolvedOp), rejectedAt: resolvedRejectedAt };
+          }
+          if (opId === pendingOp.id) {
+            return mockEntry(pendingOp);
+          }
+          return undefined;
+        });
+        downloadCallback.and.callFake(async (options) => {
+          if (options?.forceFromSeq0) {
+            resolvedRejectedAt = Date.now();
+            return {
+              kind: 'completed',
+              newOpsCount: 1,
+              allOpClocks: [{ remoteClient: 2 }],
+            };
+          }
+          return { kind: 'completed', newOpsCount: 0 };
+        });
+        supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
+
+        const result = await service.handleRejectedOps(
+          [resolvedOp, pendingOp].map((op) => ({
+            opId: op.id,
+            error: 'concurrent',
+            errorCode: 'CONFLICT_CONCURRENT',
+          })),
+          downloadCallback,
+        );
+
+        expect(
+          supersededOperationResolverSpy.resolveSupersededLocalOps,
+        ).toHaveBeenCalledOnceWith(
+          [{ opId: pendingOp.id, op: pendingOp, existingClock: undefined }],
+          [{ remoteClient: 2 }],
+          undefined,
+        );
+        expect(result).toEqual({
+          kind: 'completed',
+          mergedOpsCreated: 1,
+          permanentRejectionCount: 0,
+        });
       });
 
       it('should use superseded operation resolver when force download returns clocks', async () => {
@@ -425,12 +1143,13 @@ describe('RejectedOpsHandlerService', () => {
         downloadCallback.and.callFake(async (options) => {
           if (options?.forceFromSeq0) {
             return {
+              kind: 'completed',
               newOpsCount: 0,
               allOpClocks: [remoteClock],
               snapshotVectorClock: { snapshot: 1 },
             } as DownloadResultForRejection;
           }
-          return { newOpsCount: 0 } as DownloadResultForRejection;
+          return { kind: 'completed', newOpsCount: 0 };
         });
         supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
 
@@ -446,7 +1165,11 @@ describe('RejectedOpsHandlerService', () => {
           [remoteClock],
           { snapshot: 1 },
         );
-        expect(result).toEqual({ mergedOpsCreated: 1, permanentRejectionCount: 0 });
+        expect(result).toEqual({
+          kind: 'completed',
+          mergedOpsCreated: 1,
+          permanentRejectionCount: 0,
+        });
       });
 
       it('should pass existingClock from rejection to superseded resolver (FIX: encryption conflict loop)', async () => {
@@ -461,12 +1184,13 @@ describe('RejectedOpsHandlerService', () => {
         downloadCallback.and.callFake(async (options) => {
           if (options?.forceFromSeq0) {
             return {
+              kind: 'completed',
               newOpsCount: 0,
               allOpClocks: [],
               snapshotVectorClock: { snapshot: 1 },
             } as DownloadResultForRejection;
           }
-          return { newOpsCount: 0 } as DownloadResultForRejection;
+          return { kind: 'completed', newOpsCount: 0 };
         });
         supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
 
@@ -501,12 +1225,13 @@ describe('RejectedOpsHandlerService', () => {
         downloadCallback.and.callFake(async (options) => {
           if (options?.forceFromSeq0) {
             return {
+              kind: 'completed',
               newOpsCount: 0,
               allOpClocks: remoteClocks,
               snapshotVectorClock: { snapshot: 1 },
             } as DownloadResultForRejection;
           }
-          return { newOpsCount: 0 } as DownloadResultForRejection;
+          return { kind: 'completed', newOpsCount: 0 };
         });
         supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
 
@@ -536,7 +1261,7 @@ describe('RejectedOpsHandlerService', () => {
         const op = createOp({ id: 'op-1' });
         opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(op)));
         downloadCallback.and.callFake(async () => {
-          return { newOpsCount: 0 } as DownloadResultForRejection;
+          return { kind: 'completed', newOpsCount: 0 };
         });
         opLogStoreSpy.markRejected.and.resolveTo();
 
@@ -569,11 +1294,12 @@ describe('RejectedOpsHandlerService', () => {
           downloadCallback.and.callFake(async (options) => {
             if (options?.forceFromSeq0) {
               return {
+                kind: 'completed',
                 newOpsCount: 0,
                 allOpClocks: [{ remoteClient: 2 }],
               } as DownloadResultForRejection;
             }
-            return { newOpsCount: 0 } as DownloadResultForRejection;
+            return { kind: 'completed', newOpsCount: 0 };
           });
           supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
 
@@ -624,11 +1350,12 @@ describe('RejectedOpsHandlerService', () => {
         downloadCallback.and.callFake(async (options) => {
           if (options?.forceFromSeq0) {
             return {
+              kind: 'completed',
               newOpsCount: 0,
               allOpClocks: [{ remoteClient: 2 }],
             } as DownloadResultForRejection;
           }
-          return { newOpsCount: 0 } as DownloadResultForRejection;
+          return { kind: 'completed', newOpsCount: 0 };
         });
 
         // First batch: should resolve all 4 ops (1 attempt counted)
@@ -711,11 +1438,12 @@ describe('RejectedOpsHandlerService', () => {
         downloadCallback.and.callFake(async (options) => {
           if (options?.forceFromSeq0) {
             return {
+              kind: 'completed',
               newOpsCount: 0,
               allOpClocks: [{ remoteClient: 2 }],
             } as DownloadResultForRejection;
           }
-          return { newOpsCount: 0 } as DownloadResultForRejection;
+          return { kind: 'completed', newOpsCount: 0 };
         });
 
         // Send MAX_CONCURRENT_RESOLUTION_ATTEMPTS mixed batches
@@ -784,11 +1512,12 @@ describe('RejectedOpsHandlerService', () => {
           downloadCallback.and.callFake(async (options: any) => {
             if (options?.forceFromSeq0) {
               return {
+                kind: 'completed',
                 newOpsCount: 0,
                 allOpClocks: [{ remoteClient: 2 }],
               } as DownloadResultForRejection;
             }
-            return { newOpsCount: 0 } as DownloadResultForRejection;
+            return { kind: 'completed', newOpsCount: 0 };
           });
           supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
 
@@ -817,11 +1546,12 @@ describe('RejectedOpsHandlerService', () => {
         downloadCallback.and.callFake(async (options: any) => {
           if (options?.forceFromSeq0) {
             return {
+              kind: 'completed',
               newOpsCount: 0,
               allOpClocks: [{ remoteClient: 2 }],
             } as DownloadResultForRejection;
           }
-          return { newOpsCount: 0 } as DownloadResultForRejection;
+          return { kind: 'completed', newOpsCount: 0 };
         });
         supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
 
@@ -852,11 +1582,12 @@ describe('RejectedOpsHandlerService', () => {
           downloadCallback.and.callFake(async (options: any) => {
             if (options?.forceFromSeq0) {
               return {
+                kind: 'completed',
                 newOpsCount: 0,
                 allOpClocks: [{ remoteClient: 2 }],
               } as DownloadResultForRejection;
             }
-            return { newOpsCount: 0 } as DownloadResultForRejection;
+            return { kind: 'completed', newOpsCount: 0 };
           });
           supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
 
@@ -888,77 +1619,71 @@ describe('RejectedOpsHandlerService', () => {
 
       it('should only reset counters for ALL entities on a fully clean sync (empty rejections)', async () => {
         opLogStoreSpy.markRejected.and.resolveTo();
+        downloadCallback.and.callFake(async (options: any) => {
+          if (options?.forceFromSeq0) {
+            return {
+              kind: 'completed',
+              newOpsCount: 0,
+              allOpClocks: [{ remoteClient: 2 }],
+            } as DownloadResultForRejection;
+          }
+          return { kind: 'completed', newOpsCount: 0 };
+        });
+        supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
 
         // Build up attempts for two different entities
-        for (let i = 0; i < MAX_CONCURRENT_RESOLUTION_ATTEMPTS; i++) {
-          // Entity X
-          const opX = createOp({
-            id: `op-x-${i}`,
+        for (const entitySuffix of ['X', 'Y']) {
+          for (let i = 0; i < MAX_CONCURRENT_RESOLUTION_ATTEMPTS; i++) {
+            const op = createOp({
+              id: `op-${entitySuffix.toLowerCase()}-${i}`,
+              entityType: 'TASK',
+              entityId: `entity-${entitySuffix}`,
+            });
+            opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(op)));
+
+            await service.handleRejectedOps(
+              [
+                {
+                  opId: op.id,
+                  error: 'concurrent',
+                  errorCode: 'CONFLICT_CONCURRENT',
+                },
+              ],
+              downloadCallback,
+            );
+          }
+        }
+
+        // Both entities are at the limit. Clean sync resets ALL counters.
+        await service.handleRejectedOps([]);
+        opLogStoreSpy.markRejected.calls.reset();
+
+        for (const entitySuffix of ['X', 'Y']) {
+          supersededOperationResolverSpy.resolveSupersededLocalOps.calls.reset();
+          const opAfter = createOp({
+            id: `op-after-reset-${entitySuffix.toLowerCase()}`,
             entityType: 'TASK',
-            entityId: 'entity-X',
+            entityId: `entity-${entitySuffix}`,
           });
-          opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(opX)));
-          downloadCallback.and.callFake(async (options: any) => {
-            if (options?.forceFromSeq0) {
-              return {
-                newOpsCount: 0,
-                allOpClocks: [{ remoteClient: 2 }],
-              } as DownloadResultForRejection;
-            }
-            return { newOpsCount: 0 } as DownloadResultForRejection;
-          });
-          supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
+          opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(opAfter)));
 
           await service.handleRejectedOps(
             [
               {
-                opId: `op-x-${i}`,
+                opId: opAfter.id,
                 error: 'concurrent',
                 errorCode: 'CONFLICT_CONCURRENT',
               },
             ],
             downloadCallback,
           );
+
+          // Should have resolved, not rejected
+          expect(
+            supersededOperationResolverSpy.resolveSupersededLocalOps,
+          ).toHaveBeenCalled();
+          expect(opLogStoreSpy.markRejected).not.toHaveBeenCalled();
         }
-
-        // Both entities are at the limit. Clean sync resets ALL counters.
-        await service.handleRejectedOps([]);
-
-        // After reset, entity X should resolve normally again
-        supersededOperationResolverSpy.resolveSupersededLocalOps.calls.reset();
-        const opAfter = createOp({
-          id: 'op-after-reset',
-          entityType: 'TASK',
-          entityId: 'entity-X',
-        });
-        opLogStoreSpy.getOpById.and.returnValue(Promise.resolve(mockEntry(opAfter)));
-        downloadCallback.and.callFake(async (options: any) => {
-          if (options?.forceFromSeq0) {
-            return {
-              newOpsCount: 0,
-              allOpClocks: [{ remoteClient: 2 }],
-            } as DownloadResultForRejection;
-          }
-          return { newOpsCount: 0 } as DownloadResultForRejection;
-        });
-        supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
-
-        await service.handleRejectedOps(
-          [
-            {
-              opId: 'op-after-reset',
-              error: 'concurrent',
-              errorCode: 'CONFLICT_CONCURRENT',
-            },
-          ],
-          downloadCallback,
-        );
-
-        // Should have resolved, not rejected
-        expect(
-          supersededOperationResolverSpy.resolveSupersededLocalOps,
-        ).toHaveBeenCalled();
-        expect(opLogStoreSpy.markRejected).not.toHaveBeenCalled();
       });
 
       it('should reset resolution attempt counters when sync succeeds (no rejections)', async () => {
@@ -972,11 +1697,12 @@ describe('RejectedOpsHandlerService', () => {
           downloadCallback.and.callFake(async (options) => {
             if (options?.forceFromSeq0) {
               return {
+                kind: 'completed',
                 newOpsCount: 0,
                 allOpClocks: [{ remoteClient: 2 }],
               } as DownloadResultForRejection;
             }
-            return { newOpsCount: 0 } as DownloadResultForRejection;
+            return { kind: 'completed', newOpsCount: 0 };
           });
           supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
 
@@ -996,11 +1722,12 @@ describe('RejectedOpsHandlerService', () => {
         downloadCallback.and.callFake(async (options) => {
           if (options?.forceFromSeq0) {
             return {
+              kind: 'completed',
               newOpsCount: 0,
               allOpClocks: [{ remoteClient: 2 }],
             } as DownloadResultForRejection;
           }
-          return { newOpsCount: 0 } as DownloadResultForRejection;
+          return { kind: 'completed', newOpsCount: 0 };
         });
         supersededOperationResolverSpy.resolveSupersededLocalOps.and.resolveTo(1);
 

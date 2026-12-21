@@ -10,7 +10,8 @@ import {
   type SimulatedE2EClient,
   type TestUser,
 } from '../../utils/supersync-helpers';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
+import { readFileSync, rmSync, writeFileSync } from 'fs';
 
 /** Default encryption password used by setupSuperSync's mandatory encryption dialog */
 const ENCRYPTION_PASSWORD = 'e2e-default-encryption-pw';
@@ -53,12 +54,30 @@ const wipeUserSyncData = async (token: string): Promise<void> => {
 /**
  * Run a SQL command against the test database via docker compose exec.
  */
+// Same override as the npm scripts, e.g. COMPOSE="podman compose" (see e2e/README.md).
+const [COMPOSE_CMD, ...COMPOSE_ARGS] = (process.env.COMPOSE || 'docker compose')
+  .trim()
+  .split(/\s+/);
+const COMPOSE_DB_PSQL = [
+  ...COMPOSE_ARGS,
+  '-f',
+  'docker-compose.yaml',
+  'exec',
+  '-T',
+  'db',
+  'psql',
+  '-U',
+  'supersync',
+  'supersync_db',
+];
+
+// No shell is involved (execFileSync with an argv array), so SQL text and paths
+// are never interpreted as command line.
 const runSql = (sql: string): string => {
-  return execSync(
-    'docker compose -f docker-compose.yaml exec -T db psql -U supersync supersync_db -t -A -c ' +
-      JSON.stringify(sql),
-    { encoding: 'utf-8', timeout: 10000 },
-  ).trim();
+  return execFileSync(COMPOSE_CMD, [...COMPOSE_DB_PSQL, '-t', '-A', '-c', sql], {
+    encoding: 'utf-8',
+    timeout: 10000,
+  }).trim();
 };
 
 /**
@@ -76,33 +95,63 @@ const wipeSyncDataViaSql = (userId: number): void => {
 };
 
 /**
- * Create a pg_dump of the full database and return the path to the dump file.
+ * Tables that hold a user's sync data. All are keyed by `user_id`; the account
+ * (`users`, `passkeys`) lives outside this set and is intentionally preserved.
  */
-const createFullDump = (): string => {
-  const dumpPath = `/tmp/supersync_e2e_dump_${Date.now()}.sql`;
-  execSync(
-    `docker compose -f docker-compose.yaml exec -T db pg_dump -U supersync supersync_db > ${dumpPath}`,
-    { encoding: 'utf-8', timeout: 30000 },
-  );
+const USER_SYNC_TABLES = ['operations', 'user_sync_state', 'sync_devices'] as const;
+
+/**
+ * Snapshot a SINGLE user's sync data to a restorable SQL script and return its
+ * host path.
+ *
+ * Replaces a previous full-database `pg_dump` + `DROP SCHEMA public CASCADE`
+ * restore. That restore wiped EVERY user's rows on the shared test database;
+ * under Playwright's `fullyParallel` execution other @supersync test files run
+ * concurrently against the same Postgres, so the global restore reverted their
+ * in-flight data mid-test — a cross-test data-loss flake (#7810).
+ *
+ * The generated script deletes the user's current rows and re-inserts the
+ * snapshotted rows via COPY, all in one transaction scoped to this user. It
+ * preserves exact values — including `user_sync_state.last_seq`, which the
+ * `/ops-after` test route deletes and therefore cannot reproduce an exact
+ * full-dump restore.
+ */
+const dumpUserData = (userId: number): string => {
+  const dumpPath = `/tmp/supersync_e2e_userdump_${userId}_${Date.now()}.sql`;
+  let script = 'BEGIN;\n';
+  for (const table of USER_SYNC_TABLES) {
+    script += `DELETE FROM ${table} WHERE user_id = ${userId};\n`;
+  }
+  for (const table of USER_SYNC_TABLES) {
+    // COPY ... TO STDOUT emits the standard psql text format; piping it back
+    // through COPY ... FROM STDIN below round-trips the rows exactly.
+    const copyData = execFileSync(
+      COMPOSE_CMD,
+      [
+        ...COMPOSE_DB_PSQL,
+        '-c',
+        `COPY (SELECT * FROM ${table} WHERE user_id = ${userId}) TO STDOUT`,
+      ],
+      { encoding: 'utf-8', timeout: 30000 },
+    );
+    script += `COPY ${table} FROM STDIN;\n${copyData}\\.\n`;
+  }
+  script += 'COMMIT;\n';
+  writeFileSync(dumpPath, script);
   return dumpPath;
 };
 
 /**
- * Wipe the entire database and restore from a dump file.
+ * Restore a user's sync data from a snapshot created by dumpUserData().
+ * Atomic (ON_ERROR_STOP aborts the transaction) and scoped to the snapshotted
+ * user — it never touches other users' rows.
  */
-const restoreFullDump = (dumpPath: string): void => {
-  // Drop and recreate all tables by restoring into a clean database
-  execSync(
-    `docker compose -f docker-compose.yaml exec -T db psql -U supersync -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;" supersync_db`,
-    { encoding: 'utf-8', timeout: 10000 },
-  );
-  execSync(
-    `cat ${dumpPath} | docker compose -f docker-compose.yaml exec -T db psql -U supersync supersync_db`,
-    {
-      encoding: 'utf-8',
-      timeout: 30000,
-    },
-  );
+const restoreUserData = (dumpPath: string): void => {
+  execFileSync(COMPOSE_CMD, [...COMPOSE_DB_PSQL, '-v', 'ON_ERROR_STOP=1'], {
+    encoding: 'utf-8',
+    timeout: 30000,
+    input: readFileSync(dumpPath, 'utf-8'),
+  });
 };
 
 /**
@@ -110,7 +159,7 @@ const restoreFullDump = (dumpPath: string): void => {
  */
 const cleanupDump = (dumpPath: string): void => {
   try {
-    execSync(`rm -f ${dumpPath}`);
+    rmSync(dumpPath, { force: true });
   } catch {
     // ignore cleanup errors
   }
@@ -243,15 +292,17 @@ test.describe.serial('@supersync SuperSync Server Backup Revert', () => {
    * This simulates a partial backup restore where the server has older
    * but non-empty data (e.g., pg_dump from yesterday, missing today's ops).
    *
-   * Known limitation: When the server still has the original SYNC_IMPORT,
-   * gap detection triggers a SYNC_IMPORT upload attempt which gets rejected
-   * with 409 SYNC_IMPORT_EXISTS. The client's local ops (already marked as
-   * uploaded) are not re-sent as individual operations.
+   * Known limitation: gap detection resets the client's sync position and
+   * re-downloads, then tries to re-upload its full state, but the server still
+   * holds the original SYNC_IMPORT and rejects the snapshot with 409
+   * SYNC_IMPORT_EXISTS. That rejection only reaches the console: no error is
+   * shown to the user, and that upload does not restore the ops lost by the
+   * revert. This test does NOT pin the server-side state; it only covers the
+   * client.
    *
    * What we verify:
    * - Client A preserves all local data after partial revert
-   * - Client A can continue creating and syncing new tasks
-   * - The sync process doesn't crash or corrupt data
+   * - Client A can continue creating tasks locally
    */
   test('Client preserves local data after partial server revert', async ({
     browser,
@@ -325,12 +376,10 @@ test.describe.serial('@supersync SuperSync Server Backup Revert', () => {
         .count();
       expect(taskCount).toBe(3);
 
-      // NOTE: After a partial revert, sync may show errors due to
-      // SYNC_IMPORT_EXISTS conflict (the original SYNC_IMPORT is still on
-      // the server). The client preserves local data and can continue
-      // working, but sync recovery requires manual intervention (e.g.,
-      // a full data reset via the "Reset Account" feature).
-      // See test 1 for full data loss recovery which works automatically.
+      // NOTE: After a partial revert the client's full-state re-upload is
+      // rejected (409 SYNC_IMPORT_EXISTS, console only), so it does not restore
+      // the ops deleted from the server, and no error is shown. Recovery needs the
+      // "Reset Account" feature (see the full-dump restore test below).
       console.log(
         '[Partial] Test passed - client preserved data and can continue working',
       );
@@ -348,7 +397,8 @@ test.describe.serial('@supersync SuperSync Server Backup Revert', () => {
    * 3. Clients reconnect, detect empty server, re-upload full state
    * 4. New clients can join and receive all data
    *
-   * This avoids the SYNC_IMPORT_EXISTS conflict from partial restores
+   * This avoids the SYNC_IMPORT_EXISTS rejection (and silent server/client
+   * divergence) of partial restores
    * and produces a clean, consistent server state.
    */
   test('Accounts-only restore: wipe sync data, two clients re-sync cleanly', async ({
@@ -526,10 +576,12 @@ test.describe.serial('@supersync SuperSync Server Backup Revert', () => {
    * Scenario: Full dump restore + Reset Account to resolve SYNC_IMPORT conflict
    *
    * Tests the documented workaround for full database restores:
-   * 1. Restore full dump (server has old SYNC_IMPORT)
-   * 2. Client encounters SYNC_IMPORT_EXISTS errors
+   * 1. Restore full dump (server is reverted to the backup point)
+   * 2. Client syncs: its full-state re-upload is rejected with 409
+   *    SYNC_IMPORT_EXISTS (console only, no error shown), so it does not
+   *    restore ops written after the backup
    * 3. Use "Reset Account" (DELETE /api/sync/data) to clear stale state
-   * 4. Client re-syncs cleanly
+   * 4. Client re-syncs cleanly and re-uploads its full state
    */
   test('Full dump restore + Reset Account resolves SYNC_IMPORT conflict', async ({
     browser,
@@ -558,24 +610,35 @@ test.describe.serial('@supersync SuperSync Server Backup Revert', () => {
       await waitForTask(clientA.page, task1);
       console.log('[FullRestore] Task 1 synced');
 
-      // 2. Take a full dump (this is our "backup")
-      dumpPath = createFullDump();
-      console.log(`[FullRestore] Full dump created at ${dumpPath}`);
+      // 2. Snapshot this user's sync data (this is our "backup")
+      dumpPath = dumpUserData(user.userId);
+      const seqAtDump = await getLatestServerSeq(user.userId);
+      console.log(`[FullRestore] User data snapshot created at ${dumpPath}`);
 
       // 3. Add more data after the backup
       const task2 = `Late-${testRunId}`;
       await clientA.workView.addTask(task2);
       await clientA.sync.syncAndWait();
       await waitForTask(clientA.page, task2);
+      const seqWithTask2 = await getLatestServerSeq(user.userId);
+      expect(seqWithTask2).toBeGreaterThan(seqAtDump);
       console.log('[FullRestore] Task 2 synced (after backup)');
 
-      // 4. Simulate disaster: restore from the dump
-      restoreFullDump(dumpPath);
-      console.log('[FullRestore] Database restored from dump');
+      // 4. Simulate disaster: restore this user's data from the snapshot
+      restoreUserData(dumpPath);
+      console.log('[FullRestore] User data restored from snapshot');
 
-      // 5. Client A syncs — will encounter SYNC_IMPORT_EXISTS
+      // The restore must really have reverted the server: every op written
+      // after the dump (task2's ops, which are encrypted so can't be read by
+      // title) is gone. Without this the Reset Account step below proves
+      // nothing about recovering from a restore.
+      expect(await getLatestServerSeq(user.userId)).toBe(seqAtDump);
+
+      // 5. Client A syncs against the restored server. Its full-state
+      // re-upload is rejected (SYNC_IMPORT_EXISTS), so it does not restore
+      // task2 (known limitation, no error shown; not asserted here).
       await clientA.sync.syncAndWait();
-      console.log('[FullRestore] Client A synced (with SYNC_IMPORT conflict)');
+      console.log('[FullRestore] Client A synced against the restored server');
 
       // Client A still has both tasks locally
       expect(await hasTask(clientA.page, task1)).toBe(true);
@@ -651,18 +714,18 @@ test.describe.serial('@supersync SuperSync Server Backup Revert', () => {
       await waitForTask(clientA.page, task3);
       console.log('[AllLost] All tasks synced to server');
 
-      // 2. Take a full dump
-      dumpPath = createFullDump();
-      console.log(`[AllLost] Full dump created at ${dumpPath}`);
+      // 2. Snapshot this user's sync data
+      dumpPath = dumpUserData(user.userId);
+      console.log(`[AllLost] User data snapshot created at ${dumpPath}`);
 
       // 3. Close client A — simulates losing all devices
       await closeClient(clientA);
       clientA = null;
       console.log('[AllLost] Client A closed (all devices lost)');
 
-      // 4. Simulate disaster: wipe and restore from dump
-      restoreFullDump(dumpPath);
-      console.log('[AllLost] Database restored from dump');
+      // 4. Simulate disaster: restore this user's data from the snapshot
+      restoreUserData(dumpPath);
+      console.log('[AllLost] User data restored from snapshot');
 
       // 5. Fresh client B connects — should download everything
       clientB = await createSimulatedClient(browser, appUrl, 'B', testRunId);

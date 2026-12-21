@@ -9,25 +9,45 @@ import {
   SVEType,
   T_ID_PREFIX,
 } from '../schedule.const';
-import { remindOptionToMilliseconds } from '../../tasks/util/remind-option-to-milliseconds';
+import {
+  millisecondsDiffToRemindOption,
+  remindOptionToMilliseconds,
+} from '../../tasks/util/remind-option-to-milliseconds';
 import { TaskCopy, TaskReminderOptionId } from '../../tasks/task.model';
 import { GlobalConfigService } from '../../config/global-config.service';
 import { DEFAULT_GLOBAL_CONFIG } from '../../config/default-global-config.const';
 import { calculateTimeFromYPosition } from '../schedule-utils';
 import { isTouchActive } from '../../../util/input-intent';
 import type { DragPreviewContext } from './schedule-week-drag.types';
-import type { ScheduleEvent } from '../schedule.model';
+import {
+  isScheduleCalendarEvent,
+  type ScheduleEvent,
+  type ScheduleFromCalendarEvent,
+} from '../schedule.model';
 import { selectTodayTaskIds } from '../../work-context/store/work-context.selectors';
 import { first } from 'rxjs/operators';
 import { getTimeLeftForTask } from '../../../util/get-time-left-for-task';
+import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
+import { DateService } from '../../../core/date/date.service';
 
 interface PointerPosition {
   x: number;
   y: number;
 }
 
+interface CalendarDropParams {
+  calEv: ScheduleFromCalendarEvent;
+  columnTarget: HTMLElement | null;
+  dropPoint: PointerPosition | null;
+  nativeEl: HTMLElement;
+  ev: CdkDragRelease<ScheduleEvent>;
+}
+
 const DRAG_CLONE_CLASS = 'drag-clone';
 const DRAG_OVER_CLASS = 'drag-over';
+const TRAY_DAY_ATTR = 'data-tray-day';
+// the week header's slot below the date row (the day panel's overdue list)
+const HEADER_BELOW_ATTR = 'weekHeaderBelow';
 const HOUR_IN_MS = 60 * 60 * 1000;
 
 @Injectable()
@@ -35,6 +55,8 @@ export class ScheduleWeekDragService {
   // Central drag state handler so the component can remain mostly declarative.
   private readonly _store = inject(Store);
   private readonly _globalConfigService = inject(GlobalConfigService);
+  private readonly _calendarEventActions = inject(CalendarEventActionsService);
+  private readonly _dateService = inject(DateService);
 
   private readonly _isShiftMode = signal(false);
   readonly isShiftMode: Signal<boolean> = this._isShiftMode.asReadonly();
@@ -60,9 +82,17 @@ export class ScheduleWeekDragService {
   private readonly _dragOverTaskId = signal<string | null>(null);
   readonly dragOverTaskId: Signal<string | null> = this._dragOverTaskId.asReadonly();
 
+  // Tray mode: the day whose header or tray the pointer is over. A drop there
+  // means "this day, no time".
+  private readonly _dragOverTrayDay = signal<string | null>(null);
+  readonly dragOverTrayDay: Signal<string | null> = this._dragOverTrayDay.asReadonly();
+
   private _prevDragOverEl: HTMLElement | null = null;
   private _dragCloneEl: HTMLElement | null = null;
   private _lastDropCol: HTMLElement | null = null;
+  // The pointer is over the sticky header's tray or the content below it: the
+  // grid goes on underneath, but what is on top is what the user sees.
+  private _isGridCovered = false;
   private _lastDropScheduleEvent: HTMLElement | null = null;
   private _lastPointerPosition: PointerPosition | null = null;
   private _lastCalculatedTimestamp: number | null = null;
@@ -139,8 +169,11 @@ export class ScheduleWeekDragService {
 
     const nativeEl = ev.source.element.nativeElement;
 
-    // Hide the original drag-preview element so only our custom preview is visible
-    nativeEl.style.opacity = '0';
+    // Hide the original drag-preview element so only our custom preview is visible.
+    // A tray chip stays: outside the grid there is no preview to stand in for it.
+    if (!ev.source.data.isInTray) {
+      nativeEl.style.opacity = '0';
+    }
     nativeEl.style.pointerEvents = 'none';
 
     const cloneEl = this._dragCloneEl;
@@ -175,8 +208,15 @@ export class ScheduleWeekDragService {
     const gridRect = gridContainer.getBoundingClientRect();
     const targetDay = this._getDayUnderPointer(pointer.x, pointer.y);
     const isWithinGrid = this._isWithinGrid(pointer, gridRect);
+    if (this._isWithoutPreview(isWithinGrid)) {
+      this._clearPreview();
+      return;
+    }
 
-    if (this.isShiftMode()) {
+    const draggedCalendarEvent = this._pluckMovableCalendarEvent(
+      this._currentDragEvent(),
+    );
+    if (this.isShiftMode() && !draggedCalendarEvent) {
       this._handleShiftDragMove(targetEl, pointer, gridRect, targetDay, isWithinGrid);
     } else {
       this._handleTimeDragMove(pointer, gridRect, targetDay, isWithinGrid);
@@ -199,6 +239,7 @@ export class ScheduleWeekDragService {
 
     this._isDragging.set(false);
     const nativeEl = ev.source.element.nativeElement;
+    const trayDay = this._dragOverTrayDay();
     const { columnTarget, scheduleEventTarget } = this._resolveDropTargets(ev, dropPoint);
 
     this._dragPreviewContext.set(null);
@@ -211,6 +252,7 @@ export class ScheduleWeekDragService {
 
     const sourceEvent = ev.source.data;
     const task = this._pluckTaskFromEvent(sourceEvent);
+    const calEv = this._pluckMovableCalendarEvent(sourceEvent);
     const sourceTaskId = nativeEl.id.replace(T_ID_PREFIX, '');
     const targetTaskId = scheduleEventTarget
       ? scheduleEventTarget.id.replace(T_ID_PREFIX, '')
@@ -221,12 +263,25 @@ export class ScheduleWeekDragService {
       targetTaskId.length > 0 &&
       sourceTaskId !== targetTaskId;
 
+    // Plugin-backed calendar events can be moved directly via their provider.
+    if (!task && calEv) {
+      this._handleCalendarEventDrop({
+        calEv,
+        columnTarget,
+        dropPoint,
+        nativeEl,
+        ev: ev as CdkDragRelease<ScheduleEvent>,
+      });
+    }
+
     // Guard: nothing to do without a task
     if (!task) {
       this._currentDragEvent.set(null);
       this._resetDragRelatedVars();
-      nativeEl.style.transform = 'translate3d(0, 0, 0)';
-      ev.source.reset();
+      if (!calEv) {
+        nativeEl.style.transform = 'translate3d(0, 0, 0)';
+        ev.source.reset();
+      }
       return;
     }
 
@@ -240,7 +295,10 @@ export class ScheduleWeekDragService {
     };
 
     // Handle drop scenarios in priority order using if-else chain:
-    if (this.isShiftMode() && canMoveBefore) {
+    if (trayDay) {
+      // 0. Dropped on a tray or its day header → that day, without a time
+      this._handleTrayDrop(task, trayDay);
+    } else if (this.isShiftMode() && canMoveBefore) {
       // 1. Shift mode + hovering over another task → reorder
       dispatchMoveBefore();
     } else if (columnTarget) {
@@ -253,8 +311,15 @@ export class ScheduleWeekDragService {
     } else if (canMoveBefore) {
       // 4. No column but hovering over another task → reorder
       dispatchMoveBefore();
-    } else if (dropPoint && this._isOutsideGrid(dropPoint)) {
-      // 5. Dropped outside grid → unschedule and remove from today
+    } else if (
+      dropPoint &&
+      this._isOutsideGrid(dropPoint) &&
+      !sourceEvent.isInTray &&
+      !this._isGridCovered
+    ) {
+      // 5. Dropped outside grid → unschedule and remove from today.
+      // A tray chip starts outside the grid, so for it this is a cancelled drag,
+      // and so is a release on the header's content, which shows no label for it.
       this._handleUnschedule(task, sourceEvent);
     }
 
@@ -264,6 +329,41 @@ export class ScheduleWeekDragService {
     // reset to original (now new) position
     nativeEl.style.transform = 'translate3d(0, 0, 0)';
     ev.source.reset();
+  }
+
+  private _handleCalendarEventDrop({
+    calEv,
+    columnTarget,
+    dropPoint,
+    nativeEl,
+    ev,
+  }: CalendarDropParams): void {
+    nativeEl.style.pointerEvents = 'none';
+
+    const resetDrag = (): void => {
+      nativeEl.style.transform = 'translate3d(0, 0, 0)';
+      nativeEl.style.pointerEvents = '';
+      ev.source.reset();
+    };
+
+    if (!columnTarget) {
+      resetDrag();
+      return;
+    }
+
+    const targetDay =
+      columnTarget.getAttribute('data-day') ||
+      (dropPoint ? this._getDayUnderPointer(dropPoint.x, dropPoint.y) : null);
+    const scheduleTime =
+      this._lastCalculatedTimestamp ??
+      (dropPoint && targetDay ? this._calculateTimeFromDrop(dropPoint, targetDay) : null);
+
+    if (scheduleTime == null) {
+      resetDrag();
+      return;
+    }
+
+    void this._calendarEventActions.moveToStartTime(calEv, scheduleTime).then(resetDrag);
   }
 
   refreshPreviewForCurrentPointer(): void {
@@ -285,8 +385,15 @@ export class ScheduleWeekDragService {
       this._lastDropCol ??
       this._lastDropScheduleEvent;
     const isWithinGrid = this._isWithinGrid(pointer, gridRect);
+    if (this._isWithoutPreview(isWithinGrid)) {
+      this._clearPreview();
+      return;
+    }
 
-    if (this.isShiftMode()) {
+    const draggedCalendarEvent = this._pluckMovableCalendarEvent(
+      this._currentDragEvent(),
+    );
+    if (this.isShiftMode() && !draggedCalendarEvent) {
       if (targetEl) {
         this._handleShiftDragMove(targetEl, pointer, gridRect, targetDay, isWithinGrid);
       } else {
@@ -295,6 +402,21 @@ export class ScheduleWeekDragService {
     } else {
       this._handleTimeDragMove(pointer, gridRect, targetDay, isWithinGrid);
     }
+  }
+
+  // Over the sticky header there is no time to preview, and a tray chip outside
+  // the grid is simply on its way back: no "unschedule" label for it.
+  private _isWithoutPreview(isWithinGrid: boolean): boolean {
+    return this._isGridCovered || (!isWithinGrid && !!this._currentDragEvent()?.isInTray);
+  }
+
+  private _clearPreview(): void {
+    this._dragPreviewStyle.set(null);
+    this._dragPreviewContext.set(null);
+    this._dragOverTaskId.set(null);
+    this._lastCalculatedTimestamp = null;
+    this._prevDragOverEl?.classList.remove(DRAG_OVER_CLASS);
+    this._prevDragOverEl = null;
   }
 
   private _gridContainer(): HTMLElement | null {
@@ -334,6 +456,8 @@ export class ScheduleWeekDragService {
     this._lastCalculatedTimestamp = null;
     this._prevDragOverEl = null;
     this._dragCloneEl = null;
+    this._dragOverTrayDay.set(null);
+    this._isGridCovered = false;
   }
 
   // Prevent treating drag preview elements as valid drop targets,
@@ -366,12 +490,32 @@ export class ScheduleWeekDragService {
       (el): el is HTMLElement => el instanceof HTMLElement && !this._isPreviewElement(el),
     );
 
+    const trayDay =
+      interactiveElements
+        .find((el) => el.hasAttribute(TRAY_DAY_ATTR))
+        ?.getAttribute(TRAY_DAY_ATTR) ?? null;
+    // Only a task can go to a day without a time: a calendar event over the
+    // tray gets no drop highlight, since its release there changes nothing.
+    this._dragOverTrayDay.set(
+      trayDay && this._pluckTaskFromEvent(this._currentDragEvent()) ? trayDay : null,
+    );
+    // Content below the date row is no target at all: released there, a task
+    // stays where it was instead of getting the hidden time underneath.
+    const isGridCovered =
+      !!trayDay || interactiveElements.some((el) => el.hasAttribute(HEADER_BELOW_ATTR));
+    this._isGridCovered = isGridCovered;
+
     if (interactiveElements.length) {
-      this._lastDropCol =
-        interactiveElements.find((el) => el.classList.contains('col')) || null;
-      const scheduleEventCandidate =
-        interactiveElements.find((el) => el.tagName.toLowerCase() === 'schedule-event') ||
-        null;
+      // The sticky header overlaps the scrolled grid, so a column and its events
+      // are under the pointer as well.
+      this._lastDropCol = isGridCovered
+        ? null
+        : interactiveElements.find((el) => el.classList.contains('col')) || null;
+      const scheduleEventCandidate = isGridCovered
+        ? null
+        : interactiveElements.find(
+            (el) => el.tagName.toLowerCase() === 'schedule-event',
+          ) || null;
       const sanitizedScheduleEvent =
         this._sanitizeScheduleEventTarget(scheduleEventCandidate);
       this._lastDropScheduleEvent = sanitizedScheduleEvent;
@@ -484,6 +628,11 @@ export class ScheduleWeekDragService {
         this._dragPreviewContext.set(null);
       }
     } else {
+      if (this._pluckMovableCalendarEvent(this._currentDragEvent())) {
+        this._dragPreviewContext.set(null);
+        this._lastCalculatedTimestamp = null;
+        return;
+      }
       // Show different label based on whether task has scheduled time
       const task = this._pluckTaskFromEvent(this._currentDragEvent());
       const label = task?.dueWithTime ? '✖ Unschedule Time' : '✖ Unschedule from Today';
@@ -567,6 +716,10 @@ export class ScheduleWeekDragService {
     columnTarget: HTMLElement | null;
     scheduleEventTarget: HTMLElement | null;
   } {
+    if (this._isGridCovered) {
+      // nothing below the sticky header is a target (see _updatePointerCaches)
+      return { columnTarget: null, scheduleEventTarget: null };
+    }
     let columnTarget = this._lastDropCol;
     let scheduleEventTarget = this._lastDropScheduleEvent;
 
@@ -653,12 +806,18 @@ export class ScheduleWeekDragService {
     const hasReminder = !!(task?.remindAt ?? task?.reminderId);
     const defaultReminderOption = this._getDefaultReminderOption();
     // Smart reminder logic: if task is brand new to scheduling, add a reminder based on user's default setting.
-    // If it already has a reminder, update it. Otherwise, leave reminders unchanged.
+    // If it already has a reminder, move it along, keeping its option (e.g. 30 minutes before) like the planner.
+    // Otherwise, leave reminders unchanged.
     const remindAt =
       !hasExistingSchedule && !hasReminder
         ? remindOptionToMilliseconds(scheduleTime, defaultReminderOption)
         : hasReminder
-          ? scheduleTime
+          ? task.dueWithTime && typeof task.remindAt === 'number'
+            ? remindOptionToMilliseconds(
+                scheduleTime,
+                millisecondsDiffToRemindOption(task.dueWithTime, task.remindAt),
+              )
+            : scheduleTime
           : undefined;
 
     const payload = {
@@ -731,6 +890,18 @@ export class ScheduleWeekDragService {
     }
   }
 
+  private _pluckMovableCalendarEvent(
+    event: ScheduleEvent | null,
+  ): ScheduleFromCalendarEvent | null {
+    if (
+      !isScheduleCalendarEvent(event) ||
+      !this._calendarEventActions.canMoveEvent(event.data)
+    ) {
+      return null;
+    }
+    return event.data;
+  }
+
   private _handleColumnDrop({
     task,
     columnTarget,
@@ -780,6 +951,15 @@ export class ScheduleWeekDragService {
     return true;
   }
 
+  private _handleTrayDrop(task: TaskCopy, day: string): void {
+    // a chip dropped back on its own tray changes nothing
+    if (!task.dueWithTime && task.dueDay === day) {
+      return;
+    }
+    // one op: the reducer sets the day and clears time and reminder
+    this._store.dispatch(PlannerActions.planTaskForDay({ task, day, isAddToTop: false }));
+  }
+
   private _handleUnschedule(task: TaskCopy, sourceEvent: ScheduleEvent): void {
     // Check if task has scheduled time - unschedule it
     // This also removes from planner days (but not from today tag)
@@ -788,6 +968,7 @@ export class ScheduleWeekDragService {
         TaskSharedActions.unscheduleTask({
           id: task.id,
           isLeaveInToday: true,
+          today: this._dateService.todayStr(),
         }),
       );
     }
@@ -815,6 +996,15 @@ export class ScheduleWeekDragService {
   }
 }
 
+/**
+ * Length of what a drop moves. A calendar event crossing midnight is rendered as
+ * one entry per day, but dropping any part moves the whole event.
+ */
+export const getDraggedEventHours = (event: ScheduleEvent): number =>
+  isScheduleCalendarEvent(event)
+    ? event.data.duration / HOUR_IN_MS
+    : event.timeLeftInHours;
+
 const getDragPreviewHours = (event: ScheduleEvent): number => {
   const data = event.data;
   if (
@@ -830,5 +1020,5 @@ const getDragPreviewHours = (event: ScheduleEvent): number => {
     );
   }
 
-  return event.timeLeftInHours;
+  return getDraggedEventHours(event);
 };

@@ -1,57 +1,36 @@
-For all current downloads, package links, and platform-specific notes: [check the wiki](https://github.com/super-productivity/super-productivity/wiki/2.01-Downloads-and-Install).
+For all current downloads, package links, and platform-specific notes: [see the docs](https://super-productivity.com/docs/how-to/downloads-and-install/).
 
-## Super Productivity 18.6.0
+## Super Productivity 20.4.0
 
-### Highlights
+### Tasks and time tracking
 
-- Added scheduling warnings for overlapping tasks and tasks outside work hours (#7559).
-- Added repeat-after-completion for repeating tasks (#7524).
-- Added configurable dynamic breaks for Flowtime (#7402).
-- Added an image picker for choosing background images (#7564).
-- Added per-provider include/exclude regex filters for iCal calendars (#7528).
+- Pause recurring tasks until a date you choose. Recurring tasks also have their own context menu. (#12394, #12566)
+- Search opens in a panel over your current view. (#12393)
+- Task details now show the parent task directly below the title.
+- Track streaks for habits you want to avoid. (#12078)
+- The app asks before you take over a timer running on another device. (#12323)
+- History now uses a single column. Your daily summary links to the week in History. (#12463, #12458)
 
-### Tasks, Focus & UI
+### Mobile
 
-- Show the Pomodoro timer in the browser tab title (#7579).
-- Added a notes panel shortcut.
-- Prevented task creation during IME conversion (#7557).
-- Persist collapsed sections across project switches (#7600).
-- Restored ArrowRight focus into the task detail panel.
-- Format add-task-bar times using the user's locale (#7563).
-- Improved UI consistency, wording capitalization, task done-toggle styling, plugin dialog backgrounds, and Velvet/liquid-glass theme details.
+- On Android, alarm-style reminders keep ringing until you respond. The widget can show overdue tasks or tasks with a specific tag. (#12547, #12443)
+- On iOS, tap the status bar to scroll to the top. The widget and launch screen now support dark mode. (#12345)
+- On phones, Search, Help and Settings stay pinned in the navigation drawer. (#12456)
 
-### Calendar & Worklog
+### Languages and integrations
 
-- Prevent Google time-block sync from hitting write rate limits.
-- Request verified Google OAuth scopes.
-- Harden iCal regex filters against ReDoS.
-- Reload worklog on context changes so metrics stay per project.
+- Use Super Productivity in Hebrew with a right-to-left layout. (#11087)
+- Microsoft To Do imports now include upcoming reminders. GitLab issue descriptions appear in task notes. (#12386, #12397)
+- Find Daily Report and Vikunja in the community plugin catalog. (#12331, #10583)
 
-### Sync & SuperSync
+### Self-hosting
 
-- Improved SuperSync server speed and correctness (#7621), faster uploads, and optimized status/conflict checks.
-- Fixed WebSocket reconnect storms caused by shared client IDs.
-- Preserve WebDAV credentials on transient auth errors and improve WebDAV connection tests (#7617).
-- Retry transient web fetch failures/rate-limited uploads and surface warnings.
-- Hardened SuperSync snapshot replay, storage quota accounting, retry idempotency, cleanup, and deploy/migration recovery.
-- Handle wrapped backup encryption imports and filter stale ops after synced import.
+- Set up SuperSync with one Compose file and automatically generated secrets. SMTP is optional. (#12466, #12467)
+- You can use your own reverse proxy, serve the web app at `/app/` and host Plainspace alongside SuperSync. (#12473, #12470, #12567)
 
-### Plugins & Integrations
+### Fixes and performance
 
-- Added plugin automation triggers for task start/stop and a removeTag action.
-- Added plugin onReady() API with IPC ping and fixed consent write delay (#7578).
-- Improved plugin tag ID handling and protected the virtual TODAY tag from plugin sync.
-- Use template tray icons on macOS (#7609).
-- Retry Wayland idle helper startup on Electron/Linux (#7527).
-- Handle Android WebView initialization and foreground service failures safely.
-
-### Privacy & Security
-
-- Prevent exported logs from leaking user content (#7619).
-- Sanitized sync-related logging and hardened SuperSync error handling, quota paths, rate limits, and content-encoding handling.
-- Avoid PWA startup stalls during network changes.
-
-### Localization
-
-- Updated Vietnamese translation (#7576).
-- Moved collapsed subtasks label to translations and improved capitalization.
+- Fixed sync issues that could undo task completion or overwrite tracked time and note edits. (#12372, #12309)
+- Overnight calendar events now show the correct duration on each day. (#12388)
+- Fixed ISO 8601 formatting for compact task dates and device last-seen timestamps. (#11448, #11543)
+- The app starts faster. (#12334)

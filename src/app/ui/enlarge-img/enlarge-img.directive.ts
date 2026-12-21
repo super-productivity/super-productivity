@@ -41,15 +41,24 @@ export class EnlargeImgDirective {
     this._setOriginCoordsForImageAni();
     this._renderer.addClass(this.enlargedImgWrapperEl, 'ani-remove');
     this._renderer.removeClass(this.enlargedImgWrapperEl, 'ani-enter');
-    if (!this.enlargedImgWrapperEl) {
+    const wrapperEl = this.enlargedImgWrapperEl;
+    if (!wrapperEl || !this.newImageEl) {
       throw new Error();
     }
-    this.enlargedImgWrapperEl.addEventListener('transitionend', () => {
-      if (!this.enlargedImgWrapperEl) {
-        throw new Error();
-      }
-      this.enlargedImgWrapperEl.remove();
-    });
+    this._afterTransition(this.newImageEl, () => wrapperEl.remove());
+  }
+
+  // With "Disable animations" on, `transition: none` means `transitionend`
+  // never fires, which left the invisible lightbox over the app (#12125).
+  private _afterTransition(el: HTMLElement, cb: () => void): void {
+    const isTransitioning = getComputedStyle(el)
+      .transitionDuration.split(',')
+      .some((duration) => parseFloat(duration) > 0);
+    if (isTransitioning) {
+      el.addEventListener('transitionend', cb, { once: true });
+    } else {
+      cb();
+    }
   }
 
   private _setOriginCoordsForImageAni(): void {
@@ -92,9 +101,15 @@ export class EnlargeImgDirective {
     this.enlargedImgWrapperEl = this._htmlToElement(
       `<div class="enlarged-image-wrapper"></div>`,
     );
-    this.newImageEl = this._htmlToElement(
-      `<img src="${src}" class="enlarged-image" id=${LARGE_IMG_ID}>`,
-    );
+    // SECURITY: build the <img> via DOM properties, never innerHTML. `src` can
+    // originate from synced/imported note data (note.imgUrl); interpolating it
+    // into an HTML string let a crafted URL break out of the src attribute and
+    // inject an event handler (stored DOM-XSS). See GHSA-78rv-m663-4fph.
+    const newImageEl = document.createElement('img');
+    newImageEl.src = src;
+    newImageEl.className = 'enlarged-image';
+    newImageEl.id = LARGE_IMG_ID;
+    this.newImageEl = newImageEl;
     this._renderer.appendChild(this.enlargedImgWrapperEl, this.newImageEl);
     this._renderer.appendChild(this.lightboxParentEl, this.enlargedImgWrapperEl);
     this.zoomMode = 0;
@@ -102,12 +117,12 @@ export class EnlargeImgDirective {
       if (this.zoomMode === 0) {
         this._hideImg();
       } else {
-        (this.newImageEl as HTMLElement).addEventListener('transitionend', () => {
+        this._zoomOutImg();
+        this._afterTransition(this.newImageEl as HTMLElement, () => {
           setTimeout(() => {
             this._hideImg();
           });
         });
-        this._zoomOutImg();
       }
     });
     (this.newImageEl as HTMLElement).addEventListener('click', (ev) => {
@@ -116,12 +131,12 @@ export class EnlargeImgDirective {
       if (this.zoomMode === 0) {
         this._zoomImg();
       } else {
-        (this.newImageEl as HTMLElement).addEventListener('transitionend', () => {
+        this._zoomOutImg();
+        this._afterTransition(this.newImageEl as HTMLElement, () => {
           setTimeout(() => {
             this._hideImg();
           });
         });
-        this._zoomOutImg();
       }
       this.zoomMode++;
     });

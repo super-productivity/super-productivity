@@ -3,6 +3,7 @@ import {
   fakeAsync,
   tick,
   discardPeriodicTasks,
+  flush,
   flushMicrotasks,
 } from '@angular/core/testing';
 import {
@@ -23,30 +24,39 @@ import {
   DEFAULT_CALENDAR_CFG,
 } from '../issue/providers/calendar/calendar.const';
 import { SnackService } from '../../core/snack/snack.service';
-import { take } from 'rxjs/operators';
-import { Subscription } from 'rxjs';
+import { skip, take } from 'rxjs/operators';
+import { BehaviorSubject, Subscription } from 'rxjs';
 import { getDbDateStr } from '../../util/get-db-date-str';
 import { PluginIssueProviderRegistryService } from '../../plugins/issue-provider/plugin-issue-provider-registry.service';
 import { PluginHttpService } from '../../plugins/issue-provider/plugin-http.service';
+import { IssueProviderPluginDefinition } from '../../plugins/issue-provider/plugin-issue-provider.model';
 import { IssueProviderPluginType } from '../issue/issue.model';
 import { NotIcalResponseError } from '../schedule/ical/is-likely-ical';
-// Static import forces ical.js into the main test bundle so the dynamic
-// import() inside loadIcalModule resolves from the webpack module cache
-// without a JSONP chunk request — which times out in Karma's test runner.
-import 'ical.js';
 import { loadIcalModule } from '../schedule/ical/ical-lazy-loader';
 import { CalendarIntegrationEvent } from './calendar-integration.model';
 import { HiddenCalendarEventsService } from './hidden-calendar-events.service';
+import { ScheduleCalendarMapEntry } from '../schedule/schedule.model';
+import { TaskArchiveService } from '../archive/task-archive.service';
+import { IS_ONLINE$ } from '../../util/is-online.token';
 
 describe('CalendarIntegrationService', () => {
   let service: CalendarIntegrationService;
   let store: MockStore;
   let httpMock: HttpTestingController;
   let subscriptions: Subscription[] = [];
+  let isOnline$: BehaviorSubject<boolean>;
 
   const mockSnackService = {
     open: jasmine.createSpy('open'),
   };
+
+  // Default: no calendar tasks in the archive. The #7971 repro overrides `load` to
+  // return an archived calendar task. Reset in beforeEach to avoid cross-test pollution.
+  const mockTaskArchiveService = {
+    load: jasmine.createSpy('load'),
+  };
+  const emptyArchive = (): Promise<{ ids: string[]; entities: object }> =>
+    Promise.resolve({ ids: [], entities: {} });
 
   const createMockProvider = (
     overrides: Partial<IssueProviderCalendar> = {},
@@ -63,11 +73,13 @@ describe('CalendarIntegrationService', () => {
       ...overrides,
     }) as IssueProviderCalendar;
 
+  const todayIcalDate = getDbDateStr().replace(/-/g, '');
+
   const MOCK_ICAL_DATA = `BEGIN:VCALENDAR
 VERSION:2.0
 BEGIN:VEVENT
-DTSTART:20260104T100000Z
-DTEND:20260104T110000Z
+DTSTART:${todayIcalDate}T100000Z
+DTEND:${todayIcalDate}T110000Z
 SUMMARY:Test Event
 UID:test-event-1
 END:VEVENT
@@ -76,8 +88,8 @@ END:VCALENDAR`;
   const MOCK_ICAL_DATA_2 = `BEGIN:VCALENDAR
 VERSION:2.0
 BEGIN:VEVENT
-DTSTART:20260104T140000Z
-DTEND:20260104T150000Z
+DTSTART:${todayIcalDate}T140000Z
+DTEND:${todayIcalDate}T150000Z
 SUMMARY:Another Event
 UID:test-event-2
 END:VEVENT
@@ -87,6 +99,8 @@ END:VCALENDAR`;
     // Clear localStorage before each test
     localStorage.clear();
     subscriptions = [];
+    isOnline$ = new BehaviorSubject<boolean>(true);
+    mockTaskArchiveService.load.and.callFake(emptyArchive);
 
     TestBed.configureTestingModule({
       imports: [HttpClientTestingModule],
@@ -100,6 +114,8 @@ END:VCALENDAR`;
           ],
         }),
         { provide: SnackService, useValue: mockSnackService },
+        { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+        { provide: IS_ONLINE$, useValue: isOnline$ },
       ],
     });
 
@@ -233,6 +249,87 @@ END:VCALENDAR`;
         expect((emittedValue as any[])[0].items[1].id).toBe('future-event');
         discardPeriodicTasks();
       }));
+
+      it('should apply the current provider color to cached events', fakeAsync(() => {
+        const cachedProvider = createMockProvider({ id: 'provider-1', color: '#4caf50' });
+        const cachedData = [
+          {
+            items: [
+              {
+                id: 'stale-color',
+                calProviderId: 'provider-1',
+                issueProviderKey: 'ICAL',
+                title: 'Stale Color',
+                start: Date.now() + 60000,
+                duration: 3600000,
+                color: '#ff0000',
+              },
+              {
+                id: 'no-color',
+                calProviderId: 'provider-1',
+                issueProviderKey: 'ICAL',
+                title: 'Cached Before Colors',
+                start: Date.now() + 60000,
+                duration: 3600000,
+              },
+            ],
+          },
+        ];
+        localStorage.setItem('SUP_CAL_EVENTS_CACHE', JSON.stringify(cachedData));
+        store.overrideSelector(selectCalendarProviders, [cachedProvider]);
+        store.refreshState();
+
+        const newService = TestBed.inject(CalendarIntegrationService);
+
+        let emittedValue: unknown;
+        const sub = newService.calendarEvents$.pipe(take(1)).subscribe((val) => {
+          emittedValue = val;
+        });
+        subscriptions.push(sub);
+
+        tick(0);
+        const items = (emittedValue as any[])[0].items;
+        expect(items.map((ev: { color?: string }) => ev.color)).toEqual([
+          '#4caf50',
+          '#4caf50',
+        ]);
+        discardPeriodicTasks();
+      }));
+
+      it('should keep the calendar source color when the provider has none', fakeAsync(() => {
+        const cachedProvider = createMockProvider({ id: 'provider-1', color: undefined });
+        const cachedData = [
+          {
+            items: [
+              {
+                id: 'google-event',
+                calProviderId: 'provider-1',
+                issueProviderKey: 'ICAL',
+                title: 'Google Event',
+                start: Date.now() + 60000,
+                duration: 3600000,
+                color: 'hsl(1, 60%, 55%)',
+                calendarColor: '#fbe983',
+              },
+            ],
+          },
+        ];
+        localStorage.setItem('SUP_CAL_EVENTS_CACHE', JSON.stringify(cachedData));
+        store.overrideSelector(selectCalendarProviders, [cachedProvider]);
+        store.refreshState();
+
+        const newService = TestBed.inject(CalendarIntegrationService);
+
+        let emittedValue: unknown;
+        const sub = newService.calendarEvents$.pipe(take(1)).subscribe((val) => {
+          emittedValue = val;
+        });
+        subscriptions.push(sub);
+
+        tick(0);
+        expect((emittedValue as any[])[0].items[0].color).toBe('#fbe983');
+        discardPeriodicTasks();
+      }));
     });
 
     describe('regex filter in initial cached emission', () => {
@@ -294,6 +391,8 @@ END:VCALENDAR`;
               ],
             }),
             { provide: SnackService, useValue: mockSnackService },
+            { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+            { provide: IS_ONLINE$, useValue: isOnline$ },
           ],
         });
 
@@ -375,6 +474,8 @@ END:VCALENDAR`;
               ],
             }),
             { provide: SnackService, useValue: mockSnackService },
+            { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+            { provide: IS_ONLINE$, useValue: isOnline$ },
           ],
         });
 
@@ -399,6 +500,72 @@ END:VCALENDAR`;
         expect(ids).not.toContain('event-skipped');
         expect(ids).not.toContain('event-hidden');
         expect(ids).toContain('event-visible');
+
+        sub.unsubscribe();
+        discardPeriodicTasks();
+      }));
+
+      it('should filter out events whose legacy id is task-imported, skipped, or hidden', fakeAsync(() => {
+        const provider = createMockProvider({ id: 'provider-x' });
+        const buildCachedEvent = (
+          id: string,
+          legacyIds: string[],
+        ): CalendarIntegrationEvent => ({
+          id,
+          legacyIds,
+          calProviderId: 'provider-x',
+          issueProviderKey: 'ICAL',
+          title: id,
+          start: Date.now() + 60000,
+          duration: 1800000,
+        });
+        localStorage.setItem(
+          'SUP_CAL_EVENTS_CACHE',
+          JSON.stringify([
+            {
+              items: [
+                buildCachedEvent('event-task', ['legacy-task']),
+                buildCachedEvent('event-skipped', ['legacy-skipped']),
+                buildCachedEvent('event-hidden', ['legacy-hidden']),
+                buildCachedEvent('event-visible', ['legacy-visible']),
+              ],
+            },
+          ]),
+        );
+
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+          imports: [HttpClientTestingModule],
+          providers: [
+            CalendarIntegrationService,
+            provideMockStore({
+              selectors: [
+                { selector: selectCalendarProviders, value: [provider] },
+                { selector: selectEnabledIssueProviders, value: [] },
+                { selector: selectAllCalendarTaskEventIds, value: ['legacy-task'] },
+              ],
+            }),
+            { provide: SnackService, useValue: mockSnackService },
+            { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+            { provide: IS_ONLINE$, useValue: isOnline$ },
+          ],
+        });
+
+        const freshService = TestBed.inject(CalendarIntegrationService);
+        freshService.skippedEventIds$.next(['legacy-skipped']);
+        TestBed.inject(HiddenCalendarEventsService).hiddenEventIds$.next([
+          'legacy-hidden',
+        ]);
+
+        let emittedValue: ScheduleCalendarMapEntry[] | undefined;
+        const sub = freshService.calendarEvents$.pipe(take(1)).subscribe((val) => {
+          emittedValue = val;
+        });
+
+        tick(0);
+
+        const ids = (emittedValue ?? []).flatMap((e) => e.items.map((i) => i.id));
+        expect(ids).toEqual(['event-visible']);
 
         sub.unsubscribe();
         discardPeriodicTasks();
@@ -443,6 +610,8 @@ END:VCALENDAR`;
               ],
             }),
             { provide: SnackService, useValue: mockSnackService },
+            { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+            { provide: IS_ONLINE$, useValue: isOnline$ },
           ],
         });
 
@@ -520,6 +689,8 @@ END:VCALENDAR`;
               ],
             }),
             { provide: SnackService, useValue: mockSnackService },
+            { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+            { provide: IS_ONLINE$, useValue: isOnline$ },
           ],
         });
 
@@ -675,6 +846,97 @@ END:VCALENDAR`;
       }));
     });
 
+    describe('offline', () => {
+      const ONE_HOUR_MS = 60 * 60 * 1000;
+      it('should not request while offline and keep the cached emission', fakeAsync(() => {
+        const mockProvider = createMockProvider();
+        localStorage.setItem(
+          'SUP_CAL_EVENTS_CACHE',
+          JSON.stringify([
+            {
+              items: [
+                {
+                  id: 'cached-ev',
+                  calProviderId: mockProvider.id,
+                  title: 'Cached',
+                  start: Date.now() + ONE_HOUR_MS,
+                  duration: 30 * 60 * 1000,
+                  issueProviderKey: 'ICAL',
+                },
+              ],
+            },
+          ]),
+        );
+        isOnline$.next(false);
+        store.overrideSelector(selectCalendarProviders, [mockProvider]);
+        store.refreshState();
+
+        let lastValue: ScheduleCalendarMapEntry[] | undefined;
+        subscriptions.push(
+          service.calendarEvents$.subscribe((val) => {
+            lastValue = val;
+          }),
+        );
+        tick(0);
+
+        httpMock.expectNone(mockProvider.icalUrl);
+        expect(lastValue?.flatMap((e) => e.items).map((i) => i.id)).toEqual([
+          'cached-ev',
+        ]);
+
+        isOnline$.next(true);
+        tick(0);
+        httpMock.expectOne(mockProvider.icalUrl).flush(MOCK_ICAL_DATA);
+        discardPeriodicTasks();
+      }));
+
+      it('should skip refresh triggers while offline', fakeAsync(() => {
+        const mockProvider = createMockProvider();
+        store.overrideSelector(selectCalendarProviders, [mockProvider]);
+        store.refreshState();
+        subscriptions.push(service.calendarEvents$.subscribe(() => {}));
+        tick(0);
+        httpMock.expectOne(mockProvider.icalUrl).flush(MOCK_ICAL_DATA);
+
+        isOnline$.next(false);
+        service.triggerRefresh();
+        tick(0);
+        httpMock.expectNone(mockProvider.icalUrl);
+        discardPeriodicTasks();
+      }));
+    });
+
+    describe('getCachedEvents', () => {
+      const TEN_MINUTES_MS = 10 * 60 * 1000;
+      it('should return cached events of the provider within the range', () => {
+        const now = Date.now();
+        const ev = (id: string, calProviderId: string, start: number): object => ({
+          id,
+          calProviderId,
+          title: id,
+          start,
+          duration: 60 * 1000,
+          issueProviderKey: 'ICAL',
+        });
+        localStorage.setItem(
+          'SUP_CAL_EVENTS_CACHE',
+          JSON.stringify([
+            {
+              items: [
+                ev('in-range', 'p1', now),
+                ev('other-provider', 'p2', now),
+                ev('too-late', 'p1', now + TEN_MINUTES_MS),
+              ],
+            },
+          ]),
+        );
+
+        expect(
+          service.getCachedEvents('p1', now - 1000, now + 1000).map((e) => e.id),
+        ).toEqual(['in-range']);
+      });
+    });
+
     describe('error handling', () => {
       it('should handle HTTP errors gracefully', fakeAsync(() => {
         const mockProvider = createMockProvider();
@@ -694,7 +956,7 @@ END:VCALENDAR`;
         tick(0);
 
         // Should still emit (with empty or cached data)
-        expect(lastValue).toBeDefined();
+        expect(lastValue).toEqual([{ items: [] }]);
         discardPeriodicTasks();
       }));
 
@@ -792,6 +1054,8 @@ END:VCALENDAR`;
               ],
             }),
             { provide: SnackService, useValue: mockSnackService },
+            { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+            { provide: IS_ONLINE$, useValue: isOnline$ },
           ],
         });
 
@@ -822,7 +1086,16 @@ END:VCALENDAR`;
         expect(emittedCount).toBeGreaterThan(0);
 
         const cached = localStorage.getItem('SUP_CAL_EVENTS_CACHE');
-        expect(cached).toBeTruthy();
+        expect(JSON.parse(cached ?? '[]') as ScheduleCalendarMapEntry[]).toEqual([
+          {
+            items: [
+              jasmine.objectContaining({
+                id: 'test-event-1',
+                title: 'Test Event',
+              }),
+            ],
+          },
+        ]);
 
         sub.unsubscribe();
         discardPeriodicTasks();
@@ -859,8 +1132,7 @@ END:VCALENDAR`;
       service.skipCalendarEvent(event);
 
       const stored = localStorage.getItem('SUP_CALENDER_EVENTS_SKIPPED_TODAY');
-      expect(stored).toBeTruthy();
-      expect(JSON.parse(stored!)).toContain('test-event-id');
+      expect(JSON.parse(stored ?? '[]') as string[]).toContain('test-event-id');
     });
 
     it('should not add duplicate event IDs', () => {
@@ -910,13 +1182,110 @@ END:VCALENDAR`;
       service.skipCalendarEvent(event);
 
       const skipDay = localStorage.getItem('SUP_CALENDER_EVENTS_LAST_SKIP_DAY');
-      expect(skipDay).toBeTruthy();
+      expect(skipDay).toBe(getDbDateStr());
+    });
+  });
+
+  describe('unskipCalendarEvents', () => {
+    const buildEvent = (id: string, legacyIds?: string[]): CalendarIntegrationEvent => ({
+      id,
+      legacyIds,
+      calProviderId: 'test-provider',
+      issueProviderKey: 'ICAL',
+      title: id,
+      start: Date.now(),
+      duration: 60 * 60 * 1000,
+    });
+
+    it('should remove the event and persist the remaining ids', () => {
+      service.skipCalendarEvent(buildEvent('deleted'));
+      service.skipCalendarEvent(buildEvent('kept'));
+
+      service.unskipCalendarEvents(['deleted']);
+
+      expect(service.skippedEventIds$.getValue()).toEqual(['kept']);
+      expect(localStorage.getItem('SUP_CALENDER_EVENTS_SKIPPED_TODAY')).toBe(
+        JSON.stringify(['kept']),
+      );
+    });
+
+    it('should remove the legacy ids of a modified recurring instance', () => {
+      const instance = buildEvent('series_2026-05-20', ['series']);
+      const sibling = buildEvent('series_2026-05-21', ['series']);
+      localStorage.setItem(
+        'SUP_CAL_EVENTS_CACHE',
+        JSON.stringify([{ items: [instance, sibling] }]),
+      );
+      service.skipCalendarEvent(instance);
+      service.skipCalendarEvent(sibling);
+
+      service.unskipCalendarEvents([instance.id]);
+
+      expect(service.skippedEventIds$.getValue()).toEqual([sibling.id]);
+    });
+
+    it('should neither emit nor write when no id is skipped', () => {
+      service.skipCalendarEvent(buildEvent('kept'));
+      const emissionSpy = jasmine.createSpy('emission');
+      const emissionSub = service.skippedEventIds$.pipe(skip(1)).subscribe(emissionSpy);
+      localStorage.removeItem('SUP_CALENDER_EVENTS_SKIPPED_TODAY');
+
+      service.unskipCalendarEvents(['unknown']);
+
+      expect(emissionSpy).not.toHaveBeenCalled();
+      expect(localStorage.getItem('SUP_CALENDER_EVENTS_SKIPPED_TODAY')).toBeNull();
+      emissionSub.unsubscribe();
+    });
+  });
+
+  describe('skipCalendarEvents', () => {
+    const buildEvent = (id: string, legacyIds?: string[]): CalendarIntegrationEvent => ({
+      id,
+      legacyIds,
+      calProviderId: 'test-provider',
+      issueProviderKey: 'ICAL',
+      title: id,
+      start: Date.now(),
+      duration: 60 * 60 * 1000,
+    });
+
+    it('should add the ids and persist them for today', () => {
+      service.skipCalendarEvents(['restored']);
+
+      expect(service.skippedEventIds$.getValue()).toEqual(['restored']);
+      expect(localStorage.getItem('SUP_CALENDER_EVENTS_SKIPPED_TODAY')).toBe(
+        JSON.stringify(['restored']),
+      );
+      expect(localStorage.getItem('SUP_CALENDER_EVENTS_LAST_SKIP_DAY')).toBe(
+        getDbDateStr(),
+      );
+    });
+
+    it('should also skip the legacy id of a modified recurring instance', () => {
+      const instance = buildEvent('series_2026-05-20', ['series']);
+      const sibling = buildEvent('series_2026-05-21', ['series']);
+      localStorage.setItem(
+        'SUP_CAL_EVENTS_CACHE',
+        JSON.stringify([{ items: [instance, sibling] }]),
+      );
+
+      service.skipCalendarEvents([instance.id]);
+
+      expect(service.skippedEventIds$.getValue()).toEqual([instance.id, 'series']);
+    });
+
+    it('should not add ids that are already skipped', () => {
+      service.skipCalendarEvent(buildEvent('kept'));
+
+      service.skipCalendarEvents(['kept']);
+
+      expect(service.skippedEventIds$.getValue()).toEqual(['kept']);
     });
   });
 
   describe('testConnection', () => {
     it('should return true when connection succeeds', async () => {
-      const cfg = { icalUrl: 'https://example.com/calendar.ics' } as any;
+      const cfg = createMockProvider();
 
       const promise = service.testConnection(cfg);
 
@@ -927,20 +1296,21 @@ END:VCALENDAR`;
       expect(result).toBe(true);
     });
 
-    it('should return false when connection fails', async () => {
-      const cfg = { icalUrl: 'https://example.com/calendar.ics' } as any;
+    // Rejects rather than resolving `false`, so the provider dialog has a reason
+    // to show instead of a bare "Connection failed" (#9635).
+    it('should surface the error when connection fails', async () => {
+      const cfg = createMockProvider();
 
       const promise = service.testConnection(cfg);
 
       const req = httpMock.expectOne(cfg.icalUrl);
-      req.error(new ProgressEvent('error'));
+      req.error(new ProgressEvent('error'), { status: 401, statusText: 'Unauthorized' });
 
-      const result = await promise;
-      expect(result).toBe(false);
+      await expectAsync(promise).toBeRejected();
     });
 
     it('should return false for empty response', async () => {
-      const cfg = { icalUrl: 'https://example.com/calendar.ics' } as any;
+      const cfg = createMockProvider();
 
       const promise = service.testConnection(cfg);
 
@@ -949,6 +1319,22 @@ END:VCALENDAR`;
 
       const result = await promise;
       expect(result).toBe(false);
+    });
+
+    // Saving the provider rejects such a body, so the test must not report
+    // success for it (#11510).
+    it('should reject a response that is not iCal data', async () => {
+      const cfg = createMockProvider();
+
+      const promise = service.testConnection(cfg);
+
+      const req = httpMock.expectOne(cfg.icalUrl);
+      req.flush('<!DOCTYPE html><html><body>Sign in</body></html>');
+
+      await expectAsync(promise).toBeRejectedWithError(
+        NotIcalResponseError,
+        'Response did not look like iCal data',
+      );
     });
   });
 
@@ -1019,10 +1405,12 @@ END:VCALENDAR`;
         result.forEach((ev) => expect((ev as any).color).toBe('#4caf50'));
       }));
 
-      it('should not add a color property when the provider has no color configured', fakeAsync(() => {
+      it('should stamp a deterministic fallback color when the provider has no color configured', fakeAsync(() => {
         const result = requestAndFlush(createMockProvider({ color: undefined }));
         expect(result.length).toBeGreaterThan(0);
-        result.forEach((ev) => expect((ev as any).color).toBeFalsy());
+        result.forEach((ev) =>
+          expect((ev as any).color).toMatch(/^hsl\(\d{1,3}, 60%, 55%\)$/),
+        );
       }));
 
       it('should stamp both color and isReferenceCalendar when both are set', fakeAsync(() => {
@@ -1049,9 +1437,16 @@ END:VCALENDAR`;
       const req = httpMock.expectOne(mockProvider.icalUrl);
       req.flush(MOCK_ICAL_DATA);
 
-      tick(0);
-      expect(result).toBeDefined();
-      expect(Array.isArray(result)).toBe(true);
+      // flush() (not tick(0)) because requestEvents$ awaits loadIcalModule(),
+      // a dynamic import('ical.js') whose promise chain isn't guaranteed to
+      // resolve in a single microtask drain on first invocation.
+      flush();
+      expect(result).toEqual([
+        jasmine.objectContaining({
+          id: 'test-event-1',
+          title: 'Test Event',
+        }),
+      ]);
     }));
 
     it('should return empty array for disabled web app provider in browser', fakeAsync(() => {
@@ -1059,15 +1454,16 @@ END:VCALENDAR`;
         isDisabledForWebApp: true,
       });
 
-      // Note: IS_WEB_BROWSER might be false in tests, so this test might not fully work
-      const sub = service.requestEvents$(mockProvider).subscribe(() => {
-        // Subscribe to trigger the request
+      let result: CalendarIntegrationEvent[] | undefined;
+      const sub = service.requestEvents$(mockProvider).subscribe((events) => {
+        result = events;
       });
       subscriptions.push(sub);
 
-      tick(0);
+      flush();
 
-      // May or may not make request depending on IS_WEB_BROWSER
+      expect(result).toEqual([]);
+      httpMock.expectNone(mockProvider.icalUrl);
     }));
 
     it('should handle parse errors gracefully', fakeAsync(() => {
@@ -1081,7 +1477,7 @@ END:VCALENDAR`;
       const req = httpMock.expectOne(mockProvider.icalUrl);
       req.flush('INVALID ICAL DATA');
 
-      tick(0);
+      flush();
       // Should not throw, might return empty array or parsed result
     }));
 
@@ -1103,7 +1499,7 @@ END:VCALENDAR`;
           '</body></html>',
       );
 
-      tick(0);
+      flush();
       expect(result).toEqual([]);
       expect(mockSnackService.open).toHaveBeenCalledWith(
         jasmine.objectContaining({
@@ -1131,7 +1527,7 @@ END:VCALENDAR`;
       const req = httpMock.expectOne(mockProvider.icalUrl);
       req.flush('<html>not ical</html>');
 
-      tick(0);
+      flush();
       expect(mockSnackService.open).toHaveBeenCalledWith(
         jasmine.objectContaining({
           msg: 'F.CALENDARS.S.CAL_PROVIDER_NOT_ICAL',
@@ -1142,6 +1538,110 @@ END:VCALENDAR`;
       // prior behaviour via `throw new Error(err)`) would fail this check.
       expect(caughtError).toBeInstanceOf(NotIcalResponseError);
     }));
+
+    it('should not leak the tokenized iCal URL in the error snack', fakeAsync(() => {
+      const mockProvider = createMockProvider({
+        icalUrl: 'https://calendar.google.com/calendar/ical/SECRET_TOKEN/basic.ics',
+      });
+      mockSnackService.open.calls.reset();
+
+      const sub = service.requestEvents$(mockProvider).subscribe();
+      subscriptions.push(sub);
+
+      const req = httpMock.expectOne(mockProvider.icalUrl);
+      req.flush('nope', { status: 401, statusText: 'Unauthorized' });
+
+      flush();
+      const snackArg = mockSnackService.open.calls.mostRecent().args[0] as {
+        msg: string;
+        translateParams?: { errTxt?: string };
+      };
+      expect(snackArg.msg).toBe('F.CALENDARS.S.CAL_PROVIDER_ERROR');
+      expect(snackArg.translateParams?.errTxt).not.toContain('SECRET_TOKEN');
+      expect(JSON.stringify(snackArg)).not.toContain('SECRET_TOKEN');
+    }));
+
+    describe('repeated failures', () => {
+      const failOnce = (provider: IssueProviderCalendar): void => {
+        subscriptions.push(service.requestEvents$(provider).subscribe());
+        httpMock
+          .expectOne(provider.icalUrl)
+          .flush('nope', { status: 500, statusText: 'Server Error' });
+        flush();
+      };
+      const succeedOnce = (provider: IssueProviderCalendar): void => {
+        subscriptions.push(service.requestEvents$(provider).subscribe());
+        httpMock.expectOne(provider.icalUrl).flush(MOCK_ICAL_DATA);
+        flush();
+      };
+
+      it('should show the error snack only once while a provider keeps failing', fakeAsync(() => {
+        const mockProvider = createMockProvider();
+        mockSnackService.open.calls.reset();
+
+        failOnce(mockProvider);
+        failOnce(mockProvider);
+        failOnce(mockProvider);
+
+        expect(mockSnackService.open).toHaveBeenCalledTimes(1);
+      }));
+
+      it('should stay quiet for a provider that was already failing before the app started', fakeAsync(() => {
+        const mockProvider = createMockProvider({ id: 'failing-since-last-run' });
+        localStorage.setItem(
+          'SUP_CAL_PROVIDER_FAILING_IDS',
+          JSON.stringify(['failing-since-last-run']),
+        );
+        mockSnackService.open.calls.reset();
+
+        failOnce(mockProvider);
+
+        expect(mockSnackService.open).not.toHaveBeenCalled();
+      }));
+
+      it('should show the not-iCal snack only once while a provider keeps returning HTML', fakeAsync(() => {
+        const mockProvider = createMockProvider();
+        mockSnackService.open.calls.reset();
+
+        for (let i = 0; i < 2; i++) {
+          subscriptions.push(service.requestEvents$(mockProvider).subscribe());
+          httpMock.expectOne(mockProvider.icalUrl).flush('<html>not ical</html>');
+          flush();
+        }
+
+        expect(mockSnackService.open).toHaveBeenCalledTimes(1);
+      }));
+
+      it('should show the error snack again after the provider recovered', fakeAsync(() => {
+        const mockProvider = createMockProvider();
+        mockSnackService.open.calls.reset();
+
+        failOnce(mockProvider);
+        succeedOnce(mockProvider);
+        failOnce(mockProvider);
+
+        expect(mockSnackService.open).toHaveBeenCalledTimes(2);
+      }));
+
+      it('should report each failing provider once', fakeAsync(() => {
+        const providerA = createMockProvider({
+          id: 'cal-a',
+          icalUrl: 'https://example.com/a.ics',
+        });
+        const providerB = createMockProvider({
+          id: 'cal-b',
+          icalUrl: 'https://example.com/b.ics',
+        });
+        mockSnackService.open.calls.reset();
+
+        failOnce(providerA);
+        failOnce(providerB);
+        failOnce(providerA);
+        failOnce(providerB);
+
+        expect(mockSnackService.open).toHaveBeenCalledTimes(2);
+      }));
+    });
   });
 
   describe('_getCombinedRefreshInterval', () => {
@@ -1249,6 +1749,8 @@ END:VCALENDAR`;
             ],
           }),
           { provide: SnackService, useValue: mockSnackService },
+          { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+          { provide: IS_ONLINE$, useValue: isOnline$ },
         ],
       });
 
@@ -1280,6 +1782,8 @@ END:VCALENDAR`;
             ],
           }),
           { provide: SnackService, useValue: mockSnackService },
+          { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+          { provide: IS_ONLINE$, useValue: isOnline$ },
         ],
       });
 
@@ -1307,6 +1811,8 @@ END:VCALENDAR`;
             ],
           }),
           { provide: SnackService, useValue: mockSnackService },
+          { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+          { provide: IS_ONLINE$, useValue: isOnline$ },
         ],
       });
 
@@ -1331,6 +1837,8 @@ END:VCALENDAR`;
             ],
           }),
           { provide: SnackService, useValue: mockSnackService },
+          { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+          { provide: IS_ONLINE$, useValue: isOnline$ },
         ],
       });
 
@@ -1342,7 +1850,7 @@ END:VCALENDAR`;
       freshStore.overrideSelector(selectCalendarProviders, [mockProvider]);
       freshStore.refreshState();
 
-      let lastValue: any;
+      let lastValue: ScheduleCalendarMapEntry[] = [];
       const sub = freshService.calendarEvents$.subscribe((val) => {
         lastValue = val;
       });
@@ -1356,11 +1864,7 @@ END:VCALENDAR`;
       tick(100);
 
       // The event with ID 'test-event-1' should be filtered out
-      if (lastValue && lastValue.length > 0) {
-        const allItems = lastValue.flatMap((entry: any) => entry.items || []);
-        const hasFilteredEvent = allItems.some((item: any) => item.id === 'test-event-1');
-        expect(hasFilteredEvent).toBe(false);
-      }
+      expect(lastValue).toEqual([{ items: [] }]);
 
       sub.unsubscribe();
       discardPeriodicTasks();
@@ -1381,7 +1885,7 @@ END:VCALENDAR`;
         duration: 3600000,
       });
 
-      let lastValue: any;
+      let lastValue: ScheduleCalendarMapEntry[] = [];
       const sub = service.calendarEvents$.subscribe((val) => {
         lastValue = val;
       });
@@ -1396,11 +1900,7 @@ END:VCALENDAR`;
       tick(100);
 
       // Skipped event should be filtered
-      if (lastValue && lastValue.length > 0) {
-        const allItems = lastValue.flatMap((entry: any) => entry.items || []);
-        const hasSkippedEvent = allItems.some((item: any) => item.id === 'test-event-1');
-        expect(hasSkippedEvent).toBe(false);
-      }
+      expect(lastValue).toEqual([{ items: [] }]);
 
       discardPeriodicTasks();
     }));
@@ -1439,6 +1939,162 @@ END:VCALENDAR`;
       // Should have more emissions after skipping
       expect(emissions.length).toBeGreaterThanOrEqual(emissionsBeforeSkip);
 
+      discardPeriodicTasks();
+    }));
+  });
+
+  // Repro for https://github.com/super-productivity/super-productivity/issues/7971
+  //
+  // Flow: a calendar event is imported as a task, completed before its due day, then
+  // moved to the archive by "Finish Day". The archived task leaves the live NgRx task
+  // state, so `selectAllCalendarTaskEventIds` (built from `selectAllTasks`, active tasks
+  // only) no longer lists its event id. The schedule/planner view filter relied solely on
+  // that selector, so the event re-surfaced as a "not yet added" entry the next day.
+  //
+  // The fix also feeds archived calendar task event ids (read from the synced archive via
+  // `TaskArchiveService.load()`) into the same view filter, so the event stays hidden.
+  describe('BUG #7971: archived calendar task must stay hidden from the schedule', () => {
+    // Builds a TaskArchiveService.load() result from a list of archived tasks.
+    const archiveOf = (
+      tasks: Array<{ id: string; issueId: string; issueType: string }>,
+    ): Promise<{ ids: string[]; entities: Record<string, unknown> }> =>
+      Promise.resolve({
+        ids: tasks.map((t) => t.id),
+        entities: Object.fromEntries(tasks.map((t) => [t.id, { ...t, isDone: true }])),
+      });
+
+    // Subscribes to calendarEvents$ for one provider, flushes a single iCal fetch and
+    // returns the event ids that survive the view filter. Must run inside fakeAsync.
+    const fetchVisibleEventIds = (activeIds: string[], icalData: string): string[] => {
+      TestBed.resetTestingModule();
+      localStorage.clear();
+      TestBed.configureTestingModule({
+        imports: [HttpClientTestingModule],
+        providers: [
+          CalendarIntegrationService,
+          provideMockStore({
+            selectors: [
+              { selector: selectCalendarProviders, value: [] },
+              { selector: selectEnabledIssueProviders, value: [] },
+              { selector: selectAllCalendarTaskEventIds, value: activeIds },
+            ],
+          }),
+          { provide: SnackService, useValue: mockSnackService },
+          { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+          { provide: IS_ONLINE$, useValue: isOnline$ },
+        ],
+      });
+
+      const freshService = TestBed.inject(CalendarIntegrationService);
+      const freshStore = TestBed.inject(MockStore);
+      const freshHttpMock = TestBed.inject(HttpTestingController);
+
+      const mockProvider = createMockProvider();
+      freshStore.overrideSelector(selectCalendarProviders, [mockProvider]);
+      freshStore.refreshState();
+
+      let lastValue: ScheduleCalendarMapEntry[] = [];
+      const sub = freshService.calendarEvents$.subscribe((val) => (lastValue = val));
+
+      tick(0);
+      freshHttpMock.expectOne(mockProvider.icalUrl).flush(icalData);
+      tick(100);
+      flushMicrotasks();
+      freshStore.refreshState();
+      tick(100);
+      flushMicrotasks();
+
+      sub.unsubscribe();
+      discardPeriodicTasks();
+      return lastValue.flatMap((entry) => entry.items.map((item) => item.id));
+    };
+
+    it('hides an event whose only linked task lives in the archive', fakeAsync(() => {
+      // 'test-event-1' is the UID of MOCK_ICAL_DATA's event; the archived calendar task
+      // points back to it. No active task — it was moved to the archive by "Finish Day".
+      mockTaskArchiveService.load.and.returnValue(
+        archiveOf([{ id: 'archivedTask1', issueId: 'test-event-1', issueType: 'ICAL' }]),
+      );
+
+      expect(fetchVisibleEventIds([], MOCK_ICAL_DATA)).not.toContain('test-event-1');
+    }));
+
+    it('still shows an event whose matching archived task is NOT a calendar task', fakeAsync(() => {
+      // A non-calendar archived task (e.g. a GitHub issue) sharing the id must not
+      // suppress the calendar event — isCalendarIssueTask gates the contribution.
+      mockTaskArchiveService.load.and.returnValue(
+        archiveOf([{ id: 'ghTask1', issueId: 'test-event-1', issueType: 'GITHUB' }]),
+      );
+
+      expect(fetchVisibleEventIds([], MOCK_ICAL_DATA)).toContain('test-event-1');
+    }));
+
+    it('still shows an event whose id matches no archived calendar task', fakeAsync(() => {
+      // The archive holds a different event id (e.g. a past occurrence); today's event
+      // must remain visible — guards against over-filtering recurring/independent events.
+      mockTaskArchiveService.load.and.returnValue(
+        archiveOf([{ id: 'archivedTask1', issueId: 'test-event-1', issueType: 'ICAL' }]),
+      );
+
+      expect(fetchVisibleEventIds([], MOCK_ICAL_DATA_2)).toContain('test-event-2');
+    }));
+
+    it('keeps the event hidden across the active → archived transition (no flash)', fakeAsync(() => {
+      TestBed.resetTestingModule();
+      localStorage.clear();
+      // Phase 1: the task is still live (active selector lists its id), archive empty.
+      mockTaskArchiveService.load.and.callFake(emptyArchive);
+
+      TestBed.configureTestingModule({
+        imports: [HttpClientTestingModule],
+        providers: [
+          CalendarIntegrationService,
+          provideMockStore({
+            selectors: [
+              { selector: selectCalendarProviders, value: [] },
+              { selector: selectEnabledIssueProviders, value: [] },
+              { selector: selectAllCalendarTaskEventIds, value: ['test-event-1'] },
+            ],
+          }),
+          { provide: SnackService, useValue: mockSnackService },
+          { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+          { provide: IS_ONLINE$, useValue: isOnline$ },
+        ],
+      });
+
+      const freshService = TestBed.inject(CalendarIntegrationService);
+      const freshStore = TestBed.inject(MockStore);
+      const freshHttpMock = TestBed.inject(HttpTestingController);
+
+      const mockProvider = createMockProvider();
+      freshStore.overrideSelector(selectCalendarProviders, [mockProvider]);
+      freshStore.refreshState();
+
+      const emittedIdLists: string[][] = [];
+      const sub = freshService.calendarEvents$.subscribe((val) =>
+        emittedIdLists.push(val.flatMap((e) => e.items.map((i) => i.id))),
+      );
+
+      tick(0);
+      freshHttpMock.expectOne(mockProvider.icalUrl).flush(MOCK_ICAL_DATA);
+      tick(100);
+      flushMicrotasks();
+
+      // Phase 2: "Finish Day" archives the task → it leaves the active set and lands in
+      // the archive in the same beat.
+      mockTaskArchiveService.load.and.returnValue(
+        archiveOf([{ id: 'archivedTask1', issueId: 'test-event-1', issueType: 'ICAL' }]),
+      );
+      freshStore.overrideSelector(selectAllCalendarTaskEventIds, []);
+      freshStore.refreshState();
+      tick(100);
+      flushMicrotasks();
+
+      // The event must never surface in ANY emission across the transition.
+      expect(emittedIdLists.length).toBeGreaterThan(0);
+      emittedIdLists.forEach((ids) => expect(ids).not.toContain('test-event-1'));
+
+      sub.unsubscribe();
       discardPeriodicTasks();
     }));
   });
@@ -1504,6 +2160,8 @@ END:VCALENDAR`;
             ],
           }),
           { provide: SnackService, useValue: mockSnackService },
+          { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+          { provide: IS_ONLINE$, useValue: isOnline$ },
         ],
       });
 
@@ -1586,7 +2244,7 @@ END:VCALENDAR`;
 
       // Should not error, should emit empty or cached data
       expect(errorOccurred).toBe(false);
-      expect(lastValue).toBeDefined();
+      expect(lastValue).toEqual([{ items: [] }, { items: [] }]);
 
       discardPeriodicTasks();
     }));
@@ -1699,6 +2357,8 @@ END:VCALENDAR`;
             ],
           }),
           { provide: SnackService, useValue: mockSnackService },
+          { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+          { provide: IS_ONLINE$, useValue: isOnline$ },
         ],
       });
 
@@ -1722,6 +2382,8 @@ END:VCALENDAR`;
             ],
           }),
           { provide: SnackService, useValue: mockSnackService },
+          { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+          { provide: IS_ONLINE$, useValue: isOnline$ },
         ],
       });
 
@@ -1754,6 +2416,8 @@ END:VCALENDAR`;
             ],
           }),
           { provide: SnackService, useValue: mockSnackService },
+          { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+          { provide: IS_ONLINE$, useValue: isOnline$ },
         ],
       });
 
@@ -1910,6 +2574,8 @@ END:VCALENDAR`;
             ],
           }),
           { provide: SnackService, useValue: mockSnackService },
+          { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+          { provide: IS_ONLINE$, useValue: isOnline$ },
         ],
       });
 
@@ -2007,6 +2673,7 @@ END:VCALENDAR`;
           start: 1701700000000,
           dueWithTime: 1701700000000,
           duration: 3600000,
+          color: '#fbe983',
         },
         {
           id: 'evt-without-time',
@@ -2052,6 +2719,8 @@ END:VCALENDAR`;
           { provide: SnackService, useValue: mockSnackService },
           { provide: PluginIssueProviderRegistryService, useValue: mockRegistry },
           { provide: PluginHttpService, useValue: mockPluginHttp },
+          { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+          { provide: IS_ONLINE$, useValue: isOnline$ },
         ],
       });
 
@@ -2063,10 +2732,116 @@ END:VCALENDAR`;
       expect(events.length).toBe(2);
       const timed = events.find((e: any) => e.id === 'evt-with-time');
       const allDay = events.find((e: any) => e.id === 'evt-without-time');
-      expect(timed).toBeDefined();
-      expect(timed.dueWithTime).toBe(1701700000000);
-      expect(allDay).toBeDefined();
+      expect(timed).toEqual(
+        jasmine.objectContaining({ id: 'evt-with-time', dueWithTime: 1701700000000 }),
+      );
+      expect(allDay).toEqual(jasmine.objectContaining({ id: 'evt-without-time' }));
       expect(allDay.dueWithTime).toBeUndefined();
+      expect(timed).toEqual(
+        jasmine.objectContaining({ color: '#fbe983', calendarColor: '#fbe983' }),
+      );
+      expect(allDay.calendarColor).toBeUndefined();
     });
+  });
+
+  // Regression: plugin issue-provider calendars (e.g. the Google Calendar plugin) register
+  // asynchronously AFTER the issue-provider store is hydrated. calendarEvents$ must react to
+  // that registration (via PluginIssueProviderRegistryService.registrationChanges$) and surface
+  // the plugin's events WITHOUT needing a re-subscription — otherwise agenda events only appear
+  // after navigating away and back to the Today view.
+  describe('plugin registering after subscription', () => {
+    it('surfaces plugin calendar events once the plugin registers (no re-subscribe)', fakeAsync(() => {
+      const PLUGIN_KEY = 'plugin:gcal';
+      const pluginProvider = {
+        id: 'gcal-provider-id',
+        issueProviderKey: PLUGIN_KEY,
+        isEnabled: true,
+        pluginConfig: {},
+      } as unknown as IssueProviderPluginType;
+
+      const twoHoursMs = 2 * 60 * 60 * 1000;
+      const futureStart = Date.now() + twoHoursMs;
+      const getNewIssuesForBacklog = jasmine
+        .createSpy('getNewIssuesForBacklog')
+        .and.returnValue(
+          Promise.resolve([
+            {
+              id: 'gcal-evt-1',
+              title: 'Standup',
+              start: futureStart,
+              dueWithTime: futureStart,
+              duration: 30 * 60 * 1000,
+            },
+          ]),
+        );
+      const mockPluginHttp = {
+        createHttpHelper: jasmine.createSpy('createHttpHelper').and.returnValue({}),
+      };
+
+      TestBed.resetTestingModule();
+      localStorage.clear();
+      TestBed.configureTestingModule({
+        imports: [HttpClientTestingModule],
+        providers: [
+          CalendarIntegrationService,
+          provideMockStore({
+            selectors: [
+              { selector: selectCalendarProviders, value: [] },
+              // The provider config is already hydrated in the store before the plugin
+              // (which supplies `useAgendaView`) has registered.
+              { selector: selectEnabledIssueProviders, value: [pluginProvider] },
+              { selector: selectAllCalendarTaskEventIds, value: [] },
+            ],
+          }),
+          { provide: SnackService, useValue: mockSnackService },
+          { provide: PluginHttpService, useValue: mockPluginHttp },
+          { provide: TaskArchiveService, useValue: mockTaskArchiveService },
+          { provide: IS_ONLINE$, useValue: isOnline$ },
+        ],
+      });
+
+      const freshService = TestBed.inject(CalendarIntegrationService);
+      const registry = TestBed.inject(PluginIssueProviderRegistryService);
+
+      const emissions: string[][] = [];
+      const sub = freshService.calendarEvents$.subscribe((entries) =>
+        emissions.push(entries.flatMap((e) => e.items.map((i) => i.id))),
+      );
+
+      // Before registration `getUseAgendaView` is false → the provider is not treated as a
+      // calendar source and nothing is fetched.
+      tick(0);
+      flushMicrotasks();
+      expect(emissions.flat()).not.toContain('gcal-evt-1');
+      expect(getNewIssuesForBacklog).not.toHaveBeenCalled();
+
+      // Plugin finishes loading and registers as an agenda-view calendar provider.
+      registry.register({
+        pluginId: 'gcal',
+        issueProviderKey: PLUGIN_KEY,
+        definition: {
+          getHeaders: () => ({}),
+          getNewIssuesForBacklog,
+        } as unknown as IssueProviderPluginDefinition,
+        name: 'Google Calendar',
+        humanReadableName: 'Google Calendar',
+        icon: 'calendar',
+        pollIntervalMs: 60000,
+        issueStrings: { singular: 'Event', plural: 'Events' },
+        useAgendaView: true,
+      });
+
+      // Without any re-subscription, the plugin's event must now appear.
+      tick(0);
+      flushMicrotasks();
+      tick(100);
+      flushMicrotasks();
+
+      expect(getNewIssuesForBacklog).toHaveBeenCalled();
+      expect(emissions[emissions.length - 1]).toContain('gcal-evt-1');
+
+      sub.unsubscribe();
+      discardPeriodicTasks();
+    }));
   });
 });

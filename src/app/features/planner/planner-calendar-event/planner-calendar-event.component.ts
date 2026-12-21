@@ -14,19 +14,38 @@ import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { TranslatePipe } from '@ngx-translate/core';
 import { T } from '../../../t.const';
 import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
+import { ShortPlannedAtPipe } from '../../../ui/pipes/short-planned-at.pipe';
 
 @Component({
   selector: 'planner-calendar-event',
   templateUrl: './planner-calendar-event.component.html',
   styleUrl: './planner-calendar-event.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIcon, MsToStringPipe, MatMenu, MatMenuItem, MatMenuTrigger, TranslatePipe],
+  /* eslint-disable @typescript-eslint/naming-convention */
+  host: {
+    // Same per-calendar color the schedule view uses, so events from different
+    // calendars can be told apart in the planner too.
+    '[style.--cal-event-color]': 'calendarEvent().color || null',
+  },
+  /* eslint-enable @typescript-eslint/naming-convention */
+  imports: [
+    MatIcon,
+    MsToStringPipe,
+    MatMenu,
+    MatMenuItem,
+    MatMenuTrigger,
+    TranslatePipe,
+    ShortPlannedAtPipe,
+  ],
 })
 export class PlannerCalendarEventComponent {
   T = T;
   private _calEventActions = inject(CalendarEventActionsService);
 
   readonly calendarEvent = input.required<ScheduleFromCalendarEvent>();
+  // Show the event's clock start time (right-aligned, like a scheduled task).
+  // Used in the "Later Today" list where the start time isn't shown elsewhere.
+  readonly showStartTime = input<boolean>(false);
   isBeingSubmitted = false;
 
   @HostBinding('attr.title') title = '';
@@ -37,6 +56,12 @@ export class PlannerCalendarEventComponent {
   }
 
   readonly menuTrigger = viewChild.required(MatMenuTrigger);
+
+  // Only the default `event` glyph has the dot the color is drawn on.
+  readonly hasColorDot = computed(() => {
+    const evt = this.calendarEvent();
+    return !!evt.color && (!evt.icon || evt.icon === 'event');
+  });
 
   readonly isPluginEvent = computed(() =>
     this._calEventActions.isPluginEvent(this.calendarEvent()),

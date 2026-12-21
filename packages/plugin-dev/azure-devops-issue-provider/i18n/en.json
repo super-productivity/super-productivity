@@ -1,0 +1,30 @@
+{
+  "CFG": {
+    "HOST": "Host (organization or collection URL)",
+    "HOST_DESC": "Use the full Azure DevOps URL, for example https://dev.azure.com/your-org or https://server:8080/tfs/DefaultCollection.",
+    "PROJECT": "Project",
+    "TOKEN": "Personal Access Token",
+    "SCOPE": "Scope (Auto Import only)",
+    "SCOPE_ALL": "All",
+    "SCOPE_CREATED": "Created by me",
+    "SCOPE_ASSIGNED": "Assigned to me",
+    "AUTO_IMPORT_LIMIT": "Auto import limit",
+    "AUTO_IMPORT_LIMIT_DESC": "Maximum number of Azure DevOps work items to fetch for automatic backlog import. Max {{max}}.",
+    "AUTO_IMPORT_WIQL": "Auto import WIQL query (Auto Import only)",
+    "AUTO_IMPORT_WIQL_DESC": "Optional. When set, this WIQL query fully replaces the auto import query, so you control the scope, state filter and ordering (Scope above is ignored). Useful to filter by Iteration Path, Area Path or work item type, or to match custom done-state names. Leave empty to use the Scope setting. Use a flat WorkItems query, e.g. Select [System.Id] From WorkItems Where [System.TeamProject] = 'MyProject' AND [System.IterationPath] = 'MyProject\\Sprint 1' AND [System.State] <> 'Closed'."
+  },
+  "DISPLAY": {
+    "SUMMARY": "Summary",
+    "STATUS": "Status",
+    "ASSIGNEE": "Assignee",
+    "DUE_DATE": "Due Date",
+    "PRIORITY": "Priority",
+    "DESCRIPTION": "Description",
+    "ACCEPTANCE_CRITERIA": "Acceptance Criteria",
+    "SYSTEM_INFO": "System Info"
+  },
+  "FORM_HELP": "<p>Here you can configure Super Productivity to list Azure DevOps work items for a project in the task creation panel. They are shown as suggestions and link back to the work item.</p><p>In addition, you can automatically import open work items. Provide a Personal Access Token with work-item read access.</p><p>To mark work items done or active when you complete or reopen a task, set <b>Status sync direction</b> under Two-Way Sync to <b>Both</b> or <b>Push only</b>, and give the token work-item read and write access.</p>",
+  "ERRORS": {
+    "NO_TARGET_STATE": "Azure DevOps work item type \"{{type}}\" has no state to move it to."
+  }
+}

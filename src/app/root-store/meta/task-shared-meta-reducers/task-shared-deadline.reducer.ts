@@ -1,4 +1,4 @@
-import { Action, ActionReducer, MetaReducer } from '@ngrx/store';
+import { Action, MetaReducer } from '@ngrx/store';
 import { RootState } from '../../root-state';
 import { TaskSharedActions } from '../task-shared.actions';
 import {
@@ -6,13 +6,14 @@ import {
   taskAdapter,
 } from '../../../features/tasks/store/task.reducer';
 import { Task } from '../../../features/tasks/task.model';
-import { ActionHandlerMap } from './task-shared-helpers';
+import { ActionHandlerMap, createActionHandlerMetaReducer } from './task-shared-helpers';
 import { isDBDateStr } from '../../../util/get-db-date-str';
 import { TODAY_TAG } from '../../../features/tag/tag.const';
 import { getTag, updateTags, removeTaskFromPlannerDays } from './task-shared-helpers';
 import { unique } from '../../../util/unique';
 import { getDeadlineAutoPlanDecision } from '../../../features/tasks/util/get-deadline-auto-plan-fields';
 import type { DeadlineAutoPlanContext } from '../../../features/tasks/util/get-deadline-auto-plan-fields';
+import { TaskLog } from '../../../core/log';
 
 // =============================================================================
 // ACTION HANDLERS
@@ -107,15 +108,15 @@ const handleSetDeadline = (
 
   // Input validation
   if (deadlineDay && !isDBDateStr(deadlineDay)) {
-    console.error('Invalid deadlineDay format:', deadlineDay);
+    TaskLog.err('Invalid deadlineDay format:', deadlineDay);
     return state;
   }
   if (deadlineWithTime !== undefined && !Number.isFinite(deadlineWithTime)) {
-    console.error('Invalid deadlineWithTime:', deadlineWithTime);
+    TaskLog.err('Invalid deadlineWithTime:', deadlineWithTime);
     return state;
   }
   if (deadlineRemindAt !== undefined && !Number.isFinite(deadlineRemindAt)) {
-    console.error('Invalid deadlineRemindAt:', deadlineRemindAt);
+    TaskLog.err('Invalid deadlineRemindAt:', deadlineRemindAt);
     return state;
   }
 
@@ -208,6 +209,35 @@ const createActionHandlers = (state: RootState, action: Action): ActionHandlerMa
     }
     return state;
   },
+  [TaskSharedActions.applyShortSyntax.type]: () => {
+    const { task, taskChanges, autoPlanToday, autoPlanStartOfNextDayDiffMs } =
+      action as ReturnType<typeof TaskSharedActions.applyShortSyntax>;
+    if (
+      taskChanges.deadlineDay !== undefined ||
+      taskChanges.deadlineWithTime !== undefined
+    ) {
+      const updatedState = {
+        ...state,
+        [TASK_FEATURE_NAME]: taskAdapter.updateOne(
+          {
+            id: task.id,
+            changes: {
+              deadlineDay: taskChanges.deadlineDay,
+              deadlineWithTime: taskChanges.deadlineWithTime,
+              deadlineRemindAt: taskChanges.deadlineRemindAt,
+            },
+          },
+          state[TASK_FEATURE_NAME],
+        ),
+      };
+      return autoPlanTaskDueToDeadline(
+        updatedState,
+        task.id,
+        getAutoPlanContext(autoPlanToday, autoPlanStartOfNextDayDiffMs),
+      );
+    }
+    return state;
+  },
   [TaskSharedActions.setDeadline.type]: () => {
     const {
       taskId,
@@ -249,17 +279,5 @@ const createActionHandlers = (state: RootState, action: Action): ActionHandlerMa
   },
 });
 
-export const taskSharedDeadlineMetaReducer: MetaReducer = (
-  reducer: ActionReducer<RootState, Action>,
-) => {
-  return (state: unknown, action: Action) => {
-    if (!state) return reducer(state as RootState | undefined, action);
-
-    const rootState = state as RootState;
-    const actionHandlers = createActionHandlers(rootState, action);
-    const handler = actionHandlers[action.type];
-    const updatedState = handler ? handler(rootState) : rootState;
-
-    return reducer(updatedState, action);
-  };
-};
+export const taskSharedDeadlineMetaReducer: MetaReducer =
+  createActionHandlerMetaReducer(createActionHandlers);

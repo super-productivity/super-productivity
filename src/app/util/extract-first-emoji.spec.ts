@@ -19,6 +19,15 @@ describe('extractFirstEmoji', () => {
     expect(extractFirstEmoji('')).toBe('');
   });
 
+  it('should not treat non-ASCII text as emoji', () => {
+    expect(extractFirstEmoji('Über café')).toBe('');
+    expect(extractFirstEmoji('日本語')).toBe('');
+  });
+
+  it('should find an emoji after non-ASCII text', () => {
+    expect(extractFirstEmoji('café ☕')).toBe('☕');
+  });
+
   it('should not treat plain # or digits as emoji', () => {
     expect(extractFirstEmoji('#channel')).toBe('');
     expect(extractFirstEmoji('3 items')).toBe('');
@@ -58,6 +67,17 @@ describe('extractFirstEmoji', () => {
     expect(extractFirstEmoji('0️⃣ zero')).toBe('0️⃣');
   });
 
+  it('should handle misc technical symbol emojis', () => {
+    expect(extractFirstEmoji('⏩ fast forward')).toBe('⏩');
+    expect(extractFirstEmoji('⏪ rewind')).toBe('⏪');
+    expect(extractFirstEmoji('⏫ up')).toBe('⏫');
+    expect(extractFirstEmoji('⏬ down')).toBe('⏬');
+    expect(extractFirstEmoji('⏰ alarm')).toBe('⏰');
+    expect(extractFirstEmoji('⌚ watch')).toBe('⌚');
+    expect(extractFirstEmoji('⏳ hourglass')).toBe('⏳');
+    expect(extractFirstEmoji('⌛ done')).toBe('⌛');
+  });
+
   it('should handle ZWJ emojis with skin tone', () => {
     expect(extractFirstEmoji('👩🏽‍💻 developer')).toBe('👩🏽‍💻');
   });
@@ -89,6 +109,11 @@ describe('isSingleEmoji', () => {
     expect(isSingleEmoji('Hello')).toBe(false);
     expect(isSingleEmoji('123')).toBe(false);
     expect(isSingleEmoji('')).toBe(false);
+  });
+
+  it('should return false for non-ASCII text', () => {
+    expect(isSingleEmoji('é')).toBe(false);
+    expect(isSingleEmoji('日')).toBe(false);
   });
 
   it('should return false for plain # or digits', () => {
@@ -128,6 +153,17 @@ describe('isSingleEmoji', () => {
     expect(isSingleEmoji('0️⃣')).toBe(true);
   });
 
+  it('should return true for misc technical symbol emojis', () => {
+    expect(isSingleEmoji('⏩')).toBe(true);
+    expect(isSingleEmoji('⏪')).toBe(true);
+    expect(isSingleEmoji('⏫')).toBe(true);
+    expect(isSingleEmoji('⏬')).toBe(true);
+    expect(isSingleEmoji('⏰')).toBe(true);
+    expect(isSingleEmoji('⌚')).toBe(true);
+    expect(isSingleEmoji('⏳')).toBe(true);
+    expect(isSingleEmoji('⌛')).toBe(true);
+  });
+
   it('should return true for ZWJ emojis with skin tone', () => {
     expect(isSingleEmoji('👩🏽‍💻')).toBe(true);
   });
@@ -161,6 +197,11 @@ describe('containsEmoji', () => {
     expect(containsEmoji('   ')).toBe(false);
   });
 
+  it('should return false for non-ASCII text', () => {
+    expect(containsEmoji('Über café')).toBe(false);
+    expect(containsEmoji('日本語')).toBe(false);
+  });
+
   it('should return false for plain # or digits', () => {
     expect(containsEmoji('#channel')).toBe(false);
     expect(containsEmoji('dial 1')).toBe(false);
@@ -179,6 +220,12 @@ describe('containsEmoji', () => {
 
   it('should detect keycap emojis in mixed text', () => {
     expect(containsEmoji('Press #️⃣ to continue')).toBe(true);
+  });
+
+  it('should detect misc technical symbol emojis in mixed text', () => {
+    expect(containsEmoji('Use ⏩ to skip')).toBe(true);
+    expect(containsEmoji('Alarm ⏰')).toBe(true);
+    expect(containsEmoji('Waiting ⏳')).toBe(true);
   });
 
   it('should handle null/undefined gracefully', () => {

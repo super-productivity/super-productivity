@@ -2,15 +2,16 @@ import {
   limitVectorClockSize,
   VectorClockComparison,
   compareVectorClocks,
-  hasVectorClockChanges,
+  vectorClockPruned$,
 } from './vector-clock';
 import { MAX_VECTOR_CLOCK_SIZE } from '../../op-log/core/operation-log.const';
+import { OpLog } from '../log';
 
 describe('vector-clock', () => {
   describe('limitVectorClockSize', () => {
     it('should return clock unchanged when size is within limit', () => {
       const clock = { clientA: 5, clientB: 3, clientC: 2 };
-      const result = limitVectorClockSize(clock, 'clientA');
+      const result = limitVectorClockSize(clock, ['clientA']);
 
       expect(result).toEqual(clock);
     });
@@ -22,7 +23,7 @@ describe('vector-clock', () => {
         clock[`client_${i}`] = 100 + i; // All have higher counters
       }
 
-      const result = limitVectorClockSize(clock, 'currentClient');
+      const result = limitVectorClockSize(clock, ['currentClient']);
 
       expect(Object.keys(result).length).toBeLessThanOrEqual(MAX_VECTOR_CLOCK_SIZE);
       expect(result['currentClient']).toBe(1);
@@ -42,12 +43,27 @@ describe('vector-clock', () => {
       }
       clock[currentClientId] = 9747; // Current client has high counter
 
-      const result = limitVectorClockSize(clock, currentClientId);
+      const result = limitVectorClockSize(clock, [currentClientId]);
 
       expect(Object.keys(result).length).toBeLessThanOrEqual(MAX_VECTOR_CLOCK_SIZE);
       expect(result[currentClientId]).toBe(9747);
       // Without protection, clientA should be pruned due to low counter
       expect(result['clientA']).toBeUndefined();
+    });
+
+    it('should preserve every id in the preserve list, not just the first (#9096)', () => {
+      // Import-author scenario: the author's counter is the lowest in the
+      // clock, so it survives only through the preserve list.
+      const clock: Record<string, number> = { importAuthor: 1, currentClient: 2 };
+      for (let i = 0; i < MAX_VECTOR_CLOCK_SIZE + 5; i++) {
+        clock[`client_${i}`] = 100 + i;
+      }
+
+      const result = limitVectorClockSize(clock, ['currentClient', 'importAuthor']);
+
+      expect(Object.keys(result).length).toBe(MAX_VECTOR_CLOCK_SIZE);
+      expect(result['currentClient']).toBe(2);
+      expect(result['importAuthor']).toBe(1);
     });
 
     it('should limit to MAX_VECTOR_CLOCK_SIZE entries', () => {
@@ -62,9 +78,59 @@ describe('vector-clock', () => {
         clock[`client_${i}`] = 100 + i;
       }
 
-      const result = limitVectorClockSize(clock, currentClientId);
+      const result = limitVectorClockSize(clock, [currentClientId]);
 
       expect(Object.keys(result).length).toBeLessThanOrEqual(MAX_VECTOR_CLOCK_SIZE);
+    });
+
+    it('should emit on vectorClockPruned$ when pruning occurs (drives the user notice)', () => {
+      const events: { originalSize: number; maxSize: number }[] = [];
+      const sub = vectorClockPruned$.subscribe((e) => events.push(e));
+
+      const clock: Record<string, number> = { current: 500 };
+      const overflow = MAX_VECTOR_CLOCK_SIZE + 3;
+      for (let i = 0; i < overflow; i++) {
+        clock[`client_${i}`] = 100 + i;
+      }
+      limitVectorClockSize(clock, ['current']);
+      sub.unsubscribe();
+
+      expect(events.length).toBe(1);
+      expect(events[0].originalSize).toBe(overflow + 1); // + current
+      expect(events[0].maxSize).toBe(MAX_VECTOR_CLOCK_SIZE);
+    });
+
+    it('should NOT emit on vectorClockPruned$ when within the limit', () => {
+      const events: unknown[] = [];
+      const sub = vectorClockPruned$.subscribe((e) => events.push(e));
+      limitVectorClockSize({ a: 1, b: 2 }, ['a']);
+      sub.unsubscribe();
+      expect(events.length).toBe(0);
+    });
+
+    it('should log pruned + surviving client IDs at WARN level for bug-report diagnostics', () => {
+      const warnSpy = spyOn(OpLog, 'warn');
+
+      const clock: Record<string, number> = {
+        current: 500,
+        staleLow: 1, // lowest counter → gets pruned
+      };
+      for (let i = 0; i < MAX_VECTOR_CLOCK_SIZE; i++) {
+        clock[`client_${i}`] = 100 + i;
+      }
+
+      limitVectorClockSize(clock, ['current']);
+
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      const payload = warnSpy.calls.mostRecent().args[1] as {
+        prunedIds: string[];
+        survivingIds: string[];
+        prunedCount: number;
+      };
+      expect(payload.prunedIds).toContain('staleLow');
+      expect(payload.survivingIds).toContain('current');
+      expect(payload.prunedCount).toBe(payload.prunedIds.length);
+      expect(payload.survivingIds.length).toBe(MAX_VECTOR_CLOCK_SIZE);
     });
   });
 
@@ -284,72 +350,6 @@ describe('vector-clock', () => {
       expect(compareVectorClocks({ a: 1 }, null)).toBe(
         VectorClockComparison.GREATER_THAN,
       );
-    });
-  });
-
-  describe('hasVectorClockChanges', () => {
-    it('should return false when current equals reference', () => {
-      const clock = { clientA: 5, clientB: 3 };
-      expect(hasVectorClockChanges(clock, clock)).toBe(false);
-    });
-
-    it('should return false when both are null', () => {
-      expect(hasVectorClockChanges(null, null)).toBe(false);
-    });
-
-    it('should return false when both are empty', () => {
-      expect(hasVectorClockChanges({}, {})).toBe(false);
-    });
-
-    it('should return true when current has higher counter than reference', () => {
-      const current = { clientA: 6, clientB: 3 };
-      const reference = { clientA: 5, clientB: 3 };
-      expect(hasVectorClockChanges(current, reference)).toBe(true);
-    });
-
-    it('should return true when current has a new client not in reference', () => {
-      const current = { clientA: 5, clientB: 3, clientC: 1 };
-      const reference = { clientA: 5, clientB: 3 };
-      expect(hasVectorClockChanges(current, reference)).toBe(true);
-    });
-
-    it('should return true when current is non-empty and reference is null', () => {
-      expect(hasVectorClockChanges({ clientA: 1 }, null)).toBe(true);
-    });
-
-    it('should return true when current is null and reference is non-empty', () => {
-      expect(hasVectorClockChanges(null, { clientA: 1 })).toBe(true);
-    });
-
-    it('should return true when reference has a client missing from current', () => {
-      const current = { clientA: 5 };
-      const reference = { clientA: 5, clientB: 3 };
-      expect(hasVectorClockChanges(current, reference)).toBe(true);
-    });
-
-    it('should return true when reference has a client missing from current at MAX size', () => {
-      // Build current clock at MAX_VECTOR_CLOCK_SIZE
-      const current: Record<string, number> = {};
-      for (let i = 0; i < MAX_VECTOR_CLOCK_SIZE; i++) {
-        current[`client_${i}`] = 10;
-      }
-      // Reference has a key not in current
-      const reference: Record<string, number> = { ...current, extra_client: 5 };
-      delete reference['client_0'];
-
-      expect(Object.keys(current).length).toBe(MAX_VECTOR_CLOCK_SIZE);
-      expect(hasVectorClockChanges(current, reference)).toBe(true);
-    });
-
-    it('should return false when current has equal or lower counters than reference', () => {
-      const current = { clientA: 5, clientB: 3 };
-      const reference = { clientA: 5, clientB: 4 };
-      // current clientB (3) < reference clientB (4), but no current counter is higher
-      // and reference has no missing clients from current
-      // However, clientB is lower in current → that's not a "change" in current
-      // The missing direction: reference has clientB:4, current has clientB:3
-      // hasVectorClockChanges checks if current > reference for any key, not the reverse
-      expect(hasVectorClockChanges(current, reference)).toBe(false);
     });
   });
 });

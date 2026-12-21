@@ -77,6 +77,13 @@ const isAllDayEvent = (vevent: ICalVEvent): boolean => {
   }
 };
 
+// RFC 5545 enumerated values such as STATUS are case-insensitive; ical.js keeps their case.
+const isCancelledStatus = (status: unknown): boolean => {
+  if (typeof status === 'string') return status.toUpperCase() === 'CANCELLED';
+  const fn = (status as { toUpperCase?: () => string })?.toUpperCase;
+  return typeof fn === 'function' && fn.call(status) === 'CANCELLED';
+};
+
 /**
  * Exception event data for RECURRENCE-ID handling
  */
@@ -105,11 +112,6 @@ const buildExceptionMap = (vevents: ICalVEvent[]): ExceptionMap => {
         const uid = ve.getFirstPropertyValue('uid');
         if (!uid) continue;
 
-        const status = ve.getFirstPropertyValue('status');
-        const isCancelled =
-          (status as { toUpperCase?: () => string })?.toUpperCase?.() === 'CANCELLED' ||
-          (typeof status === 'string' && status.toUpperCase() === 'CANCELLED');
-
         const uidStr = String(uid);
         if (!exceptionMap.has(uidStr)) {
           exceptionMap.set(uidStr, []);
@@ -118,7 +120,7 @@ const buildExceptionMap = (vevents: ICalVEvent[]): ExceptionMap => {
         exceptionMap.get(uidStr)!.push({
           vevent: ve,
           recurrenceId,
-          isCancelled,
+          isCancelled: isCancelledStatus(ve.getFirstPropertyValue('status')),
         });
       }
     } catch (error) {
@@ -219,6 +221,13 @@ export const getRelevantEventsForCalendarIntegrationFromIcal = async (
         return;
       }
 
+      if (isCancelledStatus(ve.getFirstPropertyValue('status'))) {
+        // A cancelled master must not resurrect its detached overrides either.
+        const uid = ve.getFirstPropertyValue('uid');
+        if (uid) processedRecurringUids.add(String(uid));
+        return;
+      }
+
       if (ve.getFirstPropertyValue('rrule')) {
         const uid = ve.getFirstPropertyValue('uid');
         const uidStr = uid ? String(uid) : '';
@@ -239,10 +248,12 @@ export const getRelevantEventsForCalendarIntegrationFromIcal = async (
         }
       }
     } catch (error) {
+      // Never the SUMMARY: it is the event title from the user's private
+      // calendar and the log is exportable (rule #9). The UID identifies the
+      // event well enough to debug with.
       Log.warn(
-        'Failed to process event:',
-        ve.getFirstPropertyValue('uid'),
-        ve.getFirstPropertyValue('summary'),
+        'Failed to process event',
+        { uid: ve.getFirstPropertyValue('uid') },
         error,
       );
     }
@@ -281,6 +292,17 @@ export const getRelevantEventsForCalendarIntegrationFromIcal = async (
   });
   // Log.timeEnd('TEST');
 
+  // Collapse events that resolve to the same id. Per RFC 5545 a UID (without a
+  // distinct RECURRENCE-ID) identifies a single event, but some providers
+  // (Google/Outlook) emit the same UID twice for invited/modified events — once
+  // fully populated and once sparse — which surfaced as duplicated overlay
+  // entries (#7848, #3837). Recurring occurrences are unaffected because each
+  // carries a unique `<uid>_<occurrence>` id.
+  // Must run BEFORE the Google-URL synthesis below so the richness tie-break
+  // compares only feed-provided data (a generated URL would otherwise inflate
+  // both copies equally) and we synthesize at most one URL per surviving event.
+  calendarIntegrationEvents = dedupeCalendarEventsById(calendarIntegrationEvents);
+
   // Generate URLs for Google Calendar events that don't already have one
   if (icalUrl) {
     const googleEmail = getGoogleCalendarEmail(icalUrl);
@@ -294,6 +316,33 @@ export const getRelevantEventsForCalendarIntegrationFromIcal = async (
   }
 
   return calendarIntegrationEvents;
+};
+
+/**
+ * Scores the optional fields that distinguish a fully-populated copy of an event
+ * from a sparse one (description, url) — the only fields that realistically vary
+ * between the duplicate same-UID copies providers emit. Used purely as the
+ * dedup tie-breaker; on an equal score the first-seen copy is kept.
+ */
+const calendarEventRichness = (ev: CalendarIntegrationEvent): number =>
+  (ev.description ? 1 : 0) + (ev.url ? 1 : 0);
+
+/**
+ * Removes duplicate events that share the same id, keeping the richest copy.
+ * Insertion order is preserved; the original array is returned unchanged when
+ * there are no duplicates (the common case).
+ */
+const dedupeCalendarEventsById = (
+  events: CalendarIntegrationEvent[],
+): CalendarIntegrationEvent[] => {
+  const byId = new Map<string, CalendarIntegrationEvent>();
+  for (const ev of events) {
+    const existing = byId.get(ev.id);
+    if (!existing || calendarEventRichness(ev) > calendarEventRichness(existing)) {
+      byId.set(ev.id, ev);
+    }
+  }
+  return byId.size === events.length ? events : Array.from(byId.values());
 };
 
 const calculateEventDuration = (vevent: ICalVEvent, startTimeStamp: number): number => {
@@ -346,11 +395,9 @@ const getForRecurring = (
 
     // Handle missing or invalid dtstart for recurring events
     if (!start || typeof (start as { toJSDate?: () => Date }).toJSDate !== 'function') {
-      Log.warn(
-        'Recurring event missing valid dtstart:',
-        vevent.getFirstPropertyValue('uid'),
-        title,
-      );
+      Log.warn('Recurring event missing valid dtstart', {
+        uid: vevent.getFirstPropertyValue('uid'),
+      });
       return [];
     }
 
@@ -436,9 +483,8 @@ const getForRecurring = (
     return evs;
   } catch (error) {
     Log.warn(
-      'Failed to process recurring event:',
-      vevent.getFirstPropertyValue('uid'),
-      vevent.getFirstPropertyValue('summary'),
+      'Failed to process recurring event',
+      { uid: vevent.getFirstPropertyValue('uid') },
       error,
     );
     return [];
@@ -533,6 +579,11 @@ const getAllPossibleEventsAfterStartFromIcal = (
 
   const allPossibleFutureEvents = vevents.filter((ve: ICalVEvent) => {
     try {
+      // An override can move an in-window occurrence before the query window.
+      // Keep it for exclusion even when its replacement DTSTART is out of range.
+      if (safeGetDateTimestamp(ve, 'recurrence-id') !== null) {
+        return true;
+      }
       const dtstart = ve.getFirstPropertyValue('dtstart');
       // Skip events without valid dtstart
       if (
@@ -550,6 +601,11 @@ const getAllPossibleEventsAfterStartFromIcal = (
       // Check if it's a recurring event that might have future occurrences
       const rrule = ve.getFirstPropertyValue('rrule');
       if (rrule) {
+        // Keep cancelled masters so their detached overrides remain suppressed
+        // even when the series ended before the query window.
+        if (isCancelledStatus(ve.getFirstPropertyValue('status'))) {
+          return true;
+        }
         const until = (rrule as { until?: unknown }).until;
         if (!until) {
           // No end date means infinite recurrence

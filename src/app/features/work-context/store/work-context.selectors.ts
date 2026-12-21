@@ -1,4 +1,4 @@
-import { createFeatureSelector, createSelector } from '@ngrx/store';
+import { createFeatureSelector, createSelector, MemoizedSelector } from '@ngrx/store';
 import { WorkContext, WorkContextState, WorkContextType } from '../work-context.model';
 import {
   computeOrderedTaskIdsForTag,
@@ -6,9 +6,11 @@ import {
   selectTagFeatureState,
 } from '../../tag/store/tag.reducer';
 import {
-  mapSubTasksToTask,
+  selectMapOfAllTasksInActiveProjects,
+  selectAllTasksInActiveProjects,
   selectTaskEntities,
   selectTaskFeatureState,
+  selectTaskSchedulingSnapshotRecord,
 } from '../../tasks/store/task.selectors';
 import { Task, TaskWithDueTime, TaskWithSubTasks } from '../../tasks/task.model';
 import { devError } from '../../../util/dev-error';
@@ -34,10 +36,10 @@ export const WORK_CONTEXT_FEATURE_NAME = 'workContext';
  * Fallback: Tasks with dueWithTime for today (but no/stale dueDay) are also included.
  * This handles edge cases like imported tasks with scheduled times.
  *
- * See: docs/ai/today-tag-architecture.md
+ * See: ARCHITECTURE-DECISIONS.md Decision #2
  */
-const computeOrderedTaskIdsForToday = (
-  todayTag: Tag | undefined,
+export const computeOrderedTaskIdsForToday = (
+  todayTag: Pick<Tag, 'taskIds'> | undefined,
   taskEntities: Record<
     string,
     | {
@@ -58,7 +60,7 @@ const computeOrderedTaskIdsForToday = (
   // - Only check dueDay if dueWithTime is not set
   // - If dueWithTime is set, do NOT check dueDay (even for legacy data with both fields)
   // - This ensures correct behavior with both new data (only one field set) and legacy data (both fields set)
-  // See: docs/ai/dueDay-dueWithTime-mutual-exclusivity.md
+  // See: ARCHITECTURE-DECISIONS.md Decision #1
   const tasksForToday: string[] = [];
   for (const taskId of Object.keys(taskEntities)) {
     const task = taskEntities[taskId];
@@ -139,11 +141,14 @@ export const selectActiveContextTypeAndId = createSelector(
   }),
 );
 
+// Fed by the scheduling snapshot (as a Record) instead of the active-project
+// task entities: membership and order read only id/tagIds/dueDay/dueWithTime/
+// parentId, so a `timeSpent`-only tick skips this selector entirely.
 export const selectActiveWorkContext = createSelector(
   selectActiveContextTypeAndId,
   selectProjectFeatureState,
   selectTagFeatureState,
-  selectTaskFeatureState,
+  selectTaskSchedulingSnapshotRecord,
   selectNoteTodayOrder,
   selectTodayStr,
   selectStartOfNextDayDiffMs,
@@ -151,7 +156,18 @@ export const selectActiveWorkContext = createSelector(
     { activeId, activeType },
     projectState,
     tagState,
-    taskState,
+    // Typed by the fields read, so a snapshot Record and plain task entities fit.
+    activeTaskEntities: Record<
+      string,
+      | {
+          id: string;
+          tagIds: string[];
+          dueDay?: string | null;
+          dueWithTime?: number | null;
+          parentId?: string | null;
+        }
+      | undefined
+    >,
     todayOrder,
     todayStr,
     startOfNextDayDiffMs,
@@ -165,11 +181,11 @@ export const selectActiveWorkContext = createSelector(
         activeId === TODAY_TAG.id
           ? computeOrderedTaskIdsForToday(
               tag,
-              taskState.entities,
+              activeTaskEntities,
               todayStr,
               startOfNextDayDiffMs,
             )
-          : computeOrderedTaskIdsForTag(activeId, tag, taskState.entities);
+          : computeOrderedTaskIdsForTag(activeId, tag, activeTaskEntities);
 
       return {
         ...tag,
@@ -192,7 +208,7 @@ export const selectActiveWorkContext = createSelector(
         // Fallback to TODAY tag - use dueDay for membership (virtual tag pattern)
         const orderedTaskIds = computeOrderedTaskIdsForToday(
           tag,
-          taskState.entities,
+          activeTaskEntities,
           todayStr,
           startOfNextDayDiffMs,
         );
@@ -206,7 +222,10 @@ export const selectActiveWorkContext = createSelector(
       }
       return {
         ...project,
-        icon: null,
+        // Keep the project's own icon so consumers (e.g. the header title icon)
+        // match the side nav; fall back to null when unset. `...project` already
+        // carries `icon`, but stay explicit since this used to force null.
+        icon: project.icon ?? null,
         taskIds: project.taskIds || [],
         isEnableBacklog: project.isEnableBacklog,
         backlogTaskIds: project.backlogTaskIds || [],
@@ -262,19 +281,15 @@ export const selectStartableTasksForActiveContext = createSelector(
 );
 
 export const selectTrackableTasksActiveContextFirst = createSelector(
-  selectTaskFeatureState,
+  selectAllTasksInActiveProjects,
   selectStartableTasksForActiveContext,
-  (s, forActiveContext): Task[] => {
+  (allActiveTasks, forActiveContext): Task[] => {
     // Use Set for O(1) lookup instead of O(n) .includes() in filter
     const activeContextIdSet = new Set(forActiveContext.map((item) => item.id));
-    const otherTasks = s.ids
-      .map((id) => s.entities[id])
-      .filter(
-        (task): task is Task =>
-          !!task &&
-          (!!task.parentId || !task.subTaskIds?.length) &&
-          !activeContextIdSet.has(task.id),
-      );
+    const otherTasks = allActiveTasks.filter(
+      (task): task is Task =>
+        (!!task.parentId || !task.subTaskIds?.length) && !activeContextIdSet.has(task.id),
+    );
     return [...forActiveContext, ...otherTasks].sort(sortDoneLast);
   },
 );
@@ -286,7 +301,14 @@ export const selectStartableTasksActiveContextFirst = createSelector(
   },
 );
 
-export const selectDoneTaskIdsForActiveContext = createSelector(
+/**
+ * Ids of the NOT-done tasks in the active context — the move-up/down reducers
+ * skip over everything absent from this list. Historically misnamed
+ * `selectDoneTaskIdsForActiveContext`; the matching `doneTaskIds` op payload
+ * field keeps the old name because released clients replay it (see
+ * work-context-meta.actions.ts).
+ */
+export const selectUndoneTaskIdsForActiveContext = createSelector(
   selectActiveWorkContext,
   selectTaskEntities,
   (activeContext, entities): string[] => {
@@ -303,7 +325,8 @@ export const selectDoneTaskIdsForActiveContext = createSelector(
   },
 );
 
-export const selectDoneBacklogTaskIdsForActiveContext = createSelector(
+/** Backlog counterpart of selectUndoneTaskIdsForActiveContext (NOT-done ids). */
+export const selectUndoneBacklogTaskIdsForActiveContext = createSelector(
   selectActiveWorkContext,
   selectTaskEntities,
   (activeContext, entities): string[] | undefined => {
@@ -327,23 +350,49 @@ export const selectDoneBacklogTaskIdsForActiveContext = createSelector(
  * NOT by task.tagIds (TODAY_TAG should NEVER be in task.tagIds).
  * TODAY_TAG.taskIds only stores the ordering.
  *
- * See: docs/ai/today-tag-architecture.md
+ * See: ARCHITECTURE-DECISIONS.md Decision #2
  */
+// SPAP-20: fed by the scheduling snapshot (as a Record) instead of the full
+// active-project task entities, so a `timeSpent`-only tick — which does not
+// change any field computeOrderedTaskIdsForToday reads (id/dueDay/dueWithTime/
+// parentId) — leaves the snapshot ref stable and this selector is skipped.
 export const selectTodayTaskIds = createSelector(
   selectTagFeatureState,
-  selectTaskFeatureState,
+  selectTaskSchedulingSnapshotRecord,
   selectTodayStr,
   selectStartOfNextDayDiffMs,
-  (tagState, taskState, todayStr, startOfNextDayDiffMs): string[] => {
+  (tagState, activeTaskEntities, todayStr, startOfNextDayDiffMs): string[] => {
     const todayTag = tagState.entities[TODAY_TAG.id];
     return computeOrderedTaskIdsForToday(
       todayTag,
-      taskState.entities,
+      activeTaskEntities,
       todayStr,
       startOfNextDayDiffMs,
     );
   },
 );
+
+/**
+ * Today's task ids judged against the given day/offset instead of the store's.
+ * For callers that captured the logical day from the clock: the store's
+ * `todayStr` follows it only after the sync window closes, and mixing the two
+ * days makes tasks due today look like they are missing from Today.
+ */
+export const selectTodayTaskIdsForDay = (
+  todayStr: string,
+  startOfNextDayDiffMs: number,
+): MemoizedSelector<object, string[]> =>
+  createSelector(
+    selectTagFeatureState,
+    selectTaskSchedulingSnapshotRecord,
+    (tagState, activeTaskEntities): string[] =>
+      computeOrderedTaskIdsForToday(
+        tagState.entities[TODAY_TAG.id],
+        activeTaskEntities,
+        todayStr,
+        startOfNextDayDiffMs,
+      ),
+  );
 
 export const selectUndoneTodayTaskIds = createSelector(
   selectTodayTaskIds,
@@ -354,36 +403,56 @@ export const selectUndoneTodayTaskIds = createSelector(
   },
 );
 
+/**
+ * Done vs total count of today's top-level tasks, from a single composed
+ * selector so `done`/`total` are always read from the SAME settled state.
+ * Deriving them from two separate store.select subscriptions (combineLatest)
+ * glitches: a task-add emits the new total with a stale undone count,
+ * transiently inflating `done`. Since `undone ⊆ all`, `done` never goes
+ * negative. Used by the rating-prompt "productive win" signal.
+ */
+export const selectTodayProgress = createSelector(
+  selectTodayTaskIds,
+  selectUndoneTodayTaskIds,
+  (allIds, undoneIds): { done: number; total: number } => ({
+    done: allIds.length - undoneIds.length,
+    total: allIds.length,
+  }),
+);
+
 export const selectTimelineTasks = createSelector(
   selectTodayTaskIds,
-  selectTaskFeatureState,
+  selectMapOfAllTasksInActiveProjects,
   (
     todayIds,
-    s,
+    activeTaskMap,
   ): {
     planned: TaskWithDueTime[];
     unPlanned: TaskWithSubTasks[];
   } => {
     const allPlannedTasks: TaskWithDueTime[] = [];
-    s.ids
-      .map((id) => s.entities[id])
-      .filter((t): t is Task => !!t)
-      .forEach((t) => {
-        if (!t.isDone) {
-          if (t.dueWithTime) {
-            allPlannedTasks.push(t as TaskWithDueTime);
-          }
-        }
-      });
+    activeTaskMap.forEach((t) => {
+      if (!t.isDone && t.dueWithTime) {
+        allPlannedTasks.push(t as TaskWithDueTime);
+      }
+    });
     // Use Set for O(1) lookup instead of O(n) .includes() in filter
     const allPlannedIdSet = new Set(allPlannedTasks.map((t) => t.id));
 
+    // Helper used to convert an array of taskIds to their Task counterpart removing
+    // tasks not found in the task map
+    const taskIdsToTasks = (taskIds: string[]): Task[] =>
+      taskIds.map((id) => activeTaskMap.get(id)).filter((t): t is Task => !!t);
+
     return {
       planned: allPlannedTasks,
-      unPlanned: todayIds
-        .map((id) => s.entities[id])
-        .filter((t): t is Task => !!t)
-        .map((t) => mapSubTasksToTask(t, s) as TaskWithSubTasks)
+      unPlanned: taskIdsToTasks(todayIds)
+        .map(
+          (t): TaskWithSubTasks => ({
+            ...t,
+            subTasks: taskIdsToTasks(t.subTaskIds),
+          }),
+        )
         .filter((t) => !t.isDone && !allPlannedIdSet.has(t.id)),
     };
   },
@@ -396,7 +465,7 @@ export const selectTimelineTasks = createSelector(
  * This is used by ValidateStateService to repair state after sync, preventing
  * divergence caused by per-entity conflict resolution of multi-entity operations.
  *
- * See: docs/ai/today-tag-architecture.md
+ * See: ARCHITECTURE-DECISIONS.md Decision #2
  */
 export const selectTodayTagRepair = createSelector(
   selectTagFeatureState,

@@ -1,4 +1,5 @@
 <!-- pyml disable md041 -->
+
 ## [[1.00-Quickstarts]]
 
 - [[1.01-First-Steps]]
@@ -15,8 +16,17 @@
 - [[2.05-Manage-Scheduled-Tasks]]
 - [[2.06-Manage-Repeating-Tasks]]
 - [[2.07-Manage-Task-Integrations]]
+- [[2.24-Set-Up-CalDAV]]
 - [[2.08-Choose-Sync-Backend]]
 - [[2.09-Configure-Sync-Backend]]
+- [[2.19-Sync-Proton-Drive-via-rclone]]
+- [[2.25-Sync-WebDAV-with-a-Private-Certificate-on-Android]]
+- [[2.20-Import-from-Todoist]]
+- [[2.21-Manage-Plugins]]
+- [[2.22-Import-from-TickTick]]
+- [[2.27-Import-from-Microsoft-To-Do]]
+- [[2.23-Connect-an-AI-Assistant]]
+- [[2.26-Create-Invoices]]
 - [[2.13-Run-with-Docker]]
 
 ### Contributing to Super-Productivity
@@ -83,5 +93,4 @@
 - [[4.18-Reflection]]
 - [[4.19-Metrics]]
 - [[4.20-Task-Archiving]]
-- [[4.22-Quick-History]]
 - [[4.21-Worklog]]

@@ -1,4 +1,4 @@
-import { Action, ActionReducer, MetaReducer } from '@ngrx/store';
+import { Action, MetaReducer } from '@ngrx/store';
 import { Update } from '@ngrx/entity';
 import { RootState } from '../../root-state';
 import { TaskSharedActions } from '../task-shared.actions';
@@ -9,12 +9,16 @@ import {
 import { Task } from '../../../features/tasks/task.model';
 import { TODAY_TAG } from '../../../features/tag/tag.const';
 import { unique } from '../../../util/unique';
-import { isTodayWithOffset } from '../../../util/is-today.util';
+import {
+  isTodayWithOffset,
+  shouldClearDueTimeForToday,
+} from '../../../util/is-today.util';
 import { getDbDateStr } from '../../../util/get-db-date-str';
 import { appStateFeatureKey } from '../../app-state/app-state.reducer';
 import { moveItemBeforeItem } from '../../../util/move-item-before-item';
 import {
   ActionHandlerMap,
+  createActionHandlerMetaReducer,
   getTag,
   removeTasksFromList,
   removeTasksFromPlannerDays,
@@ -30,7 +34,7 @@ import { filterOutId } from '../../../util/filter-out-id';
 //
 // IMPORTANT: These handlers implement the dueDay/dueWithTime mutual exclusivity pattern.
 // When setting dueWithTime, dueDay is cleared (set to undefined).
-// See: docs/ai/dueDay-dueWithTime-mutual-exclusivity.md
+// See: ARCHITECTURE-DECISIONS.md Decision #1
 //
 // =============================================================================
 
@@ -77,7 +81,7 @@ const handleScheduleTaskWithTime = (
           dueWithTime,
           // CRITICAL: Mutual exclusivity pattern - setting dueWithTime clears dueDay
           // This prevents state inconsistency where both fields are set with conflicting dates
-          // See: docs/ai/dueDay-dueWithTime-mutual-exclusivity.md
+          // See: ARCHITECTURE-DECISIONS.md Decision #1
           dueDay: undefined,
           remindAt,
         },
@@ -124,9 +128,11 @@ const handleUnScheduleTask = (
   state: RootState,
   taskId: string,
   isLeaveInToday = false,
+  capturedToday?: string,
 ): RootState => {
   // First, update the task entity to clear scheduling data
-  const todayStrForUnschedule = state[appStateFeatureKey]?.todayStr ?? getDbDateStr();
+  const todayStrForUnschedule =
+    capturedToday ?? state[appStateFeatureKey]?.todayStr ?? getDbDateStr();
   const updatedState = {
     ...state,
     [TASK_FEATURE_NAME]: taskAdapter.updateOne(
@@ -189,13 +195,25 @@ const handlePlanTasksForToday = (
     state[appStateFeatureKey]?.startOfNextDayDiffMs ??
     0;
 
+  // Whether the parent is in Today is derived from its schedule, exactly like
+  // computeOrderedTaskIdsForToday: TODAY_TAG.taskIds only orders and can still
+  // hold yesterday's parent (the overdue cleanup is local-only and runs after
+  // sync), which made adding its subtask a silent no-op (#12313).
+  const isParentInToday = (parentId: string): boolean => {
+    const parent = state[TASK_FEATURE_NAME].entities[parentId];
+    if (!parent) return false;
+    return parent.dueWithTime
+      ? isTodayWithOffset(parent.dueWithTime, today, offsetMs)
+      : parent.dueDay === today;
+  };
+
   // Filter out tasks that don't exist, are already in today, or whose parent is in today
   const newTasksForToday = taskIds.filter((taskId) => {
     // Skip tasks that don't exist in the store (can happen during sync)
     if (!state[TASK_FEATURE_NAME].entities[taskId]) return false;
     if (todayTag.taskIds.includes(taskId)) return false;
     const parentId = parentTaskMap[taskId];
-    return !parentId || !todayTag.taskIds.includes(parentId);
+    return !parentId || !isParentInToday(parentId);
   });
 
   // Filter for tasks that need updates:
@@ -233,7 +251,7 @@ const handlePlanTasksForToday = (
     // However, if isClearScheduledTime is true (from reminder dialog), always clear the time
     const shouldClearTime = isClearScheduledTime
       ? !!task?.dueWithTime
-      : task?.dueWithTime && !isTodayWithOffset(task.dueWithTime, today, offsetMs);
+      : shouldClearDueTimeForToday(task?.dueWithTime, today, offsetMs);
 
     return {
       id: taskId,
@@ -332,10 +350,10 @@ const createActionHandlers = (state: RootState, action: Action): ActionHandlerMa
     );
   },
   [TaskSharedActions.unscheduleTask.type]: () => {
-    const { id, isLeaveInToday } = action as ReturnType<
+    const { id, isLeaveInToday, today } = action as ReturnType<
       typeof TaskSharedActions.unscheduleTask
     >;
-    return handleUnScheduleTask(state, id, isLeaveInToday);
+    return handleUnScheduleTask(state, id, isLeaveInToday, today);
   },
   [TaskSharedActions.dismissReminderOnly.type]: () => {
     const { id } = action as ReturnType<typeof TaskSharedActions.dismissReminderOnly>;
@@ -358,6 +376,21 @@ const createActionHandlers = (state: RootState, action: Action): ActionHandlerMa
       isClearScheduledTime,
     );
   },
+  [TaskSharedActions.restoreTask.type]: () => {
+    const { task, restoreToToday } = action as ReturnType<
+      typeof TaskSharedActions.restoreTask
+    >;
+    if (!restoreToToday) {
+      return state;
+    }
+    return handlePlanTasksForToday(
+      state,
+      [task.id],
+      {},
+      restoreToToday.today,
+      restoreToToday.startOfNextDayDiffMs,
+    );
+  },
   [TaskSharedActions.removeTasksFromTodayTag.type]: () => {
     const { taskIds } = action as ReturnType<
       typeof TaskSharedActions.removeTasksFromTodayTag
@@ -378,17 +411,5 @@ const createActionHandlers = (state: RootState, action: Action): ActionHandlerMa
   },
 });
 
-export const taskSharedSchedulingMetaReducer: MetaReducer = (
-  reducer: ActionReducer<RootState, Action>,
-) => {
-  return (state: unknown, action: Action) => {
-    if (!state) return reducer(state as RootState | undefined, action);
-
-    const rootState = state as RootState;
-    const actionHandlers = createActionHandlers(rootState, action);
-    const handler = actionHandlers[action.type];
-    const updatedState = handler ? handler(rootState) : rootState;
-
-    return reducer(updatedState, action);
-  };
-};
+export const taskSharedSchedulingMetaReducer: MetaReducer =
+  createActionHandlerMetaReducer(createActionHandlers);

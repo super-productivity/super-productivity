@@ -1,95 +1,59 @@
-<div class="quick-access">
-  <button
-    mat-icon-button
-    (click)="quickAccessBtnClick($event, 1)"
-    [matTooltip]="T.F.TASK.D_SCHEDULE_TASK.QA_TODAY | translate"
-  >
-    <mat-icon>wb_sunny</mat-icon>
-  </button>
-
-  <button
-    mat-icon-button
-    (click)="quickAccessBtnClick($event, 2)"
-    [matTooltip]="T.F.TASK.D_SCHEDULE_TASK.QA_TOMORROW | translate"
-  >
-    <mat-icon>wb_twilight</mat-icon>
-  </button>
-  <button
-    mat-icon-button
-    (click)="quickAccessBtnClick($event, 3)"
-    [matTooltip]="T.F.TASK.D_SCHEDULE_TASK.QA_NEXT_WEEK | translate"
-  >
-    <mat-icon>next_week</mat-icon>
-  </button>
-  <button
-    mat-icon-button
-    (click)="quickAccessBtnClick($event, 4)"
-    [matTooltip]="T.F.TASK.D_SCHEDULE_TASK.QA_NEXT_MONTH | translate"
-  >
-    <mat-icon>bedtime</mat-icon>
-  </button>
-</div>
-
 <mat-dialog-content>
   @if (isConfigReady()) {
-    <mat-calendar
-      (keydown)="onKeyDownOnCalendar($event)"
-      [selected]="selectedDate"
+    <datetime-picker
+      [selectedDate]="selectedDate"
+      [selectedTime]="selectedTime"
+      [selectedReminderCfgId]="selectedReminderCfgId"
+      [reminderLabel]="
+        repeatCfgLabel() !== null
+          ? T.F.TASK.D_SCHEDULE_TASK.REMINDER_FOR_THIS_OCCURRENCE
+          : T.F.TASK.D_SCHEDULE_TASK.REMIND_AT
+      "
+      [reminderOptions]="remindAvailableOptions()"
       [minDate]="minDate"
-      (selectedChange)="dateSelected($event)"
-    ></mat-calendar>
-  }
-
-  @if (isShowEnterMsg) {
-    <div
-      class="press-enter-msg"
-      @fade
+      [showQuickAccess]="data.showQuickAccess !== false"
+      [isLogicalDay]="true"
+      [timeLabel]="T.F.TASK.D_SELECT_DATE_AND_TIME.TIME | translate"
+      (dateSelected)="dateSelected($event)"
+      (timeChanged)="selectedTime = $event"
+      (reminderChanged)="selectedReminderCfgId = $event"
+      (quickAccessClick)="onQuickAccessClick($event)"
+      (enterSubmit)="submit()"
     >
-      {{ T.DATETIME_SCHEDULE.PRESS_ENTER_AGAIN | translate }}
-    </div>
+      @if (canRepeat) {
+        <!-- A read-only field rather than a button so it matches the Time and
+             Remind fields beside it; activating it opens the repeat dialog. Left
+             empty when not repeating, so the "Repeat" label alone fills it, like
+             the empty Time field; the title carries long values cut off by the
+             narrow half-width field. -->
+        <mat-form-field
+          timeRowEnd
+          class="repeat-field"
+          data-test-id="schedule-repeat-field"
+          (click)="openRepeatDialog()"
+        >
+          <mat-label>{{ T.F.TASK.D_SCHEDULE_TASK.REPEAT | translate }}</mat-label>
+          <mat-icon matPrefix>repeat</mat-icon>
+          <input
+            matInput
+            readonly
+            aria-haspopup="dialog"
+            [value]="repeatCfgLabel() ?? ''"
+            [title]="
+              repeatCfgLabel() || (T.F.TASK.D_SCHEDULE_TASK.DOES_NOT_REPEAT | translate)
+            "
+            (keydown.enter)="$event.preventDefault(); openRepeatDialog()"
+            (keydown.space)="$event.preventDefault(); openRepeatDialog()"
+          />
+        </mat-form-field>
+      }
+    </datetime-picker>
+    @if (selectedTime && selectedReminderCfgId !== DO_NOT_REMIND) {
+      <exact-alarm-hint />
+    }
   }
 
-  <div class="form-ctrl-wrapper">
-    <mat-form-field class="example-full-width">
-      <mat-label>Time</mat-label>
-      <mat-icon matPrefix>schedule</mat-icon>
-      <input
-        type="time"
-        spTimeStep
-        (focus)="onTimeFocus()"
-        [(ngModel)]="selectedTime"
-        step="60"
-        matInput
-        (keydown)="onTimeKeyDown($event)"
-      />
-      @if (selectedTime) {
-        <mat-icon
-          class="time-clear-btn"
-          matSuffix
-          (click)="onTimeClear($event)"
-          >close
-        </mat-icon>
-      }
-    </mat-form-field>
-
-    @if (selectedTime) {
-      <mat-form-field [@expandFade]>
-        <mat-icon matPrefix>alarm</mat-icon>
-        <mat-label>{{ T.F.TASK.D_SCHEDULE_TASK.REMIND_AT | translate }}</mat-label>
-        <mat-select
-          [(ngModel)]="selectedReminderCfgId"
-          name="type"
-          required="true"
-        >
-          @for (remindOption of remindAvailableOptions; track remindOption.value) {
-            <mat-option [value]="remindOption.value">
-              {{ remindOption.label | translate }}
-            </mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-    }
-
+  <div class="dialog-actions-and-warnings">
     @if (
       selectedTime &&
       (scheduleWarnings().hasOverlap || scheduleWarnings().isOutsideWorkHours)
@@ -110,42 +74,51 @@
       </div>
     }
 
-    <mat-dialog-actions align="start">
-      <div class="schedule-actions">
-        @if (data.task && (data.task.dueWithTime || plannedDayForTask)) {
-          <button
-            (click)="remove()"
-            color="warn"
-            mat-stroked-button
-          >
-            @if (selectedTime) {
-              <mat-icon>alarm_off</mat-icon>
-            } @else {
-              <mat-icon>event_busy</mat-icon>
-            }
-            {{ T.F.TASK.D_SCHEDULE_TASK.UNSCHEDULE | translate }}
-          </button>
-        }
+    <mat-dialog-actions align="end">
+      <button
+        mat-button
+        (click)="close()"
+        type="button"
+        data-test-id="schedule-cancel-btn"
+      >
+        <span class="action-label">{{ T.G.CANCEL | translate }}</span>
+      </button>
+      @if (
+        !data.isSelectDueOnly && data.task && (data.task.dueWithTime || plannedDayForTask)
+      ) {
         <button
-          color="primary"
+          (click)="remove()"
+          color="warn"
           mat-stroked-button
-          (click)="submit()"
+          type="button"
+          data-test-id="schedule-unschedule-btn"
         >
           @if (selectedTime) {
-            <mat-icon>alarm</mat-icon>
+            <mat-icon>alarm_off</mat-icon>
           } @else {
-            <mat-icon>today</mat-icon>
+            <mat-icon>event_busy</mat-icon>
           }
-          {{ T.F.TASK.D_SCHEDULE_TASK.SCHEDULE | translate }}
+          <span class="action-label">
+            {{ T.F.TASK.D_SCHEDULE_TASK.UNSCHEDULE | translate }}
+          </span>
         </button>
-      </div>
+      }
       <button
-        class="dialog-cancel-btn"
-        mat-stroked-button
-        color="default"
-        (click)="close()"
+        color="primary"
+        mat-flat-button
+        [disabled]="!selectedDate"
+        (click)="submit()"
+        type="button"
+        data-test-id="schedule-submit-btn"
       >
-        {{ T.G.CANCEL | translate }}
+        @if (selectedTime) {
+          <mat-icon>alarm</mat-icon>
+        } @else {
+          <mat-icon>today</mat-icon>
+        }
+        <span class="action-label">
+          {{ T.F.TASK.D_SCHEDULE_TASK.SCHEDULE | translate }}
+        </span>
       </button>
     </mat-dialog-actions>
   </div>

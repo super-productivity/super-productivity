@@ -28,12 +28,14 @@ import { ReactiveFormsModule, UntypedFormControl } from '@angular/forms';
 import { COMMA, ENTER } from '@angular/cdk/keycodes';
 import { T } from '../../../t.const';
 import { TagService } from '../tag.service';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- grandfathered feature-boundary debt (#8299)
 import { TaskService } from '../../tasks/task.service';
 import { TaskCopy } from '../../tasks/task.model';
 import { TagComponent } from '../tag/tag.component';
 import { TranslatePipe } from '@ngx-translate/core';
 import { TODAY_TAG } from '../tag.const';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChipAutocompleteKeysDirective } from '../../../ui/chip-autocomplete-keys/chip-autocomplete-keys.directive';
 
 interface Suggestion {
   id: string;
@@ -59,6 +61,7 @@ const DEFAULT_SEPARATOR_KEY_CODES: number[] = [ENTER, COMMA];
     ReactiveFormsModule,
     MatOption,
     TranslatePipe,
+    ChipAutocompleteKeysDirective,
   ],
   templateUrl: './tag-edit.component.html',
   styleUrl: './tag-edit.component.scss',
@@ -88,8 +91,8 @@ export class TagEditComponent {
   inputVal = signal<string>('');
   tagSuggestions = computed(() =>
     this.isShowMyDayTag()
-      ? this._tagService.tagsSortedForUI()
-      : this._tagService.tagsNoMyDayAndNoListSorted(),
+      ? this._tagService.tagsInTreeOrder()
+      : this._tagService.tagsNoMyDayAndNoListInTreeOrder(),
   );
 
   constructor() {
@@ -139,17 +142,13 @@ export class TagEditComponent {
     }
 
     if (!matAutocomplete.isOpen) {
-      const inp = event.input;
-      const value = event.value;
+      const tagTitle = (event.value || '').trim();
 
-      // Add our fruit
-      if ((value || '').trim()) {
-        this._addByTitle(value.trim());
+      if (tagTitle) {
+        this._addByTitle(tagTitle);
       }
 
-      inp.value = '';
-
-      this.inputCtrl.setValue(null);
+      this._clearInput();
     }
   }
 
@@ -172,6 +171,18 @@ export class TagEditComponent {
 
   selected(event: MatAutocompleteSelectedEvent): void {
     this._add(event.option.value);
+    this._clearInput();
+  }
+
+  acceptSuggestion(id: string): void {
+    this._add(id);
+  }
+
+  commitText(text: string): void {
+    this._addByTitle(text);
+  }
+
+  private _clearInput(): void {
     const inputEl = this.inputEl();
     if (inputEl) {
       inputEl.nativeElement.value = '';

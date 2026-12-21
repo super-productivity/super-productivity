@@ -1,5 +1,24 @@
 import { MarkedOptions, MarkedRenderer } from 'ngx-markdown';
-import { Hooks, Token } from 'marked';
+import {
+  Hooks,
+  type Token,
+  type TokenizerExtensionFunction,
+  type TokenizerStartFunction,
+} from 'marked';
+import { isPathSafeToOpen } from '../../../electron/shared-with-frontend/is-external-url-allowed';
+import { toRenderableHref } from './link-href.util';
+import { escapeHtml } from '../util/escape-html';
+
+/**
+ * Escape a string for safe interpolation into a double-quoted HTML attribute.
+ *
+ * Defense-in-depth: note renders are sanitized as HTML before display, but the
+ * raw renderer output still must not be attribute-injectable on its own.
+ * Delegates to the shared {@link escapeHtml} (same escaping is correct for both
+ * attribute and text contexts); kept as a named re-export for attribute-context
+ * call sites.
+ */
+export const escapeHtmlAttr = escapeHtml;
 
 /**
  * Parses image sizing syntax from title attribute.
@@ -25,22 +44,124 @@ export const parseImageDimensionsFromTitle = (
   };
 };
 
+// Match: ![alt](url =WIDTHxHEIGHT) or ![alt](url =WIDTHx) or ![alt](url =xHEIGHT)
+// Capture groups: 1=alt, 2=url, 3=width, 4=height
+// The whitespace right after `\(` keeps this in sync with SIZED_IMAGE_RE in
+// live-markdown-ranges.ts, which already tolerates a leading space before the
+// URL — without it, `![a]( u =10x20)` parsed differently depending on which
+// renderer was on screen (#10153). It is horizontal whitespace only: the live
+// editor matches a single line (CodeMirror splits on `\r\n?|\n`), so an image
+// with a line break after the paren stays raw there and has to stay raw here.
+const SIZED_IMAGE_RE = /!\[([^\]]*)\]\([^\S\r\n]*([^\s)]+)\s+=(\d*)x(\d*)\)/g;
+
+/**
+ * An opening or closing code fence: up to three spaces, then ``` or ~~~.
+ * A backtick fence's info string may not contain a backtick (CommonMark,
+ * marked): ```` ```npm i``` ```` is an inline code span, not a fence.
+ */
+const FENCE_RE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$/;
+
+const rewriteSizedImages = (text: string): string =>
+  text.replace(SIZED_IMAGE_RE, (match, alt, url, width, height) => {
+    // Create title attribute with width|height format
+    const dimensions = `${width || ''}|${height || ''}`;
+    return `![${alt}](${url} "${dimensions}")`;
+  });
+
 /**
  * Preprocess markdown to convert image sizing syntax into title attributes.
  * Converts: ![alt](url =WIDTHxHEIGHT) -> ![alt](url "WIDTH|HEIGHT")
  * This allows marked.js to parse it as a valid image with a title.
  */
 export const preprocessMarkdown = (markdown: string): string => {
-  // Match: ![alt](url =WIDTHxHEIGHT) or ![alt](url =WIDTHx) or ![alt](url =xHEIGHT)
-  // Capture groups: 1=alt, 2=url, 3=width, 4=height
-  return markdown.replace(
-    /!\[([^\]]*)\]\(([^\s)]+)\s+=(\d*)x(\d*)\)/g,
-    (match, alt, url, width, height) => {
-      // Create title attribute with width|height format
-      const dimensions = `${width || ''}|${height || ''}`;
-      return `![${alt}](${url} "${dimensions}")`;
-    },
-  );
+  // Fenced code is left verbatim: a note documenting the `=WxH` syntax should
+  // show what was typed, not the rewritten title form.
+  const out: string[] = [];
+  let pending: string[] = [];
+  let openFence: string | null = null;
+
+  const flushPending = (): void => {
+    if (pending.length > 0) {
+      out.push(rewriteSizedImages(pending.join('\n')));
+      pending = [];
+    }
+  };
+
+  // marked's lexer turns `\r\n` and a lone `\r` into `\n` only after this hook
+  // has run, so do the same first: otherwise a fence in a CRLF note is never
+  // seen and the code inside it is rewritten after all.
+  for (const line of markdown.replace(/\r\n?/g, '\n').split('\n')) {
+    const fence = FENCE_RE.exec(line);
+
+    if (openFence) {
+      out.push(line);
+      // a closing fence uses the same character and is at least as long,
+      // with nothing after it
+      if (
+        fence &&
+        fence[1][0] === openFence[0] &&
+        fence[1].length >= openFence.length &&
+        fence[2].trim() === ''
+      ) {
+        openFence = null;
+      }
+      continue;
+    }
+
+    if (fence) {
+      flushPending();
+      out.push(line);
+      openFence = fence[1];
+      continue;
+    }
+
+    pending.push(line);
+  }
+
+  flushPending();
+  return out.join('\n');
+};
+
+const WEBEX_TEAMS_URI_PREFIX = 'webexteams://';
+const WEBEX_TEAMS_URI_RE = /^webexteams:\/\/\S{1,2000}/i;
+const WEBEX_TRAILING_PUNCT_RE = /[.,;!?]+$/;
+
+const stripWebexTeamsUriTrailing = (raw: string): string => {
+  const uri = raw.replace(WEBEX_TRAILING_PUNCT_RE, '');
+  let opens = 0;
+  let closes = 0;
+  for (let i = 0; i < uri.length; i++) {
+    const c = uri.charCodeAt(i);
+    if (c === 40) opens++;
+    else if (c === 41) closes++;
+  }
+  let end = uri.length;
+  while (end > 0 && uri.charCodeAt(end - 1) === 41 && closes > opens) {
+    end--;
+    closes--;
+  }
+  return end < uri.length ? uri.substring(0, end) : uri;
+};
+
+const startWebexTeamsAutoLink: TokenizerStartFunction = (src: string): number | void => {
+  const index = src.toLowerCase().indexOf(WEBEX_TEAMS_URI_PREFIX);
+  return index >= 0 ? index : undefined;
+};
+
+const tokenizeWebexTeamsAutoLink: TokenizerExtensionFunction = (src: string) => {
+  const match = WEBEX_TEAMS_URI_RE.exec(src);
+  if (!match) {
+    return undefined;
+  }
+
+  const href = stripWebexTeamsUriTrailing(match[0]);
+  return {
+    type: 'link',
+    raw: href,
+    href,
+    text: href,
+    tokens: [{ type: 'text', raw: href, text: href }],
+  };
 };
 
 export const markedOptionsFactory = (): MarkedOptions => {
@@ -81,7 +202,9 @@ export const markedOptionsFactory = (): MarkedOptions => {
 
       const isChecked = checked === true;
       const checkboxHtml = `<span class="checkbox material-icons">${isChecked ? 'check_box' : 'check_box_outline_blank'}</span>`;
-      return `<li class="checkbox-wrapper ${isChecked ? 'done' : 'undone'}">${checkboxHtml} ${renderedText}</li>`;
+      // Wrap the text in its own element so only the checkbox and the label —
+      // not the empty rest of the row — are clickable (see clickPreview).
+      return `<li class="checkbox-wrapper ${isChecked ? 'done' : 'undone'}">${checkboxHtml} <span class="checkbox-label">${renderedText}</span></li>`;
     }
     return `<li>${renderedText}</li>`;
   };
@@ -97,7 +220,14 @@ export const markedOptionsFactory = (): MarkedOptions => {
     tokens: Token[];
   }) {
     const text = tokens ? this.parser.parseInline(tokens) : '';
-    return `<a target="_blank" href="${href}" title="${title || ''}">${text}</a>`;
+    // Block unsafe URL schemes from rendering as clickable links. On click the
+    // href is passed verbatim to shell.openExternal (Electron), which would let
+    // note content silently invoke OS protocol handlers. See GHSA-hr87-735w-hfq3.
+    const url = toRenderableHref(href);
+    if (!url) {
+      return `<span class="markdown-blocked-link" title="Link blocked: unsafe URL scheme">${text}</span>`;
+    }
+    return `<a target="_blank" rel="noopener noreferrer" href="${escapeHtmlAttr(url)}" title="${escapeHtmlAttr(title || '')}">${text}</a>`;
   };
 
   // Custom image renderer with support for sizing syntax
@@ -112,18 +242,32 @@ export const markedOptionsFactory = (): MarkedOptions => {
     title: string | null;
     text: string;
   }) => {
+    // Unlike links, an image src auto-loads on render (no click). A remote
+    // `file://host/share` or UNC src would silently make the OS open an SMB
+    // connection and leak the user's NTLM hash just by viewing the note, so
+    // such srcs must never reach the `src` attribute. Remote web images
+    // (http/https/data/blob) are unaffected. See GHSA-hr87-735w-hfq3.
+    if (!isPathSafeToOpen(href)) {
+      return `<span class="markdown-blocked-link" title="Image blocked: unsafe URL">${escapeHtmlAttr(
+        text || '',
+      )}</span>`;
+    }
+
     const { width, height } = parseImageDimensionsFromTitle(title);
 
     // Build width and height attributes (not style, as Angular sanitizer strips inline styles)
     const widthAttr = width ? ` width="${width}"` : '';
     const heightAttr = height ? ` height="${height}"` : '';
 
-    // Only include title if it's not our custom dimension format
+    // Only include title if it's not our custom dimension format.
+    // width/height are digit-only (parsed via regex above), so they need no escaping;
+    // href/title/alt are attacker-controllable and must be escaped.
     const isCustomDimensionTitle = title && /^(\d*)?\|(\d*)?$/.test(title);
-    const titleAttr = title && !isCustomDimensionTitle ? ` title="${title}"` : '';
-    const srcAttr = ` src="${href}"`;
+    const titleAttr =
+      title && !isCustomDimensionTitle ? ` title="${escapeHtmlAttr(title)}"` : '';
+    const srcAttr = ` src="${escapeHtmlAttr(href)}"`;
 
-    return `<img alt="${text}"${srcAttr}${titleAttr}${widthAttr}${heightAttr} loading="lazy">`;
+    return `<img alt="${escapeHtmlAttr(text)}"${srcAttr}${titleAttr}${widthAttr}${heightAttr} loading="lazy">`;
   };
 
   // In marked v17, paragraph renderer receives tokens that need to be parsed
@@ -153,8 +297,14 @@ export const markedOptionsFactory = (): MarkedOptions => {
   const options: MarkedOptions = {
     renderer,
     gfm: true,
-    breaks: false,
+    breaks: true,
     pedantic: false,
+    extensions: {
+      renderers: {},
+      childTokens: {},
+      inline: [tokenizeWebexTeamsAutoLink],
+      startInline: [startWebexTeamsAutoLink],
+    },
   };
 
   // Add preprocessing hook to handle image sizing syntax

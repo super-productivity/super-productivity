@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { computed, Injectable, inject } from '@angular/core';
 import { Action, select, Store } from '@ngrx/store';
 import {
   selectAllTags,
@@ -6,13 +6,7 @@ import {
   selectTagById,
   selectTagsByIds,
 } from './store/tag.reducer';
-import {
-  addTag,
-  deleteTag,
-  deleteTags,
-  updateTag,
-  updateTagOrder,
-} from './store/tag.actions';
+import { addTag, deleteTag, deleteTags, updateTag } from './store/tag.actions';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { Tag, TagState } from './tag.model';
@@ -20,8 +14,9 @@ import { nanoid } from 'nanoid';
 import { DEFAULT_TAG } from './tag.const';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { sortByTitle } from '../../util/sort-by-title';
-import { getRandomWorkContextColor } from '../work-context/work-context-color';
+import { getRandomWorkContextColor } from '../../ui/work-context-color';
 import { DeletedTagTitlesSidecarService } from '../issue/two-way-sync/deleted-tag-titles-sidecar.service';
+import { MenuTreeService } from '../menu-tree/menu-tree.service';
 
 @Injectable({
   providedIn: 'root',
@@ -29,9 +24,13 @@ import { DeletedTagTitlesSidecarService } from '../issue/two-way-sync/deleted-ta
 export class TagService {
   private _store$ = inject<Store<TagState>>(Store);
   private _deletedTagTitlesSidecar = inject(DeletedTagTitlesSidecarService);
+  private _menuTreeService = inject(MenuTreeService);
 
   tags$: Observable<Tag[]> = this._store$.pipe(select(selectAllTags));
   tags = toSignal(this.tags$, { initialValue: [] });
+  tagsInTreeOrder = computed(() =>
+    this._menuTreeService.buildTagListInTreeOrder(this.tags()),
+  );
   tagsSortedForUI$: Observable<Tag[]> = this.tags$.pipe(map((tags) => sortByTitle(tags)));
   tagsSortedForUI = toSignal(this.tagsSortedForUI$, { initialValue: [] });
 
@@ -39,6 +38,9 @@ export class TagService {
     select(selectAllTagsWithoutMyDay),
   );
   tagsNoMyDayAndNoList = toSignal(this.tagsNoMyDayAndNoList$, { initialValue: [] });
+  tagsNoMyDayAndNoListInTreeOrder = computed(() =>
+    this._menuTreeService.buildTagListInTreeOrder(this.tagsNoMyDayAndNoList()),
+  );
   tagsNoMyDayAndNoListSorted$: Observable<Tag[]> = this.tagsNoMyDayAndNoList$.pipe(
     map((tags) => sortByTitle(tags)),
   );
@@ -75,17 +77,13 @@ export class TagService {
     this._store$.dispatch(updateTag({ tag: { id, changes: { color } } }));
   }
 
-  updateOrder(ids: string[]): void {
-    this._store$.dispatch(updateTagOrder({ ids }));
-  }
-
   deleteTags(ids: string[]): void {
     this._deletedTagTitlesSidecar.set(this._getTagTitlesByIds(ids));
     this._store$.dispatch(deleteTags({ ids }));
   }
 
-  updateTag(id: string, changes: Partial<Tag>): void {
-    this._store$.dispatch(updateTag({ tag: { id, changes } }));
+  updateTag(id: string, changes: Partial<Tag>, isSkipSnack?: boolean): void {
+    this._store$.dispatch(updateTag({ tag: { id, changes }, isSkipSnack }));
   }
 
   createTagObject(tag: Partial<Tag>): Tag {

@@ -1,4 +1,5 @@
 import { inject, Injectable } from '@angular/core';
+import { PermissionState } from '@capacitor/core';
 import {
   ActionPerformed,
   LocalNotifications,
@@ -43,12 +44,17 @@ export interface ScheduleNotificationOptions {
    */
   actionTypeId?: string;
   /**
-   * Sound to play. Use 'default' for the system notification sound.
-   * On iOS, omitting this results in a silent notification.
+   * Sound to play. Use 'default' for the system notification sound, or `null`
+   * for a silent notification (iOS plays nothing without a sound).
    *
    * @default 'default'
    */
-  sound?: string;
+  sound?: string | null;
+  /**
+   * iOS: `false` keeps the notification from being presented while the app is
+   * in the foreground. Unset leaves the platform default (presented).
+   */
+  isShownInForeground?: boolean;
 }
 
 export interface NotificationActionEvent {
@@ -158,20 +164,33 @@ export class CapacitorNotificationService {
   }
 
   /**
-   * Check current notification permission status
+   * Read the current notification permission state WITHOUT prompting.
+   *
+   * Distinguishes 'denied' (user explicitly said no — they must re-enable in OS
+   * settings) from 'prompt' / 'prompt-with-rationale' (never asked yet — stay
+   * silent and let the lazy request on first real schedule surface the OS
+   * dialog). Returns 'denied' when notifications are unavailable here or the
+   * check throws.
    */
-  async checkPermissions(): Promise<boolean> {
+  async getPermissionState(): Promise<PermissionState> {
     if (!this.isAvailable) {
-      return false;
+      return 'denied';
     }
 
     try {
       const result = await LocalNotifications.checkPermissions();
-      return result.display === 'granted';
+      return result.display;
     } catch (error) {
-      Log.err('CapacitorNotificationService: Failed to check permissions', error);
-      return false;
+      Log.err('CapacitorNotificationService: Failed to read permission state', error);
+      return 'denied';
     }
+  }
+
+  /**
+   * Check current notification permission status
+   */
+  async checkPermissions(): Promise<boolean> {
+    return (await this.getPermissionState()) === 'granted';
   }
 
   /**
@@ -211,7 +230,8 @@ export class CapacitorNotificationService {
             body: options.body,
             extra: options.extra,
             // Default to system sound — without this, iOS notifications are silent
-            sound: options.sound ?? 'default',
+            sound: options.sound === null ? undefined : (options.sound ?? 'default'),
+            foreground: options.isShownInForeground,
             // Include action type for iOS notification actions
             actionTypeId: options.actionTypeId,
             schedule: options.scheduleAt

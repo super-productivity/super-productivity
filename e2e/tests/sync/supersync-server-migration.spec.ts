@@ -10,34 +10,20 @@ import {
 
 const MIGRATION_TEST_TIMEOUT = 180000;
 
+/**
+ * One sync must deliver the migrated data. The sync is deliberately NOT retried:
+ * a retry loop would hide a failing first download (the path under test) behind
+ * a later successful cycle. Only the visibility wait gets a longer budget.
+ */
 const waitForTasksAfterSync = async (
   client: SimulatedE2EClient,
   taskNames: string[],
-  maxAttempts = 3,
 ): Promise<void> => {
-  let lastError: unknown;
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      await client.sync.syncAndWait();
-    } catch (error) {
-      lastError = error;
-    }
-
-    try {
-      await Promise.all(
-        taskNames.map((taskName) => waitForTask(client.page, taskName, 5000)),
-      );
-      expect(await client.sync.hasSyncError()).toBe(false);
-      return;
-    } catch (error) {
-      lastError = error;
-    }
-  }
-
-  throw lastError instanceof Error
-    ? lastError
-    : new Error('Expected synced tasks to become visible');
+  await client.sync.syncAndWait();
+  await Promise.all(
+    taskNames.map((taskName) => waitForTask(client.page, taskName, 15000)),
+  );
+  expect(await client.sync.hasSyncError()).toBe(false);
 };
 
 /**
@@ -308,10 +294,18 @@ test.describe.serial('@supersync SuperSync Server Migration', () => {
       await clientB.sync.setupSuperSync(getSuperSyncConfig(user3));
       await clientB.sync.syncAndWait();
 
-      // Client B should have ALL tasks from all migrations
-      await waitForTask(clientB.page, task1);
-      await waitForTask(clientB.page, task2);
-      await waitForTask(clientB.page, task3);
+      // Client B should have ALL tasks from all migrations. Under parallel CI
+      // load B's initial download can settle a beat before A's most recent op
+      // is pullable, so re-sync once if a task hasn't arrived yet (B has no
+      // auto-sync, so DOM polling alone can't recover a not-yet-downloaded op).
+      for (const task of [task1, task2, task3]) {
+        try {
+          await waitForTask(clientB.page, task, 15000);
+        } catch {
+          await clientB.sync.syncAndWait();
+          await waitForTask(clientB.page, task);
+        }
+      }
 
       console.log('[Test] SUCCESS: Multiple migrations preserved all data');
     } finally {

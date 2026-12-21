@@ -10,10 +10,16 @@ import {
   input,
   OnDestroy,
   OnInit,
+  output,
   signal,
   viewChild,
 } from '@angular/core';
-import { ScheduleEvent } from '../schedule.model';
+import {
+  isScheduleCalendarEvent,
+  ScheduleDayTray,
+  ScheduleEvent,
+} from '../schedule.model';
+import { ScheduleTrayComponent } from '../schedule-tray/schedule-tray.component';
 import { CdkDragMove, CdkDragRelease, CdkDragStart } from '@angular/cdk/drag-drop';
 import { FH, SVEType } from '../schedule.const';
 import { isDraggableSE } from '../map-schedule-data/is-schedule-types-type';
@@ -23,17 +29,22 @@ import { ScheduleEventComponent } from '../schedule-event/schedule-event.compone
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MatIcon } from '@angular/material/icon';
 import { T } from '../../../t.const';
-import { isTouchActive } from '../../../util/input-intent';
+import { dragDelayForTouch, isTouchActive } from '../../../util/input-intent';
 import { MatTooltip } from '@angular/material/tooltip';
 import { DateTimeFormatService } from '../../../core/date-time-format/date-time-format.service';
-import { LocaleDatePipe } from 'src/app/ui/pipes/locale-date.pipe';
 import { parseDbDateStr } from '../../../util/parse-db-date-str';
+import { safeFormatDate } from '../../../util/safe-format-date';
 import { formatMonthDay } from '../../../util/format-month-day.util';
-import { ScheduleWeekDragService } from './schedule-week-drag.service';
+import {
+  getDraggedEventHours,
+  ScheduleWeekDragService,
+} from './schedule-week-drag.service';
 import { calculatePlaceholderForGridMove } from './schedule-week-placeholder.util';
 import { formatScheduleDragPreviewLabel } from './format-schedule-drag-preview-label.util';
 import { truncate } from '../../../util/truncate';
 import { LS } from '../../../core/persistence/storage-keys.const';
+import { CalendarEventActionsService } from '../../calendar-integration/calendar-event-actions.service';
+import { TaskCopy } from '../../tasks/task.model';
 
 const D_HOURS = 24;
 const DEFAULT_ROW_HEIGHT_PX = 9;
@@ -42,7 +53,6 @@ const MIN_ROW_HEIGHT_PX = 5;
 const MAX_ROW_HEIGHT_PX = 24;
 const ROW_HEIGHT_STEP_PX = 1;
 const MOBILE_ROW_HEIGHT_FACTOR = DEFAULT_MOBILE_ROW_HEIGHT_PX / DEFAULT_ROW_HEIGHT_PX;
-const TOUCH_DRAG_START_DELAY_MS = 75;
 
 interface ScheduleTaskDataLike {
   id?: string;
@@ -54,11 +64,11 @@ interface ScheduleTaskDataLike {
   selector: 'schedule-week',
   imports: [
     ScheduleEventComponent,
+    ScheduleTrayComponent,
     CreateTaskPlaceholderComponent,
     MatIcon,
     TranslatePipe,
     MatTooltip,
-    LocaleDatePipe,
   ],
   templateUrl: './schedule-week.component.html',
   styleUrl: './schedule-week.component.scss',
@@ -80,16 +90,21 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly _service = inject(ScheduleWeekDragService);
   private _dateTimeFormatService = inject(DateTimeFormatService);
   private _translateService = inject(TranslateService);
+  private _calendarEventActions = inject(CalendarEventActionsService);
 
   isInPanel = input<boolean>(false);
   isHorizontalScrollMode = input<boolean>(false);
   isHScrolled = input<boolean>(false);
   events = input<ScheduleEvent[] | null>([]);
   beyondBudget = input<ScheduleEvent[][] | null>([]);
+  // set in tray mode only: tasks without a time, by day
+  trays = input<Record<string, ScheduleDayTray> | null>(null);
+  openDay = output<string>();
   daysToShow = input<string[]>([]);
   workStartEnd = input<{ workStartRow: number; workEndRow: number } | null>(null);
   currentTimeRow = input<number | null>(null);
   todayDateStr = input<string | undefined>(undefined);
+  deadlineTasksByDay = input<Record<string, TaskCopy[]> | null>(null);
   isCtrlPressed = signal<boolean>(false);
   isTaskDragActive = input<boolean>(false);
   scheduleRowHeightPx = signal<number>(readStoredScheduleRowHeight());
@@ -104,11 +119,13 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly isShiftNoScheduleMode = this._service.isShiftMode;
 
   FH = FH;
-  protected readonly isTouchActive = isTouchActive;
   SVEType: typeof SVEType = SVEType;
   T: typeof T = T;
   protected readonly isDraggableSE = isDraggableSE;
-  protected readonly touchDragStartDelayMs = TOUCH_DRAG_START_DELAY_MS;
+  // Touch drags must wait out the app-wide long press. A shorter delay turns any
+  // deliberate (= slow) vertical swipe that starts on an event into a task move,
+  // which makes a densely filled schedule unscrollable on mobile (#9675).
+  protected readonly dragDelayForTouch = dragDelayForTouch;
 
   rowsByNr = Array.from({ length: D_HOURS * FH }, (_, index) => index).filter(
     (_, index) => index % FH === 0,
@@ -130,6 +147,30 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
       return formatter.format(date);
     });
   });
+
+  // Precompute the day-number ('d') and weekday ('EEE') header labels for each
+  // visible day, keyed on the day list + numeric/text locales. Replaces two
+  // per-column `| localeDate` pipes so no date formatting runs during change
+  // detection; recomputes only when the days or either locale change.
+  readonly dayHeaderLabels = computed<Record<string, { num: string; day: string }>>(
+    () => {
+      const locale = this._dateTimeFormatService.currentLocale();
+      const isoTextLocale = this._dateTimeFormatService.isoTextLocale();
+      const weekdayFormatter = isoTextLocale
+        ? new Intl.DateTimeFormat(isoTextLocale, { weekday: 'short' })
+        : null;
+      const map: Record<string, { num: string; day: string }> = {};
+      for (const day of this.daysToShow()) {
+        map[day] = {
+          num: safeFormatDate(day, 'd', locale),
+          day: weekdayFormatter
+            ? weekdayFormatter.format(parseDbDateStr(day))
+            : safeFormatDate(day, 'EEE', locale),
+        };
+      }
+      return map;
+    },
+  );
 
   endOfDayColRowStart = signal<number>(D_HOURS * 0.5 * FH);
   totalRows: number = D_HOURS * FH;
@@ -180,11 +221,48 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     ),
   );
 
+  deadlineStats = computed(() => {
+    const deadlinesByDay = this.deadlineTasksByDay() || {};
+    return (this.daysToShow() || []).map((day) => {
+      const deadlineTasks = deadlinesByDay[day] || [];
+      return {
+        count: deadlineTasks.length,
+        tasks: deadlineTasks,
+      };
+    });
+  });
+
+  deadlineTooltips = computed(() =>
+    this.deadlineStats().map((stats) => {
+      if (stats.count === 0) return '';
+      const titles = stats.tasks.map((task) => task.title).join(', ');
+      return this._translateService.instant(
+        stats.count === 1
+          ? T.F.SCHEDULE.DEADLINE_TASKS_TOOLTIP_ONE
+          : T.F.SCHEDULE.DEADLINE_TASKS_TOOLTIP,
+        {
+          count: stats.count,
+          titles,
+        },
+      );
+    }),
+  );
+
   // Split projections (RepeatProjectionSplit, SplitTaskContinued, …) share the
   // task/repeat-cfg id across segments. Combine day + start hour so each visual
   // segment has a unique @for track key and Angular can reconcile them.
   trackEventKey(ev: ScheduleEvent): string {
     return `${ev.id}_${ev.plannedForDay ?? ''}_${ev.startHours}`;
+  }
+
+  canDragEvent(ev: ScheduleEvent): boolean {
+    if (isScheduleCalendarEvent(ev)) {
+      return this._calendarEventActions.canMoveEvent(ev.data);
+    }
+    if (isDraggableSE(ev)) {
+      return true;
+    }
+    return false;
   }
 
   newTaskPlaceholder = signal<{
@@ -194,6 +272,7 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   } | null>(null);
 
   isDragging = this._service.isDragging;
+  dragOverTrayDay = this._service.dragOverTrayDay;
   isAnyEventResizing = signal(false);
   isCreateTaskActive = signal(false);
   currentDragEvent = this._service.currentDragEvent;
@@ -209,6 +288,19 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
   });
 
   readonly gridContainer = viewChild.required<ElementRef>('gridContainer');
+  private readonly _trayRef = viewChild(ScheduleTrayComponent, {
+    read: ElementRef<HTMLElement>,
+  });
+
+  /**
+   * The tray's element while it takes up space in the sticky header; undefined
+   * outside tray mode and while the shown days have no task without a time
+   * (an empty tray renders nothing).
+   */
+  getVisibleTrayEl(): HTMLElement | undefined {
+    const el = this._trayRef()?.nativeElement;
+    return el?.offsetHeight ? el : undefined;
+  }
 
   // Drag preview properties for time indicator
   private readonly _dragPreviewContext = this._service.dragPreviewContext;
@@ -245,7 +337,9 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     if (ctx.kind === 'time') {
       return formatScheduleDragPreviewLabel({
         startTimestamp: ctx.timestamp,
-        durationInHours: currentDraggedEvent?.timeLeftInHours,
+        durationInHours: currentDraggedEvent
+          ? getDraggedEventHours(currentDraggedEvent)
+          : undefined,
         formatTime: (timestamp) => this._dateTimeFormatService.formatTime(timestamp),
       });
     }
@@ -438,7 +532,7 @@ export class ScheduleWeekComponent implements OnInit, AfterViewInit, OnDestroy {
     if (Number.isNaN(date.getTime())) {
       return dayStr;
     }
-    return formatMonthDay(date, this._dateTimeFormatService.currentLocale());
+    return formatMonthDay(date, this._dateTimeFormatService.monthDayLocale());
   }
 
   // Public methods for external preview control (used by schedule-day-panel)

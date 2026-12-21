@@ -13,27 +13,40 @@ import type {
 import { prisma } from './db';
 import { Logger } from './logger';
 import { randomBytes } from 'crypto';
-import { sendPasskeyRecoveryEmail } from './email';
+import { sendPasskeyRecoveryEmail, sendVerificationEmail } from './email';
+import { getWsConnectionService } from './sync/services/websocket-connection.service';
+import { revokeAllCaptureGrants } from './capture/capture-grant.store';
 import { Prisma } from '@prisma/client';
-import { loadConfigFromEnv } from './config';
-import { VERIFICATION_TOKEN_EXPIRY_MS, MAX_VERIFICATION_RESEND_COUNT } from './auth';
+import { loadConfigFromEnv, isConsentRequired } from './config';
+import { matchCodeForCredentialId } from './match-code';
+import {
+  VERIFICATION_TOKEN_EXPIRY_MS,
+  MAX_VERIFICATION_RESEND_COUNT,
+  verifyEmail,
+} from './auth';
 import { authCache } from './auth-cache';
+import { getDefaultStorageQuotaBytes } from './sync/services/storage-quota.service';
+import { resolveWebAuthnConfig, WebAuthnConfig } from './webauthn-config';
 
 // Constants
 const CHALLENGE_EXPIRY_MS = 5 * 60 * 1000; // 5 minutes
 const RECOVERY_TOKEN_EXPIRY_MS = 60 * 60 * 1000; // 1 hour
+const REGISTRATION_SUCCESS_MESSAGE =
+  'Registration successful. Please check your email to verify your account.';
+// 'owner-setup' / 'invite': a passkey for an account created without email,
+// keyed by account name (never contains '@'). Separate slots, so a challenge
+// from one flow can never complete the other.
+export type EnrollmentFlow = 'owner-setup' | 'invite';
+type ChallengeCeremony = 'registration' | 'authentication' | 'recovery' | EnrollmentFlow;
 
-// WebAuthn configuration from environment
-const getWebAuthnConfig = (): { rpName: string; rpID: string; origin: string } => {
-  const rpName = process.env.WEBAUTHN_RP_NAME || 'Super Productivity Sync';
-  const rpID = process.env.WEBAUTHN_RP_ID || 'localhost';
-  const origin = process.env.WEBAUTHN_ORIGIN || 'http://localhost:1900';
-
-  Logger.info(`WebAuthn config: rpID=${rpID}, origin=${origin}`);
-  return { rpName, rpID, origin };
+// WebAuthn configuration from environment (see webauthn-config.ts)
+const getWebAuthnConfig = (): WebAuthnConfig => {
+  const config = resolveWebAuthnConfig(process.env);
+  Logger.info(`WebAuthn config: rpID=${config.rpID}, origin=${config.origin}`);
+  return config;
 };
 
-// In-memory challenge storage (short-lived, per-email)
+// In-memory challenge storage (short-lived, per ceremony and subject)
 // In production with multiple instances, use Redis or similar
 const challenges = new Map<string, { challenge: string; expiresAt: number }>();
 
@@ -56,15 +69,25 @@ setInterval(() => {
   }
 }, 60 * 1000); // Every minute
 
-const storeChallenge = (email: string, challenge: string): void => {
-  challenges.set(email.toLowerCase(), {
+const getChallengeKey = (ceremony: ChallengeCeremony, subject: string): string =>
+  `${ceremony}:${subject.toLowerCase()}`;
+
+const storeChallenge = (
+  ceremony: ChallengeCeremony,
+  subject: string,
+  challenge: string,
+): void => {
+  challenges.set(getChallengeKey(ceremony, subject), {
     challenge,
     expiresAt: Date.now() + CHALLENGE_EXPIRY_MS,
   });
 };
 
-const getAndClearChallenge = (email: string): string | null => {
-  const key = email.toLowerCase();
+const getAndClearChallenge = (
+  ceremony: ChallengeCeremony,
+  subject: string,
+): string | null => {
+  const key = getChallengeKey(ceremony, subject);
   const data = challenges.get(key);
   if (!data) return null;
 
@@ -78,43 +101,39 @@ const getAndClearChallenge = (email: string): string | null => {
 };
 
 /**
- * Generate registration options for passkey creation (new user)
+ * Options for the passkey of a new account, with the challenge stored under
+ * `ceremony` and `subject` (the email or account name).
  */
-export const generateRegistrationOptions = async (
-  email: string,
+const newAccountRegistrationOptions = async (
+  ceremony: ChallengeCeremony,
+  subject: string,
 ): Promise<PublicKeyCredentialCreationOptionsJSON> => {
   const { rpName, rpID } = getWebAuthnConfig();
-
-  // Check if email already exists and is verified
-  const existingUser = await prisma.user.findUnique({
-    where: { email: email.toLowerCase() },
-    include: { passkeys: true },
-  });
-
-  if (existingUser?.isVerified === 1) {
-    throw new Error('An account with this email already exists');
-  }
-
-  // Generate options
   const options = await webAuthnGenerateRegistration({
     rpName,
     rpID,
-    userName: email,
-    userDisplayName: email,
-    // Prevent re-registering existing passkeys
-    excludeCredentials:
-      existingUser?.passkeys.map((pk) => ({
-        id: Buffer.from(pk.credentialId).toString('base64url'),
-        transports: pk.transports ? JSON.parse(pk.transports) : undefined,
-      })) || [],
+    userName: subject,
+    userDisplayName: subject,
+    // Registration options must not reveal whether this email or any of its
+    // credentials already exist.
+    excludeCredentials: [],
     authenticatorSelection: {
       residentKey: 'required', // Required for synced passkeys (Google Password Manager)
       userVerification: 'preferred',
     },
     attestationType: 'none', // We don't need attestation
   });
+  storeChallenge(ceremony, subject, options.challenge);
+  return options;
+};
 
-  storeChallenge(email, options.challenge);
+/**
+ * Generate registration options for passkey creation (new user)
+ */
+export const generateRegistrationOptions = async (
+  email: string,
+): Promise<PublicKeyCredentialCreationOptionsJSON> => {
+  const options = await newAccountRegistrationOptions('registration', email);
 
   Logger.info(
     `Registration options generated: ${JSON.stringify({
@@ -127,17 +146,23 @@ export const generateRegistrationOptions = async (
   return options;
 };
 
-/**
- * Verify passkey registration and create user
- */
-export const verifyRegistration = async (
-  email: string,
+/** A new credential whose registration response checked out. */
+export interface VerifiedNewPasskey {
+  credentialId: Buffer;
+  publicKey: Buffer;
+  counter: bigint;
+  transports: string | null;
+}
+
+/** Checks a registration response against the challenge stored for it. */
+const verifyNewCredential = async (
+  ceremony: ChallengeCeremony,
+  subject: string,
   credential: RegistrationResponseJSON,
-  termsAcceptedAt?: number,
-): Promise<{ message: string }> => {
+): Promise<VerifiedNewPasskey> => {
   const { rpID, origin } = getWebAuthnConfig();
 
-  const expectedChallenge = getAndClearChallenge(email);
+  const expectedChallenge = getAndClearChallenge(ceremony, subject);
   if (!expectedChallenge) {
     throw new Error('Challenge expired or not found. Please try again.');
   }
@@ -171,9 +196,66 @@ export const verifyRegistration = async (
     `Registration credentialId raw bytes (hex): ${credentialIdRawBytes.toString('hex')}`,
   );
 
+  return {
+    credentialId: credentialIdRawBytes,
+    publicKey: Buffer.from(credentialInfo.publicKey),
+    counter: BigInt(credentialInfo.counter),
+    transports: credential.response.transports
+      ? JSON.stringify(credential.response.transports)
+      : null,
+  };
+};
+
+/**
+ * Registration options for a passkey on an account that is created without
+ * email (owner setup, invite). The caller authorizes the request first.
+ */
+export const generateEnrollmentOptions = (
+  flow: EnrollmentFlow,
+  accountName: string,
+): Promise<PublicKeyCredentialCreationOptionsJSON> =>
+  newAccountRegistrationOptions(flow, accountName);
+
+/** Verifies the passkey created for `generateEnrollmentOptions`; stores nothing. */
+export const verifyEnrollment = (
+  flow: EnrollmentFlow,
+  accountName: string,
+  credential: RegistrationResponseJSON,
+): Promise<VerifiedNewPasskey> => verifyNewCredential(flow, accountName, credential);
+
+interface RegistrationExtras {
+  termsAcceptedAt?: number;
+  /** Browser sign-in request to return to after verifying; see connect-request.store.ts. */
+  connectRequestId?: string;
+}
+
+/**
+ * Verify passkey registration and create user
+ */
+export const verifyRegistration = async (
+  email: string,
+  credential: RegistrationResponseJSON,
+  { termsAcceptedAt, connectRequestId }: RegistrationExtras = {},
+): Promise<{ message: string; matchCode: string }> => {
+  const verified = await verifyNewCredential('registration', email, credential);
+  const credentialIdRawBytes = verified.credentialId;
+  // #9032: the same short code is shown after registering (app.js) and on
+  // the email confirmation page, so the owner can tell their link from one
+  // staged by someone else. Derived from the credential only, so every
+  // response — including the neutral ones — carries it.
+  const matchCode = matchCodeForCredentialId(credentialIdRawBytes);
+
   const verificationToken = randomBytes(32).toString('hex');
   const tokenExpiresAt = BigInt(Date.now() + VERIFICATION_TOKEN_EXPIRY_MS);
-  const acceptedAt = termsAcceptedAt ? BigInt(termsAcceptedAt) : BigInt(Date.now());
+  // Never invent an acceptance. On an instance that publishes no legal pages there is
+  // nothing to accept, and recording a timestamp would assert a consent the user was never
+  // shown. The column is nullable precisely so "not applicable" is representable.
+  const config = loadConfigFromEnv();
+  const acceptedAt = termsAcceptedAt
+    ? BigInt(termsAcceptedAt)
+    : isConsentRequired(config)
+      ? BigInt(Date.now())
+      : null;
 
   try {
     // Check if unverified user exists (re-registration attempt)
@@ -183,114 +265,79 @@ export const verifyRegistration = async (
 
     if (existingUser) {
       if (existingUser.isVerified === 1) {
-        throw new Error('An account with this email already exists');
+        return { message: REGISTRATION_SUCCESS_MESSAGE, matchCode };
       }
 
       if (existingUser.verificationResendCount >= MAX_VERIFICATION_RESEND_COUNT) {
-        throw new Error(
-          'Too many verification attempts. Please try again later or contact support.',
-        );
+        Logger.warn(`Verification resend cap reached (ID: ${existingUser.id})`);
+        return { message: REGISTRATION_SUCCESS_MESSAGE, matchCode };
       }
+    }
 
-      // Update existing unverified user with new passkey
-      await prisma.$transaction(async (tx) => {
-        // Delete old passkeys
-        await tx.passkey.deleteMany({ where: { userId: existingUser.id } });
-
-        // Create new passkey
-        await tx.passkey.create({
-          data: {
-            credentialId: credentialIdRawBytes,
-            publicKey: Buffer.from(credentialInfo.publicKey),
-            counter: BigInt(credentialInfo.counter),
-            transports: credential.response.transports
-              ? JSON.stringify(credential.response.transports)
-              : null,
-            userId: existingUser.id,
+    const pendingCreated = await prisma.$transaction(async (tx) => {
+      let userId: number;
+      if (existingUser) {
+        const claim = await tx.user.updateMany({
+          where: {
+            id: existingUser.id,
+            isVerified: 0,
+            verificationResendCount: { lt: MAX_VERIFICATION_RESEND_COUNT },
           },
-        });
-
-        // Update user with new verification token
-        await tx.user.update({
-          where: { id: existingUser.id },
           data: {
-            verificationToken,
-            verificationTokenExpiresAt: tokenExpiresAt,
             verificationResendCount: { increment: 1 },
           },
         });
-      });
+        if (claim.count !== 1) return false;
+        userId = existingUser.id;
+      } else {
+        const createdUser = await tx.user.create({
+          data: {
+            email: email.toLowerCase(),
+            passwordHash: null,
+            termsAcceptedAt: acceptedAt,
+            // Set explicitly rather than leaning on the column default, so that
+            // SUPERSYNC_DEFAULT_STORAGE_QUOTA_BYTES actually reaches new accounts.
+            storageQuotaBytes: BigInt(getDefaultStorageQuotaBytes()),
+          },
+        });
+        userId = createdUser.id;
+      }
 
-      Logger.info(`Updated passkey for unverified user (ID: ${existingUser.id})`);
-    } else {
-      // Create new user with passkey
-      await prisma.user.create({
+      await tx.pendingPasskeyRegistration.create({
         data: {
-          email: email.toLowerCase(),
-          passwordHash: null, // Passkey-only user
+          userId,
           verificationToken,
           verificationTokenExpiresAt: tokenExpiresAt,
-          termsAcceptedAt: acceptedAt,
-          passkeys: {
-            create: {
-              credentialId: credentialIdRawBytes,
-              publicKey: Buffer.from(credentialInfo.publicKey),
-              counter: BigInt(credentialInfo.counter),
-              transports: credential.response.transports
-                ? JSON.stringify(credential.response.transports)
-                : null,
-            },
-          },
+          ...verified,
         },
       });
-
-      Logger.info(`Created new passkey user`);
-    }
+      return true;
+    });
+    if (!pendingCreated) return { message: REGISTRATION_SUCCESS_MESSAGE, matchCode };
 
     // In TEST_MODE with autoVerifyUsers, skip email and auto-verify
-    const config = loadConfigFromEnv();
     if (config.testMode?.autoVerifyUsers) {
-      await prisma.user.update({
-        where: { email: email.toLowerCase() },
-        data: {
-          isVerified: 1,
-          verificationToken: null,
-          verificationTokenExpiresAt: null,
-        },
-      });
+      await verifyEmail(verificationToken);
       Logger.info(`[TEST_MODE] Auto-verified passkey user`);
       return {
         message: 'Registration successful. Your account has been automatically verified.',
+        matchCode,
       };
     }
 
     // Normal flow: send verification email
-    const { sendVerificationEmail } = await import('./email');
-    const emailSent = await sendVerificationEmail(email, verificationToken);
-
-    if (!emailSent) {
-      // Clean up on email failure for new users
-      const user = await prisma.user.findUnique({
-        where: { email: email.toLowerCase() },
-      });
-      if (user && user.isVerified === 0) {
-        // AUTH_CACHE_INVALIDATION: bracket the delete pre + post, matching every
-        // other user-delete site, so the convention stays uniformly auditable.
-        authCache.invalidate(user.id);
-        await prisma.user.delete({ where: { id: user.id } });
-        authCache.invalidate(user.id);
-        Logger.info(`Cleaned up failed passkey registration (ID: ${user.id})`);
-      }
-      throw new Error('Failed to send verification email. Please try again later.');
-    }
+    const emailSent = await sendVerificationEmail(
+      email,
+      verificationToken,
+      connectRequestId,
+    );
+    if (!emailSent) return { message: REGISTRATION_SUCCESS_MESSAGE, matchCode };
 
     Logger.info(`Passkey registration initiated`);
-    return {
-      message: 'Registration successful. Please check your email to verify your account.',
-    };
+    return { message: REGISTRATION_SUCCESS_MESSAGE, matchCode };
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-      throw new Error('An account with this email already exists');
+      return { message: REGISTRATION_SUCCESS_MESSAGE, matchCode };
     }
     throw err;
   }
@@ -315,7 +362,7 @@ export const generateAuthenticationOptions = async (
       rpID,
       userVerification: 'preferred',
     });
-    storeChallenge(email, options.challenge);
+    storeChallenge('authentication', email, options.challenge);
     return options;
   }
 
@@ -331,7 +378,7 @@ export const generateAuthenticationOptions = async (
     userVerification: 'preferred',
   });
 
-  storeChallenge(email, options.challenge);
+  storeChallenge('authentication', email, options.challenge);
 
   Logger.info(
     `Generated passkey authentication options (userId: ${user.id}): rpId=${options.rpId}, discoverable=true`,
@@ -348,7 +395,7 @@ export const verifyAuthentication = async (
 ): Promise<{ userId: number; email: string }> => {
   const { rpID, origin } = getWebAuthnConfig();
 
-  const expectedChallenge = getAndClearChallenge(email);
+  const expectedChallenge = getAndClearChallenge('authentication', email);
   if (!expectedChallenge) {
     throw new Error('Challenge expired or not found. Please try again.');
   }
@@ -459,27 +506,44 @@ export const requestPasskeyRecovery = async (
     return successMessage;
   }
 
-  const recoveryToken = randomBytes(32).toString('hex');
-  const expiresAt = BigInt(Date.now() + RECOVERY_TOKEN_EXPIRY_MS);
+  const now = Date.now();
+  if (
+    user.passkeyRecoveryToken &&
+    user.passkeyRecoveryTokenExpiresAt !== null &&
+    user.passkeyRecoveryTokenExpiresAt > BigInt(now)
+  ) {
+    return successMessage;
+  }
 
-  await prisma.user.update({
-    where: { id: user.id },
+  const recoveryToken = randomBytes(32).toString('hex');
+  const expiresAt = BigInt(now + RECOVERY_TOKEN_EXPIRY_MS);
+
+  const claim = await prisma.user.updateMany({
+    where: {
+      id: user.id,
+      OR: [
+        { passkeyRecoveryToken: null },
+        { passkeyRecoveryTokenExpiresAt: null },
+        { passkeyRecoveryTokenExpiresAt: { lte: BigInt(now) } },
+      ],
+    },
     data: {
       passkeyRecoveryToken: recoveryToken,
       passkeyRecoveryTokenExpiresAt: expiresAt,
     },
   });
+  if (claim.count === 0) return successMessage;
 
   const emailSent = await sendPasskeyRecoveryEmail(email, recoveryToken);
   if (!emailSent) {
-    await prisma.user.update({
-      where: { id: user.id },
+    await prisma.user.updateMany({
+      where: { id: user.id, passkeyRecoveryToken: recoveryToken },
       data: {
         passkeyRecoveryToken: null,
         passkeyRecoveryTokenExpiresAt: null,
       },
     });
-    throw new Error('Failed to send recovery email. Please try again later.');
+    return successMessage;
   }
 
   Logger.info(`Passkey recovery requested (ID: ${user.id})`);
@@ -505,8 +569,8 @@ export const getRecoveryRegistrationOptions = async (
     user.passkeyRecoveryTokenExpiresAt &&
     user.passkeyRecoveryTokenExpiresAt < BigInt(Date.now())
   ) {
-    await prisma.user.update({
-      where: { id: user.id },
+    await prisma.user.updateMany({
+      where: { id: user.id, passkeyRecoveryToken: token },
       data: {
         passkeyRecoveryToken: null,
         passkeyRecoveryTokenExpiresAt: null,
@@ -532,7 +596,7 @@ export const getRecoveryRegistrationOptions = async (
   });
 
   // Store challenge with recovery token as key (since we don't want to leak email)
-  storeChallenge(`recovery:${token}`, options.challenge);
+  storeChallenge('recovery', token, options.challenge);
 
   Logger.debug(`Generated recovery registration options for user ${user.id}`);
   return { email: user.email, options };
@@ -559,10 +623,17 @@ export const completePasskeyRecovery = async (
     user.passkeyRecoveryTokenExpiresAt &&
     user.passkeyRecoveryTokenExpiresAt < BigInt(Date.now())
   ) {
+    await prisma.user.updateMany({
+      where: { id: user.id, passkeyRecoveryToken: token },
+      data: {
+        passkeyRecoveryToken: null,
+        passkeyRecoveryTokenExpiresAt: null,
+      },
+    });
     throw new Error('Invalid or expired recovery token');
   }
 
-  const expectedChallenge = getAndClearChallenge(`recovery:${token}`);
+  const expectedChallenge = getAndClearChallenge('recovery', token);
   if (!expectedChallenge) {
     throw new Error('Challenge expired or not found. Please try again.');
   }
@@ -597,7 +668,28 @@ export const completePasskeyRecovery = async (
 
   // Delete old passkeys and create new one, clear recovery token, invalidate sessions
   await prisma.$transaction(async (tx) => {
+    const consume = await tx.user.updateMany({
+      where: {
+        id: user.id,
+        passkeyRecoveryToken: token,
+        OR: [
+          { passkeyRecoveryTokenExpiresAt: null },
+          { passkeyRecoveryTokenExpiresAt: { gte: BigInt(Date.now()) } },
+        ],
+      },
+      data: {
+        passkeyRecoveryToken: null,
+        passkeyRecoveryTokenExpiresAt: null,
+        tokenVersion: { increment: 1 },
+      },
+    });
+    if (consume.count !== 1) {
+      throw new Error('Invalid or expired recovery token');
+    }
+
     await tx.passkey.deleteMany({ where: { userId: user.id } });
+    // Recovery signs every session out; capture tokens are sessions too.
+    await revokeAllCaptureGrants(tx, user.id);
 
     await tx.passkey.create({
       data: {
@@ -610,18 +702,13 @@ export const completePasskeyRecovery = async (
         userId: user.id,
       },
     });
-
-    await tx.user.update({
-      where: { id: user.id },
-      data: {
-        passkeyRecoveryToken: null,
-        passkeyRecoveryTokenExpiresAt: null,
-        tokenVersion: { increment: 1 }, // Invalidate all existing JWT tokens
-      },
-    });
   });
   // AUTH_CACHE_INVALIDATION: keep adjacent to tokenVersion writes.
   authCache.invalidate(user.id);
+  // Sockets authenticate only at upgrade — without this, tokens revoked by
+  // the recovery's tokenVersion bump keep receiving op notifications through
+  // already-open connections. Same pairing as POST /api/replace-token.
+  getWsConnectionService().closeForUser(user.id);
 
   Logger.info(`Passkey recovery completed (ID: ${user.id})`);
 
