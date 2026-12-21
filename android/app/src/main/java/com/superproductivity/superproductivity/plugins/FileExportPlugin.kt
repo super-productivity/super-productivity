@@ -4,7 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.util.Base64
-import android.util.Base64OutputStream
+import android.util.Base64InputStream
 import android.util.Log
 import androidx.activity.result.ActivityResult
 import com.getcapacitor.JSObject
@@ -17,16 +17,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 private const val EXPORT_PLUGIN = "FileExport"
 internal const val STAGED_EXPORT_ID = "fileExportId"
-private const val DECODE_CHUNK_SIZE = 8192
 
 /** Stage the payload and leave only a small, restorable identifier in the PluginCall. */
 internal fun stageFileExport(store: FileExportStore, data: JSObject, encoded: String): String {
     val id = store.stage { output ->
-        Base64OutputStream(output, Base64.DEFAULT or Base64.NO_CLOSE, false).use { decoder ->
-            for (offset in encoded.indices step DECODE_CHUNK_SIZE) {
-                val end = minOf(offset + DECODE_CHUNK_SIZE, encoded.length)
-                decoder.write(encoded.substring(offset, end).toByteArray(Charsets.US_ASCII))
-            }
+        Base64InputStream(encoded.byteInputStream(Charsets.US_ASCII), Base64.DEFAULT).use { input ->
+            input.copyTo(output)
         }
     }
     try {
