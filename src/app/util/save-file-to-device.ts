@@ -1,12 +1,14 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
-const FileExport = registerPlugin<{
+interface FileExportPlugin {
   save(options: {
     filename: string;
     mimeType: string;
     base64Data: string;
   }): Promise<{ saved: boolean }>;
-}>('FileExport');
+}
+
+let fileExport: FileExportPlugin | undefined;
 
 export const saveFileToDevice = async (
   filename: string,
@@ -39,7 +41,8 @@ export const saveFileToDevice = async (
     reader.readAsDataURL(file);
   });
 
-  const result = await FileExport.save({
+  fileExport ??= registerPlugin<FileExportPlugin>('FileExport');
+  const result = await fileExport.save({
     filename,
     mimeType: file.type.split(';', 1)[0] || 'application/octet-stream',
     base64Data,

@@ -57,3 +57,82 @@ describe('download', () => {
     expect(URL.createObjectURL).not.toHaveBeenCalled();
   });
 });
+
+describe('download with the mobile file picker', () => {
+  const nativeWindow = window as Window & { androidBridge?: object };
+  const bridge = Capacitor as typeof Capacitor & {
+    PluginHeaders?: { name: string; methods: { name: string; rtype: string }[] }[];
+    nativePromise?: (
+      plugin: string,
+      method: string,
+      options: { filename: string; mimeType: string; base64Data: string },
+    ) => Promise<{ saved: boolean }>;
+  };
+  let originalAndroidBridge: typeof nativeWindow.androidBridge;
+  let originalHeaders: typeof bridge.PluginHeaders;
+  let originalNativePromise: typeof bridge.nativePromise;
+  let nativeSave: jasmine.Spy;
+
+  beforeEach(() => {
+    originalAndroidBridge = nativeWindow.androidBridge;
+    originalHeaders = bridge.PluginHeaders;
+    originalNativePromise = bridge.nativePromise;
+    nativeWindow.androidBridge = {};
+    bridge.PluginHeaders = [
+      { name: 'FileExport', methods: [{ name: 'save', rtype: 'promise' }] },
+    ];
+    nativeSave = jasmine.createSpy('FileExport.save').and.resolveTo({ saved: true });
+    bridge.nativePromise = nativeSave;
+    spyOn(URL, 'createObjectURL');
+  });
+
+  afterEach(() => {
+    nativeWindow.androidBridge = originalAndroidBridge;
+    bridge.PluginHeaders = originalHeaders;
+    bridge.nativePromise = originalNativePromise;
+  });
+
+  it('passes UTF-8 HTML and JSON backups to the same native picker', async () => {
+    const files = [
+      ['report.html', 'text/html', '<p>Задача 📝</p>'],
+      ['backup.json', 'application/json', JSON.stringify({ title: 'Задача 📁' })],
+    ];
+    for (const [filename, mimeType, content] of files) {
+      expect(await download(filename, content)).toEqual({ wasCanceled: false });
+      const [plugin, method, options] = nativeSave.calls.mostRecent().args;
+      expect(plugin).toBe('FileExport');
+      expect(method).toBe('save');
+      expect(options.filename).toBe(filename);
+      expect(options.mimeType).toBe(mimeType);
+      const bytes = Uint8Array.from(atob(options.base64Data), (c) => c.charCodeAt(0));
+      expect(new TextDecoder().decode(bytes)).toBe(content);
+    }
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('passes the original PDF bytes to the native picker', async () => {
+    const data = 'data:application/pdf;base64,JVBERi0AgP8=';
+    expect(await download('report.pdf', data)).toEqual({ wasCanceled: false });
+    expect(nativeSave).toHaveBeenCalledOnceWith('FileExport', 'save', {
+      filename: 'report.pdf',
+      mimeType: 'application/pdf',
+      base64Data: 'JVBERi0AgP8=',
+    });
+  });
+
+  it('reports cancellation without starting another download', async () => {
+    nativeSave.and.resolveTo({ saved: false });
+    expect(await download('backup.json', '{}')).toEqual({ wasCanceled: true });
+    expect(nativeSave).toHaveBeenCalledTimes(1);
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('propagates a native write failure so the user can retry', async () => {
+    nativeSave.and.rejectWith(new Error('Could not write the file'));
+    await expectAsync(download('report.html', '<p>test</p>')).toBeRejectedWithError(
+      'Could not write the file',
+    );
+    expect(nativeSave).toHaveBeenCalledTimes(1);
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+});
