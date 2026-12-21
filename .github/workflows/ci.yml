@@ -336,7 +336,7 @@ jobs:
 
       - name: Run Lighthouse CI
         if: ${{ !cancelled() && steps.prod-build.outcome == 'success' }}
-        uses: treosh/lighthouse-ci-action@3e7e23fb74242897f95c0ba9cabad3d0227b9b18 # v12
+        uses: treosh/lighthouse-ci-action@f7e634c1119b73c70851271c2182a2be93d762a1 # v13.8.0
         with:
           # Configure Lighthouse CI
           configPath: './tools/lighthouse/.lighthouserc.json'
