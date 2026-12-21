@@ -403,6 +403,25 @@ describe('TaskService', () => {
       expect(action?.tasks?.map(({ id }) => id)).toEqual(['parent', 'subtask']);
       expect(clearOneSpy.calls.allArgs()).toEqual([['parent'], ['subtask']]);
     });
+
+    it('records a parent that keeps a subtask outside the delete', () => {
+      const parent = createMockTask('parent', { subTaskIds: ['sub-1', 'sub-2'] });
+      const sub1 = createMockTask('sub-1', { parentId: 'parent' });
+      const sub2 = createMockTask('sub-2', { parentId: 'parent' });
+      store.overrideSelector(selectTaskEntities, {
+        parent,
+        ['sub-1']: sub1,
+        ['sub-2']: sub2,
+      });
+      store.refreshState();
+
+      service.removeMultipleTasks(['sub-1']);
+
+      const action = (store.dispatch as jasmine.Spy).calls.mostRecent().args[0] as
+        | ReturnType<typeof TaskSharedActions.deleteTasks>
+        | undefined;
+      expect(action?.parentIdsKeepingSubTasks).toEqual(['parent']);
+    });
   });
 
   describe('update', () => {

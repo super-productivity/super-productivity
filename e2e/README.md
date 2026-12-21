@@ -163,12 +163,16 @@ config. Locally, use the same digest-pinned bundles from
 [the fetch script](../scripts/fetch-released-client-assets.sh):
 
 ```bash
-./scripts/fetch-released-client-assets.sh .tmp/released-clients v19.1.0 v19.0.1 v18.14.0
+./scripts/fetch-released-client-assets.sh .tmp/released-clients v20.4.0 v19.1.0 v19.0.1 v18.14.0
 
 # v19.1.0 clients against the current build
 COMPAT_OLD_ASSETS=$PWD/.tmp/released-clients/v19.1.0 npm run e2e:supersync:file \
   e2e/tests/sync/supersync-reorder-conflict-wedge.spec.ts \
   e2e/tests/sync/supersync-issue-provider-reorder-conflict.spec.ts -- --grep "@supersync released"
+
+# Nested subtasks: the job also runs this one with v20.4.0 and v18.14.0
+COMPAT_OLD_ASSETS=$PWD/.tmp/released-clients/v18.14.0 npm run e2e:supersync:file \
+  e2e/tests/sync/supersync-nested-subtasks-released-client.spec.ts
 
 # v18.14.0 -> v19.0.1 upgrade (#9962); needs SuperSync already running on 1901, e.g.
 #   docker compose -f docker-compose.yaml -f docker-compose.supersync.yaml up -d --build supersync && ./scripts/wait-for-supersync.sh

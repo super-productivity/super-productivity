@@ -265,6 +265,11 @@ export class TaskShortcutService {
       ev.preventDefault();
       return true;
     }
+    if (checkKeyCombo(ev, keys.taskAddSubTaskUnder)) {
+      this._handleTaskShortcut(focusedTaskId, 'addSubTaskUnder');
+      ev.preventDefault();
+      return true;
+    }
     if (checkKeyCombo(ev, keys.taskDuplicate)) {
       this._handleTaskShortcut(focusedTaskId, 'duplicateTask');
       ev.preventDefault();
@@ -327,6 +332,21 @@ export class TaskShortcutService {
         checkKeyCombo(ev, keys.selectNextTask))
     ) {
       this._handleTaskShortcut(focusedTaskId, 'handleArrowDown');
+      ev.preventDefault();
+      return true;
+    }
+
+    // Before the expand/collapse branches, which take ArrowLeft/Right with any
+    // modifier. Top-level tasks don't nest, so there the arrows keep doing that.
+    const isSubTask = !!this._taskFocusService.lastFocusedTaskComponent()?.task()
+      .parentId;
+    if (isSubTask && checkKeyCombo(ev, keys.taskIndent)) {
+      this._handleTaskShortcut(focusedTaskId, 'indentTask');
+      ev.preventDefault();
+      return true;
+    }
+    if (isSubTask && checkKeyCombo(ev, keys.taskOutdent)) {
+      this._handleTaskShortcut(focusedTaskId, 'outdentTask');
       ev.preventDefault();
       return true;
     }

@@ -290,6 +290,7 @@ export const updateTimeEstimateForTask = (
 export const deleteTaskHelper = (
   state: TaskState,
   taskToDelete: TaskWithSubTasks | Task,
+  isCopyTimesAfterLast = true,
 ): TaskState => {
   // #9946: without this, an id-less task makes the `parentId === taskToDelete.id`
   // subtask lookup below match every top-level task (whose parentId is also
@@ -307,7 +308,11 @@ export const deleteTaskHelper = (
   // PARENT TASK side effects
   // also delete from parent task if any
   if (taskToDelete.parentId) {
-    stateCopy = removeTaskFromParentSideEffects(stateCopy, taskToDelete, true);
+    stateCopy = removeTaskFromParentSideEffects(
+      stateCopy,
+      taskToDelete,
+      isCopyTimesAfterLast,
+    );
   }
 
   // SUB TASK side effects

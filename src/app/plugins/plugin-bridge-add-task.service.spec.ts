@@ -342,6 +342,16 @@ describe('PluginBridgeService.addTask() — subtask creation', () => {
       expect(store.dispatch).not.toHaveBeenCalled();
     });
 
+    it('rejects nestedUnderId instead of applying it', async () => {
+      const { service, store } = setup(true);
+
+      await expectAsync(
+        service.updateTask('parent-1', { nestedUnderId: 'other' }),
+      ).toBeRejectedWithError(/FIELD_NOT_IN_PLUGIN_API/);
+
+      expect(store.dispatch).not.toHaveBeenCalled();
+    });
+
     it('still applies non-relational updates', async () => {
       const { service, taskService } = setup(true);
 

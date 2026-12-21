@@ -141,12 +141,13 @@ A task added from Today is planned for today and lands in the default project.
 A task added in the Inbox itself has no date until you plan it, so the Inbox is where unsorted tasks wait.
 A project pays off once a group of tasks deserves its own list, and archiving pays off once a list gets long.
 
-Four worked setups show the steps:
+Five pages show the steps:
 
 - Everyday lists: [Set up personal to-do lists](../how-to/set-up-personal-to-do-lists.md) covers a shopping list, chores, and a study plan.
 - Two parts of life: [Separate work and private tasks](../how-to/separate-work-and-private-tasks.md) covers folders, tags, and one Today.
 - A day by the hour: [Time-block your day](../how-to/time-block-your-day.md) covers estimates and the Schedule.
 - Blocked work: [Park tasks you are waiting on](../how-to/park-tasks-you-are-waiting-on.md) covers a waiting tag and a check-again date.
+- Steps with steps of their own: [Nest subtasks](../how-to/nest-subtasks.md) covers a third level below a subtask.
 
 Inside the app, **Help → Quick tour** walks through the same basics on your own task list.
 

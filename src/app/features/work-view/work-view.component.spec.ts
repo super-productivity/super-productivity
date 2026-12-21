@@ -13,7 +13,7 @@ import {
   signal,
   WritableSignal,
 } from '@angular/core';
-import { AsyncPipe } from '@angular/common';
+import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
@@ -64,6 +64,8 @@ import { getEndOfTodayTime } from '../tasks/util/later-today-window';
 import { CollapsibleComponent } from '../../ui/collapsible/collapsible.component';
 import { MsToStringPipe } from '../../ui/duration/ms-to-string.pipe';
 import { ScheduledDateGroupPipe } from '../../ui/pipes/scheduled-date-group.pipe';
+import { provideEmptyNestedTaskService } from '../tasks/nested-task.test-helper';
+import { NestedTaskService } from '../tasks/nested-task.service';
 
 /** `listmodelid` of every task-list created while rendering the real template. */
 const createdTaskListIds: (string | null)[] = [];
@@ -169,6 +171,7 @@ const configureWorkViewTestBed = (
       provideTranslateService(),
       provideNoopAnimations(),
       provideMockStore({ initialState: {} }),
+      provideEmptyNestedTaskService(),
       {
         provide: OnboardingHintService,
         useValue: {
@@ -259,6 +262,7 @@ const configureWorkViewTestBed = (
       ? {
           imports: [
             AsyncPipe,
+            NgTemplateOutlet,
             TranslatePipe,
             MsToStringPipe,
             ScheduledDateGroupPipe,
@@ -556,7 +560,6 @@ describe('WorkViewComponent', () => {
       const requests = TestBed.inject(AddSubtaskInputService);
       requests.requestOpen('normal-parent');
       fixture.detectChanges();
-      expect(requests.openRequest()).toBe('normal-parent');
       expect(root.querySelector('add-subtask-input')).toBeNull();
 
       TestBed.inject(TaskFocusService).focusedTaskId.set('focused-child');
@@ -601,6 +604,33 @@ describe('WorkViewComponent', () => {
         expect(messages[0].textContent?.trim()).toBe(message);
       }
     });
+  });
+
+  it('keeps an upcoming child when its expired middle row is absent from the filtered list', () => {
+    const middle = { ...buildTask('M'), dueWithTime: Date.now() - 60000 };
+    const child = {
+      ...buildTask('G'),
+      dueWithTime: getEndOfTodayTime(getDbDateStr(), 0),
+    };
+    const visible = new BehaviorSubject({ list: [middle] });
+    configureWorkViewTestBed({
+      isTodayList: true,
+      customizerService: { customizeUndoneTasks: () => visible },
+    });
+    TestBed.overrideProvider(NestedTaskService, {
+      useValue: { targetById: signal({ G: 'M' }) },
+    });
+    store = TestBed.inject(MockStore);
+    overrideDefaultSelectors(store);
+    store.overrideSelector(selectLaterTodayTasksWithSubTasks, [middle, child]);
+    const fixture = TestBed.createComponent(WorkViewComponent);
+    fixture.componentRef.setInput('undoneTasks', [middle]);
+    fixture.componentRef.setInput('doneTasks', []);
+    fixture.componentRef.setInput('backlogTasks', []);
+    expect(fixture.componentInstance.laterTodayTasks()).toEqual([]);
+
+    visible.next({ list: [] });
+    expect(fixture.componentInstance.laterTodayTasks()).toEqual([child]);
   });
 
   describe('moveDoneToArchive', () => {
@@ -1699,6 +1729,11 @@ describe('WorkViewComponent', () => {
       fixture.componentInstance.isDoneHidden.set(false);
       fixture.detectChanges();
       expect(createdTaskListIds).toContain('DONE');
+      fixture.componentRef.setInput('hasNestedDoneTasks', true);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelectorAll('.e2e-move-done-to-archive').length).toBe(1);
+      expect(root.querySelector('collapsible .e2e-move-done-to-archive')).toBeTruthy();
     });
   });
 

@@ -150,9 +150,9 @@ const deleteRow = async (client: SimulatedE2EClient, title: string): Promise<voi
   const row = rowOf(client, title);
   await row.focus();
   await row.press('Backspace');
-  const confirm = client.page.locator('mat-dialog-actions button', { hasText: 'Delete' });
-  await expect(confirm.or(client.page.locator('snack-custom')).first()).toBeVisible();
-  if (await confirm.isVisible()) await confirm.click();
+  // The app asks first by default. Don't accept any snack as the answer: an
+  // "Already in sync" snack from the last sync can still be showing.
+  await client.page.locator('mat-dialog-actions button', { hasText: 'Delete' }).click();
   await expect(row).toHaveCount(0);
 };
 

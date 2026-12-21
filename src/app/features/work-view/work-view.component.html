@@ -711,7 +711,21 @@
             </div>
           }
 
-          @if (hasDoneTasks()) {
+          <ng-template #archiveDone>
+            @if (!isOnTodayList() || !isFinishDayEnabled()) {
+              <div class="finish-day-button-wrapper">
+                <button
+                  class="e2e-move-done-to-archive"
+                  mat-stroked-button
+                  (click)="moveDoneToArchive()"
+                >
+                  <mat-icon>done_all</mat-icon>
+                  {{ T.WW.MOVE_DONE_TO_ARCHIVE | translate }}
+                </button>
+              </div>
+            }
+          </ng-template>
+          @if (doneTasks().length) {
             @let nrOfDoneArchived =
               doneTasks()?.length === 0
                 ? (workContextService.doneTodayArchived$ | async)
@@ -746,20 +760,11 @@
                     listModelId="DONE"
                   ></task-list>
                 }
-                <div class="finish-day-button-wrapper">
-                  @if (hasDoneTasks() && (!isOnTodayList() || !isFinishDayEnabled())) {
-                    <button
-                      class="e2e-move-done-to-archive"
-                      mat-stroked-button
-                      (click)="moveDoneToArchive()"
-                    >
-                      <mat-icon>done_all</mat-icon>
-                      {{ T.WW.MOVE_DONE_TO_ARCHIVE | translate }}
-                    </button>
-                  }
-                </div>
+                <ng-container [ngTemplateOutlet]="archiveDone"></ng-container>
               </collapsible>
             </div>
+          } @else if (hasNestedDoneTasks()) {
+            <ng-container [ngTemplateOutlet]="archiveDone"></ng-container>
           }
 
           @if (isShowRepeatCfgsPanel()) {

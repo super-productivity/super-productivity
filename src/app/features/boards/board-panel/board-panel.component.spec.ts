@@ -1051,6 +1051,26 @@ describe('BoardPanelComponent - drop()', () => {
     expect(dispatchedTagIds()).toEqual([]);
   });
 
+  it('leaves the card where it was when the system takes the touch over', async () => {
+    const task = mkTask({ id: 'a' });
+    await setup([task, mkTask({ id: 'b' })]);
+    const panelCfg = { ...DEFAULT_PANEL_CFG, id: 'p' };
+    fixture.componentRef.setInput('panelCfg', panelCfg);
+    fixture.detectChanges();
+    const ev = mkDropEvent({
+      panelCfg,
+      task,
+      previousContainerId: 'same',
+      containerId: 'same',
+      currentIndex: 1,
+    });
+
+    await component.drop({ ...ev, event: new Event('touchcancel') });
+    expect(dispatchSpy).not.toHaveBeenCalled();
+    await component.drop({ ...ev, event: new Event('touchend') });
+    expect(dispatchSpy).toHaveBeenCalledTimes(1);
+  });
+
   it('reorders selected rows in this panel using one order action', async () => {
     await setup(['a', 'b', 'c', 'd'].map((id) => mkTask({ id })));
     fixture.componentRef.setInput('panelCfg', { ...DEFAULT_PANEL_CFG, id: 'p' });

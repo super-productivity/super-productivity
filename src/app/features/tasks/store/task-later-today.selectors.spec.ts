@@ -22,11 +22,13 @@ const runLaterToday = (
       deadlineDay: t.deadlineDay ?? null,
       deadlineWithTime: t.deadlineWithTime ?? null,
       parentId: t.parentId ?? null,
+      nestedUnderId: t.nestedUnderId ?? null,
       subTaskIds: t.subTaskIds,
       tagIds: t.tagIds,
     }));
   const structure = selectLaterTodayStructure.projector(
     snapshot,
+    Object.fromEntries(snapshot.map((s) => [s.id, s])),
     todayStr,
     offset,
     currentTaskId,
@@ -923,6 +925,71 @@ describe('selectLaterTodayTasksWithSubTasks', () => {
       // Without the parent, the subtask would be promoted to a top-level entry
       // with no parent context while the parent sits in the main list.
       expect(runLaterToday([parent, sub], todayStr, 0, 'PARENT')).toEqual([]);
+    });
+
+    describe('nested subtasks', () => {
+      // R is not in Today; M and G are its subtasks, and G shows under M.
+      const family = (
+        middle: Partial<Task>,
+        child: Partial<Task>,
+      ): [Task, Task, Task] => [
+        createMockTask({ id: 'R', title: 'Root', subTaskIds: ['M', 'G'] }),
+        createMockTask({ id: 'M', title: 'Middle', parentId: 'R', ...middle }),
+        createMockTask({
+          id: 'G',
+          title: 'Grandchild',
+          parentId: 'R',
+          nestedUnderId: 'M',
+          ...child,
+        }),
+      ];
+
+      it('should exclude the middle task when its nested child is tracked', () => {
+        const tasks = family({ dueWithTime: todayAt(14, 0) }, {});
+
+        expect(runLaterToday(tasks, todayStr, 0).map((t) => t.id)).toEqual(['M']);
+        expect(runLaterToday(tasks, todayStr, 0, 'G')).toEqual([]);
+      });
+
+      it('should exclude a scheduled nested child when its middle task is tracked', () => {
+        const tasks = family({ dueDay: todayStr }, { dueWithTime: todayAt(14, 0) });
+
+        expect(runLaterToday(tasks, todayStr, 0).map((t) => t.id)).toEqual(['G']);
+        expect(runLaterToday(tasks, todayStr, 0, 'M')).toEqual([]);
+      });
+
+      it('should keep a scheduled nested child when its tracked middle task is not in Today', () => {
+        // Nothing in the main list shows G, so hiding it here would lose it.
+        const tasks = family(
+          { dueDay: getDbDateStr(tomorrow) },
+          { dueWithTime: todayAt(14, 0) },
+        );
+
+        expect(runLaterToday(tasks, todayStr, 0, 'M').map((t) => t.id)).toEqual(['G']);
+      });
+
+      it('should exclude a scheduled nested child when the stored parent in Today shows it', () => {
+        const [root, middle, child] = family({}, { dueWithTime: todayAt(14, 0) });
+        const tasks = [{ ...root, dueDay: todayStr }, middle, child];
+
+        expect(runLaterToday(tasks, todayStr, 0, 'M')).toEqual([]);
+      });
+
+      it('should ignore a nest link that does not show', () => {
+        // M is nested itself, so G's link is a chain and G shows flat.
+        const [, middle, child] = family(
+          { dueDay: todayStr, nestedUnderId: 'X' },
+          { dueWithTime: todayAt(14, 0) },
+        );
+        const tasks = [
+          createMockTask({ id: 'R', title: 'Root', subTaskIds: ['X', 'M', 'G'] }),
+          createMockTask({ id: 'X', title: 'Other', parentId: 'R' }),
+          middle,
+          child,
+        ];
+
+        expect(runLaterToday(tasks, todayStr, 0, 'M').map((t) => t.id)).toEqual(['G']);
+      });
     });
 
     it('should keep everything else when nothing is tracked', () => {

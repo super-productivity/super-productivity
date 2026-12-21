@@ -452,6 +452,10 @@ export class BoardPanelComponent implements TaskCardList, ViewTaskListHost {
    * whole; the marker is placed among the rendered cards.
    */
   async drop(ev: CdkDragDrop<TaskCopy[], TaskCopy[], TaskCopy>): Promise<void> {
+    // CDK also drops when the system takes the touch over (a call, a gesture).
+    if (ev.event?.type === 'touchcancel') {
+      return;
+    }
     if (ev.previousContainer.id === ev.container.id && !this.isManualOrder()) {
       return;
     }
