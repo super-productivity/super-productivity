@@ -37,9 +37,7 @@ import {
   OAuthTokenResult,
   PluginAppState,
   PluginManifest,
-  PluginNote,
   PluginRequestOptions,
-  PluginSimpleCounterFull,
   SnackCfg,
 } from '@super-productivity/plugin-api';
 import { snackCfgToSnackParams } from './plugin-api-mapper';
@@ -61,6 +59,7 @@ import { TagService } from '../features/tag/tag.service';
 import { distinctUntilChanged, first, map, take } from 'rxjs/operators';
 import { firstValueFrom } from 'rxjs';
 import { selectProjectFeatureState } from '../features/project/store/project.selectors';
+import { selectMenuTreeState } from '../features/menu-tree/store/menu-tree.selectors';
 import { selectNoteFeatureState } from '../features/note/store/note.reducer';
 import { selectTagFeatureState } from '../features/tag/store/tag.reducer';
 import { selectTaskByIdWithSubTaskData } from '../features/tasks/store/task.selectors';
@@ -97,7 +96,7 @@ import {
   PluginContextBoundMethods,
 } from './plugin-bridge-context.service';
 import { PluginBridgeRepeatCfgService } from './plugin-bridge-repeat-cfg.service';
-import { toPluginTaskRepeatCfgs } from './util/to-plugin-task-repeat-cfgs.util';
+import { toPluginAppState } from './util/to-plugin-app-state.util';
 import { PluginTaskContextMenuRegistryService } from './plugin-task-context-menu-registry.service';
 import { formatDateForPlugin } from './plugin-i18n-date.util';
 
@@ -804,6 +803,7 @@ export class PluginBridgeService implements OnDestroy {
       taskRepeatCfgState,
       allSimpleCounters,
       globalConfig,
+      menuTreeState,
     ] = await Promise.all([
       firstValueFrom(this._store.select(selectTaskFeatureState)),
       firstValueFrom(this._store.select(selectProjectFeatureState)),
@@ -812,53 +812,20 @@ export class PluginBridgeService implements OnDestroy {
       firstValueFrom(this._store.select(selectTaskRepeatCfgFeatureState)),
       firstValueFrom(this._store.select(selectAllSimpleCounters)),
       firstValueFrom(this._store.select(selectConfigFeatureState)),
+      firstValueFrom(this._store.select(selectMenuTreeState)),
     ]);
 
-    const simpleCounters: Record<string, PluginSimpleCounterFull> = {};
-    (allSimpleCounters ?? []).forEach((counter) => {
-      simpleCounters[counter.id] = {
-        id: counter.id,
-        title: counter.title,
-        type: String(counter.type),
-        isEnabled: counter.isEnabled,
-        isOn: (counter as { isOn?: boolean }).isOn,
-        countOnDay: counter.countOnDay ?? {},
-      };
+    return toPluginAppState({
+      taskState,
+      projectState,
+      tagState,
+      noteState,
+      taskRepeatCfgState,
+      allSimpleCounters,
+      globalConfig,
+      menuTreeState,
+      todayStr: this._dateService.todayStr(),
     });
-
-    const projects: Record<string, ProjectCopy> = {};
-    const rawProjects = (projectState?.entities ?? {}) as Record<
-      string,
-      ProjectCopy | undefined
-    >;
-    for (const id of Object.keys(rawProjects)) {
-      const p = rawProjects[id];
-      if (!p) continue;
-      const safe = { ...p };
-      delete (safe as { issueIntegrationCfgs?: unknown }).issueIntegrationCfgs;
-      projects[id] = safe as ProjectCopy;
-    }
-
-    const safeGlobalConfig: Record<string, unknown> = { ...(globalConfig ?? {}) };
-    delete safeGlobalConfig['sync'];
-    if (safeGlobalConfig['misc']) {
-      const safeMisc = { ...(safeGlobalConfig['misc'] as Record<string, unknown>) };
-      delete safeMisc['unsplashApiKey'];
-      safeGlobalConfig['misc'] = safeMisc;
-    }
-
-    return {
-      tasks: (taskState?.entities ?? {}) as Record<string, Task>,
-      projects,
-      tags: (tagState?.entities ?? {}) as Record<string, TagCopy>,
-      notes: (noteState?.entities ?? {}) as Record<string, PluginNote>,
-      taskRepeatCfgs: toPluginTaskRepeatCfgs(
-        taskRepeatCfgState?.entities,
-        this._dateService.todayStr(),
-      ),
-      simpleCounters,
-      globalConfig: safeGlobalConfig,
-    };
   }
 
   async reInitData(): Promise<void> {

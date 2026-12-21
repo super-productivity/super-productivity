@@ -98,6 +98,7 @@ describe('PluginAPI', () => {
       taskRepeatCfgs: {},
       simpleCounters: {},
       globalConfig: { theme: 'light' },
+      menuTree: { projectTree: [], tagTree: [] },
     });
 
     const mockI18nService = jasmine.createSpyObj('PluginI18nService', [
@@ -319,6 +320,7 @@ describe('PluginAPI', () => {
         taskRepeatCfgs: {},
         simpleCounters: {},
         globalConfig: { theme: 'light' },
+        menuTree: { projectTree: [], tagTree: [] },
       });
       expect(mockBridge.getAppState).toHaveBeenCalledTimes(1);
     });

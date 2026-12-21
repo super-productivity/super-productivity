@@ -456,7 +456,7 @@ Feature-detect `getDayContext`, `startTracking`, `stopTracking` and `openProject
 
 #### Application State
 
-- `getAppState()` - Get the current application state (read-only; returns `PluginAppState`). An overview of the data returned is the JSON file exported via `Settings > Sync & Backup > Import/Export > Export data`. Example: `const state = await PluginAPI.getAppState();`
+- `getAppState()` - Get the current application state (read-only; returns `PluginAppState`, including `menuTree` with `projectTree` and `tagTree` for sidebar folders and manual ordering). An overview of the data returned is the JSON file exported via `Settings > Sync & Backup > Import/Export > Export data`. Example: `const state = await PluginAPI.getAppState();`
 
 #### Projects
 

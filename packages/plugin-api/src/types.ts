@@ -672,6 +672,57 @@ export interface PluginSimpleCounterFull {
   countOnDay: { [day: string]: number };
 }
 
+/**
+ * A folder node in `PluginMenuTreeState.projectTree` or `PluginMenuTreeState.tagTree`.
+ */
+export interface PluginMenuTreeFolderNode {
+  readonly k: 'f';
+  readonly id: string;
+  readonly name: string;
+  readonly isExpanded?: boolean;
+  readonly children: readonly PluginMenuTreeNode[];
+}
+
+/**
+ * A project leaf node in `PluginMenuTreeState.projectTree`.
+ * `id` references an entry in `PluginAppState.projects`.
+ */
+export interface PluginMenuTreeProjectNode {
+  readonly k: 'p';
+  readonly id: string;
+}
+
+/**
+ * A tag leaf node in `PluginMenuTreeState.tagTree`.
+ * `id` references an entry in `PluginAppState.tags`.
+ */
+export interface PluginMenuTreeTagNode {
+  readonly k: 't';
+  readonly id: string;
+}
+
+/**
+ * A node in the sidebar menu tree (`'f'` = folder, `'p'` = project, `'t'` = tag).
+ */
+export type PluginMenuTreeNode =
+  | PluginMenuTreeFolderNode
+  | PluginMenuTreeProjectNode
+  | PluginMenuTreeTagNode;
+
+/**
+ * Read-only snapshot of the sidebar folder hierarchy and manual ordering
+ * for projects and tags.
+ *
+ * Items present in `projects` / `tags` may be absent from the stored tree
+ * (for example, before the tree is initialized or customized); plugins
+ * rendering the full list should append any remaining items after traversing
+ * the tree.
+ */
+export interface PluginMenuTreeState {
+  readonly projectTree: readonly PluginMenuTreeNode[];
+  readonly tagTree: readonly PluginMenuTreeNode[];
+}
+
 export interface PluginAppState {
   readonly tasks: Readonly<{ [id: string]: Readonly<Task> }>;
   readonly projects: Readonly<{ [id: string]: Readonly<Project> }>;
@@ -682,6 +733,11 @@ export interface PluginAppState {
     [id: string]: Readonly<PluginSimpleCounterFull>;
   }>;
   readonly globalConfig: Readonly<Record<string, unknown>>;
+  /**
+   * Read-only sidebar folder hierarchy and manual ordering for projects and tags.
+   * Feature-detect (`state.menuTree`) when supporting older hosts.
+   */
+  readonly menuTree: Readonly<PluginMenuTreeState>;
 }
 
 export interface PluginRequestOptions extends PluginHttpOptions {

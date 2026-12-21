@@ -1179,6 +1179,72 @@ describe('PluginBridgeService - getAppState credential redaction', () => {
     expect((snapshot.globalConfig.misc as Record<string, unknown>).isDarkMode).toBe(
       false,
     );
+    expect(snapshot.menuTree).toEqual({ projectTree: [], tagTree: [] });
+  });
+
+  it('returns a deep-cloned read-only menuTree snapshot without mutating store state', async () => {
+    const projectTree = [
+      {
+        k: 'f' as const,
+        id: 'folder-work',
+        name: 'Work',
+        isExpanded: true,
+        children: [
+          { k: 'p' as const, id: 'p-2' },
+          {
+            k: 'f' as const,
+            id: 'folder-nested',
+            name: 'Nested',
+            isExpanded: false,
+            children: [{ k: 'p' as const, id: 'p-1' }],
+          },
+        ],
+      },
+      { k: 'p' as const, id: 'p-3' },
+    ];
+    const tagTree = [
+      {
+        k: 'f' as const,
+        id: 'folder-tags',
+        name: 'Priority',
+        children: [{ k: 't' as const, id: 't-1' }],
+      },
+      { k: 't' as const, id: 't-2' },
+    ];
+
+    store.setState({
+      tasks: { entities: {}, ids: [] },
+      projects: { entities: {}, ids: [] },
+      tag: { entities: {}, ids: [] },
+      note: { entities: {}, ids: [], todayOrder: [] },
+      taskRepeatCfg: { entities: {}, ids: [] },
+      simpleCounter: { entities: {}, ids: [] },
+      globalConfig: {},
+      menuTree: {
+        projectTree,
+        tagTree,
+      },
+    });
+
+    const snapshot = await service.getAppState();
+
+    expect(snapshot.menuTree).toEqual({
+      projectTree,
+      tagTree,
+    });
+
+    // Mutating the returned snapshot must not affect store state.
+    const returnedProjectTree = snapshot.menuTree.projectTree as unknown as Array<{
+      name?: string;
+      children?: unknown[];
+    }>;
+    returnedProjectTree[0].name = 'Mutated';
+    returnedProjectTree[0].children?.push({ k: 'p', id: 'injected' });
+    returnedProjectTree.push({ name: 'extra' });
+
+    expect(projectTree[0].name).toBe('Work');
+    expect(projectTree[0].children?.length).toBe(2);
+    expect(projectTree.length).toBe(2);
   });
 });
 
