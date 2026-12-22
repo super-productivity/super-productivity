@@ -224,12 +224,19 @@ test.describe('Nested subtask editing', () => {
     await fillDraft(page, `${p}-G3`);
     await expect(nestedInM).toHaveText([end('G1'), end('G2'), end('G3')]);
 
-    // `A` on a nested row there adds to its group, like in the list.
-    await pressOn(rowInPanel.locator('task').filter({ hasText: `${p}-G3` }), 'a');
-    await expect(panel.locator('task textarea')).toBeFocused();
-    await page.keyboard.type(`${p}-G4`);
-    await page.keyboard.press('Enter');
-    await expect(nestedInM).toHaveText(['G1', 'G2', 'G3', 'G4'].map(end));
+    // `A` or Ctrl+Enter on a nested row there adds to its group, like in the list.
+    // M also has a row in the list, but the input has to open in this one.
+    const nestedInPanel = rowInPanel.locator('task').filter({ hasText: `${p}-G3` });
+    for (const [combo, name] of [
+      ['Control+Enter', 'G4'],
+      ['a', 'G5'],
+    ]) {
+      await pressOn(nestedInPanel, combo);
+      await expect(panel.locator('.e2e-add-subtask-input')).toBeFocused();
+      await fillDraft(page, `${p}-${name}`);
+      await expect(nestedInPanel).toBeFocused();
+    }
+    await expect(nestedInM).toHaveText(['G1', 'G2', 'G3', 'G4', 'G5'].map(end));
   });
 
   test('indents and outdents from the context menu', async ({
