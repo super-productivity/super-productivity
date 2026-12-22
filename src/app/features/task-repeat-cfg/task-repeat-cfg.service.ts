@@ -5,7 +5,6 @@ import {
   deleteTaskRepeatCfgs,
   updateTaskRepeatCfg,
   updateTaskRepeatCfgs,
-  upsertTaskRepeatCfg,
 } from './store/task-repeat-cfg.actions';
 import { firstValueFrom, Observable } from 'rxjs';
 import {
@@ -131,10 +130,6 @@ export class TaskRepeatCfgService {
 
   updateTaskRepeatCfgs(ids: string[], changes: Partial<TaskRepeatCfg>): void {
     this._store$.dispatch(updateTaskRepeatCfgs({ ids, changes }));
-  }
-
-  upsertTaskRepeatCfg(taskRepeatCfg: TaskRepeatCfg): void {
-    this._store$.dispatch(upsertTaskRepeatCfg({ taskRepeatCfg }));
   }
 
   /**
