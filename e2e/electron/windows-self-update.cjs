@@ -227,6 +227,13 @@ const update = async () => {
   const { browser, page } = await launch(exe);
   await skipOnboarding(page);
 
+  // New installations have it off, and with it the question before quitting.
+  await page.evaluate(() => (location.hash = '#/config'));
+  const finishDay = page.getByRole('switch', { name: 'Finish day', exact: true });
+  await finishDay.click();
+  await expect(finishDay).toBeChecked();
+  await page.evaluate(() => (location.hash = '#/tag/TODAY/tasks'));
+
   const addTask = async (title) => {
     const input = page.locator('add-task-bar.global .main-input').first();
     if (!(await input.isVisible())) await page.locator('.tour-addBtn').click();
