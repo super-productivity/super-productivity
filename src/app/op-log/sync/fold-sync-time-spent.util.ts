@@ -122,14 +122,42 @@ const touchesTask = (op: Operation, taskId: string): boolean =>
   JSON.stringify(op.payload).includes(JSON.stringify(taskId));
 
 /**
- * The `type:id` keys of the entities an op writes: those it declares, and the
- * task of a planner op, which declares `PLANNER` but sets the task's day.
+ * The parent a subtask leaves with this op. The op declares only the subtask,
+ * but whether that was the last one decides what time the parent keeps.
  */
-const entityKeys = (op: Operation): Set<string> => {
+const getLeftParentId = (op: Operation): string | undefined => {
+  // Remote input: stay total on a malformed payload.
+  const payload = (extractActionPayload(op.payload) ?? {}) as {
+    task?: { parentId?: string };
+    srcTaskId?: string;
+  };
+  switch (op.actionType) {
+    case ActionType.TASK_SHARED_DELETE:
+    case ActionType.TASK_SHARED_CONVERT_TO_MAIN:
+      return payload.task?.parentId;
+    case ActionType.TASK_MOVE_SUB:
+      return payload.srcTaskId;
+    default:
+      return undefined;
+  }
+};
+
+/**
+ * The `type:id` keys of the entities an op declares, and of the task of a
+ * planner op, which declares `PLANNER` but sets the task's day.
+ */
+const declaredKeys = (op: Operation): string[] => {
   const types = op.entityType === 'PLANNER' ? ['PLANNER', 'TASK'] : [op.entityType];
-  return new Set(
-    getOpEntityIds(op).flatMap((id) => types.map((type) => `${type}:${id}`)),
-  );
+  return getOpEntityIds(op).flatMap((id) => types.map((type) => `${type}:${id}`));
+};
+
+/** The keys an op's order counts for: also the parent a subtask leaves (#12666). */
+const entityKeys = (op: Operation): Set<string> => {
+  const leftParentId = getLeftParentId(op);
+  return new Set([
+    ...declaredKeys(op),
+    ...(leftParentId ? [`TASK:${leftParentId}`] : []),
+  ]);
 };
 
 /**
@@ -154,24 +182,40 @@ export const orderIncomingPrefix = (
     [...keysOf.get(later)!].some((key) => keysOf.get(earlier)!.has(key)) &&
     compareVectorClocks(earlier.vectorClock, later.vectorClock) ===
       VectorClockComparison.LESS_THAN;
-  const placed = remoteWinsOps.map((winner) => ({
-    winner,
-    pos: nonConflictingOps.reduce(
+  // A winner also stays behind the earlier winners it dominates: the recreate
+  // of a deleted subtask does not name the parent that moved its delete (#12666).
+  const placed: { winner: Operation; pos: number; follows: Operation[] }[] = [];
+  for (const winner of remoteWinsOps) {
+    const followed = placed.filter((earlier) => dominates(winner, earlier.winner));
+    const pos = nonConflictingOps.reduce(
       (last, op, index) => (dominates(winner, op) ? index + 1 : last),
       0,
-    ),
-  }));
+    );
+    placed.push({
+      winner,
+      pos: Math.max(pos, ...followed.map((earlier) => earlier.pos)),
+      follows: followed.map((earlier) => earlier.winner),
+    });
+  }
   const length = Math.max(minLength, ...placed.map(({ pos }) => pos));
   const precedingOps = nonConflictingOps.slice(0, length);
-  const inPrefix = placed.filter(
-    ({ winner, pos }) => pos > 0 || precedingOps.some((op) => dominates(op, winner)),
-  );
+  const moved = new Set<Operation>();
+  for (const { winner, pos, follows } of placed) {
+    if (
+      pos > 0 ||
+      precedingOps.some((op) => dominates(op, winner)) ||
+      follows.some((earlier) => moved.has(earlier))
+    ) {
+      moved.add(winner);
+    }
+  }
+  const inPrefix = placed.filter(({ winner }) => moved.has(winner));
   const ordered: Operation[] = [];
   for (let index = 0; index <= length; index++) {
     inPrefix.forEach(({ winner, pos }) => pos === index && ordered.push(winner));
     if (index < length) ordered.push(nonConflictingOps[index]);
   }
-  return { ordered, precedingOps, moved: new Set(inPrefix.map(({ winner }) => winner)) };
+  return { ordered, precedingOps, moved };
 };
 
 /**
@@ -381,8 +425,9 @@ export const buildTimeAwareResolutionBatches = async ({
     -1,
   );
   // A winner beside a local win of its entity stays after it: it must
-  // override the snapshot, here and on replay.
-  const localWinKeys = new Set(newLocalWinOps.flatMap((op) => [...entityKeys(op)]));
+  // override the snapshot, here and on replay. A subtask's delete is no
+  // snapshot of the parent, so its parent does not count here (#12666).
+  const localWinKeys = new Set(newLocalWinOps.flatMap(declaredKeys));
   const { ordered, precedingOps, moved } = orderIncomingPrefix(
     nonConflictingOps,
     remoteWinsOps.filter(
