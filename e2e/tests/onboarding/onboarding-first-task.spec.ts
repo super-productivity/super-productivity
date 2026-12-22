@@ -150,6 +150,32 @@ test.describe('First-run onboarding', () => {
     await page.close();
   });
 
+  // Nothing on Today shows a task planned for another day, so say it was saved.
+  test('confirms a first task that is planned for tomorrow', async ({
+    isolatedContext,
+  }) => {
+    const page = await isolatedContext.newPage();
+    const runtimeErrors = attachPageErrorCollector(page, 'onboarding tomorrow');
+    installDevErrorDialogHandler(page, 'onboarding tomorrow');
+    await openFreshApp(page, { withExamples: true });
+    await expect(page.locator('onboarding-hint')).toContainText(
+      'Click + to add your first task',
+    );
+    // Seeding the example task is not worth a message.
+    await expect(page.locator(INBOX_NAV_ITEM)).toHaveClass(/has-tasks/);
+    await expect(page.locator('snack-custom')).toHaveCount(0);
+
+    await page.locator('.tour-addBtn').click();
+    const input = page.locator('add-task-bar.global .main-input');
+    await input.fill('Call dentist @tomorrow ');
+    await input.press('Enter');
+
+    await expect(page.locator('snack-custom')).toContainText('Call dentist');
+    await expect(page.locator('task')).toHaveCount(0);
+    assertNoRuntimeBrowserErrors(runtimeErrors, 'onboarding tomorrow');
+    await page.close();
+  });
+
   test('the last tip concludes guidance and ends it for good', async ({
     isolatedContext,
   }) => {
