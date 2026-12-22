@@ -84,7 +84,6 @@ describe('DropboxApi', () => {
       const existingConfig: DropboxPrivateCfg = {
         accessToken: 'old-access-token',
         refreshToken: 'existing-refresh-token',
-        accountId: 'acc',
         encryptKey: 'important-encryption-key',
       };
 
@@ -103,13 +102,10 @@ describe('DropboxApi', () => {
 
       await dropboxApi.updateAccessTokenFromRefreshTokenIfAvailable();
 
-      expect(fetchSpy.mock.calls[fetchSpy.mock.calls.length - 1][0]).toBe(
-        'https://api.dropboxapi.com/oauth2/token',
-      );
+      expect(fetchSpy.mock.calls[0][0]).toBe('https://api.dropboxapi.com/oauth2/token');
       expect(credentialStore.updatePartial).toHaveBeenCalledWith({
         accessToken: 'new-access-token',
         refreshToken: 'new-refresh-token',
-        accountId: 'acc',
       });
     });
 
@@ -250,11 +246,10 @@ describe('DropboxApi', () => {
       });
     });
 
-    it('does not ask again when the account is known', async () => {
-      const { api, store, urls } = setup({ accountId: 'known' });
+    it('corrects an account left behind by an older app version', async () => {
+      const { api, store } = setup({ accountId: 'previous' });
       await api.updateAccessTokenFromRefreshTokenIfAvailable();
-      expect((await store.load())?.accountId).toBe('known');
-      expect(urls()).not.toContain(ACCOUNT_URL);
+      expect((await store.load())?.accountId).toBe('acc');
     });
 
     it('refreshes the token once even if the account request fails', async () => {
@@ -424,7 +419,6 @@ describe('DropboxApi', () => {
       const existingConfig: DropboxPrivateCfg = {
         accessToken: 'old-access-token',
         refreshToken: 'existing-refresh-token',
-        accountId: 'acc',
         encryptKey: 'test-key',
       };
       (credentialStore.load as ReturnType<typeof vi.fn>).mockResolvedValue(
@@ -433,6 +427,9 @@ describe('DropboxApi', () => {
 
       let callCount = 0;
       fetchSpy.mockImplementation(async (url: string) => {
+        if (url.includes('get_current_account')) {
+          return new Response('{}');
+        }
         callCount++;
 
         if (callCount === 1) {
@@ -474,7 +471,6 @@ describe('DropboxApi', () => {
       expect(credentialStore.updatePartial).toHaveBeenCalledWith({
         accessToken: 'new-access-token',
         refreshToken: 'new-refresh-token',
-        accountId: 'acc',
       });
     });
 
@@ -760,7 +756,6 @@ describe('DropboxApi Native Platform Routing', () => {
     const existingConfig: DropboxPrivateCfg = {
       accessToken: 'test-access-token',
       refreshToken: 'test-refresh-token',
-      accountId: 'acc',
       encryptKey: 'test-key',
     };
     (credentialStore.load as ReturnType<typeof vi.fn>).mockResolvedValue(existingConfig);
@@ -867,7 +862,7 @@ describe('DropboxApi Native Platform Routing', () => {
       await dropboxApi.updateAccessTokenFromRefreshTokenIfAvailable();
 
       expect(nativeExecutor).toHaveBeenCalled();
-      const callArgs = nativeExecutor.mock.calls[nativeExecutor.mock.calls.length - 1][0];
+      const callArgs = nativeExecutor.mock.calls[0][0];
       expect(callArgs.url).toBe('https://api.dropboxapi.com/oauth2/token');
       expect(callArgs.method).toBe('POST');
       expect(callArgs.headers['Content-Type']).toBe(
@@ -887,7 +882,6 @@ describe('DropboxApi Native Platform Routing', () => {
       (built.credentialStore.load as ReturnType<typeof vi.fn>).mockResolvedValue({
         accessToken: 'test-access-token',
         refreshToken: 'test-refresh-token',
-        accountId: 'acc',
         encryptKey: 'test-key',
       } satisfies DropboxPrivateCfg);
 
@@ -905,7 +899,7 @@ describe('DropboxApi Native Platform Routing', () => {
       await api.updateAccessTokenFromRefreshTokenIfAvailable();
 
       expect(built.fetchSpy).toHaveBeenCalled();
-      expect(built.fetchSpy.mock.calls[built.fetchSpy.mock.calls.length - 1][0]).toBe(
+      expect(built.fetchSpy.mock.calls[0][0]).toBe(
         'https://api.dropboxapi.com/oauth2/token',
       );
       expect(built.nativeExecutor).not.toHaveBeenCalled();
@@ -1025,7 +1019,6 @@ describe('DropboxApi Native Platform Routing', () => {
       expect(credentialStore.updatePartial).toHaveBeenCalledWith({
         accessToken: 'new-access-token',
         refreshToken: 'new-refresh-token',
-        accountId: 'acc',
       });
     });
 

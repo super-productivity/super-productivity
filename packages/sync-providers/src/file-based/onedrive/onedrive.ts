@@ -460,7 +460,8 @@ export class OneDrive implements FileSyncProvider<
           id?: string;
           parentReference?: { driveId?: string };
         };
-        // An item ID is only documented as unique within its drive.
+        // An item ID is only documented as unique within its drive, but the
+        // documented answer has no drive ID, so don't depend on it.
         return item.id && `${item.parentReference?.driveId ?? ''}/${item.id}`;
       }
       this._deps.logger.warn('[OneDrive] Could not get the app folder ID', {

@@ -65,8 +65,8 @@ const toTargetIdentity = (
 
 /**
  * Whether two configs address a DIFFERENT remote (account switch behind the same
- * provider id, folder/URL change) rather than a content-only or password edit or a new sign-in
- * to the same account. Keeps per-target state alive across routine saves — see
+ * provider id, folder/URL change) rather than a content-only or password edit or a
+ * new sign-in to the same account. Keeps per-target state alive across routine saves — see
  * `FileBasedSyncAdapterService.invalidateAllTargets` for why firing on a
  * content-only save loses data. No previous config (first-time setup) counts as
  * a change; there is no state to keep.

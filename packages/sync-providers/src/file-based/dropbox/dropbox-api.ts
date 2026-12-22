@@ -390,9 +390,7 @@ export class DropboxApi {
         // The tokens may replace those of a sign-in made during the refresh.
         accountId: privateCfg?.accountId,
       });
-      if (!privateCfg?.accountId) {
-        await this._storeAccountId(data.access_token);
-      }
+      await this._storeAccountId(data.access_token);
     } catch (e) {
       this._deps.logger.critical('Failed to refresh Dropbox access token', errorMeta(e));
       throw e;
@@ -400,9 +398,9 @@ export class DropboxApi {
   }
 
   /**
-   * Adds the account to a sign-in from before it was stored (#12731). Best
-   * effort: without it only the next sign-in counts as another account, and the
-   * next token refresh tries again.
+   * Adds the account to a sign-in from before it was stored (#12731), and
+   * corrects one left behind by an older app version, which replaces the tokens
+   * but not the account. Best effort: the next token refresh tries again.
    */
   private async _storeAccountId(accessToken: string): Promise<void> {
     try {
