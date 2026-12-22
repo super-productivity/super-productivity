@@ -1,5 +1,5 @@
 import { test, expect } from '../../fixtures/supersync.fixture';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import {
   createTestUser,
   getSuperSyncConfig,
@@ -33,13 +33,6 @@ import { waitForAppReady } from '../../utils/waits';
  */
 const SEQ_KEY_PREFIX = 'super_sync_last_server_seq_';
 
-const cancelSettings = async (settings: Locator): Promise<void> => {
-  await settings
-    .locator('.wrap-buttons button', { hasText: translationText('G.CANCEL') })
-    .click();
-  await expect(settings).toBeHidden();
-};
-
 /**
  * Signs every other device out through the dialogs, which revokes all tokens,
  * and returns the new token this device received.
@@ -60,13 +53,17 @@ const signOutOtherDevices = async (client: SimulatedE2EClient): Promise<string> 
     .filter({ hasText: /sign out/i })
     .click();
   await expect(devices).toBeHidden();
-  await cancelSettings(settings);
+  // The settings close themselves, because they still hold the revoked token.
+  await expect(settings).toBeHidden();
 
   // The dialog reads the stored token, as a user who copies it would.
   const reopened = await client.sync.openSuperSyncSettings();
   await expect(client.sync.accessTokenInput).not.toHaveValue('');
   const token = await client.sync.accessTokenInput.inputValue();
-  await cancelSettings(reopened);
+  await reopened
+    .locator('.wrap-buttons button', { hasText: translationText('G.CANCEL') })
+    .click();
+  await expect(reopened).toBeHidden();
   return token;
 };
 
