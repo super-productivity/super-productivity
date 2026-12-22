@@ -20,6 +20,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule, NgModel } from '@angular/forms';
+import { OverlayContainer } from '@angular/cdk/overlay';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
@@ -163,6 +164,8 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   private readonly _matDialog = inject(MatDialog);
   private readonly _snackService = inject(SnackService);
   private readonly _parserService = inject(AddTaskBarParserService);
+  private readonly _host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly _overlayContainer = inject(OverlayContainer);
   private readonly _destroyRef = inject(DestroyRef);
   private readonly _injector = inject(Injector);
   private readonly _translateService = inject(TranslateService);
@@ -267,6 +270,24 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   isPlannedDay = computed(() => {
     const { date, time } = this.stateService.state();
     return !!this.planForDay() && date === this.planForDay() && !time;
+  });
+
+  // With touch, the floating bar is at the bottom. Messages show above it, however
+  // tall it is (see mat-snack-bar-container in _overwrite-material.scss).
+  private readonly _floatingBarEffect = effect((onCleanup) => {
+    if (!this.isGlobalBarVariant()) {
+      return;
+    }
+    const { style } = this._overlayContainer.getContainerElement();
+    const observer = new ResizeObserver(() =>
+      style.setProperty('--add-task-bar-height', `${this._host.offsetHeight}px`),
+    );
+    observer.observe(this._host);
+    document.body.classList.add(BodyClass.isAddTaskBarOpen);
+    onCleanup(() => {
+      observer.disconnect();
+      document.body.classList.remove(BodyClass.isAddTaskBarOpen);
+    });
   });
 
   // Taking another date off again brings the day back, not a task without one
@@ -447,8 +468,6 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
     this.applyViewPrefill();
     this._setupTextParsing();
     this._setupSuggestions();
-
-    document.body.classList.add(BodyClass.isAddTaskBarOpen);
   }
 
   ngAfterViewInit(): void {
@@ -460,7 +479,6 @@ export class AddTaskBarComponent implements AfterViewInit, OnInit, OnDestroy {
   ngOnDestroy(): void {
     window.clearTimeout(this._focusTimeout);
     window.clearTimeout(this._autocompleteTimeout);
-    document.body.classList.remove(BodyClass.isAddTaskBarOpen);
   }
 
   // Setup methods
